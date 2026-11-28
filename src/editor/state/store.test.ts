@@ -882,6 +882,29 @@ describe('polygon vertex sub-selection', () => {
     expect(getEditorState().session.selectedPolygonVertex).toBeNull();
   });
 
+  for (const widen of ['Ctrl+A', 'Shift-click'] as const) {
+    it(`drops the sub-selection when ${widen} widens the selection, so arrows and Delete act on every item (#35)`, () => {
+      const item = addSelectedPolygon();
+      const rect = createRectangleItem({ id: 'rect', x: 400, y: 400 });
+      useEditorStore.getState().dispatch({ type: 'add_node', item: rect });
+      useEditorStore.getState().selectSingleNode(item.id);
+      useEditorStore.getState().setSelectedPolygonVertex({ itemId: item.id, vertexIndex: 0 });
+
+      if (widen === 'Ctrl+A') {
+        useEditorStore.getState().selectAllNodes();
+      } else {
+        useEditorStore.getState().toggleSelectedNode(rect.id);
+      }
+
+      expect(getEditorState().session.selectedNodeIds).toHaveLength(2);
+      expect(getEditorState().session.selectedPolygonVertex).toBeNull();
+      useEditorStore.getState().nudgeSelectedNodes(10, 0);
+      expect(getPolygon(item.id).vertices.map((vertex) => vertex.x)).toEqual([110, 310, 310, 110]);
+      expect(getEditorState().document.nodes.find((node) => node.id === rect.id)).toMatchObject({ x: 410 });
+      expect(useEditorStore.getState().deleteSelectedPolygonVertex()).toBe(false);
+    });
+  }
+
   it('drops the sub-selection when undo removes the vertex it points at', () => {
     const item = addSelectedPolygon();
     const inserted = [...squareVertices, { x: 200, y: 350 }];

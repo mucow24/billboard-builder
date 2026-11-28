@@ -456,10 +456,12 @@ function reduceInteractionAction(state: EditorState, action: InteractionAction):
 
 /**
  * Drop a dangling polygon-vertex sub-selection: it survives only while its
- * polygon is still a selected polygon item whose vertex list covers the index
- * (covers deletes, undo/redo, selection changes, and document loads). A
- * straight line never holds one, so a line that is back to its two ends (an
- * undone split, a deleted point) loses it here too.
+ * polygon is still the one selected node, a polygon item whose vertex list
+ * covers the index (covers deletes, undo/redo, selection changes, and document
+ * loads). Once Ctrl+A or Shift-click adds other nodes, the arrow keys and
+ * Delete act on the whole selection, so the sub-selection goes. A straight
+ * line never holds one, so a line that is back to its two ends (an undone
+ * split, a deleted point) loses it here too.
  */
 function reconcilePolygonVertexSelection(state: EditorState): EditorState {
   const selection = state.session.selectedPolygonVertex;
@@ -474,7 +476,8 @@ function reconcilePolygonVertexSelection(state: EditorState): EditorState {
     !isStraightLine(node) &&
     selection.vertexIndex >= 0 &&
     selection.vertexIndex < node.vertices.length &&
-    state.session.selectedNodeIds.includes(selection.itemId);
+    state.session.selectedNodeIds.length === 1 &&
+    state.session.selectedNodeIds[0] === selection.itemId;
   if (valid) {
     return state;
   }
