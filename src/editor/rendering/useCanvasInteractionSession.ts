@@ -1081,10 +1081,20 @@ export function useCanvasInteractionSession({
     }
     // A press on a selection that cannot move (locked, or holding a
     // generator) leaves it as it is, as a press on any selection does, and
-    // starts nothing.
-    if (!shiftPressed && selectionFixed && isPressOnSelection(item, selectionNodeId)) {
+    // starts nothing. Shift still takes the pressed node out of the selection
+    // on release.
+    if (selectionFixed && isPressOnSelection(item, selectionNodeId)) {
       clearPendingItemGesture();
       setLastDrilldownSource(null);
+      if (shiftPressed && onToggleSelectNode && selectedIdSet.has(selectionNodeId)) {
+        setPendingItemGesture({
+          kind: 'shift-toggle',
+          pointerStart: pointer,
+          selectionNodeId,
+          item,
+          source,
+        });
+      }
       updateSession(null);
       return;
     }

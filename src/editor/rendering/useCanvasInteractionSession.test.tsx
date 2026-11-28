@@ -3136,6 +3136,51 @@ describe('useCanvasInteractionSession', () => {
       expect(result.current.session).toBeNull();
     });
 
+    describe('shift-click on a selection that holds a generator', () => {
+      function shiftClick(nodes: CanvasNode[], selectedNodeIds: string[], item: CanvasItem, nodeId: string) {
+        const params = createHookParams({
+          document: createDocument(nodes),
+          selectedNodeIds,
+          onToggleSelectNode: vi.fn(),
+        });
+        const { result } = renderHook(() => useCanvasInteractionSession(params));
+        const pointer = { x: 400, y: 400 };
+        act(() => {
+          result.current.handleItemPointerDown(item, nodeId, pointer, true);
+        });
+        act(() => {
+          result.current.handleStageMouseUp(makeStageEvent(pointer, 'item', { shiftKey: true }));
+        });
+        return params;
+      }
+
+      it('removes a selected generator from the selection', () => {
+        const generator = { ...createGeneratorItem('noise', 800, 600), id: 'generator' };
+        const rectangle = createRectangleItem({ id: 'rectangle', x: 10, y: 10, width: 50, height: 50 });
+        const params = shiftClick([generator, rectangle], ['rectangle', 'generator'], generator, 'generator');
+        expect(params.onSelectNode).not.toHaveBeenCalled();
+        expect(params.onToggleSelectNode).toHaveBeenCalledWith('generator');
+      });
+
+      it('removes a selected group that holds a generator from the selection', () => {
+        const generator = { ...createGeneratorItem('noise', 800, 600), id: 'generator' };
+        const inGroup = createRectangleItem({ id: 'in-group', x: 350, y: 350, width: 100, height: 100 });
+        const group = { ...createGroupNode([generator, inGroup]), id: 'group' };
+        const rectangle = createRectangleItem({ id: 'rectangle', x: 10, y: 10, width: 50, height: 50 });
+        const params = shiftClick([group, rectangle], ['rectangle', 'group'], inGroup, 'group');
+        expect(params.onSelectNode).not.toHaveBeenCalled();
+        expect(params.onToggleSelectNode).toHaveBeenCalledWith('group');
+      });
+
+      it('removes the other member of the selection, not the generator', () => {
+        const generator = { ...createGeneratorItem('noise', 800, 600), id: 'generator' };
+        const rectangle = createRectangleItem({ id: 'rectangle', x: 350, y: 350, width: 100, height: 100 });
+        const params = shiftClick([generator, rectangle], ['rectangle', 'generator'], rectangle, 'rectangle');
+        expect(params.onSelectNode).not.toHaveBeenCalled();
+        expect(params.onToggleSelectNode).toHaveBeenCalledWith('rectangle');
+      });
+    });
+
     it('reports no generator for an ordinary selection', () => {
       const rectangle = createRectangleItem({ id: 'rectangle', x: 100, y: 100, width: 80, height: 40 });
       const params = createHookParams({
