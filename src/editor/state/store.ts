@@ -24,7 +24,6 @@ import {
 } from '../core/selectionOps';
 import {
   cloneCanvasNode,
-  collectLeafItems,
   getNodeById,
   getNodeEntry,
   getSelectionParentInfo,
@@ -91,6 +90,17 @@ export interface EditorStoreState {
   addImageItem: (item: CanvasItem) => void;
   setCanvasSize: (canvas: CanvasSize) => void;
   setExportScale: (scale: number) => void;
+}
+
+/**
+ * The items an arrow-key nudge moves: every leaf under the node, except that a
+ * locked node, group or item, pins itself and everything inside it.
+ */
+function collectNudgeableItems(node: CanvasNode): CanvasItem[] {
+  if (node.locked) {
+    return [];
+  }
+  return isGroupNode(node) ? node.children.flatMap(collectNudgeableItems) : [node];
 }
 
 function applyStoreAction(state: EditorStoreState, action: EditorAction) {
@@ -342,9 +352,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         .map((nodeId) => getNodeById(get().editor.document.nodes, nodeId))
         .filter((node): node is CanvasNode => Boolean(node));
       const updates = selectedNodes
-        .filter((node) => !(isGroupNode(node) && node.locked))
-        .flatMap(collectLeafItems)
-        .filter((item) => !item.locked)
+        .flatMap(collectNudgeableItems)
         .map((item) => ({
           itemId: item.id,
           changes: item.kind === 'polygon'

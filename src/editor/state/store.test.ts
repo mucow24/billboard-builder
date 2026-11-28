@@ -531,6 +531,30 @@ describe('editor store history', () => {
     });
   });
 
+  it('nudges a selected group while leaving a locked group nested inside it in place (#39)', () => {
+    const b1 = createRectangleItem({ id: 'b1', x: 10, y: 10 });
+    const b2 = createRectangleItem({ id: 'b2', x: 60, y: 10 });
+    const c = createRectangleItem({ id: 'c', x: 200, y: 10 });
+    const inner = createGroupNode([b1, b2], 'Inner');
+    inner.id = 'inner';
+    inner.locked = true;
+    const outer = createGroupNode([inner, c], 'Outer');
+    outer.id = 'outer';
+
+    resetEditorStore({
+      document: { ...createDefaultProjectDocument(), nodes: [outer] },
+      session: { selectedNodeIds: [outer.id] },
+    });
+
+    useEditorStore.getState().nudgeSelectedNodes(5, 0);
+
+    const x = (id: string) =>
+      getEditorState().document.nodes.flatMap(collectLeafItems).find((item) => item.id === id)?.x;
+    expect(x('c')).toBe(205);
+    expect(x('b1')).toBe(10);
+    expect(x('b2')).toBe(60);
+  });
+
   it('locks a mixed multi-selection in one undo step and keeps it selected', () => {
     const free = createRectangleItem({ id: 'free' });
     const pinned = createRectangleItem({ id: 'pinned', locked: true });
