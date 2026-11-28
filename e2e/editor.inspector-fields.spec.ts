@@ -1,0 +1,59 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import {
+  chooseCanvasPreset,
+  clickItem,
+  createProjectDocument,
+  createRectangleFixture,
+  createTextFixture,
+  openFreshEditor,
+  openPropertiesTab,
+  saveAndReadProject,
+  uploadProject,
+} from './support/editor';
+
+const undoButton = (page: Page) => page.getByRole('button', { name: /^Undo/ });
+
+async function openRectangleGeometry(page: Page) {
+  await openFreshEditor(page);
+  await uploadProject(
+    page,
+    createProjectDocument([
+      createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 200, height: 100, cornerRadius: 0 }),
+    ]),
+    'inspector-fields.json',
+  );
+  await clickItem(page, 'r1');
+  await openPropertiesTab(page);
+  await page.getByRole('button', { name: 'Geometry' }).click();
+  await expect(page.getByRole('spinbutton', { name: 'X', exact: true })).toBeVisible();
+}
+
+test.describe('inspector fields', () => {
+  test('PI-13 Escape in a number box discards the typed value', async ({ page }) => {
+    await openRectangleGeometry(page);
+    await expect(undoButton(page)).toBeDisabled();
+
+    const x = page.getByRole('spinbutton', { name: 'X', exact: true });
+    await x.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('150');
+    await page.keyboard.press('Escape');
+    await expect(x).toHaveValue('100');
+    await expect(x).not.toBeFocused();
+
+    // The text box beside a slider behaves the same way.
+    const radius = page.getByRole('spinbutton', { name: 'Corner radius value' });
+    await radius.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('30');
+    await page.keyboard.press('Escape');
+    await expect(radius).toHaveValue('0');
+    await expect(page.getByRole('slider', { name: 'Corner radius' })).toHaveValue('0');
+
+    await expect(undoButton(page)).toBeDisabled();
+    const saved = await saveAndReadProject(page);
+    expect(saved.nodes).toEqual([expect.objectContaining({ id: 'r1', x: 100, cornerRadius: 0 })]);
+  });
+
+});

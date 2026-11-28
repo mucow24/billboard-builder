@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 import { useEditorStore } from '../../../state/store';
@@ -75,5 +76,46 @@ describe('NumberInput slider variant', () => {
     fireEvent.change(input, { target: { value: '7' } });
     fireEvent.blur(input);
     expect(useEditorStore.getState().editor.interactionSnapshot).toBeNull();
+  });
+});
+
+describe('NumberInput typed values', () => {
+  it('Escape discards the typed value in a plain number box', async () => {
+    const onChange = vi.fn();
+    render(<NumberInput label="X" value={5} onChange={onChange} />);
+    const box = screen.getByLabelText('X') as HTMLInputElement;
+    await userEvent.click(box);
+    await userEvent.clear(box);
+    await userEvent.type(box, '42');
+    await userEvent.keyboard('{Escape}');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(box.value).toBe('5');
+    expect(box).not.toHaveFocus();
+  });
+
+  it('Escape discards the typed value in the text box beside a slider', async () => {
+    const onChange = vi.fn();
+    render(<NumberInput label="Op" slider min={0} max={1} step={0.01} digits={2} value={0.5} onChange={onChange} />);
+    const box = screen.getByLabelText('Op value') as HTMLInputElement;
+    await userEvent.click(box);
+    await userEvent.clear(box);
+    await userEvent.type(box, '0.9');
+    await userEvent.keyboard('{Escape}');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(box.value).toBe('0.5');
+  });
+
+  it('a box typed into after an Escape commits again on blur', async () => {
+    const onChange = vi.fn();
+    render(<NumberInput label="X" value={5} onChange={onChange} />);
+    const box = screen.getByLabelText('X') as HTMLInputElement;
+    await userEvent.click(box);
+    await userEvent.type(box, '1');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(box);
+    await userEvent.clear(box);
+    await userEvent.type(box, '7');
+    await userEvent.tab();
+    expect(onChange.mock.calls).toEqual([[7]]);
   });
 });
