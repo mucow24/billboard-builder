@@ -195,6 +195,38 @@ describe('interactionSession', () => {
     expect(commit.item).toMatchObject({ kind: 'rectangle', x: 100, y: 120, width: 160, height: 180 });
   });
 
+  describe('the create click-vs-drag threshold is in screen pixels', () => {
+    const createAt = (zoom: number, start: { x: number; y: number }, end: { x: number; y: number }, move = true) => {
+      const session = createCreateSession('rectangle', start);
+      const resolved = move
+        ? resolveInteractionSession({ ...session, snapDisabled: true }, end, { stageBounds: canvasBounds, zoom })
+        : session;
+      const commit = buildInteractionCommit(resolved, { nodes: [], pointer: end, canvasBounds, zoom });
+      if (commit.kind !== 'create') throw new Error('expected create commit');
+      return commit.item;
+    };
+
+    it('at 800% a 24x16 screen-px drag draws a 3x2 shape, not the default item', () => {
+      expect(createAt(8, { x: 100, y: 100 }, { x: 103, y: 102 })).toMatchObject({ x: 100, y: 100, width: 3, height: 2 });
+    });
+
+    it('at 800% the same drag draws a 3x2 shape when no move was processed', () => {
+      expect(createAt(8, { x: 100, y: 100 }, { x: 103, y: 102 }, false)).toMatchObject({ x: 100, y: 100, width: 3, height: 2 });
+    });
+
+    it('at 20% a click with 1 screen px of jitter drops the default item centred on the click', () => {
+      const item = createAt(0.2, { x: 500, y: 500 }, { x: 505, y: 500 });
+      expect(item.width).toBeGreaterThan(50);
+      expect(item.height).toBeGreaterThan(50);
+      expect(item.x + item.width / 2).toBeCloseTo(500, 0);
+      expect(item.y + item.height / 2).toBeCloseTo(500, 0);
+    });
+
+    it('at 20% a 5 screen-px drag still draws a drag-sized shape', () => {
+      expect(createAt(0.2, { x: 500, y: 500 }, { x: 525, y: 510 })).toMatchObject({ x: 500, y: 500, width: 25, height: 10 });
+    });
+  });
+
   describe('edge "+" commits', () => {
     const lineEnds = [{ x: 100, y: 100 }, { x: 300, y: 100 }];
     const plus = { x: 200, y: 100 };

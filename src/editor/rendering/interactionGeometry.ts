@@ -46,8 +46,9 @@ export interface InteractionItemPreview {
 
 const HANDLE_SIZE = 16;
 const ROTATE_HANDLE_OFFSET = 50;
-// Pointer travel at or below this is a click, not a drag: create tools drop
-// the default-size item centered on the click instead of a drag-sized one.
+// Pointer travel (screen pixels) at or below this is a click, not a drag:
+// create tools drop the default-size item centered on the click instead of a
+// drag-sized one. Divide by the zoom to compare with canvas-unit travel.
 export const CREATE_CLICK_THRESHOLD = 4;
 
 export const RESIZE_HANDLE_NAMES: ResizeHandle[] = [
@@ -853,13 +854,15 @@ export function isCreateTool(
 export function buildCreatedItem(
   tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>,
   startPointer: Point,
-  currentPointer: Point
+  currentPointer: Point,
+  /** The viewport zoom, so that the click threshold is in screen pixels. */
+  zoom = 1
 ): CanvasItem {
   const deltaX = currentPointer.x - startPointer.x;
   const deltaY = currentPointer.y - startPointer.y;
   const distance = Math.hypot(deltaX, deltaY);
 
-  if (distance <= CREATE_CLICK_THRESHOLD) {
+  if (distance <= CREATE_CLICK_THRESHOLD / zoom) {
     switch (tool) {
       case 'text':
         return finalizeCreatedItem(centerDefaultItem(createTextItem(), startPointer));

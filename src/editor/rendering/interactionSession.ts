@@ -968,9 +968,15 @@ export function resolveInteractionSession(
 
 export function buildInteractionCommit(
   resolved: InteractionSession,
-  context: { nodes: CanvasNode[]; pointer: Point; canvasBounds: RenderBox }
+  context: {
+    nodes: CanvasNode[];
+    pointer: Point;
+    canvasBounds: RenderBox;
+    /** The viewport zoom: click-versus-drag thresholds are in screen pixels. */
+    zoom?: number;
+  }
 ): InteractionCommit {
-  const { nodes, pointer } = context;
+  const { nodes, pointer, zoom = 1 } = context;
   // A scaling resize changed the items' pixel-sized settings as well as their
   // boxes, so those are committed too.
   const scaled = isScalingResize(resolved);
@@ -988,8 +994,8 @@ export function buildInteractionCommit(
       pointer.y - resolved.pointerStart.y,
     );
     const item =
-      !resolved.previewItem || travel <= CREATE_CLICK_THRESHOLD
-        ? buildCreatedItem(resolved.tool, resolved.pointerStart, pointer)
+      !resolved.previewItem || travel <= CREATE_CLICK_THRESHOLD / zoom
+        ? buildCreatedItem(resolved.tool, resolved.pointerStart, pointer, zoom)
         : resolved.previewItem;
     return {
       kind: 'create',

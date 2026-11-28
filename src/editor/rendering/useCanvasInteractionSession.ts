@@ -535,6 +535,7 @@ export function useCanvasInteractionSession({
       nodes: document.nodes,
       pointer,
       canvasBounds: stageBounds,
+      zoom: viewport.zoom,
     });
 
     switch (commit.kind) {
@@ -577,7 +578,7 @@ export function useCanvasInteractionSession({
         }
         return;
     }
-  }, [document.nodes, onAddItem, updateGuides, onSetActiveTool, onSelectNodes, onSelectPolygonVertex, onUpdateItem, onUpdateItems, resolveSession, stageBounds]);
+  }, [document.nodes, onAddItem, updateGuides, onSetActiveTool, onSelectNodes, onSelectPolygonVertex, onUpdateItem, onUpdateItems, resolveSession, stageBounds, viewport.zoom]);
 
   const commitActiveSession = useCallback((pointer: Point | null) => {
     const current = sessionRef.current;
