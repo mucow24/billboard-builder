@@ -443,10 +443,17 @@ function applyAspectRatio(
   }
 
   const ratio = originalWidth / originalHeight;
-  const fixedX = handle.includes('left') ? originalWidth : 0;
-  const fixedY = handle.startsWith('top') ? originalHeight : 0;
-  let width = Math.abs(rawEdges.right - rawEdges.left);
-  let height = Math.abs(rawEdges.bottom - rawEdges.top);
+  const movesLeft = handle.includes('left');
+  const movesTop = handle.startsWith('top');
+  const fixedX = movesLeft ? originalWidth : 0;
+  const fixedY = movesTop ? originalHeight : 0;
+  // The dragged edges, signed from the fixed corner: a corner dragged past the
+  // fixed corner has spans of the opposite sign, and the box has to follow it
+  // to that side the way the unconstrained resize does.
+  const spanX = (movesLeft ? rawEdges.left : rawEdges.right) - fixedX;
+  const spanY = (movesTop ? rawEdges.top : rawEdges.bottom) - fixedY;
+  let width = Math.abs(spanX);
+  let height = Math.abs(spanY);
 
   if (height === 0 || width / height > ratio) {
     height = width / ratio;
@@ -454,11 +461,20 @@ function applyAspectRatio(
     width = height * ratio;
   }
 
+  // A span of exactly zero has no side of its own: it keeps the handle's.
+  const directionX = spanX === 0 ? (movesLeft ? -1 : 1) : Math.sign(spanX);
+  const directionY = spanY === 0 ? (movesTop ? -1 : 1) : Math.sign(spanY);
+  const movingX = fixedX + directionX * width;
+  const movingY = fixedY + directionY * height;
+
+  // The dragged edge keeps its name even when it has crossed the fixed one
+  // (left > right, top > bottom): the snapping below reads it by that name,
+  // and normalizeBounds sorts the edges afterwards.
   return {
-    left: handle.includes('left') ? fixedX - width : 0,
-    right: handle.includes('left') ? fixedX : width,
-    top: handle.startsWith('top') ? fixedY - height : 0,
-    bottom: handle.startsWith('top') ? fixedY : height,
+    left: movesLeft ? movingX : fixedX,
+    right: movesLeft ? fixedX : movingX,
+    top: movesTop ? movingY : fixedY,
+    bottom: movesTop ? fixedY : movingY,
   };
 }
 
