@@ -77,6 +77,10 @@ function useDraftNumber(
     }
     const clamped = clampNumberInputValue(num, min, max);
     setDraft(formatDisplayedNumber(clamped, digits));
+    // An untouched box, or one typed back to the value it holds, changes
+    // nothing, so it records no undo step (and keeps the precise value behind
+    // a rounded display).
+    if (draft === formatted || clamped === value) return;
     onChange(clamped);
   }
 
@@ -84,6 +88,7 @@ function useDraftNumber(
     isFocusedRef.current = true;
   }
 
+  // Enter only blurs the box: the blur commits, once.
   function handleBlur() {
     isFocusedRef.current = false;
     if (discardOnBlurRef.current) {
@@ -95,7 +100,6 @@ function useDraftNumber(
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'Enter') {
-      commitDraft();
       event.currentTarget.blur();
     }
     if (event.key === 'Escape') {

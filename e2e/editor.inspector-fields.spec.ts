@@ -56,4 +56,31 @@ test.describe('inspector fields', () => {
     expect(saved.nodes).toEqual([expect.objectContaining({ id: 'r1', x: 100, cornerRadius: 0 })]);
   });
 
+  test('PI-14 Enter in a number box records one undo step', async ({ page }) => {
+    await openRectangleGeometry(page);
+    const x = page.getByRole('spinbutton', { name: 'X', exact: true });
+    await x.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('150');
+    await page.keyboard.press('Enter');
+    await expect(x).toHaveValue('150');
+    await expect(x).not.toBeFocused();
+
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(x).toHaveValue('100');
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
+  test('PI-14 focusing a number box and leaving it without typing records nothing', async ({ page }) => {
+    await openRectangleGeometry(page);
+    await expect(undoButton(page)).toBeDisabled();
+
+    await page.getByRole('spinbutton', { name: 'Y', exact: true }).click();
+    await page.keyboard.press('Tab');
+    await page.getByRole('spinbutton', { name: 'Corner radius value' }).click();
+    await page.getByRole('button', { name: 'Geometry' }).focus();
+
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
 });

@@ -119,3 +119,44 @@ describe('NumberInput typed values', () => {
     expect(onChange.mock.calls).toEqual([[7]]);
   });
 });
+
+describe('NumberInput commits only a change', () => {
+  it('Enter commits the typed value once', async () => {
+    const onChange = vi.fn();
+    render(<NumberInput label="X" value={5} onChange={onChange} />);
+    const box = screen.getByLabelText('X') as HTMLInputElement;
+    await userEvent.click(box);
+    await userEvent.clear(box);
+    await userEvent.type(box, '42{Enter}');
+    expect(onChange.mock.calls).toEqual([[42]]);
+    expect(box).not.toHaveFocus();
+  });
+
+  it('focusing a box and leaving it untouched commits nothing', async () => {
+    const onChange = vi.fn();
+    render(<NumberInput label="X" value={5} onChange={onChange} />);
+    await userEvent.click(screen.getByLabelText('X'));
+    await userEvent.tab();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('leaving a box untouched keeps the precise value behind a rounded display', async () => {
+    const onChange = vi.fn();
+    render(<NumberInput label="Rotation" value={37.43} onChange={onChange} />);
+    const box = screen.getByLabelText('Rotation') as HTMLInputElement;
+    expect(box.value).toBe('37.4');
+    await userEvent.click(box);
+    await userEvent.keyboard('{Enter}');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('typing the value the box already holds commits nothing', async () => {
+    const onChange = vi.fn();
+    render(<NumberInput label="X" value={5} onChange={onChange} />);
+    const box = screen.getByLabelText('X') as HTMLInputElement;
+    await userEvent.click(box);
+    await userEvent.clear(box);
+    await userEvent.type(box, '5{Enter}');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
