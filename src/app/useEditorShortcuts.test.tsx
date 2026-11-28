@@ -784,4 +784,60 @@ describe('useEditorShortcuts', () => {
       button.remove();
     });
   });
+
+  describe('#104 letter shortcuts on other keyboard layouts', () => {
+    it('finds a letter by its key on a non-Latin layout', () => {
+      const harness = createShortcutHarness();
+      renderHook(() => useEditorShortcuts(harness.args));
+
+      // Russian layout: the keys of S, Z, Y, A and R type these letters.
+      const saveUnhandled = dispatchKeyDown(document.body, {
+        key: '\u044b',
+        code: 'KeyS',
+        ctrlKey: true,
+        cancelable: true,
+      });
+      dispatchKeyDown(document.body, { key: '\u044f', code: 'KeyZ', ctrlKey: true, cancelable: true });
+      dispatchKeyDown(document.body, { key: '\u043d', code: 'KeyY', ctrlKey: true, cancelable: true });
+      dispatchKeyDown(document.body, { key: '\u0444', code: 'KeyA', ctrlKey: true, cancelable: true });
+      dispatchKeyDown(document.body, { key: '\u043a', code: 'KeyR', cancelable: true });
+
+      expect(saveUnhandled).toBe(false);
+      expect(harness.onSave).toHaveBeenCalledOnce();
+      expect(harness.undo).toHaveBeenCalledOnce();
+      expect(harness.redo).toHaveBeenCalledOnce();
+      expect(harness.selectAllNodes).toHaveBeenCalledOnce();
+      expect(harness.setActiveTool).toHaveBeenCalledWith('rectangle');
+    });
+
+    it('follows the letters of a Latin layout wherever its keys are', () => {
+      const harness = createShortcutHarness();
+      renderHook(() => useEditorShortcuts(harness.args));
+
+      // AZERTY: Z is on the key of W, A on the key of Q.
+      dispatchKeyDown(document.body, { key: 'z', code: 'KeyW', ctrlKey: true, cancelable: true });
+      dispatchKeyDown(document.body, { key: 'a', code: 'KeyQ', ctrlKey: true, cancelable: true });
+      dispatchKeyDown(document.body, { key: 'w', code: 'KeyZ', ctrlKey: true, cancelable: true });
+
+      expect(harness.undo).toHaveBeenCalledOnce();
+      expect(harness.selectAllNodes).toHaveBeenCalledOnce();
+    });
+
+    it('leaves a letter typed with AltGr alone', () => {
+      const harness = createShortcutHarness();
+      renderHook(() => useEditorShortcuts(harness.args));
+
+      // Polish: AltGr+Z types z with a dot above; Windows reports AltGr as Ctrl+Alt.
+      const unhandled = dispatchKeyDown(document.body, {
+        key: '\u017c',
+        code: 'KeyZ',
+        ctrlKey: true,
+        altKey: true,
+        cancelable: true,
+      });
+
+      expect(unhandled).toBe(true);
+      expect(harness.undo).not.toHaveBeenCalled();
+    });
+  });
 });

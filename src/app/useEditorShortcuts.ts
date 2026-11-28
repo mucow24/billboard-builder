@@ -5,6 +5,7 @@ import {
   readSelectionFromClipboardData,
   writeSelectionToClipboardData,
 } from './clipboard';
+import { getShortcutKey } from './shortcutKey';
 import { isEditableTarget, isTextEntryTarget } from '../editor/rendering/domUtils';
 import { getFirstImageFileFromClipboardData } from '../editor/io/images';
 import { cloneCanvasNode } from '../editor/document/sceneGraph';
@@ -70,7 +71,7 @@ export function useEditorShortcuts({
     function handleKeyDown(event: KeyboardEvent) {
       const hasModifier = event.ctrlKey || event.metaKey;
       const isEditable = isEditableTarget(event.target);
-      const pressedKey = event.key.toLowerCase();
+      const pressedKey = getShortcutKey(event);
 
       // Taken even while suspended, so the browser never offers to save the page instead.
       if (hasModifier && pressedKey === 's') {

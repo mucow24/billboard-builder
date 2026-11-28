@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { isEditableTarget } from '../editor/rendering/domUtils';
+import { getShortcutKey } from './shortcutKey';
 
 export function useKeyHeld(key: string): boolean {
   const [held, setHeld] = useState(false);
@@ -9,7 +10,7 @@ export function useKeyHeld(key: string): boolean {
     const lowerKey = key.toLowerCase();
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key.toLowerCase() !== lowerKey || event.repeat) {
+      if (getShortcutKey(event) !== lowerKey || event.repeat) {
         return;
       }
       // Ctrl+F, Cmd+F or Ctrl+Space is a shortcut of the browser or the
@@ -25,7 +26,7 @@ export function useKeyHeld(key: string): boolean {
     }
 
     function handleKeyUp(event: KeyboardEvent) {
-      if (event.key.toLowerCase() === lowerKey) {
+      if (getShortcutKey(event) === lowerKey) {
         setHeld(false);
       }
     }

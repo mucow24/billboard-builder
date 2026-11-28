@@ -145,4 +145,22 @@ describe('useKeyHeld', () => {
       expect(result.current).toBe(true);
     });
   });
+
+  describe('on a non-Latin keyboard layout (#104)', () => {
+    it('finds a letter key by its position', () => {
+      const { result } = renderHook(() => useKeyHeld('f'));
+      // Russian layout: the key of F types this letter.
+      act(() => { fireKeyDown('\u0430', { code: 'KeyF' }); });
+      expect(result.current).toBe(true);
+      act(() => { window.dispatchEvent(new KeyboardEvent('keyup', { key: '\u0430', code: 'KeyF' })); });
+      expect(result.current).toBe(false);
+    });
+
+    it('follows the letters of a Latin layout wherever its keys are', () => {
+      const { result } = renderHook(() => useKeyHeld('f'));
+      // A layout with another letter on the key of F.
+      act(() => { fireKeyDown('u', { code: 'KeyF' }); });
+      expect(result.current).toBe(false);
+    });
+  });
 });
