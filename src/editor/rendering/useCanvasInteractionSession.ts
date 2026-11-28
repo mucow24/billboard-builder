@@ -27,9 +27,10 @@ import {
   currentSelectionSetSignature,
   getMarqueeSelection,
   resolveInteractionSession,
+  selectionFrameFor,
   type InteractionSession,
+  type OwnedSelectionFrame,
   type PointerGestureSource,
-  type SelectionFrame,
   type SessionWithModifiers,
   type ShapeItem,
 } from './interactionSession';
@@ -168,7 +169,7 @@ export function useCanvasInteractionSession({
   const lastHandledItemPointerEventRef = useRef<HandledItemPointerEvent | null>(null);
   const lastStageDescendantClickRef = useRef<StageDescendantClickSample | null>(null);
   const [session, setSession] = useState<InteractionSession | null>(null);
-  const [selectionFrame, setSelectionFrame] = useState<SelectionFrame | null>(null);
+  const [ownedSelectionFrame, setOwnedSelectionFrame] = useState<OwnedSelectionFrame | null>(null);
   const [lastDrilldownSource, setLastDrilldownSource] = useState<'item-hit' | 'stage-surface' | null>(null);
   const [hasPendingMarquee, setHasPendingMarquee] = useState(false);
   const [hasPendingItemGesture, setHasPendingItemGesture] = useState(false);
@@ -250,6 +251,14 @@ export function useCanvasInteractionSession({
       );
     },
     [cropSession, renderables, session]
+  );
+
+  const selectionSetSignature = useMemo(() => currentSelectionSetSignature(selectedItems.map((item) => item.id)), [selectedItems]);
+  // Only a frame made for the items selected now: one kept from another
+  // selection would lend it that selection's rotation.
+  const selectionFrame = useMemo(
+    () => selectionFrameFor(ownedSelectionFrame, selectionSetSignature),
+    [ownedSelectionFrame, selectionSetSignature],
   );
 
   const renderedSelectedItems = useMemo(() => renderedItems.filter((item) => selectedLeafIdSet.has(item.id)), [renderedItems, selectedLeafIdSet]);
@@ -350,21 +359,21 @@ export function useCanvasInteractionSession({
     }
   }, [activeTool, updateGuides, session, updateSession]);
 
-  const selectionSetSignature = useMemo(() => currentSelectionSetSignature(selectedItems.map((item) => item.id)), [selectedItems]);
-
   useEffect(() => {
     if (selectedItems.length <= 1) {
-      setSelectionFrame(null);
+      setOwnedSelectionFrame(null);
       return;
     }
     if (session?.kind === 'group-drag' || session?.kind === 'group-resize' || session?.kind === 'group-rotate') {
       return;
     }
-    setSelectionFrame((current) => {
-      const rotation = current && currentSelectionSetSignature(selectedItems.map((item) => item.id)) === selectionSetSignature
-        ? current.rotation
-        : 0;
-      return getSelectionFrameForRotation(selectedItems, rotation) ?? (groupBounds ? { bounds: groupBounds, rotation } : null);
+    setOwnedSelectionFrame((current) => {
+      // The frame keeps its rotation while the same items stay selected (their
+      // geometry may have changed); any other selection gets an upright one.
+      const rotation = selectionFrameFor(current, selectionSetSignature)?.rotation ?? 0;
+      const frame =
+        getSelectionFrameForRotation(selectedItems, rotation) ?? (groupBounds ? { bounds: groupBounds, rotation } : null);
+      return frame ? { frame, selectionSignature: selectionSetSignature } : null;
     });
   }, [groupBounds, selectedItems, selectionSetSignature, session?.kind]);
 
@@ -551,7 +560,15 @@ export function useCanvasInteractionSession({
         onSelectNodes(commit.nodeIds);
         return;
       case 'group':
-        setSelectionFrame(commit.selectionFrame);
+        // The frame belongs to the items the gesture transformed.
+        setOwnedSelectionFrame(
+          commit.selectionFrame
+            ? {
+                frame: commit.selectionFrame,
+                selectionSignature: currentSelectionSetSignature(commit.updates.map((update) => update.itemId)),
+              }
+            : null,
+        );
         if (onUpdateItems) {
           onUpdateItems(commit.updates);
         } else {

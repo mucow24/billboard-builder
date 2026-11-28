@@ -434,6 +434,111 @@ describe('useCanvasInteractionSession', () => {
     }
   });
 
+  it('gives a different multi-selection an upright frame after a rotated one', () => {
+    const first = createRectangleItem({ x: 100, y: 100, width: 80, height: 40 });
+    const second = createRectangleItem({ x: 220, y: 100, width: 80, height: 40 });
+    const third = createRectangleItem({ x: 100, y: 400, width: 200, height: 50 });
+    const fourth = createRectangleItem({ x: 100, y: 500, width: 200, height: 50 });
+    const params = createHookParams({
+      document: createDocument([first, second, third, fourth]),
+      selectedNodeIds: [first.id, second.id],
+      onUpdateItems: vi.fn(),
+    });
+    // Every render's frame, so a frame that is wrong for one render only
+    // (until an effect corrects it) is caught as well.
+    const renderedFrames: Array<{ selection: string[]; rotation: number | null }> = [];
+    const { result, rerender } = renderHook(
+      (hookParams) => {
+        const hook = useCanvasInteractionSession(hookParams);
+        renderedFrames.push({
+          selection: hookParams.selectedNodeIds,
+          rotation: hook.renderedSelectionFrame?.rotation ?? null,
+        });
+        return hook;
+      },
+      { initialProps: params },
+    );
+    const bounds = result.current.renderedGroupBounds!;
+    const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+
+    act(() => {
+      result.current.beginGroupRotate({ x: center.x, y: center.y - 100 });
+    });
+    act(() => {
+      result.current.handleStageMouseUp(makeStageEvent({ x: center.x + 100, y: center.y }, 'shape'));
+    });
+
+    const updates = params.onUpdateItems!.mock.calls.at(-1)?.[0] as Array<{ itemId: string; changes: Partial<CanvasItem> }>;
+    const rotatedItems = [first, second].map((item) => ({
+      ...item,
+      ...(updates.find((entry) => entry.itemId === item.id)?.changes ?? {}),
+    } as CanvasItem));
+    const rotatedDocument = createDocument([...rotatedItems, third, fourth]);
+
+    rerender({ ...params, document: rotatedDocument });
+    expect(result.current.renderedSelectionFrame?.rotation).toBeCloseTo(90, 0);
+
+    const otherSelection = [third.id, fourth.id];
+    rerender({ ...params, document: rotatedDocument, selectedNodeIds: otherSelection });
+
+    expect(result.current.renderedSelectionFrame).toEqual({
+      bounds: { x: 100, y: 400, width: 200, height: 150 },
+      rotation: 0,
+    });
+    expect(
+      renderedFrames.filter((entry) => entry.selection === otherSelection).map((entry) => entry.rotation),
+    ).not.toContain(90);
+    expect(
+      renderedFrames
+        .filter((entry) => entry.selection === otherSelection)
+        .every((entry) => entry.rotation === 0),
+    ).toBe(true);
+
+    // A resize of the new selection goes through that upright frame.
+    act(() => {
+      result.current.beginGroupResize('middle-right', { x: 300, y: 475 });
+    });
+    const session = result.current.session;
+    expect(session?.kind).toBe('group-resize');
+    if (session?.kind === 'group-resize') {
+      expect(session.frameRotation).toBe(0);
+    }
+  });
+
+  it('keeps the rotated frame when the same items are selected again in another order', () => {
+    const first = createRectangleItem({ x: 100, y: 100, width: 80, height: 40 });
+    const second = createRectangleItem({ x: 220, y: 100, width: 80, height: 40 });
+    const params = createHookParams({
+      document: createDocument([first, second]),
+      selectedNodeIds: [first.id, second.id],
+      onUpdateItems: vi.fn(),
+    });
+    const { result, rerender } = renderHook((hookParams) => useCanvasInteractionSession(hookParams), { initialProps: params });
+    const bounds = result.current.renderedGroupBounds!;
+    const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+
+    act(() => {
+      result.current.beginGroupRotate({ x: center.x, y: center.y - 100 });
+    });
+    act(() => {
+      result.current.handleStageMouseUp(makeStageEvent({ x: center.x + 100, y: center.y }, 'shape'));
+    });
+
+    const updates = params.onUpdateItems!.mock.calls.at(-1)?.[0] as Array<{ itemId: string; changes: Partial<CanvasItem> }>;
+    const rotatedItems = [first, second].map((item) => ({
+      ...item,
+      ...(updates.find((entry) => entry.itemId === item.id)?.changes ?? {}),
+    } as CanvasItem));
+
+    rerender({
+      ...params,
+      document: createDocument(rotatedItems),
+      selectedNodeIds: [second.id, first.id],
+    });
+
+    expect(result.current.renderedSelectionFrame?.rotation).toBeCloseTo(90, 0);
+  });
+
   it('resizes a rotated group using the rotated frame axes', () => {
     const first = createRectangleItem({ x: 100, y: 100, width: 80, height: 40 });
     const second = createRectangleItem({ x: 220, y: 100, width: 80, height: 40 });
