@@ -83,4 +83,29 @@ test.describe('inspector fields', () => {
     await expect(undoButton(page)).toBeDisabled();
   });
 
+  test('PI-15 typing in Text content is one undo step', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createTextFixture({ id: 't1', x: 180, y: 180, width: 320, height: 96, text: 'Hi' }),
+      ]),
+      'inspector-text.json',
+    );
+    await clickItem(page, 't1');
+    await openPropertiesTab(page);
+    await expect(undoButton(page)).toBeDisabled();
+
+    const field = page.getByLabel('Text content');
+    await field.click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' there');
+    await expect(field).toHaveValue('Hi there');
+    await page.getByRole('button', { name: 'Geometry' }).focus();
+
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(field).toHaveValue('Hi');
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
 });
