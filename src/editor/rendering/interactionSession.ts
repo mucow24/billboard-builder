@@ -177,7 +177,7 @@ export const PICKUP_DRAG_THRESHOLD = 3;
 const SHIFT_AXIS_LOCK_DISTANCE = 6;
 
 export type InteractionCommit =
-  // The gesture changes nothing (a tap on a line's "+").
+  // The gesture changes nothing (a click on an item, a tap on a line's "+").
   | { kind: 'none' }
   | { kind: 'create'; item: CanvasItem; nextTool: 'select' }
   | { kind: 'marquee'; nodeIds: string[] }
@@ -1013,6 +1013,17 @@ export function buildInteractionCommit(
       kind: 'marquee',
       nodeIds: getMarqueeSelection(resolved, nodes),
     };
+  }
+
+  // A press and release on an item that stays within the click slop is a
+  // click: it moves nothing. The solver snaps even an unmoved box, so
+  // committing its preview would pull an item near a guide onto it.
+  if (
+    (resolved.kind === 'drag' || resolved.kind === 'group-drag') &&
+    Math.hypot(pointer.x - resolved.pointerStart.x, pointer.y - resolved.pointerStart.y) <
+      PICKUP_DRAG_THRESHOLD / zoom
+  ) {
+    return { kind: 'none' };
   }
 
   if ('previewItems' in resolved) {

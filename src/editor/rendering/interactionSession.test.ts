@@ -4,6 +4,7 @@ import {
   buildInteractionCommit,
   buildRenderedRenderables,
   createCreateSession,
+  createDragSession,
   createGroupDragSession,
   createGroupResizeSession,
   createGroupRotateSession,
@@ -278,6 +279,50 @@ describe('interactionSession', () => {
       expect(commit.changes).toMatchObject({
         vertices: [lineEnds[0], plus, lineEnds[1], { x: 300, y: 300 }, { x: 100, y: 300 }],
       });
+    });
+  });
+
+  describe('a press and release within the click slop moves nothing', () => {
+    // 3 units off the canvas centre lines: inside the snap distance at zoom 1.
+    const nearGuides = createRectangleItem({ id: 'near', x: 515, y: 515, width: 200, height: 160 });
+    const other = createRectangleItem({ id: 'other', x: 100, y: 100, width: 80, height: 60 });
+    const press = { x: 600, y: 600 };
+
+    const commitDrag = (release: { x: number; y: number }, zoom: number) => {
+      const session = createDragSession(nearGuides, press, [other]);
+      const resolved = resolveInteractionSession(session, release, { stageBounds: canvasBounds, zoom });
+      return buildInteractionCommit(resolved, { nodes: [nearGuides, other], pointer: release, canvasBounds, zoom });
+    };
+
+    it('commits nothing for a drag that never moved, though the solver snaps the box', () => {
+      const resolved = resolveInteractionSession(createDragSession(nearGuides, press, [other]), press, {
+        stageBounds: canvasBounds,
+      });
+      if (resolved.kind !== 'drag') throw new Error('expected a drag session');
+      expect(resolved.previewItem).toMatchObject({ x: 512, y: 512 });
+
+      expect(commitDrag(press, 1)).toEqual({ kind: 'none' });
+    });
+
+    it('judges the slop in screen pixels', () => {
+      // 8 canvas units at 25% is 2 screen pixels: a click.
+      expect(commitDrag({ x: 608, y: 600 }, 0.25)).toEqual({ kind: 'none' });
+      // 1 canvas unit at 400% is 4 screen pixels: a drag.
+      expect(commitDrag({ x: 601, y: 600 }, 4)).toMatchObject({ kind: 'single-item', itemId: 'near' });
+    });
+
+    it('commits nothing for a group drag that never moved', () => {
+      const session = createGroupDragSession(press, {
+        selectedItems: [nearGuides, other],
+        siblingItems: [],
+        activeSelectionFrame: { bounds: { x: 100, y: 100, width: 615, height: 575 }, rotation: 0 },
+      });
+      if (!session) throw new Error('expected a group drag session');
+      const resolved = resolveInteractionSession(session, press, { stageBounds: canvasBounds });
+
+      expect(
+        buildInteractionCommit(resolved, { nodes: [nearGuides, other], pointer: press, canvasBounds, zoom: 1 }),
+      ).toEqual({ kind: 'none' });
     });
   });
 
