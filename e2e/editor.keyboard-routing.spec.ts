@@ -1,0 +1,105 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import {
+  canvasPointsToPage,
+  clickEmptyCanvas,
+  clickItem,
+  collectLeafNodes,
+  copySelectionToClipboardPayload,
+  createProjectDocument,
+  createRectangleFixture,
+  createTextFixture,
+  openFavoritesTab,
+  openFreshEditor,
+  openLayersTab,
+  openPropertiesTab,
+  openToolbarPopover,
+  pasteClipboardPayloadOnActiveElement,
+  readRenderSnapshot,
+  readStageDebug,
+  saveAndReadProject,
+  uploadProject,
+  waitForBundledFonts,
+} from './support/editor';
+import { mockGoogleFonts } from './support/googleFonts';
+
+/**
+ * A key pressed for a field, a menu or a dialog belongs to it, and a key the
+ * canvas takes does not reach it (KB-14 to KB-18, CB-11).
+ */
+
+async function selectedIds(page: Page) {
+  return ((await readStageDebug(page)).selectedItems ?? []).map((item) => item.id);
+}
+
+async function geometryOf(page: Page, id: string) {
+  const snapshot = await readRenderSnapshot(page);
+  const item = snapshot.selectedItems.find((candidate) => candidate.id === id);
+  if (!item) {
+    throw new Error(`${id} is not selected.`);
+  }
+  const { x, y, width } = item.geometry;
+  return { x: Math.round(x), y: Math.round(y), width: Math.round(width) };
+}
+
+async function savedLeaves(page: Page) {
+  const project = await saveAndReadProject(page);
+  return collectLeafNodes(project.nodes as Array<Record<string, unknown>>);
+}
+
+/** The names of the Layers rows, top first, read from their reorder grips. */
+async function layerOrder(page: Page) {
+  const labels = await page.getByTestId('layers-tab-body').getByRole('button', { name: /^Reorder / }).evaluateAll(
+    (grips) => grips.map((grip) => grip.getAttribute('aria-label') ?? ''),
+  );
+  return labels.map((label) => label.replace(/^Reorder /, ''));
+}
+
+function selectTool(page: Page) {
+  return page.getByRole('button', { name: 'Select (V)' });
+}
+
+test.describe('keyboard routing between fields, menus and the canvas', () => {
+  test('KB-14 undo and redo typed in a text or number field stay in the field', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 200, height: 100 })]),
+    );
+    await clickItem(page, 'r1');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => geometryOf(page, 'r1')).toMatchObject({ x: 101 });
+
+    await test.step('the canvas name field undoes its own typing', async () => {
+      await page.getByRole('button', { name: 'Rename canvas' }).click();
+      const name = page.getByTestId('canvas-name-input');
+      const originalName = await name.inputValue();
+      await name.press('ControlOrMeta+a');
+      await page.keyboard.type('Hello');
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect(name).toHaveValue(originalName);
+      await page.keyboard.press('ControlOrMeta+y');
+      await page.keyboard.press('ControlOrMeta+Shift+z');
+      expect(await geometryOf(page, 'r1')).toMatchObject({ x: 101 });
+      await name.press('Escape');
+    });
+
+    await test.step('outside the fields the canvas undoes and redoes', async () => {
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect.poll(() => geometryOf(page, 'r1')).toMatchObject({ x: 100 });
+      await page.keyboard.press('ControlOrMeta+Shift+z');
+      await expect.poll(() => geometryOf(page, 'r1')).toMatchObject({ x: 101 });
+    });
+
+    await test.step('a number box being typed in leaves the canvas history alone', async () => {
+      await openPropertiesTab(page);
+      await page.getByRole('button', { name: 'Geometry' }).click();
+      const width = page.getByRole('spinbutton', { name: 'Width', exact: true });
+      await width.fill('250');
+      await page.keyboard.press('ControlOrMeta+z');
+      await page.keyboard.press('ControlOrMeta+y');
+      expect(await geometryOf(page, 'r1')).toMatchObject({ x: 101, width: 200 });
+    });
+  });
+});

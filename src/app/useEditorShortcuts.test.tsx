@@ -745,4 +745,43 @@ describe('useEditorShortcuts', () => {
     expect(copyUnhandled).toBe(true);
     expect(clipboardData.getData(APP_CLIPBOARD_MIME_TYPE)).toBe('');
   });
+
+  describe('keys meant for a field, a menu or a dialog', () => {
+    it('#53 leaves undo and redo in a text or number field to the field', () => {
+      const harness = createShortcutHarness();
+      renderHook(() => useEditorShortcuts(harness.args));
+      const targets = [
+        Object.assign(document.createElement('input'), { type: 'text' }),
+        Object.assign(document.createElement('input'), { type: 'number' }),
+        document.createElement('textarea'),
+      ];
+
+      for (const target of targets) {
+        document.body.appendChild(target);
+        expect(dispatchKeyDown(target, { key: 'z', ctrlKey: true, cancelable: true })).toBe(true);
+        expect(dispatchKeyDown(target, { key: 'Z', metaKey: true, shiftKey: true, cancelable: true })).toBe(true);
+        expect(dispatchKeyDown(target, { key: 'y', ctrlKey: true, cancelable: true })).toBe(true);
+        target.remove();
+      }
+
+      expect(harness.undo).not.toHaveBeenCalled();
+      expect(harness.redo).not.toHaveBeenCalled();
+    });
+
+    it('#53 still undoes the canvas from a focused slider or button', () => {
+      const harness = createShortcutHarness();
+      renderHook(() => useEditorShortcuts(harness.args));
+      const slider = Object.assign(document.createElement('input'), { type: 'range' });
+      const button = document.createElement('button');
+      document.body.append(slider, button);
+
+      expect(dispatchKeyDown(slider, { key: 'z', ctrlKey: true, cancelable: true })).toBe(false);
+      expect(dispatchKeyDown(button, { key: 'y', ctrlKey: true, cancelable: true })).toBe(false);
+
+      expect(harness.undo).toHaveBeenCalledOnce();
+      expect(harness.redo).toHaveBeenCalledOnce();
+      slider.remove();
+      button.remove();
+    });
+  });
 });

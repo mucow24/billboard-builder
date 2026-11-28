@@ -5,7 +5,7 @@ import {
   readSelectionFromClipboardData,
   writeSelectionToClipboardData,
 } from './clipboard';
-import { isEditableTarget } from '../editor/rendering/domUtils';
+import { isEditableTarget, isTextEntryTarget } from '../editor/rendering/domUtils';
 import { getFirstImageFileFromClipboardData } from '../editor/io/images';
 import { cloneCanvasNode } from '../editor/document/sceneGraph';
 import type { CanvasTool } from '../editor/document/documentTypes';
@@ -84,7 +84,9 @@ export function useEditorShortcuts({
         return;
       }
 
-      if (hasModifier && pressedKey === 'z') {
+      // Undo and redo in a field undo its typing, not the canvas.
+      const isTextEntry = isTextEntryTarget(event.target);
+      if (hasModifier && !isTextEntry && pressedKey === 'z') {
         event.preventDefault();
         if (event.shiftKey) {
           redo();
@@ -93,7 +95,7 @@ export function useEditorShortcuts({
         undo();
         return;
       }
-      if (hasModifier && pressedKey === 'y') {
+      if (hasModifier && !isTextEntry && pressedKey === 'y') {
         event.preventDefault();
         redo();
         return;
