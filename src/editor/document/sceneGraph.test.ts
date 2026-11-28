@@ -212,6 +212,53 @@ describe('scene graph helpers', () => {
     expect(nextNodes[0]?.kind).toBe('text');
   });
 
+  describe('a dissolving group hands its hidden, opacity and lock state to the children it leaves (#37)', () => {
+    function makeGroup(state: { hidden?: boolean; opacity?: number; locked?: boolean }) {
+      const group = createGroupNode(
+        [createRectangleItem({ id: 'a' }), createRectangleItem({ id: 'b', opacity: 0.5 })],
+        'Group'
+      );
+      group.id = 'g';
+      return { ...group, ...state };
+    }
+    /** What the canvas draws: each visible leaf with the opacity it is drawn at. */
+    function drawn(nodes: ReturnType<typeof removeNodesByIds>) {
+      return flattenVisibleLeafNodes(nodes).map(
+        ({ item, effectiveOpacity }) => `${item.id}:${Math.round(effectiveOpacity * 100) / 100}`
+      );
+    }
+    function lockedIds(nodes: ReturnType<typeof removeNodesByIds>) {
+      return nodes.flatMap(collectLeafItems).filter((item) => item.locked).map((item) => item.id);
+    }
+
+    it('when delete leaves one child', () => {
+      expect(drawn(removeNodesByIds([makeGroup({ hidden: true })], new Set(['a'])))).toEqual([]);
+      expect(drawn(removeNodesByIds([makeGroup({ opacity: 0.4 })], new Set(['a'])))).toEqual(['b:0.2']);
+      expect(lockedIds(removeNodesByIds([makeGroup({ locked: true })], new Set(['a'])))).toEqual(['b']);
+    });
+
+    it('when delete cascades through a nested group', () => {
+      const outer = createGroupNode([makeGroup({ hidden: true }), createRectangleItem({ id: 'c' })], 'Outer');
+      outer.opacity = 0.5;
+      const nodes = removeNodesByIds([outer], new Set(['a', 'c']));
+      expect(nodes.map((node) => node.id)).toEqual(['b']);
+      expect(nodes[0]).toMatchObject({ hidden: true, opacity: 0.25 });
+    });
+
+    it('when a child is dragged out and the group dissolves', () => {
+      const nodes = moveNode([makeGroup({ hidden: true, opacity: 0.4 })], 'a', null, 1);
+      expect(nodes.map((node) => node.id)).toEqual(['b', 'a']);
+      expect(nodes[0]).toMatchObject({ hidden: true });
+      expect(nodes[0].opacity).toBeCloseTo(0.2);
+    });
+
+    it('when the group is ungrouped', () => {
+      expect(drawn(ungroupNode([makeGroup({ opacity: 0.4 })], 'g')!.nextNodes)).toEqual(['a:0.4', 'b:0.2']);
+      expect(drawn(ungroupNode([makeGroup({ hidden: true })], 'g')!.nextNodes)).toEqual([]);
+      expect(lockedIds(ungroupNode([makeGroup({ locked: true })], 'g')!.nextNodes)).toEqual(['a', 'b']);
+    });
+  });
+
   it('removes a group entirely when delete removes all of its children', () => {
     const first = createRectangleItem({ id: 'first' });
     const second = createTextItem({ id: 'second' });

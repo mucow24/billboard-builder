@@ -290,6 +290,24 @@ export function insertNodesAt(
   });
 }
 
+/**
+ * A child that takes its group's place when the group goes (dissolved down to
+ * one child, or ungrouped) must look and behave as it did inside it: the
+ * group's opacity multiplies into the child's, and the group's hidden and
+ * locked flags carry over.
+ */
+function promoteOutOfGroup(group: GroupNode, child: CanvasNode): CanvasNode {
+  if (group.opacity === 1 && !group.hidden && !group.locked) {
+    return child;
+  }
+  return {
+    ...child,
+    opacity: child.opacity * group.opacity,
+    hidden: child.hidden || group.hidden,
+    locked: child.locked || group.locked,
+  };
+}
+
 export function removeNodesByIds(nodes: CanvasNode[], nodeIds: Set<string>): CanvasNode[] {
   const nextNodes: CanvasNode[] = [];
 
@@ -308,7 +326,7 @@ export function removeNodesByIds(nodes: CanvasNode[], nodeIds: Set<string>): Can
       continue;
     }
     if (nextChildren.length === 1) {
-      nextNodes.push(nextChildren[0]);
+      nextNodes.push(promoteOutOfGroup(node, nextChildren[0]));
       continue;
     }
 
@@ -337,7 +355,7 @@ function dissolveGroupIfDeficient(nodes: CanvasNode[], groupId: string): CanvasN
     if (node.id === groupId) {
       if (node.children.length === 0) continue; // remove empty group
       if (node.children.length === 1) {
-        result.push(node.children[0]); // promote sole child
+        result.push(promoteOutOfGroup(node, node.children[0])); // promote sole child
         continue;
       }
       result.push(node); // group is fine
@@ -348,7 +366,7 @@ function dissolveGroupIfDeficient(nodes: CanvasNode[], groupId: string): CanvasN
     // After dissolving the target inside this group, check if THIS group is now deficient
     if (nextChildren.length === 0) continue;
     if (nextChildren.length === 1) {
-      result.push(nextChildren[0]);
+      result.push(promoteOutOfGroup(node, nextChildren[0]));
       continue;
     }
     result.push({ ...node, children: nextChildren });
@@ -452,7 +470,11 @@ export function ungroupNode(
   const childIds = groupNode.children.map((child) => child.id);
   const nextNodes = updateChildren(nodes, entry.parent?.id ?? null, (children) => {
     const nextChildren = children.slice();
-    nextChildren.splice(entry.index, 1, ...groupNode.children);
+    nextChildren.splice(
+      entry.index,
+      1,
+      ...groupNode.children.map((child) => promoteOutOfGroup(groupNode, child))
+    );
     return nextChildren;
   });
   return { nextNodes, childIds };
