@@ -1,0 +1,109 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+
+import { createRectangleItem } from '../../document/documentDefaults';
+import type { StoredFavorite } from '../../persistence/favoriteLibraryService';
+
+import { FavoriteRow } from './FavoriteRow';
+
+const favorite: StoredFavorite = {
+  id: 'fav-1',
+  name: 'Alpha',
+  color: '#ff0000',
+  nodes: [createRectangleItem({ id: 'fav-1-rect' })],
+  fonts: [],
+  createdAt: '2026-03-19T12:00:00.000Z',
+  updatedAt: '2026-03-19T12:00:00.000Z',
+};
+
+function Host({ onInsert, onCommitRename }: { onInsert: () => void; onCommitRename: (name: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <FavoriteRow
+      favorite={favorite}
+      isEditing={editing}
+      isDragging={false}
+      onStartEdit={() => setEditing(true)}
+      onCommitRename={onCommitRename}
+      onCancelEdit={() => setEditing(false)}
+      onInsert={onInsert}
+      onDelete={() => {}}
+      onRecolor={() => {}}
+    />
+  );
+}
+
+const wait = (ms: number) =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+
+function startRename() {
+  fireEvent.click(screen.getByLabelText('Rename Alpha'));
+  const input = document.querySelector('.favorite-name-input') as HTMLInputElement;
+  input.focus();
+  fireEvent.change(input, { target: { value: 'Renamed' } });
+  return input;
+}
+
+// A mouse press: the name field blurs on mouse down, the click follows later.
+async function press(target: HTMLElement, input: HTMLInputElement) {
+  fireEvent.mouseDown(target);
+  target.focus();
+  fireEvent.blur(input);
+  await wait(100);
+  fireEvent.mouseUp(target);
+  fireEvent.click(target);
+}
+
+describe('FavoriteRow rename', () => {
+  it('commits the name and inserts nothing when the swatch ends the rename', async () => {
+    const onInsert = vi.fn();
+    const onCommitRename = vi.fn();
+    render(<Host onInsert={onInsert} onCommitRename={onCommitRename} />);
+    const input = startRename();
+
+    await press(screen.getByLabelText('Swatch color for Alpha'), input);
+
+    expect(onInsert).not.toHaveBeenCalled();
+    expect(onCommitRename).toHaveBeenCalledWith('Renamed');
+    expect(document.querySelector('.favorite-name-input')).toBeNull();
+  });
+
+  it('commits the name and inserts nothing when the row body ends the rename', async () => {
+    const onInsert = vi.fn();
+    const onCommitRename = vi.fn();
+    render(<Host onInsert={onInsert} onCommitRename={onCommitRename} />);
+    const input = startRename();
+
+    await press(screen.getByLabelText('Insert Alpha'), input);
+
+    expect(onInsert).not.toHaveBeenCalled();
+    expect(onCommitRename).toHaveBeenCalledWith('Renamed');
+  });
+
+  it('commits the name and does not re-open editing when the pencil ends the rename', async () => {
+    const onCommitRename = vi.fn();
+    render(<Host onInsert={() => {}} onCommitRename={onCommitRename} />);
+    const input = startRename();
+
+    await press(screen.getByLabelText('Rename Alpha'), input);
+
+    expect(onCommitRename).toHaveBeenCalledWith('Renamed');
+    expect(document.querySelector('.favorite-name-input')).toBeNull();
+  });
+
+  it('still inserts on a plain click, and opens editing from a plain pencil click', () => {
+    const onInsert = vi.fn();
+    render(<Host onInsert={onInsert} onCommitRename={() => {}} />);
+
+    fireEvent.mouseDown(screen.getByLabelText('Insert Alpha'));
+    fireEvent.click(screen.getByLabelText('Insert Alpha'));
+    expect(onInsert).toHaveBeenCalledTimes(1);
+
+    fireEvent.mouseDown(screen.getByLabelText('Rename Alpha'));
+    fireEvent.click(screen.getByLabelText('Rename Alpha'));
+    expect(document.querySelector('.favorite-name-input')).not.toBeNull();
+  });
+});

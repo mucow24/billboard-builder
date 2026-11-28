@@ -1,8 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import {
+  clickItem,
   createGroupedProjectDocument,
   createRectangleFixture,
+  openFavoritesTab,
   openFreshEditor,
   openLayersTab,
   uploadProject,
@@ -51,5 +53,59 @@ test.describe('layer drag autoscroll', () => {
       .evaluateAll((grips) => grips.map((grip) => grip.getAttribute('aria-label')));
     expect(names).toHaveLength(60);
     expect(names.indexOf('Reorder Layer 59')).toBeGreaterThan(50);
+  });
+});
+
+test.describe('favorite rename', () => {
+  async function startRename(page: Page) {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createGroupedProjectDocument([
+        createRectangleFixture({ id: 'fav-rect', x: 180, y: 180, width: 220, height: 120 }),
+      ]),
+      'favorite-rename.json',
+    );
+    await clickItem(page, 'fav-rect');
+    await page.getByRole('button', { name: 'Save as favorite' }).click();
+    await expect(page.getByRole('status')).toHaveText('Added to favorites');
+    await openFavoritesTab(page);
+    await page.getByRole('button', { name: 'Rename Rectangle favorite' }).click();
+    const input = page.locator('.favorite-name-input');
+    await input.fill('Renamed favorite');
+    return input;
+  }
+
+  // A real press: the name field loses focus on mouse down, and the click lands
+  // some time later.
+  async function slowClick(page: Page, name: string) {
+    const box = await page.getByRole('button', { name }).boundingBox();
+    expect(box).toBeTruthy();
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(150);
+    await page.mouse.up();
+  }
+
+  async function expectOnlyOneRectangleLayer(page: Page) {
+    await openLayersTab(page);
+    await expect(page.getByRole('button', { name: 'Rectangle', exact: true })).toHaveCount(1);
+  }
+
+  test('clicking the swatch to finish a rename saves the name and inserts nothing', async ({ page }) => {
+    const input = await startRename(page);
+    await slowClick(page, 'Swatch color for Rectangle favorite');
+    await expect(input).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Insert Renamed favorite' })).toBeVisible();
+    await expectOnlyOneRectangleLayer(page);
+  });
+
+  test('clicking the pencil to finish a rename saves the name and does not re-open editing', async ({ page }) => {
+    const input = await startRename(page);
+    await slowClick(page, 'Rename Rectangle favorite');
+    await expect(input).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Insert Renamed favorite' })).toBeVisible();
+    await page.waitForTimeout(100);
+    await expect(page.locator('.favorite-name-input')).toHaveCount(0);
   });
 });
