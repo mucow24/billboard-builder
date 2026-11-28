@@ -8,6 +8,7 @@ import {
   openFavoritesTab,
   openFreshEditor,
   openLayersTab,
+  saveAndReadProject,
   uploadProject,
 } from './support/editor';
 
@@ -163,4 +164,25 @@ test.describe('layer row buttons', () => {
     await expect(groupRow).toHaveAttribute('aria-pressed', 'true');
   });
 
+  test('double-clicking inside the rename field selects a word and keeps the rename going', async ({ page }) => {
+    await openGroupProject(page);
+    const groupRow = page.getByTestId('layers-row-kb-group');
+    await groupRow.getByRole('button', { name: 'Rename group' }).click();
+    const input = page.locator('.layer-rename-input');
+    await input.fill('Alpha Beta');
+    await input.dblclick();
+
+    await expect(page.getByTestId('layers-tab-body')).toBeVisible();
+    await expect(input).toBeVisible();
+    await input.press('Enter');
+    const saved = await saveAndReadProject(page);
+    expect(saved.nodes).toEqual([expect.objectContaining({ id: 'kb-group', name: 'Alpha Beta' })]);
+  });
+
+  test('double-clicking a row button does not jump to the Properties tab', async ({ page }) => {
+    await openGroupProject(page);
+    await page.getByTestId('layers-row-kb-rect').getByRole('button', { name: 'Lock layer' }).dblclick();
+    await expect(page.getByTestId('layers-tab-body')).toBeVisible();
+    await expect(page.getByTestId('properties-tab-body')).toHaveCount(0);
+  });
 });

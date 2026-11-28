@@ -191,7 +191,11 @@ export function LayersInspectorTab({
                       onSelectNode(row.selectableNodeId);
                     }
                   }}
-                  onDoubleClick={() => {
+                  onDoubleClick={(e) => {
+                    // A double-click inside a button or the rename field belongs to it.
+                    if ((e.target as Element).closest('button, input') !== null) {
+                      return;
+                    }
                     onSelectNode(row.selectableNodeId);
                     onOpenProperties();
                   }}

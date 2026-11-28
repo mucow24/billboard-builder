@@ -533,5 +533,25 @@ describe('LayersInspectorTab', () => {
 
       expect(props.onSelectNode).toHaveBeenCalledTimes(1);
     });
+
+    it('does not open properties when a row button or the rename field is double-clicked', () => {
+      const props = renderGroupRow();
+
+      fireEvent.doubleClick(screen.getAllByRole('button', { name: 'Lock layer' })[0]);
+      fireEvent.doubleClick(screen.getByRole('button', { name: 'Collapse Hero Group' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Rename group' }));
+      fireEvent.doubleClick(document.querySelector('.layer-rename-input') as HTMLElement);
+
+      expect(props.onOpenProperties).not.toHaveBeenCalled();
+      expect(document.querySelector('.layer-rename-input')).not.toBeNull();
+    });
+
+    it('opens properties when the label itself is double-clicked', () => {
+      const props = renderGroupRow();
+
+      fireEvent.doubleClick(screen.getByTestId(`layers-primary-label-${props.group.id}`));
+
+      expect(props.onOpenProperties).toHaveBeenCalledTimes(1);
+    });
   });
 });
