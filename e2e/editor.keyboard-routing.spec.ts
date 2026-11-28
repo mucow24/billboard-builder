@@ -102,4 +102,26 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
       expect(await geometryOf(page, 'r1')).toMatchObject({ x: 101, width: 200 });
     });
   });
+
+  test('KB-16 arrow keys in the Favorites sort menu do not reach the canvas', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 200, height: 100 })]),
+    );
+    await clickItem(page, 'r1');
+    await page.getByRole('button', { name: 'Save as favorite' }).click();
+    await expect(page.getByRole('status')).toHaveText('Added to favorites');
+    await openFavoritesTab(page);
+
+    const sortTrigger = page.getByTestId('favorites-tab-body').locator('.inspector-rail-menu-trigger');
+    await sortTrigger.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('group', { name: 'Sort favorites' })).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Shift+ArrowDown');
+    await page.keyboard.press('ArrowUp');
+    expect(await geometryOf(page, 'r1')).toMatchObject({ x: 100, y: 100 });
+    await expect(page.getByRole('button', { name: /^Undo/ })).toBeDisabled();
+  });
 });
