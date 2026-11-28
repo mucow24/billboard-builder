@@ -69,4 +69,44 @@ test.describe('Image mirror', () => {
       });
     }
   });
+
+  // Bug #20: a picture turned inside its frame (in crop mode) was mirrored
+  // about a corner instead of in place: turned 90 degrees it landed wholly
+  // outside its frame, and the mirrored image showed nothing.
+  test('flips a picture turned a quarter inside its frame in place', async ({ page }) => {
+    // The 160x90 picture turned 90 degrees fills a 90x160 frame at (520, 320):
+    // picture (u, v) is drawn at frame (90 - v, u), so the circle (45, 45) is
+    // at frame (45, 45) and the orange block, around (103, 45), at (45, 103).
+    const image = createImageFixture({
+      id: 'turned-image',
+      width: 90,
+      height: 160,
+      sourceTransform: { x: 90, y: 0, width: 160, height: 90, rotation: 90 },
+    });
+
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      { ...createProjectDocument([image]), background: '#ffffffff' },
+      'image-mirror-turned.json',
+    );
+    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
+
+    // The circle's centre, and the point as far in from the frame's far end,
+    // which falls inside the orange block.
+    const points = [
+      { x: 520 + 45, y: 320 + 45 },
+      { x: 520 + 45, y: 320 + 160 - 45 },
+    ];
+    expect(await exportAndSample(page, points)).toEqual(['cyan', 'orange']);
+
+    await clickItem(page, 'turned-image');
+    await openPropertiesTab(page);
+    const mirrorButton = page.getByRole('button', { name: 'Mirror' });
+    await mirrorButton.click();
+    await expect(mirrorButton).toHaveAttribute('aria-pressed', 'true');
+
+    // Mirrored across the picture's own width: the two swap along the frame.
+    expect(await exportAndSample(page, points)).toEqual(['orange', 'cyan']);
+  });
 });

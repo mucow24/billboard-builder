@@ -76,13 +76,27 @@ export function buildResetImageCropChange(
   };
 }
 
+/**
+ * How the picture's wrapper is placed in the item's frame: scaled by `scaleX`,
+ * then turned by `rotation` degrees, then moved to (`x`, `y`).
+ *
+ * The picture is turned about its own top-left corner, (`sourceTransform.x`,
+ * `sourceTransform.y`). A mirrored picture flips about its own vertical axis
+ * and keeps its footprint, so its wrapper starts at the picture's top-right
+ * corner: the top-left one moved along the picture's turned width.
+ */
 export function getImageNodePresentation(
   sourceTransform: ImageSourceTransform,
   mirrorHorizontal: boolean,
 ): ImageNodePresentation {
+  const angle = (sourceTransform.rotation * Math.PI) / 180;
   return {
-    x: mirrorHorizontal ? sourceTransform.x + sourceTransform.width : sourceTransform.x,
-    y: sourceTransform.y,
+    x: mirrorHorizontal
+      ? sourceTransform.x + sourceTransform.width * Math.cos(angle)
+      : sourceTransform.x,
+    y: mirrorHorizontal
+      ? sourceTransform.y + sourceTransform.width * Math.sin(angle)
+      : sourceTransform.y,
     width: sourceTransform.width,
     height: sourceTransform.height,
     rotation: sourceTransform.rotation,
