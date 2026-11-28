@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createDefaultProjectDocument, createImageItem } from '../document/documentDefaults';
+import {
+  createDefaultProjectDocument,
+  createGeneratorItem,
+  createImageItem,
+} from '../document/documentDefaults';
 import { normalizeProjectDocument } from '../document/documentNormalizer';
+import { serializeProjectDocument } from '../document/documentSchema';
 import { CanvasPersistenceService } from './canvasPersistenceService';
 import type { RawCanvasStore } from './indexedDbCanvasStore';
 
@@ -102,6 +107,24 @@ describe('CanvasPersistenceService', () => {
 
     await expect(service.load()).resolves.toBeNull();
     expect(store.clear).toHaveBeenCalledOnce();
+  });
+
+  it('opens a saved canvas whose generator count was stored as a decimal, rounded, and keeps it stored', async () => {
+    const layer = createGeneratorItem('bands', 1024, 1024);
+    const saved = JSON.parse(
+      serializeProjectDocument({ ...createDefaultProjectDocument(), nodes: [layer] }),
+    );
+    saved.nodes[0].generatorParams.stripeCount = 5.5;
+    const store = createMockStore({ read: vi.fn().mockResolvedValue(JSON.stringify(saved)) });
+    const service = new CanvasPersistenceService(store);
+
+    const loaded = await service.load();
+
+    expect(loaded?.nodes[0]).toMatchObject({
+      kind: 'generator',
+      generatorParams: { generatorType: 'bands', stripeCount: 6 },
+    });
+    expect(store.clear).not.toHaveBeenCalled();
   });
 
   it('clears persisted state on request', async () => {

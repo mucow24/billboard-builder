@@ -1,3 +1,4 @@
+import { getGenerator } from '../generators';
 import { splitColorAlpha } from '../generators/colorUtils';
 import { fontFamilyUseOf } from '../fonts/boldWeight';
 import { clampFinite } from './clampFinite';
@@ -154,6 +155,29 @@ function normalizeGradientFill<T extends { fill: string; secondaryFill?: string;
 }
 
 /**
+ * Rounds the whole-number settings of a generator layer: the fields its
+ * generator marks `integer`. A decimal typed into one used to be stored as
+ * typed, so a saved canvas may hold one. Returns the same object when there
+ * is nothing to round, so the layer is not drawn again after every edit.
+ */
+function roundWholeNumberParams(params: GeneratorParams): GeneratorParams {
+  let rounded: Record<string, unknown> | null = null;
+  for (const field of getGenerator(params.generatorType)?.fields ?? []) {
+    if (!field.integer) {
+      continue;
+    }
+    const value = (params as unknown as Record<string, unknown>)[field.key];
+    if (typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value)) {
+      rounded ??= { ...params };
+      rounded[field.key] = Math.round(value);
+    }
+  }
+  return rounded ? (rounded as unknown as GeneratorParams) : params;
+}
+
+/**
+ * Whole-number settings are rounded (see `roundWholeNumberParams`).
+ *
  * Scanlines used to carry their transparency in the color's alpha digits.
  * Opacity is now a setting of its own, so a layer saved without one takes its
  * opacity from that alpha and keeps the color opaque: it looks the same.
@@ -161,7 +185,8 @@ function normalizeGradientFill<T extends { fill: string; secondaryFill?: string;
  * Diagonal bands saved before the bands were centered on the item keep their
  * old layout, so they look the same too.
  */
-function normalizeGeneratorParams(params: GeneratorParams): GeneratorParams {
+function normalizeGeneratorParams(savedParams: GeneratorParams): GeneratorParams {
+  const params = roundWholeNumberParams(savedParams);
   if (params.generatorType === 'bands') {
     return typeof params.stripeCentered === 'boolean'
       ? params

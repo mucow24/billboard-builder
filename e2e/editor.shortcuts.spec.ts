@@ -14,6 +14,7 @@ import {
   createLineFixture,
   createProjectDocument,
   createRectangleFixture,
+  createSimpleGroupFixture,
   createTextFixture,
   cutSelectionToClipboardPayload,
   dragEmptyCanvas,
@@ -517,6 +518,35 @@ test.describe('editor shortcuts', () => {
     clipboardProject = await saveAndReadProject(page);
     groupedNodes = (clipboardProject.nodes as SavedNode[]).filter((node) => node.kind === 'group');
     expect(groupedNodes).toHaveLength(2);
+  });
+
+  test('CB-11 a copied group that is locked and hidden is pasted locked and hidden', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(page, createSimpleGroupFixture(), 'clipboard-locked-group.json');
+
+    await openLayersTab(page);
+    const groupRow = page.getByTestId('layers-row-simple-group');
+    await groupRow.getByRole('button', { name: 'Lock layer' }).click();
+    await groupRow.getByRole('button', { name: 'Hide layer' }).click();
+    await clickLayerRow(page, 'Simple Group');
+
+    const copied = await copySelectionToClipboardPayload(page);
+    expect(copied.defaultPrevented).toBe(true);
+    const pasted = await pasteClipboardPayload(page, copied.payload);
+    expect(pasted.defaultPrevented).toBe(true);
+
+    // Both group rows show the locked and the hidden state; their items have neither.
+    await expect(page.getByRole('button', { name: 'Simple Group', exact: true })).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Unlock layer' })).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Show layer' })).toHaveCount(2);
+
+    const groups = ((await saveAndReadProject(page)).nodes as SavedNode[]).filter(
+      (node) => node.kind === 'group',
+    );
+    expect(groups).toEqual([
+      expect.objectContaining({ id: 'simple-group', locked: true, hidden: true }),
+      expect.objectContaining({ locked: true, hidden: true }),
+    ]);
   });
 
   test('CB-06 CB-07 CB-08 prioritizes app clipboard payloads, pastes images, and ignores clipboard events from editable targets', async ({

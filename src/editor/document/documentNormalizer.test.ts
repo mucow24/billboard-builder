@@ -14,6 +14,7 @@ import {
   normalizeProjectDocument,
 } from './documentNormalizer';
 import type { BandsGeneratorParams, GeneratorCanvasItem, ImageCanvasItem } from './documentTypes';
+import { getAllGenerators } from '../generators';
 import { rgba } from '../generators/colorUtils';
 
 describe('document normalizer', () => {
@@ -616,5 +617,71 @@ describe('document normalizer', () => {
 
     // The same object, so the layer is not drawn again after every edit.
     expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toBe(bands.generatorParams);
+  });
+
+  // Every number setting of every generator, set to a decimal: the ones the
+  // inspector marks as whole numbers come back rounded, the others untouched.
+  const numberFields = getAllGenerators().flatMap((spec) =>
+    spec.fields
+      .filter((field) => field.type === 'range')
+      .map((field) => ({ generatorType: spec.type, key: field.key, integer: Boolean(field.integer) })),
+  );
+
+  it.each(numberFields.filter((field) => field.integer))(
+    'rounds the whole-number setting $key of a $generatorType layer',
+    ({ generatorType, key }) => {
+      const layer = createGeneratorItem(generatorType, 1024, 1024);
+      const decimalParams = { ...layer.generatorParams, [key]: 5.5 };
+
+      const normalized = normalizeProjectDocument({
+        version: 2,
+        nodes: [{ ...layer, generatorParams: decimalParams } as GeneratorCanvasItem],
+        fonts: [],
+      });
+
+      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({
+        ...decimalParams,
+        [key]: 6,
+      });
+    },
+  );
+
+  it.each(numberFields.filter((field) => !field.integer))(
+    'leaves a decimal in the setting $key of a $generatorType layer',
+    ({ generatorType, key }) => {
+      const layer = createGeneratorItem(generatorType, 1024, 1024);
+      const decimalParams = { ...layer.generatorParams, [key]: 0.25 };
+
+      const normalized = normalizeProjectDocument({
+        version: 2,
+        nodes: [{ ...layer, generatorParams: decimalParams } as GeneratorCanvasItem],
+        fonts: [],
+      });
+
+      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({ [key]: 0.25 });
+    },
+  );
+
+  it('marks the count and pixel settings of the generators as whole numbers', () => {
+    expect(
+      numberFields.filter((field) => field.integer).map((field) => `${field.generatorType}.${field.key}`).sort(),
+    ).toEqual([
+      'bands.stripeCount',
+      'burst.burstRays',
+      'perspectiveGrid.perspectiveDepth',
+      'perspectiveGrid.perspectiveRows',
+      'scanlines.scanlineHeight',
+      'scanlines.scanlineSpacing',
+      'shapes.count',
+      'zigzags.count',
+    ]);
+  });
+
+  it('keeps the locked and hidden state of a group', () => {
+    const group = { ...createGroupNode([createRectangleItem()]), locked: true, hidden: true };
+
+    const normalized = normalizeProjectDocument({ version: 2, nodes: [group], fonts: [] });
+
+    expect(normalized.nodes[0]).toMatchObject({ kind: 'group', locked: true, hidden: true });
   });
 });
