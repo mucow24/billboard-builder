@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ImageSourceTransform } from '../document/documentTypes';
-import { getImageNodePresentation } from './imagePresentation';
+import { getImageNodePresentation, scaleImageSourceTransform } from './imagePresentation';
 
 interface Pt {
   x: number;
@@ -71,5 +71,67 @@ describe('getImageNodePresentation', () => {
     // A 200x100 picture turned 90 degrees fills a 100x200 frame exactly.
     const st: ImageSourceTransform = { x: 100, y: 0, width: 200, height: 100, rotation: 90 };
     expect(pictureBounds(st, true)).toEqual({ left: 0, top: 0, right: 100, bottom: 200 });
+  });
+});
+
+describe('scaleImageSourceTransform', () => {
+  it('scales an unturned picture in the frame axes', () => {
+    expect(
+      scaleImageSourceTransform({ x: -50, y: -20, width: 300, height: 150, rotation: 0 }, 2, 0.5),
+    ).toEqual({ x: -100, y: -10, width: 600, height: 75, rotation: 0 });
+  });
+
+  // Bug #22: a picture turned a quarter inside its frame was stretched along
+  // the frame's axes in its own, so it no longer filled the frame.
+  it.each([
+    // A 200x100 picture turned to fill a 100x200 frame, the frame made 200x200.
+    { rotation: 90, st: { x: 100, y: 0, width: 200, height: 100 }, frame: { w: 100, h: 200 } },
+    { rotation: -90, st: { x: 0, y: 200, width: 200, height: 100 }, frame: { w: 100, h: 200 } },
+    { rotation: 270, st: { x: 0, y: 200, width: 200, height: 100 }, frame: { w: 100, h: 200 } },
+    { rotation: 180, st: { x: 200, y: 100, width: 200, height: 100 }, frame: { w: 200, h: 100 } },
+  ])('keeps a picture turned $rotation degrees filling its frame', ({ rotation, st, frame }) => {
+    const before: ImageSourceTransform = { ...st, rotation };
+    expect(pictureBounds(before)).toEqual({ left: 0, top: 0, right: frame.w, bottom: frame.h });
+
+    for (const [ratioX, ratioY] of [
+      [2, 1],
+      [1, 3],
+      [0.5, 1.5],
+    ]) {
+      const after = scaleImageSourceTransform(before, ratioX, ratioY);
+      expect(after.rotation).toBe(rotation);
+      expect(pictureBounds(after)).toEqual({
+        left: 0,
+        top: 0,
+        right: round(frame.w * ratioX),
+        bottom: round(frame.h * ratioY),
+      });
+    }
+  });
+
+  it('scales a picture turned by any other angle evenly, about where its centre goes', () => {
+    const before: ImageSourceTransform = { x: 20, y: -30, width: 200, height: 100, rotation: 30 };
+    const after = scaleImageSourceTransform(before, 2, 1);
+    // Even: the picture keeps its proportions, by the larger of the two ratios.
+    expect(after.width).toBeCloseTo(400, 6);
+    expect(after.height).toBeCloseTo(200, 6);
+    expect(after.rotation).toBe(30);
+    // Its centre goes where the frame's stretch takes the old centre.
+    const centre = (st: ImageSourceTransform) => pictureToFrame(st, false, { x: st.width / 2, y: st.height / 2 });
+    const oldCentre = centre(before);
+    const newCentre = centre(after);
+    expect(newCentre.x).toBeCloseTo(oldCentre.x * 2, 2);
+    expect(newCentre.y).toBeCloseTo(oldCentre.y, 2);
+  });
+
+  it('scales a turned picture exactly when both ratios are the same', () => {
+    const before: ImageSourceTransform = { x: 20, y: -30, width: 200, height: 100, rotation: 30 };
+    expect(scaleImageSourceTransform(before, 1.5, 1.5)).toEqual({
+      x: 30,
+      y: -45,
+      width: 300,
+      height: 150,
+      rotation: 30,
+    });
   });
 });

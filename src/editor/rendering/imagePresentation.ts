@@ -19,17 +19,70 @@ export interface ImageNodePresentation {
   y: number;
 }
 
+/** Degrees within which a picture's turn counts as a whole number of quarter turns. */
+const QUARTER_TURN_EPSILON = 0.001;
+
+/** The number of quarter turns (0 to 3) in `degrees`, or null when it is not a whole number of them. */
+function quarterTurnsOf(degrees: number): number | null {
+  const quarters = degrees / 90;
+  const whole = Math.round(quarters);
+  if (Math.abs(quarters - whole) * 90 > QUARTER_TURN_EPSILON) return null;
+  return ((whole % 4) + 4) % 4;
+}
+
+/**
+ * The picture's placement after its frame is stretched by `ratioX` across and
+ * `ratioY` down. Its top-left corner, (x, y), is a point of the frame and is
+ * stretched with it; its width and height run along the picture's own axes.
+ *
+ * - Unturned or turned half way, the picture's axes are the frame's.
+ * - Turned a quarter either way, the picture's width runs down the frame and
+ *   its height across, so each is stretched by the other ratio.
+ * - Turned by any other angle, the picture cannot be stretched unevenly
+ *   without shearing it. It is scaled evenly instead, by the larger ratio so
+ *   that it still reaches as far as the stretched frame, about the point of
+ *   the frame its centre is stretched to.
+ */
 export function scaleImageSourceTransform(
   sourceTransform: ImageSourceTransform,
   ratioX: number,
   ratioY: number,
 ): ImageSourceTransform {
+  const quarters = quarterTurnsOf(sourceTransform.rotation);
+  if (ratioX === ratioY || quarters === 0 || quarters === 2) {
+    return {
+      ...sourceTransform,
+      x: sourceTransform.x * ratioX,
+      y: sourceTransform.y * ratioY,
+      width: sourceTransform.width * ratioX,
+      height: sourceTransform.height * ratioY,
+    };
+  }
+  if (quarters !== null) {
+    return {
+      ...sourceTransform,
+      x: sourceTransform.x * ratioX,
+      y: sourceTransform.y * ratioY,
+      width: sourceTransform.width * ratioY,
+      height: sourceTransform.height * ratioX,
+    };
+  }
+
+  const scale = Math.max(ratioX, ratioY);
+  const angle = (sourceTransform.rotation * Math.PI) / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  // From the picture's top-left corner to its centre, in the frame's axes.
+  const halfX = (sourceTransform.width / 2) * cos - (sourceTransform.height / 2) * sin;
+  const halfY = (sourceTransform.width / 2) * sin + (sourceTransform.height / 2) * cos;
+  const centreX = (sourceTransform.x + halfX) * ratioX;
+  const centreY = (sourceTransform.y + halfY) * ratioY;
   return {
     ...sourceTransform,
-    x: sourceTransform.x * ratioX,
-    y: sourceTransform.y * ratioY,
-    width: sourceTransform.width * ratioX,
-    height: sourceTransform.height * ratioY,
+    x: centreX - halfX * scale,
+    y: centreY - halfY * scale,
+    width: sourceTransform.width * scale,
+    height: sourceTransform.height * scale,
   };
 }
 

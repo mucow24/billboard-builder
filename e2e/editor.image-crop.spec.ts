@@ -22,6 +22,8 @@ import {
   setCanvasTestHooksEnabled,
   uploadProject,
   collectLeafNodes,
+  canvasPointToPage,
+  exportPngPixels,
 } from './support/editor';
 
 async function expectActiveLayerId(page: Page, nodeId: string) {
@@ -889,5 +891,75 @@ test.describe('editor image crop', () => {
     expect(Math.abs(cropSession.fullImageItem.rotation)).toBeGreaterThan(10);
     expect(cropSession.cropHandleViewportPoints?.['top-left']?.x).toBeCloseTo(initialTopLeft.x, 1);
     expect(cropSession.cropHandleViewportPoints?.['top-left']?.y).toBeCloseTo(initialTopLeft.y, 1);
+  });
+});
+
+test.describe('Image with its picture turned inside its frame', () => {
+  type Ink = 'cyan' | 'orange' | 'other';
+
+  /** Export > PNG and name the colour of the image fixture at each point of the frame at (520, 320). */
+  async function exportAndSampleFrame(page: Page, framePoints: Array<{ x: number; y: number }>): Promise<Ink[]> {
+    const pixels = await exportPngPixels(
+      page,
+      framePoints.map((point) => ({ x: 520 + point.x, y: 320 + point.y })),
+    );
+    return pixels.map(({ r, g, b }) => {
+      // The fixture's circle is #22d3ee, its rounded rectangle #f97316.
+      if (r < 90 && g > 170 && b > 190) return 'cyan';
+      if (r > 200 && g > 70 && g < 160 && b < 80) return 'orange';
+      return 'other';
+    });
+  }
+
+  // Bug #22: an uneven resize stretched a quarter-turned picture along the
+  // frame's axes in its own, so it no longer filled the frame: part of the
+  // frame was left empty and the rest of the picture was cut off.
+  test('a side-handle resize stretches the turned picture with its frame', async ({ page }) => {
+    // The 160x90 picture turned 90 degrees fills a 90x160 frame: picture
+    // (u, v) is drawn at frame (90 - v, u).
+    const image = createImageFixture({
+      id: 'turned-image',
+      width: 90,
+      height: 160,
+      preserveAspectRatio: false,
+      sourceTransform: { x: 90, y: 0, width: 160, height: 90, rotation: 90 },
+    });
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      { ...createGroupedProjectDocument([image]), background: '#ffffffff' },
+      'image-turned-resize.json',
+    );
+    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
+
+    await clickItem(page, 'turned-image');
+    await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+    const handleBox = await page.getByTestId('canvas-shape-handle-middle-right').boundingBox();
+    if (!handleBox) throw new Error('Expected the middle-right handle to be visible.');
+    await setCanvasTestHooksEnabled(page, false);
+    const end = await canvasPointToPage(page, { x: 520 + 180, y: 320 + 80 });
+    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(end.x, handleBox.y + handleBox.height / 2, { steps: 18 });
+    await page.mouse.up();
+    await setCanvasTestHooksEnabled(page, true);
+
+    const saved = collectLeafNodes((await saveAndReadProject(page)).nodes as Array<Record<string, unknown>>).find(
+      (node) => node.id === 'turned-image',
+    );
+    const width = Number(saved?.width);
+    expect(width).toBeGreaterThan(170);
+    expect(width).toBeLessThan(190);
+    expect(Number(saved?.height)).toBe(160);
+
+    // Stretched across with the frame, the picture still fills it: picture
+    // (u, v) is now at frame (width - v * width / 90, u). Picture row v = 40
+    // runs through the circle (centre (45, 45), radius 24) and the orange
+    // block (x 82 to 124, y 20 to 70).
+    const x = width - (40 * width) / 90;
+    expect(await exportAndSampleFrame(page, [{ x, y: 45 }, { x, y: 115 }])).toEqual(['cyan', 'orange']);
+    // The frame's far left still shows the picture (its dark background), not the canvas.
+    const [corner] = await exportPngPixels(page, [{ x: 520 + 3, y: 320 + 3 }]);
+    expect(corner.r + corner.g + corner.b).toBeLessThan(200);
   });
 });
