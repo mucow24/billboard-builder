@@ -5,6 +5,7 @@ import {
   createGroupNodeFixture,
   createGroupedProjectDocument,
   createRectangleFixture,
+  doubleClickItem,
   dragItemTo,
   openFreshEditor,
   openLayersTab,
@@ -81,5 +82,56 @@ test.describe('canvas selection and drag gestures', () => {
     await page.keyboard.press('ControlOrMeta+z');
     await expect(lockedRow.getByRole('button', { name: 'Lock layer' })).toBeVisible();
     await expect(groupRow.getByRole('button', { name: 'Unlock layer' })).toBeVisible();
+  });
+
+  test('GD-16 siblings shift-selected inside a drilled-into group drag and toggle as themselves, not as the group', async ({
+    page,
+  }) => {
+    const document = createGroupedProjectDocument([
+      createGroupNodeFixture(
+        [rectangle('sibling-x', 160, 0), rectangle('sibling-y', 340, 1), rectangle('sibling-w', 520, 2)],
+        { id: 'sibling-group', name: 'Sibling Group' },
+      ),
+    ]);
+
+    await openFreshEditor(page);
+    await uploadProject(page, document, 'drilled-siblings.json');
+    await setCanvasTestHooksEnabled(page, false);
+    await openLayersTab(page);
+    const activeRows = page.locator('.layer-row.active');
+    const expectActiveRows = async (ids: string[]) => {
+      await expect(activeRows).toHaveCount(ids.length);
+      for (const id of ids) {
+        await expect(page.getByTestId(`layers-row-${id}`)).toHaveClass(/active/);
+      }
+    };
+    const before = await readLeafPositions(page);
+
+    // Select the group, drill into X, then Shift-click its sibling Y.
+    await clickItem(page, 'sibling-y');
+    await expectActiveRows(['sibling-group']);
+    await doubleClickItem(page, 'sibling-x');
+    await expectActiveRows(['sibling-x']);
+    await clickItem(page, 'sibling-y', { shiftKey: true });
+    await expectActiveRows(['sibling-x', 'sibling-y']);
+
+    // Dragging X moves the two siblings, not the whole group.
+    await dragItemTo(page, 'sibling-x', 220 + 100, 250 + 150);
+    await expectActiveRows(['sibling-x', 'sibling-y']);
+    const after = await readLeafPositions(page);
+    const moved = {
+      x: after['sibling-x'].x - before['sibling-x'].x,
+      y: after['sibling-x'].y - before['sibling-x'].y,
+    };
+    expect(moved.x).toBeGreaterThan(80);
+    expect(moved.y).toBeGreaterThan(130);
+    expect(after['sibling-y']).toEqual({ x: before['sibling-y'].x + moved.x, y: before['sibling-y'].y + moved.y });
+    expect(after['sibling-w']).toEqual(before['sibling-w']);
+
+    // Shift-click adds the third sibling, and takes one out again.
+    await clickItem(page, 'sibling-w', { shiftKey: true });
+    await expectActiveRows(['sibling-x', 'sibling-y', 'sibling-w']);
+    await clickItem(page, 'sibling-x', { shiftKey: true });
+    await expectActiveRows(['sibling-y', 'sibling-w']);
   });
 });
