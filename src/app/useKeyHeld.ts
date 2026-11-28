@@ -12,6 +12,11 @@ export function useKeyHeld(key: string): boolean {
       if (event.key.toLowerCase() !== lowerKey || event.repeat) {
         return;
       }
+      // Ctrl+F, Cmd+F or Ctrl+Space is a shortcut of the browser or the
+      // system, not a hold of this key.
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
       if (isEditableTarget(event.target)) {
         return;
       }

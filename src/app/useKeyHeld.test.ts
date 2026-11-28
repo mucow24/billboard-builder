@@ -119,4 +119,30 @@ describe('useKeyHeld', () => {
       expect(result.current).toBe(false);
     });
   });
+
+  describe('with Ctrl, Cmd or Alt held (#57)', () => {
+    it('leaves Ctrl+F, Cmd+F and Alt+F to the browser', () => {
+      const { result } = renderHook(() => useKeyHeld('f'));
+      for (const modifier of ['ctrlKey', 'metaKey', 'altKey'] as const) {
+        let event: KeyboardEvent | undefined;
+        act(() => { event = fireKeyDown('f', { [modifier]: true, cancelable: true }); });
+        expect(event?.defaultPrevented).toBe(false);
+        expect(result.current).toBe(false);
+      }
+    });
+
+    it('leaves Ctrl+Space to the browser', () => {
+      const { result } = renderHook(() => useKeyHeld(' '));
+      let event: KeyboardEvent | undefined;
+      act(() => { event = fireKeyDown(' ', { ctrlKey: true, cancelable: true }); });
+      expect(event?.defaultPrevented).toBe(false);
+      expect(result.current).toBe(false);
+    });
+
+    it('still holds with Shift', () => {
+      const { result } = renderHook(() => useKeyHeld('f'));
+      act(() => { fireKeyDown('F', { shiftKey: true, cancelable: true }); });
+      expect(result.current).toBe(true);
+    });
+  });
 });
