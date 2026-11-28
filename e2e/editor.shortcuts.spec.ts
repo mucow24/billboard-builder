@@ -94,6 +94,15 @@ function expectSavedGroup(project: Record<string, unknown>, nodeId: string): Sav
   return group;
 }
 
+/** The node ids of the Layers rows, front to back, the way the panel lists them. */
+function layerRowIds(page: Page) {
+  return page
+    .locator('[data-testid^="layers-primary-label-"]')
+    .evaluateAll((labels) =>
+      labels.map((label) => label.getAttribute('data-testid')!.replace('layers-primary-label-', '')),
+    );
+}
+
 test.describe('editor shortcuts', () => {
   test('toggles inspector tabs and switches tools via keyboard', async ({ page }) => {
     await openFreshEditor(page);
@@ -236,6 +245,27 @@ test.describe('editor shortcuts', () => {
 
     await dragEmptyCanvas(page, { x: 80, y: 80 }, { x: 380, y: 320 });
     await expect(page.getByTestId('canvas-group-rotater')).toBeAttached();
+  });
+
+  test('KB-10 Cmd/Ctrl+A leaves hidden layers out, so Delete keeps them (#41)', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createRectangleFixture({ id: 'shown', name: 'Shown', zIndex: 0 }),
+        createRectangleFixture({ id: 'hidden', name: 'Hidden', x: 500, hidden: true, zIndex: 1 }),
+      ]),
+    );
+    await openLayersTab(page);
+
+    await page.keyboard.press(`${modifier}+A`);
+    await expect(page.locator('.layer-row.active')).toHaveCount(1);
+    await expect(page.locator('.layer-row.active [data-testid="layers-primary-label-shown"]')).toHaveCount(1);
+
+    await page.keyboard.press('Delete');
+    await expect.poll(() => layerRowIds(page)).toEqual(['hidden']);
+    const project = await saveAndReadProject(page);
+    expect((project.nodes as SavedNode[]).map((node) => node.id)).toEqual(['hidden']);
   });
 
   test('KB-13 toggles bold and italic on the selected text with Cmd/Ctrl+B and Cmd/Ctrl+I', async ({ page }) => {

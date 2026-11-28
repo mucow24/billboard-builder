@@ -7,6 +7,7 @@ import {
 } from './selectionOps';
 import {
   createEllipseItem,
+  createGroupNode,
   createRectangleItem,
   createTextItem,
 } from '../document/documentDefaults';
@@ -44,5 +45,15 @@ describe('selectionOps', () => {
     const nodeC = createTextItem({ id: 'node-c' });
 
     expect(selectAllNodes([nodeA, nodeB, nodeC])).toEqual(['node-a', 'node-c']);
+  });
+
+  it('excludes hidden nodes from select all, groups included (#41)', () => {
+    const visible = createRectangleItem({ id: 'visible' });
+    const hidden = createEllipseItem({ id: 'hidden', hidden: true });
+    const hiddenGroup = createGroupNode([createTextItem(), createRectangleItem()], 'Hidden');
+    hiddenGroup.hidden = true;
+    const shownGroup = createGroupNode([createTextItem({ hidden: true }), createRectangleItem()], 'Shown');
+
+    expect(selectAllNodes([visible, hidden, hiddenGroup, shownGroup])).toEqual(['visible', shownGroup.id]);
   });
 });
