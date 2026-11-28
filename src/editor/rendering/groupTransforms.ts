@@ -133,6 +133,21 @@ function getResizedFrameAxes(
     bottom = axes.bottom;
   }
 
+  // A handle dragged past the opposite edge leaves the edges in reverse
+  // order. Mapping the items into such a frame mirrors them, and a mirrored
+  // box can only be written back as one turned a quarter or half turn, with
+  // its content turned too. Put the edges back in order and keep the frame at
+  // least 1 px, as normalizeRect does for an upright frame, so the items are
+  // scaled into the frame on both paths.
+  if (right < left) {
+    [left, right] = [right, left];
+  }
+  if (bottom < top) {
+    [top, bottom] = [bottom, top];
+  }
+  right = Math.max(right, left + 1);
+  bottom = Math.max(bottom, top + 1);
+
   return {
     ...axes,
     left,

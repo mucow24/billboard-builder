@@ -53,6 +53,10 @@ async function wholePixelPoints(page: Page, canvasPoints: CanvasPoint[]): Promis
   });
 }
 
+function normalizeDegrees(degrees: number): number {
+  return ((degrees % 360) + 360) % 360;
+}
+
 function offsetBy(point: CanvasPoint, delta: CanvasPoint): CanvasPoint {
   return { x: point.x + delta.x, y: point.y + delta.y };
 }
@@ -180,6 +184,64 @@ test.describe('group resize through the selection frame', () => {
       expect(Number(item.width)).toBeCloseTo(frame.width + alongFrame, 3);
       expect(Number(item.height)).toBeCloseTo(100, 3);
       expect(Number(item.rotation)).toBeCloseTo(frame.rotation, 3);
+    }
+  });
+
+  test('GT-13 a side handle of a rotated multi-selection dragged past the opposite edge keeps the items turned with the frame', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createRectangleFixture({ id: 'upper', x: 300, y: 300, width: 300, height: 100, zIndex: 0 }),
+        createRectangleFixture({ id: 'lower', x: 300, y: 500, width: 300, height: 100, zIndex: 1 }),
+      ]),
+      'rotated-group-resize-flip.json',
+    );
+    await dragEmptyCanvas(page, { x: 260, y: 260 }, { x: 640, y: 640 });
+    const rotated = await rotateGroupTo(page, 30);
+    const frame = requireGroupFrame(rotated, 'rotated frame');
+    expect(frame.rotation).toBeGreaterThan(25);
+    expect(frame.rotation).toBeLessThan(35);
+
+    // From the middle-right handle to about 60 px past the frame's left edge,
+    // along the frame's own axis.
+    const [press, release] = await wholePixelPoints(page, [
+      pointForHandle(frame, 'middle-right', { x: 0, y: 0 }),
+      pointForHandle(frame, 'middle-right', { x: -(frame.width + 60), y: 0 }),
+    ]);
+    // The right edge ends up this far left of the left edge: the new width.
+    const pastLeftEdge = -rotateVector(travelBetween(press, release), -frame.rotation).x - frame.width;
+    expect(pastLeftEdge).toBeGreaterThan(40);
+
+    await page.mouse.move(press.page.x, press.page.y);
+    await page.mouse.down();
+    await page.mouse.move(release.page.x, release.page.y, { steps: 12 });
+    await expect
+      .poll(async () => requireGroupFrame(await readStageDebug(page), 'flipped frame').width)
+      .toBeCloseTo(pastLeftEdge, 3);
+
+    // The frame keeps its angle and height, and so does everything in it: no
+    // quarter turn, no swapped width and height.
+    const preview = await readStageDebug(page);
+    const previewFrame = requireGroupFrame(preview, 'flipped frame');
+    expect(previewFrame.rotation).toBeCloseTo(frame.rotation, 3);
+    expect(previewFrame.height).toBeCloseTo(frame.height, 3);
+    expect(preview.selectedItems).toHaveLength(2);
+    for (const item of preview.selectedItems ?? []) {
+      expect(normalizeDegrees(item.rotation)).toBeCloseTo(frame.rotation, 3);
+      expect(item.width).toBeCloseTo(pastLeftEdge, 3);
+      expect(item.height).toBeCloseTo(100, 3);
+    }
+
+    await releaseAndSettle(page);
+
+    // The release writes the same boxes to the document.
+    const saved = collectLeafNodes((await saveAndReadProject(page)).nodes as Array<Record<string, unknown>>);
+    expect(saved).toHaveLength(2);
+    for (const item of saved) {
+      expect(normalizeDegrees(Number(item.rotation))).toBeCloseTo(frame.rotation, 3);
+      expect(Number(item.width)).toBeCloseTo(pastLeftEdge, 3);
+      expect(Number(item.height)).toBeCloseTo(100, 3);
     }
   });
 });
