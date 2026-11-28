@@ -23,7 +23,8 @@ import {
   createRectangleItem,
   createTextItem,
 } from '../document/documentDefaults';
-import type { PolygonCanvasItem } from '../document/documentTypes';
+import type { PolygonCanvasItem, TextCanvasItem } from '../document/documentTypes';
+import { measureWordWrappedTextHeight } from './textMeasurement';
 
 describe('interaction geometry', () => {
   it('creates normalized rectangle bounds regardless of drag direction', () => {
@@ -221,6 +222,150 @@ describe('interaction geometry', () => {
 
     expect(result.item.width).toBeCloseTo(200, 0);
     expect(result.item.height).toBeGreaterThan(item.height);
+    // A side handle moves neither the top nor the bottom: the box grows down.
+    expect(result.item.y).toBe(120);
+  });
+
+  describe('text box held at its text height', () => {
+    const stage = { x: 0, y: 0, width: 1200, height: 600 };
+    const noOffset = { x: 0, y: 0 };
+
+    /** A text item whose box is exactly as tall as its text. */
+    function fittedText(text: string, overrides: Partial<TextCanvasItem> = {}) {
+      // Height 1 to start with: the estimate that stands in for a canvas
+      // measurement under jsdom never returns less than the item's own height.
+      const base = createTextItem({ x: 200, y: 120, width: 320, height: 1, text, ...overrides });
+      return { ...base, height: measureWordWrappedTextHeight(base, base.width) };
+    }
+
+    it('keeps the bottom edge fixed when the top handle is dragged down into the text', () => {
+      const item = fittedText('Hello world');
+      const bottom = item.y + item.height;
+      const handle = getShapeHandlePoints(item)['top-center'];
+
+      for (const dragDown of [10, 30, item.height - 1, item.height + 10]) {
+        const result = solveResizeSession(
+          item,
+          'top-center',
+          { x: handle.x, y: handle.y + dragDown },
+          noOffset,
+          [],
+          stage,
+          false
+        );
+
+        // The box stays as tall as its text and does not slide down with the
+        // pointer, also just after the pointer has crossed the bottom edge.
+        expect(result.item.height, `dragged ${dragDown}`).toBeCloseTo(item.height, 5);
+        expect(result.item.y + result.item.height, `dragged ${dragDown}`).toBeCloseTo(bottom, 5);
+      }
+    });
+
+    it('flips below the bottom edge once the pointer is a text height past it', () => {
+      const item = fittedText('Hello world');
+      const bottom = item.y + item.height;
+      const handle = getShapeHandlePoints(item)['top-center'];
+      const result = solveResizeSession(
+        item,
+        'top-center',
+        { x: handle.x, y: bottom + item.height + 40 },
+        noOffset,
+        [],
+        stage,
+        false
+      );
+
+      expect(result.item.y).toBeCloseTo(bottom, 5);
+      expect(result.item.height).toBeCloseTo(item.height + 40, 5);
+    });
+
+    it('grows upward when a top corner narrows the box and the text wraps taller', () => {
+      const item = fittedText('Hello world this wraps onto more lines when narrow');
+      const bottom = item.y + item.height;
+      const right = item.x + item.width;
+      const handle = getShapeHandlePoints(item)['top-left'];
+      const result = solveResizeSession(
+        item,
+        'top-left',
+        { x: handle.x + 200, y: handle.y },
+        noOffset,
+        [],
+        stage,
+        false
+      );
+
+      expect(result.item.width).toBeCloseTo(120, 5);
+      expect(result.item.height).toBeGreaterThan(item.height);
+      expect(result.item.x + result.item.width).toBeCloseTo(right, 5);
+      expect(result.item.y + result.item.height).toBeCloseTo(bottom, 5);
+    });
+
+    it('keeps the top edge fixed when the bottom handle is dragged up past it', () => {
+      const item = fittedText('Hello world');
+      const handle = getShapeHandlePoints(item)['bottom-center'];
+      const result = solveResizeSession(
+        item,
+        'bottom-center',
+        { x: handle.x, y: item.y - 10 },
+        noOffset,
+        [],
+        stage,
+        false
+      );
+
+      expect(result.item.y).toBeCloseTo(item.y, 5);
+      expect(result.item.height).toBeCloseTo(item.height, 5);
+    });
+
+    it('keeps the bottom edge of a rotated text box fixed on the stage', () => {
+      const item = fittedText('Hello world', { rotation: 30 });
+      const origin = { x: item.x, y: item.y };
+      const bottomLeft = localToStage({ x: 0, y: item.height }, origin, 30);
+      const pointer = localToStage({ x: item.width / 2, y: 25 }, origin, 30);
+      const result = solveResizeSession(item, 'top-center', pointer, noOffset, [], stage, false);
+
+      const resultBottomLeft = localToStage(
+        { x: 0, y: result.item.height },
+        { x: result.item.x, y: result.item.y },
+        30
+      );
+      expect(result.item.height).toBeCloseTo(item.height, 5);
+      expect(resultBottomLeft.x).toBeCloseTo(bottomLeft.x, 5);
+      expect(resultBottomLeft.y).toBeCloseTo(bottomLeft.y, 5);
+    });
+
+    it('shows no guide for a dragged edge that the text height holds back', () => {
+      // The dragged top edge would land 2 px from the sibling's top edge and
+      // snap to it, but the text keeps the top edge where it was.
+      const item = fittedText('Hello world');
+      const sibling = createRectangleItem({ x: 700, y: item.y + 32, width: 100, height: 300 });
+      const handle = getShapeHandlePoints(item)['top-center'];
+      const held = solveResizeSession(
+        item,
+        'top-center',
+        { x: handle.x, y: handle.y + 30 },
+        noOffset,
+        [sibling],
+        stage
+      );
+
+      expect(held.item.y).toBeCloseTo(item.y, 5);
+      expect(held.guides).toEqual([]);
+
+      // A box with room to shrink does snap, and shows the guide.
+      const tall = { ...item, height: 200 };
+      const free = solveResizeSession(
+        tall,
+        'top-center',
+        { x: handle.x, y: handle.y + 30 },
+        noOffset,
+        [sibling],
+        stage
+      );
+
+      expect(free.item.y).toBeCloseTo(item.y + 32, 5);
+      expect(free.guides).toEqual([{ orientation: 'horizontal', position: item.y + 32 }]);
+    });
   });
 
   it('keeps the center stable while rotating', () => {

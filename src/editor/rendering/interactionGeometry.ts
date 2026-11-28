@@ -600,6 +600,8 @@ export function solveResizeSession(
     : rawEdges;
 
   const guides: GuideLine[] = [];
+  // The guides that came from snapping the top or bottom edge.
+  const topBottomGuides: GuideLine[] = [];
   if (snapEnabled && isMultipleOf90(item.rotation)) {
     const origin = { x: renderBox.x, y: renderBox.y };
 
@@ -637,6 +639,7 @@ export function solveResizeSession(
         const scale = (spanY + snapY.deltaLocal) / spanY;
         if (scale > 0) {
           options.push({ scale, guide: snapY.guide });
+          topBottomGuides.push(snapY.guide);
         }
       }
 
@@ -668,6 +671,7 @@ export function solveResizeSession(
         if (snapped) {
           ratioEdges.top += snapped.deltaLocal;
           guides.push(snapped.guide);
+          topBottomGuides.push(snapped.guide);
         }
       }
       if (handle.startsWith('bottom') || handle === 'bottom-center') {
@@ -675,6 +679,7 @@ export function solveResizeSession(
         if (snapped) {
           ratioEdges.bottom += snapped.deltaLocal;
           guides.push(snapped.guide);
+          topBottomGuides.push(snapped.guide);
         }
       }
     }
@@ -693,10 +698,33 @@ export function solveResizeSession(
     : resizedItem;
 
   if (previewItem.kind === 'text') {
-    previewItem.height = Math.max(
-      localRect.height,
-      measureWordWrappedTextHeight(previewItem, localRect.width)
-    );
+    const textHeight = measureWordWrappedTextHeight(previewItem, localRect.width);
+    if (textHeight > localRect.height) {
+      // The box cannot be shorter than its text. The extra height goes on the
+      // side of the dragged edge, so the edge opposite the handle stays where
+      // it is: a top handle stops against the text (or the box grows upward
+      // when a narrower box wraps it taller) instead of pushing the bottom
+      // edge down. A side handle moves neither edge, and the box grows down.
+      const movesTop = handle.startsWith('top');
+      const movesBottom = handle.startsWith('bottom');
+      const localY = movesTop ? renderBox.height - textHeight : movesBottom ? 0 : localRect.y;
+      const stageOrigin = localToStage(
+        { x: localRect.x, y: localY },
+        { x: item.x, y: item.y },
+        item.rotation
+      );
+      previewItem.x = stageOrigin.x;
+      previewItem.y = stageOrigin.y;
+      previewItem.height = textHeight;
+
+      if (movesTop || movesBottom) {
+        // The dragged edge is held by the text, not by whatever it snapped to.
+        return {
+          item: previewItem,
+          guides: guides.filter((guide) => !topBottomGuides.includes(guide)),
+        };
+      }
+    }
   }
 
   return {

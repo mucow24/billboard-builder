@@ -7,6 +7,7 @@ import {
   createImageFixture,
   createProjectDocument,
   createRectangleFixture,
+  createTextFixture,
   openFreshEditor,
   readStageDebug,
   saveAndReadProject,
@@ -149,6 +150,63 @@ test.describe('single-item resize handles', () => {
       expect(box.y).toBeCloseTo(750, 1);
       expect(box.width).toBeGreaterThan(60);
       expect(box.width / box.height).toBeCloseTo(2, 2);
+    });
+  });
+
+  test('ST-24 a text box resized from its top stops at its text height and keeps its bottom edge', async ({
+    page,
+  }) => {
+    // One line of 42 px text is about 46 px tall; the box is 96 px tall.
+    const oneLine = createTextFixture({
+      id: 'top-text',
+      x: 100,
+      y: 150,
+      width: 320,
+      height: 96,
+      text: 'Top handle',
+      zIndex: 0,
+    });
+    const wrapping = createTextFixture({
+      id: 'narrow-text',
+      x: 500,
+      y: 500,
+      width: 320,
+      height: 200,
+      text: 'One two three four five six seven eight',
+      zIndex: 1,
+    });
+
+    await openFreshEditor(page);
+    await uploadProject(page, createProjectDocument([oneLine, wrapping]), 'text-top-resize.json');
+
+    await test.step('top-center dragged down to 16 px above the bottom edge', async () => {
+      await clickItem(page, 'top-text');
+      await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+
+      await dragSelectedItemHandle(page, 'top-center', { dx: 0, dy: 80 });
+
+      const box = await readSavedBox(page, 'top-text');
+      // The box stopped at the height of its text, above the fixed bottom
+      // edge (246): the text did not slide down with the pointer.
+      expect(box.y + box.height).toBeCloseTo(246, 1);
+      expect(box.height).toBeGreaterThan(30);
+      expect(box.height).toBeLessThan(96);
+    });
+
+    await test.step('top-left dragged sideways until the text wraps taller than its box', async () => {
+      await clickItem(page, 'narrow-text');
+      await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+
+      await dragSelectedItemHandle(page, 'top-left', { dx: 200, dy: 0 });
+
+      const box = await readSavedBox(page, 'narrow-text');
+      // The box grew upward: the bottom edge (700) and the right edge (820)
+      // are the fixed ones for the top-left handle.
+      expect(box.width).toBeGreaterThan(100);
+      expect(box.width).toBeLessThan(140);
+      expect(box.x + box.width).toBeCloseTo(820, 1);
+      expect(box.height).toBeGreaterThan(200);
+      expect(box.y + box.height).toBeCloseTo(700, 1);
     });
   });
 });
