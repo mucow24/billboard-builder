@@ -310,6 +310,7 @@ export function LayersInspectorTab({
                       <>
                         <strong
                           className="layer-row-label"
+                          title={rowLabel}
                           data-testid={`layers-primary-label-${row.node.id}`}
                         >
                           {rowLabel}

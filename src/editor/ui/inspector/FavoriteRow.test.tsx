@@ -106,4 +106,10 @@ describe('FavoriteRow rename', () => {
     fireEvent.click(screen.getByLabelText('Rename Alpha'));
     expect(document.querySelector('.favorite-name-input')).not.toBeNull();
   });
+
+  it('gives the favorite name a tooltip with its full text', () => {
+    render(<Host onInsert={() => {}} onCommitRename={() => {}} />);
+
+    expect(screen.getByText('Alpha')).toHaveAttribute('title', 'Alpha');
+  });
 });

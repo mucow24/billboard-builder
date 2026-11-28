@@ -553,5 +553,27 @@ describe('LayersInspectorTab', () => {
 
       expect(props.onOpenProperties).toHaveBeenCalledTimes(1);
     });
+
+    it('gives a layer label a tooltip with its full text', () => {
+      const name = 'A very long group name that the layer row has to cut with an ellipsis';
+      const group = createGroupNode([], name);
+      render(
+        <LayersInspectorTab
+          rows={flattenLayerRows([group])}
+          collapsedGroupIds={new Set()}
+          selectedNodeIds={[]}
+          onDeleteNode={vi.fn()}
+          onOpenProperties={vi.fn()}
+          onReorder={vi.fn()}
+          onSelectNode={vi.fn()}
+          onToggleNode={vi.fn()}
+          onToggleNodeLocked={vi.fn()}
+          onToggleNodeHidden={vi.fn()}
+          onToggleGroupCollapse={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByText(name)).toHaveAttribute('title', name);
+    });
   });
 });

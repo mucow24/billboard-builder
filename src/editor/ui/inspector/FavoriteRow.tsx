@@ -190,7 +190,7 @@ export function FavoriteRow({
           />
         ) : (
           <>
-            <strong className="favorite-row-name">{favorite.name}</strong>
+            <strong className="favorite-row-name" title={favorite.name}>{favorite.name}</strong>
             <small className="favorite-row-count">
               {itemCount} item{itemCount === 1 ? '' : 's'}
             </small>
