@@ -763,18 +763,20 @@ export function solvePolygonVertexSession(
     x: pointer.x - pointerOffset.x,
     y: pointer.y - pointerOffset.y,
   };
+  // A point, not a small box around it: a box's outer edges snap too, and
+  // would land the vertex beside the guide it shows.
   const snapped = snapEnabled
     ? getSnappedRect(
-        { x: adjustedPointer.x - 1, y: adjustedPointer.y - 1, width: 2, height: 2 },
+        { x: adjustedPointer.x, y: adjustedPointer.y, width: 0, height: 0 },
         siblingItems,
         stageRect,
         threshold,
         cache
       )
-    : { rect: { x: adjustedPointer.x - 1, y: adjustedPointer.y - 1, width: 2, height: 2 }, guides: [] };
+    : { rect: { x: adjustedPointer.x, y: adjustedPointer.y, width: 0, height: 0 }, guides: [] };
   const nextPoint = {
-    x: snapped.rect.x + 1,
-    y: snapped.rect.y + 1,
+    x: snapped.rect.x,
+    y: snapped.rect.y,
   };
   const guides = [...snapped.guides];
   if (snapEnabled) {
