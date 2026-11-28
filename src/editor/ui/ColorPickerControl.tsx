@@ -61,6 +61,10 @@ export function ColorPickerControl({
   const [isOpen, setIsOpen] = useState(false);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [draftHex, setDraftHex] = useState(storedValue);
+  // Whether the hex box was typed in since it was last committed. A mixed
+  // picker shows the first item's colour, so typing that same hex is still a
+  // change: it gives every selected item that colour.
+  const draftHexEditedRef = useRef(false);
   const [panelStyle, setPanelStyle] = useState<React.CSSProperties>({});
   const { start: startInteraction, end: endInteraction } = useHistoryInteraction();
 
@@ -106,6 +110,8 @@ export function ColorPickerControl({
 
   function commitDraftHex(closeAfterCommit = false) {
     const committedValue = commitHexColorInput(draftHex, hsva.a);
+    const edited = draftHexEditedRef.current;
+    draftHexEditedRef.current = false;
     if (!committedValue) {
       setDraftHex(storedValue);
       if (closeAfterCommit) {
@@ -114,7 +120,7 @@ export function ColorPickerControl({
       return;
     }
     setDraftHex(committedValue);
-    if (committedValue !== storedValue) {
+    if (committedValue !== storedValue || (mixed && edited)) {
       onChange(committedValue);
     }
     if (closeAfterCommit) {
@@ -250,7 +256,10 @@ export function ColorPickerControl({
                     type="text"
                     value={draftHex}
                     onBlur={() => commitDraftHex(true)}
-                    onChange={(event) => setDraftHex(event.target.value)}
+                    onChange={(event) => {
+                      draftHexEditedRef.current = true;
+                      setDraftHex(event.target.value);
+                    }}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') {
                         event.preventDefault();
@@ -258,6 +267,7 @@ export function ColorPickerControl({
                       }
                       if (event.key === 'Escape') {
                         event.preventDefault();
+                        draftHexEditedRef.current = false;
                         setDraftHex(storedValue);
                         setIsOpen(false);
                       }
