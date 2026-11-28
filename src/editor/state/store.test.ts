@@ -12,6 +12,7 @@ import {
 } from '../document/documentDefaults';
 import { parseProjectDocument, serializeProjectDocument } from '../document/documentSchema';
 import { collectLeafItems, getNodeById } from '../document/sceneGraph';
+import { insertPolygonVertex } from '../document/polygonVertices';
 import { applyEditorCommand, useEditorStore } from './store';
 import { resetEditorStore } from '../../test/editorStore';
 
@@ -904,6 +905,40 @@ describe('polygon vertex sub-selection', () => {
       expect(useEditorStore.getState().deleteSelectedPolygonVertex()).toBe(false);
     });
   }
+
+  it('drops the sub-selection when undo or redo changes the vertex count before it (#48)', () => {
+    const item = addSelectedPolygon();
+    // What the "+" on the first edge commits: a new point at index 1, selected.
+    const inserted = insertPolygonVertex(squareVertices, 0);
+    useEditorStore.getState().dispatch({
+      type: 'update_node',
+      itemId: item.id,
+      changes: { vertices: inserted },
+    });
+    useEditorStore.getState().setSelectedPolygonVertex({ itemId: item.id, vertexIndex: 1 });
+
+    useEditorStore.getState().undo();
+    expect(getEditorState().session.selectedPolygonVertex).toBeNull();
+    useEditorStore.getState().deleteSelectedPolygonVertex();
+    expect(getPolygon(item.id).vertices).toEqual(squareVertices);
+
+    // Redo brings the point back without its old sub-selection on another corner.
+    useEditorStore.getState().setSelectedPolygonVertex({ itemId: item.id, vertexIndex: 1 });
+    useEditorStore.getState().redo();
+    expect(getPolygon(item.id).vertices).toEqual(inserted);
+    expect(getEditorState().session.selectedPolygonVertex).toBeNull();
+  });
+
+  it('keeps the sub-selection when undo only moves the vertex back', () => {
+    const item = addSelectedPolygon();
+    useEditorStore.getState().setSelectedPolygonVertex({ itemId: item.id, vertexIndex: 2 });
+    useEditorStore.getState().nudgeSelectedNodes(5, 0);
+
+    useEditorStore.getState().undo();
+
+    expect(getPolygon(item.id).vertices).toEqual(squareVertices);
+    expect(getEditorState().session.selectedPolygonVertex).toEqual({ itemId: item.id, vertexIndex: 2 });
+  });
 
   it('drops the sub-selection when undo removes the vertex it points at', () => {
     const item = addSelectedPolygon();

@@ -562,9 +562,34 @@ function reconcileFontReferences(state: EditorState): EditorState {
 }
 
 export function reduceEditorState(state: EditorState, action: EditorAction): EditorState {
+  const next = reduceEditorStateForAction(state, action);
   return reconcilePolygonVertexSelection(
-    reconcileFontReferences(reduceEditorStateForAction(state, action))
+    reconcileFontReferences(
+      action.family === 'history' ? dropVertexSelectionOnCountChange(state, next) : next
+    )
   );
+}
+
+/**
+ * An undo or redo that adds or removes points of the polygon holding the vertex
+ * sub-selection leaves its index on a different corner (undoing a "+" insert
+ * moves every later point down one), and the next Delete or arrow key would act
+ * on a corner the user never picked. Drop the sub-selection then. An undo that
+ * only moves points keeps it, since its index still names the same corner.
+ */
+function dropVertexSelectionOnCountChange(previous: EditorState, next: EditorState): EditorState {
+  const selection = next.session.selectedPolygonVertex;
+  if (!selection || previous.document === next.document) {
+    return next;
+  }
+  const vertexCount = (document: ProjectDocument) => {
+    const node = getNodeById(document.nodes, selection.itemId);
+    return node && !isGroupNode(node) && node.kind === 'polygon' ? node.vertices.length : -1;
+  };
+  if (vertexCount(previous.document) === vertexCount(next.document)) {
+    return next;
+  }
+  return { ...next, session: { ...next.session, selectedPolygonVertex: null } };
 }
 
 function reduceEditorStateForAction(state: EditorState, action: EditorAction): EditorState {
