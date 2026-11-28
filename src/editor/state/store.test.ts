@@ -555,6 +555,25 @@ describe('editor store history', () => {
     expect(x('b2')).toBe(60);
   });
 
+  it('leaves a generator background at the origin when Ctrl+A and an arrow key nudge everything (#40)', () => {
+    const generator = createGeneratorItem('bands', 1920, 1080);
+    const rect = createRectangleItem({ id: 'rect', x: 300, y: 200 });
+    const group = createGroupNode([createGeneratorItem('noise', 1920, 1080), createRectangleItem({ id: 'inner', x: 40, y: 50 })], 'Group');
+    resetEditorStore({
+      document: { ...createDefaultProjectDocument(), nodes: [generator, rect, group] },
+    });
+
+    useEditorStore.getState().selectAllNodes();
+    useEditorStore.getState().nudgeSelectedNodes(10, 5);
+
+    const items = getEditorState().document.nodes.flatMap(collectLeafItems);
+    for (const item of items.filter((entry) => entry.kind === 'generator')) {
+      expect({ x: item.x, y: item.y }).toEqual({ x: 0, y: 0 });
+    }
+    expect(items.find((item) => item.id === 'rect')).toMatchObject({ x: 310, y: 205 });
+    expect(items.find((item) => item.id === 'inner')).toMatchObject({ x: 50, y: 55 });
+  });
+
   it('locks a mixed multi-selection in one undo step and keeps it selected', () => {
     const free = createRectangleItem({ id: 'free' });
     const pinned = createRectangleItem({ id: 'pinned', locked: true });

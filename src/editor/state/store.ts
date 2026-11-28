@@ -94,10 +94,13 @@ export interface EditorStoreState {
 
 /**
  * The items an arrow-key nudge moves: every leaf under the node, except that a
- * locked node, group or item, pins itself and everything inside it.
+ * locked node, group or item, pins itself and everything inside it. A
+ * generator is skipped too: it fills the canvas from the origin, and the canvas
+ * draws it there whatever its x and y say, so an offset would only shift it in
+ * the SVG export.
  */
 function collectNudgeableItems(node: CanvasNode): CanvasItem[] {
-  if (node.locked) {
+  if (node.locked || node.kind === 'generator') {
     return [];
   }
   return isGroupNode(node) ? node.children.flatMap(collectNudgeableItems) : [node];
