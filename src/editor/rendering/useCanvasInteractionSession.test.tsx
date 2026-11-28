@@ -2993,6 +2993,73 @@ describe('useCanvasInteractionSession', () => {
       expect(result.current.session).toBeNull();
     });
 
+    describe('body drags', () => {
+      function pressAndDrag(nodes: CanvasNode[], selectedNodeIds: string[], item: CanvasItem, nodeId: string) {
+        const params = createHookParams({
+          document: createDocument(nodes),
+          selectedNodeIds,
+          onToggleSelectNode: vi.fn(),
+          onUpdateItems: vi.fn(),
+        });
+        const { result } = renderHook(() => useCanvasInteractionSession(params));
+        act(() => {
+          result.current.handleItemPointerDown(item, nodeId, { x: 120, y: 120 }, false);
+        });
+        act(() => {
+          result.current.handleStagePointerMove(makeStageEvent({ x: 220, y: 220 }, 'item'));
+        });
+        const sessionDuringDrag = result.current.session;
+        act(() => {
+          result.current.handleStageMouseUp(makeStageEvent({ x: 220, y: 220 }, 'item'));
+        });
+        return {
+          params,
+          sessionDuringDrag,
+          updates: [...params.onUpdateItems!.mock.calls, ...params.onUpdateItem.mock.calls],
+        };
+      }
+
+      function lockedGroup() {
+        const a = createRectangleItem({ id: 'a', x: 100, y: 100, width: 80, height: 40 });
+        const b = createRectangleItem({ id: 'b', x: 300, y: 100, width: 80, height: 40 });
+        return { a, group: { ...createGroupNode([a, b]), id: 'g', locked: true } };
+      }
+
+      it('does not move a selected locked group dragged by a child, and keeps it selected', () => {
+        const { a, group } = lockedGroup();
+        const { params, sessionDuringDrag, updates } = pressAndDrag([group], ['g'], a, 'g');
+        expect(sessionDuringDrag).toBeNull();
+        expect(updates).toEqual([]);
+        expect(params.onSelectNode).not.toHaveBeenCalled();
+      });
+
+      it('selects an unselected locked group on a press-drag without picking it up', () => {
+        const { a, group } = lockedGroup();
+        const { params, sessionDuringDrag, updates } = pressAndDrag([group], [], a, 'g');
+        expect(sessionDuringDrag).toBeNull();
+        expect(updates).toEqual([]);
+        expect(params.onSelectNode).toHaveBeenCalledWith('g');
+      });
+
+      it('does not pick up an unselected group that holds a locked item', () => {
+        const a = createRectangleItem({ id: 'a', x: 100, y: 100, width: 80, height: 40 });
+        const b = createRectangleItem({ id: 'b', x: 300, y: 100, width: 80, height: 40, locked: true });
+        const group = { ...createGroupNode([a, b]), id: 'g' };
+        const { sessionDuringDrag, updates } = pressAndDrag([group], [], a, 'g');
+        expect(sessionDuringDrag).toBeNull();
+        expect(updates).toEqual([]);
+      });
+
+      it('does not move a multi-selection holding a locked item when its unlocked member is dragged', () => {
+        const a = createRectangleItem({ id: 'a', x: 100, y: 100, width: 80, height: 40 });
+        const b = createRectangleItem({ id: 'b', x: 300, y: 100, width: 80, height: 40, locked: true });
+        const { params, sessionDuringDrag, updates } = pressAndDrag([a, b], ['a', 'b'], a, 'a');
+        expect(sessionDuringDrag).toBeNull();
+        expect(updates).toEqual([]);
+        expect(params.onSelectNode).not.toHaveBeenCalled();
+      });
+    });
+
     it('still transforms an unlocked selection', () => {
       const unlocked = createRectangleItem({ id: 'unlocked', x: 100, y: 100, width: 80, height: 40 });
       const params = createHookParams({

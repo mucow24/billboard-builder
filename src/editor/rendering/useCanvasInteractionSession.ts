@@ -393,6 +393,41 @@ export function useCanvasInteractionSession({
     return getCanvasPointerFromClient(nativeEvent.clientX, nativeEvent.clientY);
   }, [getCanvasPointerFromClient, viewport.panX, viewport.panY, viewport.zoom]);
 
+  // A locked selection can be looked at and inspected, never transformed from
+  // the canvas: its handles are not drawn and every transform entry point
+  // below refuses to start, a body drag included.
+  const selectionLocked = useMemo(
+    () => selectedNodes.some((node) => node.locked) || selectedItems.some((item) => item.locked),
+    [selectedItems, selectedNodes],
+  );
+
+  // A generator always fills the canvas: it has no position, size or rotation
+  // of its own. A selection that contains one is treated like a locked one,
+  // outline only, with the same entry points refusing to start.
+  const selectionHasGenerator = useMemo(
+    () => selectedItems.some((item) => item.kind === 'generator'),
+    [selectedItems],
+  );
+  const selectionFixed = selectionLocked || selectionHasGenerator;
+
+  // Whether a press on `item`, which a click would select as
+  // `selectionNodeId`, lands on the current selection: on a selected node, or
+  // inside the one selected group.
+  const isPressOnSelection = useCallback((item: CanvasItem, selectionNodeId: string) => {
+    if (selectedIdSet.has(selectionNodeId)) {
+      return true;
+    }
+    if (selectedNodeIds.length !== 1) {
+      return false;
+    }
+    const selectedNode = getNodeById(document.nodes, selectedNodeIds[0]);
+    return Boolean(
+      selectedNode &&
+        isGroupNode(selectedNode) &&
+        renderableByLeafId.get(item.id)?.groupPath.includes(selectedNode.id),
+    );
+  }, [document.nodes, renderableByLeafId, selectedIdSet, selectedNodeIds]);
+
   const createGroupDragSessionForNode = useCallback((
     nodeId: string,
     pointer: Point,
@@ -424,7 +459,7 @@ export function useCanvasInteractionSession({
     pointer: Point,
     source: PointerGestureSource = 'stage',
   ) => {
-    if (item.kind === 'generator') return null;
+    if (item.kind === 'generator' || selectionFixed) return null;
     const selectedGroupNodeId =
       selectedNodeIds.length === 1 &&
       (() => {
@@ -483,15 +518,27 @@ export function useCanvasInteractionSession({
     selectedNodeIds,
     selectedItems,
     selectedLeafIdSet,
+    selectionFixed,
   ]);
 
+  // A pickup drag selects `selectionNodeId` and moves it in one gesture, so it
+  // refuses whatever that node, once selected, would refuse: a locked node, or
+  // one holding a locked item or a generator.
   const createSelectableNodeDragSession = useCallback((
     item: CanvasItem,
     selectionNodeId: string,
     pointer: Point,
     source: PointerGestureSource = 'stage',
   ) => {
-    if (item.kind === 'generator') return null;
+    if (item.kind === 'generator' || item.locked) return null;
+    const node = getNodeById(document.nodes, selectionNodeId);
+    if (
+      !node ||
+      node.locked ||
+      collectLeafItems(node).some((leaf) => leaf.locked || leaf.kind === 'generator')
+    ) {
+      return null;
+    }
     if (selectionNodeId === item.id) {
       return createDragSession(
         item,
@@ -502,7 +549,7 @@ export function useCanvasInteractionSession({
     }
 
     return createGroupDragSessionForNode(selectionNodeId, pointer, source);
-  }, [createGroupDragSessionForNode, orderedItems]);
+  }, [createGroupDragSessionForNode, document.nodes, orderedItems]);
 
   const createPendingItemSession = useCallback((pending: PendingItemGesture) => (
     pending.kind === 'shift-toggle' || pending.kind === 'covered-selection'
@@ -807,23 +854,6 @@ export function useCanvasInteractionSession({
     updateSession(createCreateSession(tool, pointer, orderedItems));
   }, [orderedItems, updateSession]);
 
-  // A locked selection can be looked at and inspected, never transformed from
-  // the canvas: its handles are not drawn and every transform entry point
-  // below refuses to start.
-  const selectionLocked = useMemo(
-    () => selectedNodes.some((node) => node.locked) || selectedItems.some((item) => item.locked),
-    [selectedItems, selectedNodes],
-  );
-
-  // A generator always fills the canvas: it has no position, size or rotation
-  // of its own. A selection that contains one is treated like a locked one,
-  // outline only, with the same entry points refusing to start.
-  const selectionHasGenerator = useMemo(
-    () => selectedItems.some((item) => item.kind === 'generator'),
-    [selectedItems],
-  );
-  const selectionFixed = selectionLocked || selectionHasGenerator;
-
   const beginDrag = useCallback((item: CanvasItem, pointer: Point, source: PointerGestureSource = 'stage') => {
     if (item.kind === 'generator' || item.locked) return;
     updateSession(createDragSession(item, pointer, orderedItems.filter((entry) => entry.id !== item.id), source));
@@ -1049,6 +1079,15 @@ export function useCanvasInteractionSession({
       updateSession(selectedSession);
       return;
     }
+    // A press on a selection that cannot move (locked, or holding a
+    // generator) leaves it as it is, as a press on any selection does, and
+    // starts nothing.
+    if (!shiftPressed && selectionFixed && isPressOnSelection(item, selectionNodeId)) {
+      clearPendingItemGesture();
+      setLastDrilldownSource(null);
+      updateSession(null);
+      return;
+    }
     if (shiftPressed && onToggleSelectNode && !selectedIdSet.has(selectionNodeId)) {
       clearPendingItemGesture();
       setLastDrilldownSource(null);
@@ -1075,6 +1114,7 @@ export function useCanvasInteractionSession({
     createSelectableNodeDragSession,
     createSelectedDragSession,
     cycleSelectionAtPointer,
+    isPressOnSelection,
     resolveModifierKeys,
     onSelectNode,
     onSelectPolygonVertex,
@@ -1083,6 +1123,7 @@ export function useCanvasInteractionSession({
     renderedItems,
     selectedIdSet,
     selectedNodeIds,
+    selectionFixed,
     setPendingItemGesture,
     updateSession,
   ]);
