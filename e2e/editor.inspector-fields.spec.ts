@@ -108,4 +108,31 @@ test.describe('inspector fields', () => {
     await expect(undoButton(page)).toBeDisabled();
   });
 
+  test('PI-16 clearing a canvas size box and typing a new size gives that size', async ({ page }) => {
+    await openFreshEditor(page);
+    await chooseCanvasPreset(page, '1024 x 1024');
+    const width = page.getByLabel('Canvas width');
+    await expect(width).toHaveValue('1024');
+
+    await width.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Backspace');
+    await expect(width).toHaveValue('');
+    await page.keyboard.type('640');
+    await expect(width).toHaveValue('640');
+
+    // A box left empty goes back to the canvas size.
+    const height = page.getByLabel('Canvas height');
+    await height.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Backspace');
+    await expect(height).toHaveValue('');
+    await width.click();
+    await expect(height).toHaveValue('1024');
+
+    // Close the Canvas menu, as the toolbar spec does, before saving.
+    await page.mouse.click(24, 220);
+    const saved = await saveAndReadProject(page);
+    expect(saved.canvas).toEqual(expect.objectContaining({ width: 640, height: 1024 }));
+  });
 });
