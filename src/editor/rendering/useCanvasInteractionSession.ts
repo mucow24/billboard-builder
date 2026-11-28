@@ -571,7 +571,7 @@ export function useCanvasInteractionSession({
         if (resolved.kind === 'polygon-vertex' && onSelectPolygonVertex) {
           const moved =
             Math.hypot(pointer.x - resolved.pointerStart.x, pointer.y - resolved.pointerStart.y) >
-            PICKUP_DRAG_THRESHOLD;
+            PICKUP_DRAG_THRESHOLD / viewport.zoom;
           if (resolved.insertedVertex || !moved) {
             onSelectPolygonVertex({ itemId: resolved.itemId, vertexIndex: resolved.vertexIndex });
           }
@@ -606,7 +606,7 @@ export function useCanvasInteractionSession({
           pointer.x - pending.pointerStart.x,
           pointer.y - pending.pointerStart.y,
         );
-        if (distance >= PICKUP_DRAG_THRESHOLD) {
+        if (distance >= PICKUP_DRAG_THRESHOLD / viewport.zoom) {
           clearPendingItemGesture();
           if (!current) {
             current = createPendingItemSession(pending);
@@ -663,6 +663,7 @@ export function useCanvasInteractionSession({
       selectedNodeIds,
       updateGuides,
       updateSession,
+      viewport.zoom,
     ],
   );
 
@@ -723,7 +724,7 @@ export function useCanvasInteractionSession({
         pointer.x - pending.pointerStart.x,
         pointer.y - pending.pointerStart.y,
       );
-      if (distance < PICKUP_DRAG_THRESHOLD) {
+      if (distance < PICKUP_DRAG_THRESHOLD / viewport.zoom) {
         commitClick();
         return true;
       }
@@ -748,6 +749,7 @@ export function useCanvasInteractionSession({
       onSelectPolygonVertex,
       onToggleSelectNode,
       updateSession,
+      viewport.zoom,
     ],
   );
 

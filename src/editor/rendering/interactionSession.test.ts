@@ -231,15 +231,15 @@ describe('interactionSession', () => {
     const lineEnds = [{ x: 100, y: 100 }, { x: 300, y: 100 }];
     const plus = { x: 200, y: 100 };
 
-    function commitInsert(item: ReturnType<typeof createLineItem>, pointer: { x: number; y: number }) {
+    function commitInsert(item: ReturnType<typeof createLineItem>, pointer: { x: number; y: number }, zoom = 1) {
       const session = createPolygonEdgeInsertSession(item, 0, plus, []);
       if (!session) throw new Error('expected an insert session');
       const resolved = resolveInteractionSession(
         { ...session, snapDisabled: true },
         pointer,
-        { stageBounds: canvasBounds },
+        { stageBounds: canvasBounds, zoom },
       );
-      return buildInteractionCommit(resolved, { nodes: [item], pointer, canvasBounds });
+      return buildInteractionCommit(resolved, { nodes: [item], pointer, canvasBounds, zoom });
     }
 
     it('adds nothing when a line "+" is tapped, even with a little jitter', () => {
@@ -247,6 +247,15 @@ describe('interactionSession', () => {
 
       expect(commitInsert(line, plus)).toEqual({ kind: 'none' });
       expect(commitInsert(line, { x: 202, y: 102 })).toEqual({ kind: 'none' });
+    });
+
+    it('judges the tap in screen pixels: a pixel of jitter at 10% adds nothing, a 16-pixel drag at 800% splits', () => {
+      const line = createLineItem({ vertices: lineEnds });
+
+      expect(commitInsert(line, { x: 210, y: 100 }, 0.1)).toEqual({ kind: 'none' });
+      const commit = commitInsert(line, { x: 200, y: 102 }, 8);
+      if (commit.kind !== 'single-item') throw new Error('expected a single-item commit');
+      expect(commit.changes).toMatchObject({ vertices: [lineEnds[0], { x: 200, y: 102 }, lineEnds[1]] });
     });
 
     it('splits a line when its "+" is dragged out', () => {

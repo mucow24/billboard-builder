@@ -168,9 +168,13 @@ function isScalingResize(session: InteractionSession): boolean {
   );
 }
 
-// Pointer travel (canvas units) up to which a press-and-release on an item or
-// handle is a click rather than a drag.
+// Pointer travel (screen pixels) up to which a press-and-release on an item or
+// handle is a click rather than a drag. Divide by the zoom to compare it with
+// canvas-unit travel.
 export const PICKUP_DRAG_THRESHOLD = 3;
+
+// Pointer travel (screen pixels) after which a Shift-drag locks to its axis.
+const SHIFT_AXIS_LOCK_DISTANCE = 6;
 
 export type InteractionCommit =
   // The gesture changes nothing (a tap on a line's "+").
@@ -770,7 +774,7 @@ export function resolveInteractionSession(
       const deltaX = pointer.x - current.pointerStart.x;
       const deltaY = pointer.y - current.pointerStart.y;
       if (currentWithModifiers.shiftConstrain) {
-        if (!axisLock && Math.hypot(deltaX, deltaY) >= 6) {
+        if (!axisLock && Math.hypot(deltaX, deltaY) >= SHIFT_AXIS_LOCK_DISTANCE / zoom) {
           axisLock = Math.abs(deltaX) >= Math.abs(deltaY) ? 'x' : 'y';
         }
         if (axisLock === 'x') {
@@ -1067,7 +1071,7 @@ export function buildInteractionCommit(
     resolved.insertedVertex &&
     isLineItem(resolved.previewItem) &&
     Math.hypot(pointer.x - resolved.pointerStart.x, pointer.y - resolved.pointerStart.y) <=
-      PICKUP_DRAG_THRESHOLD
+      PICKUP_DRAG_THRESHOLD / zoom
   ) {
     return { kind: 'none' };
   }
