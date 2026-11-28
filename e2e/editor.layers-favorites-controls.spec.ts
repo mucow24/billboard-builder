@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import {
   clickItem,
+  createGroupNodeFixture,
   createGroupedProjectDocument,
   createRectangleFixture,
   openFavoritesTab,
@@ -108,4 +109,58 @@ test.describe('favorite rename', () => {
     await page.waitForTimeout(100);
     await expect(page.locator('.favorite-name-input')).toHaveCount(0);
   });
+});
+async function openGroupProject(page: Page) {
+  const document = createGroupedProjectDocument([
+    createGroupNodeFixture(
+      [createRectangleFixture({ id: 'kb-rect', x: 180, y: 200, width: 200, height: 120, zIndex: 0 })],
+      { id: 'kb-group', name: 'Keyboard Group' },
+    ),
+  ]);
+  await openFreshEditor(page);
+  await uploadProject(page, document, 'layers-keyboard.json');
+  await openLayersTab(page);
+}
+
+test.describe('layer row buttons', () => {
+  test('Enter on a row button activates it instead of selecting the row', async ({ page }) => {
+    await openGroupProject(page);
+    const groupRow = page.getByTestId('layers-row-kb-group');
+    const rectRow = page.getByTestId('layers-row-kb-rect');
+    await expect(groupRow).toHaveAttribute('aria-pressed', 'false');
+
+    await rectRow.getByRole('button', { name: 'Lock layer' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(rectRow.getByRole('button', { name: 'Unlock layer' })).toBeVisible();
+
+    await rectRow.getByRole('button', { name: 'Hide layer' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(rectRow.getByRole('button', { name: 'Show layer' })).toBeVisible();
+
+    await groupRow.getByRole('button', { name: 'Rename group' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.layer-rename-input')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await groupRow.getByRole('button', { name: 'Collapse Keyboard Group' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(groupRow.getByRole('button', { name: 'Expand Keyboard Group' })).toBeVisible();
+    await expect(rectRow).toHaveCount(0);
+
+    // None of those activations selected a row.
+    await expect(groupRow).toHaveAttribute('aria-pressed', 'false');
+
+    await groupRow.getByRole('button', { name: 'Delete layer' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(groupRow).toHaveCount(0);
+  });
+
+  test('Enter on the row itself still selects it', async ({ page }) => {
+    await openGroupProject(page);
+    const groupRow = page.getByTestId('layers-row-kb-group');
+    await groupRow.focus();
+    await page.keyboard.press('Enter');
+    await expect(groupRow).toHaveAttribute('aria-pressed', 'true');
+  });
+
 });

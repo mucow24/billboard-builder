@@ -161,6 +161,11 @@ export function LayersInspectorTab({
               }
 
               function handleRowKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+                // Keys from the row's own buttons and fields bubble up here;
+                // only a key pressed on the row itself selects it.
+                if (event.target !== event.currentTarget) {
+                  return;
+                }
                 if (event.key !== 'Enter' && event.key !== ' ') {
                   return;
                 }

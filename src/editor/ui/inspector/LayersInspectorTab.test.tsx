@@ -485,4 +485,53 @@ describe('LayersInspectorTab', () => {
     const genGrip = screen.getByRole('button', { name: 'Reorder Scanlines' });
     expect(genGrip).not.toHaveAttribute('aria-disabled');
   });
+
+  describe('row buttons and fields', () => {
+    function renderGroupRow(overrides: Partial<React.ComponentProps<typeof LayersInspectorTab>> = {}) {
+      const group = createGroupNode([createRectangleItem({ id: 'child' })], 'Hero Group');
+      const props = {
+        onDeleteNode: vi.fn(),
+        onOpenProperties: vi.fn(),
+        onReorder: vi.fn(),
+        onSelectNode: vi.fn(),
+        onToggleNode: vi.fn(),
+        onToggleNodeLocked: vi.fn(),
+        onToggleNodeHidden: vi.fn(),
+        onToggleGroupCollapse: vi.fn(),
+        onRenameGroup: vi.fn(),
+        ...overrides,
+      };
+      render(
+        <LayersInspectorTab
+          rows={flattenLayerRows([group])}
+          collapsedGroupIds={new Set()}
+          selectedNodeIds={[]}
+          {...props}
+        />,
+      );
+      return { ...props, group };
+    }
+
+    it.each(['{Enter}', ' '])('does not select the row when %j is pressed on one of its buttons', async (key) => {
+      const user = userEvent.setup();
+      const props = renderGroupRow();
+
+      for (const name of ['Lock layer', 'Hide layer', 'Delete layer', 'Rename group']) {
+        screen.getAllByRole('button', { name })[0].focus();
+        await user.keyboard(key);
+      }
+
+      expect(props.onSelectNode).not.toHaveBeenCalled();
+    });
+
+    it('still selects the row when Enter is pressed on the row itself', async () => {
+      const user = userEvent.setup();
+      const props = renderGroupRow();
+
+      screen.getByTestId(`layers-row-${props.group.id}`).focus();
+      await user.keyboard('{Enter}');
+
+      expect(props.onSelectNode).toHaveBeenCalledTimes(1);
+    });
+  });
 });
