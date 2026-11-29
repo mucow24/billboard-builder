@@ -310,6 +310,43 @@ test.describe('editor shortcuts', () => {
     expect((project.nodes as SavedNode[]).map((node) => node.id)).toEqual(['b', 'a', 'c']);
   });
 
+  for (const action of ['copy', 'cut'] as const) {
+    test(`CB-11 ${action} and paste of a selection picked top-first keeps its stacking order (#52)`, async ({
+      page,
+    }) => {
+      await openFreshEditor(page);
+      await uploadProject(
+        page,
+        createProjectDocument([
+          createRectangleFixture({ id: 'bottom', name: 'Bottom', zIndex: 0 }),
+          createTextFixture({ id: 'top', name: 'Top', zIndex: 1 }),
+        ]),
+      );
+      await openLayersTab(page);
+
+      // Click the upper item first, then Shift-click the lower one.
+      await clickItem(page, 'top');
+      await clickItem(page, 'bottom', { shiftKey: true });
+      await expect(page.locator('.layer-row.active')).toHaveCount(2);
+
+      const written =
+        action === 'copy'
+          ? await copySelectionToClipboardPayload(page)
+          : await cutSelectionToClipboardPayload(page);
+      expect(written.defaultPrevented).toBe(true);
+      const pasted = await pasteClipboardPayload(page, written.payload);
+      expect(pasted.defaultPrevented).toBe(true);
+
+      await expect(page.locator('.layer-row-label')).toHaveText(
+        action === 'copy' ? ['Text', 'Rectangle', 'Text', 'Rectangle'] : ['Text', 'Rectangle'],
+      );
+      const project = await saveAndReadProject(page);
+      expect((project.nodes as SavedNode[]).map((node) => node.kind)).toEqual(
+        action === 'copy' ? ['rectangle', 'text', 'rectangle', 'text'] : ['rectangle', 'text'],
+      );
+    });
+  }
+
   test('KB-13 toggles bold and italic on the selected text with Cmd/Ctrl+B and Cmd/Ctrl+I', async ({ page }) => {
     const text = createTextFixture({ id: 'styled-text', x: 180, y: 180 });
     const shape = createRectangleFixture({ id: 'plain-shape', x: 600, y: 400, zIndex: 2 });
