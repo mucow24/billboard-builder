@@ -17,6 +17,7 @@ import {
   getParentNodeId,
   groupNodes,
   moveNode,
+  nodeHoldsLock,
   normalizeLeafZIndices,
   removeNodesByIds,
   reorderNodes,
@@ -227,6 +228,20 @@ describe('scene graph helpers', () => {
 
     expect(nextNodes.map((node) => node.id)).toEqual([second.id, sibling.id]);
     expect(nextNodes[0]?.kind).toBe('text');
+  });
+
+  it('finds a lock on the node itself, on a leaf, or on a group nested in between', () => {
+    const leaf = createRectangleItem();
+    const lockedLeaf = createRectangleItem({ locked: true });
+    const plainGroup = createGroupNode([createRectangleItem()]);
+    const lockedInner = { ...createGroupNode([createRectangleItem()]), locked: true };
+
+    expect(nodeHoldsLock(leaf)).toBe(false);
+    expect(nodeHoldsLock(lockedLeaf)).toBe(true);
+    expect(nodeHoldsLock(createGroupNode([leaf, plainGroup]))).toBe(false);
+    expect(nodeHoldsLock(createGroupNode([plainGroup, lockedLeaf]))).toBe(true);
+    expect(nodeHoldsLock(createGroupNode([leaf, createGroupNode([lockedInner])]))).toBe(true);
+    expect(nodeHoldsLock({ ...createGroupNode([leaf]), locked: true })).toBe(true);
   });
 
   describe('a dissolving group hands its hidden, opacity and lock state to the children it leaves (#37)', () => {
