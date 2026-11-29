@@ -91,10 +91,15 @@ const drawnSize = (item: SavedItem) => ({
   height: Number(item.height) * Number(item.scaleY),
 });
 
+// A click reaches the editor's state a frame or so after the mouse comes up,
+// so what is selected is polled for, never read once.
+async function expectSelection(page: Page, ids: string[]) {
+  await expect.poll(async () => (await readRenderSnapshot(page)).selectedNodeIds).toEqual(ids);
+}
+
 async function selectedFrame(page: Page) {
-  const snapshot = await readRenderSnapshot(page);
-  expect(snapshot.selectedItems).toHaveLength(1);
-  return snapshot.selectedItems[0].geometry;
+  await expect.poll(async () => (await readRenderSnapshot(page)).selectedItems.length).toBe(1);
+  return (await readRenderSnapshot(page)).selectedItems[0].geometry;
 }
 
 /** Whether the exported PNG has ink at each canvas point. */
@@ -227,9 +232,9 @@ test.describe('items scaled with Width % and Height %', () => {
 
       // Hit: the right half is empty canvas now, the left half is the shape.
       await clickCanvas(page, shape.outside);
-      expect((await readRenderSnapshot(page)).selectedNodeIds).toEqual([]);
+      await expectSelection(page, []);
       await clickCanvas(page, shape.inside);
-      expect((await readRenderSnapshot(page)).selectedNodeIds).toEqual(['item']);
+      await expectSelection(page, ['item']);
     });
   }
 
@@ -285,7 +290,7 @@ test.describe('items scaled with Width % and Height %', () => {
 
     for (const [index, id] of ['polygon', 'line'].entries()) {
       await clickCanvas(page, rightHalves[index]);
-      expect((await readRenderSnapshot(page)).selectedNodeIds).toEqual([id]);
+      await expectSelection(page, [id]);
       const frame = await selectedFrame(page);
       expect(frame.x).toBeCloseTo(200, 3);
       expect(frame.width).toBeCloseTo(200, 3);
