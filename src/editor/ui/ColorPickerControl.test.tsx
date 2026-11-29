@@ -175,6 +175,91 @@ describe('ColorPickerControl', () => {
     expect(screen.queryByLabelText('Fill hex')).not.toBeInTheDocument();
   });
 
+  it('takes Escape wherever focus is, so the canvas shortcuts see it handled', async () => {
+    const user = userEvent.setup();
+    const seen: boolean[] = [];
+    const recordDefaultPrevented = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') seen.push(event.defaultPrevented);
+    };
+    document.addEventListener('keydown', recordDefaultPrevented);
+
+    try {
+      render(<ColorPickerControl label="Fill" value="#33669980" onChange={vi.fn()} />);
+
+      // Focus on the picker's button.
+      await user.click(screen.getByRole('button', { name: /fill/i }));
+      await user.keyboard('{Escape}');
+      expect(screen.queryByLabelText('Fill hex')).not.toBeInTheDocument();
+
+      // Focus on the page body, as after a click on the wheel.
+      await user.click(screen.getByRole('button', { name: /fill/i }));
+      (document.activeElement as HTMLElement).blur();
+      await user.keyboard('{Escape}');
+      expect(screen.queryByLabelText('Fill hex')).not.toBeInTheDocument();
+
+      // Focus inside the panel.
+      await user.click(screen.getByRole('button', { name: /fill/i }));
+      screen.getByRole('button', { name: 'Mock wheel' }).focus();
+      await user.keyboard('{Escape}');
+      expect(screen.queryByLabelText('Fill hex')).not.toBeInTheDocument();
+
+      // Closed, the picker leaves Escape alone.
+      await user.keyboard('{Escape}');
+      expect(seen).toEqual([true, true, true, false]);
+    } finally {
+      document.removeEventListener('keydown', recordDefaultPrevented);
+    }
+  });
+
+  it('leaves Escape alone once it is disabled while open', async () => {
+    const user = userEvent.setup();
+    const seen: boolean[] = [];
+    const recordDefaultPrevented = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') seen.push(event.defaultPrevented);
+    };
+    document.addEventListener('keydown', recordDefaultPrevented);
+
+    try {
+      const { rerender } = render(
+        <ColorPickerControl label="Fill" value="#33669980" onChange={vi.fn()} />,
+      );
+      await user.click(screen.getByRole('button', { name: /fill/i }));
+      expect(screen.getByLabelText('Fill hex')).toBeInTheDocument();
+
+      rerender(
+        <ColorPickerControl disabled label="Fill" value="#33669980" onChange={vi.fn()} />,
+      );
+      expect(screen.queryByLabelText('Fill hex')).not.toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      expect(seen).toEqual([false]);
+    } finally {
+      document.removeEventListener('keydown', recordDefaultPrevented);
+    }
+  });
+
+  it('still closes on an outside click once it is disabled while open', async () => {
+    const user = userEvent.setup();
+    const renderPicker = (disabled: boolean) => (
+      <div>
+        <ColorPickerControl disabled={disabled} label="Fill" value="#33669980" onChange={vi.fn()} />
+        <button type="button">Outside</button>
+      </div>
+    );
+
+    const { rerender } = render(renderPicker(false));
+    await user.click(screen.getByRole('button', { name: /fill/i }));
+    expect(screen.getByLabelText('Fill hex')).toBeInTheDocument();
+
+    rerender(renderPicker(true));
+    expect(screen.queryByLabelText('Fill hex')).not.toBeInTheDocument();
+
+    // Closed by the click, so enabling it again does not bring its panel back.
+    await user.click(screen.getByRole('button', { name: 'Outside' }));
+    rerender(renderPicker(false));
+    expect(screen.queryByLabelText('Fill hex')).not.toBeInTheDocument();
+  });
+
   describe('history interaction bracketing', () => {
     beforeEach(() => {
       useEditorStore.setState({ editor: createDefaultEditorState() });
