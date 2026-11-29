@@ -90,6 +90,9 @@ export interface BaseCanvasItem {
   // Derived runtime ordering for leaf helpers that still assume flat items.
   zIndex: number;
   locked: boolean;
+  // The chain beside W and H in the inspector: a typed width or height moves
+  // the other. Not read for an image, whose one ratio lock is
+  // `preserveAspectRatio`.
   lockAspectRatio: boolean;
   hidden: boolean;
   opacity: number;
@@ -132,6 +135,8 @@ export interface ImageCanvasItem extends BaseCanvasItem {
   crop: ImageCropRect;
   sourceTransform: ImageSourceTransform;
   mirrorHorizontal: boolean;
+  // The image's one ratio lock: its handles on the canvas, a group resize
+  // and a size typed in the inspector all keep its proportions.
   preserveAspectRatio: boolean;
   adjustments: ImageAdjustments;
 }

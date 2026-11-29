@@ -13,6 +13,9 @@ interface DimensionsWidgetProps {
   scaleYMixed: boolean;
   locked: boolean;
   lockedMixed: boolean;
+  // Every selected item is an image: the chain is then their
+  // "Preserve aspect ratio" setting, and its tooltip says so.
+  imagesOnly: boolean;
   originalSize: { width: number; height: number } | null;
   onCommit: (action: DimensionAction) => void;
 }
@@ -29,6 +32,7 @@ export function DimensionsWidget({
   scaleYMixed,
   locked,
   lockedMixed,
+  imagesOnly,
   originalSize,
   onCommit,
 }: DimensionsWidgetProps) {
@@ -45,7 +49,7 @@ export function DimensionsWidget({
         min={1}
         mixed={widthMixed}
         value={widthMixed ? null : width}
-        onChange={(value) => onCommit({ kind: 'absWidth', value, locked })}
+        onChange={(value) => onCommit({ kind: 'absWidth', value })}
       />
       <div
         className="dimensions-widget-pct-cell"
@@ -59,7 +63,7 @@ export function DimensionsWidget({
           min={1}
           step={1}
           value={widthPct}
-          onChange={(value) => onCommit({ kind: 'pctWidth', value, locked })}
+          onChange={(value) => onCommit({ kind: 'pctWidth', value })}
         />
         <span className="dimensions-widget-pct-label" aria-hidden="true">%</span>
       </div>
@@ -69,7 +73,11 @@ export function DimensionsWidget({
       <button
         type="button"
         aria-label="Lock aspect ratio"
-        title="When locked, changing the width or height here changes the other to keep the same proportions."
+        title={
+          imagesOnly
+            ? 'When locked, the image keeps its proportions however it is resized. This is the same setting as "Preserve aspect ratio".'
+            : 'When locked, changing the width or height here changes the other to keep the same proportions.'
+        }
         aria-pressed={lockedMixed ? 'mixed' : locked}
         className={[
           'dimensions-widget-lock',
@@ -92,7 +100,7 @@ export function DimensionsWidget({
         min={1}
         mixed={heightMixed}
         value={heightMixed ? null : height}
-        onChange={(value) => onCommit({ kind: 'absHeight', value, locked })}
+        onChange={(value) => onCommit({ kind: 'absHeight', value })}
       />
       <div
         className="dimensions-widget-pct-cell"
@@ -106,7 +114,7 @@ export function DimensionsWidget({
           min={1}
           step={1}
           value={heightPct}
-          onChange={(value) => onCommit({ kind: 'pctHeight', value, locked })}
+          onChange={(value) => onCommit({ kind: 'pctHeight', value })}
         />
         <span className="dimensions-widget-pct-label" aria-hidden="true">%</span>
       </div>

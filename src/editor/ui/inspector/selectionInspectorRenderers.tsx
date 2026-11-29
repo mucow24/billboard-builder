@@ -234,6 +234,7 @@ export function renderDimensionsField({ field, onCommit }: CustomFieldRenderProp
       scaleYMixed={ss.scaleY?.isMixed ?? false}
       locked={Boolean(ss.lockAspectRatio?.value ?? ss.lockAspectRatio?.firstValue)}
       lockedMixed={ss.lockAspectRatio?.isMixed ?? false}
+      imagesOnly={ss.isImage?.value === true}
       originalSize={toOriginalSize(ss)}
       onCommit={(action: DimensionAction) => onCommit(action)}
     />

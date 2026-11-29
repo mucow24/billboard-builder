@@ -10,6 +10,7 @@ import {
   createRectangleItem,
   createTextItem,
 } from '../../document/documentDefaults';
+import type { CanvasItem } from '../../document/documentTypes';
 import { MAX_GENERATOR_COUNT } from '../../generators/generatorLimits';
 import { rotateVector } from '../../rendering/interactionGeometry';
 
@@ -121,26 +122,30 @@ describe('selectionInspectorModel', () => {
       ?.fields.find((f) => f.descriptor.propertyKey === 'dimensions');
 
     if (!dimensionsField) throw new Error('dimensions field not found');
-    const bc = (action: DimensionAction) =>
-      dimensionsField.descriptor.buildChange({ item: rect400x200 }, action as never);
+    // A typed size follows the item's own chain lock, `lockAspectRatio`.
+    const bc = (action: DimensionAction, locked = false) =>
+      dimensionsField.descriptor.buildChange(
+        { item: { ...rect400x200, lockAspectRatio: locked } },
+        action as never
+      );
 
     // Unlocked absolute
     // A typed size goes into the box and puts that axis' scale back to 1.
-    expect(bc({ kind: 'absWidth', value: 300, locked: false })).toEqual({ width: 300, scaleX: 1 });
-    expect(bc({ kind: 'absHeight', value: 100, locked: false })).toEqual({ height: 100, scaleY: 1 });
+    expect(bc({ kind: 'absWidth', value: 300 })).toEqual({ width: 300, scaleX: 1 });
+    expect(bc({ kind: 'absHeight', value: 100 })).toEqual({ height: 100, scaleY: 1 });
 
     // Locked absolute (400×200 → ratio 2)
     const halved = { width: 200, height: 100, scaleX: 1, scaleY: 1 };
-    expect(bc({ kind: 'absWidth', value: 200, locked: true })).toEqual(halved);
-    expect(bc({ kind: 'absHeight', value: 100, locked: true })).toEqual(halved);
+    expect(bc({ kind: 'absWidth', value: 200 }, true)).toEqual(halved);
+    expect(bc({ kind: 'absHeight', value: 100 }, true)).toEqual(halved);
 
     // Unlocked percentage
-    expect(bc({ kind: 'pctWidth', value: 50, locked: false })).toEqual({ scaleX: 0.5 });
-    expect(bc({ kind: 'pctHeight', value: 50, locked: false })).toEqual({ scaleY: 0.5 });
+    expect(bc({ kind: 'pctWidth', value: 50 })).toEqual({ scaleX: 0.5 });
+    expect(bc({ kind: 'pctHeight', value: 50 })).toEqual({ scaleY: 0.5 });
 
     // Locked percentage
-    expect(bc({ kind: 'pctWidth', value: 50, locked: true })).toEqual({ scaleX: 0.5, scaleY: 0.5 });
-    expect(bc({ kind: 'pctHeight', value: 50, locked: true })).toEqual({ scaleX: 0.5, scaleY: 0.5 });
+    expect(bc({ kind: 'pctWidth', value: 50 }, true)).toEqual({ scaleX: 0.5, scaleY: 0.5 });
+    expect(bc({ kind: 'pctHeight', value: 50 }, true)).toEqual({ scaleX: 0.5, scaleY: 0.5 });
 
     // Lock toggle
     const unlockedRect = createRectangleItem({ lockAspectRatio: false });
@@ -187,19 +192,23 @@ describe('selectionInspectorModel', () => {
     // Reset original — rectangle (no-op)
     expect(bc({ kind: 'resetOriginal' })).toEqual({});
 
-    // Image dimension actions scale sourceTransform
-    const bcImg = (action: DimensionAction) =>
-      dimImage?.descriptor.buildChange({ item: image }, action as never);
+    // Image dimension actions scale sourceTransform. An image's lock is its
+    // "Preserve aspect ratio" setting (see the describes below).
+    const bcImg = (action: DimensionAction, locked = false) =>
+      dimImage?.descriptor.buildChange(
+        { item: { ...image, preserveAspectRatio: locked } },
+        action as never
+      );
 
     // absWidth unlocked — scales sourceTransform.width proportionally, normalizes scaleX to 1
-    expect(bcImg({ kind: 'absWidth', value: 200, locked: false })).toEqual({
+    expect(bcImg({ kind: 'absWidth', value: 200 })).toEqual({
       width: 200,
       scaleX: 1,
       sourceTransform: { x: 0, y: 0, width: 200, height: 300, rotation: 0 },
     });
 
     // absWidth locked — uniform scale on both axes
-    expect(bcImg({ kind: 'absWidth', value: 200, locked: true })).toEqual({
+    expect(bcImg({ kind: 'absWidth', value: 200 }, true)).toEqual({
       width: 200,
       height: 150,
       scaleX: 1,
@@ -208,14 +217,14 @@ describe('selectionInspectorModel', () => {
     });
 
     // absHeight unlocked
-    expect(bcImg({ kind: 'absHeight', value: 150, locked: false })).toEqual({
+    expect(bcImg({ kind: 'absHeight', value: 150 })).toEqual({
       height: 150,
       scaleY: 1,
       sourceTransform: { x: 0, y: 0, width: 400, height: 150, rotation: 0 },
     });
 
     // absHeight locked — uniform scale
-    expect(bcImg({ kind: 'absHeight', value: 150, locked: true })).toEqual({
+    expect(bcImg({ kind: 'absHeight', value: 150 }, true)).toEqual({
       width: 200,
       height: 150,
       scaleX: 1,
@@ -224,29 +233,158 @@ describe('selectionInspectorModel', () => {
     });
 
     // pctWidth unlocked — scales sourceTransform proportionally
-    expect(bcImg({ kind: 'pctWidth', value: 50, locked: false })).toEqual({
+    expect(bcImg({ kind: 'pctWidth', value: 50 })).toEqual({
       scaleX: 0.5,
       sourceTransform: { x: 0, y: 0, width: 200, height: 300, rotation: 0 },
     });
 
     // pctWidth locked — both axes
-    expect(bcImg({ kind: 'pctWidth', value: 50, locked: true })).toEqual({
+    expect(bcImg({ kind: 'pctWidth', value: 50 }, true)).toEqual({
       scaleX: 0.5,
       scaleY: 0.5,
       sourceTransform: { x: 0, y: 0, width: 200, height: 150, rotation: 0 },
     });
 
     // pctHeight unlocked
-    expect(bcImg({ kind: 'pctHeight', value: 50, locked: false })).toEqual({
+    expect(bcImg({ kind: 'pctHeight', value: 50 })).toEqual({
       scaleY: 0.5,
       sourceTransform: { x: 0, y: 0, width: 400, height: 150, rotation: 0 },
     });
 
     // pctHeight locked
-    expect(bcImg({ kind: 'pctHeight', value: 50, locked: true })).toEqual({
+    expect(bcImg({ kind: 'pctHeight', value: 50 }, true)).toEqual({
       scaleX: 0.5,
       scaleY: 0.5,
       sourceTransform: { x: 0, y: 0, width: 200, height: 150, rotation: 0 },
+    });
+  });
+
+  describe('typed size of an image whose "Preserve aspect ratio" box is ticked', () => {
+    // `lockAspectRatio` is false in every case here (the default), so only
+    // the checkbox can be what keeps the proportions.
+    const environment = buildInspectorEnvironment([], []);
+    const typedSize = (preserveAspectRatio: boolean, action: DimensionAction) => {
+      const image = {
+        ...createImageItem({
+          src: 'data:image/png;base64,abc',
+          mimeType: 'image/png',
+          width: 400,
+          height: 300,
+          originalWidth: 800,
+          originalHeight: 600,
+        }),
+        preserveAspectRatio,
+      };
+      const field = buildSelectionInspectorSections([image], environment)
+        .find((s) => s.key === 'geometry')
+        ?.fields.find((f) => f.descriptor.propertyKey === 'dimensions');
+      if (!field) throw new Error('dimensions field not found');
+      const patch = field.descriptor.buildChange({ item: image }, action as never);
+      const after = { ...image, ...patch };
+      return { width: after.width * after.scaleX, height: after.height * after.scaleY };
+    };
+
+    it.each([
+      ['W', { kind: 'absWidth', value: 200 }, { width: 200, height: 150 }],
+      ['H', { kind: 'absHeight', value: 150 }, { width: 200, height: 150 }],
+      ['Width %', { kind: 'pctWidth', value: 50 }, { width: 200, height: 150 }],
+      ['Height %', { kind: 'pctHeight', value: 50 }, { width: 200, height: 150 }],
+    ] as const)('typing %s keeps the proportions', (_box, action, expected) => {
+      expect(typedSize(true, action)).toEqual(expected);
+    });
+
+    it('typing W changes only the width when the box is not ticked', () => {
+      expect(typedSize(false, { kind: 'absWidth', value: 200 })).toEqual({
+        width: 200,
+        height: 300,
+      });
+    });
+  });
+
+  describe('typed size with several items selected', () => {
+    // Each item follows its own lock. (The widget once sent the first item's
+    // lock for all of them: see also SelectionInspector.test.tsx.)
+    const environment = buildInspectorEnvironment([], []);
+    const tickedImage = createImageItem({
+      src: 'data:image/png;base64,abc',
+      mimeType: 'image/png',
+      width: 400,
+      height: 300,
+      originalWidth: 800,
+      originalHeight: 600,
+    });
+    const unlockedRect = createRectangleItem({ width: 200, height: 100, lockAspectRatio: false });
+    const lockedRect = createRectangleItem({ width: 200, height: 100, lockAspectRatio: true });
+    const typeWidth = (selection: CanvasItem[], item: CanvasItem) => {
+      const field = buildSelectionInspectorSections(selection, environment)
+        .find((s) => s.key === 'geometry')
+        ?.fields.find((f) => f.descriptor.propertyKey === 'dimensions');
+      if (!field) throw new Error('dimensions field not found');
+      return field.descriptor.buildChange({ item }, { kind: 'absWidth', value: 800 } as never);
+    };
+
+    it('a ticked image selected first does not lock an unlocked rectangle', () => {
+      const selection = [tickedImage, unlockedRect];
+      expect(typeWidth(selection, unlockedRect)).toEqual({ width: 800, scaleX: 1 });
+      expect(typeWidth(selection, tickedImage)).toMatchObject({ width: 800, height: 600 });
+    });
+
+    it('an unlocked rectangle selected first does not unlock a ticked image or a locked rectangle', () => {
+      const selection = [unlockedRect, tickedImage, lockedRect];
+      expect(typeWidth(selection, unlockedRect)).toEqual({ width: 800, scaleX: 1 });
+      expect(typeWidth(selection, tickedImage)).toMatchObject({ width: 800, height: 600 });
+      expect(typeWidth(selection, lockedRect)).toEqual({
+        width: 800,
+        height: 400,
+        scaleX: 1,
+        scaleY: 1,
+      });
+    });
+  });
+
+  describe('the chain lock of an image is its "Preserve aspect ratio" setting', () => {
+    const environment = buildInspectorEnvironment([], []);
+    const dimensionsOf = (preserveAspectRatio: boolean, lockAspectRatio: boolean) => {
+      const image = {
+        ...createImageItem({
+          src: 'data:image/png;base64,abc',
+          mimeType: 'image/png',
+          originalWidth: 800,
+          originalHeight: 600,
+        }),
+        preserveAspectRatio,
+        lockAspectRatio,
+      };
+      const field = buildSelectionInspectorSections([image], environment)
+        .find((s) => s.key === 'geometry')
+        ?.fields.find((f) => f.descriptor.propertyKey === 'dimensions');
+      if (!field || field.descriptor.controlKind !== 'custom') throw new Error('dimensions field not found');
+      return { field, image };
+    };
+
+    it('shows locked for a ticked image and unlocked for an unticked one, whatever lockAspectRatio holds', () => {
+      expect(dimensionsOf(true, false).field.selectorStates.lockAspectRatio.value).toBe(true);
+      expect(dimensionsOf(false, true).field.selectorStates.lockAspectRatio.value).toBe(false);
+    });
+
+    it('toggles preserveAspectRatio, not lockAspectRatio', () => {
+      const { field, image } = dimensionsOf(true, false);
+      expect(
+        field.descriptor.buildChange({ item: image }, { kind: 'setLock', value: false } as never)
+      ).toEqual({ preserveAspectRatio: false });
+      expect(
+        field.descriptor.buildChange({ item: image }, { kind: 'setLock', value: true } as never)
+      ).toEqual({ preserveAspectRatio: true });
+    });
+
+    it('shows mixed for a ticked image selected with an unlocked rectangle', () => {
+      const { image } = dimensionsOf(true, false);
+      const rect = createRectangleItem({ lockAspectRatio: false });
+      const field = buildSelectionInspectorSections([image, rect], environment)
+        .find((s) => s.key === 'geometry')
+        ?.fields.find((f) => f.descriptor.propertyKey === 'dimensions');
+      if (!field || field.descriptor.controlKind !== 'custom') throw new Error('dimensions field not found');
+      expect(field.selectorStates.lockAspectRatio.isMixed).toBe(true);
     });
   });
 
@@ -262,17 +400,17 @@ describe('selectionInspectorModel', () => {
     expect(field.state.value).toBe(200);
     expect(field.selectorStates.height.value).toBe(400);
 
-    const bc = (action: DimensionAction) =>
-      field.descriptor.buildChange({ item: scaled }, action as never);
-    expect(bc({ kind: 'absWidth', value: 300, locked: false })).toEqual({ width: 300, scaleX: 1 });
+    const bc = (action: DimensionAction, locked = false) =>
+      field.descriptor.buildChange({ item: { ...scaled, lockAspectRatio: locked } }, action as never);
+    expect(bc({ kind: 'absWidth', value: 300 })).toEqual({ width: 300, scaleX: 1 });
     // Locked: the other side follows in drawn units, 300 / 200 * 400.
-    expect(bc({ kind: 'absWidth', value: 300, locked: true })).toEqual({
+    expect(bc({ kind: 'absWidth', value: 300 }, true)).toEqual({
       width: 300,
       height: 600,
       scaleX: 1,
       scaleY: 1,
     });
-    expect(bc({ kind: 'absHeight', value: 100, locked: true })).toEqual({
+    expect(bc({ kind: 'absHeight', value: 100 }, true)).toEqual({
       width: 50,
       height: 100,
       scaleX: 1,
