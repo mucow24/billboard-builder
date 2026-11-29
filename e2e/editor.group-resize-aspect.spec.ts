@@ -16,7 +16,8 @@ import { pointForHandle, requireGroupFrame } from './support/rotatedGroups';
 
 // An image with "Preserve aspect ratio" ticked, selected together with a
 // rectangle. The group frame's handles are pressed and dragged with the real
-// mouse, and the image must come out with the proportions it went in with.
+// mouse. The image must come out with the proportions it went in with: it
+// fits inside its share of the stretched frame instead of filling it.
 
 const IMAGE_RATIO = 160 / 90;
 
@@ -82,7 +83,7 @@ async function releaseAndReadSaved(page: Page) {
 }
 
 test.describe('group resize and an image that preserves its aspect ratio', () => {
-  test('the middle-right handle of the group frame does not squash the image', async ({ page }) => {
+  test('GT-18 the middle-right handle of the group frame does not squash the image', async ({ page }) => {
     await openImageBesideRectangle(page);
 
     // 150 canvas px to the right: the frame goes from 250 to about 400 wide.
@@ -97,13 +98,20 @@ test.describe('group resize and an image that preserves its aspect ratio', () =>
     expect(Number(preview?.width) / Number(preview?.height)).toBeCloseTo(IMAGE_RATIO, 2);
 
     const { picture, box } = await releaseAndReadSaved(page);
-    expect(Number(picture.width) / Number(picture.height)).toBeCloseTo(IMAGE_RATIO, 2);
-    // The gesture did resize the selection: the rectangle beside it is wider.
-    expect(Number(box.width)).toBeGreaterThan(140);
+    // The gesture did resize the selection: the rectangle beside it is wider
+    // by the factor the frame was stretched by, and no taller.
+    const stretch = Number(box.width) / 100;
+    expect(stretch).toBeGreaterThan(1.4);
     expect(Number(box.height)).toBeCloseTo(100, 1);
+    // The frame is no taller, so the image has not grown: it has only moved
+    // to where the stretch puts its centre.
+    expect(Number(picture.width)).toBeCloseTo(160, 1);
+    expect(Number(picture.height)).toBeCloseTo(90, 1);
+    expect(Number(picture.x) + 80).toBeCloseTo(150 + 80 * stretch, 1);
+    expect(Number(picture.y)).toBeCloseTo(150, 1);
   });
 
-  test('a corner of the group frame dragged without Shift does not squash the image', async ({ page }) => {
+  test('GT-18 a corner of the group frame dragged without Shift does not squash the image', async ({ page }) => {
     await openImageBesideRectangle(page);
 
     // Much wider and a little taller: the frame's shape changes.
@@ -117,8 +125,16 @@ test.describe('group resize and an image that preserves its aspect ratio', () =>
     expect(Number(preview?.width) / Number(preview?.height)).toBeCloseTo(IMAGE_RATIO, 2);
 
     const { picture, box } = await releaseAndReadSaved(page);
-    expect(Number(picture.width) / Number(picture.height)).toBeCloseTo(IMAGE_RATIO, 2);
-    expect(Number(box.width)).toBeGreaterThan(160);
-    expect(Number(box.height)).toBeGreaterThan(105);
+    const stretchX = Number(box.width) / 100;
+    const stretchY = Number(box.height) / 100;
+    expect(stretchX).toBeGreaterThan(1.6);
+    expect(stretchY).toBeGreaterThan(1.05);
+    expect(stretchY).toBeLessThan(stretchX - 0.3);
+    // The image grows by the smaller of the two factors, about its centre,
+    // and that centre is where the frame's stretch puts it.
+    expect(Number(picture.width)).toBeCloseTo(160 * stretchY, 1);
+    expect(Number(picture.height)).toBeCloseTo(90 * stretchY, 1);
+    expect(Number(picture.x) + Number(picture.width) / 2).toBeCloseTo(150 + 80 * stretchX, 1);
+    expect(Number(picture.y) + Number(picture.height) / 2).toBeCloseTo(150 + 45 * stretchY, 1);
   });
 });

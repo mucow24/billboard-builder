@@ -336,6 +336,52 @@ export function getGroupResizeFrame(
   );
 }
 
+// The corners of an image that is set to preserve its aspect ratio, after a
+// group resize. The frame may be stretched along one axis more than the other,
+// and such an image may not be: it is scaled by one factor about its own
+// centre, and that centre goes where the frame puts it. The factor is the
+// smaller of the frame's two, which is the largest that always keeps the image
+// inside the frame, so the image fits inside its share of the frame instead of
+// filling it. When the frame keeps its shape the two factors are equal and the
+// image fills its share exactly, like every other item.
+function fitCornersKeepingRatio(
+  corners: Point[],
+  mapPoint: (point: Point) => Point,
+  frameScale: number
+): Point[] {
+  const centre = {
+    x: corners.reduce((sum, corner) => sum + corner.x, 0) / corners.length,
+    y: corners.reduce((sum, corner) => sum + corner.y, 0) / corners.length,
+  };
+  const mappedCentre = mapPoint(centre);
+  return corners.map((corner) => ({
+    x: mappedCentre.x + (corner.x - centre.x) * frameScale,
+    y: mappedCentre.y + (corner.y - centre.y) * frameScale,
+  }));
+}
+
+// One selected item as a group resize shows it. `mapPoint` takes a point of
+// the frame that was grabbed to its place in the dragged frame, and
+// `frameScale` is the smaller of the factors the frame's width and height
+// changed by.
+function resizeItemThroughFrame(
+  item: CanvasItem,
+  mapPoint: (point: Point) => Point,
+  frameScale: number,
+  styleScale: number
+): CanvasItem {
+  if (item.kind === 'polygon') {
+    return scaleItemStyle(mapPolygonItem(item, mapPoint), styleScale);
+  }
+  const corners = getItemSelectionPoints(item);
+  const mappedPoints = (
+    item.kind === 'image' && item.preserveAspectRatio
+      ? fitCornersKeepingRatio(corners, mapPoint, frameScale)
+      : corners.map(mapPoint)
+  ) as [Point, Point, Point, Point];
+  return finishResizedItem(item, rebuildShapeItemFromCorners(item, mappedPoints), styleScale);
+}
+
 function buildAxisAlignedGroupResizePreviews(
   items: CanvasItem[],
   bounds: RenderBox,
@@ -344,18 +390,18 @@ function buildAxisAlignedGroupResizePreviews(
   styleScale: number
 ): CanvasItem[] {
   const nextBounds = getResizedBoundsFromHandle(bounds, handle, currentPointer);
-  return items.map((item) => {
-    if (item.kind === 'polygon') {
-      return scaleItemStyle(
-        mapPolygonItem(item, (point) => scalePointWithinBounds(point, bounds, nextBounds)),
-        styleScale
-      );
-    }
-    const mappedPoints = getItemSelectionPoints(item).map((point) =>
-      scalePointWithinBounds(point, bounds, nextBounds)
-    ) as [Point, Point, Point, Point];
-    return finishResizedItem(item, rebuildShapeItemFromCorners(item, mappedPoints), styleScale);
-  });
+  const frameScale = Math.min(
+    nextBounds.width / Math.max(bounds.width, 1),
+    nextBounds.height / Math.max(bounds.height, 1)
+  );
+  return items.map((item) =>
+    resizeItemThroughFrame(
+      item,
+      (point) => scalePointWithinBounds(point, bounds, nextBounds),
+      frameScale,
+      styleScale
+    )
+  );
 }
 
 /**
@@ -381,20 +427,19 @@ export function buildGroupResizePreviews(
 
   const fromAxes = getBaseResizeFrameAxes(bounds, frameRotation);
   const toAxes = getResizedFrameAxes(bounds, handle, currentPointer, frameRotation);
+  const frameScale = Math.min(
+    (toAxes.right - toAxes.left) / Math.max(fromAxes.right - fromAxes.left, 1),
+    (toAxes.bottom - toAxes.top) / Math.max(fromAxes.bottom - fromAxes.top, 1)
+  );
 
-  return items.map((item) => {
-    if (item.kind === 'polygon') {
-      return scaleItemStyle(
-        mapPolygonItem(item, (point) => mapPointBetweenResizeFrames(point, fromAxes, toAxes)),
-        styleScale
-      );
-    }
-
-    const mappedPoints = getItemSelectionPoints(item).map((point) =>
-      mapPointBetweenResizeFrames(point, fromAxes, toAxes)
-    ) as [Point, Point, Point, Point];
-    return finishResizedItem(item, rebuildShapeItemFromCorners(item, mappedPoints), styleScale);
-  });
+  return items.map((item) =>
+    resizeItemThroughFrame(
+      item,
+      (point) => mapPointBetweenResizeFrames(point, fromAxes, toAxes),
+      frameScale,
+      styleScale
+    )
+  );
 }
 
 export function buildGroupRotatePreviews(items: CanvasItem[], bounds: RenderBox, startPointer: Point, currentPointer: Point, snap = false): CanvasItem[] {
