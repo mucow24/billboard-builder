@@ -121,6 +121,7 @@ interface GroupSessionBase extends InteractionSessionBase {
 export interface GroupDragSession extends GroupSessionBase {
   kind: 'group-drag';
   currentPointer: Point;
+  axisLock?: 'x' | 'y';
 }
 
 export interface GroupResizeSession extends GroupSessionBase {
@@ -856,8 +857,21 @@ export function resolveInteractionSession(
     case 'marquee':
       return { ...current, currentPointer: pointer };
     case 'group-drag': {
-      const dragDeltaX = pointer.x - current.pointerStart.x;
-      const dragDeltaY = pointer.y - current.pointerStart.y;
+      let dragDeltaX = pointer.x - current.pointerStart.x;
+      let dragDeltaY = pointer.y - current.pointerStart.y;
+      // Shift locks the drag to an axis, as for a single item ('drag' above).
+      let axisLock = current.axisLock;
+      if (currentWithModifiers.shiftConstrain) {
+        if (!axisLock && Math.hypot(dragDeltaX, dragDeltaY) >= 6) {
+          axisLock = Math.abs(dragDeltaX) >= Math.abs(dragDeltaY) ? 'x' : 'y';
+        }
+        if (axisLock === 'x') {
+          dragDeltaY = 0;
+        }
+        if (axisLock === 'y') {
+          dragDeltaX = 0;
+        }
+      }
 
       // When the frame is rotated, current.bounds is NOT the AABB.
       // Use the items' actual AABB for snap matching.
@@ -880,6 +894,7 @@ export function resolveInteractionSession(
       return {
         ...current,
         snapCache: cache,
+        axisLock,
         currentPointer: {
           x: current.pointerStart.x + totalDeltaX,
           y: current.pointerStart.y + totalDeltaY,
