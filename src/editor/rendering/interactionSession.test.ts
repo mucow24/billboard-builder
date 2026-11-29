@@ -294,14 +294,52 @@ describe('interactionSession', () => {
       return buildInteractionCommit(resolved, { nodes: [nearGuides, other], pointer: release, canvasBounds, zoom });
     };
 
-    it('commits nothing for a drag that never moved, though the solver snaps the box', () => {
-      const resolved = resolveInteractionSession(createDragSession(nearGuides, press, [other]), press, {
+    it('commits nothing for a drag that never moved', () => {
+      expect(commitDrag(press, 1)).toEqual({ kind: 'none' });
+      expect(commitDrag({ x: 601, y: 601 }, 1)).toEqual({ kind: 'none' });
+    });
+
+    it('shows the box unmoved and unsnapped while the pointer stays inside the slop', () => {
+      const resolved = resolveInteractionSession(createDragSession(nearGuides, press, [other]), { x: 601, y: 600 }, {
         stageBounds: canvasBounds,
       });
       if (resolved.kind !== 'drag') throw new Error('expected a drag session');
-      expect(resolved.previewItem).toMatchObject({ x: 512, y: 512 });
 
-      expect(commitDrag(press, 1)).toEqual({ kind: 'none' });
+      expect(resolved.previewItem).toMatchObject({ x: 515, y: 515 });
+      expect(resolved.guides).toEqual([]);
+    });
+
+    it('once the pointer has left the slop, coming back inside it still snaps, and commits what it showed', () => {
+      const session = createDragSession(nearGuides, press, [other]);
+      const away = resolveInteractionSession(session, { x: 650, y: 650 }, { stageBounds: canvasBounds });
+      const back = resolveInteractionSession(away, { x: 601, y: 600 }, { stageBounds: canvasBounds });
+      if (back.kind !== 'drag') throw new Error('expected a drag session');
+      expect(back.previewItem).toMatchObject({ x: 512, y: 512 });
+      expect(back.guides).not.toEqual([]);
+
+      const atRelease = resolveInteractionSession(back, { x: 601, y: 600 }, { stageBounds: canvasBounds });
+      expect(
+        buildInteractionCommit(atRelease, {
+          nodes: [nearGuides, other],
+          pointer: { x: 601, y: 600 },
+          canvasBounds,
+          zoom: 1,
+        }),
+      ).toMatchObject({ kind: 'single-item', itemId: 'near', changes: { x: 512, y: 512 } });
+    });
+
+    it('shows a group unmoved and unsnapped while the pointer stays inside the slop', () => {
+      const session = createGroupDragSession(press, {
+        selectedItems: [nearGuides, other],
+        siblingItems: [],
+        activeSelectionFrame: { bounds: { x: 100, y: 100, width: 615, height: 575 }, rotation: 0 },
+      });
+      if (!session) throw new Error('expected a group drag session');
+      const resolved = resolveInteractionSession(session, { x: 601, y: 601 }, { stageBounds: canvasBounds });
+      if (resolved.kind !== 'group-drag') throw new Error('expected a group drag session');
+
+      expect(resolved.previewItems).toEqual(session.previewItems);
+      expect(resolved.guides).toEqual([]);
     });
 
     it('judges the slop in screen pixels', () => {

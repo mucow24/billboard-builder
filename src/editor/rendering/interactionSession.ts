@@ -80,6 +80,8 @@ interface ItemSession extends InteractionSessionBase {
 export interface DragSession extends ItemSession {
   kind: 'drag';
   axisLock?: 'x' | 'y';
+  /** Set once the pointer has left the click slop; see `withinClickSlop`. */
+  leftClickSlop?: boolean;
 }
 
 export interface ResizeSession extends ItemSession {
@@ -121,6 +123,8 @@ interface GroupSessionBase extends InteractionSessionBase {
 export interface GroupDragSession extends GroupSessionBase {
   kind: 'group-drag';
   currentPointer: Point;
+  /** Set once the pointer has left the click slop; see `withinClickSlop`. */
+  leftClickSlop?: boolean;
 }
 
 export interface GroupResizeSession extends GroupSessionBase {
@@ -738,6 +742,20 @@ function getGroupResizeAnchor(bounds: RenderBox, handle: ResizeHandle): Point | 
   };
 }
 
+/**
+ * Whether a drag has stayed a click so far: the pointer has never been
+ * `PICKUP_DRAG_THRESHOLD` screen pixels from its press. Until it has, the item
+ * shows unmoved and unsnapped (the solver would snap even an unmoved box onto
+ * a nearby guide), and a release commits nothing.
+ */
+function withinClickSlop(session: DragSession | GroupDragSession, pointer: Point, zoom: number) {
+  return (
+    !session.leftClickSlop &&
+    Math.hypot(pointer.x - session.pointerStart.x, pointer.y - session.pointerStart.y) <
+      PICKUP_DRAG_THRESHOLD / zoom
+  );
+}
+
 export function resolveInteractionSession(
   current: InteractionSession,
   pointer: Point,
@@ -769,6 +787,9 @@ export function resolveInteractionSession(
       };
     }
     case 'drag': {
+      if (withinClickSlop(current, pointer, zoom)) {
+        return { ...current, guides: [] };
+      }
       let resolvedPointer = pointer;
       let axisLock = current.axisLock;
       const deltaX = pointer.x - current.pointerStart.x;
@@ -794,7 +815,14 @@ export function resolveInteractionSession(
         threshold,
         cache
       );
-      return { ...current, snapCache: cache, axisLock, previewItem: next.item, guides: next.guides };
+      return {
+        ...current,
+        leftClickSlop: true,
+        snapCache: cache,
+        axisLock,
+        previewItem: next.item,
+        guides: next.guides,
+      };
     }
     case 'resize': {
       const next = solveResizeSession(
@@ -838,6 +866,9 @@ export function resolveInteractionSession(
     case 'marquee':
       return { ...current, currentPointer: pointer };
     case 'group-drag': {
+      if (withinClickSlop(current, pointer, zoom)) {
+        return { ...current, guides: [] };
+      }
       const dragDeltaX = pointer.x - current.pointerStart.x;
       const dragDeltaY = pointer.y - current.pointerStart.y;
 
@@ -861,6 +892,7 @@ export function resolveInteractionSession(
       const totalDeltaY = dragDeltaY + snapDeltaY;
       return {
         ...current,
+        leftClickSlop: true,
         snapCache: cache,
         currentPointer: {
           x: current.pointerStart.x + totalDeltaX,
@@ -1015,14 +1047,9 @@ export function buildInteractionCommit(
     };
   }
 
-  // A press and release on an item that stays within the click slop is a
-  // click: it moves nothing. The solver snaps even an unmoved box, so
-  // committing its preview would pull an item near a guide onto it.
-  if (
-    (resolved.kind === 'drag' || resolved.kind === 'group-drag') &&
-    Math.hypot(pointer.x - resolved.pointerStart.x, pointer.y - resolved.pointerStart.y) <
-      PICKUP_DRAG_THRESHOLD / zoom
-  ) {
+  // A press and release on an item whose pointer never left the click slop
+  // is a click: it moves nothing (see `withinClickSlop`).
+  if ((resolved.kind === 'drag' || resolved.kind === 'group-drag') && withinClickSlop(resolved, pointer, zoom)) {
     return { kind: 'none' };
   }
 
