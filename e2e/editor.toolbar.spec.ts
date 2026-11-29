@@ -133,6 +133,68 @@ test.describe('editor toolbar flows', () => {
     await expect(page.getByTestId('layers-row-huge-canvas-rect')).toBeVisible();
   });
 
+  test('PI-23 typing a canvas size is one undo step', async ({ page }) => {
+    await openFreshEditor(page);
+    const undoButton = page.getByRole('button', { name: /^Undo/ });
+    await expect(undoButton).toBeDisabled();
+
+    await openToolbarPopover(page, 'Canvas');
+    await page.getByRole('group', { name: 'Canvas actions' }).getByRole('button', { name: 'Size', exact: true }).hover();
+    const widthBox = page.getByLabel('Canvas width');
+    const heightBox = page.getByLabel('Canvas height');
+    const oldWidth = await widthBox.inputValue();
+    const oldHeight = await heightBox.inputValue();
+    expect(oldWidth).not.toBe('640');
+
+    // Three keystrokes, each of which resizes the canvas as it is typed.
+    await widthBox.click();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('640');
+    await expect(widthBox).toHaveValue('640');
+
+    // In the box, Ctrl+Z is the browser's own undo of the typing; it stays
+    // inside the same step, and the box keeps focus.
+    await page.keyboard.press('ControlOrMeta+Z');
+    await expect(widthBox).toBeFocused();
+
+    // Leaving the box closes the step: one Ctrl+Z puts the old size back.
+    await widthBox.blur();
+    await page.keyboard.press('ControlOrMeta+Z');
+    await expect(widthBox).toHaveValue(oldWidth);
+    await expect(heightBox).toHaveValue(oldHeight);
+    await expect(undoButton).toBeDisabled();
+
+    // Redo brings a whole typed size back at once.
+    await widthBox.click();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('640');
+    await widthBox.blur();
+    await page.keyboard.press('ControlOrMeta+Z');
+    await expect(widthBox).toHaveValue(oldWidth);
+    await page.keyboard.press('ControlOrMeta+Shift+Z');
+    await expect(widthBox).toHaveValue('640');
+    await page.keyboard.press('ControlOrMeta+Z');
+    await expect(widthBox).toHaveValue(oldWidth);
+    await expect(undoButton).toBeDisabled();
+
+    // Enter closes a step too: two sizes typed into the height box, each
+    // ended with Enter, are two steps.
+    await heightBox.click();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('480');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('300');
+    await page.keyboard.press('Enter');
+    await heightBox.blur();
+    await page.keyboard.press('ControlOrMeta+Z');
+    await expect(heightBox).toHaveValue('480');
+    await page.keyboard.press('ControlOrMeta+Z');
+    await expect(heightBox).toHaveValue(oldHeight);
+    await expect(widthBox).toHaveValue(oldWidth);
+    await expect(undoButton).toBeDisabled();
+  });
+
   test('shows the export-bounds cue over the items outside the canvas, never over the canvas or the selection', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
