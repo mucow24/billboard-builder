@@ -563,7 +563,7 @@ test.describe('editor properties flows', () => {
     ]);
   });
 
-  test('PI-13 a colour-wheel drag let go over the canvas is one undo step and leaves undo working', async ({
+  test('PI-16 a colour-wheel drag let go over the canvas is one undo step and leaves undo working', async ({
     page,
   }) => {
     await openFreshEditor(page);
@@ -633,7 +633,7 @@ test.describe('editor properties flows', () => {
     ]);
   });
 
-  test('PI-14 slider drags let go over the canvas are one undo step each and leave undo working', async ({
+  test('PI-17 slider drags let go over the canvas are one undo step each and leave undo working', async ({
     page,
   }) => {
     await openFreshEditor(page);

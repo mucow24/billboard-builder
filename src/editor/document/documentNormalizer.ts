@@ -43,6 +43,24 @@ function clampLineStrokeWidth(value: number): number {
   return clampFinite(value, 1, MIN_LINE_STROKE_WIDTH);
 }
 
+/**
+ * scaleX and scaleY say how many times its width and height an item is drawn,
+ * so they are above 0. The editor writes nothing else, but a file can hold
+ * anything: with a negative scale an item's box has a negative size, and the
+ * code that reads the box (the selection frame, the hit area, snapping, a
+ * group resize) takes its corners in the wrong order.
+ *
+ * A negative scale keeps its size and loses its sign: the item is as large as
+ * the file says, from its x and y. It is not read as a mirror image. Nothing
+ * ever drew it as one, only images can be mirrored, and only left to right. A
+ * scale of 0 says nothing about the size, so it is 1, as a scale that is not
+ * a number is.
+ */
+function normalizeScale(value: number): number {
+  const scale = Math.abs(clampFinite(value, 1));
+  return scale > 0 ? scale : 1;
+}
+
 function clampOpacity(value: number, fallback = 1): number {
   return clampFinite(value, fallback, 0, 1);
 }
@@ -192,8 +210,8 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         width: clampDimension(item.width),
         height: clampDimension(item.height),
         rotation: clampFinite(item.rotation, 0),
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        scaleX: normalizeScale(item.scaleX),
+        scaleY: normalizeScale(item.scaleY),
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
@@ -227,8 +245,8 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         width,
         height,
         rotation: clampFinite(item.rotation, 0),
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        scaleX: normalizeScale(item.scaleX),
+        scaleY: normalizeScale(item.scaleY),
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
@@ -263,8 +281,8 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         width: clampDimension(item.width),
         height: clampDimension(item.height),
         rotation: clampFinite(item.rotation, 0),
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        scaleX: normalizeScale(item.scaleX),
+        scaleY: normalizeScale(item.scaleY),
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
@@ -286,8 +304,8 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         width: clampDimension(item.width),
         height: clampDimension(item.height),
         rotation: clampFinite(item.rotation, 0),
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        scaleX: normalizeScale(item.scaleX),
+        scaleY: normalizeScale(item.scaleY),
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
@@ -308,8 +326,8 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         width: clampDimension(item.width),
         height: clampDimension(item.height),
         rotation: clampFinite(item.rotation, 0),
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        scaleX: normalizeScale(item.scaleX),
+        scaleY: normalizeScale(item.scaleY),
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
@@ -353,8 +371,12 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         // Rotation is not part of the polygon model (rotating rewrites the
         // vertices instead), so it pins at 0.
         rotation: 0,
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        // Nor is a scale: the vertices are the shape as it is drawn and the
+        // box is their bounds, so it pins at 1. No control sets one, and one
+        // kept from a file would make the frame and the hit area a different
+        // size from the shape.
+        scaleX: 1,
+        scaleY: 1,
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
@@ -397,8 +419,8 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         gradientEnabled: false,
         gradientAngle: 0,
         rotation: 0,
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        scaleX: 1,
+        scaleY: 1,
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
@@ -422,8 +444,12 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         width: clampDimension(item.width),
         height: clampDimension(item.height),
         rotation: clampFinite(item.rotation, 0),
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        // A generator covers the canvas whatever its box says, so a scale
+        // means nothing for it and pins at 1. No control sets one, and one
+        // kept from a file would resize whatever does read the box (the SVG
+        // export sizes its picture by it).
+        scaleX: 1,
+        scaleY: 1,
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
