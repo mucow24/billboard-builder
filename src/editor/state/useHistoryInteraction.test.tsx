@@ -1,5 +1,5 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDefaultEditorState } from '../core/editorState';
 import { createRectangleItem } from '../document/documentDefaults';
@@ -20,9 +20,23 @@ function changeDocument() {
   });
 }
 
+/** A pointer event with an id; this jsdom's own events may carry none. */
+function pointerEvent(type: 'pointerup' | 'pointercancel', pointerId: number) {
+  return Object.assign(new Event(type, { bubbles: true }), { pointerId });
+}
+
+/** What identifies a listener registration: type, function and capture flag. */
+function listenerCall(call: unknown[]) {
+  return { type: call[0], listener: call[1], capture: call[2] === true };
+}
+
 describe('useHistoryInteraction', () => {
   beforeEach(() => {
     useEditorStore.setState({ editor: createDefaultEditorState() });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('brackets the changes between start and end as one undo step', () => {
@@ -105,33 +119,70 @@ describe('useHistoryInteraction', () => {
     expect(isInteractionOpen()).toBe(false);
   });
 
-  it('stops listening once the interaction has ended', () => {
-    const first = renderHook(() => useHistoryInteraction());
-    const second = renderHook(() => useHistoryInteraction());
+  it('stays open on the release of another pointer and ends on its own', () => {
+    const { result } = renderHook(() => useHistoryInteraction());
 
-    act(() => first.result.current.start());
-    act(() => first.result.current.end());
-    expect(isInteractionOpen()).toBe(false);
-
-    // Another control's interaction is not closed by the first hook's stale
-    // listener: only its own release ends it.
-    act(() => second.result.current.start());
-    first.unmount();
-    expect(isInteractionOpen()).toBe(true);
+    act(() => result.current.start({ pointerId: 7 }));
+    changeDocument();
+    // A second finger taps elsewhere while the first is still dragging.
     act(() => {
-      window.dispatchEvent(new Event('pointerup'));
+      window.dispatchEvent(pointerEvent('pointerup', 8));
     });
+    act(() => {
+      window.dispatchEvent(pointerEvent('pointercancel', 8));
+    });
+    expect(isInteractionOpen()).toBe(true);
+    changeDocument();
+    expect(pastLength()).toBe(0);
+
+    act(() => {
+      window.dispatchEvent(pointerEvent('pointerup', 7));
+    });
+    expect(isInteractionOpen()).toBe(false);
+    expect(pastLength()).toBe(1);
+  });
+
+  it('ends on window blur whichever pointer started it', () => {
+    const { result } = renderHook(() => useHistoryInteraction());
+
+    act(() => result.current.start({ pointerId: 7 }));
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+
     expect(isInteractionOpen()).toBe(false);
   });
 
-  it('commits and stops listening when unmounted mid-drag', () => {
-    const { result, unmount } = renderHook(() => useHistoryInteraction());
+  it('removes on end every window listener it added on start', () => {
+    const added = vi.spyOn(window, 'addEventListener');
+    const removed = vi.spyOn(window, 'removeEventListener');
+    const { result } = renderHook(() => useHistoryInteraction());
+    added.mockClear();
+    removed.mockClear();
 
     act(() => result.current.start());
+    const addedCalls = added.mock.calls.map(listenerCall);
+    expect(addedCalls.map((call) => call.type).sort()).toEqual(['blur', 'pointercancel', 'pointerup']);
+    expect(removed).not.toHaveBeenCalled();
+
+    act(() => result.current.end());
+    expect(removed.mock.calls.map(listenerCall)).toEqual(addedCalls);
+  });
+
+  it('commits and removes its window listeners when unmounted mid-drag', () => {
+    const added = vi.spyOn(window, 'addEventListener');
+    const removed = vi.spyOn(window, 'removeEventListener');
+    const { result, unmount } = renderHook(() => useHistoryInteraction());
+    added.mockClear();
+    removed.mockClear();
+
+    act(() => result.current.start());
+    const addedCalls = added.mock.calls.map(listenerCall);
     changeDocument();
     unmount();
 
     expect(isInteractionOpen()).toBe(false);
     expect(pastLength()).toBe(1);
+    expect(removed.mock.calls.map(listenerCall)).toEqual(expect.arrayContaining(addedCalls));
   });
 });
