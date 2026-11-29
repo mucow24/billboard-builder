@@ -27,7 +27,6 @@ import { clampRasterResolution, getMaxTextureSize } from './rasterCaps';
 
 import type {
   CanvasItem,
-  CanvasTool,
   EllipseCanvasItem,
   GeneratorCanvasItem,
   GradientFillItem,
@@ -1110,8 +1109,15 @@ const PixiGeneratorContent = memo(function PixiGeneratorContent({
 // PixiItemLayer component
 // ---------------------------------------------------------------------------
 
+/**
+ * What a press on an item is for, decided when the press comes: an item that
+ * is not locked takes presses under every tool. `item`: select or drag it.
+ * `pan`: the pan key is held. `canvas`: another tool is on, and the press is
+ * the canvas's, as if the item were not there.
+ */
+export type ItemPressMode = 'item' | 'pan' | 'canvas';
+
 interface PixiItemLayerProps {
-  activeTool: CanvasTool;
   canvasWidth: number;
   canvasHeight: number;
   items: RenderableCanvasItem[];
@@ -1123,6 +1129,15 @@ interface PixiItemLayerProps {
     nativeEvent?: MouseEvent,
   ) => void;
   onItemDoubleClick: (item: CanvasItem) => void;
+  /** Takes a press on an item whose press mode is `canvas`, as a press on the canvas. */
+  onCanvasPress: (event: FederatedPointerEvent) => void;
+  /**
+   * The press mode of the editor as it is now, not as the scene last
+   * rendered it: @pixi/react commits the scene after the DOM tree (see
+   * useLatestCallbacks), and a press right after a tool change or a press of
+   * the pan key comes in between.
+   */
+  readItemPressMode: () => ItemPressMode;
   /**
    * The pointer came over an item a click would land on, or left it. Leaving
    * is also reported when the item stops taking clicks or goes away.
@@ -1132,7 +1147,6 @@ interface PixiItemLayerProps {
    * a pointer that is over a panel or the toolbar laid over the canvas.
    */
   onItemHoverChange: (itemId: string, hovering: boolean, pointerTarget?: EventTarget | null) => void;
-  spacebarHeld: boolean;
   startPanDrag: (pointer: Point) => void;
   toCanvasPointer: (pointer: Point) => Point;
   zoom: number;
@@ -1151,21 +1165,20 @@ interface PixiItemLayerProps {
 }
 
 export function PixiItemLayer({
-  activeTool,
   canvasWidth,
   canvasHeight,
   items,
   onItemPointerDown,
   onItemDoubleClick,
+  onCanvasPress,
+  readItemPressMode,
   onItemHoverChange,
-  spacebarHeld,
   startPanDrag,
   toCanvasPointer,
   zoom,
   rasterZoom,
   devicePixelRatio,
 }: PixiItemLayerProps) {
-  const interactive = activeTool === 'select';
   // PixiJS federated events don't include dblclick, so presses on items are
   // paired here (see itemDoubleClick.ts). One record for the layer: the last
   // press on an item that may still be the first half of a double-click.
@@ -1204,15 +1217,15 @@ export function PixiItemLayer({
             canvasWidth={canvasWidth}
             canvasHeight={canvasHeight}
             devicePixelRatio={devicePixelRatio}
-            interactive={interactive}
             item={item}
             lastClickRef={lastClickRef}
             pressSerialRef={pressSerialRef}
             onItemPointerDown={onItemPointerDown}
             onItemDoubleClick={onItemDoubleClick}
+            onCanvasPress={onCanvasPress}
+            readItemPressMode={readItemPressMode}
             onItemHoverChange={onItemHoverChange}
             rasterZoom={rasterZoom}
-            spacebarHeld={spacebarHeld}
             startPanDrag={startPanDrag}
             toCanvasPointer={toCanvasPointer}
             zoom={zoom}
@@ -1227,7 +1240,6 @@ interface PixiItemViewProps {
   canvasWidth: number;
   canvasHeight: number;
   devicePixelRatio: PixiItemLayerProps['devicePixelRatio'];
-  interactive: boolean;
   item: RenderableCanvasItem;
   /** Shared by the layer's items; see PixiItemLayer. */
   lastClickRef: { current: ItemPress | null };
@@ -1235,10 +1247,11 @@ interface PixiItemViewProps {
   pressSerialRef: { readonly current: number };
   onItemPointerDown: PixiItemLayerProps['onItemPointerDown'];
   onItemDoubleClick: PixiItemLayerProps['onItemDoubleClick'];
+  onCanvasPress: PixiItemLayerProps['onCanvasPress'];
+  readItemPressMode: PixiItemLayerProps['readItemPressMode'];
   onItemHoverChange: PixiItemLayerProps['onItemHoverChange'];
   /** The zoom the item's content is rasterised for: `zoom`, once it has settled. */
   rasterZoom: number;
-  spacebarHeld: boolean;
   startPanDrag: (pointer: Point) => void;
   toCanvasPointer: (pointer: Point) => Point;
   /** The zoom on screen, which the item's filters follow step by step. */
@@ -1249,15 +1262,15 @@ const PixiItemView = memo(function PixiItemView({
   canvasWidth,
   canvasHeight,
   devicePixelRatio,
-  interactive,
   item,
   lastClickRef,
   pressSerialRef,
   onItemPointerDown,
   onItemDoubleClick,
+  onCanvasPress,
+  readItemPressMode,
   onItemHoverChange,
   rasterZoom,
-  spacebarHeld,
   startPanDrag,
   toCanvasPointer,
   zoom,
@@ -1296,12 +1309,18 @@ const PixiItemView = memo(function PixiItemView({
 
   const handleMouseDown = useCallback(
     (e: FederatedPointerEvent) => {
-      if (!interactive || item.locked) return;
+      if (item.locked) return;
+      const pressMode = readItemPressMode();
+      if (pressMode === 'canvas') {
+        e.stopPropagation();
+        onCanvasPress(e);
+        return;
+      }
       const viewportPointer = { x: e.global.x, y: e.global.y };
       const nativeEvent = e.nativeEvent as MouseEvent;
 
       // Pan gesture: middle-click or spacebar held
-      if (nativeEvent.button === 1 || spacebarHeld) {
+      if (nativeEvent.button === 1 || pressMode === 'pan') {
         e.stopPropagation();
         startPanDrag(viewportPointer);
         return;
@@ -1337,10 +1356,24 @@ const PixiItemView = memo(function PixiItemView({
         nativeEvent,
       );
     },
-    [interactive, item, lastClickRef, onItemDoubleClick, onItemPointerDown, pressSerialRef, spacebarHeld, startPanDrag, toCanvasPointer],
+    [
+      item,
+      lastClickRef,
+      onCanvasPress,
+      onItemDoubleClick,
+      onItemPointerDown,
+      pressSerialRef,
+      readItemPressMode,
+      startPanDrag,
+      toCanvasPointer,
+    ],
   );
 
-  const eventMode = interactive && !item.locked ? 'static' as const : 'none' as const;
+  // Under every tool, not only Select: whether a press is the item's is
+  // decided when it comes (see ItemPressMode). An eventMode that followed the
+  // tool would lag behind it by the scene's late commit, and a press on an
+  // item right after a drawing would miss the item.
+  const eventMode = item.locked ? 'none' as const : 'static' as const;
 
   // Hover follows the item a press would land on: Pixi reports over and out
   // for the topmost item that takes events, by the same hit areas as a press.
@@ -1353,8 +1386,8 @@ const PixiItemView = memo(function PixiItemView({
     [itemId, onItemHoverChange],
   );
   const handleMouseOut = useCallback(() => onItemHoverChange(itemId, false), [itemId, onItemHoverChange]);
-  // Pixi sends no "out" to an item that stops taking events (another tool, a
-  // lock) or is removed while the pointer is on it.
+  // Pixi sends no "out" to an item that stops taking events (a lock) or is
+  // removed while the pointer is on it.
   useEffect(() => {
     if (eventMode !== 'static') return;
     return () => onItemHoverChange(itemId, false);
