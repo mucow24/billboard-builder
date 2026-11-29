@@ -229,6 +229,12 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
       [onStageMouseLeave],
     );
 
+    // A press on a selection handle pans or zooms instead of transforming
+    // while the Hand or Zoom tool is active, or Space is held with no gesture
+    // under way (as `isPanGesture` decides for presses elsewhere).
+    const handlesInteractive =
+      activeTool !== 'pan' && activeTool !== 'zoom' && !(spacebarHeld && !session);
+
     // --- Filter cropped item out of normal rendering -----------------------
     const sceneItems = cropSession
       ? renderedItems.filter((item) => item.id !== cropSession.itemId)
@@ -508,6 +514,7 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
                 renderedSelectedItems={renderedSelectedItems}
                 showGroupSelection={showGroupSelection}
                 hideTransformHandles={hideTransformHandles}
+                handlesInteractive={handlesInteractive}
                 groupOverlayFrame={groupOverlayFrame}
                 zoom={zoom}
                 beginResize={beginResize}

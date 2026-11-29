@@ -1,0 +1,138 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import {
+  canvasPointsToPage,
+  clickItem,
+  createProjectDocument,
+  createRectangleFixture,
+  openFreshEditor,
+  readStageDebug,
+  setCanvasTestHooksEnabled,
+  uploadProject,
+  type CanvasPoint,
+} from './support/editor';
+
+// The editor with its DOM test hooks off, so real mouse input reaches the
+// Pixi canvas and its handles rather than the hooks laid over them.
+async function openEditor(page: Page) {
+  await openFreshEditor(page);
+  await setCanvasTestHooksEnabled(page, false);
+}
+
+// A 200 x 100 rectangle at (100, 100), selected.
+async function openWithSelectedRectangle(page: Page, rotation = 0) {
+  await openEditor(page);
+  await uploadProject(
+    page,
+    createProjectDocument([
+      createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 200, height: 100, rotation }),
+    ]),
+  );
+  await clickItem(page, 'r1');
+  await page.mouse.move(5, 5);
+}
+
+// Drags with real mouse input from one canvas point to another.
+async function mouseDrag(page: Page, from: CanvasPoint, to: CanvasPoint) {
+  const [start, end] = await canvasPointsToPage(page, [from, to]);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  const steps = 8;
+  for (let step = 1; step <= steps; step += 1) {
+    await page.mouse.move(
+      start.x + ((end.x - start.x) * step) / steps,
+      start.y + ((end.y - start.y) * step) / steps,
+    );
+  }
+  const during = await readStageDebug(page);
+  await page.mouse.up();
+  return during;
+}
+
+async function rectangleWidth(page: Page) {
+  const { selectedItems } = await readStageDebug(page);
+  return selectedItems?.find((item) => item.id === 'r1')?.width;
+}
+
+test.describe('viewport tools over selection handles', () => {
+  test('VP-13 with the Hand tool, dragging a resize handle or the rotater pans and leaves the item alone', async ({
+    page,
+  }) => {
+    await openWithSelectedRectangle(page);
+    await page.keyboard.press('h');
+    await expect(page.getByRole('button', { name: 'Hand (H)' })).toHaveAttribute('aria-pressed', 'true');
+
+    const before = await readStageDebug(page);
+    const during = await mouseDrag(page, { x: 300, y: 150 }, { x: 420, y: 230 });
+    expect(during.sessionKind ?? null).toBeNull();
+    const afterResizeHandle = await readStageDebug(page);
+    expect(afterResizeHandle.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
+    expect(afterResizeHandle.viewport.panY).toBeGreaterThan(before.viewport.panY + 20);
+    expect(await rectangleWidth(page)).toBe(200);
+
+    // The rotater sits 50 screen px above the top edge's middle.
+    const zoom = afterResizeHandle.viewport.zoom;
+    const rotater = { x: 200, y: 100 - 50 / zoom };
+    const duringRotate = await mouseDrag(page, rotater, { x: rotater.x + 120, y: rotater.y + 60 });
+    expect(duringRotate.sessionKind ?? null).toBeNull();
+    const afterRotater = await readStageDebug(page);
+    expect(afterRotater.viewport.panX).toBeGreaterThan(afterResizeHandle.viewport.panX + 20);
+    expect(afterRotater.selectedItems?.find((item) => item.id === 'r1')?.rotation).toBe(0);
+  });
+
+  test('VP-13 with the Zoom tool, dragging from a resize handle zooms to the box and leaves the item alone', async ({
+    page,
+  }) => {
+    await openWithSelectedRectangle(page);
+    await page.keyboard.press('z');
+    await expect(page.getByRole('button', { name: 'Zoom (Z)' })).toHaveAttribute('aria-pressed', 'true');
+
+    const before = await readStageDebug(page);
+    const during = await mouseDrag(page, { x: 300, y: 150 }, { x: 420, y: 230 });
+    expect(during.sessionKind ?? null).toBeNull();
+    await expect
+      .poll(async () => (await readStageDebug(page)).viewport.zoom)
+      .toBeGreaterThan(before.viewport.zoom);
+    expect(await rectangleWidth(page)).toBe(200);
+  });
+
+  test('VP-13 with Space held, dragging a resize handle pans and leaves the item alone', async ({ page }) => {
+    await openWithSelectedRectangle(page);
+
+    const before = await readStageDebug(page);
+    await page.keyboard.down('Space');
+    const during = await mouseDrag(page, { x: 300, y: 150 }, { x: 420, y: 230 });
+    await page.keyboard.up('Space');
+    expect(during.sessionKind ?? null).toBeNull();
+    const after = await readStageDebug(page);
+    expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
+    expect(await rectangleWidth(page)).toBe(200);
+  });
+
+  test('VP-13 with the Hand tool, dragging a multi-selection handle pans and leaves the items alone', async ({
+    page,
+  }) => {
+    await openEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 200, height: 100 }),
+        createRectangleFixture({ id: 'r2', x: 400, y: 100, width: 200, height: 100 }),
+      ]),
+    );
+    await clickItem(page, 'r1');
+    await clickItem(page, 'r2', { shiftKey: true });
+    await expect.poll(async () => (await readStageDebug(page)).hasGroupOverlay).toBe(true);
+    await page.mouse.move(5, 5);
+    await page.keyboard.press('h');
+    await expect(page.getByRole('button', { name: 'Hand (H)' })).toHaveAttribute('aria-pressed', 'true');
+
+    const before = await readStageDebug(page);
+    // The group frame's middle-right handle.
+    const during = await mouseDrag(page, { x: 600, y: 150 }, { x: 700, y: 220 });
+    expect(during.sessionKind ?? null).toBeNull();
+    const after = await readStageDebug(page);
+    expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
+    expect(after.selectedItems?.map((item) => item.width)).toEqual([200, 200]);
+  });
+});
