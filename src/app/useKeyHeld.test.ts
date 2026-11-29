@@ -101,6 +101,99 @@ describe('useKeyHeld', () => {
     });
   });
 
+  describe('on a focused button', () => {
+    function pressSpaceOn(target: HTMLElement) {
+      const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+      act(() => { target.dispatchEvent(event); });
+      return event;
+    }
+
+    function mountButton(role?: string) {
+      const button = document.createElement(role ? 'div' : 'button');
+      if (role) {
+        button.setAttribute('role', role);
+        button.tabIndex = 0;
+      }
+      document.body.appendChild(button);
+      return button;
+    }
+
+    it('leaves Space to a button the keyboard focused, so it presses the button', () => {
+      const { result } = renderHook(() => useKeyHeld(' '));
+      const button = mountButton();
+      try {
+        act(() => { button.focus(); });
+        const event = pressSpaceOn(button);
+        expect(event.defaultPrevented).toBe(false);
+        expect(result.current).toBe(false);
+      } finally {
+        button.remove();
+      }
+    });
+
+    it('leaves Space to a focused element with a button role', () => {
+      const { result } = renderHook(() => useKeyHeld(' '));
+      const row = mountButton('button');
+      try {
+        act(() => { row.focus(); });
+        expect(pressSpaceOn(row).defaultPrevented).toBe(false);
+        expect(result.current).toBe(false);
+      } finally {
+        row.remove();
+      }
+    });
+
+    it('still holds Space on a button a mouse press focused, without pressing it again', () => {
+      const { result } = renderHook(() => useKeyHeld(' '));
+      const button = mountButton();
+      try {
+        act(() => {
+          button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+          button.focus();
+          button.dispatchEvent(new Event('pointerup', { bubbles: true }));
+        });
+        expect(pressSpaceOn(button).defaultPrevented).toBe(true);
+        expect(result.current).toBe(true);
+      } finally {
+        button.remove();
+      }
+    });
+
+    it('gives Space back to the button once the keyboard brings focus to it again', () => {
+      const { result } = renderHook(() => useKeyHeld(' '));
+      const button = mountButton();
+      const other = mountButton();
+      try {
+        act(() => {
+          button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+          button.focus();
+          button.dispatchEvent(new Event('pointerup', { bubbles: true }));
+          other.focus();
+          button.focus();
+        });
+        expect(pressSpaceOn(button).defaultPrevented).toBe(false);
+        expect(result.current).toBe(false);
+      } finally {
+        button.remove();
+        other.remove();
+      }
+    });
+
+    it('still holds a letter key on a focused button', () => {
+      const { result } = renderHook(() => useKeyHeld('f'));
+      const button = mountButton();
+      try {
+        act(() => {
+          button.focus();
+          button.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+        });
+        expect(result.current).toBe(true);
+      } finally {
+        button.remove();
+      }
+    });
+  });
+
   describe('letter key', () => {
     it('tracks a letter key hold', () => {
       const { result } = renderHook(() => useKeyHeld('b'));
