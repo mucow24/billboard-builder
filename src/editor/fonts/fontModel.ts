@@ -19,15 +19,15 @@ const BOLD_MODIFIER_TOKENS = new Set(['semi', 'demi', 'extra', 'ultra']);
 const ITALIC_TOKENS = new Set(['italic', 'oblique']);
 const NORMAL_TOKENS = new Set(['regular', 'book']);
 // A word that is as often part of a family name ("Times New Roman") as a
-// style: it only counts when a hyphen or underscore sets it off, as in
-// "Palatino-Roman".
+// style: it only counts after the one hyphen or underscore of the
+// "Family-Style" form, as in "Palatino-Roman". "Times-New-Roman" has two.
 const AMBIGUOUS_NORMAL_TOKENS = new Set(['roman']);
 
 interface FontNameToken {
   text: string;
   /** Joined to the word before it by a hyphen, an underscore or a change of case ("SemiBold"). */
   attached: boolean;
-  /** Set off from the word before it by a hyphen or an underscore. */
+  /** Set off from the word before it by the first hyphen or underscore of the name, and no other. */
   dashed: boolean;
 }
 
@@ -35,15 +35,18 @@ function splitFontTokens(fileName: string): FontNameToken[] {
   const name = fileName.replace(/\.[^.]+$/, '');
   const tokens: FontNameToken[] = [];
   let previousEnd = 0;
+  let dashSeen = false;
   // Letters and digits of every script: a file name is not always ASCII.
   for (const word of name.matchAll(/[\p{L}\p{M}\p{N}]+/gu)) {
     const dashed = /[-_]/.test(name.slice(previousEnd, word.index));
+    const firstDash = dashed && !dashSeen;
+    dashSeen ||= dashed;
     previousEnd = word.index + word[0].length;
     word[0].split(/(?<=\p{Ll})(?=\p{Lu})/u).forEach((text, index) => {
       tokens.push({
         text,
         attached: index > 0 || dashed,
-        dashed: index === 0 && dashed,
+        dashed: index === 0 && firstDash,
       });
     });
   }
