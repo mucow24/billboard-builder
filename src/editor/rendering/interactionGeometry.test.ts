@@ -1386,6 +1386,30 @@ describe('polygon interactions', () => {
     expect(result.item.rotation).toBe(0);
     expect(result.item).toMatchObject({ x: 200, y: 200, width: 200, height: 200 });
   });
+
+  describe('a dragged vertex that snaps lands on the guide it shows', () => {
+    const stage = { x: 0, y: 0, width: 2048, height: 2048 };
+    // The fixed end is far off, so the neighbour-axis snap never fires.
+    const line = createLineItem({ vertices: [{ x: 200, y: 300 }, { x: 900, y: 900 }] });
+
+    it.each([1018, 1020, 1022, 1024, 1027, 1030])(
+      'pointer x=%d lands the end on the canvas centre guide',
+      (pointerX) => {
+        const result = solvePolygonVertexSession(line, 1, { x: pointerX, y: 600 }, { x: 0, y: 0 }, [], stage, true, 8);
+        const vertex = (result.item as PolygonCanvasItem).vertices[1];
+        expect(result.guides).toContainEqual({ orientation: 'vertical', position: 1024 });
+        expect(vertex.x).toBe(1024);
+      },
+    );
+
+    it.each([698, 703])('pointer x=%d lands the end on a sibling edge at 700', (pointerX) => {
+      const sibling = createRectangleItem({ x: 700, y: 1500, width: 200, height: 100 });
+      const result = solvePolygonVertexSession(line, 1, { x: pointerX, y: 600 }, { x: 0, y: 0 }, [sibling], stage, true, 8);
+      const vertex = (result.item as PolygonCanvasItem).vertices[1];
+      expect(result.guides).toContainEqual({ orientation: 'vertical', position: 700 });
+      expect(vertex.x).toBe(700);
+    });
+  });
 });
 
 // Width % and Height % in the inspector leave an item with a scale other than

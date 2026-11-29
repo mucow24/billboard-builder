@@ -7,13 +7,22 @@ import { isLineItem, isStraightLine } from '../document/polygonVertices';
 import { getRenderBox } from './transformGeometry';
 import type { RenderableCanvasItem } from './renderAdapter';
 
+/**
+ * How far from an open chain's centre line (canvas units) a press still hits
+ * it: 12 screen pixels, or 8 screen pixels past the edge of a wider stroke,
+ * whatever the zoom. The Pixi hit area of a line uses the same corridor.
+ */
+export function openChainHitPad(strokeWidth: number, zoom = 1) {
+  return Math.max(strokeWidth / 2 + 8 / zoom, 12 / zoom);
+}
+
 /** The padded corridor along an open chain's stroke: the Pixi hit area of a line. */
 function pointHitsOpenChainCorridor(
   item: Extract<RenderableCanvasItem, { kind: 'polygon' }>,
   point: Point,
+  zoom = 1,
 ) {
-  const pad = Math.max(item.strokeWidth / 2 + 8, 12);
-  return distanceToPolygonEdges(point, item.vertices, false) <= pad;
+  return distanceToPolygonEdges(point, item.vertices, false) <= openChainHitPad(item.strokeWidth, zoom);
 }
 
 export function pointHitsRenderableItem(item: RenderableCanvasItem, point: Point, zoom = 1) {
@@ -42,7 +51,7 @@ export function pointHitsRenderableItem(item: RenderableCanvasItem, point: Point
         point.y <= box.y + box.height + pad
       );
     }
-    return pointHitsOpenChainCorridor(item, point);
+    return pointHitsOpenChainCorridor(item, point, zoom);
   }
 
   const renderBox = getRenderBox(item);
@@ -74,9 +83,9 @@ export function getGroupDescendantAtPoint(
  * hit area (not their bounding box) and generators cover the whole canvas, so
  * the answer matches what a real click on the item would hit.
  */
-function pointHitsItemHitRegion(item: RenderableCanvasItem, point: Point) {
+function pointHitsItemHitRegion(item: RenderableCanvasItem, point: Point, zoom: number) {
   if (isLineItem(item)) {
-    return pointHitsOpenChainCorridor(item, point);
+    return pointHitsOpenChainCorridor(item, point, zoom);
   }
   if (item.kind === 'generator') {
     return point.x >= 0 && point.x <= item.width && point.y >= 0 && point.y <= item.height;
@@ -87,11 +96,12 @@ function pointHitsItemHitRegion(item: RenderableCanvasItem, point: Point) {
 /**
  * Every rendered item under `point`, top-most first. Includes locked items and
  * items completely covered by others; hidden items are never rendered, so they
- * never appear.
+ * never appear. `zoom` is the viewport's: a line's hit corridor is a screen
+ * distance.
  */
-export function getItemsAtPoint(renderedItems: RenderableCanvasItem[], point: Point) {
+export function getItemsAtPoint(renderedItems: RenderableCanvasItem[], point: Point, zoom = 1) {
   return renderedItems
-    .filter((item) => pointHitsItemHitRegion(item, point))
+    .filter((item) => pointHitsItemHitRegion(item, point, zoom))
     .reverse();
 }
 
@@ -119,12 +129,13 @@ export function getSelectedHitAtPoint(
   renderedItems: RenderableCanvasItem[],
   selectedNodeIds: readonly string[],
   point: Point,
+  zoom = 1,
 ): { item: RenderableCanvasItem; nodeId: string } | null {
   if (selectedNodeIds.length === 0) {
     return null;
   }
   const selectedIds = new Set(selectedNodeIds);
-  for (const item of getItemsAtPoint(renderedItems, point)) {
+  for (const item of getItemsAtPoint(renderedItems, point, zoom)) {
     if (item.locked || item.kind === 'generator') {
       continue;
     }
@@ -153,6 +164,7 @@ export function resolveCoveredSelectionPress(
   selectedNodeIds: readonly string[],
   pressedItemId: string,
   point: Point,
+  zoom = 1,
 ): { item: RenderableCanvasItem; nodeId: string } | null {
   if (selectedNodeIds.length === 0) {
     return null;
@@ -161,7 +173,7 @@ export function resolveCoveredSelectionPress(
   if (!pressed || getSelectedNodeIdOfItem(pressed, new Set(selectedNodeIds))) {
     return null;
   }
-  return getSelectedHitAtPoint(renderedItems, selectedNodeIds, point);
+  return getSelectedHitAtPoint(renderedItems, selectedNodeIds, point, zoom);
 }
 
 /**
@@ -182,8 +194,9 @@ export function getSelectionCycleTargetAtPoint(
   renderedItems: RenderableCanvasItem[],
   selectedNodeIds: readonly string[],
   point: Point,
+  zoom = 1,
 ): string | null {
-  const hits = getItemsAtPoint(renderedItems, point);
+  const hits = getItemsAtPoint(renderedItems, point, zoom);
   if (hits.length === 0) {
     return null;
   }

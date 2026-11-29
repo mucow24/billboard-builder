@@ -7,10 +7,7 @@ import {
   type Point,
   type ResizeHandle,
 } from './interactionGeometry';
-import {
-  getSelectionFrameForRotation,
-  getSelectionRenderBounds,
-} from './transformGeometry';
+import { getSelectionRenderBounds } from './transformGeometry';
 import {
   buildInteractionCommit,
   PICKUP_DRAG_THRESHOLD,
@@ -26,6 +23,8 @@ import {
   createRotateSession,
   currentSelectionSetSignature,
   getMarqueeSelection,
+  nextOwnedSelectionFrame,
+  ownedFrameForGroupCommit,
   resolveInteractionSession,
   selectionFrameFor,
   type InteractionSession,
@@ -370,15 +369,12 @@ export function useCanvasInteractionSession({
     if (session?.kind === 'group-drag' || session?.kind === 'group-resize' || session?.kind === 'group-rotate') {
       return;
     }
-    setOwnedSelectionFrame((current) => {
-      // The frame keeps its rotation while the same items stay selected (their
-      // geometry may have changed); any other selection gets an upright one.
-      const rotation = selectionFrameFor(current, selectionSetSignature)?.rotation ?? 0;
-      const frame =
-        getSelectionFrameForRotation(selectedItems, rotation) ?? (groupBounds ? { bounds: groupBounds, rotation } : null);
-      return frame ? { frame, selectionSignature: selectionSetSignature } : null;
-    });
-  }, [groupBounds, selectedItems, selectionSetSignature, session?.kind]);
+    // Refit the frame to the items as they are now. Its rotation follows the
+    // same items when they have moved or turned together (a nudge, an undo or
+    // redo) and stays through a resize; once an item has been turned on its
+    // own, or for other items, the frame is upright.
+    setOwnedSelectionFrame((current) => nextOwnedSelectionFrame(current, selectedItems));
+  }, [selectedItems, session?.kind]);
 
   const getCurrentPointer = useCallback((event: MouseEvent) => {
     if (!stageRef.current) {
@@ -596,6 +592,7 @@ export function useCanvasInteractionSession({
       nodes: document.nodes,
       pointer,
       canvasBounds: stageBounds,
+      zoom: viewport.zoom,
     });
 
     switch (commit.kind) {
@@ -612,15 +609,9 @@ export function useCanvasInteractionSession({
         onSelectNodes(commit.nodeIds);
         return;
       case 'group':
-        // The frame belongs to the items the gesture transformed.
-        setOwnedSelectionFrame(
-          commit.selectionFrame
-            ? {
-                frame: commit.selectionFrame,
-                selectionSignature: currentSelectionSetSignature(commit.updates.map((update) => update.itemId)),
-              }
-            : null,
-        );
+        // The frame belongs to the items the gesture transformed, as it
+        // leaves them.
+        setOwnedSelectionFrame(ownedFrameForGroupCommit(commit, selectedItems));
         if (onUpdateItems) {
           onUpdateItems(commit.updates);
         } else {
@@ -639,14 +630,14 @@ export function useCanvasInteractionSession({
         if (resolved.kind === 'polygon-vertex' && onSelectPolygonVertex) {
           const moved =
             Math.hypot(pointer.x - resolved.pointerStart.x, pointer.y - resolved.pointerStart.y) >
-            PICKUP_DRAG_THRESHOLD;
+            PICKUP_DRAG_THRESHOLD / viewport.zoom;
           if (resolved.insertedVertex || !moved) {
             onSelectPolygonVertex({ itemId: resolved.itemId, vertexIndex: resolved.vertexIndex });
           }
         }
         return;
     }
-  }, [document.nodes, onAddItem, updateGuides, onSetActiveTool, onSelectNodes, onSelectPolygonVertex, onUpdateItem, onUpdateItems, resolveSession, stageBounds]);
+  }, [document.nodes, onAddItem, updateGuides, onSetActiveTool, onSelectNodes, onSelectPolygonVertex, onUpdateItem, onUpdateItems, resolveSession, selectedItems, stageBounds, viewport.zoom]);
 
   const commitActiveSession = useCallback((pointer: Point | null) => {
     const current = sessionRef.current;
@@ -674,7 +665,7 @@ export function useCanvasInteractionSession({
           pointer.x - pending.pointerStart.x,
           pointer.y - pending.pointerStart.y,
         );
-        if (distance >= PICKUP_DRAG_THRESHOLD) {
+        if (distance >= PICKUP_DRAG_THRESHOLD / viewport.zoom) {
           clearPendingItemGesture();
           if (!current) {
             current = createPendingItemSession(pending);
@@ -732,6 +723,7 @@ export function useCanvasInteractionSession({
       selectedNodeIds,
       updateGuides,
       updateSession,
+      viewport.zoom,
     ],
   );
 
@@ -819,7 +811,7 @@ export function useCanvasInteractionSession({
         pointer.x - pending.pointerStart.x,
         pointer.y - pending.pointerStart.y,
       );
-      if (distance < PICKUP_DRAG_THRESHOLD) {
+      if (distance < PICKUP_DRAG_THRESHOLD / viewport.zoom) {
         commitClick();
         return true;
       }
@@ -844,6 +836,7 @@ export function useCanvasInteractionSession({
       onSelectPolygonVertex,
       onToggleSelectNode,
       updateSession,
+      viewport.zoom,
     ],
   );
 
@@ -1032,7 +1025,7 @@ export function useCanvasInteractionSession({
   // locked and covered ones. Purely a selection gesture: it never starts a
   // drag or a marquee. Returns false when nothing is under the pointer.
   const cycleSelectionAtPointer = useCallback((pointer: Point) => {
-    const targetNodeId = getSelectionCycleTargetAtPoint(renderedItems, selectedNodeIds, pointer);
+    const targetNodeId = getSelectionCycleTargetAtPoint(renderedItems, selectedNodeIds, pointer, viewport.zoom);
     if (!targetNodeId) {
       return false;
     }
@@ -1059,6 +1052,7 @@ export function useCanvasInteractionSession({
     selectedNodeIds,
     updateGuides,
     updateSession,
+    viewport.zoom,
   ]);
 
   const handleItemPointerDown = useCallback((
@@ -1090,7 +1084,7 @@ export function useCanvasInteractionSession({
     // pressed item, like any click. Both are decided on mouse-up, as for a
     // shift-toggle. Shift and an open crop session address the pressed item.
     if (!shiftPressed && !cropSessionRef.current) {
-      const covered = resolveCoveredSelectionPress(renderedItems, selectedNodeIds, item.id, pointer);
+      const covered = resolveCoveredSelectionPress(renderedItems, selectedNodeIds, item.id, pointer, viewport.zoom);
       const coveredItem = covered ? orderedItems.find((entry) => entry.id === covered.item.id) : undefined;
       if (
         covered &&
@@ -1194,6 +1188,7 @@ export function useCanvasInteractionSession({
     selectionFixed,
     setPendingItemGesture,
     updateSession,
+    viewport.zoom,
   ]);
 
   const handleItemDoubleClick = useCallback((item: CanvasItem) => {
@@ -1341,7 +1336,7 @@ export function useCanvasInteractionSession({
           // in a straight line's forgiving box, off its stroke, is on blank
           // canvas: it clears the selection and can start a marquee like any
           // other, and counts only towards a double-click.
-          if (getItemsAtPoint([drilledItem], pointer).length > 0) {
+          if (getItemsAtPoint([drilledItem], pointer, viewport.zoom).length > 0) {
             clearPendingItemGesture();
             updateGuides([]);
             return;

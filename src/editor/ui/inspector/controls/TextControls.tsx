@@ -1,5 +1,6 @@
 import { useId } from 'react';
 
+import { useHistoryInteraction } from '../../../state/useHistoryInteraction';
 import { FieldShell } from './FieldShell';
 
 interface TextInputProps {
@@ -23,6 +24,17 @@ export function TextInput({
 }: TextInputProps) {
   const inputId = useId();
   const displayedValue = value ?? '';
+  // One typing session is one undo step: the first keystroke opens a history
+  // interaction, and leaving the field (or Enter in a one-line box) closes it.
+  // Ctrl+Z and Ctrl+Y in the field are the browser's own undo and redo of the
+  // typing (the canvas shortcuts leave text fields alone), so they happen
+  // inside the session too.
+  const { start: startTyping, end: endTyping } = useHistoryInteraction();
+
+  function handleChange(nextValue: string) {
+    startTyping();
+    onChange(nextValue);
+  }
 
   return (
     <FieldShell
@@ -39,7 +51,8 @@ export function TextInput({
           id={inputId}
           value={displayedValue}
           wrap="off"
-          onChange={(event) => onChange(event.target.value)}
+          onBlur={endTyping}
+          onChange={(event) => handleChange(event.target.value)}
         />
       ) : (
         <input
@@ -49,7 +62,11 @@ export function TextInput({
           id={inputId}
           type="text"
           value={displayedValue}
-          onChange={(event) => onChange(event.target.value)}
+          onBlur={endTyping}
+          onChange={(event) => handleChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') endTyping();
+          }}
         />
       )}
     </FieldShell>
