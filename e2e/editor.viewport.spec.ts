@@ -324,23 +324,54 @@ test.describe('device pixel ratio', () => {
       .toBeCloseTo(ratio * 2, 2);
 
     // The canvas, in device pixels, as the window shows it.
+    // Taken only once nothing but the text is drawn: the Layers row that the
+    // text is shown again from outlines it on the canvas while hovered, and
+    // the outline can outlast the pointer leaving the row by a few frames.
     const captureCanvas = async () => {
-      await page.evaluate(
-        () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-      );
-      const [topLeft, bottomRight] = await canvasPointsToPage(page, [
-        { x: 0, y: 0 },
-        { x: 320, y: 120 },
-      ]);
-      const clip = {
-        x: Math.round(topLeft.x),
-        y: Math.round(topLeft.y),
-        width: Math.round(bottomRight.x - topLeft.x),
-        height: Math.round(bottomRight.y - topLeft.y),
-        scale: 1,
+      await expect
+        .poll(() => page.getByTestId('canvas-stage-root').getAttribute('data-hover-outline'))
+        .toBeNull();
+      const shot: { current: { clip: { x: number; y: number; width: number; height: number; scale: number }; png: string } | null } = {
+        current: null,
       };
-      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', clip });
-      return { clip, png: data, viewport: (await readStageDebug(page)).viewport };
+      await expect(async () => {
+        await page.evaluate(
+          () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+        );
+        const [topLeft, bottomRight] = await canvasPointsToPage(page, [
+          { x: 0, y: 0 },
+          { x: 320, y: 120 },
+        ]);
+        const clip = {
+          x: Math.round(topLeft.x),
+          y: Math.round(topLeft.y),
+          width: Math.round(bottomRight.x - topLeft.x),
+          height: Math.round(bottomRight.y - topLeft.y),
+          scale: 1,
+        };
+        const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', clip });
+        // The amber of the hover outline (0xfbbf24); the text is black on white.
+        const amber = await page.evaluate(async (png) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${png}`;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = image.naturalWidth;
+          canvas.height = image.naturalHeight;
+          const context = canvas.getContext('2d', { willReadFrequently: true })!;
+          context.drawImage(image, 0, 0);
+          const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+          let count = 0;
+          for (let i = 0; i < pixels.length; i += 4) {
+            if (pixels[i] > 200 && pixels[i + 1] > 140 && pixels[i + 1] < 230 && pixels[i + 2] < 120) count += 1;
+          }
+          return count;
+        }, data);
+        expect(amber, 'hover outline pixels in the capture').toBe(0);
+        shot.current = { clip, png: data };
+      }).toPass({ timeout: 10_000 });
+      const { clip, png } = shot.current!;
+      return { clip, png, viewport: (await readStageDebug(page)).viewport };
     };
     const shown = await captureCanvas();
 
@@ -352,7 +383,11 @@ test.describe('device pixel ratio', () => {
     await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(0);
     await row.getByRole('button', { name: 'Show layer' }).click();
     await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
-    await page.mouse.move(5, 5);
+    // The canvas fills the window behind the panels, so the text came back under
+    // the pointer and is outlined as hovered. Only the canvas clears that: move
+    // the pointer onto bare canvas, left of and above the text box.
+    const bare = await canvasPointToPage(page, { x: 4, y: 4 });
+    await page.mouse.move(bare.x, bare.y);
     const redrawn = await captureCanvas();
     expect(redrawn.viewport).toEqual(shown.viewport);
     expect(redrawn.clip).toEqual(shown.clip);
