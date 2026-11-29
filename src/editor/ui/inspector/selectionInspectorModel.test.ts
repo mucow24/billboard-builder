@@ -249,6 +249,48 @@ describe('selectionInspectorModel', () => {
     });
   });
 
+  describe('typed size of an image whose "Preserve aspect ratio" box is ticked', () => {
+    // The chain lock beside W and H is off in every case here (locked: false),
+    // so only the checkbox can be what keeps the proportions.
+    const environment = buildInspectorEnvironment([], []);
+    const typedSize = (preserveAspectRatio: boolean, action: DimensionAction) => {
+      const image = {
+        ...createImageItem({
+          src: 'data:image/png;base64,abc',
+          mimeType: 'image/png',
+          width: 400,
+          height: 300,
+          originalWidth: 800,
+          originalHeight: 600,
+        }),
+        preserveAspectRatio,
+      };
+      const field = buildSelectionInspectorSections([image], environment)
+        .find((s) => s.key === 'geometry')
+        ?.fields.find((f) => f.descriptor.propertyKey === 'dimensions');
+      if (!field) throw new Error('dimensions field not found');
+      const patch = field.descriptor.buildChange({ item: image }, action as never);
+      const after = { ...image, ...patch };
+      return { width: after.width * after.scaleX, height: after.height * after.scaleY };
+    };
+
+    it.each([
+      ['W', { kind: 'absWidth', value: 200, locked: false }, { width: 200, height: 150 }],
+      ['H', { kind: 'absHeight', value: 150, locked: false }, { width: 200, height: 150 }],
+      ['Width %', { kind: 'pctWidth', value: 50, locked: false }, { width: 200, height: 150 }],
+      ['Height %', { kind: 'pctHeight', value: 50, locked: false }, { width: 200, height: 150 }],
+    ] as const)('typing %s keeps the proportions', (_box, action, expected) => {
+      expect(typedSize(true, action)).toEqual(expected);
+    });
+
+    it('typing W changes only the width when the box is not ticked', () => {
+      expect(typedSize(false, { kind: 'absWidth', value: 200, locked: false })).toEqual({
+        width: 200,
+        height: 300,
+      });
+    });
+  });
+
   it('shows W and H as the drawn size and sizes a scaled item by it', () => {
     const environment = buildInspectorEnvironment([], []);
     const scaled = createRectangleItem({ x: 0, y: 0, width: 400, height: 200, scaleX: 0.5, scaleY: 2 });

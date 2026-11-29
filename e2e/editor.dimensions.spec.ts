@@ -169,4 +169,50 @@ test.describe('editor dimensions widget', () => {
       }),
     ]);
   });
+
+  test('DIM-09 typing W for an image with "Preserve aspect ratio" ticked keeps its proportions', async ({ page }) => {
+    // 160 by 90, the checkbox ticked (the default), the chain lock off.
+    const image = createImageFixture({ id: 'dim-image', x: 100, y: 100 });
+    await openFreshEditor(page);
+    await uploadProject(page, createProjectDocument([image]), 'dim-09.json');
+    await clickItem(page, 'dim-image');
+    await openGeometry(page);
+
+    await expect(page.getByLabel('Preserve aspect ratio')).toBeChecked();
+    await expect(page.getByRole('button', { name: 'Lock aspect ratio' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+
+    await page.getByRole('spinbutton', { name: 'Width', exact: true }).fill('320');
+    await page.getByRole('spinbutton', { name: 'Width', exact: true }).press('Tab');
+
+    await expect(page.getByRole('spinbutton', { name: 'Width', exact: true })).toHaveValue('320');
+    await expect(page.getByRole('spinbutton', { name: 'Height', exact: true })).toHaveValue('180');
+
+    const saved = await saveAndReadProject(page);
+    expect(saved.nodes).toEqual([
+      expect.objectContaining({ id: 'dim-image', width: 320, height: 180, scaleX: 1, scaleY: 1 }),
+    ]);
+  });
+
+  test('DIM-10 typing W for an image with "Preserve aspect ratio" unticked changes only the width', async ({ page }) => {
+    const image = createImageFixture({ id: 'dim-image', x: 100, y: 100 });
+    await openFreshEditor(page);
+    await uploadProject(page, createProjectDocument([image]), 'dim-10.json');
+    await clickItem(page, 'dim-image');
+    await openGeometry(page);
+
+    await page.getByLabel('Preserve aspect ratio').uncheck();
+    await page.getByRole('spinbutton', { name: 'Width', exact: true }).fill('320');
+    await page.getByRole('spinbutton', { name: 'Width', exact: true }).press('Tab');
+
+    await expect(page.getByRole('spinbutton', { name: 'Width', exact: true })).toHaveValue('320');
+    await expect(page.getByRole('spinbutton', { name: 'Height', exact: true })).toHaveValue('90');
+
+    const saved = await saveAndReadProject(page);
+    expect(saved.nodes).toEqual([
+      expect.objectContaining({ id: 'dim-image', width: 320, height: 90 }),
+    ]);
+  });
 });
