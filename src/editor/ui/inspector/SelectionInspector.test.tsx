@@ -492,6 +492,80 @@ describe('SelectionInspector', () => {
     expect(screen.queryByLabelText('Font')).not.toBeInTheDocument();
   });
 
+  it('sizes each item of a mixed selection by its own ratio lock when a width is typed', () => {
+    // The image comes first and is ticked (the default); the rectangle's
+    // chain is off. The image's lock must not reach the rectangle.
+    const image = createImageItem({
+      src: 'data:image/png;base64,abc',
+      mimeType: 'image/png',
+      width: 400,
+      height: 300,
+      originalWidth: 800,
+      originalHeight: 600,
+    });
+    const rectangle = createRectangleItem({ width: 200, height: 100, lockAspectRatio: false });
+    const lockedRectangle = createRectangleItem({ width: 200, height: 100, lockAspectRatio: true });
+    const onItemChange = vi.fn();
+
+    render(
+      <SelectionInspector
+        availableFonts={[]}
+        fonts={[]}
+        onGroupOpacityChange={vi.fn()}
+        onItemChange={onItemChange}
+        selectedNodeCount={3}
+        selectedItems={[image, rectangle, lockedRectangle]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Geometry' }));
+    expect(screen.getByRole('button', { name: 'Lock aspect ratio' })).toHaveAttribute(
+      'aria-pressed',
+      'mixed'
+    );
+    // Not every item is an image, so the chain keeps its general tooltip.
+    expect(screen.getByRole('button', { name: 'Lock aspect ratio' }).title).not.toContain(
+      'Preserve aspect ratio'
+    );
+    fireEvent.change(screen.getByLabelText('Width'), { target: { value: '800' } });
+    fireEvent.blur(screen.getByLabelText('Width'));
+
+    expect(expectLatestChange(onItemChange, rectangle)).toEqual({ width: 800, scaleX: 1 });
+    expect(expectLatestChange(onItemChange, lockedRectangle)).toEqual({
+      width: 800,
+      height: 400,
+      scaleX: 1,
+      scaleY: 1,
+    });
+    expect(expectLatestChange(onItemChange, image)).toMatchObject({ width: 800, height: 600 });
+  });
+
+  it('says on the chain that it is "Preserve aspect ratio" when only images are selected', () => {
+    const image = createImageItem({
+      src: 'data:image/png;base64,abc',
+      mimeType: 'image/png',
+      originalWidth: 800,
+      originalHeight: 600,
+    });
+
+    render(
+      <SelectionInspector
+        availableFonts={[]}
+        fonts={[]}
+        onGroupOpacityChange={vi.fn()}
+        onItemChange={vi.fn()}
+        selectedItem={image}
+        selectedNodeCount={1}
+        selectedItems={[image]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Geometry' }));
+    expect(screen.getByRole('button', { name: 'Lock aspect ratio' }).title).toContain(
+      'Preserve aspect ratio'
+    );
+  });
+
   it('shows group controls for a single selected group even when it contains multiple items', () => {
     const first = createRectangleItem();
     const second = createRectangleItem();

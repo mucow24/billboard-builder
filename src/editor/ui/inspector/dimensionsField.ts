@@ -6,10 +6,10 @@ import { createCustomField, SECTION_ORDER } from './inspectorFieldHelpers';
 import type { CustomFieldDescriptor } from './selectionInspectorModel';
 
 export type DimensionAction =
-  | { kind: 'absWidth'; value: number; locked: boolean }
-  | { kind: 'absHeight'; value: number; locked: boolean }
-  | { kind: 'pctWidth'; value: number; locked: boolean }
-  | { kind: 'pctHeight'; value: number; locked: boolean }
+  | { kind: 'absWidth'; value: number }
+  | { kind: 'absHeight'; value: number }
+  | { kind: 'pctWidth'; value: number }
+  | { kind: 'pctHeight'; value: number }
   | { kind: 'setLock'; value: boolean }
   | { kind: 'resetOriginal' };
 
@@ -19,13 +19,13 @@ export type DimensionAction =
 // scale of that axis goes back to 1, as after a resize by a handle.
 // (Polygons and lines do not have this field: their size is their vertices.)
 //
+// A typed size keeps an item's proportions when that item's own ratio lock is
+// on, and the chain beside W and H shows and toggles that lock. With several
+// items selected each one follows its own lock, whatever the others hold.
+//
 // An image has one ratio lock, its "Preserve aspect ratio" setting
 // (`preserveAspectRatio`), which also covers its handles on the canvas and a
-// group resize. The chain beside W and H shows and toggles that setting for
-// an image, and a typed size follows it: `lockAspectRatio` and the `locked`
-// of an action are for the other kinds only. In a mixed selection the widget
-// sends one `locked` for every item, and an image still follows its own
-// setting.
+// group resize: `lockAspectRatio` is for the other kinds only.
 
 function hasLockedRatio(item: CanvasItem): boolean {
   return item.kind === 'image' ? item.preserveAspectRatio : item.lockAspectRatio;
@@ -35,12 +35,13 @@ export function createDimensionsField(): CustomFieldDescriptor {
   return createCustomField({
     buildChange: ({ item }, nextValue) => {
       const action = nextValue as DimensionAction;
+      const locked = hasLockedRatio(item);
       switch (action.kind) {
         case 'absWidth': {
           if (item.kind === 'image') {
             const oldW = item.width * item.scaleX;
             const ratioX = action.value / Math.max(oldW, 1);
-            if (item.preserveAspectRatio) {
+            if (locked) {
               const oldH = item.height * item.scaleY;
               return {
                 width: action.value,
@@ -56,7 +57,7 @@ export function createDimensionsField(): CustomFieldDescriptor {
               sourceTransform: scaleImageSourceTransform(item.sourceTransform, ratioX, 1),
             };
           }
-          if (!action.locked) return { width: action.value, scaleX: 1 };
+          if (!locked) return { width: action.value, scaleX: 1 };
           const drawn = getDrawnSize(item);
           return {
             width: action.value,
@@ -69,7 +70,7 @@ export function createDimensionsField(): CustomFieldDescriptor {
           if (item.kind === 'image') {
             const oldH = item.height * item.scaleY;
             const ratioY = action.value / Math.max(oldH, 1);
-            if (item.preserveAspectRatio) {
+            if (locked) {
               const oldW = item.width * item.scaleX;
               return {
                 width: oldW * ratioY,
@@ -85,7 +86,7 @@ export function createDimensionsField(): CustomFieldDescriptor {
               sourceTransform: scaleImageSourceTransform(item.sourceTransform, 1, ratioY),
             };
           }
-          if (!action.locked) return { height: action.value, scaleY: 1 };
+          if (!locked) return { height: action.value, scaleY: 1 };
           const drawn = getDrawnSize(item);
           return {
             width: (drawn.width * action.value) / drawn.height,
@@ -98,7 +99,7 @@ export function createDimensionsField(): CustomFieldDescriptor {
           const newScale = action.value / 100;
           if (item.kind === 'image') {
             const ratioX = newScale / (item.scaleX || 1);
-            if (item.preserveAspectRatio) {
+            if (locked) {
               const ratioY = newScale / (item.scaleY || 1);
               return {
                 scaleX: newScale,
@@ -111,7 +112,7 @@ export function createDimensionsField(): CustomFieldDescriptor {
               sourceTransform: scaleImageSourceTransform(item.sourceTransform, ratioX, 1),
             };
           }
-          return action.locked
+          return locked
             ? { scaleX: newScale, scaleY: newScale }
             : { scaleX: newScale };
         }
@@ -119,7 +120,7 @@ export function createDimensionsField(): CustomFieldDescriptor {
           const newScale = action.value / 100;
           if (item.kind === 'image') {
             const ratioY = newScale / (item.scaleY || 1);
-            if (item.preserveAspectRatio) {
+            if (locked) {
               const ratioX = newScale / (item.scaleX || 1);
               return {
                 scaleX: newScale,
@@ -132,7 +133,7 @@ export function createDimensionsField(): CustomFieldDescriptor {
               sourceTransform: scaleImageSourceTransform(item.sourceTransform, 1, ratioY),
             };
           }
-          return action.locked
+          return locked
             ? { scaleX: newScale, scaleY: newScale }
             : { scaleY: newScale };
         }
@@ -170,6 +171,7 @@ export function createDimensionsField(): CustomFieldDescriptor {
       scaleX: (item) => item.scaleX,
       scaleY: (item) => item.scaleY,
       lockAspectRatio: hasLockedRatio,
+      isImage: (item) => item.kind === 'image',
       originalWidth: (item) => (item.kind === 'image' ? item.originalWidth : null),
       originalHeight: (item) => (item.kind === 'image' ? item.originalHeight : null),
     },
