@@ -271,6 +271,35 @@ function applyDocumentSelectionEffects(
   };
 }
 
+/**
+ * Whether two documents hold the same values. Commands rebuild the document
+ * even when they change nothing (the normalizer copies it), so identity cannot
+ * tell an edit that left everything as it was, such as the preset that is
+ * already selected or typing that ends at the text it started from. Such an
+ * edit records no undo step. A key set to `undefined` equals a missing one.
+ */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) {
+    return Number.isNaN(a) && Number.isNaN(b);
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((entry, index) => sameValue(entry, b[index]))
+    );
+  }
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+  for (const key of keys) {
+    if (!sameValue(left[key], right[key])) return false;
+  }
+  return true;
+}
+
 function isHistoryWorthyDocumentCommand(command: DocumentCommand): boolean {
   return command.type !== 'register_font';
 }
@@ -307,7 +336,8 @@ function reduceDocumentAction(
     history:
       options.suppressHistory ||
       suppressForInteraction ||
-      !isHistoryWorthyDocumentCommand(action.command)
+      !isHistoryWorthyDocumentCommand(action.command) ||
+      sameValue(state.document, commandResult.nextDocument)
         ? state.history
         : {
             past: [...state.history.past, state.document],
@@ -390,7 +420,10 @@ function reduceTransactionAction(state: EditorState, action: TransactionAction):
     return nextState;
   }
 
-  if (!containsHistoryWorthyDocumentAction(action.actions)) {
+  if (
+    !containsHistoryWorthyDocumentAction(action.actions) ||
+    sameValue(state.document, nextState.document)
+  ) {
     return nextState;
   }
 
@@ -418,7 +451,7 @@ function reduceInteractionAction(state: EditorState, action: InteractionAction):
         return state;
       }
       // No net change — drop the snapshot without touching history.
-      if (snapshot === state.document) {
+      if (sameValue(snapshot, state.document)) {
         return { ...state, interactionSnapshot: null };
       }
       return {

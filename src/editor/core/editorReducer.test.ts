@@ -12,6 +12,7 @@ import { parseProjectDocument, serializeProjectDocument } from '../document/docu
 import type {
   CanvasNode,
   DocumentFontReference,
+  EditorCommand,
   GeneratorCanvasItem,
   UploadedFont,
 } from '../document/documentTypes';
@@ -398,6 +399,78 @@ describe('editor reducer', () => {
 
     const undone = reduceEditorState(renamed, { family: 'history', type: 'undo' });
     expect(undone.document.name).toBe('Untitled canvas');
+  });
+
+  describe('edits that change nothing', () => {
+    function seeded() {
+      const item = createRectangleItem({ id: 'rect-1', width: 100, fill: '#ff0000ff' });
+      const group = {
+        ...createGroupNode([createRectangleItem({ id: 'rect-2' }), createRectangleItem({ id: 'rect-3' })]),
+        id: 'group-1',
+      };
+      const state = reduceEditorState(createDefaultEditorState(), {
+        ...toEditorAction({ type: 'insert_nodes', nodes: [item, group] }),
+      });
+      return { state, item };
+    }
+
+    it('record no undo step for a command that leaves the document as it was', () => {
+      const { state, item } = seeded();
+      const { canvas, background, name } = state.document;
+      const commands: EditorCommand[] = [
+        { type: 'set_canvas_size', canvas: { ...canvas } },
+        { type: 'set_background', background },
+        { type: 'set_canvas_name', name },
+        { type: 'update_node', itemId: item.id, changes: { width: 100, fill: '#ff0000ff' } },
+        { type: 'update_group', groupId: 'group-1', changes: { locked: false } },
+        { type: 'reorder_node', nodeId: 'group-1', mode: 'front' },
+        { type: 'reorder_nodes', nodeIds: [item.id], mode: 'back' },
+        { type: 'move_node', nodeId: item.id, targetParentId: null, targetIndex: 0 },
+        { type: 'delete_nodes', nodeIds: ['missing'] },
+      ];
+
+      for (const command of commands) {
+        const next = reduceEditorState(state, toEditorAction(command));
+        expect(next.history, command.type).toBe(state.history);
+      }
+    });
+
+    it('record no undo step for a transaction that leaves the document as it was', () => {
+      const { state, item } = seeded();
+      const next = reduceEditorState(
+        state,
+        createTransactionAction([
+          toEditorAction({ type: 'update_node', itemId: item.id, changes: { width: 150 } }),
+          toEditorAction({ type: 'update_node', itemId: item.id, changes: { width: 100 } }),
+        ])
+      );
+      expect(next.history).toBe(state.history);
+    });
+
+    it('record no undo step for an interaction that ends where it started', () => {
+      const { state, item } = seeded();
+      const begun = reduceEditorState(state, { family: 'interaction', type: 'begin' });
+      const changed = reduceEditorState(begun, {
+        ...toEditorAction({ type: 'update_node', itemId: item.id, changes: { width: 150 } }),
+      });
+      const changedBack = reduceEditorState(changed, {
+        ...toEditorAction({ type: 'update_node', itemId: item.id, changes: { width: 100 } }),
+      });
+      const committed = reduceEditorState(changedBack, { family: 'interaction', type: 'commit' });
+
+      expect(committed.history).toBe(state.history);
+      expect(committed.interactionSnapshot).toBeNull();
+    });
+
+    it('still record a step for a size that only changes the preset', () => {
+      const { state } = seeded();
+      const { width, height } = state.document.canvas;
+      const next = reduceEditorState(
+        state,
+        toEditorAction({ type: 'set_canvas_size', canvas: { width, height, presetId: undefined } })
+      );
+      expect(next.history.past).toEqual([...state.history.past, state.document]);
+    });
   });
 });
 
