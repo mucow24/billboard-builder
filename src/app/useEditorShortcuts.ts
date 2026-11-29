@@ -5,7 +5,8 @@ import {
   readSelectionFromClipboardData,
   writeSelectionToClipboardData,
 } from './clipboard';
-import { isEditableTarget } from '../editor/rendering/domUtils';
+import { getShortcutKey } from './shortcutKey';
+import { isEditableTarget, isTextEntryTarget } from '../editor/rendering/domUtils';
 import { getFirstImageFileFromClipboardData } from '../editor/io/images';
 import { cloneCanvasNode, getNodeIds } from '../editor/document/sceneGraph';
 import type { CanvasTool } from '../editor/document/documentTypes';
@@ -76,9 +77,14 @@ export function useEditorShortcuts({
     }
 
     function handleKeyDown(event: KeyboardEvent) {
+      // A menu, picker or dialog that already took the key (Escape closing
+      // the Export menu, an arrow in a list) has used it up.
+      if (event.defaultPrevented) {
+        return;
+      }
       const hasModifier = event.ctrlKey || event.metaKey;
       const isEditable = isEditableTarget(event.target);
-      const pressedKey = event.key.toLowerCase();
+      const pressedKey = getShortcutKey(event);
 
       // Taken even while suspended, so the browser never offers to save the page instead.
       if (hasModifier && pressedKey === 's') {
@@ -92,8 +98,15 @@ export function useEditorShortcuts({
         return;
       }
 
-      if (hasModifier && pressedKey === 'z') {
+      // Undo and redo in a field undo its typing, not the canvas.
+      const isTextEntry = isTextEntryTarget(event.target);
+      // A canvas gesture would write the undone state back when it ends.
+      const gesturing = useEditorStore.getState().canvasGestureActive;
+      if (hasModifier && !isTextEntry && pressedKey === 'z') {
         event.preventDefault();
+        if (gesturing) {
+          return;
+        }
         if (event.shiftKey) {
           redo();
           return;
@@ -101,9 +114,11 @@ export function useEditorShortcuts({
         undo();
         return;
       }
-      if (hasModifier && pressedKey === 'y') {
+      if (hasModifier && !isTextEntry && pressedKey === 'y') {
         event.preventDefault();
-        redo();
+        if (!gesturing) {
+          redo();
+        }
         return;
       }
       if (hasModifier && !isEditable && pressedKey === 'a') {

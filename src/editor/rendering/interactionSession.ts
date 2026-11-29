@@ -135,6 +135,11 @@ export interface GroupResizeSession extends GroupSessionBase {
   // Where the dragged handle is: the pointer less pointerOffset, then
   // constrained and snapped.
   currentPointer: Point;
+  // The selection holds an image set to preserve its aspect ratio. Such an
+  // image may not be stretched, so the whole frame keeps its proportions on
+  // every handle, with or without Shift: the same rule the image follows when
+  // it is resized on its own.
+  lockRatio: boolean;
 }
 
 export interface GroupRotateSession extends GroupSessionBase {
@@ -349,6 +354,12 @@ export function getMarqueeSelection(session: MarqueeSession, nodes: CanvasNode[]
   return Array.from(new Set(nodeIds));
 }
 
+/**
+ * The geometry a finished gesture writes back. The scale is the preview's own:
+ * a gesture that sets the size (a resize) previews the item at scale 1 with
+ * the size in width and height, and one that only moves or turns it leaves
+ * the scale as it was. Writing 1 here regardless would resize the second kind.
+ */
 export function getCommitChanges(item: CanvasItem): Partial<CanvasItem> {
   if (item.kind === 'polygon') {
     return {
@@ -357,8 +368,8 @@ export function getCommitChanges(item: CanvasItem): Partial<CanvasItem> {
       y: item.y,
       width: item.width,
       height: item.height,
-      scaleX: 1,
-      scaleY: 1,
+      scaleX: item.scaleX,
+      scaleY: item.scaleY,
     };
   }
 
@@ -371,8 +382,8 @@ export function getCommitChanges(item: CanvasItem): Partial<CanvasItem> {
       rotation: item.rotation,
       crop: item.crop,
       sourceTransform: item.sourceTransform,
-      scaleX: 1,
-      scaleY: 1,
+      scaleX: item.scaleX,
+      scaleY: item.scaleY,
     };
   }
 
@@ -382,8 +393,8 @@ export function getCommitChanges(item: CanvasItem): Partial<CanvasItem> {
     width: item.width,
     height: item.height,
     rotation: item.rotation,
-    scaleX: 1,
-    scaleY: 1,
+    scaleX: item.scaleX,
+    scaleY: item.scaleY,
   };
 }
 
@@ -691,6 +702,7 @@ export function createGroupResizeSession(
     // The handle itself, so the frame drawn before the first move is the
     // frame that was grabbed.
     currentPointer: handlePoint,
+    lockRatio: selectedItems.some((item) => item.kind === 'image' && item.preserveAspectRatio),
     handle,
     guides: [],
     snapDisabled: false,
@@ -928,9 +940,13 @@ export function resolveInteractionSession(
       // Computing snap targets for rotated bounding boxes requires projecting
       // rotated corners onto axis-aligned guides, which is not yet implemented.
       const scalesContents = isScalingResize(current);
-      const groupRatioAnchor = currentWithModifiers.shiftConstrain || scalesContents
-        ? getGroupResizeAnchor(current.bounds, current.handle as ResizeHandle)
-        : null;
+      // A corner keeps the ratio by constraining the pointer. A side handle
+      // has no anchor corner: when the ratio is locked the frame builders
+      // work the other axis out (the lockRatio they are passed below).
+      const groupRatioAnchor =
+        currentWithModifiers.shiftConstrain || scalesContents || current.lockRatio
+          ? getGroupResizeAnchor(current.bounds, current.handle as ResizeHandle)
+          : null;
       const groupRatio = current.bounds.width / current.bounds.height;
       // The ratio is the frame's own, so a rotated frame is constrained in its
       // own axes: turn the pointer into them, constrain, and turn it back.
@@ -964,7 +980,8 @@ export function resolveInteractionSession(
                 current.bounds,
                 getGroupResizeFrame(current.bounds, current.handle, resolvedPointer, current.frameRotation).bounds
               )
-            : 1
+            : 1,
+          current.lockRatio
         );
 
       // Everything below works on where the handle is, not where the pointer is.
@@ -1093,7 +1110,8 @@ export function buildInteractionCommit(
         resolved.bounds,
         resolved.handle,
         resolved.currentPointer,
-        resolved.frameRotation
+        resolved.frameRotation,
+        resolved.lockRatio
       );
     }
 

@@ -64,8 +64,12 @@ export function LayersInspectorTab({
   const handleReorder = useCallback(
     (fromIndex: number, rawGapIndex: number, ptrX: number | null) => {
       if (ptrX === null) {
-        // Keyboard reorder: one step, same as the toolbar's Move up / Move down
-        onReorder(rawGapIndex < fromIndex ? 'forward' : 'backward');
+        // Keyboard reorder: the grip's own row, one step, as the toolbar's
+        // Move up / Move down would move it
+        const row = visibleRows[fromIndex];
+        if (row) {
+          onReorder(rawGapIndex < fromIndex ? 'forward' : 'backward', row.node.id);
+        }
         return;
       }
       if (!onMoveNode) return;

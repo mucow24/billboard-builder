@@ -135,3 +135,15 @@ describe('FavoritesSortMenu', () => {
     expect(screen.queryByRole('group', { name: 'Sort favorites' })).not.toBeInTheDocument();
   });
 });
+
+describe('FavoritesSortMenu and the canvas shortcuts (#55)', () => {
+  it('keeps its keys from the canvas: the menu counts as an editor control', () => {
+    renderFavoritesSortMenu();
+    const trigger = screen.getByRole('button', { name: /Manual/ });
+    expect(trigger.closest('[data-editor-interactive="true"]')).not.toBeNull();
+
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    const menu = screen.getByRole('group', { name: 'Sort favorites' });
+    expect(menu.closest('[data-editor-interactive="true"]')).not.toBeNull();
+  });
+});

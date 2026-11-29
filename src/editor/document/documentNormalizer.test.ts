@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  createEllipseItem,
   createGeneratorItem,
   createGroupNode,
   createImageItem,
   createLineItem,
+  createNgonItem,
   createPolygonItem,
   createRectangleItem,
   createTextItem,
@@ -15,9 +17,118 @@ import {
   normalizeProjectDocument,
 } from './documentNormalizer';
 import type { BandsGeneratorParams, GeneratorCanvasItem, ImageCanvasItem } from './documentTypes';
+import { getAllGenerators } from '../generators';
 import { rgba } from '../generators/colorUtils';
 
 describe('document normalizer', () => {
+  describe('item scale', () => {
+    const legacyLine = {
+      ...createLineItem(),
+      kind: 'line',
+      startX: 10,
+      startY: 20,
+      endX: 110,
+      endY: 60,
+    };
+    const itemsOfEveryKind: [string, unknown][] = [
+      ['text', createTextItem()],
+      [
+        'image',
+        createImageItem({
+          src: 'data:image/png;base64,AAA',
+          mimeType: 'image/png',
+          originalWidth: 400,
+          originalHeight: 200,
+        }),
+      ],
+      ['rectangle', createRectangleItem()],
+      ['ellipse', createEllipseItem()],
+      ['n-gon', createNgonItem()],
+      ['polygon', createPolygonItem()],
+      ['line', createLineItem()],
+      ['line in the old format', legacyLine],
+      ['generator', createGeneratorItem('scanlines', 1024, 1024)],
+    ];
+    const normalizeWithScale = (item: unknown, scaleX: number, scaleY: number) =>
+      normalizeProjectDocument({
+        version: 2,
+        nodes: [{ ...(item as object), scaleX, scaleY } as never],
+        fonts: [],
+      }).nodes[0] as { scaleX: number; scaleY: number };
+
+    it.each(itemsOfEveryKind)('never leaves a %s with a negative or zero scale', (_kind, item) => {
+      for (const [scaleX, scaleY] of [
+        [-1, 1],
+        [1, -1],
+        [-0.5, -2],
+        [0, 1],
+        [1, 0],
+        [-0, 0],
+      ]) {
+        const normalized = normalizeWithScale(item, scaleX, scaleY);
+        expect(normalized.scaleX).toBeGreaterThan(0);
+        expect(normalized.scaleY).toBeGreaterThan(0);
+      }
+    });
+
+    it('keeps the size a negative scale gives and drops its sign', () => {
+      const rectangle = createRectangleItem({ x: 300, y: 100, width: 200, height: 50 });
+
+      expect(normalizeWithScale(rectangle, -1, 1)).toMatchObject({
+        x: 300,
+        y: 100,
+        width: 200,
+        height: 50,
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+      });
+      expect(normalizeWithScale(rectangle, -0.5, -2)).toMatchObject({ scaleX: 0.5, scaleY: 2 });
+    });
+
+    it('reads a scale of 0 as 1, like a scale that is not a number', () => {
+      const rectangle = createRectangleItem();
+
+      expect(normalizeWithScale(rectangle, 0, -0)).toMatchObject({ scaleX: 1, scaleY: 1 });
+      expect(normalizeWithScale(rectangle, Number.NaN, Number.NEGATIVE_INFINITY)).toMatchObject({
+        scaleX: 1,
+        scaleY: 1,
+      });
+    });
+
+    it('keeps a positive scale as it is', () => {
+      expect(normalizeWithScale(createRectangleItem(), 0.01, 2.5)).toMatchObject({
+        scaleX: 0.01,
+        scaleY: 2.5,
+      });
+    });
+  });
+
+  it('pins the scale of a polygon or line at 1: its vertices are its size', () => {
+    const vertices = [
+      { x: 100, y: 100 },
+      { x: 300, y: 100 },
+      { x: 300, y: 200 },
+      { x: 100, y: 200 },
+    ];
+    const polygon = { ...createPolygonItem(), vertices, scaleX: 0.5, scaleY: 2 };
+    const line = { ...createLineItem(), vertices: [vertices[0], vertices[2]], scaleX: 0.5 };
+    const [normalizedPolygon, normalizedLine] = normalizeProjectDocument({
+      nodes: [polygon, line],
+    }).nodes;
+
+    const box = { x: 100, y: 100, width: 200, height: 100, scaleX: 1, scaleY: 1 };
+    expect(normalizedPolygon).toMatchObject({ vertices, ...box });
+    expect(normalizedLine).toMatchObject(box);
+  });
+
+  it('pins the scale of a generator at 1: it covers the canvas whatever its box says', () => {
+    const generator = { ...createGeneratorItem('scanlines', 800, 600), scaleX: 2, scaleY: 0.5 };
+    const [normalized] = normalizeProjectDocument({ nodes: [generator] }).nodes;
+
+    expect(normalized).toMatchObject({ width: 800, height: 600, scaleX: 1, scaleY: 1 });
+  });
+
   it('derives a canonical image source transform from legacy crop data', () => {
     const imageItem = createImageItem({
       src: 'data:image/png;base64,AAA',
@@ -632,5 +743,126 @@ describe('document normalizer', () => {
 
     // The same object, so the layer is not drawn again after every edit.
     expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toBe(bands.generatorParams);
+  });
+
+  // Every number setting of every generator, set to a decimal: the ones the
+  // inspector marks as whole numbers come back rounded, the others untouched.
+  const numberFields = getAllGenerators().flatMap((spec) =>
+    spec.fields
+      .filter((field) => field.type === 'range')
+      .map((field) => ({ generatorType: spec.type, key: field.key, integer: Boolean(field.integer) })),
+  );
+
+  it.each(numberFields.filter((field) => field.integer))(
+    'rounds the whole-number setting $key of a $generatorType layer',
+    ({ generatorType, key }) => {
+      const layer = createGeneratorItem(generatorType, 1024, 1024);
+      const decimalParams = { ...layer.generatorParams, [key]: 5.5 };
+
+      const normalized = normalizeProjectDocument({
+        version: 2,
+        nodes: [{ ...layer, generatorParams: decimalParams } as GeneratorCanvasItem],
+        fonts: [],
+      });
+
+      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({
+        ...decimalParams,
+        [key]: 6,
+      });
+    },
+  );
+
+  it.each(numberFields.filter((field) => !field.integer))(
+    'leaves a decimal in the setting $key of a $generatorType layer',
+    ({ generatorType, key }) => {
+      const layer = createGeneratorItem(generatorType, 1024, 1024);
+      const decimalParams = { ...layer.generatorParams, [key]: 0.25 };
+
+      const normalized = normalizeProjectDocument({
+        version: 2,
+        nodes: [{ ...layer, generatorParams: decimalParams } as GeneratorCanvasItem],
+        fonts: [],
+      });
+
+      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({ [key]: 0.25 });
+    },
+  );
+
+  // A huge typed count froze the tab while drawing, and a canvas saved with
+  // one froze it again on every reload.
+  const cappedWholeNumberFields = getAllGenerators().flatMap((spec) =>
+    spec.fields
+      .filter((field) => field.integer && Number.isFinite(field.textMax))
+      .map((field) => ({ generatorType: spec.type, key: field.key, textMax: field.textMax as number })),
+  );
+
+  it.each(cappedWholeNumberFields)(
+    'loads a saved $key of a $generatorType layer above what its box accepts as $textMax',
+    ({ generatorType, key, textMax }) => {
+      const layer = createGeneratorItem(generatorType, 1024, 1024);
+      const hugeParams = { ...layer.generatorParams, [key]: 1e8 };
+
+      const normalized = normalizeProjectDocument({
+        version: 2,
+        nodes: [{ ...layer, generatorParams: hugeParams } as GeneratorCanvasItem],
+        fonts: [],
+      });
+
+      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({
+        ...hugeParams,
+        [key]: textMax,
+      });
+    },
+  );
+
+  // Typing a count far past the slider is how the generators are used.
+  it.each(cappedWholeNumberFields)(
+    'keeps a saved $key of a $generatorType layer far past its slider, such as 100000',
+    ({ generatorType, key }) => {
+      const layer = createGeneratorItem(generatorType, 1024, 1024);
+      const largeParams = { ...layer.generatorParams, [key]: 100000 };
+
+      const normalized = normalizeProjectDocument({
+        version: 2,
+        nodes: [{ ...layer, generatorParams: largeParams } as GeneratorCanvasItem],
+        fonts: [],
+      });
+
+      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({ [key]: 100000 });
+    },
+  );
+
+  it('caps the generator counts', () => {
+    expect(cappedWholeNumberFields.map((field) => `${field.generatorType}.${field.key}`).sort()).toEqual([
+      'bands.stripeCount',
+      'burst.burstRays',
+      'perspectiveGrid.perspectiveDepth',
+      'perspectiveGrid.perspectiveRows',
+      'shapes.count',
+      'zigzags.count',
+    ]);
+  });
+
+  it('marks the count and pixel settings of the generators as whole numbers', () => {
+    expect(
+      numberFields.filter((field) => field.integer).map((field) => `${field.generatorType}.${field.key}`).sort(),
+    ).toEqual([
+      'bands.stripeCount',
+      'burst.burstRays',
+      'perspectiveGrid.perspectiveDepth',
+      'perspectiveGrid.perspectiveRows',
+      'scanlines.scanlineHeight',
+      'scanlines.scanlineSpacing',
+      'shapes.count',
+      'zigzags.count',
+    ]);
+  });
+
+  it('keeps the locked and hidden state of a group', () => {
+    const group = { ...createGroupNode([createRectangleItem()]), locked: true, hidden: true };
+
+    const normalized = normalizeProjectDocument({ version: 2, nodes: [group], fonts: [] });
+
+    expect(normalized.nodes[0]).toMatchObject({ kind: 'group', locked: true, hidden: true });
   });
 });

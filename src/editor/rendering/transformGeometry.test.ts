@@ -19,7 +19,16 @@ import {
   createLineItem,
   createRectangleItem,
 } from '../document/documentDefaults';
+import { normalizeProjectDocument } from '../document/documentNormalizer';
 import type { CanvasItem, ImageCanvasItem } from '../document/documentTypes';
+
+function boundsOfPoints(points: { x: number; y: number }[]) {
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
 
 function rotatePoint(point: { x: number; y: number }, origin: { x: number; y: number }, rotation: number) {
   const radians = (rotation * Math.PI) / 180;
@@ -543,6 +552,29 @@ describe('transform geometry helpers', () => {
     });
   });
 
+  it('resizes a rectangle loaded with a negative scale where it stands, not turned around', () => {
+    // The editor never writes a negative scale, but a file can hold one.
+    const items = normalizeProjectDocument({
+      nodes: [
+        { ...createRectangleItem({ id: 'negative', x: 300, y: 100, width: 200, height: 50 }), scaleX: -1 },
+        createRectangleItem({ id: 'other', x: 300, y: 300, width: 100, height: 100 }),
+      ],
+    }).nodes as CanvasItem[];
+    const bounds = getSelectionRenderBounds(items)!;
+    const pointer = { x: bounds.x + bounds.width * 2, y: bounds.y + bounds.height * 2 };
+    const nextBounds = getResizedBoundsFromHandle(bounds, 'bottom-right', pointer);
+    const [before] = items;
+    const [after] = buildGroupResizePreviews(items, bounds, 'bottom-right', pointer);
+
+    const expectedCorners = getItemSelectionPoints(before).map((point) =>
+      mapPointBetweenFrames(point, { bounds, rotation: 0 }, { bounds: nextBounds, rotation: 0 })
+    );
+    expect(after.rotation).toBeCloseTo(0, 5);
+    expect(getSelectionRenderBounds([after])).toEqual(
+      getSelectionRenderBounds([{ ...before, ...boundsOfPoints(expectedCorners), scaleX: 1, scaleY: 1 }])
+    );
+  });
+
   it('scales rotated group resize previews into the frame, unmirrored, after the handle crosses the opposite edge', () => {
     const baseItems = [
       createRectangleItem({ id: 'first', x: 120, y: 140, width: 120, height: 64 }),
@@ -639,8 +671,10 @@ describe('transform geometry helpers', () => {
       });
     });
 
+    // Only an image that is free to stretch: one set to preserve its aspect
+    // ratio keeps its proportions (interactionSession.groupResizeAspect.test.ts).
     it('scales the image source along one axis for an edge handle', () => {
-      const image = createZoomedImage();
+      const image = createZoomedImage({ preserveAspectRatio: false });
       const rectangle = createRectangleItem({ id: 'rect', x: 400, y: 100, width: 100, height: 100 });
       const bounds = getSelectionRenderBounds([image, rectangle]);
       if (!bounds) {

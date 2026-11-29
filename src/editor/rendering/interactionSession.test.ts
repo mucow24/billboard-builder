@@ -441,6 +441,9 @@ describe('interactionSession', () => {
         mimeType: 'image/svg+xml',
       }),
       id: 'image',
+      // Free to stretch: an image that preserves its aspect ratio would keep
+      // its proportions instead (interactionSession.groupResizeAspect.test.ts).
+      preserveAspectRatio: false,
       sourceTransform: { x: -50, y: -20, width: 300, height: 150, rotation: 0 },
     };
     const rectangle = createRectangleItem({ id: 'rect', x: 320, y: 100, width: 80, height: 100 });
@@ -949,6 +952,19 @@ describe('polygon vertex sessions', () => {
       height: 200,
       scaleX: 1,
       scaleY: 1,
+    });
+  });
+
+  it('commits the scale of the preview it is given, never a fixed 1', () => {
+    const rect = createRectangleItem({ x: 10, y: 20, width: 100, height: 80, scaleX: 2, scaleY: 0.5 });
+    expect(getCommitChanges(rect)).toEqual({
+      x: 10,
+      y: 20,
+      width: 100,
+      height: 80,
+      rotation: 0,
+      scaleX: 2,
+      scaleY: 0.5,
     });
   });
 });

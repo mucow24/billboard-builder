@@ -1,4 +1,5 @@
 import type { CanvasItem, ProjectDocument } from '../../document/documentTypes';
+import { bakeItemScale } from '../../document/itemScale';
 import { flattenVisibleLeafNodes, type FlattenedLeafNode } from '../../document/sceneGraph';
 import { isFullyTransparent, paintAttrs } from './svgColor';
 import {
@@ -59,7 +60,10 @@ function serializeLeaf(
   defs: string[],
   warnings: SvgExportWarning[],
 ): string {
-  const { item, effectiveOpacity } = leaf;
+  const { effectiveOpacity } = leaf;
+  // Everything below writes an item's box from its width and height, so it
+  // gets the item with its scale folded in: the size the canvas draws it at.
+  const item = bakeItemScale(leaf.item);
 
   // Text and generators build their own filters/markup; everything else shares
   // the container filter computed here.
@@ -101,7 +105,12 @@ function serializeLeaf(
       return wrapItem(item, effectiveOpacity, imageShape(item, defs), filterAttr);
     case 'generator': {
       const dataUrl = deps.rasterizer.rasterizeGenerator(item, item.width, item.height);
-      return wrapItem(item, effectiveOpacity, generatorImage(item, dataUrl), filterAttr);
+      // The canvas draws a generator over the whole canvas from the origin,
+      // unrotated, whatever its x, y and rotation say, so the export ignores
+      // them too. A generator can carry an offset: Duplicate and favorite
+      // inserts add one, and so did arrow-key nudges before sweep bug #40.
+      const atOrigin = { x: 0, y: 0, rotation: 0 };
+      return wrapItem(atOrigin, effectiveOpacity, generatorImage(item, dataUrl), filterAttr);
     }
     default:
       return '';
