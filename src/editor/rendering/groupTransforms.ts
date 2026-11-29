@@ -1,8 +1,10 @@
 import type { CanvasItem, PolygonCanvasItem } from '../document/documentTypes';
+import { scaleItemStyle } from '../document/itemStyleScale';
 import { polygonBounds } from '../document/polygonVertices';
 
 import { scaleImageSourceTransform } from './imagePresentation';
 import { getItemSelectionPoints, rotatePoint } from './selectionGeometry';
+import { measureWordWrappedTextHeight } from './textMeasurement';
 import { getRenderBox, type Point, type RenderBox } from './transformGeometry';
 
 interface ResizeFrameAxes {
@@ -46,6 +48,22 @@ function withImageSourceScaledToFrame(original: CanvasItem, resized: CanvasItem)
       resized.height / Math.max(before.height, 1),
     ),
   };
+}
+
+// What a resized box still needs once the frame has given it its place and
+// size. An image's source is scaled with its box. A scaling resize (styleScale
+// other than 1) multiplies the item's pixel-sized settings. And a text box is
+// made tall enough for its text, wrapped at the new width and measured at the
+// new font size: a narrower box wraps the text onto more lines, which would
+// otherwise run out of the box, its selection outline and its hit area. The
+// box grows downward along its own axis, as it does in a single-item resize.
+function finishResizedItem(original: CanvasItem, resized: CanvasItem, styleScale: number): CanvasItem {
+  const styled = scaleItemStyle(withImageSourceScaledToFrame(original, resized), styleScale);
+  if (styled.kind !== 'text') {
+    return styled;
+  }
+  const neededHeight = measureWordWrappedTextHeight(styled, styled.width);
+  return neededHeight > styled.height ? { ...styled, height: neededHeight } : styled;
 }
 
 function normalizeRect(rect: RenderBox): RenderBox {
@@ -322,29 +340,43 @@ function buildAxisAlignedGroupResizePreviews(
   items: CanvasItem[],
   bounds: RenderBox,
   handle: string,
-  currentPointer: Point
+  currentPointer: Point,
+  styleScale: number
 ): CanvasItem[] {
   const nextBounds = getResizedBoundsFromHandle(bounds, handle, currentPointer);
   return items.map((item) => {
     if (item.kind === 'polygon') {
-      return mapPolygonItem(item, (point) => scalePointWithinBounds(point, bounds, nextBounds));
+      return scaleItemStyle(
+        mapPolygonItem(item, (point) => scalePointWithinBounds(point, bounds, nextBounds)),
+        styleScale
+      );
     }
     const mappedPoints = getItemSelectionPoints(item).map((point) =>
       scalePointWithinBounds(point, bounds, nextBounds)
     ) as [Point, Point, Point, Point];
-    return withImageSourceScaledToFrame(item, rebuildShapeItemFromCorners(item, mappedPoints));
+    return finishResizedItem(item, rebuildShapeItemFromCorners(item, mappedPoints), styleScale);
   });
 }
 
+/**
+ * The selected items as a group resize shows them: each mapped from the frame
+ * that was grabbed into the frame the handle has been dragged to.
+ *
+ * `styleScale` is the factor a scaling resize (Alt on a corner) multiplies
+ * every item's pixel-sized settings by; 1 leaves them alone. It is applied
+ * here, not by the caller, because a text box has to be measured for its
+ * height after its font size is final.
+ */
 export function buildGroupResizePreviews(
   items: CanvasItem[],
   bounds: RenderBox,
   handle: string,
   currentPointer: Point,
-  frameRotation = 0
+  frameRotation = 0,
+  styleScale = 1
 ): CanvasItem[] {
   if (frameRotation === 0) {
-    return buildAxisAlignedGroupResizePreviews(items, bounds, handle, currentPointer);
+    return buildAxisAlignedGroupResizePreviews(items, bounds, handle, currentPointer, styleScale);
   }
 
   const fromAxes = getBaseResizeFrameAxes(bounds, frameRotation);
@@ -352,13 +384,16 @@ export function buildGroupResizePreviews(
 
   return items.map((item) => {
     if (item.kind === 'polygon') {
-      return mapPolygonItem(item, (point) => mapPointBetweenResizeFrames(point, fromAxes, toAxes));
+      return scaleItemStyle(
+        mapPolygonItem(item, (point) => mapPointBetweenResizeFrames(point, fromAxes, toAxes)),
+        styleScale
+      );
     }
 
     const mappedPoints = getItemSelectionPoints(item).map((point) =>
       mapPointBetweenResizeFrames(point, fromAxes, toAxes)
     ) as [Point, Point, Point, Point];
-    return withImageSourceScaledToFrame(item, rebuildShapeItemFromCorners(item, mappedPoints));
+    return finishResizedItem(item, rebuildShapeItemFromCorners(item, mappedPoints), styleScale);
   });
 }
 

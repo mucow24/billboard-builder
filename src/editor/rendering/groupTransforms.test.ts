@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createRectangleItem } from '../document/documentDefaults';
+import { createRectangleItem, createTextItem } from '../document/documentDefaults';
 import type { CanvasItem } from '../document/documentTypes';
 
 import {
@@ -14,6 +14,7 @@ import {
   getSelectionRenderBounds,
   rotatePoint,
 } from './selectionGeometry';
+import { measureWordWrappedTextHeight } from './textMeasurement';
 import type { Point, RenderBox } from './transformGeometry';
 
 function centerOf(bounds: RenderBox): Point {
@@ -204,5 +205,81 @@ describe('a rotated item in a group resized along one axis', () => {
       height: 400,
       rotation: 0,
     });
+  });
+});
+
+describe('a text box in a group resized narrower', () => {
+  // A paragraph in a box that just holds it, above a rule of the same width.
+  const words = 'One two three four five six seven eight nine ten eleven twelve.';
+  const fitted = createTextItem({ id: 'words', x: 100, y: 100, width: 320, height: 1, text: words });
+  const paragraph = { ...fitted, height: measureWordWrappedTextHeight(fitted, 320) };
+  const rule = createRectangleItem({ id: 'rule', x: 100, y: 300, width: 320, height: 50 });
+  const pair = [paragraph, rule];
+  const bounds = getSelectionRenderBounds(pair)!;
+  const frameCenter = centerOf(bounds);
+
+  for (const angle of [0, 30]) {
+    it(`grows the box to hold the rewrapped text, as a single-item resize does (frame at ${angle} degrees)`, () => {
+      const selection = angle === 0 ? pair : turnSelection(pair, bounds, angle);
+      // The middle-right handle, dragged in to 40% of the frame's width.
+      const pointer = rotatePoint({ x: bounds.x + bounds.width * 0.4, y: frameCenter.y }, frameCenter, angle);
+      const [text, box] = buildGroupResizePreviews(selection, bounds, 'middle-right', pointer, angle);
+      if (text.kind !== 'text') throw new Error('Expected the text preview.');
+
+      expect(text.width).toBeCloseTo(128, 6);
+      const needed = measureWordWrappedTextHeight(text, text.width);
+      expect(needed).toBeGreaterThan(paragraph.height);
+      expect(text.height).toBe(needed);
+
+      // It grows downward along its own axis: the top-left corner and the
+      // turn are those of the frame's mapping.
+      const expectedOrigin = rotatePoint({ x: 100, y: 100 }, frameCenter, angle);
+      expect(text.x).toBeCloseTo(expectedOrigin.x, 6);
+      expect(text.y).toBeCloseTo(expectedOrigin.y, 6);
+      expect(text.rotation).toBeCloseTo(angle, 6);
+
+      // Other kinds take the frame's height as before.
+      expect(box.width).toBeCloseTo(128, 6);
+      expect(box.height).toBeCloseTo(50, 6);
+    });
+  }
+
+  it('leaves the height to the frame when the text still fits', () => {
+    const [wider] = buildGroupResizePreviews(
+      pair,
+      bounds,
+      'middle-right',
+      { x: bounds.x + bounds.width * 1.5, y: frameCenter.y },
+    );
+    expect(wider.width).toBeCloseTo(480, 6);
+    expect(wider.height).toBe(paragraph.height);
+
+    const [taller] = buildGroupResizePreviews(
+      pair,
+      bounds,
+      'bottom-center',
+      { x: frameCenter.x, y: bounds.y + bounds.height * 2 },
+    );
+    expect(taller.height).toBeCloseTo(paragraph.height * 2, 6);
+  });
+
+  it('measures the text at its scaled size in a scaling resize', () => {
+    // Halving the frame with Alt halves the font with the box, so the text
+    // wraps as it did and the box only needs half its height (to the pixel
+    // the line height is rounded to), not the height of the full-size font
+    // squeezed into half the width.
+    const [text] = buildGroupResizePreviews(
+      pair,
+      bounds,
+      'bottom-right',
+      { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 },
+      0,
+      0.5,
+    );
+    if (text.kind !== 'text') throw new Error('Expected the text preview.');
+    expect(text.fontSize).toBe(paragraph.fontSize / 2);
+    expect(text.width).toBeCloseTo(160, 6);
+    expect(text.height).toBe(Math.max(paragraph.height / 2, measureWordWrappedTextHeight(text, text.width)));
+    expect(text.height).toBeLessThan(paragraph.height);
   });
 });

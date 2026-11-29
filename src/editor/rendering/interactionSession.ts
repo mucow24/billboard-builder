@@ -32,7 +32,7 @@ import type {
   GuideLine,
   PolygonCanvasItem,
 } from '../document/documentTypes';
-import { getScalableStyle, scaleItemStyle } from '../document/itemStyleScale';
+import { getScalableStyle } from '../document/itemStyleScale';
 import { insertPolygonVertex, isLineItem } from '../document/polygonVertices';
 import { flattenVisibleLeafNodes } from '../document/sceneGraph';
 
@@ -913,23 +913,22 @@ export function resolveInteractionSession(
               current.frameRotation
             )
           : p;
-      const buildPreviews = (resolvedPointer: Point) => {
-        const previews = buildGroupResizePreviews(
+      const buildPreviews = (resolvedPointer: Point) =>
+        buildGroupResizePreviews(
           current.originalItems,
           current.bounds,
           current.handle,
           resolvedPointer,
-          current.frameRotation
+          current.frameRotation,
+          // The previews scale their own settings: a text box is measured for
+          // its height once its font size is final.
+          scalesContents
+            ? getUniformScale(
+                current.bounds,
+                getGroupResizeFrame(current.bounds, current.handle, resolvedPointer, current.frameRotation).bounds
+              )
+            : 1
         );
-        if (!scalesContents) {
-          return previews;
-        }
-        const factor = getUniformScale(
-          current.bounds,
-          getGroupResizeFrame(current.bounds, current.handle, resolvedPointer, current.frameRotation).bounds
-        );
-        return previews.map((item) => scaleItemStyle(item, factor));
-      };
 
       // Everything below works on where the handle is, not where the pointer is.
       const handlePointer = {
