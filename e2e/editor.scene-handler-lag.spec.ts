@@ -273,8 +273,8 @@ test.describe('a press on an item or a handle right after a change sees that cha
       await canvasPointsToPage(page, [{ x: 120, y: 620 }, { x: 340, y: 780 }, { x: 740, y: 200 }]),
     );
 
-    // The items took no presses while the Rectangle tool was on; drawing
-    // hands the canvas back to the Select tool, under which they do.
+    // Drawing hands the canvas back to the Select tool: the click must reach
+    // the item, not the canvas handler the Rectangle tool sends presses to.
     await dispatchPointerSteps(page, [
       ...dragSteps(from, to),
       { kind: 'down', at: onItem },
@@ -308,6 +308,27 @@ test.describe('a press on an item or a handle right after a change sees that cha
     expect(saved.box.x).toBeGreaterThan(115);
     expect(saved.box.x).toBeLessThan(125);
     expect(saved.box.width).toBeGreaterThan(250);
+  });
+
+  test('pressing Space, then at once dragging a handle, pans the view and leaves the item', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([createRectangleFixture({ id: 'box', x: 100, y: 640, width: 200, height: 100 })]),
+    );
+    await setCanvasTestHooksEnabled(page, false);
+    await page.keyboard.press('ControlOrMeta+a');
+    await expect.poll(async () => (await readRenderSnapshot(page)).selectedNodeIds).toEqual(['box']);
+    const [originBefore] = await canvasPointsToPage(page, [{ x: 0, y: 0 }]);
+    const [eastHandle, eastEnd] = rounded(await canvasPointsToPage(page, [{ x: 300, y: 690 }, { x: 400, y: 690 }]));
+
+    await dispatchPointerSteps(page, dragSteps(eastHandle, eastEnd), { keys: [{ key: ' ', code: 'Space' }] });
+
+    const [originAfter] = await canvasPointsToPage(page, [{ x: 0, y: 0 }]);
+    expect(originAfter.x - originBefore.x).toBeCloseTo(eastEnd.x - eastHandle.x, 0);
+    expect(originAfter.y - originBefore.y).toBeCloseTo(eastEnd.y - eastHandle.y, 0);
+    const saved = await savedItems(page);
+    expect(saved.box).toEqual({ x: 100, y: 640, width: 200 });
   });
 
   test('nudging a polygon, then at once dragging one of its vertices, keeps the nudge', async ({ page }) => {

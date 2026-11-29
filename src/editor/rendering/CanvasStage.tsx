@@ -286,6 +286,8 @@ export function CanvasStage({
     handleItemPointerDown,
     readItemPressMode: (): ItemPressMode =>
       activeTool !== 'select' ? 'canvas' : viewport.spacebarHeld ? 'pan' : 'item',
+    readHandlesTakePress: () =>
+      activeTool !== 'pan' && activeTool !== 'zoom' && !(viewport.spacebarHeld && !session),
   });
 
   return (
@@ -335,6 +337,7 @@ export function CanvasStage({
         onItemHoverChange={handleItemHoverChange}
         onStageMouseDown={sceneHandlers.onStageMouseDown}
         readItemPressMode={sceneHandlers.readItemPressMode}
+        readHandlesTakePress={sceneHandlers.readHandlesTakePress}
         onStageMouseLeave={handleStageMouseLeave}
         onStageMouseMove={sceneHandlers.onStageMouseMove}
         onStageMouseUp={sceneHandlers.onStageMouseUp}
