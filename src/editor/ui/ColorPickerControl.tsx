@@ -47,10 +47,24 @@ export function ColorPickerControl({
   const panelRef = useRef<HTMLDivElement | null>(null);
   const storedValue = toStoredHexColor(value);
   const hsva = hexColorToHsva(storedValue);
-  const hsla = hexColorToHsla(storedValue);
+  // A hex cannot hold the hue of a grey, black or white, or the saturation of
+  // black or white, so the sliders remember the HSL they last sent. While the
+  // colour is still that one, they show it in place of what the hex gives. It
+  // is state, not a ref: moving the hue of a grey sends the same hex, and the
+  // slider must still re-render.
+  const [lastSliderColor, setLastSliderColor] = useState<{
+    hex: string;
+    hsla: ReturnType<typeof hexColorToHsla>;
+  } | null>(null);
+  const hsla =
+    lastSliderColor?.hex === storedValue ? lastSliderColor.hsla : hexColorToHsla(storedValue);
   const [isOpen, setIsOpen] = useState(false);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [draftHex, setDraftHex] = useState(storedValue);
+  // Whether the hex box was typed in since it was last committed. A mixed
+  // picker shows the first item's colour, so typing that same hex is still a
+  // change: it gives every selected item that colour.
+  const draftHexEditedRef = useRef(false);
   const [panelStyle, setPanelStyle] = useState<React.CSSProperties>({});
   const { start: startInteraction } = useHistoryInteraction();
 
@@ -96,6 +110,8 @@ export function ColorPickerControl({
 
   function commitDraftHex(closeAfterCommit = false) {
     const committedValue = commitHexColorInput(draftHex, hsva.a);
+    const edited = draftHexEditedRef.current;
+    draftHexEditedRef.current = false;
     if (!committedValue) {
       setDraftHex(storedValue);
       if (closeAfterCommit) {
@@ -104,7 +120,7 @@ export function ColorPickerControl({
       return;
     }
     setDraftHex(committedValue);
-    if (committedValue !== storedValue) {
+    if (committedValue !== storedValue || (mixed && edited)) {
       onChange(committedValue);
     }
     if (closeAfterCommit) {
@@ -125,12 +141,13 @@ export function ColorPickerControl({
     nextValue: number,
     bounds: { min: number; max: number },
   ) {
-    onChange(
-      hslaToStoredHexColor({
-        ...hsla,
-        [channel]: clampSliderValue(nextValue, bounds.min, bounds.max),
-      }),
-    );
+    const nextHsla = {
+      ...hsla,
+      [channel]: clampSliderValue(nextValue, bounds.min, bounds.max),
+    };
+    const nextHex = hslaToStoredHexColor(nextHsla);
+    setLastSliderColor({ hex: nextHex, hsla: nextHsla });
+    onChange(nextHex);
   }
 
   return (
@@ -236,7 +253,10 @@ export function ColorPickerControl({
                     type="text"
                     value={draftHex}
                     onBlur={() => commitDraftHex(true)}
-                    onChange={(event) => setDraftHex(event.target.value)}
+                    onChange={(event) => {
+                      draftHexEditedRef.current = true;
+                      setDraftHex(event.target.value);
+                    }}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') {
                         event.preventDefault();
@@ -244,6 +264,7 @@ export function ColorPickerControl({
                       }
                       if (event.key === 'Escape') {
                         event.preventDefault();
+                        draftHexEditedRef.current = false;
                         setDraftHex(storedValue);
                         setIsOpen(false);
                       }

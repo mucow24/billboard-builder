@@ -110,6 +110,59 @@ export function getSelectionFrameForRotation(
   };
 }
 
+/**
+ * How far `before` was turned, in degrees within (-180, 180], if `after` is
+ * the same points moved and turned together as one rigid body; 0 when they
+ * were only moved. Null for any other change: a different number of points, a
+ * resize, a reshaped item, items turned each about its own centre.
+ */
+export function getRigidTurn(before: Point[], after: Point[], tolerance = 0.01): number | null {
+  if (before.length === 0 || before.length !== after.length) {
+    return null;
+  }
+  const centerOf = (points: Point[]): Point => ({
+    x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
+    y: points.reduce((sum, point) => sum + point.y, 0) / points.length,
+  });
+  const beforeCenter = centerOf(before);
+  const afterCenter = centerOf(after);
+
+  // The angle is read off the point farthest from the centre, where it is
+  // steadiest; every point then has to agree with it.
+  let anchor = 0;
+  let anchorDistance = 0;
+  before.forEach((point, index) => {
+    const distance = Math.hypot(point.x - beforeCenter.x, point.y - beforeCenter.y);
+    if (distance > anchorDistance) {
+      anchor = index;
+      anchorDistance = distance;
+    }
+  });
+  const radians =
+    anchorDistance <= tolerance
+      ? 0
+      : Math.atan2(after[anchor].y - afterCenter.y, after[anchor].x - afterCenter.x) -
+        Math.atan2(before[anchor].y - beforeCenter.y, before[anchor].x - beforeCenter.x);
+  const turn = (radians * 180) / Math.PI;
+
+  const isRigid = before.every((point, index) => {
+    const turned = rotatePoint(point, beforeCenter, turn);
+    return (
+      Math.hypot(
+        turned.x - beforeCenter.x - (after[index].x - afterCenter.x),
+        turned.y - beforeCenter.y - (after[index].y - afterCenter.y),
+      ) <= tolerance
+    );
+  });
+  if (!isRigid) {
+    return null;
+  }
+  if (turn > 180) {
+    return turn - 360;
+  }
+  return turn <= -180 ? turn + 360 : turn;
+}
+
 function pointInRect(point: Point, rect: RenderBox): boolean {
   return point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
 }
