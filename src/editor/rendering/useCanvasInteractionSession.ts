@@ -46,6 +46,7 @@ import {
   collectLeafItems,
   getNextDrilldownNodeId,
   getNodeById,
+  hasLockedAncestor,
   isCanvasItemNode,
   isGroupNode,
   nodeHoldsLock,
@@ -404,11 +405,21 @@ export function useCanvasInteractionSession({
   // A locked selection can be looked at and inspected, never transformed from
   // the canvas: its handles are not drawn and every transform entry point
   // below refuses to start, a body drag included. A selection is locked when
-  // any lock sits under a selected node: on the node, on a leaf, or on a group
-  // nested in between.
+  // any lock sits on, under or around a selected node: on the node, on a leaf
+  // or a group nested in between, or on a group the node was drilled into.
   const selectionLocked = useMemo(
-    () => selectedNodes.some(nodeHoldsLock),
-    [selectedNodes],
+    () => selectedNodes.some(
+      (node) => nodeHoldsLock(node) || hasLockedAncestor(document.nodes, node.id),
+    ),
+    [document.nodes, selectedNodes],
+  );
+
+  // Whether one item cannot be transformed on its own: it is locked, or it
+  // sits inside a locked group.
+  const isItemLocked = useCallback(
+    (item: { id: string; locked: boolean }) =>
+      item.locked || hasLockedAncestor(document.nodes, item.id),
+    [document.nodes],
   );
 
   // A generator always fills the canvas: it has no position, size or rotation
@@ -532,7 +543,8 @@ export function useCanvasInteractionSession({
   ]);
 
   // A pickup drag selects `selectionNodeId` and moves it in one gesture, so it
-  // refuses whatever that node, once selected, would refuse: a locked node, or
+  // refuses whatever that node, once selected, would refuse: a locked node,
+  // one inside a locked group (a sibling in a drilled-into locked group), or
   // one holding a locked group, a locked item or a generator.
   const createSelectableNodeDragSession = useCallback((
     item: CanvasItem,
@@ -545,6 +557,7 @@ export function useCanvasInteractionSession({
     if (
       !node ||
       nodeHoldsLock(node) ||
+      hasLockedAncestor(document.nodes, selectionNodeId) ||
       collectLeafItems(node).some((leaf) => leaf.kind === 'generator')
     ) {
       return null;
@@ -906,9 +919,9 @@ export function useCanvasInteractionSession({
   }, [orderedItems, updateSession]);
 
   const beginDrag = useCallback((item: CanvasItem, pointer: Point, source: PointerGestureSource = 'stage') => {
-    if (item.kind === 'generator' || item.locked) return;
+    if (item.kind === 'generator' || isItemLocked(item)) return;
     updateSession(createDragSession(item, pointer, orderedItems.filter((entry) => entry.id !== item.id), source));
-  }, [orderedItems, updateSession]);
+  }, [isItemLocked, orderedItems, updateSession]);
 
   const beginGroupDrag = useCallback((pointer: Point, source: PointerGestureSource = 'stage') => {
     if (selectionFixed) return;
@@ -928,11 +941,11 @@ export function useCanvasInteractionSession({
     pointer: Point,
     source: PointerGestureSource = 'stage',
   ) => {
-    if (item.locked || (item as CanvasItem).kind === 'generator') return;
+    if (isItemLocked(item) || (item as CanvasItem).kind === 'generator') return;
     updateSession(
       createResizeSession(item, handle, pointer, orderedItems.filter((entry) => entry.id !== item.id), source)
     );
-  }, [orderedItems, updateSession]);
+  }, [isItemLocked, orderedItems, updateSession]);
 
   const beginGroupResize = useCallback((
     handle: ResizeHandle,
@@ -951,9 +964,9 @@ export function useCanvasInteractionSession({
   }, [activeSelectionFrame, orderedItems, selectedItems, selectedLeafIdSet, selectionFixed, updateSession]);
 
   const beginRotate = useCallback((item: ShapeItem, pointer: Point, source: PointerGestureSource = 'stage') => {
-    if (item.locked || (item as CanvasItem).kind === 'generator') return;
+    if (isItemLocked(item) || (item as CanvasItem).kind === 'generator') return;
     updateSession(createRotateSession(item, pointer, orderedItems.filter((entry) => entry.id !== item.id), source));
-  }, [orderedItems, updateSession]);
+  }, [isItemLocked, orderedItems, updateSession]);
 
   const beginGroupRotate = useCallback((pointer: Point, source: PointerGestureSource = 'stage') => {
     if (selectionFixed) return;
@@ -973,7 +986,7 @@ export function useCanvasInteractionSession({
     pointer: Point,
     source: PointerGestureSource = 'stage',
   ) => {
-    if (item.locked) return;
+    if (isItemLocked(item)) return;
     const nextSession = createPolygonVertexSession(
       item,
       vertexIndex,
@@ -984,7 +997,7 @@ export function useCanvasInteractionSession({
     if (nextSession) {
       updateSession(nextSession);
     }
-  }, [orderedItems, updateSession]);
+  }, [isItemLocked, orderedItems, updateSession]);
 
   const beginPolygonEdgeInsert = useCallback((
     item: PolygonCanvasItem,
@@ -992,7 +1005,7 @@ export function useCanvasInteractionSession({
     pointer: Point,
     source: PointerGestureSource = 'stage',
   ) => {
-    if (item.locked) return;
+    if (isItemLocked(item)) return;
     const nextSession = createPolygonEdgeInsertSession(
       item,
       edgeIndex,
@@ -1003,7 +1016,7 @@ export function useCanvasInteractionSession({
     if (nextSession) {
       updateSession(nextSession);
     }
-  }, [orderedItems, updateSession]);
+  }, [isItemLocked, orderedItems, updateSession]);
 
   const registerShapeRef = useCallback((itemId: string, node: unknown) => {
     if (!node) {
@@ -1223,13 +1236,13 @@ export function useCanvasInteractionSession({
     if (
       effectiveSelectedNodeId === item.id &&
       item.kind === 'image' &&
-      !item.locked &&
+      !isItemLocked(item) &&
       !item.hidden
     ) {
       setLastDrilldownSource(null);
       startImageCropSession(item);
     }
-  }, [cropSessionRef, document.nodes, onSelectNode, selectedNodeIds, startImageCropSession]);
+  }, [cropSessionRef, document.nodes, isItemLocked, onSelectNode, selectedNodeIds, startImageCropSession]);
 
   const handleStageMouseDown = useCallback((event: CanvasPointerEvent) => {
     const isCanvasSurface = event.isCanvasSurface ?? false;
