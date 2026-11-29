@@ -8,6 +8,7 @@ import {
   createPolygonItem,
   createRectangleItem,
   createTextItem,
+  MAX_CANVAS_DIMENSION,
   MIN_LINE_STROKE_WIDTH,
 } from '../document/documentDefaults';
 import { parseProjectDocument, serializeProjectDocument } from '../document/documentSchema';
@@ -91,6 +92,21 @@ describe('editor command reducer', () => {
     expect(fontDocument.background).toBe('#101010');
     expect(getEditorState().session.selectedNodeIds).toEqual([]);
     expect(fontDocument.fonts).toHaveLength(1);
+  });
+
+  it('sizes the canvas and its generators to the rounded, capped size', () => {
+    const generator = createGeneratorItem('bands', 1920, 1080);
+    const doc = { ...createDefaultProjectDocument(), nodes: [generator] };
+
+    const resized = applyEditorCommand(doc, {
+      type: 'set_canvas_size',
+      canvas: { width: 640.5, height: 1e6 },
+    });
+
+    expect(resized.canvas).toMatchObject({ width: 641, height: MAX_CANVAS_DIMENSION });
+    const gen = resized.nodes.flatMap(collectLeafItems).find((i) => i.kind === 'generator')!;
+    expect(gen.width).toBe(641);
+    expect(gen.height).toBe(MAX_CANVAS_DIMENSION);
   });
 
   it('updates generator item dimensions when canvas is resized', () => {

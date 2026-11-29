@@ -78,6 +78,18 @@ export function createFullImageCropRect(
   };
 }
 
+/**
+ * The largest canvas width or height, in pixels. Canvas sizes are whole
+ * pixels between 1 and this. 16384 is the largest texture side most GPUs
+ * allow (WebGL MAX_TEXTURE_SIZE), and 16384 x 16384 is the largest area
+ * Chromium lets a 2D canvas have, so a canvas this size can still be exported
+ * at 1x. The editor's own drawing grows with the canvas area (the checkerboard
+ * behind a transparent background is one rect per 20 px cell): at 65536 x
+ * 65536 every size change blocked the page for about 9 s, and at 1e6 x 1e6
+ * the page stopped responding.
+ */
+export const MAX_CANVAS_DIMENSION = 16384;
+
 const DEFAULT_CANVAS: CanvasSize = {
   width: 2048,
   height: 2048,
