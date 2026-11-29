@@ -175,8 +175,11 @@ function normalizeGradientFill<T extends { fill: string; secondaryFill?: string;
 /**
  * Rounds the whole-number settings of a generator layer: the fields its
  * generator marks `integer`. A decimal typed into one used to be stored as
- * typed, so a saved canvas may hold one. Returns the same object when there
- * is nothing to round, so the layer is not drawn again after every edit.
+ * typed, so a saved canvas may hold one. A setting above the largest value its
+ * box accepts is brought down to it: the counts used to take any number, and
+ * a layer saved with a huge one froze the tab while drawing on every reload.
+ * Returns the same object when there is nothing to change, so the layer is not
+ * drawn again after every edit.
  */
 function roundWholeNumberParams(params: GeneratorParams): GeneratorParams {
   let rounded: Record<string, unknown> | null = null;
@@ -185,9 +188,14 @@ function roundWholeNumberParams(params: GeneratorParams): GeneratorParams {
       continue;
     }
     const value = (params as unknown as Record<string, unknown>)[field.key];
-    if (typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value)) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      continue;
+    }
+    const max = field.textMax ?? Infinity;
+    const repaired = Math.min(Math.round(value), max);
+    if (repaired !== value) {
       rounded ??= { ...params };
-      rounded[field.key] = Math.round(value);
+      rounded[field.key] = repaired;
     }
   }
   return rounded ? (rounded as unknown as GeneratorParams) : params;

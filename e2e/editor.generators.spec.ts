@@ -67,7 +67,7 @@ test.describe('generator layers', () => {
     await openLayersTab(page);
     await clickLayerRow(page, 'Burst Rays');
     await openPropertiesTab(page);
-    await expectRangeFieldBounds(page, 'Ray Count', { min: '1', max: '48', step: '1' }, { max: null });
+    await expectRangeFieldBounds(page, 'Ray Count', { min: '1', max: '48', step: '1' }, { max: '1000000' });
     // The sliders reach three quarters of the 2048 x 2048 default canvas, either way.
     await expectRangeFieldBounds(page, 'Offset X', { min: '-1536', max: '1536', step: '1' }, { min: null, max: null });
     await expectRangeFieldBounds(page, 'Offset Y', { min: '-1536', max: '1536', step: '1' }, { min: null, max: null });
@@ -76,7 +76,7 @@ test.describe('generator layers', () => {
     await openLayersTab(page);
     await clickLayerRow(page, 'Zigzags');
     await openPropertiesTab(page);
-    await expectRangeFieldBounds(page, 'Count', { min: '1', max: '48', step: '1' }, { max: null });
+    await expectRangeFieldBounds(page, 'Count', { min: '1', max: '48', step: '1' }, { max: '1000000' });
     await expectRangeFieldBounds(page, 'Thickness', { min: '1', max: '64', step: '1' }, { max: null });
 
     await addGenerator(page, 'Flat Grid');
@@ -103,7 +103,7 @@ test.describe('generator layers', () => {
     await openLayersTab(page);
     await clickLayerRow(page, 'Shapes');
     await openPropertiesTab(page);
-    await expectRangeFieldBounds(page, 'Count', { min: '1', max: '256', step: '1' }, { max: null });
+    await expectRangeFieldBounds(page, 'Count', { min: '1', max: '256', step: '1' }, { max: '1000000' });
     await expectRangeFieldBounds(page, 'Min Size', { min: '1', max: '384', step: '1' }, { max: null });
     await expectRangeFieldBounds(page, 'Max Size', { min: '1', max: '384', step: '1' }, { max: null });
     await expectRangeFieldBounds(page, 'Rotation', { min: '0', max: '1', step: '0.01' });
