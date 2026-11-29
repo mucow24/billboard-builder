@@ -12,8 +12,13 @@ import {
   currentSelectionSetSignature,
   getCommitChanges,
   getMarqueeSelection,
+  nextOwnedSelectionFrame,
+  ownedFrameForGroupCommit,
   resolveInteractionSession,
   selectionFrameFor,
+  selectionItemRotations,
+  selectionOutline,
+  type OwnedSelectionFrame,
   type SelectionFrame,
 } from './interactionSession';
 import {
@@ -25,7 +30,9 @@ import {
   createRectangleItem,
 } from '../document/documentDefaults';
 import { buildRenderableCanvasItems } from './renderAdapter';
-import type { ProjectDocument } from '../document/documentTypes';
+import { getSelectionRenderBounds, rotatePoint } from './selectionGeometry';
+import { buildGroupRotatePreviews } from './transformGeometry';
+import type { CanvasItem, ProjectDocument } from '../document/documentTypes';
 
 function createDocument(nodes: ProjectDocument['nodes']): ProjectDocument {
   return {
@@ -971,7 +978,12 @@ describe('polygon vertex sessions', () => {
 
 describe('selectionFrameFor', () => {
   const frame: SelectionFrame = { bounds: { x: 10, y: 20, width: 300, height: 100 }, rotation: 30 };
-  const owned = { frame, selectionSignature: currentSelectionSetSignature(['a', 'b']) };
+  const owned = {
+    frame,
+    selectionSignature: currentSelectionSetSignature(['a', 'b']),
+    outline: [],
+    itemRotations: [],
+  };
 
   it('returns the frame for the items it was made for, in any order', () => {
     expect(selectionFrameFor(owned, currentSelectionSetSignature(['a', 'b']))).toBe(frame);
@@ -983,5 +995,198 @@ describe('selectionFrameFor', () => {
     expect(selectionFrameFor(owned, currentSelectionSetSignature(['a', 'b', 'c']))).toBeNull();
     expect(selectionFrameFor(owned, currentSelectionSetSignature(['a']))).toBeNull();
     expect(selectionFrameFor(null, currentSelectionSetSignature(['a', 'b']))).toBeNull();
+  });
+});
+
+describe('nextOwnedSelectionFrame', () => {
+  const left = createRectangleItem({ id: 'left', x: 100, y: 100, width: 80, height: 40 });
+  const right = createRectangleItem({ id: 'right', x: 220, y: 100, width: 80, height: 40 });
+  const pair = [left, right];
+  const pairBounds = { x: 100, y: 100, width: 200, height: 40 };
+  const pairCenter = { x: 200, y: 120 };
+  const rotaterStart = { x: 200, y: 20 };
+
+  /** The items as a group rotation by `degrees` about the pair's centre leaves them. */
+  function turnTogether(items: CanvasItem[], degrees: number): CanvasItem[] {
+    return buildGroupRotatePreviews(items, pairBounds, rotaterStart, rotatePoint(rotaterStart, pairCenter, degrees));
+  }
+
+  /** The frame a group rotation by `degrees` leaves on its items. */
+  function turnedFrameOf(items: CanvasItem[], degrees: number): OwnedSelectionFrame {
+    return {
+      frame: { bounds: pairBounds, rotation: degrees },
+      selectionSignature: currentSelectionSetSignature(items.map((item) => item.id)),
+      outline: selectionOutline(turnTogether(items, degrees)),
+      itemRotations: selectionItemRotations(turnTogether(items, degrees)),
+    };
+  }
+
+  function expectBoundsCloseTo(frame: SelectionFrame | undefined, bounds: SelectionFrame['bounds']) {
+    expect(frame?.bounds.x).toBeCloseTo(bounds.x, 6);
+    expect(frame?.bounds.y).toBeCloseTo(bounds.y, 6);
+    expect(frame?.bounds.width).toBeCloseTo(bounds.width, 6);
+    expect(frame?.bounds.height).toBeCloseTo(bounds.height, 6);
+  }
+
+  it('gives a selection with no kept frame an upright one and records where its items are', () => {
+    const next = nextOwnedSelectionFrame(null, pair);
+
+    expect(next).toEqual({
+      frame: { bounds: pairBounds, rotation: 0 },
+      selectionSignature: currentSelectionSetSignature(['left', 'right']),
+      outline: selectionOutline(pair),
+      itemRotations: [0, 0],
+    });
+    expect(nextOwnedSelectionFrame(null, [])).toBeNull();
+  });
+
+  it('keeps the rotation while the items stay as the frame was fitted to them', () => {
+    const turned = turnTogether(pair, 30);
+    const next = nextOwnedSelectionFrame(turnedFrameOf(pair, 30), turned);
+
+    expect(next?.frame.rotation).toBe(30);
+    expectBoundsCloseTo(next?.frame, pairBounds);
+    // The same items listed in another order are the same selection.
+    expect(nextOwnedSelectionFrame(turnedFrameOf(pair, 30), [...turned].reverse())?.frame.rotation).toBe(30);
+  });
+
+  it('keeps the rotation when the items are moved together', () => {
+    const nudged = turnTogether(pair, 30).map((item) => ({ ...item, x: item.x + 1, y: item.y - 5 }));
+    const next = nextOwnedSelectionFrame(turnedFrameOf(pair, 30), nudged);
+
+    expect(next?.frame.rotation).toBe(30);
+    expectBoundsCloseTo(next?.frame, { ...pairBounds, x: pairBounds.x + 1, y: pairBounds.y - 5 });
+    expect(next?.outline).toEqual(selectionOutline(nudged));
+  });
+
+  it('turns the frame back to exactly upright when the group rotation is undone', () => {
+    const next = nextOwnedSelectionFrame(turnedFrameOf(pair, 30), pair);
+
+    expect(next?.frame.rotation).toBe(0);
+    expectBoundsCloseTo(next?.frame, pairBounds);
+  });
+
+  it('turns the frame with the items when the group rotation is redone', () => {
+    const upright = nextOwnedSelectionFrame(null, pair);
+    const next = nextOwnedSelectionFrame(upright, turnTogether(pair, 30));
+
+    expect(next?.frame.rotation).toBeCloseTo(30, 6);
+    expectBoundsCloseTo(next?.frame, pairBounds);
+  });
+
+  it('follows an undo back from a second rotation to the first', () => {
+    const next = nextOwnedSelectionFrame(turnedFrameOf(pair, 75), turnTogether(pair, 30));
+
+    expect(next?.frame.rotation).toBeCloseTo(30, 6);
+    expectBoundsCloseTo(next?.frame, pairBounds);
+  });
+
+  it('is upright after the undo of a rotation past half a turn', () => {
+    expect(nextOwnedSelectionFrame(turnedFrameOf(pair, 200), pair)?.frame.rotation).toBe(0);
+  });
+
+  it('gives an upright frame when each item is set upright on its own', () => {
+    const setUpright = turnTogether(pair, 30).map((item) => ({ ...item, rotation: 0 }));
+    const next = nextOwnedSelectionFrame(turnedFrameOf(pair, 30), setUpright);
+
+    expect(next?.frame.rotation).toBe(0);
+    expectBoundsCloseTo(next?.frame, getSelectionRenderBounds(setUpright)!);
+  });
+
+  it('gives an upright frame when one item is turned on its own', () => {
+    const [turnedLeft, turnedRight] = turnTogether(pair, 30);
+    const oneTurned = [turnedLeft, { ...turnedRight, rotation: 75 }];
+
+    expect(nextOwnedSelectionFrame(turnedFrameOf(pair, 30), oneTurned)?.frame.rotation).toBe(0);
+  });
+
+  it('keeps the rotation when the items are resized: they are still aligned with the frame', () => {
+    const turned = turnTogether(pair, 30);
+    const widened = turned.map((item) => ({ ...item, width: item.width * 2 }));
+    const next = nextOwnedSelectionFrame(turnedFrameOf(pair, 30), widened);
+
+    expect(next?.frame.rotation).toBe(30);
+    expect(next?.outline).toEqual(selectionOutline(widened));
+    // The undo of that resize keeps it as well.
+    expect(nextOwnedSelectionFrame(next, turned)?.frame.rotation).toBe(30);
+  });
+
+  it('keeps the rotation when a line in the selection is reshaped', () => {
+    const line = createLineItem({ id: 'line', x: 100, y: 200 });
+    const [turnedLeft, turnedLine] = turnTogether([left, line], 30);
+    if (turnedLine.kind !== 'polygon') {
+      throw new Error('Expected the line to stay a polygon item.');
+    }
+    const reshaped = {
+      ...turnedLine,
+      vertices: turnedLine.vertices.map((vertex, index) => (index === 0 ? { ...vertex, x: vertex.x - 40 } : vertex)),
+    };
+
+    expect(nextOwnedSelectionFrame(turnedFrameOf([left, line], 30), [turnedLeft, reshaped])?.frame.rotation).toBe(30);
+  });
+
+  it('gives any other selection an upright frame', () => {
+    const third = createRectangleItem({ id: 'third', x: 100, y: 400, width: 200, height: 50 });
+    const next = nextOwnedSelectionFrame(turnedFrameOf(pair, 30), [...turnTogether(pair, 30), third]);
+
+    expect(next?.frame.rotation).toBe(0);
+    expect(next?.selectionSignature).toBe(currentSelectionSetSignature(['left', 'right', 'third']));
+  });
+
+  it('follows items that are turned by their points, not by a rotation value', () => {
+    const line = createLineItem({ id: 'line', x: 100, y: 200 });
+    const mixed = [left, line];
+    const owned = turnedFrameOf(mixed, 30);
+
+    expect(nextOwnedSelectionFrame(owned, turnTogether(mixed, 30))?.frame.rotation).toBe(30);
+    expect(nextOwnedSelectionFrame(owned, mixed)?.frame.rotation).toBe(0);
+  });
+});
+
+describe('ownedFrameForGroupCommit', () => {
+  const left = createRectangleItem({ id: 'left', x: 100, y: 100, width: 80, height: 40 });
+  const right = createRectangleItem({ id: 'right', x: 220, y: 100, width: 80, height: 40 });
+  const bounds = { x: 100, y: 100, width: 200, height: 40 };
+  const turned = buildGroupRotatePreviews([left, right], bounds, { x: 200, y: 20 }, { x: 300, y: 120 });
+  const commit = {
+    kind: 'group' as const,
+    updates: turned.map((item) => ({ itemId: item.id, changes: getCommitChanges(item) })),
+    selectionFrame: { bounds, rotation: 90 },
+  };
+
+  it('owns the frame for the items as the commit leaves them', () => {
+    const owned = ownedFrameForGroupCommit(commit, [right, left]);
+
+    expect(owned?.frame).toBe(commit.selectionFrame);
+    expect(owned?.selectionSignature).toBe(currentSelectionSetSignature(['left', 'right']));
+    expect(owned?.outline).toEqual(selectionOutline(turned));
+    expect(owned?.itemRotations).toEqual(selectionItemRotations(turned));
+    // The document then holds those items: the frame keeps its rotation.
+    expect(nextOwnedSelectionFrame(owned, turned)?.frame.rotation).toBe(90);
+  });
+
+  it('lets the committed frame stand until the document holds the commit, but only once', () => {
+    const owned = ownedFrameForGroupCommit(commit, [left, right]);
+
+    // The document still holds the items from before the gesture.
+    const waiting = nextOwnedSelectionFrame(owned, [left, right]);
+    expect(waiting?.frame).toBe(commit.selectionFrame);
+    expect(waiting?.outline).toEqual(selectionOutline(turned));
+
+    // Then the commit arrives...
+    expect(nextOwnedSelectionFrame(waiting, turned)?.frame.rotation).toBe(90);
+    // ...or it never does: the items are upright, and so is the frame.
+    expect(nextOwnedSelectionFrame(waiting, [left, right])?.frame.rotation).toBe(0);
+  });
+
+  it('stops waiting once the document has held the commit', () => {
+    const settled = nextOwnedSelectionFrame(ownedFrameForGroupCommit(commit, [left, right]), turned);
+
+    // An undo straight after the gesture.
+    expect(nextOwnedSelectionFrame(settled, [left, right])?.frame.rotation).toBe(0);
+  });
+
+  it('owns nothing when the gesture leaves no frame', () => {
+    expect(ownedFrameForGroupCommit({ ...commit, selectionFrame: null }, [left, right])).toBeNull();
   });
 });

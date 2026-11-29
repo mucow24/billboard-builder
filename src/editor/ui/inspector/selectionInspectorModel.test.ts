@@ -10,6 +10,7 @@ import {
   createRectangleItem,
   createTextItem,
 } from '../../document/documentDefaults';
+import { MAX_GENERATOR_COUNT } from '../../generators/generatorLimits';
 import { rotateVector } from '../../rendering/interactionGeometry';
 
 import {
@@ -645,12 +646,12 @@ describe('selectionInspectorModel', () => {
       )?.descriptor as NumberFieldDescriptor | undefined;
     }
 
-    // stripeCount: slider 2-64, text allows 1 to +Inf
+    // stripeCount: slider 2-64, text allows 1 to MAX_GENERATOR_COUNT
     const countField = findField('gen_stripeCount');
     expect(countField?.min).toBe(2);
     expect(countField?.max).toBe(64);
     expect(countField?.textMin).toBe(1);
-    expect(countField?.textMax).toBe(Infinity);
+    expect(countField?.textMax).toBe(MAX_GENERATOR_COUNT);
 
     // stripeGlow: slider 0-1, text allows 0-1
     const glowField = findField('gen_stripeGlow');
@@ -704,7 +705,7 @@ describe('selectionInspectorModel', () => {
       min: 1,
       max: 48,
       textMin: 1,
-      textMax: Infinity,
+      textMax: MAX_GENERATOR_COUNT,
     });
     expect(findNumberField('burst', 'gen_offsetX')).toMatchObject({
       min: -768,
@@ -722,7 +723,7 @@ describe('selectionInspectorModel', () => {
       min: 1,
       max: 48,
       textMin: 1,
-      textMax: Infinity,
+      textMax: MAX_GENERATOR_COUNT,
     });
     expect(findNumberField('zigzags', 'gen_thickness')).toMatchObject({
       min: 1,
@@ -746,7 +747,7 @@ describe('selectionInspectorModel', () => {
       min: 1,
       max: 256,
       textMin: 1,
-      textMax: Infinity,
+      textMax: MAX_GENERATOR_COUNT,
     });
     expect(findNumberField('shapes', 'gen_shapeMinSize')).toMatchObject({
       min: 1,
