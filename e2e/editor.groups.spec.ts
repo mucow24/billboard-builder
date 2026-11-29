@@ -144,8 +144,8 @@ async function readGroupFrame(page: Page) {
 }
 
 /**
- * Selects the items `pair-left` and `pair-right` (two 80 x 40 rectangles at
- * 100,100 and 220,100) with a real marquee drag around them.
+ * Selects the items `pair-left` and `pair-right` (two 80-wide rectangles at
+ * 100,100 and 220,100) with a real marquee drag across them.
  */
 async function marqueeSelectPair(page: Page) {
   const [marqueeStart, marqueeEnd] = await canvasPointsToPage(page, [
@@ -1296,8 +1296,8 @@ test.describe('editor groups', () => {
     await uploadProject(
       page,
       createProjectDocument([
-        createRectangleFixture({ id: 'pair-left', x: 100, y: 100, width: 80, height: 40, zIndex: 0 }),
-        createRectangleFixture({ id: 'pair-right', x: 220, y: 100, width: 80, height: 40, zIndex: 1 }),
+        createRectangleFixture({ id: 'pair-left', x: 100, y: 100, width: 80, height: 160, zIndex: 0 }),
+        createRectangleFixture({ id: 'pair-right', x: 220, y: 100, width: 80, height: 160, zIndex: 1 }),
       ]),
       'undo-frame-rotation.json',
     );
@@ -1328,7 +1328,7 @@ test.describe('editor groups', () => {
     expect(uprightFrame.x).toBeCloseTo(100, 1);
     expect(uprightFrame.y).toBeCloseTo(100, 1);
     expect(uprightFrame.width).toBeCloseTo(200, 1);
-    expect(uprightFrame.height).toBeCloseTo(40, 1);
+    expect(uprightFrame.height).toBeCloseTo(160, 1);
     expect((await readRenderSnapshot(page)).groupOverlay?.rotation ?? Number.NaN).toBeCloseTo(0, 5);
 
     // Redo turns the items again, and the frame with them.
@@ -1347,8 +1347,8 @@ test.describe('editor groups', () => {
     await page.keyboard.press(`${modifier}+z`);
     await expect.poll(async () => (await readGroupFrame(page)).rotation).toBeCloseTo(0, 5);
     const [handle, handleEnd] = await canvasPointsToPage(page, [
-      { x: 300, y: 120 },
-      { x: 400, y: 120 },
+      { x: 300, y: 180 },
+      { x: 400, y: 180 },
     ]);
     await page.mouse.move(handle.x, handle.y);
     await page.mouse.down();
@@ -1359,7 +1359,7 @@ test.describe('editor groups', () => {
     for (const id of ['pair-left', 'pair-right']) {
       const node = expectSavedNode(savedProject, id);
       expect(Number(node.rotation ?? 0), `${id} rotation`).toBeCloseTo(0, 5);
-      expect(Number(node.height), `${id} height`).toBeCloseTo(40, 1);
+      expect(Number(node.height), `${id} height`).toBeCloseTo(160, 1);
       expect(Number(node.y), `${id} y`).toBeCloseTo(100, 1);
     }
     expect(Number(expectSavedNode(savedProject, 'pair-left').width)).toBeGreaterThan(100);
@@ -1389,6 +1389,7 @@ test.describe('editor groups', () => {
     await expect(page.getByRole('heading', { name: '2 items selected' })).toBeVisible();
     await page.getByRole('button', { name: 'Geometry' }).click();
     await page.getByRole('spinbutton', { name: 'Rotation' }).fill('0');
+    await page.getByRole('spinbutton', { name: 'Rotation' }).press('Enter');
 
     // Each item turned about its own corner, so the two no longer sit the way
     // the frame was made for: it is upright and wraps them.
