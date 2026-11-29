@@ -39,9 +39,13 @@ function quarterTurnsOf(degrees: number): number | null {
  * - Turned a quarter either way, the picture's width runs down the frame and
  *   its height across, so each is stretched by the other ratio.
  * - Turned by any other angle, the picture cannot be stretched unevenly
- *   without shearing it. It is scaled evenly instead, by the larger ratio so
- *   that it still reaches as far as the stretched frame, about the point of
- *   the frame its centre is stretched to.
+ *   without shearing it. It is scaled evenly instead, by the larger ratio,
+ *   about the point of the frame its centre is stretched to. That keeps it as
+ *   large as the stretch along either axis, but it does not always keep the
+ *   frame covered: when the frame sits off the picture's centre, the stretch
+ *   can carry a corner of the frame past the picture's edge and leave that
+ *   part of the frame empty. Covering it exactly would take the frame's size,
+ *   which this function is not given.
  */
 export function scaleImageSourceTransform(
   sourceTransform: ImageSourceTransform,
