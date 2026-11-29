@@ -33,6 +33,16 @@ export function TextInput({
     onChange(nextValue);
   }
 
+  // Undo and redo are ignored while an interaction is open, so an undo or redo
+  // key closes the typing session first. This runs before the document-level
+  // shortcut listener, whose undo then takes back the whole session.
+  function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
+    const key = event.key.toLowerCase();
+    if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
+      endTyping();
+    }
+  }
+
   return (
     <FieldShell
       hint={mixed ? 'Mixed' : undefined}
@@ -50,6 +60,7 @@ export function TextInput({
           wrap="off"
           onBlur={endTyping}
           onChange={(event) => handleChange(event.target.value)}
+          onKeyDown={handleKeyDown}
         />
       ) : (
         <input
@@ -63,6 +74,7 @@ export function TextInput({
           onChange={(event) => handleChange(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter') endTyping();
+            handleKeyDown(event);
           }}
         />
       )}
