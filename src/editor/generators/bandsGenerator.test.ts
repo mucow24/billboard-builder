@@ -196,4 +196,23 @@ describe('bandsGeneratorSpec', () => {
       }
     }
   });
+
+  it('accepts no Band Thickness narrower than the bands it draws', () => {
+    const field = bandsGeneratorSpec.fields.find((entry) => entry.key === 'stripeThickness');
+    const textMin = field && 'textMin' in field ? field.textMin : undefined;
+    expect(textMin).toBeDefined();
+    const params: BandsGeneratorParams = {
+      ...bandsGeneratorSpec.createDefaultParams(),
+      stripeThickness: textMin!,
+      stripeSpacingJitter: 0,
+      stripeSkew: 0,
+      stripeGlow: 0,
+    };
+    const { ctx, calls } = createRecordingContext();
+    bandsGeneratorSpec.draw(ctx, 400, 300, params, 1);
+    const start = calls.findIndex(([name]) => name === 'moveTo');
+    const [, left] = calls[start] as [string, number, number];
+    const [, right] = calls[start + 1] as [string, number, number];
+    expect(right - left).toBeCloseTo(textMin!);
+  });
 });
