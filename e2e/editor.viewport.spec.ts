@@ -324,16 +324,16 @@ test.describe('device pixel ratio', () => {
       .toBeCloseTo(ratio * 2, 2);
 
     // The canvas, in device pixels, as the window shows it.
-    // Taken only once nothing but the text is drawn: the Layers row that the
-    // text is shown again from outlines it on the canvas while hovered, and
-    // the outline can outlast the pointer leaving the row by a few frames.
+    // Taken only once nothing but the text is drawn: an item shown again under
+    // the pointer is outlined as hovered until the pointer next moves over the
+    // canvas. The outline is drawn by the Pixi scene, which @pixi/react commits in
+    // a React root of its own, after the stage has stopped reporting it, so the
+    // capture itself is also checked for the outline's amber.
     const captureCanvas = async () => {
       await expect
         .poll(() => page.getByTestId('canvas-stage-root').getAttribute('data-hover-outline'))
         .toBeNull();
-      const shot: { current: { clip: { x: number; y: number; width: number; height: number; scale: number }; png: string } | null } = {
-        current: null,
-      };
+      let captured: { clip: { x: number; y: number; width: number; height: number; scale: number }; png: string } | undefined;
       await expect(async () => {
         await page.evaluate(
           () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
@@ -368,9 +368,9 @@ test.describe('device pixel ratio', () => {
           return count;
         }, data);
         expect(amber, 'hover outline pixels in the capture').toBe(0);
-        shot.current = { clip, png: data };
+        captured = { clip, png: data };
       }).toPass({ timeout: 10_000 });
-      const { clip, png } = shot.current!;
+      const { clip, png } = captured!;
       return { clip, png, viewport: (await readStageDebug(page)).viewport };
     };
     const shown = await captureCanvas();
