@@ -222,3 +222,38 @@ test.describe('wheel zoom', () => {
     await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(0.05);
   });
 });
+
+test.describe('device pixel ratio', () => {
+  test('VP-17 the canvas is redrawn at the new device pixel ratio after it changes', async ({ page }) => {
+    await openEditor(page);
+    const readBackingRatio = () =>
+      page.evaluate(() => {
+        const canvas = document.querySelector('canvas.editor-stage') as HTMLCanvasElement | null;
+        if (!canvas) throw new Error('canvas not found');
+        return {
+          devicePixelRatio: window.devicePixelRatio,
+          ratio: canvas.width / canvas.getBoundingClientRect().width,
+        };
+      });
+    const before = await readBackingRatio();
+    expect(before.ratio).toBeCloseTo(before.devicePixelRatio, 2);
+
+    // A browser zoom or a move to another monitor, as Chromium emulates it.
+    const cdp = await page.context().newCDPSession(page);
+    const size = page.viewportSize();
+    if (!size) throw new Error('no viewport size');
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: size.width,
+      height: size.height,
+      deviceScaleFactor: before.devicePixelRatio * 2,
+      mobile: false,
+    });
+
+    await expect
+      .poll(async () => {
+        const after = await readBackingRatio();
+        return after.devicePixelRatio === before.devicePixelRatio * 2 ? after.ratio : null;
+      })
+      .toBeCloseTo(before.devicePixelRatio * 2, 2);
+  });
+});
