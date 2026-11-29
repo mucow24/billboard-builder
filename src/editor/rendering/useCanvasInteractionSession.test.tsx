@@ -1170,7 +1170,7 @@ describe('useCanvasInteractionSession', () => {
       const clientX = canvasPress.x * zoom + screenDelta.x;
       const clientY = canvasPress.y * zoom + screenDelta.y;
       act(() => {
-        window.dispatchEvent(new MouseEvent('mousemove', { clientX, clientY, shiftKey }));
+        window.dispatchEvent(new MouseEvent('mousemove', { clientX, clientY, shiftKey, buttons: 1 }));
       });
       act(() => {
         window.dispatchEvent(new MouseEvent('mouseup', { clientX, clientY, shiftKey }));
@@ -1219,7 +1219,7 @@ describe('useCanvasInteractionSession', () => {
       });
       act(() => {
         // 16 x 8 screen pixels: 2 x 1 canvas units.
-        window.dispatchEvent(new MouseEvent('mousemove', { clientX: 1776, clientY: 1128, shiftKey: true }));
+        window.dispatchEvent(new MouseEvent('mousemove', { clientX: 1776, clientY: 1128, shiftKey: true, buttons: 1 }));
       });
 
       if (result.current.session?.kind !== 'drag') throw new Error('Expected drag session.');
