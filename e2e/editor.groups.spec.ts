@@ -6,6 +6,7 @@ import {
   canvasPointsToPage,
   clickEmptyCanvas,
   clickItem,
+  clickLayerRow,
   clickToolbarPopoverItem,
   createGroupNodeFixture,
   createGroupedProjectDocument,
@@ -552,6 +553,102 @@ test.describe('editor groups', () => {
     expect(stageDebug.hasShapeHandles).toBe(false);
     expect(stageDebug.hasLineHandles).toBe(true);
     expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+  });
+
+  test.describe('GD-18 a double-click drills into a grouped line from the same screen distance at any zoom', () => {
+    // A thin diagonal line: presses just past the right edge of its bounding
+    // box, near the top, are far from the stroke, so only the box's padding
+    // can catch them. All presses are real mouse input on the Pixi canvas.
+    const lineEnd = { x: 800, y: 800 };
+    const pressY = 320;
+
+    async function openGroupWithThinLine(page: Page) {
+      await openFreshEditor(page);
+      await uploadProject(
+        page,
+        createGroupedProjectDocument([
+          createGroupNodeFixture(
+            [
+              createRectangleFixture({
+                id: 'pad-rect',
+                name: 'Pad Rect',
+                x: 120,
+                y: 120,
+                width: 120,
+                height: 80,
+                zIndex: 0,
+              }),
+              createLineFixture({
+                id: 'pad-line',
+                name: 'Pad Line',
+                startX: 300,
+                startY: 300,
+                endX: lineEnd.x,
+                endY: lineEnd.y,
+                strokeWidth: 1,
+                zIndex: 1,
+              }),
+            ],
+            { id: 'pad-group', name: 'Pad Group' },
+          ),
+        ]),
+        'group-drill-line-pad.json',
+      );
+      await setCanvasTestHooksEnabled(page, false);
+    }
+
+    async function selectGroup(page: Page) {
+      await clickItem(page, 'pad-rect');
+      await openLayersTab(page);
+      await expectActiveLayerLabel(page, 'Pad Group');
+    }
+
+    /** Real double-click `screenPx` screen pixels right of the line's box. */
+    async function doubleClickRightOfLine(page: Page, screenPx: number) {
+      const { zoom } = (await readStageDebug(page)).viewport;
+      const [at] = await canvasPointsToPage(page, [{ x: lineEnd.x + screenPx / zoom, y: pressY }]);
+      await page.mouse.dblclick(at.x, at.y);
+    }
+
+    async function zoomInAt(page: Page, canvasPoint: { x: number; y: number }, minZoom: number) {
+      for (let step = 0; step < 40; step += 1) {
+        const zoom = (await readStageDebug(page)).viewport.zoom;
+        if (zoom >= minZoom) return zoom;
+        const [at] = await canvasPointsToPage(page, [canvasPoint]);
+        await page.mouse.move(at.x, at.y);
+        await page.mouse.wheel(0, -100);
+        await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(zoom);
+      }
+      throw new Error(`could not zoom in to ${minZoom}`);
+    }
+
+    test('at the zoom the editor opens at, 5 screen pixels off the box drills into the line', async ({ page }) => {
+      await openGroupWithThinLine(page);
+      expect((await readStageDebug(page)).viewport.zoom).toBeLessThan(0.5);
+      await selectGroup(page);
+
+      await doubleClickRightOfLine(page, 5);
+
+      await expect(page.getByTestId('layers-row-pad-line')).toHaveAttribute('aria-pressed', 'true');
+      expect((await readStageDebug(page)).hasLineHandles).toBe(true);
+    });
+
+    test('zoomed in past 800%, 20 screen pixels off the box drills into nothing; 5 off still drills', async ({ page }) => {
+      await openGroupWithThinLine(page);
+      await selectGroup(page);
+      await zoomInAt(page, { x: lineEnd.x, y: pressY }, 8);
+
+      await doubleClickRightOfLine(page, 20);
+      await expect(page.locator('.layer-row.active')).toHaveCount(0);
+      expect((await readRenderSnapshot(page)).selectedItems).toEqual([]);
+
+      // The group's rectangle is off screen now: select the group from Layers.
+      await clickLayerRow(page, 'Pad Group');
+      await expectActiveLayerLabel(page, 'Pad Group');
+      await doubleClickRightOfLine(page, 5);
+      await expect(page.getByTestId('layers-row-pad-line')).toHaveAttribute('aria-pressed', 'true');
+      expect((await readStageDebug(page)).hasLineHandles).toBe(true);
+    });
   });
 
   test('GD-03 NI-01 selects sibling children from the canvas and drags only the drilled-in child', async ({

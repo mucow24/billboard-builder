@@ -16,7 +16,7 @@ function pointHitsOpenChainCorridor(
   return distanceToPolygonEdges(point, item.vertices, false) <= pad;
 }
 
-export function pointHitsRenderableItem(item: RenderableCanvasItem, point: Point) {
+export function pointHitsRenderableItem(item: RenderableCanvasItem, point: Point, zoom = 1) {
   if (item.kind === 'polygon') {
     // Match the Pixi hit area: closed hits on fill + stroke band, open hits on
     // a padded corridor along the stroke chain.
@@ -31,7 +31,9 @@ export function pointHitsRenderableItem(item: RenderableCanvasItem, point: Point
       // A straight line answers for its whole padded box here, as lines always
       // have: this is what lets a double-click near a thin line inside a group
       // drill into it. Real clicks use the corridor (pointHitsItemHitRegion).
-      const pad = Math.max(item.strokeWidth / 2, 8);
+      // The padding is 8 screen pixels at any zoom (`zoom` is the viewport's),
+      // or half a wider stroke.
+      const pad = Math.max(item.strokeWidth / 2, 8 / zoom);
       const box = getRenderBox(item);
       return (
         point.x >= box.x - pad &&
@@ -57,12 +59,13 @@ export function getGroupDescendantAtPoint(
   renderedItems: RenderableCanvasItem[],
   groupId: string,
   point: Point,
+  zoom = 1,
 ) {
   return renderedItems
     .filter((item) => item.groupPath.includes(groupId))
     .slice()
     .reverse()
-    .find((item) => pointHitsRenderableItem(item, point)) ?? null;
+    .find((item) => pointHitsRenderableItem(item, point, zoom)) ?? null;
 }
 
 /**

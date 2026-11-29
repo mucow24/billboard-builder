@@ -8,6 +8,7 @@ import {
   resolveCoveredSelectionPress,
 } from './interactionHitTesting';
 import { buildRenderableCanvasItems } from './renderAdapter';
+import { getRenderBox } from './transformGeometry';
 import {
   createDefaultProjectDocument,
   createGeneratorItem,
@@ -105,6 +106,37 @@ describe('getGroupDescendantAtPoint', () => {
     // Inside the bent line's box but off both strokes: no hit.
     expect(getGroupDescendantAtPoint(renderables, 'group', { x: 600, y: 40 })).toBeNull();
     expect(getGroupDescendantAtPoint(renderables, 'group', { x: 500, y: 100 })?.id).toBe('bent');
+  });
+
+  it('pads a straight line\'s box by 8 screen pixels at any zoom, or half a wider stroke', () => {
+    const thin = createLineItem({
+      id: 'thin',
+      vertices: [{ x: 0, y: 0 }, { x: 200, y: 200 }],
+      strokeWidth: 1,
+    });
+    const wide = createLineItem({
+      id: 'wide',
+      vertices: [{ x: 400, y: 0 }, { x: 600, y: 200 }],
+      strokeWidth: 40,
+    });
+    const renderables = renderablesFor([{ ...createGroupNode([thin, wide]), id: 'group' }]);
+    const right = (id: string) => {
+      const box = getRenderBox(renderables.find((entry) => entry.id === id)!);
+      return box.x + box.width;
+    };
+    const offRight = (id: string, canvasUnits: number) => ({ x: right(id) + canvasUnits, y: 20 });
+
+    // At the opening zoom 8 screen pixels are about 28 canvas units.
+    expect(getGroupDescendantAtPoint(renderables, 'group', offRight('thin', 6 / 0.28), 0.28)?.id).toBe('thin');
+    expect(getGroupDescendantAtPoint(renderables, 'group', offRight('thin', 10 / 0.28), 0.28)).toBeNull();
+
+    // At 800% they are one canvas unit.
+    expect(getGroupDescendantAtPoint(renderables, 'group', offRight('thin', 6 / 8), 8)?.id).toBe('thin');
+    expect(getGroupDescendantAtPoint(renderables, 'group', offRight('thin', 10 / 8), 8)).toBeNull();
+
+    // A stroke wider than that pads by half its width, whatever the zoom.
+    expect(getGroupDescendantAtPoint(renderables, 'group', offRight('wide', 19), 8)?.id).toBe('wide');
+    expect(getGroupDescendantAtPoint(renderables, 'group', offRight('wide', 21), 8)).toBeNull();
   });
 });
 

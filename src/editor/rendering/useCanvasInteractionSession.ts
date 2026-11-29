@@ -1298,7 +1298,7 @@ export function useCanvasInteractionSession({
       // below).
       const drillGroupId = selectedGroupId ?? lastDescendantClick?.groupId ?? null;
       const drilledItem = drillGroupId
-        ? getGroupDescendantAtPoint(renderedItems, drillGroupId, pointer)
+        ? getGroupDescendantAtPoint(renderedItems, drillGroupId, pointer, viewport.zoom)
         : null;
       const nextNodeId = drillGroupId && drilledItem
         ? getNextDrilldownNodeId(document.nodes, drillGroupId, drilledItem.id)
@@ -1385,6 +1385,7 @@ export function useCanvasInteractionSession({
     selectedNodeIds,
     setPendingMarquee,
     updateSession,
+    viewport.zoom,
   ]);
 
   const handleStageMouseUp = useCallback((event: CanvasPointerEvent) => {
