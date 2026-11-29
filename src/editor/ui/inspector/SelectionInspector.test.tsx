@@ -310,8 +310,11 @@ describe('SelectionInspector', () => {
     expect(onItemChange.mock.calls.at(-2)?.[0](imageItem)).toEqual({
       preserveAspectRatio: false,
     });
+    // Mirror also places the picture so the frame's content flips in place;
+    // for an uncropped image that is where it already is.
     expect(onItemChange.mock.calls.at(-1)?.[0](imageItem)).toEqual({
       mirrorHorizontal: true,
+      sourceTransform: imageItem.sourceTransform,
     });
   });
 
