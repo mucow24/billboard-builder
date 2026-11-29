@@ -127,6 +127,22 @@ describe('scene graph helpers', () => {
     expect(ungrouped?.childIds).toEqual([first.id, second.id]);
   });
 
+  it('puts the group of items that are not next to each other in the slot of the topmost one (#42)', () => {
+    const stack = (ids: string) => ids.split('').map((id) => createRectangleItem({ id }));
+    const order = (ids: string, selected: string) => {
+      const grouped = groupNodes(stack(ids), selected.split(''))!;
+      return grouped.nextNodes
+        .map((node) => (node.id === grouped.groupId ? `[${collectLeafItems(node).map((item) => item.id).join('')}]` : node.id))
+        .join('');
+    };
+
+    // b stays in front of x, which it was drawn over.
+    expect(order('axb', 'ab')).toBe('x[ab]');
+    expect(order('axbyc', 'ac')).toBe('xby[ac]');
+    expect(order('axbyc', 'ab')).toBe('x[ab]yc');
+    expect(order('abc', 'ab')).toBe('[ab]c');
+  });
+
   it('rejects grouping mixed-parent selections', () => {
     const nested = createGroupNode([createRectangleItem({ id: 'nested-child' })]);
     nested.id = 'nested-group';

@@ -434,13 +434,18 @@ export function groupNodes(
 
   const selectedIds = new Set(nodeIds);
   const group = createGroupNode([], groupName);
-  const firstIndex = Math.min(...groupingParentInfo.entries.map((entry) => entry.index));
+  // The group takes the slot of the topmost selected node, so nothing that
+  // was drawn under a selected node ends up over it. Among the unselected
+  // children, that slot is the topmost index less the selected nodes below it.
+  const insertIndex =
+    Math.max(...groupingParentInfo.entries.map((entry) => entry.index)) -
+    (groupingParentInfo.entries.length - 1);
 
   const nextNodes = updateChildren(nodes, groupingParentInfo.parentId, (children) => {
     const selectedChildren = children.filter((child) => selectedIds.has(child.id));
     const retainedChildren = children.filter((child) => !selectedIds.has(child.id));
     const nextChildren = retainedChildren.slice();
-    nextChildren.splice(firstIndex, 0, {
+    nextChildren.splice(insertIndex, 0, {
       ...group,
       children: selectedChildren,
     });
