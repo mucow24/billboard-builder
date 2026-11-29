@@ -9,6 +9,7 @@ import {
   openFreshEditor,
   openLayersTab,
   readRenderSnapshot,
+  readStageDebug,
   saveAndReadProject,
   selectTool,
   setCanvasTestHooksEnabled,
@@ -330,5 +331,87 @@ test.describe('a press on an item or a handle right after a change sees that cha
     // The vertices that were not dragged keep the nudge: 440 + 20.
     expect(vertices[2].x).toBeGreaterThan(455);
     expect(vertices[2].x).toBeLessThan(465);
+  });
+});
+
+// Whether a press on a selection handle resizes or rotates, or pans or zooms
+// like a press anywhere else, follows the tool and the pan key as they are
+// when the press comes, not as the scene last drew the handles.
+test.describe('a press on a selection handle right after a tool change or Space sees that change', () => {
+  const box = { id: 'box', x: 100, y: 640, width: 200, height: 100 };
+
+  async function openWithBoxSelected(page: Page) {
+    await openFreshEditor(page);
+    await uploadProject(page, createProjectDocument([createRectangleFixture(box)]));
+    await setCanvasTestHooksEnabled(page, false);
+    await page.keyboard.press('ControlOrMeta+a');
+    await expect.poll(async () => (await readRenderSnapshot(page)).selectedNodeIds).toEqual(['box']);
+    // The east handle, and a point 100 canvas pixels to its right.
+    return rounded(await canvasPointsToPage(page, [{ x: 300, y: 690 }, { x: 400, y: 690 }]));
+  }
+
+  async function expectBoxUntouched(page: Page) {
+    await expect.poll(async () => (await readRenderSnapshot(page)).sessionKind ?? null).toBeNull();
+    const saved = await savedItems(page);
+    expect(saved.box).toEqual({ x: box.x, y: box.y, width: box.width });
+  }
+
+  async function expectPannedBy(page: Page, originBefore: Point, from: Point, to: Point) {
+    const [originAfter] = await canvasPointsToPage(page, [{ x: 0, y: 0 }]);
+    expect(originAfter.x - originBefore.x).toBeCloseTo(to.x - from.x, 0);
+    expect(originAfter.y - originBefore.y).toBeCloseTo(to.y - from.y, 0);
+  }
+
+  test('pressing Space, then at once dragging a handle, pans the view and leaves the item', async ({ page }) => {
+    const [eastHandle, eastEnd] = await openWithBoxSelected(page);
+    const [originBefore] = await canvasPointsToPage(page, [{ x: 0, y: 0 }]);
+
+    await dispatchPointerSteps(page, dragSteps(eastHandle, eastEnd), { keys: [{ key: ' ', code: 'Space' }] });
+
+    await expectPannedBy(page, originBefore, eastHandle, eastEnd);
+    await expectBoxUntouched(page);
+  });
+
+  test('choosing the Hand tool, then at once dragging a handle, pans the view and leaves the item', async ({ page }) => {
+    const [eastHandle, eastEnd] = await openWithBoxSelected(page);
+    const [originBefore] = await canvasPointsToPage(page, [{ x: 0, y: 0 }]);
+    const handButton = await toolButton(page, 'Hand').elementHandle();
+
+    await dispatchPointerSteps(page, dragSteps(eastHandle, eastEnd), { click: handButton ?? undefined });
+
+    await expectPannedBy(page, originBefore, eastHandle, eastEnd);
+    await expectBoxUntouched(page);
+  });
+
+  test('choosing the Zoom tool, then at once clicking a handle, zooms in and leaves the item', async ({ page }) => {
+    const [eastHandle] = await openWithBoxSelected(page);
+    const zoomBefore = (await readStageDebug(page)).viewport.zoom;
+    const zoomButton = await toolButton(page, 'Zoom').elementHandle();
+
+    await dispatchPointerSteps(
+      page,
+      [
+        { kind: 'down', at: eastHandle, settle: true },
+        { kind: 'up', at: eastHandle },
+      ],
+      { click: zoomButton ?? undefined },
+    );
+
+    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(zoomBefore);
+    await expectBoxUntouched(page);
+  });
+
+  test('going from the Hand tool back to Select, then at once dragging a handle, resizes the item', async ({ page }) => {
+    const [eastHandle, eastEnd] = await openWithBoxSelected(page);
+    await selectTool(page, 'Hand');
+    await expect.poll(async () => (await readRenderSnapshot(page)).selectedNodeIds).toEqual(['box']);
+    const selectButton = await toolButton(page, 'Select').elementHandle();
+
+    await dispatchPointerSteps(page, dragSteps(eastHandle, eastEnd), { click: selectButton ?? undefined });
+
+    await expect.poll(async () => (await readRenderSnapshot(page)).sessionKind ?? null).toBeNull();
+    const saved = await savedItems(page);
+    expect(saved.box.x).toBe(box.x);
+    expect(saved.box.width).toBeGreaterThan(250);
   });
 });

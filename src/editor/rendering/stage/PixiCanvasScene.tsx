@@ -98,6 +98,12 @@ interface PixiCanvasSceneProps {
   onStageMouseDown: (event: CanvasPointerEvent) => void;
   /** What a press on an item is for, as the editor is now (see ItemPressMode). */
   readItemPressMode: () => ItemPressMode;
+  /**
+   * Whether a press on a selection handle is the handle's, as the editor is
+   * now: false while the Hand or Zoom tool is on, or Space is held with no
+   * gesture under way.
+   */
+  readHandlesLive: () => boolean;
   onStageMouseLeave: () => void;
   onStageMouseMove: (event: CanvasPointerEvent) => void;
   onStageMouseUp: (event: CanvasPointerEvent) => void;
@@ -160,6 +166,7 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
       onItemHoverChange,
       onStageMouseDown,
       readItemPressMode,
+      readHandlesLive,
       onStageMouseLeave,
       onStageMouseMove,
       onStageMouseUp,
@@ -234,8 +241,9 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
       },
       [onStageWheel],
     );
-    // A press on an item under another tool than Select is the canvas's:
-    // the stage handler gets it as a press on the canvas surface.
+    // A press on an item under another tool than Select, or on a handle that
+    // is not live, is the canvas's: the stage handler gets it as a press on
+    // the canvas surface.
     const handleItemCanvasPress = useCallback(
       (e: FederatedPointerEvent) => onStageMouseDown({ ...normalizePixiEvent(e), isCanvasSurface: true }),
       [onStageMouseDown],
@@ -245,12 +253,15 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
       [onStageMouseLeave],
     );
 
-    // A press on a selection handle pans or zooms instead of transforming
-    // while the Hand or Zoom tool is active, or Space is held with no gesture
-    // under way (as `isPanGesture` decides for presses elsewhere). A middle
-    // press pans whatever the tool: the handles pass it on themselves.
-    const handlesInteractive =
+    // The handles take presses under every tool and ask `readHandlesLive`
+    // when one comes whether it is theirs (see PixiSelectionOverlay). Only
+    // their cursor follows this render: a cursor a frame late does no harm.
+    const handleCursorsShown =
       activeTool !== 'pan' && activeTool !== 'zoom' && !(spacebarHeld && !session);
+    const handlePressGate = useMemo(
+      () => ({ readHandlesLive, onCanvasPress: handleItemCanvasPress }),
+      [readHandlesLive, handleItemCanvasPress],
+    );
 
     // --- Filter cropped item out of normal rendering -----------------------
     const sceneItems = cropSession
@@ -520,7 +531,8 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
                 renderedSelectedItems={renderedSelectedItems}
                 showGroupSelection={showGroupSelection}
                 hideTransformHandles={hideTransformHandles}
-                handlesInteractive={handlesInteractive}
+                handleCursorsShown={handleCursorsShown}
+                handlePressGate={handlePressGate}
                 groupOverlayFrame={groupOverlayFrame}
                 zoom={zoom}
                 beginResize={beginResize}

@@ -286,6 +286,11 @@ export function CanvasStage({
     handleItemPointerDown,
     readItemPressMode: (): ItemPressMode =>
       activeTool !== 'select' ? 'canvas' : viewport.spacebarHeld ? 'pan' : 'item',
+    // A press on a selection handle pans or zooms instead of transforming
+    // while the Hand or Zoom tool is active, or Space is held with no gesture
+    // under way (as `isPanGesture` decides for presses elsewhere).
+    readHandlesLive: (): boolean =>
+      activeTool !== 'pan' && activeTool !== 'zoom' && !(viewport.spacebarHeld && !session),
   });
 
   return (
@@ -335,6 +340,7 @@ export function CanvasStage({
         onItemHoverChange={handleItemHoverChange}
         onStageMouseDown={sceneHandlers.onStageMouseDown}
         readItemPressMode={sceneHandlers.readItemPressMode}
+        readHandlesLive={sceneHandlers.readHandlesLive}
         onStageMouseLeave={handleStageMouseLeave}
         onStageMouseMove={sceneHandlers.onStageMouseMove}
         onStageMouseUp={sceneHandlers.onStageMouseUp}
