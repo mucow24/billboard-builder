@@ -4,6 +4,7 @@ import {
   beginCanvasDrag,
   canvasPointToPage,
   clickItem,
+  collectLeafNodes,
   createGroupNodeFixture,
   createGroupedProjectDocument,
   createRectangleFixture,
@@ -12,6 +13,7 @@ import {
   movePointerToCanvasPoint,
   openFreshEditor,
   openLayersTab,
+  openPropertiesTab,
   readStageDebug,
   saveAndReadProject,
   setCanvasTestHooksEnabled,
@@ -173,6 +175,96 @@ test.describe('canvas selection and drag gestures', () => {
     // The gestures left no undo steps: the first undo takes back the lock.
     await page.keyboard.press('ControlOrMeta+z');
     await expect(innerRow.getByRole('button', { name: 'Lock layer' })).toBeVisible();
+  });
+
+  test('CS-29 a child drilled into inside a locked group shows no handles and does not drag, resize or nudge', async ({
+    page,
+  }) => {
+    const document = createGroupedProjectDocument([
+      createGroupNodeFixture([rectangle('drilled-a', 160, 0), rectangle('drilled-b', 400, 1)], {
+        id: 'drilled-group',
+        name: 'Drilled Group',
+      }),
+    ]);
+
+    await openFreshEditor(page);
+    await uploadProject(page, document, 'drilled-locked-group.json');
+    await setCanvasTestHooksEnabled(page, false);
+    await openLayersTab(page);
+    const groupRow = page.getByTestId('layers-row-drilled-group');
+    const childRow = page.getByTestId('layers-row-drilled-a');
+    const siblingRow = page.getByTestId('layers-row-drilled-b');
+    await groupRow.getByRole('button', { name: 'Lock layer' }).click();
+    await expect(groupRow.getByRole('button', { name: 'Unlock layer' })).toBeVisible();
+    const before = await readLeafPositions(page);
+    const readLeafSizes = async () =>
+      collectLeafNodes((await saveAndReadProject(page)).nodes as Array<Record<string, unknown>>).map(
+        (leaf) => ({ id: leaf.id, width: leaf.width, height: leaf.height, rotation: leaf.rotation }),
+      );
+    const sizesBefore = await readLeafSizes();
+
+    // Select the locked group from the canvas, then drill into one child.
+    await clickItem(page, 'drilled-b');
+    await expect(groupRow).toHaveClass(/active/);
+    await doubleClickItem(page, 'drilled-a');
+    await expect(childRow).toHaveClass(/active/);
+
+    // The child is drawn as an outline only: no resize handles or rotater.
+    await setCanvasTestHooksEnabled(page, true);
+    await expect
+      .configure({ soft: true })
+      .poll(async () => (await readStageDebug(page)).hasShapeHandles)
+      .toBe(false);
+    await setCanvasTestHooksEnabled(page, false);
+
+    // Body drag of the selected child.
+    await dragItemTo(page, 'drilled-a', 320, 460);
+    await expect(childRow).toHaveClass(/active/);
+    expect.soft(await readLeafPositions(page), 'drag of the selected child').toEqual(before);
+
+    // A real-mouse drag from where the child's bottom-right resize handle sits
+    // (measured from where the child is now, so this gesture is checked on its
+    // own even if the drag above moved it).
+    const resizeStart = await readLeafPositions(page);
+    const corner = await canvasPointToPage(page, {
+      x: resizeStart['drilled-a'].x + 120,
+      y: resizeStart['drilled-a'].y + 100,
+    });
+    const start = { x: Math.round(corner.x), y: Math.round(corner.y) };
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 30, start.y + 25, { steps: 12 });
+    await page.mouse.up();
+    expect.soft(await readLeafSizes(), 'resize from the corner').toEqual(sizesBefore);
+    expect.soft(await readLeafPositions(page), 'resize from the corner').toEqual(resizeStart);
+
+    // Arrow-key nudge of the selected child, drilled into again (the press on
+    // its corner may have landed just outside it and cleared the selection).
+    // Reading the project leaves focus on the Save menu, which keeps the arrow
+    // keys for itself, so focus goes back to the page first, as a click on
+    // the canvas would do.
+    const nudgeStart = await readLeafPositions(page);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await clickItem(page, 'drilled-b');
+    await doubleClickItem(page, 'drilled-a');
+    await expect(childRow).toHaveClass(/active/);
+    await page.keyboard.press('ArrowRight');
+    expect.soft(await readLeafPositions(page), 'arrow-key nudge').toEqual(nudgeStart);
+
+    // A pickup drag of the unselected sibling selects it but moves nothing.
+    const pickupStart = await readLeafPositions(page);
+    await dragItemTo(page, 'drilled-b', 560, 480);
+    await expect(siblingRow).toHaveClass(/active/);
+    expect.soft(await readLeafPositions(page), 'pickup drag of the sibling').toEqual(pickupStart);
+
+    // The inspector agrees: the drilled-into child reads as locked.
+    await openPropertiesTab(page);
+    await expect(page.getByRole('button', { name: 'Unlock selection', exact: true })).toBeVisible();
+
+    // None of it left an undo step: the first undo takes back the lock.
+    await page.keyboard.press('ControlOrMeta+z');
+    await openLayersTab(page);
+    await expect(groupRow.getByRole('button', { name: 'Lock layer' })).toBeVisible();
   });
 
   test('GD-16 siblings shift-selected inside a drilled-into group drag and toggle as themselves, not as the group', async ({

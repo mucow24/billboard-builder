@@ -1,4 +1,4 @@
-import { isGroupNode } from '../document/sceneGraph';
+import { getNodeEntry, hasLockedAncestor, isGroupNode } from '../document/sceneGraph';
 import type { CanvasNode, EditorCommand } from '../document/documentTypes';
 
 export type SelectionLockState = 'locked' | 'unlocked' | 'mixed';
@@ -28,9 +28,20 @@ export function getNodeLockState(node: CanvasNode): SelectionLockState {
   return combineLockStates(node.children.map(getNodeLockState));
 }
 
-/** Lock state of a whole selection, or null when nothing is selected. */
-export function getSelectionLockState(nodes: CanvasNode[]): SelectionLockState | null {
-  return nodes.length === 0 ? null : combineLockStates(nodes.map(getNodeLockState));
+/**
+ * Lock state of a whole selection, or null when nothing is selected. A node
+ * inside a locked group (one drilled into on the canvas) reads as locked, as
+ * the canvas treats it; `rootNodes` is the layer tree the nodes come from.
+ */
+export function getSelectionLockState(
+  nodes: CanvasNode[],
+  rootNodes: CanvasNode[] = [],
+): SelectionLockState | null {
+  return nodes.length === 0
+    ? null
+    : combineLockStates(
+        nodes.map((node) => (hasLockedAncestor(rootNodes, node.id) ? 'locked' : getNodeLockState(node))),
+      );
 }
 
 function setLockedCommand(node: CanvasNode, locked: boolean): LockCommand {
@@ -50,11 +61,37 @@ function collectUnlockCommands(node: CanvasNode): LockCommand[] {
  * Locking sets each node's own flag only, which is enough to pin a group and
  * keeps the individual locks inside it. Unlocking also clears every lock
  * inside a group, since a group stays immovable while any descendant is
- * locked.
+ * locked, and every lock on a group around a node (from `rootNodes`, the
+ * layer tree), since a node stays pinned while a group it sits in is locked.
+ * That unlocks the rest of such a group too.
  */
-export function buildSelectionLockCommands(nodes: CanvasNode[], locked: boolean): LockCommand[] {
+export function buildSelectionLockCommands(
+  nodes: CanvasNode[],
+  locked: boolean,
+  rootNodes: CanvasNode[] = [],
+): LockCommand[] {
   if (locked) {
     return nodes.filter((node) => !node.locked).map((node) => setLockedCommand(node, true));
   }
-  return nodes.flatMap(collectUnlockCommands);
+  const lockedAncestors = new Map<string, CanvasNode>();
+  for (const node of nodes) {
+    for (const ancestor of getNodeEntry(rootNodes, node.id)?.ancestors ?? []) {
+      if (ancestor.locked) {
+        lockedAncestors.set(ancestor.id, ancestor);
+      }
+    }
+  }
+  const commands = [
+    ...[...lockedAncestors.values()].map((ancestor) => setLockedCommand(ancestor, false)),
+    ...nodes.flatMap(collectUnlockCommands),
+  ];
+  const seen = new Set<string>();
+  return commands.filter((command) => {
+    const id = command.type === 'update_group' ? command.groupId : command.itemId;
+    if (seen.has(id)) {
+      return false;
+    }
+    seen.add(id);
+    return true;
+  });
 }

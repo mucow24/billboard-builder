@@ -111,8 +111,11 @@ export function PropertiesPanel({
     }
   }, [activeTab]);
 
+  // The top-level rows hold the whole layer tree, so that a node selected
+  // inside a locked group reads as locked.
   const selectionLockState = getSelectionLockState(
-    layerRows.filter((row) => selectedNodeIds.includes(row.node.id)).map((row) => row.node)
+    layerRows.filter((row) => selectedNodeIds.includes(row.node.id)).map((row) => row.node),
+    layerRows.filter((row) => row.depth === 0).map((row) => row.node)
   );
 
   function handleToggleGroupCollapse(groupId: string) {
