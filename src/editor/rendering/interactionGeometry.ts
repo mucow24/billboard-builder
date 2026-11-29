@@ -685,6 +685,23 @@ export function solveResizeSession(
     }
   }
 
+  if (item.kind === 'image' && item.preserveAspectRatio && !isCornerResizeHandle(handle)) {
+    // A side handle of an image that preserves its aspect ratio: the handle
+    // sets one axis (snapped above, if it snapped) and the other axis follows
+    // it, growing evenly on both sides of the middle of the fixed edge. Shift
+    // and Alt do not do this to other kinds: their side handles stay free.
+    const ratio = renderBox.width / renderBox.height;
+    if (handle === 'middle-left' || handle === 'middle-right') {
+      const height = Math.abs(ratioEdges.right - ratioEdges.left) / ratio;
+      ratioEdges.top = (renderBox.height - height) / 2;
+      ratioEdges.bottom = (renderBox.height + height) / 2;
+    } else {
+      const width = Math.abs(ratioEdges.bottom - ratioEdges.top) * ratio;
+      ratioEdges.left = (renderBox.width - width) / 2;
+      ratioEdges.right = (renderBox.width + width) / 2;
+    }
+  }
+
   const normalized = normalizeBounds(
     ratioEdges.left,
     ratioEdges.top,

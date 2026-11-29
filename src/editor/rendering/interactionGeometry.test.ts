@@ -23,7 +23,7 @@ import {
   createRectangleItem,
   createTextItem,
 } from '../document/documentDefaults';
-import type { PolygonCanvasItem, TextCanvasItem } from '../document/documentTypes';
+import type { ImageCanvasItem, PolygonCanvasItem, TextCanvasItem } from '../document/documentTypes';
 import { measureWordWrappedTextHeight } from './textMeasurement';
 
 describe('interaction geometry', () => {
@@ -810,6 +810,150 @@ describe('interaction geometry', () => {
     expect(result.guides).toEqual(
       expect.arrayContaining([{ orientation: 'horizontal', position: 404 }])
     );
+  });
+
+  describe('side handles of an image that preserves its aspect ratio', () => {
+    const stage = { x: 0, y: 0, width: 1200, height: 600 };
+    const noOffset = { x: 0, y: 0 };
+
+    function lockedImage(overrides: Partial<ImageCanvasItem> = {}): ImageCanvasItem {
+      return {
+        ...createImageItem({
+          src: 'data:image/png;base64,abc',
+          mimeType: 'image/png',
+          originalWidth: 200,
+          originalHeight: 100,
+          x: 300,
+          y: 200,
+          width: 200,
+          height: 100,
+        }),
+        ...overrides,
+      };
+    }
+
+    it('scales the other axis about the middle of the fixed edge', () => {
+      const item = lockedImage();
+      const points = getShapeHandlePoints(item);
+      const cases = [
+        // handle, pointer delta, expected box
+        ['middle-right', { x: 80, y: 0 }, { x: 300, y: 180, width: 280, height: 140 }],
+        ['middle-left', { x: -80, y: 0 }, { x: 220, y: 180, width: 280, height: 140 }],
+        ['bottom-center', { x: 0, y: 40 }, { x: 260, y: 200, width: 280, height: 140 }],
+        ['top-center', { x: 0, y: 50 }, { x: 350, y: 250, width: 100, height: 50 }],
+      ] as const;
+
+      for (const [handle, delta, expected] of cases) {
+        const result = solveResizeSession(
+          item,
+          handle,
+          { x: points[handle].x + delta.x, y: points[handle].y + delta.y },
+          noOffset,
+          [],
+          stage,
+          false
+        );
+
+        expect(result.item.x, handle).toBeCloseTo(expected.x, 5);
+        expect(result.item.y, handle).toBeCloseTo(expected.y, 5);
+        expect(result.item.width, handle).toBeCloseTo(expected.width, 5);
+        expect(result.item.height, handle).toBeCloseTo(expected.height, 5);
+      }
+    });
+
+    it('scales the picture inside the frame by one factor', () => {
+      const item = lockedImage();
+      const handle = getShapeHandlePoints(item)['middle-right'];
+      const result = solveResizeSession(
+        item,
+        'middle-right',
+        { x: handle.x + 80, y: handle.y },
+        noOffset,
+        [],
+        stage,
+        false
+      );
+
+      if (result.item.kind !== 'image') {
+        throw new Error('Expected image resize result.');
+      }
+      expect(result.item.sourceTransform.width).toBeCloseTo(item.sourceTransform.width * 1.4, 5);
+      expect(result.item.sourceTransform.height).toBeCloseTo(item.sourceTransform.height * 1.4, 5);
+    });
+
+    it('keeps the proportions when the dragged edge snaps', () => {
+      // The right edge is dragged to x=577, 3 px short of the sibling at 580.
+      const item = lockedImage();
+      const sibling = createRectangleItem({ x: 580, y: 500, width: 100, height: 50 });
+      const handle = getShapeHandlePoints(item)['middle-right'];
+      const result = solveResizeSession(
+        item,
+        'middle-right',
+        { x: 577, y: handle.y },
+        noOffset,
+        [sibling],
+        stage
+      );
+
+      expect(result.item.width).toBeCloseTo(280, 5);
+      expect(result.item.height).toBeCloseTo(140, 5);
+      expect(result.guides).toEqual([{ orientation: 'vertical', position: 580 }]);
+    });
+
+    it('keeps the proportions when the handle is dragged past the fixed edge', () => {
+      const item = lockedImage();
+      const handle = getShapeHandlePoints(item)['middle-right'];
+      const result = solveResizeSession(
+        item,
+        'middle-right',
+        { x: item.x - 60, y: handle.y },
+        noOffset,
+        [],
+        stage,
+        false
+      );
+
+      expect(result.item.x).toBeCloseTo(240, 5);
+      expect(result.item.width).toBeCloseTo(60, 5);
+      expect(result.item.height).toBeCloseTo(30, 5);
+      expect(result.item.y + result.item.height / 2).toBeCloseTo(250, 5);
+    });
+
+    it('keeps the middle of the fixed edge of a rotated image in place', () => {
+      const item = lockedImage({ rotation: 30 });
+      const origin = { x: item.x, y: item.y };
+      const fixedMiddle = localToStage({ x: 0, y: 50 }, origin, 30);
+      const pointer = localToStage({ x: 280, y: 50 }, origin, 30);
+      const result = solveResizeSession(item, 'middle-right', pointer, noOffset, [], stage, false);
+
+      const resultFixedMiddle = localToStage(
+        { x: 0, y: result.item.height / 2 },
+        { x: result.item.x, y: result.item.y },
+        30
+      );
+      expect(result.item.width).toBeCloseTo(280, 5);
+      expect(result.item.height).toBeCloseTo(140, 5);
+      expect(resultFixedMiddle.x).toBeCloseTo(fixedMiddle.x, 5);
+      expect(resultFixedMiddle.y).toBeCloseTo(fixedMiddle.y, 5);
+    });
+
+    it('leaves the side handles free once the image stops preserving its aspect ratio', () => {
+      const item = lockedImage({ preserveAspectRatio: false });
+      const handle = getShapeHandlePoints(item)['middle-right'];
+      const result = solveResizeSession(
+        item,
+        'middle-right',
+        { x: handle.x + 80, y: handle.y },
+        noOffset,
+        [],
+        stage,
+        false
+      );
+
+      expect(result.item.width).toBeCloseTo(280, 5);
+      expect(result.item.height).toBeCloseTo(100, 5);
+      expect(result.item.y).toBeCloseTo(200, 5);
+    });
   });
 
   describe('proportional corner resize dragged past the opposite corner', () => {

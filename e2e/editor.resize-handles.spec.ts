@@ -253,4 +253,37 @@ test.describe('single-item resize handles', () => {
     expect(unsnapped.x + unsnapped.width).toBeLessThan(874);
     expect(unsnapped.x).toBe(560);
   });
+
+  test('ST-26 a side handle keeps the proportions of an image that preserves its aspect ratio', async ({
+    page,
+  }) => {
+    const image = createImageFixture({ id: 'side-image', x: 400, y: 300, width: 200, height: 100 });
+
+    await openFreshEditor(page);
+    await uploadProject(page, createProjectDocument([image]), 'side-handle-image.json');
+    await clickItem(page, 'side-image');
+    await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+
+    await test.step('middle-right', async () => {
+      await dragSelectedItemHandle(page, 'middle-right', { dx: 80, dy: 0 });
+
+      const box = await readSavedBox(page, 'side-image');
+      // 200x100 -> 280x140, grown evenly above and below its middle (y 350).
+      expect(box.x).toBeCloseTo(400, 1);
+      expect(box.width).toBeGreaterThan(270);
+      expect(box.width / box.height).toBeCloseTo(2, 2);
+      expect(box.y + box.height / 2).toBeCloseTo(350, 1);
+    });
+
+    await test.step('bottom-center', async () => {
+      const before = await readSavedBox(page, 'side-image');
+      await dragSelectedItemHandle(page, 'bottom-center', { dx: 0, dy: -60 });
+
+      const box = await readSavedBox(page, 'side-image');
+      expect(box.y).toBeCloseTo(before.y, 1);
+      expect(box.height).toBeLessThan(before.height - 50);
+      expect(box.width / box.height).toBeCloseTo(2, 2);
+      expect(box.x + box.width / 2).toBeCloseTo(before.x + before.width / 2, 1);
+    });
+  });
 });
