@@ -493,19 +493,20 @@ function reorderChildren(children: CanvasNode[], nodeIds: Set<string>, mode: Reo
     return [...selectedChildren, ...unselectedChildren];
   }
 
-  const currentIndices = children
-    .map((child, index) => (nodeIds.has(child.id) ? index : -1))
-    .filter((index) => index >= 0);
-  const boundaryIndex = mode === 'forward' ? Math.max(...currentIndices) : Math.min(...currentIndices);
+  // One step for every selected child: each swaps with the unselected child
+  // next to it in the direction of the move. Walking from the end it moves
+  // towards lets a run of selected children move as one, and a child already
+  // at that end (or pressed against selected ones that are) stays put.
   const nextChildren = children.slice();
-  const movingChild = mode === 'forward'
-    ? nextChildren.splice(boundaryIndex, 1)[0]
-    : nextChildren.splice(boundaryIndex, 1)[0];
-  if (!movingChild) {
-    return children;
+  const step = mode === 'forward' ? 1 : -1;
+  const start = mode === 'forward' ? nextChildren.length - 1 : 0;
+  for (let index = start; index >= 0 && index < nextChildren.length; index -= step) {
+    const neighbour = nextChildren[index + step];
+    if (nodeIds.has(nextChildren[index].id) && neighbour && !nodeIds.has(neighbour.id)) {
+      nextChildren[index + step] = nextChildren[index];
+      nextChildren[index] = neighbour;
+    }
   }
-  const insertIndex = mode === 'forward' ? Math.min(nextChildren.length, boundaryIndex + 1) : Math.max(0, boundaryIndex - 1);
-  nextChildren.splice(insertIndex, 0, movingChild);
   return nextChildren;
 }
 

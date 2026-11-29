@@ -19,6 +19,7 @@ import {
   moveNode,
   normalizeLeafZIndices,
   removeNodesByIds,
+  reorderNodes,
   ungroupNode,
 } from './sceneGraph';
 
@@ -257,6 +258,25 @@ describe('scene graph helpers', () => {
       expect(drawn(ungroupNode([makeGroup({ hidden: true })], 'g')!.nextNodes)).toEqual([]);
       expect(lockedIds(ungroupNode([makeGroup({ locked: true })], 'g')!.nextNodes)).toEqual(['a', 'b']);
     });
+  });
+
+  it('moves every selected sibling one step on Move up and Move down (#38)', () => {
+    const stack = (ids: string) => ids.split('').map((id) => createRectangleItem({ id }));
+    const order = (ids: string, selected: string, mode: 'forward' | 'backward') =>
+      reorderNodes(stack(ids), selected.split(''), mode).map((node) => node.id).join('');
+
+    expect(order('abc', 'ab', 'forward')).toBe('cab');
+    expect(order('abc', 'bc', 'backward')).toBe('bca');
+    // An item already at the edge stays; the others still move.
+    expect(order('abc', 'ac', 'forward')).toBe('bac');
+    expect(order('abc', 'ac', 'backward')).toBe('acb');
+    // Items pressed against the edge together stay together.
+    expect(order('abcd', 'cd', 'forward')).toBe('abcd');
+    expect(order('abcde', 'bd', 'forward')).toBe('acbed');
+    expect(order('abcde', 'bd', 'backward')).toBe('badce');
+    // One item moves one step, as before.
+    expect(order('abc', 'a', 'forward')).toBe('bac');
+    expect(order('abc', 'c', 'backward')).toBe('acb');
   });
 
   it('removes a group entirely when delete removes all of its children', () => {

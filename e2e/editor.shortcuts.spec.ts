@@ -268,6 +268,48 @@ test.describe('editor shortcuts', () => {
     expect((project.nodes as SavedNode[]).map((node) => node.id)).toEqual(['hidden']);
   });
 
+  test('KB-08 LY-10 moves every item of a multi-selection up and down one step together (#38)', async ({
+    page,
+  }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createRectangleFixture({ id: 'a', name: 'A', x: 100, y: 100, width: 200, height: 120, zIndex: 0 }),
+        createRectangleFixture({ id: 'b', name: 'B', x: 400, y: 100, width: 200, height: 120, zIndex: 1 }),
+        createRectangleFixture({ id: 'c', name: 'C', x: 700, y: 100, width: 200, height: 120, zIndex: 2 }),
+      ]),
+    );
+    await openLayersTab(page);
+    const rows = () => layerRowIds(page);
+    await expect.poll(rows).toEqual(['c', 'b', 'a']);
+
+    await clickItem(page, 'a');
+    await clickItem(page, 'b', { shiftKey: true });
+    await expect(page.locator('.layer-row.active')).toHaveCount(2);
+
+    await page.keyboard.press(`${modifier}+ArrowUp`);
+    await expect.poll(rows).toEqual(['b', 'a', 'c']);
+    await page.keyboard.press(`${modifier}+ArrowDown`);
+    await expect.poll(rows).toEqual(['c', 'b', 'a']);
+
+    await page.getByRole('button', { name: 'Move up' }).click();
+    await expect.poll(rows).toEqual(['b', 'a', 'c']);
+    await page.getByRole('button', { name: 'Move down' }).click();
+    await expect.poll(rows).toEqual(['c', 'b', 'a']);
+
+    // A selected item already on top stays there while the others still move.
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.layer-row.active')).toHaveCount(0);
+    await clickItem(page, 'a');
+    await clickItem(page, 'c', { shiftKey: true });
+    await expect(page.locator('.layer-row.active')).toHaveCount(2);
+    await page.keyboard.press(`${modifier}+ArrowUp`);
+    await expect.poll(rows).toEqual(['c', 'a', 'b']);
+    const project = await saveAndReadProject(page);
+    expect((project.nodes as SavedNode[]).map((node) => node.id)).toEqual(['b', 'a', 'c']);
+  });
+
   test('KB-13 toggles bold and italic on the selected text with Cmd/Ctrl+B and Cmd/Ctrl+I', async ({ page }) => {
     const text = createTextFixture({ id: 'styled-text', x: 180, y: 180 });
     const shape = createRectangleFixture({ id: 'plain-shape', x: 600, y: 400, zIndex: 2 });
