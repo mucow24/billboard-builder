@@ -671,8 +671,10 @@ describe('transform geometry helpers', () => {
       });
     });
 
+    // Only an image that is free to stretch: one set to preserve its aspect
+    // ratio keeps its proportions (interactionSession.groupResizeAspect.test.ts).
     it('scales the image source along one axis for an edge handle', () => {
-      const image = createZoomedImage();
+      const image = createZoomedImage({ preserveAspectRatio: false });
       const rectangle = createRectangleItem({ id: 'rect', x: 400, y: 100, width: 100, height: 100 });
       const bounds = getSelectionRenderBounds([image, rectangle]);
       if (!bounds) {

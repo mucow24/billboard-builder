@@ -465,6 +465,7 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
                   toCanvasPointer={toCanvasPointer}
                   zoom={zoom}
                   rasterZoom={rasterZoom}
+                  devicePixelRatio={devicePixelRatio}
                 />
               </pixiContainer>
               {/* The image being cropped is content too; its controls are not. */}

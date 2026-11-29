@@ -6,10 +6,13 @@ import {
   clickItem,
   createProjectDocument,
   createRectangleFixture,
+  createTextFixture,
   openFreshEditor,
+  openLayersTab,
   readStageDebug,
   setCanvasTestHooksEnabled,
   uploadProject,
+  waitForBundledFonts,
   type CanvasPoint,
 } from './support/editor';
 
@@ -271,6 +274,143 @@ test.describe('device pixel ratio', () => {
         return after.devicePixelRatio === before.devicePixelRatio * 2 ? after.ratio : null;
       })
       .toBeCloseTo(before.devicePixelRatio * 2, 2);
+  });
+
+  test('VP-17 text is rasterised anew at the new device pixel ratio after it changes', async ({ page }) => {
+    await openEditor(page);
+    await waitForBundledFonts(page);
+    // Black text on a small white canvas, which Fit shows past 100%: the text
+    // is magnified on screen, so a texture with too few texels for the window
+    // shows as soft edges.
+    await uploadProject(page, {
+      ...createProjectDocument([
+        createTextFixture({
+          id: 't1',
+          text: 'Sharp text',
+          x: 10,
+          y: 10,
+          width: 300,
+          height: 100,
+          fontSize: 48,
+          fill: '#000000',
+          secondaryFill: '#000000',
+        }),
+      ]),
+      canvas: { width: 320, height: 120 },
+      background: '#ffffffff',
+    });
+    await page.getByRole('button', { name: 'Fit canvas to viewport' }).click();
+    await page.mouse.move(5, 5);
+    await expect.poll(async () => (await readStageDebug(page)).viewport.rasterZoom).toBeGreaterThan(1.5);
+    const ratio = await page.evaluate(() => window.devicePixelRatio);
+
+    // A browser zoom or a move to another monitor, as Chromium emulates it.
+    const cdp = await page.context().newCDPSession(page);
+    const size = page.viewportSize();
+    if (!size) throw new Error('no viewport size');
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: size.width,
+      height: size.height,
+      deviceScaleFactor: ratio * 2,
+      mobile: false,
+    });
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const canvas = document.querySelector('canvas.editor-stage') as HTMLCanvasElement | null;
+          return canvas ? canvas.width / canvas.getBoundingClientRect().width : null;
+        }),
+      )
+      .toBeCloseTo(ratio * 2, 2);
+
+    // The canvas, in device pixels, as the window shows it.
+    const captureCanvas = async () => {
+      await page.evaluate(
+        () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+      );
+      const [topLeft, bottomRight] = await canvasPointsToPage(page, [
+        { x: 0, y: 0 },
+        { x: 320, y: 120 },
+      ]);
+      const clip = {
+        x: Math.round(topLeft.x),
+        y: Math.round(topLeft.y),
+        width: Math.round(bottomRight.x - topLeft.x),
+        height: Math.round(bottomRight.y - topLeft.y),
+        scale: 1,
+      };
+      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', clip });
+      return { clip, png: data, viewport: (await readStageDebug(page)).viewport };
+    };
+    const shown = await captureCanvas();
+
+    // The same text drawn anew for certain, with the view left as it was:
+    // hidden and shown again from the Layers panel.
+    await openLayersTab(page);
+    const row = page.getByTestId('layers-row-t1');
+    await row.getByRole('button', { name: 'Hide layer' }).click();
+    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(0);
+    await row.getByRole('button', { name: 'Show layer' }).click();
+    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
+    await page.mouse.move(5, 5);
+    const redrawn = await captureCanvas();
+    expect(redrawn.viewport).toEqual(shown.viewport);
+    expect(redrawn.clip).toEqual(shown.clip);
+
+    const comparison = await page.evaluate(
+      async ({ a, b }) => {
+        const pixelsOf = async (png: string) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${png}`;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = image.naturalWidth;
+          canvas.height = image.naturalHeight;
+          const context = canvas.getContext('2d', { willReadFrequently: true })!;
+          context.drawImage(image, 0, 0);
+          return context.getImageData(0, 0, canvas.width, canvas.height);
+        };
+        const [first, second] = await Promise.all([pixelsOf(a), pixelsOf(b)]);
+        let ink = 0;
+        let paper = 0;
+        let differing = 0;
+        let largestDifference = 0;
+        for (let i = 0; i < first.data.length; i += 4) {
+          if (second.data[i] < 128) ink += 1;
+          if (second.data[i] > 240) paper += 1;
+          let difference = 0;
+          for (let channel = 0; channel < 3; channel += 1) {
+            difference = Math.max(difference, Math.abs(first.data[i + channel] - second.data[i + channel]));
+          }
+          largestDifference = Math.max(largestDifference, difference);
+          if (difference > 32) differing += 1;
+        }
+        return {
+          width: first.width,
+          height: first.height,
+          sameSize: first.width === second.width && first.height === second.height,
+          ink,
+          paper,
+          differing,
+          largestDifference,
+        };
+      },
+      { a: shown.png, b: redrawn.png },
+    );
+
+    // The screenshots have a pixel per device pixel, and show black text on
+    // the white canvas.
+    const pixelCount = comparison.width * comparison.height;
+    expect(comparison.sameSize).toBe(true);
+    expect(comparison.width / shown.clip.width).toBeCloseTo(ratio * 2, 1);
+    expect(comparison.ink, JSON.stringify(comparison)).toBeGreaterThan(pixelCount * 0.05);
+    expect(comparison.paper, JSON.stringify(comparison)).toBeGreaterThan(pixelCount * 0.4);
+    // A texture kept at the old ratio is magnified on screen, which blurs every
+    // edge of every glyph.
+    expect(
+      comparison.differing,
+      `pixels that differ between the text as shown and drawn anew: ${JSON.stringify(comparison)}`,
+    ).toBeLessThanOrEqual(comparison.ink * 0.02);
   });
 });
 
