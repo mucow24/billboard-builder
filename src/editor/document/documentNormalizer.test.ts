@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  createEllipseItem,
   createGeneratorItem,
   createGroupNode,
   createImageItem,
   createLineItem,
+  createNgonItem,
   createPolygonItem,
   createRectangleItem,
   createTextItem,
@@ -17,6 +19,89 @@ import type { BandsGeneratorParams, GeneratorCanvasItem, ImageCanvasItem } from 
 import { rgba } from '../generators/colorUtils';
 
 describe('document normalizer', () => {
+  describe('item scale', () => {
+    const legacyLine = {
+      ...createLineItem(),
+      kind: 'line',
+      startX: 10,
+      startY: 20,
+      endX: 110,
+      endY: 60,
+    };
+    const itemsOfEveryKind: [string, unknown][] = [
+      ['text', createTextItem()],
+      [
+        'image',
+        createImageItem({
+          src: 'data:image/png;base64,AAA',
+          mimeType: 'image/png',
+          originalWidth: 400,
+          originalHeight: 200,
+        }),
+      ],
+      ['rectangle', createRectangleItem()],
+      ['ellipse', createEllipseItem()],
+      ['n-gon', createNgonItem()],
+      ['polygon', createPolygonItem()],
+      ['line', createLineItem()],
+      ['line in the old format', legacyLine],
+      ['generator', createGeneratorItem('scanlines', 1024, 1024)],
+    ];
+    const normalizeWithScale = (item: unknown, scaleX: number, scaleY: number) =>
+      normalizeProjectDocument({
+        version: 2,
+        nodes: [{ ...(item as object), scaleX, scaleY } as never],
+        fonts: [],
+      }).nodes[0] as { scaleX: number; scaleY: number };
+
+    it.each(itemsOfEveryKind)('never leaves a %s with a negative or zero scale', (_kind, item) => {
+      for (const [scaleX, scaleY] of [
+        [-1, 1],
+        [1, -1],
+        [-0.5, -2],
+        [0, 1],
+        [1, 0],
+        [-0, 0],
+      ]) {
+        const normalized = normalizeWithScale(item, scaleX, scaleY);
+        expect(normalized.scaleX).toBeGreaterThan(0);
+        expect(normalized.scaleY).toBeGreaterThan(0);
+      }
+    });
+
+    it('keeps the size a negative scale gives and drops its sign', () => {
+      const rectangle = createRectangleItem({ x: 300, y: 100, width: 200, height: 50 });
+
+      expect(normalizeWithScale(rectangle, -1, 1)).toMatchObject({
+        x: 300,
+        y: 100,
+        width: 200,
+        height: 50,
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+      });
+      expect(normalizeWithScale(rectangle, -0.5, -2)).toMatchObject({ scaleX: 0.5, scaleY: 2 });
+    });
+
+    it('reads a scale of 0 as 1, like a scale that is not a number', () => {
+      const rectangle = createRectangleItem();
+
+      expect(normalizeWithScale(rectangle, 0, -0)).toMatchObject({ scaleX: 1, scaleY: 1 });
+      expect(normalizeWithScale(rectangle, Number.NaN, Number.NEGATIVE_INFINITY)).toMatchObject({
+        scaleX: 1,
+        scaleY: 1,
+      });
+    });
+
+    it('keeps a positive scale as it is', () => {
+      expect(normalizeWithScale(createRectangleItem(), 0.01, 2.5)).toMatchObject({
+        scaleX: 0.01,
+        scaleY: 2.5,
+      });
+    });
+  });
+
   it('pins the scale of a polygon or line at 1: its vertices are its size', () => {
     const vertices = [
       { x: 100, y: 100 },
