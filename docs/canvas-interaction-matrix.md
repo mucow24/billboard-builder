@@ -238,6 +238,7 @@ These are first-class invariants. Drilled-in editing must not silently fall back
 | VP-14 | Canvas | Any state | Sideways wheel over the canvas (Shift+wheel, tilt wheel, trackpad swipe): deltaX only, or larger than deltaY | Zoom readout unchanged | No zoom change | user-flow | Chromium | Covered in [e2e/editor.viewport.spec.ts](/home/mikek/src/billboard-builder/e2e/editor.viewport.spec.ts) |
 | VP-15 | Canvas | Any state | Several wheel events arrive before the next render (fast trackpad or free-spinning wheel) | The canvas point under the pointer stays under it | Each event zooms one wheel step about the pointer | user-flow | Chromium | Covered in [e2e/editor.viewport.spec.ts](/home/mikek/src/billboard-builder/e2e/editor.viewport.spec.ts) |
 | VP-17 | Browser | Editor open | Change the device pixel ratio (browser zoom, move to another monitor) | Canvas stays sharp | Renderer backbuffer resolution follows the new device pixel ratio | user-flow | Chromium | Covered in [e2e/editor.viewport.spec.ts](/home/mikek/src/billboard-builder/e2e/editor.viewport.spec.ts) |
+| VP-18 | Canvas | Pan drag in progress (Hand tool, Space or middle button) | Window loses focus (Alt-Tab) before release | Cursor over the page goes back to normal | Pan drag ends | support/debug | Chromium | Hook test in [src/editor/rendering/stage/useCanvasViewport.test.tsx](/home/mikek/src/billboard-builder/src/editor/rendering/stage/useCanvasViewport.test.tsx); no browser test, as a real focus loss cannot be driven from Playwright |
 
 ## 8. Layers Flows
 

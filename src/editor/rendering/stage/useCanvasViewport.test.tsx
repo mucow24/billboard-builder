@@ -695,4 +695,21 @@ describe('useCanvasViewport', () => {
     expect(Math.abs(after.x - before.x)).toBeLessThan(1);
     expect(Math.abs(after.y - before.y)).toBeLessThan(1);
   });
+
+  it('puts the cursor back when the window loses focus during a pan drag', () => {
+    const { result } = renderHook(() =>
+      useCanvasViewport({ activeTool: 'pan', canvasHeight: 1024, canvasWidth: 1024 }),
+    );
+    act(() => {
+      result.current.startPanDrag({ x: 10, y: 10 });
+    });
+    expect(document.body.style.cursor).toBe('grabbing');
+
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+
+    expect(document.body.style.cursor).toBe('');
+    expect(result.current.getStageCursor(false)).toBe('grab');
+  });
 });

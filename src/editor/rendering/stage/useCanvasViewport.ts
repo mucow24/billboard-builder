@@ -101,10 +101,19 @@ export function useCanvasViewport({
     zoomDragRef.current = null;
     setZoomBox(null);
   }, []);
+  const stopPanDrag = useCallback(() => {
+    if (!panDragRef.current) {
+      return;
+    }
+    panDragRef.current = null;
+    window.document.body.style.cursor = '';
+  }, []);
+
   const spacebarHeld = useKeyHeld(' ');
   const { modifierKeys } = useModifierKeys({
+    // A drag the window lost focus in is over, and its cursor with it.
     onBlur: () => {
-      panDragRef.current = null;
+      stopPanDrag();
       cancelZoomDrag();
     },
   });
@@ -218,14 +227,6 @@ export function useCanvasViewport({
       x: clientX - bounds.left,
       y: clientY - bounds.top,
     };
-  }, []);
-
-  const stopPanDrag = useCallback(() => {
-    if (!panDragRef.current) {
-      return;
-    }
-    panDragRef.current = null;
-    window.document.body.style.cursor = '';
   }, []);
 
   const startPanDrag = useCallback((startPointer: Point) => {
