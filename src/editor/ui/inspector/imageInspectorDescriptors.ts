@@ -1,4 +1,5 @@
 import {
+  buildImageMirrorChange,
   buildResetImageCropChange,
   isImageCropped,
 } from '../../rendering/imagePresentation';
@@ -23,9 +24,11 @@ import type { InspectorFieldDescriptor } from './selectionInspectorModel';
 export function createImageDescriptors(): InspectorFieldDescriptor[] {
   return [
     createCustomField({
-      buildChange: (_context, nextValue) => ({
-        mirrorHorizontal: Boolean(nextValue),
-      }),
+      // Flips what the frame shows, not the picture inside its own footprint.
+      buildChange: ({ item }, nextValue) =>
+        item.kind === 'image'
+          ? buildImageMirrorChange(item, Boolean(nextValue))
+          : { mirrorHorizontal: Boolean(nextValue) },
       fieldOrder: 5,
       getValue: (item) => item.kind === 'image' && item.mirrorHorizontal,
       label: 'Mirror',

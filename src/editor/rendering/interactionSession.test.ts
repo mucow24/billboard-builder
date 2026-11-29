@@ -951,6 +951,19 @@ describe('polygon vertex sessions', () => {
       scaleY: 1,
     });
   });
+
+  it('commits the scale of the preview it is given, never a fixed 1', () => {
+    const rect = createRectangleItem({ x: 10, y: 20, width: 100, height: 80, scaleX: 2, scaleY: 0.5 });
+    expect(getCommitChanges(rect)).toEqual({
+      x: 10,
+      y: 20,
+      width: 100,
+      height: 80,
+      rotation: 0,
+      scaleX: 2,
+      scaleY: 0.5,
+    });
+  });
 });
 
 describe('selectionFrameFor', () => {

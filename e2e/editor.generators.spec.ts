@@ -6,7 +6,9 @@ import {
   openFreshEditor,
   openLayersTab,
   openPropertiesTab,
+  waitForEditor,
 } from './support/editor';
+import { readPersistedCanvasDocument } from './support/persistence';
 
 test.describe('generator layers', () => {
   /**
@@ -165,6 +167,55 @@ test.describe('generator layers', () => {
     await rays.fill('0');
     await rays.blur();
     await expect(rays).toHaveValue('1');
+  });
+
+  test('a decimal typed into a whole-number setting is stored as the whole number shown, and the canvas survives a reload', async ({ page }) => {
+    await openFreshEditor(page);
+
+    await addGenerator(page, 'Diagonal Bands');
+    await openLayersTab(page);
+    await clickLayerRow(page, 'Diagonal Bands');
+    await openPropertiesTab(page);
+    const bandCount = page.getByLabel('Band Count value');
+    await bandCount.fill('5.5');
+    await bandCount.press('Enter');
+    await expect(bandCount).toHaveValue('6');
+
+    // Scanline height and spacing are whole pixels.
+    await addGenerator(page, 'Scanlines');
+    await openLayersTab(page);
+    await clickLayerRow(page, 'Scanlines');
+    await openPropertiesTab(page);
+    for (const [label, typed, shown] of [
+      ['Height value', '2.5', '3'],
+      ['Spacing value', '3.4', '3'],
+    ]) {
+      const input = page.getByLabel(label);
+      await input.fill(typed);
+      await input.blur();
+      await expect(input).toHaveValue(shown);
+    }
+
+    // The autosaved canvas holds what the boxes show.
+    const savedGeneratorParams = async () => {
+      const saved = await readPersistedCanvasDocument(page);
+      const nodes = (saved?.nodes ?? []) as Array<{ generatorParams?: Record<string, unknown> }>;
+      return nodes.map((node) => node.generatorParams);
+    };
+    await expect
+      .poll(savedGeneratorParams, { message: 'waiting for the typed settings to be autosaved' })
+      .toEqual([
+        expect.objectContaining({ generatorType: 'bands', stripeCount: 6 }),
+        expect.objectContaining({ generatorType: 'scanlines', scanlineHeight: 3, scanlineSpacing: 3 }),
+      ]);
+
+    await page.reload();
+    await waitForEditor(page);
+    await openLayersTab(page);
+    await expect(page.getByRole('button', { name: 'Scanlines', exact: true })).toBeVisible();
+    await clickLayerRow(page, 'Diagonal Bands');
+    await openPropertiesTab(page);
+    await expect(page.getByLabel('Band Count value')).toHaveValue('6');
   });
 
   test('shapes generator shows toggle buttons for shape types', async ({ page }) => {

@@ -10,6 +10,13 @@ import type {
 import { computeNgonPoints } from '../../rendering/geometry/ngonGeometry';
 import { buildPolygonPathSegments } from '../../rendering/geometry/polygonGeometry';
 import {
+  brightnessContrastMatrix,
+  tintMatrix,
+  type ColorMatrix,
+} from '../../rendering/geometry/colorAdjustmentMatrix';
+import { getRenderableImageAdjustments } from '../../rendering/imageAdjustments';
+import { getImageNodePresentation } from '../../rendering/imagePresentation';
+import {
   computeGradientEndpoints,
   type GradientEndpoints,
 } from '../../rendering/geometry/gradientGeometry';
@@ -262,12 +269,52 @@ export function itemFilterDef(
   return `<filter id="${id}" ${region}>${primitives.join('')}</filter>`;
 }
 
-/** Basic image element filling the frame. Crop/sourceTransform/mirror/adjustments are layered on in a later step. */
-export function imageShape(item: ImageCanvasItem): string {
+/**
+ * An image as the canvas draws it: the whole picture placed by its source
+ * transform (moved, turned, mirrored; see getImageNodePresentation), seen
+ * through its frame, with its colour adjustments.
+ *
+ * The frame is a nested <svg> viewport, which clips what it holds to its own
+ * box without a clip path. The adjustments are the canvas's own colour
+ * matrices, pushed into `defs` as a filter on the picture alone, worked in
+ * sRGB as the canvas works them.
+ */
+export function imageShape(item: ImageCanvasItem, defs: string[]): string {
+  const frameWidth = item.width * item.scaleX;
+  const frameHeight = item.height * item.scaleY;
+  const p = getImageNodePresentation(item.sourceTransform, item.mirrorHorizontal);
+  const transform = [`translate(${fmt(p.x)} ${fmt(p.y)})`];
+  if (p.rotation) transform.push(`rotate(${fmt(p.rotation)})`);
+  if (p.scaleX !== 1) transform.push(`scale(${fmt(p.scaleX)} 1)`);
+
+  let filterAttr = '';
+  const adjustmentFilter = imageAdjustmentFilterDef(`adj-${item.id}`, item);
+  if (adjustmentFilter) {
+    defs.push(adjustmentFilter);
+    filterAttr = ` filter="url(#adj-${item.id})"`;
+  }
+
   return (
-    `<image x="0" y="0" width="${fmt(item.width)}" height="${fmt(item.height)}" ` +
-    `preserveAspectRatio="none" href="${escapeXml(item.src)}"/>`
+    `<svg x="0" y="0" width="${fmt(frameWidth)}" height="${fmt(frameHeight)}" overflow="hidden">` +
+    `<image transform="${transform.join(' ')}" x="0" y="0" width="${fmt(p.width)}" height="${fmt(p.height)}" ` +
+    `preserveAspectRatio="none" href="${escapeXml(item.src)}"${filterAttr}/>` +
+    `</svg>`
   );
+}
+
+/** An image's brightness, contrast and tint as an SVG filter, in the canvas's order; null when they change nothing. */
+function imageAdjustmentFilterDef(id: string, item: ImageCanvasItem): string | null {
+  const adj = getRenderableImageAdjustments(item.adjustments);
+  if (!adj.isActive) return null;
+  const matrices = [
+    brightnessContrastMatrix(adj.brightness, adj.contrast),
+    tintMatrix(adj.tintRed, adj.tintGreen, adj.tintBlue, adj.tintAlpha),
+  ].filter((m): m is ColorMatrix => m !== null);
+  if (matrices.length === 0) return null;
+  const primitives = matrices.map(
+    (m) => `<feColorMatrix type="matrix" values="${m.map((value) => fmt(value)).join(' ')}"/>`,
+  );
+  return `<filter id="${id}" color-interpolation-filters="sRGB">${primitives.join('')}</filter>`;
 }
 
 /** Generators have no vector form — their rasterized bitmap is embedded as a full-frame image. */

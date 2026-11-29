@@ -7,18 +7,19 @@ import { parseZoomPercentInput } from './viewportMath';
 
 function renderHud(zoom = 0.5) {
   const onSetZoom = vi.fn();
+  const onStepZoom = vi.fn();
   const hud = (nextZoom: number) => (
     <CanvasViewportHud
       canvasHeight={1080}
       canvasWidth={1920}
       onFitCanvas={vi.fn()}
       onSetZoom={onSetZoom}
+      onStepZoom={onStepZoom}
       zoom={nextZoom}
-      zoomStep={0.1}
     />
   );
   const { rerender } = render(hud(zoom));
-  return { onSetZoom, rerenderWithZoom: (nextZoom: number) => rerender(hud(nextZoom)) };
+  return { onSetZoom, onStepZoom, rerenderWithZoom: (nextZoom: number) => rerender(hud(nextZoom)) };
 }
 
 describe('parseZoomPercentInput', () => {
@@ -151,5 +152,17 @@ describe('CanvasViewportHud zoom readout', () => {
 
     expect(onSetZoom).not.toHaveBeenCalled();
     expect(screen.getByTestId('viewport-zoom')).toHaveTextContent('Zoom: 50%');
+  });
+});
+
+describe('CanvasViewportHud zoom buttons', () => {
+  it('asks for a step out and a step in', async () => {
+    const user = userEvent.setup();
+    const { onStepZoom } = renderHud(0.09375);
+
+    await user.click(screen.getByRole('button', { name: 'Zoom out' }));
+    await user.click(screen.getByRole('button', { name: 'Zoom in' }));
+
+    expect(onStepZoom.mock.calls).toEqual([['out'], ['in']]);
   });
 });

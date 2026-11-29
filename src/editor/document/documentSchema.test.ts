@@ -11,7 +11,7 @@ import {
   createRectangleItem,
   createTextItem,
 } from './documentDefaults';
-import { parseProjectDocument, serializeProjectDocument } from './documentSchema';
+import { parseCanvasNodes, parseProjectDocument, serializeProjectDocument } from './documentSchema';
 
 describe('document schema', () => {
   it('round-trips a valid recursive project document and preserves node order', () => {
@@ -489,5 +489,80 @@ describe('document schema', () => {
     }
 
     expect(node.generatorParams).toMatchObject({ generatorType: 'bands', stripeCentered: true });
+  });
+
+  // A decimal typed into a count box used to be saved as typed.
+  it.each([
+    ['bands', 'stripeCount'],
+    ['burst', 'burstRays'],
+    ['zigzags', 'count'],
+    ['perspectiveGrid', 'perspectiveDepth'],
+    ['perspectiveGrid', 'perspectiveRows'],
+    ['scanlines', 'scanlineHeight'],
+    ['scanlines', 'scanlineSpacing'],
+    ['shapes', 'count'],
+  ])('opens a file whose %s layer was saved with a decimal %s, rounded', (generatorType, key) => {
+    const document = createDefaultProjectDocument();
+    document.nodes = [createGeneratorItem(generatorType, 1024, 1024)];
+    const file = JSON.parse(serializeProjectDocument(document));
+    file.nodes[0].generatorParams[key] = 5.5;
+
+    const parsed = parseProjectDocument(file);
+    const node = parsed.nodes[0];
+    if (node?.kind !== 'generator') {
+      throw new Error('Expected generator node.');
+    }
+
+    expect(node.generatorParams).toMatchObject({ generatorType, [key]: 6 });
+  });
+
+  it('pastes a generator layer that was copied with a decimal count, rounded', () => {
+    const layer = createGeneratorItem('bands', 1024, 1024);
+    const copied = JSON.parse(
+      JSON.stringify([{ ...layer, generatorParams: { ...layer.generatorParams, stripeCount: 5.5 } }]),
+    );
+
+    const [pasted] = parseCanvasNodes(copied);
+    if (pasted?.kind !== 'generator') {
+      throw new Error('Expected generator node.');
+    }
+
+    expect(pasted.generatorParams).toMatchObject({ stripeCount: 6 });
+  });
+
+  it('keeps the locked and hidden state of a group through a saved file', () => {
+    const document = createDefaultProjectDocument();
+    document.nodes = [
+      { ...createGroupNode([createRectangleItem()]), locked: true, hidden: true, opacity: 0.5 },
+    ];
+
+    const parsed = parseProjectDocument(JSON.parse(serializeProjectDocument(document)));
+
+    expect(parsed.nodes[0]).toMatchObject({ kind: 'group', locked: true, hidden: true, opacity: 0.5 });
+  });
+
+  it('opens a group saved without a locked or hidden state as unlocked and visible', () => {
+    const document = createDefaultProjectDocument();
+    document.nodes = [createGroupNode([createRectangleItem()])];
+    const file = JSON.parse(serializeProjectDocument(document));
+    delete file.nodes[0].locked;
+    delete file.nodes[0].hidden;
+
+    const parsed = parseProjectDocument(file);
+
+    expect(parsed.nodes[0]).toMatchObject({ kind: 'group', locked: false, hidden: false });
+  });
+
+  it('keeps the locked and hidden state of a pasted group, nested ones included', () => {
+    const inner = { ...createGroupNode([createRectangleItem()]), hidden: true };
+    const outer = { ...createGroupNode([inner, createRectangleItem()]), locked: true };
+
+    const [pasted] = parseCanvasNodes(JSON.parse(JSON.stringify([outer])));
+    if (pasted?.kind !== 'group') {
+      throw new Error('Expected group node.');
+    }
+
+    expect(pasted).toMatchObject({ locked: true, hidden: false });
+    expect(pasted.children[0]).toMatchObject({ kind: 'group', locked: false, hidden: true });
   });
 });

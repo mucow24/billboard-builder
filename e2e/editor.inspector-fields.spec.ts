@@ -30,7 +30,7 @@ async function openRectangleGeometry(page: Page) {
 }
 
 test.describe('inspector fields', () => {
-  test('PI-13 Escape in a number box discards the typed value', async ({ page }) => {
+  test('PI-19 Escape in a number box discards the typed value', async ({ page }) => {
     await openRectangleGeometry(page);
     await expect(undoButton(page)).toBeDisabled();
 
@@ -56,7 +56,7 @@ test.describe('inspector fields', () => {
     expect(saved.nodes).toEqual([expect.objectContaining({ id: 'r1', x: 100, cornerRadius: 0 })]);
   });
 
-  test('PI-14 Enter in a number box records one undo step', async ({ page }) => {
+  test('PI-20 Enter in a number box records one undo step', async ({ page }) => {
     await openRectangleGeometry(page);
     const x = page.getByRole('spinbutton', { name: 'X', exact: true });
     await x.click();
@@ -71,7 +71,7 @@ test.describe('inspector fields', () => {
     await expect(undoButton(page)).toBeDisabled();
   });
 
-  test('PI-14 focusing a number box and leaving it without typing records nothing', async ({ page }) => {
+  test('PI-20 focusing a number box and leaving it without typing records nothing', async ({ page }) => {
     await openRectangleGeometry(page);
     await expect(undoButton(page)).toBeDisabled();
 
@@ -83,7 +83,7 @@ test.describe('inspector fields', () => {
     await expect(undoButton(page)).toBeDisabled();
   });
 
-  test('PI-15 typing in Text content is one undo step', async ({ page }) => {
+  test('PI-21 typing in Text content is one undo step', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -108,7 +108,7 @@ test.describe('inspector fields', () => {
     await expect(undoButton(page)).toBeDisabled();
   });
 
-  test('PI-15 Ctrl+Z while Text content still has focus undoes the typing', async ({ page }) => {
+  test('PI-21 Ctrl+Z while Text content still has focus undoes the typing', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -131,7 +131,7 @@ test.describe('inspector fields', () => {
     await expect(field).toBeFocused();
   });
 
-  test('PI-16 clearing a canvas size box and typing a new size gives that size', async ({ page }) => {
+  test('PI-22 clearing a canvas size box and typing a new size gives that size', async ({ page }) => {
     await openFreshEditor(page);
     await chooseCanvasPreset(page, '1024 x 1024');
     const width = page.getByLabel('Canvas width');
