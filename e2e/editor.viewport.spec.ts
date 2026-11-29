@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import {
+  canvasPointToPage,
   canvasPointsToPage,
   clickItem,
   createProjectDocument,
@@ -134,5 +135,29 @@ test.describe('viewport tools over selection handles', () => {
     const after = await readStageDebug(page);
     expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
     expect(after.selectedItems?.map((item) => item.width)).toEqual([200, 200]);
+  });
+});
+
+test.describe('wheel zoom', () => {
+  test('VP-16 the wheel zooms back in from a very low zoom typed into the readout', async ({ page }) => {
+    await openEditor(page);
+    await page.getByTestId('viewport-zoom').click();
+    await page.keyboard.type('1');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('viewport-zoom')).toContainText('Zoom: 2%');
+    const low = (await readStageDebug(page)).viewport.zoom;
+
+    const target = await canvasPointToPage(page, { x: 300, y: 300 });
+    await page.mouse.move(target.x, target.y);
+    await page.mouse.wheel(0, -100);
+    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(low);
+
+    // And the HUD's zoom-out button does not drop to the 0.1% floor.
+    await page.getByRole('button', { name: 'Set zoom to 100%' }).click();
+    await page.getByTestId('viewport-zoom').click();
+    await page.keyboard.type('10');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: 'Zoom out' }).click();
+    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(0.05);
   });
 });

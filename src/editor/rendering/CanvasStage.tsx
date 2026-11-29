@@ -259,8 +259,8 @@ export function CanvasStage({
         canvasWidth={document.canvas.width}
         onFitCanvas={viewport.fitCanvasToViewport}
         onSetZoom={viewport.setZoomFromHud}
+        onStepZoom={viewport.stepZoomFromHud}
         zoom={viewport.zoom}
-        zoomStep={viewport.zoomOutFromHudStep}
       />
       <PixiCanvasScene
         ref={stageRef}
