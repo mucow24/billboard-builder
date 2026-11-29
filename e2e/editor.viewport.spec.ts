@@ -139,6 +139,26 @@ test.describe('viewport tools over selection handles', () => {
 });
 
 test.describe('wheel zoom', () => {
+  test('VP-14 a sideways wheel (deltaX only, or mostly) does not zoom', async ({ page }) => {
+    await openEditor(page);
+    const target = await canvasPointToPage(page, { x: 300, y: 300 });
+    await page.mouse.move(target.x, target.y);
+    const before = (await readStageDebug(page)).viewport;
+
+    await page.mouse.wheel(100, 0);
+    await page.mouse.wheel(-100, 0);
+    await page.mouse.wheel(120, 10);
+    // A vertical wheel out afterwards still zooms, and it arrives last: once
+    // it has, the sideways events have been handled too.
+    await page.mouse.wheel(0, 100);
+    await expect
+      .poll(async () => (await readStageDebug(page)).viewport.zoom)
+      .toBeLessThan(before.zoom);
+    const after = (await readStageDebug(page)).viewport;
+    // One wheel step out (snapped to the zoom grid), not three in and one out.
+    expect(after.zoom).toBeGreaterThan(before.zoom / 1.3);
+  });
+
   test('VP-16 the wheel zooms back in from a very low zoom typed into the readout', async ({ page }) => {
     await openEditor(page);
     await page.getByTestId('viewport-zoom').click();
