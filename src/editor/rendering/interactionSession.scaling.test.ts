@@ -15,7 +15,10 @@ const canvasBounds = { x: 0, y: 0, width: 4000, height: 4000 };
 
 function logoText(): TextCanvasItem {
   return {
-    ...createTextItem({ id: 'word', x: 100, y: 100, width: 200, height: 60 }),
+    // One short word, so the 60 px box holds its text: a resize makes a text
+    // box at least as tall as its wrapped text, and these tests are about
+    // boxes that scale by the frame's factor alone.
+    ...createTextItem({ id: 'word', x: 100, y: 100, width: 200, height: 60, text: 'Logo' }),
     fontSize: 40,
     letterSpacing: 3,
     strokeWidth: 2,
