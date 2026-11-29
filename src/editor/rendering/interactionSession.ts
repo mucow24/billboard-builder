@@ -86,6 +86,8 @@ interface ItemSession extends InteractionSessionBase {
 export interface DragSession extends ItemSession {
   kind: 'drag';
   axisLock?: 'x' | 'y';
+  /** Set once the pointer has left the click slop; see `withinClickSlop`. */
+  leftClickSlop?: boolean;
 }
 
 export interface ResizeSession extends ItemSession {
@@ -127,6 +129,8 @@ interface GroupSessionBase extends InteractionSessionBase {
 export interface GroupDragSession extends GroupSessionBase {
   kind: 'group-drag';
   currentPointer: Point;
+  /** Set once the pointer has left the click slop; see `withinClickSlop`. */
+  leftClickSlop?: boolean;
   axisLock?: 'x' | 'y';
 }
 
@@ -187,12 +191,16 @@ function isScalingResize(session: InteractionSession): boolean {
   );
 }
 
-// Pointer travel (canvas units) up to which a press-and-release on an item or
-// handle is a click rather than a drag.
+// Pointer travel (screen pixels) up to which a press-and-release on an item or
+// handle is a click rather than a drag. Divide by the zoom to compare it with
+// canvas-unit travel.
 export const PICKUP_DRAG_THRESHOLD = 3;
 
+// Pointer travel (screen pixels) after which a Shift-drag locks to its axis.
+const SHIFT_AXIS_LOCK_DISTANCE = 6;
+
 export type InteractionCommit =
-  // The gesture changes nothing (a tap on a line's "+").
+  // The gesture changes nothing (a click on an item, a tap on a line's "+").
   | { kind: 'none' }
   | { kind: 'create'; item: CanvasItem; nextTool: 'select' }
   | { kind: 'marquee'; nodeIds: string[] }
@@ -902,6 +910,20 @@ function getGroupResizeAnchor(bounds: RenderBox, handle: ResizeHandle): Point | 
   };
 }
 
+/**
+ * Whether a drag has stayed a click so far: the pointer has never been
+ * `PICKUP_DRAG_THRESHOLD` screen pixels from its press. Until it has, the item
+ * shows unmoved and unsnapped (the solver would snap even an unmoved box onto
+ * a nearby guide), and a release commits nothing.
+ */
+function withinClickSlop(session: DragSession | GroupDragSession, pointer: Point, zoom: number) {
+  return (
+    !session.leftClickSlop &&
+    Math.hypot(pointer.x - session.pointerStart.x, pointer.y - session.pointerStart.y) <
+      PICKUP_DRAG_THRESHOLD / zoom
+  );
+}
+
 export function resolveInteractionSession(
   current: InteractionSession,
   pointer: Point,
@@ -933,12 +955,15 @@ export function resolveInteractionSession(
       };
     }
     case 'drag': {
+      if (withinClickSlop(current, pointer, zoom)) {
+        return { ...current, guides: [] };
+      }
       let resolvedPointer = pointer;
       let axisLock = current.axisLock;
       const deltaX = pointer.x - current.pointerStart.x;
       const deltaY = pointer.y - current.pointerStart.y;
       if (currentWithModifiers.shiftConstrain) {
-        if (!axisLock && Math.hypot(deltaX, deltaY) >= 6) {
+        if (!axisLock && Math.hypot(deltaX, deltaY) >= SHIFT_AXIS_LOCK_DISTANCE / zoom) {
           axisLock = Math.abs(deltaX) >= Math.abs(deltaY) ? 'x' : 'y';
         }
         if (axisLock === 'x') {
@@ -958,7 +983,14 @@ export function resolveInteractionSession(
         threshold,
         cache
       );
-      return { ...current, snapCache: cache, axisLock, previewItem: next.item, guides: next.guides };
+      return {
+        ...current,
+        leftClickSlop: true,
+        snapCache: cache,
+        axisLock,
+        previewItem: next.item,
+        guides: next.guides,
+      };
     }
     case 'resize': {
       const next = solveResizeSession(
@@ -1002,12 +1034,15 @@ export function resolveInteractionSession(
     case 'marquee':
       return { ...current, currentPointer: pointer };
     case 'group-drag': {
+      if (withinClickSlop(current, pointer, zoom)) {
+        return { ...current, guides: [] };
+      }
       let dragDeltaX = pointer.x - current.pointerStart.x;
       let dragDeltaY = pointer.y - current.pointerStart.y;
       // Shift locks the drag to an axis, as for a single item ('drag' above).
       let axisLock = current.axisLock;
       if (currentWithModifiers.shiftConstrain) {
-        if (!axisLock && Math.hypot(dragDeltaX, dragDeltaY) >= 6) {
+        if (!axisLock && Math.hypot(dragDeltaX, dragDeltaY) >= SHIFT_AXIS_LOCK_DISTANCE / zoom) {
           axisLock = Math.abs(dragDeltaX) >= Math.abs(dragDeltaY) ? 'x' : 'y';
         }
         if (axisLock === 'x') {
@@ -1038,6 +1073,7 @@ export function resolveInteractionSession(
       const totalDeltaY = dragDeltaY + snapDeltaY;
       return {
         ...current,
+        leftClickSlop: true,
         snapCache: cache,
         axisLock,
         currentPointer: {
@@ -1160,9 +1196,15 @@ export function resolveInteractionSession(
 
 export function buildInteractionCommit(
   resolved: InteractionSession,
-  context: { nodes: CanvasNode[]; pointer: Point; canvasBounds: RenderBox }
+  context: {
+    nodes: CanvasNode[];
+    pointer: Point;
+    canvasBounds: RenderBox;
+    /** The viewport zoom: click-versus-drag thresholds are in screen pixels. */
+    zoom?: number;
+  }
 ): InteractionCommit {
-  const { nodes, pointer } = context;
+  const { nodes, pointer, zoom = 1 } = context;
   // A scaling resize changed the items' pixel-sized settings as well as their
   // boxes, so those are committed too.
   const scaled = isScalingResize(resolved);
@@ -1180,8 +1222,8 @@ export function buildInteractionCommit(
       pointer.y - resolved.pointerStart.y,
     );
     const item =
-      !resolved.previewItem || travel <= CREATE_CLICK_THRESHOLD
-        ? buildCreatedItem(resolved.tool, resolved.pointerStart, pointer)
+      !resolved.previewItem || travel <= CREATE_CLICK_THRESHOLD / zoom
+        ? buildCreatedItem(resolved.tool, resolved.pointerStart, pointer, zoom)
         : resolved.previewItem;
     return {
       kind: 'create',
@@ -1195,6 +1237,12 @@ export function buildInteractionCommit(
       kind: 'marquee',
       nodeIds: getMarqueeSelection(resolved, nodes),
     };
+  }
+
+  // A press and release on an item whose pointer never left the click slop
+  // is a click: it moves nothing (see `withinClickSlop`).
+  if ((resolved.kind === 'drag' || resolved.kind === 'group-drag') && withinClickSlop(resolved, pointer, zoom)) {
+    return { kind: 'none' };
   }
 
   if ('previewItems' in resolved) {
@@ -1254,7 +1302,7 @@ export function buildInteractionCommit(
     resolved.insertedVertex &&
     isLineItem(resolved.previewItem) &&
     Math.hypot(pointer.x - resolved.pointerStart.x, pointer.y - resolved.pointerStart.y) <=
-      PICKUP_DRAG_THRESHOLD
+      PICKUP_DRAG_THRESHOLD / zoom
   ) {
     return { kind: 'none' };
   }

@@ -88,6 +88,8 @@ import type { RichTextShadowInput, ShadowCaster } from './richTextShadow';
 import { measureTextBaselineShift } from './textBaselineShift';
 import { getTextMeasuringContext, measureTextRasterPadding } from './textRasterPadding';
 import { configureZoomScaledFilter, registerZoomScaledFilter } from './zoomScaledFilters';
+import { isItemDoubleClick, itemPressBecameDrag, type ItemPress } from './itemDoubleClick';
+import { openChainHitPad } from '../interactionHitTesting';
 
 // Stable reference so `pivot` prop doesn't trigger reconciliation every render.
 const ZERO_PIVOT = { x: 0, y: 0 } as const;
@@ -1124,8 +1126,12 @@ interface PixiItemLayerProps {
   /**
    * The pointer came over an item a click would land on, or left it. Leaving
    * is also reported when the item stops taking clicks or goes away.
+   *
+   * Coming over carries the element the browser aimed the pointer event at.
+   * Pixi hit-tests pointer moves anywhere on the page, so an item is "under"
+   * a pointer that is over a panel or the toolbar laid over the canvas.
    */
-  onItemHoverChange: (itemId: string, hovering: boolean) => void;
+  onItemHoverChange: (itemId: string, hovering: boolean, pointerTarget?: EventTarget | null) => void;
   spacebarHeld: boolean;
   startPanDrag: (pointer: Point) => void;
   toCanvasPointer: (pointer: Point) => Point;
@@ -1160,10 +1166,33 @@ export function PixiItemLayer({
   devicePixelRatio,
 }: PixiItemLayerProps) {
   const interactive = activeTool === 'select';
-  // PixiJS federated events don't include dblclick, so detect manually: two
-  // presses on the same item in quick succession. One record for the layer,
-  // so a press on another item in between breaks the pair.
-  const lastClickRef = useRef<LastItemClick | null>(null);
+  // PixiJS federated events don't include dblclick, so presses on items are
+  // paired here (see itemDoubleClick.ts). One record for the layer: the last
+  // press on an item that may still be the first half of a double-click.
+  const lastClickRef = useRef<ItemPress | null>(null);
+  // Every press on the page is counted before Pixi sees it (capture phase on
+  // the window), so a press anywhere else between two presses on an item -
+  // blank canvas, a handle, another item - breaks the pair. A press whose
+  // held pointer moves far enough is a drag, and never the first half of a
+  // double-click.
+  const pressSerialRef = useRef(0);
+  useEffect(() => {
+    const countPress = () => {
+      pressSerialRef.current += 1;
+    };
+    const dropDraggedPress = (event: PointerEvent) => {
+      const last = lastClickRef.current;
+      if (last && event.buttons & 1 && itemPressBecameDrag(last, event.clientX, event.clientY)) {
+        lastClickRef.current = null;
+      }
+    };
+    window.addEventListener('pointerdown', countPress, true);
+    window.addEventListener('pointermove', dropDraggedPress, true);
+    return () => {
+      window.removeEventListener('pointerdown', countPress, true);
+      window.removeEventListener('pointermove', dropDraggedPress, true);
+    };
+  }, []);
 
   return (
     <>
@@ -1178,6 +1207,7 @@ export function PixiItemLayer({
             interactive={interactive}
             item={item}
             lastClickRef={lastClickRef}
+            pressSerialRef={pressSerialRef}
             onItemPointerDown={onItemPointerDown}
             onItemDoubleClick={onItemDoubleClick}
             onItemHoverChange={onItemHoverChange}
@@ -1193,12 +1223,6 @@ export function PixiItemLayer({
   );
 }
 
-/** The last press that could be the first half of a double-click. */
-interface LastItemClick {
-  itemId: string;
-  at: number;
-}
-
 interface PixiItemViewProps {
   canvasWidth: number;
   canvasHeight: number;
@@ -1206,7 +1230,9 @@ interface PixiItemViewProps {
   interactive: boolean;
   item: RenderableCanvasItem;
   /** Shared by the layer's items; see PixiItemLayer. */
-  lastClickRef: { current: LastItemClick | null };
+  lastClickRef: { current: ItemPress | null };
+  /** How many presses the page has seen, this one included while it is handled. */
+  pressSerialRef: { readonly current: number };
   onItemPointerDown: PixiItemLayerProps['onItemPointerDown'];
   onItemDoubleClick: PixiItemLayerProps['onItemDoubleClick'];
   onItemHoverChange: PixiItemLayerProps['onItemHoverChange'];
@@ -1226,6 +1252,7 @@ const PixiItemView = memo(function PixiItemView({
   interactive,
   item,
   lastClickRef,
+  pressSerialRef,
   onItemPointerDown,
   onItemDoubleClick,
   onItemHoverChange,
@@ -1285,16 +1312,20 @@ const PixiItemView = memo(function PixiItemView({
         // Rapid ones must each count, never pair up into a double-click.
         lastClickRef.current = null;
       } else {
-        // Double-click detection
-        const now = Date.now();
-        const last = lastClickRef.current;
-        if (last && last.itemId === item.id && now - last.at < 400) {
+        const press: ItemPress = {
+          itemId: item.id,
+          at: Date.now(),
+          clientX: nativeEvent.clientX,
+          clientY: nativeEvent.clientY,
+          pressSerial: pressSerialRef.current,
+        };
+        if (isItemDoubleClick(lastClickRef.current, press)) {
           lastClickRef.current = null;
           e.stopPropagation();
           onItemDoubleClick(item);
           return;
         }
-        lastClickRef.current = { itemId: item.id, at: now };
+        lastClickRef.current = press;
       }
 
       e.stopPropagation();
@@ -1306,7 +1337,7 @@ const PixiItemView = memo(function PixiItemView({
         nativeEvent,
       );
     },
-    [interactive, item, lastClickRef, onItemDoubleClick, onItemPointerDown, spacebarHeld, startPanDrag, toCanvasPointer],
+    [interactive, item, lastClickRef, onItemDoubleClick, onItemPointerDown, pressSerialRef, spacebarHeld, startPanDrag, toCanvasPointer],
   );
 
   const eventMode = interactive && !item.locked ? 'static' as const : 'none' as const;
@@ -1317,7 +1348,10 @@ const PixiItemView = memo(function PixiItemView({
   // Bound to both "over" and "move" on purpose. A move counts as coming over
   // too: Pixi sends "over" once per item, and not again for an item that the
   // pointer never left while it took no events.
-  const handleMouseOver = useCallback(() => onItemHoverChange(itemId, true), [itemId, onItemHoverChange]);
+  const handleMouseOver = useCallback(
+    (event: FederatedPointerEvent) => onItemHoverChange(itemId, true, event.nativeEvent?.target),
+    [itemId, onItemHoverChange],
+  );
   const handleMouseOut = useCallback(() => onItemHoverChange(itemId, false), [itemId, onItemHoverChange]);
   // Pixi sends no "out" to an item that stops taking events (another tool, a
   // lock) or is removed while the pointer is on it.
@@ -1475,7 +1509,9 @@ const PixiItemView = memo(function PixiItemView({
 
   // Exact hit testing in local space against the straight-edged vertex ring:
   // closed polygons hit on the fill plus the stroke band, open chains hit on a
-  // padded corridor along the stroke.
+  // padded corridor along the stroke, as wide on screen at any zoom.
+  const openChainPad =
+    item.kind === 'polygon' && !item.closed ? openChainHitPad(item.strokeWidth, zoom) : null;
   const polygonHitArea = useMemo(() => {
     if (item.kind !== 'polygon') return null;
     const polygon = item as RenderableCanvasItem & { kind: 'polygon' };
@@ -1491,12 +1527,12 @@ const PixiItemView = memo(function PixiItemView({
           (rim > 0 && distanceToPolygonEdges({ x, y }, local, true) <= rim),
       };
     }
-    const pad = Math.max(polygon.strokeWidth / 2 + 8, 12);
+    const pad = openChainPad ?? 0;
     return {
       contains: (x: number, y: number) =>
         distanceToPolygonEdges({ x, y }, local, false) <= pad,
     };
-  }, [item]);
+  }, [item, openChainPad]);
 
   // Generators render a full-canvas pattern at origin (different layout from other items).
   if (item.kind === 'generator') {

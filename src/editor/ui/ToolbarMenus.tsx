@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { CANVAS_PRESETS } from '../document/documentDefaults';
 import type { CanvasSize } from '../document/documentTypes';
+import { useHistoryInteraction } from '../state/useHistoryInteraction';
 import { ColorPickerControl } from './ColorPickerControl';
 import { ToolbarIcon, ToolbarMenuAction } from './ToolbarPrimitives';
 import { joinClassNames, modKey } from './toolbarUtils';
@@ -159,6 +160,12 @@ function CanvasSizeInput({ label, onChange, value }: CanvasSizeInputProps) {
       onChange(next);
     },
   });
+  // The canvas follows each keystroke, but one typed size is one undo step:
+  // the first size sent opens a history interaction, and leaving the box or
+  // pressing Enter closes it. Ctrl+Z in the box is the browser's own undo of
+  // the typing (the canvas shortcuts leave text fields alone), which stays
+  // inside the same step.
+  const { start: startTyping, end: endTyping } = useHistoryInteraction();
 
   useEffect(() => {
     setDraft((current) => (current !== '' && Number(current) === value ? current : String(value)));
@@ -172,14 +179,21 @@ function CanvasSizeInput({ label, onChange, value }: CanvasSizeInputProps) {
       type="number"
       min={1}
       value={draft}
-      onBlur={() => setDraft(String(value))}
+      onBlur={() => {
+        setDraft(String(value));
+        endTyping();
+      }}
       onChange={(event) => {
         const text = event.target.value;
         setDraft(text);
         const size = Number(text);
         if (text !== '' && Number.isFinite(size) && size >= 1) {
+          startTyping();
           onChange(size);
         }
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') endTyping();
       }}
     />
   );

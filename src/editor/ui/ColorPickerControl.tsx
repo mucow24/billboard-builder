@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 
 import { Wheel, type ColorResult } from '@uiw/react-color';
 
-import { computePickerPosition } from './colorPickerPosition';
+import { computeInlinePickerShift, computePickerPosition } from './colorPickerPosition';
 import { useHistoryInteraction } from '../state/useHistoryInteraction';
 import {
   commitHexColorInput,
@@ -80,21 +80,25 @@ export function ColorPickerControl({
 
   useEffect(() => {
     if (!isOpen) {
+      // The next opening is measured where CSS puts the panel, not where it was moved to.
+      setPanelStyle((current) => (Object.keys(current).length === 0 ? current : {}));
       return;
     }
 
-    // Compute position when panel opens (skip for inline — CSS handles it)
-    if (!inline) {
-      const btn = triggerRef.current;
-      const panel = panelRef.current;
-      if (btn && panel) {
-        setPanelStyle(computePickerPosition(
-          btn.getBoundingClientRect(),
-          panel.offsetHeight,
-          document.documentElement.clientWidth,
-          window.innerHeight,
-        ));
-      }
+    // Compute position when panel opens. An inline panel is placed by CSS, beside
+    // its menu item, and only moved up when a short window would cut it off.
+    const btn = triggerRef.current;
+    const panel = panelRef.current;
+    if (!inline && btn && panel) {
+      setPanelStyle(computePickerPosition(
+        btn.getBoundingClientRect(),
+        panel.offsetHeight,
+        document.documentElement.clientWidth,
+        window.innerHeight,
+      ));
+    } else if (inline && panel) {
+      const shift = computeInlinePickerShift(panel.getBoundingClientRect(), window.innerHeight);
+      setPanelStyle(shift === 0 ? {} : { transform: `translateY(${shift}px)` });
     }
 
     function handlePointerDown(event: PointerEvent) {
@@ -226,7 +230,7 @@ export function ColorPickerControl({
                 ref={panelRef}
                 className={panelClassName}
                 id={panelId}
-                style={inline ? undefined : panelStyle}
+                style={panelStyle}
                 onKeyDown={(event) => {
                   if (event.key === 'Escape') {
                     setIsOpen(false);

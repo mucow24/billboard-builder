@@ -4,6 +4,7 @@ import {
   buildInteractionCommit,
   buildRenderedRenderables,
   createCreateSession,
+  createDragSession,
   createGroupDragSession,
   createGroupResizeSession,
   createGroupRotateSession,
@@ -204,19 +205,51 @@ describe('interactionSession', () => {
     expect(commit.item).toMatchObject({ kind: 'rectangle', x: 100, y: 120, width: 160, height: 180 });
   });
 
+  describe('the create click-vs-drag threshold is in screen pixels', () => {
+    const createAt = (zoom: number, start: { x: number; y: number }, end: { x: number; y: number }, move = true) => {
+      const session = createCreateSession('rectangle', start);
+      const resolved = move
+        ? resolveInteractionSession({ ...session, snapDisabled: true }, end, { stageBounds: canvasBounds, zoom })
+        : session;
+      const commit = buildInteractionCommit(resolved, { nodes: [], pointer: end, canvasBounds, zoom });
+      if (commit.kind !== 'create') throw new Error('expected create commit');
+      return commit.item;
+    };
+
+    it('at 800% a 24x16 screen-px drag draws a 3x2 shape, not the default item', () => {
+      expect(createAt(8, { x: 100, y: 100 }, { x: 103, y: 102 })).toMatchObject({ x: 100, y: 100, width: 3, height: 2 });
+    });
+
+    it('at 800% the same drag draws a 3x2 shape when no move was processed', () => {
+      expect(createAt(8, { x: 100, y: 100 }, { x: 103, y: 102 }, false)).toMatchObject({ x: 100, y: 100, width: 3, height: 2 });
+    });
+
+    it('at 20% a click with 1 screen px of jitter drops the default item centred on the click', () => {
+      const item = createAt(0.2, { x: 500, y: 500 }, { x: 505, y: 500 });
+      expect(item.width).toBeGreaterThan(50);
+      expect(item.height).toBeGreaterThan(50);
+      expect(item.x + item.width / 2).toBeCloseTo(500, 0);
+      expect(item.y + item.height / 2).toBeCloseTo(500, 0);
+    });
+
+    it('at 20% a 5 screen-px drag still draws a drag-sized shape', () => {
+      expect(createAt(0.2, { x: 500, y: 500 }, { x: 525, y: 510 })).toMatchObject({ x: 500, y: 500, width: 25, height: 10 });
+    });
+  });
+
   describe('edge "+" commits', () => {
     const lineEnds = [{ x: 100, y: 100 }, { x: 300, y: 100 }];
     const plus = { x: 200, y: 100 };
 
-    function commitInsert(item: ReturnType<typeof createLineItem>, pointer: { x: number; y: number }) {
+    function commitInsert(item: ReturnType<typeof createLineItem>, pointer: { x: number; y: number }, zoom = 1) {
       const session = createPolygonEdgeInsertSession(item, 0, plus, []);
       if (!session) throw new Error('expected an insert session');
       const resolved = resolveInteractionSession(
         { ...session, snapDisabled: true },
         pointer,
-        { stageBounds: canvasBounds },
+        { stageBounds: canvasBounds, zoom },
       );
-      return buildInteractionCommit(resolved, { nodes: [item], pointer, canvasBounds });
+      return buildInteractionCommit(resolved, { nodes: [item], pointer, canvasBounds, zoom });
     }
 
     it('adds nothing when a line "+" is tapped, even with a little jitter', () => {
@@ -224,6 +257,15 @@ describe('interactionSession', () => {
 
       expect(commitInsert(line, plus)).toEqual({ kind: 'none' });
       expect(commitInsert(line, { x: 202, y: 102 })).toEqual({ kind: 'none' });
+    });
+
+    it('judges the tap in screen pixels: a pixel of jitter at 10% adds nothing, a 16-pixel drag at 800% splits', () => {
+      const line = createLineItem({ vertices: lineEnds });
+
+      expect(commitInsert(line, { x: 210, y: 100 }, 0.1)).toEqual({ kind: 'none' });
+      const commit = commitInsert(line, { x: 200, y: 102 }, 8);
+      if (commit.kind !== 'single-item') throw new Error('expected a single-item commit');
+      expect(commit.changes).toMatchObject({ vertices: [lineEnds[0], { x: 200, y: 102 }, lineEnds[1]] });
     });
 
     it('splits a line when its "+" is dragged out', () => {
@@ -246,6 +288,88 @@ describe('interactionSession', () => {
       expect(commit.changes).toMatchObject({
         vertices: [lineEnds[0], plus, lineEnds[1], { x: 300, y: 300 }, { x: 100, y: 300 }],
       });
+    });
+  });
+
+  describe('a press and release within the click slop moves nothing', () => {
+    // 3 units off the canvas centre lines: inside the snap distance at zoom 1.
+    const nearGuides = createRectangleItem({ id: 'near', x: 515, y: 515, width: 200, height: 160 });
+    const other = createRectangleItem({ id: 'other', x: 100, y: 100, width: 80, height: 60 });
+    const press = { x: 600, y: 600 };
+
+    const commitDrag = (release: { x: number; y: number }, zoom: number) => {
+      const session = createDragSession(nearGuides, press, [other]);
+      const resolved = resolveInteractionSession(session, release, { stageBounds: canvasBounds, zoom });
+      return buildInteractionCommit(resolved, { nodes: [nearGuides, other], pointer: release, canvasBounds, zoom });
+    };
+
+    it('commits nothing for a drag that never moved', () => {
+      expect(commitDrag(press, 1)).toEqual({ kind: 'none' });
+      expect(commitDrag({ x: 601, y: 601 }, 1)).toEqual({ kind: 'none' });
+    });
+
+    it('shows the box unmoved and unsnapped while the pointer stays inside the slop', () => {
+      const resolved = resolveInteractionSession(createDragSession(nearGuides, press, [other]), { x: 601, y: 600 }, {
+        stageBounds: canvasBounds,
+      });
+      if (resolved.kind !== 'drag') throw new Error('expected a drag session');
+
+      expect(resolved.previewItem).toMatchObject({ x: 515, y: 515 });
+      expect(resolved.guides).toEqual([]);
+    });
+
+    it('once the pointer has left the slop, coming back inside it still snaps, and commits what it showed', () => {
+      const session = createDragSession(nearGuides, press, [other]);
+      const away = resolveInteractionSession(session, { x: 650, y: 650 }, { stageBounds: canvasBounds });
+      const back = resolveInteractionSession(away, { x: 601, y: 600 }, { stageBounds: canvasBounds });
+      if (back.kind !== 'drag') throw new Error('expected a drag session');
+      expect(back.previewItem).toMatchObject({ x: 512, y: 512 });
+      expect(back.guides).not.toEqual([]);
+
+      const atRelease = resolveInteractionSession(back, { x: 601, y: 600 }, { stageBounds: canvasBounds });
+      expect(
+        buildInteractionCommit(atRelease, {
+          nodes: [nearGuides, other],
+          pointer: { x: 601, y: 600 },
+          canvasBounds,
+          zoom: 1,
+        }),
+      ).toMatchObject({ kind: 'single-item', itemId: 'near', changes: { x: 512, y: 512 } });
+    });
+
+    it('shows a group unmoved and unsnapped while the pointer stays inside the slop', () => {
+      const session = createGroupDragSession(press, {
+        selectedItems: [nearGuides, other],
+        siblingItems: [],
+        activeSelectionFrame: { bounds: { x: 100, y: 100, width: 615, height: 575 }, rotation: 0 },
+      });
+      if (!session) throw new Error('expected a group drag session');
+      const resolved = resolveInteractionSession(session, { x: 601, y: 601 }, { stageBounds: canvasBounds });
+      if (resolved.kind !== 'group-drag') throw new Error('expected a group drag session');
+
+      expect(resolved.previewItems).toEqual(session.previewItems);
+      expect(resolved.guides).toEqual([]);
+    });
+
+    it('judges the slop in screen pixels', () => {
+      // 8 canvas units at 25% is 2 screen pixels: a click.
+      expect(commitDrag({ x: 608, y: 600 }, 0.25)).toEqual({ kind: 'none' });
+      // 1 canvas unit at 400% is 4 screen pixels: a drag.
+      expect(commitDrag({ x: 601, y: 600 }, 4)).toMatchObject({ kind: 'single-item', itemId: 'near' });
+    });
+
+    it('commits nothing for a group drag that never moved', () => {
+      const session = createGroupDragSession(press, {
+        selectedItems: [nearGuides, other],
+        siblingItems: [],
+        activeSelectionFrame: { bounds: { x: 100, y: 100, width: 615, height: 575 }, rotation: 0 },
+      });
+      if (!session) throw new Error('expected a group drag session');
+      const resolved = resolveInteractionSession(session, press, { stageBounds: canvasBounds });
+
+      expect(
+        buildInteractionCommit(resolved, { nodes: [nearGuides, other], pointer: press, canvasBounds, zoom: 1 }),
+      ).toEqual({ kind: 'none' });
     });
   });
 
