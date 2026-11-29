@@ -19,6 +19,7 @@ import { createPixiRendererHandle } from '../renderer/pixiRendererHandle';
 
 import { PixiImageCropContent, PixiImageCropOverlay } from './PixiImageCropOverlay';
 import { PixiItemLayer } from './PixiItemLayer';
+import type { ItemPressMode } from './PixiItemLayer';
 import { CHECKERBOARD_ALPHA, CHECKERBOARD_TILE_SCALE, getCheckerboardTile } from './checkerboardTile';
 import { PixiHoverOutline, PixiSelectionOverlay } from './PixiSelectionOverlay';
 import type { HoverOutline } from './hoverOutline';
@@ -95,6 +96,8 @@ interface PixiCanvasSceneProps {
     nativeEvent?: MouseEvent,
   ) => void;
   onStageMouseDown: (event: CanvasPointerEvent) => void;
+  /** What a press on an item is for, as the editor is now (see ItemPressMode). */
+  readItemPressMode: () => ItemPressMode;
   onStageMouseLeave: () => void;
   onStageMouseMove: (event: CanvasPointerEvent) => void;
   onStageMouseUp: (event: CanvasPointerEvent) => void;
@@ -156,6 +159,7 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
       hoverOutline,
       onItemHoverChange,
       onStageMouseDown,
+      readItemPressMode,
       onStageMouseLeave,
       onStageMouseMove,
       onStageMouseUp,
@@ -229,6 +233,12 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
         onStageWheel(normalizePixiEvent(e));
       },
       [onStageWheel],
+    );
+    // A press on an item under another tool than Select is the canvas's:
+    // the stage handler gets it as a press on the canvas surface.
+    const handleItemCanvasPress = useCallback(
+      (e: FederatedPointerEvent) => onStageMouseDown({ ...normalizePixiEvent(e), isCanvasSurface: true }),
+      [onStageMouseDown],
     );
     const handleMouseLeave = useCallback(
       () => onStageMouseLeave(),
@@ -451,14 +461,14 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
               <pixiContainer ref={exportContainerRef} label="export-content">
                 <pixiGraphics label="canvas-surface" draw={drawBackground} eventMode="none" />
                 <PixiItemLayer
-                  activeTool={activeTool}
                   canvasWidth={canvasWidth}
                   canvasHeight={canvasHeight}
                   items={sceneItems}
                   onItemPointerDown={handleItemPointerDown}
                   onItemDoubleClick={handleItemDoubleClick}
+                  onCanvasPress={handleItemCanvasPress}
+                  readItemPressMode={readItemPressMode}
                   onItemHoverChange={onItemHoverChange}
-                  spacebarHeld={spacebarHeld}
                   startPanDrag={startPanDrag}
                   toCanvasPointer={toCanvasPointer}
                   zoom={zoom}
