@@ -799,6 +799,23 @@ describe('document normalizer', () => {
     },
   );
 
+  // Typing a count far past the slider is how the generators are used.
+  it.each(cappedWholeNumberFields)(
+    'keeps a saved $key of a $generatorType layer far past its slider, such as 100000',
+    ({ generatorType, key }) => {
+      const layer = createGeneratorItem(generatorType, 1024, 1024);
+      const largeParams = { ...layer.generatorParams, [key]: 100000 };
+
+      const normalized = normalizeProjectDocument({
+        version: 2,
+        nodes: [{ ...layer, generatorParams: largeParams } as GeneratorCanvasItem],
+        fonts: [],
+      });
+
+      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({ [key]: 100000 });
+    },
+  );
+
   it('caps the generator counts', () => {
     expect(cappedWholeNumberFields.map((field) => `${field.generatorType}.${field.key}`).sort()).toEqual([
       'bands.stripeCount',

@@ -29,6 +29,12 @@ describe('generator count fields', () => {
     );
   });
 
+  // Counts above a thousand are in everyday use: the limit only stops a slip
+  // like 1e8 from freezing the tab.
+  it('sets the limit at a million', () => {
+    expect(MAX_GENERATOR_COUNT).toBe(1_000_000);
+  });
+
   it.each(COUNT_FIELDS)('%s accepts no typed count above the limit', (id) => {
     expect(wholeNumberFields.find((field) => field.id === id)?.textMax).toBe(MAX_GENERATOR_COUNT);
   });
