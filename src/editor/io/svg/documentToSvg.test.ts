@@ -65,6 +65,19 @@ describe('documentToSvg — document scaffold', () => {
   });
 });
 
+describe('documentToSvg — scaled items', () => {
+  it('draws an item width * scaleX by height * scaleY, as the canvas does', () => {
+    const scale = { scaleX: 0.5, scaleY: 2 };
+    const svg = svgOf([
+      createRectangleItem({ x: 10, y: 20, width: 100, height: 50, fill: '#abcdef', strokeWidth: 0, ...scale }),
+      createEllipseItem({ x: 0, y: 0, width: 100, height: 50, strokeWidth: 0, ...scale }),
+    ]);
+
+    expect(svg).toContain('<rect x="0" y="0" width="50" height="100" fill="#abcdef"/>');
+    expect(svg).toMatch(/<ellipse cx="25" cy="50" rx="25" ry="50"/);
+  });
+});
+
 describe('documentToSvg — rectangle', () => {
   it('wraps the item in a translate group and draws the rect in local space', () => {
     const svg = svgOf([

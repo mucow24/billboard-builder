@@ -1,4 +1,5 @@
 import { createFullImageCropRect } from '../document/documentDefaults';
+import { bakeItemScale } from '../document/itemScale';
 import type {
   CanvasItem,
   GuideLine,
@@ -46,16 +47,7 @@ export function buildImagePreviewItem(
  * buildImageCropCommitChanges gives the image its own scale back.
  */
 export function bakeImageScale(item: ImageCanvasItem): ImageCanvasItem {
-  if (item.scaleX === 1 && item.scaleY === 1) {
-    return item;
-  }
-  return {
-    ...item,
-    width: item.width * item.scaleX,
-    height: item.height * item.scaleY,
-    scaleX: 1,
-    scaleY: 1,
-  };
+  return bakeItemScale(item);
 }
 
 export function buildFullImageTransformItem(item: ImageCanvasItem): ImageCanvasItem {

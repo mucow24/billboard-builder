@@ -402,8 +402,6 @@ export function solveDragSession(
     };
   }
 
-
-  const renderBox = getRenderBox(item);
   const aabb = getItemAABB(item);
   const rawAABB = {
     x: aabb.x + deltaX,
@@ -415,13 +413,13 @@ export function solveDragSession(
   const snapDeltaX = snapped.rect.x - rawAABB.x;
   const snapDeltaY = snapped.rect.y - rawAABB.y;
 
+  // A drag only moves the item. Its scale stays: an item is drawn
+  // width * scaleX wide, so dropping the scale here would resize it.
   return {
     item: {
       ...item,
-      x: renderBox.x + deltaX + snapDeltaX,
-      y: renderBox.y + deltaY + snapDeltaY,
-      scaleX: 1,
-      scaleY: 1,
+      x: item.x + deltaX + snapDeltaX,
+      y: item.y + deltaY + snapDeltaY,
     },
     guides: snapped.guides,
   };
@@ -731,8 +729,6 @@ export function solveRotateSession(
       x: center.x - halfVector.x,
       y: center.y - halfVector.y,
       rotation: nextRotation,
-      scaleX: 1,
-      scaleY: 1,
     },
     guides: [],
   };

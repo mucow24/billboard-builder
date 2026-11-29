@@ -935,3 +935,56 @@ describe('polygon interactions', () => {
     expect(result.item).toMatchObject({ x: 200, y: 200, width: 200, height: 200 });
   });
 });
+
+// Width % and Height % in the inspector leave an item with a scale other than
+// 1: it is drawn width * scaleX by height * scaleY.
+describe('gestures on an item with a scale', () => {
+  const stage = { x: 0, y: 0, width: 1200, height: 600 };
+
+  it('a drag moves a scaled rectangle and leaves its box and scale alone', () => {
+    const item = createRectangleItem({ x: 100, y: 100, width: 100, height: 80, scaleX: 2, scaleY: 0.5 });
+    const result = solveDragSession(item, { x: 150, y: 110 }, { x: 250, y: 160 }, [], stage, false);
+
+    expect(result.item).toEqual({ ...item, x: 200, y: 150 });
+  });
+
+  it('a drag of no length gives a scaled image back unchanged', () => {
+    const item = {
+      ...createImageItem({
+        x: 100,
+        y: 100,
+        src: 'data:image/png;base64,AAA',
+        mimeType: 'image/png',
+        width: 160,
+        height: 90,
+        originalWidth: 160,
+        originalHeight: 90,
+      }),
+      scaleX: 2,
+      sourceTransform: { x: 0, y: 0, width: 320, height: 90, rotation: 0 },
+    };
+    const result = solveDragSession(item, { x: 150, y: 110 }, { x: 150, y: 110 }, [], stage, false);
+
+    expect(result.item).toEqual(item);
+  });
+
+  it('a drag snaps a scaled rectangle by the box it is drawn at', () => {
+    const item = createRectangleItem({ x: 100, y: 100, width: 100, height: 80, scaleX: 2 });
+    const sibling = createRectangleItem({ x: 500, y: 300, width: 100, height: 100 });
+    // Drawn 200 wide: its right edge lands 4 short of the sibling's left edge.
+    const result = solveDragSession(item, { x: 150, y: 110 }, { x: 346, y: 110 }, [sibling], stage);
+
+    expect(result.item).toMatchObject({ x: 300, width: 100, scaleX: 2 });
+  });
+
+  it('a rotation turns a scaled rectangle about its drawn center and keeps its scale', () => {
+    const item = createRectangleItem({ x: 100, y: 100, width: 100, height: 100, scaleX: 2 });
+    // The drawn box is 200 by 100, so its center is (200, 150).
+    const result = solveRotateSession(item, { x: 300, y: 150 }, { x: 200, y: 250 });
+
+    expect(result.item).toMatchObject({ width: 100, height: 100, scaleX: 2, scaleY: 1 });
+    expect(result.item.rotation).toBeCloseTo(90, 5);
+    expect(result.item.x).toBeCloseTo(250, 5);
+    expect(result.item.y).toBeCloseTo(50, 5);
+  });
+});

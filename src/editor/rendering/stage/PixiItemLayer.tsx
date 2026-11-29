@@ -66,6 +66,7 @@ import {
   richTextRunItem,
 } from '../textMeasurement';
 import { useGeneratorCanvas } from '../../generators/useGeneratorCanvas';
+import { bakeItemScale } from '../../document/itemScale';
 import { getRenderBox } from '../transformGeometry';
 import { useImageElement } from '../useImageElement';
 import { useSvgImageCanvas } from '../useSvgImageCanvas';
@@ -1209,18 +1210,21 @@ const PixiItemView = memo(function PixiItemView({
 }: PixiItemViewProps) {
   const draw = useCallback(
     (g: Graphics) => {
-      switch (item.kind) {
+      // The draw functions work from width and height, so they get the item
+      // with its scale folded in: the box the frame and the hit area have.
+      const drawn = bakeItemScale(item);
+      switch (drawn.kind) {
         case 'rectangle':
-          drawRectangle(g, item);
+          drawRectangle(g, drawn);
           break;
         case 'ellipse':
-          drawEllipse(g, item);
+          drawEllipse(g, drawn);
           break;
         case 'ngon':
-          drawNgon(g, item);
+          drawNgon(g, drawn);
           break;
         case 'polygon':
-          drawPolygon(g, item);
+          drawPolygon(g, drawn);
           break;
         case 'text':
         case 'image':
