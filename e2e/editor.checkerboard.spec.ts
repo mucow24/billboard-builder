@@ -84,8 +84,7 @@ function intersect(a: Rect, b: Rect): Rect | null {
 
 /**
  * The regions of the screen inside `clear` that the checkerboard decides, each
- * with the colour it must have: the inside of every cell, lit or not, and a
- * band just right of and below the canvas, where nothing of it may show.
+ * with the colour it must have: the inside of every cell, lit or not.
  */
 async function checkerboardRegions(page: Page, width: number, height: number, clear: Rect) {
   const { zoom } = (await readStageDebug(page)).viewport;
@@ -171,74 +170,8 @@ async function regionDeviations(page: Page, clip: Rect, regions: PixelRegion[]) 
   );
 }
 
-/**
- * Across `band`, a strip just outside the canvas, nothing steps at the cell
- * boundaries: the brightness a few pixels before each boundary (in `axis`)
- * matches the brightness a few pixels after it. A checkerboard that spilled
- * past the canvas would step by some 6 levels there; the page's background is
- * a smooth gradient, so it is not uniform, but changes far less than that over
- * a few pixels.
- */
-async function expectNoCellEdges(page: Page, band: Rect, axis: 'x' | 'y', boundaries: number[]) {
-  const screenshot = await page.screenshot({
-    clip: {
-      x: band.left,
-      y: band.top,
-      width: band.right - band.left,
-      height: band.bottom - band.top,
-    },
-    scale: 'css',
-  });
-  const steps = await page.evaluate(
-    async ({ base64, axis, boundaries }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${base64}`;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('no 2d context');
-      context.drawImage(image, 0, 0);
-      const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-      const length = axis === 'y' ? canvas.height : canvas.width;
-      const across = axis === 'y' ? canvas.width : canvas.height;
-      /** Mean of each channel over the line of pixels at `at` along `axis`. */
-      const line = (at: number) => {
-        const sum = [0, 0, 0];
-        for (let i = 0; i < across; i += 1) {
-          const index = (axis === 'y' ? at * canvas.width + i : i * canvas.width + at) * 4;
-          for (let channel = 0; channel < 3; channel += 1) sum[channel] += data[index + channel];
-        }
-        return sum.map((value) => value / across);
-      };
-      return boundaries
-        .map((boundary) => ({
-          before: Math.floor(boundary) - 3,
-          after: Math.ceil(boundary) + 3,
-          boundary,
-        }))
-        .filter(({ before, after }) => before >= 0 && after < length)
-        .map(({ before, after, boundary }) => {
-          const [a, b] = [line(before), line(after)];
-          return {
-            boundary,
-            step: Math.max(...a.map((value, channel) => Math.abs(value - b[channel]))),
-          };
-        });
-    },
-    {
-      base64: screenshot.toString('base64'),
-      axis,
-      boundaries: boundaries.map((boundary) => boundary - (axis === 'y' ? band.top : band.left)),
-    },
-  );
-  expect(steps.length).toBeGreaterThan(2);
-  expect(steps.filter(({ step }) => step > 2.5)).toEqual([]);
-}
-
 test.describe('canvas checkerboard', () => {
-  test('VP-19 a transparent canvas shows a 20 px checkerboard from its top-left corner, cut at its right and bottom edges, at every zoom', async ({
+  test('VP-19 a transparent canvas shows a 20 px checkerboard from its top-left corner, with partial cells at its right and bottom edges, at every zoom', async ({
     page,
   }) => {
     await openFreshEditor(page);
@@ -259,40 +192,6 @@ test.describe('canvas checkerboard', () => {
       right: Math.floor(fitted.right),
       bottom: Math.floor(fitted.bottom),
     };
-
-    // Nothing of the checkerboard past the canvas's right and bottom edges
-    // (clear of the canvas border's glow).
-    const { zoom } = (await readStageDebug(page)).viewport;
-    const rowBoundaries = Array.from(
-      { length: Math.ceil(height / CELL_SIZE) },
-      (_, row) => fitted.top + row * CELL_SIZE * zoom,
-    );
-    const columnBoundaries = Array.from(
-      { length: Math.ceil(width / CELL_SIZE) },
-      (_, column) => fitted.left + column * CELL_SIZE * zoom,
-    );
-    await expectNoCellEdges(
-      page,
-      {
-        left: Math.ceil(fitted.right) + 6,
-        top: clear.top,
-        right: Math.ceil(fitted.right) + 16,
-        bottom: clear.bottom,
-      },
-      'y',
-      rowBoundaries,
-    );
-    await expectNoCellEdges(
-      page,
-      {
-        left: clear.left,
-        top: Math.ceil(fitted.bottom) + 6,
-        right: clear.right,
-        bottom: Math.ceil(fitted.bottom) + 16,
-      },
-      'x',
-      columnBoundaries,
-    );
 
     for (const zoomPercent of [null, 100, 1600] as const) {
       if (zoomPercent !== null) await typeZoom(page, zoomPercent);

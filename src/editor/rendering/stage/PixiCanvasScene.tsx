@@ -281,8 +281,6 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
       [canvasWidth, canvasHeight],
     );
 
-    const checkerboardTile = useMemo(getCheckerboardTile, []);
-
     const drawBackground = useCallback(
       (g: Graphics) => {
         g.clear();
@@ -442,7 +440,7 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
               {/* The checkerboard costs the same at every canvas size: see checkerboardTile. */}
               <pixiTilingSprite
                 label="canvas-checkerboard"
-                texture={checkerboardTile}
+                texture={getCheckerboardTile()}
                 width={canvasWidth}
                 height={canvasHeight}
                 tileScale={CHECKERBOARD_TILE_SCALE_POINT}
