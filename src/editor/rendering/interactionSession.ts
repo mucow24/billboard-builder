@@ -188,6 +188,28 @@ export function currentSelectionSetSignature(itemIds: string[]): string {
   return [...itemIds].sort().join('\u0000');
 }
 
+/**
+ * A selection frame together with the set of items it was made for (their
+ * `currentSelectionSetSignature`). A frame's rotation says how that one set
+ * was turned as a whole; it means nothing for any other selection.
+ */
+export interface OwnedSelectionFrame {
+  frame: SelectionFrame;
+  selectionSignature: string;
+}
+
+/**
+ * The kept frame if it belongs to the selection with this signature, and null
+ * if it was made for other items: a different selection starts from an
+ * upright frame of its own.
+ */
+export function selectionFrameFor(
+  owned: OwnedSelectionFrame | null,
+  selectionSignature: string,
+): SelectionFrame | null {
+  return owned && owned.selectionSignature === selectionSignature ? owned.frame : null;
+}
+
 export function rotateGroupPointerDelta(
   bounds: RenderBox,
   startPointer: Point,

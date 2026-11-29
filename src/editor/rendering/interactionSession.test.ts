@@ -9,9 +9,11 @@ import {
   createGroupRotateSession,
   createPolygonEdgeInsertSession,
   createPolygonVertexSession,
+  currentSelectionSetSignature,
   getCommitChanges,
   getMarqueeSelection,
   resolveInteractionSession,
+  selectionFrameFor,
   type SelectionFrame,
 } from './interactionSession';
 import {
@@ -891,5 +893,22 @@ describe('polygon vertex sessions', () => {
       scaleX: 1,
       scaleY: 1,
     });
+  });
+});
+
+describe('selectionFrameFor', () => {
+  const frame: SelectionFrame = { bounds: { x: 10, y: 20, width: 300, height: 100 }, rotation: 30 };
+  const owned = { frame, selectionSignature: currentSelectionSetSignature(['a', 'b']) };
+
+  it('returns the frame for the items it was made for, in any order', () => {
+    expect(selectionFrameFor(owned, currentSelectionSetSignature(['a', 'b']))).toBe(frame);
+    expect(selectionFrameFor(owned, currentSelectionSetSignature(['b', 'a']))).toBe(frame);
+  });
+
+  it('returns nothing for any other selection', () => {
+    expect(selectionFrameFor(owned, currentSelectionSetSignature(['c', 'd']))).toBeNull();
+    expect(selectionFrameFor(owned, currentSelectionSetSignature(['a', 'b', 'c']))).toBeNull();
+    expect(selectionFrameFor(owned, currentSelectionSetSignature(['a']))).toBeNull();
+    expect(selectionFrameFor(null, currentSelectionSetSignature(['a', 'b']))).toBeNull();
   });
 });
