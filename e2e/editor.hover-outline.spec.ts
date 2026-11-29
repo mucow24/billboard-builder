@@ -4,12 +4,16 @@ import {
   canvasPointsToPage,
   clickItem,
   createProjectDocument,
+  createRectangleFixture,
   createSimpleGroupFixture,
   createTextFixture,
   doubleClickItem,
   movePointerToCanvasPoint,
   openFreshEditor,
+  openLayersTab,
+  readStageDebug,
   selectTool,
+  setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
 
@@ -163,5 +167,89 @@ test.describe('canvas hover outline', () => {
     await movePointerToCanvasPoint(page, { x: 430, y: 270 });
     await expectOutlineDrawn(page, secondRectBox);
     await expect.poll(() => hoverOutline(page)).toBe('group-rect-2');
+  });
+
+  test('HO-10 no hover outline while the pointer is over the Layers panel or the toolbar', async ({ page }) => {
+    // A rectangle filling the canvas, zoomed in on until it lies under the
+    // whole window: under the Layers panel and the toolbar as well as under
+    // bare canvas. The real mouse is used throughout, as the bug lives in how
+    // pointer moves over the page's own elements reach the canvas.
+    const fill = createRectangleFixture({ id: 'fill-rect', x: 0, y: 0, width: 1024, height: 1024 });
+    await openFreshEditor(page);
+    await setCanvasTestHooksEnabled(page, false);
+    await uploadProject(page, createProjectDocument([fill]), 'hover-under-ui.json');
+    // Fitted, then zoomed in on about its centre.
+    await page.getByRole('button', { name: 'Fit canvas to viewport' }).click();
+    await page.getByTestId('viewport-zoom').click();
+    const zoomInput = page.getByTestId('viewport-zoom-input');
+    await zoomInput.fill('300');
+    await zoomInput.press('Enter');
+    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBe(3);
+
+    // The outline as it stands once every event so far has been handled.
+    const settledHoverOutline = async () => {
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => resolve(), 0))),
+          ),
+      );
+      return hoverOutline(page);
+    };
+    const [rectTopLeft, rectBottomRight] = await canvasPointsToPage(page, [
+      { x: 0, y: 0 },
+      { x: 1024, y: 1024 },
+    ]);
+    const expectOverRect = (point: { x: number; y: number }) => {
+      expect(point.x).toBeGreaterThan(rectTopLeft.x);
+      expect(point.x).toBeLessThan(rectBottomRight.x);
+      expect(point.y).toBeGreaterThan(rectTopLeft.y);
+      expect(point.y).toBeLessThan(rectBottomRight.y);
+    };
+    const centreOf = async (locator: ReturnType<Page['getByTestId']>) => {
+      const box = await locator.boundingBox();
+      if (!box) throw new Error('element not on screen');
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+
+    // Hidden and shown again from its row: it comes back under the pointer,
+    // which is over the panel.
+    await openLayersTab(page);
+    const row = page.getByTestId('layers-row-fill-rect');
+    await row.getByRole('button', { name: 'Hide layer' }).click();
+    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(0);
+    await row.getByRole('button', { name: 'Show layer' }).click();
+    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
+    const rowCentre = await centreOf(row);
+    expectOverRect(rowCentre);
+    expect(await settledHoverOutline()).toBeNull();
+
+    // Moving about the panel, over the rectangle, points nothing out.
+    await page.mouse.move(rowCentre.x - 20, rowCentre.y, { steps: 4 });
+    expect(await settledHoverOutline()).toBeNull();
+
+    // Nor does the toolbar, which lies over the rectangle too.
+    const toolbarPoint = await centreOf(page.locator('header.top-toolbar'));
+    expectOverRect(toolbarPoint);
+    await page.mouse.move(toolbarPoint.x, toolbarPoint.y, { steps: 8 });
+    expect(await settledHoverOutline()).toBeNull();
+
+    // On bare canvas the rectangle is pointed out (it is not selected), and
+    // the outline goes again as the pointer moves back onto the panel.
+    const stageRoot = await page.getByTestId('canvas-stage-root').boundingBox();
+    if (!stageRoot) throw new Error('canvas stage not on screen');
+    const barePoint = { x: stageRoot.x + stageRoot.width * 0.4, y: stageRoot.y + stageRoot.height * 0.5 };
+    expect(
+      await page.evaluate(
+        ({ x, y }) => document.elementFromPoint(x, y)?.classList.contains('editor-stage') ?? false,
+        barePoint,
+      ),
+    ).toBe(true);
+    await page.mouse.move(barePoint.x, barePoint.y, { steps: 4 });
+    await expect.poll(() => hoverOutline(page)).toBe('fill-rect');
+    await page.mouse.move(rowCentre.x, rowCentre.y, { steps: 4 });
+    await expect.poll(() => hoverOutline(page)).toBeNull();
+    await page.mouse.move(toolbarPoint.x, toolbarPoint.y, { steps: 8 });
+    expect(await settledHoverOutline()).toBeNull();
   });
 });

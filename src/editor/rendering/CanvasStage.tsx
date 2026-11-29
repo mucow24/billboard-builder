@@ -15,6 +15,7 @@ import { buildStageDerivedState } from './stage/stageDerived';
 import { buildStageSceneHandlers } from './stage/stageHandlers';
 import { resolveHoverOutline } from './stage/hoverOutline';
 import { useCanvasDebugSnapshot } from './stage/useCanvasDebugSnapshot';
+import { useLatestCallbacks } from './stage/useLatestCallbacks';
 import { useCanvasViewport, type FitObstructionRefs } from './stage/useCanvasViewport';
 import { useSettledZoom } from './stage/useSettledZoom';
 import { toOverlayStyle } from './stage/viewportMath';
@@ -102,10 +103,20 @@ export function CanvasStage({
   // it is (wheel pan or zoom, undo, paste, reorder), the hover is stale until
   // the pointer next moves. Accepted: the next move puts it right.
   const [hoveredItemId, setHoveredItemId] = useState<string | null>(null);
-  const handleItemHoverChange = useCallback((itemId: string, hovering: boolean) => {
-    // An item's "out" must not undo the "over" of the item the pointer went to.
-    setHoveredItemId((current) => (hovering ? itemId : current === itemId ? null : current));
-  }, []);
+  const handleItemHoverChange = useCallback(
+    (itemId: string, hovering: boolean, pointerTarget?: EventTarget | null) => {
+      // Pixi hit-tests every pointer move on the page, also the moves over the
+      // panels and the toolbar laid over the canvas, and reports the item
+      // beneath them as hovered though no click there would reach it. Only a
+      // pointer over the canvas itself hovers an item; from anywhere else the
+      // report counts as leaving it.
+      const overCanvas = pointerTarget != null && pointerTarget === stageRef.current?.getContainerElement();
+      const hoveringItem = hovering && overCanvas;
+      // An item's "out" must not undo the "over" of the item the pointer went to.
+      setHoveredItemId((current) => (hoveringItem ? itemId : current === itemId ? null : current));
+    },
+    [stageRef],
+  );
 
   const viewportState = useCanvasViewport({
     activeTool,
@@ -240,17 +251,38 @@ export function CanvasStage({
     handleStagePointerLeave();
   }, [handleStagePointerLeave]);
 
-  const sceneHandlers = buildStageSceneHandlers({
-    activeTool,
-    handleScenePointerUp: viewport.handleStagePointerUp,
-    handleStageMouseDown,
-    handleStagePointerMove,
-    handleStageMouseUp,
-    hasActiveSession: Boolean(session),
-    isPanGesture: viewport.isPanGesture,
-    startPanDrag: viewport.startPanDrag,
-    startZoomToolGesture: viewport.startZoomToolGesture,
-    zoomInFromWheel: viewport.zoomInFromWheel,
+  // The Pixi scene commits after the DOM tree, so a press right after a
+  // render reaches the handlers it was last given: see useLatestCallbacks.
+  // Every handler passed to it that reads the tool, the pan key, the
+  // selection, the document or the crop session goes through here. The rest
+  // (onItemHoverChange, onStageMouseLeave, startPanDrag, toCanvasPointer)
+  // never change and read only refs or the newest state.
+  const sceneHandlers = useLatestCallbacks({
+    ...buildStageSceneHandlers({
+      activeTool,
+      handleScenePointerUp: viewport.handleStagePointerUp,
+      handleStageMouseDown,
+      handleStagePointerMove,
+      handleStageMouseUp,
+      hasActiveSession: Boolean(session),
+      isPanGesture: viewport.isPanGesture,
+      startPanDrag: viewport.startPanDrag,
+      startZoomToolGesture: viewport.startZoomToolGesture,
+      zoomInFromWheel: viewport.zoomInFromWheel,
+    }),
+    beginCropFullResize,
+    beginCropFullRotate,
+    beginCropPan,
+    beginCropResize,
+    beginGroupResize,
+    beginGroupRotate,
+    beginPolygonEdgeInsert,
+    beginPolygonVertexHandle,
+    beginResize,
+    beginRotate,
+    commitCropSession,
+    handleItemDoubleClick,
+    handleItemPointerDown,
   });
 
   return (
@@ -277,24 +309,24 @@ export function CanvasStage({
         ref={stageRef}
         activeTool={activeTool}
         onRendererReady={() => setRendererReady(true)}
-        beginCropFullResize={beginCropFullResize}
-        beginCropFullRotate={beginCropFullRotate}
-        beginCropPan={beginCropPan}
-        beginCropResize={beginCropResize}
-        commitCropSession={commitCropSession}
-        beginGroupResize={beginGroupResize}
-        beginGroupRotate={beginGroupRotate}
-        beginPolygonVertexHandle={beginPolygonVertexHandle}
-        beginPolygonEdgeInsert={beginPolygonEdgeInsert}
+        beginCropFullResize={sceneHandlers.beginCropFullResize}
+        beginCropFullRotate={sceneHandlers.beginCropFullRotate}
+        beginCropPan={sceneHandlers.beginCropPan}
+        beginCropResize={sceneHandlers.beginCropResize}
+        commitCropSession={sceneHandlers.commitCropSession}
+        beginGroupResize={sceneHandlers.beginGroupResize}
+        beginGroupRotate={sceneHandlers.beginGroupRotate}
+        beginPolygonVertexHandle={sceneHandlers.beginPolygonVertexHandle}
+        beginPolygonEdgeInsert={sceneHandlers.beginPolygonEdgeInsert}
         selectedPolygonVertexIndex={selectedPolygonVertexIndex}
-        beginResize={beginResize}
-        beginRotate={beginRotate}
+        beginResize={sceneHandlers.beginResize}
+        beginRotate={sceneHandlers.beginRotate}
         cropSession={cropSession as never}
         document={document}
         groupOverlayFrame={groupOverlayFrame}
         guides={guides}
-        handleItemDoubleClick={handleItemDoubleClick}
-        handleItemPointerDown={handleItemPointerDown}
+        handleItemDoubleClick={sceneHandlers.handleItemDoubleClick}
+        handleItemPointerDown={sceneHandlers.handleItemPointerDown}
         hoverOutline={hoverOutline}
         rasterZoom={rasterZoom}
         onItemHoverChange={handleItemHoverChange}

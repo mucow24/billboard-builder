@@ -86,7 +86,7 @@ interface PixiCanvasSceneProps {
   handleItemDoubleClick: (item: CanvasItem) => void;
   /** Outline of what a click at the pointer would select, or null for none. */
   hoverOutline: HoverOutline | null;
-  onItemHoverChange: (itemId: string, hovering: boolean) => void;
+  onItemHoverChange: (itemId: string, hovering: boolean, pointerTarget?: EventTarget | null) => void;
   handleItemPointerDown: (
     item: CanvasItem,
     selectionNodeId: string,

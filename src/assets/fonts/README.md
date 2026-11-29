@@ -5,7 +5,15 @@ and add it to the editor font list.
 
 The editor takes each font's family, weight and style from its file name, not
 from the file itself: "Bold" makes it bold, "Italic" or "Oblique" makes it
-italic, and "Regular", "Roman" and "Book" are dropped. Two files that come out
+italic, and "Regular" and "Book" are dropped. These style words count only at
+the end of the name (`Example Sans Bold Italic.ttf`) or when joined to the word
+before them by a hyphen, an underscore or a change of case (`Example-Bold.ttf`,
+`ExampleBold.ttf`). Anywhere else they are part of the family name: "Bold
+Barlow.ttf" is the family "Bold Barlow", and `Acme Bold Condensed.ttf` is the
+family "Acme Bold Condensed" at the regular weight. "Roman" is dropped only
+after the one hyphen or underscore of the `Family-Style` form
+(`Palatino-Roman.ttf`), since it is as often a family word:
+`Times New Roman.ttf` and `Times-New-Roman.ttf` keep it. Two files that come out
 the same, such as `Example Book.otf` and `Example Regular.ttf`, cannot both be
 used: text renders with the one whose file name sorts last.
 

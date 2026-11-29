@@ -124,8 +124,12 @@
 .tool-palette-popup {
   position: absolute;
   left: calc(100% + 8px);
-  top: 50%;
-  transform: translateY(-50%);
+  /* The popover is the last button of the palette, near the bottom of the
+     window: the popup grows upward from it, and scrolls where even that is not
+     enough, instead of running off the bottom edge. */
+  bottom: 0;
+  max-height: calc(100vh - 6rem);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   min-width: 160px;
@@ -171,4 +175,28 @@
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* In a short window the palette would reach the zoom and size readout in the
+   bottom left corner, so its buttons are smaller. */
+@media (max-height: 700px) {
+  .tool-palette {
+    gap: 0.3rem;
+  }
+
+  .tool-button {
+    width: 2.3rem;
+    height: 2.3rem;
+  }
+}
+
+@media (max-height: 560px) {
+  .tool-palette {
+    gap: 0.2rem;
+  }
+
+  .tool-button {
+    width: 1.9rem;
+    height: 1.9rem;
+  }
 }
