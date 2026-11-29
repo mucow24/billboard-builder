@@ -58,6 +58,10 @@ export function FavoriteRow({
   const [editName, setEditName] = useState(favorite.name);
   const colorInputRef = useRef<HTMLInputElement>(null);
   const blurRafRef = useRef<number | null>(null);
+  // Pressing the swatch, the row or the pencil blurs the name field, and the
+  // blur commit ends editing before the click lands. Remember that the press
+  // began during a rename so the click is treated as the one that finished it.
+  const pressedWhileEditingRef = useRef(false);
 
   const leafItems = favorite.nodes.flatMap(collectLeafItems);
   const { previewColors } = summarizeFavoriteNodes(favorite.nodes);
@@ -72,15 +76,34 @@ export function FavoriteRow({
     onCancelEdit();
   }
 
+  function notePress(e: React.MouseEvent) {
+    // A press inside the name field is not one that leaves it, and its click
+    // never reaches the row, so nothing would clear the note.
+    const insideNameField = e.target instanceof Element && e.target.closest('.favorite-name-input') !== null;
+    pressedWhileEditingRef.current = isEditing && !insideNameField;
+  }
+
+  function clearPress() {
+    pressedWhileEditingRef.current = false;
+  }
+
+  // True when this click is the end of a press that started during a rename.
+  function consumeEditingPress(): boolean {
+    const pressed = pressedWhileEditingRef.current;
+    pressedWhileEditingRef.current = false;
+    return pressed;
+  }
+
   function handlePencilClick(e: React.MouseEvent) {
     e.stopPropagation();
+    const pressedWhileEditing = consumeEditingPress();
     if (isEditing) {
       if (blurRafRef.current !== null) {
         cancelAnimationFrame(blurRafRef.current);
         blurRafRef.current = null;
       }
       commitRename();
-    } else {
+    } else if (!pressedWhileEditing) {
       setEditName(favorite.name);
       onStartEdit();
     }
@@ -123,9 +146,11 @@ export function FavoriteRow({
         className={`favorite-swatch${isEditing ? ' favorite-swatch-editing' : ''}`}
         style={{ background: swatchColor }}
         aria-label={`Swatch color for ${favorite.name}`}
+        onMouseDown={notePress}
+        onMouseLeave={clearPress}
         onClick={(e) => {
           e.stopPropagation();
-          if (isEditing) {
+          if (consumeEditingPress() || isEditing) {
             colorInputRef.current?.click();
           } else {
             onInsert();
@@ -147,8 +172,10 @@ export function FavoriteRow({
         type="button"
         className="favorite-row-body"
         aria-label={`Insert ${favorite.name}`}
+        onMouseDown={notePress}
+        onMouseLeave={clearPress}
         onClick={(e) => {
-          if (!isEditing) {
+          if (!consumeEditingPress() && !isEditing) {
             onInsert();
           }
           e.stopPropagation();
@@ -166,7 +193,7 @@ export function FavoriteRow({
           />
         ) : (
           <>
-            <strong className="favorite-row-name">{favorite.name}</strong>
+            <strong className="favorite-row-name" title={favorite.name}>{favorite.name}</strong>
             <small className="favorite-row-count">
               {itemCount} item{itemCount === 1 ? '' : 's'}
             </small>
@@ -179,6 +206,8 @@ export function FavoriteRow({
           type="button"
           className={`list-action-btn${isEditing ? ' active' : ''}`}
           aria-label={`Rename ${favorite.name}`}
+          onMouseDown={notePress}
+          onMouseLeave={clearPress}
           onClick={handlePencilClick}
         >
           {PENCIL_ICON}

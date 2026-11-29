@@ -165,6 +165,11 @@ export function LayersInspectorTab({
               }
 
               function handleRowKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+                // Keys from the row's own buttons and fields bubble up here;
+                // only a key pressed on the row itself selects it.
+                if (event.target !== event.currentTarget) {
+                  return;
+                }
                 if (event.key !== 'Enter' && event.key !== ' ') {
                   return;
                 }
@@ -190,7 +195,11 @@ export function LayersInspectorTab({
                       onSelectNode(row.selectableNodeId);
                     }
                   }}
-                  onDoubleClick={() => {
+                  onDoubleClick={(e) => {
+                    // A double-click inside a button or the rename field belongs to it.
+                    if ((e.target as Element).closest('button, input') !== null) {
+                      return;
+                    }
                     onSelectNode(row.selectableNodeId);
                     onOpenProperties();
                   }}
@@ -305,6 +314,7 @@ export function LayersInspectorTab({
                       <>
                         <strong
                           className="layer-row-label"
+                          title={rowLabel}
                           data-testid={`layers-primary-label-${row.node.id}`}
                         >
                           {rowLabel}
