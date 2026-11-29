@@ -22,8 +22,9 @@ const NORMAL_TOKENS = new Set(['regular', 'roman', 'book']);
 function splitFontTokens(fileName: string): string[] {
   return fileName
     .replace(/\.[^.]+$/, '')
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .split(/[^a-zA-Z0-9]+/)
+    .replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
+    // Letters and digits of every script: a file name is not always ASCII.
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
     .map((token) => token.trim())
     .filter(Boolean);
 }

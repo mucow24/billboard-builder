@@ -8,6 +8,7 @@ import {
   parseFontSourceName,
   toFontReference,
 } from './fontModel';
+import { buildFontOptions } from '../ui/inspector/inspectorModel';
 
 describe('font model', () => {
   describe('fontEntriesForFile', () => {
@@ -177,5 +178,29 @@ describe('font model', () => {
       sourceName: 'Arizonia-Regular.ttf',
       kind: 'bundled',
     });
+  });
+});
+
+describe('parseFontSourceName family names', () => {
+  it.each([
+    ['Café Script.ttf', 'Café Script', '400'],
+    ['Åland Regular.ttf', 'Åland', '400'],
+    ['Ünlü-Bold.ttf', 'Ünlü', '700'],
+    ['ÜnlüBold.ttf', 'Ünlü', '700'],
+    ['思源黑体.ttf', '思源黑体', '400'],
+    ['楷体-Bold.otf', '楷体', '700'],
+  ])('keeps the letters of %s that are not ASCII', (fileName, family, weight) => {
+    expect(parseFontSourceName(fileName)).toMatchObject({ family, weight });
+  });
+
+  it('gives different non-Latin file names different families, and each its own font menu entry', () => {
+    const first = parseFontSourceName('思源黑体.ttf');
+    const second = parseFontSourceName('楷体.otf');
+    expect(first.family).not.toBe(second.family);
+
+    const uploaded = buildFontOptions([createUploadedFont(first), createUploadedFont(second)], []).filter(
+      (option) => option.kind === 'uploaded',
+    );
+    expect(uploaded.map((option) => option.family).sort()).toEqual([first.family, second.family].sort());
   });
 });
