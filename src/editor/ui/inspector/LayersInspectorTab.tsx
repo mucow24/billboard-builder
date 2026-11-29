@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
+import { usePointerFocus } from '../../../app/pointerFocus';
 import { getItemDisplayKind } from '../../document/polygonVertices';
 import { isCanvasItemNode } from '../../document/sceneGraph';
 
@@ -59,6 +60,7 @@ export function LayersInspectorTab({
   );
 
   const listRef = useRef<HTMLDivElement>(null);
+  const isPointerFocused = usePointerFocus();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const handleReorder = useCallback(
@@ -173,7 +175,15 @@ export function LayersInspectorTab({
                 if (event.key !== 'Enter' && event.key !== ' ') {
                   return;
                 }
+                // A row clicked with the mouse keeps the focus. Space then is
+                // the canvas's hold-to-pan, as it is on a clicked button, and
+                // must not collapse a shift-click selection to this row. Its
+                // default is still cancelled: the auto-repeat keydowns of a
+                // held Space would otherwise scroll the Layers list.
                 event.preventDefault();
+                if (event.key === ' ' && isPointerFocused(event.currentTarget)) {
+                  return;
+                }
                 onSelectNode(row.selectableNodeId);
               }
 
