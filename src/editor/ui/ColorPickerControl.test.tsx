@@ -238,6 +238,28 @@ describe('ColorPickerControl', () => {
     }
   });
 
+  it('still closes on an outside click once it is disabled while open', async () => {
+    const user = userEvent.setup();
+    const renderPicker = (disabled: boolean) => (
+      <div>
+        <ColorPickerControl disabled={disabled} label="Fill" value="#33669980" onChange={vi.fn()} />
+        <button type="button">Outside</button>
+      </div>
+    );
+
+    const { rerender } = render(renderPicker(false));
+    await user.click(screen.getByRole('button', { name: /fill/i }));
+    expect(screen.getByLabelText('Fill hex')).toBeInTheDocument();
+
+    rerender(renderPicker(true));
+    expect(screen.queryByLabelText('Fill hex')).not.toBeInTheDocument();
+
+    // Closed by the click, so enabling it again does not bring its panel back.
+    await user.click(screen.getByRole('button', { name: 'Outside' }));
+    rerender(renderPicker(false));
+    expect(screen.queryByLabelText('Fill hex')).not.toBeInTheDocument();
+  });
+
   describe('history interaction bracketing', () => {
     beforeEach(() => {
       useEditorStore.setState({ editor: createDefaultEditorState() });

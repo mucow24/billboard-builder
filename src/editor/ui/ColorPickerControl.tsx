@@ -79,9 +79,7 @@ export function ColorPickerControl({
   }, []);
 
   useEffect(() => {
-    // A disabled picker draws no panel even while it is open, so it listens for
-    // nothing: an Escape it took would close nothing anyone can see.
-    if (!isOpen || disabled) {
+    if (!isOpen) {
       // The next opening is measured where CSS puts the panel, not where it was moved to.
       setPanelStyle((current) => (Object.keys(current).length === 0 ? current : {}));
       return;
@@ -123,7 +121,10 @@ export function ColorPickerControl({
     }
 
     document.addEventListener('pointerdown', handlePointerDown, true);
-    document.addEventListener('keydown', handleKeyDown, true);
+    // A disabled picker draws no panel even while it is open, so it takes no
+    // Escape: one it took would close nothing anyone can see. It still closes
+    // on an outside click, so its panel does not come back when it is enabled.
+    if (!disabled) document.addEventListener('keydown', handleKeyDown, true);
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown, true);
       document.removeEventListener('keydown', handleKeyDown, true);
