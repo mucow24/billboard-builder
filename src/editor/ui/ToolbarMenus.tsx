@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { CANVAS_PRESETS } from '../document/documentDefaults';
 import type { CanvasSize } from '../document/documentTypes';
+import { useHistoryInteraction } from '../state/useHistoryInteraction';
 import { ColorPickerControl } from './ColorPickerControl';
 import { ToolbarIcon, ToolbarMenuAction } from './ToolbarPrimitives';
 import { joinClassNames, modKey } from './toolbarUtils';
@@ -146,6 +147,12 @@ interface CanvasSizeInputProps {
 function CanvasSizeInput({ label, onChange, value }: CanvasSizeInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   useWheelStep(inputRef, { digits: 0, integer: true, min: 1, step: 1, onStep: onChange });
+  // The canvas follows each keystroke, but one typed size is one undo step:
+  // the first keystroke opens a history interaction, and leaving the box or
+  // pressing Enter closes it. Undo and redo are ignored while an interaction
+  // is open, so Ctrl+Z / Ctrl+Y close it first; this handler runs before the
+  // editor's shortcut listener on the document, which then undoes the size.
+  const { start: startTyping, end: endTyping } = useHistoryInteraction();
 
   return (
     <input
@@ -155,7 +162,16 @@ function CanvasSizeInput({ label, onChange, value }: CanvasSizeInputProps) {
       type="number"
       min={1}
       value={value}
-      onChange={(event) => onChange(Number(event.target.value))}
+      onBlur={endTyping}
+      onChange={(event) => {
+        startTyping();
+        onChange(Number(event.target.value));
+      }}
+      onKeyDown={(event) => {
+        const key = event.key.toLowerCase();
+        const isHistoryShortcut = (event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y');
+        if (event.key === 'Enter' || isHistoryShortcut) endTyping();
+      }}
     />
   );
 }
