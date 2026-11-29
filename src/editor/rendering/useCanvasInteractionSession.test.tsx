@@ -395,6 +395,59 @@ describe('useCanvasInteractionSession', () => {
     expect(result.current.renderedSelectionFrame?.rotation).toBeCloseTo(90, 0);
   });
 
+  it('turns the selection frame back upright when the group rotation is undone, and forward on redo', () => {
+    const first = createRectangleItem({ x: 100, y: 100, width: 80, height: 40 });
+    const second = createRectangleItem({ x: 220, y: 100, width: 80, height: 40 });
+    const params = createHookParams({
+      document: createDocument([first, second]),
+      selectedNodeIds: [first.id, second.id],
+      onUpdateItems: vi.fn(),
+    });
+    const { result, rerender } = renderHook((hookParams) => useCanvasInteractionSession(hookParams), { initialProps: params });
+    const bounds = result.current.renderedGroupBounds!;
+    const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+
+    act(() => {
+      result.current.beginGroupRotate({ x: center.x, y: center.y - 100 });
+    });
+    act(() => {
+      result.current.handleStageMouseUp(makeStageEvent({ x: center.x + 100, y: center.y }, 'shape'));
+    });
+
+    const updates = params.onUpdateItems!.mock.calls.at(-1)?.[0] as Array<{ itemId: string; changes: Partial<CanvasItem> }>;
+    const rotatedItems = [first, second].map((item) => ({
+      ...item,
+      ...(updates.find((entry) => entry.itemId === item.id)?.changes ?? {}),
+    } as CanvasItem));
+    const rotatedDocument = createDocument(rotatedItems);
+    const uprightDocument = createDocument([first, second]);
+
+    rerender({ ...params, document: rotatedDocument });
+    expect(result.current.renderedSelectionFrame?.rotation).toBeCloseTo(90, 6);
+
+    // Undo: the same items are selected and are upright again.
+    rerender({ ...params, document: uprightDocument });
+    expect(result.current.renderedSelectionFrame?.rotation).toBe(0);
+    expect(result.current.renderedSelectionFrame?.bounds).toEqual(bounds);
+
+    // A resize now goes through the upright frame.
+    act(() => {
+      result.current.beginGroupResize('middle-right', { x: 300, y: 120 });
+    });
+    const session = result.current.session;
+    expect(session?.kind).toBe('group-resize');
+    if (session?.kind === 'group-resize') {
+      expect(session.frameRotation).toBe(0);
+    }
+    act(() => {
+      result.current.handleStageMouseUp(makeStageEvent({ x: 300, y: 120 }, 'shape'));
+    });
+
+    // Redo: the frame turns with the items again.
+    rerender({ ...params, document: rotatedDocument });
+    expect(result.current.renderedSelectionFrame?.rotation).toBeCloseTo(90, 6);
+  });
+
   it('starts a second group rotation from the committed rotated frame', () => {
     const first = createRectangleItem({ x: 100, y: 100, width: 80, height: 40 });
     const second = createRectangleItem({ x: 220, y: 100, width: 80, height: 40 });
