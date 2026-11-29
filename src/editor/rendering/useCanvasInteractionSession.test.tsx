@@ -479,6 +479,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: center.x,
           clientY: center.y + bounds.width / 2 + 80,
         })
@@ -588,6 +589,7 @@ describe('useCanvasInteractionSession', () => {
       act(() => {
         window.dispatchEvent(
           new MouseEvent('mousemove', {
+            buttons: 1,
             clientX: resizeTarget.x,
             clientY: resizeTarget.y,
           })
@@ -784,6 +786,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: 584,
           clientY: 180,
         })
@@ -835,6 +838,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: 584,
           clientY: 180,
         }),
@@ -897,6 +901,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: 320,
           clientY: 180,
         })
@@ -1134,6 +1139,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: 320,
           clientY: 200,
           shiftKey: true,
@@ -1178,6 +1184,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: 320,
           clientY: 200,
           shiftKey: false,
@@ -1234,7 +1241,7 @@ describe('useCanvasInteractionSession', () => {
       result.current.handleStagePointerMove(makeStageEvent({ x: 320.4, y: 160.6 }, 'canvas-background', { ctrlKey: true }));
     });
     act(() => {
-      window.dispatchEvent(new MouseEvent('mousemove', { clientX: 320, clientY: 161, ctrlKey: true }));
+      window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 320, clientY: 161, ctrlKey: true }));
     });
     expect(previewItem().x).toBeCloseTo(300.4, 6);
     expect(previewItem().y).toBeCloseTo(140.6, 6);
@@ -1242,7 +1249,7 @@ describe('useCanvasInteractionSession', () => {
     // Outside the stage, where the stage sees nothing, the window still
     // carries the drag.
     act(() => {
-      window.dispatchEvent(new MouseEvent('mousemove', { clientX: 1100, clientY: 160, ctrlKey: true }));
+      window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 1100, clientY: 160, ctrlKey: true }));
     });
     expect(previewItem()).toMatchObject({ x: 1080, y: 140 });
   });
@@ -1276,6 +1283,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: 420,
           clientY: 160,
         }),
@@ -1313,6 +1321,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: 584,
           clientY: 180,
           ctrlKey: true,
@@ -1365,6 +1374,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: 320,
           clientY: 200,
           shiftKey: true,
@@ -1472,6 +1482,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: 150,
           clientY: 145,
         }),
@@ -1508,6 +1519,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: 160,
           clientY: 150,
         }),
@@ -1827,6 +1839,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: 160,
           clientY: 150,
         }),
@@ -2251,6 +2264,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: fullImageCenter.x + initialCropSession.fullImageItem.width / 2 + 40,
           clientY: fullImageCenter.y,
         }),
@@ -2321,6 +2335,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: 126,
           clientY: 35,
         }),
@@ -2343,6 +2358,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: 126,
           clientY: 35,
           ctrlKey: true,
@@ -2382,7 +2398,7 @@ describe('useCanvasInteractionSession', () => {
       result.current.beginCropResize('middle-right', { x: 180, y: 35 });
     });
     act(() => {
-      window.dispatchEvent(new MouseEvent('mousemove', { clientX: 100, clientY: 35, ctrlKey: true }));
+      window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 100, clientY: 35, ctrlKey: true }));
     });
     expect(params.onUpdateItem).not.toHaveBeenCalled();
     act(() => {
@@ -2441,6 +2457,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: 104,
           clientY: 120,
         })
@@ -2481,6 +2498,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: 104,
           clientY: 120,
           ctrlKey: true,
@@ -2518,6 +2536,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: 360,
           clientY: 120,
         })
@@ -2559,6 +2578,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
+          buttons: 1,
           clientX: 360,
           clientY: 120,
           ctrlKey: true,
@@ -2970,6 +2990,113 @@ describe('useCanvasInteractionSession', () => {
 
       expect(result.current.cropSession).toBeNull();
       expect(params.onSelectNode).toHaveBeenCalledWith('locked-middle');
+    });
+  });
+
+  describe('a gesture whose release is lost', () => {
+    function startDrag() {
+      const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
+      const params = createHookParams({
+        document: createDocument([rect]),
+        selectedNodeIds: [rect.id],
+      });
+      const { result } = renderHook(() => useCanvasInteractionSession(params));
+      act(() => {
+        result.current.beginDrag(rect, { x: 220, y: 140 });
+      });
+      act(() => {
+        result.current.handleStagePointerMove(makeStageEvent({ x: 260, y: 160 }, 'item'));
+      });
+      expect(result.current.session?.kind).toBe('drag');
+      return { params, result };
+    }
+
+    function expectCancelled({ params, result }: ReturnType<typeof startDrag>) {
+      expect(result.current.session).toBeNull();
+      // Later buttonless moves and a fresh click commit nothing at the cursor.
+      act(() => {
+        result.current.handleStagePointerMove(makeStageEvent({ x: 700, y: 600 }, 'item', { buttons: 0 }));
+      });
+      expect(result.current.session).toBeNull();
+      act(() => {
+        result.current.handleStageMouseDown(makeStageEvent({ x: 700, y: 600 }));
+      });
+      act(() => {
+        result.current.handleStageMouseUp(makeStageEvent({ x: 700, y: 600 }, 'canvas-background', { buttons: 0 }));
+      });
+      expect(params.onUpdateItem).not.toHaveBeenCalled();
+      expect(params.onSelectNode).toHaveBeenCalledWith(undefined);
+    }
+
+    it('is cancelled when the window loses focus', () => {
+      const hook = startDrag();
+      act(() => {
+        window.dispatchEvent(new Event('blur'));
+      });
+      expectCancelled(hook);
+    });
+
+    it('is cancelled on pointercancel', () => {
+      const hook = startDrag();
+      act(() => {
+        window.dispatchEvent(new Event('pointercancel'));
+      });
+      expectCancelled(hook);
+    });
+
+    it('is cancelled by a stage move with no button held', () => {
+      const hook = startDrag();
+      act(() => {
+        hook.result.current.handleStagePointerMove(makeStageEvent({ x: 600, y: 540 }, 'item', { buttons: 0 }));
+      });
+      expectCancelled(hook);
+    });
+
+    it('is cancelled by a window move outside the stage with no button held', () => {
+      const hook = startDrag();
+      act(() => {
+        window.dispatchEvent(new MouseEvent('mousemove', { buttons: 0, clientX: 1200, clientY: 160 }));
+      });
+      expectCancelled(hook);
+    });
+
+    it('puts a crop gesture back where it started and stays in crop mode', () => {
+      const image = {
+        ...createImageItem({
+          src: 'data:image/png;base64,AAA',
+          mimeType: 'image/png',
+          x: 100,
+          y: 100,
+          width: 200,
+          height: 100,
+          originalWidth: 200,
+          originalHeight: 100,
+        }),
+        id: 'image',
+      };
+      const params = createHookParams({
+        document: createDocument([image]),
+        selectedNodeIds: [image.id],
+      });
+      const { result } = renderHook(() => useCanvasInteractionSession(params));
+      act(() => {
+        result.current.handleItemDoubleClick(image);
+      });
+      const before = result.current.cropSession?.previewItem;
+      expect(before).toBeDefined();
+      act(() => {
+        result.current.beginCropResize('bottom-right', { x: 300, y: 200 });
+      });
+      act(() => {
+        window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 1200, clientY: 400 }));
+      });
+      expect(result.current.cropSession?.previewItem).not.toEqual(before);
+      act(() => {
+        window.dispatchEvent(new Event('blur'));
+      });
+      expect(result.current.cropSession?.activeInteraction).toBeNull();
+      expect(result.current.cropSession?.previewItem).toEqual(before);
+      expect(params.onUpdateItem).not.toHaveBeenCalled();
     });
   });
 

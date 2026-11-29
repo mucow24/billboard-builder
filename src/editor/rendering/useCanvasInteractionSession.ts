@@ -226,6 +226,7 @@ export function useCanvasInteractionSession({
     beginCropFullRotate,
     advanceCropInteractionAtPointer,
     endCropInteraction,
+    cancelCropInteraction,
   } = useCropSession({
     orderedItems,
     stageBounds,
@@ -713,7 +714,34 @@ export function useCanvasInteractionSession({
     ],
   );
 
+  // A gesture whose release never arrives (released outside the window, focus
+  // taken by Alt+Tab, a pointercancel) is dropped as if it had not started:
+  // where the pointer was when the button came up is unknown, so nothing is
+  // committed. A marquee keeps the selection it has made so far. Gestures
+  // write to the document only on release, so no history step is left open.
+  const cancelLostGesture = useCallback(() => {
+    const hadGesture = Boolean(
+      sessionRef.current ||
+        pendingItemGestureRef.current ||
+        pendingMarqueeRef.current ||
+        cropSessionRef.current?.activeInteraction,
+    );
+    if (!hadGesture) {
+      return false;
+    }
+    cancelCropInteraction();
+    clearPendingItemGesture();
+    clearPendingMarquee();
+    updateSession(null);
+    updateGuides([]);
+    return true;
+  }, [cancelCropInteraction, clearPendingItemGesture, clearPendingMarquee, cropSessionRef, updateGuides, updateSession]);
+
   const handleWindowMouseMove = useEffectEvent((event: MouseEvent) => {
+    // A move with no button held during a gesture: its release was lost.
+    if (event.buttons === 0 && cancelLostGesture()) {
+      return;
+    }
     const modifiers = resolveModifierKeys({
       altKey: event.altKey,
       ctrlKey: event.ctrlKey,
@@ -843,13 +871,21 @@ export function useCanvasInteractionSession({
       handleWindowMouseUp(event);
     }
 
+    function handleLostRelease() {
+      cancelLostGesture();
+    }
+
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp, true);
+    window.addEventListener('blur', handleLostRelease);
+    window.addEventListener('pointercancel', handleLostRelease, true);
     return () => {
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp, true);
+      window.removeEventListener('blur', handleLostRelease);
+      window.removeEventListener('pointercancel', handleLostRelease, true);
     };
-  }, [hasActiveSession, hasCropInteraction, handleWindowMouseMove, handleWindowMouseUp, hasPendingItemGesture, hasPendingMarquee]);
+  }, [cancelLostGesture, hasActiveSession, hasCropInteraction, handleWindowMouseMove, handleWindowMouseUp, hasPendingItemGesture, hasPendingMarquee]);
 
   const beginCreate = useCallback((tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>, pointer: Point) => {
     updateSession(createCreateSession(tool, pointer, orderedItems));
@@ -1347,6 +1383,10 @@ export function useCanvasInteractionSession({
   const handleStagePointerMove = useCallback(
     (event: CanvasPointerEvent) => {
       const nativeEvent = event.nativeEvent as MouseEvent;
+      // A move with no button held during a gesture: its release was lost.
+      if (nativeEvent.buttons === 0 && cancelLostGesture()) {
+        return;
+      }
       const pointer = getCanvasPointerFromStageEvent(event);
       advanceSessionAtPointer(pointer, resolveModifierKeys({
         altKey: nativeEvent.altKey,
@@ -1354,7 +1394,7 @@ export function useCanvasInteractionSession({
         shiftKey: nativeEvent.shiftKey,
       }));
     },
-    [advanceSessionAtPointer, getCanvasPointerFromStageEvent, resolveModifierKeys],
+    [advanceSessionAtPointer, cancelLostGesture, getCanvasPointerFromStageEvent, resolveModifierKeys],
   );
 
   return {

@@ -1,14 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import {
+  beginCanvasDrag,
+  canvasPointToPage,
   clickItem,
   createGroupNodeFixture,
   createGroupedProjectDocument,
   createRectangleFixture,
   doubleClickItem,
   dragItemTo,
+  movePointerToCanvasPoint,
   openFreshEditor,
   openLayersTab,
+  readStageDebug,
   saveAndReadProject,
   setCanvasTestHooksEnabled,
   uploadProject,
@@ -133,5 +137,76 @@ test.describe('canvas selection and drag gestures', () => {
     await expectActiveRows(['sibling-x', 'sibling-y', 'sibling-w']);
     await clickItem(page, 'sibling-x', { shiftKey: true });
     await expectActiveRows(['sibling-y', 'sibling-w']);
+  });
+
+  test('ST-23 a drag or resize whose release is lost is cancelled', async ({ page }) => {
+    const project = createGroupedProjectDocument([rectangle('lost-release', 300, 0)]);
+    // The rectangle spans (300,200)-(420,300).
+    const center = { x: 360, y: 250 };
+
+    await openFreshEditor(page);
+    await uploadProject(page, project, 'lost-release.json');
+    await setCanvasTestHooksEnabled(page, false);
+    const before = await saveAndReadProject(page);
+    const expectNoGesture = async () => {
+      await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBeNull();
+    };
+    const expectUnchanged = async () => {
+      expect((await saveAndReadProject(page)).nodes).toEqual(before.nodes);
+    };
+
+    // A pickup drag, then the pointer comes back over the canvas with no
+    // button held: the browser never sent the release. The real mouse below
+    // is up, so its moves carry buttons=0.
+    await beginCanvasDrag(page, center);
+    await movePointerToCanvasPoint(page, { x: 420, y: 320 });
+    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBe('drag');
+    const elsewhere = await canvasPointToPage(page, { x: 700, y: 600 });
+    await page.mouse.move(elsewhere.x, elsewhere.y, { steps: 4 });
+    await expectNoGesture();
+    // The next press and release start fresh: a click on blank canvas just
+    // clears the selection, and nothing is committed at the cursor.
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page.locator('.layer-row.active')).toHaveCount(0);
+    await expectUnchanged();
+
+    // A resize from the selected rectangle's corner, then the window loses
+    // focus (Alt+Tab, the Windows key) before the release.
+    // The pickup press above landed on the rectangle too: wait out the
+    // editor's 400ms double-click window before clicking it again.
+    await page.waitForTimeout(410);
+    await clickItem(page, 'lost-release');
+    await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+    await beginCanvasDrag(page, { x: 420, y: 300 });
+    await movePointerToCanvasPoint(page, { x: 500, y: 380 });
+    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBe('resize');
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expectNoGesture();
+    await movePointerToCanvasPoint(page, { x: 540, y: 420 });
+    await expectNoGesture();
+    await expectUnchanged();
+
+    // A drag of the selected rectangle that the browser cancels.
+    await page.waitForTimeout(410);
+    await beginCanvasDrag(page, center);
+    await movePointerToCanvasPoint(page, { x: 300, y: 320 });
+    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBe('drag');
+    await page.evaluate(() =>
+      document.querySelector('canvas')?.dispatchEvent(
+        new PointerEvent('pointercancel', { bubbles: true, pointerId: 1, pointerType: 'mouse' }),
+      ),
+    );
+    await expectNoGesture();
+    await expectUnchanged();
+
+    // No history transaction was left open: a real drag still lands as one
+    // undo step, and undo takes it back.
+    await page.waitForTimeout(410);
+    await dragItemTo(page, 'lost-release', 460, 330);
+    const moved = (await saveAndReadProject(page)).nodes[0] as unknown as { x: number };
+    expect(moved.x).toBeGreaterThan(330);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expectUnchanged();
   });
 });
