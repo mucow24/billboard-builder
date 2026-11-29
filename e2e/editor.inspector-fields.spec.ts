@@ -140,6 +140,37 @@ test.describe('inspector fields', () => {
     await expect(undoButton(page)).toBeDisabled();
   });
 
+  test('PI-21 typing in Text content and undoing it in the field records no undo step', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createTextFixture({ id: 't1', x: 180, y: 180, width: 320, height: 96, text: 'Hi' }),
+      ]),
+      'inspector-text-round-trip.json',
+    );
+    await clickItem(page, 't1');
+    await openPropertiesTab(page);
+    await expect(undoButton(page)).toBeDisabled();
+
+    const field = page.getByLabel('Text content');
+    await field.click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' there');
+    await expect(field).toHaveValue('Hi there');
+
+    // The field's own undo takes back as much as the browser groups at a
+    // time, so press it until the text is back where it started.
+    await expect(async () => {
+      await page.keyboard.press('ControlOrMeta+z');
+      expect(await field.inputValue()).toBe('Hi');
+    }).toPass({ intervals: [0], timeout: 5_000 });
+    await expect(field).toBeFocused();
+
+    await page.getByRole('button', { name: 'Geometry' }).focus();
+    await expect(undoButton(page)).toBeDisabled();
+  });
+
   test('PI-22 clearing a canvas size box and typing a new size gives that size', async ({ page }) => {
     await openFreshEditor(page);
     await chooseCanvasPreset(page, '1024 x 1024');

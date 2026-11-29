@@ -195,6 +195,41 @@ test.describe('editor toolbar flows', () => {
     await expect(undoButton).toBeDisabled();
   });
 
+  test('PI-23 a canvas size that does not change the canvas records no undo step', async ({ page }) => {
+    await openFreshEditor(page);
+    const undoButton = page.getByRole('button', { name: /^Undo/ });
+    await expect(undoButton).toBeDisabled();
+
+    // The preset that is already selected.
+    const canvasMenu = page.getByRole('group', { name: 'Canvas actions' });
+    await openToolbarPopover(page, 'Canvas');
+    await canvasMenu.getByRole('button', { name: 'Size', exact: true }).hover();
+    const widthBox = page.getByLabel('Canvas width');
+    await expect(widthBox).toHaveValue('2048');
+    await canvasMenu.getByRole('button', { name: '2048 x 2048', exact: true }).click();
+    await expect(undoButton).toBeDisabled();
+
+    // A custom size typed again: the first typed width is a step, the same
+    // width typed over it is not.
+    await canvasMenu.getByRole('button', { name: '1024 x 1024', exact: true }).click();
+    await expect(widthBox).toHaveValue('1024');
+    await widthBox.click();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('640');
+    await page.keyboard.press('Enter');
+    await expect(widthBox).toHaveValue('640');
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('640');
+    await page.keyboard.press('Enter');
+    await widthBox.blur();
+
+    await page.keyboard.press('ControlOrMeta+Z');
+    await expect(widthBox).toHaveValue('1024');
+    await page.keyboard.press('ControlOrMeta+Z');
+    await expect(widthBox).toHaveValue('2048');
+    await expect(undoButton).toBeDisabled();
+  });
+
   test('shows the export-bounds cue over the items outside the canvas, never over the canvas or the selection', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
