@@ -11,7 +11,9 @@ import {
   MIN_FIT_AREA_HEIGHT,
   MIN_FIT_AREA_WIDTH,
   rectFromCorners,
+  snapZoomStepToSeamFriendlyStep,
   snapZoomToSeamFriendlyStep,
+  stepZoomFromHud,
   toCanvasPointer,
   toOverlayStyle,
   toViewportPoint,
@@ -189,5 +191,48 @@ describe('viewportMath', () => {
       width: '60px',
       height: '80px',
     });
+  });
+});
+
+describe('snapZoomStepToSeamFriendlyStep', () => {
+  it('snaps to the nearest step when that moves the zoom the way asked', () => {
+    expect(snapZoomStepToSeamFriendlyStep(0.625, 0.75, 1)).toBe(0.75);
+    expect(snapZoomStepToSeamFriendlyStep(0.75, 0.9, 1)).toBe(0.90625);
+    expect(snapZoomStepToSeamFriendlyStep(0.75, 0.625, 1)).toBe(0.625);
+  });
+
+  it('moves at least one step the way asked where rounding would not move it', () => {
+    // 1/64 * 1.2 rounds back to 1/64 at DPR 1.
+    expect(snapZoomStepToSeamFriendlyStep(1 / 64, 1.2 / 64, 1)).toBe(2 / 64);
+    expect(snapZoomStepToSeamFriendlyStep(3 / 64, 2.5 / 64, 1)).toBe(2 / 64);
+    // From the floor, which is off the grid.
+    expect(snapZoomStepToSeamFriendlyStep(0.001, 0.0012, 1)).toBe(1 / 64);
+    expect(snapZoomStepToSeamFriendlyStep(1 / 64, 1 / 76.8, 1)).toBe(0.001);
+    // The grid is finer at DPR 2.
+    expect(snapZoomStepToSeamFriendlyStep(1 / 128, 1.2 / 128, 2)).toBe(2 / 128);
+  });
+
+  it('stays inside the zoom limits', () => {
+    expect(snapZoomStepToSeamFriendlyStep(16, 19.2, 1)).toBe(16);
+    expect(snapZoomStepToSeamFriendlyStep(0.001, 0.0008, 1)).toBe(0.001);
+  });
+
+  it('snaps a request for the current zoom, or one with no direction, to the nearest step', () => {
+    expect(snapZoomStepToSeamFriendlyStep(0.5, 0.5, 1)).toBe(0.5);
+    expect(snapZoomStepToSeamFriendlyStep(0.3, 0.3, 1)).toBe(0.296875);
+  });
+});
+
+describe('stepZoomFromHud', () => {
+  it('steps 10 points either way from 50% up', () => {
+    expect(stepZoomFromHud(1, 0.1, 'out')).toBeCloseTo(0.9, 10);
+    expect(stepZoomFromHud(1, 0.1, 'in')).toBeCloseTo(1.1, 10);
+    expect(stepZoomFromHud(0.6, 0.1, 'out')).toBeCloseTo(0.5, 10);
+  });
+
+  // A fixed 10 points would take 9.4% below zero, which clamps to 0.1%.
+  it('steps by at most a wheel step at low zoom', () => {
+    expect(stepZoomFromHud(0.09375, 0.1, 'out')).toBeCloseTo(0.09375 / 1.2, 10);
+    expect(stepZoomFromHud(0.09375, 0.1, 'in')).toBeCloseTo(0.09375 * 1.2, 10);
   });
 });

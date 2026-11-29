@@ -3,6 +3,7 @@ import { isStraightLine } from '../../document/polygonVertices';
 import {
   localToStage,
   RESIZE_HANDLE_NAMES,
+  rotateVector,
   stageToLocal,
   type Point,
   type ResizeHandle,
@@ -197,4 +198,35 @@ export function handleTakesPress(
     core.rotation,
   );
   return Math.abs(inCore.x) >= core.halfWidth || Math.abs(inCore.y) >= core.halfHeight;
+}
+
+// The way each resize handle drags, in its box's own axes (y down).
+const RESIZE_HANDLE_DIRECTIONS: Record<ResizeHandle, Point> = {
+  'top-left': { x: -1, y: -1 },
+  'top-center': { x: 0, y: -1 },
+  'top-right': { x: 1, y: -1 },
+  'middle-left': { x: -1, y: 0 },
+  'middle-right': { x: 1, y: 0 },
+  'bottom-left': { x: -1, y: 1 },
+  'bottom-center': { x: 0, y: 1 },
+  'bottom-right': { x: 1, y: 1 },
+};
+
+// The resize cursors for a drag along 0, 45, 90 and 135 degrees on screen
+// (clockwise from the x axis, y down).
+const RESIZE_CURSORS_BY_ANGLE = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'] as const;
+
+export function isResizeHandle(name: string): name is ResizeHandle {
+  return name in RESIZE_HANDLE_DIRECTIONS;
+}
+
+/**
+ * The cursor for a resize handle of a box turned by `rotation` degrees: the
+ * resize cursor nearest to the way the handle drags on screen.
+ */
+export function getResizeHandleCursor(handle: ResizeHandle, rotation: number): string {
+  const direction = rotateVector(RESIZE_HANDLE_DIRECTIONS[handle], rotation);
+  const degrees = (Math.atan2(direction.y, direction.x) * 180) / Math.PI;
+  const eighth = Math.round(degrees / 45);
+  return RESIZE_CURSORS_BY_ANGLE[((eighth % 4) + 4) % 4];
 }

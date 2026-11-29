@@ -68,6 +68,44 @@ export function snapZoomToSeamFriendlyStep(
   return clampZoom(Math.round(zoom * scale) / scale);
 }
 
+// Snaps a zoom step from `currentZoom` toward `requestedZoom`, moving at least
+// one grid step the way asked. Rounding to the nearest step alone would undo a
+// small step at a low zoom (1/64 * 1.2 rounds back to 1/64 at DPR 1), and the
+// wheel and the zoom tool could then no longer zoom in or out from there.
+export function snapZoomStepToSeamFriendlyStep(
+  currentZoom: number,
+  requestedZoom: number,
+  devicePixelRatio: number,
+): number {
+  const snapped = snapZoomToSeamFriendlyStep(requestedZoom, devicePixelRatio);
+  const zoomingIn = requestedZoom > currentZoom && snapped <= currentZoom;
+  const zoomingOut = requestedZoom < currentZoom && snapped >= currentZoom;
+  if (!zoomingIn && !zoomingOut) {
+    return snapped;
+  }
+  const scale = getSeamZoomScale(devicePixelRatio);
+  // The current zoom in grid steps; it is off the grid only at the floor, or
+  // after a typed or fitted zoom at another device pixel ratio.
+  const steps = currentZoom * scale;
+  const nearestStep = Math.round(steps);
+  const onGrid = Math.abs(steps - nearestStep) < 1e-6;
+  const nextStep = zoomingIn
+    ? onGrid ? nearestStep + 1 : Math.ceil(steps)
+    : onGrid ? nearestStep - 1 : Math.floor(steps);
+  return clampZoom(nextStep / scale);
+}
+
+// The HUD's "+" and "-" step the zoom by a fixed amount, but by no more than
+// one wheel step's ratio, so that they stay in proportion at low zoom: a fixed
+// 10 points from 9.4% would land below zero and clamp to the floor.
+const HUD_ZOOM_MAX_STEP_RATIO = 1.2;
+
+export function stepZoomFromHud(zoom: number, step: number, direction: 'in' | 'out'): number {
+  return direction === 'in'
+    ? Math.min(zoom + step, zoom * HUD_ZOOM_MAX_STEP_RATIO)
+    : Math.max(zoom - step, zoom / HUD_ZOOM_MAX_STEP_RATIO);
+}
+
 // Fit-to-viewport must remain conservative, so snap down instead of to nearest.
 export function floorZoomToSeamFriendlyStep(
   zoom: number,

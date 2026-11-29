@@ -95,7 +95,7 @@ test.describe('editor toolbar flows', () => {
     await expect(page.getByLabel('Canvas height')).toHaveValue('480');
   });
 
-  test('typing a canvas size is one undo step, and Ctrl+Z in the box undoes it', async ({ page }) => {
+  test('PI-23 typing a canvas size is one undo step', async ({ page }) => {
     await openFreshEditor(page);
     const undoButton = page.getByRole('button', { name: /^Undo/ });
     await expect(undoButton).toBeDisabled();
@@ -114,24 +114,42 @@ test.describe('editor toolbar flows', () => {
     await page.keyboard.type('640');
     await expect(widthBox).toHaveValue('640');
 
-    // One Ctrl+Z, with the box still focused, puts the old size back.
+    // In the box, Ctrl+Z is the browser's own undo of the typing; it stays
+    // inside the same step, and the box keeps focus.
     await page.keyboard.press('ControlOrMeta+Z');
     await expect(widthBox).toBeFocused();
+
+    // Leaving the box closes the step: one Ctrl+Z puts the old size back.
+    await widthBox.blur();
+    await page.keyboard.press('ControlOrMeta+Z');
     await expect(widthBox).toHaveValue(oldWidth);
     await expect(heightBox).toHaveValue(oldHeight);
     await expect(undoButton).toBeDisabled();
 
-    // Redo brings the whole typed size back at once.
+    // Redo brings a whole typed size back at once.
+    await widthBox.click();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('640');
+    await widthBox.blur();
+    await page.keyboard.press('ControlOrMeta+Z');
+    await expect(widthBox).toHaveValue(oldWidth);
     await page.keyboard.press('ControlOrMeta+Shift+Z');
     await expect(widthBox).toHaveValue('640');
     await page.keyboard.press('ControlOrMeta+Z');
     await expect(widthBox).toHaveValue(oldWidth);
+    await expect(undoButton).toBeDisabled();
 
-    // Typing a height and pressing Enter is one step too.
+    // Enter closes a step too: two sizes typed into the height box, each
+    // ended with Enter, are two steps.
     await heightBox.click();
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type('480');
     await page.keyboard.press('Enter');
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('300');
+    await page.keyboard.press('Enter');
+    await heightBox.blur();
+    await page.keyboard.press('ControlOrMeta+Z');
     await expect(heightBox).toHaveValue('480');
     await page.keyboard.press('ControlOrMeta+Z');
     await expect(heightBox).toHaveValue(oldHeight);

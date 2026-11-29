@@ -12,6 +12,7 @@ import {
   createRectangleItem,
   createTextItem,
 } from '../../document/documentDefaults';
+import { normalizeProjectDocument } from '../../document/documentNormalizer';
 import type { CanvasNode, ImageCanvasItem, ProjectDocument, TextCanvasItem } from '../../document/documentTypes';
 import { fakeOutlineFont, makeSvgDeps, nullOutlineProvider } from '../../../test/svgExportFakes';
 import type { FontOutlineProvider, TextMeasurer } from './svgExportTypes';
@@ -62,6 +63,19 @@ describe('documentToSvg — document scaffold', () => {
   it('returns no warnings for an empty document', () => {
     const { warnings } = documentToSvg(docWith({ nodes: [] }), makeSvgDeps());
     expect(warnings).toEqual([]);
+  });
+});
+
+describe('documentToSvg — scaled items', () => {
+  it('draws an item width * scaleX by height * scaleY, as the canvas does', () => {
+    const scale = { scaleX: 0.5, scaleY: 2 };
+    const svg = svgOf([
+      createRectangleItem({ x: 10, y: 20, width: 100, height: 50, fill: '#abcdef', strokeWidth: 0, ...scale }),
+      createEllipseItem({ x: 0, y: 0, width: 100, height: 50, strokeWidth: 0, ...scale }),
+    ]);
+
+    expect(svg).toContain('<rect x="0" y="0" width="50" height="100" fill="#abcdef"/>');
+    expect(svg).toMatch(/<ellipse cx="25" cy="50" rx="25" ry="50"/);
   });
 });
 
@@ -1018,6 +1032,22 @@ describe('documentToSvg — generator', () => {
     expect(svg).toMatch(/<image[^>]*width="800"[^>]*height="600"/);
   });
 
+  it('exports a generator opened from a file with a scale at its full frame, as the canvas draws it', () => {
+    const rasterizer = { rasterizeGenerator: vi.fn(() => 'data:image/png;base64,STUB') };
+    const generator = { ...createGeneratorItem('scanlines', 800, 600), scaleX: 2, scaleY: 0.5 };
+    // As every document reaches the exporter: through the normalizer, which
+    // drops a generator's scale.
+    const doc = normalizeProjectDocument(docWith({ nodes: [generator] }));
+    const { svg } = documentToSvg(doc, makeSvgDeps({ rasterizer }));
+
+    expect(rasterizer.rasterizeGenerator).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ kind: 'generator' }),
+      800,
+      600,
+    );
+    expect(svg).toMatch(/<image[^>]*width="800"[^>]*height="600"/);
+  });
+
   it('calls the rasterizer once per generator and not for other kinds', () => {
     const rasterizer = { rasterizeGenerator: vi.fn(() => 'data:image/png;base64,STUB') };
 
@@ -1033,5 +1063,15 @@ describe('documentToSvg — generator', () => {
       makeSvgDeps({ rasterizer }),
     );
     expect(rasterizer.rasterizeGenerator).not.toHaveBeenCalled();
+  });
+
+  // The canvas draws a generator over the whole canvas from the origin, unrotated,
+  // whatever its x, y and rotation say. Duplicate and favorite inserts give a
+  // generator an offset, and so did arrow-key nudges before sweep bug #40.
+  it('draws the bitmap from the origin, unrotated, like the canvas, whatever x, y and rotation say', () => {
+    const generator = { ...createGeneratorItem('scanlines', 800, 600), x: 37, y: -20, rotation: 15 };
+    const group = svgOf([generator]).match(/<g transform="([^"]*)"[^>]*><image/);
+
+    expect(group?.[1]).toBe('translate(0 0)');
   });
 });

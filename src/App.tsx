@@ -146,7 +146,11 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
       selectedNodeIds,
       favorites,
     },
-  } = useEditorController({ fontsReady, getRendererHandle });
+  } = useEditorController({
+    dialogOpen: googleFontDialogOpen && googleFontsApiKey !== null,
+    fontsReady,
+    getRendererHandle,
+  });
 
   const availableFontFamilies = useMemo(
     () => availableFonts.map((font) => font.family),
@@ -354,7 +358,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
                     dispatch({ type: 'update_node', itemId: nodeId, changes: { hidden: !node.hidden } });
                   }
                 }}
-                onReorder={reorderSelectedNode}
+                onReorder={(mode, nodeId) => dispatch({ type: 'reorder_node', nodeId, mode })}
                 favorites={favorites}
               />
             }

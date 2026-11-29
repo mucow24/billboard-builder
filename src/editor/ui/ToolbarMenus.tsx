@@ -149,9 +149,9 @@ function CanvasSizeInput({ label, onChange, value }: CanvasSizeInputProps) {
   useWheelStep(inputRef, { digits: 0, integer: true, min: 1, step: 1, onStep: onChange });
   // The canvas follows each keystroke, but one typed size is one undo step:
   // the first keystroke opens a history interaction, and leaving the box or
-  // pressing Enter closes it. Undo and redo are ignored while an interaction
-  // is open, so Ctrl+Z / Ctrl+Y close it first; this handler runs before the
-  // editor's shortcut listener on the document, which then undoes the size.
+  // pressing Enter closes it. Ctrl+Z in the box is the browser's own undo of
+  // the typing (the canvas shortcuts leave text fields alone), which stays
+  // inside the same step.
   const { start: startTyping, end: endTyping } = useHistoryInteraction();
 
   return (
@@ -168,9 +168,7 @@ function CanvasSizeInput({ label, onChange, value }: CanvasSizeInputProps) {
         onChange(Number(event.target.value));
       }}
       onKeyDown={(event) => {
-        const key = event.key.toLowerCase();
-        const isHistoryShortcut = (event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y');
-        if (event.key === 'Enter' || isHistoryShortcut) endTyping();
+        if (event.key === 'Enter') endTyping();
       }}
     />
   );
