@@ -71,6 +71,7 @@ import { useImageElement } from '../useImageElement';
 import { useSvgImageCanvas } from '../useSvgImageCanvas';
 import { computeSvgPixelScale } from './svgRasterScale';
 import { rasteriseRichTextShadow } from './richTextShadow';
+import { shadowPaintOf } from './shadowPaint';
 import {
   fontOutlinesVersion,
   peekFontOutlines,
@@ -154,13 +155,15 @@ function buildPixiGradient(
 /** The drop shadow of a text item as Pixi's text style has it (angle and distance), or undefined without one. */
 function pixiDropShadowOf(item: TextCanvasItem) {
   const s = item.shadow;
-  const hasShadow = s && (s.blur > 0 || s.offsetX !== 0 || s.offsetY !== 0) && s.opacity > 0;
+  // The colour's own alpha goes into `alpha`, which every text path draws with.
+  const paint = s ? shadowPaintOf(s) : null;
+  const hasShadow = s && paint && (s.blur > 0 || s.offsetX !== 0 || s.offsetY !== 0) && paint.alpha > 0;
   return hasShadow
     ? {
-        alpha: s.opacity,
+        alpha: paint.alpha,
         angle: Math.atan2(s.offsetY, s.offsetX),
         blur: s.blur,
-        color: s.color,
+        color: paint.color,
         distance: Math.sqrt(s.offsetX * s.offsetX + s.offsetY * s.offsetY),
       }
     : undefined;
@@ -1356,11 +1359,14 @@ const PixiItemView = memo(function PixiItemView({
     }
     if (item.kind !== 'text') {
       const s = item.shadow;
-      const hasShadow = s && (s.blur > 0 || s.offsetX !== 0 || s.offsetY !== 0) && s.opacity > 0;
+      // The filter draws with `alpha` and the colour's red, green and blue
+      // alone: the colour's own alpha goes into `alpha`.
+      const paint = s ? shadowPaintOf(s) : null;
+      const hasShadow = s && paint && (s.blur > 0 || s.offsetX !== 0 || s.offsetY !== 0) && paint.alpha > 0;
       if (hasShadow) {
         const shadowFilter = new DownsampledDropShadowFilter({
-          color: s.color,
-          alpha: s.opacity,
+          color: paint.color,
+          alpha: paint.alpha,
           quality: 8,
         });
         filters.push(
