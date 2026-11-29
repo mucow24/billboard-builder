@@ -632,6 +632,7 @@ export function useCanvasInteractionSession({
         snapDisabled:
           current.kind === 'create' ||
           current.kind === 'drag' ||
+          current.kind === 'resize' ||
           current.kind === 'polygon-vertex' ||
           current.kind === 'group-drag' ||
           current.kind === 'group-resize'

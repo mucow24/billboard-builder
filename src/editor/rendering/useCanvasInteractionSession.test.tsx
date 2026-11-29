@@ -2513,6 +2513,54 @@ describe('useCanvasInteractionSession', () => {
     });
   });
 
+  describe('single-item resize snapping', () => {
+    // The right edge (180) is dragged to 297, 3 px short of the sibling's left
+    // edge (300).
+    function resizeTowardsSibling(ctrlKey: boolean) {
+      const item = createRectangleItem({ id: 'item', x: 100, y: 100, width: 80, height: 40 });
+      const sibling = createRectangleItem({ id: 'sibling', x: 300, y: 300, width: 80, height: 40 });
+      const params = createHookParams({
+        document: createDocument([item, sibling]),
+        selectedNodeIds: [item.id],
+      });
+      const { result } = renderHook(() => useCanvasInteractionSession(params));
+      const handlePoint = getShapeHandlePoints(item)['middle-right'];
+
+      act(() => {
+        result.current.beginResize(item, 'middle-right', handlePoint, 'overlay');
+      });
+      act(() => {
+        window.dispatchEvent(
+          new MouseEvent('mousemove', { clientX: 297, clientY: handlePoint.y, ctrlKey })
+        );
+      });
+
+      const session = result.current.session;
+      if (session?.kind !== 'resize') {
+        throw new Error('Expected resize session.');
+      }
+      return { session, params };
+    }
+
+    it('snaps the dragged edge to a sibling and emits the guide', () => {
+      const { session, params } = resizeTowardsSibling(false);
+
+      expect(session.previewItem.width).toBe(200);
+      expect(session.guides).toEqual([{ orientation: 'vertical', position: 300 }]);
+      expect(params.onGuidesChange).toHaveBeenLastCalledWith([
+        { orientation: 'vertical', position: 300 },
+      ]);
+    });
+
+    it('disables that snapping while ctrl is held', () => {
+      const { session, params } = resizeTowardsSibling(true);
+
+      expect(session.previewItem.width).toBe(197);
+      expect(session.guides).toEqual([]);
+      expect(params.onGuidesChange).toHaveBeenLastCalledWith([]);
+    });
+  });
+
   it('ignores non-canvas stage mouse downs and clears selection for pan tool clicks', () => {
     const panParams = createHookParams({
       activeTool: 'pan',

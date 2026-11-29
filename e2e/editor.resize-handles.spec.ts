@@ -209,4 +209,48 @@ test.describe('single-item resize handles', () => {
       expect(box.y + box.height).toBeCloseTo(700, 1);
     });
   });
+
+  test('ST-25 Ctrl turns off snapping while a single item is resized', async ({ page }) => {
+    const movable = createRectangleFixture({
+      id: 'snap-resize',
+      x: 560,
+      y: 120,
+      width: 240,
+      height: 120,
+      zIndex: 0,
+    });
+    const sibling = createRectangleFixture({
+      id: 'snap-sibling',
+      x: 880,
+      y: 320,
+      width: 240,
+      height: 120,
+      fill: '#0ea5e9',
+      zIndex: 1,
+    });
+    const document = createProjectDocument([movable, sibling]);
+
+    // The right edge (800) is dragged to about 866, some 14 canvas px (4 on
+    // screen) short of the sibling's left edge (880): well inside snap range,
+    // and nearer to it than to any other guide.
+    await openFreshEditor(page);
+    await uploadProject(page, document, 'resize-snap-enabled.json');
+    await clickItem(page, 'snap-resize');
+    await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+    await dragSelectedItemHandle(page, 'middle-right', { dx: 66, dy: 0 });
+    const snapped = await readSavedBox(page, 'snap-resize');
+
+    await openFreshEditor(page);
+    await uploadProject(page, document, 'resize-snap-disabled.json');
+    await clickItem(page, 'snap-resize');
+    await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+    await dragSelectedItemHandle(page, 'middle-right', { dx: 66, dy: 0 }, 'Control');
+    const unsnapped = await readSavedBox(page, 'snap-resize');
+
+    expect(snapped.x + snapped.width).toBeCloseTo(880, 1);
+    // With Ctrl the edge stays where the pointer left it.
+    expect(unsnapped.x + unsnapped.width).toBeGreaterThan(858);
+    expect(unsnapped.x + unsnapped.width).toBeLessThan(874);
+    expect(unsnapped.x).toBe(560);
+  });
 });
