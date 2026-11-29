@@ -1391,8 +1391,8 @@ test.describe('editor groups', () => {
     await page.getByRole('spinbutton', { name: 'Rotation' }).fill('0');
     await page.getByRole('spinbutton', { name: 'Rotation' }).press('Enter');
 
-    // Each item turned about its own corner, so the two no longer sit the way
-    // the frame was made for: it is upright and wraps them.
+    // Each item was turned on its own, so the frame's rotation no longer
+    // describes them: it is upright and wraps them.
     await expect.poll(async () => (await readGroupFrame(page)).rotation).toBeCloseTo(0, 5);
     expect((await readRenderSnapshot(page)).groupOverlay?.rotation ?? Number.NaN).toBeCloseTo(0, 5);
     const savedProject = await saveAndReadProject(page);

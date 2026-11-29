@@ -371,7 +371,8 @@ export function useCanvasInteractionSession({
     }
     // Refit the frame to the items as they are now. Its rotation follows the
     // same items when they have moved or turned together (a nudge, an undo or
-    // redo); otherwise the frame is upright.
+    // redo) and stays through a resize; once an item has been turned on its
+    // own, or for other items, the frame is upright.
     setOwnedSelectionFrame((current) => nextOwnedSelectionFrame(current, selectedItems));
   }, [selectedItems, session?.kind]);
 

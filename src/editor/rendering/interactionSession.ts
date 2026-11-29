@@ -204,15 +204,18 @@ export function currentSelectionSetSignature(itemIds: string[]): string {
 
 /**
  * A selection frame together with the set of items it was made for (their
- * `currentSelectionSetSignature`) and where those items were (`outline`). A
- * frame's rotation says how that one set was turned as a whole; it means
- * nothing for any other selection, or once the items sit differently.
+ * `currentSelectionSetSignature`) and how those items lay (`outline`,
+ * `itemRotations`). A frame's rotation says how that one set was turned as a
+ * whole; it means nothing for any other selection, or once the items have
+ * been turned some other way.
  */
 export interface OwnedSelectionFrame {
   frame: SelectionFrame;
   selectionSignature: string;
   /** The items' `selectionOutline` as the frame was fitted to them. */
   outline: Point[];
+  /** The items' `selectionItemRotations` as the frame was fitted to them. */
+  itemRotations: number[];
   /**
    * On the frame a gesture's commit leaves behind, until it has been compared
    * with the document once: the commit's items may reach the document only
@@ -227,9 +230,22 @@ export interface OwnedSelectionFrame {
  * selection.
  */
 export function selectionOutline(items: CanvasItem[]): Point[] {
-  return [...items]
-    .sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
-    .flatMap((item) => getItemSelectionPoints(item));
+  return inIdOrder(items).flatMap((item) => getItemSelectionPoints(item));
+}
+
+/**
+ * The rotation of every item that has one of its own, in the same order as
+ * `selectionOutline`. Polygons and lines are left out: they turn by their
+ * points.
+ */
+export function selectionItemRotations(items: CanvasItem[]): number[] {
+  return inIdOrder(items)
+    .filter((item) => item.kind !== 'polygon')
+    .map((item) => item.rotation);
+}
+
+function inIdOrder(items: CanvasItem[]): CanvasItem[] {
+  return [...items].sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
 }
 
 // Angles closer than this (degrees) are the same angle.
@@ -239,10 +255,12 @@ const FRAME_ANGLE_EPSILON = 1e-6;
  * The frame for the items selected now, given the frame kept so far.
  *
  * The kept frame's rotation carries over only while it still describes the
- * items: the same items, moved or turned together since the frame was fitted
- * to them (a nudge, or an undo or redo of a move or a group rotation), in
- * which case the frame turns with them. Anything else - other items, or the
- * same ones resized, reshaped or turned separately - gets an upright frame.
+ * same items. If they have moved or turned together since the frame was
+ * fitted to them (a nudge, or an undo or redo of a move or a group rotation),
+ * the frame turns with them. If they changed some other way but no item's own
+ * rotation did (a resize, or its undo), they are as aligned with the frame as
+ * before and it keeps its rotation. Other items, or the same ones with any of
+ * them turned on its own, get an upright frame.
  *
  * The frame a gesture has just committed is for items the document may not
  * hold yet. If it does not, that frame stands as it is this once, and is
@@ -254,6 +272,7 @@ export function nextOwnedSelectionFrame(
 ): OwnedSelectionFrame | null {
   const selectionSignature = currentSelectionSetSignature(selectedItems.map((item) => item.id));
   const outline = selectionOutline(selectedItems);
+  const itemRotations = selectionItemRotations(selectedItems);
   const kept = selectionFrameFor(current, selectionSignature);
   let rotation = 0;
   if (current && kept) {
@@ -268,10 +287,15 @@ export function nextOwnedSelectionFrame(
       const turned = (((kept.rotation + turn + 180) % 360) + 360) % 360 - 180;
       // Exactly 0 for an upright frame: group resizing tests for it.
       rotation = Math.abs(turned) < FRAME_ANGLE_EPSILON ? 0 : turned;
+    } else if (
+      current.itemRotations.length === itemRotations.length &&
+      current.itemRotations.every((before, index) => Math.abs(before - itemRotations[index]) < FRAME_ANGLE_EPSILON)
+    ) {
+      rotation = kept.rotation;
     }
   }
   const frame = getSelectionFrameForRotation(selectedItems, rotation);
-  return frame ? { frame, selectionSignature, outline } : null;
+  return frame ? { frame, selectionSignature, outline, itemRotations } : null;
 }
 
 /**
@@ -294,6 +318,7 @@ export function ownedFrameForGroupCommit(
     frame: commit.selectionFrame,
     selectionSignature: currentSelectionSetSignature(commit.updates.map((update) => update.itemId)),
     outline: selectionOutline(committedItems),
+    itemRotations: selectionItemRotations(committedItems),
     awaitsCommit: true,
   };
 }

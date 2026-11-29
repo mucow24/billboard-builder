@@ -16,6 +16,7 @@ import {
   ownedFrameForGroupCommit,
   resolveInteractionSession,
   selectionFrameFor,
+  selectionItemRotations,
   selectionOutline,
   type OwnedSelectionFrame,
   type SelectionFrame,
@@ -974,7 +975,12 @@ describe('polygon vertex sessions', () => {
 
 describe('selectionFrameFor', () => {
   const frame: SelectionFrame = { bounds: { x: 10, y: 20, width: 300, height: 100 }, rotation: 30 };
-  const owned = { frame, selectionSignature: currentSelectionSetSignature(['a', 'b']), outline: [] };
+  const owned = {
+    frame,
+    selectionSignature: currentSelectionSetSignature(['a', 'b']),
+    outline: [],
+    itemRotations: [],
+  };
 
   it('returns the frame for the items it was made for, in any order', () => {
     expect(selectionFrameFor(owned, currentSelectionSetSignature(['a', 'b']))).toBe(frame);
@@ -1008,6 +1014,7 @@ describe('nextOwnedSelectionFrame', () => {
       frame: { bounds: pairBounds, rotation: degrees },
       selectionSignature: currentSelectionSetSignature(items.map((item) => item.id)),
       outline: selectionOutline(turnTogether(items, degrees)),
+      itemRotations: selectionItemRotations(turnTogether(items, degrees)),
     };
   }
 
@@ -1025,6 +1032,7 @@ describe('nextOwnedSelectionFrame', () => {
       frame: { bounds: pairBounds, rotation: 0 },
       selectionSignature: currentSelectionSetSignature(['left', 'right']),
       outline: selectionOutline(pair),
+      itemRotations: [0, 0],
     });
     expect(nextOwnedSelectionFrame(null, [])).toBeNull();
   });
@@ -1082,10 +1090,36 @@ describe('nextOwnedSelectionFrame', () => {
     expectBoundsCloseTo(next?.frame, getSelectionRenderBounds(setUpright)!);
   });
 
-  it('gives an upright frame when the items are resized', () => {
-    const widened = turnTogether(pair, 30).map((item) => ({ ...item, width: item.width * 2 }));
+  it('gives an upright frame when one item is turned on its own', () => {
+    const [turnedLeft, turnedRight] = turnTogether(pair, 30);
+    const oneTurned = [turnedLeft, { ...turnedRight, rotation: 75 }];
 
-    expect(nextOwnedSelectionFrame(turnedFrameOf(pair, 30), widened)?.frame.rotation).toBe(0);
+    expect(nextOwnedSelectionFrame(turnedFrameOf(pair, 30), oneTurned)?.frame.rotation).toBe(0);
+  });
+
+  it('keeps the rotation when the items are resized: they are still aligned with the frame', () => {
+    const turned = turnTogether(pair, 30);
+    const widened = turned.map((item) => ({ ...item, width: item.width * 2 }));
+    const next = nextOwnedSelectionFrame(turnedFrameOf(pair, 30), widened);
+
+    expect(next?.frame.rotation).toBe(30);
+    expect(next?.outline).toEqual(selectionOutline(widened));
+    // The undo of that resize keeps it as well.
+    expect(nextOwnedSelectionFrame(next, turned)?.frame.rotation).toBe(30);
+  });
+
+  it('keeps the rotation when a line in the selection is reshaped', () => {
+    const line = createLineItem({ id: 'line', x: 100, y: 200 });
+    const [turnedLeft, turnedLine] = turnTogether([left, line], 30);
+    if (turnedLine.kind !== 'polygon') {
+      throw new Error('Expected the line to stay a polygon item.');
+    }
+    const reshaped = {
+      ...turnedLine,
+      vertices: turnedLine.vertices.map((vertex, index) => (index === 0 ? { ...vertex, x: vertex.x - 40 } : vertex)),
+    };
+
+    expect(nextOwnedSelectionFrame(turnedFrameOf([left, line], 30), [turnedLeft, reshaped])?.frame.rotation).toBe(30);
   });
 
   it('gives any other selection an upright frame', () => {
@@ -1123,6 +1157,7 @@ describe('ownedFrameForGroupCommit', () => {
     expect(owned?.frame).toBe(commit.selectionFrame);
     expect(owned?.selectionSignature).toBe(currentSelectionSetSignature(['left', 'right']));
     expect(owned?.outline).toEqual(selectionOutline(turned));
+    expect(owned?.itemRotations).toEqual(selectionItemRotations(turned));
     // The document then holds those items: the frame keeps its rotation.
     expect(nextOwnedSelectionFrame(owned, turned)?.frame.rotation).toBe(90);
   });
