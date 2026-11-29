@@ -34,10 +34,15 @@ async function openWithSelectedRectangle(page: Page, rotation = 0, width = 200, 
 }
 
 // Drags with real mouse input from one canvas point to another.
-async function mouseDrag(page: Page, from: CanvasPoint, to: CanvasPoint) {
+async function mouseDrag(
+  page: Page,
+  from: CanvasPoint,
+  to: CanvasPoint,
+  button: 'left' | 'middle' = 'left',
+) {
   const [start, end] = await canvasPointsToPage(page, [from, to]);
   await page.mouse.move(start.x, start.y);
-  await page.mouse.down();
+  await page.mouse.down({ button });
   const steps = 8;
   for (let step = 1; step <= steps; step += 1) {
     await page.mouse.move(
@@ -46,7 +51,7 @@ async function mouseDrag(page: Page, from: CanvasPoint, to: CanvasPoint) {
     );
   }
   const during = await readStageDebug(page);
-  await page.mouse.up();
+  await page.mouse.up({ button });
   return during;
 }
 
@@ -116,6 +121,17 @@ test.describe('viewport tools over selection handles', () => {
     await page.keyboard.down('Space');
     const during = await mouseDrag(page, { x: 300, y: 150 }, { x: 420, y: 230 });
     await page.keyboard.up('Space');
+    expect(during.sessionKind ?? null).toBeNull();
+    const after = await readStageDebug(page);
+    expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
+    expect(await rectangleWidth(page)).toBe(200);
+  });
+
+  test('VP-13 a middle-button drag on a resize handle pans and leaves the item alone', async ({ page }) => {
+    await openWithSelectedRectangle(page);
+
+    const before = await readStageDebug(page);
+    const during = await mouseDrag(page, { x: 300, y: 150 }, { x: 420, y: 230 }, 'middle');
     expect(during.sessionKind ?? null).toBeNull();
     const after = await readStageDebug(page);
     expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);

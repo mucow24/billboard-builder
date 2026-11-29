@@ -475,6 +475,9 @@ function GroupSelectionOverlay({
       [...RESIZE_HANDLE_NAMES, 'rotater' as const].map((name) => [
         name,
         (e: FederatedPointerEvent) => {
+          // Only a left press is the handle's: the middle button pans, and that is
+          // decided on the stage, which a stopped press never reaches.
+          if ((e.nativeEvent as MouseEvent).button !== 0) return;
           e.stopPropagation();
           const canvasPointer = toCanvasPointer({ x: e.global.x, y: e.global.y });
           if (name === 'rotater') {
@@ -637,6 +640,7 @@ function ShapeSelectionOverlay({
       [...RESIZE_HANDLE_NAMES, 'rotater' as const].map((name) => [
         name,
         (e: FederatedPointerEvent) => {
+          if ((e.nativeEvent as MouseEvent).button !== 0) return;
           e.stopPropagation();
           const canvasPointer = toCanvasPointer({ x: e.global.x, y: e.global.y });
           if (name === 'rotater') {
@@ -769,6 +773,7 @@ function PolygonSelectionHandles({
           plusGlyph
           interactive={handlesInteractive}
           onMouseDown={(e) => {
+            if ((e.nativeEvent as MouseEvent).button !== 0) return;
             e.stopPropagation();
             beginPolygonEdgeInsert(item, edgeIndex, toCanvasPointer({ x: e.global.x, y: e.global.y }));
           }}
@@ -785,6 +790,7 @@ function PolygonSelectionHandles({
           fillColor={vertexIndex === selectedVertexIndex ? SELECTION_STROKE : HANDLE_FILL}
           interactive={handlesInteractive}
           onMouseDown={(e) => {
+            if ((e.nativeEvent as MouseEvent).button !== 0) return;
             e.stopPropagation();
             beginPolygonVertexHandle(item, vertexIndex, toCanvasPointer({ x: e.global.x, y: e.global.y }));
           }}

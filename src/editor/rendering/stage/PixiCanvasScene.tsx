@@ -234,7 +234,8 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
 
     // A press on a selection handle pans or zooms instead of transforming
     // while the Hand or Zoom tool is active, or Space is held with no gesture
-    // under way (as `isPanGesture` decides for presses elsewhere).
+    // under way (as `isPanGesture` decides for presses elsewhere). A middle
+    // press pans whatever the tool: the handles pass it on themselves.
     const handlesInteractive =
       activeTool !== 'pan' && activeTool !== 'zoom' && !(spacebarHeld && !session);
 
