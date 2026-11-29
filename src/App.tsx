@@ -146,7 +146,11 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
       selectedNodeIds,
       favorites,
     },
-  } = useEditorController({ fontsReady, getRendererHandle });
+  } = useEditorController({
+    dialogOpen: googleFontDialogOpen && googleFontsApiKey !== null,
+    fontsReady,
+    getRendererHandle,
+  });
 
   const availableFontFamilies = useMemo(
     () => availableFonts.map((font) => font.family),

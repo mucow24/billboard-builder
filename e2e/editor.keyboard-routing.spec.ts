@@ -182,4 +182,32 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
 
     expect(await geometryOf(page, 'r1')).toMatchObject({ x: 100, y: 100 });
   });
+
+  test('CB-11 cut and paste in the Google font dialog leave the canvas behind it alone', async ({ page }) => {
+    await mockGoogleFonts(page, []);
+    await openFreshEditor(page);
+    await uploadProject(page, createProjectDocument([createTextFixture({ id: 't1' })]));
+    await waitForBundledFonts(page);
+    await openLayersTab(page);
+    await page.getByRole('button', { name: 'Text', exact: true }).click();
+    await openPropertiesTab(page);
+    const { payload } = await copySelectionToClipboardPayload(page);
+
+    await page.getByTestId('font-family-picker-trigger').click();
+    await page.getByRole('button', { name: 'Import font from Google…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Import font from Google' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).focus();
+
+    await page.keyboard.press('ControlOrMeta+x');
+    const pasted = await pasteClipboardPayloadOnActiveElement(page, payload);
+    expect(pasted.defaultPrevented).toBe(false);
+
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await openLayersTab(page);
+    await expect(page.locator('.layer-row')).toHaveCount(1);
+    expect(await selectedIds(page)).toEqual(['t1']);
+    await expect(page.getByRole('button', { name: /^Undo/ })).toBeDisabled();
+  });
 });
