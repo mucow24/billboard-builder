@@ -935,17 +935,28 @@ export function useCanvasInteractionSession({
     }
   }, [activeSelectionFrame, orderedItems, selectedItems, selectedLeafIdSet, selectionFixed, updateSession]);
 
+  // The handles are drawn by the Pixi scene, which commits after the DOM tree
+  // (see useLatestCallbacks): a press on one right after a nudge or an undo
+  // hands in the item as the scene last drew it. A gesture on an item's
+  // handle starts from the item as it is now, and from nothing if it is gone.
+  const currentRenderedItem = useCallback(
+    <T extends CanvasItem>(item: T): T | undefined =>
+      renderedItems.find((entry) => entry.id === item.id && entry.kind === item.kind) as T | undefined,
+    [renderedItems],
+  );
+
   const beginResize = useCallback((
-    item: ShapeItem,
+    pressedItem: ShapeItem,
     handle: ResizeHandle,
     pointer: Point,
     source: PointerGestureSource = 'stage',
   ) => {
-    if (isItemLocked(item) || (item as CanvasItem).kind === 'generator') return;
+    const item = currentRenderedItem(pressedItem);
+    if (!item || isItemLocked(item) || (item as CanvasItem).kind === 'generator') return;
     updateSession(
       createResizeSession(item, handle, pointer, orderedItems.filter((entry) => entry.id !== item.id), source)
     );
-  }, [isItemLocked, orderedItems, updateSession]);
+  }, [currentRenderedItem, isItemLocked, orderedItems, updateSession]);
 
   const beginGroupResize = useCallback((
     handle: ResizeHandle,
@@ -963,10 +974,11 @@ export function useCanvasInteractionSession({
     }
   }, [activeSelectionFrame, orderedItems, selectedItems, selectedLeafIdSet, selectionFixed, updateSession]);
 
-  const beginRotate = useCallback((item: ShapeItem, pointer: Point, source: PointerGestureSource = 'stage') => {
-    if (isItemLocked(item) || (item as CanvasItem).kind === 'generator') return;
+  const beginRotate = useCallback((pressedItem: ShapeItem, pointer: Point, source: PointerGestureSource = 'stage') => {
+    const item = currentRenderedItem(pressedItem);
+    if (!item || isItemLocked(item) || (item as CanvasItem).kind === 'generator') return;
     updateSession(createRotateSession(item, pointer, orderedItems.filter((entry) => entry.id !== item.id), source));
-  }, [isItemLocked, orderedItems, updateSession]);
+  }, [currentRenderedItem, isItemLocked, orderedItems, updateSession]);
 
   const beginGroupRotate = useCallback((pointer: Point, source: PointerGestureSource = 'stage') => {
     if (selectionFixed) return;
@@ -981,12 +993,13 @@ export function useCanvasInteractionSession({
   }, [activeSelectionFrame, orderedItems, selectedItems, selectedLeafIdSet, selectionFixed, updateSession]);
 
   const beginPolygonVertexHandle = useCallback((
-    item: PolygonCanvasItem,
+    pressedItem: PolygonCanvasItem,
     vertexIndex: number,
     pointer: Point,
     source: PointerGestureSource = 'stage',
   ) => {
-    if (isItemLocked(item)) return;
+    const item = currentRenderedItem(pressedItem);
+    if (!item || isItemLocked(item)) return;
     const nextSession = createPolygonVertexSession(
       item,
       vertexIndex,
@@ -997,15 +1010,16 @@ export function useCanvasInteractionSession({
     if (nextSession) {
       updateSession(nextSession);
     }
-  }, [isItemLocked, orderedItems, updateSession]);
+  }, [currentRenderedItem, isItemLocked, orderedItems, updateSession]);
 
   const beginPolygonEdgeInsert = useCallback((
-    item: PolygonCanvasItem,
+    pressedItem: PolygonCanvasItem,
     edgeIndex: number,
     pointer: Point,
     source: PointerGestureSource = 'stage',
   ) => {
-    if (isItemLocked(item)) return;
+    const item = currentRenderedItem(pressedItem);
+    if (!item || isItemLocked(item)) return;
     const nextSession = createPolygonEdgeInsertSession(
       item,
       edgeIndex,
@@ -1016,7 +1030,7 @@ export function useCanvasInteractionSession({
     if (nextSession) {
       updateSession(nextSession);
     }
-  }, [isItemLocked, orderedItems, updateSession]);
+  }, [currentRenderedItem, isItemLocked, orderedItems, updateSession]);
 
   const registerShapeRef = useCallback((itemId: string, node: unknown) => {
     if (!node) {

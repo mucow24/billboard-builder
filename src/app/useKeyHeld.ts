@@ -28,14 +28,15 @@ export function useKeyHeld(key: string): boolean {
   useEffect(() => {
     const lowerKey = key.toLowerCase();
     // A button clicked with the mouse keeps the focus, and holding Space to
-    // pan after the click must not press it again.
-    const pointerFocus = watchPointerFocus();
+    // pan after the click must not press it again. Only Space is a control's
+    // own key, so only Space follows pointer focus.
+    const pointerFocus = lowerKey === ' ' ? watchPointerFocus() : null;
 
     // Space on a control the keyboard brought focus to is that control's own
     // key: it presses the button, as Enter does.
     function isKeyboardFocusedControl(target: EventTarget | null) {
       return (
-        lowerKey === ' ' &&
+        pointerFocus !== null &&
         target instanceof Element &&
         !pointerFocus.isPointerFocused(target) &&
         target.closest(SPACE_ACTIVATED_SELECTOR) !== null
@@ -72,7 +73,7 @@ export function useKeyHeld(key: string): boolean {
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', handleBlur);
     return () => {
-      pointerFocus.stop();
+      pointerFocus?.stop();
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleBlur);

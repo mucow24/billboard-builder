@@ -7,9 +7,9 @@ export interface PointerFocusWatch {
 }
 
 /**
- * Follows which element took focus from the last pointer press, for as long
- * as it keeps focus. A button or a Layers row clicked with the mouse keeps
- * the focus, and Space pressed after the click is the canvas's (hold to pan),
+ * Follows which element took focus from a pointer press, for as long as it
+ * keeps focus. A button or a Layers row clicked with the mouse keeps the
+ * focus, and Space pressed after the click is the canvas's (hold to pan),
  * not that control's; Space on a control the keyboard focused is the
  * control's own key.
  *
@@ -20,8 +20,19 @@ export function watchPointerFocus(): PointerFocusWatch {
   let pointerFocused: EventTarget | null = null;
   let pointerPressed = false;
 
-  function handlePointerDown() {
+  function handlePointerDown(event: Event) {
     pointerPressed = true;
+    // A press inside the element that already has focus fires no focusin,
+    // so clicking a button the keyboard focused records it here.
+    const active = document.activeElement;
+    if (
+      active !== null &&
+      active !== document.body &&
+      event.target instanceof Node &&
+      active.contains(event.target)
+    ) {
+      pointerFocused = active;
+    }
   }
 
   function handlePointerUp() {
@@ -29,7 +40,22 @@ export function watchPointerFocus(): PointerFocusWatch {
   }
 
   function handleFocusIn(event: FocusEvent) {
-    pointerFocused = pointerPressed ? event.target : null;
+    if (pointerPressed) {
+      pointerFocused = event.target;
+    } else if (event.target !== pointerFocused) {
+      pointerFocused = null;
+    }
+    // Otherwise focus came back to the recorded element with no press, as
+    // it does when the window or tab is focused again: keep the record.
+  }
+
+  // Focus that leaves for the page body (a click on empty space) fires no
+  // focusin, so the record is cleared here. When the window loses focus,
+  // the document no longer has it, and the element gets focus back later.
+  function handleFocusOut() {
+    if (document.hasFocus()) {
+      pointerFocused = null;
+    }
   }
 
   // Captured, so a handler that stops the press cannot hide it from here.
@@ -37,6 +63,7 @@ export function watchPointerFocus(): PointerFocusWatch {
   window.addEventListener('pointerup', handlePointerUp, true);
   window.addEventListener('pointercancel', handlePointerUp, true);
   window.addEventListener('focusin', handleFocusIn, true);
+  window.addEventListener('focusout', handleFocusOut, true);
 
   return {
     isPointerFocused: (target) => target !== null && target === pointerFocused,
@@ -45,6 +72,7 @@ export function watchPointerFocus(): PointerFocusWatch {
       window.removeEventListener('pointerup', handlePointerUp, true);
       window.removeEventListener('pointercancel', handlePointerUp, true);
       window.removeEventListener('focusin', handleFocusIn, true);
+      window.removeEventListener('focusout', handleFocusOut, true);
     },
   };
 }

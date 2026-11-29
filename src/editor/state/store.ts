@@ -25,9 +25,9 @@ import {
   cloneCanvasNode,
   getNodeById,
   getNodeEntry,
-  getSelectionParentInfo,
   hasLockedAncestor,
   isGroupNode,
+  type NodeEntry,
 } from '../document/sceneGraph';
 import type {
   CanvasItem,
@@ -306,23 +306,47 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       get().dispatch({ type: 'ungroup_node', groupId: selectedId });
     },
     duplicateSelectedNodes: () => {
-      const selectedIds = resolveSelectedNodeIds(get().editor);
-      if (selectedIds.length === 0) {
+      const nodes = get().editor.document.nodes;
+      // Each selected node is copied into its own parent: the copies of one
+      // parent's nodes go in as a block just above the topmost of them. A
+      // selection that spans several parents (a top-level item and a child
+      // of a group, say) duplicates in each of them.
+      const entriesByParent = new Map<string | null, NodeEntry[]>();
+      for (const nodeId of resolveSelectedNodeIds(get().editor)) {
+        const entry = getNodeEntry(nodes, nodeId);
+        if (entry) {
+          const parentId = entry.parent?.id ?? null;
+          entriesByParent.set(parentId, [...(entriesByParent.get(parentId) ?? []), entry]);
+        }
+      }
+      if (entriesByParent.size === 0) {
         return [];
       }
-      const parentInfo = getSelectionParentInfo(get().editor.document.nodes, selectedIds);
-      if (!parentInfo) {
-        return [];
-      }
-      const sortedEntries = parentInfo.entries.slice().sort((left, right) => left.index - right.index);
-      const clones = sortedEntries.map(({ node }) => cloneCanvasNode(node));
-      get().dispatch({
-        type: 'insert_nodes',
-        nodes: clones,
-        parentId: parentInfo.parentId ?? undefined,
-        index: sortedEntries.at(-1)!.index + 1,
+      const clones: CanvasNode[] = [];
+      const insertActions = [...entriesByParent].map(([parentId, entries]) => {
+        const sortedEntries = entries.slice().sort((left, right) => left.index - right.index);
+        const parentClones = sortedEntries.map(({ node }) => cloneCanvasNode(node));
+        clones.push(...parentClones);
+        return {
+          family: 'document' as const,
+          command: {
+            type: 'insert_nodes' as const,
+            nodes: parentClones,
+            parentId: parentId ?? undefined,
+            index: sortedEntries.at(-1)!.index + 1,
+          },
+        };
       });
-      get().dispatch({ type: 'select_nodes', nodeIds: clones.map((node) => node.id) });
+      // One transaction, so the duplicate is a single undo step however many
+      // parents it spans. Inserting into one parent leaves the indices of the
+      // others as they were, so each index still names the slot it was read for.
+      get().applyTransaction([
+        ...insertActions,
+        {
+          family: 'selection' as const,
+          command: { type: 'select_nodes' as const, nodeIds: clones.map((node) => node.id) },
+        },
+      ]);
       return clones.filter(isGroupNode).map((node) => node.id);
     },
     setSelectedPolygonVertex: (selection) =>
