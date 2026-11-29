@@ -183,6 +183,23 @@ describe('font model', () => {
 
 describe('parseFontSourceName family names', () => {
   it.each([
+    ['Times New Roman.ttf', 'Times New Roman', '400', 'normal'],
+    ['Times New Roman Bold Italic.ttf', 'Times New Roman', '700', 'italic'],
+    ['TimesNewRoman.ttf', 'Times New Roman', '400', 'normal'],
+    ['Book Antiqua.ttf', 'Book Antiqua', '400', 'normal'],
+    ['Bold Barlow.ttf', 'Bold Barlow', '400', 'normal'],
+    ['Italic Hand.otf', 'Italic Hand', '400', 'normal'],
+    ['Palatino-Roman.ttf', 'Palatino', '400', 'normal'],
+    ['Poster Book.otf', 'Poster', '400', 'normal'],
+    ['Poster Book Italic.otf', 'Poster', '400', 'italic'],
+    ['Acme Sans Regular.ttf', 'Acme Sans', '400', 'normal'],
+    ['Acme Sans Bold Italic.ttf', 'Acme Sans', '700', 'italic'],
+    ['Roboto Semi Bold.ttf', 'Roboto SemiBold', '400', 'normal'],
+  ])('reads %s as the family %s', (fileName, family, weight, style) => {
+    expect(parseFontSourceName(fileName)).toMatchObject({ family, weight, style });
+  });
+
+  it.each([
     ['Café Script.ttf', 'Café Script', '400'],
     ['Åland Regular.ttf', 'Åland', '400'],
     ['Ünlü-Bold.ttf', 'Ünlü', '700'],
@@ -202,5 +219,17 @@ describe('parseFontSourceName family names', () => {
       (option) => option.kind === 'uploaded',
     );
     expect(uploaded.map((option) => option.family).sort()).toEqual([first.family, second.family].sort());
+  });
+
+  // The families of the bundled fonts are the names saved canvases refer to.
+  it.each([
+    ['DecolmaxRegular-nAZz4.ttf', 'Decolmax n AZz4'],
+    ['SantaClausRegular-2OlLW.ttf', 'Santa Claus 2Ol LW'],
+    ['SantaClausStandardRegular-vm5aZ.ttf', 'Santa Claus Standard vm5a Z'],
+    ['Albertus MT Std Regular.otf', 'Albertus MT Std'],
+    ['Boldness Outline.otf', 'Boldness Outline'],
+    ['Barlow-ExtraboldItalic.ttf', 'Barlow Extrabold'],
+  ])('keeps the family of the bundled font file %s', (fileName, family) => {
+    expect(parseFontSourceName(fileName).family).toBe(family);
   });
 });
