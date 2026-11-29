@@ -20,12 +20,32 @@ interface UseCanvasPersistenceArgs {
  */
 export function useCanvasPersistence({ document, documentId }: UseCanvasPersistenceArgs) {
   useEffect(() => {
-    const timeoutId = window.setTimeout(() => {
+    let pending = true;
+    const save = () => {
+      if (!pending) {
+        return;
+      }
+      pending = false;
+      window.clearTimeout(timeoutId);
       void defaultCanvasPersistenceService.save(document, documentId);
-    }, 150);
+    };
+    const timeoutId = window.setTimeout(save, 150);
+
+    // A reload or a closing tab would drop the pending save, and with it the
+    // last edit. Saving as the page goes away is best effort: the write is
+    // asynchronous, but it is started while the page is still there.
+    const saveWhenHidden = () => {
+      if (window.document.visibilityState === 'hidden') {
+        save();
+      }
+    };
+    window.addEventListener('pagehide', save);
+    window.document.addEventListener('visibilitychange', saveWhenHidden);
 
     return () => {
       window.clearTimeout(timeoutId);
+      window.removeEventListener('pagehide', save);
+      window.document.removeEventListener('visibilitychange', saveWhenHidden);
     };
   }, [document, documentId]);
 }

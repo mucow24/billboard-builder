@@ -24,10 +24,18 @@ export function computeNgonPoints(
     xs.push(Math.cos(angle));
     ys.push(Math.sin(angle));
   }
-  const minX = Math.min(...xs);
-  const maxX = Math.max(...xs);
-  const minY = Math.min(...ys);
-  const maxY = Math.max(...ys);
+  // Not Math.min(...xs): spreading a very large side count into the call
+  // overflows the stack.
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < sides; i++) {
+    minX = Math.min(minX, xs[i]);
+    maxX = Math.max(maxX, xs[i]);
+    minY = Math.min(minY, ys[i]);
+    maxY = Math.max(maxY, ys[i]);
+  }
   const rawW = maxX - minX;
   const rawH = maxY - minY;
   return xs.map((x, i) => ({
