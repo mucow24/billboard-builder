@@ -102,8 +102,8 @@ describe('useKeyHeld', () => {
   });
 
   describe('on a focused button', () => {
-    function pressSpaceOn(target: HTMLElement) {
-      const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    function pressSpaceOn(target: HTMLElement, options: Partial<KeyboardEventInit> = {}) {
+      const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true, ...options });
       act(() => { target.dispatchEvent(event); });
       return event;
     }
@@ -154,6 +154,51 @@ describe('useKeyHeld', () => {
         });
         expect(pressSpaceOn(button).defaultPrevented).toBe(true);
         expect(result.current).toBe(true);
+      } finally {
+        button.remove();
+      }
+    });
+
+    it('keeps the repeats of a held Space from a button a mouse press focused', () => {
+      const { result } = renderHook(() => useKeyHeld(' '));
+      const button = mountButton();
+      try {
+        act(() => {
+          button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+          button.focus();
+          button.dispatchEvent(new Event('pointerup', { bubbles: true }));
+        });
+        expect(pressSpaceOn(button).defaultPrevented).toBe(true);
+        for (let i = 0; i < 3; i += 1) {
+          expect(pressSpaceOn(button, { repeat: true }).defaultPrevented).toBe(true);
+        }
+        expect(result.current).toBe(true);
+      } finally {
+        button.remove();
+      }
+    });
+
+    it('leaves the repeats of Space to a button the keyboard focused', () => {
+      const { result } = renderHook(() => useKeyHeld(' '));
+      const button = mountButton();
+      try {
+        act(() => { button.focus(); });
+        expect(pressSpaceOn(button).defaultPrevented).toBe(false);
+        expect(pressSpaceOn(button, { repeat: true }).defaultPrevented).toBe(false);
+        expect(result.current).toBe(false);
+      } finally {
+        button.remove();
+      }
+    });
+
+    it('leaves a repeat of Space alone once the hold has ended', () => {
+      renderHook(() => useKeyHeld(' '));
+      const button = mountButton();
+      try {
+        act(() => { button.focus(); });
+        act(() => { fireKeyDown(' '); });
+        act(() => { fireKeyUp(' '); });
+        expect(pressSpaceOn(button, { repeat: true }).defaultPrevented).toBe(false);
       } finally {
         button.remove();
       }
