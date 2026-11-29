@@ -54,6 +54,17 @@ describe('useDevicePixelRatio', () => {
     expect(result.current).toBe(1.5);
   });
 
+  it('keeps its query through resizes that leave the ratio alone', () => {
+    renderHook(() => useDevicePixelRatio());
+    expect(queries).toHaveLength(1);
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(queries).toHaveLength(1);
+    expect(queries[0].listeners.size).toBe(1);
+  });
+
   it('stops listening when unmounted', () => {
     const { unmount } = renderHook(() => useDevicePixelRatio());
     unmount();

@@ -8,15 +8,21 @@ import { getDevicePixelRatio } from './viewportMath';
  *
  * A `(resolution: Ndppx)` media query reports when the ratio leaves N, so it
  * is set up again for each new ratio. The window's resize event, which a
- * browser zoom also fires, is a second way to notice.
+ * browser zoom also fires, is a second way to notice; it leaves the query
+ * alone while the ratio stays the same, as it does through a window drag.
  */
 export function useDevicePixelRatio(): number {
   const [devicePixelRatio, setDevicePixelRatio] = useState(getDevicePixelRatio);
 
   useEffect(() => {
     let query: MediaQueryList | null = null;
+    let queriedRatio: number | null = null;
     const update = () => {
       const current = getDevicePixelRatio();
+      if (current === queriedRatio) {
+        return;
+      }
+      queriedRatio = current;
       setDevicePixelRatio(current);
       query?.removeEventListener('change', update);
       query = typeof window.matchMedia === 'function'
