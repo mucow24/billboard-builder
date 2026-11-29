@@ -139,6 +139,22 @@ describe('getGroupDescendantAtPoint', () => {
     expect(getGroupDescendantAtPoint(renderables, 'group', { x: 600, y: 40 })).toBeNull();
     expect(getGroupDescendantAtPoint(renderables, 'group', { x: 500, y: 100 })?.id).toBe('bent');
   });
+
+  it("measures a bent line's corridor in screen pixels (#108)", () => {
+    const bent = createLineItem({
+      id: 'bent',
+      vertices: [{ x: 400, y: 100 }, { x: 600, y: 100 }, { x: 600, y: 300 }],
+      strokeWidth: 2,
+    });
+    const group = { ...createGroupNode([bent]), id: 'group' };
+    const renderables = renderablesFor([group]);
+    const at = (screenOffset: number, zoom: number) =>
+      getGroupDescendantAtPoint(renderables, 'group', { x: 500, y: 100 + screenOffset / zoom }, zoom)?.id ?? null;
+
+    expect(at(60, 8)).toBeNull();
+    expect(at(8, 8)).toBe('bent');
+    expect(at(8, 0.1)).toBe('bent');
+  });
 });
 
 describe('getSelectedHitAtPoint', () => {

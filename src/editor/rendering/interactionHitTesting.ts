@@ -25,7 +25,7 @@ function pointHitsOpenChainCorridor(
   return distanceToPolygonEdges(point, item.vertices, false) <= openChainHitPad(item.strokeWidth, zoom);
 }
 
-export function pointHitsRenderableItem(item: RenderableCanvasItem, point: Point) {
+export function pointHitsRenderableItem(item: RenderableCanvasItem, point: Point, zoom = 1) {
   if (item.kind === 'polygon') {
     // Match the Pixi hit area: closed hits on fill + stroke band, open hits on
     // a padded corridor along the stroke chain.
@@ -49,7 +49,7 @@ export function pointHitsRenderableItem(item: RenderableCanvasItem, point: Point
         point.y <= box.y + box.height + pad
       );
     }
-    return pointHitsOpenChainCorridor(item, point);
+    return pointHitsOpenChainCorridor(item, point, zoom);
   }
 
   const renderBox = getRenderBox(item);
@@ -66,12 +66,13 @@ export function getGroupDescendantAtPoint(
   renderedItems: RenderableCanvasItem[],
   groupId: string,
   point: Point,
+  zoom = 1,
 ) {
   return renderedItems
     .filter((item) => item.groupPath.includes(groupId))
     .slice()
     .reverse()
-    .find((item) => pointHitsRenderableItem(item, point)) ?? null;
+    .find((item) => pointHitsRenderableItem(item, point, zoom)) ?? null;
 }
 
 /**
