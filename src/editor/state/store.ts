@@ -334,7 +334,13 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         return false;
       }
       const node = getNodeById(get().editor.document.nodes, selection.itemId);
-      if (!node || isGroupNode(node) || node.kind !== 'polygon' || node.locked) {
+      if (
+        !node ||
+        isGroupNode(node) ||
+        node.kind !== 'polygon' ||
+        node.locked ||
+        hasLockedAncestor(get().editor.document.nodes, node.id)
+      ) {
         return false;
       }
       // Clear the sub-selection either way; the removal itself no-ops at the

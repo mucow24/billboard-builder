@@ -556,11 +556,12 @@ describe('editor store history', () => {
     expect(x('b2')).toBe(60);
   });
 
-  it('leaves a child drilled into inside a locked group in place, a polygon vertex included', () => {
+  it('leaves a child drilled into inside a locked group in place, a polygon vertex included, and keeps its vertices', () => {
     const a = createRectangleItem({ id: 'a', x: 10, y: 10 });
+    // Four corners, so that Delete would have a vertex to take above the floor of three.
     const polygon = createPolygonItem({
       id: 'p',
-      vertices: [{ x: 100, y: 100 }, { x: 200, y: 100 }, { x: 150, y: 200 }],
+      vertices: [{ x: 100, y: 100 }, { x: 200, y: 100 }, { x: 200, y: 200 }, { x: 100, y: 200 }],
     });
     const group = createGroupNode([a, polygon], 'Locked');
     group.locked = true;
@@ -578,6 +579,9 @@ describe('editor store history', () => {
     useEditorStore.getState().selectSingleNode(polygon.id);
     useEditorStore.getState().setSelectedPolygonVertex({ itemId: polygon.id, vertexIndex: 2 });
     useEditorStore.getState().nudgeSelectedNodes(5, 0);
+    expect(leaf('p')).toMatchObject({ vertices: polygon.vertices });
+
+    expect(useEditorStore.getState().deleteSelectedPolygonVertex()).toBe(false);
     expect(leaf('p')).toMatchObject({ vertices: polygon.vertices });
   });
 
