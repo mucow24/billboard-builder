@@ -290,6 +290,24 @@ export function insertNodesAt(
   });
 }
 
+/**
+ * A child that takes its group's place when the group goes (dissolved down to
+ * one child, or ungrouped) must look and behave as it did inside it: the
+ * group's opacity multiplies into the child's, and the group's hidden and
+ * locked flags carry over.
+ */
+function promoteOutOfGroup(group: GroupNode, child: CanvasNode): CanvasNode {
+  if (group.opacity === 1 && !group.hidden && !group.locked) {
+    return child;
+  }
+  return {
+    ...child,
+    opacity: child.opacity * group.opacity,
+    hidden: child.hidden || group.hidden,
+    locked: child.locked || group.locked,
+  };
+}
+
 export function removeNodesByIds(nodes: CanvasNode[], nodeIds: Set<string>): CanvasNode[] {
   const nextNodes: CanvasNode[] = [];
 
@@ -308,7 +326,7 @@ export function removeNodesByIds(nodes: CanvasNode[], nodeIds: Set<string>): Can
       continue;
     }
     if (nextChildren.length === 1) {
-      nextNodes.push(nextChildren[0]);
+      nextNodes.push(promoteOutOfGroup(node, nextChildren[0]));
       continue;
     }
 
@@ -337,7 +355,7 @@ function dissolveGroupIfDeficient(nodes: CanvasNode[], groupId: string): CanvasN
     if (node.id === groupId) {
       if (node.children.length === 0) continue; // remove empty group
       if (node.children.length === 1) {
-        result.push(node.children[0]); // promote sole child
+        result.push(promoteOutOfGroup(node, node.children[0])); // promote sole child
         continue;
       }
       result.push(node); // group is fine
@@ -348,7 +366,7 @@ function dissolveGroupIfDeficient(nodes: CanvasNode[], groupId: string): CanvasN
     // After dissolving the target inside this group, check if THIS group is now deficient
     if (nextChildren.length === 0) continue;
     if (nextChildren.length === 1) {
-      result.push(nextChildren[0]);
+      result.push(promoteOutOfGroup(node, nextChildren[0]));
       continue;
     }
     result.push({ ...node, children: nextChildren });
@@ -416,13 +434,18 @@ export function groupNodes(
 
   const selectedIds = new Set(nodeIds);
   const group = createGroupNode([], groupName);
-  const firstIndex = Math.min(...groupingParentInfo.entries.map((entry) => entry.index));
+  // The group takes the slot of the topmost selected node, so nothing that
+  // was drawn under a selected node ends up over it. Among the unselected
+  // children, that slot is the topmost index less the selected nodes below it.
+  const insertIndex =
+    Math.max(...groupingParentInfo.entries.map((entry) => entry.index)) -
+    (groupingParentInfo.entries.length - 1);
 
   const nextNodes = updateChildren(nodes, groupingParentInfo.parentId, (children) => {
     const selectedChildren = children.filter((child) => selectedIds.has(child.id));
     const retainedChildren = children.filter((child) => !selectedIds.has(child.id));
     const nextChildren = retainedChildren.slice();
-    nextChildren.splice(firstIndex, 0, {
+    nextChildren.splice(insertIndex, 0, {
       ...group,
       children: selectedChildren,
     });
@@ -452,7 +475,11 @@ export function ungroupNode(
   const childIds = groupNode.children.map((child) => child.id);
   const nextNodes = updateChildren(nodes, entry.parent?.id ?? null, (children) => {
     const nextChildren = children.slice();
-    nextChildren.splice(entry.index, 1, ...groupNode.children);
+    nextChildren.splice(
+      entry.index,
+      1,
+      ...groupNode.children.map((child) => promoteOutOfGroup(groupNode, child))
+    );
     return nextChildren;
   });
   return { nextNodes, childIds };
@@ -471,19 +498,20 @@ function reorderChildren(children: CanvasNode[], nodeIds: Set<string>, mode: Reo
     return [...selectedChildren, ...unselectedChildren];
   }
 
-  const currentIndices = children
-    .map((child, index) => (nodeIds.has(child.id) ? index : -1))
-    .filter((index) => index >= 0);
-  const boundaryIndex = mode === 'forward' ? Math.max(...currentIndices) : Math.min(...currentIndices);
+  // One step for every selected child: each swaps with the unselected child
+  // next to it in the direction of the move. Walking from the end it moves
+  // towards lets a run of selected children move as one, and a child already
+  // at that end (or pressed against selected ones that are) stays put.
   const nextChildren = children.slice();
-  const movingChild = mode === 'forward'
-    ? nextChildren.splice(boundaryIndex, 1)[0]
-    : nextChildren.splice(boundaryIndex, 1)[0];
-  if (!movingChild) {
-    return children;
+  const step = mode === 'forward' ? 1 : -1;
+  const start = mode === 'forward' ? nextChildren.length - 1 : 0;
+  for (let index = start; index >= 0 && index < nextChildren.length; index -= step) {
+    const neighbour = nextChildren[index + step];
+    if (nodeIds.has(nextChildren[index].id) && neighbour && !nodeIds.has(neighbour.id)) {
+      nextChildren[index + step] = nextChildren[index];
+      nextChildren[index] = neighbour;
+    }
   }
-  const insertIndex = mode === 'forward' ? Math.min(nextChildren.length, boundaryIndex + 1) : Math.max(0, boundaryIndex - 1);
-  nextChildren.splice(insertIndex, 0, movingChild);
   return nextChildren;
 }
 
