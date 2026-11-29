@@ -77,3 +77,36 @@ describe('NumberInput slider variant', () => {
     expect(useEditorStore.getState().editor.interactionSnapshot).toBeNull();
   });
 });
+
+describe('NumberInput text box', () => {
+  it('commits a typed value when the box is left', () => {
+    const onChange = vi.fn();
+    render(<NumberInput label="Count" value={5} onChange={onChange} />);
+    const input = screen.getByLabelText('Count');
+
+    fireEvent.focus(input);
+    // With an inputType, as typing has: without one it is a step-arrow click,
+    // which commits at once.
+    fireEvent.input(input, { target: { value: '7' }, inputType: 'insertText' });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.blur(input);
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
+  it('commits nothing when the box is left as it was found', () => {
+    const onChange = vi.fn();
+    // Shown rounded, as "133.3": leaving the box must not write that back.
+    render(<NumberInput label="Width" value={133.3333} onChange={onChange} />);
+    const input = screen.getByLabelText('Width') as HTMLInputElement;
+    const shown = input.value;
+
+    fireEvent.focus(input);
+    fireEvent.blur(input);
+    fireEvent.focus(input);
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input.value).toBe(shown);
+  });
+});

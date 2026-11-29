@@ -49,6 +49,7 @@ import {
   getNodeById,
   isCanvasItemNode,
   isGroupNode,
+  nodeHoldsLock,
 } from '../document/sceneGraph';
 import type {
   CanvasItem,
@@ -406,10 +407,12 @@ export function useCanvasInteractionSession({
 
   // A locked selection can be looked at and inspected, never transformed from
   // the canvas: its handles are not drawn and every transform entry point
-  // below refuses to start, a body drag included.
+  // below refuses to start, a body drag included. A selection is locked when
+  // any lock sits under a selected node: on the node, on a leaf, or on a group
+  // nested in between.
   const selectionLocked = useMemo(
-    () => selectedNodes.some((node) => node.locked) || selectedItems.some((item) => item.locked),
-    [selectedItems, selectedNodes],
+    () => selectedNodes.some(nodeHoldsLock),
+    [selectedNodes],
   );
 
   // A generator always fills the canvas: it has no position, size or rotation
@@ -534,7 +537,7 @@ export function useCanvasInteractionSession({
 
   // A pickup drag selects `selectionNodeId` and moves it in one gesture, so it
   // refuses whatever that node, once selected, would refuse: a locked node, or
-  // one holding a locked item or a generator.
+  // one holding a locked group, a locked item or a generator.
   const createSelectableNodeDragSession = useCallback((
     item: CanvasItem,
     selectionNodeId: string,
@@ -545,8 +548,8 @@ export function useCanvasInteractionSession({
     const node = getNodeById(document.nodes, selectionNodeId);
     if (
       !node ||
-      node.locked ||
-      collectLeafItems(node).some((leaf) => leaf.locked || leaf.kind === 'generator')
+      nodeHoldsLock(node) ||
+      collectLeafItems(node).some((leaf) => leaf.kind === 'generator')
     ) {
       return null;
     }
@@ -698,6 +701,7 @@ export function useCanvasInteractionSession({
         snapDisabled:
           current.kind === 'create' ||
           current.kind === 'drag' ||
+          current.kind === 'resize' ||
           current.kind === 'polygon-vertex' ||
           current.kind === 'group-drag' ||
           current.kind === 'group-resize'

@@ -42,12 +42,15 @@ const TextPaddingSchema = z.object({
   left: z.number(),
 });
 
+// The whole-number settings (counts, scanline pixels) are not required to be
+// whole here: a decimal typed into one used to be saved as typed, and a canvas
+// holding one must still open. The normalizer rounds them.
 const BandsGeneratorParamsSchema = z.object({
   generatorType: z.literal('bands'),
   bandColorA: z.string(),
   bandColorB: z.string(),
   shadowColor: z.string(),
-  stripeCount: z.number().int().min(1),
+  stripeCount: z.number().min(1),
   stripeAngle: z.number(),
   stripeThickness: z.number().min(1),
   stripeSpacingJitter: z.number().min(0),
@@ -65,7 +68,7 @@ const BurstGeneratorParamsSchema = z.object({
   generatorType: z.literal('burst'),
   accentColor: z.string(),
   bandColorB: z.string(),
-  burstRays: z.number().int().min(1),
+  burstRays: z.number().min(1),
   burstScale: z.number().min(0),
   opacity: z.number().min(0).max(1),
   offsetX: z.number(),
@@ -77,7 +80,7 @@ const ZigzagsGeneratorParamsSchema = z.object({
   generatorType: z.literal('zigzags'),
   accentColor: z.string(),
   bandColorA: z.string(),
-  count: z.number().int().min(0),
+  count: z.number().min(0),
   zigzagAmplitude: z.number().min(0),
   thickness: z.number().min(0),
   opacity: z.number().min(0).max(1),
@@ -99,12 +102,12 @@ const PerspectiveGridGeneratorParamsSchema = z.object({
   generatorType: z.literal('perspectiveGrid'),
   bandColorB: z.string(),
   perspectiveHorizon: z.number(),
-  perspectiveDepth: z.number().int().min(1),
+  perspectiveDepth: z.number().min(1),
   perspectiveNear: z.number(),
   perspectiveExtent: z.number(),
   thickness: z.number().min(0),
   perspectiveThicknessFalloff: z.number().min(0),
-  perspectiveRows: z.number().int().min(0),
+  perspectiveRows: z.number().min(0),
 });
 
 const ScanlinesGeneratorParamsSchema = z.object({
@@ -113,8 +116,8 @@ const ScanlinesGeneratorParamsSchema = z.object({
   // Absent in files saved before opacity had its own setting; the normalizer
   // then takes it from the color's alpha.
   opacity: z.number().min(0).max(1).optional(),
-  scanlineHeight: z.number().int().min(1),
-  scanlineSpacing: z.number().int().min(0),
+  scanlineHeight: z.number().min(1),
+  scanlineSpacing: z.number().min(0),
 });
 
 const NoiseGeneratorParamsSchema = z.object({
@@ -142,7 +145,7 @@ const ShapesGeneratorParamsSchema = z.object({
   bandColorA: z.string(),
   bandColorB: z.string(),
   shapeTypes: ShapeTypesSchema,
-  count: z.number().int().min(0),
+  count: z.number().min(0),
   shapeMinSize: z.number().min(0),
   shapeMaxSize: z.number().min(0),
   rotation: z.number().min(0),
@@ -303,6 +306,9 @@ const CanvasNodeSchema: z.ZodTypeAny = z.lazy(() =>
       id: z.string().min(1),
       kind: z.literal('group'),
       name: z.string().min(1),
+      // The normalizer takes a group saved without them as unlocked and visible.
+      locked: z.boolean().optional(),
+      hidden: z.boolean().optional(),
       opacity: z.number().min(0).max(1),
       children: z.array(CanvasNodeSchema),
     }),

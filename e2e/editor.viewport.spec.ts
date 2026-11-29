@@ -1,0 +1,316 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import {
+  canvasPointToPage,
+  canvasPointsToPage,
+  clickItem,
+  createProjectDocument,
+  createRectangleFixture,
+  openFreshEditor,
+  readStageDebug,
+  setCanvasTestHooksEnabled,
+  uploadProject,
+  type CanvasPoint,
+} from './support/editor';
+
+// The editor with its DOM test hooks off, so real mouse input reaches the
+// Pixi canvas and its handles rather than the hooks laid over them.
+async function openEditor(page: Page) {
+  await openFreshEditor(page);
+  await setCanvasTestHooksEnabled(page, false);
+}
+
+// A rectangle at (100, 100), 200 x 100 unless given another size, selected.
+async function openWithSelectedRectangle(page: Page, rotation = 0, width = 200, height = 100) {
+  await openEditor(page);
+  await uploadProject(
+    page,
+    createProjectDocument([
+      createRectangleFixture({ id: 'r1', x: 100, y: 100, width, height, rotation }),
+    ]),
+  );
+  await clickItem(page, 'r1');
+  await page.mouse.move(5, 5);
+}
+
+// Drags with real mouse input from one canvas point to another.
+async function mouseDrag(
+  page: Page,
+  from: CanvasPoint,
+  to: CanvasPoint,
+  button: 'left' | 'middle' = 'left',
+) {
+  const [start, end] = await canvasPointsToPage(page, [from, to]);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down({ button });
+  const steps = 8;
+  for (let step = 1; step <= steps; step += 1) {
+    await page.mouse.move(
+      start.x + ((end.x - start.x) * step) / steps,
+      start.y + ((end.y - start.y) * step) / steps,
+    );
+  }
+  const during = await readStageDebug(page);
+  await page.mouse.up({ button });
+  return during;
+}
+
+async function rectangleWidth(page: Page) {
+  const { selectedItems } = await readStageDebug(page);
+  return selectedItems?.find((item) => item.id === 'r1')?.width;
+}
+
+// The canvas point under a page point, at the current zoom and pan.
+async function canvasPointUnder(page: Page, pagePoint: CanvasPoint) {
+  const bounds = await page.getByTestId('canvas-stage-root').boundingBox();
+  if (!bounds) throw new Error('canvas stage not found');
+  const { viewport } = await readStageDebug(page);
+  return {
+    zoom: viewport.zoom,
+    x: (pagePoint.x - bounds.x - viewport.panX) / viewport.zoom,
+    y: (pagePoint.y - bounds.y - viewport.panY) / viewport.zoom,
+  };
+}
+
+test.describe('viewport tools over selection handles', () => {
+  test('VP-13 with the Hand tool, dragging a resize handle or the rotater pans and leaves the item alone', async ({
+    page,
+  }) => {
+    await openWithSelectedRectangle(page);
+    await page.keyboard.press('h');
+    await expect(page.getByRole('button', { name: 'Hand (H)' })).toHaveAttribute('aria-pressed', 'true');
+
+    const before = await readStageDebug(page);
+    const during = await mouseDrag(page, { x: 300, y: 150 }, { x: 420, y: 230 });
+    expect(during.sessionKind ?? null).toBeNull();
+    const afterResizeHandle = await readStageDebug(page);
+    expect(afterResizeHandle.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
+    expect(afterResizeHandle.viewport.panY).toBeGreaterThan(before.viewport.panY + 20);
+    expect(await rectangleWidth(page)).toBe(200);
+
+    // The rotater sits 50 screen px above the top edge's middle.
+    const zoom = afterResizeHandle.viewport.zoom;
+    const rotater = { x: 200, y: 100 - 50 / zoom };
+    const duringRotate = await mouseDrag(page, rotater, { x: rotater.x + 120, y: rotater.y + 60 });
+    expect(duringRotate.sessionKind ?? null).toBeNull();
+    const afterRotater = await readStageDebug(page);
+    expect(afterRotater.viewport.panX).toBeGreaterThan(afterResizeHandle.viewport.panX + 20);
+    expect(afterRotater.selectedItems?.find((item) => item.id === 'r1')?.rotation).toBe(0);
+  });
+
+  test('VP-13 with the Zoom tool, dragging from a resize handle zooms to the box and leaves the item alone', async ({
+    page,
+  }) => {
+    await openWithSelectedRectangle(page);
+    await page.keyboard.press('z');
+    await expect(page.getByRole('button', { name: 'Zoom (Z)' })).toHaveAttribute('aria-pressed', 'true');
+
+    const before = await readStageDebug(page);
+    const during = await mouseDrag(page, { x: 300, y: 150 }, { x: 420, y: 230 });
+    expect(during.sessionKind ?? null).toBeNull();
+    await expect
+      .poll(async () => (await readStageDebug(page)).viewport.zoom)
+      .toBeGreaterThan(before.viewport.zoom);
+    expect(await rectangleWidth(page)).toBe(200);
+  });
+
+  test('VP-13 with Space held, dragging a resize handle pans and leaves the item alone', async ({ page }) => {
+    await openWithSelectedRectangle(page);
+
+    const before = await readStageDebug(page);
+    await page.keyboard.down('Space');
+    const during = await mouseDrag(page, { x: 300, y: 150 }, { x: 420, y: 230 });
+    await page.keyboard.up('Space');
+    expect(during.sessionKind ?? null).toBeNull();
+    const after = await readStageDebug(page);
+    expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
+    expect(await rectangleWidth(page)).toBe(200);
+  });
+
+  test('VP-13 a middle-button drag on a resize handle pans and leaves the item alone', async ({ page }) => {
+    await openWithSelectedRectangle(page);
+
+    const before = await readStageDebug(page);
+    const during = await mouseDrag(page, { x: 300, y: 150 }, { x: 420, y: 230 }, 'middle');
+    expect(during.sessionKind ?? null).toBeNull();
+    const after = await readStageDebug(page);
+    expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
+    expect(await rectangleWidth(page)).toBe(200);
+  });
+
+  test('VP-13 with the Hand tool, dragging a multi-selection handle pans and leaves the items alone', async ({
+    page,
+  }) => {
+    await openEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 200, height: 100 }),
+        createRectangleFixture({ id: 'r2', x: 400, y: 100, width: 200, height: 100 }),
+      ]),
+    );
+    await clickItem(page, 'r1');
+    await clickItem(page, 'r2', { shiftKey: true });
+    await expect.poll(async () => (await readStageDebug(page)).hasGroupOverlay).toBe(true);
+    await page.mouse.move(5, 5);
+    await page.keyboard.press('h');
+    await expect(page.getByRole('button', { name: 'Hand (H)' })).toHaveAttribute('aria-pressed', 'true');
+
+    const before = await readStageDebug(page);
+    // The group frame's middle-right handle.
+    const during = await mouseDrag(page, { x: 600, y: 150 }, { x: 700, y: 220 });
+    expect(during.sessionKind ?? null).toBeNull();
+    const after = await readStageDebug(page);
+    expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
+    expect(after.selectedItems?.map((item) => item.width)).toEqual([200, 200]);
+  });
+});
+
+test.describe('wheel zoom', () => {
+  test('VP-14 a sideways wheel (deltaX only, or mostly) does not zoom', async ({ page }) => {
+    await openEditor(page);
+    const target = await canvasPointToPage(page, { x: 300, y: 300 });
+    await page.mouse.move(target.x, target.y);
+    const before = (await readStageDebug(page)).viewport;
+
+    await page.mouse.wheel(100, 0);
+    await page.mouse.wheel(-100, 0);
+    await page.mouse.wheel(120, 10);
+    // A vertical wheel out afterwards still zooms, and it arrives last: once
+    // it has, the sideways events have been handled too.
+    await page.mouse.wheel(0, 100);
+    await expect
+      .poll(async () => (await readStageDebug(page)).viewport.zoom)
+      .toBeLessThan(before.zoom);
+    const after = (await readStageDebug(page)).viewport;
+    // One wheel step out (snapped to the zoom grid), not three in and one out.
+    expect(after.zoom).toBeGreaterThan(before.zoom / 1.3);
+  });
+
+  test('VP-15 wheel events that arrive together each zoom one step and keep the point under the pointer', async ({
+    page,
+  }) => {
+    await openEditor(page);
+    const bounds = await page.getByTestId('canvas-stage-root').boundingBox();
+    if (!bounds) throw new Error('canvas stage not found');
+    const pointer = { x: bounds.x + bounds.width * 0.8, y: bounds.y + bounds.height * 0.7 };
+    const before = await canvasPointUnder(page, pointer);
+
+    // Two wheel events in one task, before React renders, as a fast
+    // trackpad or a free-spinning wheel delivers them.
+    await page.evaluate(({ x, y }) => {
+      const canvas = document.querySelector('[data-testid="canvas-stage-root"] canvas');
+      if (!canvas) throw new Error('canvas not found');
+      for (let i = 0; i < 2; i += 1) {
+        canvas.dispatchEvent(
+          new WheelEvent('wheel', { clientX: x, clientY: y, deltaY: -100, bubbles: true, cancelable: true }),
+        );
+      }
+    }, pointer);
+
+    await expect
+      .poll(async () => (await readStageDebug(page)).viewport.zoom)
+      .toBeGreaterThan(before.zoom * 1.3);
+    const after = await canvasPointUnder(page, pointer);
+    expect(Math.abs(after.x - before.x)).toBeLessThan(2);
+    expect(Math.abs(after.y - before.y)).toBeLessThan(2);
+  });
+
+  test('VP-16 the wheel zooms back in from a very low zoom typed into the readout', async ({ page }) => {
+    await openEditor(page);
+    await page.getByTestId('viewport-zoom').click();
+    await page.keyboard.type('1');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('viewport-zoom')).toContainText('Zoom: 2%');
+    const low = (await readStageDebug(page)).viewport.zoom;
+
+    const target = await canvasPointToPage(page, { x: 300, y: 300 });
+    await page.mouse.move(target.x, target.y);
+    await page.mouse.wheel(0, -100);
+    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(low);
+
+    // And the HUD's zoom-out button does not drop to the 0.1% floor.
+    await page.getByRole('button', { name: 'Set zoom to 100%' }).click();
+    await page.getByTestId('viewport-zoom').click();
+    await page.keyboard.type('10');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: 'Zoom out' }).click();
+    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(0.05);
+  });
+});
+
+test.describe('device pixel ratio', () => {
+  test('VP-17 the canvas is redrawn at the new device pixel ratio after it changes', async ({ page }) => {
+    await openEditor(page);
+    const readBackingRatio = () =>
+      page.evaluate(() => {
+        const canvas = document.querySelector('canvas.editor-stage') as HTMLCanvasElement | null;
+        if (!canvas) throw new Error('canvas not found');
+        return {
+          devicePixelRatio: window.devicePixelRatio,
+          ratio: canvas.width / canvas.getBoundingClientRect().width,
+        };
+      });
+    const before = await readBackingRatio();
+    expect(before.ratio).toBeCloseTo(before.devicePixelRatio, 2);
+
+    // A browser zoom or a move to another monitor, as Chromium emulates it.
+    const cdp = await page.context().newCDPSession(page);
+    const size = page.viewportSize();
+    if (!size) throw new Error('no viewport size');
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: size.width,
+      height: size.height,
+      deviceScaleFactor: before.devicePixelRatio * 2,
+      mobile: false,
+    });
+
+    await expect
+      .poll(async () => {
+        const after = await readBackingRatio();
+        return after.devicePixelRatio === before.devicePixelRatio * 2 ? after.ratio : null;
+      })
+      .toBeCloseTo(before.devicePixelRatio * 2, 2);
+  });
+});
+
+test.describe('resize cursors', () => {
+  // The cursor Pixi gives the canvas while the pointer is over a canvas point.
+  async function cursorOver(page: Page, point: CanvasPoint) {
+    const target = await canvasPointToPage(page, point);
+    await page.mouse.move(target.x - 3, target.y - 3);
+    await page.mouse.move(target.x, target.y);
+    return page.evaluate(() => (document.querySelector('canvas.editor-stage') as HTMLCanvasElement).style.cursor);
+  }
+
+  test('ST-29 resize handle cursors follow the item rotation', async ({ page }) => {
+    await openWithSelectedRectangle(page);
+    expect(await cursorOver(page, { x: 200, y: 100 })).toBe('ns-resize');
+    expect(await cursorOver(page, { x: 300, y: 150 })).toBe('ew-resize');
+    expect(await cursorOver(page, { x: 100, y: 100 })).toBe('nwse-resize');
+
+    // Turned 90 degrees about its top-left corner (100, 100): the top edge now
+    // runs down the right side, x = 100, from y = 100 to 300.
+    await openWithSelectedRectangle(page, 90);
+    // Top-center, at local (100, 0), drags along the screen's x axis.
+    expect(await cursorOver(page, { x: 100, y: 200 })).toBe('ew-resize');
+    // Middle-right, at local (200, 50), drags along the screen's y axis.
+    expect(await cursorOver(page, { x: 50, y: 300 })).toBe('ns-resize');
+    // Top-left points up and to the right.
+    expect(await cursorOver(page, { x: 100, y: 100 })).toBe('nesw-resize');
+
+    // At 45 degrees the side handles point along a diagonal. A larger box, so
+    // that on screen each side handle is clear of the corner handles' hit
+    // squares, which the diagonal brings close.
+    await openWithSelectedRectangle(page, 45, 600, 300);
+    const s = Math.SQRT1_2;
+    // Middle-right, at local (600, 150).
+    expect(await cursorOver(page, { x: 100 + 600 * s - 150 * s, y: 100 + 600 * s + 150 * s })).toBe(
+      'nwse-resize',
+    );
+    // Top-center, at local (300, 0).
+    expect(await cursorOver(page, { x: 100 + 300 * s, y: 100 + 300 * s })).toBe('nesw-resize');
+    // Top-left, at local (0, 0), points straight up.
+    expect(await cursorOver(page, { x: 100, y: 100 })).toBe('ns-resize');
+  });
+});

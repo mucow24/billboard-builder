@@ -19,7 +19,16 @@ import {
   createLineItem,
   createRectangleItem,
 } from '../document/documentDefaults';
+import { normalizeProjectDocument } from '../document/documentNormalizer';
 import type { CanvasItem, ImageCanvasItem } from '../document/documentTypes';
+
+function boundsOfPoints(points: { x: number; y: number }[]) {
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
 
 function rotatePoint(point: { x: number; y: number }, origin: { x: number; y: number }, rotation: number) {
   const radians = (rotation * Math.PI) / 180;
@@ -59,17 +68,6 @@ function mapPointBetweenFrames(
   );
 }
 
-function stageToLocal(
-  point: { x: number; y: number },
-  origin: { x: number; y: number },
-  rotation: number
-) {
-  return {
-    x: rotatePoint(point, origin, -rotation).x - origin.x,
-    y: rotatePoint(point, origin, -rotation).y - origin.y,
-  };
-}
-
 function localToStage(
   point: { x: number; y: number },
   origin: { x: number; y: number },
@@ -83,106 +81,6 @@ function localToStage(
     origin,
     rotation
   );
-}
-
-function getSignedResizeAxes(
-  bounds: { x: number; y: number; width: number; height: number },
-  rotation: number,
-  handle: string,
-  currentPointer: { x: number; y: number }
-) {
-  const center = {
-    x: bounds.x + bounds.width / 2,
-    y: bounds.y + bounds.height / 2,
-  };
-  const localPointer = stageToLocal(currentPointer, center, rotation);
-  let left = -bounds.width / 2;
-  let right = bounds.width / 2;
-  let top = -bounds.height / 2;
-  let bottom = bounds.height / 2;
-
-  if (handle.includes('left')) {
-    left = localPointer.x;
-  }
-  if (handle.includes('right')) {
-    right = localPointer.x;
-  }
-  if (handle.includes('top')) {
-    top = localPointer.y;
-  }
-  if (handle.includes('bottom')) {
-    bottom = localPointer.y;
-  }
-  if (handle === 'top-center' || handle === 'bottom-center') {
-    left = -bounds.width / 2;
-    right = bounds.width / 2;
-  }
-  if (handle === 'middle-left' || handle === 'middle-right') {
-    top = -bounds.height / 2;
-    bottom = bounds.height / 2;
-  }
-
-  return {
-    center,
-    rotation,
-    left,
-    right,
-    top,
-    bottom,
-  };
-}
-
-function mapPointThroughSignedResize(
-  point: { x: number; y: number },
-  bounds: { x: number; y: number; width: number; height: number },
-  rotation: number,
-  handle: string,
-  currentPointer: { x: number; y: number }
-) {
-  const axes = getSignedResizeAxes(bounds, rotation, handle, currentPointer);
-  const local = stageToLocal(point, axes.center, rotation);
-  const normalized = {
-    x: (local.x + bounds.width / 2) / Math.max(bounds.width, 1),
-    y: (local.y + bounds.height / 2) / Math.max(bounds.height, 1),
-  };
-  return localToStage(
-    {
-      x: axes.left + (axes.right - axes.left) * normalized.x,
-      y: axes.top + (axes.bottom - axes.top) * normalized.y,
-    },
-    axes.center,
-    rotation
-  );
-}
-
-function expectPointSetClose(
-  actual: Array<{ x: number; y: number }>,
-  expected: Array<{ x: number; y: number }>,
-  tolerance = 5
-) {
-  expect(actual).toHaveLength(expected.length);
-  const remaining = [...actual];
-
-  for (const target of expected) {
-    let matchIndex = -1;
-    let bestDistance = Number.POSITIVE_INFINITY;
-    remaining.forEach((candidate, index) => {
-      const deltaX = candidate.x - target.x;
-      const deltaY = candidate.y - target.y;
-      if (Math.abs(deltaX) > tolerance || Math.abs(deltaY) > tolerance) {
-        return;
-      }
-      const distance = deltaX * deltaX + deltaY * deltaY;
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        matchIndex = index;
-      }
-    });
-    expect(matchIndex).toBeGreaterThanOrEqual(0);
-    if (matchIndex >= 0) {
-      remaining.splice(matchIndex, 1);
-    }
-  }
 }
 
 function expectedFrameFromHandleDrag(
@@ -654,7 +552,30 @@ describe('transform geometry helpers', () => {
     });
   });
 
-  it('keeps rotated group resize previews following signed handle motion after crossing the center', () => {
+  it('resizes a rectangle loaded with a negative scale where it stands, not turned around', () => {
+    // The editor never writes a negative scale, but a file can hold one.
+    const items = normalizeProjectDocument({
+      nodes: [
+        { ...createRectangleItem({ id: 'negative', x: 300, y: 100, width: 200, height: 50 }), scaleX: -1 },
+        createRectangleItem({ id: 'other', x: 300, y: 300, width: 100, height: 100 }),
+      ],
+    }).nodes as CanvasItem[];
+    const bounds = getSelectionRenderBounds(items)!;
+    const pointer = { x: bounds.x + bounds.width * 2, y: bounds.y + bounds.height * 2 };
+    const nextBounds = getResizedBoundsFromHandle(bounds, 'bottom-right', pointer);
+    const [before] = items;
+    const [after] = buildGroupResizePreviews(items, bounds, 'bottom-right', pointer);
+
+    const expectedCorners = getItemSelectionPoints(before).map((point) =>
+      mapPointBetweenFrames(point, { bounds, rotation: 0 }, { bounds: nextBounds, rotation: 0 })
+    );
+    expect(after.rotation).toBeCloseTo(0, 5);
+    expect(getSelectionRenderBounds([after])).toEqual(
+      getSelectionRenderBounds([{ ...before, ...boundsOfPoints(expectedCorners), scaleX: 1, scaleY: 1 }])
+    );
+  });
+
+  it('scales rotated group resize previews into the frame, unmirrored, after the handle crosses the opposite edge', () => {
     const baseItems = [
       createRectangleItem({ id: 'first', x: 120, y: 140, width: 120, height: 64 }),
       createRectangleItem({ id: 'second', x: 320, y: 180, width: 110, height: 58 }),
@@ -677,11 +598,20 @@ describe('transform geometry helpers', () => {
       angle
     );
 
+    // The pointer is 22 px past the bottom edge, so the frame is the 22 px
+    // strip between that edge and the pointer. An upright frame keeps the
+    // items the same way up inside it (normalizeRect), and so does a rotated
+    // one: each corner maps to its own place in the strip, in order.
+    const resizedFrame = expectedFrameFromHandleDrag(bounds, angle, 'top-center', currentPointer);
+    expect(resizedFrame.bounds.height).toBeCloseTo(22, 5);
     previews.forEach((preview, index) => {
-      const expectedPoints = getItemSelectionPoints(rotatedItems[index]).map((point) =>
-        mapPointThroughSignedResize(point, bounds, angle, 'top-center', currentPointer)
-      );
-      expectPointSetClose(getItemSelectionPoints(preview), expectedPoints);
+      const previewPoints = getItemSelectionPoints(preview);
+      getItemSelectionPoints(rotatedItems[index]).forEach((point, pointIndex) => {
+        const expected = mapPointBetweenFrames(point, { bounds, rotation: angle }, resizedFrame);
+        expect(previewPoints[pointIndex].x).toBeCloseTo(expected.x, 5);
+        expect(previewPoints[pointIndex].y).toBeCloseTo(expected.y, 5);
+      });
+      expect(preview.rotation).toBeCloseTo(angle, 5);
     });
   });
 
