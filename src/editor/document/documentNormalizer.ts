@@ -426,8 +426,12 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         width: clampDimension(item.width),
         height: clampDimension(item.height),
         rotation: clampFinite(item.rotation, 0),
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        // A generator covers the canvas whatever its box says, so a scale
+        // means nothing for it and pins at 1. No control sets one, and one
+        // kept from a file would resize whatever does read the box (the SVG
+        // export sizes its picture by it).
+        scaleX: 1,
+        scaleY: 1,
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),

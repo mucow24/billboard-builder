@@ -35,6 +35,13 @@ describe('document normalizer', () => {
     expect(normalizedLine).toMatchObject(box);
   });
 
+  it('pins the scale of a generator at 1: it covers the canvas whatever its box says', () => {
+    const generator = { ...createGeneratorItem('scanlines', 800, 600), scaleX: 2, scaleY: 0.5 };
+    const [normalized] = normalizeProjectDocument({ nodes: [generator] }).nodes;
+
+    expect(normalized).toMatchObject({ width: 800, height: 600, scaleX: 1, scaleY: 1 });
+  });
+
   it('derives a canonical image source transform from legacy crop data', () => {
     const imageItem = createImageItem({
       src: 'data:image/png;base64,AAA',

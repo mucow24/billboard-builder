@@ -71,6 +71,8 @@ function useDraftNumber(
     // would write the rounded number on display over the exact value, and for
     // a box whose commit sets more than its own value (W and H of a scaled
     // item put the scale back to 100%), change things the user never touched.
+    // The price, accepted for every number box: retyping exactly the rounded
+    // number on display does not round the value to it.
     if (draft === formatted) {
       return;
     }

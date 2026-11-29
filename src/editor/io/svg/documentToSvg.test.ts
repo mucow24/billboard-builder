@@ -12,6 +12,7 @@ import {
   createRectangleItem,
   createTextItem,
 } from '../../document/documentDefaults';
+import { normalizeProjectDocument } from '../../document/documentNormalizer';
 import type { CanvasNode, ProjectDocument, TextCanvasItem } from '../../document/documentTypes';
 import { fakeOutlineFont, makeSvgDeps, nullOutlineProvider } from '../../../test/svgExportFakes';
 import type { FontOutlineProvider, TextMeasurer } from './svgExportTypes';
@@ -937,6 +938,22 @@ describe('documentToSvg — generator', () => {
   it('embeds the rasterized bitmap as a full-frame <image>', () => {
     const svg = svgOf([createGeneratorItem('scanlines', 800, 600)]);
     expect(svg).toContain('href="data:image/png;base64,STUB"');
+    expect(svg).toMatch(/<image[^>]*width="800"[^>]*height="600"/);
+  });
+
+  it('exports a generator opened from a file with a scale at its full frame, as the canvas draws it', () => {
+    const rasterizer = { rasterizeGenerator: vi.fn(() => 'data:image/png;base64,STUB') };
+    const generator = { ...createGeneratorItem('scanlines', 800, 600), scaleX: 2, scaleY: 0.5 };
+    // As every document reaches the exporter: through the normalizer, which
+    // drops a generator's scale.
+    const doc = normalizeProjectDocument(docWith({ nodes: [generator] }));
+    const { svg } = documentToSvg(doc, makeSvgDeps({ rasterizer }));
+
+    expect(rasterizer.rasterizeGenerator).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ kind: 'generator' }),
+      800,
+      600,
+    );
     expect(svg).toMatch(/<image[^>]*width="800"[^>]*height="600"/);
   });
 
