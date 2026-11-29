@@ -2053,6 +2053,24 @@ describe('useCanvasInteractionSession', () => {
       expect(params.onSelectNode).not.toHaveBeenCalled();
       expect(result.current.marqueeInProgress).toBe(false);
     });
+
+    it("measures the stroke's corridor in screen pixels (#108)", () => {
+      // About 10 canvas units off the line: 80 screen pixels at 800%, so off
+      // its stroke, though inside 12 canvas units.
+      const params = createHookParams({
+        document: createDocument([lineGroup()]),
+        selectedNodeIds: ['group'],
+        viewport: { zoom: 8, panX: 0, panY: 0 },
+      });
+      const { result } = renderHook(() => useCanvasInteractionSession(params));
+
+      act(() => {
+        result.current.handleStageMouseDown(makeStageEvent({ x: 307 * 8, y: 293 * 8 }, 'canvas-background'));
+      });
+
+      expect(params.onSelectNode).toHaveBeenCalledWith(undefined);
+      expect(result.current.marqueeInProgress).toBe(true);
+    });
   });
 
   it('treats selected-group descendant drag as group movement instead of drill-in', () => {

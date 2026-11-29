@@ -1336,7 +1336,7 @@ export function useCanvasInteractionSession({
           // in a straight line's forgiving box, off its stroke, is on blank
           // canvas: it clears the selection and can start a marquee like any
           // other, and counts only towards a double-click.
-          if (getItemsAtPoint([drilledItem], pointer).length > 0) {
+          if (getItemsAtPoint([drilledItem], pointer, viewport.zoom).length > 0) {
             clearPendingItemGesture();
             updateGuides([]);
             return;
