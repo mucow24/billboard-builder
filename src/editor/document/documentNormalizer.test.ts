@@ -124,9 +124,22 @@ describe('document normalizer', () => {
 
   it('pins the scale of a generator at 1: it covers the canvas whatever its box says', () => {
     const generator = { ...createGeneratorItem('scanlines', 800, 600), scaleX: 2, scaleY: 0.5 };
-    const [normalized] = normalizeProjectDocument({ nodes: [generator] }).nodes;
+    const [normalized] = normalizeProjectDocument({
+      canvas: { width: 800, height: 600 },
+      nodes: [generator],
+    }).nodes;
 
     expect(normalized).toMatchObject({ width: 800, height: 600, scaleX: 1, scaleY: 1 });
+  });
+
+  it('sizes a generator to the canvas, whatever size its box was saved at', () => {
+    const generator = createGeneratorItem('scanlines', 1024, 512);
+    const [normalized] = normalizeProjectDocument({
+      canvas: { width: 2048, height: 2048 },
+      nodes: [generator],
+    }).nodes;
+
+    expect(normalized).toMatchObject({ width: 2048, height: 2048 });
   });
 
   it('derives a canonical image source transform from legacy crop data', () => {
