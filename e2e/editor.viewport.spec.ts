@@ -6,10 +6,12 @@ import {
   clickItem,
   createProjectDocument,
   createRectangleFixture,
+  createTextFixture,
   openFreshEditor,
   readStageDebug,
   setCanvasTestHooksEnabled,
   uploadProject,
+  waitForBundledFonts,
   type CanvasPoint,
 } from './support/editor';
 
@@ -271,6 +273,132 @@ test.describe('device pixel ratio', () => {
         return after.devicePixelRatio === before.devicePixelRatio * 2 ? after.ratio : null;
       })
       .toBeCloseTo(before.devicePixelRatio * 2, 2);
+  });
+
+  test('VP-17 text is rasterised anew at the new device pixel ratio after it changes', async ({ page }) => {
+    await openEditor(page);
+    await waitForBundledFonts(page);
+    // Black text on a white canvas, around the canvas centre so that it stays
+    // in view at 100%.
+    await uploadProject(page, {
+      ...createProjectDocument([
+        createTextFixture({ id: 't1', x: 300, y: 470, width: 420, height: 90, fill: '#000000', secondaryFill: '#000000' }),
+      ]),
+      background: '#ffffffff',
+    });
+    await page.mouse.move(5, 5);
+
+    // At 100% the text is rasterised at one texel per device pixel. Below 100%
+    // its texture is shrunk on screen, which hides how many texels it has.
+    await page.getByRole('button', { name: 'Set zoom to 100%' }).click();
+    await expect.poll(async () => (await readStageDebug(page)).viewport.rasterZoom).toBe(1);
+    const ratio = await page.evaluate(() => window.devicePixelRatio);
+
+    const cdp = await page.context().newCDPSession(page);
+    const size = page.viewportSize();
+    if (!size) throw new Error('no viewport size');
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: size.width,
+      height: size.height,
+      deviceScaleFactor: ratio * 2,
+      mobile: false,
+    });
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const canvas = document.querySelector('canvas.editor-stage') as HTMLCanvasElement | null;
+          return canvas ? canvas.width / canvas.getBoundingClientRect().width : null;
+        }),
+      )
+      .toBeCloseTo(ratio * 2, 2);
+
+    // The text, in device pixels, as the window shows it.
+    const afterFrames = () =>
+      page.evaluate(
+        () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+      );
+    const captureText = async () => {
+      await afterFrames();
+      const [topLeft, bottomRight] = await canvasPointsToPage(page, [
+        { x: 300, y: 470 },
+        { x: 720, y: 560 },
+      ]);
+      const clip = {
+        x: Math.round(topLeft.x),
+        y: Math.round(topLeft.y),
+        width: Math.round(bottomRight.x - topLeft.x),
+        height: Math.round(bottomRight.y - topLeft.y),
+        scale: 1,
+      };
+      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', clip });
+      return { clip, png: data, viewport: (await readStageDebug(page)).viewport };
+    };
+    const shown = await captureText();
+
+    // The text drawn anew for certain: zooming past 100% rasterises it for
+    // that zoom, and back at 100% (an exact round trip, which puts the canvas
+    // back where it was) it is rasterised at the window's ratio once more.
+    for (const percent of ['200', '100']) {
+      await page.getByTestId('viewport-zoom').click();
+      await page.keyboard.type(percent);
+      await page.keyboard.press('Enter');
+      await expect
+        .poll(async () => (await readStageDebug(page)).viewport.rasterZoom)
+        .toBe(Number(percent) / 100);
+    }
+    await page.mouse.move(5, 5);
+    const redrawn = await captureText();
+    expect(redrawn.viewport).toEqual(shown.viewport);
+    expect(redrawn.clip).toEqual(shown.clip);
+
+    const comparison = await page.evaluate(
+      async ({ a, b }) => {
+        const pixelsOf = async (png: string) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${png}`;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = image.naturalWidth;
+          canvas.height = image.naturalHeight;
+          const context = canvas.getContext('2d', { willReadFrequently: true })!;
+          context.drawImage(image, 0, 0);
+          return context.getImageData(0, 0, canvas.width, canvas.height);
+        };
+        const [first, second] = await Promise.all([pixelsOf(a), pixelsOf(b)]);
+        let ink = 0;
+        let differing = 0;
+        let largestDifference = 0;
+        for (let i = 0; i < first.data.length; i += 4) {
+          if (second.data[i] < 128) ink += 1;
+          let difference = 0;
+          for (let channel = 0; channel < 3; channel += 1) {
+            difference = Math.max(difference, Math.abs(first.data[i + channel] - second.data[i + channel]));
+          }
+          largestDifference = Math.max(largestDifference, difference);
+          if (difference > 32) differing += 1;
+        }
+        return {
+          width: first.width,
+          height: first.height,
+          sameSize: first.width === second.width && first.height === second.height,
+          ink,
+          differing,
+          largestDifference,
+        };
+      },
+      { a: shown.png, b: redrawn.png },
+    );
+
+    // The screenshots have a pixel per device pixel, and the text is in them.
+    expect(comparison.sameSize).toBe(true);
+    expect(comparison.width / shown.clip.width).toBeCloseTo(ratio * 2, 1);
+    expect(comparison.ink).toBeGreaterThan(1000);
+    // A texture kept at the old ratio is magnified on screen, which blurs every
+    // edge of every glyph.
+    expect(
+      comparison.differing,
+      `pixels that differ between the text as shown and drawn anew: ${JSON.stringify(comparison)}`,
+    ).toBeLessThanOrEqual(comparison.ink * 0.02);
   });
 });
 
