@@ -76,8 +76,11 @@ export function FavoriteRow({
     onCancelEdit();
   }
 
-  function notePress() {
-    pressedWhileEditingRef.current = isEditing;
+  function notePress(e: React.MouseEvent) {
+    // A press inside the name field is not one that leaves it, and its click
+    // never reaches the row, so nothing would clear the note.
+    const insideNameField = e.target instanceof Element && e.target.closest('.favorite-name-input') !== null;
+    pressedWhileEditingRef.current = isEditing && !insideNameField;
   }
 
   function clearPress() {

@@ -94,6 +94,24 @@ describe('FavoriteRow rename', () => {
     expect(document.querySelector('.favorite-name-input')).toBeNull();
   });
 
+  it('does not treat a later keyboard activation as the end of a rename after a press inside the name field', () => {
+    const onInsert = vi.fn();
+    render(<Host onInsert={onInsert} onCommitRename={() => {}} />);
+    const input = startRename();
+
+    // Place the caret with the mouse, then commit with Enter.
+    fireEvent.mouseDown(input);
+    fireEvent.click(input);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(document.querySelector('.favorite-name-input')).toBeNull();
+
+    // Keyboard activations have no mouse press before them.
+    fireEvent.click(screen.getByLabelText('Insert Alpha'));
+    expect(onInsert).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByLabelText('Rename Alpha'));
+    expect(document.querySelector('.favorite-name-input')).not.toBeNull();
+  });
+
   it('still inserts on a plain click, and opens editing from a plain pencil click', () => {
     const onInsert = vi.fn();
     render(<Host onInsert={onInsert} onCommitRename={() => {}} />);
