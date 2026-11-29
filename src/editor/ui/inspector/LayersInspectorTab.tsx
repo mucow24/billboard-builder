@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
+import { usePointerFocus } from '../../../app/pointerFocus';
 import { getItemDisplayKind } from '../../document/polygonVertices';
 import { isCanvasItemNode } from '../../document/sceneGraph';
 
@@ -59,6 +60,7 @@ export function LayersInspectorTab({
   );
 
   const listRef = useRef<HTMLDivElement>(null);
+  const isPointerFocused = usePointerFocus();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const handleReorder = useCallback(
@@ -171,6 +173,12 @@ export function LayersInspectorTab({
                   return;
                 }
                 if (event.key !== 'Enter' && event.key !== ' ') {
+                  return;
+                }
+                // A row clicked with the mouse keeps the focus. Space then is
+                // the canvas's hold-to-pan, as it is on a clicked button, and
+                // must not collapse a shift-click selection to this row.
+                if (event.key === ' ' && isPointerFocused(event.currentTarget)) {
                   return;
                 }
                 event.preventDefault();

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { isEditableTarget } from '../editor/rendering/domUtils';
+import { watchPointerFocus } from './pointerFocus';
 import { getShortcutKey } from './shortcutKey';
 
 /**
@@ -26,23 +27,9 @@ export function useKeyHeld(key: string): boolean {
 
   useEffect(() => {
     const lowerKey = key.toLowerCase();
-    // The element that took focus from the last mouse or pen press, if focus
-    // is still there. A button clicked with the mouse keeps the focus, and
-    // holding Space to pan after the click must not press it again.
-    let pointerFocused: EventTarget | null = null;
-    let pointerPressed = false;
-
-    function handlePointerDown() {
-      pointerPressed = true;
-    }
-
-    function handlePointerUp() {
-      pointerPressed = false;
-    }
-
-    function handleFocusIn(event: FocusEvent) {
-      pointerFocused = pointerPressed ? event.target : null;
-    }
+    // A button clicked with the mouse keeps the focus, and holding Space to
+    // pan after the click must not press it again.
+    const pointerFocus = watchPointerFocus();
 
     // Space on a control the keyboard brought focus to is that control's own
     // key: it presses the button, as Enter does.
@@ -50,7 +37,7 @@ export function useKeyHeld(key: string): boolean {
       return (
         lowerKey === ' ' &&
         target instanceof Element &&
-        target !== pointerFocused &&
+        !pointerFocus.isPointerFocused(target) &&
         target.closest(SPACE_ACTIVATED_SELECTOR) !== null
       );
     }
@@ -81,19 +68,11 @@ export function useKeyHeld(key: string): boolean {
       setHeld(false);
     }
 
-    // Captured, so a handler that stops the press cannot hide it from here.
-    window.addEventListener('pointerdown', handlePointerDown, true);
-    window.addEventListener('pointerup', handlePointerUp, true);
-    window.addEventListener('pointercancel', handlePointerUp, true);
-    window.addEventListener('focusin', handleFocusIn, true);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', handleBlur);
     return () => {
-      window.removeEventListener('pointerdown', handlePointerDown, true);
-      window.removeEventListener('pointerup', handlePointerUp, true);
-      window.removeEventListener('pointercancel', handlePointerUp, true);
-      window.removeEventListener('focusin', handleFocusIn, true);
+      pointerFocus.stop();
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleBlur);

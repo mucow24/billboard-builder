@@ -153,6 +153,43 @@ test.describe('viewport tools over selection handles', () => {
     await expect(showButton).toBeVisible();
   });
 
+  test('VP-21 holding Space to pan after shift-clicking Layers rows keeps the multi-selection', async ({
+    page,
+  }) => {
+    await openEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 100, height: 100 }),
+        createRectangleFixture({ id: 'r2', x: 300, y: 100, width: 100, height: 100 }),
+        createRectangleFixture({ id: 'r3', x: 700, y: 100, width: 100, height: 100 }),
+      ]),
+    );
+    await openLayersTab(page);
+    await page.getByTestId('layers-row-r1').click();
+    await page.getByTestId('layers-row-r2').click({ modifiers: ['Shift'] });
+    await page.getByTestId('layers-row-r3').click({ modifiers: ['Shift'] });
+    await expect(page.getByTestId('layers-row-r3')).toBeFocused();
+    const selectedIds = async () =>
+      ((await readStageDebug(page)).selectedItems ?? []).map((item) => item.id).sort();
+    expect(await selectedIds()).toEqual(['r1', 'r2', 'r3']);
+
+    const before = await readStageDebug(page);
+    await page.keyboard.down('Space');
+    await mouseDrag(page, { x: 600, y: 600 }, { x: 720, y: 680 });
+    await page.keyboard.up('Space');
+    const after = await readStageDebug(page);
+    expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
+    expect(await selectedIds()).toEqual(['r1', 'r2', 'r3']);
+
+    // Once the keyboard brings focus back to the row, Space is the row's again.
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByTestId('layers-row-r3')).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect.poll(selectedIds).toEqual(['r3']);
+  });
+
   test('VP-13 a middle-button drag on a resize handle pans and leaves the item alone', async ({ page }) => {
     await openWithSelectedRectangle(page);
 

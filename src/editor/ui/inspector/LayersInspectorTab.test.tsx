@@ -573,6 +573,36 @@ describe('LayersInspectorTab', () => {
       expect(props.onSelectNode).toHaveBeenCalledTimes(1);
     });
 
+    it('leaves Space on a row the mouse focused to the canvas pan, and still selects it on Enter', async () => {
+      const user = userEvent.setup();
+      const props = renderGroupRow();
+      const row = screen.getByTestId(`layers-row-${props.group.id}`);
+
+      await user.click(row);
+      expect(row).toHaveFocus();
+      expect(props.onSelectNode).toHaveBeenCalledTimes(1);
+
+      await user.keyboard(' ');
+      expect(props.onSelectNode).toHaveBeenCalledTimes(1);
+
+      await user.keyboard('{Enter}');
+      expect(props.onSelectNode).toHaveBeenCalledTimes(2);
+    });
+
+    it('selects the row on Space once the keyboard brings focus back to it after a click', async () => {
+      const user = userEvent.setup();
+      const props = renderGroupRow();
+      const row = screen.getByTestId(`layers-row-${props.group.id}`);
+
+      await user.click(row);
+      await user.tab();
+      await user.tab({ shift: true });
+      expect(row).toHaveFocus();
+      await user.keyboard(' ');
+
+      expect(props.onSelectNode).toHaveBeenCalledTimes(2);
+    });
+
     it('does not open properties when a row button or the rename field is double-clicked', () => {
       const props = renderGroupRow();
 
