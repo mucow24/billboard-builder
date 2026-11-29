@@ -80,10 +80,19 @@ async function liveGeometry(page: Page, id: string) {
   return (await readRenderSnapshot(page)).selectedItems.find((item) => item.id === id)?.geometry;
 }
 
-// The editor pairs two presses on one item less than 400 ms apart into a
-// double-click. Each test checks its presses really were that close, or it
-// would prove nothing.
-const DOUBLE_CLICK_MS = 400;
+/**
+ * Stops the page's Date.now for the rest of the test. The editor pairs two
+ * presses on one item into a double-click only when Date.now puts them less
+ * than 400 ms apart, so with it stopped every press is inside that window,
+ * however long a busy machine takes to move the mouse between them: whether
+ * two presses pair is then decided only by where and in what order they come.
+ */
+async function stopPageClock(page: Page) {
+  await page.evaluate(() => {
+    const stoppedAt = Date.now();
+    Date.now = () => stoppedAt;
+  });
+}
 
 const undoButton = (page: Page) => page.getByRole('button', { name: /^Undo/ });
 
@@ -141,19 +150,18 @@ test.describe('a click without movement moves nothing (#106)', () => {
 });
 
 test.describe('only a second click in place makes a double-click (#7, #112)', () => {
+  // Every test here stops the page's clock first (see stopPageClock), so its
+  // presses all fall inside the double-click window, as they would for a user
+  // who acts at once.
   const rect = createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 400, height: 200 });
 
   test('a click, then at once a drag from elsewhere on the item, moves it', async ({ page }) => {
     await openWith(page, [rect]);
     const [a, b, bEnd] = await canvasPointsToPage(page, [{ x: 150, y: 200 }, { x: 450, y: 200 }, { x: 650, y: 200 }]);
 
-    const t0 = Date.now();
+    await stopPageClock(page);
     await realClick(page, a);
-    await page.mouse.move(b.x, b.y);
-    await page.mouse.down();
-    expect(Date.now() - t0).toBeLessThan(DOUBLE_CLICK_MS);
-    for (let i = 1; i <= 10; i += 1) await page.mouse.move(b.x + ((bEnd.x - b.x) * i) / 10, b.y);
-    await page.mouse.up();
+    await realDrag(page, b, bEnd);
 
     // 300 is near the canvas centre line, so the item may land snapped on it.
     await expect.poll(async () => (await liveGeometry(page, 'r1'))?.x).toBeGreaterThan(250);
@@ -164,11 +172,9 @@ test.describe('only a second click in place makes a double-click (#7, #112)', ()
     await openWith(page, [rect]);
     const [p1, p2, p3] = await canvasPointsToPage(page, [{ x: 300, y: 200 }, { x: 400, y: 200 }, { x: 500, y: 200 }]);
 
-    const t0 = Date.now();
+    await stopPageClock(page);
     await realDrag(page, p1, p2);
-    const between = Date.now() - t0;
     await realDrag(page, p2, p3);
-    expect(between).toBeLessThan(DOUBLE_CLICK_MS);
 
     // One drag alone would leave it at 200.
     await expect.poll(async () => (await liveGeometry(page, 'r1'))?.x).toBeGreaterThan(250);
@@ -178,14 +184,13 @@ test.describe('only a second click in place makes a double-click (#7, #112)', ()
     await openWith(page, [createImageFixture({ id: 'img', x: 100, y: 100, width: 400, height: 225 })]);
     const [p1, p2] = await canvasPointsToPage(page, [{ x: 300, y: 200 }, { x: 500, y: 200 }]);
 
-    const t0 = Date.now();
+    await stopPageClock(page);
     await page.mouse.move(p1.x, p1.y);
     await page.mouse.down();
     await page.mouse.move(p2.x, p2.y, { steps: 5 });
     await page.mouse.move(p1.x, p1.y, { steps: 5 });
     await page.mouse.up();
     await realClick(page, p1);
-    expect(Date.now() - t0).toBeLessThan(DOUBLE_CLICK_MS);
     await page.waitForTimeout(200);
 
     expect((await readStageDebug(page)).cropSession ?? null).toBeNull();
@@ -195,13 +200,9 @@ test.describe('only a second click in place makes a double-click (#7, #112)', ()
     await openWith(page, [createImageFixture({ id: 'img', x: 100, y: 100, width: 400, height: 225 })]);
     const [a, b, bEnd] = await canvasPointsToPage(page, [{ x: 150, y: 200 }, { x: 450, y: 200 }, { x: 650, y: 200 }]);
 
-    const t0 = Date.now();
+    await stopPageClock(page);
     await realClick(page, a);
-    await page.mouse.move(b.x, b.y);
-    await page.mouse.down();
-    expect(Date.now() - t0).toBeLessThan(DOUBLE_CLICK_MS);
-    for (let i = 1; i <= 10; i += 1) await page.mouse.move(b.x + ((bEnd.x - b.x) * i) / 10, b.y);
-    await page.mouse.up();
+    await realDrag(page, b, bEnd);
     await page.waitForTimeout(200);
 
     expect((await readStageDebug(page)).cropSession ?? null).toBeNull();
@@ -212,6 +213,7 @@ test.describe('only a second click in place makes a double-click (#7, #112)', ()
     await openWith(page, [createImageFixture({ id: 'img', x: 100, y: 100, width: 400, height: 225 })]);
     const at = await canvasPointToPage(page, { x: 300, y: 200 });
 
+    await stopPageClock(page);
     await page.mouse.move(at.x, at.y);
     await page.mouse.down();
     await page.mouse.up();
@@ -226,11 +228,10 @@ test.describe('only a second click in place makes a double-click (#7, #112)', ()
     await openWith(page, [createRectangleFixture({ id: 'a', x: 100, y: 100, width: 300, height: 200 })]);
     const [onItem, blank] = await canvasPointsToPage(page, [{ x: 250, y: 200 }, { x: 700, y: 700 }]);
 
-    const t0 = Date.now();
+    await stopPageClock(page);
     await realClick(page, onItem);
     await realClick(page, blank);
     await realClick(page, onItem);
-    expect(Date.now() - t0).toBeLessThan(DOUBLE_CLICK_MS);
 
     await expect.poll(() => selectedIds(page)).toEqual(['a']);
   });
