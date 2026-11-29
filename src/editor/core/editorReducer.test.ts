@@ -2,13 +2,19 @@ import { describe, expect, it } from 'vitest';
 
 import {
   createDefaultProjectDocument,
+  createGeneratorItem,
   createGroupNode,
   createLineItem,
   createRectangleItem,
   createTextItem,
 } from '../document/documentDefaults';
 import { parseProjectDocument, serializeProjectDocument } from '../document/documentSchema';
-import type { CanvasNode, DocumentFontReference, UploadedFont } from '../document/documentTypes';
+import type {
+  CanvasNode,
+  DocumentFontReference,
+  GeneratorCanvasItem,
+  UploadedFont,
+} from '../document/documentTypes';
 import { cloneCanvasNode, collectLeafItems } from '../document/sceneGraph';
 import { createDefaultEditorState, type EditorState } from './editorState';
 import { applyEditorCommand, createItemForKind, reduceEditorState } from './editorReducer';
@@ -208,6 +214,28 @@ describe('editor reducer', () => {
     expect(nextItem.height).toBe(70);
     expect(nextItem.x).toBe(10);
     expect(nextItem.y).toBe(20);
+  });
+
+  // What the inspector sends when 5.5 is typed into Band Count: the box shows
+  // 6, and 6 is what the document holds.
+  it('stores a decimal given for a whole-number generator setting as a whole number', () => {
+    const bands = createGeneratorItem('bands', 1024, 1024);
+    const document = {
+      ...createDefaultProjectDocument(),
+      nodes: [bands],
+    };
+
+    const nextDocument = applyEditorCommand(document, {
+      type: 'update_node',
+      itemId: bands.id,
+      changes: {
+        generatorParams: { ...bands.generatorParams, stripeCount: 5.5, stripeThickness: 5.5 },
+      } as Partial<GeneratorCanvasItem>,
+    });
+    const nextItem = nextDocument.nodes.flatMap(collectLeafItems)[0] as GeneratorCanvasItem;
+
+    // Any other setting keeps its decimals.
+    expect(nextItem.generatorParams).toMatchObject({ stripeCount: 6, stripeThickness: 5.5 });
   });
 
   describe('interaction sessions', () => {

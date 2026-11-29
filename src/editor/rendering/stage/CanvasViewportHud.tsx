@@ -7,8 +7,9 @@ interface CanvasViewportHudProps {
   canvasWidth: number;
   onFitCanvas: () => void;
   onSetZoom: (nextZoom: number) => void;
+  // The "+" and "-" buttons.
+  onStepZoom: (direction: 'in' | 'out') => void;
   zoom: number;
-  zoomStep: number;
 }
 
 function formatZoomPercent(zoom: number) {
@@ -117,8 +118,8 @@ export function CanvasViewportHud({
   canvasWidth,
   onFitCanvas,
   onSetZoom,
+  onStepZoom,
   zoom,
-  zoomStep,
 }: CanvasViewportHudProps) {
   return (
     <div className="canvas-hud">
@@ -130,7 +131,7 @@ export function CanvasViewportHud({
           type="button"
           className="canvas-hud-button"
           aria-label="Zoom out"
-          onClick={() => onSetZoom(zoom - zoomStep)}
+          onClick={() => onStepZoom('out')}
         >
           −
         </button>
@@ -139,7 +140,7 @@ export function CanvasViewportHud({
           type="button"
           className="canvas-hud-button"
           aria-label="Zoom in"
-          onClick={() => onSetZoom(zoom + zoomStep)}
+          onClick={() => onStepZoom('in')}
         >
           +
         </button>

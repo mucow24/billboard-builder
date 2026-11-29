@@ -67,6 +67,15 @@ function useDraftNumber(
   }, [formatted]);
 
   function commitDraft() {
+    // A box left showing what it showed is not an edit. Committing it anyway
+    // would write the rounded number on display over the exact value, and for
+    // a box whose commit sets more than its own value (W and H of a scaled
+    // item put the scale back to 100%), change things the user never touched.
+    // The price, accepted for every number box: retyping exactly the rounded
+    // number on display does not round the value to it.
+    if (draft === formatted) {
+      return;
+    }
     const num = Number(draft);
     if (draft === '' || Number.isNaN(num)) {
       setDraft(formatted);
@@ -181,7 +190,7 @@ export function NumberInput({
   const { draft: textDraft, setDraft: setTextDraft, inputRef: textInputRef, isFocusedRef: isTextFocusedRef, commitDraft: commitTextDraft, handleChange: handleTextChange } =
     useDraftNumber(value, digits, textMin ?? min, textMax ?? max, onChange, step, integer);
 
-  const { start: startSliderInteraction, end: endSliderInteraction } = useHistoryInteraction();
+  const { start: startSliderInteraction } = useHistoryInteraction();
 
   function commitValue(nextValue: number) {
     onChange(clampNumberInputValue(nextValue, min, max));
@@ -202,9 +211,6 @@ export function NumberInput({
               type="range"
               value={sliderValue}
               onPointerDown={startSliderInteraction}
-              onPointerUp={endSliderInteraction}
-              onPointerCancel={endSliderInteraction}
-              onLostPointerCapture={endSliderInteraction}
               onChange={(event) => {
                 const sliderValue = clampNumberInputValue(
                   Number(event.target.value),

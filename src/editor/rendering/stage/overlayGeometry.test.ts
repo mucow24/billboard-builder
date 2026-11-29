@@ -5,6 +5,7 @@ import { createRectangleItem } from '../../document/documentDefaults';
 import {
   getCanvasOverlayMetrics,
   getHandleFreeCore,
+  getResizeHandleCursor,
   getShapeOverlayHandlePoints,
   handleTakesPress,
   getViewportHandleRect,
@@ -109,5 +110,33 @@ describe('overlayGeometry', () => {
     expect(handleTakesPress({ x: 9, y: 4 }, above, 12, core)).toBe(false);
     // 3 above the centre is past the core's short side.
     expect(handleTakesPress({ x: 0, y: 1 }, above, 12, core)).toBe(true);
+  });
+});
+
+describe('getResizeHandleCursor', () => {
+  it('matches the handle on an upright box', () => {
+    expect(getResizeHandleCursor('top-left', 0)).toBe('nwse-resize');
+    expect(getResizeHandleCursor('top-center', 0)).toBe('ns-resize');
+    expect(getResizeHandleCursor('top-right', 0)).toBe('nesw-resize');
+    expect(getResizeHandleCursor('middle-left', 0)).toBe('ew-resize');
+    expect(getResizeHandleCursor('bottom-right', 0)).toBe('nwse-resize');
+  });
+
+  it('turns with the box', () => {
+    expect(getResizeHandleCursor('top-center', 90)).toBe('ew-resize');
+    expect(getResizeHandleCursor('middle-right', 90)).toBe('ns-resize');
+    expect(getResizeHandleCursor('top-left', 90)).toBe('nesw-resize');
+    expect(getResizeHandleCursor('middle-right', 45)).toBe('nwse-resize');
+    expect(getResizeHandleCursor('top-center', 45)).toBe('nesw-resize');
+    expect(getResizeHandleCursor('top-left', 45)).toBe('ns-resize');
+    expect(getResizeHandleCursor('middle-right', -30)).toBe('nesw-resize');
+    expect(getResizeHandleCursor('middle-right', 180)).toBe('ew-resize');
+    expect(getResizeHandleCursor('bottom-left', 270)).toBe('nwse-resize');
+  });
+
+  it('snaps to the nearest of the four cursors', () => {
+    expect(getResizeHandleCursor('middle-right', 20)).toBe('ew-resize');
+    expect(getResizeHandleCursor('middle-right', 25)).toBe('nwse-resize');
+    expect(getResizeHandleCursor('middle-right', 359)).toBe('ew-resize');
   });
 });
