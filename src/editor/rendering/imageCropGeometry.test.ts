@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { createImageItem, createRectangleItem } from '../document/documentDefaults';
+import { bakeItemScale } from '../document/itemScale';
 import {
-  bakeImageScale,
   buildCroppedImagePreviewItem,
   buildFullImageTransformItem,
   buildImageCropCommitChanges,
@@ -750,7 +750,7 @@ describe('image crop geometry', () => {
     it('works on the drawn box in crop mode', () => {
       const item = createScaledItem();
 
-      expect(bakeImageScale(item)).toMatchObject({
+      expect(bakeItemScale(item)).toMatchObject({
         x: 30,
         y: 20,
         width: 160,
@@ -766,7 +766,7 @@ describe('image crop geometry', () => {
         originalWidth: 160,
         originalHeight: 90,
       });
-      expect(bakeImageScale(unscaled)).toBe(unscaled);
+      expect(bakeItemScale(unscaled)).toBe(unscaled);
     });
 
     it('pans the picture without changing the drawn box', () => {
@@ -823,7 +823,7 @@ describe('image crop geometry', () => {
     it('commits a pan with the box and scale the image had', () => {
       const item = createScaledItem();
       const panned = panImageUnderCrop({
-        baseItem: bakeImageScale(item),
+        baseItem: bakeItemScale(item),
         pointerStart: { x: 100, y: 60 },
         pointer: { x: 110, y: 64 },
         siblingItems: [],
@@ -847,7 +847,7 @@ describe('image crop geometry', () => {
     it('commits a crop-handle drag as the new drawn box at the same scale', () => {
       const item = createScaledItem();
       const resized = resizeImageCrop({
-        baseItem: bakeImageScale(item),
+        baseItem: bakeItemScale(item),
         handle: 'top-left',
         pointer: { x: 50, y: 30 },
         siblingItems: [],
@@ -871,7 +871,7 @@ describe('image crop geometry', () => {
     it('commits nothing when crop mode changed nothing', () => {
       const item = createScaledItem();
 
-      expect(buildImageCropCommitChanges(item, bakeImageScale(item))).toBeNull();
+      expect(buildImageCropCommitChanges(item, bakeItemScale(item))).toBeNull();
     });
   });
 });

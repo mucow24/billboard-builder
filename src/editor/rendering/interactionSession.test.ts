@@ -806,6 +806,63 @@ describe('interactionSession', () => {
     // The items should have moved by the drag delta
     expect(resolved.previewItems[0].x).not.toBe(first.x);
   });
+
+  describe('shift-drag of a multi-selection', () => {
+    const first = createRectangleItem({ id: 'first', x: 100, y: 100, width: 80, height: 40 });
+    const second = createRectangleItem({ id: 'second', x: 200, y: 100, width: 80, height: 40 });
+    const stage = { stageBounds: { x: 0, y: 0, width: 1024, height: 1024 } };
+
+    function startSession() {
+      const session = createGroupDragSession({ x: 150, y: 120 }, {
+        selectedItems: [first, second],
+        siblingItems: [],
+        activeSelectionFrame: { bounds: { x: 100, y: 100, width: 180, height: 40 }, rotation: 0 },
+      });
+      if (!session) {
+        throw new Error('Expected group drag session.');
+      }
+      return session;
+    }
+
+    function resolveAt(
+      session: ReturnType<typeof startSession>,
+      pointer: { x: number; y: number },
+      shiftConstrain: boolean,
+    ) {
+      const resolved = resolveInteractionSession(
+        { ...session, shiftConstrain, snapDisabled: true } as typeof session,
+        pointer,
+        stage,
+      );
+      if (resolved.kind !== 'group-drag') {
+        throw new Error('Expected group drag session.');
+      }
+      return resolved;
+    }
+
+    const offsets = (session: ReturnType<typeof resolveAt>) =>
+      session.previewItems.map((item, index) => {
+        const original = [first, second][index];
+        return { x: item.x - original.x, y: item.y - original.y };
+      });
+
+    it('locks the drag to its dominant axis, and keeps that axis for the rest of the drag', () => {
+      const horizontal = resolveAt(startSession(), { x: 200, y: 140 }, true);
+      expect(offsets(horizontal)).toEqual([{ x: 50, y: 0 }, { x: 50, y: 0 }]);
+
+      // Moving on mostly vertically keeps the axis chosen first.
+      const later = resolveAt(horizontal, { x: 210, y: 240 }, true);
+      expect(offsets(later)).toEqual([{ x: 60, y: 0 }, { x: 60, y: 0 }]);
+
+      const vertical = resolveAt(startSession(), { x: 160, y: 200 }, true);
+      expect(offsets(vertical)).toEqual([{ x: 0, y: 80 }, { x: 0, y: 80 }]);
+    });
+
+    it('moves freely without Shift', () => {
+      const free = resolveAt(startSession(), { x: 200, y: 140 }, false);
+      expect(offsets(free)).toEqual([{ x: 50, y: 20 }, { x: 50, y: 20 }]);
+    });
+  });
 });
 
 describe('polygon vertex sessions', () => {
@@ -898,6 +955,19 @@ describe('polygon vertex sessions', () => {
       height: 200,
       scaleX: 1,
       scaleY: 1,
+    });
+  });
+
+  it('commits the scale of the preview it is given, never a fixed 1', () => {
+    const rect = createRectangleItem({ x: 10, y: 20, width: 100, height: 80, scaleX: 2, scaleY: 0.5 });
+    expect(getCommitChanges(rect)).toEqual({
+      x: 10,
+      y: 20,
+      width: 100,
+      height: 80,
+      rotation: 0,
+      scaleX: 2,
+      scaleY: 0.5,
     });
   });
 });

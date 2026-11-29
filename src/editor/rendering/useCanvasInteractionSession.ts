@@ -37,6 +37,7 @@ import { useCropSession } from './useCropSession';
 import { useInteractionDerivedState, useSubgroupOutlineFrames } from './useInteractionDerivedState';
 import {
   getGroupDescendantAtPoint,
+  getItemsAtPoint,
   getSelectionCycleTargetAtPoint,
   resolveCoveredSelectionPress,
 } from './interactionHitTesting';
@@ -47,6 +48,7 @@ import {
   getNodeById,
   isCanvasItemNode,
   isGroupNode,
+  nodeHoldsLock,
 } from '../document/sceneGraph';
 import type {
   CanvasItem,
@@ -225,6 +227,7 @@ export function useCanvasInteractionSession({
     beginCropFullRotate,
     advanceCropInteractionAtPointer,
     endCropInteraction,
+    cancelCropInteraction,
   } = useCropSession({
     orderedItems,
     stageBounds,
@@ -397,6 +400,43 @@ export function useCanvasInteractionSession({
     return getCanvasPointerFromClient(nativeEvent.clientX, nativeEvent.clientY);
   }, [getCanvasPointerFromClient, viewport.panX, viewport.panY, viewport.zoom]);
 
+  // A locked selection can be looked at and inspected, never transformed from
+  // the canvas: its handles are not drawn and every transform entry point
+  // below refuses to start, a body drag included. A selection is locked when
+  // any lock sits under a selected node: on the node, on a leaf, or on a group
+  // nested in between.
+  const selectionLocked = useMemo(
+    () => selectedNodes.some(nodeHoldsLock),
+    [selectedNodes],
+  );
+
+  // A generator always fills the canvas: it has no position, size or rotation
+  // of its own. A selection that contains one is treated like a locked one,
+  // outline only, with the same entry points refusing to start.
+  const selectionHasGenerator = useMemo(
+    () => selectedItems.some((item) => item.kind === 'generator'),
+    [selectedItems],
+  );
+  const selectionFixed = selectionLocked || selectionHasGenerator;
+
+  // Whether a press on `item`, which a click would select as
+  // `selectionNodeId`, lands on the current selection: on a selected node, or
+  // inside the one selected group.
+  const isPressOnSelection = useCallback((item: CanvasItem, selectionNodeId: string) => {
+    if (selectedIdSet.has(selectionNodeId)) {
+      return true;
+    }
+    if (selectedNodeIds.length !== 1) {
+      return false;
+    }
+    const selectedNode = getNodeById(document.nodes, selectedNodeIds[0]);
+    return Boolean(
+      selectedNode &&
+        isGroupNode(selectedNode) &&
+        renderableByLeafId.get(item.id)?.groupPath.includes(selectedNode.id),
+    );
+  }, [document.nodes, renderableByLeafId, selectedIdSet, selectedNodeIds]);
+
   const createGroupDragSessionForNode = useCallback((
     nodeId: string,
     pointer: Point,
@@ -428,7 +468,7 @@ export function useCanvasInteractionSession({
     pointer: Point,
     source: PointerGestureSource = 'stage',
   ) => {
-    if (item.kind === 'generator') return null;
+    if (item.kind === 'generator' || selectionFixed) return null;
     const selectedGroupNodeId =
       selectedNodeIds.length === 1 &&
       (() => {
@@ -487,15 +527,27 @@ export function useCanvasInteractionSession({
     selectedNodeIds,
     selectedItems,
     selectedLeafIdSet,
+    selectionFixed,
   ]);
 
+  // A pickup drag selects `selectionNodeId` and moves it in one gesture, so it
+  // refuses whatever that node, once selected, would refuse: a locked node, or
+  // one holding a locked group, a locked item or a generator.
   const createSelectableNodeDragSession = useCallback((
     item: CanvasItem,
     selectionNodeId: string,
     pointer: Point,
     source: PointerGestureSource = 'stage',
   ) => {
-    if (item.kind === 'generator') return null;
+    if (item.kind === 'generator' || item.locked) return null;
+    const node = getNodeById(document.nodes, selectionNodeId);
+    if (
+      !node ||
+      nodeHoldsLock(node) ||
+      collectLeafItems(node).some((leaf) => leaf.kind === 'generator')
+    ) {
+      return null;
+    }
     if (selectionNodeId === item.id) {
       return createDragSession(
         item,
@@ -506,7 +558,7 @@ export function useCanvasInteractionSession({
     }
 
     return createGroupDragSessionForNode(selectionNodeId, pointer, source);
-  }, [createGroupDragSessionForNode, orderedItems]);
+  }, [createGroupDragSessionForNode, document.nodes, orderedItems]);
 
   const createPendingItemSession = useCallback((pending: PendingItemGesture) => (
     pending.kind === 'shift-toggle' || pending.kind === 'covered-selection'
@@ -638,6 +690,7 @@ export function useCanvasInteractionSession({
         snapDisabled:
           current.kind === 'create' ||
           current.kind === 'drag' ||
+          current.kind === 'resize' ||
           current.kind === 'polygon-vertex' ||
           current.kind === 'group-drag' ||
           current.kind === 'group-resize'
@@ -671,7 +724,34 @@ export function useCanvasInteractionSession({
     ],
   );
 
+  // A gesture whose release never arrives (released outside the window, focus
+  // taken by Alt+Tab, a pointercancel) is dropped as if it had not started:
+  // where the pointer was when the button came up is unknown, so nothing is
+  // committed. A marquee keeps the selection it has made so far. Gestures
+  // write to the document only on release, so no history step is left open.
+  const cancelLostGesture = useCallback(() => {
+    const hadGesture = Boolean(
+      sessionRef.current ||
+        pendingItemGestureRef.current ||
+        pendingMarqueeRef.current ||
+        cropSessionRef.current?.activeInteraction,
+    );
+    if (!hadGesture) {
+      return false;
+    }
+    cancelCropInteraction();
+    clearPendingItemGesture();
+    clearPendingMarquee();
+    updateSession(null);
+    updateGuides([]);
+    return true;
+  }, [cancelCropInteraction, clearPendingItemGesture, clearPendingMarquee, cropSessionRef, updateGuides, updateSession]);
+
   const handleWindowMouseMove = useEffectEvent((event: MouseEvent) => {
+    // A move with no button held during a gesture: its release was lost.
+    if (event.buttons === 0 && cancelLostGesture()) {
+      return;
+    }
     const modifiers = resolveModifierKeys({
       altKey: event.altKey,
       ctrlKey: event.ctrlKey,
@@ -801,34 +881,25 @@ export function useCanvasInteractionSession({
       handleWindowMouseUp(event);
     }
 
+    function handleLostRelease() {
+      cancelLostGesture();
+    }
+
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp, true);
+    window.addEventListener('blur', handleLostRelease);
+    window.addEventListener('pointercancel', handleLostRelease, true);
     return () => {
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp, true);
+      window.removeEventListener('blur', handleLostRelease);
+      window.removeEventListener('pointercancel', handleLostRelease, true);
     };
-  }, [hasActiveSession, hasCropInteraction, handleWindowMouseMove, handleWindowMouseUp, hasPendingItemGesture, hasPendingMarquee]);
+  }, [cancelLostGesture, hasActiveSession, hasCropInteraction, handleWindowMouseMove, handleWindowMouseUp, hasPendingItemGesture, hasPendingMarquee]);
 
   const beginCreate = useCallback((tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>, pointer: Point) => {
     updateSession(createCreateSession(tool, pointer, orderedItems));
   }, [orderedItems, updateSession]);
-
-  // A locked selection can be looked at and inspected, never transformed from
-  // the canvas: its handles are not drawn and every transform entry point
-  // below refuses to start.
-  const selectionLocked = useMemo(
-    () => selectedNodes.some((node) => node.locked) || selectedItems.some((item) => item.locked),
-    [selectedItems, selectedNodes],
-  );
-
-  // A generator always fills the canvas: it has no position, size or rotation
-  // of its own. A selection that contains one is treated like a locked one,
-  // outline only, with the same entry points refusing to start.
-  const selectionHasGenerator = useMemo(
-    () => selectedItems.some((item) => item.kind === 'generator'),
-    [selectedItems],
-  );
-  const selectionFixed = selectionLocked || selectionHasGenerator;
 
   const beginDrag = useCallback((item: CanvasItem, pointer: Point, source: PointerGestureSource = 'stage') => {
     if (item.kind === 'generator' || item.locked) return;
@@ -1055,6 +1126,25 @@ export function useCanvasInteractionSession({
       updateSession(selectedSession);
       return;
     }
+    // A press on a selection that cannot move (locked, or holding a
+    // generator) leaves it as it is, as a press on any selection does, and
+    // starts nothing. Shift still takes the pressed node out of the selection
+    // on release.
+    if (selectionFixed && isPressOnSelection(item, selectionNodeId)) {
+      clearPendingItemGesture();
+      setLastDrilldownSource(null);
+      if (shiftPressed && onToggleSelectNode && selectedIdSet.has(selectionNodeId)) {
+        setPendingItemGesture({
+          kind: 'shift-toggle',
+          pointerStart: pointer,
+          selectionNodeId,
+          item,
+          source,
+        });
+      }
+      updateSession(null);
+      return;
+    }
     if (shiftPressed && onToggleSelectNode && !selectedIdSet.has(selectionNodeId)) {
       clearPendingItemGesture();
       setLastDrilldownSource(null);
@@ -1081,6 +1171,7 @@ export function useCanvasInteractionSession({
     createSelectableNodeDragSession,
     createSelectedDragSession,
     cycleSelectionAtPointer,
+    isPressOnSelection,
     resolveModifierKeys,
     onSelectNode,
     onSelectPolygonVertex,
@@ -1089,6 +1180,7 @@ export function useCanvasInteractionSession({
     renderedItems,
     selectedIdSet,
     selectedNodeIds,
+    selectionFixed,
     setPendingItemGesture,
     updateSession,
   ]);
@@ -1185,50 +1277,64 @@ export function useCanvasInteractionSession({
       pointer &&
       isCanvasSurface &&
       activeTool === 'select' &&
-      nativeEvent.button !== 1 &&
-      selectedNodeIds.length === 1
+      nativeEvent.button !== 1
     ) {
-      const selectedNodeId = selectedNodeIds[0];
-      const selectedNode = getNodeById(document.nodes, selectedNodeId);
-      if (selectedNode && isGroupNode(selectedNode)) {
-        const drilledItem = getGroupDescendantAtPoint(renderedItems, selectedNodeId, pointer);
-        const nextNodeId = drilledItem
-          ? getNextDrilldownNodeId(document.nodes, selectedNodeId, drilledItem.id)
-          : null;
-        if (drilledItem && nextNodeId && nextNodeId !== selectedNodeId) {
+      const selectedNode = selectedNodeIds.length === 1 ? getNodeById(document.nodes, selectedNodeIds[0]) : null;
+      const selectedGroupId = selectedNode && isGroupNode(selectedNode) ? selectedNode.id : null;
+      const lastDescendantClick = lastStageDescendantClickRef.current;
+      // The second press of a double-click drills into the group the first
+      // press was in, though that press may have cleared the selection (see
+      // below).
+      const drillGroupId = selectedGroupId ?? lastDescendantClick?.groupId ?? null;
+      const drilledItem = drillGroupId
+        ? getGroupDescendantAtPoint(renderedItems, drillGroupId, pointer)
+        : null;
+      const nextNodeId = drillGroupId && drilledItem
+        ? getNextDrilldownNodeId(document.nodes, drillGroupId, drilledItem.id)
+        : null;
+      if (drillGroupId && drilledItem && nextNodeId && nextNodeId !== drillGroupId) {
+        const recordedAtMs = Date.now();
+        const pointerDelta = lastDescendantClick
+          ? Math.hypot(
+              nativeEvent.clientX - lastDescendantClick.clientX,
+              nativeEvent.clientY - lastDescendantClick.clientY,
+            )
+          : Number.POSITIVE_INFINITY;
+        const isStageSurfaceDoubleClick = isGroupDrillDoubleClick(
+          lastDescendantClick,
+          drillGroupId,
+          drilledItem.id,
+          nativeEvent.button,
+          recordedAtMs,
+          pointerDelta,
+        );
+        if (isStageSurfaceDoubleClick) {
           clearPendingItemGesture();
           updateGuides([]);
-          const recordedAtMs = Date.now();
-          const lastDescendantClick = lastStageDescendantClickRef.current;
-          const pointerDelta = lastDescendantClick
-            ? Math.hypot(
-                nativeEvent.clientX - lastDescendantClick.clientX,
-                nativeEvent.clientY - lastDescendantClick.clientY,
-              )
-            : Number.POSITIVE_INFINITY;
-          const isStageSurfaceDoubleClick = isGroupDrillDoubleClick(
-            lastDescendantClick,
-            selectedNodeId,
-            drilledItem.id,
-            nativeEvent.button,
-            recordedAtMs,
-            pointerDelta,
-          );
-          if (isStageSurfaceDoubleClick) {
-            lastStageDescendantClickRef.current = null;
-            setLastDrilldownSource('stage-surface');
-            onSelectNode(nextNodeId);
-          } else {
-            lastStageDescendantClickRef.current = {
-              groupId: selectedNodeId,
-              itemId: drilledItem.id,
-              recordedAtMs,
-              clientX: nativeEvent.clientX,
-              clientY: nativeEvent.clientY,
-              button: nativeEvent.button,
-            };
-          }
+          lastStageDescendantClickRef.current = null;
+          setLastDrilldownSource('stage-surface');
+          onSelectNode(nextNodeId);
           return;
+        }
+        if (selectedGroupId) {
+          lastStageDescendantClickRef.current = {
+            groupId: selectedGroupId,
+            itemId: drilledItem.id,
+            recordedAtMs,
+            clientX: nativeEvent.clientX,
+            clientY: nativeEvent.clientY,
+            button: nativeEvent.button,
+          };
+          // A press on the descendant itself is a click on the group's
+          // content, which keeps the group selected. A press that only lands
+          // in a straight line's forgiving box, off its stroke, is on blank
+          // canvas: it clears the selection and can start a marquee like any
+          // other, and counts only towards a double-click.
+          if (getItemsAtPoint([drilledItem], pointer).length > 0) {
+            clearPendingItemGesture();
+            updateGuides([]);
+            return;
+          }
         }
       }
     }
@@ -1287,6 +1393,10 @@ export function useCanvasInteractionSession({
   const handleStagePointerMove = useCallback(
     (event: CanvasPointerEvent) => {
       const nativeEvent = event.nativeEvent as MouseEvent;
+      // A move with no button held during a gesture: its release was lost.
+      if (nativeEvent.buttons === 0 && cancelLostGesture()) {
+        return;
+      }
       const pointer = getCanvasPointerFromStageEvent(event);
       advanceSessionAtPointer(pointer, resolveModifierKeys({
         altKey: nativeEvent.altKey,
@@ -1294,7 +1404,7 @@ export function useCanvasInteractionSession({
         shiftKey: nativeEvent.shiftKey,
       }));
     },
-    [advanceSessionAtPointer, getCanvasPointerFromStageEvent, resolveModifierKeys],
+    [advanceSessionAtPointer, cancelLostGesture, getCanvasPointerFromStageEvent, resolveModifierKeys],
   );
 
   return {

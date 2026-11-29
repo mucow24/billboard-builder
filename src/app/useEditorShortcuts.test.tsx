@@ -303,6 +303,41 @@ describe('useEditorShortcuts', () => {
   });
 
 
+  describe('copying a multi-selection picked top-first (#52)', () => {
+    function setUpTextAboveRectangle() {
+      resetEditorStore({
+        document: {
+          ...createDefaultProjectDocument(),
+          nodes: [createRectangleItem({ id: 'bottom' }), createTextItem({ id: 'top' })],
+        },
+      });
+      // Click the text, then Shift-click the rectangle under it.
+      useEditorStore.getState().selectSingleNode('top');
+      useEditorStore.getState().toggleSelectedNode('bottom');
+      const { applyTransaction, deleteSelectedNodes } = useEditorStore.getState();
+      renderHook(() =>
+        useEditorShortcuts({ ...createShortcutHarness().args, applyTransaction, deleteSelectedNodes }),
+      );
+    }
+    const kinds = () => useEditorStore.getState().editor.document.nodes.map((node) => node.kind);
+
+    it('pastes the copies in layer order', () => {
+      setUpTextAboveRectangle();
+      const clipboardData = makeClipboardData();
+      dispatchCopy(document.body, clipboardData);
+      dispatchPaste(document.body, clipboardData);
+      expect(kinds()).toEqual(['rectangle', 'text', 'rectangle', 'text']);
+    });
+
+    it('pastes cut items back in layer order', () => {
+      setUpTextAboveRectangle();
+      const clipboardData = makeClipboardData();
+      dispatchCut(document.body, clipboardData);
+      dispatchPaste(document.body, clipboardData);
+      expect(kinds()).toEqual(['rectangle', 'text']);
+    });
+  });
+
   describe('pasting text into the real store', () => {
     const posterSans: UploadedFont = {
       family: 'Poster Sans',
@@ -744,5 +779,145 @@ describe('useEditorShortcuts', () => {
     expect(harness.applyTransaction).not.toHaveBeenCalled();
     expect(copyUnhandled).toBe(true);
     expect(clipboardData.getData(APP_CLIPBOARD_MIME_TYPE)).toBe('');
+  });
+
+  describe('keys meant for a field, a menu or a dialog', () => {
+    it('#53 leaves undo and redo in a text or number field to the field', () => {
+      const harness = createShortcutHarness();
+      renderHook(() => useEditorShortcuts(harness.args));
+      const targets = [
+        Object.assign(document.createElement('input'), { type: 'text' }),
+        Object.assign(document.createElement('input'), { type: 'number' }),
+        document.createElement('textarea'),
+      ];
+
+      for (const target of targets) {
+        document.body.appendChild(target);
+        expect(dispatchKeyDown(target, { key: 'z', ctrlKey: true, cancelable: true })).toBe(true);
+        expect(dispatchKeyDown(target, { key: 'Z', metaKey: true, shiftKey: true, cancelable: true })).toBe(true);
+        expect(dispatchKeyDown(target, { key: 'y', ctrlKey: true, cancelable: true })).toBe(true);
+        target.remove();
+      }
+
+      expect(harness.undo).not.toHaveBeenCalled();
+      expect(harness.redo).not.toHaveBeenCalled();
+    });
+
+    it('#53 still undoes the canvas from a focused slider or button', () => {
+      const harness = createShortcutHarness();
+      renderHook(() => useEditorShortcuts(harness.args));
+      const slider = Object.assign(document.createElement('input'), { type: 'range' });
+      const button = document.createElement('button');
+      document.body.append(slider, button);
+
+      expect(dispatchKeyDown(slider, { key: 'z', ctrlKey: true, cancelable: true })).toBe(false);
+      expect(dispatchKeyDown(button, { key: 'y', ctrlKey: true, cancelable: true })).toBe(false);
+
+      expect(harness.undo).toHaveBeenCalledOnce();
+      expect(harness.redo).toHaveBeenCalledOnce();
+      slider.remove();
+      button.remove();
+    });
+
+    it('#54 leaves a key that a menu or dialog already took alone', () => {
+      const harness = createShortcutHarness();
+      selectItemsInStore([createRectangleItem({ x: 40, y: 60 })]);
+      renderHook(() => useEditorShortcuts(harness.args));
+      // As the toolbar menus and the Favorites sort menu do on Escape.
+      const takeKey = (event: KeyboardEvent) => event.preventDefault();
+      document.addEventListener('keydown', takeKey, true);
+
+      try {
+        dispatchKeyDown(document.body, { key: 'Escape', cancelable: true });
+        dispatchKeyDown(document.body, { key: 'ArrowDown', cancelable: true });
+        dispatchKeyDown(document.body, { key: 'Delete', cancelable: true });
+        dispatchKeyDown(document.body, { key: 'z', ctrlKey: true, cancelable: true });
+        dispatchKeyDown(document.body, { key: 'v', cancelable: true });
+      } finally {
+        document.removeEventListener('keydown', takeKey, true);
+      }
+
+      expect(harness.selectParentNode).not.toHaveBeenCalled();
+      expect(harness.applyTransaction).not.toHaveBeenCalled();
+      expect(harness.setActiveTool).not.toHaveBeenCalled();
+      expect(harness.nudgeSelectedNodes).not.toHaveBeenCalled();
+      expect(harness.deleteSelectedNodes).not.toHaveBeenCalled();
+      expect(harness.undo).not.toHaveBeenCalled();
+    });
+
+    it('#93 ignores undo and redo while a canvas gesture is under way, and keeps the browser from taking them', () => {
+      const harness = createShortcutHarness();
+      renderHook(() => useEditorShortcuts(harness.args));
+      useEditorStore.getState().setCanvasGestureActive(true);
+
+      try {
+        expect(dispatchKeyDown(document.body, { key: 'z', ctrlKey: true, cancelable: true })).toBe(false);
+        expect(dispatchKeyDown(document.body, { key: 'z', ctrlKey: true, shiftKey: true, cancelable: true })).toBe(false);
+        expect(dispatchKeyDown(document.body, { key: 'y', ctrlKey: true, cancelable: true })).toBe(false);
+        expect(harness.undo).not.toHaveBeenCalled();
+        expect(harness.redo).not.toHaveBeenCalled();
+      } finally {
+        useEditorStore.getState().setCanvasGestureActive(false);
+      }
+
+      dispatchKeyDown(document.body, { key: 'z', ctrlKey: true, cancelable: true });
+      expect(harness.undo).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('#104 letter shortcuts on other keyboard layouts', () => {
+    it('finds a letter by its key on a non-Latin layout', () => {
+      const harness = createShortcutHarness();
+      renderHook(() => useEditorShortcuts(harness.args));
+
+      // Russian layout: the keys of S, Z, Y, A and R type these letters.
+      const saveUnhandled = dispatchKeyDown(document.body, {
+        key: '\u044b',
+        code: 'KeyS',
+        ctrlKey: true,
+        cancelable: true,
+      });
+      dispatchKeyDown(document.body, { key: '\u044f', code: 'KeyZ', ctrlKey: true, cancelable: true });
+      dispatchKeyDown(document.body, { key: '\u043d', code: 'KeyY', ctrlKey: true, cancelable: true });
+      dispatchKeyDown(document.body, { key: '\u0444', code: 'KeyA', ctrlKey: true, cancelable: true });
+      dispatchKeyDown(document.body, { key: '\u043a', code: 'KeyR', cancelable: true });
+
+      expect(saveUnhandled).toBe(false);
+      expect(harness.onSave).toHaveBeenCalledOnce();
+      expect(harness.undo).toHaveBeenCalledOnce();
+      expect(harness.redo).toHaveBeenCalledOnce();
+      expect(harness.selectAllNodes).toHaveBeenCalledOnce();
+      expect(harness.setActiveTool).toHaveBeenCalledWith('rectangle');
+    });
+
+    it('follows the letters of a Latin layout wherever its keys are', () => {
+      const harness = createShortcutHarness();
+      renderHook(() => useEditorShortcuts(harness.args));
+
+      // AZERTY: Z is on the key of W, A on the key of Q.
+      dispatchKeyDown(document.body, { key: 'z', code: 'KeyW', ctrlKey: true, cancelable: true });
+      dispatchKeyDown(document.body, { key: 'a', code: 'KeyQ', ctrlKey: true, cancelable: true });
+      dispatchKeyDown(document.body, { key: 'w', code: 'KeyZ', ctrlKey: true, cancelable: true });
+
+      expect(harness.undo).toHaveBeenCalledOnce();
+      expect(harness.selectAllNodes).toHaveBeenCalledOnce();
+    });
+
+    it('leaves a letter typed with AltGr alone', () => {
+      const harness = createShortcutHarness();
+      renderHook(() => useEditorShortcuts(harness.args));
+
+      // Polish: AltGr+Z types z with a dot above; Windows reports AltGr as Ctrl+Alt.
+      const unhandled = dispatchKeyDown(document.body, {
+        key: '\u017c',
+        code: 'KeyZ',
+        ctrlKey: true,
+        altKey: true,
+        cancelable: true,
+      });
+
+      expect(unhandled).toBe(true);
+      expect(harness.undo).not.toHaveBeenCalled();
+    });
   });
 });

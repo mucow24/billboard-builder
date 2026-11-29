@@ -66,11 +66,13 @@ import {
   richTextRunItem,
 } from '../textMeasurement';
 import { useGeneratorCanvas } from '../../generators/useGeneratorCanvas';
+import { bakeItemScale } from '../../document/itemScale';
 import { getRenderBox } from '../transformGeometry';
 import { useImageElement } from '../useImageElement';
 import { useSvgImageCanvas } from '../useSvgImageCanvas';
 import { computeSvgPixelScale } from './svgRasterScale';
 import { rasteriseRichTextShadow } from './richTextShadow';
+import { shadowPaintOf, shadowScreenOffset } from './shadowPaint';
 import {
   fontOutlinesVersion,
   peekFontOutlines,
@@ -154,13 +156,15 @@ function buildPixiGradient(
 /** The drop shadow of a text item as Pixi's text style has it (angle and distance), or undefined without one. */
 function pixiDropShadowOf(item: TextCanvasItem) {
   const s = item.shadow;
-  const hasShadow = s && (s.blur > 0 || s.offsetX !== 0 || s.offsetY !== 0) && s.opacity > 0;
+  // The colour's own alpha goes into `alpha`, which every text path draws with.
+  const paint = s ? shadowPaintOf(s) : null;
+  const hasShadow = s && paint && (s.blur > 0 || s.offsetX !== 0 || s.offsetY !== 0) && paint.alpha > 0;
   return hasShadow
     ? {
-        alpha: s.opacity,
+        alpha: paint.alpha,
         angle: Math.atan2(s.offsetY, s.offsetX),
         blur: s.blur,
-        color: s.color,
+        color: paint.color,
         distance: Math.sqrt(s.offsetX * s.offsetX + s.offsetY * s.offsetY),
       }
     : undefined;
@@ -1209,18 +1213,21 @@ const PixiItemView = memo(function PixiItemView({
 }: PixiItemViewProps) {
   const draw = useCallback(
     (g: Graphics) => {
-      switch (item.kind) {
+      // The draw functions work from width and height, so they get the item
+      // with its scale folded in: the box the frame and the hit area have.
+      const drawn = bakeItemScale(item);
+      switch (drawn.kind) {
         case 'rectangle':
-          drawRectangle(g, item);
+          drawRectangle(g, drawn);
           break;
         case 'ellipse':
-          drawEllipse(g, item);
+          drawEllipse(g, drawn);
           break;
         case 'ngon':
-          drawNgon(g, item);
+          drawNgon(g, drawn);
           break;
         case 'polygon':
-          drawPolygon(g, item);
+          drawPolygon(g, drawn);
           break;
         case 'text':
         case 'image':
@@ -1303,6 +1310,9 @@ const PixiItemView = memo(function PixiItemView({
 
   const imageAdjustments = item.kind === 'image' ? (item as ImageCanvasItem).adjustments : undefined;
 
+  /** The turn, in degrees, the shadow filter's offset is turned by; kept current by the layout effect below. */
+  const shadowRotationRef = useRef(0);
+
   // Build combined filters: blur + shadow (text handles its own shadow via dropShadow style).
   // DropShadowFilter is a post-processing effect that operates in screen space,
   // so offset and blur must be scaled by the current zoom to match item-space values.
@@ -1356,20 +1366,26 @@ const PixiItemView = memo(function PixiItemView({
     }
     if (item.kind !== 'text') {
       const s = item.shadow;
-      const hasShadow = s && (s.blur > 0 || s.offsetX !== 0 || s.offsetY !== 0) && s.opacity > 0;
+      // The filter draws with `alpha` and the colour's red, green and blue
+      // alone: the colour's own alpha goes into `alpha`.
+      const paint = s ? shadowPaintOf(s) : null;
+      const hasShadow = s && paint && (s.blur > 0 || s.offsetX !== 0 || s.offsetY !== 0) && paint.alpha > 0;
       if (hasShadow) {
         const shadowFilter = new DownsampledDropShadowFilter({
-          color: s.color,
-          alpha: s.opacity,
+          color: paint.color,
+          alpha: paint.alpha,
           quality: 8,
         });
         filters.push(
           registerZoomScaledFilter(shadowFilter, (filterZoom, baseResolution, target) => {
             const shadowBlur = (s.blur / 2) * filterZoom;
-            const shadowOffsetX = s.offsetX * filterZoom;
-            const shadowOffsetY = s.offsetY * filterZoom;
+            // The offset is in the item's own axes, the filter's in the
+            // screen's: turned with the item (see shadowRotationRef).
+            const offset = shadowScreenOffset(s, shadowRotationRef.current, filterZoom);
+            const shadowOffsetX = offset.x;
+            const shadowOffsetY = offset.y;
             shadowFilter.blur = shadowBlur;
-            shadowFilter.offset = { x: shadowOffsetX, y: shadowOffsetY };
+            shadowFilter.offset = offset;
             // DropShadowFilter wraps a Kawase blur whose reach scales with
             // blur × quality. Auto-padding (offset + blur*2 + quality*4) clips
             // the tail; extend it the same way as BlurFilter. Set last: the
@@ -1411,11 +1427,18 @@ const PixiItemView = memo(function PixiItemView({
   // A layout effect: it runs in the commit that gives the container its
   // filters or the viewport its zoom, so no frame is drawn with one and not
   // the other.
+  //
+  // The item's turn is read through a ref, not built into the filters, so a
+  // rotate gesture reconfigures them instead of building new ones each frame;
+  // the PNG export reconfigures them with the turn the item has then. A
+  // generator is drawn unturned, over the whole canvas.
+  const shadowRotation = item.kind === 'generator' ? 0 : item.rotation;
   useLayoutEffect(() => {
+    shadowRotationRef.current = shadowRotation;
     if (!itemFilters) return;
     const dpr = window.devicePixelRatio || 1;
     for (const filter of itemFilters) configureZoomScaledFilter(filter, zoom, dpr);
-  }, [itemFilters, zoom]);
+  }, [itemFilters, zoom, shadowRotation]);
 
   const shapeHitArea = useMemo(
     () => new Rectangle(0, 0, renderBox.width, renderBox.height),

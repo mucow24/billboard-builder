@@ -14,6 +14,7 @@ import {
   createLineFixture,
   createProjectDocument,
   createRectangleFixture,
+  createSimpleGroupFixture,
   createTextFixture,
   cutSelectionToClipboardPayload,
   dragEmptyCanvas,
@@ -92,6 +93,15 @@ function expectSavedGroup(project: Record<string, unknown>, nodeId: string): Sav
     throw new Error(`Expected grouped project to include group ${nodeId}.`);
   }
   return group;
+}
+
+/** The node ids of the Layers rows, front to back, the way the panel lists them. */
+function layerRowIds(page: Page) {
+  return page
+    .locator('[data-testid^="layers-primary-label-"]')
+    .evaluateAll((labels) =>
+      labels.map((label) => label.getAttribute('data-testid')!.replace('layers-primary-label-', '')),
+    );
 }
 
 test.describe('editor shortcuts', () => {
@@ -237,6 +247,106 @@ test.describe('editor shortcuts', () => {
     await dragEmptyCanvas(page, { x: 80, y: 80 }, { x: 380, y: 320 });
     await expect(page.getByTestId('canvas-group-rotater')).toBeAttached();
   });
+
+  test('KB-10 Cmd/Ctrl+A leaves hidden layers out, so Delete keeps them (#41)', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createRectangleFixture({ id: 'shown', name: 'Shown', zIndex: 0 }),
+        createRectangleFixture({ id: 'hidden', name: 'Hidden', x: 500, hidden: true, zIndex: 1 }),
+      ]),
+    );
+    await openLayersTab(page);
+
+    await page.keyboard.press(`${modifier}+A`);
+    await expect(page.locator('.layer-row.active')).toHaveCount(1);
+    await expect(page.locator('.layer-row.active [data-testid="layers-primary-label-shown"]')).toHaveCount(1);
+
+    await page.keyboard.press('Delete');
+    await expect.poll(() => layerRowIds(page)).toEqual(['hidden']);
+    const project = await saveAndReadProject(page);
+    expect((project.nodes as SavedNode[]).map((node) => node.id)).toEqual(['hidden']);
+  });
+
+  test('KB-08 LY-10 moves every item of a multi-selection up and down one step together (#38)', async ({
+    page,
+  }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createRectangleFixture({ id: 'a', name: 'A', x: 100, y: 100, width: 200, height: 120, zIndex: 0 }),
+        createRectangleFixture({ id: 'b', name: 'B', x: 400, y: 100, width: 200, height: 120, zIndex: 1 }),
+        createRectangleFixture({ id: 'c', name: 'C', x: 700, y: 100, width: 200, height: 120, zIndex: 2 }),
+      ]),
+    );
+    await openLayersTab(page);
+    const rows = () => layerRowIds(page);
+    await expect.poll(rows).toEqual(['c', 'b', 'a']);
+
+    await clickItem(page, 'a');
+    await clickItem(page, 'b', { shiftKey: true });
+    await expect(page.locator('.layer-row.active')).toHaveCount(2);
+
+    await page.keyboard.press(`${modifier}+ArrowUp`);
+    await expect.poll(rows).toEqual(['b', 'a', 'c']);
+    await page.keyboard.press(`${modifier}+ArrowDown`);
+    await expect.poll(rows).toEqual(['c', 'b', 'a']);
+
+    await page.getByRole('button', { name: 'Move up' }).click();
+    await expect.poll(rows).toEqual(['b', 'a', 'c']);
+    await page.getByRole('button', { name: 'Move down' }).click();
+    await expect.poll(rows).toEqual(['c', 'b', 'a']);
+
+    // A selected item already on top stays there while the others still move.
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.layer-row.active')).toHaveCount(0);
+    await clickItem(page, 'a');
+    await clickItem(page, 'c', { shiftKey: true });
+    await expect(page.locator('.layer-row.active')).toHaveCount(2);
+    await page.keyboard.press(`${modifier}+ArrowUp`);
+    await expect.poll(rows).toEqual(['c', 'a', 'b']);
+    const project = await saveAndReadProject(page);
+    expect((project.nodes as SavedNode[]).map((node) => node.id)).toEqual(['b', 'a', 'c']);
+  });
+
+  for (const action of ['copy', 'cut'] as const) {
+    test(`CB-11 ${action} and paste of a selection picked top-first keeps its stacking order (#52)`, async ({
+      page,
+    }) => {
+      await openFreshEditor(page);
+      await uploadProject(
+        page,
+        createProjectDocument([
+          createRectangleFixture({ id: 'bottom', name: 'Bottom', zIndex: 0 }),
+          createTextFixture({ id: 'top', name: 'Top', zIndex: 1 }),
+        ]),
+      );
+      await openLayersTab(page);
+
+      // Click the upper item first, then Shift-click the lower one.
+      await clickItem(page, 'top');
+      await clickItem(page, 'bottom', { shiftKey: true });
+      await expect(page.locator('.layer-row.active')).toHaveCount(2);
+
+      const written =
+        action === 'copy'
+          ? await copySelectionToClipboardPayload(page)
+          : await cutSelectionToClipboardPayload(page);
+      expect(written.defaultPrevented).toBe(true);
+      const pasted = await pasteClipboardPayload(page, written.payload);
+      expect(pasted.defaultPrevented).toBe(true);
+
+      await expect(page.locator('.layer-row-label')).toHaveText(
+        action === 'copy' ? ['Text', 'Rectangle', 'Text', 'Rectangle'] : ['Text', 'Rectangle'],
+      );
+      const project = await saveAndReadProject(page);
+      expect((project.nodes as SavedNode[]).map((node) => node.kind)).toEqual(
+        action === 'copy' ? ['rectangle', 'text', 'rectangle', 'text'] : ['rectangle', 'text'],
+      );
+    });
+  }
 
   test('KB-13 toggles bold and italic on the selected text with Cmd/Ctrl+B and Cmd/Ctrl+I', async ({ page }) => {
     const text = createTextFixture({ id: 'styled-text', x: 180, y: 180 });
@@ -517,6 +627,35 @@ test.describe('editor shortcuts', () => {
     clipboardProject = await saveAndReadProject(page);
     groupedNodes = (clipboardProject.nodes as SavedNode[]).filter((node) => node.kind === 'group');
     expect(groupedNodes).toHaveLength(2);
+  });
+
+  test('CB-12 a copied group that is locked and hidden is pasted locked and hidden', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(page, createSimpleGroupFixture(), 'clipboard-locked-group.json');
+
+    await openLayersTab(page);
+    const groupRow = page.getByTestId('layers-row-simple-group');
+    await groupRow.getByRole('button', { name: 'Lock layer' }).click();
+    await groupRow.getByRole('button', { name: 'Hide layer' }).click();
+    await clickLayerRow(page, 'Simple Group');
+
+    const copied = await copySelectionToClipboardPayload(page);
+    expect(copied.defaultPrevented).toBe(true);
+    const pasted = await pasteClipboardPayload(page, copied.payload);
+    expect(pasted.defaultPrevented).toBe(true);
+
+    // Both group rows show the locked and the hidden state; their items have neither.
+    await expect(page.getByRole('button', { name: 'Simple Group', exact: true })).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Unlock layer' })).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Show layer' })).toHaveCount(2);
+
+    const groups = ((await saveAndReadProject(page)).nodes as SavedNode[]).filter(
+      (node) => node.kind === 'group',
+    );
+    expect(groups).toEqual([
+      expect.objectContaining({ id: 'simple-group', locked: true, hidden: true }),
+      expect.objectContaining({ locked: true, hidden: true }),
+    ]);
   });
 
   test('CB-06 CB-07 CB-08 prioritizes app clipboard payloads, pastes images, and ignores clipboard events from editable targets', async ({
