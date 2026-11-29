@@ -21,8 +21,10 @@ import type { HoverOutline } from './hoverOutline';
 import {
   BASE_POLYGON_SELECTION_OUTSET,
   getHandleFreeCore,
+  getResizeHandleCursor,
   handleTakesPress,
   hasTransformBox,
+  isResizeHandle,
   showsEdgeAddHandle,
   type HandleFreeCore,
 } from './overlayGeometry';
@@ -61,15 +63,8 @@ function getZoomScaledDimensions(zoom: number) {
 }
 
 // ── Handle cursor map ────────────────────────────────────────────────────────
+// Resize handles take theirs from the way they drag (getResizeHandleCursor).
 const HANDLE_CURSORS: Record<string, string> = {
-  'top-left': 'nwse-resize',
-  'top-center': 'ns-resize',
-  'top-right': 'nesw-resize',
-  'middle-left': 'ew-resize',
-  'middle-right': 'ew-resize',
-  'bottom-left': 'nesw-resize',
-  'bottom-center': 'ns-resize',
-  'bottom-right': 'nwse-resize',
   rotater: 'crosshair',
   start: 'move',
   end: 'move',
@@ -88,6 +83,8 @@ function InteractiveHandle({
   fillColor = HANDLE_FILL,
   plusGlyph = false,
   freeCore = null,
+  interactive = true,
+  rotation = 0,
   onMouseDown,
 }: {
   name: string;
@@ -102,6 +99,10 @@ function InteractiveHandle({
   // box small on screen the handles would otherwise cover all of it, and the
   // item could be neither dragged nor double-clicked.
   freeCore?: HandleFreeCore | null;
+  // False lets presses through to the stage, as the Hand and Zoom tools need.
+  interactive?: boolean;
+  // Of the box the handle belongs to, in degrees: a resize cursor turns with it.
+  rotation?: number;
   onMouseDown: (e: FederatedPointerEvent) => void;
 }) {
   const draw = useCallback(
@@ -136,9 +137,9 @@ function InteractiveHandle({
       x={x}
       y={y}
       draw={draw}
-      eventMode="static"
+      eventMode={interactive ? 'static' : 'none'}
       hitArea={hitArea}
-      cursor={HANDLE_CURSORS[name] ?? 'pointer'}
+      cursor={isResizeHandle(name) ? getResizeHandleCursor(name, rotation) : (HANDLE_CURSORS[name] ?? 'pointer')}
       onMouseDown={onMouseDown}
     />
   );
@@ -154,6 +155,11 @@ export interface PixiSelectionOverlayProps {
    * group, or a marquee is still selecting it.
    */
   hideTransformHandles?: boolean;
+  /**
+   * Whether the handles take presses. False while the Hand or Zoom tool is
+   * active: a press on a handle then pans or zooms like one anywhere else.
+   */
+  handlesInteractive?: boolean;
   groupOverlayFrame: {
     bounds: { x: number; y: number; width: number; height: number };
     rotation: number;
@@ -195,6 +201,7 @@ export function PixiSelectionOverlay({
   renderedSelectedItems,
   showGroupSelection,
   hideTransformHandles = false,
+  handlesInteractive = true,
   groupOverlayFrame,
   zoom,
   beginResize,
@@ -221,6 +228,7 @@ export function PixiSelectionOverlay({
             frame={groupOverlayFrame}
             zoom={zoom}
             outlineOnly={hideTransformHandles}
+            handlesInteractive={handlesInteractive}
             beginGroupResize={beginGroupResize}
             beginGroupRotate={beginGroupRotate}
             toCanvasPointer={toCanvasPointer}
@@ -255,6 +263,7 @@ export function PixiSelectionOverlay({
             item={selectedRenderedItem}
             zoom={zoom}
             outset={BASE_POLYGON_SELECTION_OUTSET}
+            handlesInteractive={handlesInteractive}
             beginResize={beginResize}
             beginRotate={beginRotate}
             toCanvasPointer={toCanvasPointer}
@@ -266,6 +275,7 @@ export function PixiSelectionOverlay({
           beginPolygonVertexHandle={beginPolygonVertexHandle}
           beginPolygonEdgeInsert={beginPolygonEdgeInsert}
           selectedVertexIndex={selectedPolygonVertexIndex}
+          handlesInteractive={handlesInteractive}
           toCanvasPointer={toCanvasPointer}
         />
       </>
@@ -276,6 +286,7 @@ export function PixiSelectionOverlay({
     <ShapeSelectionOverlay
       item={selectedRenderedItem}
       zoom={zoom}
+      handlesInteractive={handlesInteractive}
       beginResize={beginResize}
       beginRotate={beginRotate}
       toCanvasPointer={toCanvasPointer}
@@ -368,6 +379,7 @@ function GroupSelectionOverlay({
   frame,
   zoom,
   outlineOnly,
+  handlesInteractive,
   beginGroupResize,
   beginGroupRotate,
   toCanvasPointer,
@@ -376,6 +388,7 @@ function GroupSelectionOverlay({
   zoom: number;
   // No rotation line, no handles.
   outlineOnly: boolean;
+  handlesInteractive: boolean;
   beginGroupResize: PixiSelectionOverlayProps['beginGroupResize'];
   beginGroupRotate: PixiSelectionOverlayProps['beginGroupRotate'];
   toCanvasPointer: (pointer: Point) => Point;
@@ -462,6 +475,9 @@ function GroupSelectionOverlay({
       [...RESIZE_HANDLE_NAMES, 'rotater' as const].map((name) => [
         name,
         (e: FederatedPointerEvent) => {
+          // Only a left press is the handle's: the middle button pans, and that is
+          // decided on the stage, which a stopped press never reaches.
+          if ((e.nativeEvent as MouseEvent).button !== 0) return;
           e.stopPropagation();
           const canvasPointer = toCanvasPointer({ x: e.global.x, y: e.global.y });
           if (name === 'rotater') {
@@ -501,6 +517,8 @@ function GroupSelectionOverlay({
               radius={handleRadius}
               strokeWidth={handleStroke}
               freeCore={freeCore}
+              interactive={handlesInteractive}
+              rotation={rotation}
               onMouseDown={groupHandleMouseDownMap[name]}
             />
           ))}
@@ -514,12 +532,14 @@ function ShapeSelectionOverlay({
   item,
   zoom,
   outset = 0,
+  handlesInteractive,
   beginResize,
   beginRotate,
   toCanvasPointer,
 }: {
   item: RenderableCanvasItem;
   zoom: number;
+  handlesInteractive: boolean;
   // Screen-space margin (divided by zoom) to push the box outward from the
   // render bounds. Non-zero only for polygons, to clear their vertex handles.
   outset?: number;
@@ -620,6 +640,7 @@ function ShapeSelectionOverlay({
       [...RESIZE_HANDLE_NAMES, 'rotater' as const].map((name) => [
         name,
         (e: FederatedPointerEvent) => {
+          if ((e.nativeEvent as MouseEvent).button !== 0) return;
           e.stopPropagation();
           const canvasPointer = toCanvasPointer({ x: e.global.x, y: e.global.y });
           if (name === 'rotater') {
@@ -664,6 +685,8 @@ function ShapeSelectionOverlay({
           radius={handleRadius}
           strokeWidth={handleStroke}
           freeCore={freeCore}
+          interactive={handlesInteractive}
+          rotation={item.rotation}
           onMouseDown={shapeHandleMouseDownMap[name]}
         />
       ))}
@@ -696,6 +719,7 @@ function PolygonSelectionHandles({
   beginPolygonVertexHandle,
   beginPolygonEdgeInsert,
   selectedVertexIndex,
+  handlesInteractive,
   toCanvasPointer,
 }: {
   item: RenderableCanvasItem & { kind: 'polygon' };
@@ -703,6 +727,7 @@ function PolygonSelectionHandles({
   beginPolygonVertexHandle: PixiSelectionOverlayProps['beginPolygonVertexHandle'];
   beginPolygonEdgeInsert: PixiSelectionOverlayProps['beginPolygonEdgeInsert'];
   selectedVertexIndex: number | null;
+  handlesInteractive: boolean;
   toCanvasPointer: (pointer: Point) => Point;
 }) {
   const { nz, selectionStroke, handleRadius, handleStroke } = getZoomScaledDimensions(zoom);
@@ -746,7 +771,9 @@ function PolygonSelectionHandles({
           strokeWidth={handleStroke}
           fillColor={SELECTION_STROKE}
           plusGlyph
+          interactive={handlesInteractive}
           onMouseDown={(e) => {
+            if ((e.nativeEvent as MouseEvent).button !== 0) return;
             e.stopPropagation();
             beginPolygonEdgeInsert(item, edgeIndex, toCanvasPointer({ x: e.global.x, y: e.global.y }));
           }}
@@ -761,7 +788,9 @@ function PolygonSelectionHandles({
           radius={handleRadius}
           strokeWidth={handleStroke}
           fillColor={vertexIndex === selectedVertexIndex ? SELECTION_STROKE : HANDLE_FILL}
+          interactive={handlesInteractive}
           onMouseDown={(e) => {
+            if ((e.nativeEvent as MouseEvent).button !== 0) return;
             e.stopPropagation();
             beginPolygonVertexHandle(item, vertexIndex, toCanvasPointer({ x: e.global.x, y: e.global.y }));
           }}
