@@ -485,4 +485,95 @@ describe('LayersInspectorTab', () => {
     const genGrip = screen.getByRole('button', { name: 'Reorder Scanlines' });
     expect(genGrip).not.toHaveAttribute('aria-disabled');
   });
+
+  describe('row buttons and fields', () => {
+    function renderGroupRow(overrides: Partial<React.ComponentProps<typeof LayersInspectorTab>> = {}) {
+      const group = createGroupNode([createRectangleItem({ id: 'child' })], 'Hero Group');
+      const props = {
+        onDeleteNode: vi.fn(),
+        onOpenProperties: vi.fn(),
+        onReorder: vi.fn(),
+        onSelectNode: vi.fn(),
+        onToggleNode: vi.fn(),
+        onToggleNodeLocked: vi.fn(),
+        onToggleNodeHidden: vi.fn(),
+        onToggleGroupCollapse: vi.fn(),
+        onRenameGroup: vi.fn(),
+        ...overrides,
+      };
+      render(
+        <LayersInspectorTab
+          rows={flattenLayerRows([group])}
+          collapsedGroupIds={new Set()}
+          selectedNodeIds={[]}
+          {...props}
+        />,
+      );
+      return { ...props, group };
+    }
+
+    it.each(['{Enter}', ' '])('does not select the row when %j is pressed on one of its buttons', async (key) => {
+      const user = userEvent.setup();
+      const props = renderGroupRow();
+
+      for (const name of ['Lock layer', 'Hide layer', 'Delete layer', 'Rename group']) {
+        screen.getAllByRole('button', { name })[0].focus();
+        await user.keyboard(key);
+      }
+
+      expect(props.onSelectNode).not.toHaveBeenCalled();
+    });
+
+    it('still selects the row when Enter is pressed on the row itself', async () => {
+      const user = userEvent.setup();
+      const props = renderGroupRow();
+
+      screen.getByTestId(`layers-row-${props.group.id}`).focus();
+      await user.keyboard('{Enter}');
+
+      expect(props.onSelectNode).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not open properties when a row button or the rename field is double-clicked', () => {
+      const props = renderGroupRow();
+
+      fireEvent.doubleClick(screen.getAllByRole('button', { name: 'Lock layer' })[0]);
+      fireEvent.doubleClick(screen.getByRole('button', { name: 'Collapse Hero Group' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Rename group' }));
+      fireEvent.doubleClick(document.querySelector('.layer-rename-input') as HTMLElement);
+
+      expect(props.onOpenProperties).not.toHaveBeenCalled();
+      expect(document.querySelector('.layer-rename-input')).not.toBeNull();
+    });
+
+    it('opens properties when the label itself is double-clicked', () => {
+      const props = renderGroupRow();
+
+      fireEvent.doubleClick(screen.getByTestId(`layers-primary-label-${props.group.id}`));
+
+      expect(props.onOpenProperties).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives a layer label a tooltip with its full text', () => {
+      const name = 'A very long group name that the layer row has to cut with an ellipsis';
+      const group = createGroupNode([], name);
+      render(
+        <LayersInspectorTab
+          rows={flattenLayerRows([group])}
+          collapsedGroupIds={new Set()}
+          selectedNodeIds={[]}
+          onDeleteNode={vi.fn()}
+          onOpenProperties={vi.fn()}
+          onReorder={vi.fn()}
+          onSelectNode={vi.fn()}
+          onToggleNode={vi.fn()}
+          onToggleNodeLocked={vi.fn()}
+          onToggleNodeHidden={vi.fn()}
+          onToggleGroupCollapse={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByText(name)).toHaveAttribute('title', name);
+    });
+  });
 });

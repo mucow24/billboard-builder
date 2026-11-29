@@ -69,6 +69,7 @@ export function CanvasNameField({ name, onChange }: CanvasNameFieldProps) {
       data-testid="canvas-name-display"
       className="top-toolbar-canvas-name"
       aria-label="Rename canvas"
+      title={name}
       onClick={beginEditing}
     >
       {name}
