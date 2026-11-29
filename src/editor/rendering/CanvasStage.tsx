@@ -15,6 +15,7 @@ import { buildStageDerivedState } from './stage/stageDerived';
 import { buildStageSceneHandlers } from './stage/stageHandlers';
 import { resolveHoverOutline } from './stage/hoverOutline';
 import { useCanvasDebugSnapshot } from './stage/useCanvasDebugSnapshot';
+import { useLatestCallback } from './stage/useLatestCallback';
 import { useCanvasViewport, type FitObstructionRefs } from './stage/useCanvasViewport';
 import { useSettledZoom } from './stage/useSettledZoom';
 import { toOverlayStyle } from './stage/viewportMath';
@@ -240,6 +241,10 @@ export function CanvasStage({
     handleStagePointerLeave();
   }, [handleStagePointerLeave]);
 
+  // The Pixi scene commits after the DOM tree: see useLatestCallback.
+  const latestItemPointerDown = useLatestCallback(handleItemPointerDown);
+  const latestItemDoubleClick = useLatestCallback(handleItemDoubleClick);
+
   const sceneHandlers = buildStageSceneHandlers({
     activeTool,
     handleScenePointerUp: viewport.handleStagePointerUp,
@@ -293,8 +298,8 @@ export function CanvasStage({
         document={document}
         groupOverlayFrame={groupOverlayFrame}
         guides={guides}
-        handleItemDoubleClick={handleItemDoubleClick}
-        handleItemPointerDown={handleItemPointerDown}
+        handleItemDoubleClick={latestItemDoubleClick}
+        handleItemPointerDown={latestItemPointerDown}
         hoverOutline={hoverOutline}
         rasterZoom={rasterZoom}
         onItemHoverChange={handleItemHoverChange}

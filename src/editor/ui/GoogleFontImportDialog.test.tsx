@@ -437,4 +437,54 @@ describe('GoogleFontImportDialog', () => {
 
     expect(mockReleasePreviews).toHaveBeenCalledTimes(1);
   });
+
+  describe('keyboard navigation of the suggestions', () => {
+    const MANY = 'ABCDEFGHIJKLMN'.split('').map((letter) => family(`Scroller ${letter}`, 'sans-serif', 'regular'));
+
+    // The test setup replaces scrollIntoView, which jsdom lacks, with a mock.
+    function stubScrollIntoView() {
+      const scrollIntoView = vi.mocked(HTMLElement.prototype.scrollIntoView);
+      scrollIntoView.mockClear();
+      return scrollIntoView;
+    }
+
+    it('scrolls the highlighted suggestion into view as the arrow keys move it', async () => {
+      mockLoadCatalog.mockResolvedValue(MANY);
+      const scrollIntoView = stubScrollIntoView();
+      const user = userEvent.setup();
+      const { input } = renderDialog();
+      await waitFor(() => {
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      });
+      await user.type(input, 'scroller');
+      scrollIntoView.mockClear();
+
+      await user.keyboard('{ArrowDown}{ArrowDown}');
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'nearest' });
+      const active = screen.getByRole('option', { selected: true });
+      expect(scrollIntoView.mock.contexts.at(-1)).toBe(active);
+
+      await user.keyboard('{ArrowUp}');
+      expect(scrollIntoView).toHaveBeenCalledTimes(3);
+      expect(scrollIntoView.mock.contexts.at(-1)).toBe(screen.getByRole('option', { selected: true }));
+    });
+
+    it('does not scroll when the pointer makes a suggestion the active one', async () => {
+      mockLoadCatalog.mockResolvedValue(MANY);
+      const scrollIntoView = stubScrollIntoView();
+      const user = userEvent.setup();
+      const { input } = renderDialog();
+      await waitFor(() => {
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      });
+      await user.type(input, 'scroller');
+      scrollIntoView.mockClear();
+
+      await user.hover(suggestion('Scroller E'));
+
+      expect(screen.getByRole('option', { selected: true })).toBe(suggestion('Scroller E'));
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    });
+  });
 });

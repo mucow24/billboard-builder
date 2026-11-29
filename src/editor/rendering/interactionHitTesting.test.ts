@@ -5,9 +5,11 @@ import {
   getItemsAtPoint,
   getSelectedHitAtPoint,
   getSelectionCycleTargetAtPoint,
+  openChainHitPad,
   resolveCoveredSelectionPress,
 } from './interactionHitTesting';
 import { buildRenderableCanvasItems } from './renderAdapter';
+import { getRenderBox } from './transformGeometry';
 import {
   createDefaultProjectDocument,
   createGeneratorItem,
@@ -82,6 +84,38 @@ describe('getItemsAtPoint', () => {
   });
 });
 
+describe('a line takes presses the same screen distance from its stroke at any zoom (#108)', () => {
+  // A thin horizontal line over a rectangle that fills the canvas.
+  const nodes = [
+    rect('rect', 0, 0, 1024, { zIndex: 1 }),
+    createLineItem({ id: 'line', vertices: [{ x: 400, y: 512 }, { x: 624, y: 512 }], strokeWidth: 2, zIndex: 2 }),
+  ];
+  const hitIds = (screenOffset: number, zoom: number) =>
+    getItemsAtPoint(renderablesFor(nodes), { x: 512, y: 512 + screenOffset / zoom }, zoom).map((item) => item.id);
+
+  it('pads 12 screen pixels, or 8 past the edge of a wider stroke', () => {
+    expect(openChainHitPad(2, 1)).toBe(12);
+    expect(openChainHitPad(2, 8)).toBe(2);
+    expect(openChainHitPad(2, 0.1)).toBeCloseTo(120);
+    expect(openChainHitPad(40, 1)).toBe(28);
+  });
+
+  it('misses a press 60 screen pixels off the line at 800% and hits one 8 pixels off', () => {
+    expect(hitIds(60, 8)).toEqual(['rect']);
+    expect(hitIds(8, 8)).toEqual(['line', 'rect']);
+  });
+
+  it('hits a press 8 screen pixels off the line at 10%', () => {
+    expect(hitIds(8, 0.1)).toEqual(['line', 'rect']);
+    expect(hitIds(20, 0.1)).toEqual(['rect']);
+  });
+
+  it('cycles the selection with the same corridor', () => {
+    const point = { x: 512, y: 512 + 60 / 8 };
+    expect(getSelectionCycleTargetAtPoint(renderablesFor(nodes), [], point, 8)).toBe('rect');
+  });
+});
+
 describe('getGroupDescendantAtPoint', () => {
   // Drilling into a group is more forgiving than a click: see pointHitsRenderableItem.
   it('finds a straight line anywhere in its padded box, a bent line only along its stroke', () => {
@@ -105,6 +139,53 @@ describe('getGroupDescendantAtPoint', () => {
     // Inside the bent line's box but off both strokes: no hit.
     expect(getGroupDescendantAtPoint(renderables, 'group', { x: 600, y: 40 })).toBeNull();
     expect(getGroupDescendantAtPoint(renderables, 'group', { x: 500, y: 100 })?.id).toBe('bent');
+  });
+
+  it('pads a straight line\'s box by 8 screen pixels at any zoom, or half a wider stroke', () => {
+    const thin = createLineItem({
+      id: 'thin',
+      vertices: [{ x: 0, y: 0 }, { x: 200, y: 200 }],
+      strokeWidth: 1,
+    });
+    const wide = createLineItem({
+      id: 'wide',
+      vertices: [{ x: 400, y: 0 }, { x: 600, y: 200 }],
+      strokeWidth: 40,
+    });
+    const renderables = renderablesFor([{ ...createGroupNode([thin, wide]), id: 'group' }]);
+    const right = (id: string) => {
+      const box = getRenderBox(renderables.find((entry) => entry.id === id)!);
+      return box.x + box.width;
+    };
+    const offRight = (id: string, canvasUnits: number) => ({ x: right(id) + canvasUnits, y: 20 });
+
+    // At the opening zoom 8 screen pixels are about 28 canvas units.
+    expect(getGroupDescendantAtPoint(renderables, 'group', offRight('thin', 6 / 0.28), 0.28)?.id).toBe('thin');
+    expect(getGroupDescendantAtPoint(renderables, 'group', offRight('thin', 10 / 0.28), 0.28)).toBeNull();
+
+    // At 800% they are one canvas unit.
+    expect(getGroupDescendantAtPoint(renderables, 'group', offRight('thin', 6 / 8), 8)?.id).toBe('thin');
+    expect(getGroupDescendantAtPoint(renderables, 'group', offRight('thin', 10 / 8), 8)).toBeNull();
+
+    // A stroke wider than that pads by half its width, whatever the zoom.
+    expect(getGroupDescendantAtPoint(renderables, 'group', offRight('wide', 19), 8)?.id).toBe('wide');
+    expect(getGroupDescendantAtPoint(renderables, 'group', offRight('wide', 21), 8)).toBeNull();
+  });
+
+  it("measures a bent line's corridor in screen pixels (#108)", () => {
+    const bent = createLineItem({
+      id: 'bent',
+      vertices: [{ x: 400, y: 100 }, { x: 600, y: 100 }, { x: 600, y: 300 }],
+      strokeWidth: 2,
+    });
+    const group = { ...createGroupNode([bent]), id: 'group' };
+    const renderables = renderablesFor([group]);
+    const at = (screenOffset: number, zoom: number) =>
+      getGroupDescendantAtPoint(renderables, 'group', { x: 500, y: 100 + screenOffset / zoom }, zoom)?.id ?? null;
+
+    expect(at(60, 8)).toBeNull();
+    expect(at(8, 8)).toBe('bent');
+    expect(at(8, 0.1)).toBe('bent');
   });
 });
 

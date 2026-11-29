@@ -272,6 +272,9 @@ export function GoogleFontImportDialog({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // Set by the arrow keys: the active suggestion is then brought into view. A
+  // suggestion the pointer made active is under the pointer already.
+  const scrollActiveIntoViewRef = useRef(false);
 
   const [catalog, setCatalog] = useState<CatalogState>({ status: 'loading' });
   const [catalogAttempt, setCatalogAttempt] = useState(0);
@@ -358,6 +361,14 @@ export function GoogleFontImportDialog({
   const showSuggestions = suggestions.length > 0;
   const activeSuggestionIndex = Math.min(activeIndex, suggestions.length - 1);
   const activeSuggestion = suggestions[activeSuggestionIndex];
+
+  useEffect(() => {
+    if (!scrollActiveIntoViewRef.current) {
+      return;
+    }
+    scrollActiveIntoViewRef.current = false;
+    document.getElementById(`${listId}-${activeSuggestionIndex}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeSuggestionIndex, listId]);
   const importing = importState.status === 'running';
   // A style ticked before a bundled font of its name was in the list is left out too.
   const checkedVariants = picked
@@ -393,9 +404,11 @@ export function GoogleFontImportDialog({
     }
     if (event.key === 'ArrowDown') {
       event.preventDefault();
+      scrollActiveIntoViewRef.current = true;
       setActiveIndex(Math.min(activeSuggestionIndex + 1, suggestions.length - 1));
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
+      scrollActiveIntoViewRef.current = true;
       setActiveIndex(Math.max(activeSuggestionIndex - 1, 0));
     } else if (event.key === 'Enter' && activeSuggestion) {
       event.preventDefault();
@@ -531,7 +544,10 @@ export function GoogleFontImportDialog({
                   active={family === activeSuggestion}
                   alreadyImported={isInFontList(family)}
                   family={family}
-                  onHover={() => setActiveIndex(index)}
+                  onHover={() => {
+                    scrollActiveIntoViewRef.current = false;
+                    setActiveIndex(index);
+                  }}
                   onPick={() => pick(family)}
                 />
               ))}

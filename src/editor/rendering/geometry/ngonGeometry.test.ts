@@ -23,4 +23,24 @@ describe('computeNgonPoints', () => {
     expect(apex.x).toBeCloseTo(50, 6);
     expect(apex.y).toBeCloseTo(0, 6);
   });
+
+  it('handles a side count too large to spread into a function call', () => {
+    const points = computeNgonPoints(100, 80, 200000);
+
+    expect(points).toHaveLength(200000);
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const point of points) {
+      minX = Math.min(minX, point.x);
+      maxX = Math.max(maxX, point.x);
+      minY = Math.min(minY, point.y);
+      maxY = Math.max(maxY, point.y);
+    }
+    expect(minX).toBeCloseTo(0, 6);
+    expect(maxX).toBeCloseTo(100, 6);
+    expect(minY).toBeCloseTo(0, 6);
+    expect(maxY).toBeCloseTo(80, 6);
+  });
 });

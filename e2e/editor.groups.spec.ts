@@ -6,6 +6,7 @@ import {
   canvasPointsToPage,
   clickEmptyCanvas,
   clickItem,
+  clickLayerRow,
   clickToolbarPopoverItem,
   createGroupNodeFixture,
   createGroupedProjectDocument,
@@ -132,6 +133,33 @@ async function dragGroupRotaterTo(page: Page, degrees: number) {
   await page.mouse.down();
   await page.mouse.move(destination.x, destination.y, { steps: 12 });
   await page.mouse.up();
+}
+
+/** The selection frame as the stage reports it; fails when there is none. */
+async function readGroupFrame(page: Page) {
+  const frame = (await readStageDebug(page)).groupFrame;
+  if (!frame) {
+    throw new Error('Expected a frame around the selection.');
+  }
+  return frame;
+}
+
+/**
+ * Selects the items `pair-left` and `pair-right` (two 80-wide rectangles at
+ * 100,100 and 220,100) with a real marquee drag across them.
+ */
+async function marqueeSelectPair(page: Page) {
+  const [marqueeStart, marqueeEnd] = await canvasPointsToPage(page, [
+    { x: 70, y: 70 },
+    { x: 330, y: 170 },
+  ]);
+  await page.mouse.move(marqueeStart.x, marqueeStart.y);
+  await page.mouse.down();
+  await page.mouse.move(marqueeEnd.x, marqueeEnd.y, { steps: 8 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => [...(await readRenderSnapshot(page)).selectedNodeIds].sort())
+    .toEqual(['pair-left', 'pair-right']);
 }
 
 
@@ -552,6 +580,102 @@ test.describe('editor groups', () => {
     expect(stageDebug.hasShapeHandles).toBe(false);
     expect(stageDebug.hasLineHandles).toBe(true);
     expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+  });
+
+  test.describe('GD-18 a double-click drills into a grouped line from the same screen distance at any zoom', () => {
+    // A thin diagonal line: presses just past the right edge of its bounding
+    // box, near the top, are far from the stroke, so only the box's padding
+    // can catch them. All presses are real mouse input on the Pixi canvas.
+    const lineEnd = { x: 800, y: 800 };
+    const pressY = 320;
+
+    async function openGroupWithThinLine(page: Page) {
+      await openFreshEditor(page);
+      await uploadProject(
+        page,
+        createGroupedProjectDocument([
+          createGroupNodeFixture(
+            [
+              createRectangleFixture({
+                id: 'pad-rect',
+                name: 'Pad Rect',
+                x: 120,
+                y: 120,
+                width: 120,
+                height: 80,
+                zIndex: 0,
+              }),
+              createLineFixture({
+                id: 'pad-line',
+                name: 'Pad Line',
+                startX: 300,
+                startY: 300,
+                endX: lineEnd.x,
+                endY: lineEnd.y,
+                strokeWidth: 1,
+                zIndex: 1,
+              }),
+            ],
+            { id: 'pad-group', name: 'Pad Group' },
+          ),
+        ]),
+        'group-drill-line-pad.json',
+      );
+      await setCanvasTestHooksEnabled(page, false);
+    }
+
+    async function selectGroup(page: Page) {
+      await clickItem(page, 'pad-rect');
+      await openLayersTab(page);
+      await expectActiveLayerLabel(page, 'Pad Group');
+    }
+
+    /** Real double-click `screenPx` screen pixels right of the line's box. */
+    async function doubleClickRightOfLine(page: Page, screenPx: number) {
+      const { zoom } = (await readStageDebug(page)).viewport;
+      const [at] = await canvasPointsToPage(page, [{ x: lineEnd.x + screenPx / zoom, y: pressY }]);
+      await page.mouse.dblclick(at.x, at.y);
+    }
+
+    async function zoomInAt(page: Page, canvasPoint: { x: number; y: number }, minZoom: number) {
+      for (let step = 0; step < 40; step += 1) {
+        const zoom = (await readStageDebug(page)).viewport.zoom;
+        if (zoom >= minZoom) return zoom;
+        const [at] = await canvasPointsToPage(page, [canvasPoint]);
+        await page.mouse.move(at.x, at.y);
+        await page.mouse.wheel(0, -100);
+        await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(zoom);
+      }
+      throw new Error(`could not zoom in to ${minZoom}`);
+    }
+
+    test('at the zoom the editor opens at, 5 screen pixels off the box drills into the line', async ({ page }) => {
+      await openGroupWithThinLine(page);
+      expect((await readStageDebug(page)).viewport.zoom).toBeLessThan(0.5);
+      await selectGroup(page);
+
+      await doubleClickRightOfLine(page, 5);
+
+      await expect(page.getByTestId('layers-row-pad-line')).toHaveAttribute('aria-pressed', 'true');
+      expect((await readStageDebug(page)).hasLineHandles).toBe(true);
+    });
+
+    test('zoomed in past 800%, 20 screen pixels off the box drills into nothing; 5 off still drills', async ({ page }) => {
+      await openGroupWithThinLine(page);
+      await selectGroup(page);
+      await zoomInAt(page, { x: lineEnd.x, y: pressY }, 8);
+
+      await doubleClickRightOfLine(page, 20);
+      await expect(page.locator('.layer-row.active')).toHaveCount(0);
+      expect((await readRenderSnapshot(page)).selectedItems).toEqual([]);
+
+      // The group's rectangle is off screen now: select the group from Layers.
+      await clickLayerRow(page, 'Pad Group');
+      await expectActiveLayerLabel(page, 'Pad Group');
+      await doubleClickRightOfLine(page, 5);
+      await expect(page.getByTestId('layers-row-pad-line')).toHaveAttribute('aria-pressed', 'true');
+      expect((await readStageDebug(page)).hasLineHandles).toBe(true);
+    });
   });
 
   test('GD-03 NI-01 selects sibling children from the canvas and drags only the drilled-in child', async ({
@@ -1260,6 +1384,125 @@ test.describe('editor groups', () => {
     // An upright frame ends at the far rectangle's right and bottom edges.
     expect(frame.x + frame.width).toBeCloseTo(620, 1);
     expect(frame.y + frame.height).toBeCloseTo(560, 1);
+  });
+
+  test('GT-20 turns the selection frame back with its items on undo, and forward again on redo', async ({
+    page,
+  }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createRectangleFixture({ id: 'pair-left', x: 100, y: 100, width: 80, height: 160, zIndex: 0 }),
+        createRectangleFixture({ id: 'pair-right', x: 220, y: 100, width: 80, height: 160, zIndex: 1 }),
+      ]),
+      'undo-frame-rotation.json',
+    );
+    await setCanvasTestHooksEnabled(page, false);
+
+    await marqueeSelectPair(page);
+    await dragGroupRotaterTo(page, 30);
+    await expect
+      .poll(async () => (await readStageDebug(page)).groupFrame?.rotation ?? 0)
+      .toBeGreaterThan(25);
+    const turnedFrame = await readGroupFrame(page);
+
+    // Moving the turned selection keeps its frame turned: the items are still
+    // arranged the way the frame was made for.
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => (await readGroupFrame(page)).x).toBeCloseTo(turnedFrame.x + 1, 3);
+    expect((await readGroupFrame(page)).rotation).toBeCloseTo(turnedFrame.rotation, 3);
+    await page.keyboard.press(`${modifier}+z`);
+    await expect.poll(async () => (await readGroupFrame(page)).x).toBeCloseTo(turnedFrame.x, 3);
+    expect((await readGroupFrame(page)).rotation).toBeCloseTo(turnedFrame.rotation, 3);
+
+    // Undo the rotation with the same two items still selected: the items are
+    // upright again, and so is the frame around them.
+    await page.keyboard.press(`${modifier}+z`);
+    await expect.poll(async () => (await readGroupFrame(page)).rotation).toBeCloseTo(0, 5);
+    await expect(page.getByRole('heading', { name: '2 items selected' })).toBeVisible();
+    const uprightFrame = await readGroupFrame(page);
+    expect(uprightFrame.x).toBeCloseTo(100, 1);
+    expect(uprightFrame.y).toBeCloseTo(100, 1);
+    expect(uprightFrame.width).toBeCloseTo(200, 1);
+    expect(uprightFrame.height).toBeCloseTo(160, 1);
+    expect((await readRenderSnapshot(page)).groupOverlay?.rotation ?? Number.NaN).toBeCloseTo(0, 5);
+
+    // Redo turns the items again, and the frame with them.
+    await page.keyboard.press(`${modifier}+y`);
+    await expect
+      .poll(async () => (await readGroupFrame(page)).rotation)
+      .toBeCloseTo(turnedFrame.rotation, 3);
+    const redoneFrame = await readGroupFrame(page);
+    expect(redoneFrame.x).toBeCloseTo(turnedFrame.x, 1);
+    expect(redoneFrame.y).toBeCloseTo(turnedFrame.y, 1);
+    expect(redoneFrame.width).toBeCloseTo(turnedFrame.width, 1);
+    expect(redoneFrame.height).toBeCloseTo(turnedFrame.height, 1);
+
+    // Back to upright, then stretch the frame by its right-hand side: the
+    // items only get wider.
+    await page.keyboard.press(`${modifier}+z`);
+    await expect.poll(async () => (await readGroupFrame(page)).rotation).toBeCloseTo(0, 5);
+    const [handle, handleEnd] = await canvasPointsToPage(page, [
+      { x: 300, y: 180 },
+      { x: 400, y: 180 },
+    ]);
+    await page.mouse.move(handle.x, handle.y);
+    await page.mouse.down();
+    await page.mouse.move(handleEnd.x, handleEnd.y, { steps: 12 });
+    await page.mouse.up();
+
+    const savedProject = await saveAndReadProject(page);
+    for (const id of ['pair-left', 'pair-right']) {
+      const node = expectSavedNode(savedProject, id);
+      expect(Number(node.rotation ?? 0), `${id} rotation`).toBeCloseTo(0, 5);
+      expect(Number(node.height), `${id} height`).toBeCloseTo(160, 1);
+      expect(Number(node.y), `${id} y`).toBeCloseTo(100, 1);
+    }
+    expect(Number(expectSavedNode(savedProject, 'pair-left').width)).toBeGreaterThan(100);
+  });
+
+  test('GT-21 gives a turned multi-selection an upright frame when a rotation typed in Properties sets its items upright', async ({
+    page,
+  }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createRectangleFixture({ id: 'pair-left', x: 100, y: 100, width: 80, height: 40, zIndex: 0 }),
+        createRectangleFixture({ id: 'pair-right', x: 220, y: 100, width: 80, height: 40, zIndex: 1 }),
+      ]),
+      'typed-rotation-frame.json',
+    );
+    await setCanvasTestHooksEnabled(page, false);
+
+    await marqueeSelectPair(page);
+    await dragGroupRotaterTo(page, 30);
+    await expect
+      .poll(async () => (await readStageDebug(page)).groupFrame?.rotation ?? 0)
+      .toBeGreaterThan(25);
+
+    await openPropertiesTab(page);
+    await expect(page.getByRole('heading', { name: '2 items selected' })).toBeVisible();
+    await page.getByRole('button', { name: 'Geometry' }).click();
+    await page.getByRole('spinbutton', { name: 'Rotation' }).fill('0');
+    await page.getByRole('spinbutton', { name: 'Rotation' }).press('Enter');
+
+    // Each item was turned on its own, so the frame's rotation no longer
+    // describes them: it is upright and wraps them.
+    await expect.poll(async () => (await readGroupFrame(page)).rotation).toBeCloseTo(0, 5);
+    expect((await readRenderSnapshot(page)).groupOverlay?.rotation ?? Number.NaN).toBeCloseTo(0, 5);
+    const savedProject = await saveAndReadProject(page);
+    const left = expectSavedNode(savedProject, 'pair-left');
+    const right = expectSavedNode(savedProject, 'pair-right');
+    for (const node of [left, right]) {
+      expect(Number(node.rotation ?? 0), `${node.id} rotation`).toBeCloseTo(0, 5);
+    }
+    const frame = await readGroupFrame(page);
+    expect(frame.x).toBeCloseTo(Math.min(Number(left.x), Number(right.x)), 1);
+    expect(frame.y).toBeCloseTo(Math.min(Number(left.y), Number(right.y)), 1);
+    expect(frame.x + frame.width).toBeCloseTo(Math.max(Number(left.x), Number(right.x)) + 80, 1);
+    expect(frame.y + frame.height).toBeCloseTo(Math.max(Number(left.y), Number(right.y)) + 40, 1);
   });
 
   test('does not pair two quick presses on an item into a double-click when another item is pressed in between', async ({
