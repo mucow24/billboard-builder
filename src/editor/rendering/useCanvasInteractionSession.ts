@@ -7,10 +7,7 @@ import {
   type Point,
   type ResizeHandle,
 } from './interactionGeometry';
-import {
-  getSelectionFrameForRotation,
-  getSelectionRenderBounds,
-} from './transformGeometry';
+import { getSelectionRenderBounds } from './transformGeometry';
 import {
   buildInteractionCommit,
   PICKUP_DRAG_THRESHOLD,
@@ -26,6 +23,8 @@ import {
   createRotateSession,
   currentSelectionSetSignature,
   getMarqueeSelection,
+  nextOwnedSelectionFrame,
+  ownedFrameForGroupCommit,
   resolveInteractionSession,
   selectionFrameFor,
   type InteractionSession,
@@ -370,15 +369,12 @@ export function useCanvasInteractionSession({
     if (session?.kind === 'group-drag' || session?.kind === 'group-resize' || session?.kind === 'group-rotate') {
       return;
     }
-    setOwnedSelectionFrame((current) => {
-      // The frame keeps its rotation while the same items stay selected (their
-      // geometry may have changed); any other selection gets an upright one.
-      const rotation = selectionFrameFor(current, selectionSetSignature)?.rotation ?? 0;
-      const frame =
-        getSelectionFrameForRotation(selectedItems, rotation) ?? (groupBounds ? { bounds: groupBounds, rotation } : null);
-      return frame ? { frame, selectionSignature: selectionSetSignature } : null;
-    });
-  }, [groupBounds, selectedItems, selectionSetSignature, session?.kind]);
+    // Refit the frame to the items as they are now. Its rotation follows the
+    // same items when they have moved or turned together (a nudge, an undo or
+    // redo) and stays through a resize; once an item has been turned on its
+    // own, or for other items, the frame is upright.
+    setOwnedSelectionFrame((current) => nextOwnedSelectionFrame(current, selectedItems));
+  }, [selectedItems, session?.kind]);
 
   const getCurrentPointer = useCallback((event: MouseEvent) => {
     if (!stageRef.current) {
@@ -612,15 +608,9 @@ export function useCanvasInteractionSession({
         onSelectNodes(commit.nodeIds);
         return;
       case 'group':
-        // The frame belongs to the items the gesture transformed.
-        setOwnedSelectionFrame(
-          commit.selectionFrame
-            ? {
-                frame: commit.selectionFrame,
-                selectionSignature: currentSelectionSetSignature(commit.updates.map((update) => update.itemId)),
-              }
-            : null,
-        );
+        // The frame belongs to the items the gesture transformed, as it
+        // leaves them.
+        setOwnedSelectionFrame(ownedFrameForGroupCommit(commit, selectedItems));
         if (onUpdateItems) {
           onUpdateItems(commit.updates);
         } else {
@@ -646,7 +636,7 @@ export function useCanvasInteractionSession({
         }
         return;
     }
-  }, [document.nodes, onAddItem, updateGuides, onSetActiveTool, onSelectNodes, onSelectPolygonVertex, onUpdateItem, onUpdateItems, resolveSession, stageBounds]);
+  }, [document.nodes, onAddItem, updateGuides, onSetActiveTool, onSelectNodes, onSelectPolygonVertex, onUpdateItem, onUpdateItems, resolveSession, selectedItems, stageBounds]);
 
   const commitActiveSession = useCallback((pointer: Point | null) => {
     const current = sessionRef.current;
