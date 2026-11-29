@@ -46,6 +46,7 @@ vi.mock('pixi-filters', () => ({
 vi.mock('pixi.js', () => ({
   AlphaFilter: class { constructor() {} },
   BlurFilter: class { constructor() {} },
+  BufferImageSource: class { constructor() {} },
   ColorMatrixFilter: class { matrix = new Float32Array(20); constructor() { this.matrix[0] = 1; this.matrix[6] = 1; this.matrix[12] = 1; this.matrix[18] = 1; } },
   Container: class {},
   FillGradient: class { constructor() {} },
@@ -62,6 +63,7 @@ vi.mock('pixi.js', () => ({
   Texture: { from: () => ({}), EMPTY: {} },
   TextureSource: { defaultOptions: {} },
   TexturePool: { getSameSizeTexture: () => ({}), returnTexture: () => {} },
+  TilingSprite: class {},
 }));
 
 vi.mock('@pixi/react', () => {

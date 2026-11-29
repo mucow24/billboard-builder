@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Application, extend, type ApplicationRef } from '@pixi/react';
-import { Container, Graphics, Rectangle, Sprite, Text, TextureSource } from 'pixi.js';
+import { Container, Graphics, Rectangle, Sprite, Text, TextureSource, TilingSprite } from 'pixi.js';
 import type { Container as PixiContainer, FederatedPointerEvent, FederatedWheelEvent } from 'pixi.js';
 
 import type {
@@ -19,6 +19,7 @@ import { createPixiRendererHandle } from '../renderer/pixiRendererHandle';
 
 import { PixiImageCropContent, PixiImageCropOverlay } from './PixiImageCropOverlay';
 import { PixiItemLayer } from './PixiItemLayer';
+import { CHECKERBOARD_ALPHA, CHECKERBOARD_TILE_SCALE, getCheckerboardTile } from './checkerboardTile';
 import { PixiHoverOutline, PixiSelectionOverlay } from './PixiSelectionOverlay';
 import type { HoverOutline } from './hoverOutline';
 import { BACKDROP_SIZE, CANVAS_SURFACE_FILL } from './renderConstants';
@@ -26,7 +27,9 @@ import { useDevicePixelRatio } from './useDevicePixelRatio';
 import { useFocusVeil } from './useFocusVeil';
 
 // Register PixiJS components for @pixi/react's JSX.
-extend({ Container, Graphics, Sprite, Text });
+extend({ Container, Graphics, Sprite, Text, TilingSprite });
+
+const CHECKERBOARD_TILE_SCALE_POINT = { x: CHECKERBOARD_TILE_SCALE, y: CHECKERBOARD_TILE_SCALE };
 
 // Enable mipmaps for all textures (text, images, generators).
 // Without mipmaps, zooming out causes heavy minification artifacts because the
@@ -278,27 +281,6 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
       [canvasWidth, canvasHeight],
     );
 
-    const drawCheckerboard = useCallback(
-      (g: Graphics) => {
-        g.clear();
-        const cellSize = 20;
-        const cols = Math.ceil(canvasWidth / cellSize);
-        const rows = Math.ceil(canvasHeight / cellSize);
-        for (let r = 0; r < rows; r++) {
-          for (let c = 0; c < cols; c++) {
-            if ((r + c) % 2 !== 0) continue;
-            const x = c * cellSize;
-            const y = r * cellSize;
-            const w = Math.min(cellSize, canvasWidth - x);
-            const h = Math.min(cellSize, canvasHeight - y);
-            g.rect(x, y, w, h);
-          }
-        }
-        g.fill({ color: 0xffffff, alpha: 0.025 });
-      },
-      [canvasWidth, canvasHeight],
-    );
-
     const drawBackground = useCallback(
       (g: Graphics) => {
         g.clear();
@@ -455,7 +437,16 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
               <pixiGraphics label="canvas-backdrop" draw={drawBackdrop} eventMode="none" />
               <pixiGraphics draw={drawCanvasBorder} eventMode="none" />
               <pixiGraphics label="canvas-background" draw={drawCanvasBackground} eventMode="none" />
-              <pixiGraphics draw={drawCheckerboard} eventMode="none" />
+              {/* The checkerboard costs the same at every canvas size: see checkerboardTile. */}
+              <pixiTilingSprite
+                label="canvas-checkerboard"
+                texture={getCheckerboardTile()}
+                width={canvasWidth}
+                height={canvasHeight}
+                tileScale={CHECKERBOARD_TILE_SCALE_POINT}
+                alpha={CHECKERBOARD_ALPHA}
+                eventMode="none"
+              />
               {/* Export container — background + items only (no overlays/guides). */}
               <pixiContainer ref={exportContainerRef} label="export-content">
                 <pixiGraphics label="canvas-surface" draw={drawBackground} eventMode="none" />
