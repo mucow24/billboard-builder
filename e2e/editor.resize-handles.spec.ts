@@ -101,7 +101,7 @@ async function readSavedBox(page: Page, id: string): Promise<Box> {
 }
 
 test.describe('single-item resize handles', () => {
-  test('ST-23 a proportional corner resize dragged past the opposite corner follows the pointer', async ({
+  test('ST-24 a proportional corner resize dragged past the opposite corner follows the pointer', async ({
     page,
   }) => {
     // The image keeps its proportions by default; the rectangle only with Shift.
@@ -153,7 +153,7 @@ test.describe('single-item resize handles', () => {
     });
   });
 
-  test('ST-24 a text box resized from its top stops at its text height and keeps its bottom edge', async ({
+  test('ST-25 a text box resized from its top stops at its text height and keeps its bottom edge', async ({
     page,
   }) => {
     // One line of 42 px text is about 46 px tall; the box is 96 px tall.
@@ -210,7 +210,7 @@ test.describe('single-item resize handles', () => {
     });
   });
 
-  test('ST-25 Ctrl turns off snapping while a single item is resized', async ({ page }) => {
+  test('ST-26 Ctrl turns off snapping while a single item is resized', async ({ page }) => {
     const movable = createRectangleFixture({
       id: 'snap-resize',
       x: 560,
@@ -254,7 +254,7 @@ test.describe('single-item resize handles', () => {
     expect(unsnapped.x).toBe(560);
   });
 
-  test('ST-26 a side handle keeps the proportions of an image that preserves its aspect ratio', async ({
+  test('ST-27 a side handle keeps the proportions of an image that preserves its aspect ratio', async ({
     page,
   }) => {
     const image = createImageFixture({ id: 'side-image', x: 400, y: 300, width: 200, height: 100 });
