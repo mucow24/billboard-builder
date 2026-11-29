@@ -1,4 +1,5 @@
 import type { CanvasItem } from '../document/documentTypes';
+import { getDrawnSize } from '../document/itemScale';
 
 export interface RenderBox {
   x: number;
@@ -16,8 +17,7 @@ export function getRenderBox(item: CanvasItem): RenderBox {
   return {
     x: item.x,
     y: item.y,
-    width: item.width * item.scaleX,
-    height: item.height * item.scaleY,
+    ...getDrawnSize(item),
   };
 }
 

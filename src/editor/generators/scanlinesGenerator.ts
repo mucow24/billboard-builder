@@ -9,8 +9,8 @@ export const scanlinesGeneratorSpec: GeneratorSpec<ScanlinesGeneratorParams> = {
   fields: [
     { key: 'scanlineColor', label: 'Scanline Color', tooltip: 'Color of the lines.', type: 'color' },
     { key: 'opacity', label: 'Opacity', tooltip: 'Transparency of the lines, from 0 (invisible) to 1 (solid).', type: 'range', min: 0, max: 1, step: 0.01, textMin: 0, textMax: 1 },
-    { key: 'scanlineHeight', label: 'Height', tooltip: 'Thickness of each line, in pixels.', type: 'range', min: 1, max: 20, step: 1, textMin: 1, textMax: Infinity },
-    { key: 'scanlineSpacing', label: 'Spacing', tooltip: 'Gap between lines, in pixels.', type: 'range', min: 1, max: 20, step: 1, textMin: 0, textMax: Infinity },
+    { key: 'scanlineHeight', label: 'Height', tooltip: 'Thickness of each line, in pixels.', type: 'range', min: 1, max: 20, step: 1, integer: true, textMin: 1, textMax: Infinity },
+    { key: 'scanlineSpacing', label: 'Spacing', tooltip: 'Gap between lines, in pixels.', type: 'range', min: 1, max: 20, step: 1, integer: true, textMin: 0, textMax: Infinity },
   ],
   createDefaultParams(): ScanlinesGeneratorParams {
     return {

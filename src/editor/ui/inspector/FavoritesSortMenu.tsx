@@ -157,6 +157,8 @@ export function FavoritesSortMenu({
     <div
       ref={rootRef}
       className={joinClassNames('favorites-sort', 'inspector-rail-menu', isOpen && 'open')}
+      // The arrow keys, Escape and letters in this menu are its own, not the canvas's.
+      data-editor-interactive="true"
     >
       <button
         ref={triggerRef}

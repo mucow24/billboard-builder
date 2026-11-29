@@ -56,7 +56,9 @@ export function buildStageSceneHandlers({
       const nativeEvent = event.nativeEvent as WheelEvent;
       nativeEvent.preventDefault();
       const pointer = event.viewportPointer;
-      if (!pointer) {
+      // A sideways scroll (Shift+wheel, a tilt wheel, a trackpad swipe) has
+      // no zoom direction: only a mostly vertical one zooms.
+      if (!pointer || Math.abs(nativeEvent.deltaY) <= Math.abs(nativeEvent.deltaX)) {
         return;
       }
       zoomInFromWheel(pointer, nativeEvent.deltaY);

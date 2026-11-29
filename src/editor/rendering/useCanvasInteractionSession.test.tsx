@@ -2705,6 +2705,54 @@ describe('useCanvasInteractionSession', () => {
     });
   });
 
+  describe('single-item resize snapping', () => {
+    // The right edge (180) is dragged to 297, 3 px short of the sibling's left
+    // edge (300).
+    function resizeTowardsSibling(ctrlKey: boolean) {
+      const item = createRectangleItem({ id: 'item', x: 100, y: 100, width: 80, height: 40 });
+      const sibling = createRectangleItem({ id: 'sibling', x: 300, y: 300, width: 80, height: 40 });
+      const params = createHookParams({
+        document: createDocument([item, sibling]),
+        selectedNodeIds: [item.id],
+      });
+      const { result } = renderHook(() => useCanvasInteractionSession(params));
+      const handlePoint = getShapeHandlePoints(item)['middle-right'];
+
+      act(() => {
+        result.current.beginResize(item, 'middle-right', handlePoint, 'overlay');
+      });
+      act(() => {
+        window.dispatchEvent(
+          new MouseEvent('mousemove', { clientX: 297, clientY: handlePoint.y, buttons: 1, ctrlKey })
+        );
+      });
+
+      const session = result.current.session;
+      if (session?.kind !== 'resize') {
+        throw new Error('Expected resize session.');
+      }
+      return { session, params };
+    }
+
+    it('snaps the dragged edge to a sibling and emits the guide', () => {
+      const { session, params } = resizeTowardsSibling(false);
+
+      expect(session.previewItem.width).toBe(200);
+      expect(session.guides).toEqual([{ orientation: 'vertical', position: 300 }]);
+      expect(params.onGuidesChange).toHaveBeenLastCalledWith([
+        { orientation: 'vertical', position: 300 },
+      ]);
+    });
+
+    it('disables that snapping while ctrl is held', () => {
+      const { session, params } = resizeTowardsSibling(true);
+
+      expect(session.previewItem.width).toBe(197);
+      expect(session.guides).toEqual([]);
+      expect(params.onGuidesChange).toHaveBeenLastCalledWith([]);
+    });
+  });
+
   it('ignores non-canvas stage mouse downs and clears selection for pan tool clicks', () => {
     const panParams = createHookParams({
       activeTool: 'pan',
@@ -2738,6 +2786,25 @@ describe('useCanvasInteractionSession', () => {
       result.current.beginGroupDrag({ x: 200, y: 120 });
     });
 
+    expect(result.current.session).toBeNull();
+  });
+
+  it('treats a selected group as locked when a group nested inside it is locked', () => {
+    const innerA = createRectangleItem({ id: 'inner-a', x: 100, y: 100, width: 80, height: 40 });
+    const innerB = createRectangleItem({ id: 'inner-b', x: 220, y: 100, width: 80, height: 40 });
+    const loose = createRectangleItem({ id: 'loose', x: 340, y: 100, width: 80, height: 40 });
+    const inner = { ...createGroupNode([innerA, innerB], 'Inner'), id: 'inner', locked: true };
+    const outer = { ...createGroupNode([inner, loose], 'Outer'), id: 'outer' };
+    const params = createHookParams({
+      document: createDocument([outer]),
+      selectedNodeIds: [outer.id],
+    });
+    const { result } = renderHook(() => useCanvasInteractionSession(params));
+
+    expect(result.current.selectionLocked).toBe(true);
+    act(() => {
+      result.current.beginGroupDrag({ x: 360, y: 120 });
+    });
     expect(result.current.session).toBeNull();
   });
 

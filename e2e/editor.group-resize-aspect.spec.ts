@@ -87,7 +87,7 @@ async function releaseAndReadSaved(page: Page) {
 }
 
 test.describe('group resize of a selection that holds an image preserving its aspect ratio', () => {
-  test('GT-18 the middle-right handle of the group frame scales the whole selection in proportion', async ({ page }) => {
+  test('GT-19 the middle-right handle of the group frame scales the whole selection in proportion', async ({ page }) => {
     await openImageBesideRectangle(page);
 
     // 150 canvas px to the right: the frame goes from 300 to about 450 wide.
@@ -130,7 +130,7 @@ test.describe('group resize of a selection that holds an image preserving its as
     expect(Number(box.y)).toBeCloseTo(top + 50 * scale, 1);
   });
 
-  test('GT-18 a corner of the group frame dragged without Shift keeps the selection in proportion', async ({ page }) => {
+  test('GT-19 a corner of the group frame dragged without Shift keeps the selection in proportion', async ({ page }) => {
     await openImageBesideRectangle(page);
 
     // Much wider and only a little taller: without the ratio lock the frame
@@ -159,7 +159,7 @@ test.describe('group resize of a selection that holds an image preserving its as
     expect(Number(picture.y)).toBeCloseTo(FRAME.y, 1);
   });
 
-  test('GT-18 a selection whose image has the box unticked still stretches', async ({ page }) => {
+  test('GT-19 a selection whose image has the box unticked still stretches', async ({ page }) => {
     await openImageBesideRectangle(page, { preserveAspectRatio: false });
 
     await dragGroupHandle(page, 'middle-right', { x: 150, y: 0 });

@@ -42,6 +42,12 @@ interface UseEditorControllerArgs {
   fontsReady: boolean;
   /** The renderer showing the canvas, used to draw library previews; null while there is none. */
   getRendererHandle: () => CanvasRendererHandle | null;
+  /**
+   * A modal dialog the app opened is up (the Google font import). Like the
+   * library's dialogs, it suspends the shortcuts: cut, copy and paste in it
+   * must not act on the canvas behind it.
+   */
+  dialogOpen?: boolean;
 }
 
 /**
@@ -50,7 +56,11 @@ interface UseEditorControllerArgs {
  * render the document is autosaved, and stored fonts that nothing references
  * are deleted.
  */
-export function useEditorController({ fontsReady, getRendererHandle }: UseEditorControllerArgs) {
+export function useEditorController({
+  dialogOpen = false,
+  fontsReady,
+  getRendererHandle,
+}: UseEditorControllerArgs) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   // The question put to the user before a document with unsaved changes is
@@ -247,7 +257,7 @@ export function useEditorController({ fontsReady, getRendererHandle }: UseEditor
     nudgeSelectedNodes,
     onPasteImageFile: handleImageFile,
     onSave: handleSave,
-    suspended: libraryOpen || libraryState.busy,
+    suspended: libraryOpen || libraryState.busy || dialogOpen,
     redo,
     reorderSelectedNode,
     selectParentNode,

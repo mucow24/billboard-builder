@@ -52,7 +52,7 @@ export function ColorPickerControl({
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [draftHex, setDraftHex] = useState(storedValue);
   const [panelStyle, setPanelStyle] = useState<React.CSSProperties>({});
-  const { start: startInteraction, end: endInteraction } = useHistoryInteraction();
+  const { start: startInteraction } = useHistoryInteraction();
 
   useEffect(() => {
     setDraftHex(storedValue);
@@ -219,9 +219,6 @@ export function ColorPickerControl({
                 <div
                   className="color-picker-wheel"
                   onPointerDown={startInteraction}
-                  onPointerUp={endInteraction}
-                  onPointerCancel={endInteraction}
-                  onLostPointerCapture={endInteraction}
                 >
                   <Wheel
                     color={hsva}
@@ -265,9 +262,6 @@ export function ColorPickerControl({
                       type="range"
                       value={Math.round(hsla.h)}
                       onPointerDown={startInteraction}
-                      onPointerUp={endInteraction}
-                      onPointerCancel={endInteraction}
-                      onLostPointerCapture={endInteraction}
                       onChange={(event) =>
                         updateHsla('h', Number(event.target.value), {
                           min: 0,
@@ -290,9 +284,6 @@ export function ColorPickerControl({
                       type="range"
                       value={Math.round(hsla.s)}
                       onPointerDown={startInteraction}
-                      onPointerUp={endInteraction}
-                      onPointerCancel={endInteraction}
-                      onLostPointerCapture={endInteraction}
                       onChange={(event) =>
                         updateHsla('s', Number(event.target.value), {
                           min: 0,
@@ -315,9 +306,6 @@ export function ColorPickerControl({
                       type="range"
                       value={Math.round(hsla.l)}
                       onPointerDown={startInteraction}
-                      onPointerUp={endInteraction}
-                      onPointerCancel={endInteraction}
-                      onLostPointerCapture={endInteraction}
                       onChange={(event) =>
                         updateHsla('l', Number(event.target.value), {
                           min: 0,
@@ -340,9 +328,6 @@ export function ColorPickerControl({
                       type="range"
                       value={Math.round(hsva.a * 100)}
                       onPointerDown={startInteraction}
-                      onPointerUp={endInteraction}
-                      onPointerCancel={endInteraction}
-                      onLostPointerCapture={endInteraction}
                       onChange={(event) =>
                         updateHsla('a', Number(event.target.value) / 100, {
                           min: 0,

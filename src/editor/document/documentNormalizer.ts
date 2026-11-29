@@ -1,3 +1,4 @@
+import { getGenerator } from '../generators';
 import { splitColorAlpha } from '../generators/colorUtils';
 import { fontFamilyUseOf } from '../fonts/boldWeight';
 import { clampFinite } from './clampFinite';
@@ -41,6 +42,24 @@ function clampDimension(value: number): number {
 /** A line is only its stroke, so it never goes to 0 (see `MIN_LINE_STROKE_WIDTH`). */
 function clampLineStrokeWidth(value: number): number {
   return clampFinite(value, 1, MIN_LINE_STROKE_WIDTH);
+}
+
+/**
+ * scaleX and scaleY say how many times its width and height an item is drawn,
+ * so they are above 0. The editor writes nothing else, but a file can hold
+ * anything: with a negative scale an item's box has a negative size, and the
+ * code that reads the box (the selection frame, the hit area, snapping, a
+ * group resize) takes its corners in the wrong order.
+ *
+ * A negative scale keeps its size and loses its sign: the item is as large as
+ * the file says, from its x and y. It is not read as a mirror image. Nothing
+ * ever drew it as one, only images can be mirrored, and only left to right. A
+ * scale of 0 says nothing about the size, so it is 1, as a scale that is not
+ * a number is.
+ */
+function normalizeScale(value: number): number {
+  const scale = Math.abs(clampFinite(value, 1));
+  return scale > 0 ? scale : 1;
 }
 
 function clampOpacity(value: number, fallback = 1): number {
@@ -154,6 +173,29 @@ function normalizeGradientFill<T extends { fill: string; secondaryFill?: string;
 }
 
 /**
+ * Rounds the whole-number settings of a generator layer: the fields its
+ * generator marks `integer`. A decimal typed into one used to be stored as
+ * typed, so a saved canvas may hold one. Returns the same object when there
+ * is nothing to round, so the layer is not drawn again after every edit.
+ */
+function roundWholeNumberParams(params: GeneratorParams): GeneratorParams {
+  let rounded: Record<string, unknown> | null = null;
+  for (const field of getGenerator(params.generatorType)?.fields ?? []) {
+    if (!field.integer) {
+      continue;
+    }
+    const value = (params as unknown as Record<string, unknown>)[field.key];
+    if (typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value)) {
+      rounded ??= { ...params };
+      rounded[field.key] = Math.round(value);
+    }
+  }
+  return rounded ? (rounded as unknown as GeneratorParams) : params;
+}
+
+/**
+ * Whole-number settings are rounded (see `roundWholeNumberParams`).
+ *
  * Scanlines used to carry their transparency in the color's alpha digits.
  * Opacity is now a setting of its own, so a layer saved without one takes its
  * opacity from that alpha and keeps the color opaque: it looks the same.
@@ -161,7 +203,8 @@ function normalizeGradientFill<T extends { fill: string; secondaryFill?: string;
  * Diagonal bands saved before the bands were centered on the item keep their
  * old layout, so they look the same too.
  */
-function normalizeGeneratorParams(params: GeneratorParams): GeneratorParams {
+function normalizeGeneratorParams(savedParams: GeneratorParams): GeneratorParams {
+  const params = roundWholeNumberParams(savedParams);
   if (params.generatorType === 'bands') {
     return typeof params.stripeCentered === 'boolean'
       ? params
@@ -192,8 +235,8 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         width: clampDimension(item.width),
         height: clampDimension(item.height),
         rotation: clampFinite(item.rotation, 0),
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        scaleX: normalizeScale(item.scaleX),
+        scaleY: normalizeScale(item.scaleY),
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
@@ -227,8 +270,8 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         width,
         height,
         rotation: clampFinite(item.rotation, 0),
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        scaleX: normalizeScale(item.scaleX),
+        scaleY: normalizeScale(item.scaleY),
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
@@ -263,8 +306,8 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         width: clampDimension(item.width),
         height: clampDimension(item.height),
         rotation: clampFinite(item.rotation, 0),
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        scaleX: normalizeScale(item.scaleX),
+        scaleY: normalizeScale(item.scaleY),
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
@@ -286,8 +329,8 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         width: clampDimension(item.width),
         height: clampDimension(item.height),
         rotation: clampFinite(item.rotation, 0),
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        scaleX: normalizeScale(item.scaleX),
+        scaleY: normalizeScale(item.scaleY),
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
@@ -308,8 +351,8 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         width: clampDimension(item.width),
         height: clampDimension(item.height),
         rotation: clampFinite(item.rotation, 0),
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        scaleX: normalizeScale(item.scaleX),
+        scaleY: normalizeScale(item.scaleY),
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
@@ -353,8 +396,12 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         // Rotation is not part of the polygon model (rotating rewrites the
         // vertices instead), so it pins at 0.
         rotation: 0,
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        // Nor is a scale: the vertices are the shape as it is drawn and the
+        // box is their bounds, so it pins at 1. No control sets one, and one
+        // kept from a file would make the frame and the hit area a different
+        // size from the shape.
+        scaleX: 1,
+        scaleY: 1,
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
@@ -397,8 +444,8 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         gradientEnabled: false,
         gradientAngle: 0,
         rotation: 0,
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        scaleX: 1,
+        scaleY: 1,
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
@@ -422,8 +469,12 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         width: clampDimension(item.width),
         height: clampDimension(item.height),
         rotation: clampFinite(item.rotation, 0),
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        // A generator covers the canvas whatever its box says, so a scale
+        // means nothing for it and pins at 1. No control sets one, and one
+        // kept from a file would resize whatever does read the box (the SVG
+        // export sizes its picture by it).
+        scaleX: 1,
+        scaleY: 1,
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
