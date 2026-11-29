@@ -438,7 +438,7 @@ These are state snapshots and affordance checks, not just behavior checks.
 | UI-02 | Drilled-in child selected | Child manipulator visible, parent group border or subgroup outline visible if intended, group handles inactive | Coverage unverified: `e2e/editor.visual.spec.ts`, which this row cited, no longer exists |
 | UI-03 | Nested group selected | Correct nested group affordance visible | Coverage unverified: `e2e/editor.visual.spec.ts`, which this row cited, no longer exists |
 | UI-04 | Nested drilled-in child selected | Correct child manipulator plus ancestor outline state | Coverage unverified: `e2e/editor.visual.spec.ts`, which this row cited, no longer exists |
-| UI-05 | Temporary multi-selection selected | Shared overlay visible, correct group handles/rotater visible | Covered in grouped regression and visual suites |
+| UI-05 | Temporary multi-selection selected | Shared overlay visible, correct group handles/rotater visible | Covered in grouped regression suites |
 | UI-06 | Straight line selected | Line handles visible, no shape handles | Coverage unverified: `e2e/editor.visual.spec.ts`, which this row cited, no longer exists |
 | UI-07 | Text selected | Text item affordance visible, no group-only controls | Coverage unverified: `e2e/editor.visual.spec.ts`, which this row cited, no longer exists |
 | UI-08 | Rotated group selected | Rotated group overlay remains coherent | Covered in rotated suites |
@@ -474,7 +474,7 @@ A scenario only counts as fully proven if it has at least one A-class assertion 
 
 ### Scenarios with A-class assertions (fully proven)
 
-CS-01 through CS-18, GD-01 through GD-15, NI-01, NI-04, NI-05, NI-11, NI-12, ST-01 through ST-12, ST-13, ST-14, ST-15, ST-16, IC-01 through IC-13, GT-04 through GT-11, GT-09, all LY/PI/TL/KB/CB/FL entries, all UI entries.
+CS-01 through CS-18, GD-01 through GD-15, NI-01, NI-04, NI-05, NI-11, NI-12, ST-01 through ST-12, ST-13, ST-14, ST-15, ST-16, IC-01 through IC-13, GT-04 through GT-11, GT-09, all LY/PI/TL/KB/CB/FL entries, all UI entries except UI-01 to UI-04, UI-06 and UI-07 (see section 14).
 
 ### Scenarios with A-class assertions added during audit
 
