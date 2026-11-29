@@ -196,89 +196,58 @@ function mapPointBetweenResizeFrames(
   );
 }
 
+// Rebuilds a box item from where a group resize put its four corners (top-left,
+// top-right, bottom-right, bottom-left).
+//
+// When the corners still make a rectangle (the item lines up with the frame, or
+// the resize is proportional) the item is exactly that rectangle. Otherwise the
+// item is turned against the frame and was stretched along one frame axis more
+// than the other, which makes its outline a parallelogram, and a box item can
+// only be a rectangle. No rectangle is that parallelogram, so the rule is:
+// the item's turn is the mapped top edge's, its width and height are the
+// lengths of the mapped top and left edges, and its centre is the
+// parallelogram's centre, which is where the frame's scaling puts the item's
+// own centre. Anchoring it at the mapped top-left corner instead (as this used
+// to) swings the rest of the box away from the parallelogram.
 function rebuildShapeItemFromCorners<T extends CanvasItem>(
   item: T,
   points: [Point, Point, Point, Point]
 ): T {
-  const vectors = (from: Point, to: Point) => ({
-    x: to.x - from.x,
-    y: to.y - from.y,
-  });
-  const magnitude = (vector: Point) => Math.hypot(vector.x, vector.y);
-  const cross = (first: Point, second: Point) => first.x * second.y - first.y * second.x;
-  const dot = (first: Point, second: Point) => first.x * second.x + first.y * second.y;
+  const [topLeft, topRight, bottomRight, bottomLeft] = points;
+  const widthVector = { x: topRight.x - topLeft.x, y: topRight.y - topLeft.y };
+  const heightVector = { x: bottomLeft.x - topLeft.x, y: bottomLeft.y - topLeft.y };
+  const mappedWidth = Math.hypot(widthVector.x, widthVector.y);
+  const mappedHeight = Math.hypot(heightVector.x, heightVector.y);
+  const width = Math.max(1, mappedWidth);
+  const height = Math.max(1, mappedHeight);
+  const radians = Math.atan2(widthVector.y, widthVector.x);
 
-  let best:
-    | {
-        anchor: Point;
-        widthVector: Point;
-        heightVector: Point;
-      }
-    | null = null;
+  const edgesProduct = mappedWidth * mappedHeight;
+  const isRectangle =
+    edgesProduct < 1e-9 ||
+    Math.abs(widthVector.x * heightVector.x + widthVector.y * heightVector.y) / edgesProduct <= 1e-3;
 
-  for (let index = 0; index < points.length; index += 1) {
-    const anchor = points[index];
-    const next = vectors(anchor, points[(index + 1) % points.length]);
-    const previous = vectors(anchor, points[(index + points.length - 1) % points.length]);
-    const candidates = [
-      {
-        widthVector: next,
-        heightVector: previous,
-      },
-      {
-        widthVector: previous,
-        heightVector: next,
-      },
-    ];
-
-    for (const candidate of candidates) {
-      const width = magnitude(candidate.widthVector);
-      const height = magnitude(candidate.heightVector);
-      if (width < 0.001 || height < 0.001) {
-        continue;
-      }
-      const orthogonality = Math.abs(dot(candidate.widthVector, candidate.heightVector)) / (width * height);
-      if (orthogonality > 1e-3) {
-        continue;
-      }
-      if (cross(candidate.widthVector, candidate.heightVector) <= 0) {
-        continue;
-      }
-      best = {
-        anchor,
-        widthVector: candidate.widthVector,
-        heightVector: candidate.heightVector,
-      };
-      break;
-    }
-
-    if (best) {
-      break;
-    }
-  }
-
-  if (!best) {
-    const [topLeft, topRight, , bottomLeft] = points;
-    best = {
-      anchor: topLeft,
-      widthVector: {
-        x: topRight.x - topLeft.x,
-        y: topRight.y - topLeft.y,
-      },
-      heightVector: {
-        x: bottomLeft.x - topLeft.x,
-        y: bottomLeft.y - topLeft.y,
-      },
+  let origin = topLeft;
+  if (!isRectangle) {
+    const center = {
+      x: (topLeft.x + topRight.x + bottomRight.x + bottomLeft.x) / 4,
+      y: (topLeft.y + topRight.y + bottomRight.y + bottomLeft.y) / 4,
+    };
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+    origin = {
+      x: center.x - (width / 2) * cos + (height / 2) * sin,
+      y: center.y - (width / 2) * sin - (height / 2) * cos,
     };
   }
 
   return {
     ...item,
-    x: best.anchor.x,
-    y: best.anchor.y,
-    width: Math.max(1, magnitude(best.widthVector)),
-    height: Math.max(1, magnitude(best.heightVector)),
-    rotation: (Math.atan2(best.widthVector.y, best.widthVector.x) * 180) / Math.PI,
+    x: origin.x,
+    y: origin.y,
+    width,
+    height,
+    rotation: (radians * 180) / Math.PI,
     scaleX: 1,
     scaleY: 1,
   };
@@ -360,22 +329,10 @@ function buildAxisAlignedGroupResizePreviews(
     if (item.kind === 'polygon') {
       return mapPolygonItem(item, (point) => scalePointWithinBounds(point, bounds, nextBounds));
     }
-    const [topLeft, topRight, , bottomLeft] = getItemSelectionPoints(item).map((point) =>
+    const mappedPoints = getItemSelectionPoints(item).map((point) =>
       scalePointWithinBounds(point, bounds, nextBounds)
-    );
-    const width = Math.max(1, Math.hypot(topRight.x - topLeft.x, topRight.y - topLeft.y));
-    const height = Math.max(1, Math.hypot(bottomLeft.x - topLeft.x, bottomLeft.y - topLeft.y));
-    const rotation = (Math.atan2(topRight.y - topLeft.y, topRight.x - topLeft.x) * 180) / Math.PI;
-    return withImageSourceScaledToFrame(item, {
-      ...item,
-      x: topLeft.x,
-      y: topLeft.y,
-      width,
-      height,
-      rotation,
-      scaleX: 1,
-      scaleY: 1,
-    });
+    ) as [Point, Point, Point, Point];
+    return withImageSourceScaledToFrame(item, rebuildShapeItemFromCorners(item, mappedPoints));
   });
 }
 

@@ -114,3 +114,95 @@ describe('resizing a rotated selection frame past its opposite edge', () => {
     }
   });
 });
+
+describe('a rotated item in a group resized along one axis', () => {
+  // A 100x100 square turned 45 degrees beside an upright box. Doubling the
+  // frame's width turns the square's outline into a rhombus, which no
+  // rotated rectangle matches; the preview takes its turn and size from the
+  // mapped top and left edges and sits on the rhombus's centre.
+  const diamond = createRectangleItem({ id: 'diamond', x: 100, y: 100, width: 100, height: 100, rotation: 45 });
+  const box = createRectangleItem({ id: 'box', x: 300, y: 50, width: 100, height: 200 });
+  const pair = [diamond, box];
+  const bounds = getSelectionRenderBounds(pair)!;
+  const frameCenter = centerOf(bounds);
+
+  function cornersCenter(item: CanvasItem): Point {
+    const corners = getItemSelectionPoints(item);
+    return {
+      x: corners.reduce((sum, corner) => sum + corner.x, 0) / corners.length,
+      y: corners.reduce((sum, corner) => sum + corner.y, 0) / corners.length,
+    };
+  }
+
+  // Where doubling the width of a frame turned `angle` degrees puts a point.
+  function doubledAlongFrame(point: Point, angle: number): Point {
+    const local = rotatePoint(point, frameCenter, -angle);
+    return rotatePoint({ x: bounds.x + (local.x - bounds.x) * 2, y: local.y }, frameCenter, angle);
+  }
+
+  for (const angle of [0, 30]) {
+    it(`keeps the item's centre on the scaled centre (frame at ${angle} degrees)`, () => {
+      const selection = angle === 0 ? pair : turnSelection(pair, bounds, angle);
+      const pointer = rotatePoint({ x: bounds.x + bounds.width * 2, y: frameCenter.y }, frameCenter, angle);
+      const [preview, boxPreview] = buildGroupResizePreviews(selection, bounds, 'middle-right', pointer, angle);
+
+      const expectedCenter = doubledAlongFrame(cornersCenter(selection[0]), angle);
+      const center = cornersCenter(preview);
+      expect(center.x).toBeCloseTo(expectedCenter.x, 6);
+      expect(center.y).toBeCloseTo(expectedCenter.y, 6);
+
+      // Turn and size are those of the mapped top and left edges.
+      expect(preview.width).toBeCloseTo(Math.hypot(141.42135623730951, 70.71067811865476), 6);
+      expect(preview.height).toBeCloseTo(Math.hypot(141.42135623730951, 70.71067811865476), 6);
+      expect(preview.rotation).toBeCloseTo(angle + (Math.atan2(1, 2) * 180) / Math.PI, 6);
+
+      // The box that lines up with the frame is still mapped corner for corner.
+      const boxCorners = getItemSelectionPoints(boxPreview);
+      getItemSelectionPoints(selection[1]).forEach((corner, index) => {
+        const expected = doubledAlongFrame(corner, angle);
+        expect(boxCorners[index].x).toBeCloseTo(expected.x, 6);
+        expect(boxCorners[index].y).toBeCloseTo(expected.y, 6);
+      });
+      expect(boxPreview.rotation).toBeCloseTo(angle, 6);
+    });
+  }
+
+  it('moves the centre along the stretched axis only (the reported case)', () => {
+    const [preview] = buildGroupResizePreviews(
+      pair,
+      bounds,
+      'middle-right',
+      { x: bounds.x + bounds.width * 2, y: 0 },
+    );
+    const before = cornersCenter(diamond);
+    const center = cornersCenter(preview);
+    expect(before.x).toBeCloseTo(100, 6);
+    expect(before.y).toBeCloseTo(170.71067811865476, 6);
+    expect(center.x).toBeCloseTo(bounds.x + (100 - bounds.x) * 2, 6);
+    expect(center.y).toBeCloseTo(170.71067811865476, 6);
+  });
+
+  it('leaves exact values on items that stay rectangles', () => {
+    // A proportional resize keeps every outline a rectangle, turned or not.
+    const [diamondPreview, boxPreview] = buildGroupResizePreviews(
+      pair,
+      bounds,
+      'bottom-right',
+      { x: bounds.x + bounds.width * 2, y: bounds.y + bounds.height * 2 },
+    );
+    expect(diamondPreview).toMatchObject({
+      x: bounds.x + (100 - bounds.x) * 2,
+      y: bounds.y + (100 - bounds.y) * 2,
+      rotation: 45,
+    });
+    expect(diamondPreview.width).toBeCloseTo(200, 9);
+    expect(diamondPreview.height).toBeCloseTo(200, 9);
+    expect(boxPreview).toMatchObject({
+      x: bounds.x + (300 - bounds.x) * 2,
+      y: bounds.y + (50 - bounds.y) * 2,
+      width: 200,
+      height: 400,
+      rotation: 0,
+    });
+  });
+});
