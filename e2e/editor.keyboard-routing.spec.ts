@@ -25,7 +25,7 @@ import { mockGoogleFonts } from './support/googleFonts';
 
 /**
  * A key pressed for a field, a menu or a dialog belongs to it, and a key the
- * canvas takes does not reach it (KB-14 to KB-18, CB-11).
+ * canvas takes does not reach it (KB-14 to KB-18, CB-12).
  */
 
 async function selectedIds(page: Page) {
@@ -229,7 +229,7 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     expect(await geometryOf(page, 'r1')).toMatchObject({ x: 100, y: 100 });
   });
 
-  test('CB-11 cut and paste in the Google font dialog leave the canvas behind it alone', async ({ page }) => {
+  test('CB-12 cut and paste in the Google font dialog leave the canvas behind it alone', async ({ page }) => {
     await mockGoogleFonts(page, []);
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([createTextFixture({ id: 't1' })]));

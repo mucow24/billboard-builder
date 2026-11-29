@@ -8,7 +8,7 @@ import {
 import { getShortcutKey } from './shortcutKey';
 import { isEditableTarget, isTextEntryTarget } from '../editor/rendering/domUtils';
 import { getFirstImageFileFromClipboardData } from '../editor/io/images';
-import { cloneCanvasNode } from '../editor/document/sceneGraph';
+import { cloneCanvasNode, getNodeIds } from '../editor/document/sceneGraph';
 import type { CanvasTool } from '../editor/document/documentTypes';
 import { useEditorStore, type EditorStoreState } from '../editor/state/store';
 import { selectSelectedNodes } from '../editor/core/selectors';
@@ -59,9 +59,17 @@ export function useEditorShortcuts({
   const pasteStateRef = useRef<{ payload: string; count: number } | null>(null);
 
   useEffect(() => {
+    /**
+     * The selected nodes in layer order, bottom first, whatever order they
+     * were clicked in, so that copy and cut write them to the clipboard the
+     * way they are stacked and paste restores that stacking.
+     */
     function getSelectedNodes() {
       const { editor } = useEditorStore.getState();
-      return selectSelectedNodes(editor.document, editor);
+      const layerOrder = new Map(getNodeIds(editor.document.nodes).map((id, index) => [id, index]));
+      return selectSelectedNodes(editor.document, editor).sort(
+        (left, right) => layerOrder.get(left.id)! - layerOrder.get(right.id)!
+      );
     }
 
     function clearSelection() {
