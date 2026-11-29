@@ -5,10 +5,15 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   captureDownload,
   clickToolbarPopoverItem,
+  createGroupedProjectDocument,
+  createGroupNodeFixture,
+  createImageFixture,
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
+  exportPngPixels,
   openFreshEditor,
+  readStageDebug,
   uploadProject,
   waitForBundledFonts,
 } from './support/editor';
@@ -58,6 +63,65 @@ async function darkestIn(page: Page, boxes: Box[]): Promise<number[]> {
 }
 
 test.describe('Drop shadow', () => {
+  // Bug #26: the shadow filter of shapes, images and generators took its
+  // offset in screen axes, so it stayed put while the item turned; a text's
+  // shadow, and the SVG export's, turn with the item.
+  test('turns with a rotated shape, image or grouped item', async ({ page }) => {
+    // Falling 40 px "down" in each item's own axes: turned 90 degrees, that
+    // is 40 px to the item's left on the canvas.
+    const shadow = { color: '#000000', blur: 0, offsetX: 0, offsetY: 40, opacity: 1 };
+    // Each item turns about its top-left corner, (x, y): a w x h item turned
+    // 90 degrees covers x - h to x, y to y + w.
+    const rectangle = createRectangleFixture({
+      id: 'turned-rectangle',
+      x: 600,
+      y: 300,
+      width: 200,
+      height: 200,
+      rotation: 90,
+      fill: '#ff0000',
+      shadow,
+    });
+    const image = createImageFixture({ id: 'turned-image', x: 300, y: 600, rotation: 90, shadow });
+    const grouped = createRectangleFixture({
+      id: 'grouped-rectangle',
+      x: 900,
+      y: 100,
+      width: 100,
+      height: 100,
+      rotation: 90,
+      fill: '#ff0000',
+      shadow,
+    });
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createGroupedProjectDocument([rectangle, image, createGroupNodeFixture([grouped])], {
+        background: '#ffffffff',
+      }),
+    );
+    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(3);
+
+    // Beside each item on its left, and just below it.
+    const samples = [
+      { item: 'turned-rectangle', left: { x: 380, y: 400 }, below: { x: 500, y: 520 } },
+      { item: 'turned-image', left: { x: 190, y: 680 }, below: { x: 255, y: 780 } },
+      { item: 'grouped-rectangle', left: { x: 780, y: 150 }, below: { x: 850, y: 220 } },
+    ];
+    const pixels = await exportPngPixels(
+      page,
+      samples.flatMap((sample) => [sample.left, sample.below]),
+    );
+    const dark = (p: { r: number; g: number; b: number }) => p.r + p.g + p.b < 60;
+    expect(
+      samples.map((sample, index) => ({
+        item: sample.item,
+        leftDark: dark(pixels[index * 2]),
+        belowDark: dark(pixels[index * 2 + 1]),
+      })),
+    ).toEqual(samples.map((sample) => ({ item: sample.item, leftDark: true, belowDark: false })));
+  });
+
   // Bug #27: every canvas path drew the shadow with Opacity alone and dropped
   // the colour's own alpha, so a see-through colour came out fully opaque.
   // The SVG export multiplies the two.
