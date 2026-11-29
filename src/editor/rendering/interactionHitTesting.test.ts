@@ -5,6 +5,7 @@ import {
   getItemsAtPoint,
   getSelectedHitAtPoint,
   getSelectionCycleTargetAtPoint,
+  openChainHitPad,
   resolveCoveredSelectionPress,
 } from './interactionHitTesting';
 import { buildRenderableCanvasItems } from './renderAdapter';
@@ -79,6 +80,38 @@ describe('getItemsAtPoint', () => {
 
     expect(getItemsAtPoint(items, { x: 790, y: 590 }).map((item) => item.id)).toEqual(['generator']);
     expect(getItemsAtPoint(items, { x: 810, y: 300 })).toEqual([]);
+  });
+});
+
+describe('a line takes presses the same screen distance from its stroke at any zoom (#108)', () => {
+  // A thin horizontal line over a rectangle that fills the canvas.
+  const nodes = [
+    rect('rect', 0, 0, 1024, { zIndex: 1 }),
+    createLineItem({ id: 'line', vertices: [{ x: 400, y: 512 }, { x: 624, y: 512 }], strokeWidth: 2, zIndex: 2 }),
+  ];
+  const hitIds = (screenOffset: number, zoom: number) =>
+    getItemsAtPoint(renderablesFor(nodes), { x: 512, y: 512 + screenOffset / zoom }, zoom).map((item) => item.id);
+
+  it('pads 12 screen pixels, or 8 past the edge of a wider stroke', () => {
+    expect(openChainHitPad(2, 1)).toBe(12);
+    expect(openChainHitPad(2, 8)).toBe(2);
+    expect(openChainHitPad(2, 0.1)).toBeCloseTo(120);
+    expect(openChainHitPad(40, 1)).toBe(28);
+  });
+
+  it('misses a press 60 screen pixels off the line at 800% and hits one 8 pixels off', () => {
+    expect(hitIds(60, 8)).toEqual(['rect']);
+    expect(hitIds(8, 8)).toEqual(['line', 'rect']);
+  });
+
+  it('hits a press 8 screen pixels off the line at 10%', () => {
+    expect(hitIds(8, 0.1)).toEqual(['line', 'rect']);
+    expect(hitIds(20, 0.1)).toEqual(['rect']);
+  });
+
+  it('cycles the selection with the same corridor', () => {
+    const point = { x: 512, y: 512 + 60 / 8 };
+    expect(getSelectionCycleTargetAtPoint(renderablesFor(nodes), [], point, 8)).toBe('rect');
   });
 });
 

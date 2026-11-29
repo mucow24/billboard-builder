@@ -5,6 +5,7 @@ import {
   canvasPointsToPage,
   collectLeafNodes,
   createImageFixture,
+  createLineFixture,
   createProjectDocument,
   createRectangleFixture,
   openFreshEditor,
@@ -232,5 +233,37 @@ test.describe('only a second click in place makes a double-click (#7, #112)', ()
     expect(Date.now() - t0).toBeLessThan(DOUBLE_CLICK_MS);
 
     await expect.poll(() => selectedIds(page)).toEqual(['a']);
+  });
+});
+
+test.describe('a line takes clicks the same screen distance from its stroke at any zoom (#108)', () => {
+  // A thin horizontal line over a rectangle that fills the canvas.
+  const backdrop = createRectangleFixture({ id: 'rect', x: 0, y: 0, width: 1024, height: 1024, zIndex: 1 });
+  const line = createLineFixture({ id: 'line', startX: 400, startY: 512, endX: 624, endY: 512, strokeWidth: 2, zIndex: 2 });
+  // The line takes clicks within 12 screen pixels of its centre line.
+
+  test('zoomed in past 800%, a click 60 screen pixels off the line selects what is under it', async ({ page }) => {
+    await openWith(page, [backdrop, line]);
+    const zoom = await zoomInAt(page, { x: 512, y: 512 }, 8);
+
+    await stillClick(page, { x: 512, y: 512 + 60 / zoom });
+    await expect.poll(() => selectedIds(page)).toEqual(['rect']);
+
+    await page.waitForTimeout(450);
+    await stillClick(page, { x: 512, y: 512 + 8 / zoom });
+    await expect.poll(() => selectedIds(page)).toEqual(['line']);
+  });
+
+  test('at the zoom the editor opens at, a click 8 screen pixels off the line selects the line', async ({ page }) => {
+    await openWith(page, [backdrop, line]);
+    const { zoom } = (await readStageDebug(page)).viewport;
+    expect(zoom).toBeLessThan(0.5);
+
+    await stillClick(page, { x: 512, y: 512 + 8 / zoom });
+    await expect.poll(() => selectedIds(page)).toEqual(['line']);
+
+    await page.waitForTimeout(450);
+    await stillClick(page, { x: 512, y: 512 + 30 / zoom });
+    await expect.poll(() => selectedIds(page)).toEqual(['rect']);
   });
 });

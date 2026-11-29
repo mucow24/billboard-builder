@@ -86,6 +86,7 @@ import { measureTextBaselineShift } from './textBaselineShift';
 import { getTextMeasuringContext, measureTextRasterPadding } from './textRasterPadding';
 import { configureZoomScaledFilter, registerZoomScaledFilter } from './zoomScaledFilters';
 import { isItemDoubleClick, itemPressBecameDrag, type ItemPress } from './itemDoubleClick';
+import { openChainHitPad } from '../interactionHitTesting';
 
 // Stable reference so `pivot` prop doesn't trigger reconciliation every render.
 const ZERO_PIVOT = { x: 0, y: 0 } as const;
@@ -1455,7 +1456,9 @@ const PixiItemView = memo(function PixiItemView({
 
   // Exact hit testing in local space against the straight-edged vertex ring:
   // closed polygons hit on the fill plus the stroke band, open chains hit on a
-  // padded corridor along the stroke.
+  // padded corridor along the stroke, as wide on screen at any zoom.
+  const openChainPad =
+    item.kind === 'polygon' && !item.closed ? openChainHitPad(item.strokeWidth, zoom) : null;
   const polygonHitArea = useMemo(() => {
     if (item.kind !== 'polygon') return null;
     const polygon = item as RenderableCanvasItem & { kind: 'polygon' };
@@ -1471,12 +1474,12 @@ const PixiItemView = memo(function PixiItemView({
           (rim > 0 && distanceToPolygonEdges({ x, y }, local, true) <= rim),
       };
     }
-    const pad = Math.max(polygon.strokeWidth / 2 + 8, 12);
+    const pad = openChainPad ?? 0;
     return {
       contains: (x: number, y: number) =>
         distanceToPolygonEdges({ x, y }, local, false) <= pad,
     };
-  }, [item]);
+  }, [item, openChainPad]);
 
   // Generators render a full-canvas pattern at origin (different layout from other items).
   if (item.kind === 'generator') {

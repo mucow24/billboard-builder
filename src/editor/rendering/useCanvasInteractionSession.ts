@@ -947,7 +947,7 @@ export function useCanvasInteractionSession({
   // locked and covered ones. Purely a selection gesture: it never starts a
   // drag or a marquee. Returns false when nothing is under the pointer.
   const cycleSelectionAtPointer = useCallback((pointer: Point) => {
-    const targetNodeId = getSelectionCycleTargetAtPoint(renderedItems, selectedNodeIds, pointer);
+    const targetNodeId = getSelectionCycleTargetAtPoint(renderedItems, selectedNodeIds, pointer, viewport.zoom);
     if (!targetNodeId) {
       return false;
     }
@@ -974,6 +974,7 @@ export function useCanvasInteractionSession({
     selectedNodeIds,
     updateGuides,
     updateSession,
+    viewport.zoom,
   ]);
 
   const handleItemPointerDown = useCallback((
@@ -1005,7 +1006,7 @@ export function useCanvasInteractionSession({
     // pressed item, like any click. Both are decided on mouse-up, as for a
     // shift-toggle. Shift and an open crop session address the pressed item.
     if (!shiftPressed && !cropSessionRef.current) {
-      const covered = resolveCoveredSelectionPress(renderedItems, selectedNodeIds, item.id, pointer);
+      const covered = resolveCoveredSelectionPress(renderedItems, selectedNodeIds, item.id, pointer, viewport.zoom);
       const coveredItem = covered ? orderedItems.find((entry) => entry.id === covered.item.id) : undefined;
       if (
         covered &&
@@ -1088,6 +1089,7 @@ export function useCanvasInteractionSession({
     selectedNodeIds,
     setPendingItemGesture,
     updateSession,
+    viewport.zoom,
   ]);
 
   const handleItemDoubleClick = useCallback((item: CanvasItem) => {
