@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useEditorStore } from './store';
 
 /**
- * Bracket a pointer-driven interaction (slider drag, color wheel drag) so that
- * all intermediate document updates coalesce into a single undo entry.
+ * Bracket an interaction (slider drag, color wheel drag, a typing session in a
+ * text field) so that all intermediate document updates coalesce into a
+ * single undo entry.
  *
  * Call `start` from the control's pointer-down, passing the event. The
  * interaction ends by itself when that pointer is released or cancelled

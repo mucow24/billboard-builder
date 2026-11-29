@@ -146,13 +146,30 @@ interface CanvasSizeInputProps {
  */
 function CanvasSizeInput({ label, onChange, value }: CanvasSizeInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  useWheelStep(inputRef, { digits: 0, integer: true, min: 1, step: 1, onStep: onChange });
+  // The box shows what is typed, so it can be empty (or hold a 0) while a new
+  // size is typed; only a size of at least 1 reaches the canvas. Leaving the
+  // box puts the canvas size back in it.
+  const [draft, setDraft] = useState(String(value));
+  useWheelStep(inputRef, {
+    digits: 0,
+    integer: true,
+    min: 1,
+    step: 1,
+    onStep: (next) => {
+      setDraft(String(next));
+      onChange(next);
+    },
+  });
   // The canvas follows each keystroke, but one typed size is one undo step:
-  // the first keystroke opens a history interaction, and leaving the box or
+  // the first size sent opens a history interaction, and leaving the box or
   // pressing Enter closes it. Ctrl+Z in the box is the browser's own undo of
   // the typing (the canvas shortcuts leave text fields alone), which stays
   // inside the same step.
   const { start: startTyping, end: endTyping } = useHistoryInteraction();
+
+  useEffect(() => {
+    setDraft((current) => (current !== '' && Number(current) === value ? current : String(value)));
+  }, [value]);
 
   return (
     <input
@@ -161,11 +178,19 @@ function CanvasSizeInput({ label, onChange, value }: CanvasSizeInputProps) {
       aria-label={label}
       type="number"
       min={1}
-      value={value}
-      onBlur={endTyping}
+      value={draft}
+      onBlur={() => {
+        setDraft(String(value));
+        endTyping();
+      }}
       onChange={(event) => {
-        startTyping();
-        onChange(Number(event.target.value));
+        const text = event.target.value;
+        setDraft(text);
+        const size = Number(text);
+        if (text !== '' && Number.isFinite(size) && size >= 1) {
+          startTyping();
+          onChange(size);
+        }
       }}
       onKeyDown={(event) => {
         if (event.key === 'Enter') endTyping();
