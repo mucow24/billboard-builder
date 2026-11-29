@@ -772,6 +772,44 @@ describe('document normalizer', () => {
     },
   );
 
+  // A huge typed count froze the tab while drawing, and a canvas saved with
+  // one froze it again on every reload.
+  const cappedWholeNumberFields = getAllGenerators().flatMap((spec) =>
+    spec.fields
+      .filter((field) => field.integer && Number.isFinite(field.textMax))
+      .map((field) => ({ generatorType: spec.type, key: field.key, textMax: field.textMax as number })),
+  );
+
+  it.each(cappedWholeNumberFields)(
+    'loads a saved $key of a $generatorType layer above what its box accepts as $textMax',
+    ({ generatorType, key, textMax }) => {
+      const layer = createGeneratorItem(generatorType, 1024, 1024);
+      const hugeParams = { ...layer.generatorParams, [key]: 1e8 };
+
+      const normalized = normalizeProjectDocument({
+        version: 2,
+        nodes: [{ ...layer, generatorParams: hugeParams } as GeneratorCanvasItem],
+        fonts: [],
+      });
+
+      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({
+        ...hugeParams,
+        [key]: textMax,
+      });
+    },
+  );
+
+  it('caps the generator counts', () => {
+    expect(cappedWholeNumberFields.map((field) => `${field.generatorType}.${field.key}`).sort()).toEqual([
+      'bands.stripeCount',
+      'burst.burstRays',
+      'perspectiveGrid.perspectiveDepth',
+      'perspectiveGrid.perspectiveRows',
+      'shapes.count',
+      'zigzags.count',
+    ]);
+  });
+
   it('marks the count and pixel settings of the generators as whole numbers', () => {
     expect(
       numberFields.filter((field) => field.integer).map((field) => `${field.generatorType}.${field.key}`).sort(),
