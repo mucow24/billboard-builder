@@ -88,7 +88,7 @@ test.describe('canvas selection and drag gestures', () => {
     await expect(groupRow.getByRole('button', { name: 'Unlock layer' })).toBeVisible();
   });
 
-  test('GT-14 a selected group holding a group locked from Layers does not drag, resize or rotate from the canvas', async ({
+  test('GT-18 a selected group holding a group locked from Layers does not drag, resize or rotate from the canvas', async ({
     page,
   }) => {
     const document = createGroupedProjectDocument([
