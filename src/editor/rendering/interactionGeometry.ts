@@ -441,10 +441,17 @@ function applyAspectRatio(
   }
 
   const ratio = originalWidth / originalHeight;
-  const fixedX = handle.includes('left') ? originalWidth : 0;
-  const fixedY = handle.startsWith('top') ? originalHeight : 0;
-  let width = Math.abs(rawEdges.right - rawEdges.left);
-  let height = Math.abs(rawEdges.bottom - rawEdges.top);
+  const movesLeft = handle.includes('left');
+  const movesTop = handle.startsWith('top');
+  const fixedX = movesLeft ? originalWidth : 0;
+  const fixedY = movesTop ? originalHeight : 0;
+  // The dragged edges, signed from the fixed corner: a corner dragged past the
+  // fixed corner has spans of the opposite sign, and the box has to follow it
+  // to that side the way the unconstrained resize does.
+  const spanX = (movesLeft ? rawEdges.left : rawEdges.right) - fixedX;
+  const spanY = (movesTop ? rawEdges.top : rawEdges.bottom) - fixedY;
+  let width = Math.abs(spanX);
+  let height = Math.abs(spanY);
 
   if (height === 0 || width / height > ratio) {
     height = width / ratio;
@@ -452,11 +459,20 @@ function applyAspectRatio(
     width = height * ratio;
   }
 
+  // A span of exactly zero has no side of its own: it keeps the handle's.
+  const directionX = spanX === 0 ? (movesLeft ? -1 : 1) : Math.sign(spanX);
+  const directionY = spanY === 0 ? (movesTop ? -1 : 1) : Math.sign(spanY);
+  const movingX = fixedX + directionX * width;
+  const movingY = fixedY + directionY * height;
+
+  // The dragged edge keeps its name even when it has crossed the fixed one
+  // (left > right, top > bottom): the snapping below reads it by that name,
+  // and normalizeBounds sorts the edges afterwards.
   return {
-    left: handle.includes('left') ? fixedX - width : 0,
-    right: handle.includes('left') ? fixedX : width,
-    top: handle.startsWith('top') ? fixedY - height : 0,
-    bottom: handle.startsWith('top') ? fixedY : height,
+    left: movesLeft ? movingX : fixedX,
+    right: movesLeft ? fixedX : movingX,
+    top: movesTop ? movingY : fixedY,
+    bottom: movesTop ? fixedY : movingY,
   };
 }
 
@@ -582,6 +598,8 @@ export function solveResizeSession(
     : rawEdges;
 
   const guides: GuideLine[] = [];
+  // The guides that came from snapping the top or bottom edge.
+  const topBottomGuides: GuideLine[] = [];
   if (snapEnabled && isMultipleOf90(item.rotation)) {
     const origin = { x: renderBox.x, y: renderBox.y };
 
@@ -619,6 +637,7 @@ export function solveResizeSession(
         const scale = (spanY + snapY.deltaLocal) / spanY;
         if (scale > 0) {
           options.push({ scale, guide: snapY.guide });
+          topBottomGuides.push(snapY.guide);
         }
       }
 
@@ -650,6 +669,7 @@ export function solveResizeSession(
         if (snapped) {
           ratioEdges.top += snapped.deltaLocal;
           guides.push(snapped.guide);
+          topBottomGuides.push(snapped.guide);
         }
       }
       if (handle.startsWith('bottom') || handle === 'bottom-center') {
@@ -657,8 +677,26 @@ export function solveResizeSession(
         if (snapped) {
           ratioEdges.bottom += snapped.deltaLocal;
           guides.push(snapped.guide);
+          topBottomGuides.push(snapped.guide);
         }
       }
+    }
+  }
+
+  if (item.kind === 'image' && item.preserveAspectRatio && !isCornerResizeHandle(handle)) {
+    // A side handle of an image that preserves its aspect ratio: the handle
+    // sets one axis (snapped above, if it snapped) and the other axis follows
+    // it, growing evenly on both sides of the middle of the fixed edge. Shift
+    // and Alt do not do this to other kinds: their side handles stay free.
+    const ratio = renderBox.width / renderBox.height;
+    if (handle === 'middle-left' || handle === 'middle-right') {
+      const height = Math.abs(ratioEdges.right - ratioEdges.left) / ratio;
+      ratioEdges.top = (renderBox.height - height) / 2;
+      ratioEdges.bottom = (renderBox.height + height) / 2;
+    } else {
+      const width = Math.abs(ratioEdges.bottom - ratioEdges.top) * ratio;
+      ratioEdges.left = (renderBox.width - width) / 2;
+      ratioEdges.right = (renderBox.width + width) / 2;
     }
   }
 
@@ -675,10 +713,33 @@ export function solveResizeSession(
     : resizedItem;
 
   if (previewItem.kind === 'text') {
-    previewItem.height = Math.max(
-      localRect.height,
-      measureWordWrappedTextHeight(previewItem, localRect.width)
-    );
+    const textHeight = measureWordWrappedTextHeight(previewItem, localRect.width);
+    if (textHeight > localRect.height) {
+      // The box cannot be shorter than its text. The extra height goes on the
+      // side of the dragged edge, so the edge opposite the handle stays where
+      // it is: a top handle stops against the text (or the box grows upward
+      // when a narrower box wraps it taller) instead of pushing the bottom
+      // edge down. A side handle moves neither edge, and the box grows down.
+      const movesTop = handle.startsWith('top');
+      const movesBottom = handle.startsWith('bottom');
+      const localY = movesTop ? renderBox.height - textHeight : movesBottom ? 0 : localRect.y;
+      const stageOrigin = localToStage(
+        { x: localRect.x, y: localY },
+        { x: item.x, y: item.y },
+        item.rotation
+      );
+      previewItem.x = stageOrigin.x;
+      previewItem.y = stageOrigin.y;
+      previewItem.height = textHeight;
+
+      if (movesTop || movesBottom) {
+        // The dragged edge is held by the text, not by whatever it snapped to.
+        return {
+          item: previewItem,
+          guides: guides.filter((guide) => !topBottomGuides.includes(guide)),
+        };
+      }
+    }
   }
 
   return {
