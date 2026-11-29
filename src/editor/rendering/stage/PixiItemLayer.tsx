@@ -1126,8 +1126,12 @@ interface PixiItemLayerProps {
   /**
    * The pointer came over an item a click would land on, or left it. Leaving
    * is also reported when the item stops taking clicks or goes away.
+   *
+   * Coming over carries the element the browser aimed the pointer event at.
+   * Pixi hit-tests pointer moves anywhere on the page, so an item is "under"
+   * a pointer that is over a panel or the toolbar laid over the canvas.
    */
-  onItemHoverChange: (itemId: string, hovering: boolean) => void;
+  onItemHoverChange: (itemId: string, hovering: boolean, pointerTarget?: EventTarget | null) => void;
   spacebarHeld: boolean;
   startPanDrag: (pointer: Point) => void;
   toCanvasPointer: (pointer: Point) => Point;
@@ -1344,7 +1348,10 @@ const PixiItemView = memo(function PixiItemView({
   // Bound to both "over" and "move" on purpose. A move counts as coming over
   // too: Pixi sends "over" once per item, and not again for an item that the
   // pointer never left while it took no events.
-  const handleMouseOver = useCallback(() => onItemHoverChange(itemId, true), [itemId, onItemHoverChange]);
+  const handleMouseOver = useCallback(
+    (event: FederatedPointerEvent) => onItemHoverChange(itemId, true, event.nativeEvent?.target),
+    [itemId, onItemHoverChange],
+  );
   const handleMouseOut = useCallback(() => onItemHoverChange(itemId, false), [itemId, onItemHoverChange]);
   // Pixi sends no "out" to an item that stops taking events (another tool, a
   // lock) or is removed while the pointer is on it.

@@ -103,10 +103,20 @@ export function CanvasStage({
   // it is (wheel pan or zoom, undo, paste, reorder), the hover is stale until
   // the pointer next moves. Accepted: the next move puts it right.
   const [hoveredItemId, setHoveredItemId] = useState<string | null>(null);
-  const handleItemHoverChange = useCallback((itemId: string, hovering: boolean) => {
-    // An item's "out" must not undo the "over" of the item the pointer went to.
-    setHoveredItemId((current) => (hovering ? itemId : current === itemId ? null : current));
-  }, []);
+  const handleItemHoverChange = useCallback(
+    (itemId: string, hovering: boolean, pointerTarget?: EventTarget | null) => {
+      // Pixi hit-tests every pointer move on the page, also the moves over the
+      // panels and the toolbar laid over the canvas, and reports the item
+      // beneath them as hovered though no click there would reach it. Only a
+      // pointer over the canvas itself hovers an item; from anywhere else the
+      // report counts as leaving it.
+      const overCanvas = pointerTarget != null && pointerTarget === stageRef.current?.getContainerElement();
+      const hoveringItem = hovering && overCanvas;
+      // An item's "out" must not undo the "over" of the item the pointer went to.
+      setHoveredItemId((current) => (hoveringItem ? itemId : current === itemId ? null : current));
+    },
+    [stageRef],
+  );
 
   const viewportState = useCanvasViewport({
     activeTool,
