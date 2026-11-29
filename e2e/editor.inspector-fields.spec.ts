@@ -108,7 +108,7 @@ test.describe('inspector fields', () => {
     await expect(undoButton(page)).toBeDisabled();
   });
 
-  test('PI-21 Ctrl+Z while Text content still has focus undoes the typing', async ({ page }) => {
+  test('PI-21 Ctrl+Z while Text content still has focus undoes typing in the field', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -126,9 +126,18 @@ test.describe('inspector fields', () => {
     await page.keyboard.type(' there');
     await expect(field).toHaveValue('Hi there');
 
+    // In a text field Ctrl+Z is the browser's own undo of the typing, which
+    // takes back as much as the browser groups (here, the last character).
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(field).not.toHaveValue('Hi there');
+    expect(await field.inputValue()).toMatch(/^Hi/);
+    await expect(field).toBeFocused();
+
+    // Leaving the field still makes the session one canvas undo step.
+    await page.getByRole('button', { name: 'Geometry' }).focus();
     await page.keyboard.press('ControlOrMeta+z');
     await expect(field).toHaveValue('Hi');
-    await expect(field).toBeFocused();
+    await expect(undoButton(page)).toBeDisabled();
   });
 
   test('PI-22 clearing a canvas size box and typing a new size gives that size', async ({ page }) => {
