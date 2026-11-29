@@ -22,6 +22,11 @@ import {
   setCanvasTestHooksEnabled,
   uploadProject,
   collectLeafNodes,
+  canvasPointToPage,
+  canvasPointsToPage,
+  cutSelectionToClipboardPayload,
+  pasteImageClipboardFile,
+  exportPngPixels,
 } from './support/editor';
 
 async function expectActiveLayerId(page: Page, nodeId: string) {
@@ -889,5 +894,174 @@ test.describe('editor image crop', () => {
     expect(Math.abs(cropSession.fullImageItem.rotation)).toBeGreaterThan(10);
     expect(cropSession.cropHandleViewportPoints?.['top-left']?.x).toBeCloseTo(initialTopLeft.x, 1);
     expect(cropSession.cropHandleViewportPoints?.['top-left']?.y).toBeCloseTo(initialTopLeft.y, 1);
+  });
+});
+
+test.describe('Image with its picture turned inside its frame', () => {
+  type Ink = 'cyan' | 'orange' | 'other';
+
+  /** Export > PNG and name the colour of the image fixture at each point of the frame at (520, 320). */
+  async function exportAndSampleFrame(page: Page, framePoints: Array<{ x: number; y: number }>): Promise<Ink[]> {
+    const pixels = await exportPngPixels(
+      page,
+      framePoints.map((point) => ({ x: 520 + point.x, y: 320 + point.y })),
+    );
+    return pixels.map(({ r, g, b }) => {
+      // The fixture's circle is #22d3ee, its rounded rectangle #f97316.
+      if (r < 90 && g > 170 && b > 190) return 'cyan';
+      if (r > 200 && g > 70 && g < 160 && b < 80) return 'orange';
+      return 'other';
+    });
+  }
+
+  // Bug #22: an uneven resize stretched a quarter-turned picture along the
+  // frame's axes in its own, so it no longer filled the frame: part of the
+  // frame was left empty and the rest of the picture was cut off.
+  test('a side-handle resize stretches the turned picture with its frame', async ({ page }) => {
+    // The 160x90 picture turned 90 degrees fills a 90x160 frame: picture
+    // (u, v) is drawn at frame (90 - v, u).
+    const image = createImageFixture({
+      id: 'turned-image',
+      width: 90,
+      height: 160,
+      preserveAspectRatio: false,
+      sourceTransform: { x: 90, y: 0, width: 160, height: 90, rotation: 90 },
+    });
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      { ...createGroupedProjectDocument([image]), background: '#ffffffff' },
+      'image-turned-resize.json',
+    );
+    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
+
+    await clickItem(page, 'turned-image');
+    await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+    const handleBox = await page.getByTestId('canvas-shape-handle-middle-right').boundingBox();
+    if (!handleBox) throw new Error('Expected the middle-right handle to be visible.');
+    await setCanvasTestHooksEnabled(page, false);
+    const end = await canvasPointToPage(page, { x: 520 + 180, y: 320 + 80 });
+    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(end.x, handleBox.y + handleBox.height / 2, { steps: 18 });
+    await page.mouse.up();
+    await setCanvasTestHooksEnabled(page, true);
+
+    const saved = collectLeafNodes((await saveAndReadProject(page)).nodes as Array<Record<string, unknown>>).find(
+      (node) => node.id === 'turned-image',
+    );
+    const width = Number(saved?.width);
+    expect(width).toBeGreaterThan(170);
+    expect(width).toBeLessThan(190);
+    expect(Number(saved?.height)).toBe(160);
+
+    // Stretched across with the frame, the picture still fills it: picture
+    // (u, v) is now at frame (width - v * width / 90, u). Picture row v = 40
+    // runs through the circle (centre (45, 45), radius 24) and the orange
+    // block (x 82 to 124, y 20 to 70).
+    const x = width - (40 * width) / 90;
+    expect(await exportAndSampleFrame(page, [{ x, y: 45 }, { x, y: 115 }])).toEqual(['cyan', 'orange']);
+    // The frame's far left still shows the picture (its dark background), not the canvas.
+    const [corner] = await exportPngPixels(page, [{ x: 520 + 3, y: 320 + 3 }]);
+    expect(corner.r + corner.g + corner.b).toBeLessThan(200);
+  });
+});
+test.describe('Image removed during crop mode', () => {
+  /** On-screen pixels in the box (canvas coordinates) with the cyan of the image fixture's circle (#22d3ee). */
+  async function countCyanPixelsOnScreen(page: Page, box: { x: number; y: number; width: number; height: number }) {
+    const [topLeft, bottomRight] = await canvasPointsToPage(page, [
+      { x: box.x, y: box.y },
+      { x: box.x + box.width, y: box.y + box.height },
+    ]);
+    const screenshot = await page.screenshot({
+      clip: { x: topLeft.x, y: topLeft.y, width: bottomRight.x - topLeft.x, height: bottomRight.y - topLeft.y },
+      scale: 'css',
+    });
+    return page.evaluate(async (base64) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${base64}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('no 2d context');
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] < 90 && data[i + 1] > 170 && data[i + 2] > 190) count += 1;
+      }
+      return count;
+    }, screenshot.toString('base64'));
+  }
+
+  /** Double-click the image on the canvas with the mouse and wait for crop mode. */
+  async function enterCropModeFromCanvas(page: Page, box: { x: number; y: number; width: number; height: number }) {
+    await setCanvasTestHooksEnabled(page, false);
+    const centre = await canvasPointToPage(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    await page.mouse.dblclick(centre.x, centre.y);
+    await expectCropMode(page);
+    // The crop frame and the dimmed whole image both show the picture.
+    await expect.poll(() => countCyanPixelsOnScreen(page, box)).toBeGreaterThan(20);
+  }
+
+  /** Crop mode ended with the image: no crop session, no crop handles, nothing of the image left on screen. */
+  async function expectCropModeGoneWithImage(page: Page, id: string, box: { x: number; y: number; width: number; height: number }) {
+    await expect(page.getByTestId(`layers-row-${id}`)).toHaveCount(0);
+    await expect.poll(async () => (await readStageDebug(page)).cropSession ?? null).toBeNull();
+    expect((await readStageDebug(page)).sessionKind ?? null).not.toBe('image-crop');
+    await expect.poll(() => countCyanPixelsOnScreen(page, box)).toBe(0);
+    await setCanvasTestHooksEnabled(page, true);
+    await expect(page.getByTestId('canvas-crop-handle-top-left')).toHaveCount(0);
+    await expect(page.getByTestId('canvas-crop-full-rotater')).toHaveCount(0);
+  }
+
+  // Bug #23: nothing ended a crop session whose image was gone, so a copy of
+  // the image stayed on the canvas with live crop handles.
+  for (const removal of ['Delete', 'Backspace', 'Cut'] as const) {
+    test(`${removal} ends crop mode along with the image`, async ({ page }) => {
+      const box = { x: 520, y: 320, width: 160, height: 90 };
+      const image = createImageFixture({ id: 'crop-removed-image', ...box, zIndex: 0 });
+      await openFreshEditor(page);
+      await uploadProject(page, { ...createGroupedProjectDocument([image]), background: '#ffffffff' }, 'crop-removed.json');
+      await openLayersTab(page);
+      await enterCropModeFromCanvas(page, box);
+
+      if (removal === 'Cut') {
+        await cutSelectionToClipboardPayload(page);
+      } else {
+        await page.keyboard.press(removal);
+      }
+
+      await expectCropModeGoneWithImage(page, 'crop-removed-image', box);
+    });
+  }
+
+  test('undoing the paste of an image ends crop mode along with it', async ({ page }) => {
+    await openFreshEditor(page);
+    expect((await pasteImageClipboardFile(page)).defaultPrevented).toBe(true);
+    const saved = collectLeafNodes((await saveAndReadProject(page)).nodes as Array<Record<string, unknown>>);
+    expect(saved).toHaveLength(1);
+    const pasted = saved[0];
+    const box = {
+      x: Number(pasted.x),
+      y: Number(pasted.y),
+      width: Number(pasted.width),
+      height: Number(pasted.height),
+    };
+    await openLayersTab(page);
+    // The paste leaves the image selected. Deselect it first: a click on a
+    // selected item commits a move even when nothing moved (bug #106), which
+    // would be the step Ctrl+Z undoes.
+    await setCanvasTestHooksEnabled(page, false);
+    const empty = await canvasPointToPage(page, { x: 900, y: 900 });
+    await page.mouse.click(empty.x, empty.y);
+    await expect(page.getByTestId(`layers-row-${String(pasted.id)}`)).not.toHaveClass(/active/);
+    await enterCropModeFromCanvas(page, box);
+
+    await page.keyboard.press('ControlOrMeta+z');
+
+    await expectCropModeGoneWithImage(page, String(pasted.id), box);
   });
 });
