@@ -37,6 +37,7 @@ import { useCropSession } from './useCropSession';
 import { useInteractionDerivedState, useSubgroupOutlineFrames } from './useInteractionDerivedState';
 import {
   getGroupDescendantAtPoint,
+  getItemsAtPoint,
   getSelectionCycleTargetAtPoint,
   resolveCoveredSelectionPress,
 } from './interactionHitTesting';
@@ -1230,50 +1231,64 @@ export function useCanvasInteractionSession({
       pointer &&
       isCanvasSurface &&
       activeTool === 'select' &&
-      nativeEvent.button !== 1 &&
-      selectedNodeIds.length === 1
+      nativeEvent.button !== 1
     ) {
-      const selectedNodeId = selectedNodeIds[0];
-      const selectedNode = getNodeById(document.nodes, selectedNodeId);
-      if (selectedNode && isGroupNode(selectedNode)) {
-        const drilledItem = getGroupDescendantAtPoint(renderedItems, selectedNodeId, pointer);
-        const nextNodeId = drilledItem
-          ? getNextDrilldownNodeId(document.nodes, selectedNodeId, drilledItem.id)
-          : null;
-        if (drilledItem && nextNodeId && nextNodeId !== selectedNodeId) {
+      const selectedNode = selectedNodeIds.length === 1 ? getNodeById(document.nodes, selectedNodeIds[0]) : null;
+      const selectedGroupId = selectedNode && isGroupNode(selectedNode) ? selectedNode.id : null;
+      const lastDescendantClick = lastStageDescendantClickRef.current;
+      // The second press of a double-click drills into the group the first
+      // press was in, though that press may have cleared the selection (see
+      // below).
+      const drillGroupId = selectedGroupId ?? lastDescendantClick?.groupId ?? null;
+      const drilledItem = drillGroupId
+        ? getGroupDescendantAtPoint(renderedItems, drillGroupId, pointer)
+        : null;
+      const nextNodeId = drillGroupId && drilledItem
+        ? getNextDrilldownNodeId(document.nodes, drillGroupId, drilledItem.id)
+        : null;
+      if (drillGroupId && drilledItem && nextNodeId && nextNodeId !== drillGroupId) {
+        const recordedAtMs = Date.now();
+        const pointerDelta = lastDescendantClick
+          ? Math.hypot(
+              nativeEvent.clientX - lastDescendantClick.clientX,
+              nativeEvent.clientY - lastDescendantClick.clientY,
+            )
+          : Number.POSITIVE_INFINITY;
+        const isStageSurfaceDoubleClick = isGroupDrillDoubleClick(
+          lastDescendantClick,
+          drillGroupId,
+          drilledItem.id,
+          nativeEvent.button,
+          recordedAtMs,
+          pointerDelta,
+        );
+        if (isStageSurfaceDoubleClick) {
           clearPendingItemGesture();
           updateGuides([]);
-          const recordedAtMs = Date.now();
-          const lastDescendantClick = lastStageDescendantClickRef.current;
-          const pointerDelta = lastDescendantClick
-            ? Math.hypot(
-                nativeEvent.clientX - lastDescendantClick.clientX,
-                nativeEvent.clientY - lastDescendantClick.clientY,
-              )
-            : Number.POSITIVE_INFINITY;
-          const isStageSurfaceDoubleClick = isGroupDrillDoubleClick(
-            lastDescendantClick,
-            selectedNodeId,
-            drilledItem.id,
-            nativeEvent.button,
-            recordedAtMs,
-            pointerDelta,
-          );
-          if (isStageSurfaceDoubleClick) {
-            lastStageDescendantClickRef.current = null;
-            setLastDrilldownSource('stage-surface');
-            onSelectNode(nextNodeId);
-          } else {
-            lastStageDescendantClickRef.current = {
-              groupId: selectedNodeId,
-              itemId: drilledItem.id,
-              recordedAtMs,
-              clientX: nativeEvent.clientX,
-              clientY: nativeEvent.clientY,
-              button: nativeEvent.button,
-            };
-          }
+          lastStageDescendantClickRef.current = null;
+          setLastDrilldownSource('stage-surface');
+          onSelectNode(nextNodeId);
           return;
+        }
+        if (selectedGroupId) {
+          lastStageDescendantClickRef.current = {
+            groupId: selectedGroupId,
+            itemId: drilledItem.id,
+            recordedAtMs,
+            clientX: nativeEvent.clientX,
+            clientY: nativeEvent.clientY,
+            button: nativeEvent.button,
+          };
+          // A press on the descendant itself is a click on the group's
+          // content, which keeps the group selected. A press that only lands
+          // in a straight line's forgiving box, off its stroke, is on blank
+          // canvas: it clears the selection and can start a marquee like any
+          // other, and counts only towards a double-click.
+          if (getItemsAtPoint([drilledItem], pointer).length > 0) {
+            clearPendingItemGesture();
+            updateGuides([]);
+            return;
+          }
         }
       }
     }

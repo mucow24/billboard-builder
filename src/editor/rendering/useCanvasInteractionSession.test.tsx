@@ -1742,6 +1742,73 @@ describe('useCanvasInteractionSession', () => {
     expect(result.current.lastDrilldownSource).toBeNull();
   });
 
+  describe('blank press inside a grouped straight line\'s box, off its stroke', () => {
+    function lineGroup() {
+      const line = createLineItem({ id: 'line', vertices: [{ x: 0, y: 0 }, { x: 600, y: 600 }], strokeWidth: 6 });
+      const rect = createRectangleItem({ id: 'rect', x: 700, y: 700, width: 100, height: 100 });
+      return { ...createGroupNode([line, rect]), id: 'group' };
+    }
+
+    it('clears the selection and starts a marquee', () => {
+      const params = createHookParams({
+        document: createDocument([lineGroup()]),
+        selectedNodeIds: ['group'],
+      });
+      const { result } = renderHook(() => useCanvasInteractionSession(params));
+
+      act(() => {
+        result.current.handleStageMouseDown(makeStageEvent({ x: 500, y: 100 }, 'canvas-background'));
+      });
+
+      expect(params.onSelectNode).toHaveBeenCalledWith(undefined);
+      expect(result.current.marqueeInProgress).toBe(true);
+    });
+
+    it('still drills into the line on a double-click there', () => {
+      const params = createHookParams({
+        document: createDocument([lineGroup()]),
+        selectedNodeIds: ['group'],
+      });
+      const { result, rerender } = renderHook(
+        (hookParams) => useCanvasInteractionSession(hookParams),
+        { initialProps: params },
+      );
+
+      act(() => {
+        result.current.handleStageMouseDown(makeStageEvent({ x: 500, y: 100 }, 'canvas-background'));
+      });
+      act(() => {
+        result.current.handleStageMouseUp(makeStageEvent({ x: 500, y: 100 }, 'canvas-background'));
+      });
+      // The first press cleared the selection.
+      rerender({ ...params, selectedNodeIds: [] });
+      act(() => {
+        result.current.handleStageMouseDown(
+          makeStageEvent({ x: 500, y: 100 }, 'canvas-background', { detail: 2 }),
+        );
+      });
+
+      expect(params.onSelectNode.mock.calls).toEqual([[undefined], ['line']]);
+      expect(result.current.lastDrilldownSource).toBe('stage-surface');
+      expect(result.current.marqueeInProgress).toBe(false);
+    });
+
+    it('keeps the group selected for a press on the line\'s stroke', () => {
+      const params = createHookParams({
+        document: createDocument([lineGroup()]),
+        selectedNodeIds: ['group'],
+      });
+      const { result } = renderHook(() => useCanvasInteractionSession(params));
+
+      act(() => {
+        result.current.handleStageMouseDown(makeStageEvent({ x: 300, y: 302 }, 'canvas-background'));
+      });
+
+      expect(params.onSelectNode).not.toHaveBeenCalled();
+      expect(result.current.marqueeInProgress).toBe(false);
+    });
+  });
+
   it('treats selected-group descendant drag as group movement instead of drill-in', () => {
     const first = createRectangleItem({ id: 'first', x: 100, y: 100, width: 80, height: 40 });
     const second = createRectangleItem({ id: 'second', x: 220, y: 100, width: 80, height: 40 });
