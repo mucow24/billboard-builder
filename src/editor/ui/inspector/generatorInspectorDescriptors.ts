@@ -122,11 +122,9 @@ function createGeneratorFieldDescriptor(
         : 0,
     buildChange: ({ item }, nextValue) => {
       if (item.kind !== 'generator') return {};
-      // A whole-number setting is stored the way its box shows it: rounded.
-      const typedValue = field.integer ? Math.round(nextValue) : nextValue;
-      const value = field.type === 'optionalNumber' && (typedValue === 0 || Number.isNaN(typedValue))
+      const value = field.type === 'optionalNumber' && (nextValue === 0 || Number.isNaN(nextValue))
         ? null
-        : typedValue;
+        : nextValue;
       return {
         generatorParams: { ...item.generatorParams, [field.key]: value },
       } as Partial<CanvasItem>;

@@ -45,8 +45,8 @@ export interface GeneratorFieldSpec {
   textMax?: number;
   step?: number;
   /**
-   * A whole-number field, such as a count. The inspector rounds what is typed
-   * into it, and the document normalizer rounds the setting of a stored layer.
+   * A whole-number field, such as a count. The document normalizer rounds the
+   * setting, so a decimal typed into its box is stored as the box shows it.
    */
   integer?: boolean;
   options?: ToggleOption[];

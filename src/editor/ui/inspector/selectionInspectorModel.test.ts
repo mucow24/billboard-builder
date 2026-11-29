@@ -10,7 +10,6 @@ import {
   createRectangleItem,
   createTextItem,
 } from '../../document/documentDefaults';
-import type { GeneratorCanvasItem } from '../../document/documentTypes';
 import { rotateVector } from '../../rendering/interactionGeometry';
 
 import {
@@ -497,26 +496,6 @@ describe('selectionInspectorModel', () => {
 
     expect(find('gen_offsetX')).toMatchObject({ min: 0, max: 10, textMin: -Infinity, textMax: Infinity });
     expect(find('gen_offsetY')).toMatchObject({ min: 0, max: 25 });
-  });
-
-  it('stores a decimal typed into a whole-number generator setting as a whole number', () => {
-    const changeFor = (generatorType: string, propertyKey: string, typed: number) => {
-      const generator = createGeneratorItem(generatorType, 1024, 1024);
-      const descriptor = buildSelectionInspectorSections([generator], buildInspectorEnvironment([], []))
-        .find((section) => section.key === 'generator')
-        ?.fields.find((field) => field.descriptor.propertyKey === propertyKey)
-        ?.descriptor as NumberFieldDescriptor;
-      const change = descriptor.buildChange({ item: generator }, typed) as Partial<GeneratorCanvasItem>;
-      return change.generatorParams;
-    };
-
-    // The box shows 5.5 as 6, so 6 is what is stored.
-    expect(changeFor('bands', 'gen_stripeCount', 5.5)).toMatchObject({ stripeCount: 6 });
-    expect(changeFor('burst', 'gen_burstRays', 12.4)).toMatchObject({ burstRays: 12 });
-    expect(changeFor('scanlines', 'gen_scanlineHeight', 2.5)).toMatchObject({ scanlineHeight: 3 });
-    expect(changeFor('scanlines', 'gen_scanlineSpacing', 3.4)).toMatchObject({ scanlineSpacing: 3 });
-    // Any other setting keeps its decimals.
-    expect(changeFor('bands', 'gen_stripeThickness', 5.5)).toMatchObject({ stripeThickness: 5.5 });
   });
 
   it('produces generator section descriptors with correct textMin/textMax bounds', () => {
