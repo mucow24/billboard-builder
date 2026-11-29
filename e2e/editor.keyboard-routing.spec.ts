@@ -257,6 +257,40 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     await expect(page.getByRole('button', { name: /^Undo/ })).toBeDisabled();
   });
 
+  async function openWithLayersTab(page: Page) {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 200, height: 100 })]),
+    );
+    await openLayersTab(page);
+  }
+
+  test('KB-19 Space on a focused toolbar button presses it, as Enter does', async ({ page }) => {
+    await openWithLayersTab(page);
+
+    const canvasMenu = page.getByRole('button', { name: 'Canvas', exact: true });
+    await canvasMenu.focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('button', { name: 'Load', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Load', exact: true })).toHaveCount(0);
+  });
+
+  test('KB-19 Space on a focused Layers row button presses it, and on the row selects it', async ({ page }) => {
+    await openWithLayersTab(page);
+
+    const row = page.getByTestId('layers-row-r1');
+    await row.getByRole('button', { name: 'Hide layer' }).focus();
+    await page.keyboard.press('Space');
+    await expect(row.getByRole('button', { name: 'Show layer' })).toBeVisible();
+
+    // The row itself takes Space as well: it selects its item.
+    await row.focus();
+    await page.keyboard.press('Space');
+    await expect(row).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('KB-17 Ctrl+Z during a canvas drag is ignored, so the history keeps every step', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
