@@ -303,6 +303,41 @@ describe('useEditorShortcuts', () => {
   });
 
 
+  describe('copying a multi-selection picked top-first (#52)', () => {
+    function setUpTextAboveRectangle() {
+      resetEditorStore({
+        document: {
+          ...createDefaultProjectDocument(),
+          nodes: [createRectangleItem({ id: 'bottom' }), createTextItem({ id: 'top' })],
+        },
+      });
+      // Click the text, then Shift-click the rectangle under it.
+      useEditorStore.getState().selectSingleNode('top');
+      useEditorStore.getState().toggleSelectedNode('bottom');
+      const { applyTransaction, deleteSelectedNodes } = useEditorStore.getState();
+      renderHook(() =>
+        useEditorShortcuts({ ...createShortcutHarness().args, applyTransaction, deleteSelectedNodes }),
+      );
+    }
+    const kinds = () => useEditorStore.getState().editor.document.nodes.map((node) => node.kind);
+
+    it('pastes the copies in layer order', () => {
+      setUpTextAboveRectangle();
+      const clipboardData = makeClipboardData();
+      dispatchCopy(document.body, clipboardData);
+      dispatchPaste(document.body, clipboardData);
+      expect(kinds()).toEqual(['rectangle', 'text', 'rectangle', 'text']);
+    });
+
+    it('pastes cut items back in layer order', () => {
+      setUpTextAboveRectangle();
+      const clipboardData = makeClipboardData();
+      dispatchCut(document.body, clipboardData);
+      dispatchPaste(document.body, clipboardData);
+      expect(kinds()).toEqual(['rectangle', 'text']);
+    });
+  });
+
   describe('pasting text into the real store', () => {
     const posterSans: UploadedFont = {
       family: 'Poster Sans',

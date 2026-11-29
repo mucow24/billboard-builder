@@ -11,9 +11,22 @@ export type RenderableCanvasItem = CanvasItem & {
   selectableNodeId: string;
 };
 
+/**
+ * The group whose children a click addresses directly: a selected group, or
+ * the group the selection was drilled into. Several selected nodes are drilled
+ * into their group when they all are its direct children, as after Shift-click
+ * on a sibling of a drilled-into child.
+ */
 function getEditableGroupId(document: ProjectDocument, selectedNodeIds: string[]): string | null {
-  if (selectedNodeIds.length !== 1) {
+  if (selectedNodeIds.length === 0) {
     return null;
+  }
+  if (selectedNodeIds.length > 1) {
+    const parentIds = new Set(
+      selectedNodeIds.map((nodeId) => getNodeEntry(document.nodes, nodeId)?.parent?.id ?? null),
+    );
+    const [parentId] = parentIds;
+    return parentIds.size === 1 ? parentId : null;
   }
   const selectedEntry = getNodeEntry(document.nodes, selectedNodeIds[0]);
   if (!selectedEntry) {
