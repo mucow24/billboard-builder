@@ -44,7 +44,10 @@ export interface GeneratorFieldSpec {
   textMin?: number;
   textMax?: number;
   step?: number;
-  /** A whole-number field, such as a count. */
+  /**
+   * A whole-number field, such as a count. The document normalizer rounds the
+   * setting, so a decimal typed into its box is stored as the box shows it.
+   */
   integer?: boolean;
   options?: ToggleOption[];
 }

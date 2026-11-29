@@ -349,6 +349,12 @@ export function getMarqueeSelection(session: MarqueeSession, nodes: CanvasNode[]
   return Array.from(new Set(nodeIds));
 }
 
+/**
+ * The geometry a finished gesture writes back. The scale is the preview's own:
+ * a gesture that sets the size (a resize) previews the item at scale 1 with
+ * the size in width and height, and one that only moves or turns it leaves
+ * the scale as it was. Writing 1 here regardless would resize the second kind.
+ */
 export function getCommitChanges(item: CanvasItem): Partial<CanvasItem> {
   if (item.kind === 'polygon') {
     return {
@@ -357,8 +363,8 @@ export function getCommitChanges(item: CanvasItem): Partial<CanvasItem> {
       y: item.y,
       width: item.width,
       height: item.height,
-      scaleX: 1,
-      scaleY: 1,
+      scaleX: item.scaleX,
+      scaleY: item.scaleY,
     };
   }
 
@@ -371,8 +377,8 @@ export function getCommitChanges(item: CanvasItem): Partial<CanvasItem> {
       rotation: item.rotation,
       crop: item.crop,
       sourceTransform: item.sourceTransform,
-      scaleX: 1,
-      scaleY: 1,
+      scaleX: item.scaleX,
+      scaleY: item.scaleY,
     };
   }
 
@@ -382,8 +388,8 @@ export function getCommitChanges(item: CanvasItem): Partial<CanvasItem> {
     width: item.width,
     height: item.height,
     rotation: item.rotation,
-    scaleX: 1,
-    scaleY: 1,
+    scaleX: item.scaleX,
+    scaleY: item.scaleY,
   };
 }
 

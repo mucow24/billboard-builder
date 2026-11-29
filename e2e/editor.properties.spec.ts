@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import {
   canvasPointToPage,
+  canvasPointsToPage,
   clickItem,
   clickLayerRow,
   createEllipseFixture,
@@ -14,6 +15,7 @@ import {
   openFreshEditor,
   openLayersTab,
   openPropertiesTab,
+  readRenderSnapshot,
   saveAndReadProject,
   uploadProject,
 } from './support/editor';
@@ -29,6 +31,46 @@ async function expectSliders(page: Page, sectionName: string, labels: string[]) 
   for (const label of labels) {
     await expect(section.getByRole('slider', { name: label, exact: true })).toBeVisible();
   }
+}
+
+/** Fails unless the page point is over the canvas with no panel or picker on top of it. */
+async function expectPointOnBareCanvas(page: Page, point: { x: number; y: number }) {
+  const where = await page.evaluate(({ x, y }) => {
+    const element = document.elementFromPoint(x, y);
+    return {
+      insideStage: Boolean(element?.closest('[data-testid="canvas-stage-root"]')),
+      insidePicker: Boolean(element?.closest('.color-picker-panel')),
+    };
+  }, point);
+  expect(where).toEqual({ insideStage: true, insidePicker: false });
+}
+
+/** Presses a slider at its thumb with the real mouse, drags to a page point and lets go there. */
+async function dragSliderThumbTo(page: Page, slider: Locator, destination: { x: number; y: number }) {
+  const box = await slider.boundingBox();
+  if (!box) {
+    throw new Error('Expected the slider to have a box.');
+  }
+  const { min, max, value } = await slider.evaluate((element: HTMLInputElement) => ({
+    min: Number(element.min),
+    max: Number(element.max),
+    value: Number(element.value),
+  }));
+  // The thumb's centre travels the track less one thumb width; a press a few
+  // pixels off is still on the thumb or moves it there.
+  const thumbWidth = box.height;
+  const thumbX = box.x + thumbWidth / 2 + ((value - min) / (max - min)) * (box.width - thumbWidth);
+  const y = box.y + box.height / 2;
+  await page.mouse.move(thumbX, y);
+  await page.mouse.down();
+  await page.mouse.move(thumbX - 12, y, { steps: 3 });
+  await page.mouse.move(destination.x, destination.y, { steps: 6 });
+  await page.mouse.up();
+}
+
+async function rectanglePosition(page: Page, id: string) {
+  const item = (await readRenderSnapshot(page)).selectedItems.find((entry) => entry.id === id);
+  return item ? { x: Math.round(item.geometry.x), y: Math.round(item.geometry.y) } : null;
 }
 
 test.describe('editor properties flows', () => {
@@ -519,6 +561,128 @@ test.describe('editor properties flows', () => {
     expect(savedProject.nodes).toEqual([
       expect.objectContaining({ id: 'drag-rect', cornerRadius: 0 }),
     ]);
+  });
+
+  test('PI-16 a colour-wheel drag let go over the canvas is one undo step and leaves undo working', async ({
+    page,
+  }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createRectangleFixture({ id: 'wheel-rect', x: 100, y: 100, width: 200, height: 100, zIndex: 0 }),
+      ]),
+      'colour-wheel-release.json',
+    );
+    await clickItem(page, 'wheel-rect');
+    await openPropertiesTab(page);
+
+    await page.getByLabel('Fill', { exact: true }).click();
+    const hex = page.getByLabel('Fill hex');
+    await expect(hex).toHaveValue('#f97316ff');
+
+    // Press on the wheel, drag, and let go over empty canvas: outside the
+    // wheel and outside the picker.
+    const wheel = page.locator('.color-picker-wheel');
+    await expect(wheel).toBeVisible();
+    const wheelBox = await wheel.boundingBox();
+    if (!wheelBox) {
+      throw new Error('Expected the colour wheel to have a box.');
+    }
+    const wheelCenter = { x: wheelBox.x + wheelBox.width / 2, y: wheelBox.y + wheelBox.height / 2 };
+    const overCanvas = await canvasPointToPage(page, { x: 500, y: 520 });
+    await expectPointOnBareCanvas(page, overCanvas);
+    await page.mouse.move(wheelCenter.x, wheelCenter.y);
+    await page.mouse.down();
+    await page.mouse.move(wheelCenter.x + 30, wheelCenter.y + 40, { steps: 4 });
+    await page.mouse.move(overCanvas.x, overCanvas.y, { steps: 6 });
+    await page.mouse.up();
+
+    await expect(hex).not.toHaveValue('#f97316ff');
+    const draggedFill = await hex.inputValue();
+
+    // The whole drag is one step back and one step forward.
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(hex).toHaveValue('#f97316ff');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(hex).toHaveValue(draggedFill);
+
+    // Later edits are recorded again: move the rectangle on the canvas and
+    // take the move back.
+    const [grab, drop] = await canvasPointsToPage(page, [
+      { x: 200, y: 150 },
+      { x: 420, y: 330 },
+    ]);
+    await page.mouse.move(grab.x, grab.y);
+    await page.mouse.down();
+    await page.mouse.move(drop.x, drop.y, { steps: 8 });
+    await page.mouse.up();
+    // Where exactly it lands depends on snapping; it only has to have moved.
+    await expect
+      .poll(async () => {
+        const position = await rectanglePosition(page, 'wheel-rect');
+        return position ? position.x > 250 && position.y > 220 : false;
+      })
+      .toBe(true);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(async () => rectanglePosition(page, 'wheel-rect')).toEqual({ x: 100, y: 100 });
+
+    const savedProject = await saveAndReadProject(page);
+    expect(savedProject.nodes).toEqual([
+      expect.objectContaining({ id: 'wheel-rect', x: 100, y: 100, fill: draggedFill }),
+    ]);
+  });
+
+  test('PI-17 slider drags let go over the canvas are one undo step each and leave undo working', async ({
+    page,
+  }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createRectangleFixture({
+          id: 'slider-rect',
+          x: 100,
+          y: 100,
+          width: 200,
+          height: 100,
+          cornerRadius: 30,
+          zIndex: 0,
+        }),
+      ]),
+      'slider-release.json',
+    );
+    await clickItem(page, 'slider-rect');
+    await openPropertiesTab(page);
+    const overCanvas = await canvasPointToPage(page, { x: 500, y: 520 });
+    await expectPointOnBareCanvas(page, overCanvas);
+
+    // A Properties slider: grab the thumb, drag, and let go over the canvas.
+    // The pointer ends left of the slider, so the value ends at its minimum.
+    await page.getByRole('button', { name: 'Geometry' }).click();
+    const radius = page.getByRole('slider', { name: 'Corner radius' });
+    await expect(radius).toHaveValue('30');
+    await dragSliderThumbTo(page, radius, overCanvas);
+    await expect(radius).toHaveValue('0');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(radius).toHaveValue('30');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(radius).toHaveValue('0');
+
+    // A slider inside the colour picker, the same way.
+    await page.getByLabel('Fill', { exact: true }).click();
+    const hex = page.getByLabel('Fill hex');
+    await expect(hex).toHaveValue('#f97316ff');
+    await expectPointOnBareCanvas(page, overCanvas);
+    const lightness = page.getByRole('slider', { name: 'Fill lightness' });
+    await dragSliderThumbTo(page, lightness, overCanvas);
+    await expect(hex).toHaveValue('#000000ff');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(hex).toHaveValue('#f97316ff');
+
+    // Still recording: one more step back undoes the corner radius drag.
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(radius).toHaveValue('30');
   });
 
   test('numeric properties render slider+input combos', async ({ page }) => {
