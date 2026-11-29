@@ -1,3 +1,4 @@
+import { getDrawnSize } from '../../document/itemScale';
 import { scaleImageSourceTransform } from '../../rendering/imagePresentation';
 import { renderDimensionsField } from './selectionInspectorRenderers';
 import { createCustomField, SECTION_ORDER } from './inspectorFieldHelpers';
@@ -10,6 +11,12 @@ export type DimensionAction =
   | { kind: 'pctHeight'; value: number; locked: boolean }
   | { kind: 'setLock'; value: boolean }
   | { kind: 'resetOriginal' };
+
+// W and H are the size the item is drawn at, width * scaleX by
+// height * scaleY, and Width % and Height % are that scale (see itemScale.ts).
+// Typing W or H sets the size outright: it goes into width or height and the
+// scale of that axis goes back to 1, as after a resize by a handle.
+// (Polygons and lines do not have this field: their size is their vertices.)
 
 export function createDimensionsField(): CustomFieldDescriptor {
   return createCustomField({
@@ -36,9 +43,14 @@ export function createDimensionsField(): CustomFieldDescriptor {
               sourceTransform: scaleImageSourceTransform(item.sourceTransform, ratioX, 1),
             };
           }
-          if (!action.locked) return { width: action.value };
-          const ratio = item.width / item.height;
-          return { width: action.value, height: action.value / ratio };
+          if (!action.locked) return { width: action.value, scaleX: 1 };
+          const drawn = getDrawnSize(item);
+          return {
+            width: action.value,
+            height: (drawn.height * action.value) / drawn.width,
+            scaleX: 1,
+            scaleY: 1,
+          };
         }
         case 'absHeight': {
           if (item.kind === 'image') {
@@ -60,9 +72,14 @@ export function createDimensionsField(): CustomFieldDescriptor {
               sourceTransform: scaleImageSourceTransform(item.sourceTransform, 1, ratioY),
             };
           }
-          if (!action.locked) return { height: action.value };
-          const ratio = item.width / item.height;
-          return { width: action.value * ratio, height: action.value };
+          if (!action.locked) return { height: action.value, scaleY: 1 };
+          const drawn = getDrawnSize(item);
+          return {
+            width: (drawn.width * action.value) / drawn.height,
+            height: action.value,
+            scaleX: 1,
+            scaleY: 1,
+          };
         }
         case 'pctWidth': {
           const newScale = action.value / 100;
@@ -126,7 +143,7 @@ export function createDimensionsField(): CustomFieldDescriptor {
       }
     },
     fieldOrder: 30,
-    getValue: (item) => item.width,
+    getValue: (item) => getDrawnSize(item).width,
     label: 'Dimensions',
     propertyKey: 'dimensions',
     render: renderDimensionsField,
@@ -134,7 +151,7 @@ export function createDimensionsField(): CustomFieldDescriptor {
     sectionLabel: 'Geometry',
     sectionOrder: SECTION_ORDER.geometry,
     selectors: {
-      height: (item) => item.height,
+      height: (item) => getDrawnSize(item).height,
       scaleX: (item) => item.scaleX,
       scaleY: (item) => item.scaleY,
       lockAspectRatio: (item) => item.lockAspectRatio,

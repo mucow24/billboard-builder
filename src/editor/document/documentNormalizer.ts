@@ -353,8 +353,12 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         // Rotation is not part of the polygon model (rotating rewrites the
         // vertices instead), so it pins at 0.
         rotation: 0,
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        // Nor is a scale: the vertices are the shape as it is drawn and the
+        // box is their bounds, so it pins at 1. No control sets one, and one
+        // kept from a file would make the frame and the hit area a different
+        // size from the shape.
+        scaleX: 1,
+        scaleY: 1,
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
@@ -397,8 +401,8 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         gradientEnabled: false,
         gradientAngle: 0,
         rotation: 0,
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        scaleX: 1,
+        scaleY: 1,
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
@@ -422,8 +426,12 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         width: clampDimension(item.width),
         height: clampDimension(item.height),
         rotation: clampFinite(item.rotation, 0),
-        scaleX: clampFinite(item.scaleX, 1),
-        scaleY: clampFinite(item.scaleY, 1),
+        // A generator covers the canvas whatever its box says, so a scale
+        // means nothing for it and pins at 1. No control sets one, and one
+        // kept from a file would resize whatever does read the box (the SVG
+        // export sizes its picture by it).
+        scaleX: 1,
+        scaleY: 1,
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),

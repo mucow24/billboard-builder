@@ -17,6 +17,31 @@ import type { BandsGeneratorParams, GeneratorCanvasItem, ImageCanvasItem } from 
 import { rgba } from '../generators/colorUtils';
 
 describe('document normalizer', () => {
+  it('pins the scale of a polygon or line at 1: its vertices are its size', () => {
+    const vertices = [
+      { x: 100, y: 100 },
+      { x: 300, y: 100 },
+      { x: 300, y: 200 },
+      { x: 100, y: 200 },
+    ];
+    const polygon = { ...createPolygonItem(), vertices, scaleX: 0.5, scaleY: 2 };
+    const line = { ...createLineItem(), vertices: [vertices[0], vertices[2]], scaleX: 0.5 };
+    const [normalizedPolygon, normalizedLine] = normalizeProjectDocument({
+      nodes: [polygon, line],
+    }).nodes;
+
+    const box = { x: 100, y: 100, width: 200, height: 100, scaleX: 1, scaleY: 1 };
+    expect(normalizedPolygon).toMatchObject({ vertices, ...box });
+    expect(normalizedLine).toMatchObject(box);
+  });
+
+  it('pins the scale of a generator at 1: it covers the canvas whatever its box says', () => {
+    const generator = { ...createGeneratorItem('scanlines', 800, 600), scaleX: 2, scaleY: 0.5 };
+    const [normalized] = normalizeProjectDocument({ nodes: [generator] }).nodes;
+
+    expect(normalized).toMatchObject({ width: 800, height: 600, scaleX: 1, scaleY: 1 });
+  });
+
   it('derives a canonical image source transform from legacy crop data', () => {
     const imageItem = createImageItem({
       src: 'data:image/png;base64,AAA',
