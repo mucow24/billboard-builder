@@ -71,7 +71,7 @@ async function releaseAndSettle(page: Page) {
 }
 
 test.describe('group resize through the selection frame', () => {
-  test('GT-12 a group handle pressed off its centre moves the frame by the pointer travel, with no jump', async ({ page }) => {
+  test('GT-14 a group handle pressed off its centre moves the frame by the pointer travel, with no jump', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -137,7 +137,7 @@ test.describe('group resize through the selection frame', () => {
     expect(Number(first?.y)).toBeCloseTo(150, 3);
   });
 
-  test('GT-12 a side handle of a rotated group pressed off its centre keeps its offset too', async ({ page }) => {
+  test('GT-14 a side handle of a rotated group pressed off its centre keeps its offset too', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -187,7 +187,7 @@ test.describe('group resize through the selection frame', () => {
     }
   });
 
-  test('GT-13 a side handle of a rotated multi-selection dragged past the opposite edge keeps the items turned with the frame', async ({ page }) => {
+  test('GT-15 a side handle of a rotated multi-selection dragged past the opposite edge keeps the items turned with the frame', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
