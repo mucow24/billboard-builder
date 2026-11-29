@@ -46,7 +46,8 @@ export function createImageDescriptors(): InspectorFieldDescriptor[] {
       fieldOrder: 10,
       getValue: (item) => item.kind === 'image' && item.preserveAspectRatio,
       label: 'Preserve aspect ratio',
-      tooltip: "Keep the image's proportions when resizing it by dragging its handles on the canvas.",
+      tooltip:
+        "Keep the image's proportions however it is resized: by its handles on the canvas, with a group, or by typing a width or height. The lock beside W and H is this same setting.",
       propertyKey: 'preserveAspectRatio',
       sectionKey: 'image',
       sectionLabel: 'Image',

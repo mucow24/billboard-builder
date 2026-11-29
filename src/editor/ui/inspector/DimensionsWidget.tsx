@@ -69,7 +69,11 @@ export function DimensionsWidget({
       <button
         type="button"
         aria-label="Lock aspect ratio"
-        title="When locked, changing the width or height here changes the other to keep the same proportions."
+        title={
+          originalSize !== null
+            ? 'When locked, the image keeps its proportions however it is resized. This is the same setting as "Preserve aspect ratio".'
+            : 'When locked, changing the width or height here changes the other to keep the same proportions.'
+        }
         aria-pressed={lockedMixed ? 'mixed' : locked}
         className={[
           'dimensions-widget-lock',

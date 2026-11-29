@@ -112,7 +112,16 @@ async function inkAt(page: Page, points: Point[]) {
 const KINDS: Array<{ name: string; item: Record<string, unknown>; press: Point; width: number }> = [
   {
     name: 'image',
-    item: createImageFixture({ id: 'item', x: 200, y: 200, width: 160, height: 90 }),
+    // Unticked, so that Width % stretches it: a ticked image would take
+    // Height % 200 as well (DIM-09).
+    item: createImageFixture({
+      id: 'item',
+      x: 200,
+      y: 200,
+      width: 160,
+      height: 90,
+      preserveAspectRatio: false,
+    }),
     press: { x: 260, y: 240 },
     width: 160,
   },
@@ -314,6 +323,8 @@ test.describe('items scaled with Width % and Height %', () => {
   });
 
   test('SCL-04 focusing and leaving W or H of a scaled image changes nothing', async ({ page }) => {
+    // "Preserve aspect ratio" is ticked (the fixture's default), which is the
+    // image's ratio lock for typed sizes too.
     const image = createImageFixture({
       id: 'item',
       x: 200,
@@ -322,7 +333,6 @@ test.describe('items scaled with Width % and Height %', () => {
       height: 200,
       originalWidth: 400,
       originalHeight: 200,
-      lockAspectRatio: true,
     });
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([image]), 'scl-04.json');

@@ -186,9 +186,14 @@ describe('selectionInspectorModel', () => {
     // Reset original — rectangle (no-op)
     expect(bc({ kind: 'resetOriginal' })).toEqual({});
 
-    // Image dimension actions scale sourceTransform
+    // Image dimension actions scale sourceTransform. An image follows its own
+    // "Preserve aspect ratio" setting, not the action's `locked` (see the two
+    // describes below), so the image here is ticked to match each action.
     const bcImg = (action: DimensionAction) =>
-      dimImage?.descriptor.buildChange({ item: image }, action as never);
+      dimImage?.descriptor.buildChange(
+        { item: { ...image, preserveAspectRatio: 'locked' in action && action.locked } },
+        action as never
+      );
 
     // absWidth unlocked — scales sourceTransform.width proportionally, normalizes scaleX to 1
     expect(bcImg({ kind: 'absWidth', value: 200, locked: false })).toEqual({
@@ -288,6 +293,60 @@ describe('selectionInspectorModel', () => {
         width: 200,
         height: 300,
       });
+    });
+
+    it('an unticked image is not locked by the chain state of another selected item', () => {
+      // In a mixed selection the widget passes one `locked` for every item.
+      expect(typedSize(false, { kind: 'absWidth', value: 200, locked: true })).toEqual({
+        width: 200,
+        height: 300,
+      });
+    });
+  });
+
+  describe('the chain lock of an image is its "Preserve aspect ratio" setting', () => {
+    const environment = buildInspectorEnvironment([], []);
+    const dimensionsOf = (preserveAspectRatio: boolean, lockAspectRatio: boolean) => {
+      const image = {
+        ...createImageItem({
+          src: 'data:image/png;base64,abc',
+          mimeType: 'image/png',
+          originalWidth: 800,
+          originalHeight: 600,
+        }),
+        preserveAspectRatio,
+        lockAspectRatio,
+      };
+      const field = buildSelectionInspectorSections([image], environment)
+        .find((s) => s.key === 'geometry')
+        ?.fields.find((f) => f.descriptor.propertyKey === 'dimensions');
+      if (!field || field.descriptor.controlKind !== 'custom') throw new Error('dimensions field not found');
+      return { field, image };
+    };
+
+    it('shows locked for a ticked image and unlocked for an unticked one, whatever lockAspectRatio holds', () => {
+      expect(dimensionsOf(true, false).field.selectorStates.lockAspectRatio.value).toBe(true);
+      expect(dimensionsOf(false, true).field.selectorStates.lockAspectRatio.value).toBe(false);
+    });
+
+    it('toggles preserveAspectRatio, not lockAspectRatio', () => {
+      const { field, image } = dimensionsOf(true, false);
+      expect(
+        field.descriptor.buildChange({ item: image }, { kind: 'setLock', value: false } as never)
+      ).toEqual({ preserveAspectRatio: false });
+      expect(
+        field.descriptor.buildChange({ item: image }, { kind: 'setLock', value: true } as never)
+      ).toEqual({ preserveAspectRatio: true });
+    });
+
+    it('shows mixed for a ticked image selected with an unlocked rectangle', () => {
+      const { image } = dimensionsOf(true, false);
+      const rect = createRectangleItem({ lockAspectRatio: false });
+      const field = buildSelectionInspectorSections([image, rect], environment)
+        .find((s) => s.key === 'geometry')
+        ?.fields.find((f) => f.descriptor.propertyKey === 'dimensions');
+      if (!field || field.descriptor.controlKind !== 'custom') throw new Error('dimensions field not found');
+      expect(field.selectorStates.lockAspectRatio.isMixed).toBe(true);
     });
   });
 
