@@ -108,8 +108,24 @@ export function ColorPickerControl({
       setIsOpen(false);
     }
 
+    // Escape closes the picker wherever focus is: on its button, or on the
+    // page body after a click on the wheel, which takes no focus. Taken in the
+    // capture phase with preventDefault, as the toolbar menus do, so the
+    // canvas shortcuts leave it alone. Inside the panel its own handlers
+    // close it (the hex field puts its draft back first).
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      if (event.target instanceof Node && panelRef.current?.contains(event.target)) return;
+      event.preventDefault();
+      setIsOpen(false);
+    }
+
     document.addEventListener('pointerdown', handlePointerDown, true);
-    return () => document.removeEventListener('pointerdown', handlePointerDown, true);
+    document.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown, true);
+      document.removeEventListener('keydown', handleKeyDown, true);
+    };
   }, [isOpen, inline]);
 
   function commitDraftHex(closeAfterCommit = false) {
@@ -233,6 +249,7 @@ export function ColorPickerControl({
                 style={panelStyle}
                 onKeyDown={(event) => {
                   if (event.key === 'Escape') {
+                    event.preventDefault();
                     setIsOpen(false);
                   }
                 }}

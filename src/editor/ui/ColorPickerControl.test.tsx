@@ -175,6 +175,42 @@ describe('ColorPickerControl', () => {
     expect(screen.queryByLabelText('Fill hex')).not.toBeInTheDocument();
   });
 
+  it('takes Escape wherever focus is, so the canvas shortcuts see it handled', async () => {
+    const user = userEvent.setup();
+    const seen: boolean[] = [];
+    const recordDefaultPrevented = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') seen.push(event.defaultPrevented);
+    };
+    document.addEventListener('keydown', recordDefaultPrevented);
+
+    try {
+      render(<ColorPickerControl label="Fill" value="#33669980" onChange={vi.fn()} />);
+
+      // Focus on the picker's button.
+      await user.click(screen.getByRole('button', { name: /fill/i }));
+      await user.keyboard('{Escape}');
+      expect(screen.queryByLabelText('Fill hex')).not.toBeInTheDocument();
+
+      // Focus on the page body, as after a click on the wheel.
+      await user.click(screen.getByRole('button', { name: /fill/i }));
+      (document.activeElement as HTMLElement).blur();
+      await user.keyboard('{Escape}');
+      expect(screen.queryByLabelText('Fill hex')).not.toBeInTheDocument();
+
+      // Focus inside the panel.
+      await user.click(screen.getByRole('button', { name: /fill/i }));
+      screen.getByRole('button', { name: 'Mock wheel' }).focus();
+      await user.keyboard('{Escape}');
+      expect(screen.queryByLabelText('Fill hex')).not.toBeInTheDocument();
+
+      // Closed, the picker leaves Escape alone.
+      await user.keyboard('{Escape}');
+      expect(seen).toEqual([true, true, true, false]);
+    } finally {
+      document.removeEventListener('keydown', recordDefaultPrevented);
+    }
+  });
+
   describe('history interaction bracketing', () => {
     beforeEach(() => {
       useEditorStore.setState({ editor: createDefaultEditorState() });
