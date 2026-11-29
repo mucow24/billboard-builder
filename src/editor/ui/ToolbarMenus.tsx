@@ -1,7 +1,7 @@
 /* eslint-disable react-refresh/only-export-components -- GENERATOR_ICONS shared with ToolPalette */
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
-import { CANVAS_PRESETS } from '../document/documentDefaults';
+import { CANVAS_PRESETS, MAX_CANVAS_DIMENSION } from '../document/documentDefaults';
 import type { CanvasSize } from '../document/documentTypes';
 import { useHistoryInteraction } from '../state/useHistoryInteraction';
 import { ColorPickerControl } from './ColorPickerControl';
@@ -143,6 +143,9 @@ interface CanvasSizeInputProps {
  * One of the two custom size boxes. It is a component of its own so that its
  * wheel listener is attached when the box mounts, which is when the Size
  * flyout opens, not when the menu around it first renders.
+ *
+ * A typed size goes to the canvas as typed; the document rounds it to whole
+ * pixels and caps it at `MAX_CANVAS_DIMENSION`, and the box shows the result.
  */
 function CanvasSizeInput({ label, onChange, value }: CanvasSizeInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -154,6 +157,7 @@ function CanvasSizeInput({ label, onChange, value }: CanvasSizeInputProps) {
     digits: 0,
     integer: true,
     min: 1,
+    max: MAX_CANVAS_DIMENSION,
     step: 1,
     onStep: (next) => {
       setDraft(String(next));
@@ -178,6 +182,7 @@ function CanvasSizeInput({ label, onChange, value }: CanvasSizeInputProps) {
       aria-label={label}
       type="number"
       min={1}
+      max={MAX_CANVAS_DIMENSION}
       value={draft}
       onBlur={() => {
         setDraft(String(value));
