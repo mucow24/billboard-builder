@@ -3,6 +3,7 @@ import { expect, test, type ElementHandle, type Page } from '@playwright/test';
 import {
   canvasPointsToPage,
   collectLeafNodes,
+  createPolygonFixture,
   createProjectDocument,
   createRectangleFixture,
   openFreshEditor,
@@ -40,18 +41,34 @@ type PointerStep = {
   settle?: boolean;
 };
 
-async function dispatchPointerSteps(
-  page: Page,
-  steps: PointerStep[],
-  clickFirst: ElementHandle<HTMLElement | SVGElement> | null = null,
-) {
+type KeyStroke = { key: string; code: string; shiftKey?: boolean };
+type BeforeSteps = {
+  /** Clicked before the first step. */
+  click?: ElementHandle<HTMLElement | SVGElement>;
+  /**
+   * Pressed in order before the first step (after `click`), and all released
+   * after the last: a key such as Space is held through the steps.
+   */
+  keys?: KeyStroke[];
+};
+
+async function dispatchPointerSteps(page: Page, steps: PointerStep[], before: BeforeSteps = {}) {
   await page.evaluate(
-    async ({ steps: pointerSteps, clickFirst: button }) => {
+    async ({ steps: pointerSteps, click: button, keys }) => {
       const flushMicrotasks = async () => {
         for (let i = 0; i < 10; i += 1) await Promise.resolve();
       };
+      const sendKey = (type: 'keydown' | 'keyup', stroke: KeyStroke) => {
+        document.body.dispatchEvent(
+          new KeyboardEvent(type, { ...stroke, bubbles: true, cancelable: true, composed: true, view: window }),
+        );
+      };
       if (button) {
         (button as HTMLElement).click();
+        await flushMicrotasks();
+      }
+      for (const stroke of keys ?? []) {
+        sendKey('keydown', stroke);
         await flushMicrotasks();
       }
       let held = false;
@@ -88,8 +105,11 @@ async function dispatchPointerSteps(
           await new Promise((resolve) => setTimeout(resolve, 30));
         }
       }
+      for (const stroke of keys ?? []) {
+        sendKey('keyup', stroke);
+      }
     },
-    { steps, clickFirst },
+    { steps, click: before.click ?? null, keys: before.keys ?? [] },
   );
 }
 
@@ -153,7 +173,7 @@ test.describe('a press right after a gesture sees the state that gesture left', 
     const [from, to] = rounded(await canvasPointsToPage(page, [{ x: 120, y: 120 }, { x: 340, y: 280 }]));
     const rectangleButton = await toolButton(page, 'Rect').elementHandle();
 
-    await dispatchPointerSteps(page, dragSteps(from, to), rectangleButton);
+    await dispatchPointerSteps(page, dragSteps(from, to), { click: rectangleButton ?? undefined });
 
     await openLayersTab(page);
     await expect(page.locator('.layer-row')).toHaveCount(1);
@@ -196,5 +216,140 @@ test.describe('a press right after a gesture sees the state that gesture left', 
     expect(saved.left.x).toBeGreaterThan(290);
     expect(saved.left.x).toBeLessThan(310);
     expect(saved.right.x + saved.right.width).toBeGreaterThan(680);
+  });
+});
+
+// The items and the selection handles are Pixi components: what they do with
+// a press must not depend on the props of the scene's last render either.
+test.describe('a press on an item or a handle right after a change sees that change', () => {
+  const shiftRight: KeyStroke = { key: 'ArrowRight', code: 'ArrowRight', shiftKey: true };
+
+  test('choosing the Rectangle tool, then at once dragging on an item, draws a rectangle over it', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([createRectangleFixture({ id: 'existing', x: 100, y: 600, width: 300, height: 300 })]),
+    );
+    await setCanvasTestHooksEnabled(page, false);
+    const [from, to] = rounded(await canvasPointsToPage(page, [{ x: 180, y: 680 }, { x: 340, y: 840 }]));
+    const rectangleButton = await toolButton(page, 'Rect').elementHandle();
+
+    await dispatchPointerSteps(page, dragSteps(from, to), { click: rectangleButton ?? undefined });
+
+    await openLayersTab(page);
+    await expect(page.locator('.layer-row')).toHaveCount(2);
+    const saved = await savedItems(page);
+    expect(saved.existing).toEqual({ x: 100, y: 600, width: 300 });
+  });
+
+  test('pressing Space, then at once dragging on an item, pans the view and leaves the item', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([createRectangleFixture({ id: 'existing', x: 100, y: 600, width: 300, height: 300 })]),
+    );
+    await setCanvasTestHooksEnabled(page, false);
+    const [originBefore] = await canvasPointsToPage(page, [{ x: 0, y: 0 }]);
+    const [from, to] = rounded(await canvasPointsToPage(page, [{ x: 200, y: 700 }, { x: 360, y: 860 }]));
+
+    await dispatchPointerSteps(page, dragSteps(from, to), { keys: [{ key: ' ', code: 'Space' }] });
+
+    const [originAfter] = await canvasPointsToPage(page, [{ x: 0, y: 0 }]);
+    expect(originAfter.x - originBefore.x).toBeCloseTo(to.x - from.x, 0);
+    expect(originAfter.y - originBefore.y).toBeCloseTo(to.y - from.y, 0);
+    const saved = await savedItems(page);
+    expect(saved.existing).toEqual({ x: 100, y: 600, width: 300 });
+  });
+
+  test('drawing a rectangle, then at once clicking an item, selects the item', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([createRectangleFixture({ id: 'existing', x: 640, y: 100, width: 200, height: 200 })]),
+    );
+    await setCanvasTestHooksEnabled(page, false);
+    await selectTool(page, 'Rect');
+    const [from, to, onItem] = rounded(
+      await canvasPointsToPage(page, [{ x: 120, y: 620 }, { x: 340, y: 780 }, { x: 740, y: 200 }]),
+    );
+
+    // Drawing hands the canvas back to the Select tool: the click must reach
+    // the item, not the canvas handler the Rectangle tool sends presses to.
+    await dispatchPointerSteps(page, [
+      ...dragSteps(from, to),
+      { kind: 'down', at: onItem },
+      { kind: 'up', at: onItem },
+    ]);
+
+    await expect.poll(async () => (await readRenderSnapshot(page)).selectedNodeIds).toEqual(['existing']);
+    await openLayersTab(page);
+    await expect(page.locator('.layer-row')).toHaveCount(2);
+  });
+
+  test('nudging an item, then at once resizing it by a handle, keeps the nudge', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([createRectangleFixture({ id: 'box', x: 100, y: 640, width: 200, height: 100 })]),
+    );
+    await setCanvasTestHooksEnabled(page, false);
+    await page.keyboard.press('ControlOrMeta+a');
+    await expect.poll(async () => (await readRenderSnapshot(page)).selectedNodeIds).toEqual(['box']);
+    // The scene still draws the east handle where it was before the nudge.
+    const [eastHandle, eastEnd] = rounded(await canvasPointsToPage(page, [{ x: 300, y: 690 }, { x: 400, y: 690 }]));
+
+    // Four Shift+Right nudges: 20 canvas pixels to the right.
+    await dispatchPointerSteps(page, dragSteps(eastHandle, eastEnd), {
+      keys: [shiftRight, shiftRight, shiftRight, shiftRight],
+    });
+
+    await expect.poll(async () => (await readRenderSnapshot(page)).sessionKind ?? null).toBeNull();
+    const saved = await savedItems(page);
+    expect(saved.box.x).toBeGreaterThan(115);
+    expect(saved.box.x).toBeLessThan(125);
+    expect(saved.box.width).toBeGreaterThan(250);
+  });
+
+  test('pressing Space, then at once dragging a handle, pans the view and leaves the item', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([createRectangleFixture({ id: 'box', x: 100, y: 640, width: 200, height: 100 })]),
+    );
+    await setCanvasTestHooksEnabled(page, false);
+    await page.keyboard.press('ControlOrMeta+a');
+    await expect.poll(async () => (await readRenderSnapshot(page)).selectedNodeIds).toEqual(['box']);
+    const [originBefore] = await canvasPointsToPage(page, [{ x: 0, y: 0 }]);
+    const [eastHandle, eastEnd] = rounded(await canvasPointsToPage(page, [{ x: 300, y: 690 }, { x: 400, y: 690 }]));
+
+    await dispatchPointerSteps(page, dragSteps(eastHandle, eastEnd), { keys: [{ key: ' ', code: 'Space' }] });
+
+    const [originAfter] = await canvasPointsToPage(page, [{ x: 0, y: 0 }]);
+    expect(originAfter.x - originBefore.x).toBeCloseTo(eastEnd.x - eastHandle.x, 0);
+    expect(originAfter.y - originBefore.y).toBeCloseTo(eastEnd.y - eastHandle.y, 0);
+    const saved = await savedItems(page);
+    expect(saved.box).toEqual({ x: 100, y: 640, width: 200 });
+  });
+
+  test('nudging a polygon, then at once dragging one of its vertices, keeps the nudge', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(page, createProjectDocument([createPolygonFixture({ id: 'poly' })]));
+    await setCanvasTestHooksEnabled(page, false);
+    await page.keyboard.press('ControlOrMeta+a');
+    await expect.poll(async () => (await readRenderSnapshot(page)).selectedNodeIds).toEqual(['poly']);
+    // The scene still draws the first vertex where it was before the nudge.
+    const [vertex, vertexEnd] = rounded(await canvasPointsToPage(page, [{ x: 200, y: 200 }, { x: 150, y: 150 }]));
+
+    await dispatchPointerSteps(page, dragSteps(vertex, vertexEnd), {
+      keys: [shiftRight, shiftRight, shiftRight, shiftRight],
+    });
+
+    await expect.poll(async () => (await readRenderSnapshot(page)).sessionKind ?? null).toBeNull();
+    const project = (await saveAndReadProject(page)) as { nodes: Array<Record<string, unknown>> };
+    const [polygon] = collectLeafNodes(project.nodes);
+    const vertices = polygon.vertices as Point[];
+    // The vertices that were not dragged keep the nudge: 440 + 20.
+    expect(vertices[2].x).toBeGreaterThan(455);
+    expect(vertices[2].x).toBeLessThan(465);
   });
 });

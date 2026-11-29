@@ -19,6 +19,7 @@ import { createPixiRendererHandle } from '../renderer/pixiRendererHandle';
 
 import { PixiImageCropContent, PixiImageCropOverlay } from './PixiImageCropOverlay';
 import { PixiItemLayer } from './PixiItemLayer';
+import type { ItemPressMode } from './PixiItemLayer';
 import { CHECKERBOARD_ALPHA, CHECKERBOARD_TILE_SCALE, getCheckerboardTile } from './checkerboardTile';
 import { PixiHoverOutline, PixiSelectionOverlay } from './PixiSelectionOverlay';
 import type { HoverOutline } from './hoverOutline';
@@ -95,6 +96,14 @@ interface PixiCanvasSceneProps {
     nativeEvent?: MouseEvent,
   ) => void;
   onStageMouseDown: (event: CanvasPointerEvent) => void;
+  /** What a press on an item is for, as the editor is now (see ItemPressMode). */
+  readItemPressMode: () => ItemPressMode;
+  /**
+   * Whether a press on a selection handle is the handle's, as the editor is
+   * now: not while the Hand or Zoom tool is on, or Space is held with no
+   * gesture under way.
+   */
+  readHandlesTakePress: () => boolean;
   onStageMouseLeave: () => void;
   onStageMouseMove: (event: CanvasPointerEvent) => void;
   onStageMouseUp: (event: CanvasPointerEvent) => void;
@@ -156,6 +165,8 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
       hoverOutline,
       onItemHoverChange,
       onStageMouseDown,
+      readItemPressMode,
+      readHandlesTakePress,
       onStageMouseLeave,
       onStageMouseMove,
       onStageMouseUp,
@@ -230,6 +241,12 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
       },
       [onStageWheel],
     );
+    // A press on an item under another tool than Select is the canvas's:
+    // the stage handler gets it as a press on the canvas surface.
+    const handleItemCanvasPress = useCallback(
+      (e: FederatedPointerEvent) => onStageMouseDown({ ...normalizePixiEvent(e), isCanvasSurface: true }),
+      [onStageMouseDown],
+    );
     const handleMouseLeave = useCallback(
       () => onStageMouseLeave(),
       [onStageMouseLeave],
@@ -237,10 +254,22 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
 
     // A press on a selection handle pans or zooms instead of transforming
     // while the Hand or Zoom tool is active, or Space is held with no gesture
-    // under way (as `isPanGesture` decides for presses elsewhere). A middle
-    // press pans whatever the tool: the handles pass it on themselves.
+    // under way (as `isPanGesture` decides for presses elsewhere). That is
+    // decided when the press comes (readHandlesTakePress): this render's
+    // answer would lag behind a tool change or a press of Space, so it only
+    // picks the handles' cursor. A middle press pans whatever the tool: the
+    // handles pass it on themselves.
     const handlesInteractive =
       activeTool !== 'pan' && activeTool !== 'zoom' && !(spacebarHeld && !session);
+    const passHandlePress = useCallback(
+      (e: FederatedPointerEvent) => {
+        if (readHandlesTakePress()) return false;
+        e.stopPropagation();
+        onStageMouseDown(normalizePixiEvent(e));
+        return true;
+      },
+      [onStageMouseDown, readHandlesTakePress],
+    );
 
     // --- Filter cropped item out of normal rendering -----------------------
     const sceneItems = cropSession
@@ -451,14 +480,14 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
               <pixiContainer ref={exportContainerRef} label="export-content">
                 <pixiGraphics label="canvas-surface" draw={drawBackground} eventMode="none" />
                 <PixiItemLayer
-                  activeTool={activeTool}
                   canvasWidth={canvasWidth}
                   canvasHeight={canvasHeight}
                   items={sceneItems}
                   onItemPointerDown={handleItemPointerDown}
                   onItemDoubleClick={handleItemDoubleClick}
+                  onCanvasPress={handleItemCanvasPress}
+                  readItemPressMode={readItemPressMode}
                   onItemHoverChange={onItemHoverChange}
-                  spacebarHeld={spacebarHeld}
                   startPanDrag={startPanDrag}
                   toCanvasPointer={toCanvasPointer}
                   zoom={zoom}
@@ -511,6 +540,7 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
                 showGroupSelection={showGroupSelection}
                 hideTransformHandles={hideTransformHandles}
                 handlesInteractive={handlesInteractive}
+                passHandlePress={passHandlePress}
                 groupOverlayFrame={groupOverlayFrame}
                 zoom={zoom}
                 beginResize={beginResize}

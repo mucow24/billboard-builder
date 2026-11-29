@@ -366,6 +366,69 @@ describe('useCanvasInteractionSession', () => {
     expect(changes.rotation).toBeCloseTo(90, 0);
   });
 
+  // The handles hand in the item as the Pixi scene last drew it, which can be
+  // a render behind the document (a nudge, an undo).
+  it('starts no handle gesture on an item that is no longer in the document', () => {
+    const kept = createRectangleItem({ x: 200, y: 120, width: 240, height: 120 });
+    const gone = createRectangleItem({ x: 500, y: 120, width: 240, height: 120 });
+    const gonePolygon = createPolygonItem();
+    const params = createHookParams({
+      document: createDocument([kept]),
+    });
+    const { result } = renderHook(() => useCanvasInteractionSession(params));
+    const handlePoint = getShapeHandlePoints(gone)['top-center'];
+
+    act(() => {
+      result.current.beginResize(gone, 'top-center', handlePoint);
+    });
+    expect(result.current.session).toBeNull();
+    act(() => {
+      result.current.beginRotate(gone, { x: handlePoint.x, y: handlePoint.y - 100 });
+    });
+    expect(result.current.session).toBeNull();
+    act(() => {
+      result.current.beginPolygonVertexHandle(gonePolygon, 0, gonePolygon.vertices[0]);
+    });
+    expect(result.current.session).toBeNull();
+    act(() => {
+      result.current.beginPolygonEdgeInsert(gonePolygon, 0, gonePolygon.vertices[0]);
+    });
+    expect(result.current.session).toBeNull();
+    act(() => {
+      result.current.handleStageMouseUp(makeStageEvent({ x: handlePoint.x, y: handlePoint.y + 60 }, 'shape'));
+    });
+
+    expect(params.onUpdateItem).not.toHaveBeenCalled();
+  });
+
+  it('starts a resize from the item as the document has it, not as the handle handed it in', () => {
+    const item = createRectangleItem({ x: 200, y: 120, width: 240, height: 120 });
+    // As the scene last drew it: 20 pixels higher, before a nudge down.
+    const drawn = { ...item, y: 100 };
+    const params = createHookParams({
+      document: createDocument([item]),
+    });
+    const { result } = renderHook(() => useCanvasInteractionSession(params));
+    const pressedAt = getShapeHandlePoints(drawn)['top-center'];
+
+    act(() => {
+      result.current.beginResize(drawn, 'top-center', pressedAt);
+    });
+    act(() => {
+      result.current.handleStageMouseUp(makeStageEvent({ x: pressedAt.x, y: pressedAt.y + 40 }, 'shape'));
+    });
+
+    // The top edge follows the pointer by 40 from where the document has it
+    // (120), and the bottom edge stays at the document's 240.
+    expect(params.onUpdateItem).toHaveBeenCalledWith(
+      item.id,
+      expect.objectContaining({
+        y: 160,
+        height: 80,
+      }),
+    );
+  });
+
   it('preserves the rotated group selection frame after commit', () => {
     const first = createRectangleItem({ x: 100, y: 100, width: 80, height: 40 });
     const second = createRectangleItem({ x: 220, y: 100, width: 80, height: 40 });

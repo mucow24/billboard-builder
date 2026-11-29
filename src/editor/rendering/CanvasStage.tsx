@@ -16,6 +16,7 @@ import { buildStageSceneHandlers } from './stage/stageHandlers';
 import { resolveHoverOutline } from './stage/hoverOutline';
 import { useCanvasDebugSnapshot } from './stage/useCanvasDebugSnapshot';
 import { useLatestCallbacks } from './stage/useLatestCallbacks';
+import type { ItemPressMode } from './stage/PixiItemLayer';
 import { useCanvasViewport, type FitObstructionRefs } from './stage/useCanvasViewport';
 import { useSettledZoom } from './stage/useSettledZoom';
 import { toOverlayStyle } from './stage/viewportMath';
@@ -283,6 +284,10 @@ export function CanvasStage({
     commitCropSession,
     handleItemDoubleClick,
     handleItemPointerDown,
+    readItemPressMode: (): ItemPressMode =>
+      activeTool !== 'select' ? 'canvas' : viewport.spacebarHeld ? 'pan' : 'item',
+    readHandlesTakePress: () =>
+      activeTool !== 'pan' && activeTool !== 'zoom' && !(viewport.spacebarHeld && !session),
   });
 
   return (
@@ -331,6 +336,8 @@ export function CanvasStage({
         rasterZoom={rasterZoom}
         onItemHoverChange={handleItemHoverChange}
         onStageMouseDown={sceneHandlers.onStageMouseDown}
+        readItemPressMode={sceneHandlers.readItemPressMode}
+        readHandlesTakePress={sceneHandlers.readHandlesTakePress}
         onStageMouseLeave={handleStageMouseLeave}
         onStageMouseMove={sceneHandlers.onStageMouseMove}
         onStageMouseUp={sceneHandlers.onStageMouseUp}
