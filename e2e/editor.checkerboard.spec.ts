@@ -64,7 +64,12 @@ async function canvasScreenRect(page: Page, width: number, height: number): Prom
     { x: 0, y: 0 },
     { x: width, y: height },
   ]);
-  return { left: topLeft.x, top: topLeft.y, right: bottomRight.x, bottom: bottomRight.y };
+  return {
+    left: topLeft.x,
+    top: topLeft.y,
+    right: bottomRight.x,
+    bottom: bottomRight.y,
+  };
 }
 
 function intersect(a: Rect, b: Rect): Rect | null {
@@ -114,7 +119,12 @@ async function checkerboardRegions(page: Page, width: number, height: number, cl
  */
 async function regionDeviations(page: Page, clip: Rect, regions: PixelRegion[]) {
   const screenshot = await page.screenshot({
-    clip: { x: clip.left, y: clip.top, width: clip.right - clip.left, height: clip.bottom - clip.top },
+    clip: {
+      x: clip.left,
+      y: clip.top,
+      width: clip.right - clip.left,
+      height: clip.bottom - clip.top,
+    },
     scale: 'css',
   });
   return page.evaluate(
@@ -153,38 +163,78 @@ async function regionDeviations(page: Page, clip: Rect, regions: PixelRegion[]) 
         return { label: region.label, pixels, worst, worstPixel };
       });
     },
-    { base64: screenshot.toString('base64'), origin: { x: clip.left, y: clip.top }, regions },
+    {
+      base64: screenshot.toString('base64'),
+      origin: { x: clip.left, y: clip.top },
+      regions,
+    },
   );
 }
 
-/** Every channel of every pixel in `rect` is within one level of the others. */
-async function expectUniform(page: Page, rect: Rect) {
+/**
+ * Across `band`, a strip just outside the canvas, nothing steps at the cell
+ * boundaries: the brightness a few pixels before each boundary (in `axis`)
+ * matches the brightness a few pixels after it. A checkerboard that spilled
+ * past the canvas would step by some 6 levels there; the page's background is
+ * a smooth gradient, so it is not uniform, but changes far less than that over
+ * a few pixels.
+ */
+async function expectNoCellEdges(page: Page, band: Rect, axis: 'x' | 'y', boundaries: number[]) {
   const screenshot = await page.screenshot({
-    clip: { x: rect.left, y: rect.top, width: rect.right - rect.left, height: rect.bottom - rect.top },
+    clip: {
+      x: band.left,
+      y: band.top,
+      width: band.right - band.left,
+      height: band.bottom - band.top,
+    },
     scale: 'css',
   });
-  const spread = await page.evaluate(async (base64) => {
-    const image = new Image();
-    image.src = `data:image/png;base64,${base64}`;
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = image.width;
-    canvas.height = image.height;
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('no 2d context');
-    context.drawImage(image, 0, 0);
-    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-    const low = [255, 255, 255];
-    const high = [0, 0, 0];
-    for (let i = 0; i < data.length; i += 4) {
-      for (let channel = 0; channel < 3; channel += 1) {
-        low[channel] = Math.min(low[channel], data[i + channel]);
-        high[channel] = Math.max(high[channel], data[i + channel]);
-      }
-    }
-    return Math.max(...high.map((value, channel) => value - low[channel]));
-  }, screenshot.toString('base64'));
-  expect(spread).toBeLessThanOrEqual(1);
+  const steps = await page.evaluate(
+    async ({ base64, axis, boundaries }) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${base64}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('no 2d context');
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+      const length = axis === 'y' ? canvas.height : canvas.width;
+      const across = axis === 'y' ? canvas.width : canvas.height;
+      /** Mean of each channel over the line of pixels at `at` along `axis`. */
+      const line = (at: number) => {
+        const sum = [0, 0, 0];
+        for (let i = 0; i < across; i += 1) {
+          const index = (axis === 'y' ? at * canvas.width + i : i * canvas.width + at) * 4;
+          for (let channel = 0; channel < 3; channel += 1) sum[channel] += data[index + channel];
+        }
+        return sum.map((value) => value / across);
+      };
+      return boundaries
+        .map((boundary) => ({
+          before: Math.floor(boundary) - 3,
+          after: Math.ceil(boundary) + 3,
+          boundary,
+        }))
+        .filter(({ before, after }) => before >= 0 && after < length)
+        .map(({ before, after, boundary }) => {
+          const [a, b] = [line(before), line(after)];
+          return {
+            boundary,
+            step: Math.max(...a.map((value, channel) => Math.abs(value - b[channel]))),
+          };
+        });
+    },
+    {
+      base64: screenshot.toString('base64'),
+      axis,
+      boundaries: boundaries.map((boundary) => boundary - (axis === 'y' ? band.top : band.left)),
+    },
+  );
+  expect(steps.length).toBeGreaterThan(2);
+  expect(steps.filter(({ step }) => step > 2.5)).toEqual([]);
 }
 
 test.describe('canvas checkerboard', () => {
@@ -212,18 +262,37 @@ test.describe('canvas checkerboard', () => {
 
     // Nothing of the checkerboard past the canvas's right and bottom edges
     // (clear of the canvas border's glow).
-    await expectUniform(page, {
-      left: Math.ceil(fitted.right) + 6,
-      top: clear.top + 4,
-      right: Math.ceil(fitted.right) + 16,
-      bottom: clear.bottom - 4,
-    });
-    await expectUniform(page, {
-      left: clear.left + 4,
-      top: Math.ceil(fitted.bottom) + 6,
-      right: clear.right - 4,
-      bottom: Math.ceil(fitted.bottom) + 16,
-    });
+    const { zoom } = (await readStageDebug(page)).viewport;
+    const rowBoundaries = Array.from(
+      { length: Math.ceil(height / CELL_SIZE) },
+      (_, row) => fitted.top + row * CELL_SIZE * zoom,
+    );
+    const columnBoundaries = Array.from(
+      { length: Math.ceil(width / CELL_SIZE) },
+      (_, column) => fitted.left + column * CELL_SIZE * zoom,
+    );
+    await expectNoCellEdges(
+      page,
+      {
+        left: Math.ceil(fitted.right) + 6,
+        top: clear.top,
+        right: Math.ceil(fitted.right) + 16,
+        bottom: clear.bottom,
+      },
+      'y',
+      rowBoundaries,
+    );
+    await expectNoCellEdges(
+      page,
+      {
+        left: clear.left,
+        top: Math.ceil(fitted.bottom) + 6,
+        right: clear.right,
+        bottom: Math.ceil(fitted.bottom) + 16,
+      },
+      'x',
+      columnBoundaries,
+    );
 
     for (const zoomPercent of [null, 100, 1600] as const) {
       if (zoomPercent !== null) await typeZoom(page, zoomPercent);
@@ -278,10 +347,13 @@ test.describe('canvas checkerboard', () => {
     await expect(page.getByTestId('canvas-size')).toHaveText('16384 x 16384');
     const large = await timeHeightChanges(16384);
 
-    // Two frames are some 33 ms. Allow a lot for a busy machine, but not the
-    // hundreds of ms per change that drawing every cell takes.
-    expect(large, `ms per change at 16384 x 16384 (at 1024 x 1024: ${small.toFixed(1)} ms)`).toBeLessThan(
-      2 * small + 60,
-    );
+    // Two frames are some 33 ms, and a change takes about that at either size
+    // now. Drawing a rectangle per cell made a change at 16384 x 16384 take
+    // some 170 ms more than one at 1024 x 1024. Allow three frames of jitter
+    // on a busy machine.
+    expect(
+      large - small,
+      `ms more per change at 16384 x 16384 than at 1024 x 1024 (${small.toFixed(1)} ms)`,
+    ).toBeLessThan(50);
   });
 });
