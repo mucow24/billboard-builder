@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { z } from 'zod';
 
 import type { FavoritesSortDirection, FavoritesSortField } from './favoritesSort';
@@ -28,16 +28,27 @@ export function loadFavoritesPreferences(): FavoritesPreferences {
     const parsed = preferencesSchema.parse(JSON.parse(raw));
     return { sortField: parsed.sortField, sortDirection: parsed.sortDirection };
   } catch {
-    window.localStorage.removeItem(FAVORITES_PREFERENCES_STORAGE_KEY);
+    // Unreadable or invalid preferences (or storage that refuses access):
+    // fall back to the defaults, and drop the bad entry if storage allows it.
+    try {
+      window.localStorage.removeItem(FAVORITES_PREFERENCES_STORAGE_KEY);
+    } catch {
+      // Storage is blocked; nothing to clean up.
+    }
     return { ...DEFAULTS };
   }
 }
 
+/** Saves the preferences; blocked or full storage just means they are not remembered. */
 export function saveFavoritesPreferences(prefs: FavoritesPreferences): void {
-  window.localStorage.setItem(
-    FAVORITES_PREFERENCES_STORAGE_KEY,
-    JSON.stringify({ version: 1, ...prefs }),
-  );
+  try {
+    window.localStorage.setItem(
+      FAVORITES_PREFERENCES_STORAGE_KEY,
+      JSON.stringify({ version: 1, ...prefs }),
+    );
+  } catch {
+    // Storage is blocked or full.
+  }
 }
 
 export interface UseFavoritesPreferencesResult extends FavoritesPreferences {
@@ -47,22 +58,26 @@ export interface UseFavoritesPreferencesResult extends FavoritesPreferences {
 
 export function useFavoritesPreferences(): UseFavoritesPreferencesResult {
   const [prefs, setPrefs] = useState<FavoritesPreferences>(() => loadFavoritesPreferences());
+  // The latest preferences, so a setter can save outside the state updater
+  // (an updater must be pure, and may run more than once).
+  const prefsRef = useRef(prefs);
 
-  const setSortField = useCallback((sortField: FavoritesSortField) => {
-    setPrefs((prev) => {
-      const next = { ...prev, sortField };
-      saveFavoritesPreferences(next);
-      return next;
-    });
+  const update = useCallback((change: Partial<FavoritesPreferences>) => {
+    const next = { ...prefsRef.current, ...change };
+    prefsRef.current = next;
+    setPrefs(next);
+    saveFavoritesPreferences(next);
   }, []);
 
-  const setSortDirection = useCallback((sortDirection: FavoritesSortDirection) => {
-    setPrefs((prev) => {
-      const next = { ...prev, sortDirection };
-      saveFavoritesPreferences(next);
-      return next;
-    });
-  }, []);
+  const setSortField = useCallback(
+    (sortField: FavoritesSortField) => update({ sortField }),
+    [update],
+  );
+
+  const setSortDirection = useCallback(
+    (sortDirection: FavoritesSortDirection) => update({ sortDirection }),
+    [update],
+  );
 
   return {
     sortField: prefs.sortField,

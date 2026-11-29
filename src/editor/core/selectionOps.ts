@@ -16,6 +16,13 @@ export function normalizeSelectionForNodes(selectedNodeIds: string[], nodes: Rea
   });
 }
 
-export function selectAllNodes(nodes: ReadonlyArray<{ id: string; locked?: boolean }>): string[] {
-  return nodes.filter((node) => !node.locked).map((node) => node.id);
+/**
+ * The ids Ctrl+A selects: every top-level node the user can see and change. A
+ * hidden one is left out, so that Delete or the arrow keys after Ctrl+A do not
+ * act on layers that are not on the canvas.
+ */
+export function selectAllNodes(
+  nodes: ReadonlyArray<{ id: string; locked?: boolean; hidden?: boolean }>
+): string[] {
+  return nodes.filter((node) => !node.locked && !node.hidden).map((node) => node.id);
 }

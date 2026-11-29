@@ -32,7 +32,7 @@ import type {
   GuideLine,
   PolygonCanvasItem,
 } from '../document/documentTypes';
-import { getScalableStyle, scaleItemStyle } from '../document/itemStyleScale';
+import { getScalableStyle } from '../document/itemStyleScale';
 import { insertPolygonVertex, isLineItem } from '../document/polygonVertices';
 import { flattenVisibleLeafNodes } from '../document/sceneGraph';
 
@@ -121,11 +121,19 @@ interface GroupSessionBase extends InteractionSessionBase {
 export interface GroupDragSession extends GroupSessionBase {
   kind: 'group-drag';
   currentPointer: Point;
+  axisLock?: 'x' | 'y';
 }
 
 export interface GroupResizeSession extends GroupSessionBase {
   kind: 'group-resize';
   handle: ResizeHandle;
+  // The press point less the centre of the pressed handle. A press rarely
+  // lands on the exact centre, so the offset is kept for the whole drag and
+  // the frame's edge moves by the pointer's travel instead of jumping onto
+  // the pointer (single-item resize does the same).
+  pointerOffset: Point;
+  // Where the dragged handle is: the pointer less pointerOffset, then
+  // constrained and snapped.
   currentPointer: Point;
 }
 
@@ -186,6 +194,28 @@ export type InteractionCommit =
 
 export function currentSelectionSetSignature(itemIds: string[]): string {
   return [...itemIds].sort().join('\u0000');
+}
+
+/**
+ * A selection frame together with the set of items it was made for (their
+ * `currentSelectionSetSignature`). A frame's rotation says how that one set
+ * was turned as a whole; it means nothing for any other selection.
+ */
+export interface OwnedSelectionFrame {
+  frame: SelectionFrame;
+  selectionSignature: string;
+}
+
+/**
+ * The kept frame if it belongs to the selection with this signature, and null
+ * if it was made for other items: a different selection starts from an
+ * upright frame of its own.
+ */
+export function selectionFrameFor(
+  owned: OwnedSelectionFrame | null,
+  selectionSignature: string,
+): SelectionFrame | null {
+  return owned && owned.selectionSignature === selectionSignature ? owned.frame : null;
 }
 
 export function rotateGroupPointerDelta(
@@ -641,17 +671,26 @@ export function createGroupResizeSession(
   if (!activeSelectionFrame || selectedItems.length <= 1) {
     return null;
   }
+  const { bounds, rotation } = activeSelectionFrame;
+  const handlePoint = rotatePoint(
+    getGroupResizePointer(bounds, handle, bounds),
+    { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 },
+    rotation
+  );
   return {
     kind: 'group-resize',
     itemIds: selectedItems.map((item) => item.id),
     originalItems: selectedItems,
     previewItems: selectedItems,
     siblingItems,
-    bounds: activeSelectionFrame.bounds,
-    frameRotation: activeSelectionFrame.rotation,
+    bounds,
+    frameRotation: rotation,
     pointerStart: pointer,
     pointerSource,
-    currentPointer: pointer,
+    pointerOffset: { x: pointer.x - handlePoint.x, y: pointer.y - handlePoint.y },
+    // The handle itself, so the frame drawn before the first move is the
+    // frame that was grabbed.
+    currentPointer: handlePoint,
     handle,
     guides: [],
     snapDisabled: false,
@@ -834,8 +873,21 @@ export function resolveInteractionSession(
     case 'marquee':
       return { ...current, currentPointer: pointer };
     case 'group-drag': {
-      const dragDeltaX = pointer.x - current.pointerStart.x;
-      const dragDeltaY = pointer.y - current.pointerStart.y;
+      let dragDeltaX = pointer.x - current.pointerStart.x;
+      let dragDeltaY = pointer.y - current.pointerStart.y;
+      // Shift locks the drag to an axis, as for a single item ('drag' above).
+      let axisLock = current.axisLock;
+      if (currentWithModifiers.shiftConstrain) {
+        if (!axisLock && Math.hypot(dragDeltaX, dragDeltaY) >= 6) {
+          axisLock = Math.abs(dragDeltaX) >= Math.abs(dragDeltaY) ? 'x' : 'y';
+        }
+        if (axisLock === 'x') {
+          dragDeltaY = 0;
+        }
+        if (axisLock === 'y') {
+          dragDeltaX = 0;
+        }
+      }
 
       // When the frame is rotated, current.bounds is NOT the AABB.
       // Use the items' actual AABB for snap matching.
@@ -858,6 +910,7 @@ export function resolveInteractionSession(
       return {
         ...current,
         snapCache: cache,
+        axisLock,
         currentPointer: {
           x: current.pointerStart.x + totalDeltaX,
           y: current.pointerStart.y + totalDeltaY,
@@ -897,26 +950,31 @@ export function resolveInteractionSession(
               current.frameRotation
             )
           : p;
-      const buildPreviews = (resolvedPointer: Point) => {
-        const previews = buildGroupResizePreviews(
+      const buildPreviews = (resolvedPointer: Point) =>
+        buildGroupResizePreviews(
           current.originalItems,
           current.bounds,
           current.handle,
           resolvedPointer,
-          current.frameRotation
+          current.frameRotation,
+          // The previews scale their own settings: a text box is measured for
+          // its height once its font size is final.
+          scalesContents
+            ? getUniformScale(
+                current.bounds,
+                getGroupResizeFrame(current.bounds, current.handle, resolvedPointer, current.frameRotation).bounds
+              )
+            : 1
         );
-        if (!scalesContents) {
-          return previews;
-        }
-        const factor = getUniformScale(
-          current.bounds,
-          getGroupResizeFrame(current.bounds, current.handle, resolvedPointer, current.frameRotation).bounds
-        );
-        return previews.map((item) => scaleItemStyle(item, factor));
+
+      // Everything below works on where the handle is, not where the pointer is.
+      const handlePointer = {
+        x: pointer.x - current.pointerOffset.x,
+        y: pointer.y - current.pointerOffset.y,
       };
 
       if (current.snapDisabled || Math.abs(current.frameRotation) >= 0.001) {
-        const constrained = constrainGroupPointer(pointer);
+        const constrained = constrainGroupPointer(handlePointer);
         return {
           ...current,
           currentPointer: constrained,
@@ -924,7 +982,7 @@ export function resolveInteractionSession(
           previewItems: buildPreviews(constrained),
         };
       }
-      const rawRect = getGroupResizeRect(current.bounds, current.handle, constrainGroupPointer(pointer));
+      const rawRect = getGroupResizeRect(current.bounds, current.handle, constrainGroupPointer(handlePointer));
       const snapped = getResizeSnappedRect(
         rawRect,
         current.siblingItems,

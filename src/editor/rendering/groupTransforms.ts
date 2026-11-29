@@ -1,8 +1,10 @@
 import type { CanvasItem, PolygonCanvasItem } from '../document/documentTypes';
+import { scaleItemStyle } from '../document/itemStyleScale';
 import { polygonBounds } from '../document/polygonVertices';
 
 import { scaleImageSourceTransform } from './imagePresentation';
 import { getItemSelectionPoints, rotatePoint } from './selectionGeometry';
+import { measureWordWrappedTextHeight } from './textMeasurement';
 import { getRenderBox, type Point, type RenderBox } from './transformGeometry';
 
 interface ResizeFrameAxes {
@@ -46,6 +48,22 @@ function withImageSourceScaledToFrame(original: CanvasItem, resized: CanvasItem)
       resized.height / Math.max(before.height, 1),
     ),
   };
+}
+
+// What a resized box still needs once the frame has given it its place and
+// size. An image's source is scaled with its box. A scaling resize (styleScale
+// other than 1) multiplies the item's pixel-sized settings. And a text box is
+// made tall enough for its text, wrapped at the new width and measured at the
+// new font size: a narrower box wraps the text onto more lines, which would
+// otherwise run out of the box, its selection outline and its hit area. The
+// box grows downward along its own axis, as it does in a single-item resize.
+function finishResizedItem(original: CanvasItem, resized: CanvasItem, styleScale: number): CanvasItem {
+  const styled = scaleItemStyle(withImageSourceScaledToFrame(original, resized), styleScale);
+  if (styled.kind !== 'text') {
+    return styled;
+  }
+  const neededHeight = measureWordWrappedTextHeight(styled, styled.width);
+  return neededHeight > styled.height ? { ...styled, height: neededHeight } : styled;
 }
 
 function normalizeRect(rect: RenderBox): RenderBox {
@@ -133,6 +151,21 @@ function getResizedFrameAxes(
     bottom = axes.bottom;
   }
 
+  // A handle dragged past the opposite edge leaves the edges in reverse
+  // order. Mapping the items into such a frame mirrors them, and a mirrored
+  // box can only be written back as one turned a quarter or half turn, with
+  // its content turned too. Put the edges back in order and keep the frame at
+  // least 1 px, as normalizeRect does for an upright frame, so the items are
+  // scaled into the frame on both paths.
+  if (right < left) {
+    [left, right] = [right, left];
+  }
+  if (bottom < top) {
+    [top, bottom] = [bottom, top];
+  }
+  right = Math.max(right, left + 1);
+  bottom = Math.max(bottom, top + 1);
+
   return {
     ...axes,
     left,
@@ -181,89 +214,58 @@ function mapPointBetweenResizeFrames(
   );
 }
 
+// Rebuilds a box item from where a group resize put its four corners (top-left,
+// top-right, bottom-right, bottom-left).
+//
+// When the corners still make a rectangle (the item lines up with the frame, or
+// the resize is proportional) the item is exactly that rectangle. Otherwise the
+// item is turned against the frame and was stretched along one frame axis more
+// than the other, which makes its outline a parallelogram, and a box item can
+// only be a rectangle. No rectangle is that parallelogram, so the rule is:
+// the item's turn is the mapped top edge's, its width and height are the
+// lengths of the mapped top and left edges, and its centre is the
+// parallelogram's centre, which is where the frame's scaling puts the item's
+// own centre. Anchoring it at the mapped top-left corner instead (as this used
+// to) swings the rest of the box away from the parallelogram.
 function rebuildShapeItemFromCorners<T extends CanvasItem>(
   item: T,
   points: [Point, Point, Point, Point]
 ): T {
-  const vectors = (from: Point, to: Point) => ({
-    x: to.x - from.x,
-    y: to.y - from.y,
-  });
-  const magnitude = (vector: Point) => Math.hypot(vector.x, vector.y);
-  const cross = (first: Point, second: Point) => first.x * second.y - first.y * second.x;
-  const dot = (first: Point, second: Point) => first.x * second.x + first.y * second.y;
+  const [topLeft, topRight, bottomRight, bottomLeft] = points;
+  const widthVector = { x: topRight.x - topLeft.x, y: topRight.y - topLeft.y };
+  const heightVector = { x: bottomLeft.x - topLeft.x, y: bottomLeft.y - topLeft.y };
+  const mappedWidth = Math.hypot(widthVector.x, widthVector.y);
+  const mappedHeight = Math.hypot(heightVector.x, heightVector.y);
+  const width = Math.max(1, mappedWidth);
+  const height = Math.max(1, mappedHeight);
+  const radians = Math.atan2(widthVector.y, widthVector.x);
 
-  let best:
-    | {
-        anchor: Point;
-        widthVector: Point;
-        heightVector: Point;
-      }
-    | null = null;
+  const edgesProduct = mappedWidth * mappedHeight;
+  const isRectangle =
+    edgesProduct < 1e-9 ||
+    Math.abs(widthVector.x * heightVector.x + widthVector.y * heightVector.y) / edgesProduct <= 1e-3;
 
-  for (let index = 0; index < points.length; index += 1) {
-    const anchor = points[index];
-    const next = vectors(anchor, points[(index + 1) % points.length]);
-    const previous = vectors(anchor, points[(index + points.length - 1) % points.length]);
-    const candidates = [
-      {
-        widthVector: next,
-        heightVector: previous,
-      },
-      {
-        widthVector: previous,
-        heightVector: next,
-      },
-    ];
-
-    for (const candidate of candidates) {
-      const width = magnitude(candidate.widthVector);
-      const height = magnitude(candidate.heightVector);
-      if (width < 0.001 || height < 0.001) {
-        continue;
-      }
-      const orthogonality = Math.abs(dot(candidate.widthVector, candidate.heightVector)) / (width * height);
-      if (orthogonality > 1e-3) {
-        continue;
-      }
-      if (cross(candidate.widthVector, candidate.heightVector) <= 0) {
-        continue;
-      }
-      best = {
-        anchor,
-        widthVector: candidate.widthVector,
-        heightVector: candidate.heightVector,
-      };
-      break;
-    }
-
-    if (best) {
-      break;
-    }
-  }
-
-  if (!best) {
-    const [topLeft, topRight, , bottomLeft] = points;
-    best = {
-      anchor: topLeft,
-      widthVector: {
-        x: topRight.x - topLeft.x,
-        y: topRight.y - topLeft.y,
-      },
-      heightVector: {
-        x: bottomLeft.x - topLeft.x,
-        y: bottomLeft.y - topLeft.y,
-      },
+  let origin = topLeft;
+  if (!isRectangle) {
+    const center = {
+      x: (topLeft.x + topRight.x + bottomRight.x + bottomLeft.x) / 4,
+      y: (topLeft.y + topRight.y + bottomRight.y + bottomLeft.y) / 4,
+    };
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+    origin = {
+      x: center.x - (width / 2) * cos + (height / 2) * sin,
+      y: center.y - (width / 2) * sin - (height / 2) * cos,
     };
   }
 
   return {
     ...item,
-    x: best.anchor.x,
-    y: best.anchor.y,
-    width: Math.max(1, magnitude(best.widthVector)),
-    height: Math.max(1, magnitude(best.heightVector)),
-    rotation: (Math.atan2(best.widthVector.y, best.widthVector.x) * 180) / Math.PI,
+    x: origin.x,
+    y: origin.y,
+    width,
+    height,
+    rotation: (radians * 180) / Math.PI,
     scaleX: 1,
     scaleY: 1,
   };
@@ -338,41 +340,43 @@ function buildAxisAlignedGroupResizePreviews(
   items: CanvasItem[],
   bounds: RenderBox,
   handle: string,
-  currentPointer: Point
+  currentPointer: Point,
+  styleScale: number
 ): CanvasItem[] {
   const nextBounds = getResizedBoundsFromHandle(bounds, handle, currentPointer);
   return items.map((item) => {
     if (item.kind === 'polygon') {
-      return mapPolygonItem(item, (point) => scalePointWithinBounds(point, bounds, nextBounds));
+      return scaleItemStyle(
+        mapPolygonItem(item, (point) => scalePointWithinBounds(point, bounds, nextBounds)),
+        styleScale
+      );
     }
-    const [topLeft, topRight, , bottomLeft] = getItemSelectionPoints(item).map((point) =>
+    const mappedPoints = getItemSelectionPoints(item).map((point) =>
       scalePointWithinBounds(point, bounds, nextBounds)
-    );
-    const width = Math.max(1, Math.hypot(topRight.x - topLeft.x, topRight.y - topLeft.y));
-    const height = Math.max(1, Math.hypot(bottomLeft.x - topLeft.x, bottomLeft.y - topLeft.y));
-    const rotation = (Math.atan2(topRight.y - topLeft.y, topRight.x - topLeft.x) * 180) / Math.PI;
-    return withImageSourceScaledToFrame(item, {
-      ...item,
-      x: topLeft.x,
-      y: topLeft.y,
-      width,
-      height,
-      rotation,
-      scaleX: 1,
-      scaleY: 1,
-    });
+    ) as [Point, Point, Point, Point];
+    return finishResizedItem(item, rebuildShapeItemFromCorners(item, mappedPoints), styleScale);
   });
 }
 
+/**
+ * The selected items as a group resize shows them: each mapped from the frame
+ * that was grabbed into the frame the handle has been dragged to.
+ *
+ * `styleScale` is the factor a scaling resize (Alt on a corner) multiplies
+ * every item's pixel-sized settings by; 1 leaves them alone. It is applied
+ * here, not by the caller, because a text box has to be measured for its
+ * height after its font size is final.
+ */
 export function buildGroupResizePreviews(
   items: CanvasItem[],
   bounds: RenderBox,
   handle: string,
   currentPointer: Point,
-  frameRotation = 0
+  frameRotation = 0,
+  styleScale = 1
 ): CanvasItem[] {
   if (frameRotation === 0) {
-    return buildAxisAlignedGroupResizePreviews(items, bounds, handle, currentPointer);
+    return buildAxisAlignedGroupResizePreviews(items, bounds, handle, currentPointer, styleScale);
   }
 
   const fromAxes = getBaseResizeFrameAxes(bounds, frameRotation);
@@ -380,13 +384,16 @@ export function buildGroupResizePreviews(
 
   return items.map((item) => {
     if (item.kind === 'polygon') {
-      return mapPolygonItem(item, (point) => mapPointBetweenResizeFrames(point, fromAxes, toAxes));
+      return scaleItemStyle(
+        mapPolygonItem(item, (point) => mapPointBetweenResizeFrames(point, fromAxes, toAxes)),
+        styleScale
+      );
     }
 
     const mappedPoints = getItemSelectionPoints(item).map((point) =>
       mapPointBetweenResizeFrames(point, fromAxes, toAxes)
     ) as [Point, Point, Point, Point];
-    return withImageSourceScaledToFrame(item, rebuildShapeItemFromCorners(item, mappedPoints));
+    return finishResizedItem(item, rebuildShapeItemFromCorners(item, mappedPoints), styleScale);
   });
 }
 

@@ -179,6 +179,15 @@ export function useCropSession({
     });
   }, [documentItem, updateCropSession]);
 
+  // The image left the canvas under the session (deleted, cut, its insert
+  // undone, hidden): crop mode ends with it. There is nothing to write back.
+  useEffect(() => {
+    if (cropSession && documentItem?.kind !== 'image') {
+      updateGuides([]);
+      updateCropSession(null);
+    }
+  }, [cropSession, documentItem, updateGuides, updateCropSession]);
+
   const commitCropSession = useCallback(() => {
     const current = cropSessionRef.current;
     if (!current) {
@@ -440,6 +449,24 @@ export function useCropSession({
     return true;
   }, [updateGuides, updateCropSession, writePreviewToDocument]);
 
+  /** Drops the gesture in progress: crop mode stays, as it was before the press. */
+  const cancelCropInteraction = useCallback(() => {
+    const current = cropSessionRef.current;
+    if (!current || !current.activeInteraction) {
+      return false;
+    }
+    const previewItem = current.activeInteraction.initialPreviewItem;
+    updateGuides([]);
+    updateCropSession({
+      ...current,
+      previewItem,
+      fullImageItem: buildFullImageTransformItem(previewItem),
+      crop: previewItem.crop,
+      activeInteraction: null,
+    });
+    return true;
+  }, [updateGuides, updateCropSession]);
+
   return {
     cropSession,
     cropSessionRef,
@@ -452,5 +479,6 @@ export function useCropSession({
     beginCropFullRotate,
     advanceCropInteractionAtPointer,
     endCropInteraction,
+    cancelCropInteraction,
   };
 }
