@@ -220,13 +220,15 @@ export function useListReorder(
       },
 
       onKeyDown: (e: React.KeyboardEvent) => {
-        if (!e.altKey) return;
+        if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
 
+        // The grip's Alt+Arrow is its own, also at either end of the list
+        // where it moves nothing: the canvas would nudge its selection.
+        e.preventDefault();
+        e.stopPropagation();
         if (e.key === 'ArrowUp' && index > 0) {
-          e.preventDefault();
           onReorder(index, index - 1, null);
         } else if (e.key === 'ArrowDown' && index < itemCount - 1) {
-          e.preventDefault();
           onReorder(index, index + 2, null);
         }
       },

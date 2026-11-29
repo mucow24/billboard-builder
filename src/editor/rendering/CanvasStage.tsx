@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import type {
   CanvasItem,
@@ -71,6 +71,7 @@ export function CanvasStage({
   const updateSelectedItems = useEditorStore((s) => s.updateSelectedItems);
   const selectedPolygonVertex = useEditorStore((s) => s.editor.session.selectedPolygonVertex);
   const setSelectedPolygonVertex = useEditorStore((s) => s.setSelectedPolygonVertex);
+  const setCanvasGestureActive = useEditorStore((s) => s.setCanvasGestureActive);
 
   const onUpdateItem = useCallback(
     (itemId: string, changes: Partial<CanvasItem>) => {
@@ -163,6 +164,16 @@ export function CanvasStage({
     stageRef: stageRef,
     viewport: viewportState.viewport,
   });
+
+  // A drag, resize, rotate or marquee, or a crop drag, commits what it
+  // started from when it ends: an undo in the middle of it would be written
+  // over. Crop mode itself is not a gesture: each crop drag is an undo step
+  // of its own, and the session follows the document after an undo.
+  const canvasGestureActive = session !== null || Boolean(cropSession?.activeInteraction);
+  useEffect(() => {
+    setCanvasGestureActive(canvasGestureActive);
+  }, [canvasGestureActive, setCanvasGestureActive]);
+  useEffect(() => () => setCanvasGestureActive(false), [setCanvasGestureActive]);
 
   // The overlay highlights a vertex only on the polygon it belongs to.
   const selectedPolygonVertexIndex =
