@@ -84,6 +84,7 @@ function InteractiveHandle({
   plusGlyph = false,
   freeCore = null,
   interactive = true,
+  passPress,
   rotation = 0,
   onMouseDown,
 }: {
@@ -99,8 +100,12 @@ function InteractiveHandle({
   // box small on screen the handles would otherwise cover all of it, and the
   // item could be neither dragged nor double-clicked.
   freeCore?: HandleFreeCore | null;
-  // False lets presses through to the stage, as the Hand and Zoom tools need.
+  // False shows the stage's cursor over the handle, as the Hand and Zoom
+  // tools need. It comes from the scene's last render, so it only sets the
+  // cursor: whether a press is the handle's is `passPress`'s to decide.
   interactive?: boolean;
+  // Asked first on every press (see PixiSelectionOverlayProps.passHandlePress).
+  passPress?: (e: FederatedPointerEvent) => boolean;
   // Of the box the handle belongs to, in degrees: a resize cursor turns with it.
   rotation?: number;
   onMouseDown: (e: FederatedPointerEvent) => void;
@@ -132,15 +137,29 @@ function InteractiveHandle({
     };
   }, [radius, freeCore, x, y]);
 
+  const handleMouseDown = useCallback(
+    (e: FederatedPointerEvent) => {
+      if (passPress?.(e)) return;
+      onMouseDown(e);
+    },
+    [passPress, onMouseDown],
+  );
+
+  // The handle takes presses under every tool: an eventMode that followed the
+  // tool or the pan key would lag behind them by the scene's late commit.
+  let cursor = 'inherit';
+  if (interactive) {
+    cursor = isResizeHandle(name) ? getResizeHandleCursor(name, rotation) : (HANDLE_CURSORS[name] ?? 'pointer');
+  }
   return (
     <pixiGraphics
       x={x}
       y={y}
       draw={draw}
-      eventMode={interactive ? 'static' : 'none'}
+      eventMode="static"
       hitArea={hitArea}
-      cursor={isResizeHandle(name) ? getResizeHandleCursor(name, rotation) : (HANDLE_CURSORS[name] ?? 'pointer')}
-      onMouseDown={onMouseDown}
+      cursor={cursor}
+      onMouseDown={handleMouseDown}
     />
   );
 }
@@ -156,10 +175,17 @@ export interface PixiSelectionOverlayProps {
    */
   hideTransformHandles?: boolean;
   /**
-   * Whether the handles take presses. False while the Hand or Zoom tool is
-   * active: a press on a handle then pans or zooms like one anywhere else.
+   * Whether the handles show their own cursors, as of the scene's last
+   * render. False while the Hand or Zoom tool is active or Space is held.
    */
   handlesInteractive?: boolean;
+  /**
+   * Asked first on every press on a handle. When the press is not the
+   * handle's as the editor is now (the Hand or Zoom tool is on, or Space is
+   * held), it stops the press, hands it to the stage handler, which pans or
+   * zooms as for a press anywhere else, and returns true.
+   */
+  passHandlePress?: (e: FederatedPointerEvent) => boolean;
   groupOverlayFrame: {
     bounds: { x: number; y: number; width: number; height: number };
     rotation: number;
@@ -202,6 +228,7 @@ export function PixiSelectionOverlay({
   showGroupSelection,
   hideTransformHandles = false,
   handlesInteractive = true,
+  passHandlePress,
   groupOverlayFrame,
   zoom,
   beginResize,
@@ -229,6 +256,7 @@ export function PixiSelectionOverlay({
             zoom={zoom}
             outlineOnly={hideTransformHandles}
             handlesInteractive={handlesInteractive}
+            passHandlePress={passHandlePress}
             beginGroupResize={beginGroupResize}
             beginGroupRotate={beginGroupRotate}
             toCanvasPointer={toCanvasPointer}
@@ -264,6 +292,7 @@ export function PixiSelectionOverlay({
             zoom={zoom}
             outset={BASE_POLYGON_SELECTION_OUTSET}
             handlesInteractive={handlesInteractive}
+            passHandlePress={passHandlePress}
             beginResize={beginResize}
             beginRotate={beginRotate}
             toCanvasPointer={toCanvasPointer}
@@ -276,6 +305,7 @@ export function PixiSelectionOverlay({
           beginPolygonEdgeInsert={beginPolygonEdgeInsert}
           selectedVertexIndex={selectedPolygonVertexIndex}
           handlesInteractive={handlesInteractive}
+          passHandlePress={passHandlePress}
           toCanvasPointer={toCanvasPointer}
         />
       </>
@@ -287,6 +317,7 @@ export function PixiSelectionOverlay({
       item={selectedRenderedItem}
       zoom={zoom}
       handlesInteractive={handlesInteractive}
+      passHandlePress={passHandlePress}
       beginResize={beginResize}
       beginRotate={beginRotate}
       toCanvasPointer={toCanvasPointer}
@@ -380,6 +411,7 @@ function GroupSelectionOverlay({
   zoom,
   outlineOnly,
   handlesInteractive,
+  passHandlePress,
   beginGroupResize,
   beginGroupRotate,
   toCanvasPointer,
@@ -389,6 +421,7 @@ function GroupSelectionOverlay({
   // No rotation line, no handles.
   outlineOnly: boolean;
   handlesInteractive: boolean;
+  passHandlePress: PixiSelectionOverlayProps['passHandlePress'];
   beginGroupResize: PixiSelectionOverlayProps['beginGroupResize'];
   beginGroupRotate: PixiSelectionOverlayProps['beginGroupRotate'];
   toCanvasPointer: (pointer: Point) => Point;
@@ -518,6 +551,7 @@ function GroupSelectionOverlay({
               strokeWidth={handleStroke}
               freeCore={freeCore}
               interactive={handlesInteractive}
+              passPress={passHandlePress}
               rotation={rotation}
               onMouseDown={groupHandleMouseDownMap[name]}
             />
@@ -533,6 +567,7 @@ function ShapeSelectionOverlay({
   zoom,
   outset = 0,
   handlesInteractive,
+  passHandlePress,
   beginResize,
   beginRotate,
   toCanvasPointer,
@@ -540,6 +575,7 @@ function ShapeSelectionOverlay({
   item: RenderableCanvasItem;
   zoom: number;
   handlesInteractive: boolean;
+  passHandlePress: PixiSelectionOverlayProps['passHandlePress'];
   // Screen-space margin (divided by zoom) to push the box outward from the
   // render bounds. Non-zero only for polygons, to clear their vertex handles.
   outset?: number;
@@ -686,6 +722,7 @@ function ShapeSelectionOverlay({
           strokeWidth={handleStroke}
           freeCore={freeCore}
           interactive={handlesInteractive}
+          passPress={passHandlePress}
           rotation={item.rotation}
           onMouseDown={shapeHandleMouseDownMap[name]}
         />
@@ -720,6 +757,7 @@ function PolygonSelectionHandles({
   beginPolygonEdgeInsert,
   selectedVertexIndex,
   handlesInteractive,
+  passHandlePress,
   toCanvasPointer,
 }: {
   item: RenderableCanvasItem & { kind: 'polygon' };
@@ -728,6 +766,7 @@ function PolygonSelectionHandles({
   beginPolygonEdgeInsert: PixiSelectionOverlayProps['beginPolygonEdgeInsert'];
   selectedVertexIndex: number | null;
   handlesInteractive: boolean;
+  passHandlePress: PixiSelectionOverlayProps['passHandlePress'];
   toCanvasPointer: (pointer: Point) => Point;
 }) {
   const { nz, selectionStroke, handleRadius, handleStroke } = getZoomScaledDimensions(zoom);
@@ -772,6 +811,7 @@ function PolygonSelectionHandles({
           fillColor={SELECTION_STROKE}
           plusGlyph
           interactive={handlesInteractive}
+          passPress={passHandlePress}
           onMouseDown={(e) => {
             if ((e.nativeEvent as MouseEvent).button !== 0) return;
             e.stopPropagation();
@@ -789,6 +829,7 @@ function PolygonSelectionHandles({
           strokeWidth={handleStroke}
           fillColor={vertexIndex === selectedVertexIndex ? SELECTION_STROKE : HANDLE_FILL}
           interactive={handlesInteractive}
+          passPress={passHandlePress}
           onMouseDown={(e) => {
             if ((e.nativeEvent as MouseEvent).button !== 0) return;
             e.stopPropagation();

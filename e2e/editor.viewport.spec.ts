@@ -130,6 +130,29 @@ test.describe('viewport tools over selection handles', () => {
     expect(await rectangleWidth(page)).toBe(200);
   });
 
+  test('VP-20 a button clicked with the mouse keeps focus, and Space then pans instead of pressing it again', async ({
+    page,
+  }) => {
+    await openWithSelectedRectangle(page);
+    await openLayersTab(page);
+    const row = page.getByTestId('layers-row-r1');
+    await row.getByRole('button', { name: 'Hide layer' }).click();
+    const showButton = row.getByRole('button', { name: 'Show layer' });
+    await expect(showButton).toBeFocused();
+
+    // A tap of Space leaves the clicked button alone.
+    await page.keyboard.press('Space');
+    await expect(showButton).toBeVisible();
+
+    const before = await readStageDebug(page);
+    await page.keyboard.down('Space');
+    await mouseDrag(page, { x: 600, y: 600 }, { x: 720, y: 680 });
+    await page.keyboard.up('Space');
+    const after = await readStageDebug(page);
+    expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
+    await expect(showButton).toBeVisible();
+  });
+
   test('VP-13 a middle-button drag on a resize handle pans and leaves the item alone', async ({ page }) => {
     await openWithSelectedRectangle(page);
 

@@ -679,6 +679,53 @@ describe('editor store history', () => {
       expect(getEditorState().document.nodes.map((node) => node.id)).toEqual(['outer', 'loose']);
     });
 
+    it('duplicates a selection that spans parents, each node just above itself, in one undo step', () => {
+      drilledGroup(['a', 'loose']);
+
+      useEditorStore.getState().duplicateSelectedNodes();
+
+      const ids = childIds();
+      expect(ids).toHaveLength(4);
+      expect([ids[0], ...ids.slice(2)]).toEqual(['a', 'b', 'c']);
+      const topIds = getEditorState().document.nodes.map((node) => node.id);
+      expect(topIds).toHaveLength(3);
+      expect(topIds.slice(0, 2)).toEqual(['outer', 'loose']);
+      expect(leaf(ids[1]!)).toMatchObject({ kind: 'rectangle' });
+      expect(getNodeById(getEditorState().document.nodes, topIds[2]!)?.kind).toBe('rectangle');
+      expect(getEditorState().session.selectedNodeIds).toEqual([ids[1], topIds[2]]);
+      expect(getEditorState().history.past).toHaveLength(1);
+
+      useEditorStore.getState().undo();
+
+      expect(childIds()).toEqual(['a', 'b', 'c']);
+      expect(getEditorState().document.nodes.map((node) => node.id)).toEqual(['outer', 'loose']);
+    });
+
+    it('duplicates children of two different groups into their own groups', () => {
+      const first = createGroupNode(['a', 'b'].map((id) => createRectangleItem({ id })), 'First');
+      first.id = 'first';
+      const second = createGroupNode(['c', 'd'].map((id) => createRectangleItem({ id })), 'Second');
+      second.id = 'second';
+      resetEditorStore({
+        document: { ...createDefaultProjectDocument(), nodes: [first, second] },
+        session: { selectedNodeIds: ['a', 'd'] },
+      });
+
+      useEditorStore.getState().duplicateSelectedNodes();
+
+      const childrenOf = (groupId: string) => {
+        const group = getNodeById(getEditorState().document.nodes, groupId);
+        return group && 'children' in group ? group.children.map((child) => child.id) : [];
+      };
+      const [a, aCopy, b] = childrenOf('first');
+      const [c, d, dCopy] = childrenOf('second');
+      expect([a, b, c, d]).toEqual(['a', 'b', 'c', 'd']);
+      expect(childrenOf('first')).toHaveLength(3);
+      expect(childrenOf('second')).toHaveLength(3);
+      expect(getEditorState().session.selectedNodeIds).toEqual([aCopy, dCopy]);
+      expect(getEditorState().document.nodes.map((node) => node.id)).toEqual(['first', 'second']);
+    });
+
     it('reorders children within their group', () => {
       drilledGroup(['a']);
       useEditorStore.getState().reorderSelectedNode('forward');

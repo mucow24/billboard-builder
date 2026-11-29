@@ -1037,7 +1037,9 @@ describe('documentToSvg — generator', () => {
     const generator = { ...createGeneratorItem('scanlines', 800, 600), scaleX: 2, scaleY: 0.5 };
     // As every document reaches the exporter: through the normalizer, which
     // drops a generator's scale.
-    const doc = normalizeProjectDocument(docWith({ nodes: [generator] }));
+    const doc = normalizeProjectDocument(
+      docWith({ canvas: { width: 800, height: 600 }, nodes: [generator] }),
+    );
     const { svg } = documentToSvg(doc, makeSvgDeps({ rasterizer }));
 
     expect(rasterizer.rasterizeGenerator).toHaveBeenCalledExactlyOnceWith(
@@ -1046,6 +1048,23 @@ describe('documentToSvg — generator', () => {
       600,
     );
     expect(svg).toMatch(/<image[^>]*width="800"[^>]*height="600"/);
+  });
+
+  it('exports a generator saved on a smaller canvas at the size of this one, as the canvas draws it', () => {
+    const rasterizer = { rasterizeGenerator: vi.fn(() => 'data:image/png;base64,STUB') };
+    // A favorite made on a 1024 x 512 canvas, in a 2048 x 1024 document.
+    const generator = createGeneratorItem('scanlines', 1024, 512);
+    const doc = normalizeProjectDocument(
+      docWith({ canvas: { width: 2048, height: 1024 }, nodes: [generator] }),
+    );
+    const { svg } = documentToSvg(doc, makeSvgDeps({ rasterizer }));
+
+    expect(rasterizer.rasterizeGenerator).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ kind: 'generator' }),
+      2048,
+      1024,
+    );
+    expect(svg).toMatch(/<image[^>]*width="2048"[^>]*height="1024"/);
   });
 
   it('calls the rasterizer once per generator and not for other kinds', () => {
