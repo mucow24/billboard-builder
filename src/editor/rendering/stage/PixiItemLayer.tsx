@@ -85,6 +85,7 @@ import type { RichTextShadowInput, ShadowCaster } from './richTextShadow';
 import { measureTextBaselineShift } from './textBaselineShift';
 import { getTextMeasuringContext, measureTextRasterPadding } from './textRasterPadding';
 import { configureZoomScaledFilter, registerZoomScaledFilter } from './zoomScaledFilters';
+import { isItemDoubleClick, itemPressBecameDrag, type ItemPress } from './itemDoubleClick';
 
 // Stable reference so `pivot` prop doesn't trigger reconciliation every render.
 const ZERO_PIVOT = { x: 0, y: 0 } as const;
@@ -1135,10 +1136,33 @@ export function PixiItemLayer({
   rasterZoom,
 }: PixiItemLayerProps) {
   const interactive = activeTool === 'select';
-  // PixiJS federated events don't include dblclick, so detect manually: two
-  // presses on the same item in quick succession. One record for the layer,
-  // so a press on another item in between breaks the pair.
-  const lastClickRef = useRef<LastItemClick | null>(null);
+  // PixiJS federated events don't include dblclick, so presses on items are
+  // paired here (see itemDoubleClick.ts). One record for the layer: the last
+  // press on an item that may still be the first half of a double-click.
+  const lastClickRef = useRef<ItemPress | null>(null);
+  // Every press on the page is counted before Pixi sees it (capture phase on
+  // the window), so a press anywhere else between two presses on an item -
+  // blank canvas, a handle, another item - breaks the pair. A press whose
+  // held pointer moves far enough is a drag, and never the first half of a
+  // double-click.
+  const pressSerialRef = useRef(0);
+  useEffect(() => {
+    const countPress = () => {
+      pressSerialRef.current += 1;
+    };
+    const dropDraggedPress = (event: PointerEvent) => {
+      const last = lastClickRef.current;
+      if (last && event.buttons & 1 && itemPressBecameDrag(last, event.clientX, event.clientY)) {
+        lastClickRef.current = null;
+      }
+    };
+    window.addEventListener('pointerdown', countPress, true);
+    window.addEventListener('pointermove', dropDraggedPress, true);
+    return () => {
+      window.removeEventListener('pointerdown', countPress, true);
+      window.removeEventListener('pointermove', dropDraggedPress, true);
+    };
+  }, []);
 
   return (
     <>
@@ -1152,6 +1176,7 @@ export function PixiItemLayer({
             interactive={interactive}
             item={item}
             lastClickRef={lastClickRef}
+            pressSerialRef={pressSerialRef}
             onItemPointerDown={onItemPointerDown}
             onItemDoubleClick={onItemDoubleClick}
             onItemHoverChange={onItemHoverChange}
@@ -1167,19 +1192,15 @@ export function PixiItemLayer({
   );
 }
 
-/** The last press that could be the first half of a double-click. */
-interface LastItemClick {
-  itemId: string;
-  at: number;
-}
-
 interface PixiItemViewProps {
   canvasWidth: number;
   canvasHeight: number;
   interactive: boolean;
   item: RenderableCanvasItem;
   /** Shared by the layer's items; see PixiItemLayer. */
-  lastClickRef: { current: LastItemClick | null };
+  lastClickRef: { current: ItemPress | null };
+  /** How many presses the page has seen, this one included while it is handled. */
+  pressSerialRef: { readonly current: number };
   onItemPointerDown: PixiItemLayerProps['onItemPointerDown'];
   onItemDoubleClick: PixiItemLayerProps['onItemDoubleClick'];
   onItemHoverChange: PixiItemLayerProps['onItemHoverChange'];
@@ -1198,6 +1219,7 @@ const PixiItemView = memo(function PixiItemView({
   interactive,
   item,
   lastClickRef,
+  pressSerialRef,
   onItemPointerDown,
   onItemDoubleClick,
   onItemHoverChange,
@@ -1254,16 +1276,20 @@ const PixiItemView = memo(function PixiItemView({
         // Rapid ones must each count, never pair up into a double-click.
         lastClickRef.current = null;
       } else {
-        // Double-click detection
-        const now = Date.now();
-        const last = lastClickRef.current;
-        if (last && last.itemId === item.id && now - last.at < 400) {
+        const press: ItemPress = {
+          itemId: item.id,
+          at: Date.now(),
+          clientX: nativeEvent.clientX,
+          clientY: nativeEvent.clientY,
+          pressSerial: pressSerialRef.current,
+        };
+        if (isItemDoubleClick(lastClickRef.current, press)) {
           lastClickRef.current = null;
           e.stopPropagation();
           onItemDoubleClick(item);
           return;
         }
-        lastClickRef.current = { itemId: item.id, at: now };
+        lastClickRef.current = press;
       }
 
       e.stopPropagation();
@@ -1275,7 +1301,7 @@ const PixiItemView = memo(function PixiItemView({
         nativeEvent,
       );
     },
-    [interactive, item, lastClickRef, onItemDoubleClick, onItemPointerDown, spacebarHeld, startPanDrag, toCanvasPointer],
+    [interactive, item, lastClickRef, onItemDoubleClick, onItemPointerDown, pressSerialRef, spacebarHeld, startPanDrag, toCanvasPointer],
   );
 
   const eventMode = interactive && !item.locked ? 'static' as const : 'none' as const;

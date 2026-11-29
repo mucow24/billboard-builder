@@ -2,7 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 import {
   canvasPointToPage,
+  canvasPointsToPage,
   collectLeafNodes,
+  createImageFixture,
   createProjectDocument,
   createRectangleFixture,
   openFreshEditor,
@@ -57,6 +59,31 @@ async function selectedIds(page: Page) {
   return (await readRenderSnapshot(page)).selectedItems.map((item) => item.id);
 }
 
+/** Press at `from`, move to `to` in ten steps, release. */
+async function realDrag(page: Page, from: Point, to: Point) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i += 1) {
+    await page.mouse.move(from.x + ((to.x - from.x) * i) / 10, from.y + ((to.y - from.y) * i) / 10);
+  }
+  await page.mouse.up();
+}
+
+async function realClick(page: Page, at: Point) {
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.up();
+}
+
+async function liveGeometry(page: Page, id: string) {
+  return (await readRenderSnapshot(page)).selectedItems.find((item) => item.id === id)?.geometry;
+}
+
+// The editor pairs two presses on one item less than 400 ms apart into a
+// double-click. Each test checks its presses really were that close, or it
+// would prove nothing.
+const DOUBLE_CLICK_MS = 400;
+
 const undoButton = (page: Page) => page.getByRole('button', { name: /^Undo/ });
 
 test.describe('a click without movement moves nothing (#106)', () => {
@@ -110,4 +137,100 @@ test.describe('a click without movement moves nothing (#106)', () => {
       });
     });
   }
+});
+
+test.describe('only a second click in place makes a double-click (#7, #112)', () => {
+  const rect = createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 400, height: 200 });
+
+  test('a click, then at once a drag from elsewhere on the item, moves it', async ({ page }) => {
+    await openWith(page, [rect]);
+    const [a, b, bEnd] = await canvasPointsToPage(page, [{ x: 150, y: 200 }, { x: 450, y: 200 }, { x: 650, y: 200 }]);
+
+    const t0 = Date.now();
+    await realClick(page, a);
+    await page.mouse.move(b.x, b.y);
+    await page.mouse.down();
+    expect(Date.now() - t0).toBeLessThan(DOUBLE_CLICK_MS);
+    for (let i = 1; i <= 10; i += 1) await page.mouse.move(b.x + ((bEnd.x - b.x) * i) / 10, b.y);
+    await page.mouse.up();
+
+    // 300 is near the canvas centre line, so the item may land snapped on it.
+    await expect.poll(async () => (await liveGeometry(page, 'r1'))?.x).toBeGreaterThan(250);
+    expect((await savedPositions(page)).r1.x).toBeGreaterThan(250);
+  });
+
+  test('a drag, then at once a second drag from where the first ended, moves it twice', async ({ page }) => {
+    await openWith(page, [rect]);
+    const [p1, p2, p3] = await canvasPointsToPage(page, [{ x: 300, y: 200 }, { x: 400, y: 200 }, { x: 500, y: 200 }]);
+
+    const t0 = Date.now();
+    await realDrag(page, p1, p2);
+    const between = Date.now() - t0;
+    await realDrag(page, p2, p3);
+    expect(between).toBeLessThan(DOUBLE_CLICK_MS);
+
+    // One drag alone would leave it at 200.
+    await expect.poll(async () => (await liveGeometry(page, 'r1'))?.x).toBeGreaterThan(250);
+  });
+
+  test('a drag that returns to where it started, then a press there, is not a double-click', async ({ page }) => {
+    await openWith(page, [createImageFixture({ id: 'img', x: 100, y: 100, width: 400, height: 225 })]);
+    const [p1, p2] = await canvasPointsToPage(page, [{ x: 300, y: 200 }, { x: 500, y: 200 }]);
+
+    const t0 = Date.now();
+    await page.mouse.move(p1.x, p1.y);
+    await page.mouse.down();
+    await page.mouse.move(p2.x, p2.y, { steps: 5 });
+    await page.mouse.move(p1.x, p1.y, { steps: 5 });
+    await page.mouse.up();
+    await realClick(page, p1);
+    expect(Date.now() - t0).toBeLessThan(DOUBLE_CLICK_MS);
+    await page.waitForTimeout(200);
+
+    expect((await readStageDebug(page)).cropSession ?? null).toBeNull();
+  });
+
+  test('a click on an image, then at once a drag from elsewhere on it, moves it and opens no crop mode', async ({ page }) => {
+    await openWith(page, [createImageFixture({ id: 'img', x: 100, y: 100, width: 400, height: 225 })]);
+    const [a, b, bEnd] = await canvasPointsToPage(page, [{ x: 150, y: 200 }, { x: 450, y: 200 }, { x: 650, y: 200 }]);
+
+    const t0 = Date.now();
+    await realClick(page, a);
+    await page.mouse.move(b.x, b.y);
+    await page.mouse.down();
+    expect(Date.now() - t0).toBeLessThan(DOUBLE_CLICK_MS);
+    for (let i = 1; i <= 10; i += 1) await page.mouse.move(b.x + ((bEnd.x - b.x) * i) / 10, b.y);
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+
+    expect((await readStageDebug(page)).cropSession ?? null).toBeNull();
+    await expect.poll(async () => (await liveGeometry(page, 'img'))?.x).toBeGreaterThan(250);
+  });
+
+  test('a double-click on an image still opens crop mode, also with a pixel or two of wobble', async ({ page }) => {
+    await openWith(page, [createImageFixture({ id: 'img', x: 100, y: 100, width: 400, height: 225 })]);
+    const at = await canvasPointToPage(page, { x: 300, y: 200 });
+
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.mouse.move(at.x + 2, at.y + 1);
+    await page.mouse.down();
+    await page.mouse.up();
+
+    await expect.poll(async () => (await readStageDebug(page)).cropSession ?? null).not.toBeNull();
+  });
+
+  test('item, blank canvas, item again in quick succession leaves the item selected', async ({ page }) => {
+    await openWith(page, [createRectangleFixture({ id: 'a', x: 100, y: 100, width: 300, height: 200 })]);
+    const [onItem, blank] = await canvasPointsToPage(page, [{ x: 250, y: 200 }, { x: 700, y: 700 }]);
+
+    const t0 = Date.now();
+    await realClick(page, onItem);
+    await realClick(page, blank);
+    await realClick(page, onItem);
+    expect(Date.now() - t0).toBeLessThan(DOUBLE_CLICK_MS);
+
+    await expect.poll(() => selectedIds(page)).toEqual(['a']);
+  });
 });
