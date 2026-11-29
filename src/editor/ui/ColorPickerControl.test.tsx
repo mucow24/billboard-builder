@@ -211,6 +211,33 @@ describe('ColorPickerControl', () => {
     }
   });
 
+  it('leaves Escape alone once it is disabled while open', async () => {
+    const user = userEvent.setup();
+    const seen: boolean[] = [];
+    const recordDefaultPrevented = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') seen.push(event.defaultPrevented);
+    };
+    document.addEventListener('keydown', recordDefaultPrevented);
+
+    try {
+      const { rerender } = render(
+        <ColorPickerControl label="Fill" value="#33669980" onChange={vi.fn()} />,
+      );
+      await user.click(screen.getByRole('button', { name: /fill/i }));
+      expect(screen.getByLabelText('Fill hex')).toBeInTheDocument();
+
+      rerender(
+        <ColorPickerControl disabled label="Fill" value="#33669980" onChange={vi.fn()} />,
+      );
+      expect(screen.queryByLabelText('Fill hex')).not.toBeInTheDocument();
+
+      await user.keyboard('{Escape}');
+      expect(seen).toEqual([false]);
+    } finally {
+      document.removeEventListener('keydown', recordDefaultPrevented);
+    }
+  });
+
   describe('history interaction bracketing', () => {
     beforeEach(() => {
       useEditorStore.setState({ editor: createDefaultEditorState() });

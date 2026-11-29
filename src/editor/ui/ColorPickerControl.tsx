@@ -79,7 +79,9 @@ export function ColorPickerControl({
   }, []);
 
   useEffect(() => {
-    if (!isOpen) {
+    // A disabled picker draws no panel even while it is open, so it listens for
+    // nothing: an Escape it took would close nothing anyone can see.
+    if (!isOpen || disabled) {
       // The next opening is measured where CSS puts the panel, not where it was moved to.
       setPanelStyle((current) => (Object.keys(current).length === 0 ? current : {}));
       return;
@@ -126,7 +128,7 @@ export function ColorPickerControl({
       document.removeEventListener('pointerdown', handlePointerDown, true);
       document.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [isOpen, inline]);
+  }, [isOpen, disabled, inline]);
 
   function commitDraftHex(closeAfterCommit = false) {
     const committedValue = commitHexColorInput(draftHex, hsva.a);
