@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { useKeyHeld } from './useKeyHeld';
 
@@ -176,6 +176,67 @@ describe('useKeyHeld', () => {
       } finally {
         button.remove();
         other.remove();
+      }
+    });
+
+    it('still holds Space on a pointer-focused button after the window is focused again', () => {
+      const { result } = renderHook(() => useKeyHeld(' '));
+      const button = mountButton();
+      const hasFocus = vi.spyOn(document, 'hasFocus');
+      try {
+        act(() => {
+          button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+          button.focus();
+          button.dispatchEvent(new Event('pointerup', { bubbles: true }));
+          // Alt-Tab away and back: the button loses focus with the window and
+          // gets focus events again when the window comes back.
+          hasFocus.mockReturnValue(false);
+          button.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+          hasFocus.mockReturnValue(true);
+          button.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        });
+        expect(pressSpaceOn(button).defaultPrevented).toBe(true);
+        expect(result.current).toBe(true);
+      } finally {
+        hasFocus.mockRestore();
+        button.remove();
+      }
+    });
+
+    it('still holds Space on a keyboard-focused button once the mouse clicks it', () => {
+      const { result } = renderHook(() => useKeyHeld(' '));
+      const button = mountButton();
+      try {
+        act(() => {
+          button.focus();
+          button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+          button.dispatchEvent(new Event('pointerup', { bubbles: true }));
+        });
+        expect(pressSpaceOn(button).defaultPrevented).toBe(true);
+        expect(result.current).toBe(true);
+      } finally {
+        button.remove();
+      }
+    });
+
+    it('gives Space back to the button once the keyboard returns to it from the page body', () => {
+      const { result } = renderHook(() => useKeyHeld(' '));
+      const button = mountButton();
+      const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+      try {
+        act(() => {
+          button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+          button.focus();
+          button.dispatchEvent(new Event('pointerup', { bubbles: true }));
+          // A click on empty space moves focus to the body: no focusin.
+          button.blur();
+          button.focus();
+        });
+        expect(pressSpaceOn(button).defaultPrevented).toBe(false);
+        expect(result.current).toBe(false);
+      } finally {
+        hasFocus.mockRestore();
+        button.remove();
       }
     });
 
