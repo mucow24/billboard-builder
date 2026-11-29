@@ -156,6 +156,7 @@ function createHookParamsBase() {
     onAddItem: vi.fn(),
     onSetActiveTool: vi.fn(),
     stageRef: stageRef.ref,
+    viewport: undefined as undefined | { zoom: number; panX: number; panY: number },
   };
 }
 
@@ -1316,6 +1317,81 @@ describe('useCanvasInteractionSession', () => {
     });
   });
 
+  describe('click-versus-drag thresholds are in screen pixels', () => {
+    // The stage is 100x100 at the page origin; every client point below lies
+    // outside it, so the hook's own window listeners handle the moves.
+    function pressMoveRelease(
+      result: { current: ReturnType<typeof useCanvasInteractionSession> },
+      item: CanvasItem,
+      zoom: number,
+      canvasPress: { x: number; y: number },
+      screenDelta: { x: number; y: number },
+      shiftKey: boolean,
+    ) {
+      act(() => {
+        result.current.handleItemPointerDown(item, item.id, canvasPress, shiftKey);
+      });
+      const clientX = canvasPress.x * zoom + screenDelta.x;
+      const clientY = canvasPress.y * zoom + screenDelta.y;
+      act(() => {
+        window.dispatchEvent(new MouseEvent('mousemove', { clientX, clientY, shiftKey, buttons: 1 }));
+      });
+      act(() => {
+        window.dispatchEvent(new MouseEvent('mouseup', { clientX, clientY, shiftKey }));
+      });
+    }
+
+    it('at 800% a 16-screen-pixel drag of an unselected item moves it', () => {
+      const item = createRectangleItem({ id: 'r', x: 200, y: 120, width: 120, height: 80 });
+      const params = createHookParams({
+        document: createDocument([item]),
+        viewport: { zoom: 8, panX: 0, panY: 0 },
+      });
+      const { result } = renderHook(() => useCanvasInteractionSession(params));
+
+      pressMoveRelease(result, item, 8, { x: 220, y: 140 }, { x: 16, y: 0 }, false);
+
+      expect(params.onUpdateItem).toHaveBeenCalledWith('r', expect.objectContaining({ x: 202, y: 120 }));
+    });
+
+    it('at 10% a Shift-click with a pixel of jitter on a selected item toggles it and moves nothing', () => {
+      const item = createRectangleItem({ id: 'r', x: 2000, y: 1200, width: 1200, height: 800 });
+      const params = createHookParams({
+        document: createDocument([item]),
+        selectedNodeIds: [item.id],
+        onToggleSelectNode: vi.fn(),
+        viewport: { zoom: 0.1, panX: 0, panY: 0 },
+      });
+      const { result } = renderHook(() => useCanvasInteractionSession(params));
+
+      pressMoveRelease(result, item, 0.1, { x: 2200, y: 1400 }, { x: 1, y: 0 }, true);
+
+      expect(params.onToggleSelectNode).toHaveBeenCalledWith('r');
+      expect(params.onUpdateItem).not.toHaveBeenCalled();
+    });
+
+    it('at 800% Shift locks a drag to its axis once it has gone 6 screen pixels', () => {
+      const item = createRectangleItem({ id: 'r', x: 200, y: 120, width: 120, height: 80 });
+      const params = createHookParams({
+        document: createDocument([item]),
+        viewport: { zoom: 8, panX: 0, panY: 0 },
+      });
+      const { result } = renderHook(() => useCanvasInteractionSession(params));
+
+      act(() => {
+        result.current.beginDrag(item, { x: 220, y: 140 });
+      });
+      act(() => {
+        // 16 x 8 screen pixels: 2 x 1 canvas units.
+        window.dispatchEvent(new MouseEvent('mousemove', { clientX: 1776, clientY: 1128, shiftKey: true, buttons: 1 }));
+      });
+
+      if (result.current.session?.kind !== 'drag') throw new Error('Expected drag session.');
+      expect(result.current.session.axisLock).toBe('x');
+      expect(result.current.session.previewItem).toMatchObject({ x: 202, y: 120 });
+    });
+  });
+
   it('prefers explicit pointer-move modifier state over previously tracked keyboard state', () => {
     const item = createRectangleItem({
       x: 200,
@@ -1976,6 +2052,24 @@ describe('useCanvasInteractionSession', () => {
 
       expect(params.onSelectNode).not.toHaveBeenCalled();
       expect(result.current.marqueeInProgress).toBe(false);
+    });
+
+    it("measures the stroke's corridor in screen pixels (#108)", () => {
+      // About 10 canvas units off the line: 80 screen pixels at 800%, so off
+      // its stroke, though inside 12 canvas units.
+      const params = createHookParams({
+        document: createDocument([lineGroup()]),
+        selectedNodeIds: ['group'],
+        viewport: { zoom: 8, panX: 0, panY: 0 },
+      });
+      const { result } = renderHook(() => useCanvasInteractionSession(params));
+
+      act(() => {
+        result.current.handleStageMouseDown(makeStageEvent({ x: 307 * 8, y: 293 * 8 }, 'canvas-background'));
+      });
+
+      expect(params.onSelectNode).toHaveBeenCalledWith(undefined);
+      expect(result.current.marqueeInProgress).toBe(true);
     });
   });
 
