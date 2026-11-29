@@ -40,7 +40,9 @@ export function pointHitsRenderableItem(item: RenderableCanvasItem, point: Point
       // A straight line answers for its whole padded box here, as lines always
       // have: this is what lets a double-click near a thin line inside a group
       // drill into it. Real clicks use the corridor (pointHitsItemHitRegion).
-      const pad = Math.max(item.strokeWidth / 2, 8);
+      // The padding is 8 screen pixels at any zoom (`zoom` is the viewport's),
+      // or half a wider stroke.
+      const pad = Math.max(item.strokeWidth / 2, 8 / zoom);
       const box = getRenderBox(item);
       return (
         point.x >= box.x - pad &&
