@@ -809,6 +809,25 @@ describe('useEditorShortcuts', () => {
       expect(harness.deleteSelectedNodes).not.toHaveBeenCalled();
       expect(harness.undo).not.toHaveBeenCalled();
     });
+
+    it('#93 ignores undo and redo while a canvas gesture is under way, and keeps the browser from taking them', () => {
+      const harness = createShortcutHarness();
+      renderHook(() => useEditorShortcuts(harness.args));
+      useEditorStore.getState().setCanvasGestureActive(true);
+
+      try {
+        expect(dispatchKeyDown(document.body, { key: 'z', ctrlKey: true, cancelable: true })).toBe(false);
+        expect(dispatchKeyDown(document.body, { key: 'z', ctrlKey: true, shiftKey: true, cancelable: true })).toBe(false);
+        expect(dispatchKeyDown(document.body, { key: 'y', ctrlKey: true, cancelable: true })).toBe(false);
+        expect(harness.undo).not.toHaveBeenCalled();
+        expect(harness.redo).not.toHaveBeenCalled();
+      } finally {
+        useEditorStore.getState().setCanvasGestureActive(false);
+      }
+
+      dispatchKeyDown(document.body, { key: 'z', ctrlKey: true, cancelable: true });
+      expect(harness.undo).toHaveBeenCalledOnce();
+    });
   });
 
   describe('#104 letter shortcuts on other keyboard layouts', () => {

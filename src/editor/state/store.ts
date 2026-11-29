@@ -52,6 +52,12 @@ export { applyEditorCommand, ensureFontRegistered } from '../core/editorReducer'
 
 export interface EditorStoreState {
   editor: CoreEditorState;
+  /**
+   * A canvas gesture (drag, resize, rotate, marquee) or a crop is under way.
+   * It commits from the state it started with, so undo and redo wait for it.
+   */
+  canvasGestureActive: boolean;
+  setCanvasGestureActive: (active: boolean) => void;
   dispatch: (command: EditorCommand) => void;
   applyTransaction: (actions: Parameters<typeof createTransactionAction>[0]) => void;
   setActiveTool: (tool: CanvasTool) => void;
@@ -104,6 +110,12 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
 
   return {
     editor: initialState,
+    canvasGestureActive: false,
+    setCanvasGestureActive: (active) => {
+      if (get().canvasGestureActive !== active) {
+        set({ canvasGestureActive: active });
+      }
+    },
     dispatch: (command) => set((state) => applyStoreAction(state, toEditorAction(command))),
     applyTransaction: (actions) => set((state) => applyStoreAction(state, createTransactionAction(actions))),
     setActiveTool: (tool) => set((state) => applyStoreAction(state, { family: 'session', type: 'set_active_tool', tool })),

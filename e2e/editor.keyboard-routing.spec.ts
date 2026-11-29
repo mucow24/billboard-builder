@@ -256,4 +256,53 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     expect(await selectedIds(page)).toEqual(['t1']);
     await expect(page.getByRole('button', { name: /^Undo/ })).toBeDisabled();
   });
+
+  test('KB-17 Ctrl+Z during a canvas drag is ignored, so the history keeps every step', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 200, height: 100 })]),
+    );
+
+    async function drag(from: { x: number; y: number }, by: { x: number; y: number }, midKey?: string) {
+      const [start, end] = await canvasPointsToPage(page, [from, { x: from.x + by.x, y: from.y + by.y }]);
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      const steps = 10;
+      for (let step = 1; step <= steps; step += 1) {
+        await page.mouse.move(
+          start.x + ((end.x - start.x) * step) / steps,
+          start.y + ((end.y - start.y) * step) / steps,
+        );
+        if (midKey && step === 5) {
+          await page.keyboard.press(midKey);
+        }
+      }
+      await page.mouse.up();
+    }
+
+    async function position() {
+      const { x, y } = await geometryOf(page, 'r1');
+      return { x, y };
+    }
+
+    await drag({ x: 200, y: 150 }, { x: 300, y: 300 });
+    await page.waitForTimeout(100);
+    const afterFirst = await position();
+    expect(afterFirst).not.toEqual({ x: 100, y: 100 });
+
+    await drag({ x: afterFirst.x + 100, y: afterFirst.y + 50 }, { x: 200, y: 100 }, 'ControlOrMeta+z');
+    const afterSecond = await position();
+    // The second drag lands where it was dropped (give or take the snapping).
+    expect(Math.abs(afterSecond.x - (afterFirst.x + 200))).toBeLessThanOrEqual(2);
+    expect(Math.abs(afterSecond.y - (afterFirst.y + 100))).toBeLessThanOrEqual(2);
+
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(position).toEqual(afterFirst);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(position).toEqual({ x: 100, y: 100 });
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect.poll(position).toEqual(afterSecond);
+  });
 });

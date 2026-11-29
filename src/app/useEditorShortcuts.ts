@@ -92,8 +92,13 @@ export function useEditorShortcuts({
 
       // Undo and redo in a field undo its typing, not the canvas.
       const isTextEntry = isTextEntryTarget(event.target);
+      // A canvas gesture would write the undone state back when it ends.
+      const gesturing = useEditorStore.getState().canvasGestureActive;
       if (hasModifier && !isTextEntry && pressedKey === 'z') {
         event.preventDefault();
+        if (gesturing) {
+          return;
+        }
         if (event.shiftKey) {
           redo();
           return;
@@ -103,7 +108,9 @@ export function useEditorShortcuts({
       }
       if (hasModifier && !isTextEntry && pressedKey === 'y') {
         event.preventDefault();
-        redo();
+        if (!gesturing) {
+          redo();
+        }
         return;
       }
       if (hasModifier && !isEditable && pressedKey === 'a') {
