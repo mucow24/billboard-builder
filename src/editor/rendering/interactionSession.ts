@@ -121,6 +121,7 @@ interface GroupSessionBase extends InteractionSessionBase {
 export interface GroupDragSession extends GroupSessionBase {
   kind: 'group-drag';
   currentPointer: Point;
+  axisLock?: 'x' | 'y';
 }
 
 export interface GroupResizeSession extends GroupSessionBase {
@@ -186,6 +187,28 @@ export type InteractionCommit =
 
 export function currentSelectionSetSignature(itemIds: string[]): string {
   return [...itemIds].sort().join('\u0000');
+}
+
+/**
+ * A selection frame together with the set of items it was made for (their
+ * `currentSelectionSetSignature`). A frame's rotation says how that one set
+ * was turned as a whole; it means nothing for any other selection.
+ */
+export interface OwnedSelectionFrame {
+  frame: SelectionFrame;
+  selectionSignature: string;
+}
+
+/**
+ * The kept frame if it belongs to the selection with this signature, and null
+ * if it was made for other items: a different selection starts from an
+ * upright frame of its own.
+ */
+export function selectionFrameFor(
+  owned: OwnedSelectionFrame | null,
+  selectionSignature: string,
+): SelectionFrame | null {
+  return owned && owned.selectionSignature === selectionSignature ? owned.frame : null;
 }
 
 export function rotateGroupPointerDelta(
@@ -840,8 +863,21 @@ export function resolveInteractionSession(
     case 'marquee':
       return { ...current, currentPointer: pointer };
     case 'group-drag': {
-      const dragDeltaX = pointer.x - current.pointerStart.x;
-      const dragDeltaY = pointer.y - current.pointerStart.y;
+      let dragDeltaX = pointer.x - current.pointerStart.x;
+      let dragDeltaY = pointer.y - current.pointerStart.y;
+      // Shift locks the drag to an axis, as for a single item ('drag' above).
+      let axisLock = current.axisLock;
+      if (currentWithModifiers.shiftConstrain) {
+        if (!axisLock && Math.hypot(dragDeltaX, dragDeltaY) >= 6) {
+          axisLock = Math.abs(dragDeltaX) >= Math.abs(dragDeltaY) ? 'x' : 'y';
+        }
+        if (axisLock === 'x') {
+          dragDeltaY = 0;
+        }
+        if (axisLock === 'y') {
+          dragDeltaX = 0;
+        }
+      }
 
       // When the frame is rotated, current.bounds is NOT the AABB.
       // Use the items' actual AABB for snap matching.
@@ -864,6 +900,7 @@ export function resolveInteractionSession(
       return {
         ...current,
         snapCache: cache,
+        axisLock,
         currentPointer: {
           x: current.pointerStart.x + totalDeltaX,
           y: current.pointerStart.y + totalDeltaY,

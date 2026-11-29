@@ -9,9 +9,11 @@ import {
   createGroupRotateSession,
   createPolygonEdgeInsertSession,
   createPolygonVertexSession,
+  currentSelectionSetSignature,
   getCommitChanges,
   getMarqueeSelection,
   resolveInteractionSession,
+  selectionFrameFor,
   type SelectionFrame,
 } from './interactionSession';
 import {
@@ -798,6 +800,63 @@ describe('interactionSession', () => {
     // The items should have moved by the drag delta
     expect(resolved.previewItems[0].x).not.toBe(first.x);
   });
+
+  describe('shift-drag of a multi-selection', () => {
+    const first = createRectangleItem({ id: 'first', x: 100, y: 100, width: 80, height: 40 });
+    const second = createRectangleItem({ id: 'second', x: 200, y: 100, width: 80, height: 40 });
+    const stage = { stageBounds: { x: 0, y: 0, width: 1024, height: 1024 } };
+
+    function startSession() {
+      const session = createGroupDragSession({ x: 150, y: 120 }, {
+        selectedItems: [first, second],
+        siblingItems: [],
+        activeSelectionFrame: { bounds: { x: 100, y: 100, width: 180, height: 40 }, rotation: 0 },
+      });
+      if (!session) {
+        throw new Error('Expected group drag session.');
+      }
+      return session;
+    }
+
+    function resolveAt(
+      session: ReturnType<typeof startSession>,
+      pointer: { x: number; y: number },
+      shiftConstrain: boolean,
+    ) {
+      const resolved = resolveInteractionSession(
+        { ...session, shiftConstrain, snapDisabled: true } as typeof session,
+        pointer,
+        stage,
+      );
+      if (resolved.kind !== 'group-drag') {
+        throw new Error('Expected group drag session.');
+      }
+      return resolved;
+    }
+
+    const offsets = (session: ReturnType<typeof resolveAt>) =>
+      session.previewItems.map((item, index) => {
+        const original = [first, second][index];
+        return { x: item.x - original.x, y: item.y - original.y };
+      });
+
+    it('locks the drag to its dominant axis, and keeps that axis for the rest of the drag', () => {
+      const horizontal = resolveAt(startSession(), { x: 200, y: 140 }, true);
+      expect(offsets(horizontal)).toEqual([{ x: 50, y: 0 }, { x: 50, y: 0 }]);
+
+      // Moving on mostly vertically keeps the axis chosen first.
+      const later = resolveAt(horizontal, { x: 210, y: 240 }, true);
+      expect(offsets(later)).toEqual([{ x: 60, y: 0 }, { x: 60, y: 0 }]);
+
+      const vertical = resolveAt(startSession(), { x: 160, y: 200 }, true);
+      expect(offsets(vertical)).toEqual([{ x: 0, y: 80 }, { x: 0, y: 80 }]);
+    });
+
+    it('moves freely without Shift', () => {
+      const free = resolveAt(startSession(), { x: 200, y: 140 }, false);
+      expect(offsets(free)).toEqual([{ x: 50, y: 20 }, { x: 50, y: 20 }]);
+    });
+  });
 });
 
 describe('polygon vertex sessions', () => {
@@ -904,5 +963,22 @@ describe('polygon vertex sessions', () => {
       scaleX: 2,
       scaleY: 0.5,
     });
+  });
+});
+
+describe('selectionFrameFor', () => {
+  const frame: SelectionFrame = { bounds: { x: 10, y: 20, width: 300, height: 100 }, rotation: 30 };
+  const owned = { frame, selectionSignature: currentSelectionSetSignature(['a', 'b']) };
+
+  it('returns the frame for the items it was made for, in any order', () => {
+    expect(selectionFrameFor(owned, currentSelectionSetSignature(['a', 'b']))).toBe(frame);
+    expect(selectionFrameFor(owned, currentSelectionSetSignature(['b', 'a']))).toBe(frame);
+  });
+
+  it('returns nothing for any other selection', () => {
+    expect(selectionFrameFor(owned, currentSelectionSetSignature(['c', 'd']))).toBeNull();
+    expect(selectionFrameFor(owned, currentSelectionSetSignature(['a', 'b', 'c']))).toBeNull();
+    expect(selectionFrameFor(owned, currentSelectionSetSignature(['a']))).toBeNull();
+    expect(selectionFrameFor(null, currentSelectionSetSignature(['a', 'b']))).toBeNull();
   });
 });

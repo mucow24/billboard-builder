@@ -19,6 +19,7 @@ import {
   moveNode,
   normalizeLeafZIndices,
   removeNodesByIds,
+  reorderNodes,
   ungroupNode,
 } from './sceneGraph';
 
@@ -126,6 +127,22 @@ describe('scene graph helpers', () => {
     expect(ungrouped?.childIds).toEqual([first.id, second.id]);
   });
 
+  it('puts the group of items that are not next to each other in the slot of the topmost one (#42)', () => {
+    const stack = (ids: string) => ids.split('').map((id) => createRectangleItem({ id }));
+    const order = (ids: string, selected: string) => {
+      const grouped = groupNodes(stack(ids), selected.split(''))!;
+      return grouped.nextNodes
+        .map((node) => (node.id === grouped.groupId ? `[${collectLeafItems(node).map((item) => item.id).join('')}]` : node.id))
+        .join('');
+    };
+
+    // b stays in front of x, which it was drawn over.
+    expect(order('axb', 'ab')).toBe('x[ab]');
+    expect(order('axbyc', 'ac')).toBe('xby[ac]');
+    expect(order('axbyc', 'ab')).toBe('x[ab]yc');
+    expect(order('abc', 'ab')).toBe('[ab]c');
+  });
+
   it('rejects grouping mixed-parent selections', () => {
     const nested = createGroupNode([createRectangleItem({ id: 'nested-child' })]);
     nested.id = 'nested-group';
@@ -210,6 +227,72 @@ describe('scene graph helpers', () => {
 
     expect(nextNodes.map((node) => node.id)).toEqual([second.id, sibling.id]);
     expect(nextNodes[0]?.kind).toBe('text');
+  });
+
+  describe('a dissolving group hands its hidden, opacity and lock state to the children it leaves (#37)', () => {
+    function makeGroup(state: { hidden?: boolean; opacity?: number; locked?: boolean }) {
+      const group = createGroupNode(
+        [createRectangleItem({ id: 'a' }), createRectangleItem({ id: 'b', opacity: 0.5 })],
+        'Group'
+      );
+      group.id = 'g';
+      return { ...group, ...state };
+    }
+    /** What the canvas draws: each visible leaf with the opacity it is drawn at. */
+    function drawn(nodes: ReturnType<typeof removeNodesByIds>) {
+      return flattenVisibleLeafNodes(nodes).map(
+        ({ item, effectiveOpacity }) => `${item.id}:${Math.round(effectiveOpacity * 100) / 100}`
+      );
+    }
+    function lockedIds(nodes: ReturnType<typeof removeNodesByIds>) {
+      return nodes.flatMap(collectLeafItems).filter((item) => item.locked).map((item) => item.id);
+    }
+
+    it('when delete leaves one child', () => {
+      expect(drawn(removeNodesByIds([makeGroup({ hidden: true })], new Set(['a'])))).toEqual([]);
+      expect(drawn(removeNodesByIds([makeGroup({ opacity: 0.4 })], new Set(['a'])))).toEqual(['b:0.2']);
+      expect(lockedIds(removeNodesByIds([makeGroup({ locked: true })], new Set(['a'])))).toEqual(['b']);
+    });
+
+    it('when delete cascades through a nested group', () => {
+      const outer = createGroupNode([makeGroup({ hidden: true }), createRectangleItem({ id: 'c' })], 'Outer');
+      outer.opacity = 0.5;
+      const nodes = removeNodesByIds([outer], new Set(['a', 'c']));
+      expect(nodes.map((node) => node.id)).toEqual(['b']);
+      expect(nodes[0]).toMatchObject({ hidden: true, opacity: 0.25 });
+    });
+
+    it('when a child is dragged out and the group dissolves', () => {
+      const nodes = moveNode([makeGroup({ hidden: true, opacity: 0.4 })], 'a', null, 1);
+      expect(nodes.map((node) => node.id)).toEqual(['b', 'a']);
+      expect(nodes[0]).toMatchObject({ hidden: true });
+      expect(nodes[0].opacity).toBeCloseTo(0.2);
+    });
+
+    it('when the group is ungrouped', () => {
+      expect(drawn(ungroupNode([makeGroup({ opacity: 0.4 })], 'g')!.nextNodes)).toEqual(['a:0.4', 'b:0.2']);
+      expect(drawn(ungroupNode([makeGroup({ hidden: true })], 'g')!.nextNodes)).toEqual([]);
+      expect(lockedIds(ungroupNode([makeGroup({ locked: true })], 'g')!.nextNodes)).toEqual(['a', 'b']);
+    });
+  });
+
+  it('moves every selected sibling one step on Move up and Move down (#38)', () => {
+    const stack = (ids: string) => ids.split('').map((id) => createRectangleItem({ id }));
+    const order = (ids: string, selected: string, mode: 'forward' | 'backward') =>
+      reorderNodes(stack(ids), selected.split(''), mode).map((node) => node.id).join('');
+
+    expect(order('abc', 'ab', 'forward')).toBe('cab');
+    expect(order('abc', 'bc', 'backward')).toBe('bca');
+    // An item already at the edge stays; the others still move.
+    expect(order('abc', 'ac', 'forward')).toBe('bac');
+    expect(order('abc', 'ac', 'backward')).toBe('acb');
+    // Items pressed against the edge together stay together.
+    expect(order('abcd', 'cd', 'forward')).toBe('abcd');
+    expect(order('abcde', 'bd', 'forward')).toBe('acbed');
+    expect(order('abcde', 'bd', 'backward')).toBe('badce');
+    // One item moves one step, as before.
+    expect(order('abc', 'a', 'forward')).toBe('bac');
+    expect(order('abc', 'c', 'backward')).toBe('acb');
   });
 
   it('removes a group entirely when delete removes all of its children', () => {

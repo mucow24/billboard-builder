@@ -12,6 +12,7 @@ import {
 } from '../document/documentDefaults';
 import { parseProjectDocument, serializeProjectDocument } from '../document/documentSchema';
 import { collectLeafItems, getNodeById } from '../document/sceneGraph';
+import { insertPolygonVertex } from '../document/polygonVertices';
 import { applyEditorCommand, useEditorStore } from './store';
 import { resetEditorStore } from '../../test/editorStore';
 
@@ -531,6 +532,49 @@ describe('editor store history', () => {
     });
   });
 
+  it('nudges a selected group while leaving a locked group nested inside it in place (#39)', () => {
+    const b1 = createRectangleItem({ id: 'b1', x: 10, y: 10 });
+    const b2 = createRectangleItem({ id: 'b2', x: 60, y: 10 });
+    const c = createRectangleItem({ id: 'c', x: 200, y: 10 });
+    const inner = createGroupNode([b1, b2], 'Inner');
+    inner.id = 'inner';
+    inner.locked = true;
+    const outer = createGroupNode([inner, c], 'Outer');
+    outer.id = 'outer';
+
+    resetEditorStore({
+      document: { ...createDefaultProjectDocument(), nodes: [outer] },
+      session: { selectedNodeIds: [outer.id] },
+    });
+
+    useEditorStore.getState().nudgeSelectedNodes(5, 0);
+
+    const x = (id: string) =>
+      getEditorState().document.nodes.flatMap(collectLeafItems).find((item) => item.id === id)?.x;
+    expect(x('c')).toBe(205);
+    expect(x('b1')).toBe(10);
+    expect(x('b2')).toBe(60);
+  });
+
+  it('leaves a generator background at the origin when Ctrl+A and an arrow key nudge everything (#40)', () => {
+    const generator = createGeneratorItem('bands', 1920, 1080);
+    const rect = createRectangleItem({ id: 'rect', x: 300, y: 200 });
+    const group = createGroupNode([createGeneratorItem('noise', 1920, 1080), createRectangleItem({ id: 'inner', x: 40, y: 50 })], 'Group');
+    resetEditorStore({
+      document: { ...createDefaultProjectDocument(), nodes: [generator, rect, group] },
+    });
+
+    useEditorStore.getState().selectAllNodes();
+    useEditorStore.getState().nudgeSelectedNodes(10, 5);
+
+    const items = getEditorState().document.nodes.flatMap(collectLeafItems);
+    for (const item of items.filter((entry) => entry.kind === 'generator')) {
+      expect({ x: item.x, y: item.y }).toEqual({ x: 0, y: 0 });
+    }
+    expect(items.find((item) => item.id === 'rect')).toMatchObject({ x: 310, y: 205 });
+    expect(items.find((item) => item.id === 'inner')).toMatchObject({ x: 50, y: 55 });
+  });
+
   it('locks a mixed multi-selection in one undo step and keeps it selected', () => {
     const free = createRectangleItem({ id: 'free' });
     const pinned = createRectangleItem({ id: 'pinned', locked: true });
@@ -837,6 +881,63 @@ describe('polygon vertex sub-selection', () => {
     useEditorStore.getState().selectSingleNode(undefined);
 
     expect(getEditorState().session.selectedPolygonVertex).toBeNull();
+  });
+
+  for (const widen of ['Ctrl+A', 'Shift-click'] as const) {
+    it(`drops the sub-selection when ${widen} widens the selection, so arrows and Delete act on every item (#35)`, () => {
+      const item = addSelectedPolygon();
+      const rect = createRectangleItem({ id: 'rect', x: 400, y: 400 });
+      useEditorStore.getState().dispatch({ type: 'add_node', item: rect });
+      useEditorStore.getState().selectSingleNode(item.id);
+      useEditorStore.getState().setSelectedPolygonVertex({ itemId: item.id, vertexIndex: 0 });
+
+      if (widen === 'Ctrl+A') {
+        useEditorStore.getState().selectAllNodes();
+      } else {
+        useEditorStore.getState().toggleSelectedNode(rect.id);
+      }
+
+      expect(getEditorState().session.selectedNodeIds).toHaveLength(2);
+      expect(getEditorState().session.selectedPolygonVertex).toBeNull();
+      useEditorStore.getState().nudgeSelectedNodes(10, 0);
+      expect(getPolygon(item.id).vertices.map((vertex) => vertex.x)).toEqual([110, 310, 310, 110]);
+      expect(getEditorState().document.nodes.find((node) => node.id === rect.id)).toMatchObject({ x: 410 });
+      expect(useEditorStore.getState().deleteSelectedPolygonVertex()).toBe(false);
+    });
+  }
+
+  it('drops the sub-selection when undo or redo changes the vertex count before it (#48)', () => {
+    const item = addSelectedPolygon();
+    // What the "+" on the first edge commits: a new point at index 1, selected.
+    const inserted = insertPolygonVertex(squareVertices, 0);
+    useEditorStore.getState().dispatch({
+      type: 'update_node',
+      itemId: item.id,
+      changes: { vertices: inserted },
+    });
+    useEditorStore.getState().setSelectedPolygonVertex({ itemId: item.id, vertexIndex: 1 });
+
+    useEditorStore.getState().undo();
+    expect(getEditorState().session.selectedPolygonVertex).toBeNull();
+    useEditorStore.getState().deleteSelectedPolygonVertex();
+    expect(getPolygon(item.id).vertices).toEqual(squareVertices);
+
+    // Redo brings the point back without its old sub-selection on another corner.
+    useEditorStore.getState().setSelectedPolygonVertex({ itemId: item.id, vertexIndex: 1 });
+    useEditorStore.getState().redo();
+    expect(getPolygon(item.id).vertices).toEqual(inserted);
+    expect(getEditorState().session.selectedPolygonVertex).toBeNull();
+  });
+
+  it('keeps the sub-selection when undo only moves the vertex back', () => {
+    const item = addSelectedPolygon();
+    useEditorStore.getState().setSelectedPolygonVertex({ itemId: item.id, vertexIndex: 2 });
+    useEditorStore.getState().nudgeSelectedNodes(5, 0);
+
+    useEditorStore.getState().undo();
+
+    expect(getPolygon(item.id).vertices).toEqual(squareVertices);
+    expect(getEditorState().session.selectedPolygonVertex).toEqual({ itemId: item.id, vertexIndex: 2 });
   });
 
   it('drops the sub-selection when undo removes the vertex it points at', () => {

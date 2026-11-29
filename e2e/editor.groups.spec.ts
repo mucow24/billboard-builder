@@ -106,6 +106,34 @@ function groupHandlePoint(
   return rotatePoint(local, center, frame.rotation);
 }
 
+/** A real mouse click at a point given in canvas coordinates. */
+async function clickCanvasPoint(page: Page, point: { x: number; y: number }) {
+  const [target] = await canvasPointsToPage(page, [point]);
+  await page.mouse.click(target.x, target.y);
+}
+
+/**
+ * Drags the selection frame's rotater with the real mouse until the frame is
+ * turned to `degrees`.
+ */
+async function dragGroupRotaterTo(page: Page, degrees: number) {
+  const stageDebug = await readStageDebug(page);
+  const frame = stageDebug.groupFrame;
+  const rotater = stageDebug.groupRotaterViewportPoint;
+  const stageRoot = await page.getByTestId('canvas-stage-root').boundingBox();
+  if (!frame || !rotater || !stageRoot) {
+    throw new Error('Expected a selection frame with a rotater.');
+  }
+  const center = frameCenter(frame);
+  const [destination] = await canvasPointsToPage(page, [
+    rotatePoint({ x: center.x, y: center.y - frame.height / 2 - 60 }, center, degrees),
+  ]);
+  await page.mouse.move(stageRoot.x + rotater.x, stageRoot.y + rotater.y);
+  await page.mouse.down();
+  await page.mouse.move(destination.x, destination.y, { steps: 12 });
+  await page.mouse.up();
+}
+
 
 test.describe('editor groups', () => {
   test('GD-11 GD-12 GD-13 groups and ungroups sibling nodes through the real toolbar and keyboard flows', async ({
@@ -1106,6 +1134,132 @@ test.describe('editor groups', () => {
     expect(savedLineEndPoints.endX).toBeGreaterThan(440);
     expect(savedLineEndPoints.endY).toBeCloseTo(280, 0);
     expect(savedLineEndPoints.endX - savedLineEndPoints.startX).toBeGreaterThan(290);
+  });
+
+  test('GT-12 gives a group clicked straight after rotating another group an upright frame', async ({
+    page,
+  }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createGroupedProjectDocument([
+        createGroupNodeFixture(
+          [
+            createRectangleFixture({ id: 'turned-left', x: 100, y: 100, width: 80, height: 40, zIndex: 0 }),
+            createRectangleFixture({ id: 'turned-right', x: 220, y: 100, width: 80, height: 40, zIndex: 1 }),
+          ],
+          { id: 'turned-group', name: 'Turned Group' },
+        ),
+        createGroupNodeFixture(
+          [
+            createRectangleFixture({ id: 'upright-top', x: 100, y: 400, width: 200, height: 50, zIndex: 2 }),
+            createRectangleFixture({ id: 'upright-bottom', x: 100, y: 500, width: 200, height: 50, zIndex: 3 }),
+          ],
+          { id: 'upright-group', name: 'Upright Group' },
+        ),
+      ]),
+      'two-groups-frame-rotation.json',
+    );
+    await setCanvasTestHooksEnabled(page, false);
+
+    // Select the first group with a click on one of its children and turn it
+    // by its rotater.
+    await clickCanvasPoint(page, { x: 140, y: 120 });
+    await expect
+      .poll(async () => (await readRenderSnapshot(page)).selectedNodeIds)
+      .toEqual(['turned-group']);
+    await dragGroupRotaterTo(page, 30);
+    await expect
+      .poll(async () => (await readStageDebug(page)).groupFrame?.rotation ?? 0)
+      .toBeGreaterThan(25);
+
+    // Click a child of the other group directly, with no click on empty
+    // canvas in between.
+    await clickCanvasPoint(page, { x: 200, y: 425 });
+    await expect
+      .poll(async () => (await readRenderSnapshot(page)).selectedNodeIds)
+      .toEqual(['upright-group']);
+    await openLayersTab(page);
+    await expectActiveLayerLabel(page, 'Upright Group');
+
+    const uprightFrame = (await readStageDebug(page)).groupFrame;
+    if (!uprightFrame) {
+      throw new Error('Expected a frame around the second group.');
+    }
+    expect(uprightFrame.rotation).toBeCloseTo(0, 5);
+    expect(uprightFrame.x).toBeCloseTo(100, 1);
+    expect(uprightFrame.y).toBeCloseTo(400, 1);
+    expect(uprightFrame.width).toBeCloseTo(200, 1);
+    expect(uprightFrame.height).toBeCloseTo(150, 1);
+    expect((await readRenderSnapshot(page)).groupOverlay?.rotation ?? Number.NaN).toBeCloseTo(0, 5);
+
+    // Stretching that frame by its right-hand side only widens the items.
+    const [handle, handleEnd] = await canvasPointsToPage(page, [
+      { x: 300, y: 475 },
+      { x: 400, y: 475 },
+    ]);
+    await page.mouse.move(handle.x, handle.y);
+    await page.mouse.down();
+    await page.mouse.move(handleEnd.x, handleEnd.y, { steps: 12 });
+    await page.mouse.up();
+
+    const savedProject = await saveAndReadProject(page);
+    for (const id of ['upright-top', 'upright-bottom']) {
+      const node = expectSavedNode(savedProject, id);
+      expect(Number(node.rotation ?? 0), `${id} rotation`).toBeCloseTo(0, 5);
+      expect(Number(node.height), `${id} height`).toBeCloseTo(50, 1);
+      expect(Number(node.width), `${id} width`).toBeCloseTo(300, 0);
+      expect(Number(node.x), `${id} x`).toBeCloseTo(100, 0);
+    }
+  });
+
+  test('GT-13 gives the selection an upright frame when Ctrl+A widens a rotated multi-selection', async ({
+    page,
+  }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createRectangleFixture({ id: 'pair-left', x: 100, y: 100, width: 80, height: 40, zIndex: 0 }),
+        createRectangleFixture({ id: 'pair-right', x: 220, y: 100, width: 80, height: 40, zIndex: 1 }),
+        createRectangleFixture({ id: 'far-away', x: 500, y: 500, width: 120, height: 60, zIndex: 2 }),
+      ]),
+      'select-all-frame-rotation.json',
+    );
+    await setCanvasTestHooksEnabled(page, false);
+
+    // Marquee the first two rectangles and turn them together.
+    const [marqueeStart, marqueeEnd] = await canvasPointsToPage(page, [
+      { x: 70, y: 70 },
+      { x: 330, y: 170 },
+    ]);
+    await page.mouse.move(marqueeStart.x, marqueeStart.y);
+    await page.mouse.down();
+    await page.mouse.move(marqueeEnd.x, marqueeEnd.y, { steps: 8 });
+    await page.mouse.up();
+    await expect
+      .poll(async () => [...(await readRenderSnapshot(page)).selectedNodeIds].sort())
+      .toEqual(['pair-left', 'pair-right']);
+    await dragGroupRotaterTo(page, 30);
+    await expect
+      .poll(async () => (await readStageDebug(page)).groupFrame?.rotation ?? 0)
+      .toBeGreaterThan(25);
+
+    await page.keyboard.press(`${modifier}+a`);
+    await expect
+      .poll(async () => (await readRenderSnapshot(page)).selectedNodeIds.length)
+      .toBe(3);
+    await expect(page.getByRole('heading', { name: '3 items selected' })).toBeVisible();
+
+    const frame = (await readStageDebug(page)).groupFrame;
+    if (!frame) {
+      throw new Error('Expected a frame around the whole selection.');
+    }
+    expect(frame.rotation).toBeCloseTo(0, 5);
+    expect((await readRenderSnapshot(page)).groupOverlay?.rotation ?? Number.NaN).toBeCloseTo(0, 5);
+    // An upright frame ends at the far rectangle's right and bottom edges.
+    expect(frame.x + frame.width).toBeCloseTo(620, 1);
+    expect(frame.y + frame.height).toBeCloseTo(560, 1);
   });
 
   test('does not pair two quick presses on an item into a double-click when another item is pressed in between', async ({

@@ -440,6 +440,24 @@ export function useCropSession({
     return true;
   }, [updateGuides, updateCropSession, writePreviewToDocument]);
 
+  /** Drops the gesture in progress: crop mode stays, as it was before the press. */
+  const cancelCropInteraction = useCallback(() => {
+    const current = cropSessionRef.current;
+    if (!current || !current.activeInteraction) {
+      return false;
+    }
+    const previewItem = current.activeInteraction.initialPreviewItem;
+    updateGuides([]);
+    updateCropSession({
+      ...current,
+      previewItem,
+      fullImageItem: buildFullImageTransformItem(previewItem),
+      crop: previewItem.crop,
+      activeInteraction: null,
+    });
+    return true;
+  }, [updateGuides, updateCropSession]);
+
   return {
     cropSession,
     cropSessionRef,
@@ -452,5 +470,6 @@ export function useCropSession({
     beginCropFullRotate,
     advanceCropInteractionAtPointer,
     endCropInteraction,
+    cancelCropInteraction,
   };
 }
