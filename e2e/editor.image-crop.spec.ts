@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import {
   beginCanvasDrag,
+  canvasPointsToPage,
   clickEmptyCanvas,
   clickItem,
   createGroupedProjectDocument,
@@ -889,5 +890,63 @@ test.describe('editor image crop', () => {
     expect(Math.abs(cropSession.fullImageItem.rotation)).toBeGreaterThan(10);
     expect(cropSession.cropHandleViewportPoints?.['top-left']?.x).toBeCloseTo(initialTopLeft.x, 1);
     expect(cropSession.cropHandleViewportPoints?.['top-left']?.y).toBeCloseTo(initialTopLeft.y, 1);
+  });
+
+  test('KB-17 in crop mode, undo works between crop drags and waits while a handle is dragged', async ({ page }) => {
+    const image = createImageFixture({
+      id: 'undo-crop-image',
+      x: 520,
+      y: 320,
+      width: 160,
+      height: 90,
+      crop: { x: 20, y: 10, width: 100, height: 60 },
+    });
+    await openFreshEditor(page);
+    await uploadProject(page, createGroupedProjectDocument([image]), 'crop-undo.json');
+    await setCanvasTestHooksEnabled(page, false);
+    await doubleClickItem(page, 'undo-crop-image');
+
+    const cropWidth = async () => (await expectCropMode(page)).crop.width;
+    const rightHandle = async () => {
+      const handle = (await expectCropMode(page)).cropHandlePoints?.['middle-right'];
+      if (!handle) {
+        throw new Error('Expected a crop right handle.');
+      }
+      return handle;
+    };
+
+    await test.step('a finished crop drag is undone and redone, and crop mode carries on', async () => {
+      expect(await cropWidth()).toBe(100);
+      const handle = await rightHandle();
+      await dragEmptyCanvas(page, handle, { x: handle.x + 24, y: handle.y });
+      await expect.poll(cropWidth).toBeGreaterThan(100);
+      const widened = await cropWidth();
+
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect.poll(cropWidth).toBe(100);
+      await page.keyboard.press('ControlOrMeta+Shift+z');
+      await expect.poll(cropWidth).toBe(widened);
+    });
+
+    await test.step('Ctrl+Z while a crop handle is held is ignored', async () => {
+      const before = await cropWidth();
+      const handle = await rightHandle();
+      const [start, end] = await canvasPointsToPage(page, [handle, { x: handle.x + 24, y: handle.y }]);
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      const steps = 8;
+      for (let step = 1; step <= steps; step += 1) {
+        await page.mouse.move(start.x + ((end.x - start.x) * step) / steps, start.y);
+        if (step === 4) {
+          await page.keyboard.press('ControlOrMeta+z');
+        }
+      }
+      await page.mouse.up();
+      await expect.poll(cropWidth).toBeGreaterThan(before);
+
+      // One undo takes back only this drag: the step before it is still there.
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect.poll(cropWidth).toBe(before);
+    });
   });
 });

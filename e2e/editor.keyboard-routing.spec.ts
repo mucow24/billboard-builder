@@ -287,9 +287,8 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     }
 
     await drag({ x: 200, y: 150 }, { x: 300, y: 300 });
-    await page.waitForTimeout(100);
+    await expect.poll(position).not.toEqual({ x: 100, y: 100 });
     const afterFirst = await position();
-    expect(afterFirst).not.toEqual({ x: 100, y: 100 });
 
     await drag({ x: afterFirst.x + 100, y: afterFirst.y + 50 }, { x: 200, y: 100 }, 'ControlOrMeta+z');
     const afterSecond = await position();

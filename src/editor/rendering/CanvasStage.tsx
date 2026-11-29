@@ -165,9 +165,11 @@ export function CanvasStage({
     viewport: viewportState.viewport,
   });
 
-  // A drag, resize, rotate or marquee, or a crop, commits what it started
-  // from when it ends: an undo in the middle of it would be written over.
-  const canvasGestureActive = session !== null || cropSession !== null;
+  // A drag, resize, rotate or marquee, or a crop drag, commits what it
+  // started from when it ends: an undo in the middle of it would be written
+  // over. Crop mode itself is not a gesture: each crop drag is an undo step
+  // of its own, and the session follows the document after an undo.
+  const canvasGestureActive = session !== null || Boolean(cropSession?.activeInteraction);
   useEffect(() => {
     setCanvasGestureActive(canvasGestureActive);
   }, [canvasGestureActive, setCanvasGestureActive]);

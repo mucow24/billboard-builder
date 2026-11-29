@@ -53,7 +53,7 @@ export { applyEditorCommand, ensureFontRegistered } from '../core/editorReducer'
 export interface EditorStoreState {
   editor: CoreEditorState;
   /**
-   * A canvas gesture (drag, resize, rotate, marquee) or a crop is under way.
+   * A canvas gesture (drag, resize, rotate, marquee) or a crop drag is under way.
    * It commits from the state it started with, so undo and redo wait for it.
    */
   canvasGestureActive: boolean;
