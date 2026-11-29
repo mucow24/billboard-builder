@@ -45,7 +45,8 @@ export interface PropertiesPanelProps {
   onToggleNode: (nodeId: string) => void;
   onToggleNodeLocked: (nodeId: string) => void;
   onToggleNodeHidden: (nodeId: string) => void;
-  onReorder: (mode: ReorderMode) => void;
+  /** Moves the node one step in the stacking order (Alt+Arrow on its Layers grip). */
+  onReorder: (mode: ReorderMode, nodeId: string) => void;
   pendingCollapsedGroupIds?: string[];
   onClearPendingCollapsedGroupIds?: () => void;
 }
@@ -57,7 +58,8 @@ export interface LayersInspectorTabProps {
   onMoveNode?: (nodeId: string, targetParentId: string | null, targetIndex: number) => void;
   onOpenProperties: () => void;
   onRenameGroup?: (groupId: string, name: string) => void;
-  onReorder: (mode: ReorderMode) => void;
+  /** Moves the node one step in the stacking order (Alt+Arrow on its Layers grip). */
+  onReorder: (mode: ReorderMode, nodeId: string) => void;
   onSelectNode: (nodeId: string) => void;
   onToggleNode: (nodeId: string) => void;
   onToggleNodeLocked: (nodeId: string) => void;

@@ -145,7 +145,24 @@ interface CanvasSizeInputProps {
  */
 function CanvasSizeInput({ label, onChange, value }: CanvasSizeInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  useWheelStep(inputRef, { digits: 0, integer: true, min: 1, step: 1, onStep: onChange });
+  // The box shows what is typed, so it can be empty (or hold a 0) while a new
+  // size is typed; only a size of at least 1 reaches the canvas. Leaving the
+  // box puts the canvas size back in it.
+  const [draft, setDraft] = useState(String(value));
+  useWheelStep(inputRef, {
+    digits: 0,
+    integer: true,
+    min: 1,
+    step: 1,
+    onStep: (next) => {
+      setDraft(String(next));
+      onChange(next);
+    },
+  });
+
+  useEffect(() => {
+    setDraft((current) => (current !== '' && Number(current) === value ? current : String(value)));
+  }, [value]);
 
   return (
     <input
@@ -154,8 +171,16 @@ function CanvasSizeInput({ label, onChange, value }: CanvasSizeInputProps) {
       aria-label={label}
       type="number"
       min={1}
-      value={value}
-      onChange={(event) => onChange(Number(event.target.value))}
+      value={draft}
+      onBlur={() => setDraft(String(value))}
+      onChange={(event) => {
+        const text = event.target.value;
+        setDraft(text);
+        const size = Number(text);
+        if (text !== '' && Number.isFinite(size) && size >= 1) {
+          onChange(size);
+        }
+      }}
     />
   );
 }

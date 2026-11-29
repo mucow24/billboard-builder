@@ -119,4 +119,48 @@ describe('useKeyHeld', () => {
       expect(result.current).toBe(false);
     });
   });
+
+  describe('with Ctrl, Cmd or Alt held (#57)', () => {
+    it('leaves Ctrl+F, Cmd+F and Alt+F to the browser', () => {
+      const { result } = renderHook(() => useKeyHeld('f'));
+      for (const modifier of ['ctrlKey', 'metaKey', 'altKey'] as const) {
+        let event: KeyboardEvent | undefined;
+        act(() => { event = fireKeyDown('f', { [modifier]: true, cancelable: true }); });
+        expect(event?.defaultPrevented).toBe(false);
+        expect(result.current).toBe(false);
+      }
+    });
+
+    it('leaves Ctrl+Space to the browser', () => {
+      const { result } = renderHook(() => useKeyHeld(' '));
+      let event: KeyboardEvent | undefined;
+      act(() => { event = fireKeyDown(' ', { ctrlKey: true, cancelable: true }); });
+      expect(event?.defaultPrevented).toBe(false);
+      expect(result.current).toBe(false);
+    });
+
+    it('still holds with Shift', () => {
+      const { result } = renderHook(() => useKeyHeld('f'));
+      act(() => { fireKeyDown('F', { shiftKey: true, cancelable: true }); });
+      expect(result.current).toBe(true);
+    });
+  });
+
+  describe('on a non-Latin keyboard layout (#104)', () => {
+    it('finds a letter key by its position', () => {
+      const { result } = renderHook(() => useKeyHeld('f'));
+      // Russian layout: the key of F types this letter.
+      act(() => { fireKeyDown('\u0430', { code: 'KeyF' }); });
+      expect(result.current).toBe(true);
+      act(() => { window.dispatchEvent(new KeyboardEvent('keyup', { key: '\u0430', code: 'KeyF' })); });
+      expect(result.current).toBe(false);
+    });
+
+    it('follows the letters of a Latin layout wherever its keys are', () => {
+      const { result } = renderHook(() => useKeyHeld('f'));
+      // A layout with another letter on the key of F.
+      act(() => { fireKeyDown('u', { code: 'KeyF' }); });
+      expect(result.current).toBe(false);
+    });
+  });
 });

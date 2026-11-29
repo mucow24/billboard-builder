@@ -21,7 +21,13 @@ import {
   itemIntersectsSelectionRect,
   type RenderBox,
 } from './transformGeometry';
-import { getSelectionRenderBounds, rotatePoint } from './selectionGeometry';
+import {
+  getItemSelectionPoints,
+  getRigidTurn,
+  getSelectionFrameForRotation,
+  getSelectionRenderBounds,
+  rotatePoint,
+} from './selectionGeometry';
 import { buildCandidateCache, getResizeSnappedRect, getSnappedRect, SNAP_THRESHOLD, type SnapCandidateCache } from './snapping';
 import type { RenderableCanvasItem } from './renderAdapter';
 import type {
@@ -32,7 +38,7 @@ import type {
   GuideLine,
   PolygonCanvasItem,
 } from '../document/documentTypes';
-import { getScalableStyle, scaleItemStyle } from '../document/itemStyleScale';
+import { getScalableStyle } from '../document/itemStyleScale';
 import { insertPolygonVertex, isLineItem } from '../document/polygonVertices';
 import { flattenVisibleLeafNodes } from '../document/sceneGraph';
 
@@ -125,12 +131,25 @@ export interface GroupDragSession extends GroupSessionBase {
   currentPointer: Point;
   /** Set once the pointer has left the click slop; see `withinClickSlop`. */
   leftClickSlop?: boolean;
+  axisLock?: 'x' | 'y';
 }
 
 export interface GroupResizeSession extends GroupSessionBase {
   kind: 'group-resize';
   handle: ResizeHandle;
+  // The press point less the centre of the pressed handle. A press rarely
+  // lands on the exact centre, so the offset is kept for the whole drag and
+  // the frame's edge moves by the pointer's travel instead of jumping onto
+  // the pointer (single-item resize does the same).
+  pointerOffset: Point;
+  // Where the dragged handle is: the pointer less pointerOffset, then
+  // constrained and snapped.
   currentPointer: Point;
+  // The selection holds an image set to preserve its aspect ratio. Such an
+  // image may not be stretched, so the whole frame keeps its proportions on
+  // every handle, with or without Shift: the same rule the image follows when
+  // it is resized on its own.
+  lockRatio: boolean;
 }
 
 export interface GroupRotateSession extends GroupSessionBase {
@@ -194,6 +213,139 @@ export type InteractionCommit =
 
 export function currentSelectionSetSignature(itemIds: string[]): string {
   return [...itemIds].sort().join('\u0000');
+}
+
+/**
+ * A selection frame together with the set of items it was made for (their
+ * `currentSelectionSetSignature`) and how those items lay (`outline`,
+ * `itemRotations`). A frame's rotation says how that one set was turned as a
+ * whole; it means nothing for any other selection, or once the items have
+ * been turned some other way.
+ */
+export interface OwnedSelectionFrame {
+  frame: SelectionFrame;
+  selectionSignature: string;
+  /** The items' `selectionOutline` as the frame was fitted to them. */
+  outline: Point[];
+  /** The items' `selectionItemRotations` as the frame was fitted to them. */
+  itemRotations: number[];
+  /**
+   * On the frame a gesture's commit leaves behind, until it has been compared
+   * with the document once: the commit's items may reach the document only
+   * with the next change.
+   */
+  awaitsCommit?: boolean;
+}
+
+/**
+ * The corner or vertex points of every item, item by item in an order that
+ * depends only on the items' ids: comparable between two states of the same
+ * selection.
+ */
+export function selectionOutline(items: CanvasItem[]): Point[] {
+  return inIdOrder(items).flatMap((item) => getItemSelectionPoints(item));
+}
+
+/**
+ * The rotation of every item that has one of its own, in the same order as
+ * `selectionOutline`. Polygons and lines are left out: they turn by their
+ * points.
+ */
+export function selectionItemRotations(items: CanvasItem[]): number[] {
+  return inIdOrder(items)
+    .filter((item) => item.kind !== 'polygon')
+    .map((item) => item.rotation);
+}
+
+function inIdOrder(items: CanvasItem[]): CanvasItem[] {
+  return [...items].sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
+}
+
+// Angles closer than this (degrees) are the same angle.
+const FRAME_ANGLE_EPSILON = 1e-6;
+
+/**
+ * The frame for the items selected now, given the frame kept so far.
+ *
+ * The kept frame's rotation carries over only while it still describes the
+ * same items. If they have moved or turned together since the frame was
+ * fitted to them (a nudge, or an undo or redo of a move or a group rotation),
+ * the frame turns with them. If they changed some other way but no item's own
+ * rotation did (a resize, or its undo), they are as aligned with the frame as
+ * before and it keeps its rotation. Other items, or the same ones with any of
+ * them turned on its own, get an upright frame.
+ *
+ * The frame a gesture has just committed is for items the document may not
+ * hold yet. If it does not, that frame stands as it is this once, and is
+ * compared with the document again on the next change.
+ */
+export function nextOwnedSelectionFrame(
+  current: OwnedSelectionFrame | null,
+  selectedItems: CanvasItem[],
+): OwnedSelectionFrame | null {
+  const selectionSignature = currentSelectionSetSignature(selectedItems.map((item) => item.id));
+  const outline = selectionOutline(selectedItems);
+  const itemRotations = selectionItemRotations(selectedItems);
+  const kept = selectionFrameFor(current, selectionSignature);
+  let rotation = 0;
+  if (current && kept) {
+    const turn = getRigidTurn(current.outline, outline);
+    const unmoved = turn !== null && Math.abs(turn) < FRAME_ANGLE_EPSILON;
+    if (current.awaitsCommit && !unmoved) {
+      return { ...current, awaitsCommit: false };
+    }
+    if (unmoved) {
+      rotation = kept.rotation;
+    } else if (turn !== null) {
+      const turned = (((kept.rotation + turn + 180) % 360) + 360) % 360 - 180;
+      // Exactly 0 for an upright frame: group resizing tests for it.
+      rotation = Math.abs(turned) < FRAME_ANGLE_EPSILON ? 0 : turned;
+    } else if (
+      current.itemRotations.length === itemRotations.length &&
+      current.itemRotations.every((before, index) => Math.abs(before - itemRotations[index]) < FRAME_ANGLE_EPSILON)
+    ) {
+      rotation = kept.rotation;
+    }
+  }
+  const frame = getSelectionFrameForRotation(selectedItems, rotation);
+  return frame ? { frame, selectionSignature, outline, itemRotations } : null;
+}
+
+/**
+ * The frame a group gesture leaves behind, owned by the items as its commit
+ * leaves them. `items` are the document's items before the commit.
+ */
+export function ownedFrameForGroupCommit(
+  commit: Extract<InteractionCommit, { kind: 'group' }>,
+  items: CanvasItem[],
+): OwnedSelectionFrame | null {
+  if (!commit.selectionFrame) {
+    return null;
+  }
+  const itemsById = new Map(items.map((item) => [item.id, item] as const));
+  const committedItems = commit.updates.flatMap(({ itemId, changes }) => {
+    const item = itemsById.get(itemId);
+    return item ? [{ ...item, ...changes } as CanvasItem] : [];
+  });
+  return {
+    frame: commit.selectionFrame,
+    selectionSignature: currentSelectionSetSignature(commit.updates.map((update) => update.itemId)),
+    outline: selectionOutline(committedItems),
+    itemRotations: selectionItemRotations(committedItems),
+    awaitsCommit: true,
+  };
+}
+
+/**
+ * The kept frame if it belongs to the selection with this signature, and null
+ * if it was made for other items: a different selection starts from an
+ * upright frame of its own.
+ */
+export function selectionFrameFor(
+  owned: OwnedSelectionFrame | null,
+  selectionSignature: string,
+): SelectionFrame | null {
+  return owned && owned.selectionSignature === selectionSignature ? owned.frame : null;
 }
 
 export function rotateGroupPointerDelta(
@@ -327,6 +479,12 @@ export function getMarqueeSelection(session: MarqueeSession, nodes: CanvasNode[]
   return Array.from(new Set(nodeIds));
 }
 
+/**
+ * The geometry a finished gesture writes back. The scale is the preview's own:
+ * a gesture that sets the size (a resize) previews the item at scale 1 with
+ * the size in width and height, and one that only moves or turns it leaves
+ * the scale as it was. Writing 1 here regardless would resize the second kind.
+ */
 export function getCommitChanges(item: CanvasItem): Partial<CanvasItem> {
   if (item.kind === 'polygon') {
     return {
@@ -335,8 +493,8 @@ export function getCommitChanges(item: CanvasItem): Partial<CanvasItem> {
       y: item.y,
       width: item.width,
       height: item.height,
-      scaleX: 1,
-      scaleY: 1,
+      scaleX: item.scaleX,
+      scaleY: item.scaleY,
     };
   }
 
@@ -349,8 +507,8 @@ export function getCommitChanges(item: CanvasItem): Partial<CanvasItem> {
       rotation: item.rotation,
       crop: item.crop,
       sourceTransform: item.sourceTransform,
-      scaleX: 1,
-      scaleY: 1,
+      scaleX: item.scaleX,
+      scaleY: item.scaleY,
     };
   }
 
@@ -360,8 +518,8 @@ export function getCommitChanges(item: CanvasItem): Partial<CanvasItem> {
     width: item.width,
     height: item.height,
     rotation: item.rotation,
-    scaleX: 1,
-    scaleY: 1,
+    scaleX: item.scaleX,
+    scaleY: item.scaleY,
   };
 }
 
@@ -649,17 +807,27 @@ export function createGroupResizeSession(
   if (!activeSelectionFrame || selectedItems.length <= 1) {
     return null;
   }
+  const { bounds, rotation } = activeSelectionFrame;
+  const handlePoint = rotatePoint(
+    getGroupResizePointer(bounds, handle, bounds),
+    { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 },
+    rotation
+  );
   return {
     kind: 'group-resize',
     itemIds: selectedItems.map((item) => item.id),
     originalItems: selectedItems,
     previewItems: selectedItems,
     siblingItems,
-    bounds: activeSelectionFrame.bounds,
-    frameRotation: activeSelectionFrame.rotation,
+    bounds,
+    frameRotation: rotation,
     pointerStart: pointer,
     pointerSource,
-    currentPointer: pointer,
+    pointerOffset: { x: pointer.x - handlePoint.x, y: pointer.y - handlePoint.y },
+    // The handle itself, so the frame drawn before the first move is the
+    // frame that was grabbed.
+    currentPointer: handlePoint,
+    lockRatio: selectedItems.some((item) => item.kind === 'image' && item.preserveAspectRatio),
     handle,
     guides: [],
     snapDisabled: false,
@@ -869,8 +1037,21 @@ export function resolveInteractionSession(
       if (withinClickSlop(current, pointer, zoom)) {
         return { ...current, guides: [] };
       }
-      const dragDeltaX = pointer.x - current.pointerStart.x;
-      const dragDeltaY = pointer.y - current.pointerStart.y;
+      let dragDeltaX = pointer.x - current.pointerStart.x;
+      let dragDeltaY = pointer.y - current.pointerStart.y;
+      // Shift locks the drag to an axis, as for a single item ('drag' above).
+      let axisLock = current.axisLock;
+      if (currentWithModifiers.shiftConstrain) {
+        if (!axisLock && Math.hypot(dragDeltaX, dragDeltaY) >= SHIFT_AXIS_LOCK_DISTANCE / zoom) {
+          axisLock = Math.abs(dragDeltaX) >= Math.abs(dragDeltaY) ? 'x' : 'y';
+        }
+        if (axisLock === 'x') {
+          dragDeltaY = 0;
+        }
+        if (axisLock === 'y') {
+          dragDeltaX = 0;
+        }
+      }
 
       // When the frame is rotated, current.bounds is NOT the AABB.
       // Use the items' actual AABB for snap matching.
@@ -894,6 +1075,7 @@ export function resolveInteractionSession(
         ...current,
         leftClickSlop: true,
         snapCache: cache,
+        axisLock,
         currentPointer: {
           x: current.pointerStart.x + totalDeltaX,
           y: current.pointerStart.y + totalDeltaY,
@@ -911,9 +1093,13 @@ export function resolveInteractionSession(
       // Computing snap targets for rotated bounding boxes requires projecting
       // rotated corners onto axis-aligned guides, which is not yet implemented.
       const scalesContents = isScalingResize(current);
-      const groupRatioAnchor = currentWithModifiers.shiftConstrain || scalesContents
-        ? getGroupResizeAnchor(current.bounds, current.handle as ResizeHandle)
-        : null;
+      // A corner keeps the ratio by constraining the pointer. A side handle
+      // has no anchor corner: when the ratio is locked the frame builders
+      // work the other axis out (the lockRatio they are passed below).
+      const groupRatioAnchor =
+        currentWithModifiers.shiftConstrain || scalesContents || current.lockRatio
+          ? getGroupResizeAnchor(current.bounds, current.handle as ResizeHandle)
+          : null;
       const groupRatio = current.bounds.width / current.bounds.height;
       // The ratio is the frame's own, so a rotated frame is constrained in its
       // own axes: turn the pointer into them, constrain, and turn it back.
@@ -933,26 +1119,32 @@ export function resolveInteractionSession(
               current.frameRotation
             )
           : p;
-      const buildPreviews = (resolvedPointer: Point) => {
-        const previews = buildGroupResizePreviews(
+      const buildPreviews = (resolvedPointer: Point) =>
+        buildGroupResizePreviews(
           current.originalItems,
           current.bounds,
           current.handle,
           resolvedPointer,
-          current.frameRotation
+          current.frameRotation,
+          // The previews scale their own settings: a text box is measured for
+          // its height once its font size is final.
+          scalesContents
+            ? getUniformScale(
+                current.bounds,
+                getGroupResizeFrame(current.bounds, current.handle, resolvedPointer, current.frameRotation).bounds
+              )
+            : 1,
+          current.lockRatio
         );
-        if (!scalesContents) {
-          return previews;
-        }
-        const factor = getUniformScale(
-          current.bounds,
-          getGroupResizeFrame(current.bounds, current.handle, resolvedPointer, current.frameRotation).bounds
-        );
-        return previews.map((item) => scaleItemStyle(item, factor));
+
+      // Everything below works on where the handle is, not where the pointer is.
+      const handlePointer = {
+        x: pointer.x - current.pointerOffset.x,
+        y: pointer.y - current.pointerOffset.y,
       };
 
       if (current.snapDisabled || Math.abs(current.frameRotation) >= 0.001) {
-        const constrained = constrainGroupPointer(pointer);
+        const constrained = constrainGroupPointer(handlePointer);
         return {
           ...current,
           currentPointer: constrained,
@@ -960,7 +1152,7 @@ export function resolveInteractionSession(
           previewItems: buildPreviews(constrained),
         };
       }
-      const rawRect = getGroupResizeRect(current.bounds, current.handle, constrainGroupPointer(pointer));
+      const rawRect = getGroupResizeRect(current.bounds, current.handle, constrainGroupPointer(handlePointer));
       const snapped = getResizeSnappedRect(
         rawRect,
         current.siblingItems,
@@ -1083,7 +1275,8 @@ export function buildInteractionCommit(
         resolved.bounds,
         resolved.handle,
         resolved.currentPointer,
-        resolved.frameRotation
+        resolved.frameRotation,
+        resolved.lockRatio
       );
     }
 

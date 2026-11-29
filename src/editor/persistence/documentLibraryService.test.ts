@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createDefaultProjectDocument, createRectangleItem } from '../document/documentDefaults';
+import {
+  createDefaultProjectDocument,
+  createGeneratorItem,
+  createRectangleItem,
+} from '../document/documentDefaults';
 import { normalizeProjectDocument } from '../document/documentNormalizer';
+import { serializeProjectDocument } from '../document/documentSchema';
 import type { ProjectDocument } from '../document/documentTypes';
 import { DocumentLibraryService, type DocumentLibraryEntry } from './documentLibraryService';
 import {
@@ -159,6 +164,24 @@ describe('DocumentLibraryService', () => {
     await store.write(entry.id, entry, '{"version":1}', null);
 
     await expect(service.loadDocument(entry)).rejects.toThrow();
+  });
+
+  it('loads a document whose generator count was stored as a decimal, rounded', async () => {
+    const store = new InMemoryDocumentLibraryStore();
+    const service = new DocumentLibraryService(store);
+    const entry = createEntry();
+    const stored = JSON.parse(
+      serializeProjectDocument(createDocument({ nodes: [createGeneratorItem('bands', 1024, 1024)] })),
+    );
+    stored.nodes[0].generatorParams.stripeCount = 5.5;
+    await store.write(entry.id, entry, JSON.stringify(stored), null);
+
+    const loaded = await service.loadDocument(entry);
+
+    expect(loaded?.nodes[0]).toMatchObject({
+      kind: 'generator',
+      generatorParams: { generatorType: 'bands', stripeCount: 6 },
+    });
   });
 
   it('runs operations in the order they were asked for', async () => {

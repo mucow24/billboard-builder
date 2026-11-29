@@ -4,14 +4,17 @@ import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 import {
+  addGenerator,
   captureDownload,
   clickItem,
   clickCanvasSaveItem,
+  clickLayerRow,
   clickToolbarPopoverItem,
   createGroupNodeFixture,
   createGroupedProjectDocument,
   createProjectDocument,
   createRectangleFixture,
+  createSimpleGroupFixture,
   createTextFixture,
   holdBundledFonts,
   openEditorWithSavedCanvas,
@@ -21,6 +24,7 @@ import {
   readDownloadedJson,
   readDownloadedPngSize,
   readStageDebug,
+  saveAndReadProject,
   setCanvasTestHooksEnabled,
   startProjectFileChooser,
   uploadFont,
@@ -521,6 +525,69 @@ test.describe('editor file and persistence flows', () => {
     await openEditorWithSavedCanvas(page, '{not-valid-json');
     await openLayersTab(page);
     await expect(page.locator('.layer-row')).toHaveCount(0);
+  });
+
+  // A decimal typed into a count box used to be stored as typed, and a canvas
+  // holding one was then refused, and the saved canvas cleared.
+  test('opens a saved canvas and a project file that hold a decimal in a whole-number generator setting', async ({ page }) => {
+    await openFreshEditor(page);
+    await addGenerator(page, 'Diagonal Bands');
+    const project = await saveAndReadProject(page);
+    const [bands] = project.nodes as Array<{ generatorParams: Record<string, unknown> }>;
+    bands.generatorParams.stripeCount = 5.5;
+
+    const expectBandsWithSixBands = async () => {
+      await openLayersTab(page);
+      await clickLayerRow(page, 'Diagonal Bands');
+      await openPropertiesTab(page);
+      await expect(page.getByLabel('Band Count value')).toHaveValue('6');
+    };
+
+    await openEditorWithSavedCanvas(page, project);
+    await expectBandsWithSixBands();
+
+    await clickToolbarPopoverItem(page, 'Canvas', 'New');
+    await openLayersTab(page);
+    await expect(page.locator('.layer-row')).toHaveCount(0);
+    await uploadProject(page, project, 'decimal-band-count.json');
+    await expectBandsWithSixBands();
+  });
+
+  test('a locked, hidden group stays locked and hidden through a reload and a saved file', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(page, createSimpleGroupFixture(), 'locked-hidden-group.json');
+
+    await openLayersTab(page);
+    const groupRow = page.getByTestId('layers-row-simple-group');
+    await groupRow.getByRole('button', { name: 'Lock layer' }).click();
+    await groupRow.getByRole('button', { name: 'Hide layer' }).click();
+    const expectGroupLockedAndHidden = async () => {
+      await openLayersTab(page);
+      await expect(groupRow.getByRole('button', { name: 'Unlock layer' })).toBeVisible();
+      await expect(groupRow.getByRole('button', { name: 'Show layer' })).toBeVisible();
+      // A hidden group draws none of its items.
+      await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(0);
+    };
+    await expectGroupLockedAndHidden();
+
+    await expect
+      .poll(async () => (await readPersistedCanvasDocument(page))?.nodes, {
+        message: 'waiting for the locked, hidden group to be autosaved',
+      })
+      .toEqual([expect.objectContaining({ id: 'simple-group', locked: true, hidden: true })]);
+    await page.reload();
+    await waitForEditor(page);
+    await expectGroupLockedAndHidden();
+
+    const savedProject = await saveAndReadProject(page);
+    expect(savedProject.nodes).toEqual([
+      expect.objectContaining({ id: 'simple-group', locked: true, hidden: true }),
+    ]);
+    await clickToolbarPopoverItem(page, 'Canvas', 'New');
+    await openLayersTab(page);
+    await expect(page.locator('.layer-row')).toHaveCount(0);
+    await uploadProject(page, savedProject, 'locked-hidden-group-roundtrip.json');
+    await expectGroupLockedAndHidden();
   });
 
   test('canvas name defaults to "Untitled canvas", is editable, drives the save filename, and persists across reload', async ({ page }) => {

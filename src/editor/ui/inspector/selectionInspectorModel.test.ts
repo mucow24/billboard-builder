@@ -10,6 +10,7 @@ import {
   createRectangleItem,
   createTextItem,
 } from '../../document/documentDefaults';
+import { MAX_GENERATOR_COUNT } from '../../generators/generatorLimits';
 import { rotateVector } from '../../rendering/interactionGeometry';
 
 import {
@@ -124,12 +125,14 @@ describe('selectionInspectorModel', () => {
       dimensionsField.descriptor.buildChange({ item: rect400x200 }, action as never);
 
     // Unlocked absolute
-    expect(bc({ kind: 'absWidth', value: 300, locked: false })).toEqual({ width: 300 });
-    expect(bc({ kind: 'absHeight', value: 100, locked: false })).toEqual({ height: 100 });
+    // A typed size goes into the box and puts that axis' scale back to 1.
+    expect(bc({ kind: 'absWidth', value: 300, locked: false })).toEqual({ width: 300, scaleX: 1 });
+    expect(bc({ kind: 'absHeight', value: 100, locked: false })).toEqual({ height: 100, scaleY: 1 });
 
     // Locked absolute (400×200 → ratio 2)
-    expect(bc({ kind: 'absWidth', value: 200, locked: true })).toEqual({ width: 200, height: 100 });
-    expect(bc({ kind: 'absHeight', value: 100, locked: true })).toEqual({ width: 200, height: 100 });
+    const halved = { width: 200, height: 100, scaleX: 1, scaleY: 1 };
+    expect(bc({ kind: 'absWidth', value: 200, locked: true })).toEqual(halved);
+    expect(bc({ kind: 'absHeight', value: 100, locked: true })).toEqual(halved);
 
     // Unlocked percentage
     expect(bc({ kind: 'pctWidth', value: 50, locked: false })).toEqual({ scaleX: 0.5 });
@@ -244,6 +247,36 @@ describe('selectionInspectorModel', () => {
       scaleX: 0.5,
       scaleY: 0.5,
       sourceTransform: { x: 0, y: 0, width: 200, height: 150, rotation: 0 },
+    });
+  });
+
+  it('shows W and H as the drawn size and sizes a scaled item by it', () => {
+    const environment = buildInspectorEnvironment([], []);
+    const scaled = createRectangleItem({ x: 0, y: 0, width: 400, height: 200, scaleX: 0.5, scaleY: 2 });
+    const field = buildSelectionInspectorSections([scaled], environment)
+      .find((s) => s.key === 'geometry')
+      ?.fields.find((f) => f.descriptor.propertyKey === 'dimensions');
+    if (!field || field.descriptor.controlKind !== 'custom') throw new Error('dimensions field not found');
+
+    // Drawn 200 by 400.
+    expect(field.state.value).toBe(200);
+    expect(field.selectorStates.height.value).toBe(400);
+
+    const bc = (action: DimensionAction) =>
+      field.descriptor.buildChange({ item: scaled }, action as never);
+    expect(bc({ kind: 'absWidth', value: 300, locked: false })).toEqual({ width: 300, scaleX: 1 });
+    // Locked: the other side follows in drawn units, 300 / 200 * 400.
+    expect(bc({ kind: 'absWidth', value: 300, locked: true })).toEqual({
+      width: 300,
+      height: 600,
+      scaleX: 1,
+      scaleY: 1,
+    });
+    expect(bc({ kind: 'absHeight', value: 100, locked: true })).toEqual({
+      width: 50,
+      height: 100,
+      scaleX: 1,
+      scaleY: 1,
     });
   });
 
@@ -512,12 +545,12 @@ describe('selectionInspectorModel', () => {
       )?.descriptor as NumberFieldDescriptor | undefined;
     }
 
-    // stripeCount: slider 2-64, text allows 1 to +Inf
+    // stripeCount: slider 2-64, text allows 1 to MAX_GENERATOR_COUNT
     const countField = findField('gen_stripeCount');
     expect(countField?.min).toBe(2);
     expect(countField?.max).toBe(64);
     expect(countField?.textMin).toBe(1);
-    expect(countField?.textMax).toBe(Infinity);
+    expect(countField?.textMax).toBe(MAX_GENERATOR_COUNT);
 
     // stripeGlow: slider 0-1, text allows 0-1
     const glowField = findField('gen_stripeGlow');
@@ -571,7 +604,7 @@ describe('selectionInspectorModel', () => {
       min: 1,
       max: 48,
       textMin: 1,
-      textMax: Infinity,
+      textMax: MAX_GENERATOR_COUNT,
     });
     expect(findNumberField('burst', 'gen_offsetX')).toMatchObject({
       min: -768,
@@ -589,7 +622,7 @@ describe('selectionInspectorModel', () => {
       min: 1,
       max: 48,
       textMin: 1,
-      textMax: Infinity,
+      textMax: MAX_GENERATOR_COUNT,
     });
     expect(findNumberField('zigzags', 'gen_thickness')).toMatchObject({
       min: 1,
@@ -613,7 +646,7 @@ describe('selectionInspectorModel', () => {
       min: 1,
       max: 256,
       textMin: 1,
-      textMax: Infinity,
+      textMax: MAX_GENERATOR_COUNT,
     });
     expect(findNumberField('shapes', 'gen_shapeMinSize')).toMatchObject({
       min: 1,

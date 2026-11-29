@@ -47,39 +47,6 @@ export function useListReorder(
     return options?.scrollContainerRef?.current ?? listRef.current;
   }, [listRef, options?.scrollContainerRef]);
 
-  const startAutoscroll = useCallback(() => {
-    const tick = () => {
-      const container = getScrollContainer();
-      if (!container) return;
-
-      const rect = container.getBoundingClientRect();
-      const y = clientYRef.current;
-      const distFromTop = y - rect.top;
-      const distFromBottom = rect.bottom - y;
-
-      if (distFromTop < AUTOSCROLL_EDGE_PX && distFromTop >= 0) {
-        const speed = Math.ceil(AUTOSCROLL_MAX_SPEED * (1 - distFromTop / AUTOSCROLL_EDGE_PX));
-        container.scrollTop -= speed;
-      } else if (distFromBottom < AUTOSCROLL_EDGE_PX && distFromBottom >= 0) {
-        const speed = Math.ceil(AUTOSCROLL_MAX_SPEED * (1 - distFromBottom / AUTOSCROLL_EDGE_PX));
-        container.scrollTop += speed;
-      }
-
-      autoscrollRafRef.current = requestAnimationFrame(tick);
-    };
-    autoscrollRafRef.current = requestAnimationFrame(tick);
-  }, [getScrollContainer]);
-
-  const stopAutoscroll = useCallback(() => {
-    if (autoscrollRafRef.current !== null) {
-      cancelAnimationFrame(autoscrollRafRef.current);
-      autoscrollRafRef.current = null;
-    }
-  }, []);
-
-  // Clean up autoscroll on unmount
-  useEffect(() => stopAutoscroll, [stopAutoscroll]);
-
   const computeDropTarget = useCallback(
     (clientY: number): number | null => {
       const list = listRef.current;
@@ -99,6 +66,49 @@ export function useListReorder(
     },
     [listRef],
   );
+
+  const startAutoscroll = useCallback(() => {
+    const tick = () => {
+      const container = getScrollContainer();
+      if (!container) return;
+
+      const rect = container.getBoundingClientRect();
+      const y = clientYRef.current;
+      const distFromTop = y - rect.top;
+      const distFromBottom = rect.bottom - y;
+      const scrollBefore = container.scrollTop;
+
+      if (distFromTop < AUTOSCROLL_EDGE_PX && distFromTop >= 0) {
+        const speed = Math.ceil(AUTOSCROLL_MAX_SPEED * (1 - distFromTop / AUTOSCROLL_EDGE_PX));
+        container.scrollTop -= speed;
+      } else if (distFromBottom < AUTOSCROLL_EDGE_PX && distFromBottom >= 0) {
+        const speed = Math.ceil(AUTOSCROLL_MAX_SPEED * (1 - distFromBottom / AUTOSCROLL_EDGE_PX));
+        container.scrollTop += speed;
+      }
+
+      // The rows moved under a pointer that did not, so the gap under it changed.
+      if (container.scrollTop !== scrollBefore) {
+        const target = computeDropTarget(y);
+        if (target !== dropTargetRef.current) {
+          dropTargetRef.current = target;
+          setDropTargetIndex(target);
+        }
+      }
+
+      autoscrollRafRef.current = requestAnimationFrame(tick);
+    };
+    autoscrollRafRef.current = requestAnimationFrame(tick);
+  }, [computeDropTarget, getScrollContainer]);
+
+  const stopAutoscroll = useCallback(() => {
+    if (autoscrollRafRef.current !== null) {
+      cancelAnimationFrame(autoscrollRafRef.current);
+      autoscrollRafRef.current = null;
+    }
+  }, []);
+
+  // Clean up autoscroll on unmount
+  useEffect(() => stopAutoscroll, [stopAutoscroll]);
 
   const cancelDrag = useCallback(() => {
     const session = dragSessionRef.current;
@@ -210,13 +220,15 @@ export function useListReorder(
       },
 
       onKeyDown: (e: React.KeyboardEvent) => {
-        if (!e.altKey) return;
+        if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
 
+        // The grip's Alt+Arrow is its own, also at either end of the list
+        // where it moves nothing: the canvas would nudge its selection.
+        e.preventDefault();
+        e.stopPropagation();
         if (e.key === 'ArrowUp' && index > 0) {
-          e.preventDefault();
           onReorder(index, index - 1, null);
         } else if (e.key === 'ArrowDown' && index < itemCount - 1) {
-          e.preventDefault();
           onReorder(index, index + 2, null);
         }
       },

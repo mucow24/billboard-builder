@@ -23,7 +23,8 @@ import {
   createRectangleItem,
   createTextItem,
 } from '../document/documentDefaults';
-import type { PolygonCanvasItem } from '../document/documentTypes';
+import type { ImageCanvasItem, PolygonCanvasItem, TextCanvasItem } from '../document/documentTypes';
+import { measureWordWrappedTextHeight } from './textMeasurement';
 
 describe('interaction geometry', () => {
   it('creates normalized rectangle bounds regardless of drag direction', () => {
@@ -221,6 +222,150 @@ describe('interaction geometry', () => {
 
     expect(result.item.width).toBeCloseTo(200, 0);
     expect(result.item.height).toBeGreaterThan(item.height);
+    // A side handle moves neither the top nor the bottom: the box grows down.
+    expect(result.item.y).toBe(120);
+  });
+
+  describe('text box held at its text height', () => {
+    const stage = { x: 0, y: 0, width: 1200, height: 600 };
+    const noOffset = { x: 0, y: 0 };
+
+    /** A text item whose box is exactly as tall as its text. */
+    function fittedText(text: string, overrides: Partial<TextCanvasItem> = {}) {
+      // Height 1 to start with: the estimate that stands in for a canvas
+      // measurement under jsdom never returns less than the item's own height.
+      const base = createTextItem({ x: 200, y: 120, width: 320, height: 1, text, ...overrides });
+      return { ...base, height: measureWordWrappedTextHeight(base, base.width) };
+    }
+
+    it('keeps the bottom edge fixed when the top handle is dragged down into the text', () => {
+      const item = fittedText('Hello world');
+      const bottom = item.y + item.height;
+      const handle = getShapeHandlePoints(item)['top-center'];
+
+      for (const dragDown of [10, 30, item.height - 1, item.height + 10]) {
+        const result = solveResizeSession(
+          item,
+          'top-center',
+          { x: handle.x, y: handle.y + dragDown },
+          noOffset,
+          [],
+          stage,
+          false
+        );
+
+        // The box stays as tall as its text and does not slide down with the
+        // pointer, also just after the pointer has crossed the bottom edge.
+        expect(result.item.height, `dragged ${dragDown}`).toBeCloseTo(item.height, 5);
+        expect(result.item.y + result.item.height, `dragged ${dragDown}`).toBeCloseTo(bottom, 5);
+      }
+    });
+
+    it('flips below the bottom edge once the pointer is a text height past it', () => {
+      const item = fittedText('Hello world');
+      const bottom = item.y + item.height;
+      const handle = getShapeHandlePoints(item)['top-center'];
+      const result = solveResizeSession(
+        item,
+        'top-center',
+        { x: handle.x, y: bottom + item.height + 40 },
+        noOffset,
+        [],
+        stage,
+        false
+      );
+
+      expect(result.item.y).toBeCloseTo(bottom, 5);
+      expect(result.item.height).toBeCloseTo(item.height + 40, 5);
+    });
+
+    it('grows upward when a top corner narrows the box and the text wraps taller', () => {
+      const item = fittedText('Hello world this wraps onto more lines when narrow');
+      const bottom = item.y + item.height;
+      const right = item.x + item.width;
+      const handle = getShapeHandlePoints(item)['top-left'];
+      const result = solveResizeSession(
+        item,
+        'top-left',
+        { x: handle.x + 200, y: handle.y },
+        noOffset,
+        [],
+        stage,
+        false
+      );
+
+      expect(result.item.width).toBeCloseTo(120, 5);
+      expect(result.item.height).toBeGreaterThan(item.height);
+      expect(result.item.x + result.item.width).toBeCloseTo(right, 5);
+      expect(result.item.y + result.item.height).toBeCloseTo(bottom, 5);
+    });
+
+    it('keeps the top edge fixed when the bottom handle is dragged up past it', () => {
+      const item = fittedText('Hello world');
+      const handle = getShapeHandlePoints(item)['bottom-center'];
+      const result = solveResizeSession(
+        item,
+        'bottom-center',
+        { x: handle.x, y: item.y - 10 },
+        noOffset,
+        [],
+        stage,
+        false
+      );
+
+      expect(result.item.y).toBeCloseTo(item.y, 5);
+      expect(result.item.height).toBeCloseTo(item.height, 5);
+    });
+
+    it('keeps the bottom edge of a rotated text box fixed on the stage', () => {
+      const item = fittedText('Hello world', { rotation: 30 });
+      const origin = { x: item.x, y: item.y };
+      const bottomLeft = localToStage({ x: 0, y: item.height }, origin, 30);
+      const pointer = localToStage({ x: item.width / 2, y: 25 }, origin, 30);
+      const result = solveResizeSession(item, 'top-center', pointer, noOffset, [], stage, false);
+
+      const resultBottomLeft = localToStage(
+        { x: 0, y: result.item.height },
+        { x: result.item.x, y: result.item.y },
+        30
+      );
+      expect(result.item.height).toBeCloseTo(item.height, 5);
+      expect(resultBottomLeft.x).toBeCloseTo(bottomLeft.x, 5);
+      expect(resultBottomLeft.y).toBeCloseTo(bottomLeft.y, 5);
+    });
+
+    it('shows no guide for a dragged edge that the text height holds back', () => {
+      // The dragged top edge would land 2 px from the sibling's top edge and
+      // snap to it, but the text keeps the top edge where it was.
+      const item = fittedText('Hello world');
+      const sibling = createRectangleItem({ x: 700, y: item.y + 32, width: 100, height: 300 });
+      const handle = getShapeHandlePoints(item)['top-center'];
+      const held = solveResizeSession(
+        item,
+        'top-center',
+        { x: handle.x, y: handle.y + 30 },
+        noOffset,
+        [sibling],
+        stage
+      );
+
+      expect(held.item.y).toBeCloseTo(item.y, 5);
+      expect(held.guides).toEqual([]);
+
+      // A box with room to shrink does snap, and shows the guide.
+      const tall = { ...item, height: 200 };
+      const free = solveResizeSession(
+        tall,
+        'top-center',
+        { x: handle.x, y: handle.y + 30 },
+        noOffset,
+        [sibling],
+        stage
+      );
+
+      expect(free.item.y).toBeCloseTo(item.y + 32, 5);
+      expect(free.guides).toEqual([{ orientation: 'horizontal', position: item.y + 32 }]);
+    });
   });
 
   it('keeps the center stable while rotating', () => {
@@ -667,6 +812,313 @@ describe('interaction geometry', () => {
     );
   });
 
+  describe('side handles of an image that preserves its aspect ratio', () => {
+    const stage = { x: 0, y: 0, width: 1200, height: 600 };
+    const noOffset = { x: 0, y: 0 };
+
+    function lockedImage(overrides: Partial<ImageCanvasItem> = {}): ImageCanvasItem {
+      return {
+        ...createImageItem({
+          src: 'data:image/png;base64,abc',
+          mimeType: 'image/png',
+          originalWidth: 200,
+          originalHeight: 100,
+          x: 300,
+          y: 200,
+          width: 200,
+          height: 100,
+        }),
+        ...overrides,
+      };
+    }
+
+    it('scales the other axis about the middle of the fixed edge', () => {
+      const item = lockedImage();
+      const points = getShapeHandlePoints(item);
+      const cases = [
+        // handle, pointer delta, expected box
+        ['middle-right', { x: 80, y: 0 }, { x: 300, y: 180, width: 280, height: 140 }],
+        ['middle-left', { x: -80, y: 0 }, { x: 220, y: 180, width: 280, height: 140 }],
+        ['bottom-center', { x: 0, y: 40 }, { x: 260, y: 200, width: 280, height: 140 }],
+        ['top-center', { x: 0, y: 50 }, { x: 350, y: 250, width: 100, height: 50 }],
+      ] as const;
+
+      for (const [handle, delta, expected] of cases) {
+        const result = solveResizeSession(
+          item,
+          handle,
+          { x: points[handle].x + delta.x, y: points[handle].y + delta.y },
+          noOffset,
+          [],
+          stage,
+          false
+        );
+
+        expect(result.item.x, handle).toBeCloseTo(expected.x, 5);
+        expect(result.item.y, handle).toBeCloseTo(expected.y, 5);
+        expect(result.item.width, handle).toBeCloseTo(expected.width, 5);
+        expect(result.item.height, handle).toBeCloseTo(expected.height, 5);
+      }
+    });
+
+    it('scales the picture inside the frame by one factor', () => {
+      const item = lockedImage();
+      const handle = getShapeHandlePoints(item)['middle-right'];
+      const result = solveResizeSession(
+        item,
+        'middle-right',
+        { x: handle.x + 80, y: handle.y },
+        noOffset,
+        [],
+        stage,
+        false
+      );
+
+      if (result.item.kind !== 'image') {
+        throw new Error('Expected image resize result.');
+      }
+      expect(result.item.sourceTransform.width).toBeCloseTo(item.sourceTransform.width * 1.4, 5);
+      expect(result.item.sourceTransform.height).toBeCloseTo(item.sourceTransform.height * 1.4, 5);
+    });
+
+    it('keeps the proportions when the dragged edge snaps', () => {
+      // The right edge is dragged to x=577, 3 px short of the sibling at 580.
+      const item = lockedImage();
+      const sibling = createRectangleItem({ x: 580, y: 500, width: 100, height: 50 });
+      const handle = getShapeHandlePoints(item)['middle-right'];
+      const result = solveResizeSession(
+        item,
+        'middle-right',
+        { x: 577, y: handle.y },
+        noOffset,
+        [sibling],
+        stage
+      );
+
+      expect(result.item.width).toBeCloseTo(280, 5);
+      expect(result.item.height).toBeCloseTo(140, 5);
+      expect(result.guides).toEqual([{ orientation: 'vertical', position: 580 }]);
+    });
+
+    it('keeps the proportions when the handle is dragged past the fixed edge', () => {
+      const item = lockedImage();
+      const handle = getShapeHandlePoints(item)['middle-right'];
+      const result = solveResizeSession(
+        item,
+        'middle-right',
+        { x: item.x - 60, y: handle.y },
+        noOffset,
+        [],
+        stage,
+        false
+      );
+
+      expect(result.item.x).toBeCloseTo(240, 5);
+      expect(result.item.width).toBeCloseTo(60, 5);
+      expect(result.item.height).toBeCloseTo(30, 5);
+      expect(result.item.y + result.item.height / 2).toBeCloseTo(250, 5);
+    });
+
+    it('keeps the middle of the fixed edge of a rotated image in place', () => {
+      const item = lockedImage({ rotation: 30 });
+      const origin = { x: item.x, y: item.y };
+      const fixedMiddle = localToStage({ x: 0, y: 50 }, origin, 30);
+      const pointer = localToStage({ x: 280, y: 50 }, origin, 30);
+      const result = solveResizeSession(item, 'middle-right', pointer, noOffset, [], stage, false);
+
+      const resultFixedMiddle = localToStage(
+        { x: 0, y: result.item.height / 2 },
+        { x: result.item.x, y: result.item.y },
+        30
+      );
+      expect(result.item.width).toBeCloseTo(280, 5);
+      expect(result.item.height).toBeCloseTo(140, 5);
+      expect(resultFixedMiddle.x).toBeCloseTo(fixedMiddle.x, 5);
+      expect(resultFixedMiddle.y).toBeCloseTo(fixedMiddle.y, 5);
+    });
+
+    it('leaves the side handles free once the image stops preserving its aspect ratio', () => {
+      const item = lockedImage({ preserveAspectRatio: false });
+      const handle = getShapeHandlePoints(item)['middle-right'];
+      const result = solveResizeSession(
+        item,
+        'middle-right',
+        { x: handle.x + 80, y: handle.y },
+        noOffset,
+        [],
+        stage,
+        false
+      );
+
+      expect(result.item.width).toBeCloseTo(280, 5);
+      expect(result.item.height).toBeCloseTo(100, 5);
+      expect(result.item.y).toBeCloseTo(200, 5);
+    });
+  });
+
+  describe('proportional corner resize dragged past the opposite corner', () => {
+    const stage = { x: 0, y: 0, width: 1200, height: 600 };
+
+    it('flips a Shift-constrained box to the pointer side of the fixed corner', () => {
+      // 2:1 rect at (100,100). The bottom-right handle is dragged up and left
+      // past the fixed top-left corner to (50,50): the box has to lie up and
+      // left of (100,100), the way the unconstrained resize does.
+      const item = createRectangleItem({ x: 100, y: 100, width: 200, height: 100 });
+      const result = solveResizeSession(
+        item,
+        'bottom-right',
+        { x: 50, y: 50 },
+        { x: 0, y: 0 },
+        [],
+        stage,
+        false,
+        undefined,
+        undefined,
+        true // shiftConstrain
+      );
+
+      // The taller-than-2:1 drag is sized from its height (50), so 100x50.
+      expect(result.item.width).toBeCloseTo(100, 5);
+      expect(result.item.height).toBeCloseTo(50, 5);
+      expect(result.item.x + result.item.width).toBeCloseTo(100, 5);
+      expect(result.item.y + result.item.height).toBeCloseTo(100, 5);
+    });
+
+    it('flips an image that preserves its aspect ratio, with no modifier', () => {
+      const item = createImageItem({
+        src: 'data:image/png;base64,abc',
+        mimeType: 'image/png',
+        originalWidth: 200,
+        originalHeight: 100,
+        x: 100,
+        y: 100,
+        width: 200,
+        height: 100,
+      });
+      const result = solveResizeSession(item, 'bottom-right', { x: 50, y: 50 }, { x: 0, y: 0 }, [], stage, false);
+
+      expect(result.item.width / result.item.height).toBeCloseTo(2, 5);
+      expect(result.item.x + result.item.width).toBeCloseTo(100, 5);
+      expect(result.item.y + result.item.height).toBeCloseTo(100, 5);
+    });
+
+    it('flips on one axis only when the pointer crosses just one fixed edge', () => {
+      // Pointer left of the fixed left edge but still below the fixed top edge.
+      const item = createRectangleItem({ x: 100, y: 100, width: 200, height: 100 });
+      const result = solveResizeSession(
+        item,
+        'bottom-right',
+        { x: 40, y: 120 },
+        { x: 0, y: 0 },
+        [],
+        stage,
+        false,
+        undefined,
+        undefined,
+        true
+      );
+
+      expect(result.item.width).toBeCloseTo(60, 5);
+      expect(result.item.height).toBeCloseTo(30, 5);
+      expect(result.item.x + result.item.width).toBeCloseTo(100, 5);
+      expect(result.item.y).toBeCloseTo(100, 5);
+    });
+
+    it('flips from every corner handle', () => {
+      const item = createRectangleItem({ x: 300, y: 200, width: 200, height: 100 });
+      const cases = [
+        // handle, pointer, the fixed corner, the corner of the result it must be
+        ['top-left', { x: 560, y: 330 }, { x: 500, y: 300 }, 'top-left'],
+        ['top-right', { x: 240, y: 330 }, { x: 300, y: 300 }, 'top-right'],
+        ['bottom-left', { x: 560, y: 170 }, { x: 500, y: 200 }, 'bottom-left'],
+        ['bottom-right', { x: 240, y: 170 }, { x: 300, y: 200 }, 'bottom-right'],
+      ] as const;
+
+      for (const [handle, pointer, fixed, fixedIs] of cases) {
+        const result = solveResizeSession(
+          item,
+          handle,
+          pointer,
+          { x: 0, y: 0 },
+          [],
+          stage,
+          false,
+          undefined,
+          undefined,
+          true
+        );
+        const box = result.item;
+        const fixedCorner = {
+          x: fixedIs.includes('left') ? box.x : box.x + box.width,
+          y: fixedIs.startsWith('top') ? box.y : box.y + box.height,
+        };
+
+        expect(box.width, handle).toBeCloseTo(60, 5);
+        expect(box.height, handle).toBeCloseTo(30, 5);
+        expect(fixedCorner.x, handle).toBeCloseTo(fixed.x, 5);
+        expect(fixedCorner.y, handle).toBeCloseTo(fixed.y, 5);
+      }
+    });
+
+    it('flips a rotated box along its own axes and keeps the fixed corner in place', () => {
+      // Rotated 90 degrees about its origin (300,200): local +x points down the
+      // stage and local +y points left. The pointer sits at local (-60,-40),
+      // past the fixed top-left corner on both local axes.
+      const item = createRectangleItem({ x: 300, y: 200, width: 200, height: 100, rotation: 90 });
+      const pointer = localToStage({ x: -60, y: -40 }, { x: 300, y: 200 }, 90);
+      const result = solveResizeSession(
+        item,
+        'bottom-right',
+        pointer,
+        { x: 0, y: 0 },
+        [],
+        stage,
+        false,
+        undefined,
+        undefined,
+        true
+      );
+
+      // Sized from the taller local span (40), so 80x40, with its far corner
+      // (local bottom-right of the new box) on the fixed corner (300,200).
+      expect(result.item.width).toBeCloseTo(80, 5);
+      expect(result.item.height).toBeCloseTo(40, 5);
+      const farCorner = localToStage(
+        { x: result.item.width, y: result.item.height },
+        { x: result.item.x, y: result.item.y },
+        90
+      );
+      expect(farCorner.x).toBeCloseTo(300, 5);
+      expect(farCorner.y).toBeCloseTo(200, 5);
+    });
+
+    it('still snaps the flipped box proportionally about the fixed corner', () => {
+      // The flipped 2:1 box would end with its left edge at x=40; a sibling's
+      // right edge at x=44 is in range, so the box scales to reach it.
+      const item = createRectangleItem({ x: 100, y: 100, width: 200, height: 100 });
+      const sibling = createRectangleItem({ x: 4, y: 500, width: 40, height: 40 });
+      const result = solveResizeSession(
+        item,
+        'bottom-right',
+        { x: 40, y: 80 },
+        { x: 0, y: 0 },
+        [sibling],
+        stage,
+        true,
+        undefined,
+        undefined,
+        true
+      );
+
+      expect(result.item.x).toBeCloseTo(44, 3);
+      expect(result.item.width).toBeCloseTo(56, 3);
+      expect(result.item.height).toBeCloseTo(28, 3);
+      expect(result.item.x + result.item.width).toBeCloseTo(100, 3);
+      expect(result.item.y + result.item.height).toBeCloseTo(100, 3);
+      expect(result.guides).toEqual([{ orientation: 'vertical', position: 44 }]);
+    });
+  });
+
   it('identifies the supported creation tools explicitly', () => {
     expect(isCreateTool('text')).toBe(true);
     expect(isCreateTool('rectangle')).toBe(true);
@@ -957,5 +1409,58 @@ describe('polygon interactions', () => {
       expect(result.guides).toContainEqual({ orientation: 'vertical', position: 700 });
       expect(vertex.x).toBe(700);
     });
+  });
+});
+
+// Width % and Height % in the inspector leave an item with a scale other than
+// 1: it is drawn width * scaleX by height * scaleY.
+describe('gestures on an item with a scale', () => {
+  const stage = { x: 0, y: 0, width: 1200, height: 600 };
+
+  it('a drag moves a scaled rectangle and leaves its box and scale alone', () => {
+    const item = createRectangleItem({ x: 100, y: 100, width: 100, height: 80, scaleX: 2, scaleY: 0.5 });
+    const result = solveDragSession(item, { x: 150, y: 110 }, { x: 250, y: 160 }, [], stage, false);
+
+    expect(result.item).toEqual({ ...item, x: 200, y: 150 });
+  });
+
+  it('a drag of no length gives a scaled image back unchanged', () => {
+    const item = {
+      ...createImageItem({
+        x: 100,
+        y: 100,
+        src: 'data:image/png;base64,AAA',
+        mimeType: 'image/png',
+        width: 160,
+        height: 90,
+        originalWidth: 160,
+        originalHeight: 90,
+      }),
+      scaleX: 2,
+      sourceTransform: { x: 0, y: 0, width: 320, height: 90, rotation: 0 },
+    };
+    const result = solveDragSession(item, { x: 150, y: 110 }, { x: 150, y: 110 }, [], stage, false);
+
+    expect(result.item).toEqual(item);
+  });
+
+  it('a drag snaps a scaled rectangle by the box it is drawn at', () => {
+    const item = createRectangleItem({ x: 100, y: 100, width: 100, height: 80, scaleX: 2 });
+    const sibling = createRectangleItem({ x: 500, y: 300, width: 100, height: 100 });
+    // Drawn 200 wide: its right edge lands 4 short of the sibling's left edge.
+    const result = solveDragSession(item, { x: 150, y: 110 }, { x: 346, y: 110 }, [sibling], stage);
+
+    expect(result.item).toMatchObject({ x: 300, width: 100, scaleX: 2 });
+  });
+
+  it('a rotation turns a scaled rectangle about its drawn center and keeps its scale', () => {
+    const item = createRectangleItem({ x: 100, y: 100, width: 100, height: 100, scaleX: 2 });
+    // The drawn box is 200 by 100, so its center is (200, 150).
+    const result = solveRotateSession(item, { x: 300, y: 150 }, { x: 200, y: 250 });
+
+    expect(result.item).toMatchObject({ width: 100, height: 100, scaleX: 2, scaleY: 1 });
+    expect(result.item.rotation).toBeCloseTo(90, 5);
+    expect(result.item.x).toBeCloseTo(250, 5);
+    expect(result.item.y).toBeCloseTo(50, 5);
   });
 });

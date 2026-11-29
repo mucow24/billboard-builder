@@ -612,4 +612,104 @@ describe('useCanvasViewport', () => {
 
     expect(result.current.handleStagePointerUp()).toBe(false);
   });
+  describe('low zoom', () => {
+    function renderAt(zoom: number) {
+      const rendered = renderHook(() =>
+        useCanvasViewport({ activeTool: 'select', canvasHeight: 2048, canvasWidth: 2048 }),
+      );
+      act(() => {
+        rendered.result.current.setZoomFromHud(zoom);
+      });
+      return rendered;
+    }
+
+    // Zoom snaps to steps of 1/64 at DPR 1, so a 1.2x step from 1/64 or
+    // 2/64 rounds back to where it started.
+    it.each([0.001, 1 / 64, 2 / 64])('zooms in with the wheel from %d', (start) => {
+      const { result } = renderAt(start);
+      const before = result.current.zoom;
+      act(() => {
+        result.current.zoomInFromWheel({ x: 400, y: 300 }, -100);
+      });
+      expect(result.current.zoom).toBeGreaterThan(before);
+    });
+
+    it.each([3 / 64, 2 / 64])('zooms out with the wheel from %d', (start) => {
+      const { result } = renderAt(start);
+      act(() => {
+        result.current.zoomInFromWheel({ x: 400, y: 300 }, 100);
+      });
+      expect(result.current.zoom).toBeLessThan(start);
+    });
+
+    it('zooms in with a zoom tool click from 1/64', () => {
+      const { result } = renderAt(1 / 64);
+      const viewportElement = document.createElement('div');
+      viewportElement.getBoundingClientRect = () => domRect(0, 0, 1280, 720);
+      act(() => {
+        result.current.viewportRef.current = viewportElement;
+        result.current.startZoomToolGesture({ x: 400, y: 300 }, false);
+      });
+      act(() => {
+        window.dispatchEvent(new PointerEvent('pointerup', { clientX: 400, clientY: 300 }));
+      });
+      expect(result.current.zoom).toBeGreaterThan(1 / 64);
+    });
+
+    it('steps the HUD zoom out from 10% to a smaller zoom, not to the floor', () => {
+      const { result } = renderAt(0.1);
+      expect(result.current.zoom).toBe(0.09375);
+      act(() => {
+        result.current.stepZoomFromHud('out');
+      });
+      // 0.09375 / 1.2 = 0.078125, which is 5/64.
+      expect(result.current.zoom).toBe(5 / 64);
+    });
+
+    it('snaps a typed zoom to the nearest step, even where that is the current one', () => {
+      const { result } = renderAt(0.3);
+      expect(result.current.zoom).toBe(0.296875);
+      act(() => {
+        result.current.setZoomFromHud(0.3);
+      });
+      expect(result.current.zoom).toBe(0.296875);
+    });
+  });
+
+  it('zooms one step per wheel event, about the pointer, when two arrive before a render', () => {
+    const { result } = renderHook(() =>
+      useCanvasViewport({ activeTool: 'select', canvasHeight: 1024, canvasWidth: 1024 }),
+    );
+    // Fitted: zoom 0.625, pan (320, 40).
+    const pointer = { x: 900, y: 500 };
+    const before = result.current.toCanvasPointer(pointer);
+
+    act(() => {
+      result.current.zoomInFromWheel(pointer, -100);
+      result.current.zoomInFromWheel(pointer, -100);
+    });
+
+    // 0.625 * 1.2 = 0.75; 0.75 * 1.2 = 0.9, snapped to 0.90625.
+    expect(result.current.zoom).toBe(0.90625);
+    const after = result.current.toCanvasPointer(pointer);
+    expect(Math.abs(after.x - before.x)).toBeLessThan(1);
+    expect(Math.abs(after.y - before.y)).toBeLessThan(1);
+  });
+
+  it('puts the cursor back when the window loses focus during a pan drag', () => {
+    const { result } = renderHook(() =>
+      useCanvasViewport({ activeTool: 'pan', canvasHeight: 1024, canvasWidth: 1024 }),
+    );
+    act(() => {
+      result.current.startPanDrag({ x: 10, y: 10 });
+    });
+    expect(document.body.style.cursor).toBe('grabbing');
+
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+
+    expect(document.body.style.cursor).toBe('');
+    expect(result.current.getStageCursor(false)).toBe('grab');
+  });
 });
