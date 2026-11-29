@@ -104,9 +104,9 @@ const PIXI_MOCK_NOISE = [
   /Invalid value for prop .+ on <.+> tag/,
 ];
 
-// Only the eventMode / hitArea / draw props that flow from @pixi/react JSX.
+// Only the eventMode / hitArea / draw / tileScale props that flow from @pixi/react JSX.
 // Restrict on the substituted arg so unrelated DOM prop typos still surface.
-const PIXI_PROP_NAMES = new Set(['eventMode', 'hitArea', 'draw']);
+const PIXI_PROP_NAMES = new Set(['eventMode', 'hitArea', 'draw', 'tileScale']);
 
 const originalConsoleError = console.error;
 console.error = (...args: unknown[]) => {
