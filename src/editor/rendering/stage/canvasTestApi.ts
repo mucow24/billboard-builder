@@ -636,6 +636,8 @@ export function useCanvasTestApi({
       // bypassing the canvas event system.  Same path the test-hook DOM divs
       // take — no Pixi hit-testing, no DOM stale-position race.
       const source: PointerGestureSource = 'overlay';
+      // The gesture's moves report the button as held, as a real press's do.
+      pressedButton = merged.button ?? 0;
       if (handle === 'rotater') {
         beginGroupRotateRef.current(canvasPointer, source);
       } else if (handle === 'overlay') {
@@ -707,9 +709,20 @@ export function useCanvasTestApi({
       _heldModifiers: () => ({ ...heldModifiers }),
     };
 
+    // A press dispatched some other way (on a test-hook element, or with
+    // page.mouse) holds its button for the moves dispatched here too: the
+    // editor drops a gesture on a move with no button held.
+    function onMouseButton(event: MouseEvent) {
+      pressedButton = event.type === 'mousedown' ? event.button : null;
+    }
+    window.addEventListener('mousedown', onMouseButton, true);
+    window.addEventListener('mouseup', onMouseButton, true);
+
     return () => {
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('keyup', onKey, true);
+      window.removeEventListener('mousedown', onMouseButton, true);
+      window.removeEventListener('mouseup', onMouseButton, true);
       const api = window.__BB_TEST__;
       if (!api) return;
       delete api.rendererReady;

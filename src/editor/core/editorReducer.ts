@@ -456,10 +456,12 @@ function reduceInteractionAction(state: EditorState, action: InteractionAction):
 
 /**
  * Drop a dangling polygon-vertex sub-selection: it survives only while its
- * polygon is still a selected polygon item whose vertex list covers the index
- * (covers deletes, undo/redo, selection changes, and document loads). A
- * straight line never holds one, so a line that is back to its two ends (an
- * undone split, a deleted point) loses it here too.
+ * polygon is still the one selected node, a polygon item whose vertex list
+ * covers the index (covers deletes, undo/redo, selection changes, and document
+ * loads). Once Ctrl+A or Shift-click adds other nodes, the arrow keys and
+ * Delete act on the whole selection, so the sub-selection goes. A straight
+ * line never holds one, so a line that is back to its two ends (an undone
+ * split, a deleted point) loses it here too.
  */
 function reconcilePolygonVertexSelection(state: EditorState): EditorState {
   const selection = state.session.selectedPolygonVertex;
@@ -474,7 +476,8 @@ function reconcilePolygonVertexSelection(state: EditorState): EditorState {
     !isStraightLine(node) &&
     selection.vertexIndex >= 0 &&
     selection.vertexIndex < node.vertices.length &&
-    state.session.selectedNodeIds.includes(selection.itemId);
+    state.session.selectedNodeIds.length === 1 &&
+    state.session.selectedNodeIds[0] === selection.itemId;
   if (valid) {
     return state;
   }
@@ -559,9 +562,34 @@ function reconcileFontReferences(state: EditorState): EditorState {
 }
 
 export function reduceEditorState(state: EditorState, action: EditorAction): EditorState {
+  const next = reduceEditorStateForAction(state, action);
   return reconcilePolygonVertexSelection(
-    reconcileFontReferences(reduceEditorStateForAction(state, action))
+    reconcileFontReferences(
+      action.family === 'history' ? dropVertexSelectionOnCountChange(state, next) : next
+    )
   );
+}
+
+/**
+ * An undo or redo that adds or removes points of the polygon holding the vertex
+ * sub-selection leaves its index on a different corner (undoing a "+" insert
+ * moves every later point down one), and the next Delete or arrow key would act
+ * on a corner the user never picked. Drop the sub-selection then. An undo that
+ * only moves points keeps it, since its index still names the same corner.
+ */
+function dropVertexSelectionOnCountChange(previous: EditorState, next: EditorState): EditorState {
+  const selection = next.session.selectedPolygonVertex;
+  if (!selection || previous.document === next.document) {
+    return next;
+  }
+  const vertexCount = (document: ProjectDocument) => {
+    const node = getNodeById(document.nodes, selection.itemId);
+    return node && !isGroupNode(node) && node.kind === 'polygon' ? node.vertices.length : -1;
+  };
+  if (vertexCount(previous.document) === vertexCount(next.document)) {
+    return next;
+  }
+  return { ...next, session: { ...next.session, selectedPolygonVertex: null } };
 }
 
 function reduceEditorStateForAction(state: EditorState, action: EditorAction): EditorState {

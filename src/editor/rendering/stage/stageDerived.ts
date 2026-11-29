@@ -28,6 +28,7 @@ interface RotationSession {
 
 interface GroupResizeSession extends RotationSession {
   handle: string;
+  lockRatio?: boolean;
 }
 
 interface StageViewportAdapter {
@@ -52,6 +53,7 @@ function getGroupOverlayFrame(params: {
     currentPointer?: { x: number; y: number };
     frameRotation?: number;
     handle?: string;
+    lockRatio?: boolean;
     pointerStart?: { x: number; y: number };
     previewItems?: CanvasItem[];
     shiftConstrain?: boolean;
@@ -97,6 +99,7 @@ function getGroupOverlayFrame(params: {
       resizeSession.handle as never,
       resizeSession.currentPointer,
       resizeSession.frameRotation,
+      resizeSession.lockRatio,
     );
   }
 
@@ -127,6 +130,7 @@ export function buildStageDerivedState(params: {
     currentPointer?: { x: number; y: number };
     frameRotation?: number;
     handle?: string;
+    lockRatio?: boolean;
     pointerStart?: { x: number; y: number };
     previewItem?: CanvasItem;
     previewItems?: CanvasItem[];

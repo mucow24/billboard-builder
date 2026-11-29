@@ -59,6 +59,9 @@ function useDraftNumber(
   const formatted = value === null ? '' : formatDisplayedNumber(value, digits);
   const [draft, setDraft] = useState(formatted);
   const isFocusedRef = useRef(false);
+  // Set by Escape just before it blurs the box, so that the blur, which runs
+  // with this render's (typed) draft, leaves the value alone.
+  const discardOnBlurRef = useRef(false);
 
   useEffect(() => {
     if (!isFocusedRef.current) {
@@ -67,6 +70,15 @@ function useDraftNumber(
   }, [formatted]);
 
   function commitDraft() {
+    // A box left showing what it showed is not an edit. Committing it anyway
+    // would write the rounded number on display over the exact value, and for
+    // a box whose commit sets more than its own value (W and H of a scaled
+    // item put the scale back to 100%), change things the user never touched.
+    // The price, accepted for every number box: retyping exactly the rounded
+    // number on display does not round the value to it.
+    if (draft === formatted) {
+      return;
+    }
     const num = Number(draft);
     if (draft === '' || Number.isNaN(num)) {
       setDraft(formatted);
@@ -74,7 +86,35 @@ function useDraftNumber(
     }
     const clamped = clampNumberInputValue(num, min, max);
     setDraft(formatDisplayedNumber(clamped, digits));
+    // A box typed back to the value it holds changes nothing either, so it
+    // records no undo step.
+    if (clamped === value) return;
     onChange(clamped);
+  }
+
+  function handleFocus() {
+    isFocusedRef.current = true;
+  }
+
+  // Enter only blurs the box: the blur commits, once.
+  function handleBlur() {
+    isFocusedRef.current = false;
+    if (discardOnBlurRef.current) {
+      discardOnBlurRef.current = false;
+      return;
+    }
+    commitDraft();
+  }
+
+  function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Enter') {
+      event.currentTarget.blur();
+    }
+    if (event.key === 'Escape') {
+      discardOnBlurRef.current = true;
+      setDraft(formatted);
+      event.currentTarget.blur();
+    }
   }
 
   function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -105,7 +145,7 @@ function useDraftNumber(
     },
   });
 
-  return { draft, setDraft, inputRef, isFocusedRef, commitDraft, handleChange };
+  return { draft, inputRef, handleBlur, handleChange, handleFocus, handleKeyDown };
 }
 
 export function BareNumberInput({
@@ -120,10 +160,9 @@ export function BareNumberInput({
   value,
 }: BareNumberInputProps) {
   const digits = wheelDisplayDigits(baseDigits, step, integer);
-  const { draft, setDraft, inputRef, isFocusedRef, commitDraft, handleChange } = useDraftNumber(
+  const { draft, inputRef, handleBlur, handleChange, handleFocus, handleKeyDown } = useDraftNumber(
     value, digits, min, max, onChange, step, integer,
   );
-  const formatted = value === null ? '' : formatDisplayedNumber(value, digits);
 
   return (
     <input
@@ -137,18 +176,9 @@ export function BareNumberInput({
       type="number"
       value={draft}
       onChange={handleChange}
-      onFocus={() => { isFocusedRef.current = true; }}
-      onBlur={() => { isFocusedRef.current = false; commitDraft(); }}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') {
-          commitDraft();
-          event.currentTarget.blur();
-        }
-        if (event.key === 'Escape') {
-          setDraft(formatted);
-          event.currentTarget.blur();
-        }
-      }}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
+      onKeyDown={handleKeyDown}
     />
   );
 }
@@ -178,10 +208,9 @@ export function NumberInput({
     value === null ? min ?? sliderDetentValue ?? 0 : Number(displayedValue);
   const sliderId = useId();
 
-  const { draft: textDraft, setDraft: setTextDraft, inputRef: textInputRef, isFocusedRef: isTextFocusedRef, commitDraft: commitTextDraft, handleChange: handleTextChange } =
-    useDraftNumber(value, digits, textMin ?? min, textMax ?? max, onChange, step, integer);
+  const textBox = useDraftNumber(value, digits, textMin ?? min, textMax ?? max, onChange, step, integer);
 
-  const { start: startSliderInteraction, end: endSliderInteraction } = useHistoryInteraction();
+  const { start: startSliderInteraction } = useHistoryInteraction();
 
   function commitValue(nextValue: number) {
     onChange(clampNumberInputValue(nextValue, min, max));
@@ -202,9 +231,6 @@ export function NumberInput({
               type="range"
               value={sliderValue}
               onPointerDown={startSliderInteraction}
-              onPointerUp={endSliderInteraction}
-              onPointerCancel={endSliderInteraction}
-              onLostPointerCapture={endSliderInteraction}
               onChange={(event) => {
                 const sliderValue = clampNumberInputValue(
                   Number(event.target.value),
@@ -221,27 +247,18 @@ export function NumberInput({
               }}
             />
             <input
-              ref={textInputRef}
+              ref={textBox.inputRef}
               aria-label={`${label} value`}
               disabled={disabled}
               max={Number.isFinite(textMax ?? max) ? (textMax ?? max) : undefined}
               min={Number.isFinite(textMin ?? min) ? (textMin ?? min) : undefined}
               step={step}
               type="number"
-              value={textDraft}
-              onChange={handleTextChange}
-              onFocus={() => { isTextFocusedRef.current = true; }}
-              onBlur={() => { isTextFocusedRef.current = false; commitTextDraft(); }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  commitTextDraft();
-                  event.currentTarget.blur();
-                }
-                if (event.key === 'Escape') {
-                  setTextDraft(displayedValue);
-                  event.currentTarget.blur();
-                }
-              }}
+              value={textBox.draft}
+              onChange={textBox.handleChange}
+              onFocus={textBox.handleFocus}
+              onBlur={textBox.handleBlur}
+              onKeyDown={textBox.handleKeyDown}
             />
           </div>
         </div>

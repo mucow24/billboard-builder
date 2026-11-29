@@ -13,7 +13,9 @@ import {
   getDevicePixelRatio,
   getFitArea,
   rectFromCorners,
+  snapZoomStepToSeamFriendlyStep,
   snapZoomToSeamFriendlyStep,
+  stepZoomFromHud as stepHudZoom,
   toCanvasPointer,
   toViewportPoint,
   toViewportRect,
@@ -75,11 +77,20 @@ export function useCanvasViewport({
 }: UseCanvasViewportParams) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 1280, height: 720 });
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
+  const [zoom, setZoomState] = useState(1);
+  const [pan, setPanState] = useState<Point>({ x: 0, y: 0 });
   const panDragRef = useRef<{ startPointer: Point; startPan: Point } | null>(null);
+  // The zoom and pan as of the last change, which the state shows from the
+  // next render on. Every change goes through setZoom and setAlignedPan,
+  // which update these at once: events that arrive before React renders
+  // (several wheel events in one frame) then build on each other instead of
+  // all starting from the last render.
   const panRef = useRef(pan);
   const zoomRef = useRef(zoom);
+  const setZoom = useCallback((nextZoom: number) => {
+    zoomRef.current = nextZoom;
+    setZoomState(nextZoom);
+  }, []);
   // A zoom tool press from pointerdown to pointerup, and the box it has
   // dragged out so far, in viewport coordinates (null while it is a click).
   const zoomDragRef = useRef<ZoomDrag | null>(null);
@@ -90,10 +101,19 @@ export function useCanvasViewport({
     zoomDragRef.current = null;
     setZoomBox(null);
   }, []);
+  const stopPanDrag = useCallback(() => {
+    if (!panDragRef.current) {
+      return;
+    }
+    panDragRef.current = null;
+    window.document.body.style.cursor = '';
+  }, []);
+
   const spacebarHeld = useKeyHeld(' ');
   const { modifierKeys } = useModifierKeys({
+    // A drag the window lost focus in is over, and its cursor with it.
     onBlur: () => {
-      panDragRef.current = null;
+      stopPanDrag();
       cancelZoomDrag();
     },
   });
@@ -104,11 +124,10 @@ export function useCanvasViewport({
   );
 
   const setAlignedPan = useCallback((nextPan: PanUpdate) => {
-    setPan((currentPan) => {
-      const resolvedPan = typeof nextPan === 'function' ? nextPan(currentPan) : nextPan;
-
-      return alignViewportPanToDevicePixels(resolvedPan, getDevicePixelRatio());
-    });
+    const resolvedPan = typeof nextPan === 'function' ? nextPan(panRef.current) : nextPan;
+    const alignedPan = alignViewportPanToDevicePixels(resolvedPan, getDevicePixelRatio());
+    panRef.current = alignedPan;
+    setPanState(alignedPan);
   }, []);
 
   // Read when Fit runs, so a caller may pass a fresh object every render.
@@ -149,7 +168,7 @@ export function useCanvasViewport({
 
     setZoom(fit.zoom);
     setAlignedPan(fit.pan);
-  }, [canvasHeight, canvasWidth, measureFitObstructions, setAlignedPan, viewportSize]);
+  }, [canvasHeight, canvasWidth, measureFitObstructions, setAlignedPan, setZoom, viewportSize]);
 
   const [viewportMeasured, setViewportMeasured] = useState(false);
   useLayoutEffect(() => {
@@ -199,11 +218,6 @@ export function useCanvasViewport({
     initialFitRef.current = target;
   }, [fitCanvasToViewport, viewportMeasured]);
 
-  // Sync refs during render (not in useEffect) so stable callbacks
-  // read current values in the same render pass that changes zoom/pan.
-  panRef.current = pan;
-  zoomRef.current = zoom;
-
   const getViewportPointerFromClient = useCallback((clientX: number, clientY: number) => {
     const bounds = viewportRef.current?.getBoundingClientRect();
     if (!bounds) {
@@ -213,14 +227,6 @@ export function useCanvasViewport({
       x: clientX - bounds.left,
       y: clientY - bounds.top,
     };
-  }, []);
-
-  const stopPanDrag = useCallback(() => {
-    if (!panDragRef.current) {
-      return;
-    }
-    panDragRef.current = null;
-    window.document.body.style.cursor = '';
   }, []);
 
   const startPanDrag = useCallback((startPointer: Point) => {
@@ -276,15 +282,31 @@ export function useCanvasViewport({
     [pan.x, pan.y, zoom],
   );
 
-  const zoomAround = useCallback((point: Point, nextZoom: number) => {
+  // Zooms to `nextZoom` about `point`, which stays where it is on screen. A
+  // step (wheel, zoom tool click, HUD +/-) moves the zoom at least one snap
+  // step the way it asks; any other zoom snaps to the nearest step.
+  const applyZoomAround = useCallback((point: Point, nextZoom: number, isStep: boolean) => {
+    const currentZoom = zoomRef.current;
     const clampedZoom = clampZoom(nextZoom);
-    const snappedZoom = snapZoomToSeamFriendlyStep(clampedZoom, getDevicePixelRatio());
+    const snappedZoom = isStep
+      ? snapZoomStepToSeamFriendlyStep(currentZoom, clampedZoom, getDevicePixelRatio())
+      : snapZoomToSeamFriendlyStep(clampedZoom, getDevicePixelRatio());
     setAlignedPan((currentPan) => ({
-      x: point.x - ((point.x - currentPan.x) / zoomRef.current) * snappedZoom,
-      y: point.y - ((point.y - currentPan.y) / zoomRef.current) * snappedZoom,
+      x: point.x - ((point.x - currentPan.x) / currentZoom) * snappedZoom,
+      y: point.y - ((point.y - currentPan.y) / currentZoom) * snappedZoom,
     }));
     setZoom(snappedZoom);
-  }, [setAlignedPan]);
+  }, [setAlignedPan, setZoom]);
+
+  const zoomAround = useCallback(
+    (point: Point, nextZoom: number) => applyZoomAround(point, nextZoom, false),
+    [applyZoomAround],
+  );
+
+  const stepZoomAround = useCallback(
+    (point: Point, nextZoom: number) => applyZoomAround(point, nextZoom, true),
+    [applyZoomAround],
+  );
 
   const setZoomFromHud = useCallback(
     (nextZoom: number) => {
@@ -293,14 +315,22 @@ export function useCanvasViewport({
     [centerPoint, zoomAround],
   );
 
+  // The HUD's "+" and "-".
+  const stepZoomFromHud = useCallback(
+    (direction: 'in' | 'out') => {
+      stepZoomAround(centerPoint, stepHudZoom(zoomRef.current, HUD_ZOOM_STEP, direction));
+    },
+    [centerPoint, stepZoomAround],
+  );
+
   const applyZoomToolClick = useCallback(
     (point: Point, zoomOut: boolean) => {
-      zoomAround(
+      stepZoomAround(
         point,
         zoomRef.current * (zoomOut ? 1 / ZOOM_TOOL_CLICK_STEP : ZOOM_TOOL_CLICK_STEP),
       );
     },
-    [zoomAround],
+    [stepZoomAround],
   );
 
   // Shows what is under `box`, a rect in viewport coordinates, as large as it
@@ -320,7 +350,7 @@ export function useCanvasViewport({
       setZoom(fit.zoom);
       setAlignedPan(fit.pan);
     },
-    [measureFitObstructions, setAlignedPan, viewportSize],
+    [measureFitObstructions, setAlignedPan, setZoom, viewportSize],
   );
 
   // A zoom tool press. Released where it started it zooms one step around
@@ -473,9 +503,9 @@ export function useCanvasViewport({
   const stableZoomInFromWheel = useCallback(
     (point: Point, deltaY: number) => {
       const direction = deltaY > 0 ? 1 / WHEEL_ZOOM_STEP : WHEEL_ZOOM_STEP;
-      zoomAround(point, zoomRef.current * direction);
+      stepZoomAround(point, zoomRef.current * direction);
     },
-    [zoomAround],
+    [stepZoomAround],
   );
 
   return {
@@ -487,6 +517,7 @@ export function useCanvasViewport({
     isPanGesture,
     pan,
     setZoomFromHud,
+    stepZoomFromHud,
     getStageCursor,
     spacebarHeld,
     startPanDrag,
@@ -501,6 +532,5 @@ export function useCanvasViewport({
     zoomAround,
     zoomBox,
     zoomInFromWheel: stableZoomInFromWheel,
-    zoomOutFromHudStep: HUD_ZOOM_STEP,
   };
 }

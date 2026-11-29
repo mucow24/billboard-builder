@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 import { useEditorStore } from '../../../state/store';
@@ -75,5 +76,120 @@ describe('NumberInput slider variant', () => {
     fireEvent.change(input, { target: { value: '7' } });
     fireEvent.blur(input);
     expect(useEditorStore.getState().editor.interactionSnapshot).toBeNull();
+  });
+});
+
+describe('NumberInput typed values', () => {
+  it('Escape discards the typed value in a plain number box', async () => {
+    const onChange = vi.fn();
+    render(<NumberInput label="X" value={5} onChange={onChange} />);
+    const box = screen.getByLabelText('X') as HTMLInputElement;
+    await userEvent.click(box);
+    await userEvent.clear(box);
+    await userEvent.type(box, '42');
+    await userEvent.keyboard('{Escape}');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(box.value).toBe('5');
+    expect(box).not.toHaveFocus();
+  });
+
+  it('Escape discards the typed value in the text box beside a slider', async () => {
+    const onChange = vi.fn();
+    render(<NumberInput label="Op" slider min={0} max={1} step={0.01} digits={2} value={0.5} onChange={onChange} />);
+    const box = screen.getByLabelText('Op value') as HTMLInputElement;
+    await userEvent.click(box);
+    await userEvent.clear(box);
+    await userEvent.type(box, '0.9');
+    await userEvent.keyboard('{Escape}');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(box.value).toBe('0.5');
+  });
+
+  it('a box typed into after an Escape commits again on blur', async () => {
+    const onChange = vi.fn();
+    render(<NumberInput label="X" value={5} onChange={onChange} />);
+    const box = screen.getByLabelText('X') as HTMLInputElement;
+    await userEvent.click(box);
+    await userEvent.type(box, '1');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(box);
+    await userEvent.clear(box);
+    await userEvent.type(box, '7');
+    await userEvent.tab();
+    expect(onChange.mock.calls).toEqual([[7]]);
+  });
+});
+
+describe('NumberInput commits only a change', () => {
+  it('Enter commits the typed value once', async () => {
+    const onChange = vi.fn();
+    render(<NumberInput label="X" value={5} onChange={onChange} />);
+    const box = screen.getByLabelText('X') as HTMLInputElement;
+    await userEvent.click(box);
+    await userEvent.clear(box);
+    await userEvent.type(box, '42{Enter}');
+    expect(onChange.mock.calls).toEqual([[42]]);
+    expect(box).not.toHaveFocus();
+  });
+
+  it('focusing a box and leaving it untouched commits nothing', async () => {
+    const onChange = vi.fn();
+    render(<NumberInput label="X" value={5} onChange={onChange} />);
+    await userEvent.click(screen.getByLabelText('X'));
+    await userEvent.tab();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('leaving a box untouched keeps the precise value behind a rounded display', async () => {
+    const onChange = vi.fn();
+    render(<NumberInput label="Rotation" value={37.43} onChange={onChange} />);
+    const box = screen.getByLabelText('Rotation') as HTMLInputElement;
+    expect(box.value).toBe('37.4');
+    await userEvent.click(box);
+    await userEvent.keyboard('{Enter}');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('typing the value the box already holds commits nothing', async () => {
+    const onChange = vi.fn();
+    render(<NumberInput label="X" value={5} onChange={onChange} />);
+    const box = screen.getByLabelText('X') as HTMLInputElement;
+    await userEvent.click(box);
+    await userEvent.clear(box);
+    await userEvent.type(box, '5{Enter}');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('NumberInput text box', () => {
+  it('commits a typed value when the box is left', () => {
+    const onChange = vi.fn();
+    render(<NumberInput label="Count" value={5} onChange={onChange} />);
+    const input = screen.getByLabelText('Count');
+
+    fireEvent.focus(input);
+    // With an inputType, as typing has: without one it is a step-arrow click,
+    // which commits at once.
+    fireEvent.input(input, { target: { value: '7' }, inputType: 'insertText' });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.blur(input);
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
+  it('commits nothing when the box is left as it was found', () => {
+    const onChange = vi.fn();
+    // Shown rounded, as "133.3": leaving the box must not write that back.
+    render(<NumberInput label="Width" value={133.3333} onChange={onChange} />);
+    const input = screen.getByLabelText('Width') as HTMLInputElement;
+    const shown = input.value;
+
+    fireEvent.focus(input);
+    fireEvent.blur(input);
+    fireEvent.focus(input);
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input.value).toBe(shown);
   });
 });

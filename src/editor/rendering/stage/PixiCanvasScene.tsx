@@ -22,6 +22,7 @@ import { PixiItemLayer } from './PixiItemLayer';
 import { PixiHoverOutline, PixiSelectionOverlay } from './PixiSelectionOverlay';
 import type { HoverOutline } from './hoverOutline';
 import { BACKDROP_SIZE, CANVAS_SURFACE_FILL } from './renderConstants';
+import { useDevicePixelRatio } from './useDevicePixelRatio';
 import { useFocusVeil } from './useFocusVeil';
 
 // Register PixiJS components for @pixi/react's JSX.
@@ -179,16 +180,18 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
 
     useImperativeHandle(ref, () => createPixiRendererHandle(appRef, exportContainerRef), []);
 
-    // Keep the renderer sized to the viewport.  @pixi/react's app.init() is
-    // async, so the renderer may not exist when this effect first fires.  The
-    // rendererReady flag (set by onInit) re-triggers the effect once init
-    // completes so the resize is never missed.
+    // Keep the renderer sized to the viewport, at the screen's pixel density
+    // (which a browser zoom or a move to another monitor changes).  @pixi/react's
+    // app.init() is async, so the renderer may not exist when this effect first
+    // fires.  The rendererReady flag (set by onInit) re-triggers the effect once
+    // init completes so the resize is never missed.
+    const devicePixelRatio = useDevicePixelRatio();
     useEffect(() => {
       const app = appRef.current?.getApplication();
       if (app?.renderer) {
-        app.renderer.resize(size.width, size.height);
+        app.renderer.resize(size.width, size.height, devicePixelRatio);
       }
-    }, [size.width, size.height, rendererReady]);
+    }, [size.width, size.height, devicePixelRatio, rendererReady]);
 
     // --- Federated event wrappers -------------------------------------------
     // @pixi/react sets event handlers as `container.onwheel = fn` properties.
@@ -228,6 +231,13 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
       () => onStageMouseLeave(),
       [onStageMouseLeave],
     );
+
+    // A press on a selection handle pans or zooms instead of transforming
+    // while the Hand or Zoom tool is active, or Space is held with no gesture
+    // under way (as `isPanGesture` decides for presses elsewhere). A middle
+    // press pans whatever the tool: the handles pass it on themselves.
+    const handlesInteractive =
+      activeTool !== 'pan' && activeTool !== 'zoom' && !(spacebarHeld && !session);
 
     // --- Filter cropped item out of normal rendering -----------------------
     const sceneItems = cropSession
@@ -415,7 +425,7 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
         ref={appRef}
         width={size.width}
         height={size.height}
-        resolution={window.devicePixelRatio || 1}
+        resolution={devicePixelRatio}
         autoDensity
         antialias
         backgroundAlpha={0}
@@ -462,6 +472,7 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
                   toCanvasPointer={toCanvasPointer}
                   zoom={zoom}
                   rasterZoom={rasterZoom}
+                  devicePixelRatio={devicePixelRatio}
                 />
               </pixiContainer>
               {/* The image being cropped is content too; its controls are not. */}
@@ -508,6 +519,7 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
                 renderedSelectedItems={renderedSelectedItems}
                 showGroupSelection={showGroupSelection}
                 hideTransformHandles={hideTransformHandles}
+                handlesInteractive={handlesInteractive}
                 groupOverlayFrame={groupOverlayFrame}
                 zoom={zoom}
                 beginResize={beginResize}

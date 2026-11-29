@@ -13,7 +13,6 @@ import {
   type SessionWithModifiers,
 } from './interactionSession';
 import {
-  bakeImageScale,
   buildCroppedImagePreviewItem,
   buildFullImageTransformItem,
   buildImageCropCommitChanges,
@@ -29,6 +28,7 @@ import type {
   ImageCanvasItem,
   ImageCropRect,
 } from '../document/documentTypes';
+import { bakeItemScale } from '../document/itemScale';
 
 type CropInteraction =
   | {
@@ -126,7 +126,7 @@ export function useCropSession({
   const startCropSession = useCallback((item: ImageCanvasItem) => {
     // The session works on the box as drawn; originalItem stays the
     // document's item.
-    const previewItem = bakeImageScale(item);
+    const previewItem = bakeItemScale(item);
     updateCropSession({
       itemId: item.id,
       originalItem: item,
@@ -170,7 +170,7 @@ export function useCropSession({
       return;
     }
     // The session works on the box as drawn.
-    const previewItem = bakeImageScale(documentItem);
+    const previewItem = bakeItemScale(documentItem);
     updateCropSession({
       ...current,
       previewItem,
@@ -178,6 +178,15 @@ export function useCropSession({
       crop: previewItem.crop,
     });
   }, [documentItem, updateCropSession]);
+
+  // The image left the canvas under the session (deleted, cut, its insert
+  // undone, hidden): crop mode ends with it. There is nothing to write back.
+  useEffect(() => {
+    if (cropSession && documentItem?.kind !== 'image') {
+      updateGuides([]);
+      updateCropSession(null);
+    }
+  }, [cropSession, documentItem, updateGuides, updateCropSession]);
 
   const commitCropSession = useCallback(() => {
     const current = cropSessionRef.current;
@@ -440,6 +449,24 @@ export function useCropSession({
     return true;
   }, [updateGuides, updateCropSession, writePreviewToDocument]);
 
+  /** Drops the gesture in progress: crop mode stays, as it was before the press. */
+  const cancelCropInteraction = useCallback(() => {
+    const current = cropSessionRef.current;
+    if (!current || !current.activeInteraction) {
+      return false;
+    }
+    const previewItem = current.activeInteraction.initialPreviewItem;
+    updateGuides([]);
+    updateCropSession({
+      ...current,
+      previewItem,
+      fullImageItem: buildFullImageTransformItem(previewItem),
+      crop: previewItem.crop,
+      activeInteraction: null,
+    });
+    return true;
+  }, [updateGuides, updateCropSession]);
+
   return {
     cropSession,
     cropSessionRef,
@@ -452,5 +479,6 @@ export function useCropSession({
     beginCropFullRotate,
     advanceCropInteractionAtPointer,
     endCropInteraction,
+    cancelCropInteraction,
   };
 }

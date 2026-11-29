@@ -1078,4 +1078,33 @@ describe('useEditorController', () => {
       'Failed to save favorite: quota nope',
     );
   });
+
+  it('suspends the shortcuts while a dialog of the app is open (#56)', async () => {
+    const rectangleItem = createRectangleItem();
+    resetEditorStore({
+      document: { ...createDefaultProjectDocument(), nodes: [rectangleItem] },
+      session: { selectedNodeIds: [rectangleItem.id] },
+    });
+    const { rerender } = renderHook(
+      ({ dialogOpen }) => useEditorController({ dialogOpen, fontsReady: true, getRendererHandle }),
+      { initialProps: { dialogOpen: true } },
+    );
+    const dialogButton = document.createElement('button');
+    document.body.appendChild(dialogButton);
+    const pressDelete = () =>
+      act(() => {
+        dialogButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
+      });
+
+    try {
+      pressDelete();
+      expect(useEditorStore.getState().editor.document.nodes).toHaveLength(1);
+
+      rerender({ dialogOpen: false });
+      pressDelete();
+      expect(useEditorStore.getState().editor.document.nodes).toHaveLength(0);
+    } finally {
+      dialogButton.remove();
+    }
+  });
 });

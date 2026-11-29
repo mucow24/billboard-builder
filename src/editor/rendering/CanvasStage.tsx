@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import type {
   CanvasItem,
@@ -15,6 +15,7 @@ import { buildStageDerivedState } from './stage/stageDerived';
 import { buildStageSceneHandlers } from './stage/stageHandlers';
 import { resolveHoverOutline } from './stage/hoverOutline';
 import { useCanvasDebugSnapshot } from './stage/useCanvasDebugSnapshot';
+import { useLatestCallback } from './stage/useLatestCallback';
 import { useCanvasViewport, type FitObstructionRefs } from './stage/useCanvasViewport';
 import { useSettledZoom } from './stage/useSettledZoom';
 import { toOverlayStyle } from './stage/viewportMath';
@@ -71,6 +72,7 @@ export function CanvasStage({
   const updateSelectedItems = useEditorStore((s) => s.updateSelectedItems);
   const selectedPolygonVertex = useEditorStore((s) => s.editor.session.selectedPolygonVertex);
   const setSelectedPolygonVertex = useEditorStore((s) => s.setSelectedPolygonVertex);
+  const setCanvasGestureActive = useEditorStore((s) => s.setCanvasGestureActive);
 
   const onUpdateItem = useCallback(
     (itemId: string, changes: Partial<CanvasItem>) => {
@@ -164,6 +166,16 @@ export function CanvasStage({
     viewport: viewportState.viewport,
   });
 
+  // A drag, resize, rotate or marquee, or a crop drag, commits what it
+  // started from when it ends: an undo in the middle of it would be written
+  // over. Crop mode itself is not a gesture: each crop drag is an undo step
+  // of its own, and the session follows the document after an undo.
+  const canvasGestureActive = session !== null || Boolean(cropSession?.activeInteraction);
+  useEffect(() => {
+    setCanvasGestureActive(canvasGestureActive);
+  }, [canvasGestureActive, setCanvasGestureActive]);
+  useEffect(() => () => setCanvasGestureActive(false), [setCanvasGestureActive]);
+
   // The overlay highlights a vertex only on the polygon it belongs to.
   const selectedPolygonVertexIndex =
     selectedPolygonVertex && selectedRenderedItem?.id === selectedPolygonVertex.itemId
@@ -229,6 +241,10 @@ export function CanvasStage({
     handleStagePointerLeave();
   }, [handleStagePointerLeave]);
 
+  // The Pixi scene commits after the DOM tree: see useLatestCallback.
+  const latestItemPointerDown = useLatestCallback(handleItemPointerDown);
+  const latestItemDoubleClick = useLatestCallback(handleItemDoubleClick);
+
   const sceneHandlers = buildStageSceneHandlers({
     activeTool,
     handleScenePointerUp: viewport.handleStagePointerUp,
@@ -259,8 +275,8 @@ export function CanvasStage({
         canvasWidth={document.canvas.width}
         onFitCanvas={viewport.fitCanvasToViewport}
         onSetZoom={viewport.setZoomFromHud}
+        onStepZoom={viewport.stepZoomFromHud}
         zoom={viewport.zoom}
-        zoomStep={viewport.zoomOutFromHudStep}
       />
       <PixiCanvasScene
         ref={stageRef}
@@ -282,8 +298,8 @@ export function CanvasStage({
         document={document}
         groupOverlayFrame={groupOverlayFrame}
         guides={guides}
-        handleItemDoubleClick={handleItemDoubleClick}
-        handleItemPointerDown={handleItemPointerDown}
+        handleItemDoubleClick={latestItemDoubleClick}
+        handleItemPointerDown={latestItemPointerDown}
         hoverOutline={hoverOutline}
         rasterZoom={rasterZoom}
         onItemHoverChange={handleItemHoverChange}

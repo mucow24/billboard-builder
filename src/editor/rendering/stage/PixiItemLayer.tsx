@@ -66,11 +66,14 @@ import {
   richTextRunItem,
 } from '../textMeasurement';
 import { useGeneratorCanvas } from '../../generators/useGeneratorCanvas';
+import { bakeItemScale } from '../../document/itemScale';
 import { getRenderBox } from '../transformGeometry';
 import { useImageElement } from '../useImageElement';
 import { useSvgImageCanvas } from '../useSvgImageCanvas';
 import { computeSvgPixelScale } from './svgRasterScale';
+import { getDevicePixelRatio } from './viewportMath';
 import { rasteriseRichTextShadow } from './richTextShadow';
+import { shadowPaintOf, shadowScreenOffset } from './shadowPaint';
 import {
   fontOutlinesVersion,
   peekFontOutlines,
@@ -85,6 +88,8 @@ import type { RichTextShadowInput, ShadowCaster } from './richTextShadow';
 import { measureTextBaselineShift } from './textBaselineShift';
 import { getTextMeasuringContext, measureTextRasterPadding } from './textRasterPadding';
 import { configureZoomScaledFilter, registerZoomScaledFilter } from './zoomScaledFilters';
+import { isItemDoubleClick, itemPressBecameDrag, type ItemPress } from './itemDoubleClick';
+import { openChainHitPad } from '../interactionHitTesting';
 
 // Stable reference so `pivot` prop doesn't trigger reconciliation every render.
 const ZERO_PIVOT = { x: 0, y: 0 } as const;
@@ -154,13 +159,15 @@ function buildPixiGradient(
 /** The drop shadow of a text item as Pixi's text style has it (angle and distance), or undefined without one. */
 function pixiDropShadowOf(item: TextCanvasItem) {
   const s = item.shadow;
-  const hasShadow = s && (s.blur > 0 || s.offsetX !== 0 || s.offsetY !== 0) && s.opacity > 0;
+  // The colour's own alpha goes into `alpha`, which every text path draws with.
+  const paint = s ? shadowPaintOf(s) : null;
+  const hasShadow = s && paint && (s.blur > 0 || s.offsetX !== 0 || s.offsetY !== 0) && paint.alpha > 0;
   return hasShadow
     ? {
-        alpha: s.opacity,
+        alpha: paint.alpha,
         angle: Math.atan2(s.offsetY, s.offsetX),
         blur: s.blur,
-        color: s.color,
+        color: paint.color,
         distance: Math.sqrt(s.offsetX * s.offsetX + s.offsetY * s.offsetY),
       }
     : undefined;
@@ -676,16 +683,20 @@ subscribeToFontRegistrations(() => CanvasTextMetrics.clearMetrics());
 
 // Memoised: every render gives each Pixi text a new style object, which Pixi
 // takes as a new style and rasterises the text for again. So this renders only
-// for a change to the item or to the zoom it is rasterised for, not whenever
-// the item view does (a pointer handler changing during a drag of another
-// item, the space bar, a zoom step that leaves `zoom` here as it was).
+// for a change to the item, to the zoom it is rasterised for or to the device
+// pixel ratio, not whenever the item view does (a pointer handler changing
+// during a drag of another item, the space bar, a zoom step that leaves `zoom`
+// here as it was).
 const PixiTextContent = memo(function PixiTextContent({
   item,
   zoom,
+  devicePixelRatio,
 }: {
   item: TextCanvasItem;
   /** The zoom the text is rasterised for (see `useSettledZoom`). */
   zoom: number;
+  /** The window's current device pixel ratio (see `useDevicePixelRatio`). */
+  devicePixelRatio: number;
 }) {
   // The text is rasterised with whatever the browser has for its family at that
   // moment: a fallback font, if the family's file has not been registered yet
@@ -705,8 +716,10 @@ const PixiTextContent = memo(function PixiTextContent({
 
   // Pixi rasterizes Text to a texture at `resolution * devicePixelRatio`.
   // When zoom > 1 the texture is magnified and turns blurry, so scale
-  // resolution with zoom to keep glyphs sharp on zoom-in.
-  const requestedResolution = Math.max(1, zoom) * (window.devicePixelRatio || 1);
+  // resolution with zoom to keep glyphs sharp on zoom-in. The ratio is a prop,
+  // not read from the window, so that a browser zoom or a move to another
+  // monitor rasterises the text anew.
+  const requestedResolution = Math.max(1, zoom) * devicePixelRatio;
 
   // Text with tags is drawn fragment by fragment; text without is untouched by them.
   const rich = parseRichText(item.text);
@@ -887,11 +900,18 @@ function buildImageAdjustmentFilters(
 export const PixiImageContent = memo(function PixiImageContent({
   item,
   zoom = 1,
+  devicePixelRatio = getDevicePixelRatio(),
   adjustmentsOnItem = false,
 }: {
   item: ImageCanvasItem;
   /** The zoom an SVG source is rasterised for (see `useSettledZoom`). */
   zoom?: number;
+  /**
+   * The window's current device pixel ratio (see `useDevicePixelRatio`), which
+   * an SVG source and the colour adjustments are rasterised for too. Read from
+   * the window when left out.
+   */
+  devicePixelRatio?: number;
   /**
    * The item's container applies the colour adjustments, ahead of its blur
    * and shadow filters (see `itemFilters`): the sprite gets none here.
@@ -925,11 +945,11 @@ export const PixiImageContent = memo(function PixiImageContent({
             presentationWidth: presentation.width,
             presentationHeight: presentation.height,
             zoom,
-            devicePixelRatio: window.devicePixelRatio || 1,
+            devicePixelRatio,
             maxTextureSize: getMaxTextureSize(),
           })
         : 0,
-    [isSvgSource, item.originalWidth, item.originalHeight, presentation.width, presentation.height, zoom],
+    [isSvgSource, item.originalWidth, item.originalHeight, presentation.width, presentation.height, zoom, devicePixelRatio],
   );
   const svgCanvas = useSvgImageCanvas(
     isSvgSource ? imageElement : null,
@@ -963,10 +983,10 @@ export const PixiImageContent = memo(function PixiImageContent({
     // stay sharp on zoom-in. Cap at 2× so the FBO doesn't exceed the GPU's
     // max texture size on large items at extreme zoom (clipping shows up as
     // rectangular edges on filtered output).
-    const filterResolution = Math.min(2, Math.max(1, zoom)) * (window.devicePixelRatio || 1);
+    const filterResolution = Math.min(2, Math.max(1, zoom)) * devicePixelRatio;
     for (const f of filters) f.resolution = filterResolution;
     return filters;
-  }, [adjustmentsOnItem, item.adjustments, zoom]);
+  }, [adjustmentsOnItem, item.adjustments, zoom, devicePixelRatio]);
 
   const drawClipMask = useCallback(
     (g: Graphics) => {
@@ -1118,6 +1138,12 @@ interface PixiItemLayerProps {
    * scales the textures that are there instead of drawing each anew.
    */
   rasterZoom: number;
+  /**
+   * The window's current device pixel ratio (see `useDevicePixelRatio`): the
+   * text, SVG images and filters are rasterised for it, and anew when it
+   * changes (a browser zoom, a move to a monitor with another pixel density).
+   */
+  devicePixelRatio: number;
 }
 
 export function PixiItemLayer({
@@ -1133,12 +1159,36 @@ export function PixiItemLayer({
   toCanvasPointer,
   zoom,
   rasterZoom,
+  devicePixelRatio,
 }: PixiItemLayerProps) {
   const interactive = activeTool === 'select';
-  // PixiJS federated events don't include dblclick, so detect manually: two
-  // presses on the same item in quick succession. One record for the layer,
-  // so a press on another item in between breaks the pair.
-  const lastClickRef = useRef<LastItemClick | null>(null);
+  // PixiJS federated events don't include dblclick, so presses on items are
+  // paired here (see itemDoubleClick.ts). One record for the layer: the last
+  // press on an item that may still be the first half of a double-click.
+  const lastClickRef = useRef<ItemPress | null>(null);
+  // Every press on the page is counted before Pixi sees it (capture phase on
+  // the window), so a press anywhere else between two presses on an item -
+  // blank canvas, a handle, another item - breaks the pair. A press whose
+  // held pointer moves far enough is a drag, and never the first half of a
+  // double-click.
+  const pressSerialRef = useRef(0);
+  useEffect(() => {
+    const countPress = () => {
+      pressSerialRef.current += 1;
+    };
+    const dropDraggedPress = (event: PointerEvent) => {
+      const last = lastClickRef.current;
+      if (last && event.buttons & 1 && itemPressBecameDrag(last, event.clientX, event.clientY)) {
+        lastClickRef.current = null;
+      }
+    };
+    window.addEventListener('pointerdown', countPress, true);
+    window.addEventListener('pointermove', dropDraggedPress, true);
+    return () => {
+      window.removeEventListener('pointerdown', countPress, true);
+      window.removeEventListener('pointermove', dropDraggedPress, true);
+    };
+  }, []);
 
   return (
     <>
@@ -1149,9 +1199,11 @@ export function PixiItemLayer({
             key={item.id}
             canvasWidth={canvasWidth}
             canvasHeight={canvasHeight}
+            devicePixelRatio={devicePixelRatio}
             interactive={interactive}
             item={item}
             lastClickRef={lastClickRef}
+            pressSerialRef={pressSerialRef}
             onItemPointerDown={onItemPointerDown}
             onItemDoubleClick={onItemDoubleClick}
             onItemHoverChange={onItemHoverChange}
@@ -1167,19 +1219,16 @@ export function PixiItemLayer({
   );
 }
 
-/** The last press that could be the first half of a double-click. */
-interface LastItemClick {
-  itemId: string;
-  at: number;
-}
-
 interface PixiItemViewProps {
   canvasWidth: number;
   canvasHeight: number;
+  devicePixelRatio: PixiItemLayerProps['devicePixelRatio'];
   interactive: boolean;
   item: RenderableCanvasItem;
   /** Shared by the layer's items; see PixiItemLayer. */
-  lastClickRef: { current: LastItemClick | null };
+  lastClickRef: { current: ItemPress | null };
+  /** How many presses the page has seen, this one included while it is handled. */
+  pressSerialRef: { readonly current: number };
   onItemPointerDown: PixiItemLayerProps['onItemPointerDown'];
   onItemDoubleClick: PixiItemLayerProps['onItemDoubleClick'];
   onItemHoverChange: PixiItemLayerProps['onItemHoverChange'];
@@ -1195,9 +1244,11 @@ interface PixiItemViewProps {
 const PixiItemView = memo(function PixiItemView({
   canvasWidth,
   canvasHeight,
+  devicePixelRatio,
   interactive,
   item,
   lastClickRef,
+  pressSerialRef,
   onItemPointerDown,
   onItemDoubleClick,
   onItemHoverChange,
@@ -1209,18 +1260,21 @@ const PixiItemView = memo(function PixiItemView({
 }: PixiItemViewProps) {
   const draw = useCallback(
     (g: Graphics) => {
-      switch (item.kind) {
+      // The draw functions work from width and height, so they get the item
+      // with its scale folded in: the box the frame and the hit area have.
+      const drawn = bakeItemScale(item);
+      switch (drawn.kind) {
         case 'rectangle':
-          drawRectangle(g, item);
+          drawRectangle(g, drawn);
           break;
         case 'ellipse':
-          drawEllipse(g, item);
+          drawEllipse(g, drawn);
           break;
         case 'ngon':
-          drawNgon(g, item);
+          drawNgon(g, drawn);
           break;
         case 'polygon':
-          drawPolygon(g, item);
+          drawPolygon(g, drawn);
           break;
         case 'text':
         case 'image':
@@ -1254,16 +1308,20 @@ const PixiItemView = memo(function PixiItemView({
         // Rapid ones must each count, never pair up into a double-click.
         lastClickRef.current = null;
       } else {
-        // Double-click detection
-        const now = Date.now();
-        const last = lastClickRef.current;
-        if (last && last.itemId === item.id && now - last.at < 400) {
+        const press: ItemPress = {
+          itemId: item.id,
+          at: Date.now(),
+          clientX: nativeEvent.clientX,
+          clientY: nativeEvent.clientY,
+          pressSerial: pressSerialRef.current,
+        };
+        if (isItemDoubleClick(lastClickRef.current, press)) {
           lastClickRef.current = null;
           e.stopPropagation();
           onItemDoubleClick(item);
           return;
         }
-        lastClickRef.current = { itemId: item.id, at: now };
+        lastClickRef.current = press;
       }
 
       e.stopPropagation();
@@ -1275,7 +1333,7 @@ const PixiItemView = memo(function PixiItemView({
         nativeEvent,
       );
     },
-    [interactive, item, lastClickRef, onItemDoubleClick, onItemPointerDown, spacebarHeld, startPanDrag, toCanvasPointer],
+    [interactive, item, lastClickRef, onItemDoubleClick, onItemPointerDown, pressSerialRef, spacebarHeld, startPanDrag, toCanvasPointer],
   );
 
   const eventMode = interactive && !item.locked ? 'static' as const : 'none' as const;
@@ -1302,6 +1360,9 @@ const PixiItemView = memo(function PixiItemView({
   );
 
   const imageAdjustments = item.kind === 'image' ? (item as ImageCanvasItem).adjustments : undefined;
+
+  /** The turn, in degrees, the shadow filter's offset is turned by; kept current by the layout effect below. */
+  const shadowRotationRef = useRef(0);
 
   // Build combined filters: blur + shadow (text handles its own shadow via dropShadow style).
   // DropShadowFilter is a post-processing effect that operates in screen space,
@@ -1356,20 +1417,26 @@ const PixiItemView = memo(function PixiItemView({
     }
     if (item.kind !== 'text') {
       const s = item.shadow;
-      const hasShadow = s && (s.blur > 0 || s.offsetX !== 0 || s.offsetY !== 0) && s.opacity > 0;
+      // The filter draws with `alpha` and the colour's red, green and blue
+      // alone: the colour's own alpha goes into `alpha`.
+      const paint = s ? shadowPaintOf(s) : null;
+      const hasShadow = s && paint && (s.blur > 0 || s.offsetX !== 0 || s.offsetY !== 0) && paint.alpha > 0;
       if (hasShadow) {
         const shadowFilter = new DownsampledDropShadowFilter({
-          color: s.color,
-          alpha: s.opacity,
+          color: paint.color,
+          alpha: paint.alpha,
           quality: 8,
         });
         filters.push(
           registerZoomScaledFilter(shadowFilter, (filterZoom, baseResolution, target) => {
             const shadowBlur = (s.blur / 2) * filterZoom;
-            const shadowOffsetX = s.offsetX * filterZoom;
-            const shadowOffsetY = s.offsetY * filterZoom;
+            // The offset is in the item's own axes, the filter's in the
+            // screen's: turned with the item (see shadowRotationRef).
+            const offset = shadowScreenOffset(s, shadowRotationRef.current, filterZoom);
+            const shadowOffsetX = offset.x;
+            const shadowOffsetY = offset.y;
             shadowFilter.blur = shadowBlur;
-            shadowFilter.offset = { x: shadowOffsetX, y: shadowOffsetY };
+            shadowFilter.offset = offset;
             // DropShadowFilter wraps a Kawase blur whose reach scales with
             // blur × quality. Auto-padding (offset + blur*2 + quality*4) clips
             // the tail; extend it the same way as BlurFilter. Set last: the
@@ -1411,11 +1478,17 @@ const PixiItemView = memo(function PixiItemView({
   // A layout effect: it runs in the commit that gives the container its
   // filters or the viewport its zoom, so no frame is drawn with one and not
   // the other.
+  //
+  // The item's turn is read through a ref, not built into the filters, so a
+  // rotate gesture reconfigures them instead of building new ones each frame;
+  // the PNG export reconfigures them with the turn the item has then. A
+  // generator is drawn unturned, over the whole canvas.
+  const shadowRotation = item.kind === 'generator' ? 0 : item.rotation;
   useLayoutEffect(() => {
+    shadowRotationRef.current = shadowRotation;
     if (!itemFilters) return;
-    const dpr = window.devicePixelRatio || 1;
-    for (const filter of itemFilters) configureZoomScaledFilter(filter, zoom, dpr);
-  }, [itemFilters, zoom]);
+    for (const filter of itemFilters) configureZoomScaledFilter(filter, zoom, devicePixelRatio);
+  }, [itemFilters, zoom, devicePixelRatio, shadowRotation]);
 
   const shapeHitArea = useMemo(
     () => new Rectangle(0, 0, renderBox.width, renderBox.height),
@@ -1429,7 +1502,9 @@ const PixiItemView = memo(function PixiItemView({
 
   // Exact hit testing in local space against the straight-edged vertex ring:
   // closed polygons hit on the fill plus the stroke band, open chains hit on a
-  // padded corridor along the stroke.
+  // padded corridor along the stroke, as wide on screen at any zoom.
+  const openChainPad =
+    item.kind === 'polygon' && !item.closed ? openChainHitPad(item.strokeWidth, zoom) : null;
   const polygonHitArea = useMemo(() => {
     if (item.kind !== 'polygon') return null;
     const polygon = item as RenderableCanvasItem & { kind: 'polygon' };
@@ -1445,12 +1520,12 @@ const PixiItemView = memo(function PixiItemView({
           (rim > 0 && distanceToPolygonEdges({ x, y }, local, true) <= rim),
       };
     }
-    const pad = Math.max(polygon.strokeWidth / 2 + 8, 12);
+    const pad = openChainPad ?? 0;
     return {
       contains: (x: number, y: number) =>
         distanceToPolygonEdges({ x, y }, local, false) <= pad,
     };
-  }, [item]);
+  }, [item, openChainPad]);
 
   // Generators render a full-canvas pattern at origin (different layout from other items).
   if (item.kind === 'generator') {
@@ -1483,12 +1558,15 @@ const PixiItemView = memo(function PixiItemView({
   if (item.kind === 'text') {
     // Text is rasterised the same at every zoom up to 100%: one value for all
     // of them, so that zooming there renders nothing anew.
-    children = <PixiTextContent item={item} zoom={Math.max(1, rasterZoom)} />;
+    children = (
+      <PixiTextContent item={item} zoom={Math.max(1, rasterZoom)} devicePixelRatio={devicePixelRatio} />
+    );
   } else if (item.kind === 'image') {
     children = (
       <PixiImageContent
         item={item as ImageCanvasItem}
         zoom={rasterZoom}
+        devicePixelRatio={devicePixelRatio}
         adjustmentsOnItem={Boolean(itemFilters)}
       />
     );

@@ -24,7 +24,6 @@ import {
 } from '../core/selectionOps';
 import {
   cloneCanvasNode,
-  collectLeafItems,
   getNodeById,
   getNodeEntry,
   getSelectionParentInfo,
@@ -52,6 +51,12 @@ export { applyEditorCommand, ensureFontRegistered } from '../core/editorReducer'
 
 export interface EditorStoreState {
   editor: CoreEditorState;
+  /**
+   * A canvas gesture (drag, resize, rotate, marquee) or a crop drag is under way.
+   * It commits from the state it started with, so undo and redo wait for it.
+   */
+  canvasGestureActive: boolean;
+  setCanvasGestureActive: (active: boolean) => void;
   dispatch: (command: EditorCommand) => void;
   applyTransaction: (actions: Parameters<typeof createTransactionAction>[0]) => void;
   setActiveTool: (tool: CanvasTool) => void;
@@ -93,6 +98,20 @@ export interface EditorStoreState {
   setExportScale: (scale: number) => void;
 }
 
+/**
+ * The items an arrow-key nudge moves: every leaf under the node, except that a
+ * locked node, group or item, pins itself and everything inside it. A
+ * generator is skipped too: it fills the canvas from the origin, and the canvas
+ * draws it there whatever its x and y say, so an offset would only shift it in
+ * the SVG export.
+ */
+function collectNudgeableItems(node: CanvasNode): CanvasItem[] {
+  if (node.locked || node.kind === 'generator') {
+    return [];
+  }
+  return isGroupNode(node) ? node.children.flatMap(collectNudgeableItems) : [node];
+}
+
 function applyStoreAction(state: EditorStoreState, action: EditorAction) {
   return {
     editor: reduceEditorState(state.editor, action),
@@ -104,6 +123,12 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
 
   return {
     editor: initialState,
+    canvasGestureActive: false,
+    setCanvasGestureActive: (active) => {
+      if (get().canvasGestureActive !== active) {
+        set({ canvasGestureActive: active });
+      }
+    },
     dispatch: (command) => set((state) => applyStoreAction(state, toEditorAction(command))),
     applyTransaction: (actions) => set((state) => applyStoreAction(state, createTransactionAction(actions))),
     setActiveTool: (tool) => set((state) => applyStoreAction(state, { family: 'session', type: 'set_active_tool', tool })),
@@ -342,9 +367,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         .map((nodeId) => getNodeById(get().editor.document.nodes, nodeId))
         .filter((node): node is CanvasNode => Boolean(node));
       const updates = selectedNodes
-        .filter((node) => !(isGroupNode(node) && node.locked))
-        .flatMap(collectLeafItems)
-        .filter((item) => !item.locked)
+        .flatMap(collectNudgeableItems)
         .map((item) => ({
           itemId: item.id,
           changes: item.kind === 'polygon'
