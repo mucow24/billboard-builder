@@ -323,11 +323,16 @@ test.describe('device pixel ratio', () => {
       )
       .toBeCloseTo(ratio * 2, 2);
 
-    // The canvas, in device pixels, as the window shows it.
-    const captureCanvas = async () => {
-      await page.evaluate(
-        () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-      );
+    // The canvas, in device pixels, as the window shows it once it has
+    // settled: the same picture in two captures in a row, at least a zoom
+    // settle (150 ms) apart. This test passed on its own but failed in the
+    // full gate, where the machine is busy and a redraw may still be on its
+    // way when a frame is taken. A text texture kept at the old ratio is a
+    // settled picture too, so waiting does not hide the failure the test is
+    // for. No hover outline may be in it either. Both pictures are attached to
+    // the report, so a failure shows what differed.
+    const captureCanvas = async (name: string) => {
+      await expect(page.getByTestId('canvas-stage-root')).not.toHaveAttribute('data-hover-outline', /.+/);
       const [topLeft, bottomRight] = await canvasPointsToPage(page, [
         { x: 0, y: 0 },
         { x: 320, y: 120 },
@@ -339,10 +344,23 @@ test.describe('device pixel ratio', () => {
         height: Math.round(bottomRight.y - topLeft.y),
         scale: 1,
       };
-      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', clip });
-      return { clip, png: data, viewport: (await readStageDebug(page)).viewport };
+      const take = async () => {
+        await page.evaluate(
+          () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+        );
+        return (await cdp.send('Page.captureScreenshot', { format: 'png', clip })).data;
+      };
+      let png = await take();
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        await page.waitForTimeout(200);
+        const next = await take();
+        if (next === png) break;
+        png = next;
+      }
+      await test.info().attach(`${name}.png`, { body: Buffer.from(png, 'base64'), contentType: 'image/png' });
+      return { clip, png, viewport: (await readStageDebug(page)).viewport };
     };
-    const shown = await captureCanvas();
+    const shown = await captureCanvas('shown');
 
     // The same text drawn anew for certain, with the view left as it was:
     // hidden and shown again from the Layers panel.
@@ -353,7 +371,7 @@ test.describe('device pixel ratio', () => {
     await row.getByRole('button', { name: 'Show layer' }).click();
     await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
     await page.mouse.move(5, 5);
-    const redrawn = await captureCanvas();
+    const redrawn = await captureCanvas('redrawn');
     expect(redrawn.viewport).toEqual(shown.viewport);
     expect(redrawn.clip).toEqual(shown.clip);
 
