@@ -71,4 +71,29 @@ describe('useListReorder', () => {
 
     expect(onReorder).not.toHaveBeenCalled();
   });
+
+  it('keeps Alt+Arrow from the canvas, also at either end where it moves nothing (#44)', () => {
+    const listRef = createListRef(3);
+    const { result } = renderHook(() => useListReorder(listRef, 3, vi.fn()));
+
+    for (const [index, key] of [[1, 'ArrowUp'], [0, 'ArrowUp'], [2, 'ArrowDown']] as const) {
+      const event = new KeyboardEvent('keydown', { key, altKey: true, cancelable: true });
+      const stopPropagation = vi.fn();
+      Object.defineProperty(event, 'stopPropagation', { value: stopPropagation });
+      result.current.getDragHandleProps(index).onKeyDown(event as unknown as React.KeyboardEvent);
+      expect(stopPropagation).toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(true);
+    }
+  });
+
+  it('leaves plain arrows and other Alt keys alone', () => {
+    const listRef = createListRef(3);
+    const { result } = renderHook(() => useListReorder(listRef, 3, vi.fn()));
+
+    for (const init of [{ key: 'ArrowUp' }, { key: 'ArrowLeft', altKey: true }]) {
+      const event = new KeyboardEvent('keydown', { ...init, cancelable: true });
+      result.current.getDragHandleProps(1).onKeyDown(event as unknown as React.KeyboardEvent);
+      expect(event.defaultPrevented).toBe(false);
+    }
+  });
 });

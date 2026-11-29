@@ -485,4 +485,43 @@ describe('LayersInspectorTab', () => {
     const genGrip = screen.getByRole('button', { name: 'Reorder Scanlines' });
     expect(genGrip).not.toHaveAttribute('aria-disabled');
   });
+
+  it('moves the row whose grip has Alt+Arrow, not the selection, and keeps the key from the canvas (#44)', () => {
+    const onReorder = vi.fn();
+    const onDocumentKeyDown = vi.fn();
+    const back = createRectangleItem({ name: 'Back', zIndex: 0 });
+    const middle = createRectangleItem({ name: 'Middle', zIndex: 1 });
+    const front = createRectangleItem({ name: 'Front', zIndex: 2 });
+
+    render(
+      <LayersInspectorTab
+        rows={flattenLayerRows([back, middle, front])}
+        onDeleteNode={vi.fn()}
+        onOpenProperties={vi.fn()}
+        onReorder={onReorder}
+        onSelectNode={vi.fn()}
+        onToggleNode={vi.fn()}
+        onToggleNodeLocked={vi.fn()}
+        onToggleNodeHidden={vi.fn()}
+        collapsedGroupIds={new Set()}
+        onToggleGroupCollapse={vi.fn()}
+        selectedNodeIds={[back.id]}
+      />,
+    );
+    document.addEventListener('keydown', onDocumentKeyDown);
+
+    try {
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Reorder Middle' }), { key: 'ArrowUp', altKey: true });
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Reorder Back' }), { key: 'ArrowDown', altKey: true });
+      // Already at the top: nothing to move, and still not the canvas's key.
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Reorder Front' }), { key: 'ArrowUp', altKey: true });
+    } finally {
+      document.removeEventListener('keydown', onDocumentKeyDown);
+    }
+
+    expect(onReorder.mock.calls).toEqual([
+      ['forward', middle.id],
+    ]);
+    expect(onDocumentKeyDown).not.toHaveBeenCalled();
+  });
 });

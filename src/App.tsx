@@ -354,7 +354,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
                     dispatch({ type: 'update_node', itemId: nodeId, changes: { hidden: !node.hidden } });
                   }
                 }}
-                onReorder={reorderSelectedNode}
+                onReorder={(mode, nodeId) => dispatch({ type: 'reorder_node', nodeId, mode })}
                 favorites={favorites}
               />
             }

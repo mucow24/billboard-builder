@@ -124,4 +124,62 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     expect(await geometryOf(page, 'r1')).toMatchObject({ x: 100, y: 100 });
     await expect(page.getByRole('button', { name: /^Undo/ })).toBeDisabled();
   });
+
+  test('KB-16 Alt+Arrow on a Layers grip moves that row and leaves the selected item where it is', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createRectangleFixture({ id: 'a', name: 'Alpha', x: 100, y: 100, width: 150, height: 100 }),
+        createRectangleFixture({ id: 'b', name: 'Bravo', x: 400, y: 100, width: 150, height: 100 }),
+        createRectangleFixture({ id: 'c', name: 'Charlie', x: 700, y: 100, width: 150, height: 100 }),
+      ]),
+    );
+    await clickItem(page, 'a');
+    await openLayersTab(page);
+    // Layers lists the top first: Charlie, Bravo, Alpha.
+    await page.getByRole('button', { name: 'Reorder Bravo' }).focus();
+    await page.keyboard.press('Alt+ArrowUp');
+    await expect.poll(() => layerOrder(page)).toEqual(['Bravo', 'Charlie', 'Alpha']);
+
+    // Bravo is at the top now: nothing moves, and the canvas does not take the key either.
+    await page.getByRole('button', { name: 'Reorder Bravo' }).focus();
+    await page.keyboard.press('Alt+ArrowUp');
+    await expect.poll(() => layerOrder(page)).toEqual(['Bravo', 'Charlie', 'Alpha']);
+
+    expect(await selectedIds(page)).toEqual(['a']);
+    const leaves = await savedLeaves(page);
+    expect(leaves.map((leaf: Record<string, unknown>) => leaf.id)).toEqual(['a', 'c', 'b']);
+    expect(leaves.find((leaf: Record<string, unknown>) => leaf.id === 'a')).toMatchObject({ x: 100, y: 100 });
+  });
+
+  test('KB-16 Alt+Arrow on a Favorites grip leaves the selected item where it is', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 80, height: 80 }),
+        createRectangleFixture({ id: 'r2', x: 300, y: 300, width: 80, height: 80 }),
+      ]),
+    );
+    for (const id of ['r1', 'r2']) {
+      await clickItem(page, id);
+      await page.getByRole('button', { name: 'Save as favorite' }).click();
+      await expect(page.getByRole('status')).toHaveText('Added to favorites');
+      await clickEmptyCanvas(page, { x: 600, y: 600 });
+    }
+    await clickItem(page, 'r1');
+    await openFavoritesTab(page);
+    const insertButtons = page.getByRole('button', { name: /^Insert / });
+    const namesBefore = await insertButtons.allInnerTexts();
+
+    const firstGrip = page.getByRole('button', { name: /Reorder/ }).nth(0);
+    await firstGrip.focus();
+    // At the top already: no reorder, and no nudge either.
+    await page.keyboard.press('Alt+ArrowUp');
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect.poll(() => insertButtons.allInnerTexts()).toEqual([namesBefore[1], namesBefore[0]]);
+
+    expect(await geometryOf(page, 'r1')).toMatchObject({ x: 100, y: 100 });
+  });
 });
