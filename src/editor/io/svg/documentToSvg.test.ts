@@ -13,7 +13,7 @@ import {
   createTextItem,
 } from '../../document/documentDefaults';
 import { normalizeProjectDocument } from '../../document/documentNormalizer';
-import type { CanvasNode, ProjectDocument, TextCanvasItem } from '../../document/documentTypes';
+import type { CanvasNode, ImageCanvasItem, ProjectDocument, TextCanvasItem } from '../../document/documentTypes';
 import { fakeOutlineFont, makeSvgDeps, nullOutlineProvider } from '../../../test/svgExportFakes';
 import type { FontOutlineProvider, TextMeasurer } from './svgExportTypes';
 import { documentToSvg } from './documentToSvg';
@@ -188,6 +188,97 @@ describe('documentToSvg — image', () => {
     ]);
     expect(svg).toContain('transform="translate(1 2)"');
     expect(svg).toContain('href="data:image/png;base64,IMG"');
+  });
+
+  // Bug #82: the export drew one <image> stretching the whole picture over
+  // the frame, whatever the crop, source transform, mirror and adjustments.
+  function imageWith(overrides: Partial<ImageCanvasItem>): ImageCanvasItem {
+    return {
+      ...createImageItem({
+        src: 'data:image/png;base64,IMG',
+        mimeType: 'image/png',
+        originalWidth: 400,
+        originalHeight: 200,
+        width: 100,
+        height: 100,
+      }),
+      id: 'img',
+      ...overrides,
+    };
+  }
+
+  /** The image's frame and the picture's placement in it. */
+  function framedImage(svg: string) {
+    const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    const frame = doc.querySelector('g > svg');
+    const picture = frame?.querySelector('image');
+    return {
+      frame: frame && {
+        width: frame.getAttribute('width'),
+        height: frame.getAttribute('height'),
+        overflow: frame.getAttribute('overflow'),
+      },
+      picture: picture && {
+        transform: picture.getAttribute('transform'),
+        width: picture.getAttribute('width'),
+        height: picture.getAttribute('height'),
+        filter: picture.getAttribute('filter'),
+      },
+    };
+  }
+
+  it('shows a cropped picture through its frame, placed by its source transform', () => {
+    // The second quarter of a 400x200 picture drawn at 1:1 in a 100x100 frame.
+    const svg = svgOf([imageWith({ sourceTransform: { x: -100, y: 0, width: 400, height: 200, rotation: 0 } })]);
+    expect(framedImage(svg)).toEqual({
+      frame: { width: '100', height: '100', overflow: 'hidden' },
+      picture: { transform: 'translate(-100 0)', width: '400', height: '200', filter: null },
+    });
+  });
+
+  it('mirrors and turns the picture as the canvas does', () => {
+    const mirrored = svgOf([
+      imageWith({ mirrorHorizontal: true, sourceTransform: { x: -200, y: 0, width: 400, height: 200, rotation: 0 } }),
+    ]);
+    // Flipped in place: drawn from its right edge leftwards.
+    expect(framedImage(mirrored).picture?.transform).toBe('translate(200 0) scale(-1 1)');
+
+    const turned = svgOf([
+      imageWith({ height: 400, sourceTransform: { x: 100, y: 0, width: 400, height: 100, rotation: 90 } }),
+    ]);
+    // Turned a quarter about its own top-left corner.
+    expect(framedImage(turned)).toMatchObject({
+      frame: { width: '100', height: '400' },
+      picture: { transform: 'translate(100 0) rotate(90)', width: '400', height: '100' },
+    });
+  });
+
+  it('frames the image at the size it is drawn, Width % and Height % included', () => {
+    const svg = svgOf([
+      imageWith({ scaleX: 2, scaleY: 0.5, sourceTransform: { x: 0, y: 0, width: 200, height: 50, rotation: 0 } }),
+    ]);
+    expect(framedImage(svg).frame).toMatchObject({ width: '200', height: '50' });
+  });
+
+  it('applies the colour adjustments to the picture with the canvas matrices', () => {
+    const svg = svgOf([
+      imageWith({ adjustments: { brightness: 120, contrast: 50, tintColor: '#ff0000', tintStrength: 50 } }),
+    ]);
+    expect(framedImage(svg).picture?.filter).toBe('url(#adj-img)');
+    const filter = new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector('filter#adj-img');
+    expect(filter?.getAttribute('color-interpolation-filters')).toBe('sRGB');
+    const matrices = Array.from(filter?.querySelectorAll('feColorMatrix') ?? [], (m) => m.getAttribute('values'));
+    // Brightness +0.2, then half way to red.
+    expect(matrices).toEqual([
+      '1 0 0 0 0.2 0 1 0 0 0.2 0 0 1 0 0.2 0 0 0 1 0',
+      '0.5 0 0 0 0.5 0 0.5 0 0 0 0 0 0.5 0 0 0 0 0 1 0',
+    ]);
+  });
+
+  it('adds no filter for an image without adjustments', () => {
+    const svg = svgOf([imageWith({})]);
+    expect(svg).not.toContain('<filter');
+    expect(framedImage(svg).picture?.filter).toBeNull();
   });
 });
 

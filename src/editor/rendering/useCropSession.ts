@@ -179,6 +179,15 @@ export function useCropSession({
     });
   }, [documentItem, updateCropSession]);
 
+  // The image left the canvas under the session (deleted, cut, its insert
+  // undone, hidden): crop mode ends with it. There is nothing to write back.
+  useEffect(() => {
+    if (cropSession && documentItem?.kind !== 'image') {
+      updateGuides([]);
+      updateCropSession(null);
+    }
+  }, [cropSession, documentItem, updateGuides, updateCropSession]);
+
   const commitCropSession = useCallback(() => {
     const current = cropSessionRef.current;
     if (!current) {

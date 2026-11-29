@@ -102,7 +102,7 @@ function serializeLeaf(
         filterAttr,
       );
     case 'image':
-      return wrapItem(item, effectiveOpacity, imageShape(item), filterAttr);
+      return wrapItem(item, effectiveOpacity, imageShape(item, defs), filterAttr);
     case 'generator': {
       const dataUrl = deps.rasterizer.rasterizeGenerator(item, item.width, item.height);
       return wrapItem(item, effectiveOpacity, generatorImage(item, dataUrl), filterAttr);
