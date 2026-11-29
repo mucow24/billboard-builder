@@ -556,6 +556,31 @@ describe('editor store history', () => {
     expect(x('b2')).toBe(60);
   });
 
+  it('leaves a child drilled into inside a locked group in place, a polygon vertex included', () => {
+    const a = createRectangleItem({ id: 'a', x: 10, y: 10 });
+    const polygon = createPolygonItem({
+      id: 'p',
+      vertices: [{ x: 100, y: 100 }, { x: 200, y: 100 }, { x: 150, y: 200 }],
+    });
+    const group = createGroupNode([a, polygon], 'Locked');
+    group.locked = true;
+
+    resetEditorStore({
+      document: { ...createDefaultProjectDocument(), nodes: [group] },
+      session: { selectedNodeIds: [a.id] },
+    });
+    const leaf = (id: string) =>
+      getEditorState().document.nodes.flatMap(collectLeafItems).find((item) => item.id === id);
+
+    useEditorStore.getState().nudgeSelectedNodes(5, 0);
+    expect(leaf('a')?.x).toBe(10);
+
+    useEditorStore.getState().selectSingleNode(polygon.id);
+    useEditorStore.getState().setSelectedPolygonVertex({ itemId: polygon.id, vertexIndex: 2 });
+    useEditorStore.getState().nudgeSelectedNodes(5, 0);
+    expect(leaf('p')).toMatchObject({ vertices: polygon.vertices });
+  });
+
   it('leaves a generator background at the origin when Ctrl+A and an arrow key nudge everything (#40)', () => {
     const generator = createGeneratorItem('bands', 1920, 1080);
     const rect = createRectangleItem({ id: 'rect', x: 300, y: 200 });

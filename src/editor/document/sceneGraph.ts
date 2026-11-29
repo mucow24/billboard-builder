@@ -176,6 +176,17 @@ export function nodeHoldsLock(node: CanvasNode): boolean {
   return node.locked || (isGroupNode(node) && node.children.some(nodeHoldsLock));
 }
 
+/**
+ * Whether the node `nodeId` sits inside a locked group, at any depth. A lock
+ * pins everything inside it, so a child reached by drilling into a locked
+ * group is as fixed as the group, although its own flag is clear. Together
+ * with `nodeHoldsLock` this is the lock rule: a node cannot be changed from
+ * the canvas when it, anything inside it, or any group around it is locked.
+ */
+export function hasLockedAncestor(nodes: CanvasNode[], nodeId: string): boolean {
+  return getNodeEntry(nodes, nodeId)?.ancestors.some((ancestor) => ancestor.locked) ?? false;
+}
+
 export function collectLeafItems(node: CanvasNode): CanvasItem[] {
   if (isCanvasItemNode(node)) {
     return [node];

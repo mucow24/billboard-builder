@@ -16,6 +16,7 @@ import {
   getNextDrilldownNodeId,
   getParentNodeId,
   groupNodes,
+  hasLockedAncestor,
   moveNode,
   nodeHoldsLock,
   normalizeLeafZIndices,
@@ -242,6 +243,22 @@ describe('scene graph helpers', () => {
     expect(nodeHoldsLock(createGroupNode([plainGroup, lockedLeaf]))).toBe(true);
     expect(nodeHoldsLock(createGroupNode([leaf, createGroupNode([lockedInner])]))).toBe(true);
     expect(nodeHoldsLock({ ...createGroupNode([leaf]), locked: true })).toBe(true);
+  });
+
+  it('finds a locked group around a node at any depth, but not the node\'s own lock', () => {
+    const deep = createRectangleItem({ id: 'deep' });
+    const ownLock = createRectangleItem({ id: 'own-lock', locked: true });
+    const inner = { ...createGroupNode([deep]), id: 'inner' };
+    const outer = { ...createGroupNode([inner, ownLock]), id: 'outer', locked: true };
+    const loose = createRectangleItem({ id: 'loose' });
+    const nodes = [outer, loose];
+
+    expect(hasLockedAncestor(nodes, 'deep')).toBe(true);
+    expect(hasLockedAncestor(nodes, 'inner')).toBe(true);
+    expect(hasLockedAncestor(nodes, 'outer')).toBe(false);
+    expect(hasLockedAncestor(nodes, 'loose')).toBe(false);
+    expect(hasLockedAncestor([{ ...outer, locked: false }], 'own-lock')).toBe(false);
+    expect(hasLockedAncestor(nodes, 'missing')).toBe(false);
   });
 
   describe('a dissolving group hands its hidden, opacity and lock state to the children it leaves (#37)', () => {

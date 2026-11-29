@@ -59,6 +59,17 @@ describe('getSelectionLockState', () => {
     expect(getSelectionLockState([free, pinned])).toBe('mixed');
     expect(getSelectionLockState([free, group('g', [free, pinned])])).toBe('mixed');
   });
+
+  it('reads a node inside a locked group as locked', () => {
+    const a = createRectangleItem({ id: 'a' });
+    const b = createRectangleItem({ id: 'b' });
+    const loose = createRectangleItem({ id: 'loose' });
+    const tree = [group('outer', [group('inner', [a]), b], true), loose];
+
+    expect(getSelectionLockState([a], tree)).toBe('locked');
+    expect(getSelectionLockState([b, loose], tree)).toBe('mixed');
+    expect(getSelectionLockState([loose], tree)).toBe('unlocked');
+  });
 });
 
 describe('buildSelectionLockCommands', () => {
@@ -82,6 +93,19 @@ describe('buildSelectionLockCommands', () => {
       { type: 'update_group', groupId: 'outer', changes: { locked: false } },
       { type: 'update_group', groupId: 'inner', changes: { locked: false } },
       { type: 'update_node', itemId: 'pinned', changes: { locked: false } },
+    ]);
+  });
+
+  it('unlocks the locked groups around a node, each once', () => {
+    const a = createRectangleItem({ id: 'a' });
+    const b = createRectangleItem({ id: 'b', locked: true });
+    const inner = group('inner', [a, b], true);
+    const tree = [group('outer', [inner], true)];
+
+    expect(buildSelectionLockCommands([a, b], false, tree)).toEqual([
+      { type: 'update_group', groupId: 'outer', changes: { locked: false } },
+      { type: 'update_group', groupId: 'inner', changes: { locked: false } },
+      { type: 'update_node', itemId: 'b', changes: { locked: false } },
     ]);
   });
 

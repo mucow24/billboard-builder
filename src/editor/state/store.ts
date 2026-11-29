@@ -27,6 +27,7 @@ import {
   getNodeById,
   getNodeEntry,
   getSelectionParentInfo,
+  hasLockedAncestor,
   isGroupNode,
 } from '../document/sceneGraph';
 import type {
@@ -194,7 +195,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       const editor = get().editor;
       const commands = buildSelectionLockCommands(
         selectSelectedNodes(editor.document, editor),
-        locked
+        locked,
+        editor.document.nodes
       );
       if (commands.length === 0) {
         return;
@@ -349,7 +351,13 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       const vertexSelection = get().editor.session.selectedPolygonVertex;
       if (vertexSelection) {
         const node = getNodeById(get().editor.document.nodes, vertexSelection.itemId);
-        if (node && !isGroupNode(node) && node.kind === 'polygon' && !node.locked) {
+        if (
+          node &&
+          !isGroupNode(node) &&
+          node.kind === 'polygon' &&
+          !node.locked &&
+          !hasLockedAncestor(get().editor.document.nodes, node.id)
+        ) {
           const vertices = node.vertices.map((vertex, index) =>
             index === vertexSelection.vertexIndex
               ? { x: vertex.x + deltaX, y: vertex.y + deltaY }
@@ -363,9 +371,12 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         get().editor.session.selectedNodeIds,
         get().editor.document.nodes
       );
+      // A node inside a locked group is pinned by that group, as the canvas
+      // pins it, so it stays where it is however it came to be selected.
       const selectedNodes = selectedIds
         .map((nodeId) => getNodeById(get().editor.document.nodes, nodeId))
-        .filter((node): node is CanvasNode => Boolean(node));
+        .filter((node): node is CanvasNode => Boolean(node))
+        .filter((node) => !hasLockedAncestor(get().editor.document.nodes, node.id));
       const updates = selectedNodes
         .flatMap(collectNudgeableItems)
         .map((item) => ({
