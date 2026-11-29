@@ -441,6 +441,13 @@ describe('Toolbar', () => {
       expect(screen.getByTestId('canvas-name-display')).toHaveTextContent('My Banner');
     });
 
+    it('shows the full canvas name as a tooltip, since a long one is cut with an ellipsis', () => {
+      const name = 'A very long canvas name that the toolbar has to cut short';
+      renderToolbar({ canvasName: name });
+
+      expect(screen.getByTestId('canvas-name-display')).toHaveAttribute('title', name);
+    });
+
     it('reveals an input prefilled with the current name when clicked', async () => {
       const user = userEvent.setup();
       renderToolbar({ canvasName: 'My Banner' });
