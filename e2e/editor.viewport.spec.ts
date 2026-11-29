@@ -153,6 +153,32 @@ test.describe('viewport tools over selection handles', () => {
     await expect(showButton).toBeVisible();
   });
 
+  test('VP-20 Space held past the key-repeat delay pans and does not press a clicked button', async ({ page }) => {
+    await openWithSelectedRectangle(page);
+    await openLayersTab(page);
+    const row = page.getByTestId('layers-row-r1');
+    await row.getByRole('button', { name: 'Hide layer' }).click();
+    const showButton = row.getByRole('button', { name: 'Show layer' });
+    await expect(showButton).toBeFocused();
+
+    // A real held key repeats its keydown, which page.keyboard.down never
+    // sends: Chromium's input is driven directly, as the keyboard sends it.
+    const cdp = await page.context().newCDPSession(page);
+    const space = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, nativeVirtualKeyCode: 32 };
+    const spaceDown = (autoRepeat: boolean) =>
+      cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', text: ' ', unmodifiedText: ' ', autoRepeat, ...space });
+
+    const before = await readStageDebug(page);
+    await spaceDown(false);
+    for (let i = 0; i < 5; i += 1) await spaceDown(true);
+    await mouseDrag(page, { x: 600, y: 600 }, { x: 720, y: 680 });
+    for (let i = 0; i < 5; i += 1) await spaceDown(true);
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...space });
+    const after = await readStageDebug(page);
+    expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
+    await expect(showButton).toBeVisible();
+  });
+
   test('VP-21 holding Space to pan after shift-clicking Layers rows keeps the multi-selection', async ({
     page,
   }) => {

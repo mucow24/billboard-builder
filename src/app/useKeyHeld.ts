@@ -43,10 +43,23 @@ export function useKeyHeld(key: string): boolean {
       );
     }
 
+    // Whether the press of the key now down is this hook's hold.
+    let holding = false;
+
     function handleKeyDown(event: KeyboardEvent) {
-      if (getShortcutKey(event) !== lowerKey || event.repeat) {
+      if (getShortcutKey(event) !== lowerKey) {
         return;
       }
+      if (event.repeat) {
+        // A key held past the repeat delay sends more keydowns. Each one
+        // the hook's hold lets through arms a focused button again, and
+        // the release then presses it, so they are kept from it too.
+        if (holding) {
+          event.preventDefault();
+        }
+        return;
+      }
+      holding = false;
       // Ctrl+F, Cmd+F or Ctrl+Space is a shortcut of the browser or the
       // system, not a hold of this key.
       if (event.ctrlKey || event.metaKey || event.altKey) {
@@ -56,16 +69,19 @@ export function useKeyHeld(key: string): boolean {
         return;
       }
       event.preventDefault();
+      holding = true;
       setHeld(true);
     }
 
     function handleKeyUp(event: KeyboardEvent) {
       if (getShortcutKey(event) === lowerKey) {
+        holding = false;
         setHeld(false);
       }
     }
 
     function handleBlur() {
+      holding = false;
       setHeld(false);
     }
 
