@@ -620,6 +620,84 @@ describe('editor store history', () => {
     expect(items.find((item) => item.id === 'inner')).toMatchObject({ x: 50, y: 55 });
   });
 
+  describe('a selection drilled into a group', () => {
+    function drilledGroup(selectedNodeIds: string[], lockedIds: string[] = []) {
+      const children = ['a', 'b', 'c'].map((id, index) =>
+        createRectangleItem({ id, x: index * 100, y: 10, locked: lockedIds.includes(id) })
+      );
+      const group = createGroupNode(children, 'Outer');
+      group.id = 'outer';
+      const loose = createRectangleItem({ id: 'loose', x: 500, y: 10 });
+      resetEditorStore({
+        document: { ...createDefaultProjectDocument(), nodes: [group, loose] },
+        session: { selectedNodeIds },
+      });
+    }
+    const leaf = (id: string) =>
+      getEditorState().document.nodes.flatMap(collectLeafItems).find((item) => item.id === id);
+    const childIds = () => {
+      const group = getNodeById(getEditorState().document.nodes, 'outer');
+      return group && 'children' in group ? group.children.map((child) => child.id) : [];
+    };
+
+    it('nudges the children drilled into, but not a locked one', () => {
+      drilledGroup(['a', 'b'], ['b']);
+
+      useEditorStore.getState().nudgeSelectedNodes(5, 2);
+
+      expect(leaf('a')).toMatchObject({ x: 5, y: 12 });
+      expect(leaf('b')).toMatchObject({ x: 100, y: 10 });
+      expect(leaf('c')).toMatchObject({ x: 200, y: 10 });
+    });
+
+    it('nudges a child once when its group is selected as well', () => {
+      drilledGroup(['outer', 'a']);
+
+      useEditorStore.getState().nudgeSelectedNodes(5, 0);
+
+      expect(leaf('a')?.x).toBe(5);
+      expect(leaf('b')?.x).toBe(105);
+      expect(leaf('loose')?.x).toBe(500);
+    });
+
+    it('duplicates a child into its own group, just above it, and selects the copy', () => {
+      drilledGroup(['a']);
+
+      useEditorStore.getState().duplicateSelectedNodes();
+
+      const ids = childIds();
+      expect(ids).toHaveLength(4);
+      expect(ids[0]).toBe('a');
+      expect(ids.slice(2)).toEqual(['b', 'c']);
+      expect(getEditorState().session.selectedNodeIds).toEqual([ids[1]]);
+      expect(getEditorState().document.nodes.map((node) => node.id)).toEqual(['outer', 'loose']);
+    });
+
+    it('reorders children within their group', () => {
+      drilledGroup(['a']);
+      useEditorStore.getState().reorderSelectedNode('forward');
+      expect(childIds()).toEqual(['b', 'a', 'c']);
+
+      useEditorStore.getState().selectSingleNode('c');
+      useEditorStore.getState().toggleSelectedNode('b');
+      useEditorStore.getState().reorderSelectedNode('back');
+      expect(childIds()).toEqual(['b', 'c', 'a']);
+      expect(getEditorState().document.nodes.map((node) => node.id)).toEqual(['outer', 'loose']);
+    });
+
+    it('groups siblings inside their parent', () => {
+      drilledGroup(['b', 'a']);
+
+      useEditorStore.getState().groupSelectedNodes();
+
+      const group = getNodeById(getEditorState().document.nodes, 'outer');
+      const [inner, last] = group && 'children' in group ? group.children : [];
+      expect(inner && 'children' in inner ? inner.children.map((child) => child.id) : []).toEqual(['a', 'b']);
+      expect(last?.id).toBe('c');
+      expect(getEditorState().session.selectedNodeIds).toEqual([inner?.id]);
+    });
+  });
+
   it('locks a mixed multi-selection in one undo step and keeps it selected', () => {
     const free = createRectangleItem({ id: 'free' });
     const pinned = createRectangleItem({ id: 'pinned', locked: true });

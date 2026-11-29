@@ -18,7 +18,6 @@ import {
 } from '../core/editorReducer';
 import { createTransactionAction, toEditorAction, type EditorAction } from '../core/editorActions';
 import {
-  normalizeSelectionForNodes,
   selectAllNodes as selectAllNodeIds,
   toggleSelectionNode,
 } from '../core/selectionOps';
@@ -111,6 +110,21 @@ function collectNudgeableItems(node: CanvasNode): CanvasItem[] {
     return [];
   }
   return isGroupNode(node) ? node.children.flatMap(collectNudgeableItems) : [node];
+}
+
+/**
+ * The selected nodes a store action works on: each one that is in the
+ * document, at any depth, once. A child drilled into inside a group is kept,
+ * and a node is dropped when a group around it is selected too, so that the
+ * group's action covers it once.
+ */
+function resolveSelectedNodeIds(state: CoreEditorState): string[] {
+  const nodes = state.document.nodes;
+  const selected = new Set(state.session.selectedNodeIds);
+  return [...selected].filter((nodeId) => {
+    const entry = getNodeEntry(nodes, nodeId);
+    return entry ? !entry.ancestors.some((ancestor) => selected.has(ancestor.id)) : false;
+  });
 }
 
 function applyStoreAction(state: EditorStoreState, action: EditorAction) {
@@ -263,10 +277,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       get().dispatch({ type: 'delete_nodes', nodeIds: selectedIds });
     },
     reorderSelectedNode: (mode) => {
-      const selectedIds = normalizeSelectionForNodes(
-        get().editor.session.selectedNodeIds,
-        get().editor.document.nodes
-      );
+      const selectedIds = resolveSelectedNodeIds(get().editor);
       if (selectedIds.length === 0) {
         return;
       }
@@ -280,10 +291,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       get().dispatch({ type: 'move_node', nodeId, targetParentId, targetIndex });
     },
     groupSelectedNodes: () => {
-      const selectedIds = normalizeSelectionForNodes(
-        get().editor.session.selectedNodeIds,
-        get().editor.document.nodes
-      );
+      const selectedIds = resolveSelectedNodeIds(get().editor);
       if (selectedIds.length < 2) {
         return;
       }
@@ -298,10 +306,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       get().dispatch({ type: 'ungroup_node', groupId: selectedId });
     },
     duplicateSelectedNodes: () => {
-      const selectedIds = normalizeSelectionForNodes(
-        get().editor.session.selectedNodeIds,
-        get().editor.document.nodes
-      );
+      const selectedIds = resolveSelectedNodeIds(get().editor);
       if (selectedIds.length === 0) {
         return [];
       }
@@ -373,10 +378,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
           return;
         }
       }
-      const selectedIds = normalizeSelectionForNodes(
-        get().editor.session.selectedNodeIds,
-        get().editor.document.nodes
-      );
+      const selectedIds = resolveSelectedNodeIds(get().editor);
       // A node inside a locked group is pinned by that group, as the canvas
       // pins it, so it stays where it is however it came to be selected.
       const selectedNodes = selectedIds
