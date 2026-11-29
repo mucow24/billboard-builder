@@ -120,11 +120,20 @@ function getBaseResizeFrameAxes(bounds: RenderBox, rotation: number): ResizeFram
   };
 }
 
+function isHorizontalSideHandle(handle: string): boolean {
+  return handle === 'middle-left' || handle === 'middle-right';
+}
+
+function isVerticalSideHandle(handle: string): boolean {
+  return handle === 'top-center' || handle === 'bottom-center';
+}
+
 function getResizedFrameAxes(
   bounds: RenderBox,
   handle: string,
   currentPointer: Point,
-  rotation: number
+  rotation: number,
+  proportionalSides: boolean
 ): ResizeFrameAxes {
   const axes = getBaseResizeFrameAxes(bounds, rotation);
   const localPointer = stageToOriginLocal(currentPointer, axes.origin, rotation);
@@ -165,6 +174,19 @@ function getResizedFrameAxes(
   }
   right = Math.max(right, left + 1);
   bottom = Math.max(bottom, top + 1);
+
+  // See getResizedBoundsFromHandle. The frame's own centre lines are at 0 on
+  // both axes here.
+  if (proportionalSides && isHorizontalSideHandle(handle)) {
+    const height = (axes.bottom - axes.top) * ((right - left) / Math.max(axes.right - axes.left, 1));
+    top = -height / 2;
+    bottom = height / 2;
+  }
+  if (proportionalSides && isVerticalSideHandle(handle)) {
+    const width = (axes.right - axes.left) * ((bottom - top) / Math.max(axes.bottom - axes.top, 1));
+    left = -width / 2;
+    right = width / 2;
+  }
 
   return {
     ...axes,
@@ -281,7 +303,21 @@ export function buildGroupDragPreviews(items: CanvasItem[], deltaX: number, delt
       });
 }
 
-export function getResizedBoundsFromHandle(bounds: RenderBox, handle: string, currentPointer: Point): RenderBox {
+/**
+ * The frame a group resize handle has been dragged to.
+ *
+ * `proportionalSides` is for a selection that must keep its shape (it holds
+ * an image set to preserve its aspect ratio): a side handle then sets one
+ * axis and the other follows, growing evenly on both sides of the middle of
+ * the edge that stays put, as a side handle of such an image does on its own.
+ * Corner handles need no flag: the session keeps the pointer on the ratio.
+ */
+export function getResizedBoundsFromHandle(
+  bounds: RenderBox,
+  handle: string,
+  currentPointer: Point,
+  proportionalSides = false
+): RenderBox {
   const right = bounds.x + bounds.width;
   const bottom = bounds.y + bounds.height;
   let nextX = bounds.x;
@@ -300,39 +336,44 @@ export function getResizedBoundsFromHandle(bounds: RenderBox, handle: string, cu
     nextY = bounds.y;
     nextBottom = bottom;
   }
-  return normalizeRect({ x: nextX, y: nextY, width: nextRight - nextX, height: nextBottom - nextY });
+  const rect = normalizeRect({ x: nextX, y: nextY, width: nextRight - nextX, height: nextBottom - nextY });
+  if (proportionalSides && isHorizontalSideHandle(handle)) {
+    const height = bounds.height * (rect.width / Math.max(bounds.width, 1));
+    return { ...rect, y: bounds.y + bounds.height / 2 - height / 2, height };
+  }
+  if (proportionalSides && isVerticalSideHandle(handle)) {
+    const width = bounds.width * (rect.height / Math.max(bounds.height, 1));
+    return { ...rect, x: bounds.x + bounds.width / 2 - width / 2, width };
+  }
+  return rect;
 }
 
 export function getGroupResizeBounds(
   bounds: RenderBox,
   handle: string,
   currentPointer: Point,
-  frameRotation = 0
+  frameRotation = 0,
+  proportionalSides = false
 ): RenderBox {
-  if (frameRotation === 0) {
-    return getResizedBoundsFromHandle(bounds, handle, currentPointer);
-  }
-
-  return selectionFrameFromAxes(
-    getResizedFrameAxes(bounds, handle, currentPointer, frameRotation)
-  ).bounds;
+  return getGroupResizeFrame(bounds, handle, currentPointer, frameRotation, proportionalSides).bounds;
 }
 
 export function getGroupResizeFrame(
   bounds: RenderBox,
   handle: string,
   currentPointer: Point,
-  frameRotation = 0
+  frameRotation = 0,
+  proportionalSides = false
 ): SelectionFrame {
   if (frameRotation === 0) {
     return {
-      bounds: getResizedBoundsFromHandle(bounds, handle, currentPointer),
+      bounds: getResizedBoundsFromHandle(bounds, handle, currentPointer, proportionalSides),
       rotation: 0,
     };
   }
 
   return selectionFrameFromAxes(
-    getResizedFrameAxes(bounds, handle, currentPointer, frameRotation)
+    getResizedFrameAxes(bounds, handle, currentPointer, frameRotation, proportionalSides)
   );
 }
 
@@ -341,9 +382,10 @@ function buildAxisAlignedGroupResizePreviews(
   bounds: RenderBox,
   handle: string,
   currentPointer: Point,
-  styleScale: number
+  styleScale: number,
+  proportionalSides: boolean
 ): CanvasItem[] {
-  const nextBounds = getResizedBoundsFromHandle(bounds, handle, currentPointer);
+  const nextBounds = getResizedBoundsFromHandle(bounds, handle, currentPointer, proportionalSides);
   return items.map((item) => {
     if (item.kind === 'polygon') {
       return scaleItemStyle(
@@ -366,6 +408,9 @@ function buildAxisAlignedGroupResizePreviews(
  * every item's pixel-sized settings by; 1 leaves them alone. It is applied
  * here, not by the caller, because a text box has to be measured for its
  * height after its font size is final.
+ *
+ * `proportionalSides` is getResizedBoundsFromHandle's: pass what the frame
+ * drawn for the resize is built with.
  */
 export function buildGroupResizePreviews(
   items: CanvasItem[],
@@ -373,14 +418,22 @@ export function buildGroupResizePreviews(
   handle: string,
   currentPointer: Point,
   frameRotation = 0,
-  styleScale = 1
+  styleScale = 1,
+  proportionalSides = false
 ): CanvasItem[] {
   if (frameRotation === 0) {
-    return buildAxisAlignedGroupResizePreviews(items, bounds, handle, currentPointer, styleScale);
+    return buildAxisAlignedGroupResizePreviews(
+      items,
+      bounds,
+      handle,
+      currentPointer,
+      styleScale,
+      proportionalSides
+    );
   }
 
   const fromAxes = getBaseResizeFrameAxes(bounds, frameRotation);
-  const toAxes = getResizedFrameAxes(bounds, handle, currentPointer, frameRotation);
+  const toAxes = getResizedFrameAxes(bounds, handle, currentPointer, frameRotation, proportionalSides);
 
   return items.map((item) => {
     if (item.kind === 'polygon') {
