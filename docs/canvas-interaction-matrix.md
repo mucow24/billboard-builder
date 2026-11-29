@@ -414,6 +414,7 @@ CS-01 through CS-18, GD-01 through GD-15, NI-01, NI-04, NI-05, NI-11, NI-12, ST-
 | ST-01 | Properties panel heading check after drag | editor.transforms.spec.ts |
 | ST-02 | Properties panel heading check after resize | editor.transforms.spec.ts |
 | ST-03 | Properties panel heading check after rotate | editor.transforms.spec.ts |
+| ST-23 | Canvas | Rotated item or rotated multi-selection frame selected | Hover a resize handle | Resize cursor points along the direction the handle drags on screen (one of the four resize cursors) | No document mutation | user-flow | Chromium | Covered in [e2e/editor.viewport.spec.ts](/home/mikek/src/billboard-builder/e2e/editor.viewport.spec.ts) |
 | ST-04/05/06 | Properties panel heading checks per transform | editor.transforms.spec.ts |
 | ST-07/08/09 | Properties panel heading checks per transform | editor.transforms.spec.ts |
 | ST-10/11/12 | Properties panel heading checks per transform | editor.transforms.spec.ts |

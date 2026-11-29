@@ -20,13 +20,13 @@ async function openEditor(page: Page) {
   await setCanvasTestHooksEnabled(page, false);
 }
 
-// A 200 x 100 rectangle at (100, 100), selected.
-async function openWithSelectedRectangle(page: Page, rotation = 0) {
+// A rectangle at (100, 100), 200 x 100 unless given another size, selected.
+async function openWithSelectedRectangle(page: Page, rotation = 0, width = 200, height = 100) {
   await openEditor(page);
   await uploadProject(
     page,
     createProjectDocument([
-      createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 200, height: 100, rotation }),
+      createRectangleFixture({ id: 'r1', x: 100, y: 100, width, height, rotation }),
     ]),
   );
   await clickItem(page, 'r1');
@@ -255,5 +255,46 @@ test.describe('device pixel ratio', () => {
         return after.devicePixelRatio === before.devicePixelRatio * 2 ? after.ratio : null;
       })
       .toBeCloseTo(before.devicePixelRatio * 2, 2);
+  });
+});
+
+test.describe('resize cursors', () => {
+  // The cursor Pixi gives the canvas while the pointer is over a canvas point.
+  async function cursorOver(page: Page, point: CanvasPoint) {
+    const target = await canvasPointToPage(page, point);
+    await page.mouse.move(target.x - 3, target.y - 3);
+    await page.mouse.move(target.x, target.y);
+    return page.evaluate(() => (document.querySelector('canvas.editor-stage') as HTMLCanvasElement).style.cursor);
+  }
+
+  test('ST-23 resize handle cursors follow the item rotation', async ({ page }) => {
+    await openWithSelectedRectangle(page);
+    expect(await cursorOver(page, { x: 200, y: 100 })).toBe('ns-resize');
+    expect(await cursorOver(page, { x: 300, y: 150 })).toBe('ew-resize');
+    expect(await cursorOver(page, { x: 100, y: 100 })).toBe('nwse-resize');
+
+    // Turned 90 degrees about its top-left corner (100, 100): the top edge now
+    // runs down the right side, x = 100, from y = 100 to 300.
+    await openWithSelectedRectangle(page, 90);
+    // Top-center, at local (100, 0), drags along the screen's x axis.
+    expect(await cursorOver(page, { x: 100, y: 200 })).toBe('ew-resize');
+    // Middle-right, at local (200, 50), drags along the screen's y axis.
+    expect(await cursorOver(page, { x: 50, y: 300 })).toBe('ns-resize');
+    // Top-left points up and to the right.
+    expect(await cursorOver(page, { x: 100, y: 100 })).toBe('nesw-resize');
+
+    // At 45 degrees the side handles point along a diagonal. A larger box, so
+    // that on screen each side handle is clear of the corner handles' hit
+    // squares, which the diagonal brings close.
+    await openWithSelectedRectangle(page, 45, 600, 300);
+    const s = Math.SQRT1_2;
+    // Middle-right, at local (600, 150).
+    expect(await cursorOver(page, { x: 100 + 600 * s - 150 * s, y: 100 + 600 * s + 150 * s })).toBe(
+      'nwse-resize',
+    );
+    // Top-center, at local (300, 0).
+    expect(await cursorOver(page, { x: 100 + 300 * s, y: 100 + 300 * s })).toBe('nesw-resize');
+    // Top-left, at local (0, 0), points straight up.
+    expect(await cursorOver(page, { x: 100, y: 100 })).toBe('ns-resize');
   });
 });

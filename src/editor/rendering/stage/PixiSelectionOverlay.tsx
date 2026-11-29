@@ -21,8 +21,10 @@ import type { HoverOutline } from './hoverOutline';
 import {
   BASE_POLYGON_SELECTION_OUTSET,
   getHandleFreeCore,
+  getResizeHandleCursor,
   handleTakesPress,
   hasTransformBox,
+  isResizeHandle,
   showsEdgeAddHandle,
   type HandleFreeCore,
 } from './overlayGeometry';
@@ -61,15 +63,8 @@ function getZoomScaledDimensions(zoom: number) {
 }
 
 // ── Handle cursor map ────────────────────────────────────────────────────────
+// Resize handles take theirs from the way they drag (getResizeHandleCursor).
 const HANDLE_CURSORS: Record<string, string> = {
-  'top-left': 'nwse-resize',
-  'top-center': 'ns-resize',
-  'top-right': 'nesw-resize',
-  'middle-left': 'ew-resize',
-  'middle-right': 'ew-resize',
-  'bottom-left': 'nesw-resize',
-  'bottom-center': 'ns-resize',
-  'bottom-right': 'nwse-resize',
   rotater: 'crosshair',
   start: 'move',
   end: 'move',
@@ -89,6 +84,7 @@ function InteractiveHandle({
   plusGlyph = false,
   freeCore = null,
   interactive = true,
+  rotation = 0,
   onMouseDown,
 }: {
   name: string;
@@ -105,6 +101,8 @@ function InteractiveHandle({
   freeCore?: HandleFreeCore | null;
   // False lets presses through to the stage, as the Hand and Zoom tools need.
   interactive?: boolean;
+  // Of the box the handle belongs to, in degrees: a resize cursor turns with it.
+  rotation?: number;
   onMouseDown: (e: FederatedPointerEvent) => void;
 }) {
   const draw = useCallback(
@@ -141,7 +139,7 @@ function InteractiveHandle({
       draw={draw}
       eventMode={interactive ? 'static' : 'none'}
       hitArea={hitArea}
-      cursor={HANDLE_CURSORS[name] ?? 'pointer'}
+      cursor={isResizeHandle(name) ? getResizeHandleCursor(name, rotation) : (HANDLE_CURSORS[name] ?? 'pointer')}
       onMouseDown={onMouseDown}
     />
   );
@@ -517,6 +515,7 @@ function GroupSelectionOverlay({
               strokeWidth={handleStroke}
               freeCore={freeCore}
               interactive={handlesInteractive}
+              rotation={rotation}
               onMouseDown={groupHandleMouseDownMap[name]}
             />
           ))}
@@ -683,6 +682,7 @@ function ShapeSelectionOverlay({
           strokeWidth={handleStroke}
           freeCore={freeCore}
           interactive={handlesInteractive}
+          rotation={item.rotation}
           onMouseDown={shapeHandleMouseDownMap[name]}
         />
       ))}
