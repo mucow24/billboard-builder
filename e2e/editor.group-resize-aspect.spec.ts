@@ -16,10 +16,14 @@ import { pointForHandle, requireGroupFrame } from './support/rotatedGroups';
 
 // An image with "Preserve aspect ratio" ticked, selected together with a
 // rectangle. The group frame's handles are pressed and dragged with the real
-// mouse. The image must come out with the proportions it went in with: it
-// fits inside its share of the stretched frame instead of filling it.
+// mouse. Such a selection keeps its proportions on every handle, so the image
+// comes out with the proportions it went in with and still fills its share of
+// the frame.
 
 const IMAGE_RATIO = 160 / 90;
+// The image at (150,150) 160x90 and the box at (350,200) 100x100.
+const FRAME = { x: 150, y: 150, width: 300, height: 150 };
+const FRAME_RATIO = FRAME.width / FRAME.height;
 
 /**
  * The whole screen pixels nearest to some canvas points. A mouse release
@@ -42,19 +46,19 @@ async function wholePixelPagePoints(page: Page, canvasPoints: CanvasPoint[]): Pr
   }));
 }
 
-async function openImageBesideRectangle(page: Page) {
+async function openImageBesideRectangle(page: Page, imageOverrides: Record<string, unknown> = {}) {
   await openFreshEditor(page);
   await uploadProject(
     page,
     createProjectDocument([
-      createImageFixture({ id: 'picture', x: 150, y: 150, width: 160, height: 90, zIndex: 0 }),
-      createRectangleFixture({ id: 'box', x: 300, y: 300, width: 100, height: 100, zIndex: 1 }),
+      createImageFixture({ id: 'picture', x: 150, y: 150, width: 160, height: 90, zIndex: 0, ...imageOverrides }),
+      createRectangleFixture({ id: 'box', x: 350, y: 200, width: 100, height: 100, zIndex: 1 }),
     ]),
     'group-resize-aspect.json',
   );
-  await dragEmptyCanvas(page, { x: 110, y: 110 }, { x: 450, y: 450 });
+  await dragEmptyCanvas(page, { x: 110, y: 110 }, { x: 500, y: 350 });
   const frame = requireGroupFrame(await readStageDebug(page), 'selected frame');
-  expect(frame).toMatchObject({ x: 150, y: 150, width: 250, height: 250, rotation: 0 });
+  expect(frame).toMatchObject({ ...FRAME, rotation: 0 });
   return frame;
 }
 
@@ -82,59 +86,93 @@ async function releaseAndReadSaved(page: Page) {
   return { picture, box };
 }
 
-test.describe('group resize and an image that preserves its aspect ratio', () => {
-  test('GT-18 the middle-right handle of the group frame does not squash the image', async ({ page }) => {
+test.describe('group resize of a selection that holds an image preserving its aspect ratio', () => {
+  test('GT-18 the middle-right handle of the group frame scales the whole selection in proportion', async ({ page }) => {
     await openImageBesideRectangle(page);
 
-    // 150 canvas px to the right: the frame goes from 250 to about 400 wide.
+    // 150 canvas px to the right: the frame goes from 300 to about 450 wide.
     await dragGroupHandle(page, 'middle-right', { x: 150, y: 0 });
     await expect
       .poll(async () => requireGroupFrame(await readStageDebug(page), 'dragged frame').width)
-      .toBeGreaterThan(380);
+      .toBeGreaterThan(430);
 
-    // While the handle is held the image is already shown in proportion.
-    const preview = (await readStageDebug(page)).selectedItems?.find((item) => item.id === 'picture');
+    // While the handle is held the frame is already drawn in proportion: it
+    // has grown taller too, evenly above and below its middle, and its left
+    // edge has stayed put.
+    const dragged = await readStageDebug(page);
+    const draggedFrame = requireGroupFrame(dragged, 'dragged frame');
+    expect(draggedFrame.width / draggedFrame.height).toBeCloseTo(FRAME_RATIO, 2);
+    expect(draggedFrame.x).toBeCloseTo(FRAME.x, 1);
+    expect(draggedFrame.y + draggedFrame.height / 2).toBeCloseTo(FRAME.y + FRAME.height / 2, 1);
+    // And the image in it is not squashed.
+    const preview = dragged.selectedItems?.find((item) => item.id === 'picture');
     expect(preview).toBeTruthy();
     expect(Number(preview?.width) / Number(preview?.height)).toBeCloseTo(IMAGE_RATIO, 2);
 
     const { picture, box } = await releaseAndReadSaved(page);
-    // The gesture did resize the selection: the rectangle beside it is wider
-    // by the factor the frame was stretched by, and no taller.
-    const stretch = Number(box.width) / 100;
-    expect(stretch).toBeGreaterThan(1.4);
-    expect(Number(box.height)).toBeCloseTo(100, 1);
-    // The frame is no taller, so the image has not grown: it has only moved
-    // to where the stretch puts its centre.
-    expect(Number(picture.width)).toBeCloseTo(160, 1);
-    expect(Number(picture.height)).toBeCloseTo(90, 1);
-    expect(Number(picture.x) + 80).toBeCloseTo(150 + 80 * stretch, 1);
-    expect(Number(picture.y)).toBeCloseTo(150, 1);
+
+    // After the release the frame still wraps what was drawn.
+    const settledFrame = requireGroupFrame(await readStageDebug(page), 'frame after the release');
+    expect(settledFrame.width).toBeCloseTo(draggedFrame.width, 1);
+    expect(settledFrame.height).toBeCloseTo(draggedFrame.height, 1);
+
+    // The document: both items scaled by one factor about the middle of the
+    // frame's left edge, so the image still fills its share of the frame.
+    const scale = Number(box.width) / 100;
+    expect(scale).toBeGreaterThan(1.4);
+    expect(Number(box.height)).toBeCloseTo(100 * scale, 1);
+    expect(Number(picture.width)).toBeCloseTo(160 * scale, 1);
+    expect(Number(picture.height)).toBeCloseTo(90 * scale, 1);
+    const top = FRAME.y + FRAME.height / 2 - (FRAME.height * scale) / 2;
+    expect(Number(picture.x)).toBeCloseTo(FRAME.x, 1);
+    expect(Number(picture.y)).toBeCloseTo(top, 1);
+    expect(Number(box.x)).toBeCloseTo(FRAME.x + 200 * scale, 1);
+    expect(Number(box.y)).toBeCloseTo(top + 50 * scale, 1);
   });
 
-  test('GT-18 a corner of the group frame dragged without Shift does not squash the image', async ({ page }) => {
+  test('GT-18 a corner of the group frame dragged without Shift keeps the selection in proportion', async ({ page }) => {
     await openImageBesideRectangle(page);
 
-    // Much wider and a little taller: the frame's shape changes.
+    // Much wider and only a little taller: without the ratio lock the frame
+    // would become 500x190.
     await dragGroupHandle(page, 'bottom-right', { x: 200, y: 40 });
     await expect
       .poll(async () => requireGroupFrame(await readStageDebug(page), 'dragged frame').width)
-      .toBeGreaterThan(420);
+      .toBeGreaterThan(480);
 
-    const preview = (await readStageDebug(page)).selectedItems?.find((item) => item.id === 'picture');
+    const dragged = await readStageDebug(page);
+    const draggedFrame = requireGroupFrame(dragged, 'dragged frame');
+    expect(draggedFrame.width / draggedFrame.height).toBeCloseTo(FRAME_RATIO, 2);
+    expect(draggedFrame.x).toBeCloseTo(FRAME.x, 1);
+    expect(draggedFrame.y).toBeCloseTo(FRAME.y, 1);
+    const preview = dragged.selectedItems?.find((item) => item.id === 'picture');
     expect(preview).toBeTruthy();
     expect(Number(preview?.width) / Number(preview?.height)).toBeCloseTo(IMAGE_RATIO, 2);
 
     const { picture, box } = await releaseAndReadSaved(page);
-    const stretchX = Number(box.width) / 100;
-    const stretchY = Number(box.height) / 100;
-    expect(stretchX).toBeGreaterThan(1.6);
-    expect(stretchY).toBeGreaterThan(1.05);
-    expect(stretchY).toBeLessThan(stretchX - 0.3);
-    // The image grows by the smaller of the two factors, about its centre,
-    // and that centre is where the frame's stretch puts it.
-    expect(Number(picture.width)).toBeCloseTo(160 * stretchY, 1);
-    expect(Number(picture.height)).toBeCloseTo(90 * stretchY, 1);
-    expect(Number(picture.x) + Number(picture.width) / 2).toBeCloseTo(150 + 80 * stretchX, 1);
-    expect(Number(picture.y) + Number(picture.height) / 2).toBeCloseTo(150 + 45 * stretchY, 1);
+    const scale = Number(box.width) / 100;
+    expect(scale).toBeGreaterThan(1.6);
+    expect(Number(box.height)).toBeCloseTo(100 * scale, 1);
+    expect(Number(picture.width)).toBeCloseTo(160 * scale, 1);
+    expect(Number(picture.height)).toBeCloseTo(90 * scale, 1);
+    expect(Number(picture.x)).toBeCloseTo(FRAME.x, 1);
+    expect(Number(picture.y)).toBeCloseTo(FRAME.y, 1);
+  });
+
+  test('GT-18 a selection whose image has the box unticked still stretches', async ({ page }) => {
+    await openImageBesideRectangle(page, { preserveAspectRatio: false });
+
+    await dragGroupHandle(page, 'middle-right', { x: 150, y: 0 });
+    await expect
+      .poll(async () => requireGroupFrame(await readStageDebug(page), 'dragged frame').width)
+      .toBeGreaterThan(430);
+    expect(requireGroupFrame(await readStageDebug(page), 'dragged frame').height).toBeCloseTo(FRAME.height, 1);
+
+    const { picture, box } = await releaseAndReadSaved(page);
+    const stretch = Number(box.width) / 100;
+    expect(stretch).toBeGreaterThan(1.4);
+    expect(Number(box.height)).toBeCloseTo(100, 1);
+    expect(Number(picture.width)).toBeCloseTo(160 * stretch, 1);
+    expect(Number(picture.height)).toBeCloseTo(90, 1);
   });
 });

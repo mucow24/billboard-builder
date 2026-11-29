@@ -5,6 +5,7 @@ import type { CanvasItem, ImageCanvasItem } from '../document/documentTypes';
 
 import type { ResizeHandle } from './interactionGeometry';
 import {
+  buildInteractionCommit,
   createGroupResizeSession,
   resolveInteractionSession,
   type SelectionFrame,
@@ -17,7 +18,6 @@ const canvasBounds = { x: 0, y: 0, width: 4000, height: 4000 };
 
 // A 160x90 image beside a 100x90 box: a 300x90 frame at (100,100).
 const upright: SelectionFrame = { bounds: { x: 100, y: 100, width: 300, height: 90 }, rotation: 0 };
-const IMAGE_RATIO = 160 / 90;
 
 function picture(overrides: Partial<ImageCanvasItem> = {}): ImageCanvasItem {
   return {
@@ -46,188 +46,227 @@ function centreOf(item: CanvasItem): Point {
   };
 }
 
-// Presses the handle on its centre and drags it to `pointer`. Snapping is off
-// unless a test turns it on: these are about what the frame does to the items.
+// Presses the handle on its centre, drags it to `pointer` and releases.
+// Snapping is off unless a test passes siblings to snap to.
 function resizeTo(
   handle: ResizeHandle,
   press: Point,
   pointer: Point,
   selected: CanvasItem[],
-  options: { frame?: SelectionFrame; modifiers?: Partial<SessionWithModifiers> } = {},
+  options: {
+    frame?: SelectionFrame;
+    modifiers?: Partial<SessionWithModifiers>;
+    siblings?: CanvasItem[];
+  } = {},
 ) {
   const session = createGroupResizeSession(handle, press, {
     selectedItems: selected,
-    siblingItems: [],
+    siblingItems: options.siblings ?? [],
     activeSelectionFrame: options.frame ?? upright,
   });
   if (!session) throw new Error('Expected a group resize session.');
   const resolved = resolveInteractionSession(
-    { ...session, snapDisabled: true, ...options.modifiers } as SessionWithModifiers,
+    { ...session, snapDisabled: !options.siblings, ...options.modifiers } as SessionWithModifiers,
     pointer,
     { stageBounds: canvasBounds },
   );
   if (resolved.kind !== 'group-resize') throw new Error('Expected a group resize session.');
+  const commit = buildInteractionCommit(resolved, { nodes: selected, pointer, canvasBounds });
+  if (commit.kind !== 'group' || !commit.selectionFrame) throw new Error('Expected a group commit.');
   const image = resolved.previewItems.find((item) => item.id === 'picture');
   const box = resolved.previewItems.find((item) => item.id === 'box');
   if (image?.kind !== 'image' || !box) throw new Error('Expected the picture and the box.');
-  return { picture: image, box };
+  return { picture: image, box, frame: commit.selectionFrame, guides: resolved.guides };
 }
 
-function expectBox(item: CanvasItem, expected: { x: number; y: number; width: number; height: number }) {
-  expect(item.x).toBeCloseTo(expected.x, 6);
-  expect(item.y).toBeCloseTo(expected.y, 6);
-  expect(item.width).toBeCloseTo(expected.width, 6);
-  expect(item.height).toBeCloseTo(expected.height, 6);
+function expectBox(
+  box: { x: number; y: number; width: number; height: number },
+  expected: { x: number; y: number; width: number; height: number },
+) {
+  expect(box.x).toBeCloseTo(expected.x, 6);
+  expect(box.y).toBeCloseTo(expected.y, 6);
+  expect(box.width).toBeCloseTo(expected.width, 6);
+  expect(box.height).toBeCloseTo(expected.height, 6);
 }
 
-describe('group resize and an image set to preserve its aspect ratio', () => {
-  it('moves the image without growing it when the middle-right handle widens the frame', () => {
-    // The frame goes from 300 to 450 wide: 1.5 times across, 1 time down.
-    const { picture: image, box } = resizeTo('middle-right', { x: 400, y: 145 }, { x: 550, y: 145 }, selection());
+describe('group resize of a selection that holds an image set to preserve its aspect ratio', () => {
+  it('scales the whole selection in proportion when the middle-right handle widens the frame', () => {
+    // The frame goes from 300 to 450 wide, so it also goes from 90 to 135
+    // tall, evenly above and below the middle of the left edge.
+    const { picture: image, box, frame } = resizeTo('middle-right', { x: 400, y: 145 }, { x: 550, y: 145 }, selection());
 
-    // The image's centre was 80 into the frame and is now 120 into it.
-    expectBox(image, { x: 140, y: 100, width: 160, height: 90 });
-    // The box beside it is stretched with the frame, as before.
-    expectBox(box, { x: 400, y: 100, width: 150, height: 90 });
+    expectBox(frame.bounds, { x: 100, y: 77.5, width: 450, height: 135 });
+    expectBox(image, { x: 100, y: 77.5, width: 240, height: 135 });
+    expectBox(box, { x: 400, y: 77.5, width: 150, height: 135 });
   });
 
-  it('shrinks the image in proportion when the middle-right handle narrows the frame', () => {
-    // Half as wide: the image is half the size and centred in its half-wide slot.
-    const { picture: image, box } = resizeTo('middle-right', { x: 400, y: 145 }, { x: 250, y: 145 }, selection());
+  it('scales the whole selection in proportion when the middle-right handle narrows the frame', () => {
+    const { picture: image, box, frame } = resizeTo('middle-right', { x: 400, y: 145 }, { x: 250, y: 145 }, selection());
 
+    expectBox(frame.bounds, { x: 100, y: 122.5, width: 150, height: 45 });
     expectBox(image, { x: 100, y: 122.5, width: 80, height: 45 });
-    expectBox(box, { x: 200, y: 100, width: 50, height: 90 });
+    expectBox(box, { x: 200, y: 122.5, width: 50, height: 45 });
   });
 
-  it('moves the image without growing it when the bottom-center handle makes the frame taller', () => {
-    const { picture: image, box } = resizeTo('bottom-center', { x: 250, y: 190 }, { x: 250, y: 280 }, selection());
+  it('scales about the middle of the right edge for the middle-left handle', () => {
+    // The left edge goes from 100 to 250: half the width, half the height.
+    const { picture: image, box, frame } = resizeTo('middle-left', { x: 100, y: 145 }, { x: 250, y: 145 }, selection());
 
-    expectBox(image, { x: 100, y: 145, width: 160, height: 90 });
-    expectBox(box, { x: 300, y: 100, width: 100, height: 180 });
+    expectBox(frame.bounds, { x: 250, y: 122.5, width: 150, height: 45 });
+    expectBox(image, { x: 250, y: 122.5, width: 80, height: 45 });
+    expectBox(box, { x: 350, y: 122.5, width: 50, height: 45 });
   });
 
-  it('scales the image by the smaller factor when a corner is dragged without Shift', () => {
-    // 1.5 times as wide and twice as tall: the image grows 1.5 times.
-    const { picture: image, box } = resizeTo('bottom-right', { x: 400, y: 190 }, { x: 550, y: 280 }, selection());
+  it('scales about the middle of the top edge for the bottom-center handle', () => {
+    // Twice as tall, so twice as wide, evenly left and right of the middle.
+    const { picture: image, box, frame } = resizeTo('bottom-center', { x: 250, y: 190 }, { x: 250, y: 280 }, selection());
 
-    expectBox(image, { x: 100, y: 122.5, width: 240, height: 135 });
-    expectBox(box, { x: 400, y: 100, width: 150, height: 180 });
+    expectBox(frame.bounds, { x: -50, y: 100, width: 600, height: 180 });
+    expectBox(image, { x: -50, y: 100, width: 320, height: 180 });
+    expectBox(box, { x: 350, y: 100, width: 200, height: 180 });
   });
 
-  it('scales the picture inside the image by the same factor both ways', () => {
-    const { picture: image } = resizeTo('bottom-right', { x: 400, y: 190 }, { x: 550, y: 280 }, selection());
+  it('scales about the middle of the bottom edge for the top-center handle', () => {
+    // The top edge goes from 100 to 145: half the height, half the width.
+    const { picture: image, box, frame } = resizeTo('top-center', { x: 250, y: 100 }, { x: 250, y: 145 }, selection());
 
-    expect(image.sourceTransform.width).toBeCloseTo(240, 6);
-    expect(image.sourceTransform.height).toBeCloseTo(135, 6);
+    expectBox(frame.bounds, { x: 175, y: 145, width: 150, height: 45 });
+    expectBox(image, { x: 175, y: 145, width: 80, height: 45 });
+    expectBox(box, { x: 275, y: 145, width: 50, height: 45 });
   });
 
-  it('fills its share of the frame when the resize is proportional (Shift on a corner)', () => {
-    const { picture: image, box } = resizeTo('bottom-right', { x: 400, y: 190 }, { x: 550, y: 190 }, selection(), {
+  it('keeps the frame in proportion on a corner dragged without Shift', () => {
+    // The pointer asks for 1.5 times the width and twice the height; the
+    // frame takes the larger, as it does with Shift.
+    const { picture: image, box, frame } = resizeTo('bottom-right', { x: 400, y: 190 }, { x: 550, y: 280 }, selection());
+
+    expectBox(frame.bounds, { x: 100, y: 100, width: 600, height: 180 });
+    expectBox(image, { x: 100, y: 100, width: 320, height: 180 });
+    expectBox(box, { x: 500, y: 100, width: 200, height: 180 });
+    // The picture inside the image is scaled by the same factor both ways.
+    expect(image.sourceTransform.width).toBeCloseTo(320, 6);
+    expect(image.sourceTransform.height).toBeCloseTo(180, 6);
+  });
+
+  it('gives the same corner resize with and without Shift', () => {
+    const plain = resizeTo('top-left', { x: 100, y: 100 }, { x: 40, y: 70 }, selection());
+    const shifted = resizeTo('top-left', { x: 100, y: 100 }, { x: 40, y: 70 }, selection(), {
       modifiers: { shiftConstrain: true },
     });
 
-    expectBox(image, { x: 100, y: 100, width: 240, height: 135 });
-    expectBox(box, { x: 400, y: 100, width: 150, height: 135 });
+    expectBox(plain.frame.bounds, shifted.frame.bounds);
+    expectBox(plain.picture, shifted.picture);
+    expect(plain.frame.bounds.width / plain.frame.bounds.height).toBeCloseTo(300 / 90, 6);
   });
 
-  it('keeps the image in proportion when a handle is dragged past the opposite edge', () => {
-    // The right edge ends up 150 left of the left edge: a 150 wide frame from -50 to 100.
-    const { picture: image } = resizeTo('middle-right', { x: 400, y: 145 }, { x: -50, y: 145 }, selection());
+  it('keeps the proportions when a side handle is dragged past the opposite edge', () => {
+    // The right edge ends up 150 left of the left edge: a 150 wide frame
+    // from -50 to 100, half the size.
+    const { picture: image, frame } = resizeTo('middle-right', { x: 400, y: 145 }, { x: -50, y: 145 }, selection());
 
+    expectBox(frame.bounds, { x: -50, y: 122.5, width: 150, height: 45 });
     expectBox(image, { x: -50, y: 122.5, width: 80, height: 45 });
   });
 
-  it('keeps a turned image at its angle, in proportion and inside the frame', () => {
-    // A 160x90 image turned 30 degrees about its top-left corner at (200,100).
-    // Its outline spans x 155..338.56 and y 100..257.94.
+  it('snaps the dragged edge of a side handle and scales the rest to it', () => {
+    // A sibling whose left edge is at 546, 4 px short of the pointer.
+    const sibling = createRectangleItem({ id: 'sibling', x: 546, y: 600, width: 50, height: 50 });
+    const { picture: image, frame, guides } = resizeTo(
+      'middle-right',
+      { x: 400, y: 145 },
+      { x: 550, y: 145 },
+      selection(),
+      { siblings: [sibling] },
+    );
+
+    expect(guides).toHaveLength(1);
+    expect(guides[0]).toMatchObject({ orientation: 'vertical', position: 546 });
+    expect(frame.bounds.x).toBeCloseTo(100, 6);
+    expect(frame.bounds.width).toBeCloseTo(446, 6);
+    expect(frame.bounds.height).toBeCloseTo((446 / 300) * 90, 6);
+    expect(frame.bounds.y + frame.bounds.height / 2).toBeCloseTo(145, 6);
+    expect(image.width / image.height).toBeCloseTo(160 / 90, 6);
+  });
+
+  it('keeps a turned image at its angle and in proportion', () => {
+    // A 160x90 image turned 30 degrees about its top-left corner at (200,100),
+    // and a box that makes the frame as tall as the image's outline.
     const turned = picture({ x: 200, y: 100, rotation: 30 });
     const corners = getItemSelectionPoints(turned);
-    const xs = corners.map((corner) => corner.x);
-    const ys = corners.map((corner) => corner.y);
+    const left = Math.min(...corners.map((corner) => corner.x));
+    const bottom = Math.max(...corners.map((corner) => corner.y));
     const frame: SelectionFrame = {
-      bounds: {
-        x: Math.min(...xs),
-        y: 100,
-        width: 600 - Math.min(...xs),
-        height: Math.max(...ys) - 100,
-      },
+      bounds: { x: left, y: 100, width: 600 - left, height: bottom - 100 },
       rotation: 0,
     };
     const selected = [
       turned,
       createRectangleItem({ id: 'box', x: 500, y: 100, width: 100, height: frame.bounds.height }),
     ];
-    const right = frame.bounds.x + frame.bounds.width;
     const middle = frame.bounds.y + frame.bounds.height / 2;
 
-    // Twice as wide: without the box ticked the image would become a wider,
-    // flatter box at a shallower angle.
+    // Twice as wide.
     const { picture: image } = resizeTo(
       'middle-right',
-      { x: right, y: middle },
-      { x: right + frame.bounds.width, y: middle },
+      { x: 600, y: middle },
+      { x: 600 + frame.bounds.width, y: middle },
       selected,
       { frame },
     );
 
     expect(image.rotation).toBeCloseTo(30, 6);
-    expect(image.width).toBeCloseTo(160, 6);
-    expect(image.height).toBeCloseTo(90, 6);
+    expect(image.width).toBeCloseTo(320, 6);
+    expect(image.height).toBeCloseTo(180, 6);
     const before = centreOf(turned);
-    const after = centreOf(image);
-    expect(after.x).toBeCloseTo(frame.bounds.x + (before.x - frame.bounds.x) * 2, 6);
-    expect(after.y).toBeCloseTo(before.y, 6);
-    for (const corner of getItemSelectionPoints(image)) {
-      expect(corner.x).toBeGreaterThanOrEqual(frame.bounds.x - 1e-6);
-      expect(corner.x).toBeLessThanOrEqual(frame.bounds.x + frame.bounds.width * 2 + 1e-6);
-    }
+    expect(centreOf(image).x).toBeCloseTo(left + (before.x - left) * 2, 6);
+    expect(centreOf(image).y).toBeCloseTo(middle + (before.y - middle) * 2, 6);
   });
 
   it('does the same inside a rotated frame', () => {
     // The upright selection, turned 30 degrees as a whole about the frame's centre.
     const frameCentre = { x: 250, y: 145 };
-    const turnedImage = picture({
-      ...rotatePoint({ x: 100, y: 100 }, frameCentre, 30),
-      rotation: 30,
-    });
+    const toStage = (point: Point) => rotatePoint(point, frameCentre, 30);
+    const turnedImage = picture({ ...toStage({ x: 100, y: 100 }), rotation: 30 });
     const turnedBox = {
       ...createRectangleItem({ id: 'box', width: 100, height: 90 }),
-      ...rotatePoint({ x: 300, y: 100 }, frameCentre, 30),
+      ...toStage({ x: 300, y: 100 }),
       rotation: 30,
     };
-    const frame: SelectionFrame = { bounds: upright.bounds, rotation: 30 };
-    const toStage = (point: Point) => rotatePoint(point, frameCentre, 30);
 
     // The middle-right handle, 150 further along the frame's own axis.
-    const { picture: image, box } = resizeTo(
+    const { picture: image, box, frame } = resizeTo(
       'middle-right',
       toStage({ x: 400, y: 145 }),
       toStage({ x: 550, y: 145 }),
       [turnedImage, turnedBox],
-      { frame },
+      { frame: { bounds: upright.bounds, rotation: 30 } },
     );
 
-    // In the frame's own axes this is the upright case: the image keeps its
-    // size and its centre moves from 80 to 120 into the frame.
+    // In the frame's own axes this is the upright case: 450x135, with the
+    // image at (100,77.5) and 240x135.
+    expect(frame.rotation).toBeCloseTo(30, 6);
+    expect(frame.bounds.width).toBeCloseTo(450, 6);
+    expect(frame.bounds.height).toBeCloseTo(135, 6);
     expect(image.rotation).toBeCloseTo(30, 6);
-    expect(image.width).toBeCloseTo(160, 6);
-    expect(image.height).toBeCloseTo(90, 6);
+    expect(image.width).toBeCloseTo(240, 6);
+    expect(image.height).toBeCloseTo(135, 6);
     const expectedCentre = toStage({ x: 220, y: 145 });
     expect(centreOf(image).x).toBeCloseTo(expectedCentre.x, 6);
     expect(centreOf(image).y).toBeCloseTo(expectedCentre.y, 6);
     expect(box.width).toBeCloseTo(150, 6);
-    expect(box.height).toBeCloseTo(90, 6);
+    expect(box.height).toBeCloseTo(135, 6);
   });
 
-  it('still stretches an image whose box is unticked', () => {
-    const { picture: image } = resizeTo(
+  it('leaves a selection free to stretch when no image in it has the box ticked', () => {
+    const { picture: image, box, frame } = resizeTo(
       'middle-right',
       { x: 400, y: 145 },
       { x: 550, y: 145 },
       selection({ preserveAspectRatio: false }),
     );
 
+    expectBox(frame.bounds, { x: 100, y: 100, width: 450, height: 90 });
     expectBox(image, { x: 100, y: 100, width: 240, height: 90 });
-    expect(image.width / image.height).not.toBeCloseTo(IMAGE_RATIO, 2);
+    expectBox(box, { x: 400, y: 100, width: 150, height: 90 });
   });
 });
