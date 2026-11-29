@@ -411,7 +411,7 @@ test.describe('resize cursors', () => {
     return page.evaluate(() => (document.querySelector('canvas.editor-stage') as HTMLCanvasElement).style.cursor);
   }
 
-  test('ST-24 resize handle cursors follow the item rotation', async ({ page }) => {
+  test('ST-29 resize handle cursors follow the item rotation', async ({ page }) => {
     await openWithSelectedRectangle(page);
     expect(await cursorOver(page, { x: 200, y: 100 })).toBe('ns-resize');
     expect(await cursorOver(page, { x: 300, y: 150 })).toBe('ew-resize');

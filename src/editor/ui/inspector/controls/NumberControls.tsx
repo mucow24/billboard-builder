@@ -190,7 +190,7 @@ export function NumberInput({
   const { draft: textDraft, setDraft: setTextDraft, inputRef: textInputRef, isFocusedRef: isTextFocusedRef, commitDraft: commitTextDraft, handleChange: handleTextChange } =
     useDraftNumber(value, digits, textMin ?? min, textMax ?? max, onChange, step, integer);
 
-  const { start: startSliderInteraction, end: endSliderInteraction } = useHistoryInteraction();
+  const { start: startSliderInteraction } = useHistoryInteraction();
 
   function commitValue(nextValue: number) {
     onChange(clampNumberInputValue(nextValue, min, max));
@@ -211,9 +211,6 @@ export function NumberInput({
               type="range"
               value={sliderValue}
               onPointerDown={startSliderInteraction}
-              onPointerUp={endSliderInteraction}
-              onPointerCancel={endSliderInteraction}
-              onLostPointerCapture={endSliderInteraction}
               onChange={(event) => {
                 const sliderValue = clampNumberInputValue(
                   Number(event.target.value),

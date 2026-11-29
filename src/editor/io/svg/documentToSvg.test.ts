@@ -1064,4 +1064,14 @@ describe('documentToSvg — generator', () => {
     );
     expect(rasterizer.rasterizeGenerator).not.toHaveBeenCalled();
   });
+
+  // The canvas draws a generator over the whole canvas from the origin, unrotated,
+  // whatever its x, y and rotation say. Duplicate and favorite inserts give a
+  // generator an offset, and so did arrow-key nudges before sweep bug #40.
+  it('draws the bitmap from the origin, unrotated, like the canvas, whatever x, y and rotation say', () => {
+    const generator = { ...createGeneratorItem('scanlines', 800, 600), x: 37, y: -20, rotation: 15 };
+    const group = svgOf([generator]).match(/<g transform="([^"]*)"[^>]*><image/);
+
+    expect(group?.[1]).toBe('translate(0 0)');
+  });
 });
