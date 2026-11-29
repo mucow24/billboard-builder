@@ -585,6 +585,10 @@ describe('LayersInspectorTab', () => {
       await user.keyboard(' ');
       expect(props.onSelectNode).toHaveBeenCalledTimes(1);
 
+      // The auto-repeat keydowns of a held Space must not scroll the list.
+      expect(fireEvent.keyDown(row, { key: ' ', repeat: true })).toBe(false);
+      expect(props.onSelectNode).toHaveBeenCalledTimes(1);
+
       await user.keyboard('{Enter}');
       expect(props.onSelectNode).toHaveBeenCalledTimes(2);
     });

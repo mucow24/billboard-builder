@@ -177,11 +177,13 @@ export function LayersInspectorTab({
                 }
                 // A row clicked with the mouse keeps the focus. Space then is
                 // the canvas's hold-to-pan, as it is on a clicked button, and
-                // must not collapse a shift-click selection to this row.
+                // must not collapse a shift-click selection to this row. Its
+                // default is still cancelled: the auto-repeat keydowns of a
+                // held Space would otherwise scroll the Layers list.
+                event.preventDefault();
                 if (event.key === ' ' && isPointerFocused(event.currentTarget)) {
                   return;
                 }
-                event.preventDefault();
                 onSelectNode(row.selectableNodeId);
               }
 
