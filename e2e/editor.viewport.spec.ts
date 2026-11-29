@@ -8,6 +8,7 @@ import {
   createRectangleFixture,
   createTextFixture,
   openFreshEditor,
+  openLayersTab,
   readStageDebug,
   setCanvasTestHooksEnabled,
   uploadProject,
@@ -278,22 +279,32 @@ test.describe('device pixel ratio', () => {
   test('VP-17 text is rasterised anew at the new device pixel ratio after it changes', async ({ page }) => {
     await openEditor(page);
     await waitForBundledFonts(page);
-    // Black text on a white canvas, around the canvas centre so that it stays
-    // in view at 100%.
+    // Black text on a small white canvas, which Fit shows past 100%: the text
+    // is magnified on screen, so a texture with too few texels for the window
+    // shows as soft edges.
     await uploadProject(page, {
       ...createProjectDocument([
-        createTextFixture({ id: 't1', x: 300, y: 470, width: 420, height: 90, fill: '#000000', secondaryFill: '#000000' }),
+        createTextFixture({
+          id: 't1',
+          text: 'Sharp text',
+          x: 10,
+          y: 10,
+          width: 300,
+          height: 100,
+          fontSize: 48,
+          fill: '#000000',
+          secondaryFill: '#000000',
+        }),
       ]),
+      canvas: { width: 320, height: 120 },
       background: '#ffffffff',
     });
+    await page.getByRole('button', { name: 'Fit canvas to viewport' }).click();
     await page.mouse.move(5, 5);
-
-    // At 100% the text is rasterised at one texel per device pixel. Below 100%
-    // its texture is shrunk on screen, which hides how many texels it has.
-    await page.getByRole('button', { name: 'Set zoom to 100%' }).click();
-    await expect.poll(async () => (await readStageDebug(page)).viewport.rasterZoom).toBe(1);
+    await expect.poll(async () => (await readStageDebug(page)).viewport.rasterZoom).toBeGreaterThan(1.5);
     const ratio = await page.evaluate(() => window.devicePixelRatio);
 
+    // A browser zoom or a move to another monitor, as Chromium emulates it.
     const cdp = await page.context().newCDPSession(page);
     const size = page.viewportSize();
     if (!size) throw new Error('no viewport size');
@@ -312,16 +323,14 @@ test.describe('device pixel ratio', () => {
       )
       .toBeCloseTo(ratio * 2, 2);
 
-    // The text, in device pixels, as the window shows it.
-    const afterFrames = () =>
-      page.evaluate(
+    // The canvas, in device pixels, as the window shows it.
+    const captureCanvas = async () => {
+      await page.evaluate(
         () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
       );
-    const captureText = async () => {
-      await afterFrames();
       const [topLeft, bottomRight] = await canvasPointsToPage(page, [
-        { x: 300, y: 470 },
-        { x: 720, y: 560 },
+        { x: 0, y: 0 },
+        { x: 320, y: 120 },
       ]);
       const clip = {
         x: Math.round(topLeft.x),
@@ -333,21 +342,18 @@ test.describe('device pixel ratio', () => {
       const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', clip });
       return { clip, png: data, viewport: (await readStageDebug(page)).viewport };
     };
-    const shown = await captureText();
+    const shown = await captureCanvas();
 
-    // The text drawn anew for certain: zooming past 100% rasterises it for
-    // that zoom, and back at 100% (an exact round trip, which puts the canvas
-    // back where it was) it is rasterised at the window's ratio once more.
-    for (const percent of ['200', '100']) {
-      await page.getByTestId('viewport-zoom').click();
-      await page.keyboard.type(percent);
-      await page.keyboard.press('Enter');
-      await expect
-        .poll(async () => (await readStageDebug(page)).viewport.rasterZoom)
-        .toBe(Number(percent) / 100);
-    }
+    // The same text drawn anew for certain, with the view left as it was:
+    // hidden and shown again from the Layers panel.
+    await openLayersTab(page);
+    const row = page.getByTestId('layers-row-t1');
+    await row.getByRole('button', { name: 'Hide layer' }).click();
+    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(0);
+    await row.getByRole('button', { name: 'Show layer' }).click();
+    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
     await page.mouse.move(5, 5);
-    const redrawn = await captureText();
+    const redrawn = await captureCanvas();
     expect(redrawn.viewport).toEqual(shown.viewport);
     expect(redrawn.clip).toEqual(shown.clip);
 
@@ -366,10 +372,12 @@ test.describe('device pixel ratio', () => {
         };
         const [first, second] = await Promise.all([pixelsOf(a), pixelsOf(b)]);
         let ink = 0;
+        let paper = 0;
         let differing = 0;
         let largestDifference = 0;
         for (let i = 0; i < first.data.length; i += 4) {
           if (second.data[i] < 128) ink += 1;
+          if (second.data[i] > 240) paper += 1;
           let difference = 0;
           for (let channel = 0; channel < 3; channel += 1) {
             difference = Math.max(difference, Math.abs(first.data[i + channel] - second.data[i + channel]));
@@ -382,6 +390,7 @@ test.describe('device pixel ratio', () => {
           height: first.height,
           sameSize: first.width === second.width && first.height === second.height,
           ink,
+          paper,
           differing,
           largestDifference,
         };
@@ -389,10 +398,13 @@ test.describe('device pixel ratio', () => {
       { a: shown.png, b: redrawn.png },
     );
 
-    // The screenshots have a pixel per device pixel, and the text is in them.
+    // The screenshots have a pixel per device pixel, and show black text on
+    // the white canvas.
+    const pixelCount = comparison.width * comparison.height;
     expect(comparison.sameSize).toBe(true);
     expect(comparison.width / shown.clip.width).toBeCloseTo(ratio * 2, 1);
-    expect(comparison.ink).toBeGreaterThan(1000);
+    expect(comparison.ink, JSON.stringify(comparison)).toBeGreaterThan(pixelCount * 0.05);
+    expect(comparison.paper, JSON.stringify(comparison)).toBeGreaterThan(pixelCount * 0.4);
     // A texture kept at the old ratio is magnified on screen, which blurs every
     // edge of every glyph.
     expect(
