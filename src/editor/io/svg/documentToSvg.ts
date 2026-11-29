@@ -102,8 +102,9 @@ function serializeLeaf(
     case 'generator': {
       const dataUrl = deps.rasterizer.rasterizeGenerator(item, item.width, item.height);
       // The canvas draws a generator over the whole canvas from the origin,
-      // unrotated, whatever its x, y and rotation say: documents saved before
-      // nudges stopped moving generators can still carry an offset.
+      // unrotated, whatever its x, y and rotation say, so the export ignores
+      // them too. A generator can carry an offset: Duplicate and favorite
+      // inserts add one, and so did arrow-key nudges before sweep bug #40.
       const atOrigin = { x: 0, y: 0, rotation: 0 };
       return wrapItem(atOrigin, effectiveOpacity, generatorImage(item, dataUrl), filterAttr);
     }
