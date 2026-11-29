@@ -70,18 +70,59 @@ test.describe('Image mirror', () => {
     }
   });
 
+  // Bug #24: Mirror flipped the whole picture inside its own footprint, so a
+  // cropped image showed the opposite part of the picture instead of what was
+  // in view, flipped.
+  test('flips what a cropped image shows, in place', async ({ page }) => {
+    // The left half of the picture, 80x90 at (520, 320): the circle (centre
+    // x 45, radius 24) spans frame x 21 to 69.
+    const image = createImageFixture({
+      id: 'cropped-image',
+      width: 80,
+      crop: { x: 0, y: 0, width: 80, height: 90 },
+    });
+
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      { ...createProjectDocument([image]), background: '#ffffffff' },
+      'image-mirror-cropped.json',
+    );
+    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
+
+    // Just left of the circle, and inside it near its right edge.
+    const points = [
+      { x: 520 + 15, y: 320 + 45 },
+      { x: 520 + 65, y: 320 + 45 },
+    ];
+    expect(await exportAndSample(page, points)).toEqual(['other', 'cyan']);
+
+    await clickItem(page, 'cropped-image');
+    await openPropertiesTab(page);
+    const mirrorButton = page.getByRole('button', { name: 'Mirror' });
+    await mirrorButton.click();
+    await expect(mirrorButton).toHaveAttribute('aria-pressed', 'true');
+    // Flipped across the 80 px frame, the circle spans x 11 to 59.
+    expect(await exportAndSample(page, points)).toEqual(['cyan', 'other']);
+
+    await mirrorButton.click();
+    await expect(mirrorButton).toHaveAttribute('aria-pressed', 'false');
+    expect(await exportAndSample(page, points)).toEqual(['other', 'cyan']);
+  });
+
   // Bug #20: a picture turned inside its frame (in crop mode) was mirrored
   // about a corner instead of in place: turned 90 degrees it landed wholly
   // outside its frame, and the mirrored image showed nothing.
   test('flips a picture turned a quarter inside its frame in place', async ({ page }) => {
-    // The 160x90 picture turned 90 degrees fills a 90x160 frame at (520, 320):
-    // picture (u, v) is drawn at frame (90 - v, u), so the circle (45, 45) is
-    // at frame (45, 45) and the orange block, around (103, 45), at (45, 103).
+    // The 160x90 picture turned 90 degrees in a 60x160 frame at (520, 320):
+    // picture (u, v) is drawn at frame (70 - v, u), so the circle (centre
+    // (45, 45), radius 24) spans frame x 1 to 49 on row 45, off the frame's
+    // centre line.
     const image = createImageFixture({
       id: 'turned-image',
-      width: 90,
+      width: 60,
       height: 160,
-      sourceTransform: { x: 90, y: 0, width: 160, height: 90, rotation: 90 },
+      sourceTransform: { x: 70, y: 0, width: 160, height: 90, rotation: 90 },
     });
 
     await openFreshEditor(page);
@@ -92,13 +133,13 @@ test.describe('Image mirror', () => {
     );
     await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
 
-    // The circle's centre, and the point as far in from the frame's far end,
-    // which falls inside the orange block.
+    // Inside the circle near the frame's left edge, and the point as far in
+    // from its right edge, which is past the circle.
     const points = [
-      { x: 520 + 45, y: 320 + 45 },
-      { x: 520 + 45, y: 320 + 160 - 45 },
+      { x: 520 + 5, y: 320 + 45 },
+      { x: 520 + 55, y: 320 + 45 },
     ];
-    expect(await exportAndSample(page, points)).toEqual(['cyan', 'orange']);
+    expect(await exportAndSample(page, points)).toEqual(['cyan', 'other']);
 
     await clickItem(page, 'turned-image');
     await openPropertiesTab(page);
@@ -106,7 +147,7 @@ test.describe('Image mirror', () => {
     await mirrorButton.click();
     await expect(mirrorButton).toHaveAttribute('aria-pressed', 'true');
 
-    // Mirrored across the picture's own width: the two swap along the frame.
-    expect(await exportAndSample(page, points)).toEqual(['orange', 'cyan']);
+    // Flipped left to right in its frame: the circle spans x 11 to 59.
+    expect(await exportAndSample(page, points)).toEqual(['other', 'cyan']);
   });
 });

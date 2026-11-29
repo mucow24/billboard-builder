@@ -157,6 +157,39 @@ export function getImageNodePresentation(
   };
 }
 
+/**
+ * Mirror on or off, flipping what the frame shows left to right in place.
+ *
+ * Mirroring flips the picture about its own vertical axis, inside its own
+ * footprint (see getImageNodePresentation). To flip what the frame shows
+ * instead, the picture also moves to the far side of the frame and its turn
+ * is reversed: the frame's flip, x to frameWidth - x, takes the top-left
+ * corner (x, y) of the picture turned by r to the top-left corner
+ * (frameWidth - x - width * cos r, y + width * sin r) of the picture turned
+ * by -r. The same part of the picture stays in view, so the crop is kept.
+ */
+export function buildImageMirrorChange(
+  item: ImageCanvasItem,
+  mirrorHorizontal: boolean,
+): Partial<Pick<ImageCanvasItem, 'mirrorHorizontal' | 'sourceTransform'>> {
+  if (item.mirrorHorizontal === mirrorHorizontal) {
+    return { mirrorHorizontal };
+  }
+  const st = item.sourceTransform;
+  const frameWidth = item.width * item.scaleX;
+  const angle = (st.rotation * Math.PI) / 180;
+  return {
+    mirrorHorizontal,
+    sourceTransform: {
+      ...st,
+      x: frameWidth - st.x - st.width * Math.cos(angle),
+      y: st.y + st.width * Math.sin(angle),
+      // Never -0, which would read as a turned picture to a strict comparison.
+      rotation: st.rotation === 0 ? 0 : -st.rotation,
+    },
+  };
+}
+
 export function buildVisibleImageCropFromSourceTransform(
   item: ImageCanvasItem,
   sourceTransform: ImageSourceTransform,

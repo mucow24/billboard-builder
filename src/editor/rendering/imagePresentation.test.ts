@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ImageSourceTransform } from '../document/documentTypes';
-import { getImageNodePresentation, scaleImageSourceTransform } from './imagePresentation';
+import { createImageItem } from '../document/documentDefaults';
+import type { ImageCanvasItem, ImageSourceTransform } from '../document/documentTypes';
+import {
+  buildImageMirrorChange,
+  buildVisibleImageCropFromSourceTransform,
+  getImageNodePresentation,
+  scaleImageSourceTransform,
+} from './imagePresentation';
 
 interface Pt {
   x: number;
@@ -133,5 +139,63 @@ describe('scaleImageSourceTransform', () => {
       height: 150,
       rotation: 30,
     });
+  });
+});
+
+describe('buildImageMirrorChange', () => {
+  function imageItem(overrides: Partial<ImageCanvasItem>): ImageCanvasItem {
+    return {
+      ...createImageItem({
+        src: 'data:image/png;base64,AAAA',
+        mimeType: 'image/png',
+        originalWidth: 200,
+        originalHeight: 100,
+        width: 100,
+        height: 100,
+      }),
+      ...overrides,
+    };
+  }
+
+  // Bug #24: Mirror flipped the picture inside its own footprint, so a
+  // cropped image showed the opposite part of the picture instead of what
+  // was visible, flipped.
+  it.each([
+    { name: 'the left half of a picture', st: { x: 0, y: 0, width: 200, height: 100, rotation: 0 }, mirror: false },
+    { name: 'a mirrored picture', st: { x: -40, y: -10, width: 200, height: 100, rotation: 0 }, mirror: true },
+    { name: 'a picture turned a quarter', st: { x: 100, y: -20, width: 200, height: 100, rotation: 90 }, mirror: false },
+    { name: 'a mirrored picture turned 30 degrees', st: { x: 10, y: -60, width: 200, height: 100, rotation: 30 }, mirror: true },
+  ])('flips what the frame shows of $name across the frame', ({ st, mirror }) => {
+    // A 100x100 frame, drawn at 150% across.
+    const item = imageItem({ scaleX: 1.5, sourceTransform: st, mirrorHorizontal: mirror });
+    const frameWidth = 150;
+    const change = buildImageMirrorChange(item, !mirror);
+    expect(change.mirrorHorizontal).toBe(!mirror);
+    const after = change.sourceTransform ?? st;
+    for (const point of [
+      { x: 0, y: 0 },
+      { x: 30, y: 70 },
+      { x: 200, y: 100 },
+    ]) {
+      const before = pictureToFrame(st, mirror, point);
+      expect(pictureToFrame(after, !mirror, point)).toEqual({ x: round(frameWidth - before.x), y: before.y });
+    }
+  });
+
+  it('keeps the part of the picture that is shown', () => {
+    const item = imageItem({
+      crop: { x: 0, y: 0, width: 100, height: 100 },
+      sourceTransform: { x: 0, y: 0, width: 200, height: 100, rotation: 0 },
+    });
+    const change = buildImageMirrorChange(item, true);
+    const mirrored = { ...item, ...change };
+    expect(buildVisibleImageCropFromSourceTransform(mirrored, mirrored.sourceTransform)).toEqual(
+      buildVisibleImageCropFromSourceTransform(item, item.sourceTransform),
+    );
+  });
+
+  it('changes nothing but the flag when the image is already that way', () => {
+    const item = imageItem({ mirrorHorizontal: true });
+    expect(buildImageMirrorChange(item, true)).toEqual({ mirrorHorizontal: true });
   });
 });
