@@ -14,10 +14,12 @@ import {
   createRectangleFixture,
   createTextFixture,
   dragEmptyCanvas,
+  openEditorWithSavedCanvas,
   openFreshEditor,
   openLayersTab,
   openPropertiesTab,
   openToolbarPopover,
+  saveAndReadProject,
   startProjectFileChooser,
   uploadProject,
 } from './support/editor';
@@ -93,6 +95,42 @@ test.describe('editor toolbar flows', () => {
     await expect(page.getByRole('button', { name: '1024 x 1024', exact: true })).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByLabel('Canvas width')).toHaveValue('640');
     await expect(page.getByLabel('Canvas height')).toHaveValue('480');
+  });
+
+  // The canvas is whole pixels, at most 16384 on a side: past that the editor's
+  // own drawing grows with the area until the page stops responding.
+  test('rounds a typed canvas size to whole pixels and caps it at 16384', async ({ page }) => {
+    await openFreshEditor(page);
+    await chooseCanvasPreset(page, '1024 x 1024');
+    const width = page.getByLabel('Canvas width');
+    const height = page.getByLabel('Canvas height');
+
+    await width.fill('640.5');
+    await height.fill('1e6');
+    await expect(width).toHaveValue('641');
+    await expect(height).toHaveValue('16384');
+    await expect(width).toHaveAttribute('max', '16384');
+    await expect(height).toHaveAttribute('max', '16384');
+    await page.mouse.click(24, 220);
+
+    const saved = await saveAndReadProject(page);
+    expect(saved.canvas).toMatchObject({ width: 641, height: 16384 });
+  });
+
+  test('opens a saved canvas with a huge or fractional size at the capped, whole size', async ({ page }) => {
+    await openEditorWithSavedCanvas(page, {
+      ...createProjectDocument([createRectangleFixture({ id: 'huge-canvas-rect' })]),
+      canvas: { width: 1e6, height: 480.4 },
+    });
+
+    await openToolbarPopover(page, 'Canvas');
+    await page.getByRole('group', { name: 'Canvas actions' }).getByRole('button', { name: 'Size', exact: true }).hover();
+    await expect(page.getByLabel('Canvas width')).toHaveValue('16384');
+    await expect(page.getByLabel('Canvas height')).toHaveValue('480');
+    await page.mouse.click(24, 220);
+
+    await openLayersTab(page);
+    await expect(page.getByTestId('layers-row-huge-canvas-rect')).toBeVisible();
   });
 
   test('PI-23 typing a canvas size is one undo step', async ({ page }) => {

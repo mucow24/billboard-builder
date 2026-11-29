@@ -8,6 +8,7 @@ import {
   DEFAULT_CANVAS_NAME,
   DEFAULT_ITEM_SHADOW,
   DEFAULT_TEXT_STROKE,
+  MAX_CANVAS_DIMENSION,
   MIN_LINE_STROKE_WIDTH,
 } from './documentDefaults';
 import { normalizeImageAdjustments } from './imageAdjustments';
@@ -37,6 +38,15 @@ import {
 
 function clampDimension(value: number): number {
   return clampFinite(value, 1, 1);
+}
+
+/**
+ * A canvas width or height: whole pixels from 1 to `MAX_CANVAS_DIMENSION`
+ * (see there for why it is capped). An infinite size is the largest one.
+ */
+export function normalizeCanvasDimension(value: number): number {
+  if (value === Number.POSITIVE_INFINITY) return MAX_CANVAS_DIMENSION;
+  return Math.round(clampFinite(value, 1, 1, MAX_CANVAS_DIMENSION));
 }
 
 /** A line is only its stroke, so it never goes to 0 (see `MIN_LINE_STROKE_WIDTH`). */
@@ -558,8 +568,8 @@ export function normalizeProjectDocument(
     version: 2,
     name: trimmedName.length > 0 ? trimmedName : DEFAULT_CANVAS_NAME,
     canvas: {
-      width: clampDimension(input?.canvas?.width ?? baseDocument.canvas.width),
-      height: clampDimension(input?.canvas?.height ?? baseDocument.canvas.height),
+      width: normalizeCanvasDimension(input?.canvas?.width ?? baseDocument.canvas.width),
+      height: normalizeCanvasDimension(input?.canvas?.height ?? baseDocument.canvas.height),
       presetId:
         typeof input?.canvas?.presetId === 'string' ? input.canvas.presetId : undefined,
     },

@@ -7,7 +7,7 @@ import {
   createRectangleItem,
   createTextItem,
 } from '../document/documentDefaults';
-import { normalizeProjectDocument } from '../document/documentNormalizer';
+import { normalizeCanvasDimension, normalizeProjectDocument } from '../document/documentNormalizer';
 import { drawnFontFamiliesOf } from '../fonts/boldWeight';
 import { fontEntriesForFile } from '../fonts/fontModel';
 import { isStraightLine } from '../document/polygonVertices';
@@ -163,23 +163,20 @@ function applyDocumentCommandWithEffects(
         : { nextDocument: currentDocument };
       break;
     }
-    case 'set_canvas_size':
+    case 'set_canvas_size': {
+      // Rounded and capped here, not only by the normalizer afterwards, so the
+      // generators are sized to the canvas as it is stored.
+      const width = normalizeCanvasDimension(command.canvas.width);
+      const height = normalizeCanvasDimension(command.canvas.height);
       result = {
         nextDocument: {
           ...currentDocument,
-          canvas: {
-            width: command.canvas.width,
-            height: command.canvas.height,
-            presetId: command.canvas.presetId,
-          },
-          nodes: updateGeneratorItemSizes(
-            currentDocument.nodes,
-            command.canvas.width,
-            command.canvas.height,
-          ),
+          canvas: { width, height, presetId: command.canvas.presetId },
+          nodes: updateGeneratorItemSizes(currentDocument.nodes, width, height),
         },
       };
       break;
+    }
     case 'set_background':
       result = {
         nextDocument: {

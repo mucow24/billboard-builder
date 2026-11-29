@@ -10,6 +10,7 @@ import {
   createPolygonItem,
   createRectangleItem,
   createTextItem,
+  MAX_CANVAS_DIMENSION,
   MIN_LINE_STROKE_WIDTH,
 } from './documentDefaults';
 import {
@@ -606,6 +607,21 @@ describe('document normalizer', () => {
         { x: 100, y: 50 },
       ],
     });
+  });
+
+  it('rounds the canvas size to whole pixels and keeps it between 1 and MAX_CANVAS_DIMENSION', () => {
+    const sizeOf = (width: number, height: number) =>
+      normalizeProjectDocument({ version: 2, canvas: { width, height }, nodes: [], fonts: [] }).canvas;
+
+    expect(MAX_CANVAS_DIMENSION).toBe(16384);
+    expect(sizeOf(640.5, 480.4)).toMatchObject({ width: 641, height: 480 });
+    expect(sizeOf(0.4, 1.49)).toMatchObject({ width: 1, height: 1 });
+    expect(sizeOf(1e6, 20000)).toMatchObject({ width: MAX_CANVAS_DIMENSION, height: MAX_CANVAS_DIMENSION });
+    expect(sizeOf(Number.POSITIVE_INFINITY, 16384.4)).toMatchObject({
+      width: MAX_CANVAS_DIMENSION,
+      height: MAX_CANVAS_DIMENSION,
+    });
+    expect(sizeOf(2048, 1024)).toMatchObject({ width: 2048, height: 1024 });
   });
 
   it('coerces missing or whitespace canvas names to "Untitled canvas"', () => {
