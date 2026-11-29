@@ -77,11 +77,20 @@ export function useCanvasViewport({
 }: UseCanvasViewportParams) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 1280, height: 720 });
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
+  const [zoom, setZoomState] = useState(1);
+  const [pan, setPanState] = useState<Point>({ x: 0, y: 0 });
   const panDragRef = useRef<{ startPointer: Point; startPan: Point } | null>(null);
+  // The zoom and pan as of the last change, which the state shows from the
+  // next render on. Every change goes through setZoom and setAlignedPan,
+  // which update these at once: events that arrive before React renders
+  // (several wheel events in one frame) then build on each other instead of
+  // all starting from the last render.
   const panRef = useRef(pan);
   const zoomRef = useRef(zoom);
+  const setZoom = useCallback((nextZoom: number) => {
+    zoomRef.current = nextZoom;
+    setZoomState(nextZoom);
+  }, []);
   // A zoom tool press from pointerdown to pointerup, and the box it has
   // dragged out so far, in viewport coordinates (null while it is a click).
   const zoomDragRef = useRef<ZoomDrag | null>(null);
@@ -106,11 +115,10 @@ export function useCanvasViewport({
   );
 
   const setAlignedPan = useCallback((nextPan: PanUpdate) => {
-    setPan((currentPan) => {
-      const resolvedPan = typeof nextPan === 'function' ? nextPan(currentPan) : nextPan;
-
-      return alignViewportPanToDevicePixels(resolvedPan, getDevicePixelRatio());
-    });
+    const resolvedPan = typeof nextPan === 'function' ? nextPan(panRef.current) : nextPan;
+    const alignedPan = alignViewportPanToDevicePixels(resolvedPan, getDevicePixelRatio());
+    panRef.current = alignedPan;
+    setPanState(alignedPan);
   }, []);
 
   // Read when Fit runs, so a caller may pass a fresh object every render.
@@ -151,7 +159,7 @@ export function useCanvasViewport({
 
     setZoom(fit.zoom);
     setAlignedPan(fit.pan);
-  }, [canvasHeight, canvasWidth, measureFitObstructions, setAlignedPan, viewportSize]);
+  }, [canvasHeight, canvasWidth, measureFitObstructions, setAlignedPan, setZoom, viewportSize]);
 
   const [viewportMeasured, setViewportMeasured] = useState(false);
   useLayoutEffect(() => {
@@ -200,11 +208,6 @@ export function useCanvasViewport({
     fitCanvasToViewport();
     initialFitRef.current = target;
   }, [fitCanvasToViewport, viewportMeasured]);
-
-  // Sync refs during render (not in useEffect) so stable callbacks
-  // read current values in the same render pass that changes zoom/pan.
-  panRef.current = pan;
-  zoomRef.current = zoom;
 
   const getViewportPointerFromClient = useCallback((clientX: number, clientY: number) => {
     const bounds = viewportRef.current?.getBoundingClientRect();
@@ -282,16 +285,17 @@ export function useCanvasViewport({
   // step (wheel, zoom tool click, HUD +/-) moves the zoom at least one snap
   // step the way it asks; any other zoom snaps to the nearest step.
   const applyZoomAround = useCallback((point: Point, nextZoom: number, isStep: boolean) => {
+    const currentZoom = zoomRef.current;
     const clampedZoom = clampZoom(nextZoom);
     const snappedZoom = isStep
-      ? snapZoomStepToSeamFriendlyStep(zoomRef.current, clampedZoom, getDevicePixelRatio())
+      ? snapZoomStepToSeamFriendlyStep(currentZoom, clampedZoom, getDevicePixelRatio())
       : snapZoomToSeamFriendlyStep(clampedZoom, getDevicePixelRatio());
     setAlignedPan((currentPan) => ({
-      x: point.x - ((point.x - currentPan.x) / zoomRef.current) * snappedZoom,
-      y: point.y - ((point.y - currentPan.y) / zoomRef.current) * snappedZoom,
+      x: point.x - ((point.x - currentPan.x) / currentZoom) * snappedZoom,
+      y: point.y - ((point.y - currentPan.y) / currentZoom) * snappedZoom,
     }));
     setZoom(snappedZoom);
-  }, [setAlignedPan]);
+  }, [setAlignedPan, setZoom]);
 
   const zoomAround = useCallback(
     (point: Point, nextZoom: number) => applyZoomAround(point, nextZoom, false),
@@ -345,7 +349,7 @@ export function useCanvasViewport({
       setZoom(fit.zoom);
       setAlignedPan(fit.pan);
     },
-    [measureFitObstructions, setAlignedPan, viewportSize],
+    [measureFitObstructions, setAlignedPan, setZoom, viewportSize],
   );
 
   // A zoom tool press. Released where it started it zooms one step around

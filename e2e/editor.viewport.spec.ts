@@ -55,6 +55,18 @@ async function rectangleWidth(page: Page) {
   return selectedItems?.find((item) => item.id === 'r1')?.width;
 }
 
+// The canvas point under a page point, at the current zoom and pan.
+async function canvasPointUnder(page: Page, pagePoint: CanvasPoint) {
+  const bounds = await page.getByTestId('canvas-stage-root').boundingBox();
+  if (!bounds) throw new Error('canvas stage not found');
+  const { viewport } = await readStageDebug(page);
+  return {
+    zoom: viewport.zoom,
+    x: (pagePoint.x - bounds.x - viewport.panX) / viewport.zoom,
+    y: (pagePoint.y - bounds.y - viewport.panY) / viewport.zoom,
+  };
+}
+
 test.describe('viewport tools over selection handles', () => {
   test('VP-13 with the Hand tool, dragging a resize handle or the rotater pans and leaves the item alone', async ({
     page,
@@ -157,6 +169,35 @@ test.describe('wheel zoom', () => {
     const after = (await readStageDebug(page)).viewport;
     // One wheel step out (snapped to the zoom grid), not three in and one out.
     expect(after.zoom).toBeGreaterThan(before.zoom / 1.3);
+  });
+
+  test('VP-15 wheel events that arrive together each zoom one step and keep the point under the pointer', async ({
+    page,
+  }) => {
+    await openEditor(page);
+    const bounds = await page.getByTestId('canvas-stage-root').boundingBox();
+    if (!bounds) throw new Error('canvas stage not found');
+    const pointer = { x: bounds.x + bounds.width * 0.8, y: bounds.y + bounds.height * 0.7 };
+    const before = await canvasPointUnder(page, pointer);
+
+    // Two wheel events in one task, before React renders, as a fast
+    // trackpad or a free-spinning wheel delivers them.
+    await page.evaluate(({ x, y }) => {
+      const canvas = document.querySelector('[data-testid="canvas-stage-root"] canvas');
+      if (!canvas) throw new Error('canvas not found');
+      for (let i = 0; i < 2; i += 1) {
+        canvas.dispatchEvent(
+          new WheelEvent('wheel', { clientX: x, clientY: y, deltaY: -100, bubbles: true, cancelable: true }),
+        );
+      }
+    }, pointer);
+
+    await expect
+      .poll(async () => (await readStageDebug(page)).viewport.zoom)
+      .toBeGreaterThan(before.zoom * 1.3);
+    const after = await canvasPointUnder(page, pointer);
+    expect(Math.abs(after.x - before.x)).toBeLessThan(2);
+    expect(Math.abs(after.y - before.y)).toBeLessThan(2);
   });
 
   test('VP-16 the wheel zooms back in from a very low zoom typed into the readout', async ({ page }) => {

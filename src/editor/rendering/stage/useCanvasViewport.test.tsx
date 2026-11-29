@@ -675,4 +675,24 @@ describe('useCanvasViewport', () => {
       expect(result.current.zoom).toBe(0.296875);
     });
   });
+
+  it('zooms one step per wheel event, about the pointer, when two arrive before a render', () => {
+    const { result } = renderHook(() =>
+      useCanvasViewport({ activeTool: 'select', canvasHeight: 1024, canvasWidth: 1024 }),
+    );
+    // Fitted: zoom 0.625, pan (320, 40).
+    const pointer = { x: 900, y: 500 };
+    const before = result.current.toCanvasPointer(pointer);
+
+    act(() => {
+      result.current.zoomInFromWheel(pointer, -100);
+      result.current.zoomInFromWheel(pointer, -100);
+    });
+
+    // 0.625 * 1.2 = 0.75; 0.75 * 1.2 = 0.9, snapped to 0.90625.
+    expect(result.current.zoom).toBe(0.90625);
+    const after = result.current.toCanvasPointer(pointer);
+    expect(Math.abs(after.x - before.x)).toBeLessThan(1);
+    expect(Math.abs(after.y - before.y)).toBeLessThan(1);
+  });
 });
