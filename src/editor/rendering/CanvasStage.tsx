@@ -15,7 +15,7 @@ import { buildStageDerivedState } from './stage/stageDerived';
 import { buildStageSceneHandlers } from './stage/stageHandlers';
 import { resolveHoverOutline } from './stage/hoverOutline';
 import { useCanvasDebugSnapshot } from './stage/useCanvasDebugSnapshot';
-import { useLatestCallback } from './stage/useLatestCallback';
+import { useLatestCallbacks } from './stage/useLatestCallbacks';
 import { useCanvasViewport, type FitObstructionRefs } from './stage/useCanvasViewport';
 import { useSettledZoom } from './stage/useSettledZoom';
 import { toOverlayStyle } from './stage/viewportMath';
@@ -241,21 +241,38 @@ export function CanvasStage({
     handleStagePointerLeave();
   }, [handleStagePointerLeave]);
 
-  // The Pixi scene commits after the DOM tree: see useLatestCallback.
-  const latestItemPointerDown = useLatestCallback(handleItemPointerDown);
-  const latestItemDoubleClick = useLatestCallback(handleItemDoubleClick);
-
-  const sceneHandlers = buildStageSceneHandlers({
-    activeTool,
-    handleScenePointerUp: viewport.handleStagePointerUp,
-    handleStageMouseDown,
-    handleStagePointerMove,
-    handleStageMouseUp,
-    hasActiveSession: Boolean(session),
-    isPanGesture: viewport.isPanGesture,
-    startPanDrag: viewport.startPanDrag,
-    startZoomToolGesture: viewport.startZoomToolGesture,
-    zoomInFromWheel: viewport.zoomInFromWheel,
+  // The Pixi scene commits after the DOM tree, so a press right after a
+  // render reaches the handlers it was last given: see useLatestCallbacks.
+  // Every handler passed to it that reads the tool, the pan key, the
+  // selection, the document or the crop session goes through here. The rest
+  // (onItemHoverChange, onStageMouseLeave, startPanDrag, toCanvasPointer)
+  // never change and read only refs or the newest state.
+  const sceneHandlers = useLatestCallbacks({
+    ...buildStageSceneHandlers({
+      activeTool,
+      handleScenePointerUp: viewport.handleStagePointerUp,
+      handleStageMouseDown,
+      handleStagePointerMove,
+      handleStageMouseUp,
+      hasActiveSession: Boolean(session),
+      isPanGesture: viewport.isPanGesture,
+      startPanDrag: viewport.startPanDrag,
+      startZoomToolGesture: viewport.startZoomToolGesture,
+      zoomInFromWheel: viewport.zoomInFromWheel,
+    }),
+    beginCropFullResize,
+    beginCropFullRotate,
+    beginCropPan,
+    beginCropResize,
+    beginGroupResize,
+    beginGroupRotate,
+    beginPolygonEdgeInsert,
+    beginPolygonVertexHandle,
+    beginResize,
+    beginRotate,
+    commitCropSession,
+    handleItemDoubleClick,
+    handleItemPointerDown,
   });
 
   return (
@@ -282,24 +299,24 @@ export function CanvasStage({
         ref={stageRef}
         activeTool={activeTool}
         onRendererReady={() => setRendererReady(true)}
-        beginCropFullResize={beginCropFullResize}
-        beginCropFullRotate={beginCropFullRotate}
-        beginCropPan={beginCropPan}
-        beginCropResize={beginCropResize}
-        commitCropSession={commitCropSession}
-        beginGroupResize={beginGroupResize}
-        beginGroupRotate={beginGroupRotate}
-        beginPolygonVertexHandle={beginPolygonVertexHandle}
-        beginPolygonEdgeInsert={beginPolygonEdgeInsert}
+        beginCropFullResize={sceneHandlers.beginCropFullResize}
+        beginCropFullRotate={sceneHandlers.beginCropFullRotate}
+        beginCropPan={sceneHandlers.beginCropPan}
+        beginCropResize={sceneHandlers.beginCropResize}
+        commitCropSession={sceneHandlers.commitCropSession}
+        beginGroupResize={sceneHandlers.beginGroupResize}
+        beginGroupRotate={sceneHandlers.beginGroupRotate}
+        beginPolygonVertexHandle={sceneHandlers.beginPolygonVertexHandle}
+        beginPolygonEdgeInsert={sceneHandlers.beginPolygonEdgeInsert}
         selectedPolygonVertexIndex={selectedPolygonVertexIndex}
-        beginResize={beginResize}
-        beginRotate={beginRotate}
+        beginResize={sceneHandlers.beginResize}
+        beginRotate={sceneHandlers.beginRotate}
         cropSession={cropSession as never}
         document={document}
         groupOverlayFrame={groupOverlayFrame}
         guides={guides}
-        handleItemDoubleClick={latestItemDoubleClick}
-        handleItemPointerDown={latestItemPointerDown}
+        handleItemDoubleClick={sceneHandlers.handleItemDoubleClick}
+        handleItemPointerDown={sceneHandlers.handleItemPointerDown}
         hoverOutline={hoverOutline}
         rasterZoom={rasterZoom}
         onItemHoverChange={handleItemHoverChange}
