@@ -20,7 +20,15 @@ import { createGeneratorItem } from './editor/document/documentDefaults';
 import { FontImportProvider } from './editor/ui/FontImportContext';
 import { FontMenuProvider } from './editor/ui/FontMenuContext';
 import type { GuideLine } from './editor/document/documentTypes';
-import { canGroupNodes, canReorderNodes, canUngroupNode, collectLeafItems, getNodeById, isGroupNode } from './editor/document/sceneGraph';
+import {
+  canGroupNodes,
+  canReorderNodes,
+  canUngroupNode,
+  collectLeafItems,
+  getNodeById,
+  isGroupNode,
+  resolveActionNodeIds,
+} from './editor/document/sceneGraph';
 
 /**
  * The editor appears once startup has put the saved canvas in place, and the
@@ -152,6 +160,10 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
     getRendererHandle,
   });
 
+  // The selection the store's group and reorder actions work on: the toolbar
+  // enables their buttons from it, so a button and its shortcut agree.
+  const actionNodeIds = resolveActionNodeIds(document.nodes, selectedNodeIds);
+
   const availableFontFamilies = useMemo(
     () => availableFonts.map((font) => font.family),
     [availableFonts],
@@ -248,8 +260,8 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
             background={document.background}
             canvas={document.canvas}
             canDelete={selectedNodeIds.length > 0}
-            canGroup={canGroupNodes(document.nodes, selectedNodeIds)}
-            canReorder={canReorderNodes(document.nodes, selectedNodeIds)}
+            canGroup={canGroupNodes(document.nodes, actionNodeIds)}
+            canReorder={canReorderNodes(document.nodes, actionNodeIds)}
             canUngroup={Boolean(selectedNode && selectedNode.kind === 'group' && canUngroupNode(document.nodes, selectedNode.id))}
             canUndo={canUndo}
             canRedo={canRedo}

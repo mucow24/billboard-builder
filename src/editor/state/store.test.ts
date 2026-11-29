@@ -12,7 +12,13 @@ import {
   MIN_LINE_STROKE_WIDTH,
 } from '../document/documentDefaults';
 import { parseProjectDocument, serializeProjectDocument } from '../document/documentSchema';
-import { collectLeafItems, getNodeById } from '../document/sceneGraph';
+import {
+  canGroupNodes,
+  canReorderNodes,
+  collectLeafItems,
+  getNodeById,
+  resolveActionNodeIds,
+} from '../document/sceneGraph';
 import { insertPolygonVertex } from '../document/polygonVertices';
 import { applyEditorCommand, useEditorStore } from './store';
 import { resetEditorStore } from '../../test/editorStore';
@@ -695,6 +701,41 @@ describe('editor store history', () => {
       expect(inner && 'children' in inner ? inner.children.map((child) => child.id) : []).toEqual(['a', 'b']);
       expect(last?.id).toBe('c');
       expect(getEditorState().session.selectedNodeIds).toEqual([inner?.id]);
+    });
+
+    it('enables Group and the layer-order buttons exactly when Ctrl+G and Ctrl+Up act', () => {
+      // What the toolbar is told, from the same resolved selection as the store.
+      const toolbar = () => {
+        const { document, session } = getEditorState();
+        const actionIds = resolveActionNodeIds(document.nodes, session.selectedNodeIds);
+        return {
+          canGroup: canGroupNodes(document.nodes, actionIds),
+          canReorder: canReorderNodes(document.nodes, actionIds),
+        };
+      };
+      const topLevelIds = () => getEditorState().document.nodes.map((node) => node.id);
+
+      // A group shift-clicked together with one of its own children in Layers:
+      // the actions work on the group alone, so reorder is on and Group is off.
+      drilledGroup(['outer', 'a']);
+      expect(toolbar()).toEqual({ canGroup: false, canReorder: true });
+
+      useEditorStore.getState().groupSelectedNodes();
+      expect(topLevelIds()).toEqual(['outer', 'loose']);
+      expect(childIds()).toEqual(['a', 'b', 'c']);
+
+      useEditorStore.getState().reorderSelectedNode('forward');
+      expect(topLevelIds()).toEqual(['loose', 'outer']);
+      expect(childIds()).toEqual(['a', 'b', 'c']);
+
+      // A child and a node outside its group: no common parent, so both are
+      // off, and neither action changes anything.
+      drilledGroup(['a', 'loose']);
+      expect(toolbar()).toEqual({ canGroup: false, canReorder: false });
+      const before = getEditorState().document;
+      useEditorStore.getState().groupSelectedNodes();
+      useEditorStore.getState().reorderSelectedNode('forward');
+      expect(getEditorState().document).toEqual(before);
     });
   });
 

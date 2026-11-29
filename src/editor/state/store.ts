@@ -28,6 +28,7 @@ import {
   getSelectionParentInfo,
   hasLockedAncestor,
   isGroupNode,
+  resolveActionNodeIds,
 } from '../document/sceneGraph';
 import type {
   CanvasItem,
@@ -112,19 +113,9 @@ function collectNudgeableItems(node: CanvasNode): CanvasItem[] {
   return isGroupNode(node) ? node.children.flatMap(collectNudgeableItems) : [node];
 }
 
-/**
- * The selected nodes a store action works on: each one that is in the
- * document, at any depth, once. A child drilled into inside a group is kept,
- * and a node is dropped when a group around it is selected too, so that the
- * group's action covers it once.
- */
+/** The selected nodes a store action works on: see `resolveActionNodeIds`. */
 function resolveSelectedNodeIds(state: CoreEditorState): string[] {
-  const nodes = state.document.nodes;
-  const selected = new Set(state.session.selectedNodeIds);
-  return [...selected].filter((nodeId) => {
-    const entry = getNodeEntry(nodes, nodeId);
-    return entry ? !entry.ancestors.some((ancestor) => selected.has(ancestor.id)) : false;
-  });
+  return resolveActionNodeIds(state.document.nodes, state.session.selectedNodeIds);
 }
 
 function applyStoreAction(state: EditorStoreState, action: EditorAction) {
