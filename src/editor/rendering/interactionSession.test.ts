@@ -448,6 +448,9 @@ describe('interactionSession', () => {
         mimeType: 'image/svg+xml',
       }),
       id: 'image',
+      // Free to stretch: an image that preserves its aspect ratio would keep
+      // its proportions instead (interactionSession.groupResizeAspect.test.ts).
+      preserveAspectRatio: false,
       sourceTransform: { x: -50, y: -20, width: 300, height: 150, rotation: 0 },
     };
     const rectangle = createRectangleItem({ id: 'rect', x: 320, y: 100, width: 80, height: 100 });

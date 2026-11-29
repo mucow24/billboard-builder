@@ -1289,7 +1289,7 @@ test.describe('editor groups', () => {
     expect(frame.y + frame.height).toBeCloseTo(560, 1);
   });
 
-  test('GT-19 turns the selection frame back with its items on undo, and forward again on redo', async ({
+  test('GT-20 turns the selection frame back with its items on undo, and forward again on redo', async ({
     page,
   }) => {
     await openFreshEditor(page);
@@ -1365,7 +1365,7 @@ test.describe('editor groups', () => {
     expect(Number(expectSavedNode(savedProject, 'pair-left').width)).toBeGreaterThan(100);
   });
 
-  test('GT-20 gives a turned multi-selection an upright frame when a rotation typed in Properties sets its items upright', async ({
+  test('GT-21 gives a turned multi-selection an upright frame when a rotation typed in Properties sets its items upright', async ({
     page,
   }) => {
     await openFreshEditor(page);

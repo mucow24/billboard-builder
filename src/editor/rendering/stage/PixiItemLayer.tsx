@@ -71,6 +71,7 @@ import { getRenderBox } from '../transformGeometry';
 import { useImageElement } from '../useImageElement';
 import { useSvgImageCanvas } from '../useSvgImageCanvas';
 import { computeSvgPixelScale } from './svgRasterScale';
+import { getDevicePixelRatio } from './viewportMath';
 import { rasteriseRichTextShadow } from './richTextShadow';
 import { shadowPaintOf, shadowScreenOffset } from './shadowPaint';
 import {
@@ -680,16 +681,20 @@ subscribeToFontRegistrations(() => CanvasTextMetrics.clearMetrics());
 
 // Memoised: every render gives each Pixi text a new style object, which Pixi
 // takes as a new style and rasterises the text for again. So this renders only
-// for a change to the item or to the zoom it is rasterised for, not whenever
-// the item view does (a pointer handler changing during a drag of another
-// item, the space bar, a zoom step that leaves `zoom` here as it was).
+// for a change to the item, to the zoom it is rasterised for or to the device
+// pixel ratio, not whenever the item view does (a pointer handler changing
+// during a drag of another item, the space bar, a zoom step that leaves `zoom`
+// here as it was).
 const PixiTextContent = memo(function PixiTextContent({
   item,
   zoom,
+  devicePixelRatio,
 }: {
   item: TextCanvasItem;
   /** The zoom the text is rasterised for (see `useSettledZoom`). */
   zoom: number;
+  /** The window's current device pixel ratio (see `useDevicePixelRatio`). */
+  devicePixelRatio: number;
 }) {
   // The text is rasterised with whatever the browser has for its family at that
   // moment: a fallback font, if the family's file has not been registered yet
@@ -709,8 +714,10 @@ const PixiTextContent = memo(function PixiTextContent({
 
   // Pixi rasterizes Text to a texture at `resolution * devicePixelRatio`.
   // When zoom > 1 the texture is magnified and turns blurry, so scale
-  // resolution with zoom to keep glyphs sharp on zoom-in.
-  const requestedResolution = Math.max(1, zoom) * (window.devicePixelRatio || 1);
+  // resolution with zoom to keep glyphs sharp on zoom-in. The ratio is a prop,
+  // not read from the window, so that a browser zoom or a move to another
+  // monitor rasterises the text anew.
+  const requestedResolution = Math.max(1, zoom) * devicePixelRatio;
 
   // Text with tags is drawn fragment by fragment; text without is untouched by them.
   const rich = parseRichText(item.text);
@@ -891,11 +898,18 @@ function buildImageAdjustmentFilters(
 export const PixiImageContent = memo(function PixiImageContent({
   item,
   zoom = 1,
+  devicePixelRatio = getDevicePixelRatio(),
   adjustmentsOnItem = false,
 }: {
   item: ImageCanvasItem;
   /** The zoom an SVG source is rasterised for (see `useSettledZoom`). */
   zoom?: number;
+  /**
+   * The window's current device pixel ratio (see `useDevicePixelRatio`), which
+   * an SVG source and the colour adjustments are rasterised for too. Read from
+   * the window when left out.
+   */
+  devicePixelRatio?: number;
   /**
    * The item's container applies the colour adjustments, ahead of its blur
    * and shadow filters (see `itemFilters`): the sprite gets none here.
@@ -929,11 +943,11 @@ export const PixiImageContent = memo(function PixiImageContent({
             presentationWidth: presentation.width,
             presentationHeight: presentation.height,
             zoom,
-            devicePixelRatio: window.devicePixelRatio || 1,
+            devicePixelRatio,
             maxTextureSize: getMaxTextureSize(),
           })
         : 0,
-    [isSvgSource, item.originalWidth, item.originalHeight, presentation.width, presentation.height, zoom],
+    [isSvgSource, item.originalWidth, item.originalHeight, presentation.width, presentation.height, zoom, devicePixelRatio],
   );
   const svgCanvas = useSvgImageCanvas(
     isSvgSource ? imageElement : null,
@@ -967,10 +981,10 @@ export const PixiImageContent = memo(function PixiImageContent({
     // stay sharp on zoom-in. Cap at 2× so the FBO doesn't exceed the GPU's
     // max texture size on large items at extreme zoom (clipping shows up as
     // rectangular edges on filtered output).
-    const filterResolution = Math.min(2, Math.max(1, zoom)) * (window.devicePixelRatio || 1);
+    const filterResolution = Math.min(2, Math.max(1, zoom)) * devicePixelRatio;
     for (const f of filters) f.resolution = filterResolution;
     return filters;
-  }, [adjustmentsOnItem, item.adjustments, zoom]);
+  }, [adjustmentsOnItem, item.adjustments, zoom, devicePixelRatio]);
 
   const drawClipMask = useCallback(
     (g: Graphics) => {
@@ -1122,6 +1136,12 @@ interface PixiItemLayerProps {
    * scales the textures that are there instead of drawing each anew.
    */
   rasterZoom: number;
+  /**
+   * The window's current device pixel ratio (see `useDevicePixelRatio`): the
+   * text, SVG images and filters are rasterised for it, and anew when it
+   * changes (a browser zoom, a move to a monitor with another pixel density).
+   */
+  devicePixelRatio: number;
 }
 
 export function PixiItemLayer({
@@ -1137,6 +1157,7 @@ export function PixiItemLayer({
   toCanvasPointer,
   zoom,
   rasterZoom,
+  devicePixelRatio,
 }: PixiItemLayerProps) {
   const interactive = activeTool === 'select';
   // PixiJS federated events don't include dblclick, so detect manually: two
@@ -1153,6 +1174,7 @@ export function PixiItemLayer({
             key={item.id}
             canvasWidth={canvasWidth}
             canvasHeight={canvasHeight}
+            devicePixelRatio={devicePixelRatio}
             interactive={interactive}
             item={item}
             lastClickRef={lastClickRef}
@@ -1180,6 +1202,7 @@ interface LastItemClick {
 interface PixiItemViewProps {
   canvasWidth: number;
   canvasHeight: number;
+  devicePixelRatio: PixiItemLayerProps['devicePixelRatio'];
   interactive: boolean;
   item: RenderableCanvasItem;
   /** Shared by the layer's items; see PixiItemLayer. */
@@ -1199,6 +1222,7 @@ interface PixiItemViewProps {
 const PixiItemView = memo(function PixiItemView({
   canvasWidth,
   canvasHeight,
+  devicePixelRatio,
   interactive,
   item,
   lastClickRef,
@@ -1436,9 +1460,8 @@ const PixiItemView = memo(function PixiItemView({
   useLayoutEffect(() => {
     shadowRotationRef.current = shadowRotation;
     if (!itemFilters) return;
-    const dpr = window.devicePixelRatio || 1;
-    for (const filter of itemFilters) configureZoomScaledFilter(filter, zoom, dpr);
-  }, [itemFilters, zoom, shadowRotation]);
+    for (const filter of itemFilters) configureZoomScaledFilter(filter, zoom, devicePixelRatio);
+  }, [itemFilters, zoom, devicePixelRatio, shadowRotation]);
 
   const shapeHitArea = useMemo(
     () => new Rectangle(0, 0, renderBox.width, renderBox.height),
@@ -1506,12 +1529,15 @@ const PixiItemView = memo(function PixiItemView({
   if (item.kind === 'text') {
     // Text is rasterised the same at every zoom up to 100%: one value for all
     // of them, so that zooming there renders nothing anew.
-    children = <PixiTextContent item={item} zoom={Math.max(1, rasterZoom)} />;
+    children = (
+      <PixiTextContent item={item} zoom={Math.max(1, rasterZoom)} devicePixelRatio={devicePixelRatio} />
+    );
   } else if (item.kind === 'image') {
     children = (
       <PixiImageContent
         item={item as ImageCanvasItem}
         zoom={rasterZoom}
+        devicePixelRatio={devicePixelRatio}
         adjustmentsOnItem={Boolean(itemFilters)}
       />
     );
