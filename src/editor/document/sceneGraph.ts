@@ -167,6 +167,15 @@ export function flattenLayerRows(
   return rows;
 }
 
+/**
+ * Whether `node` is locked or holds a locked group or item anywhere below it.
+ * A leaf does not inherit its group's lock, so checking the leaves alone
+ * misses a locked group whose own children are unlocked.
+ */
+export function nodeHoldsLock(node: CanvasNode): boolean {
+  return node.locked || (isGroupNode(node) && node.children.some(nodeHoldsLock));
+}
+
 export function collectLeafItems(node: CanvasNode): CanvasItem[] {
   if (isCanvasItemNode(node)) {
     return [node];

@@ -88,6 +88,93 @@ test.describe('canvas selection and drag gestures', () => {
     await expect(groupRow.getByRole('button', { name: 'Unlock layer' })).toBeVisible();
   });
 
+  test('GT-14 a selected group holding a group locked from Layers does not drag, resize or rotate from the canvas', async ({
+    page,
+  }) => {
+    const document = createGroupedProjectDocument([
+      createGroupNodeFixture(
+        [
+          createGroupNodeFixture([rectangle('inner-b1', 160, 0), rectangle('inner-b2', 340, 1)], {
+            id: 'inner-group',
+            name: 'Inner',
+          }),
+          rectangle('outer-c', 560, 2),
+        ],
+        { id: 'outer-group', name: 'Outer' },
+      ),
+    ]);
+
+    await openFreshEditor(page);
+    await uploadProject(page, document, 'nested-locked-group.json');
+    await setCanvasTestHooksEnabled(page, false);
+    await openLayersTab(page);
+    const outerRow = page.getByTestId('layers-row-outer-group');
+    const innerRow = page.getByTestId('layers-row-inner-group');
+
+    // Select Outer from the canvas while everything is unlocked, and note
+    // where its resize handle and rotater are drawn.
+    await clickItem(page, 'outer-c');
+    await expect(outerRow).toHaveClass(/active/);
+    const unlockedDebug = await readStageDebug(page);
+    const resizeHandle = unlockedDebug.groupHandleViewportPoints?.['bottom-right'];
+    const rotater = unlockedDebug.groupRotaterViewportPoint;
+    if (!resizeHandle || !rotater) {
+      throw new Error('Expected the unlocked group to have a resize handle and a rotater.');
+    }
+
+    await innerRow.getByRole('button', { name: 'Lock layer' }).click();
+    await expect(innerRow.getByRole('button', { name: 'Unlock layer' })).toBeVisible();
+    await expect(outerRow).toHaveClass(/active/);
+    // The selection is drawn as an outline only, with no handles to grab.
+    await expect
+      .configure({ soft: true })
+      .poll(async () => {
+        const debug = await readStageDebug(page);
+        return { handles: debug.groupHandleViewportPoints ?? null, rotater: debug.groupRotaterViewportPoint ?? null };
+      })
+      .toEqual({ handles: null, rotater: null });
+    const before = await readLeafPositions(page);
+
+    const stageRoot = await page.getByTestId('canvas-stage-root').boundingBox();
+    if (!stageRoot) {
+      throw new Error('Expected the canvas stage root to have a bounding box.');
+    }
+    const realDrag = async (from: { x: number; y: number }, dx: number, dy: number) => {
+      await page.mouse.move(stageRoot.x + from.x, stageRoot.y + from.y);
+      await page.mouse.down();
+      await page.mouse.move(stageRoot.x + from.x + dx, stageRoot.y + from.y + dy, { steps: 12 });
+      await page.mouse.up();
+    };
+
+    // Each gesture is checked on its own, so a failure names the gesture.
+    // Body drag, from the unlocked member and from a leaf of the locked group.
+    await dragItemTo(page, 'outer-c', 700, 500);
+    await expect(outerRow).toHaveClass(/active/);
+    expect.soft(await readLeafPositions(page), 'drag from the unlocked member').toEqual(before);
+    await dragItemTo(page, 'inner-b1', 300, 480);
+    await expect(outerRow).toHaveClass(/active/);
+    expect.soft(await readLeafPositions(page), 'drag from the locked group').toEqual(before);
+
+    // Where the group resize handle and rotater were.
+    await clickItem(page, 'outer-c');
+    await expect(outerRow).toHaveClass(/active/);
+    const resizeStart = await readLeafPositions(page);
+    // Where the handle is now, if it is drawn at all (once the fix is in it
+    // is not, and the group is still where its handle was noted).
+    await realDrag((await readStageDebug(page)).groupHandleViewportPoints?.['bottom-right'] ?? resizeHandle, 80, 60);
+    expect.soft(await readLeafPositions(page), 'group resize').toEqual(resizeStart);
+
+    await clickItem(page, 'outer-c');
+    await expect(outerRow).toHaveClass(/active/);
+    const rotateStart = await readLeafPositions(page);
+    await realDrag((await readStageDebug(page)).groupRotaterViewportPoint ?? rotater, 120, 40);
+    expect.soft(await readLeafPositions(page), 'group rotate').toEqual(rotateStart);
+
+    // The gestures left no undo steps: the first undo takes back the lock.
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(innerRow.getByRole('button', { name: 'Lock layer' })).toBeVisible();
+  });
+
   test('GD-16 siblings shift-selected inside a drilled-into group drag and toggle as themselves, not as the group', async ({
     page,
   }) => {

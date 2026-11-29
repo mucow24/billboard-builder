@@ -2741,6 +2741,25 @@ describe('useCanvasInteractionSession', () => {
     expect(result.current.session).toBeNull();
   });
 
+  it('treats a selected group as locked when a group nested inside it is locked', () => {
+    const innerA = createRectangleItem({ id: 'inner-a', x: 100, y: 100, width: 80, height: 40 });
+    const innerB = createRectangleItem({ id: 'inner-b', x: 220, y: 100, width: 80, height: 40 });
+    const loose = createRectangleItem({ id: 'loose', x: 340, y: 100, width: 80, height: 40 });
+    const inner = { ...createGroupNode([innerA, innerB], 'Inner'), id: 'inner', locked: true };
+    const outer = { ...createGroupNode([inner, loose], 'Outer'), id: 'outer' };
+    const params = createHookParams({
+      document: createDocument([outer]),
+      selectedNodeIds: [outer.id],
+    });
+    const { result } = renderHook(() => useCanvasInteractionSession(params));
+
+    expect(result.current.selectionLocked).toBe(true);
+    act(() => {
+      result.current.beginGroupDrag({ x: 360, y: 120 });
+    });
+    expect(result.current.session).toBeNull();
+  });
+
   describe('pressing an unselected item that covers the selection', () => {
     const bottom = createRectangleItem({ id: 'bottom', x: 0, y: 0, width: 300, height: 300 });
     const top = createRectangleItem({ id: 'top', x: 100, y: 100, width: 100, height: 100 });
