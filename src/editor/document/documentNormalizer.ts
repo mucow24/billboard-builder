@@ -12,7 +12,12 @@ import {
   MIN_LINE_STROKE_WIDTH,
 } from './documentDefaults';
 import { normalizeImageAdjustments } from './imageAdjustments';
-import { collectLeafItems, normalizeLeafZIndices, isGroupNode } from './sceneGraph';
+import {
+  collectLeafItems,
+  normalizeLeafZIndices,
+  isGroupNode,
+  updateGeneratorItemSizes,
+} from './sceneGraph';
 import { normalizeTextPadding } from './textPadding';
 import type {
   CanvasItem,
@@ -549,7 +554,21 @@ export function normalizeProjectDocument(
   const baseDocument = createDefaultProjectDocument();
   const projectInput = input ?? {};
   const rawNodes = projectInput.nodes ?? [];
-  const normalizedNodes = normalizeCanvasNodes(rawNodes);
+  const canvas = {
+    width: normalizeCanvasDimension(input?.canvas?.width ?? baseDocument.canvas.width),
+    height: normalizeCanvasDimension(input?.canvas?.height ?? baseDocument.canvas.height),
+    presetId:
+      typeof input?.canvas?.presetId === 'string' ? input.canvas.presetId : undefined,
+  };
+  // A generator covers the canvas, so its box is the canvas's. One inserted
+  // from a favorite, or kept in a file, may carry the size of the canvas it
+  // was made on; the canvas would draw it full-size while the SVG export and
+  // hit testing read the stale box.
+  const normalizedNodes = updateGeneratorItemSizes(
+    normalizeCanvasNodes(rawNodes),
+    canvas.width,
+    canvas.height,
+  );
   const normalizedFonts = normalizeDocumentFonts(
     normalizedNodes,
     (input?.fonts ?? []).filter((font): font is ProjectDocument['fonts'][number] => {
@@ -567,12 +586,7 @@ export function normalizeProjectDocument(
   return {
     version: 2,
     name: trimmedName.length > 0 ? trimmedName : DEFAULT_CANVAS_NAME,
-    canvas: {
-      width: normalizeCanvasDimension(input?.canvas?.width ?? baseDocument.canvas.width),
-      height: normalizeCanvasDimension(input?.canvas?.height ?? baseDocument.canvas.height),
-      presetId:
-        typeof input?.canvas?.presetId === 'string' ? input.canvas.presetId : undefined,
-    },
+    canvas,
     background: input?.background ?? baseDocument.background,
     nodes: normalizedNodes,
     fonts: normalizedFonts,

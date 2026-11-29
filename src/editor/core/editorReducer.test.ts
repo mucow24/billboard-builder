@@ -217,6 +217,28 @@ describe('editor reducer', () => {
     expect(nextItem.y).toBe(20);
   });
 
+  // A favorite saved on a 1024 x 512 canvas, inserted into a 2048 x 1024 one:
+  // the canvas draws the generator at its own size, so the SVG export, which
+  // sizes it by its box, must see that size too.
+  it('sizes an inserted generator, also inside a group, to the canvas', () => {
+    const document = {
+      ...createDefaultProjectDocument(),
+      canvas: { width: 2048, height: 1024 },
+    };
+    const loose = createGeneratorItem('bands', 1024, 512);
+    const grouped = createGeneratorItem('scanlines', 1024, 512);
+    const group = createGroupNode([grouped]);
+
+    const nextDocument = applyEditorCommand(document, {
+      type: 'insert_nodes',
+      nodes: [loose, group],
+    });
+
+    for (const item of nextDocument.nodes.flatMap(collectLeafItems)) {
+      expect(item).toMatchObject({ width: 2048, height: 1024 });
+    }
+  });
+
   // What the inspector sends when 5.5 is typed into Band Count: the box shows
   // 6, and 6 is what the document holds.
   it('stores a decimal given for a whole-number generator setting as a whole number', () => {

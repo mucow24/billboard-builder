@@ -98,6 +98,22 @@ export function getParentNodeId(nodes: CanvasNode[], nodeId: string): string | n
   return getNodeEntry(nodes, nodeId)?.parent?.id ?? null;
 }
 
+/**
+ * The selected nodes an action on the selection works on (group, reorder,
+ * duplicate, delete, nudge): each one that is in the document, at any depth,
+ * once. A child drilled into inside a group is kept, and a node is dropped
+ * when a group around it is selected too, so that the group's action covers
+ * it once. The toolbar decides which buttons are enabled from the same list,
+ * so a button and its shortcut always agree.
+ */
+export function resolveActionNodeIds(nodes: CanvasNode[], selectedNodeIds: string[]): string[] {
+  const selected = new Set(selectedNodeIds);
+  return [...selected].filter((nodeId) => {
+    const entry = getNodeEntry(nodes, nodeId);
+    return entry ? !entry.ancestors.some((ancestor) => selected.has(ancestor.id)) : false;
+  });
+}
+
 export function getNodeIds(nodes: CanvasNode[]): string[] {
   const ids: string[] = [];
   visitNodes(nodes, (node) => {

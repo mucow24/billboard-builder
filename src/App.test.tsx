@@ -8,6 +8,7 @@ import { APP_CLIPBOARD_MIME_TYPE } from './app/clipboard';
 import {
   DUPLICATE_ITEM_OFFSET,
   createDefaultProjectDocument,
+  createGroupNode,
   createImageItem,
   createRectangleItem,
   createTextItem,
@@ -672,6 +673,31 @@ describe('App shell', () => {
 
     await user.keyboard('{Shift>}{ArrowDown}{/Shift}');
     expect(useEditorStore.getState().editor.document.nodes.flatMap(collectLeafItems)[0].y).toBe(65);
+  });
+
+  it('enables Group and the layer-order buttons as Ctrl+G and Ctrl+Up act on a group selected with its own child', async () => {
+    const user = userEvent.setup();
+    const child = createRectangleItem({ x: 0, y: 0 });
+    const sibling = createRectangleItem({ x: 100, y: 0 });
+    const group = createGroupNode([child, sibling], 'Outer');
+    const loose = createRectangleItem({ x: 500, y: 0 });
+    resetEditorStore({
+      document: { ...createDefaultProjectDocument(), nodes: [group, loose] },
+      // As a shift-click in Layers leaves it: the group and one of its children.
+      session: { selectedNodeIds: [group.id, child.id] },
+    });
+    await renderApp();
+    const topLevelIds = () => useEditorStore.getState().editor.document.nodes.map((node) => node.id);
+
+    // The actions work on the group alone: reorder is on, and Group is off.
+    expect(screen.getByRole('button', { name: /^Group/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Move up/ })).toBeEnabled();
+
+    await user.keyboard('{Control>}g{/Control}');
+    expect(topLevelIds()).toEqual([group.id, loose.id]);
+
+    await user.keyboard('{Control>}{ArrowUp}{/Control}');
+    expect(topLevelIds()).toEqual([loose.id, group.id]);
   });
 
   it('updates canvas size controls from the size menu', async () => {

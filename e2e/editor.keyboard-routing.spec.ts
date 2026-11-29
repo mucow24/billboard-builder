@@ -149,6 +149,71 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     expect(await selectedIds(page)).toEqual(['r1']);
   });
 
+  test('KB-15 Escape that closes the Fill colour picker leaves the selection and the tool alone', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 200, height: 100 })]),
+    );
+    await clickItem(page, 'r1');
+    await openPropertiesTab(page);
+    const fill = page.getByLabel('Fill', { exact: true });
+    const hex = page.getByLabel('Fill hex');
+
+    await test.step('with focus on the picker button', async () => {
+      await fill.click();
+      await expect(hex).toBeVisible();
+      await expect(fill).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(hex).toHaveCount(0);
+      await expect(fill).toHaveAttribute('aria-expanded', 'false');
+      expect(await selectedIds(page)).toEqual(['r1']);
+      await expect(selectTool(page)).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    await test.step('after a click on the wheel, with focus on the page', async () => {
+      await fill.click();
+      const wheel = page.locator('.color-picker-wheel');
+      const wheelBox = await wheel.boundingBox();
+      if (!wheelBox) {
+        throw new Error('Expected the colour wheel to have a box.');
+      }
+      await page.mouse.click(Math.round(wheelBox.x + wheelBox.width / 2 + 30), Math.round(wheelBox.y + wheelBox.height / 2));
+      await expect(hex).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(hex).toHaveCount(0);
+      expect(await selectedIds(page)).toEqual(['r1']);
+      await expect(selectTool(page)).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    await test.step('the next Escape is the canvas\'s again', async () => {
+      await page.keyboard.press('Escape');
+      await expect.poll(() => selectedIds(page)).toEqual([]);
+    });
+  });
+
+  test('KB-15 Escape in the Canvas menu\'s colour picker leaves the selection alone', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 200, height: 100 })]),
+    );
+    await clickItem(page, 'r1');
+    await openToolbarPopover(page, 'Canvas');
+    await page.getByRole('button', { name: 'Canvas background', exact: true }).hover();
+    const panel = page.locator('.color-picker-panel-inline');
+    await expect(panel).toBeVisible();
+    const wheelBox = await panel.locator('.color-picker-wheel').boundingBox();
+    if (!wheelBox) {
+      throw new Error('Expected the colour wheel to have a box.');
+    }
+    await page.mouse.click(Math.round(wheelBox.x + wheelBox.width / 2 + 30), Math.round(wheelBox.y + wheelBox.height / 2));
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    expect(await selectedIds(page)).toEqual(['r1']);
+    await expect(selectTool(page)).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('KB-16 arrow keys in the Favorites sort menu do not reach the canvas', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
@@ -255,6 +320,40 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     await expect(page.locator('.layer-row')).toHaveCount(1);
     expect(await selectedIds(page)).toEqual(['t1']);
     await expect(page.getByRole('button', { name: /^Undo/ })).toBeDisabled();
+  });
+
+  async function openWithLayersTab(page: Page) {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 200, height: 100 })]),
+    );
+    await openLayersTab(page);
+  }
+
+  test('KB-19 Space on a focused toolbar button presses it, as Enter does', async ({ page }) => {
+    await openWithLayersTab(page);
+
+    const canvasMenu = page.getByRole('button', { name: 'Canvas', exact: true });
+    await canvasMenu.focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('button', { name: 'Load', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Load', exact: true })).toHaveCount(0);
+  });
+
+  test('KB-19 Space on a focused Layers row button presses it, and on the row selects it', async ({ page }) => {
+    await openWithLayersTab(page);
+
+    const row = page.getByTestId('layers-row-r1');
+    await row.getByRole('button', { name: 'Hide layer' }).focus();
+    await page.keyboard.press('Space');
+    await expect(row.getByRole('button', { name: 'Show layer' })).toBeVisible();
+
+    // The row itself takes Space as well: it selects its item.
+    await row.focus();
+    await page.keyboard.press('Space');
+    await expect(row).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('KB-17 Ctrl+Z during a canvas drag is ignored, so the history keeps every step', async ({ page }) => {
