@@ -69,6 +69,11 @@ export function useEditorShortcuts({
     }
 
     function handleKeyDown(event: KeyboardEvent) {
+      // A menu, picker or dialog that already took the key (Escape closing
+      // the Export menu, an arrow in a list) has used it up.
+      if (event.defaultPrevented) {
+        return;
+      }
       const hasModifier = event.ctrlKey || event.metaKey;
       const isEditable = isEditableTarget(event.target);
       const pressedKey = getShortcutKey(event);

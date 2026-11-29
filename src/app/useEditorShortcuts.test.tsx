@@ -783,6 +783,32 @@ describe('useEditorShortcuts', () => {
       slider.remove();
       button.remove();
     });
+
+    it('#54 leaves a key that a menu or dialog already took alone', () => {
+      const harness = createShortcutHarness();
+      selectItemsInStore([createRectangleItem({ x: 40, y: 60 })]);
+      renderHook(() => useEditorShortcuts(harness.args));
+      // As the toolbar menus and the Favorites sort menu do on Escape.
+      const takeKey = (event: KeyboardEvent) => event.preventDefault();
+      document.addEventListener('keydown', takeKey, true);
+
+      try {
+        dispatchKeyDown(document.body, { key: 'Escape', cancelable: true });
+        dispatchKeyDown(document.body, { key: 'ArrowDown', cancelable: true });
+        dispatchKeyDown(document.body, { key: 'Delete', cancelable: true });
+        dispatchKeyDown(document.body, { key: 'z', ctrlKey: true, cancelable: true });
+        dispatchKeyDown(document.body, { key: 'v', cancelable: true });
+      } finally {
+        document.removeEventListener('keydown', takeKey, true);
+      }
+
+      expect(harness.selectParentNode).not.toHaveBeenCalled();
+      expect(harness.applyTransaction).not.toHaveBeenCalled();
+      expect(harness.setActiveTool).not.toHaveBeenCalled();
+      expect(harness.nudgeSelectedNodes).not.toHaveBeenCalled();
+      expect(harness.deleteSelectedNodes).not.toHaveBeenCalled();
+      expect(harness.undo).not.toHaveBeenCalled();
+    });
   });
 
   describe('#104 letter shortcuts on other keyboard layouts', () => {

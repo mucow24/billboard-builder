@@ -103,6 +103,52 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     });
   });
 
+  for (const trigger of ['Export', 'Canvas']) {
+    test(`KB-15 Escape that closes the ${trigger} menu leaves the selection and the tool alone`, async ({ page }) => {
+      await openFreshEditor(page);
+      await uploadProject(
+        page,
+        createProjectDocument([createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 200, height: 100 })]),
+      );
+      await clickItem(page, 'r1');
+      expect(await selectedIds(page)).toEqual(['r1']);
+
+      await openToolbarPopover(page, trigger);
+      const menuTrigger = page.getByRole('button', { name: trigger, exact: true });
+      await expect(menuTrigger).toHaveAttribute('aria-expanded', 'true');
+      await page.keyboard.press('Escape');
+      await expect(menuTrigger).toHaveAttribute('aria-expanded', 'false');
+
+      expect(await selectedIds(page)).toEqual(['r1']);
+      await expect(selectTool(page)).toHaveAttribute('aria-pressed', 'true');
+      // The next Escape is the canvas's again.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('Escape');
+      await expect.poll(() => selectedIds(page)).toEqual([]);
+    });
+  }
+
+  test('KB-15 Escape that closes the Favorites sort menu leaves the selection alone', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 200, height: 100 })]),
+    );
+    await clickItem(page, 'r1');
+    await page.getByRole('button', { name: 'Save as favorite' }).click();
+    await expect(page.getByRole('status')).toHaveText('Added to favorites');
+    await openFavoritesTab(page);
+
+    const sortTrigger = page.getByTestId('favorites-tab-body').locator('.inspector-rail-menu-trigger');
+    await sortTrigger.click();
+    const menu = page.getByRole('group', { name: 'Sort favorites' });
+    await expect(menu).toBeVisible();
+    await menu.getByRole('button').first().focus();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    expect(await selectedIds(page)).toEqual(['r1']);
+  });
+
   test('KB-16 arrow keys in the Favorites sort menu do not reach the canvas', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
