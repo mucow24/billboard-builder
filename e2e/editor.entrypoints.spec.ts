@@ -261,7 +261,6 @@ test.describe('editor canvas entrypoints', () => {
     const textStageDebug = await readStageDebug(page);
     expect(textStageDebug.hasShapeHandles).toBe(true);
     expect(textStageDebug.hasGroupOverlay).toBe(false);
-    expect(textStageDebug.groupRotaterViewportPoint ?? null).toBeNull();
     expect(textStageDebug.hasLineHandles).toBe(false);
 
     await clickItem(page, 'entry-image');

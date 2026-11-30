@@ -342,7 +342,8 @@ test.describe('editor groups', () => {
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toBeVisible();
     // UI-01: a top-level group gets the group overlay (border, eight handles,
     // rotater) and no child's own handles. Canvas affordances have no DOM, so
-    // the debug state is the check.
+    // the debug state is the check: the handle and rotater points are null
+    // when the overlay is drawn as an outline only.
     const groupStageDebug = await readStageDebug(page);
     expect(groupStageDebug.hasGroupOverlay).toBe(true);
     expect(Object.keys(groupStageDebug.groupHandleViewportPoints ?? {})).toHaveLength(8);

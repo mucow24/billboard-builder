@@ -440,7 +440,7 @@ These are state snapshots and affordance checks, not just behavior checks.
 | UI-04 | Nested drilled-in child selected | Correct child manipulator plus ancestor outline state | Covered in [e2e/editor.groups.spec.ts](../e2e/editor.groups.spec.ts) (GD-01): child's shape handles present, no group overlay, one outline, around its own parent group rather than the outer group. Read from the stage debug state |
 | UI-05 | Temporary multi-selection selected | Shared overlay visible, correct group handles/rotater visible | Covered in grouped regression suites |
 | UI-06 | Straight line selected | Line handles visible, no shape handles | Covered in [e2e/editor.entrypoints.spec.ts](../e2e/editor.entrypoints.spec.ts) (CS-06) and [e2e/editor.line.spec.ts](../e2e/editor.line.spec.ts): line handles present, no shape handles. Read from the stage debug state |
-| UI-07 | Text selected | Text item affordance visible, no group-only controls | Covered in [e2e/editor.entrypoints.spec.ts](../e2e/editor.entrypoints.spec.ts) (CS-04): text's shape handles present, no group overlay or group rotater, no line handles. Read from the stage debug state |
+| UI-07 | Text selected | Text item affordance visible, no group-only controls | Covered in [e2e/editor.entrypoints.spec.ts](../e2e/editor.entrypoints.spec.ts) (CS-04): text's shape handles present, no group overlay, no line handles. Read from the stage debug state |
 | UI-08 | Rotated group selected | Rotated group overlay remains coherent | Covered in rotated suites |
 | UI-09 | Rotated group live drag/resize/rotate preview | Preview overlay remains coherent throughout gesture | Covered in rotated suites |
 
