@@ -4,6 +4,9 @@ import type { RichTextRun } from '../../document/richText';
 import { computeGradientEndpoints } from '../../rendering/geometry/gradientGeometry';
 import { layoutRichText } from '../../rendering/richTextLayout';
 import { alignedLineLeft, textBlockTop, withoutTrailingSpaces } from '../../rendering/textLineBreaking';
+import { hasTextDecoration, textDecorationRects } from '../../rendering/textDecoration';
+import type { TextDecorationBox } from '../../rendering/textDecoration';
+import type { RichTextPaint } from '../../document/richText';
 import { getRenderBox } from '../../rendering/transformGeometry';
 import { graphemeIndexOfCodePoints, graphemes } from '../../rendering/graphemes';
 import { drawnRichTextRuns, layoutWrappedText, richTextRunItem } from '../../rendering/textMeasurement';
@@ -59,9 +62,10 @@ export function textSvg(
   defs: string[],
   warnings: SvgExportWarning[],
 ): string {
-  // Text with tags has a layout of its own; text without is untouched by them.
+  // Text with tags has a layout of its own, which also places underlines and
+  // strikethroughs; other text is untouched by them.
   const rich = parseRichText(item.text);
-  if (rich.hasMarkup) return richTextSvg(item, rich.runs, effectiveOpacity, deps, defs, warnings);
+  if (rich.hasMarkup || hasTextDecoration(item)) return richTextSvg(item, rich.runs, effectiveOpacity, deps, defs, warnings);
 
   const lookup = outlineFontOf(item, item, deps, warnings);
   if (!lookup) return '';
@@ -484,6 +488,10 @@ function strokedBoldPath(
  * colour, a gradient across the fragment's own box, or else the item's fill.
  * One filter around them all casts the shadow, so no fragment's shadow falls on
  * another.
+ *
+ * Text with an underline or a strikethrough is serialized here too, tags or
+ * none: each of their rectangles (see `rendering/textDecoration`) is a
+ * `<rect>`, painted and outlined as the text it belongs to.
  */
 function richTextSvg(
   item: TextCanvasItem,
@@ -537,11 +545,53 @@ function richTextSvg(
   const room = inkRoomOf(item, stroke);
   // The area of every fragment written: together they hold all of the text's ink.
   const areas: Area[] = [];
+  /**
+   * The fill of a fragment, or of a line under or through it, painted by
+   * `paint`: a colour, a gradient across `box` (the fragment's width, and its
+   * line box from top to bottom), or else the item's fill. `colours` are the
+   * colours it paints with; `id` names the gradient, where it defines one.
+   */
+  const fillOf = (
+    paint: RichTextPaint | null,
+    box: TextDecorationBox,
+    id: string,
+  ): { fillAttr: string; colours: { fill: string; secondaryFill: string } } => {
+    const endpoints =
+      paint?.kind === 'gradient'
+        ? computeGradientEndpoints({ gradientEnabled: true, gradientAngle: paint.angle }, box.width, box.height)
+        : null;
+    if (paint?.kind === 'gradient' && endpoints) {
+      defs.push(
+        linearGradientDef(
+          id,
+          {
+            x0: endpoints.x0 + box.x,
+            y0: endpoints.y0 + box.y,
+            x1: endpoints.x1 + box.x,
+            y1: endpoints.y1 + box.y,
+          },
+          paint.start,
+          paint.end,
+        ),
+      );
+      return { fillAttr: `fill="url(#${id})"`, colours: { fill: paint.start, secondaryFill: paint.end } };
+    }
+    if (paint) {
+      const color = paint.kind === 'color' ? paint.color : paint.start;
+      return { fillAttr: paintAttrs('fill', color), colours: { fill: color, secondaryFill: color } };
+    }
+    return { fillAttr: itemFillAttr(), colours: item };
+  };
+
+  const lineOrigins = lines.map((line, lineIndex) => ({
+    left: alignedLineLeft(item, alignWidth, line.width),
+    top: textTop + lineIndex * lineHeight,
+  }));
+
   // Fragments written so far: numbers the ids of this one's gradient and mask.
   let written = 0;
   lines.forEach((line, lineIndex) => {
-    const lineTop = textTop + lineIndex * lineHeight;
-    const lineLeft = alignedLineLeft(item, alignWidth, line.width);
+    const { left: lineLeft, top: lineTop } = lineOrigins[lineIndex];
 
     for (const fragment of line.fragments) {
       const { item: runItem, lookup } = fontOf(fragment.run);
@@ -560,42 +610,11 @@ function richTextSvg(
 
       const fragmentId = `${item.id}-${written}`;
       written += 1;
-      const paint = fragment.run.paint;
-      let fillAttr: string;
-      let colours: { fill: string; secondaryFill: string } = item;
-      // Across the fragment's own box: its width, and its line box from top to bottom.
-      const endpoints =
-        paint?.kind === 'gradient'
-          ? computeGradientEndpoints(
-              { gradientEnabled: true, gradientAngle: paint.angle },
-              fragment.width,
-              lineHeight,
-            )
-          : null;
-      if (paint?.kind === 'gradient' && endpoints) {
-        const id = `grad-${fragmentId}`;
-        defs.push(
-          linearGradientDef(
-            id,
-            {
-              x0: endpoints.x0 + left,
-              y0: endpoints.y0 + lineTop,
-              x1: endpoints.x1 + left,
-              y1: endpoints.y1 + lineTop,
-            },
-            paint.start,
-            paint.end,
-          ),
-        );
-        fillAttr = `fill="url(#${id})"`;
-        colours = { fill: paint.start, secondaryFill: paint.end };
-      } else if (paint) {
-        const color = paint.kind === 'color' ? paint.color : paint.start;
-        fillAttr = paintAttrs('fill', color);
-        colours = { fill: color, secondaryFill: color };
-      } else {
-        fillAttr = itemFillAttr();
-      }
+      const { fillAttr, colours } = fillOf(
+        fragment.run.paint,
+        { x: left, y: lineTop, width: fragment.width, height: lineHeight },
+        `grad-${fragmentId}`,
+      );
 
       const area = {
         x: left - room,
@@ -612,6 +631,26 @@ function richTextSvg(
         );
       }
     }
+  });
+
+  // Underlines and strikethroughs, over the glyphs as on the canvas; their
+  // outlines go with the glyphs' own, under every fill.
+  textDecorationRects(item, lines, lineOrigins, firstBaseline).forEach((rect, index) => {
+    const box = `x="${fmt(rect.x)}" y="${fmt(rect.y)}" width="${fmt(rect.width)}" height="${fmt(rect.height)}"`;
+    const { fillAttr } = fillOf(rect.paint, rect.paintBox, `grad-${item.id}-line-${index}`);
+    elements.push(`<rect ${box} ${fillAttr}/>`);
+    if (stroke) {
+      strokeEls.push(
+        `<rect ${box} fill="none" stroke="${stroke.color}" stroke-width="${fmt(stroke.width)}" ` +
+          `stroke-linejoin="${TEXT_STROKE_JOIN}"/>`,
+      );
+    }
+    areas.push({
+      x: rect.x - room,
+      y: rect.y - room,
+      width: rect.width + 2 * room,
+      height: rect.height + 2 * room,
+    });
   });
 
   if (elements.length === 0) return '';

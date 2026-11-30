@@ -1,17 +1,34 @@
 import type { CanvasItem, EditorCommand, TextCanvasItem } from '../document/documentTypes';
 
-export type TextStyleToggle = 'bold' | 'italic';
+/** The styles a whole text item has on or off, in the order the inspector's Formatting buttons show them. */
+export const TEXT_STYLE_TOGGLES = ['bold', 'italic', 'underline', 'strikethrough'] as const;
+
+export type TextStyleToggle = (typeof TEXT_STYLE_TOGGLES)[number];
 
 type UpdateNodeCommand = Extract<EditorCommand, { type: 'update_node' }>;
 
-function hasStyle(item: TextCanvasItem, style: TextStyleToggle): boolean {
-  return style === 'bold' ? item.fontWeight === 'bold' : item.fontStyle === 'italic';
+/** Whether all of `item`'s text has `style`. */
+export function hasTextStyle(item: TextCanvasItem, style: TextStyleToggle): boolean {
+  switch (style) {
+    case 'bold':
+      return item.fontWeight === 'bold';
+    case 'italic':
+      return item.fontStyle === 'italic';
+    default:
+      return item[style];
+  }
 }
 
-function styleChange(style: TextStyleToggle, on: boolean): Partial<TextCanvasItem> {
-  return style === 'bold'
-    ? { fontWeight: on ? 'bold' : 'normal' }
-    : { fontStyle: on ? 'italic' : 'normal' };
+/** The change that turns `style` on or off for a text item. */
+export function textStyleChange(style: TextStyleToggle, on: boolean): Partial<TextCanvasItem> {
+  switch (style) {
+    case 'bold':
+      return { fontWeight: on ? 'bold' : 'normal' };
+    case 'italic':
+      return { fontStyle: on ? 'italic' : 'normal' };
+    default:
+      return { [style]: on };
+  }
 }
 
 /**
@@ -29,9 +46,9 @@ export function buildTextStyleToggleCommands(
   if (textItems.length === 0) {
     return [];
   }
-  const on = !textItems.every((item) => hasStyle(item, style));
-  const changes = styleChange(style, on);
+  const on = !textItems.every((item) => hasTextStyle(item, style));
+  const changes = textStyleChange(style, on);
   return textItems
-    .filter((item) => hasStyle(item, style) !== on)
+    .filter((item) => hasTextStyle(item, style) !== on)
     .map((item) => ({ type: 'update_node', itemId: item.id, changes }));
 }

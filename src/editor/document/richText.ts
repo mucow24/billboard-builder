@@ -1,7 +1,7 @@
 /**
  * Rich text: simple tags inside the text of a text item.
  *
- *   <b>bold</b>  <i>italic</i>
+ *   <b>bold</b>  <i>italic</i>  <u>underline</u>  <s>strikethrough</s>
  *   <color=red>...</color>            also #RGB, #RGBA, #RRGGBB, #RRGGBBAA
  *   <gradient start=#f00 end=#fff angle=90>...</gradient>   angle optional, 0 by default
  *   <noparse>shown <b>as typed</b></noparse>
@@ -22,6 +22,8 @@ export interface RichTextRun {
   text: string;
   bold: boolean;
   italic: boolean;
+  underline: boolean;
+  strikethrough: boolean;
   /** The paint a tag gives the run, or null where it takes the item's. */
   paint: RichTextPaint | null;
 }
@@ -57,9 +59,15 @@ export function parseRichTextColor(value: string): string | null {
   return Object.hasOwn(CSS_COLOR_NAMES, text) ? CSS_COLOR_NAMES[text] : null;
 }
 
+/** The tags that turn a style on and take nothing else: bold, italic, underline, strikethrough. */
+const STYLE_TAG_NAMES = ['b', 'i', 'u', 's'] as const;
+type StyleTagName = (typeof STYLE_TAG_NAMES)[number];
+
+const isStyleTagName = (name: string): name is StyleTagName =>
+  (STYLE_TAG_NAMES as readonly string[]).includes(name);
+
 type OpenTag =
-  | { name: 'b' }
-  | { name: 'i' }
+  | { name: StyleTagName }
   | { name: 'color' | 'gradient'; paint: RichTextPaint };
 
 type ParsedTag =
@@ -112,12 +120,12 @@ function parseTag(closing: boolean, rawName: string, rest: string): ParsedTag | 
   const bare = rest.trim().length === 0;
 
   if (closing) {
-    return bare && (name === 'b' || name === 'i' || name === 'color' || name === 'gradient')
+    return bare && (isStyleTagName(name) || name === 'color' || name === 'gradient')
       ? { kind: 'close', name }
       : null;
   }
   if (name === 'noparse') return bare ? { kind: 'noparse' } : null;
-  if (name === 'b' || name === 'i') return bare ? { kind: 'open', tag: { name } } : null;
+  if (isStyleTagName(name)) return bare ? { kind: 'open', tag: { name } } : null;
   if (name === 'color') {
     const value = /^\s*=\s*(\S+)\s*$/.exec(rest);
     const color = value ? parseRichTextColor(value[1]) : null;
@@ -130,7 +138,7 @@ function parseTag(closing: boolean, rawName: string, rest: string): ParsedTag | 
   return null;
 }
 
-function samePaint(a: RichTextPaint | null, b: RichTextPaint | null): boolean {
+export function sameRichTextPaint(a: RichTextPaint | null, b: RichTextPaint | null): boolean {
   if (a === null || b === null) return a === b;
   if (a.kind === 'color') return b.kind === 'color' && a.color === b.color;
   return b.kind === 'gradient' && a.start === b.start && a.end === b.end && a.angle === b.angle;
@@ -140,7 +148,10 @@ export function parseRichText(text: string): ParsedRichText {
   // The common case, and the cheap one: no "<", no tags.
   if (!text.includes('<')) {
     return {
-      runs: text.length > 0 ? [{ text, bold: false, italic: false, paint: null }] : [],
+      runs:
+        text.length > 0
+          ? [{ text, bold: false, italic: false, underline: false, strikethrough: false, paint: null }]
+          : [],
       plain: text,
       hasMarkup: false,
     };
@@ -152,17 +163,27 @@ export function parseRichText(text: string): ParsedRichText {
 
   const append = (piece: string) => {
     if (piece.length === 0) return;
-    const bold = open.some((tag) => tag.name === 'b');
-    const italic = open.some((tag) => tag.name === 'i');
+    const has = (name: StyleTagName) => open.some((tag) => tag.name === name);
+    const bold = has('b');
+    const italic = has('i');
+    const underline = has('u');
+    const strikethrough = has('s');
     let paint: RichTextPaint | null = null;
     for (const tag of open) {
       if (tag.name === 'color' || tag.name === 'gradient') paint = tag.paint;
     }
     const last = runs[runs.length - 1];
-    if (last && last.bold === bold && last.italic === italic && samePaint(last.paint, paint)) {
+    if (
+      last &&
+      last.bold === bold &&
+      last.italic === italic &&
+      last.underline === underline &&
+      last.strikethrough === strikethrough &&
+      sameRichTextPaint(last.paint, paint)
+    ) {
       last.text += piece;
     } else {
-      runs.push({ text: piece, bold, italic, paint });
+      runs.push({ text: piece, bold, italic, underline, strikethrough, paint });
     }
   };
 

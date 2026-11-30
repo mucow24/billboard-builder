@@ -29,6 +29,21 @@ describe('buildTextStyleToggleCommands', () => {
     ]);
   });
 
+  it.each(['underline', 'strikethrough'] as const)('turns %s on and off, and on for a partly %s selection', (style) => {
+    const off = createTextItem({ id: 'off' });
+    const on = createTextItem({ id: 'on', [style]: true });
+
+    expect(buildTextStyleToggleCommands([off], style)).toEqual([
+      { type: 'update_node', itemId: 'off', changes: { [style]: true } },
+    ]);
+    expect(buildTextStyleToggleCommands([on], style)).toEqual([
+      { type: 'update_node', itemId: 'on', changes: { [style]: false } },
+    ]);
+    expect(buildTextStyleToggleCommands([on, off], style)).toEqual([
+      { type: 'update_node', itemId: 'off', changes: { [style]: true } },
+    ]);
+  });
+
   it('turns a partly bold selection fully bold, touching only the items that change', () => {
     const plain = createTextItem({ id: 'plain', fontWeight: 'normal' });
     const bold = createTextItem({ id: 'bold', fontWeight: 'bold' });

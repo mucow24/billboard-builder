@@ -6,6 +6,8 @@ const run = (text: string, overrides: object = {}) => ({
   text,
   bold: false,
   italic: false,
+  underline: false,
+  strikethrough: false,
   paint: null,
   ...overrides,
 });
@@ -48,6 +50,28 @@ describe('parseRichText', () => {
       run(' '),
       run('it', { italic: true }),
     ]);
+  });
+
+  it('reads underline and strikethrough, whatever the case of the tag', () => {
+    const parsed = parseRichText('<u>under</u> <S>struck</S> <u><s>both</u> one</s>');
+    expect(parsed.hasMarkup).toBe(true);
+    expect(parsed.plain).toBe('under struck both one');
+    expect(parsed.runs).toEqual([
+      run('under', { underline: true }),
+      run(' '),
+      run('struck', { strikethrough: true }),
+      run(' '),
+      run('both', { underline: true, strikethrough: true }),
+      run(' one', { strikethrough: true }),
+    ]);
+  });
+
+  it('keeps runs apart that differ only in their line', () => {
+    expect(parseRichText('a<u>b</u>c').runs).toEqual([run('a'), run('b', { underline: true }), run('c')]);
+  });
+
+  it.each(['<u x>a</u>', '<s=1>a</s>', 'a</u>', '<strike>a</strike>'])('shows %j as typed', (text) => {
+    expect(parseRichText(text).plain).toBe(text);
   });
 
   it('nests tags, the innermost paint winning', () => {

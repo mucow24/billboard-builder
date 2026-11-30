@@ -268,6 +268,9 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         shadow: normalizeShadow(item.shadow),
         blurRadius: clampFinite(item.blurRadius ?? 0, 0, 0),
         fontSize: clampFinite(item.fontSize, 1, 1),
+        // Text saved before it had these has neither field.
+        underline: Boolean(item.underline),
+        strikethrough: Boolean(item.strikethrough),
         // Any finite value: 0 puts every line on the first, and a negative one
         // stacks the lines upwards.
         lineHeight: clampFinite(item.lineHeight, 1),

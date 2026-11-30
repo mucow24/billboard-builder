@@ -49,6 +49,12 @@ export interface ShadowCaster {
 /** Everything the shadow image depends on. Plain data: its JSON is its identity. */
 export interface RichTextShadowInput {
   casters: ShadowCaster[];
+  /**
+   * The rectangles of the layer's underlines and strikethroughs, in px of the
+   * item (see `textDecoration`). They cast the shadow too, outlined as the
+   * fragments are.
+   */
+  rects: { x: number; y: number; width: number; height: number }[];
   /** The width of the layer's outline in px, 0 without one. */
   strokeWidth: number;
   /** The shadow as Pixi's text style has it. */
@@ -92,16 +98,24 @@ export function rasteriseRichTextShadow(input: RichTextShadowInput): RichTextSha
   // GPU's MAX_TEXTURE_SIZE (see `rasterCaps`): the px it covers are those of
   // every fragment's texture and of the shadow they cast. Rounding to blocks
   // of texels adds a little, which the clamp's own margin covers.
-  const boxes = measured.map(({ caster, inkRoom, size }) => {
-    const left = caster.left - halfStroke - inkRoom;
-    const top = caster.lineTop + caster.baselineShift - halfStroke - inkRoom;
-    return {
-      left,
-      top,
-      right: left + Math.ceil(Math.max(1, size.width)) + (inkRoom + halfStroke) * 2,
-      bottom: top + Math.ceil(Math.max(1, size.height)) + (inkRoom + halfStroke) * 2,
-    };
-  });
+  const boxes = [
+    ...measured.map(({ caster, inkRoom, size }) => {
+      const left = caster.left - halfStroke - inkRoom;
+      const top = caster.lineTop + caster.baselineShift - halfStroke - inkRoom;
+      return {
+        left,
+        top,
+        right: left + Math.ceil(Math.max(1, size.width)) + (inkRoom + halfStroke) * 2,
+        bottom: top + Math.ceil(Math.max(1, size.height)) + (inkRoom + halfStroke) * 2,
+      };
+    }),
+    ...input.rects.map((rect) => ({
+      left: rect.x - halfStroke,
+      top: rect.y - halfStroke,
+      right: rect.x + rect.width + halfStroke,
+      bottom: rect.y + rect.height + halfStroke,
+    })),
+  ];
   const span = (low: number[], high: number[], offset: number) =>
     Math.max(...high) - Math.min(...low) + Math.abs(offset) + reach * 2;
   const resolution = clampRasterResolution(
@@ -147,8 +161,28 @@ export function rasteriseRichTextShadow(input: RichTextShadowInput): RichTextSha
     for (const piece of pieces) CanvasTextGenerator.returnCanvasAndContext(piece.canvasAndContext);
   };
 
+  // The underlines and strikethroughs, in texels: not whole ones, and drawn
+  // where they are. `lineTexels` are the whole texels each of them touches.
+  const lines = input.rects.map((rect) => ({
+    left: rect.x * resolution,
+    top: (rect.y - originY) * resolution,
+    width: rect.width * resolution,
+    height: rect.height * resolution,
+  }));
+  const strokeTexels = halfStroke * resolution;
+  const lineTexels = lines.map((line): TexelRect => {
+    const left = Math.floor(line.left - strokeTexels);
+    const top = Math.floor(line.top - strokeTexels);
+    return {
+      left,
+      top,
+      width: Math.ceil(line.left + line.width + strokeTexels) - left,
+      height: Math.ceil(line.top + line.height + strokeTexels) - top,
+    };
+  });
+
   const rects = shadowCanvasRects(
-    pieces.map((piece) => piece.rect),
+    [...pieces.map((piece) => piece.rect), ...lineTexels],
     offsetX * resolution,
     offsetY * resolution,
     reach * resolution,
@@ -185,6 +219,17 @@ export function rasteriseRichTextShadow(input: RichTextShadowInput): RichTextSha
     );
   }
   release();
+
+  silhouetteContext.fillStyle = SOLID;
+  silhouetteContext.strokeStyle = SOLID;
+  silhouetteContext.lineWidth = strokeTexels * 2;
+  silhouetteContext.lineJoin = 'round';
+  for (const line of lines) {
+    const x = line.left - rects.silhouette.left;
+    const y = line.top - rects.silhouette.top;
+    silhouetteContext.fillRect(x, y, line.width, line.height);
+    if (strokeTexels > 0) silhouetteContext.strokeRect(x, y, line.width, line.height);
+  }
 
   // The silhouette is drawn past the left edge of the canvas and its shadow is
   // moved back by as much, so that only the shadow shows: how Pixi draws the

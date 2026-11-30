@@ -83,6 +83,8 @@ Part of a text layer's text can be styled with tags typed into the text itself:
 |---|---|
 | `<b>…</b>` | Bold |
 | `<i>…</i>` | Italic |
+| `<u>…</u>` | Underline |
+| `<s>…</s>` | Strikethrough |
 | `<color=red>…</color>` | Solid colour: `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` or a CSS colour name |
 | `<gradient start=red end=blue angle=90>…</gradient>` | Gradient across the tagged text, starting over on each line; `angle` is optional and 0 (top to bottom) by default |
 | `<noparse>…</noparse>` | Shown as typed, tags included |

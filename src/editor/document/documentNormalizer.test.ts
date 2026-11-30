@@ -408,6 +408,20 @@ describe('document normalizer', () => {
     expect(normalizedWithout.nodes[0]).toMatchObject({ blurRadius: 0 });
   });
 
+  it('gives text saved before it had underline and strikethrough neither, and keeps them where set', () => {
+    const text = createTextItem();
+    const saved = { ...text } as Record<string, unknown>;
+    delete saved.underline;
+    delete saved.strikethrough;
+
+    const normalize = (node: unknown) =>
+      normalizeProjectDocument({ version: 2, nodes: [node as never], fonts: [] }).nodes[0];
+
+    expect(normalize(saved)).toMatchObject({ underline: false, strikethrough: false });
+    expect(normalize({ ...text, underline: true })).toMatchObject({ underline: true, strikethrough: false });
+    expect(normalize({ ...text, strikethrough: true })).toMatchObject({ underline: false, strikethrough: true });
+  });
+
   it('gives text saved before it had an outline none, and keeps a valid one', () => {
     const text = createTextItem();
     const saved = { ...text } as Record<string, unknown>;
