@@ -67,8 +67,7 @@ export function renderTextFormattingField({ field, onCommit }: CustomFieldRender
         return {
           ...TEXT_FORMATTING_BUTTONS[style],
           key: style,
-          active: typeof state?.value === 'boolean' ? state.value : null,
-          mixed: state?.isMixed ?? false,
+          active: state?.isMixed ? null : state?.value === true,
           icon: (
             <span className="inspector-toggle-button-glyph" aria-hidden="true">
               {TEXT_FORMATTING_BUTTONS[style].icon}

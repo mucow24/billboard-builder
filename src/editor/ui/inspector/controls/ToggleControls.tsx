@@ -166,12 +166,11 @@ export function ToggleGroupInput({
 }
 
 export interface ToggleRowOption {
-  /** Whether the toggle is on; null where the selection is mixed. */
+  /** Whether the toggle is on; null where the selection is mixed: only part of it has the toggle on. */
   active: boolean | null;
   ariaLabel: string;
   icon: ReactNode;
   key: string;
-  mixed?: boolean;
   tooltip?: string;
 }
 
@@ -195,7 +194,7 @@ export function ToggleRowInput({
   options,
   tooltip,
 }: ToggleRowInputProps) {
-  const anyMixed = options.some((option) => option.mixed);
+  const anyMixed = options.some((option) => option.active === null);
   return (
     <FieldShell hint={anyMixed ? 'Mixed' : undefined} label={label} tooltip={tooltip}>
       <div
@@ -205,12 +204,13 @@ export function ToggleRowInput({
         style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
       >
         {options.map((option) => {
-          const on = !option.mixed && Boolean(option.active);
+          const mixed = option.active === null;
+          const on = option.active === true;
           return (
             <button
               key={option.key}
               type="button"
-              className={['segmented-control-button', on ? 'active' : '', option.mixed ? 'mixed' : '']
+              className={['segmented-control-button', on ? 'active' : '', mixed ? 'mixed' : '']
                 .filter(Boolean)
                 .join(' ')}
               aria-label={option.ariaLabel}
