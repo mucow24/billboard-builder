@@ -54,7 +54,9 @@ import type { Point } from '../interactionGeometry';
 import type { RenderableCanvasItem } from '../renderAdapter';
 import { parseRichText } from '../../document/richText';
 import type { RichTextRun } from '../../document/richText';
-import { snapOffsetToTexels } from '../textBaseline';
+import { measureFirstBaseline, snapOffsetToTexels } from '../textBaseline';
+import { hasTextDecoration, textDecorationRects } from '../textDecoration';
+import type { TextDecorationRect } from '../textDecoration';
 import { alignedLineLeft, textBlockTop } from '../textLineBreaking';
 import { snapPaddingToTexels } from '../textInkOverhang';
 import { strokedTextPlacement, TEXT_STROKE_JOIN, textStrokeOf } from '../textStroke';
@@ -344,9 +346,9 @@ function buildTextLayers(item: TextCanvasItem, requestedResolution: number): Pix
 // ---------------------------------------------------------------------------
 
 /**
- * The Pixi texts that draw a text item with tags: one per fragment, a piece of
- * one run on one line (see `richTextLayout`). Null where there is no canvas to
- * measure with.
+ * The Pixi texts that draw a text item with tags, or with an underline or a
+ * strikethrough: one per fragment, a piece of one run on one line (see
+ * `richTextLayout`). Null where there is no canvas to measure with.
  *
  * Pixi can draw tagged text itself (`tagStyles`), but not this: its tag parser
  * has no way to show a "<" ahead of a tag, and it shifts a gradient by the
@@ -363,12 +365,20 @@ function buildTextLayers(item: TextCanvasItem, requestedResolution: number): Pix
  * be darker wherever two of them overlap, so `shadow` describes one image
  * cast from all of the fragments and their strokes together, which goes under
  * everything else (see `richTextShadow`).
+ *
+ * Underlines and strikethroughs are not text either: `decorations` are their
+ * rectangles (see `textDecoration`), which `TextDecorations` draws and the
+ * shadow is cast from as well.
  */
 function buildRichTextFragments(
   item: TextCanvasItem,
   runs: RichTextRun[],
   requestedResolution: number,
-): { texts: PixiTextLayer[]; shadow: { input: RichTextShadowInput; alpha: number } | null } | null {
+): {
+  texts: PixiTextLayer[];
+  decorations: TextDecorationRect[];
+  shadow: { input: RichTextShadowInput; alpha: number } | null;
+} | null {
   const context = getTextMeasuringContext();
   if (!context) return null;
 
@@ -385,9 +395,15 @@ function buildRichTextFragments(
   const dropShadow = pixiDropShadowOf(item);
   const stroke = textStrokeOf(item);
 
+  const lineOrigins = lines.map((line, lineIndex) => ({
+    left: alignedLineLeft(item, alignWidth, line.width),
+    top: textTop + lineIndex * lineHeight,
+  }));
+  // Every fragment stands on the baseline of the item's own font, and so do the lines.
+  const decorations = textDecorationRects(item, lines, lineOrigins, measureFirstBaseline(item));
+
   const fragments = lines.flatMap((line, lineIndex) => {
-    const lineLeft = alignedLineLeft(item, alignWidth, line.width);
-    const lineTop = textTop + lineIndex * lineHeight;
+    const { left: lineLeft, top: lineTop } = lineOrigins[lineIndex];
     return line.fragments.map((fragment, fragmentIndex) => ({
       fragment,
       key: `${lineIndex}:${fragmentIndex}`,
@@ -517,11 +533,13 @@ function buildRichTextFragments(
   const texts = fragments.map(pixiTextsOf);
   return {
     texts: parts.flatMap((part) => texts.flatMap((byPart) => byPart[part] ?? [])),
+    decorations,
     shadow:
       dropShadow && fragments.length > 0
         ? {
             input: {
               casters: fragments.map(shadowCasterOf),
+              rects: decorations.map(({ x, y, width, height }) => ({ x, y, width, height })),
               strokeWidth: stroke?.width ?? 0,
               shadow: {
                 angle: dropShadow.angle,
@@ -535,6 +553,55 @@ function buildRichTextFragments(
           }
         : null,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Underline and strikethrough
+// ---------------------------------------------------------------------------
+
+/**
+ * The underlines and strikethroughs of a text item: their rectangles (see
+ * `textDecoration`), filled with the paint of the text they belong to, or
+ * with `stroke` given, their outline alone: a stroke around each, half of it
+ * outside, as the outline of the glyphs is.
+ */
+function TextDecorations({
+  item,
+  rects,
+  stroke,
+}: {
+  item: TextCanvasItem;
+  rects: TextDecorationRect[];
+  stroke?: TextStrokePaint;
+}) {
+  if (rects.length === 0) return null;
+
+  const fillOf = ({ paint, paintBox }: TextDecorationRect): FillGradient | string => {
+    if (paint?.kind === 'color') return paint.color;
+    if (paint?.kind === 'gradient') {
+      // Across the box of the fragment the line starts in, as that fragment's own gradient runs.
+      return (
+        buildPixiGradient(
+          { fill: paint.start, secondaryFill: paint.end, gradientEnabled: true, gradientAngle: paint.angle },
+          paintBox.width,
+          paintBox.height,
+          { x: paintBox.x, y: paintBox.y },
+        ) ?? paint.start
+      );
+    }
+    const renderBox = getRenderBox(item);
+    return buildPixiGradient(item, renderBox.width, renderBox.height) ?? item.fill;
+  };
+
+  const draw = (g: Graphics) => {
+    g.clear();
+    for (const rect of rects) {
+      g.rect(rect.x, rect.y, rect.width, rect.height);
+      if (stroke) g.stroke({ color: stroke.color, width: stroke.width, join: TEXT_STROKE_JOIN });
+      else g.fill(fillOf(rect));
+    }
+  };
+  return <pixiGraphics draw={draw} alpha={stroke?.alpha ?? 1} eventMode="none" />;
 }
 
 // ---------------------------------------------------------------------------
@@ -720,11 +787,14 @@ const PixiTextContent = memo(function PixiTextContent({
   // monitor rasterises the text anew.
   const requestedResolution = Math.max(1, zoom) * devicePixelRatio;
 
-  // Text with tags is drawn fragment by fragment; text without is untouched by them.
+  // Text with tags is drawn fragment by fragment, and so is text with an
+  // underline or a strikethrough, whose lines are placed by its fragments;
+  // other text is untouched by them.
   const rich = parseRichText(item.text);
-  const fragments = rich.hasMarkup
-    ? buildRichTextFragments(item, rich.runs, requestedResolution)
-    : null;
+  const fragments =
+    rich.hasMarkup || hasTextDecoration(item)
+      ? buildRichTextFragments(item, rich.runs, requestedResolution)
+      : null;
   const layers = fragments?.texts ?? buildTextLayers(item, requestedResolution);
 
   // Where the browser fakes bold, its stroke runs inside the glyphs too, which
@@ -739,8 +809,12 @@ const PixiTextContent = memo(function PixiTextContent({
     ) : null;
   const firstStroke = layers.findIndex(isStrokeLayer);
   const shown = vectorOutline ? layers.filter((layer) => !isStrokeLayer(layer)) : layers;
-  // How many of the layers shown are under the outline.
-  const under = vectorOutline ? Math.max(0, firstStroke) : shown.length;
+  // How many of the layers shown are under the outline: with the outline in
+  // Pixi texts of its own, those texts and whatever is under them.
+  const under = vectorOutline
+    ? Math.max(0, firstStroke)
+    : shown.reduce((count, layer, index) => (isStrokeLayer(layer) ? index + 1 : count), 0);
+  const decorations = fragments?.decorations ?? [];
 
   const pixiTextOf = (layer: PixiTextLayer) => (
     <pixiText
@@ -765,7 +839,9 @@ const PixiTextContent = memo(function PixiTextContent({
       ) : null}
       {shown.slice(0, under).map(pixiTextOf)}
       {vectorOutline}
+      {stroke ? <TextDecorations item={item} rects={decorations} stroke={stroke} /> : null}
       {shown.slice(under).map(pixiTextOf)}
+      <TextDecorations item={item} rects={decorations} />
     </>
   );
 });

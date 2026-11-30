@@ -193,6 +193,8 @@ const TextCanvasItemSchema = BaseCanvasItemSchema.extend({
   fontSize: z.number().positive(),
   fontStyle: z.enum(['normal', 'italic']),
   fontWeight: z.enum(['normal', 'bold']),
+  underline: z.boolean().optional(),
+  strikethrough: z.boolean().optional(),
   fill: z.string(),
   secondaryFill: z.string().optional(),
   gradientEnabled: z.boolean().optional(),

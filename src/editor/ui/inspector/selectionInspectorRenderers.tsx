@@ -1,4 +1,8 @@
+import type { ReactNode } from 'react';
+
+import { TEXT_STYLE_TOGGLES, type TextStyleToggle } from '../../core/textStyleToggle';
 import type { FontOption } from '../FontFamilyPicker';
+import { modKey } from '../toolbarUtils';
 
 import { GradientFillWidget } from './GradientFillWidget';
 import {
@@ -6,6 +10,7 @@ import {
   FontPickerInput,
   SegmentedSelectInput,
   ToggleButtonInput,
+  ToggleRowInput,
 } from './inspectorControls';
 import { DimensionsWidget } from './DimensionsWidget';
 import type { CustomFieldRenderProps, ResolvedInspectorFieldState, SelectOption } from './selectionInspectorModel';
@@ -33,37 +38,46 @@ export function renderFontFamilyField({ field, onCommit }: CustomFieldRenderProp
   );
 }
 
-export function renderBoldField({ field, onCommit }: CustomFieldRenderProps) {
-  return (
-    <ToggleButtonInput
-      active={typeof field.state.value === 'boolean' ? field.state.value : null}
-      disabled={field.disabled}
-      label={field.descriptor.label}
-      tooltip={field.descriptor.tooltip}
-      mixed={field.state.isMixed}
-      onChange={(nextValue) => onCommit(nextValue)}
-    >
-      <span className="inspector-toggle-button-glyph" aria-hidden="true">
-        <strong>B</strong>
-      </span>
-    </ToggleButtonInput>
-  );
+/** What a click on one of the Formatting buttons asks for. */
+export interface TextFormattingAction {
+  style: TextStyleToggle;
+  value: boolean;
 }
 
-export function renderItalicField({ field, onCommit }: CustomFieldRenderProps) {
+const TEXT_FORMATTING_BUTTONS: Record<TextStyleToggle, { ariaLabel: string; icon: ReactNode; tooltip: string }> = {
+  bold: { ariaLabel: 'Bold', icon: <strong>B</strong>, tooltip: `Bold (${modKey}+B)` },
+  italic: { ariaLabel: 'Italic', icon: <em>I</em>, tooltip: `Italic (${modKey}+I)` },
+  underline: { ariaLabel: 'Underline', icon: <u>U</u>, tooltip: 'Underline' },
+  strikethrough: { ariaLabel: 'Strikethrough', icon: <s>S</s>, tooltip: 'Strikethrough' },
+};
+
+/**
+ * Bold, italic, underline and strikethrough side by side: each button is on
+ * or off by itself, and shows as mixed where only part of the selection has
+ * its style. The state of each comes from the selector of its name.
+ */
+export function renderTextFormattingField({ field, onCommit }: CustomFieldRenderProps) {
   return (
-    <ToggleButtonInput
-      active={typeof field.state.value === 'boolean' ? field.state.value : null}
+    <ToggleRowInput
       disabled={field.disabled}
       label={field.descriptor.label}
       tooltip={field.descriptor.tooltip}
-      mixed={field.state.isMixed}
-      onChange={(nextValue) => onCommit(nextValue)}
-    >
-      <span className="inspector-toggle-button-glyph" aria-hidden="true">
-        <em>I</em>
-      </span>
-    </ToggleButtonInput>
+      options={TEXT_STYLE_TOGGLES.map((style) => {
+        const state = field.selectorStates[style];
+        return {
+          ...TEXT_FORMATTING_BUTTONS[style],
+          key: style,
+          active: typeof state?.value === 'boolean' ? state.value : null,
+          mixed: state?.isMixed ?? false,
+          icon: (
+            <span className="inspector-toggle-button-glyph" aria-hidden="true">
+              {TEXT_FORMATTING_BUTTONS[style].icon}
+            </span>
+          ),
+        };
+      })}
+      onToggle={(key, value) => onCommit({ style: key as TextStyleToggle, value } satisfies TextFormattingAction)}
+    />
   );
 }
 

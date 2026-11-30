@@ -419,7 +419,8 @@
   border-color: var(--border-active);
 }
 
-.inspector-toggle-button.mixed {
+.inspector-toggle-button.mixed,
+.segmented-control-button.mixed {
   border-style: dashed;
   color: #d4e1f7;
 }

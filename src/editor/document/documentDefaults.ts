@@ -142,6 +142,8 @@ export function createTextItem(position?: Partial<TextCanvasItem>): TextCanvasIt
     fontSize: 42,
     fontStyle: 'normal',
     fontWeight: 'normal',
+    underline: false,
+    strikethrough: false,
     fill: '#ffffff',
     secondaryFill: '#0840e9',
     gradientEnabled: false,

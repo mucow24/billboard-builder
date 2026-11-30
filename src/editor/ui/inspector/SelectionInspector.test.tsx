@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -463,6 +463,73 @@ describe('SelectionInspector', () => {
     expect(onItemChange.mock.calls[3]?.[0](second)).toEqual({
       fill: '#abcdef12',
     });
+  });
+
+  it('shows bold, italic, underline and strikethrough side by side as one Formatting field', async () => {
+    const user = userEvent.setup();
+    const onItemChange = vi.fn();
+    const textItem = createTextItem({ fontWeight: 'bold', strikethrough: true });
+
+    render(
+      <SelectionInspector
+        availableFonts={[]}
+        fonts={[]}
+        onGroupOpacityChange={vi.fn()}
+        onItemChange={onItemChange}
+        selectedNodeCount={1}
+        selectedItems={[textItem]}
+      />
+    );
+
+    const group = screen.getByRole('group', { name: 'Formatting' });
+    const buttons = within(group).getAllByRole('button');
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Bold',
+      'Italic',
+      'Underline',
+      'Strikethrough',
+    ]);
+    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false', 'true']);
+    // One field, not a row each.
+    expect(screen.queryByText('Bold:')).toBeNull();
+    expect(screen.getByText('Formatting:')).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText('Underline'));
+    expect(expectLatestChange(onItemChange, textItem)).toEqual({ underline: true });
+    await user.click(screen.getByLabelText('Strikethrough'));
+    expect(expectLatestChange(onItemChange, textItem)).toEqual({ strikethrough: false });
+    await user.click(screen.getByLabelText('Bold'));
+    expect(expectLatestChange(onItemChange, textItem)).toEqual({ fontWeight: 'normal' });
+    await user.click(screen.getByLabelText('Italic'));
+    expect(expectLatestChange(onItemChange, textItem)).toEqual({ fontStyle: 'italic' });
+  });
+
+  it('marks only the Formatting buttons whose style part of the selection has as mixed, and turns those on', async () => {
+    const user = userEvent.setup();
+    const onItemChange = vi.fn();
+    const first = createTextItem({ underline: true, fontStyle: 'italic' });
+    const second = createTextItem({ underline: false, fontStyle: 'italic' });
+
+    render(
+      <SelectionInspector
+        availableFonts={[]}
+        fonts={[]}
+        onGroupOpacityChange={vi.fn()}
+        onItemChange={onItemChange}
+        selectedNodeCount={2}
+        selectedItems={[first, second]}
+      />
+    );
+
+    const underline = screen.getByLabelText('Underline');
+    expect(underline).toHaveClass('mixed');
+    expect(underline).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByLabelText('Italic')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Italic')).not.toHaveClass('mixed');
+    expect(screen.getByLabelText('Strikethrough')).not.toHaveClass('mixed');
+
+    await user.click(underline);
+    expect(expectLatestChange(onItemChange, second)).toEqual({ underline: true });
   });
 
   it('shows dynamic shared fields across different item kinds', () => {

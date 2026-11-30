@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
 import type { TextCanvasItem } from '../../document/documentTypes';
 import { fakeMeasurer, fakeOutlineFont, makeSvgDeps, fakeRasterizer } from '../../../test/svgExportFakes';
+import { textDecorationLine } from '../../rendering/textDecoration';
 import { documentToSvg } from './documentToSvg';
 import { exportToSvg } from './exportToSvg';
 import type { OutlineResult } from './svgExportTypes';
@@ -95,6 +96,66 @@ describe('text with tags exported to SVG', () => {
       'url(#grad-layer)',
       'url(#grad-layer)',
     ]);
+  });
+
+  describe('underline and strikethrough', () => {
+    const rectTags = (svg: string) => svg.match(/<rect [^>]*>/g) ?? [];
+    const attr = (tag: string | undefined, name: string) => tag?.match(new RegExp(` ${name}="([^"]+)"`))?.[1];
+    const boxOf = (tag: string | undefined) => ['x', 'y', 'width', 'height'].map((name) => Number(attr(tag, name)));
+
+    it('writes a rect under a <u> run and through an <s> run, in the run\'s colour', () => {
+      const { svg } = exportLayer({ text: 'ab<u>cd</u> <color=#f00><s>ef</s></color>' });
+      const under = textDecorationLine('underline', 20);
+      const through = textDecorationLine('strikethrough', 20);
+
+      const rects = rectTags(svg);
+      expect(rects.map(boxOf)).toEqual([
+        [20, 8 + under.offset, 20, under.thickness],
+        [50, 8 + through.offset, 20, through.thickness],
+      ]);
+      expect(rects.map((tag) => attr(tag, 'fill'))).toEqual(['#ffffff', '#ff0000']);
+      // The glyphs are written as without the lines.
+      expect(pathTags(svg)).toHaveLength(3);
+    });
+
+    it('underlines every line of a layer that is underlined as a whole, tags or none', () => {
+      const { svg } = exportLayer({ text: 'abc\nde', underline: true });
+      const { offset } = textDecorationLine('underline', 20);
+      expect(rectTags(svg).map(boxOf).map(([x, y, width]) => [x, y, width])).toEqual([
+        [0, 8 + offset, 30],
+        [0, 28 + offset, 20],
+      ]);
+      expect(pathTags(svg).map(penPositions)).toEqual([
+        [[0, 8], [10, 8], [20, 8]],
+        [[0, 28], [10, 28]],
+      ]);
+    });
+
+    it('writes no rect for a layer without a line', () => {
+      expect(rectTags(exportLayer({ text: 'ab<b>cd</b>' }).svg)).toEqual([]);
+      expect(rectTags(exportLayer({ text: 'abcd' }).svg)).toEqual([]);
+    });
+
+    it('paints the line of a tagged gradient with a gradient across its fragment\'s box', () => {
+      const { svg } = exportLayer({ text: '<u><gradient start=#f00 end=#00f angle=90>abcd</gradient></u>' });
+      const [rect] = rectTags(svg);
+      const id = attr(rect, 'fill')?.match(/^url\(#(.+)\)$/)?.[1];
+      expect(id).toBeDefined();
+      expect(svg).toMatch(new RegExp(`<linearGradient id="${id}"[^>]* x1="0" y1="10" x2="40" y2="10"`));
+    });
+
+    it('outlines the line as the glyphs are outlined, under every fill', () => {
+      const { svg } = exportLayer({ text: 'ab', strikethrough: true, stroke: '#00ff00ff', strokeWidth: 4 });
+      const [outline, fill] = rectTags(svg);
+      expect(attr(outline, 'fill')).toBe('none');
+      expect(attr(outline, 'stroke-width')).toBe('4');
+      expect(attr(outline, 'stroke-linejoin')).toBe('round');
+      expect(attr(fill, 'fill')).toBe('#ffffff');
+      expect(boxOf(outline)).toEqual(boxOf(fill));
+      const firstFilledGlyphs = pathTags(svg).find((tag) => attr(tag, 'fill') === '#ffffff') ?? '';
+      expect(firstFilledGlyphs).not.toBe('');
+      expect(svg.indexOf(outline ?? 'no outline')).toBeLessThan(svg.indexOf(firstFilledGlyphs));
+    });
   });
 
   it('asks for the font of each run\'s own weight and style', () => {

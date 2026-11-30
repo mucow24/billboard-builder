@@ -164,3 +164,66 @@ export function ToggleGroupInput({
     </FieldShell>
   );
 }
+
+export interface ToggleRowOption {
+  /** Whether the toggle is on; null where the selection is mixed. */
+  active: boolean | null;
+  ariaLabel: string;
+  icon: ReactNode;
+  key: string;
+  mixed?: boolean;
+  tooltip?: string;
+}
+
+interface ToggleRowInputProps {
+  disabled?: boolean;
+  label: string;
+  /** `value` is what the toggle `key` turns to: on, where it was off or mixed. */
+  onToggle: (key: string, value: boolean) => void;
+  options: readonly ToggleRowOption[];
+  tooltip?: string;
+}
+
+/**
+ * Independent on/off toggles side by side under one label, looking like a
+ * SegmentedSelectInput: any number of them can be on at once.
+ */
+export function ToggleRowInput({
+  disabled = false,
+  label,
+  onToggle,
+  options,
+  tooltip,
+}: ToggleRowInputProps) {
+  const anyMixed = options.some((option) => option.mixed);
+  return (
+    <FieldShell hint={anyMixed ? 'Mixed' : undefined} label={label} tooltip={tooltip}>
+      <div
+        className="segmented-control inspector-segmented-control inspector-toggle-row"
+        role="group"
+        aria-label={label}
+        style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+      >
+        {options.map((option) => {
+          const on = !option.mixed && Boolean(option.active);
+          return (
+            <button
+              key={option.key}
+              type="button"
+              className={['segmented-control-button', on ? 'active' : '', option.mixed ? 'mixed' : '']
+                .filter(Boolean)
+                .join(' ')}
+              aria-label={option.ariaLabel}
+              aria-pressed={on}
+              disabled={disabled}
+              title={option.tooltip}
+              onClick={() => onToggle(option.key, !on)}
+            >
+              {option.icon}
+            </button>
+          );
+        })}
+      </div>
+    </FieldShell>
+  );
+}

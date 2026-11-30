@@ -6,6 +6,7 @@ export {
   CheckboxInput,
   ToggleButtonInput,
   ToggleGroupInput,
+  ToggleRowInput,
 } from './controls/ToggleControls';
 export { SelectInput, SegmentedSelectInput, SegmentedIconButton } from './controls/SelectControls';
 export { FontPickerInput } from './controls/FontPickerInput';

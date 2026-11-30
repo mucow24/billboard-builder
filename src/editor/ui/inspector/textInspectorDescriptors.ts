@@ -1,13 +1,20 @@
+import {
+  hasTextStyle,
+  TEXT_STYLE_TOGGLES,
+  textStyleChange,
+  type TextStyleToggle,
+} from '../../core/textStyleToggle';
 import type {
+  CanvasItem,
   TextAlign,
   TextVerticalAlign,
 } from '../../document/documentTypes';
 import {
   renderAlignField,
-  renderBoldField,
   renderFontFamilyField,
-  renderItalicField,
+  renderTextFormattingField,
   renderVerticalAlignField,
+  type TextFormattingAction,
 } from './selectionInspectorRenderers';
 import {
   ALIGN_OPTIONS,
@@ -25,7 +32,6 @@ import {
   VERTICAL_ALIGN_OPTIONS,
 } from './inspectorFieldHelpers';
 import type { CustomFieldDescriptor, InspectorFieldDescriptor } from './selectionInspectorModel';
-import { modKey } from '../toolbarUtils';
 
 function createFontFamilyField(): CustomFieldDescriptor {
   return createCustomField({
@@ -52,6 +58,34 @@ function createFontFamilyField(): CustomFieldDescriptor {
   });
 }
 
+/**
+ * Bold, italic, underline and strikethrough as one field: four buttons side by
+ * side, each on or off by itself. A selector per style carries its state, so
+ * that each button shows its own "mixed"; the field's own value is not shown.
+ */
+function createTextFormattingField(): CustomFieldDescriptor {
+  const has = (style: TextStyleToggle) => (item: CanvasItem) =>
+    item.kind === 'text' && hasTextStyle(item, style);
+  return createCustomField({
+    buildChange: (_context, nextValue) => {
+      const { style, value } = nextValue as TextFormattingAction;
+      return textStyleChange(style, value);
+    },
+    fieldOrder: 40,
+    getValue: () => null,
+    label: 'Formatting',
+    tooltip: 'Make the text bold, italic, underlined or struck through.',
+    propertyKey: 'formatting',
+    render: renderTextFormattingField,
+    sectionKey: 'text',
+    sectionLabel: 'Text',
+    sectionOrder: SECTION_ORDER.text,
+    selectors: Object.fromEntries(TEXT_STYLE_TOGGLES.map((style) => [style, has(style)])),
+
+    valueType: 'custom',
+  });
+}
+
 export function createTextDescriptors(): InspectorFieldDescriptor[] {
   return [
     createGradientFillDescriptor(),
@@ -63,7 +97,8 @@ export function createTextDescriptors(): InspectorFieldDescriptor[] {
       label: 'Text content',
       tooltip:
         'The words shown in this text box. Press Enter to start a new line. ' +
-        'Tags style part of the text: <b>bold</b>, <i>italic</i>, <color=red>colour</color>, ' +
+        'Tags style part of the text: <b>bold</b>, <i>italic</i>, <u>underline</u>, ' +
+        '<s>strikethrough</s>, <color=red>colour</color>, ' +
         '<gradient start=red end=blue angle=90>gradient</gradient>. ' +
         'Text inside <noparse> and </noparse> is shown as typed.',
       multiline: true,
@@ -95,38 +130,7 @@ export function createTextDescriptors(): InspectorFieldDescriptor[] {
 
       valueType: 'number',
     }),
-    createCustomField({
-      buildChange: (_context, nextValue) => ({
-        fontWeight: nextValue ? 'bold' : 'normal',
-      }),
-      fieldOrder: 40,
-      getValue: (item) => item.kind === 'text' && item.fontWeight === 'bold',
-      label: 'Bold',
-      tooltip: `Make the text bold (${modKey}+B).`,
-      propertyKey: 'fontWeight',
-      render: renderBoldField,
-      sectionKey: 'text',
-      sectionLabel: 'Text',
-      sectionOrder: SECTION_ORDER.text,
-
-      valueType: 'boolean',
-    }),
-    createCustomField({
-      buildChange: (_context, nextValue) => ({
-        fontStyle: nextValue ? 'italic' : 'normal',
-      }),
-      fieldOrder: 50,
-      getValue: (item) => item.kind === 'text' && item.fontStyle === 'italic',
-      label: 'Italic',
-      tooltip: `Make the text italic (${modKey}+I).`,
-      propertyKey: 'fontStyle',
-      render: renderItalicField,
-      sectionKey: 'text',
-      sectionLabel: 'Text',
-      sectionOrder: SECTION_ORDER.text,
-
-      valueType: 'boolean',
-    }),
+    createTextFormattingField(),
     createCustomField({
       buildChange: (_context, nextValue) => ({
         align: String(nextValue) as TextAlign,

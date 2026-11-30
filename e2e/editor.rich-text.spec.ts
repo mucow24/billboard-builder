@@ -64,6 +64,18 @@ const CASES: RichCase[] = [
     id: 'emoji in tagged runs',
     text: `HH <b>H${String.fromCodePoint(0x1f44d)}H</b> <color=#f00>${String.fromCodePoint(0x2764, 0xfe0f)}H</color>`,
   },
+  // Rows are read by their index above: new cases go at the end.
+  {
+    // Lines under and through runs, in each run's own paint.
+    id: 'underline and strikethrough tags',
+    text: 'HH <u>HH <color=#f00>HH</color></u> <s>H<gradient start=#f00 end=#00f angle=90>HH</gradient></s>',
+  },
+  {
+    // A layer underlined as a whole has no tags, and is laid out by its lines all the same.
+    id: 'underlined layer without tags',
+    text: 'HHH HH\nHH',
+    overrides: { underline: true, strikethrough: true, align: 'center' },
+  },
 ];
 
 const FONTS = [
@@ -331,6 +343,149 @@ test.describe('rich text on the canvas', () => {
     expect(report.ink, 'ink of the layer without a shadow').toBeGreaterThan(5000);
     expect(report.shadowPixels, 'shadow showing beside the text').toBeGreaterThan(500);
     expect(report.covered, 'ink with a shadow on top of it').toBe(0);
+  });
+
+  // Underline and strikethrough are rectangles drawn beside the text, not part
+  // of it, so nothing gives them the text's outline or shadow for free. Three
+  // layers of "HH HH": outlined in green; the same with both lines; and one
+  // with a tagged underline and a green shadow thrown 100 px straight down.
+  test('draws underline and strikethrough with the outline and the shadow of the text', async ({ page }, testInfo) => {
+    const layer = (id: string, row: number, overrides: Record<string, unknown>) =>
+      createTextFixture({
+        id,
+        name: id,
+        zIndex: row + 1,
+        text: 'HH HH',
+        fontFamily: 'Barlow',
+        fontSize: 80,
+        lineHeight: 1.1,
+        x: BOX.x,
+        y: rowTop(row) + 10,
+        width: BOX.width,
+        height: BOX.height,
+        ...overrides,
+      });
+    const outline = { stroke: '#00ff00ff', strokeWidth: 6 };
+
+    await openFreshEditor(page);
+    await waitForBundledFonts(page);
+    await uploadProject(
+      page,
+      {
+        ...createProjectDocument([
+          layer('outlined', 0, outline),
+          layer('outlined-lines', 1, { ...outline, underline: true, strikethrough: true }),
+          layer('shadowed-underline', 2, {
+            text: 'HH <u>HH</u>',
+            shadow: { color: '#00ff00', blur: 0, offsetX: 0, offsetY: 100, opacity: 1 },
+          }),
+        ]),
+        canvas: { width: CANVAS_WIDTH, height: 3 * ROW_HEIGHT },
+        fonts: FONTS,
+      },
+      'text-lines.json',
+    );
+    const download = await captureDownload(page, async () => {
+      await clickToolbarPopoverItem(page, 'Export', 'PNG');
+    });
+    const png = await fs.readFile(await download.path());
+    await fs.writeFile(testInfo.outputPath('text-lines.png'), png);
+
+    const rows = await page.evaluate(
+      async ({ pngBase64, rowHeight, width }) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${pngBase64}`;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d', { willReadFrequently: true })!;
+        context.drawImage(image, 0, 0);
+        const scale = image.naturalWidth / width;
+        const height = Math.round(rowHeight * scale);
+
+        return [0, 1, 2].map((row) => {
+          const { data } = context.getImageData(0, row * height, canvas.width, height);
+          const kindAt = (x: number, y: number) => {
+            const at = (y * canvas.width + x) * 4;
+            if (data[at + 3] < 250) return null;
+            if (data[at] > 235 && data[at + 1] > 235 && data[at + 2] > 235) return 'white';
+            return data[at + 1] > 200 && data[at] < 60 && data[at + 2] < 60 ? 'green' : null;
+          };
+          const boundsOf = (kind: 'white' | 'green', fromY = 0) => {
+            const bounds = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+            for (let y = fromY; y < height; y += 1) {
+              for (let x = 0; x < canvas.width; x += 1) {
+                if (kindAt(x, y) !== kind) continue;
+                bounds.left = Math.min(bounds.left, x);
+                bounds.right = Math.max(bounds.right, x);
+                bounds.top = Math.min(bounds.top, y);
+                bounds.bottom = Math.max(bounds.bottom, y);
+              }
+            }
+            return Number.isFinite(bounds.left)
+              ? {
+                  left: bounds.left / scale,
+                  right: bounds.right / scale,
+                  top: bounds.top / scale,
+                  bottom: bounds.bottom / scale,
+                }
+              : null;
+          };
+          // How many separate stretches of white a column has, top to bottom.
+          const whiteStretches = (x: number) => {
+            let stretches = 0;
+            let inWhite = false;
+            for (let y = 0; y < height; y += 1) {
+              const white = kindAt(Math.round(x * scale), y) === 'white';
+              if (white && !inWhite) stretches += 1;
+              inWhite = white;
+            }
+            return stretches;
+          };
+          return { white: boundsOf('white'), green: boundsOf('green'), boundsOf, whiteStretches };
+        }).map((row, index, all) => {
+          // The gap between the two words, from the layer without lines; the
+          // white below its capitals' feet, where only an underline can be.
+          const plain = all[0].white!;
+          const gapX = (plain.left + plain.right) / 2;
+          return {
+            index,
+            white: row.white,
+            green: row.green,
+            stretchesInGap: row.whiteStretches(gapX),
+            belowFeet: row.boundsOf('white', Math.round((plain.bottom + 2) * scale)),
+          };
+        });
+      },
+      { pngBase64: png.toString('base64'), rowHeight: ROW_HEIGHT, width: CANVAS_WIDTH },
+    );
+    const [plain, lined, shadowed] = rows;
+
+    // Without lines: nothing below the feet of the capitals, nothing between the words.
+    expect(plain.belowFeet, 'no lines: white below the capitals').toBeNull();
+    expect(plain.stretchesInGap, 'no lines: white between the words').toBe(0);
+
+    // Both lines run from one end of the text to the other, across the space.
+    expect(lined.stretchesInGap, 'lines between the words: one through, one under').toBe(2);
+    expect(lined.belowFeet, 'an underline below the capitals').not.toBeNull();
+    expect(lined.belowFeet!.left, 'underline starts with the text').toBeLessThanOrEqual(plain.white!.left + 1);
+    expect(lined.belowFeet!.right, 'underline ends with the text').toBeGreaterThanOrEqual(plain.white!.right - 1);
+    // The lines are outlined as the glyphs are: the outline reaches below the underline.
+    expect(lined.green!.bottom, 'outline below the underline').toBeGreaterThan(lined.belowFeet!.bottom + 1);
+    expect(lined.green!.bottom, 'outline lower than without lines').toBeGreaterThan(plain.green!.bottom + 1);
+
+    // A tagged underline is under its run alone, and casts the shadow with it.
+    expect(shadowed.belowFeet, 'a tagged underline').not.toBeNull();
+    expect(shadowed.belowFeet!.left, 'the underline starts at its run').toBeGreaterThan(plain.white!.left + 100);
+    expect(
+      Math.abs(shadowed.green!.bottom - (shadowed.belowFeet!.bottom + 100)),
+      'the shadow of the underline, 100 px below it',
+    ).toBeLessThanOrEqual(1.5);
+    expect(
+      Math.abs(shadowed.green!.left - plain.white!.left),
+      'the shadow of the text without a line',
+    ).toBeLessThanOrEqual(1.5);
   });
 
   // The SVG export lays tagged text out with the layout the canvas draws from.
