@@ -474,7 +474,7 @@ A scenario only counts as fully proven if it has at least one A-class assertion 
 
 ### Scenarios with A-class assertions (fully proven)
 
-CS-01 through CS-18, GD-01 through GD-15, NI-01, NI-04, NI-05, NI-11, NI-12, ST-01 through ST-12, ST-13, ST-14, ST-15, ST-16, IC-01 through IC-13, GT-04 through GT-11, GT-09, all LY/PI/TL/KB/CB/FL entries, all UI entries. For UI-01 to UI-04, UI-06 and UI-07 the A-class assertions are the Layers row and Properties panel of the same tests; the handles, overlays and outlines themselves are drawn on the canvas with no DOM, so they are checked through the stage debug state (B-class, see section 14).
+CS-01 through CS-18, GD-01 through GD-15, NI-01, NI-04, NI-05, NI-11, NI-12, ST-01 through ST-12, ST-13, ST-14, ST-15, ST-16, IC-01 through IC-13, GT-04 through GT-11, GT-09, all LY/PI/TL/KB/CB/FL entries, all UI entries except UI-01 to UI-04, UI-06 and UI-07. Those six are not fully proven: their tests check the Layers row and Properties panel (A-class), but the handles, overlays and outlines their Visible Result column requires are drawn on the canvas with no DOM, so they are checked through the stage debug state only (B-class, see section 14).
 
 ### Scenarios with A-class assertions added during audit
 

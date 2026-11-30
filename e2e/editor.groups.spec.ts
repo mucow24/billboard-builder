@@ -395,7 +395,7 @@ test.describe('editor groups', () => {
     await expect(page.locator('.layer-row.active')).toHaveCount(0);
   });
 
-  test('GD-08 drills into grouped text from the canvas without leaving browser text selection or stealing toolbar focus', async ({
+  test('GD-08 UI-02 drills into grouped text from the canvas without leaving browser text selection or stealing toolbar focus', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([
