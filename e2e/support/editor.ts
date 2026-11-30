@@ -2043,6 +2043,7 @@ async function clearPersistence(page: Page) {
   await page.evaluate(async (version) => {
     window.localStorage.removeItem('billboard-builder:favorites:v1');
     window.localStorage.removeItem('billboard-builder:templates:v1');
+    window.localStorage.removeItem('billboard-builder:library-sort:v1');
     await new Promise<void>((resolve, reject) => {
       const request = indexedDB.open('billboard-builder', version);
       request.onerror = () => reject(request.error);

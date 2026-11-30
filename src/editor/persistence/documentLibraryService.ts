@@ -16,6 +16,13 @@ export interface DocumentLibraryEntry {
   createdAt: number;
   /** When the document was last saved to the library, in ms since the epoch. */
   updatedAt: number;
+  /**
+   * When the document last became the open one in the editor (opened from the
+   * library, first saved, or made as a copy), in ms since the epoch. Missing for
+   * a document never opened that way, such as a duplicate, or one saved before
+   * the library kept this date.
+   */
+  openedAt?: number;
   /** The fonts the saved version uses, so stored uploaded fonts it needs are kept. */
   fonts: DocumentFontReference[];
 }
@@ -39,6 +46,7 @@ const entrySchema = z.object({
   name: z.string().min(1),
   createdAt: z.number(),
   updatedAt: z.number(),
+  openedAt: z.number().optional(),
   fonts: z.array(
     z.object({
       family: z.string(),

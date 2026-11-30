@@ -12,6 +12,12 @@
   backdrop-filter: blur(3px);
 }
 
+/* Hung from the top rather than centred: a search shrinks the dialog, and the
+   search box would otherwise move away from under the pointer as you type. */
+.document-library-backdrop {
+  align-items: flex-start;
+}
+
 .library-dialog {
   display: flex;
   flex-direction: column;
@@ -30,6 +36,7 @@
 
 .library-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 0.75rem;
   padding: 0.9rem 1rem 0.8rem 1.25rem;
@@ -51,6 +58,107 @@
 .library-close {
   align-self: center;
   margin-left: auto;
+}
+
+/* ── Search and sort ── */
+
+.library-toolbar {
+  display: flex;
+  align-self: center;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
+.library-toolbar + .library-close {
+  margin-left: 0.25rem;
+}
+
+.library-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.library-search-icon {
+  position: absolute;
+  left: 0.5rem;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.library-search-input,
+.library-sort-select {
+  height: 1.9rem;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-base);
+  background-color: var(--surface-hover);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+}
+
+.library-search-input {
+  width: 13rem;
+  padding: 0 1.6rem 0 1.7rem;
+}
+
+.library-search-input::placeholder {
+  color: var(--text-disabled);
+}
+
+/* The clear button below stands in for the browser's own. */
+.library-search-input::-webkit-search-cancel-button,
+.library-search-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.library-search-clear {
+  position: absolute;
+  right: 0.3rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.2rem;
+  height: 1.2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.library-search-clear:hover,
+.library-search-clear:focus-visible {
+  background: rgba(148, 163, 184, 0.18);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.library-sort-select {
+  padding: 0 0.4rem;
+  cursor: pointer;
+}
+
+.library-search-input:hover,
+.library-sort-select:hover {
+  border-color: var(--border-strong);
+}
+
+.library-search-input:focus,
+.library-sort-select:focus-visible {
+  border-color: var(--border-active);
+  outline: none;
+}
+
+.library-sort-direction {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 1.9rem;
+  padding: 0 0.6rem 0 0.45rem;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .library-empty {

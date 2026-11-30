@@ -252,8 +252,9 @@ test.describe('document library', () => {
     await expect(layerRows(page)).toHaveCount(1);
     await expect(unsavedDot(page)).toHaveCount(0);
 
+    // "Beta" was saved on the way out, but "Alpha" was opened after that: it is listed first.
     dialog = await openLibrary(page);
-    expect(await libraryNames(dialog)).toEqual(['Beta', 'Alpha']);
+    expect(await libraryNames(dialog)).toEqual(['Alpha', 'Beta']);
     await expect(libraryCards(dialog).filter({ hasText: 'Alpha' }).getByText('Open', { exact: true })).toBeVisible();
 
     // Nothing is unsaved now, so nothing is asked.
@@ -631,5 +632,66 @@ test.describe('document library', () => {
       'Part of the library could not be read. Some canvases may be missing from this list.',
     );
     expect((await libraryNames(dialog)).sort()).toEqual(['Alpha', 'Beta']);
+  });
+
+  test('LIB-14 searches the library by name and sorts it, last opened first, remembering the order across a reload', async ({ page }) => {
+    await openEditorWithAlphaAndBeta(page);
+
+    let dialog = await openLibrary(page);
+    // Last opened first: each was opened as it was first saved, Beta last.
+    await expect(dialog.getByRole('combobox', { name: 'Sort by' })).toHaveValue('opened');
+    await expect(dialog.locator('.library-card-name')).toHaveText(['Beta', 'Alpha']);
+
+    // Opening Alpha puts it first.
+    await dialog.getByRole('button', { name: 'Open Alpha' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId('canvas-name-display')).toHaveText('Alpha');
+    dialog = await openLibrary(page);
+    await expect(dialog.locator('.library-card-name')).toHaveText(['Alpha', 'Beta']);
+    await expect(dialog.locator('.library-card-date').first()).toHaveText(/^Opened \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+
+    const sortBy = dialog.getByRole('combobox', { name: 'Sort by' });
+    await sortBy.selectOption({ label: 'Date saved' });
+    await expect(dialog.locator('.library-card-name')).toHaveText(['Beta', 'Alpha']);
+
+    const search = dialog.getByRole('searchbox', { name: 'Search canvases by name' });
+    await search.fill('ALP');
+    await expect(libraryCards(dialog)).toHaveCount(1);
+    await expect(dialog.locator('.library-card-name')).toHaveText(['Alpha']);
+    await expect(dialog.getByText('1 of 2 canvases')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Clear search' }).click();
+    await expect(libraryCards(dialog)).toHaveCount(2);
+    await expect(search).toBeFocused();
+
+    // Escape clears a search before it closes the library.
+    await search.fill('zzz');
+    await expect(dialog.getByRole('status')).toHaveText('No canvas names match "zzz".');
+    await page.keyboard.press('Escape');
+    await expect(search).toHaveValue('');
+    await expect(dialog).toBeVisible();
+
+    await sortBy.selectOption({ label: 'Name' });
+    await expect(dialog.locator('.library-card-name')).toHaveText(['Alpha', 'Beta']);
+    await dialog.getByRole('button', { name: 'A to Z' }).click();
+    await expect(dialog.getByRole('button', { name: 'Z to A' })).toBeVisible();
+    await expect(dialog.locator('.library-card-name')).toHaveText(['Beta', 'Alpha']);
+
+    await sortBy.selectOption({ label: 'Date created' });
+    await expect(dialog.getByRole('button', { name: 'Newest first' })).toBeVisible();
+    await expect(dialog.locator('.library-card-name')).toHaveText(['Beta', 'Alpha']);
+    await expect(dialog.locator('.library-card-date').first()).toHaveText(/^Created \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+    await dialog.getByRole('button', { name: 'Newest first' }).click();
+    await expect(dialog.locator('.library-card-name')).toHaveText(['Alpha', 'Beta']);
+
+    await page.reload();
+    await waitForEditor(page);
+    dialog = await openLibrary(page);
+    await expect(dialog.getByRole('combobox', { name: 'Sort by' })).toHaveValue('created');
+    await expect(dialog.getByRole('button', { name: 'Oldest first' })).toBeVisible();
+    await expect(dialog.locator('.library-card-name')).toHaveText(['Alpha', 'Beta']);
+
+    // When Alpha was opened is stored too.
+    await dialog.getByRole('combobox', { name: 'Sort by' }).selectOption({ label: 'Date opened' });
+    await expect(dialog.locator('.library-card-name')).toHaveText(['Alpha', 'Beta']);
   });
 });

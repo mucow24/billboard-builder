@@ -1,11 +1,27 @@
-import { CopyIcon, Cross2Icon, DownloadIcon, Pencil1Icon, TrashIcon } from '@radix-ui/react-icons';
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import {
+  CaretSortIcon,
+  CopyIcon,
+  Cross2Icon,
+  DownloadIcon,
+  MagnifyingGlassIcon,
+  Pencil1Icon,
+  TrashIcon,
+} from '@radix-ui/react-icons';
+import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import type { DocumentLibraryEntry } from '../persistence/documentLibraryService';
+import {
+  filterAndSortLibraryEntries,
+  LIBRARY_SORT_FIELD_LABELS,
+  LIBRARY_SORT_FIELDS,
+  type LibrarySortField,
+  librarySortDirectionLabel,
+} from './librarySort';
+import { useLibrarySortPreference } from './useLibrarySortPreference';
 import { useModalDialog } from './useModalDialog';
 
 interface DocumentLibraryDialogProps {
-  /** The documents in the library, in the order to show them. */
+  /** The documents in the library. The dialog sorts them as the user chose. */
   entries: DocumentLibraryEntry[];
   /** False when the library could not be read, or not all of it: `entries` may be missing documents. */
   entriesKnown: boolean;
@@ -38,10 +54,26 @@ function formatSavedAt(timestamp: number): string {
   return new Date(timestamp).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+/**
+ * The date a card shows for `field`, with its label. A document with no date of
+ * opening shows its last save, which is what sorting by opening uses for it.
+ */
+function cardDate(entry: DocumentLibraryEntry, field: LibrarySortField): [string, number] {
+  if (field === 'created') {
+    return ['Created', entry.createdAt];
+  }
+  if (field === 'opened' && entry.openedAt !== undefined) {
+    return ['Opened', entry.openedAt];
+  }
+  return ['Saved', entry.updatedAt];
+}
+
 interface LibraryCardProps {
   entry: DocumentLibraryEntry;
   /** The preview image as a data URL; undefined when there is none, or it has not been read yet. */
   preview: string | undefined;
+  /** Which date the card shows: the one the library is sorted by, or the last save while sorted by name. */
+  shownDate: LibrarySortField;
   isCurrent: boolean;
   hasUnsavedChanges: boolean;
   onOpen: () => void;
@@ -54,6 +86,7 @@ interface LibraryCardProps {
 function LibraryCard({
   entry,
   preview,
+  shownDate,
   isCurrent,
   hasUnsavedChanges,
   onOpen,
@@ -69,6 +102,7 @@ function LibraryCard({
   const cancelDeleteRef = useRef<HTMLButtonElement | null>(null);
   const deleteButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousModeRef = useRef(mode);
+  const [dateLabel, shownTimestamp] = cardDate(entry, shownDate);
 
   useEffect(() => {
     const previousMode = previousModeRef.current;
@@ -185,8 +219,8 @@ function LibraryCard({
         </div>
       ) : (
         <div className="library-card-footer">
-          <span className="library-card-date" title={`Saved ${formatSavedAt(entry.updatedAt)}`}>
-            Saved {formatSavedDate(entry.updatedAt)}
+          <span className="library-card-date" title={`${dateLabel} ${formatSavedAt(shownTimestamp)}`}>
+            {dateLabel} {formatSavedDate(shownTimestamp)}
           </span>
           <div className="library-card-actions">
             <button
@@ -254,12 +288,42 @@ export function DocumentLibraryDialog({
 }: DocumentLibraryDialogProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const [query, setQuery] = useState('');
+  const sort = useLibrarySortPreference();
 
   const handleKeyDown = useModalDialog(dialogRef, onClose);
 
+  const visibleEntries = useMemo(
+    () =>
+      filterAndSortLibraryEntries({
+        entries,
+        query,
+        field: sort.field,
+        direction: sort.direction,
+      }),
+    [entries, query, sort.field, sort.direction],
+  );
+  const filtering = query.trim().length > 0;
+  const canvasCount = entries.length === 1 ? '1 canvas' : `${entries.length} canvases`;
+
+  function clearSearch() {
+    setQuery('');
+    searchInputRef.current?.focus();
+  }
+
+  function handleSearchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Escape' && query.length > 0) {
+      // Only clears the search: the dialog stays open.
+      event.preventDefault();
+      event.stopPropagation();
+      clearSearch();
+    }
+  }
+
   return (
     <div
-      className="library-backdrop"
+      className="library-backdrop document-library-backdrop"
       data-testid="library-backdrop"
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) {
@@ -281,8 +345,58 @@ export function DocumentLibraryDialog({
             Library
           </h2>
           <span className="library-count">
-            {entries.length === 1 ? '1 canvas' : `${entries.length} canvases`}
+            {filtering ? `${visibleEntries.length} of ${canvasCount}` : canvasCount}
           </span>
+          {entries.length > 0 ? (
+            <div className="library-toolbar" role="search">
+              <div className="library-search">
+                <MagnifyingGlassIcon className="library-search-icon" width={14} height={14} aria-hidden />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  className="library-search-input"
+                  aria-label="Search canvases by name"
+                  placeholder="Search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={handleSearchKeyDown}
+                />
+                {query.length > 0 ? (
+                  <button
+                    type="button"
+                    className="library-search-clear"
+                    aria-label="Clear search"
+                    title="Clear search"
+                    onClick={clearSearch}
+                  >
+                    <Cross2Icon width={12} height={12} />
+                  </button>
+                ) : null}
+              </div>
+              <select
+                className="library-sort-select"
+                aria-label="Sort by"
+                title="Sort by"
+                value={sort.field}
+                onChange={(event) => sort.setField(event.target.value as LibrarySortField)}
+              >
+                {LIBRARY_SORT_FIELDS.map((field) => (
+                  <option key={field} value={field}>
+                    {LIBRARY_SORT_FIELD_LABELS[field]}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="library-button library-sort-direction"
+                title="Reverse the order"
+                onClick={sort.reverse}
+              >
+                <CaretSortIcon width={15} height={15} aria-hidden />
+                {librarySortDirectionLabel(sort.field, sort.direction)}
+              </button>
+            </div>
+          ) : null}
           <button
             type="button"
             className="library-icon-button library-close"
@@ -307,13 +421,18 @@ export function DocumentLibraryDialog({
               Nothing saved yet. Canvas &gt; Save &gt; To library puts the open canvas here.
             </p>
           ) : null
+        ) : visibleEntries.length === 0 ? (
+          <p className="library-empty" role="status">
+            No canvas names match &quot;{query.trim()}&quot;.
+          </p>
         ) : (
           <ul className="library-grid" aria-label="Saved canvases">
-            {entries.map((entry) => (
+            {visibleEntries.map((entry) => (
               <LibraryCard
                 key={entry.id}
                 entry={entry}
                 preview={previews[entry.id]}
+                shownDate={sort.field}
                 isCurrent={entry.id === currentDocumentId}
                 hasUnsavedChanges={currentDocumentHasUnsavedChanges}
                 onOpen={() => onOpen(entry.id)}

@@ -217,6 +217,8 @@ export function useDocumentLibraryController({
         name: editorDocument.name,
         createdAt: existingEntry?.createdAt ?? now,
         updatedAt: now,
+        // A document saved for the first time is the open one, so it counts as opened now.
+        openedAt: existingEntry ? existingEntry.openedAt : now,
         fonts: editorDocument.fonts,
       };
       try {
@@ -340,8 +342,30 @@ export function useDocumentLibraryController({
         }
         await restoreUploadedFonts(libraryDocument.fonts);
         await putDocumentInEditor(libraryDocument, id, true);
+        markOpened(id);
         setErrorMessage(null);
         return true;
+      });
+    }
+
+    /**
+     * Records that a library document was just opened, for sorting the library
+     * by when each was last opened. Failing to store that is no reason to fail
+     * the open: the document just keeps its earlier date after a reload.
+     */
+    function markOpened(id: string) {
+      const entry = useDocumentLibrarySession
+        .getState()
+        .entries.find((candidate) => candidate.id === id);
+      if (!entry) {
+        return;
+      }
+      const openedEntry = { ...entry, openedAt: Date.now() };
+      useDocumentLibrarySession.setState((state) => ({
+        entries: upsertLibraryEntry(state.entries, openedEntry),
+      }));
+      defaultDocumentLibraryService.updateEntry(openedEntry).catch((error: unknown) => {
+        console.warn('When the document was opened could not be stored in the library.', error);
       });
     }
 
@@ -520,6 +544,8 @@ export function useDocumentLibraryController({
           name: copyDocumentContent.name,
           createdAt: now,
           updatedAt: now,
+          // The copy is opened in the editor right away.
+          openedAt: now,
           fonts: copyDocumentContent.fonts,
         };
         try {
