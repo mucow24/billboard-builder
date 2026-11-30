@@ -163,7 +163,7 @@ test.describe('editor canvas entrypoints', () => {
     );
   });
 
-  test('CS-02 CS-03 CS-04 CS-05 CS-06 CS-08 CS-09 CS-11 CS-12 CS-13 selects visible item kinds and honors toggle, marquee, locked, and hidden behavior', async ({
+  test('CS-02 CS-03 CS-04 CS-05 CS-06 CS-08 CS-09 CS-11 CS-12 CS-13 UI-06 UI-07 selects visible item kinds and honors toggle, marquee, locked, and hidden behavior', async ({
     page,
   }) => {
     const rectangle = createRectangleFixture({
@@ -256,6 +256,12 @@ test.describe('editor canvas entrypoints', () => {
     await clickItem(page, 'entry-text');
     await openPropertiesTab(page);
     await expect(page.getByLabel('Text content')).toBeVisible();
+    // UI-07: text gets its own transform box and none of the group overlay.
+    // Canvas affordances have no DOM, so the debug state is the check.
+    const textStageDebug = await readStageDebug(page);
+    expect(textStageDebug.hasShapeHandles).toBe(true);
+    expect(textStageDebug.hasGroupOverlay).toBe(false);
+    expect(textStageDebug.hasLineHandles).toBe(false);
 
     await clickItem(page, 'entry-image');
     await openPropertiesTab(page);
@@ -264,6 +270,10 @@ test.describe('editor canvas entrypoints', () => {
     await clickItem(page, 'entry-line');
     await openPropertiesTab(page);
     await expect(page.getByRole('button', { name: /Geometry/ })).toBeVisible();
+    // UI-06: a straight line gets its two endpoint handles and no transform box.
+    const lineStageDebug = await readStageDebug(page);
+    expect(lineStageDebug.hasLineHandles).toBe(true);
+    expect(lineStageDebug.hasShapeHandles).toBe(false);
 
     // CS-08: Shift-click second item to multi-select
     await clickItem(page, 'entry-rect');

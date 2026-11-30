@@ -289,7 +289,7 @@ test.describe('editor groups', () => {
     await expectActiveLayerLabel(page, 'Rectangle');
   });
 
-  test('GD-01 GD-02 GD-04 GD-05 GD-06 GD-07 CS-01 KB-11 selects from the canvas, drills into nested descendants, clears, and escapes back out', async ({
+  test('GD-01 GD-02 GD-04 GD-05 GD-06 GD-07 CS-01 KB-11 UI-01 UI-04 selects from the canvas, drills into nested descendants, clears, and escapes back out', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([
@@ -340,6 +340,16 @@ test.describe('editor groups', () => {
     await expectActiveLayerLabel(page, 'Outer Group');
     await openPropertiesTab(page);
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toBeVisible();
+    // UI-01: a top-level group gets the group overlay (border, eight handles,
+    // rotater) and no child's own handles. Canvas affordances have no DOM, so
+    // the debug state is the check: the handle and rotater points are null
+    // when the overlay is drawn as an outline only.
+    const groupStageDebug = await readStageDebug(page);
+    expect(groupStageDebug.hasGroupOverlay).toBe(true);
+    expect(Object.keys(groupStageDebug.groupHandleViewportPoints ?? {})).toHaveLength(8);
+    expect(groupStageDebug.groupRotaterViewportPoint).toBeTruthy();
+    expect(groupStageDebug.hasShapeHandles).toBe(false);
+    expect(groupStageDebug.hasLineHandles).toBe(false);
 
     await doubleClickItem(page, 'inner-rect');
     await openLayersTab(page);
@@ -358,6 +368,12 @@ test.describe('editor groups', () => {
     // subgroupOutlineFrames is only verifiable via debug state (no DOM element)
     const stageDebug = await readStageDebug(page);
     expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+    // UI-04: the nested child gets its own handles, the group overlay is gone,
+    // and the one outline is its parent's (Inner Group, from x 340), not the
+    // outer group's (from x 120).
+    expect(stageDebug.hasShapeHandles).toBe(true);
+    expect(stageDebug.hasGroupOverlay).toBe(false);
+    expect(stageDebug.subgroupOutlineFrames?.[0]?.x ?? 0).toBeGreaterThan(300);
 
     await clickEmptyCanvas(page, { x: 40, y: 40 });
     await expect(page.locator('.layer-row.active')).toHaveCount(0);
@@ -379,7 +395,7 @@ test.describe('editor groups', () => {
     await expect(page.locator('.layer-row.active')).toHaveCount(0);
   });
 
-  test('GD-08 drills into grouped text from the canvas without leaving browser text selection or stealing toolbar focus', async ({
+  test('GD-08 UI-02 drills into grouped text from the canvas without leaving browser text selection or stealing toolbar focus', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([
@@ -433,7 +449,7 @@ test.describe('editor groups', () => {
     expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
   });
 
-  test('GD-09 drills into a grouped child through the direct item-hit path', async ({
+  test('GD-09 UI-02 drills into a grouped child through the direct item-hit path', async ({
     page,
     browserName,
   }) => {
@@ -847,7 +863,7 @@ test.describe('editor groups', () => {
     );
   });
 
-  test('NI-06 NI-07 NI-08 drags, rotates, and resizes only the drilled-in inner group', async ({
+  test('NI-06 NI-07 NI-08 UI-03 drags, rotates, and resizes only the drilled-in inner group', async ({
     page,
     browserName,
   }) => {
@@ -915,9 +931,12 @@ test.describe('editor groups', () => {
     await openPropertiesTab(page);
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toBeVisible();
 
+    // UI-03: the group overlay frames the inner group (from x 320), not the
+    // outer group around it (from x 100), and no child has its own handles.
     let stageDebug = await readStageDebug(page);
     expect(stageDebug.hasGroupOverlay).toBe(true);
     expect(stageDebug.hasShapeHandles).toBe(false);
+    expect(stageDebug.groupFrame?.x ?? 0).toBeGreaterThan(280);
 
     await setCanvasTestHooksEnabled(page, true);
     await dragCanvasHookToPoint(page, 'canvas-group-overlay', { x: 470, y: 330 }); // hook-ok: inner group overlay inside outer group
