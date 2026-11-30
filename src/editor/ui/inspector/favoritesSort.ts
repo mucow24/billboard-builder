@@ -1,5 +1,6 @@
 import { summarizeFavoriteNodes } from '../../document/favoriteLibrary';
 import type { StoredFavorite } from '../../persistence/favoriteLibraryService';
+import { normalizeForSearch } from '../searchText';
 
 export type FavoritesSortField = 'manual' | 'name' | 'parts' | 'color';
 export type FavoritesSortDirection = 'asc' | 'desc';
@@ -12,13 +13,6 @@ export interface FavoritesFilterSortOptions {
 }
 
 const FALLBACK_SWATCH_COLOR = '#334155';
-
-function normalizeForSearch(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-}
 
 function getFavoriteSwatchColor(favorite: StoredFavorite): string {
   return favorite.color ?? FALLBACK_SWATCH_COLOR;

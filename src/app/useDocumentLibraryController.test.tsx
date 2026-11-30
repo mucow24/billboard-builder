@@ -172,7 +172,7 @@ describe('useDocumentLibraryController', () => {
       expect(result.current.state.entries).toEqual([]);
     });
 
-    it('keeps the creation date and updates the saved date on a later save', async () => {
+    it('keeps the creation and opening dates and updates the saved date on a later save', async () => {
       const now = vi.spyOn(Date, 'now');
       const { result } = renderController();
       addRectangle('first');
@@ -184,7 +184,12 @@ describe('useDocumentLibraryController', () => {
       await save(result);
 
       expect(result.current.state.entries).toHaveLength(1);
-      expect(result.current.state.entries[0]).toMatchObject({ createdAt: 1_000, updatedAt: 2_000 });
+      // A document saved for the first time is the open one: it counts as opened then.
+      expect(result.current.state.entries[0]).toMatchObject({
+        createdAt: 1_000,
+        updatedAt: 2_000,
+        openedAt: 1_000,
+      });
     });
 
     it('saves without a preview when none can be drawn, keeping an earlier one', async () => {
@@ -641,6 +646,43 @@ describe('useDocumentLibraryController', () => {
       expect(editorDocument().name).toBe('Second');
     });
 
+    it('records when the document was opened, for sorting the library by it', async () => {
+      const { result } = renderController();
+      const { firstId, secondId } = await createTwoDocuments(result);
+      await save(result);
+      const now = vi.spyOn(Date, 'now').mockReturnValue(9_000_000_000_000);
+
+      await act(async () => {
+        await result.current.actions.openLibraryDocument(firstId);
+      });
+      now.mockRestore();
+
+      const openedAt = (id: string, entries: Array<{ id: string; openedAt?: number }>) =>
+        entries.find((entry) => entry.id === id)?.openedAt;
+      expect(openedAt(firstId, result.current.state.entries)).toBe(9_000_000_000_000);
+      expect(openedAt(secondId, result.current.state.entries)).toBeLessThan(9_000_000_000_000);
+      await waitFor(async () => {
+        const stored = (await defaultDocumentLibraryService.listEntries()).entries;
+        expect(openedAt(firstId, stored)).toBe(9_000_000_000_000);
+      });
+    });
+
+    it('still opens the document when its date of opening cannot be stored', async () => {
+      const { result } = renderController();
+      const { firstId } = await createTwoDocuments(result);
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      vi.spyOn(defaultDocumentLibraryService, 'updateEntry').mockRejectedValue(new Error('full'));
+
+      let opened = false;
+      await act(async () => {
+        opened = await result.current.actions.openLibraryDocument(firstId);
+      });
+
+      expect(opened).toBe(true);
+      expect(result.current.state.documentId).toBe(firstId);
+      expect(setErrorMessage).toHaveBeenLastCalledWith(null);
+    });
+
     it('leaves the names of both documents alone while switching', async () => {
       const { result } = renderController();
       const { firstId, secondId } = await createTwoDocuments(result);
@@ -786,6 +828,8 @@ describe('useDocumentLibraryController', () => {
       expect(original.id).toBe(originalId);
       expect(copy.id).not.toBe(originalId);
       expect(copy.name).toBe('Poster Copy');
+      // The copy has not been opened.
+      expect(copy.openedAt).toBeUndefined();
       expect(result.current.state.previews[copy.id]).toBe('data:image/png;base64,PREVIEW');
       const copied = await defaultDocumentLibraryService.loadDocument(copy);
       expect(copied?.name).toBe('Poster Copy');
@@ -875,6 +919,9 @@ describe('useDocumentLibraryController', () => {
         [copyId, 'Poster Copy'],
         [originalId, 'Poster'],
       ]);
+      // Opened in the editor as it was made.
+      const [copyEntry] = result.current.state.entries;
+      expect(copyEntry.openedAt).toBe(copyEntry.createdAt);
       expect(result.current.state.previews[copyId]).toBe('data:image/png;base64,PREVIEW');
       // The copy is the working copy now, so a reload opens it.
       expect(saveWorkingCopy).toHaveBeenLastCalledWith(editorDocument(), copyId);
