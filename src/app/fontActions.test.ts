@@ -150,6 +150,27 @@ describe('uploadFont', () => {
     expect(errorMessage()).toBeNull();
   });
 
+  it('keeps a font usable when it cannot be stored, and says so', async () => {
+    const font: UploadedFont = { family: 'Acme', sourceName: 'Acme.ttf', weight: '400', style: 'normal', kind: 'uploaded' };
+    mockRegisterFontFile.mockResolvedValue(font);
+    mockSave.mockRejectedValue(new Error('Quota exceeded'));
+
+    await uploadFont(fontFiles(new File(['font'], 'Acme.ttf')));
+
+    expect(registerAvailableFont).toHaveBeenCalledWith(font);
+    expect(errorMessage()).toBe('Uploaded font is ready for this session, but failed to persist it: Quota exceeded');
+  });
+
+  it('does nothing, and leaves an earlier message, when no file was picked', async () => {
+    reportError('An earlier failure.');
+
+    await uploadFont(null);
+    await uploadFont({ length: 0, item: () => null } as unknown as FileList);
+
+    expect(mockRegisterFontFile).not.toHaveBeenCalled();
+    expect(errorMessage()).toBe('An earlier failure.');
+  });
+
   it('names a file the browser cannot use as a font, instead of passing on its bare error', async () => {
     mockRegisterFontFile.mockRejectedValue(new DOMException('A network error occurred.', 'NetworkError'));
 

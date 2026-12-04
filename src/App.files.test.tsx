@@ -102,6 +102,19 @@ describe('App saving and exporting', () => {
     expect(downloads[0].blob.type).toBe('application/json');
   });
 
+  it('saves the canvas to the library with Ctrl+S', async () => {
+    const { user } = await renderApp();
+    startWith([createRectangleItem({ id: 'saved' })]);
+
+    await user.keyboard('{Control>}s{/Control}');
+
+    await waitFor(async () =>
+      expect((await defaultDocumentLibraryService.listEntries()).entries.map((entry) => entry.name)).toEqual([
+        'Untitled canvas',
+      ]),
+    );
+  });
+
   it('exports the canvas as an SVG file named after it', async () => {
     const { user } = await renderApp();
     startWith([createRectangleItem({ id: 'drawn', x: 120, y: 120, width: 240, height: 120 })]);
