@@ -315,3 +315,9 @@ export function buildToggleNodeHidden(state: EditorState, nodeId: string): Edito
     ? { type: 'update_group', groupId: nodeId, changes: { hidden: !node.hidden } }
     : { type: 'update_node', itemId: nodeId, changes: { hidden: !node.hidden } };
 }
+
+/** The inspector's Select children: selects what is inside the selected group instead. */
+export function buildSelectGroupChildren(state: EditorState): EditorAction | null {
+  const group = selectSelectedGroup(state.document, state);
+  return group ? { type: 'select_nodes', nodeIds: group.children.map((child) => child.id) } : null;
+}

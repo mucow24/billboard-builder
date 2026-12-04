@@ -16,9 +16,6 @@ import { findMissingFonts } from '../editor/fonts/fontRegistry';
 import {
   selectCanRedo,
   selectCanUndo,
-  selectSelectedGroup,
-  selectSelectedItem,
-  selectSelectedItems,
   selectSelectedNode,
 } from '../editor/core/selectors';
 import { flattenLayerRows } from '../editor/document/sceneGraph';
@@ -26,6 +23,7 @@ import { captureDocumentPreview } from '../editor/io/documentPreview';
 import type { CanvasRendererHandle } from '../editor/rendering/renderer/canvasRendererTypes';
 import { useEditorStore } from '../editor/state/store';
 import type { InspectorTab } from '../editor/ui/inspector/types';
+import { collapseGroups } from '../editor/ui/shellStore';
 
 export interface InspectorPanelState {
   tab: InspectorTab;
@@ -65,7 +63,6 @@ export function useEditorController({
   const documentId = useDocumentLibrarySession((state) => state.currentId);
   const libraryEntries = useDocumentLibrarySession((state) => state.entries);
   const libraryEntriesKnown = useDocumentLibrarySession((state) => state.entriesKnown);
-  const [pendingCollapsedGroupIds, setPendingCollapsedGroupIds] = useState<string[]>([]);
   const [inspectorPanel, setInspectorPanel] = useState<InspectorPanelState>({
     tab: 'properties',
     collapsed: false,
@@ -81,40 +78,27 @@ export function useEditorController({
 
   const {
     editor,
-    deleteNode,
     deleteSelectedNodes,
     dispatch,
     duplicateSelectedNodes,
     groupSelectedNodes,
-    moveNode,
     nudgeSelectedNodes,
     redo,
     registerAvailableFont,
     reorderSelectedNode,
     selectAllNodes,
     selectParentNode,
-    selectSingleNode,
     setActiveTool,
     setCanvasSize,
     setMissingFontFamilies,
-    setSelectionLocked,
-    toggleSelectedNode,
     undo,
     ungroupSelectedNode,
-    updateSelectedGroup,
-    updateSelectionItems,
   } = useEditorStore();
 
+  // A duplicate's new groups are shown collapsed in Layers.
   const wrappedDuplicateSelectedNodes = useCallback(() => {
-    const groupIds = duplicateSelectedNodes();
-    if (groupIds.length > 0) {
-      setPendingCollapsedGroupIds(groupIds);
-    }
+    collapseGroups(duplicateSelectedNodes());
   }, [duplicateSelectedNodes]);
-
-  const clearPendingCollapsedGroupIds = useCallback(() => {
-    setPendingCollapsedGroupIds([]);
-  }, []);
 
   const { document, history, session } = editor;
   const {
@@ -124,9 +108,6 @@ export function useEditorController({
     selectedNodeIds,
   } = session;
   const selectedNode = selectSelectedNode(document, editor) ?? null;
-  const selectedItem = selectSelectedItem(document, editor) ?? null;
-  const selectedGroup = selectSelectedGroup(document, editor) ?? null;
-  const selectedItems = selectSelectedItems(document, editor);
   const layerRows = flattenLayerRows(document.nodes);
   const canUndo = selectCanUndo(history);
   const canRedo = selectCanRedo(history);
@@ -228,7 +209,6 @@ export function useEditorController({
   return {
     actions: {
       deleteFavorite,
-      deleteNode,
       renameFavorite,
       recolorFavorite,
       reorderFavorite,
@@ -236,28 +216,21 @@ export function useEditorController({
       discardSetAside: setAside.discard,
       dispatch,
       downloadSetAside: setAside.download,
-      clearPendingCollapsedGroupIds,
       duplicateSelectedNodes: wrappedDuplicateSelectedNodes,
       groupSelectedNodes,
-      moveNode,
       nudgeSelectedNodes,
       redo,
       reorderSelectedNode,
       saveSelectionAsFavorite,
       selectParentNode,
       selectAllNodes,
-      selectSingleNode,
       setActiveTool,
       setCanvasSize,
-      setSelectionLocked,
       insertFavorite,
       toggleInspectorTab,
       toggleFavoriteFont,
-      toggleSelectedNode,
       undo,
       ungroupSelectedNode,
-      updateSelectedGroup,
-      updateSelectionItems,
     },
     state: {
       activeTool,
@@ -273,11 +246,6 @@ export function useEditorController({
       favoriteFontNames,
       inspectorPanel,
       layerRows,
-      pendingCollapsedGroupIds,
-      missingFontFamilies,
-      selectedGroup,
-      selectedItem,
-      selectedItems,
       selectedNode,
       selectedNodeIds,
       favorites,

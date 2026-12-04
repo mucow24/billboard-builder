@@ -218,6 +218,20 @@ describe('App keyboard editing', () => {
     await user.keyboard('{Control>}{ArrowUp}{/Control}');
     expect(topLevelIds()).toEqual(['loose', group.id]);
   });
+
+  it('shows the group a Ctrl+D made collapsed in Layers, and leaves the original open', async () => {
+    const { user } = await renderApp();
+    const group = createGroupNode([rectangle('child')], 'Outer');
+    startWith([group], [group.id]);
+    await user.keyboard('2');
+
+    await user.keyboard('{Control>}d{/Control}');
+
+    const layers = within(screen.getByTestId('layers-tab-body'));
+    expect(layers.getAllByRole('button', { name: 'Expand Outer' })).toHaveLength(1);
+    expect(layers.getAllByRole('button', { name: 'Collapse Outer' })).toHaveLength(1);
+    expect(layers.getAllByRole('button', { name: 'Rectangle' })).toHaveLength(1);
+  });
 });
 
 describe('App inspector', () => {

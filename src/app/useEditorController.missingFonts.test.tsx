@@ -13,6 +13,7 @@ import type { defaultFavoriteLibraryService } from '../editor/persistence/favori
 import type { UploadedFontPersistenceService } from '../editor/persistence/uploadedFontPersistenceService';
 import { clearDocumentLibrary } from '../test/documentLibrary';
 import { resetEditorStore } from '../test/editorStore';
+import { useEditorStore } from '../editor/state/store';
 import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
 import { registerTestFont } from '../test/registerTestFont';
 
@@ -168,7 +169,7 @@ describe('useEditorController with a bundled font file that failed to load', () 
 
   it('downloads, saves and registers nothing for a failed variant the document does not reference', async () => {
     addFailedFont(barlowItalic);
-    const { result } = await openBarlowCanvas([barlowRegular, barlowBold]);
+    await openBarlowCanvas([barlowRegular, barlowBold]);
 
     // Long enough for a catalog lookup and an import to have run, had either started.
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -178,7 +179,7 @@ describe('useEditorController with a bundled font file that failed to load', () 
     expect(mockUploadedFontPersistenceService.save).not.toHaveBeenCalled();
     expect(mockDownloadGoogleFontVariants).not.toHaveBeenCalled();
     expect(mockLoadCatalog).not.toHaveBeenCalled();
-    expect(result.current.state.missingFontFamilies).toEqual([]);
+    expect(useEditorStore.getState().editor.session.missingFontFamilies).toEqual([]);
   });
 
   it('gets the referenced variant from Google Fonts where its own bundled file failed', async () => {

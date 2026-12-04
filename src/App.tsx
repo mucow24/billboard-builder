@@ -28,7 +28,6 @@ import { useKeyHeld } from './editor/input/useKeyHeld';
 import { useStatusToast } from './app/useStatusToast';
 import { removeBootShell } from './bootstrapShell';
 import { CanvasStage } from './editor/rendering/CanvasStage';
-import { toggleNodeHidden, toggleNodeLocked } from './editor/state/commands';
 import { getGoogleFontsApiKey } from './editor/fonts/googleFonts/googleFontsApi';
 import { AlertBanner } from './editor/ui/AlertBanner';
 import { AutosaveStatus } from './editor/ui/AutosaveStatus';
@@ -131,7 +130,6 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
   const {
     actions: {
       deleteFavorite,
-      deleteNode,
       deleteSelectedNodes,
       discardSetAside,
       downloadSetAside,
@@ -140,23 +138,16 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
       reorderFavorite,
       dispatch,
       groupSelectedNodes,
-      clearPendingCollapsedGroupIds,
-      moveNode,
       redo,
       reorderSelectedNode,
       saveSelectionAsFavorite,
-      selectSingleNode,
       setActiveTool,
       setCanvasSize,
-      setSelectionLocked,
       insertFavorite,
       toggleFavoriteFont,
       toggleInspectorTab,
-      toggleSelectedNode,
       undo,
       ungroupSelectedNode,
-      updateSelectedGroup,
-      updateSelectionItems,
     },
     state: {
       activeTool,
@@ -172,11 +163,6 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
       favoriteFontNames,
       inspectorPanel: { tab: inspectorTab, collapsed: panelCollapsed },
       layerRows,
-      missingFontFamilies,
-      pendingCollapsedGroupIds,
-      selectedGroup,
-      selectedItem,
-      selectedItems,
       selectedNode,
       selectedNodeIds,
       favorites,
@@ -366,11 +352,6 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
             inspectorPanel={
               <PropertiesPanel
                 activeTab={inspectorTab}
-                availableFonts={availableFonts}
-                canvasSize={document.canvas}
-                fonts={document.fonts}
-                layerRows={layerRows}
-                missingFontFamilies={missingFontFamilies}
                 onDeleteFavorite={(favoriteId) => {
                   deleteFavorite(favoriteId).catch(reportFailure('Failed to delete favorite'));
                 }}
@@ -383,34 +364,10 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
                 onReorderFavorite={(favoriteId, beforeId) => {
                   reorderFavorite(favoriteId, beforeId).catch(reportFailure('Failed to reorder favorites'));
                 }}
-                selectedGroup={selectedGroup ?? undefined}
-                selectedItem={selectedItem ?? undefined}
-                selectedItems={selectedItems}
-                selectedNodeIds={selectedNodeIds}
-                pendingCollapsedGroupIds={pendingCollapsedGroupIds}
-                onClearPendingCollapsedGroupIds={clearPendingCollapsedGroupIds}
-                onGroupOpacityChange={updateSelectedGroup}
-                onSelectGroupChildren={() => {
-                  if (selectedGroup) {
-                    dispatch({ type: 'select_nodes', nodeIds: selectedGroup.children.map((c) => c.id) });
-                  }
-                }}
-                onDeleteNode={deleteNode}
-                onMoveNode={moveNode}
                 onOpenProperties={() => toggleInspectorTab('properties')}
-                onRenameGroup={(groupId, name) => {
-                  dispatch({ type: 'update_group', groupId, changes: { name } });
-                }}
-                onItemChange={updateSelectionItems}
                 onInsertFavorite={(favoriteId) => {
                   insertFavorite(favoriteId).catch(reportFailure('Failed to insert the favorite'));
                 }}
-                onSelectionLockedChange={setSelectionLocked}
-                onSelectNode={selectSingleNode}
-                onToggleNode={toggleSelectedNode}
-                onToggleNodeLocked={toggleNodeLocked}
-                onToggleNodeHidden={toggleNodeHidden}
-                onReorder={(mode, nodeId) => dispatch({ type: 'reorder_nodes', nodeIds: [nodeId], mode })}
                 favorites={favorites}
               />
             }

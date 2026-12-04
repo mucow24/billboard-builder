@@ -1,6 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 
+import type { LayerRow } from '../../document/sceneGraph';
 import { usePointerFocus } from '../../input/pointerFocus';
+import { renameGroup, reorderNode, toggleNodeHidden, toggleNodeLocked } from '../../state/commands';
+import { useEditorStore } from '../../state/store';
+import { useSelectedNodeIds } from '../editorHooks';
+import { toggleGroupCollapse, useShellStore } from '../shellStore';
 
 import { LayerRowView } from './LayerRowView';
 import {
@@ -11,25 +16,23 @@ import {
   getVisibleLayerRows,
 } from './layersTabModel';
 import { useListReorder } from './useListReorder';
-import type { LayersInspectorTabProps } from './types';
 
 const NO_CONNECTOR = { columnHasLine: [], isLastChild: true };
 
-export function LayersInspectorTab({
-  collapsedGroupIds,
-  rows,
-  onDeleteNode,
-  onMoveNode,
-  onOpenProperties,
-  onRenameGroup,
-  onReorder,
-  onSelectNode,
-  onToggleNode,
-  onToggleNodeLocked,
-  onToggleNodeHidden,
-  onToggleGroupCollapse,
-  selectedNodeIds,
-}: LayersInspectorTabProps) {
+interface LayersInspectorTabProps {
+  /** The rows of the whole layer tree (`useLayerRows`), built once for the panel. */
+  rows: LayerRow[];
+  onOpenProperties: () => void;
+}
+
+/** The Layers tab. It reads the selection and the collapsed groups from the stores. */
+export function LayersInspectorTab({ rows, onOpenProperties }: LayersInspectorTabProps) {
+  const collapsedGroupIds = useShellStore((state) => state.collapsedGroupIds);
+  const selectedNodeIds = useSelectedNodeIds();
+  const onDeleteNode = useEditorStore((state) => state.deleteNode);
+  const onMoveNode = useEditorStore((state) => state.moveNode);
+  const onSelectNode = useEditorStore((state) => state.selectSingleNode);
+  const onToggleNode = useEditorStore((state) => state.toggleSelectedNode);
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
   const selectedNodeIdSet = new Set(selectedNodeIds);
   const visibleRows = useMemo(
@@ -61,11 +64,11 @@ export function LayersInspectorTab({
         // Move up / Move down would move it
         const row = visibleRows[fromIndex];
         if (row) {
-          onReorder(rawGapIndex < fromIndex ? 'forward' : 'backward', row.node.id);
+          reorderNode(row.node.id, rawGapIndex < fromIndex ? 'forward' : 'backward');
         }
         return;
       }
-      if (!onMoveNode || !listRef.current) return;
+      if (!listRef.current) return;
 
       const depth = dropDepthAt(rawGapIndex, ptrX);
       const target = computeLayerMoveTarget(visibleRows, fromIndex, rawGapIndex, depth);
@@ -73,7 +76,7 @@ export function LayersInspectorTab({
         onMoveNode(target.nodeId, target.targetParentId, target.targetChildrenIndex);
       }
     },
-    [visibleRows, onMoveNode, onReorder, dropDepthAt],
+    [visibleRows, onMoveNode, dropDepthAt],
   );
 
   const { dragIndex, dropTargetIndex, pointerX, getDragHandleProps } = useListReorder(
@@ -114,15 +117,15 @@ export function LayersInspectorTab({
                   onDelete={() => onDeleteNode(nodeId)}
                   onOpenProperties={onOpenProperties}
                   onRenameEnd={(name) => {
-                    if (name !== null) onRenameGroup?.(nodeId, name);
+                    if (name !== null) renameGroup(nodeId, name);
                     setEditingGroupId(null);
                   }}
                   onRenameStart={() => setEditingGroupId(nodeId)}
                   onSelect={() => onSelectNode(row.selectableNodeId)}
                   onToggle={() => onToggleNode(row.selectableNodeId)}
-                  onToggleCollapse={() => onToggleGroupCollapse(nodeId)}
-                  onToggleHidden={() => onToggleNodeHidden(nodeId)}
-                  onToggleLocked={() => onToggleNodeLocked(nodeId)}
+                  onToggleCollapse={() => toggleGroupCollapse(nodeId)}
+                  onToggleHidden={() => toggleNodeHidden(nodeId)}
+                  onToggleLocked={() => toggleNodeLocked(nodeId)}
                 />
               );
             })}

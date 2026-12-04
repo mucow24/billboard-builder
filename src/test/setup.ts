@@ -7,13 +7,15 @@ import 'fake-indexeddb/auto';
 import { afterEach, vi } from 'vitest';
 
 import { resetFontRegistry } from '../editor/fonts/fontRegistry';
+import { resetShellStore } from '../editor/ui/shellStore';
 import { FakeCanvasRenderingContext2D, fakeGetContext } from './fakeCanvasContext';
 import { FakeLockManager } from './fakeWebLocks';
 
-// The font registry is module state that outlives a test: every test starts
-// with no font registered.
+// The font registry and the shell store are module state that outlives a
+// test: every test starts with no font registered and no group collapsed.
 afterEach(() => {
   resetFontRegistry();
+  resetShellStore();
 });
 
 /**

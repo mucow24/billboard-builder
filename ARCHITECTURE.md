@@ -136,7 +136,7 @@ The gate runs knip twice with `knip.json`: `npx knip` counts tests and e2e as us
 
 Knip cannot see these, so they stay unguarded and are checked by hand whenever one is added or its last caller goes:
 
-- The members of the two Zustand stores, `EditorStoreState` in `src/editor/state/store.ts` and `DocumentLibrarySessionState` in `src/app/documentLibrarySession.ts`: each needs a caller outside tests.
+- The members of the Zustand stores, `EditorStoreState` in `src/editor/state/store.ts`, `DocumentLibrarySessionState` in `src/app/documentLibrarySession.ts` and `ShellState` in `src/editor/ui/shellStore.ts`: each needs a caller outside tests.
 - The editor's actions, the `EditorAction` union in `src/editor/core/editorActions.ts`, with their cases in `editorReducer.ts`: each needs something outside tests that dispatches it.
 
 Every member and action on both lists had a production caller when the check was added (step 2.5 of the plan to A, December 2026).
@@ -148,6 +148,7 @@ Every member and action on both lists had a production caller when the check was
 - Interaction session state, resolution, and commit math belong in pure rendering helpers, not in React hooks.
 - Inspector derivation, labeling, and edit-payload helpers belong in pure UI helper modules, not in `PropertiesPanel`.
 - `PropertiesPanel` is a shell-only entrypoint that owns tab and scroll wiring while internal inspector modules own layers and selection editing behavior.
+- Components read the stores themselves rather than take what they show as props. A selector returns something already in the state (a document, a list it holds, an action) or a primitive computed from it; one that builds a new array or object would render on every change of the store. Lists derived from the state are built in `src/editor/ui/editorHooks.ts`, with useMemo. UI state that belongs to no document, such as the groups collapsed in Layers, is in `src/editor/ui/shellStore.ts`.
 - `CanvasStage` is a shell-only entrypoint that composes viewport state, scene rendering, and test/debug helpers.
 - Stage viewport math belongs in `src/editor/rendering/stage/viewportMath.ts` and `useCanvasViewport.ts`, not inline in `CanvasStage`.
 - Pixi scene rendering, DOM test hooks, and debug snapshot plumbing must live in separate stage modules rather than a single mixed file.

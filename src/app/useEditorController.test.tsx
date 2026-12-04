@@ -200,7 +200,7 @@ describe('useEditorController', () => {
     const { result } = await renderController();
 
 
-    expect(result.current.state.selectedItem?.id).toBe(rectangleItem.id);
+    expect(useEditorStore.getState().editor.session.selectedNodeIds[0]).toBe(rectangleItem.id);
     expect(result.current.state.canUndo).toBe(true);
   });
 
@@ -328,7 +328,7 @@ describe('useEditorController', () => {
     expect(result.current.state.document.fonts).toEqual([]);
 
     act(() => {
-      result.current.actions.updateSelectionItems({ fontFamily: 'Poster Sans' });
+      useEditorStore.getState().updateSelectionItems({ fontFamily: 'Poster Sans' });
     });
 
     await waitFor(() => {
@@ -420,7 +420,7 @@ describe('useEditorController', () => {
 
 
     expect(result.current.state.document.fonts).toEqual([]);
-    expect(result.current.state.missingFontFamilies).toEqual([]);
+    expect(useEditorStore.getState().editor.session.missingFontFamilies).toEqual([]);
   });
 
   it('reports a missing font only once the bundled fonts have all been loaded', async () => {
@@ -432,16 +432,16 @@ describe('useEditorController', () => {
       },
     });
 
-    const { result, rerender } = renderHook(
+    const { rerender } = renderHook(
       ({ fontsReady }: { fontsReady: boolean }) => useEditorController({ fontsReady, getRendererHandle }),
       { initialProps: { fontsReady: false } },
     );
     // The font may simply not have arrived yet.
-    expect(result.current.state.missingFontFamilies).toEqual([]);
+    expect(useEditorStore.getState().editor.session.missingFontFamilies).toEqual([]);
 
     rerender({ fontsReady: true });
     await waitFor(() => {
-      expect(result.current.state.missingFontFamilies).toEqual(['Slow Font']);
+      expect(useEditorStore.getState().editor.session.missingFontFamilies).toEqual(['Slow Font']);
     });
   });
 
@@ -504,7 +504,7 @@ describe('useEditorController', () => {
       kind: 'uploaded',
       bytes: expect.any(ArrayBuffer),
     });
-    expect(result.current.state.missingFontFamilies).toEqual([]);
+    expect(useEditorStore.getState().editor.session.missingFontFamilies).toEqual([]);
   });
 
   it('saves a selected node as a favorite and inserts it with cumulative offsets', async () => {
@@ -881,7 +881,7 @@ describe('useEditorController', () => {
       expect(result.current.state.document.fonts).toEqual([]);
 
       act(() => {
-        result.current.actions.updateSelectionItems({ fontFamily: 'Persist Probe' });
+        useEditorStore.getState().updateSelectionItems({ fontFamily: 'Persist Probe' });
       });
 
       expect(result.current.state.document.fonts).toEqual([boldReference, regularReference]);
@@ -894,7 +894,7 @@ describe('useEditorController', () => {
         await uploadFont(fontUpload('PersistProbe-Bold.otf'));
       });
       act(() => {
-        result.current.actions.updateSelectionItems({ fontFamily: 'Persist Probe' });
+        useEditorStore.getState().updateSelectionItems({ fontFamily: 'Persist Probe' });
       });
       expect(result.current.state.document.fonts).toEqual([boldReference]);
 
@@ -929,7 +929,7 @@ describe('useEditorController', () => {
         ]);
       });
       expect(result.current.state.document.fonts).toEqual([boldReference, regularReference]);
-      expect(result.current.state.missingFontFamilies).toEqual([]);
+      expect(useEditorStore.getState().editor.session.missingFontFamilies).toEqual([]);
     });
 
     it('saves a favorite with every file of its family and restores them all on insert', async () => {
