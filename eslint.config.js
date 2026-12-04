@@ -84,7 +84,7 @@ export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
 export const documentListenerDebt = [
   'src/app/useCanvasPersistence.ts', // Stays: visibilitychange is fired only at the document.
   'src/app/useEditorShortcuts.ts', // Stays: the canvas shortcuts' own listener, which B6 makes one module listener.
-  'src/editor/rendering/useCropSession.ts', // TEMPORARY until E8: useCropSession goes into the interaction machine.
+  'src/editor/rendering/interaction/useCropSession.ts', // TEMPORARY until E8: useCropSession goes into the interaction machine.
   'src/editor/ui/inspector/useListReorder.ts', // Stays: Escape cancels a row drag, which is no popover.
   'src/editor/ui/useModalDialog.ts', // Stays: a modal dialog's Escape and focus, from outside the dialog too.
 ];

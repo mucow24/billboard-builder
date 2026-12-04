@@ -95,13 +95,13 @@ export function scaleImageSourceTransform(
 /**
  * A size to draw an item at, along each axis it changes: a drawn size that
  * goes into the box at scale 1 ('size', as W and H give it) or a scale to draw
- * the box at ('scale', as Width % and Height % give it). An axis left out
+ * the box at ('scale', as Width % and Height % give it). An axis that is null
  * keeps its box and its scale.
  */
 export interface SizeTarget {
   mode: 'size' | 'scale';
-  width?: number;
-  height?: number;
+  width: number | null;
+  height: number | null;
 }
 
 /** The factor that takes `previous` to `next`; 1 where there is nothing to scale. */
@@ -113,11 +113,11 @@ const growth = (next: number, previous: number) => (previous > 0 ? next / previo
  */
 export function resizeItemTo(item: CanvasItem, target: SizeTarget): Partial<CanvasItem> {
   const drawn = getDrawnSize(item);
-  const change: { height?: number; scaleX?: number; scaleY?: number; width?: number } = {};
+  const change: Partial<Record<'height' | 'scaleX' | 'scaleY' | 'width', number>> = {};
   const ratio = { width: 1, height: 1 };
   for (const [size, scale] of [['width', 'scaleX'], ['height', 'scaleY']] as const) {
     const value = target[size];
-    if (value === undefined) continue;
+    if (value === null) continue;
     if (target.mode === 'size') {
       change[size] = value;
       change[scale] = 1;

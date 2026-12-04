@@ -158,7 +158,7 @@ describe('resizeItemTo', () => {
   };
 
   it('puts a drawn size into the box at scale 1 and leaves the other axis alone', () => {
-    expect(resizeItemTo(rectangle, { mode: 'size', width: 300 })).toEqual({ width: 300, scaleX: 1 });
+    expect(resizeItemTo(rectangle, { mode: 'size', width: 300, height: null })).toEqual({ width: 300, scaleX: 1 });
     expect(resizeItemTo(rectangle, { mode: 'size', width: 300, height: 50 })).toEqual({
       width: 300,
       height: 50,
@@ -168,12 +168,12 @@ describe('resizeItemTo', () => {
   });
 
   it('sets a scale and keeps the box', () => {
-    expect(resizeItemTo(rectangle, { mode: 'scale', height: 2 })).toEqual({ scaleY: 2 });
+    expect(resizeItemTo(rectangle, { mode: 'scale', width: null, height: 2 })).toEqual({ scaleY: 2 });
   });
 
   it("stretches an image's picture by as much as its drawn size grows", () => {
     // Drawn 200 by 300: a width of 100 halves it, a scale of 1 doubles it.
-    expect(resizeItemTo(image, { mode: 'size', width: 100 })).toMatchObject({
+    expect(resizeItemTo(image, { mode: 'size', width: 100, height: null })).toMatchObject({
       sourceTransform: { ...image.sourceTransform, width: 200 },
     });
     expect(resizeItemTo(image, { mode: 'scale', width: 1, height: 0.5 })).toMatchObject({
@@ -183,7 +183,7 @@ describe('resizeItemTo', () => {
 
   it('leaves the picture as it is along an axis drawn at no size', () => {
     const flat = { ...image, width: 0 };
-    expect(resizeItemTo(flat, { mode: 'size', width: 100 })).toMatchObject({ sourceTransform: image.sourceTransform });
+    expect(resizeItemTo(flat, { mode: 'size', width: 100, height: null })).toMatchObject({ sourceTransform: image.sourceTransform });
   });
 });
 

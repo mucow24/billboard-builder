@@ -26,7 +26,7 @@ type Axis = 'width' | 'height';
 
 /** A target that changes one axis only. */
 const along = (mode: SizeTarget['mode'], axis: Axis, value: number): SizeTarget =>
-  axis === 'width' ? { mode, width: value } : { mode, height: value };
+  axis === 'width' ? { mode, width: value, height: null } : { mode, width: null, height: value };
 
 /** The size W, H, Width % or Height % asks the item to be drawn at. */
 function targetSize(item: CanvasItem, action: Exclude<DimensionAction, { kind: 'resetOriginal' | 'setLock' }>): SizeTarget {
