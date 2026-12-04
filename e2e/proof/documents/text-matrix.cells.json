@@ -1848,6 +1848,28 @@
         "width": 672,
         "height": 160
       }
+    },
+    {
+      "id": "faked-bold-outline-joiner-48",
+      "class": "faked-bold-joiner",
+      "fontSize": 48,
+      "rect": {
+        "x": 1872,
+        "y": 9016,
+        "width": 344,
+        "height": 160
+      }
+    },
+    {
+      "id": "tag-gradient-see-through-48",
+      "class": "gradient",
+      "fontSize": 48,
+      "rect": {
+        "x": 0,
+        "y": 9176,
+        "width": 2248,
+        "height": 160
+      }
     }
   ]
 }

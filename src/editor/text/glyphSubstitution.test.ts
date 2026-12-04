@@ -817,7 +817,8 @@ describe('glyph substitution: lookup flags and glyph classes', () => {
 
   it('a zero width joiner between two letters does not stop their ligature', () => {
     const font = ligaFont([ligatureLookup([['fi', FI]])]);
-    expect(shape(font, `f${ZERO_WIDTH_JOINER}i`)).toEqual([[FI, 0], [], []]);
+    // The joiner, stepped over, draws nothing: it is not among the ligature's glyphs.
+    expect(shape(font, `f${ZERO_WIDTH_JOINER}i`)).toEqual([[FI], [], []]);
   });
 
   it('a zero width non-joiner between two letters stops their ligature', () => {

@@ -211,10 +211,9 @@ one run (`<file>` and `<file>.1`, before `.json`), which compare equal.
 
 A rendering change is proven by drawing two committed reference documents
 before and after it, on this machine, and comparing the pixels:
-`npm run proof:capture`, `npm run proof:compare`, `npm run proof:text-cells`
-and `npm run proof:perf`. None of them is part of `npm run e2e` or the gate.
-What they draw, how to run a before and after, and what each needs:
-`docs/proof-kit.md`.
+`npm run proof:capture`, `npm run proof:compare` and `npm run proof:perf`.
+None of them is part of `npm run e2e` or the gate. What they draw, how to run a
+before and after, and what each needs: `docs/proof-kit.md`.
 
 ## Google Fonts
 

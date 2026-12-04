@@ -6,7 +6,7 @@
  * (`TextRasterContext`, `TextRasterEnv`). See `docs/design/a6-rasteriser-types.md`.
  *
  * Positions are in px of the item (the space of `TextLayout`) unless a field
- * says texels. No Pixi type appears here.
+ * says texels. No type of the stage's appears here.
  */
 import type { TextDecorationBox } from './textDecoration';
 import type { TextOutlineShape } from './types';
@@ -60,11 +60,11 @@ export interface TextRasterShadow {
 /** One `fillText` or `strokeText` call. */
 export interface TextRasterDraw {
   text: string;
-  /** How far the pen moves after it, in px: 0 for a whole line, Pixi's step for one grapheme of a letter-spaced line. */
+  /** How far the pen moves after it, in px: 0 for a whole line, one grapheme's step for a letter-spaced line (`graphemePenOffsets`). */
   advance: number;
 }
 
-/** One line of a glyph run, as Pixi places it inside the run's texture. */
+/** One line of a glyph run, as it is placed inside the run's texture. */
 export interface TextRasterLine {
   /** The line's index in the run: its baseline is `index` line heights below the first. */
   index: number;
@@ -74,12 +74,11 @@ export interface TextRasterLine {
 }
 
 /**
- * One text as Pixi laid it out and drew it before step A7: all of plain text,
- * or one fragment of tagged text. The drawing puts each such text on the texel
- * grid where Pixi's texture for it started, and computes its pens in that
- * texture's own px in Pixi's order of operations (step 0.11: glyphs drawn from
- * item coordinates under one transform, or anywhere else on the grid, land on
- * other fractions of a texel).
+ * One run of glyphs: all of plain text, or one fragment of tagged text. The
+ * drawing puts each run on the texel grid where its texture starts, and
+ * computes its pens in that texture's own px (step 0.11: glyphs drawn from item
+ * coordinates under one transform, or anywhere else on the grid, land on other
+ * fractions of a texel).
  *
  * The values here do not depend on the resolution; `textRunFrame` turns them
  * into the texture's place at one.
@@ -89,32 +88,31 @@ export interface TextRasterGlyphRun {
   font: string;
   /** Where the text is placed across, px of the item: the item's left padding, or the fragment's start. */
   left: number;
-  /** Whether `left` is put on whole texels first, as a tagged fragment's was in Pixi's texts. */
+  /** Whether `left` is put on whole texels first, as a tagged fragment's is. */
   snapLeft: boolean;
   /** The top of the run's first line box. */
   top: number;
   /**
-   * Our first baseline minus Pixi's (`capCentredBaseline` less
-   * `pixiFirstBaseline`), px. The text is moved down by it in whole texels, so
-   * the baselines are drawn the remainder lower than the layout's (decision 10
-   * removes the remainder in A8).
+   * The layout's first baseline minus the texture's (`textureFirstBaseline`),
+   * px. The texture is moved down by it in whole texels, which keeps the canvas
+   * on the texel grid it has always had; the pens then make up the rest, so the
+   * glyphs stand on the layout's baselines exactly (decision 10).
    */
   baselineShift: number;
-  /** The padding today's texture of the run gets, in px before it is put on blocks of texels. */
+  /** The padding the run's texture gets, in px before it is put on blocks of texels. */
   room: number;
   /** The same for the texture of the run's outline; null without an outline. */
   strokeRoom: number | null;
-  /** Pixi's ascent of the run's font (the ink of "|ÉqÅM"), its line height, and the shift that centres the font in a taller line. */
-  ascent: number;
+  /** The layout's first baseline, px below `top` (`capCentredBaseline`), and the line height. */
+  baseline: number;
   lineHeight: number;
-  lineShift: number;
   lines: readonly TextRasterLine[];
   /**
    * The measured ink of its draws, grown by half the outline where the browser
    * strokes it, in px from where the run is placed: its left, and the top of
    * its line box moved down by the baseline shift. Null where it draws no ink.
    * The canvas grows up and left only as far as this (with the decorations,
-   * the contour outline and the shadow), so that text whose ink fits today's
+   * the contour outline and the shadow), so that text whose ink fits its
    * texture starts exactly where that texture does.
    */
   ink: TextRasterBox | null;
@@ -133,24 +131,24 @@ export interface TextRasterContent {
   stroke: TextRasterStroke | null;
   shadow: TextRasterShadow | null;
   /**
-   * Where a blurred shadow is cast from: 'glyphs', one cast per draw as Pixi
-   * casts the shadow of plain text, opaque, faded once; 'silhouette', once
+   * Where a blurred shadow is cast from: 'glyphs', one cast per draw, as the
+   * shadow of plain text was cast before A7, opaque, faded once; 'silhouette', once
    * from an image of all of the ink, as the shadow of tagged and decorated
    * text was before A7 (`richTextShadow`). Set from the layout's rule.
    */
   shadowCast: 'glyphs' | 'silhouette';
   /**
-   * All glyph, stroke, bold and decoration ink with today's margin
+   * All glyph, stroke, bold and decoration ink with the ink margin
    * (`INK_MARGIN_PX` and `INK_MARGIN_PER_FONT_SIZE`), px of the item, before
    * the snaps. The canvas reaches right and down at least this far. Null:
    * nothing to draw.
    */
   ink: TextRasterBox | null;
   /**
-   * The size today's texture of plain text has before its padding (Pixi's
-   * measured width and height), px; null for tagged text. The geometry keeps
-   * that texture's texels inside the canvas, so that a sprite can show exactly
-   * today's quad (`TextRasterGeometry.todayQuad`).
+   * The size the texture of plain text has before its padding (its measured
+   * width and height), px; null for tagged text. The geometry keeps that
+   * texture's texels inside the canvas, so that a sprite can show exactly that
+   * quad (`TextRasterGeometry.textureQuad`).
    */
   texture: { width: number; height: number } | null;
 }
@@ -184,12 +182,10 @@ export interface TextRasterGeometry {
   capped: null | 'side' | 'area';
   /** The texel where the first run's texture starts: whole blocks of 16 from (0, 0). */
   anchor: { x: number; y: number };
-  /** snap(shift) - shift of the first run, px: how much lower its glyphs are drawn than the layout's baselines. */
-  glyphBaselineOffset: number;
   /** `content.ink` grown by the shadow's reach. */
   inkBounds: TextRasterBox;
-  /** Today's texture of plain text in this canvas's texels (`TextRasterContent.texture`); null for tagged text. */
-  todayQuad: TexelRect | null;
+  /** The texture of plain text in this canvas's texels (`TextRasterContent.texture`); null for tagged text. */
+  textureQuad: TexelRect | null;
 }
 
 /** The 2D context the rasteriser draws with. A real `CanvasRenderingContext2D` is one. */

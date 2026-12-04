@@ -8,12 +8,12 @@
  * The layout follows one of two rules, which break and align lines alike:
  *
  * - `plain`, for text without tags, underline or strikethrough: the lines
- *   Pixi draws (`layoutWrappedText`), each one fragment.
+ *   the canvas draws (`layoutWrappedText`), each one fragment.
  * - `tagged`, for text with tags (see `document/richText`) or with an
  *   underline or a strikethrough: the fragments of `layoutRichText`.
  *
  * Under both, a line is aligned by the larger of its advance and its ink width,
- * plus the letter spacing between its graphemes, as Pixi aligns a line; the ink
+ * plus the letter spacing between its graphemes; the ink
  * of a tagged line runs from the leftmost ink of its fragments to the rightmost.
  *
  * Under both, the block of lines is aligned vertically by its exact height,
@@ -153,14 +153,12 @@ export function layoutText(
  * as the canvas draws and aligns it.
  *
  * A line from `layoutWrappedText` can end in spaces: the one it wraps at, and
- * any the text has before a line break or at its end. Pixi (`wordWrap` in
- * pixi.js `scene/text/canvas/utils`) takes the spaces off the end of every line
- * before it measures and draws it. Spaces at the start of a paragraph stay: the
- * canvas text style sets `whiteSpace: 'pre'`, under which Pixi keeps them.
+ * any the text has before a line break or at its end. The spaces are taken off
+ * the end of every line before it is measured and drawn. Spaces at the start of
+ * a paragraph stay.
  *
- * Pixi then aligns the line by the larger of its advance width and its ink
- * width, plus the letter spacing between its characters
- * (`CanvasTextMetrics._measureText`). The ink is the wider one when a glyph at
+ * The line is then aligned by the larger of its advance width and its ink
+ * width, plus the letter spacing between its characters. The ink is the wider one when a glyph at
  * either end reaches past its advance, as slanted and swashed glyphs do.
  */
 function plainLines(

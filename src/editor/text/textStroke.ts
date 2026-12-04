@@ -40,10 +40,10 @@ export function textStrokeOf(
 }
 
 /**
- * Where a Pixi text with a stroke goes so that its glyphs land on those of the
- * same text without one.
+ * Where the texture of a run's outline goes so that its glyphs land on those of
+ * the same text without one.
  *
- * Pixi draws a stroked text half the stroke further right and down inside its
+ * A stroked text is drawn half the stroke further right and down inside its
  * texture, so the text is moved back by `offset` on both axes. That alone would
  * leave the glyphs between the texels the unstroked text has them on. Its
  * `padding` is therefore chosen so that padding and half the stroke together

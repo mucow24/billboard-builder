@@ -73,7 +73,7 @@ Each part of the condition, in order:
    being the time to collect the real `pixi.js`.
 
 What made it pass where the designs' attack expected a break: step F0. The
-text of a layer is laid out during render (`buildTextLayers` in
+text of a layer is laid out during render (buildTextLayers, deleted in A7, in
 `PixiItemLayer.tsx`), and that measures text and builds gradients on a 2D
 canvas. With the fake context of `src/test/fakeCanvasContext.ts` it has one;
 under the old setup, which gave none, the real `TextStyle` and

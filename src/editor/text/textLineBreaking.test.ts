@@ -5,13 +5,13 @@ import { describe, expect, it } from 'vitest';
 
 import { createTextItem } from '../document/documentDefaults';
 import { withoutTrailingSpaces } from './textLineBreaking';
-import { wrapLikePixi } from './textMeasurement';
+import { wrapText } from './textMeasurement';
 
 // Line breaking frozen as a corpus: 4,000 seeded texts, each with a box width
 // and a letter spacing, and the lines they break into. The lines were recorded
-// from `wrapLikePixi` while a comparison test (deleted in step A7, when the
-// canvas stopped drawing Pixi texts) showed it breaking these very texts as
-// Pixi's own `wordWrap` does, so they are the lines Pixi drew. The corpus
+// from `wrapText` while a comparison test (deleted in step A7, when the canvas
+// began drawing text itself) showed it breaking these very texts as the canvas
+// then did, so they are the lines the canvas drew before A7. The corpus
 // outlives that comparison: it is the oracle for any rewrite of the breaker,
 // and existing documents keep their breaks.
 //
@@ -30,7 +30,7 @@ interface LineBreakCase {
 
 const code = (value: number) => String.fromCharCode(value);
 
-// A fake font, the one the comparison with Pixi measured with. Advance widths
+// A fake font, the one that comparison measured with. Advance widths
 // by character; 10px for any other.
 const advances = new Map([
   ['a', 10],
@@ -51,13 +51,13 @@ const ink = (text: string) =>
 // The lines as drawn: each without the spaces it ends in, which the canvas
 // does not draw.
 const linesOf = (text: string, wrapWidth: number, letterSpacing: number) =>
-  wrapLikePixi(createTextItem({ text, letterSpacing }), wrapWidth, (token) => ({
+  wrapText(createTextItem({ text, letterSpacing }), wrapWidth, (token) => ({
     advance: advance(token),
     ink: ink(token),
   })).lines.map((tokens) => withoutTrailingSpaces(tokens.join('')));
 
-// The texts of the comparison with Pixi, from the same seed: words, hyphens,
-// the spaces Pixi breaks at and one it does not, line feeds and carriage
+// The texts of that comparison, from the same seed: words, hyphens, the
+// spaces lines break at and one they do not, line feeds and carriage
 // returns; "a" and the space more often than the rest.
 function seededCases(): Omit<LineBreakCase, 'lines'>[] {
   const alphabet = ['a', 'a', 'a', 'f', 'W', '-', ' ', ' ', code(0x0009), code(0x2009), code(0x00a0), code(0x000a), code(0x000d)];

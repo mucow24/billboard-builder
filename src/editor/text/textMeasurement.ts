@@ -3,18 +3,11 @@ import { graphemes } from './graphemes';
 import type { TextCanvasItem } from '../document/documentTypes';
 import { parseRichText } from '../document/richText';
 import type { RichTextRun } from '../document/richText';
-import {
-  breakLinesLikePixi,
-  pixiTokenKind,
-  pixiTokenWidth,
-  tokenizeLikePixi,
-  withBlankLastParagraph,
-} from './textLineBreaking';
-import type { PixiWrap, TextWidths } from './textLineBreaking';
+import { breakLines, tokenKind, tokenWidth, tokenize, withBlankLastParagraph } from './textLineBreaking';
+import type { TextWidths, Wrap } from './textLineBreaking';
 
 /**
- * Width of the ink of a measured text, the way Pixi's
- * `CanvasTextMetrics._measureText` works it out: how far the ink reaches left of
+ * Width of the ink of a measured text: how far the ink reaches left of
  * the pen (`actualBoundingBoxLeft`, negative when the ink starts right of the
  * pen) plus how far it reaches right of it. A bound the browser does not report
  * counts as 0. Pure so it can be unit-tested without a canvas.
@@ -38,55 +31,48 @@ export function inkLeftOf(metrics: Pick<TextMetrics, 'actualBoundingBoxLeft'>): 
 
 /**
  * Break `item.text`, as it is drawn (`drawnText`), into the lines the canvas
- * draws, each a list of tokens: Pixi's tokens (`tokenizeLikePixi`) broken into
- * lines by the port of its `wordWrap` (`breakLinesLikePixi`). The app lays text
- * out with `layoutWrappedText`, which builds on this.
+ * draws, each a list of tokens: its tokens (`tokenize`) broken into lines by the
+ * document format's rule (`breakLines`). The app lays text out with
+ * `layoutWrappedText`, which builds on this.
  *
  * `measure` gives the advance and the ink width of a token, letter spacing left
- * out; `pixiTokenWidth` turns them into the room the token takes up.
+ * out; `tokenWidth` turns them into the room the token takes up.
  */
-export function wrapLikePixi(
+export function wrapText(
   item: TextCanvasItem,
   contentWidth: number,
   measure: (text: string) => TextWidths,
-): PixiWrap {
+): Wrap {
   const { letterSpacing } = item;
-  // Pixi measures each distinct token once (`CanvasTextMetrics.getFromCache`).
+  // Each distinct token is measured once.
   const tokenWidths = new Map<string, number>();
   const widthOf = (token: string): number => {
     let width = tokenWidths.get(token);
     if (width === undefined) {
-      width = pixiTokenWidth(measure(token), graphemes(token).length, letterSpacing);
+      width = tokenWidth(measure(token), graphemes(token).length, letterSpacing);
       tokenWidths.set(token, width);
     }
     return width;
   };
-  return breakLinesLikePixi(
-    tokenizeLikePixi(drawnText(item.text)),
-    contentWidth,
-    letterSpacing,
-    pixiTokenKind,
-    widthOf,
-  );
+  return breakLines(tokenize(drawnText(item.text)), contentWidth, letterSpacing, tokenKind, widthOf);
 }
 
 /**
  * Break `item.text` into the lines the app lays it out in, each a list of
- * tokens: the lines the canvas draws (`wrapLikePixi`, which see for `measure`),
+ * tokens: the lines the canvas draws (`wrapText`, which see for `measure`),
  * and a blank line after a line break that ends the text
  * (`withBlankLastParagraph`). The canvas (through the height) and SVG export
  * (through these lines) place the text by the same count.
  *
- * Everything that is not Pixi itself, the measured height and SVG export,
- * breaks text without tags into lines through this function; text with tags
- * goes through `layoutRichText`, which breaks lines by the same rule.
+ * The canvas, the measured height and SVG export break text without tags into
+ * lines through this function; text with tags goes through `layoutRichText`, which breaks lines by the same rule.
  */
 export function layoutWrappedText(
   item: TextCanvasItem,
   contentWidth: number,
   measure: (text: string) => TextWidths,
 ): string[][] {
-  return withBlankLastParagraph(wrapLikePixi(item, contentWidth, measure));
+  return withBlankLastParagraph(wrapText(item, contentWidth, measure));
 }
 
 /** `item` in the style of one of its rich text runs: bold and italic where a tag asks for them. */

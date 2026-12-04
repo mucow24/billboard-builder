@@ -58,15 +58,14 @@ const draws = (events: RasterEvent[]) =>
 
 describe('rasterCss', () => {
   it.each([
-    [{ rgb: '#ff0000', alpha: 1 }, 'solid', '#ff0000ff'],
-    [{ rgb: '#ff0000', alpha: 0.5 }, 'solid', '#ff000080'],
-    [{ rgb: '#FF0000', alpha: 128 / 255 }, 'solid', '#ff000080'],
-    [{ rgb: '#00ff00', alpha: 0 }, 'solid', '#00ff0000'],
-    [{ rgb: '#123456', alpha: 1 }, 'stop', '#123456'],
-    [{ rgb: '#123456', alpha: 64 / 255 }, 'stop', '#12345640'],
-    [{ rgb: 'red', alpha: 0.5 }, 'solid', 'red'],
-  ] as const)('writes %o as a %s paint: %s', (color, use, expected) => {
-    expect(rasterCss(color, use)).toBe(expected);
+    [{ rgb: '#ff0000', alpha: 1 }, '#ff0000'],
+    [{ rgb: '#ff0000', alpha: 0.5 }, '#ff000080'],
+    [{ rgb: '#FF0000', alpha: 128 / 255 }, '#ff000080'],
+    [{ rgb: '#00ff00', alpha: 0 }, '#00ff0000'],
+    [{ rgb: '#123456', alpha: 64 / 255 }, '#12345640'],
+    [{ rgb: 'red', alpha: 0.5 }, 'red'],
+  ] as const)('writes %o as %s', (color, expected) => {
+    expect(rasterCss(color)).toBe(expected);
   });
 });
 
@@ -115,7 +114,7 @@ describe('rasteriseText', () => {
     expect(set('miterLimit')).toContain(10);
   });
 
-  it("fills each line at Pixi's pen in px of the run's texture, under the resolution and whole texels", () => {
+  it("fills each line at its pen in px of the run's texture, under the resolution and whole texels", () => {
     const { content, resolution } = FIXTURES[1];
     const recording = createRasterRecording();
     const geometry = rasteriseText(content, raster(resolution), recording.context, recording.env);
@@ -172,7 +171,7 @@ describe('rasteriseText', () => {
         event.transform.forEach((value, index) => expect(value).toBeCloseTo(itemTransform[index], 9));
       }
       for (const event of eventsNamed(recording.events, 'fillText')) {
-        // Whole texels: the glyphs keep the fractions of a texel of today's texture.
+        // Whole texels: the glyphs keep the fractions of a texel of the run's texture.
         expect(Number.isInteger(event.transform[4])).toBe(true);
         expect(Number.isInteger(event.transform[5])).toBe(true);
       }
@@ -185,7 +184,7 @@ describe('rasteriseText', () => {
     rasteriseText(content, raster(resolution), recording.context, recording.env);
     const layer = on(recording.events, 1);
     expect(eventsNamed(layer, 'strokeText').length).toBeGreaterThan(0);
-    expect(eventsNamed(layer, 'strokeStyle').map((event) => event.args[0])).toEqual(['#ff0000ff']);
+    expect(eventsNamed(layer, 'strokeStyle').map((event) => event.args[0])).toEqual(['#ff0000']);
     expect(eventsNamed(layer, 'lineWidth').map((event) => event.args[0])).toContain(6);
 
     const main = on(recording.events, 0);
@@ -193,7 +192,7 @@ describe('rasteriseText', () => {
     const alpha = main.slice(0, composite).filter((event) => event.name === 'globalAlpha').pop();
     expect(alpha?.args[0]).toBeCloseTo(128 / 255);
     expect(main.findIndex((event) => event.name === 'fillText')).toBeGreaterThan(composite);
-    // Stroked in the outline's own texture, as Pixi's outline text is.
+    // Stroked in the outline's own texture.
     const run = content.runs[0];
     const frame = textRunFrame(run, resolution, 6);
     expect(eventsNamed(layer, 'strokeText')[0].args).toEqual([run.lines[0].draws[0].text, ...Object.values(textLinePen(run, run.lines[0], frame))]);
@@ -209,7 +208,7 @@ describe('rasteriseText', () => {
     const layer = on(recording.events, 1);
     const set = (name: string) => eventsNamed(layer, name).map((event) => event.args[0]);
     // Opaque casts, the shadow set on the shadow's own canvas.
-    expect(set('shadowColor')).toEqual(['rgba(0, 0, 0, 0)', '#112233ff']);
+    expect(set('shadowColor')).toEqual(['rgba(0, 0, 0, 0)', '#112233']);
     expect(set('shadowBlur').pop()).toBe(3 * resolution);
     expect(set('shadowOffsetX').pop()).toBe(2.5 * resolution + away);
     expect(set('shadowOffsetY').pop()).toBe(4 * resolution);
@@ -263,7 +262,7 @@ describe('rasteriseText', () => {
       const last = (name: string) => eventsNamed(before, name).pop()?.args[0];
       const away = (geometry?.width ?? 0) * 2 + 64;
       expect(cast.args.slice(1)).toEqual([-away, 0]);
-      expect(last('shadowColor')).toBe('#112233ff');
+      expect(last('shadowColor')).toBe('#112233');
       expect(last('shadowBlur')).toBe(3 * resolution);
       expect(last('shadowOffsetX')).toBe(2.5 * resolution + away);
       expect(last('shadowOffsetY')).toBe(4 * resolution);
@@ -338,7 +337,7 @@ describe('rasteriseText', () => {
     }
   });
 
-  it('writes glyph gradient stops opaque and decoration gradient stops with their alpha', () => {
+  it('writes gradient stops with their alpha, for glyphs and decorations alike (decision 14)', () => {
     const content = contentOf({ text: 'Grad', underline: true, fill: '#ff000080', secondaryFill: '#0000ff40', gradientEnabled: true, gradientAngle: 90 });
     const recording = createRasterRecording();
     rasteriseText(content, raster(1), recording.context, recording.env);
@@ -346,7 +345,7 @@ describe('rasteriseText', () => {
       .map((event) => event.args[0])
       .filter((value): value is FakeCanvasGradient => value instanceof FakeCanvasGradient);
     expect(gradients.map((gradient) => gradient.stops)).toEqual([
-      [[0, '#ff0000'], [1, '#0000ff']],
+      [[0, '#ff000080'], [1, '#0000ff40']],
       [[0, '#ff000080'], [1, '#0000ff40']],
     ]);
   });
