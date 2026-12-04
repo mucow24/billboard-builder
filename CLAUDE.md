@@ -164,6 +164,15 @@ Playwright sets from that line; setting the variable yourself has no effect.
 - Two runs in the *same* checkout share one `dist/` folder; the queue
   keeps those apart too.
 
+## Proof kit
+
+A rendering change is proven by drawing two committed reference documents
+before and after it, on this machine, and comparing the pixels:
+`npm run proof:capture`, `npm run proof:compare`, `npm run proof:text-cells`
+and `npm run proof:perf`. None of them is part of `npm run e2e` or the gate.
+What they draw, how to run a before and after, and what each needs:
+`docs/proof-kit.md`.
+
 ## Google Fonts
 
 "Import font from Google…" in the font menu calls the Google Fonts Developer
