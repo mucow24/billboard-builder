@@ -5,8 +5,8 @@ on 2026-12-04 from the planning session's review (R1 to R14). Facts were checked
 `claude/plan-a-step-b5` at 669be44, whose hook test is e5's, and E6's first commit re-anchored them
 to PR 13's base, 5155466: PR 11's regroup of `src/editor/rendering` with main merged in (PRs 1 to 5,
 7, 8 and 10, so C2 to C4 are in). "Hook" is `rendering/interaction/useCanvasInteractionSession.ts`,
-"hook test" its test; line numbers are that base's (section 11 lists what moved). PR 9 (B6) is not in
-the base: the hook's callbacks are the pre-B6 ones, to be checked again when PR 9 lands. Inputs: `INT/G6`, `INT/G7`, `INT/G9a` to `INT/G9e` with
+"hook test" its test; line numbers are that base's (section 11 lists what moved). PR 9 (B6) came in
+later, with PR 11's head (41855422); it changed none of the hook's callbacks (section 11). Inputs: `INT/G6`, `INT/G7`, `INT/G9a` to `INT/G9e` with
 their attack verdicts (the corrections win), the E1 spike, PR 3's window `pointerup` release,
 `stage/items/itemDoubleClick.ts`, decisions 17 and 24, and the E3 golden table. Nothing is built yet.
 
@@ -230,7 +230,7 @@ the resolve (hook:651-664), so the session keeps its creation flags. Plain selec
 press, a 1 px move with Ctrl, release 20 screen px away with no move between: the commit snaps.
 The pending click's drag is built at the slop exit, as today, not at the press. An undo during a
 held shift or covered press is reachable: the undo gate counts only a session or a crop drag
-(CanvasStage.tsx:176, read at useEditorShortcuts.ts:105), and a pending press is neither. A drag
+(CanvasStage.tsx:176, read at src/app/editorShortcuts.ts:84), and a pending press is neither. A drag
 built at the press would then commit the selection as it was before the undo. A single-item drag
 already uses the press-time item today (`pending.item`, hook:555-567); the group branches read the
 live selection. The drag is still built once per gesture, so E5's "no rebuild" holds; this is the
@@ -282,7 +282,7 @@ resolving a running crop drag:
 - Image gone: context-changed rule 4.
 
 One row each, with a crop drag running. Outside crop mode `step` ignores Escape (`consumed: false`).
-The app's own Escape (useEditorShortcuts.ts:204-214) then selects the parent node, or clears the
+The app's own Escape (editorShortcuts.ts:172-182) then selects the parent node, or clears the
 selection and sets the tool to select, which ends a create session through rule 1 (row above).
 
 ## 3. Step by step, and what waits for 4.5
@@ -345,7 +345,7 @@ non-primary button shows it changes nothing, or the change is declared.
 **Outside until 4.5**, each listed so 4.5 can check it off:
 - Item and crop-overlay double-click pairing (`trackPresses`, `pairPress` in the scene, reported as
   `item-double-press` and `crop-commit`).
-- `onGuidesChange` and App's guides state (src/App.tsx:224-228), including its reset on a document
+- `onGuidesChange` and App's guides state (src/App.tsx:84, reset at 168-173), including its reset on a document
   switch, which becomes a context-changed rule once guides live in the state.
 - The pan and zoom-box decisions (`isPanGesture`, `readItemPressMode`, `readHandlesTakePress`,
   `passHandlePress`) and their drags in `useCanvasViewport`; the overlays' `button !== 0` guards.
@@ -410,7 +410,7 @@ export function resolveCropDrag(mode: CropMode, drag: CropDrag, pointer: Point,
 ```
 Three raw keys, not meanings like `snapDisabled`, because Ctrl, Shift and Alt each mean different
 things per kind and per phase (Alt cycles on press, scales on a corner resize). Gesture code reads
-no Meta key; `useEditorShortcuts.ts:86` reads `ctrlKey || metaKey` for shortcuts, and the hook
+no Meta key; `editorShortcuts.ts:65` reads `ctrlKey || metaKey` for shortcuts, and the hook
 forwards `metaKey` in its synthetic `mouseup` (hook:874). Decision 24 is untouched: group rotation
 keeps 15 degrees relative and single items 22.5 absolute under `constrain`; the golden table pins
 both.
@@ -636,7 +636,7 @@ and 3558; two run over four cases at b5's 3064); the plan's E9 row (plan-to-a-20
 has since been corrected to 120. `lastDrilldownSource` is 7 assertions in 6 hook tests, plus, on
 PR 13's base, three reads through C3's harness, e2e/editor.groups.spec.ts:438, 487 and 540
 (useCanvasDebugSnapshot.test.tsx went with C3). Only create's slop is 4 px. E1's 24 of 24 were releases the window
-saw. Meta is read by useEditorShortcuts.ts:86. Escape also writes crop geometry back. `step` would
+saw. Meta is read by editorShortcuts.ts:65. Escape also writes crop geometry back. `step` would
 have reached `crypto.randomUUID()` through the create builders.
 
 ## 11. Re-anchor to PR 13's base (E6, commit 1)
@@ -664,12 +664,14 @@ now cites it. What moved since b5:
   reader is `TestHarness` and `stage/testHarness/harnessState.ts` (crop at 96, `'image-crop'` at 74),
   so E6 types three consumers, as planned, and E7's `crop` mapping lands in `harnessState.ts`.
 - Other lines: CanvasStage.tsx 162, 176, 231; stageDerived.ts:69; interactionGeometry.ts:50 and 709;
-  eslint.config.js:160; the plan's E9 row is at 328 and says 120. Unchanged: useCropSession.ts,
-  interactionSession.ts, the viewport hook, stageHandlers.ts, App.tsx, useEditorShortcuts.ts,
-  documentDefaults.ts.
-- The hook's callbacks are pre-B6 (PR 9 is not on main): `onGuidesChange`, `onSelectNode`,
-  `onSelectNodes`, `onToggleSelectNode?`, `onUpdateItem`, `onUpdateItems?`, `onAddItem`,
-  `onSetActiveTool`, `onSelectPolygonVertex?`. Check them again when PR 9 lands.
+  eslint.config.js:196; the plan's E9 row is at 328 and says 120. Unchanged: useCropSession.ts,
+  interactionSession.ts, the viewport hook, stageHandlers.ts, documentDefaults.ts.
+- B6 (PR 9, merged in with PR 11's head 41855422) changed none of the hook's callbacks: still
+  `onGuidesChange`, `onSelectNode`, `onSelectNodes`, `onToggleSelectNode?`, `onUpdateItem`,
+  `onUpdateItems?`, `onAddItem`, `onSetActiveTool`, `onSelectPolygonVertex?`, wired by CanvasStage.tsx
+  as before. It moved the shortcuts into one module listener, `src/app/editorShortcuts.ts`: the undo
+  gate is read at 84, Meta at 65 and Escape is 172-182, with the same rules. App's guides state is at
+  App.tsx:84, its reset on a document switch at 168-173.
 - E8b's same-task Escape wiring test (PR 10's C5 row) arrived with main and is in section 3.
 
 Departures accepted while E6 and E7 were built (planning session, 2026-12-04):
