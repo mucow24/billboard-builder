@@ -164,6 +164,61 @@ Playwright sets from that line; setting the variable yourself has no effect.
 - Two runs in the *same* checkout share one `dist/` folder; the queue
   keeps those apart too.
 
+## Proof kit
+
+A rendering change is proven by drawing two committed reference documents
+before and after it, on this machine, and comparing the pixels. Nothing is
+compared with stored pictures: glyph and filter pixels depend on the GPU, its
+driver and the Chrome build.
+
+- `e2e/proof/documents/text-matrix.json`: 143 text cells (fonts, sizes,
+  wrapping, alignment, spacing, outlines, shadows, gradients, tags, emoji,
+  the resolution clamp), each with a class in `text-matrix.cells.json`.
+- `e2e/proof/documents/render-reference.json`: every shape kind, images,
+  all nine generators, blur, shadow, rotation, scale, opacity and groups, in
+  36 regions listed in `render-reference.cells.json`.
+- `scripts/proof-documents.mjs` writes all four files. Cells, item boxes,
+  padding and canvas sizes are on a grid of 8 px, so a cell starts on a whole
+  texel at resolutions such as 1.25 and 1.875.
+
+Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
+
+- `npm run proof:capture -- <label>` exports the render reference whole and
+  each text cell on its own, at device pixel ratios 1 and 1.25 and ten text
+  resolutions (1, 1.25, 1.5, 1.875, 2, 2.5, 3, 3.75, 4, 6), into the
+  git-ignored `tmp/proof/<label>/`, with a manifest (commit, Chrome, GPU,
+  fonts loaded, time per capture). About two minutes.
+- `npm run proof:compare -- <before> <after>` reports, per document, cell and
+  resolution, the pixels that differ and the largest difference in a
+  premultiplied channel, writes a difference image for each capture that
+  differs, and exits 1 on any difference. It refuses captures made with
+  another Chrome build or GPU. Each side is a label or the path of a capture
+  folder.
+- `npm run proof:text-cells` draws each text cell with Pixi's text generator
+  and with a second rasteriser and compares the two canvases texel for
+  texel. The second is a plug-in: a module exporting `rasteriseTextCell`, a
+  `TextCellRasteriser` (`src/editor/rendering/stage/textCellRaster.ts`),
+  given as `npm run proof:text-cells -- --ours <module>`. Without one it is
+  Pixi's generator again, which must show no difference.
+
+`--cells <regex>` limits a capture or text-cells run to matching cell ids.
+The runs use their own config, `playwright.proof.config.ts`, and their files
+in `e2e/proof/` end in .proof.ts, not .spec.ts: `npm run e2e` and the gate
+never run them. In the page the
+capture is `exportCapture.ts` in the stage, offered on `window.__BB_TEST__`
+only with `?bb-test=1`.
+
+Before and after, in one session on one machine:
+
+1. A worktree of the base (`main`, or the commit before the change) and one
+   of the change, both installed.
+2. In the base worktree: `npm run proof:capture -- before`.
+3. In the change's worktree: `npm run proof:capture -- after`, then
+   `npm run proof:compare -- <base worktree>/tmp/proof/before after`.
+
+Run a capture twice on one commit first when the kit itself changed: the two
+must differ in no pixel.
+
 ## Google Fonts
 
 "Import font from Google…" in the font menu calls the Google Fonts Developer
