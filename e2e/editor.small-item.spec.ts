@@ -2,14 +2,18 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
+  clickEmptyCanvas,
+  clickItem,
   collectLeafNodes,
   createGroupedProjectDocument,
   createImageFixture,
+  dragEmptyCanvas,
+  dragHandle,
+  dragItemTo,
   openFreshEditor,
   saveAndReadProject,
   uploadProject,
 } from './support/editor';
-import { clickEmptyCanvas, clickItem, doubleClickItem, dragEmptyCanvas, dragHandle, dragItemTo } from './support/canvas';
 import { hasGroupOverlay, hasShapeHandles, readState } from './support/harness';
 
 // Selection handles take presses within 12px of their centres. These items
@@ -29,7 +33,17 @@ async function expectSmallOnScreen(page: Page, width: number, height: number) {
  * `doubleClickItem` is quicker than that.
  */
 async function slowDoubleClickItem(page: Page, id: string) {
-  await doubleClickItem(page, id, {}, 100);
+  // Never pair up with an earlier click on the item.
+  await page.waitForTimeout(410);
+  await page.evaluate(async (itemId) => {
+    const api = window.__BB_TEST__;
+    if (!api?.clickItem) {
+      throw new Error('__BB_TEST__.clickItem is not available');
+    }
+    await api.clickItem(itemId);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await api.clickItem(itemId);
+  }, id);
 }
 
 async function readSavedItems(page: Page) {

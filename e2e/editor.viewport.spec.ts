@@ -3,6 +3,7 @@ import { expect, test } from './support/test';
 
 import {
   type CanvasPoint,
+  clickItem,
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
@@ -11,7 +12,6 @@ import {
   uploadProject,
   waitForBundledFonts,
 } from './support/editor';
-import { clickItem } from './support/canvas';
 import { canvasPointsToPage, canvasPointToPage, hasGroupOverlay, readState } from './support/harness';
 
 // The editor, opened fresh; real mouse input reaches the Pixi canvas and its handles.

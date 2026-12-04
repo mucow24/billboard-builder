@@ -35,8 +35,6 @@ import {
   pointOf,
   readState,
 } from './support/harness';
-// The C5 pilot: five tests below drive crop mode with the real mouse.
-import * as realMouse from './support/canvas';
 
 async function expectActiveLayerId(page: Page, nodeId: string) {
   const rowSelect = page.getByTestId(`layers-row-${nodeId}`);
@@ -105,7 +103,7 @@ test.describe('editor image crop', () => {
     await openLayersTab(page);
     await expect(page.locator('.layer-row.active')).toHaveCount(0);
 
-    await realMouse.doubleClickItem(page, 'one-gesture-image');
+    await doubleClickItem(page, 'one-gesture-image');
 
     const cropSession = await expectCropMode(page);
     expect(cropSession.previewItem.width).toBeGreaterThan(0);
@@ -133,18 +131,18 @@ test.describe('editor image crop', () => {
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'grouped-image-crop.json');
 
-    await realMouse.clickItem(page, 'grouped-image');
+    await clickItem(page, 'grouped-image');
     await openLayersTab(page);
     await expectActiveLayerId(page, 'image-group');
 
-    await realMouse.doubleClickItem(page, 'grouped-image');
+    await doubleClickItem(page, 'grouped-image');
 
     await openLayersTab(page);
     await expectActiveLayerId(page, 'grouped-image');
     expect((await readState(page)).sessionKind ?? null).not.toBe('image-crop');
     expect((await readState(page)).cropSession ?? null).toBeNull();
 
-    await realMouse.doubleClickItem(page, 'grouped-image');
+    await doubleClickItem(page, 'grouped-image');
 
     const cropSession = await expectCropMode(page);
     expect(cropSession.previewItem.width).toBeGreaterThan(0);
@@ -188,7 +186,7 @@ test.describe('editor image crop', () => {
     );
 
     await test.step('resize crop bounds, pan image, commit on blank click', async () => {
-      await realMouse.doubleClickItem(page, 'crop-image');
+      await doubleClickItem(page, 'crop-image');
 
       let cropSession = await expectCropMode(page);
       expect(cropSession.crop.width).toBe(100);
@@ -196,7 +194,7 @@ test.describe('editor image crop', () => {
       if (!startHandle) {
         throw new Error('Expected a crop right handle.');
       }
-      await realMouse.dragEmptyCanvas(page, startHandle, { x: startHandle.x + 24, y: startHandle.y });
+      await dragEmptyCanvas(page, startHandle, { x: startHandle.x + 24, y: startHandle.y });
 
       cropSession = await expectCropMode(page);
       expect(cropSession.crop.width).toBeGreaterThan(100);
@@ -205,12 +203,12 @@ test.describe('editor image crop', () => {
         x: cropSession.previewItem.x + cropSession.previewItem.width / 2,
         y: cropSession.previewItem.y + cropSession.previewItem.height / 2,
       };
-      await realMouse.dragEmptyCanvas(page, cropCenter, { x: cropCenter.x + 18, y: cropCenter.y + 10 });
+      await dragEmptyCanvas(page, cropCenter, { x: cropCenter.x + 18, y: cropCenter.y + 10 });
 
       cropSession = await expectCropMode(page);
       expect(cropSession.crop.x).toBeLessThan(20);
 
-      await realMouse.clickEmptyCanvas(page, { x: 120, y: 120 });
+      await clickEmptyCanvas(page, { x: 120, y: 120 });
       await expect.poll(async () => (await readState(page)).cropSession ?? null).toBeNull();
       expect((await readState(page)).sessionKind ?? null).not.toBe('image-crop');
 
@@ -228,16 +226,16 @@ test.describe('editor image crop', () => {
     });
 
     await test.step('commits crop and switches selection to another item', async () => {
-      await realMouse.doubleClickItem(page, 'crop-image');
+      await doubleClickItem(page, 'crop-image');
 
       const cropSession = await expectCropMode(page);
       const handle = cropSession.cropHandlePoints?.['middle-right'];
       if (!handle) {
         throw new Error('Expected a crop right handle.');
       }
-      await realMouse.dragEmptyCanvas(page, handle, { x: handle.x + 24, y: handle.y });
+      await dragEmptyCanvas(page, handle, { x: handle.x + 24, y: handle.y });
 
-      await realMouse.clickItem(page, 'crop-switch-rect');
+      await clickItem(page, 'crop-switch-rect');
       await expect.poll(async () => (await readState(page)).cropSession ?? null).toBeNull();
 
       await openLayersTab(page);
@@ -282,21 +280,21 @@ test.describe('editor image crop', () => {
     await uploadProject(page, project, 'crop-exit-snap.json');
 
     await test.step('double-clicking inside the crop exits crop mode and commits', async () => {
-      await realMouse.doubleClickItem(page, 'crop-exit-snap-image');
+      await doubleClickItem(page, 'crop-exit-snap-image');
 
       let cropSession = await expectCropMode(page);
       const handle = cropSession.cropHandlePoints?.['middle-right'];
       if (!handle) {
         throw new Error('Expected a crop right handle.');
       }
-      await realMouse.dragEmptyCanvas(page, handle, { x: handle.x + 24, y: handle.y });
+      await dragEmptyCanvas(page, handle, { x: handle.x + 24, y: handle.y });
 
       cropSession = await expectCropMode(page);
       const insideCropPoint = {
         x: cropSession.previewItem.x + cropSession.previewItem.width / 2,
         y: cropSession.previewItem.y + cropSession.previewItem.height / 2,
       };
-      await realMouse.doubleClickCanvas(page, insideCropPoint);
+      await doubleClickCanvas(page, insideCropPoint);
       await expect.poll(async () => (await readState(page)).cropSession ?? null).toBeNull();
       await openLayersTab(page);
       await expectActiveLayerId(page, 'crop-exit-snap-image');
@@ -312,7 +310,7 @@ test.describe('editor image crop', () => {
       // Re-upload fresh project to reset crop state
       await uploadProject(page, project, 'crop-snap.json');
 
-      await realMouse.doubleClickItem(page, 'crop-exit-snap-image');
+      await doubleClickItem(page, 'crop-exit-snap-image');
 
       const cropSession = await expectCropMode(page);
       const handle = cropSession.cropHandlePoints?.['middle-right'];
@@ -320,12 +318,12 @@ test.describe('editor image crop', () => {
         throw new Error('Expected a crop right handle.');
       }
 
-      await realMouse.beginCanvasDrag(page, { x: handle.x - 5, y: handle.y });
-      await realMouse.movePointerToCanvasPoint(page, { x: 691, y: handle.y });
+      await beginCanvasDrag(page, { x: handle.x - 5, y: handle.y });
+      await movePointerToCanvasPoint(page, { x: 691, y: handle.y });
       await expect.poll(async () => (await readState(page)).guideCount).not.toBe(0);
-      await realMouse.releasePointer(page);
+      await releasePointer(page);
 
-      await realMouse.clickEmptyCanvas(page, { x: 120, y: 120 });
+      await clickEmptyCanvas(page, { x: 120, y: 120 });
       const savedProject = await saveAndReadProject(page);
       const savedImage = collectLeafNodes(savedProject.nodes as Array<Record<string, unknown>>).find(
         (item) => item.id === 'crop-exit-snap-image',
@@ -336,7 +334,7 @@ test.describe('editor image crop', () => {
       // Re-upload and test ctrl-drag disables snapping
       await uploadProject(page, project, 'crop-snap-ctrl.json');
 
-      await realMouse.doubleClickItem(page, 'crop-exit-snap-image');
+      await doubleClickItem(page, 'crop-exit-snap-image');
 
       const ctrlCrop = await expectCropMode(page);
       const ctrlHandle = ctrlCrop.cropHandlePoints?.['middle-right'];
@@ -344,7 +342,7 @@ test.describe('editor image crop', () => {
         throw new Error('Expected a crop right handle for ctrl test.');
       }
 
-      await realMouse.dragCanvasWithModifier(
+      await dragCanvasWithModifier(
         page,
         'Control',
         { x: ctrlHandle.x - 5, y: ctrlHandle.y },
@@ -352,7 +350,7 @@ test.describe('editor image crop', () => {
       );
       await expect.poll(async () => (await readState(page)).guideCount).toBe(0);
 
-      await realMouse.clickEmptyCanvas(page, { x: 120, y: 120 });
+      await clickEmptyCanvas(page, { x: 120, y: 120 });
       const ctrlProject = await saveAndReadProject(page);
       const ctrlImage = collectLeafNodes(ctrlProject.nodes as Array<Record<string, unknown>>).find(
         (item) => item.id === 'crop-exit-snap-image',
@@ -628,7 +626,7 @@ test.describe('editor image crop', () => {
       'crop-transform-cancel.json',
     );
 
-    await realMouse.doubleClickItem(page, 'crop-transform-image');
+    await doubleClickItem(page, 'crop-transform-image');
 
     let cropSession = await expectCropMode(page);
     expect(cropSession.fullImageItem.rotation).toBe(0);
@@ -636,7 +634,7 @@ test.describe('editor image crop', () => {
     if (!fullResizeHandle) {
       throw new Error('Expected a full-image resize handle.');
     }
-    await realMouse.dragEmptyCanvas(page, fullResizeHandle, { x: fullResizeHandle.x + 40, y: fullResizeHandle.y });
+    await dragEmptyCanvas(page, fullResizeHandle, { x: fullResizeHandle.x + 40, y: fullResizeHandle.y });
 
     cropSession = await expectCropMode(page);
     expect(cropSession.fullImageItem.width).toBeGreaterThan(160);
@@ -645,7 +643,7 @@ test.describe('editor image crop', () => {
     if (!fullRotater) {
       throw new Error('Expected a full-image rotater.');
     }
-    await realMouse.dragEmptyCanvas(page, fullRotater, {
+    await dragEmptyCanvas(page, fullRotater, {
       x: cropSession.fullImageItem.x + cropSession.fullImageItem.width + 40,
       y: cropSession.fullImageItem.y + cropSession.fullImageItem.height / 2,
     });
