@@ -83,8 +83,12 @@ export function lazyOnly(patterns: RegExp[]): Plugin {
   };
 }
 
-/** The modules `lazyOnly` keeps out of the startup download. */
-export const LAZY_ONLY_MODULES = [/[\\/]node_modules[\\/]harfbuzzjs[\\/]/];
+/**
+ * The modules `lazyOnly` keeps out of the startup download: harfbuzzjs's
+ * JavaScript. The `?url` import of its WASM file is only the file's address,
+ * which the loader needs from the start.
+ */
+export const LAZY_ONLY_MODULES = [/[\\/]node_modules[\\/]harfbuzzjs[\\/][^?]*\.m?js$/];
 
 export default defineConfig(({ mode }) => ({
   // Use relative asset URLs ('./') for production builds so the same dist/ works

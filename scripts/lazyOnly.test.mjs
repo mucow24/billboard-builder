@@ -16,7 +16,12 @@ function bundleOf(...chunks) {
 describe("the lazy-only build check", () => {
   it("passes a bundle in which HarfBuzz is reached only through import()", () => {
     const bundle = bundleOf(
-      chunk("index.js", { isEntry: true, imports: ["vendor.js"], moduleIds: ["C:/repo/src/main.tsx"] }),
+      chunk("index.js", {
+        isEntry: true,
+        imports: ["vendor.js"],
+        // The WASM file's address, which the loader needs from the start, is not HarfBuzz.
+        moduleIds: ["C:/repo/src/main.tsx", "C:/repo/node_modules/harfbuzzjs/dist/harfbuzz.wasm?url"],
+      }),
       chunk("vendor.js", { moduleIds: ["C:/repo/node_modules/react/index.js"] }),
       chunk("index-hb.js", { moduleIds: [HARFBUZZ] }),
       { type: "asset", fileName: "harfbuzz.wasm" },
