@@ -23,8 +23,17 @@
 import { fontFamilyGroupKey } from '../document/boldWeight';
 import type { DocumentFontReference, UploadedFont } from '../document/documentTypes';
 
+/**
+ * Where a registered file's bytes are: the bytes of an uploaded file, or the
+ * address a bundled one is served at. One object per file, shared by every
+ * entry the file registers (a Bold file registers two), so whatever is kept
+ * by source is kept once per file.
+ */
+export type FontSource = { readonly bytes: ArrayBuffer } | { readonly url: string };
+
 /** Every registered file, in registration order. Replaced on each registration, never changed. */
 let fonts: readonly UploadedFont[] = [];
+let sources = new WeakMap<UploadedFont, FontSource>();
 let version = 0;
 const registrationsByFamily = new Map<string, number>();
 const registrationsByTypeface = new Map<string, number>();
@@ -82,8 +91,21 @@ export function subscribeToFonts(listener: () => void): () => void {
   };
 }
 
-/** For the font loader alone: call once `font`'s face has joined `document.fonts`. */
-export function addRegisteredFont(font: UploadedFont): void {
+/**
+ * Where the bytes of `font`, an entry of `registeredFonts`, are. The bytes of
+ * an uploaded file are held here for the session, beside the browser's own
+ * copy, so that its outlines never need IndexedDB.
+ */
+export function fontSourceOf(font: UploadedFont): FontSource | undefined {
+  return sources.get(font);
+}
+
+/**
+ * For the font loader alone: call once `font`'s face has joined
+ * `document.fonts`, with the source the face was made from.
+ */
+export function addRegisteredFont(font: UploadedFont, source: FontSource): void {
+  sources.set(font, source);
   fonts = [...fonts, font];
   version += 1;
   const key = familyKey(font.family);
@@ -115,6 +137,7 @@ export function perFontsVersion<T>(create: () => T): () => T {
  */
 export function resetFontRegistry(): void {
   fonts = [];
+  sources = new WeakMap();
   version += 1;
   registrationsByFamily.clear();
   registrationsByTypeface.clear();

@@ -73,14 +73,13 @@ import { rasteriseRichTextShadow } from './richTextShadow';
 import { shadowPaintOf } from '../../color/shadowPaint';
 import { shadowScreenOffset } from './shadowPaint';
 import {
-  fontOutlinesVersion,
   peekFontOutlines,
   rasteriseVectorOutline,
   requestFontOutlines,
-  subscribeToFontOutlines,
   textOutlineShapes,
   wantsVectorOutline,
 } from './vectorTextOutline';
+import { fontOutlinesVersion, subscribeToFontOutlines } from '../../text/fontOutlines';
 import type { TextOutlineShape } from '../../text/types';
 import type { RichTextShadowInput, ShadowCaster } from './richTextShadow';
 import { measureTextBaselineShift } from './textBaselineShift';

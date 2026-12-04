@@ -2,7 +2,7 @@ import type { ApplicationRef } from '@pixi/react';
 import { Container, Rectangle } from 'pixi.js';
 
 import { imagesSettled } from '../pendingImages';
-import { fontOutlinesSettled } from '../stage/vectorTextOutline';
+import { fontOutlinesSettled } from '../../text/fontOutlines';
 import { configureZoomScaledFilters } from '../stage/zoomScaledFilters';
 import type { CanvasRendererHandle } from './canvasRendererTypes';
 import { extractStraightAlphaCanvas } from './straightAlphaExtract';

@@ -1,0 +1,232 @@
+/**
+ * The glyph contours of the registered font files, read and parsed once per
+ * file, and put together for a text as the canvas draws it: its own font, and
+ * the emoji fallback for the characters its own font lacks. The SVG export
+ * outlines its text from these, and the canvas draws the outline of faked bold
+ * from them (`rendering/stage/vectorTextOutline`).
+ *
+ * What a text is drawn with is decided by the registry (`fonts/fontRegistry`)
+ * as it is at the moment of asking (`drawnFontFile`), so a file registered
+ * later is used from then on. A file's contours never change, so what has
+ * been read is kept by the file's source, never thrown away: a file that could
+ * not be read is kept as that too, and is not fetched again.
+ *
+ * Reading is one step for a text, own font then fallback (`loadRunOutline`):
+ * whether the fallback is needed is known only once the own font has been
+ * read, and an export waiting on `fontOutlinesSettled` must not slip in
+ * between the two and catch the text half-way.
+ */
+import type { TextCanvasItem, UploadedFont } from '../document/documentTypes';
+import { drawnText, isInEmojiFallbackRange } from '../fonts/emojiFallback';
+import { fontSourceOf, registeredFonts, type FontSource } from '../fonts/fontRegistry';
+import { drawnFontFile } from './drawnFontFile';
+import { parseOutlineFont } from './glyphOutline';
+import { emojiFallbackOutline, hasGlyphsFor } from './svgTextGlyphs';
+import type { FontOutlineProvider, OutlineFont, OutlineResult } from './types';
+
+/** One font file as read: its contours, or why there are none. */
+type FileOutline = { ok: true; font: OutlineFont } | { ok: false; reason: 'no-bytes' | 'parse-failed' };
+
+/** What a text (a plain item, or one run of a tagged one) is drawn with, as far as its outlines go. */
+export interface RunOutline {
+  /** The contours of its own font, with the fallback's where it needs and has them; or why its own has none. */
+  outline: OutlineResult;
+  /**
+   * Its own font lacks characters that the emoji fallback would draw, and the
+   * fallback has no contours to be had: no file of it is registered, or its
+   * file could not be read.
+   */
+  fallbackUnavailable: boolean;
+}
+
+let read = new WeakMap<FontSource, FileOutline>();
+let reading = new WeakMap<FontSource, Promise<void>>();
+/** Every compound read under way (`loadRunOutline`). */
+const waiting = new Set<Promise<unknown>>();
+const listeners = new Set<() => void>();
+let version = 0;
+/** The fallback's font as the canvas uses it (`emojiFallbackOutline`), one per parsed file. */
+let asFallback = new WeakMap<OutlineFont, OutlineFont>();
+
+function changed(): void {
+  version += 1;
+  for (const listener of [...listeners]) listener();
+}
+
+/** Calls `listener` whenever a file has been read. Returns the unsubscribe function. */
+export function subscribeToFontOutlines(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** A number that changes whenever a file has been read: what `peekRunOutline` answers by. */
+export function fontOutlinesVersion(): number {
+  return version;
+}
+
+async function fetchBytes(url: string): Promise<ArrayBuffer | null> {
+  try {
+    const response = await fetch(url);
+    return response.ok ? await response.arrayBuffer() : null;
+  } catch {
+    // A file that cannot be fetched has no outlines: the export blocks on it,
+    // and the canvas keeps the browser's outline.
+    return null;
+  }
+}
+
+/** Read and parse `file`, unless it has been or is being read. Never rejects. */
+function readFile(file: UploadedFont): Promise<void> {
+  const source = fontSourceOf(file);
+  if (!source || read.has(source)) return Promise.resolve();
+  const underWay = reading.get(source);
+  if (underWay) return underWay;
+  const done = (async () => {
+    const bytes = 'bytes' in source ? source.bytes : await fetchBytes(source.url);
+    const font = bytes ? parseOutlineFont(bytes) : null;
+    read.set(source, font ? { ok: true, font } : { ok: false, reason: bytes ? 'parse-failed' : 'no-bytes' });
+    reading.delete(source);
+    changed();
+  })();
+  reading.set(source, done);
+  return done;
+}
+
+/** What has been read of `file`; undefined while it has not. */
+function peekFile(file: UploadedFont): FileOutline | undefined {
+  const source = fontSourceOf(file);
+  return source ? read.get(source) : { ok: false, reason: 'no-bytes' };
+}
+
+/** Whether `run`'s text has a character `font` lacks that the emoji fallback may draw. */
+function needsFallback(font: OutlineFont, run: TextCanvasItem): boolean {
+  return !hasGlyphsFor(font, [...drawnText(run.text)].filter(isInEmojiFallbackRange).join(''));
+}
+
+function fallbackFont(font: OutlineFont): OutlineFont {
+  let fallback = asFallback.get(font);
+  if (!fallback) {
+    fallback = emojiFallbackOutline(font);
+    asFallback.set(font, fallback);
+  }
+  return fallback;
+}
+
+/**
+ * The outlines `run` is drawn with, from the files of `fonts` (the registry's,
+ * unless given), or undefined while one of the files it needs has not been
+ * read. A family with no registered file is drawn by the system, which has no
+ * contours to give (`system-font`).
+ */
+export function peekRunOutline(run: TextCanvasItem, fonts = registeredFonts()): RunOutline | undefined {
+  const own = drawnFontFile(run, 'own', fonts);
+  if (!own) return { outline: { ok: false, reason: 'system-font' }, fallbackUnavailable: false };
+  const ownRead = peekFile(own.file);
+  if (!ownRead) return undefined;
+  if (!ownRead.ok) return { outline: ownRead, fallbackUnavailable: false };
+  const outline: OutlineResult = { ok: true, font: ownRead.font, ...(own.synthetic ? { synthetic: own.synthetic } : {}) };
+  if (!needsFallback(ownRead.font, run)) return { outline, fallbackUnavailable: false };
+
+  const fallback = drawnFontFile(run, 'fallback', fonts);
+  if (!fallback) return { outline, fallbackUnavailable: true };
+  const fallbackRead = peekFile(fallback.file);
+  if (!fallbackRead) return undefined;
+  if (!fallbackRead.ok) return { outline, fallbackUnavailable: true };
+  return {
+    outline: {
+      ...outline,
+      fallback: {
+        font: fallbackFont(fallbackRead.font),
+        ...(fallback.synthetic ? { synthetic: fallback.synthetic } : {}),
+      },
+    },
+    fallbackUnavailable: false,
+  };
+}
+
+/** Read what `run` is drawn with: its own font, then the fallback where its text turns out to need it. */
+async function readRun(run: TextCanvasItem): Promise<RunOutline> {
+  const fonts = registeredFonts();
+  const own = drawnFontFile(run, 'own', fonts);
+  if (own) {
+    await readFile(own.file);
+    const ownRead = peekFile(own.file);
+    const fallback = drawnFontFile(run, 'fallback', fonts);
+    if (ownRead?.ok && fallback && needsFallback(ownRead.font, run)) await readFile(fallback.file);
+  }
+  // Everything it needs has been read by now, and is kept.
+  return peekRunOutline(run, fonts) ?? { outline: { ok: false, reason: 'no-bytes' }, fallbackUnavailable: false };
+}
+
+/** Keep `load` among the reads `fontOutlinesSettled` waits for until it has settled. */
+function track(load: Promise<unknown>): void {
+  const settled = load.finally(() => {
+    waiting.delete(settled);
+  });
+  waiting.add(settled);
+}
+
+/**
+ * The outlines `run` is drawn with, once every file of them has been read.
+ * The read is one step, own font then fallback, that `fontOutlinesSettled`
+ * waits for. Never rejects.
+ */
+export function loadRunOutline(run: TextCanvasItem): Promise<RunOutline> {
+  const load = readRun(run);
+  track(load);
+  return load;
+}
+
+/** Start reading whatever `run` is drawn with, unless it has been read: for the canvas, which peeks again when a file is in. */
+export function requestRunOutline(run: TextCanvasItem): void {
+  if (!peekRunOutline(run)) track(readRun(run));
+}
+
+/**
+ * Resolves once no read is under way, with whether there was one: for a PNG
+ * export, which must not catch a text's outline half-way.
+ */
+export async function fontOutlinesSettled(): Promise<boolean> {
+  const waited = waiting.size > 0;
+  while (waiting.size > 0) await Promise.all([...waiting]);
+  return waited;
+}
+
+/** Stable key for a text's font variant (family + weight + style): what `fontOutlineProvider` answers by. */
+function fontVariantKey(item: Pick<TextCanvasItem, 'fontFamily' | 'fontWeight' | 'fontStyle'>): string {
+  return `${item.fontFamily}|${item.fontWeight}|${item.fontStyle}`;
+}
+
+/**
+ * A `FontOutlineProvider` answering, for a text in the variant of any of
+ * `runs`, that run's outline. Where several runs share a variant, a font with
+ * no outlines wins, and otherwise the one that has the fallback: one run's
+ * text may need it where another's does not.
+ */
+export function fontOutlineProvider(
+  runs: Iterable<{ run: TextCanvasItem; outline: OutlineResult }>,
+): FontOutlineProvider {
+  const byVariant = new Map<string, OutlineResult>();
+  for (const { run, outline } of runs) {
+    const key = fontVariantKey(run);
+    const kept = byVariant.get(key);
+    if (!kept || (kept.ok && (!outline.ok || (outline.fallback && !kept.fallback)))) byVariant.set(key, outline);
+  }
+  return {
+    getOutlineFont: (item) => byVariant.get(fontVariantKey(item)) ?? { ok: false, reason: 'no-bytes' },
+  };
+}
+
+/**
+ * Visible for tests: forget everything read.
+ * @internal
+ */
+export function _resetFontOutlines(): void {
+  read = new WeakMap();
+  reading = new WeakMap();
+  asFallback = new WeakMap();
+  waiting.clear();
+  version = 0;
+}

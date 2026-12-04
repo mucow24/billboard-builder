@@ -45,7 +45,6 @@ export const layerDebt = {
     'rendering/renderer/canvasRendererTypes.ts', // TEMPORARY until 4.4: exportPng.ts, documentPreview.ts and exportPng.test.ts.
   ],
   rendering: [
-    'io/svg/browserSvgExport.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
     'io/svg/exportToSvg.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
     'io/svg/svgColor.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
   ],

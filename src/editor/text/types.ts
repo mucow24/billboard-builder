@@ -1,5 +1,4 @@
 import type { TextCanvasItem } from '../document/documentTypes';
-import type { FontKind } from './fontOutlineProvider';
 
 /**
  * Injected boundary for SVG export. The core serializer (`documentToSvg`) is pure
@@ -170,11 +169,4 @@ export interface TextOutlineShape {
   bold: { kind: 'stroke'; width: number } | { kind: 'smear'; offsets: readonly number[] } | null;
   /** A box that holds all of the ink of the piece and its outline. */
   area: { x: number; y: number; width: number; height: number };
-}
-
-export interface FontBytes {
-  kind: FontKind;
-  bytes: ArrayBuffer | null;
-  /** What the browser fakes when it draws the item with these bytes; nothing when left out. */
-  synthetic?: SyntheticFontStyle;
 }

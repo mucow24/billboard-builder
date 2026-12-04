@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
 import type { TextCanvasItem } from '../../document/documentTypes';
+import { registerTestFont } from '../../../test/registerTestFont';
 import { fakeMeasurer, fakeOutlineFont, makeSvgDeps, fakeRasterizer } from '../../../test/svgExportFakes';
 import { textDecorationLine } from '../../text/textDecoration';
 import { documentToSvg } from './documentToSvg';
@@ -189,18 +190,20 @@ describe('text with tags exported to SVG', () => {
   });
 
   it('loads the font file of every run before exporting', async () => {
-    const loaded: string[] = [];
-    await exportToSvg(
-      { ...createDefaultProjectDocument(), nodes: [layer({ text: 'a<b>b</b><i>c</i>' })] },
-      {
-        loadFontBytes: async (item) => {
-          loaded.push(`${item.fontWeight} ${item.fontStyle}`);
-          return { kind: 'bundled', bytes: null };
-        },
-        measurer: fakeMeasurer,
-        rasterizer: fakeRasterizer,
-      },
-    );
-    expect(loaded).toEqual(['normal normal', 'bold normal', 'normal italic']);
+    const family = layer({}).fontFamily;
+    registerTestFont(family, { sourceName: 'regular.ttf' });
+    registerTestFont(family, { sourceName: 'bold.ttf', weight: '700' });
+    registerTestFont(family, { sourceName: 'italic.ttf', style: 'italic' });
+    const fetched = vi.fn(async (url: string) => ({ ok: false, url }));
+    vi.stubGlobal('fetch', fetched);
+    try {
+      await exportToSvg(
+        { ...createDefaultProjectDocument(), nodes: [layer({ text: 'a<b>b</b><i>c</i>' })] },
+        { measurer: fakeMeasurer, rasterizer: fakeRasterizer },
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(fetched.mock.calls.map(([url]) => url)).toEqual(['/fonts/regular.ttf', '/fonts/bold.ttf', '/fonts/italic.ttf']);
   });
 });
