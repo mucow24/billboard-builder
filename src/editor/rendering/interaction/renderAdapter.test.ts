@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   createRectangleItem,
 } from '../../document/documentDefaults';
-import { createGroupNode } from '../../document/sceneGraph';
+import { createGroupNode, moveNode, updateGroupNode, updateItemNode } from '../../document/sceneGraph';
 import type { ProjectDocument } from '../../document/documentTypes';
 
-import { buildRenderableCanvasItems } from './renderAdapter';
+import { buildRenderableCanvasItems, type RenderableCanvasItem } from './renderAdapter';
 
 function createGroupedDocument(nodes: ProjectDocument['nodes']): ProjectDocument {
   return {
@@ -81,5 +81,85 @@ describe('buildRenderableCanvasItems', () => {
 
     expect(selectableById.get(sibling.id)).toBe(group.id);
     expect(selectableById.get(loose.id)).toBe(loose.id);
+  });
+});
+
+describe('a renderable', () => {
+  // Bottom to top: two loose items, then a group of two.
+  function createScene() {
+    const looseA = createRectangleItem({ id: 'loose-a' });
+    const looseB = createRectangleItem({ id: 'loose-b' });
+    const inGroupA = createRectangleItem({ id: 'in-group-a' });
+    const inGroupB = createRectangleItem({ id: 'in-group-b' });
+    const group = { ...createGroupNode([inGroupA, inGroupB]), id: 'group' };
+    return createGroupedDocument([looseA, looseB, group]);
+  }
+
+  /** The ids whose renderable is not the object it was in `before`. */
+  function replacedIds(before: RenderableCanvasItem[], after: RenderableCanvasItem[]): string[] {
+    const beforeById = new Map(before.map((renderable) => [renderable.id, renderable]));
+    return after.filter((renderable) => beforeById.get(renderable.id) !== renderable).map(({ id }) => id);
+  }
+
+  it('is the same object when the selection changes and nothing about it does', () => {
+    const document = createScene();
+    const before = buildRenderableCanvasItems(document, []);
+
+    const after = buildRenderableCanvasItems(document, ['loose-a']);
+
+    expect(replacedIds(before, after)).toEqual([]);
+    expect(replacedIds(after, buildRenderableCanvasItems(document, ['loose-b', 'group']))).toEqual([]);
+  });
+
+  it('is the same object for every item an edit to another item left alone', () => {
+    const document = createScene();
+    const before = buildRenderableCanvasItems(document, ['loose-a']);
+
+    const edited = { ...document, nodes: updateItemNode(document.nodes, 'in-group-a', { fill: '#123456' }) };
+    const after = buildRenderableCanvasItems(edited, ['loose-a']);
+
+    expect(replacedIds(before, after)).toEqual(['in-group-a']);
+    expect(after.find(({ id }) => id === 'in-group-a')).toMatchObject({ fill: '#123456' });
+  });
+
+  it("is replaced, for the group's items only, when a group's opacity changes", () => {
+    const document = createScene();
+    const before = buildRenderableCanvasItems(document);
+
+    const after = buildRenderableCanvasItems({
+      ...document,
+      nodes: updateGroupNode(document.nodes, 'group', { opacity: 0.5 }),
+    });
+
+    expect(replacedIds(before, after)).toEqual(['in-group-a', 'in-group-b']);
+    expect(after.map(({ opacity }) => opacity)).toEqual([1, 1, 0.5, 0.5]);
+  });
+
+  it('is replaced, for the items a click now selects differently, when the selection drills into a group', () => {
+    const document = createScene();
+    const before = buildRenderableCanvasItems(document, ['loose-a']);
+
+    const after = buildRenderableCanvasItems(document, ['in-group-a']);
+
+    expect(replacedIds(before, after)).toEqual(['in-group-a', 'in-group-b']);
+    expect(after.map(({ selectableNodeId }) => selectableNodeId)).toEqual([
+      'loose-a',
+      'loose-b',
+      'in-group-a',
+      'in-group-b',
+    ]);
+  });
+
+  it('is replaced when its item moves into a group', () => {
+    const document = createScene();
+    const before = buildRenderableCanvasItems(document);
+
+    const after = buildRenderableCanvasItems({
+      ...document,
+      nodes: moveNode(document.nodes, 'loose-b', 'group', 0),
+    });
+
+    expect(replacedIds(before, after)).toEqual(['loose-b']);
+    expect(after.map(({ groupPath }) => groupPath)).toEqual([[], ['group'], ['group'], ['group']]);
   });
 });
