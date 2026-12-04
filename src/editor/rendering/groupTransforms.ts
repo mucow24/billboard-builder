@@ -4,7 +4,7 @@ import { polygonBounds } from '../document/polygonVertices';
 
 import { scaleImageSourceTransform } from '../geometry/imagePresentation';
 import { getItemSelectionPoints, rotatePoint } from './selectionGeometry';
-import { measureWordWrappedTextHeight } from '../text/textMeasurement';
+import { measureWordWrappedTextHeight } from '../text/textHeight';
 import { getRenderBox, type Point, type RenderBox } from '../geometry/renderBox';
 
 interface ResizeFrameAxes {

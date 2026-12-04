@@ -61,11 +61,8 @@ import { alignedLineLeft, textBlockTop } from '../../text/textLineBreaking';
 import { snapPaddingToTexels } from '../../text/textInkOverhang';
 import { strokedTextPlacement, TEXT_STROKE_JOIN, textStrokeOf } from '../../text/textStroke';
 import type { TextStrokePaint } from '../../text/textStroke';
-import {
-  layoutRichTextRuns,
-  measureWordWrappedTextBlockHeight,
-  richTextRunItem,
-} from '../../text/textMeasurement';
+import { layoutRichTextRuns, richTextRunItem } from '../../text/textMeasurement';
+import { measureWordWrappedTextBlockHeight } from '../../text/textHeight';
 import { useGeneratorCanvas } from '../../generators/useGeneratorCanvas';
 import { bakeItemScale } from '../../document/itemScale';
 import { getRenderBox } from '../../geometry/renderBox';

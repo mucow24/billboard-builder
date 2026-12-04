@@ -21,7 +21,7 @@ import {
   createTextItem,
 } from '../document/documentDefaults';
 import type { ImageCanvasItem, PolygonCanvasItem, TextCanvasItem } from '../document/documentTypes';
-import { measureWordWrappedTextHeight } from '../text/textMeasurement';
+import { measureWordWrappedTextHeight } from '../text/textHeight';
 
 describe('interaction geometry', () => {
   it('creates normalized rectangle bounds regardless of drag direction', () => {
