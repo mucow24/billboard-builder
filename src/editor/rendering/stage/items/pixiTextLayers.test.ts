@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createTextItem } from '../../../document/documentDefaults';
 import { parseRichText } from '../../../document/richText';
-import { buildRichTextFragments, buildTextLayers } from './pixiTextLayers';
+import { buildRichTextFragments, buildTextLayers, plainTextShadow } from './pixiTextLayers';
 
 // A GPU whose textures may be 16,384 texels a side.
 vi.mock(import('../../../geometry/rasterCaps'), async (importOriginal) => ({
@@ -32,6 +32,26 @@ describe('buildTextLayers', () => {
     expect(clamped[0]).toBeLessThan(16_384 / 2048);
     expect(clamped[0]).toBeGreaterThan(7);
     expect(new Set(clamped).size).toBe(1);
+  });
+
+  // B23: Pixi casts a text's shadow once per line it draws (once per letter
+  // with letter spacing), each faded alone, so a see-through shadow was darker
+  // where two overlapped. It is cast as one image instead, as tagged text's is.
+  it('casts a see-through shadow of plain text as one image, and an opaque one from the text', () => {
+    const shadow = { color: '#000000', blur: 4, offsetX: 3, offsetY: 6, opacity: 0.5 };
+    const lines = createTextItem({ text: 'Line one\nLine two', fontSize: 48, shadow, stroke: '#ff0000', strokeWidth: 4 });
+    const layers = buildTextLayers(lines, 1);
+    expect(layers.map((layer) => layer.key)).toEqual(['stroke', 'fill']);
+    expect(layers.some((layer) => 'dropShadow' in layer.style)).toBe(false);
+    const cast = plainTextShadow(lines, 1.5);
+    expect(cast?.alpha).toBe(0.5);
+    expect(cast?.input.casters).toHaveLength(1);
+    expect(cast?.input.casters[0]).toMatchObject({ text: 'Line one\nLine two', style: { wordWrap: true } });
+    expect(cast?.input).toMatchObject({ strokeWidth: 4, requestedResolution: 1.5, rects: [] });
+
+    const opaque = { ...lines, shadow: { ...shadow, opacity: 1 }, strokeWidth: 0 };
+    expect(plainTextShadow(opaque, 1)).toBeNull();
+    expect(buildTextLayers(opaque, 1)[0].style).toHaveProperty('dropShadow');
   });
 
   // B21: ink the browser reports inside the box still reaches a texel past it

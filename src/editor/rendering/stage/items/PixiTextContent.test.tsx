@@ -52,8 +52,13 @@ describe('PixiTextContent', () => {
   });
 
   it('draws an outlined text with a shadow as shadow, outline and fill, the lowest first', () => {
+    const opaque = render(show({ ...item, stroke: '#ff0000', strokeWidth: 4, shadow: { ...shadow, opacity: 1 } }));
+    expect(propsOf(opaque.container, 'pixitext').map((props) => props.alpha)).toEqual([1, 1, 1]);
+    // A see-through shadow is one image under the outline and the fill (B23).
     const { container } = render(show({ ...item, stroke: '#ff0000', strokeWidth: 4, shadow }));
-    expect(propsOf(container, 'pixitext').map((props) => props.alpha)).toEqual([0.5, 1, 1]);
+    expect(propsOf(container, 'pixitext').map((props) => props.alpha)).toEqual([1, 1]);
+    expect(propsOf(container, 'pixisprite').map((props) => props.alpha)).toEqual([0.5]);
+    expect(container.firstElementChild?.tagName.toLowerCase()).toBe('pixisprite');
   });
 
   it('draws underlines as rectangles of their own, outside any text texture', () => {
@@ -135,7 +140,7 @@ describe('PixiTextContent', () => {
     const { container, rerender } = render(show(outlined));
     const before = styles(container);
     rerender(show({ ...outlined, x: outlined.x + 13, y: outlined.y - 7, rotation: 30 }));
-    expect(styles(container)).toHaveLength(3);
+    expect(styles(container)).toHaveLength(2);
     styles(container).forEach((style, index) => expect(style).toBe(before[index]));
     rerender(show({ ...outlined, x: outlined.x + 13, y: outlined.y - 7, rotation: 30, text: 'Hullo' }));
     styles(container).forEach((style, index) => expect(style).not.toBe(before[index]));

@@ -107,11 +107,59 @@ function pixiStrokeOf(
   };
 }
 
+/** The style of a text item without tags, wrapped by Pixi in the item's box: no paint, stroke or shadow. */
+function plainTextStyle(item: TextCanvasItem) {
+  const renderBox = getRenderBox(item);
+  return {
+    ...pixiFontStyleOf(item),
+    wordWrap: true,
+    wordWrapWidth: Math.max(1, renderBox.width - item.padding.left - item.padding.right),
+    align: item.align as 'left' | 'center' | 'right',
+    whiteSpace: 'pre' as const,
+  };
+}
+
+/** The drop shadow of a text item where it is see-through, and so cast as one image. */
+function seeThroughShadowOf(item: TextCanvasItem) {
+  const shadow = pixiDropShadowOf(item);
+  return shadow && shadow.alpha < 1 ? shadow : null;
+}
+
+/**
+ * The see-through drop shadow of a text item without tags, as one image cast
+ * from all of its text and outline (`richTextShadow`), or null without one.
+ * Pixi casts a text's shadow once for every line it draws, and for every
+ * letter with letter spacing, each faded alone: a see-through shadow was
+ * darker wherever two of them overlapped (B23).
+ */
+export function plainTextShadow(
+  item: TextCanvasItem,
+  requestedResolution: number,
+): { input: RichTextShadowInput; alpha: number } | null {
+  const shadow = seeThroughShadowOf(item);
+  if (!shadow) return null;
+  const stroke = textStrokeOf(item);
+  const style = { ...plainTextStyle(item), ...(stroke ? { stroke: pixiStrokeOf(stroke) } : {}) };
+  const caster = {
+    text: drawnText(item.text),
+    style,
+    left: item.padding.left,
+    lineTop: measureTextTop(item, getRenderBox(item)),
+    baselineShift: measureTextBaselineShift(item, style),
+  };
+  const { angle, distance, blur, color } = shadow;
+  return {
+    input: { casters: [caster], rects: [], strokeWidth: stroke?.width ?? 0, shadow: { angle, distance, blur, color }, requestedResolution },
+    alpha: shadow.alpha,
+  };
+}
+
 /**
  * The Pixi texts that draw a text item without tags, the lowest first.
  * `requestedResolution` is the resolution the current zoom calls for.
  *
- * Without an outline that is one text, which casts its own drop shadow. With
+ * Without an outline that is one text, which casts its own drop shadow where
+ * the shadow is opaque (a see-through one is `plainTextShadow`'s image). With
  * one (see `textStroke`) there are up to three:
  *
  * - the shadow, cast from the shape of fill and stroke together. Pixi draws
@@ -125,21 +173,15 @@ function pixiStrokeOf(
  */
 export function buildTextLayers(item: TextCanvasItem, requestedResolution: number): PixiTextLayer[] {
   const renderBox = getRenderBox(item);
-  const contentWidth = Math.max(1, renderBox.width - item.padding.left - item.padding.right);
 
-  const dropShadow = pixiDropShadowOf(item);
+  // A see-through shadow is cast as one image instead (`plainTextShadow`).
+  const dropShadow = seeThroughShadowOf(item) ? undefined : pixiDropShadowOf(item);
   const stroke = textStrokeOf(item);
 
   // Vertical alignment, by the exact height of the lines, as the SVG export has it.
   let textY = measureTextTop(item, renderBox);
 
-  const baseStyle = {
-    ...pixiFontStyleOf(item),
-    wordWrap: true,
-    wordWrapWidth: contentWidth,
-    align: item.align as 'left' | 'center' | 'right',
-    whiteSpace: 'pre' as const,
-  };
+  const baseStyle = plainTextStyle(item);
   const layoutStyle = { ...baseStyle, ...(dropShadow && !stroke ? { dropShadow } : {}) };
   const strokeStyle = stroke ? { ...baseStyle, stroke: pixiStrokeOf(stroke) } : null;
   const shadowStyle =

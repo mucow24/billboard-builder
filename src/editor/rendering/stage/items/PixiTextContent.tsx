@@ -20,7 +20,7 @@ import {
   textOutlineShapes,
   wantsVectorOutline,
 } from '../../../text/vectorTextOutline';
-import { buildRichTextFragments, buildTextLayers } from './pixiTextLayers';
+import { buildRichTextFragments, buildTextLayers, plainTextShadow } from './pixiTextLayers';
 import type { PixiTextLayer } from './pixiTextLayers';
 import { rasteriseRichTextShadow } from './richTextShadow';
 import type { RichTextShadowInput } from './richTextShadow';
@@ -84,7 +84,8 @@ function TextDecorations({
 // ---------------------------------------------------------------------------
 
 /**
- * The drop shadow of a text item with tags: one sprite under all of its
+ * The drop shadow of a text item with tags, or of plain text where it is
+ * see-through (`plainTextShadow`): one sprite under all of its
  * fragments, see-through as a whole.
  *
  * `fontsKey` changes when a font the item is drawn with arrives: the image is
@@ -364,6 +365,8 @@ export const PixiTextContent = memo(function PixiTextContent({
       ? buildRichTextFragments(item, rich.runs, requestedResolution)
       : null;
   const layers = fragments?.texts ?? buildTextLayers(item, requestedResolution);
+  // The one image of a shadow: tagged text's, or plain text's where see-through.
+  const shadow = fragments ? fragments.shadow : plainTextShadow(item, requestedResolution);
 
   // Where the browser fakes bold, its stroke runs inside the glyphs too, which
   // a see-through fill shows: the outline is then drawn from the glyphs'
@@ -416,10 +419,10 @@ export const PixiTextContent = memo(function PixiTextContent({
   ];
   return (
     <>
-      {fragments?.shadow ? (
+      {shadow ? (
         <RichTextShadow
-          input={fragments.shadow.input}
-          alpha={fragments.shadow.alpha}
+          input={shadow.input}
+          alpha={shadow.alpha}
           fontsKey={`${fontRegistrations}:${document.fonts?.size ?? 0}`}
         />
       ) : null}
