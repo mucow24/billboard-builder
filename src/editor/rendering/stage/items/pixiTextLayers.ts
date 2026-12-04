@@ -21,7 +21,8 @@ import { layoutRichTextRuns, richTextRunItem } from '../../../text/textMeasureme
 import { strokedTextPlacement, TEXT_STROKE_JOIN, textStrokeOf } from '../../../text/textStroke';
 import type { TextStrokePaint } from '../../../text/textStroke';
 import type { RichTextShadowInput, ShadowCaster } from './richTextShadow';
-import { buildPixiGradient } from './textGradient';
+import { textGradientFill } from './textGradient';
+import type { SeeThroughGradient } from './textGradient';
 import { measureTextBaselineShift } from './textBaselineShift';
 import { getTextMeasuringContext, measureTextRasterPadding } from './textRasterPadding';
 
@@ -179,10 +180,13 @@ export function buildTextLayers(item: TextCanvasItem, requestedResolution: numbe
   // The gradient runs across the item's box, which starts this far into the
   // texture: the padding, less where the text sits inside the box.
   const fill = item.gradientEnabled
-    ? buildPixiGradient(item, renderBox.width, renderBox.height, {
-        x: padding - textX,
-        y: padding - textY,
-      }) ?? item.fill
+    ? textGradientFill(
+        item,
+        renderBox.width,
+        renderBox.height,
+        { x: padding - textX, y: padding - textY },
+        { text, style: layoutStyle, padding, resolution },
+      ) ?? item.fill
     : item.fill;
 
   /** A text drawn for its stroke or its shadow, moved onto the glyphs of the fill. */
@@ -346,7 +350,8 @@ export function buildRichTextFragments(
     const y = lineTop + shift;
 
     const paint = fragment.run.paint;
-    let fill: FillGradient | string = item.fill;
+    let fill: FillGradient | SeeThroughGradient | string = item.fill;
+    const texture = { text: fragment.text, style: layoutStyle, padding, resolution };
     if (part !== 'fill') {
       fill = NO_PAINT;
     } else if (paint?.kind === 'color') {
@@ -355,7 +360,7 @@ export function buildRichTextFragments(
       // Across the fragment's own box, as a layer's gradient runs across the
       // layer's: the fragment's width, and its line box from top to bottom.
       fill =
-        buildPixiGradient(
+        textGradientFill(
           {
             fill: paint.start,
             secondaryFill: paint.end,
@@ -366,14 +371,13 @@ export function buildRichTextFragments(
           lineHeight,
           // The line box starts `shift` above the fragment's texture.
           { x: padding, y: padding - shift },
+          texture,
         ) ?? paint.start;
     } else if (item.gradientEnabled) {
       // Across the item's box, which starts this far into the fragment's texture.
       fill =
-        buildPixiGradient(item, renderBox.width, renderBox.height, {
-          x: padding - x,
-          y: padding - y,
-        }) ?? item.fill;
+        textGradientFill(item, renderBox.width, renderBox.height, { x: padding - x, y: padding - y }, texture) ??
+        item.fill;
     }
 
     return {

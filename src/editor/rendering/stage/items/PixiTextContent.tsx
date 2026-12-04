@@ -1,6 +1,6 @@
-import { memo, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { CanvasTextMetrics } from 'pixi.js';
-import type { FillGradient, Graphics } from 'pixi.js';
+import type { FillGradient, Graphics, Texture } from 'pixi.js';
 
 import { usesBold } from '../../../document/boldWeight';
 import type { TextCanvasItem } from '../../../document/documentTypes';
@@ -24,7 +24,9 @@ import { buildRichTextFragments, buildTextLayers } from './pixiTextLayers';
 import type { PixiTextLayer } from './pixiTextLayers';
 import { rasteriseRichTextShadow } from './richTextShadow';
 import type { RichTextShadowInput } from './richTextShadow';
-import { buildPixiGradient } from './textGradient';
+import { canvasTexture } from './canvasTexture';
+import { buildPixiGradient, drawGradientStrip, gradientPatternFill, isSeeThroughGradient } from './textGradient';
+import type { SeeThroughGradient } from './textGradient';
 import { useCanvasImage } from './useCanvasTexture';
 import { rasteriseVectorOutline } from './vectorOutlineImage';
 
@@ -189,6 +191,47 @@ function VectorTextOutline({
 }
 
 // ---------------------------------------------------------------------------
+// See-through gradients: the strips their patterns are drawn from
+// ---------------------------------------------------------------------------
+
+/**
+ * The strips of the see-through gradients among `layers`' fills
+ * (`SeeThroughGradient`), by the JSON of the gradient; null until they are
+ * made. One map for all of an item's texts: made in a layout effect when the
+ * gradients change and destroyed, with their canvases' memory, by its
+ * cleanup, as `useCanvasTexture` does. A text destroyed by @pixi/react
+ * leaves its style, and so the pattern's texture, alone.
+ */
+function useGradientStrips(layers: PixiTextLayer[]): Map<string, Texture> | null {
+  const key = JSON.stringify(layers.flatMap((layer) => (isSeeThroughGradient(layer.style.fill) ? [layer.style.fill] : [])));
+  const [made, setMade] = useState<{ key: string; strips: Map<string, Texture> } | null>(null);
+  useLayoutEffect(() => {
+    const gradients = JSON.parse(key) as SeeThroughGradient[];
+    // Most texts have none: setting no state renders nothing anew.
+    if (gradients.length === 0) return;
+    const strips = new Map<string, Texture>();
+    for (const gradient of gradients) {
+      const id = JSON.stringify(gradient);
+      const canvas = strips.has(id) ? null : drawGradientStrip(gradient);
+      if (canvas) strips.set(id, canvasTexture(canvas));
+    }
+    setMade({ key, strips });
+    return () => {
+      for (const strip of strips.values()) {
+        const canvas = strip.source.resource as HTMLCanvasElement;
+        strip.destroy(true);
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    };
+  }, [key]);
+  if (key === '[]') return NO_STRIPS;
+  return made?.key === key ? made.strips : null;
+}
+
+const NO_STRIPS = new Map<string, Texture>();
+
+// ---------------------------------------------------------------------------
 // Text content component (redraws when the text's font arrives)
 // ---------------------------------------------------------------------------
 
@@ -267,18 +310,31 @@ export const PixiTextContent = memo(function PixiTextContent({
     : shown.reduce((count, layer, index) => (isStrokeLayer(layer) ? index + 1 : count), 0);
   const decorations = fragments?.decorations ?? [];
 
-  const pixiTextOf = (layer: PixiTextLayer) => (
-    <pixiText
-      key={layer.key}
-      text={layer.text}
-      style={layer.style}
-      x={layer.x}
-      y={layer.y}
-      alpha={layer.alpha}
-      resolution={layer.resolution}
-      eventMode="none"
-    />
-  );
+  // A see-through gradient is drawn from a strip of its own; a text whose
+  // strip is not made yet (the render before the layout effect, never
+  // painted) is left out.
+  const strips = useGradientStrips(layers);
+  const styleOf = (layer: PixiTextLayer) => {
+    const { fill } = layer.style;
+    if (!isSeeThroughGradient(fill)) return layer.style;
+    const strip = strips?.get(JSON.stringify(fill));
+    return strip ? { ...layer.style, fill: gradientPatternFill(fill, strip) } : null;
+  };
+  const pixiTextOf = (layer: PixiTextLayer) => {
+    const style = styleOf(layer);
+    return style ? (
+      <pixiText
+        key={layer.key}
+        text={layer.text}
+        style={style}
+        x={layer.x}
+        y={layer.y}
+        alpha={layer.alpha}
+        resolution={layer.resolution}
+        eventMode="none"
+      />
+    ) : null;
+  };
   return (
     <>
       {fragments?.shadow ? (
