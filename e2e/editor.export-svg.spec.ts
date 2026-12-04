@@ -277,7 +277,7 @@ test.describe('SVG export', () => {
     // canvas joins the letters, the two letters where it does not.
     const commandsOf = (d: string) => d.match(/[MLCQZ][^MLCQZ]*/g) ?? [];
     layers.forEach((layer, index) => {
-      let rest = commandsOf(exportedPaths[index]);
+      let rest: string[] = commandsOf(exportedPaths[index]);
       for (const ch of layer.glyphs) {
         const expected = bundledGlyphOutline(layer.font.file, ch, fontSize);
         const count = commandsOf(expected).length;
@@ -937,7 +937,21 @@ test.describe('SVG export', () => {
 
     const albertus = { fontFamily: 'Albertus MT Std', fontSize: 70 };
     const wrapping = { ...albertus, text: 'To AVATAR Ty Toy', lines: 2 };
-    const layers = [
+    // `reach` widens a layer's line boxes past the box; most layers have none.
+    const layers: Array<{
+      id: string;
+      text: string;
+      lines: number;
+      align: string;
+      x: number;
+      y: number;
+      width: number;
+      fontFamily: string;
+      fontSize: number;
+      fontStyle?: string;
+      letterSpacing?: number;
+      reach?: number;
+    }> = [
       { id: 'wrapped-right', ...wrapping, align: 'right', x: 20, y: 30, width: 420 },
       { id: 'wrapped-centred-spaced', ...wrapping, align: 'center', letterSpacing: 6, x: 520, y: 30, width: 460 },
       // Left-aligned lines were right before and must stay where they are.

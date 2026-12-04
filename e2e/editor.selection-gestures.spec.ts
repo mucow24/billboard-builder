@@ -244,7 +244,7 @@ test.describe('canvas selection and drag gestures', () => {
     // keys for itself, so focus goes back to the page first, as a click on
     // the canvas would do.
     const nudgeStart = await readLeafPositions(page);
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.evaluate(() => (window.document.activeElement as HTMLElement | null)?.blur());
     await clickItem(page, 'drilled-b');
     await doubleClickItem(page, 'drilled-a');
     await expect(childRow).toHaveClass(/active/);
@@ -383,7 +383,7 @@ test.describe('canvas selection and drag gestures', () => {
     // undo step, and undo takes it back.
     await page.waitForTimeout(410);
     await dragItemTo(page, 'lost-release', 460, 330);
-    const moved = (await saveAndReadProject(page)).nodes[0] as unknown as { x: number };
+    const moved = ((await saveAndReadProject(page)).nodes as unknown[])[0] as { x: number };
     expect(moved.x).toBeGreaterThan(330);
     await page.keyboard.press('ControlOrMeta+z');
     await expectUnchanged();

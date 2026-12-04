@@ -218,7 +218,7 @@ test.describe('polygon tool flows', () => {
     expect(saved.nodes).toEqual([
       expect.objectContaining({ kind: 'polygon' }),
     ]);
-    const polygonNode = saved.nodes[0] as { vertices: unknown[] };
+    const polygonNode = (saved.nodes as unknown[])[0] as { vertices: unknown[] };
     expect(polygonNode.vertices).toHaveLength(3);
   });
 

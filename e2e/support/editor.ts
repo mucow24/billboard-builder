@@ -4,6 +4,11 @@ import path from 'node:path';
 
 import { expect, type Download, type FileChooser, type Locator, type Page } from '@playwright/test';
 
+import type { ResizeHandle } from '../../src/editor/rendering/interactionGeometry';
+import type { StageDebugInfo } from '../../src/editor/rendering/stage/useCanvasDebugSnapshot';
+
+export type { StageDebugInfo };
+
 export const APP_CLIPBOARD_MIME_TYPE = 'application/x-billboard-builder-selection+json';
 const EDITOR_TEST_URL = '/?bb-test=1';
 const EDITOR_DATABASE_VERSION = 2;
@@ -11,105 +16,6 @@ const EDITOR_DATABASE_VERSION = 2;
 export interface CanvasPoint {
   x: number;
   y: number;
-}
-
-export interface StageDebugInfo {
-  renderedItemCount?: number;
-  sessionKind?: string | null;
-  sessionHandle?: string | null;
-  cropSession?: {
-    crop: {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    };
-    previewItem: {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-      rotation: number;
-    };
-    fullImageItem: {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-      rotation: number;
-    };
-    cropHandlePoints?: Record<string, CanvasPoint> | null;
-    fullImageHandlePoints?: Record<string, CanvasPoint> | null;
-    cropHandleViewportPoints?: Record<string, CanvasPoint> | null;
-    fullImageHandleViewportPoints?: Record<string, CanvasPoint> | null;
-    fullImageRotaterViewportPoint?: CanvasPoint | null;
-  } | null;
-  viewport: {
-    zoom: number;
-    /** The zoom text is rasterised for: `zoom`, once it has held still for a moment. */
-    rasterZoom: number;
-    panX: number;
-    panY: number;
-  };
-  previewItem?: {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    rotation: number;
-    kind: string;
-    id: string;
-  } | null;
-  selectedItemViewportRect?: {
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-  } | null;
-  marqueeViewportRect?: {
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-  } | null;
-  groupOverlayViewportRect?: {
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-  } | null;
-  groupHandleViewportPoints?: Record<string, CanvasPoint> | null;
-  groupRotaterViewportPoint?: CanvasPoint | null;
-  groupFrame?: {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    rotation: number;
-  } | null;
-  subgroupOutlineFrames?: Array<{
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  }> | null;
-  hasGroupOverlay?: boolean;
-  hasShapeHandles?: boolean;
-  hasLineHandles?: boolean;
-  lastDrilldownSource?: 'item-hit' | 'stage-surface' | null;
-  selectedItems?: Array<{
-    id: string;
-    kind: string;
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    rotation: number;
-    startX?: number;
-    startY?: number;
-    endX?: number;
-    endY?: number;
-  }> | null;
 }
 
 export interface RenderSnapshotItem {
@@ -807,27 +713,23 @@ async function flushCanvasFrames(page: Page) {
 // one `page.evaluate` callback.  No two-RPC race against viewport / layout
 // shifts.  See `src/editor/rendering/stage/canvasTestApi.ts`.
 
+/** Modifier keys and mouse button of a press: the canvas helpers' own options. */
 export interface ClickOpts {
   shiftKey?: boolean;
   ctrlKey?: boolean;
   altKey?: boolean;
   metaKey?: boolean;
+  /** Mouse button: 0 = left (default), 1 = middle, 2 = right. */
   button?: number;
 }
 
 export interface DragOpts extends ClickOpts {
+  /** Number of intermediate pointer moves between down and up. */
   steps?: number;
 }
 
 export type HandleName =
-  | 'top-left'
-  | 'top-center'
-  | 'top-right'
-  | 'middle-left'
-  | 'middle-right'
-  | 'bottom-left'
-  | 'bottom-center'
-  | 'bottom-right'
+  | ResizeHandle
   | 'rotater'
   | 'line-start'
   | 'line-end'
@@ -1100,17 +1002,7 @@ export async function beginCanvasDrag(page: Page, from: CanvasPoint) {
   );
 }
 
-export type GroupHandleName =
-  | 'top-left'
-  | 'top-center'
-  | 'top-right'
-  | 'middle-left'
-  | 'middle-right'
-  | 'bottom-left'
-  | 'bottom-center'
-  | 'bottom-right'
-  | 'rotater'
-  | 'overlay';
+export type GroupHandleName = ResizeHandle | 'rotater' | 'overlay';
 
 /**
  * Begin a drag from a group-overlay handle (resize / rotater / body).
@@ -1174,10 +1066,9 @@ export async function dragCanvasHookToPoint(
   page: Page,
   testId: string,
   destination: CanvasPoint,
-  steps = 18
 ) {
   await beginCanvasHookDrag(page, testId);
-  await movePointerToCanvasPoint(page, destination, steps);
+  await movePointerToCanvasPoint(page, destination);
   await releasePointer(page);
 }
 
@@ -1400,7 +1291,7 @@ export async function chooseCanvasPreset(page: Page, presetName: string) {
   await canvasMenu.getByRole('button', { name: presetName, exact: true }).click();
 }
 
-export function collectLeafNodes(nodes: Array<Record<string, unknown>>) {
+export function collectLeafNodes(nodes: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
   return nodes.flatMap((node) => {
     if (node.kind === 'group' && Array.isArray(node.children)) {
       return collectLeafNodes(node.children as Array<Record<string, unknown>>);

@@ -13,9 +13,6 @@ export default tseslint.config(
       'coverage',
       'playwright-report',
       'test-results',
-      '*.d.ts',
-      '*.js',
-      '*.tsbuildinfo',
     ],
   },
   {
@@ -46,6 +43,25 @@ export default tseslint.config(
       'react-refresh/only-export-components': [
         'warn',
         { allowConstantExport: true },
+      ],
+    },
+  },
+  {
+    // Playwright loads specs in Node: a value imported from src would pull the
+    // app's React and Pixi modules into the runner. Types are free.
+    files: ['e2e/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/src/**'],
+              allowTypeImports: true,
+              message: 'e2e may import only types from src: use `import type`.',
+            },
+          ],
+        },
       ],
     },
   },

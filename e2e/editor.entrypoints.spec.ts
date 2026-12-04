@@ -517,7 +517,7 @@ test.describe('editor canvas entrypoints', () => {
       await expect(page.locator('.layer-row.active')).toHaveAttribute('data-testid', `layers-row-${id}`);
     };
     const readItem = async (id: string) => {
-      const node = (await saveAndReadProject(page)).nodes.find((entry) => entry.id === id);
+      const node = ((await saveAndReadProject(page)).nodes as Array<{ id: string }>).find((entry) => entry.id === id);
       if (!node) throw new Error(`Missing item ${id}`);
       return node as unknown as { x: number; y: number };
     };
@@ -610,7 +610,7 @@ test.describe('editor canvas entrypoints', () => {
     await expect(layerRow).toHaveClass(/active/);
     await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
     await dragHandle(page, 'lock-rect', 'middle-right', 80, 0);
-    const resized = (await saveAndReadProject(page)).nodes[0];
+    const resized = ((await saveAndReadProject(page)).nodes as Array<{ width: number; scaleX: number }>)[0];
     expect(resized.width * resized.scaleX).toBeCloseTo(380, 0);
   });
 

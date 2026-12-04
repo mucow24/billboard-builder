@@ -113,7 +113,7 @@ test.describe('line flows', () => {
 
     const saved = await saveAndReadProject(page);
     expect(saved.nodes).toHaveLength(1);
-    const savedLine = saved.nodes[0] as Record<string, unknown>;
+    const savedLine = (saved.nodes as unknown[])[0] as Record<string, unknown>;
     expect(savedLine).toEqual(
       expect.objectContaining({
         id: 'old-line',
