@@ -31,6 +31,9 @@ export default tseslint.config(
       'react-refresh': reactRefresh,
     },
     settings: {
+      // Sets import/parsers and import/extensions for .ts and .tsx: without
+      // them the import rules parse no TypeScript file and no-cycle is inert.
+      ...importPlugin.flatConfigs.typescript.settings,
       'import/resolver': {
         node: {
           extensions: ['.js', '.jsx', '.ts', '.tsx'],
@@ -38,12 +41,41 @@ export default tseslint.config(
       },
     },
     rules: {
-      'import/no-cycle': 'error',
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': [
         'warn',
         { allowConstantExport: true },
       ],
+    },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'import/no-cycle': 'error',
+    },
+  },
+  {
+    // A committed .only would silently skip every other test: Vitest's it.only
+    // and describe.only, Playwright's test.only and test.describe.only alike.
+    files: ['src/**/*.{ts,tsx}', 'e2e/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.property.name='only']",
+          message: 'Remove .only before committing: it skips every other test.',
+        },
+      ],
+    },
+  },
+  {
+    // Node scripts and this config.
+    files: ['**/*.{js,mjs}'],
+    extends: [js.configs.recommended],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: globals.node,
     },
   },
   {

@@ -131,6 +131,9 @@ when you believe there is something worth measuring.
 its own good? Raise these as suggestions. Make one blocking only when the
 cleverness makes the code hard to verify.
 
+**Suppressions** (blocking). A new `eslint-disable`, `@ts-expect-error`,
+`@internal` tag or knip ignore is a blocking finding unless the PR says why.
+
 Do not pad the review. No praise section, no restating the diff, no style
 preferences the linter does not enforce. If a topic has no findings, it gets
 one word in the summary line and nothing else.
