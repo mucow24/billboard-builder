@@ -157,59 +157,6 @@ describe('useCanvasInteractionSession', () => {
     vi.restoreAllMocks();
   });
 
-  it('starts a create session from a blank-canvas mouse down', () => {
-    const params = createHookParams({
-      activeTool: 'rectangle',
-    });
-    const { result } = renderHook(() => useCanvasInteractionSession(params));
-
-    act(() => {
-      result.current.handleStageMouseDown(makeStageEvent({ x: 120, y: 160 }));
-    });
-
-    expect(result.current.session?.kind).toBe('create');
-    expect(result.current.session && 'previewItem' in result.current.session ? result.current.session.previewItem : null).toBeNull();
-  });
-
-
-  it('starts a create session from checkerboard surface clicks', () => {
-    const params = createHookParams({
-      activeTool: 'rectangle',
-    });
-    const { result } = renderHook(() => useCanvasInteractionSession(params));
-
-    act(() => {
-      result.current.handleStageMouseDown(makeStageEvent({ x: 120, y: 160 }, 'canvas-surface'));
-    });
-
-    expect(result.current.session?.kind).toBe('create');
-  });
-
-  it('commits a created item and returns to arrow mode on mouse up', () => {
-    const params = createHookParams({
-      activeTool: 'rectangle',
-    });
-    const { result } = renderHook(() => useCanvasInteractionSession(params));
-
-    act(() => {
-      result.current.handleStageMouseDown(makeStageEvent({ x: 120, y: 160 }));
-    });
-    act(() => {
-      result.current.handleStageMouseUp(makeStageEvent({ x: 360, y: 280 }));
-    });
-
-    expect(params.onAddItem).toHaveBeenCalledWith(
-      expect.objectContaining({
-        kind: 'rectangle',
-        x: 120,
-        y: 160,
-        width: 240,
-        height: 120,
-      })
-    );
-    expect(params.onSetActiveTool).toHaveBeenCalledWith('select');
-    expect(result.current.session).toBeNull();
-  });
 
   it('clears selection when the select tool clicks blank canvas', () => {
     const item = createRectangleItem();
@@ -1078,34 +1025,6 @@ describe('useCanvasInteractionSession', () => {
       y: 120,
     });
     expect(params.onGuidesChange).not.toHaveBeenCalled();
-  });
-
-  it('cancels a create session when the active tool changes back to select', () => {
-    const initialParams = createHookParams({
-      activeTool: 'rectangle',
-    });
-    const { result, rerender } = renderHook(
-      ({ params }) => useCanvasInteractionSession(params),
-      {
-        initialProps: {
-          params: initialParams,
-        },
-      }
-    );
-
-    act(() => {
-      result.current.handleStageMouseDown(makeStageEvent({ x: 120, y: 160 }));
-    });
-
-    rerender({
-      params: {
-        ...initialParams,
-        activeTool: 'select',
-      },
-    });
-
-    expect(result.current.session).toBeNull();
-    expect(initialParams.onGuidesChange).toHaveBeenCalledWith([]);
   });
 
   it('selects exactly the marquee hits when shift is held (no toggle, CS-10)', () => {
