@@ -15,9 +15,12 @@ import {
   dragHandleToCanvasPoint,
   dragItemTo,
   middleDragCanvas,
+  moveMouseToCanvasPoint,
   openFreshEditor,
   openLayersTab,
   openPropertiesTab,
+  pressHandle,
+  releaseMouse,
   saveAndReadProject,
   savedLineEnds,
   uploadProject,
@@ -137,6 +140,46 @@ test.describe('editor transforms', () => {
       (item) => item.id === 'transform-text'
     );
     expect(Math.abs(Number(savedText?.rotation))).toBeGreaterThan(10);
+  });
+
+  test('ST-03 rotates a selected rectangle by its rotater, showing the turn while it is dragged', async ({ page }) => {
+    const rectangle = createRectangleFixture({ id: 'rotate-rect', x: 140, y: 140, width: 200, height: 120 });
+    await openFreshEditor(page);
+    await uploadProject(page, createProjectDocument([rectangle]), 'rotate-rect.json');
+    await clickItem(page, 'rotate-rect');
+    await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
+
+    // Take the rotater, above the top edge, round to the right of the box.
+    await pressHandle(page, 'handle:rotater');
+    await moveMouseToCanvasPoint(page, { x: 520, y: 200 });
+    await expect.poll(async () => (await readState(page)).sessionKind).toBe('rotate');
+    // The preview turns before the release.
+    await expect.poll(async () => Math.abs((await readState(page)).previewItem?.rotation ?? 0)).toBeGreaterThan(45);
+    await releaseMouse(page);
+
+    const saved = collectLeafNodes((await saveAndReadProject(page)).nodes as Array<Record<string, unknown>>);
+    const rotated = saved.find((item) => item.id === 'rotate-rect');
+    expect(Math.abs(Number(rotated?.rotation))).toBeGreaterThan(45);
+    // Turning changes the turn alone, not the size.
+    expect(rotated).toMatchObject({ width: 200, height: 120 });
+  });
+
+  test('ST-14 a Shift-drag of a selected item keeps it on one axis', async ({ page }) => {
+    const rectangle = createRectangleFixture({ id: 'axis-rect', x: 140, y: 140, width: 200, height: 120 });
+    await openFreshEditor(page);
+    await uploadProject(page, createProjectDocument([rectangle]), 'axis-rect.json');
+    await clickItem(page, 'axis-rect');
+    await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
+
+    // Mostly to the right, a little down: Shift keeps the drag horizontal.
+    await dragItemTo(page, 'axis-rect', 240 + 300, 200 + 60, { shiftKey: true });
+
+    const saved = collectLeafNodes((await saveAndReadProject(page)).nodes as Array<Record<string, unknown>>);
+    const moved = saved.find((item) => item.id === 'axis-rect');
+    expect(Number(moved?.x)).toBeGreaterThan(140 + 200);
+    expect(Number(moved?.y)).toBe(140);
+    // The Shift press on the selected item did not take it out of the selection.
+    expect((await readState(page)).selectedNodeIds).toEqual(['axis-rect']);
   });
 
   test('ST-10 ST-11 ST-12 drags a line body and its endpoints through real canvas interactions', async ({

@@ -93,7 +93,7 @@ test.describe('store actions on a selection drilled into a group', () => {
     expect(nodes[0].children?.map((child) => child.id)).toEqual(['child-b', 'child-c', 'child-a']);
   });
 
-  test('GD-22 Ctrl+G groups siblings drilled into inside their own group', async ({ page }) => {
+  test('KB-04 GD-22 Ctrl+G groups siblings drilled into inside their own group', async ({ page }) => {
     await openAndDrillInto(page, threeChildGroup(), 'child-c', 'child-a');
     await clickItem(page, 'child-b', { shiftKey: true });
     await expect(page.locator('.layer-row.active')).toHaveCount(2);

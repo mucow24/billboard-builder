@@ -67,7 +67,7 @@ test.describe('Drop shadow', () => {
   // Bug #26: the shadow filter of shapes, images and generators took its
   // offset in screen axes, so it stayed put while the item turned; a text's
   // shadow, and the SVG export's, turn with the item.
-  test('turns with a rotated shape, image or grouped item', async ({ page }) => {
+  test('PI-11b turns with a rotated shape, image or grouped item', async ({ page }) => {
     // Falling 40 px "down" in each item's own axes: turned 90 degrees, that
     // is 40 px to the item's left on the canvas.
     const shadow = { color: '#000000', blur: 0, offsetX: 0, offsetY: 40, opacity: 1 };
@@ -126,7 +126,7 @@ test.describe('Drop shadow', () => {
   // Bug #27: every canvas path drew the shadow with Opacity alone and dropped
   // the colour's own alpha, so a see-through colour came out fully opaque.
   // The SVG export multiplies the two.
-  test('draws a see-through shadow colour see-through, for shapes and every kind of text', async ({ page }) => {
+  test('PI-11a draws a see-through shadow colour see-through, for shapes and every kind of text', async ({ page }) => {
     // Black at 20%, Opacity 1, falling 120 px below each item and clear of it.
     const shadow = { color: '#00000033', blur: 0, offsetX: 0, offsetY: 120, opacity: 1 };
     const text = { fontFamily: 'Barlow', fontSize: 70, fill: '#ff0000', width: 240, height: 100, shadow };

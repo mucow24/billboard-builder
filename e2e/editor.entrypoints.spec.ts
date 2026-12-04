@@ -124,7 +124,7 @@ const leafPickupCases: LeafPickupCase[] = [
 ];
 
 test.describe('editor canvas entrypoints', () => {
-  test('keeps single-selection handle hooks a constant viewport size while zoom changes', async ({
+  test('ST-16 keeps the rotater the same screen distance from a selected item while the zoom changes', async ({
     page,
   }) => {
     const rectangle = createRectangleFixture({

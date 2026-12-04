@@ -32,7 +32,7 @@ test.describe('Image mirror', () => {
   // mirror used to be drawn with a negative sprite width, so un-mirroring left
   // the sprite flipped and moved it outside its clip mask: the image vanished,
   // and came and went on further clicks.
-  test('flips the image back and forth on repeated clicks', async ({ page }) => {
+  test('PI-09b flips the image back and forth on repeated clicks', async ({ page }) => {
     // 160x90 at (520, 320): a cyan circle on the left, an orange block on the right.
     const image = createImageFixture({ id: 'mirror-image' });
 
@@ -74,7 +74,7 @@ test.describe('Image mirror', () => {
   // Bug #24: Mirror flipped the whole picture inside its own footprint, so a
   // cropped image showed the opposite part of the picture instead of what was
   // in view, flipped.
-  test('flips what a cropped image shows, in place', async ({ page }) => {
+  test('PI-09b flips what a cropped image shows, in place', async ({ page }) => {
     // The left half of the picture, 80x90 at (520, 320): the circle (centre
     // x 45, radius 24) spans frame x 21 to 69.
     const image = createImageFixture({
@@ -114,7 +114,7 @@ test.describe('Image mirror', () => {
   // Bug #20: a picture turned inside its frame (in crop mode) was mirrored
   // about a corner instead of in place: turned 90 degrees it landed wholly
   // outside its frame, and the mirrored image showed nothing.
-  test('flips a picture turned a quarter inside its frame in place', async ({ page }) => {
+  test('PI-09b flips a picture turned a quarter inside its frame in place', async ({ page }) => {
     // The 160x90 picture turned 90 degrees in a 60x160 frame at (520, 320):
     // picture (u, v) is drawn at frame (70 - v, u), so the circle (centre
     // (45, 45), radius 24) spans frame x 1 to 49 on row 45, off the frame's

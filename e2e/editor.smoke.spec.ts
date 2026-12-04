@@ -63,7 +63,7 @@ test.describe('editor smoke flows', () => {
     await expect(page.getByRole('button', { name: 'Line', exact: true })).toBeVisible();
   });
 
-  test('updates zoom from the HUD and pans with the spacebar-drag gesture', async ({ page }) => {
+  test('VP-05 VP-07 updates zoom from the HUD and pans with the spacebar-drag gesture', async ({ page }) => {
     await openFreshEditor(page);
 
     const initialDebug = await expectVisibleAlignedZoom(page);
@@ -169,7 +169,7 @@ test.describe('editor smoke flows', () => {
     expectCenteredWithMargin(await readFitMargins(stageBox.width));
   });
 
-  test('zooms two steps per zoom tool click, and to a dragged box clear of the toolbar, tool palette and panel', async ({
+  test('VP-12 zooms two steps per zoom tool click, and to a dragged box clear of the toolbar, tool palette and panel', async ({
     page,
   }) => {
     await openFreshEditor(page);
@@ -261,7 +261,7 @@ test.describe('editor smoke flows', () => {
     expect(Math.abs((shown.top + shown.bottom) / 2 - (area.top + area.bottom) / 2)).toBeLessThan(1);
   });
 
-  test('zooms to a percentage typed into the zoom readout', async ({ page }) => {
+  test('VP-11 zooms to a percentage typed into the zoom readout', async ({ page }) => {
     await openFreshEditor(page);
 
     await page.getByTestId('viewport-zoom').click();

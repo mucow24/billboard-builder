@@ -54,7 +54,7 @@ async function expectCropMode(page: Page) {
 }
 
 test.describe('editor image crop', () => {
-  test('keeps crop affordance hook sizing stable while zoom changes', async ({ page }) => {
+  test('IC-13 keeps the rotater of the full image the same screen distance from it while the zoom changes', async ({ page }) => {
     const image = createImageFixture({
       id: 'crop-zoom-stable-image',
       name: 'Crop Zoom Stable Image',
@@ -86,7 +86,7 @@ test.describe('editor image crop', () => {
     expect(after.rotaterOffset).toBeCloseTo(before.rotaterOffset, 1);
   });
 
-  test('double-clicking an unselected image enters crop mode in one browser gesture', async ({
+  test('IC-03 double-clicking an unselected image enters crop mode in one browser gesture', async ({
     page,
   }) => {
     const image = createImageFixture({
@@ -107,11 +107,15 @@ test.describe('editor image crop', () => {
 
     const cropSession = await expectCropMode(page);
     expect(cropSession.previewItem.width).toBeGreaterThan(0);
+    // IC-03: the crop frame's handles and the full image's frame are drawn together.
+    await expect.poll(() => isMounted(page, 'crop-handle:top-left')).toBe(true);
+    expect(await isMounted(page, 'crop-full-handle:top-left')).toBe(true);
+    expect(await isMounted(page, 'crop-pan-area')).toBe(true);
     await openLayersTab(page);
     await expectActiveLayerId(page, 'one-gesture-image');
   });
 
-  test('grouped image double-click drills in before a selected-image double-click enters crop mode', async ({
+  test('IC-01 IC-02 grouped image double-click drills in before a selected-image double-click enters crop mode', async ({
     page,
   }) => {
     const groupedImage = createImageFixture({
@@ -150,7 +154,7 @@ test.describe('editor image crop', () => {
     await expectActiveLayerId(page, 'grouped-image');
   });
 
-  test('resizes crop bounds, pans, commits on blank click, and commits by switching to another item', async ({
+  test('IC-04 IC-05 IC-06 IC-07 resizes crop bounds, pans, commits on blank click, and commits by switching to another item', async ({
     page,
   }) => {
     const image = createImageFixture({
@@ -249,7 +253,7 @@ test.describe('editor image crop', () => {
     });
   });
 
-  test('double-click exits crop, and crop boundaries snap to guides with ctrl-drag disabling snapping', async ({
+  test('IC-11 IC-12 double-click exits crop, and crop boundaries snap to guides with ctrl-drag disabling snapping', async ({
     page,
   }) => {
     const image = createImageFixture({
@@ -362,7 +366,7 @@ test.describe('editor image crop', () => {
     });
   });
 
-  test('a rotated crop edge snaps to the image edge when dragged back in across it', async ({
+  test('IC-16 a rotated crop edge snaps to the image edge when dragged back in across it', async ({
     page,
   }) => {
     const rotation = 25;
@@ -427,7 +431,7 @@ test.describe('editor image crop', () => {
     expect(savedImage?.crop.width).toBeCloseTo(420, 3);
   });
 
-  test('dragging the whole picture in crop mode snaps to guides, and ctrl-drag disables snapping', async ({
+  test('IC-15 dragging the whole picture in crop mode snaps to guides, and ctrl-drag disables snapping', async ({
     page,
   }) => {
     // The picture is shown at 4x so that, at the fitted zoom, the middle of
@@ -603,7 +607,7 @@ test.describe('editor image crop', () => {
     expect(savedImage.height).toBeCloseTo(360, 5);
   });
 
-  test('supports full-image resize and rotate inside crop mode, and Escape cancels the session', async ({
+  test('IC-08 IC-09 IC-10 supports full-image resize and rotate inside crop mode, and Escape cancels the session', async ({
     page,
   }) => {
     const image = createImageFixture({
@@ -670,7 +674,7 @@ test.describe('editor image crop', () => {
     });
   });
 
-  test('Reset crop squeezes the whole image into its crop box, straight from crop mode', async ({
+  test('IC-23 Reset crop squeezes the whole image into its crop box, straight from crop mode', async ({
     page,
   }) => {
     // Big enough that, at the zoom the canvas opens with, the image is still
@@ -811,7 +815,7 @@ test.describe('editor image crop', () => {
     expect(after.fullImageItem.y).toBe(during.y);
   });
 
-  test('Escape in an inspector field stays with the field and keeps crop mode active', async ({
+  test('IC-14 Escape in an inspector field stays with the field and keeps crop mode active', async ({
     page,
   }) => {
     const image = createImageFixture({
@@ -850,7 +854,7 @@ test.describe('editor image crop', () => {
     await expect.poll(async () => (await readState(page)).cropSession ?? null).toBeNull();
   });
 
-  test('keeps the crop frame fixed while crop-mode rotation commits a source-only transform', async ({
+  test('IC-10 keeps the crop frame fixed while crop-mode rotation commits a source-only transform', async ({
     page,
   }) => {
     const image = createImageFixture({
@@ -1009,7 +1013,7 @@ test.describe('Image with its picture turned inside its frame', () => {
   // Bug #22: an uneven resize stretched a quarter-turned picture along the
   // frame's axes in its own, so it no longer filled the frame: part of the
   // frame was left empty and the rest of the picture was cut off.
-  test('a side-handle resize stretches the turned picture with its frame', async ({ page }) => {
+  test('IC-24 a side-handle resize stretches the turned picture with its frame', async ({ page }) => {
     // The 160x90 picture turned 90 degrees fills a 90x160 frame: picture
     // (u, v) is drawn at frame (90 - v, u).
     const image = createImageFixture({
@@ -1107,7 +1111,7 @@ test.describe('Image removed during crop mode', () => {
   // Bug #23: nothing ended a crop session whose image was gone, so a copy of
   // the image stayed on the canvas with live crop handles.
   for (const removal of ['Delete', 'Backspace', 'Cut'] as const) {
-    test(`${removal} ends crop mode along with the image`, async ({ page }) => {
+    test(`IC-25 ${removal} ends crop mode along with the image`, async ({ page }) => {
       const box = { x: 520, y: 320, width: 160, height: 90 };
       const image = createImageFixture({ id: 'crop-removed-image', ...box, zIndex: 0 });
       await openFreshEditor(page);
@@ -1125,7 +1129,7 @@ test.describe('Image removed during crop mode', () => {
     });
   }
 
-  test('undoing the paste of an image ends crop mode along with it', async ({ page }) => {
+  test('IC-25 undoing the paste of an image ends crop mode along with it', async ({ page }) => {
     await openFreshEditor(page);
     expect((await pasteImageClipboardFile(page)).defaultPrevented).toBe(true);
     const saved = collectLeafNodes((await saveAndReadProject(page)).nodes as Array<Record<string, unknown>>);

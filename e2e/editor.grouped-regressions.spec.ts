@@ -50,7 +50,7 @@ const rectangleGroupFixture = createProjectDocument([
 ]);
 
 test.describe('grouped manipulation regressions', () => {
-  test('drops stale capture when switching directly from one resize handle to another', async ({ page }) => {
+  test('UI-05 UI-08 UI-09 GT-02 GT-03 drops stale capture when switching directly from one resize handle to another', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(page, rectangleGroupFixture, 'grouped-regression-switch.json');
     await dragEmptyCanvas(page, { x: 90, y: 110 }, { x: 470, y: 300 });
@@ -100,7 +100,7 @@ test.describe('grouped manipulation regressions', () => {
     assertRenderFrameTightlyWrapsItems(preview, 'second handle preview');
   });
 
-  test('keeps the manipulation UI visible across commit and immediate re-grab', async ({ page }) => {
+  test('UI-05 UI-08 UI-09 GT-01 GT-02 GT-03 keeps the manipulation UI visible across commit and immediate re-grab', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(page, rectangleGroupFixture, 'grouped-regression-visibility.json');
     await dragEmptyCanvas(page, { x: 90, y: 110 }, { x: 470, y: 300 });
@@ -162,7 +162,7 @@ test.describe('grouped manipulation regressions', () => {
     expect(afterOverlayPan.sessionKind).toBeNull();
   });
 
-  test('snaps multi-select drag and resize interactions with the same guide behavior as single-item transforms', async ({ page }) => {
+  test('GT-01 GT-02 snaps multi-select drag and resize interactions with the same guide behavior as single-item transforms', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(page, rectangleGroupFixture, 'grouped-snap-regression.json');
     await dragEmptyCanvas(page, { x: 90, y: 110 }, { x: 470, y: 300 });

@@ -139,7 +139,7 @@ async function marqueeSelectPair(page: Page) {
 
 
 test.describe('editor groups', () => {
-  test('GD-11 GD-12 GD-13 groups and ungroups sibling nodes through the real toolbar and keyboard flows', async ({
+  test('KB-05 GD-11 GD-12 GD-13 groups and ungroups sibling nodes through the real toolbar and keyboard flows', async ({
     page,
   }) => {
     const alpha = createRectangleFixture({
@@ -231,7 +231,7 @@ test.describe('editor groups', () => {
     expect(Number(expectSavedNode(savedProject, 'group-rect-2').y)).toBeGreaterThan(280);
   });
 
-  test('GT-11 GD-15 keeps a selected group on single-click, drags it as a unit, and drills into a child on double-click', async ({
+  test('GT-04 GT-11 GD-15 keeps a selected group on single-click, drags it as a unit, and drills into a child on double-click', async ({
     page,
   }) => {
     await openFreshEditor(page);
@@ -262,7 +262,7 @@ test.describe('editor groups', () => {
     await expectActiveLayerLabel(page, 'Rectangle');
   });
 
-  test('GD-01 GD-02 GD-04 GD-05 GD-06 GD-07 CS-01 KB-11 UI-01 UI-04 selects from the canvas, drills into nested descendants, clears, and escapes back out', async ({
+  test('NI-10 GD-01 GD-02 GD-04 GD-05 GD-06 GD-07 CS-01 KB-11 UI-01 UI-04 selects from the canvas, drills into nested descendants, clears, and escapes back out', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([
@@ -646,7 +646,7 @@ test.describe('editor groups', () => {
     });
   });
 
-  test('GD-03 NI-01 selects sibling children from the canvas and drags only the drilled-in child', async ({
+  test('NI-09 GD-03 NI-01 selects sibling children from the canvas and drags only the drilled-in child', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([
@@ -1376,7 +1376,7 @@ test.describe('editor groups', () => {
     }
   });
 
-  test('GT-13 gives the selection an upright frame when Ctrl+A widens a rotated multi-selection', async ({
+  test('GT-03 GT-13 gives the selection an upright frame when Ctrl+A widens a rotated multi-selection', async ({
     page,
   }) => {
     await openFreshEditor(page);

@@ -496,7 +496,7 @@ test.describe('font menu', () => {
     await expect(menu(page)).toBeVisible();
   });
 
-  test('stars a font in every section that lists it, and keeps favorites across a reload, imported fonts too', async ({ page }) => {
+  test('FL-19 stars a font in every section that lists it, and keeps favorites across a reload, imported fonts too', async ({ page }) => {
     await mockGoogleFonts(page, GOOGLE_FONTS);
     await openEditorWithSelectedText(page);
     await waitForBundledFonts(page);

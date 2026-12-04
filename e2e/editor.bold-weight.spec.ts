@@ -109,7 +109,7 @@ async function inkOfCells(page: Page, src: string): Promise<Record<CaseId, CellI
 }
 
 test.describe('bold in a typeface with several weights', () => {
-  test('is drawn in the heavier weight, and faked where there is none', async ({ page }) => {
+  test('FL-18 is drawn in the heavier weight, and faked where there is none', async ({ page }) => {
     await openFreshEditor(page);
     await waitForBundledFonts(page);
     await uploadProject(page, boldWeightDocument());
@@ -143,7 +143,7 @@ test.describe('bold in a typeface with several weights', () => {
     expect(exported['single, bold'].ink).toBeGreaterThan(exported.single.ink * 1.03);
   });
 
-  test('the Bold button keeps the font the text is set in, and the document references the heavier weight', async ({
+  test('FL-18 the Bold button keeps the font the text is set in, and the document references the heavier weight', async ({
     page,
   }) => {
     await openFreshEditor(page);

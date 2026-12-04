@@ -208,7 +208,7 @@ async function selectLayer(page: Page, entry: Layer) {
 }
 
 test.describe('text drawn before its font arrived', () => {
-  test('is redrawn when its bundled font finishes loading', async ({ browser, page }) => {
+  test('FL-15 is redrawn when its bundled font finishes loading', async ({ browser, page }) => {
     // Every glyph of this font is one em wide, far wider than any fallback font.
     const lateFile = 'PressStart-2P-Regular.ttf';
     const lateFamily = 'Press Start 2P';
@@ -276,7 +276,7 @@ test.describe('text drawn before its font arrived', () => {
     );
   });
 
-  test('is redrawn when its uploaded font is imported, and drawn the same after a reload', async ({
+  test('FL-16 is redrawn when its uploaded font is imported, and drawn the same after a reload', async ({
     browser,
     page,
   }) => {

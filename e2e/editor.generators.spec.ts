@@ -87,7 +87,7 @@ test.describe('generator layers', () => {
     await expect(rays).toHaveValue('1');
   });
 
-  test('a decimal typed into a whole-number setting is stored as the whole number shown, and the canvas survives a reload', async ({ page }) => {
+  test('PI-18 a decimal typed into a whole-number setting is stored as the whole number shown, and the canvas survives a reload', async ({ page }) => {
     await openFreshEditor(page);
 
     await addGenerator(page, 'Diagonal Bands');

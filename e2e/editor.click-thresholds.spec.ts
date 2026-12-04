@@ -100,7 +100,7 @@ test.describe('a click without movement moves nothing (#106)', () => {
   for (const minZoom of [null, 1] as const) {
     const zoomLabel = minZoom === null ? 'at the zoom the editor opens at' : 'zoomed in past 100%';
 
-    test(`clicking an unselected item selects it and leaves it in place ${zoomLabel}`, async ({ page }) => {
+    test(`CT-01 clicking an unselected item selects it and leaves it in place ${zoomLabel}`, async ({ page }) => {
       await openWith(page, [nearGuides, other]);
       if (minZoom !== null) await zoomInAt(page, { x: 600, y: 600 }, minZoom);
 
@@ -111,7 +111,7 @@ test.describe('a click without movement moves nothing (#106)', () => {
       expect(await savedPositions(page)).toMatchObject({ near: { x: 515, y: 515 } });
     });
 
-    test(`clicking the selected item leaves it in place ${zoomLabel}`, async ({ page }) => {
+    test(`CT-01 clicking the selected item leaves it in place ${zoomLabel}`, async ({ page }) => {
       await openWith(page, [nearGuides, other]);
       if (minZoom !== null) await zoomInAt(page, { x: 600, y: 600 }, minZoom);
 
@@ -125,7 +125,7 @@ test.describe('a click without movement moves nothing (#106)', () => {
       expect(await savedPositions(page)).toMatchObject({ near: { x: 515, y: 515 } });
     });
 
-    test(`clicking a multi-selection leaves every item in place ${zoomLabel}`, async ({ page }) => {
+    test(`CT-01 clicking a multi-selection leaves every item in place ${zoomLabel}`, async ({ page }) => {
       await openWith(page, [nearGuides, other]);
       if (minZoom !== null) await zoomInAt(page, { x: 600, y: 600 }, minZoom);
 
@@ -143,13 +143,13 @@ test.describe('a click without movement moves nothing (#106)', () => {
   }
 });
 
-test.describe('only a second click in place makes a double-click (#7, #112)', () => {
+test.describe('CT-02 only a second click in place makes a double-click (#7, #112)', () => {
   // Every test here stops the page's clock first (see stopPageClock), so its
   // presses all fall inside the double-click window, as they would for a user
   // who acts at once.
   const rect = createRectangleFixture({ id: 'r1', x: 100, y: 100, width: 400, height: 200 });
 
-  test('a click, then at once a drag from elsewhere on the item, moves it', async ({ page }) => {
+  test('CT-02 a click, then at once a drag from elsewhere on the item, moves it', async ({ page }) => {
     await openWith(page, [rect]);
     const [a, b, bEnd] = await canvasPointsToPage(page, [{ x: 150, y: 200 }, { x: 450, y: 200 }, { x: 650, y: 200 }]);
 
@@ -162,7 +162,7 @@ test.describe('only a second click in place makes a double-click (#7, #112)', ()
     expect((await savedPositions(page)).r1.x).toBeGreaterThan(250);
   });
 
-  test('a drag, then at once a second drag from where the first ended, moves it twice', async ({ page }) => {
+  test('CT-02 a drag, then at once a second drag from where the first ended, moves it twice', async ({ page }) => {
     await openWith(page, [rect]);
     const [p1, p2, p3] = await canvasPointsToPage(page, [{ x: 300, y: 200 }, { x: 400, y: 200 }, { x: 500, y: 200 }]);
 
@@ -174,7 +174,7 @@ test.describe('only a second click in place makes a double-click (#7, #112)', ()
     await expect.poll(async () => (await liveGeometry(page, 'r1'))?.x).toBeGreaterThan(250);
   });
 
-  test('a drag that returns to where it started, then a press there, is not a double-click', async ({ page }) => {
+  test('CT-02 a drag that returns to where it started, then a press there, is not a double-click', async ({ page }) => {
     await openWith(page, [createImageFixture({ id: 'img', x: 100, y: 100, width: 400, height: 225 })]);
     const [p1, p2] = await canvasPointsToPage(page, [{ x: 300, y: 200 }, { x: 500, y: 200 }]);
 
@@ -190,7 +190,7 @@ test.describe('only a second click in place makes a double-click (#7, #112)', ()
     expect((await readState(page)).cropSession ?? null).toBeNull();
   });
 
-  test('a click on an image, then at once a drag from elsewhere on it, moves it and opens no crop mode', async ({ page }) => {
+  test('CT-02 a click on an image, then at once a drag from elsewhere on it, moves it and opens no crop mode', async ({ page }) => {
     await openWith(page, [createImageFixture({ id: 'img', x: 100, y: 100, width: 400, height: 225 })]);
     const [a, b, bEnd] = await canvasPointsToPage(page, [{ x: 150, y: 200 }, { x: 450, y: 200 }, { x: 650, y: 200 }]);
 
@@ -203,7 +203,7 @@ test.describe('only a second click in place makes a double-click (#7, #112)', ()
     await expect.poll(async () => (await liveGeometry(page, 'img'))?.x).toBeGreaterThan(250);
   });
 
-  test('a double-click on an image still opens crop mode, also with a pixel or two of wobble', async ({ page }) => {
+  test('CT-02 a double-click on an image still opens crop mode, also with a pixel or two of wobble', async ({ page }) => {
     await openWith(page, [createImageFixture({ id: 'img', x: 100, y: 100, width: 400, height: 225 })]);
     const at = await canvasPointToPage(page, { x: 300, y: 200 });
 
@@ -218,7 +218,7 @@ test.describe('only a second click in place makes a double-click (#7, #112)', ()
     await expect.poll(async () => (await readState(page)).cropSession ?? null).not.toBeNull();
   });
 
-  test('item, blank canvas, item again in quick succession leaves the item selected', async ({ page }) => {
+  test('CT-03 item, blank canvas, item again in quick succession leaves the item selected', async ({ page }) => {
     await openWith(page, [createRectangleFixture({ id: 'a', x: 100, y: 100, width: 300, height: 200 })]);
     const [onItem, blank] = await canvasPointsToPage(page, [{ x: 250, y: 200 }, { x: 700, y: 700 }]);
 
@@ -237,7 +237,7 @@ test.describe('a line takes clicks the same screen distance from its stroke at a
   const line = createLineFixture({ id: 'line', startX: 400, startY: 512, endX: 624, endY: 512, strokeWidth: 2, zIndex: 2 });
   // The line takes clicks within 12 screen pixels of its centre line.
 
-  test('zoomed in past 800%, a click 60 screen pixels off the line selects what is under it', async ({ page }) => {
+  test('CT-04 zoomed in past 800%, a click 60 screen pixels off the line selects what is under it', async ({ page }) => {
     await openWith(page, [backdrop, line]);
     const zoom = await zoomInAt(page, { x: 512, y: 512 }, 8);
 
@@ -249,7 +249,7 @@ test.describe('a line takes clicks the same screen distance from its stroke at a
     await expect.poll(() => selectedIds(page)).toEqual(['line']);
   });
 
-  test('at the zoom the editor opens at, a click 8 screen pixels off the line selects the line', async ({ page }) => {
+  test('CT-04 at the zoom the editor opens at, a click 8 screen pixels off the line selects the line', async ({ page }) => {
     await openWith(page, [backdrop, line]);
     const { zoom } = (await readState(page)).viewport;
     expect(zoom).toBeLessThan(0.5);

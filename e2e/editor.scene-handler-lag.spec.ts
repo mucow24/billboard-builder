@@ -141,7 +141,7 @@ async function savedItems(page: Page) {
 }
 
 test.describe('a press right after a gesture sees the state that gesture left', () => {
-  test('drawing a rectangle, then at once clicking blank canvas, draws one rectangle', async ({ page }) => {
+  test('CT-05 drawing a rectangle, then at once clicking blank canvas, draws one rectangle', async ({ page }) => {
     await openFreshEditor(page);
     await selectTool(page, 'Rect');
     const [from, to, blank] = rounded(
@@ -162,7 +162,7 @@ test.describe('a press right after a gesture sees the state that gesture left', 
     await expect(page.locator('.layer-row')).toHaveCount(1);
   });
 
-  test('choosing the Rectangle tool, then at once dragging on the canvas, draws a rectangle', async ({ page }) => {
+  test('CT-06 choosing the Rectangle tool, then at once dragging on the canvas, draws a rectangle', async ({ page }) => {
     await openFreshEditor(page);
     const [from, to] = rounded(await canvasPointsToPage(page, [{ x: 120, y: 120 }, { x: 340, y: 280 }]));
     const rectangleButton = await toolButton(page, 'Rect').elementHandle();
@@ -174,7 +174,7 @@ test.describe('a press right after a gesture sees the state that gesture left', 
     await expect(page.getByRole('button', { name: 'Rectangle', exact: true })).toBeVisible();
   });
 
-  test('dragging a multi-selection, then at once resizing it by a handle, keeps the drag', async ({ page }) => {
+  test('CT-07 dragging a multi-selection, then at once resizing it by a handle, keeps the drag', async ({ page }) => {
     await openFreshEditor(page);
     // Clear of the canvas edges and centre lines, before and after each
     // gesture, so no snap moves anything.
@@ -217,7 +217,7 @@ test.describe('a press right after a gesture sees the state that gesture left', 
 test.describe('a press on an item or a handle right after a change sees that change', () => {
   const shiftRight: KeyStroke = { key: 'ArrowRight', code: 'ArrowRight', shiftKey: true };
 
-  test('choosing the Rectangle tool, then at once dragging on an item, draws a rectangle over it', async ({ page }) => {
+  test('CT-08 choosing the Rectangle tool, then at once dragging on an item, draws a rectangle over it', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -234,7 +234,7 @@ test.describe('a press on an item or a handle right after a change sees that cha
     expect(saved.existing).toEqual({ x: 100, y: 600, width: 300 });
   });
 
-  test('pressing Space, then at once dragging on an item, pans the view and leaves the item', async ({ page }) => {
+  test('CT-09 pressing Space, then at once dragging on an item, pans the view and leaves the item', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -252,7 +252,7 @@ test.describe('a press on an item or a handle right after a change sees that cha
     expect(saved.existing).toEqual({ x: 100, y: 600, width: 300 });
   });
 
-  test('drawing a rectangle, then at once clicking an item, selects the item', async ({ page }) => {
+  test('CT-10 drawing a rectangle, then at once clicking an item, selects the item', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -276,7 +276,7 @@ test.describe('a press on an item or a handle right after a change sees that cha
     await expect(page.locator('.layer-row')).toHaveCount(2);
   });
 
-  test('nudging an item, then at once resizing it by a handle, keeps the nudge', async ({ page }) => {
+  test('CT-11 nudging an item, then at once resizing it by a handle, keeps the nudge', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -299,7 +299,7 @@ test.describe('a press on an item or a handle right after a change sees that cha
     expect(saved.box.width).toBeGreaterThan(250);
   });
 
-  test('pressing Space, then at once dragging a handle, pans the view and leaves the item', async ({ page }) => {
+  test('CT-13 pressing Space, then at once dragging a handle, pans the view and leaves the item', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -319,7 +319,7 @@ test.describe('a press on an item or a handle right after a change sees that cha
     expect(saved.box).toEqual({ x: 100, y: 640, width: 200 });
   });
 
-  test('nudging a polygon, then at once dragging one of its vertices, keeps the nudge', async ({ page }) => {
+  test('CT-12 nudging a polygon, then at once dragging one of its vertices, keeps the nudge', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([createPolygonFixture({ id: 'poly' })]));
     await page.keyboard.press('ControlOrMeta+a');
@@ -368,7 +368,7 @@ test.describe('a press on a selection handle right after a tool change sees that
     expect(originAfter.y - originBefore.y).toBeCloseTo(to.y - from.y, 0);
   }
 
-  test('choosing the Hand tool, then at once dragging a handle, pans the view and leaves the item', async ({ page }) => {
+  test('CT-14 choosing the Hand tool, then at once dragging a handle, pans the view and leaves the item', async ({ page }) => {
     const [eastHandle, eastEnd] = await openWithBoxSelected(page);
     const [originBefore] = await canvasPointsToPage(page, [{ x: 0, y: 0 }]);
     const handButton = await toolButton(page, 'Hand').elementHandle();
@@ -379,7 +379,7 @@ test.describe('a press on a selection handle right after a tool change sees that
     await expectBoxUntouched(page);
   });
 
-  test('choosing the Zoom tool, then at once clicking a handle, zooms in and leaves the item', async ({ page }) => {
+  test('CT-14 choosing the Zoom tool, then at once clicking a handle, zooms in and leaves the item', async ({ page }) => {
     const [eastHandle] = await openWithBoxSelected(page);
     const zoomBefore = (await readState(page)).viewport.zoom;
     const zoomButton = await toolButton(page, 'Zoom').elementHandle();
@@ -397,7 +397,7 @@ test.describe('a press on a selection handle right after a tool change sees that
     await expectBoxUntouched(page);
   });
 
-  test('going from the Hand tool back to Select, then at once dragging a handle, resizes the item', async ({ page }) => {
+  test('CT-15 going from the Hand tool back to Select, then at once dragging a handle, resizes the item', async ({ page }) => {
     const [eastHandle, eastEnd] = await openWithBoxSelected(page);
     await selectTool(page, 'Hand');
     await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['box']);

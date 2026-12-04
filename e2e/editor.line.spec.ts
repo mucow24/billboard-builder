@@ -53,7 +53,7 @@ async function selectLineFromLayers(page: Page) {
 }
 
 test.describe('line flows', () => {
-  test('drags out a line with the Line tool and saves a two-vertex open polygon', async ({ page }) => {
+  test('ST-17 drags out a line with the Line tool and saves a two-vertex open polygon', async ({ page }) => {
     await openFreshEditor(page);
 
     await selectTool(page, 'Line');
@@ -84,7 +84,7 @@ test.describe('line flows', () => {
     ]);
   });
 
-  test('opens a line saved in the old format as a two-vertex line', async ({ page }) => {
+  test('FL-17 opens a line saved in the old format as a two-vertex line', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -135,7 +135,7 @@ test.describe('line flows', () => {
     expect(savedLine).not.toHaveProperty('endY');
   });
 
-  test('splits a line with the + on its middle and bends it there', async ({ page }) => {
+  test('ST-18 ST-21 splits a line with the + on its middle and bends it there', async ({ page }) => {
     await openFreshEditor(page);
     await uploadLineFixture(page);
 
@@ -176,7 +176,7 @@ test.describe('line flows', () => {
     expect(inside.a).toBe(0);
   });
 
-  test('a click on the + adds no point; only dragging it does', async ({ page }) => {
+  test('ST-19 a click on the + adds no point; only dragging it does', async ({ page }) => {
     await openFreshEditor(page);
     await uploadLineFixture(page);
 
@@ -205,7 +205,7 @@ test.describe('line flows', () => {
     expect(saved.nodes).toEqual([]);
   });
 
-  test('Delete removes the selected point of a bent line, then the line itself', async ({ page }) => {
+  test('ST-20 Delete removes the selected point of a bent line, then the line itself', async ({ page }) => {
     await openFreshEditor(page);
     await uploadLineFixture(page, {
       vertices: [
@@ -254,7 +254,7 @@ test.describe('line flows', () => {
     await openPropertiesTab(page);
     const properties = page.getByTestId('properties-tab-body');
 
-    await test.step('shows Stroke, then Line (open), and neither Fill nor Polygon nor Closed', async () => {
+    await test.step('PI-08a shows Stroke, then Line (open), and neither Fill nor Polygon nor Closed', async () => {
       await expect(properties.getByRole('button', { name: 'Line', exact: true })).toHaveAttribute(
         'aria-expanded',
         'true',
@@ -277,7 +277,7 @@ test.describe('line flows', () => {
       expect(corner).toMatchObject({ r: 255, g: 0, b: 0, a: 255 });
     });
 
-    await test.step('rounds the bend and saves the radius', async () => {
+    await test.step('PI-08a rounds the bend and saves the radius', async () => {
       const radius = page.getByRole('spinbutton', { name: 'Curve radius' });
       await expect(page.getByRole('slider', { name: 'Curve radius' })).toHaveAttribute('max', '500');
       await radius.fill('150');
