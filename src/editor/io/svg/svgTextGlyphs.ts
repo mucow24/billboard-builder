@@ -1,5 +1,5 @@
 import { isInEmojiFallbackRange } from '../../fonts/emojiFallback';
-import { graphemes } from '../../rendering/graphemes';
+import { graphemes } from '../../text/graphemes';
 import type { GlyphPathStyle, OutlineFont, SubstituteGlyph, TextSubstitutions } from './svgExportTypes';
 
 /**

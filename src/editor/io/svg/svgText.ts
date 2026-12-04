@@ -2,16 +2,16 @@ import type { TextCanvasItem } from '../../document/documentTypes';
 import { parseRichText } from '../../document/richText';
 import type { RichTextRun } from '../../document/richText';
 import { computeGradientEndpoints } from '../../geometry/gradientGeometry';
-import { layoutRichText } from '../../rendering/richTextLayout';
-import { alignedLineLeft, textBlockTop, withoutTrailingSpaces } from '../../rendering/textLineBreaking';
-import { hasTextDecoration, textDecorationRects } from '../../rendering/textDecoration';
-import type { TextDecorationBox } from '../../rendering/textDecoration';
+import { layoutRichText } from '../../text/richTextLayout';
+import { alignedLineLeft, textBlockTop, withoutTrailingSpaces } from '../../text/textLineBreaking';
+import { hasTextDecoration, textDecorationRects } from '../../text/textDecoration';
+import type { TextDecorationBox } from '../../text/textDecoration';
 import type { RichTextPaint } from '../../document/richText';
 import { getRenderBox } from '../../geometry/renderBox';
-import { graphemeIndexOfCodePoints, graphemes } from '../../rendering/graphemes';
-import { drawnRichTextRuns, layoutWrappedText, richTextRunItem } from '../../rendering/textMeasurement';
-import { TEXT_STROKE_JOIN, textStrokeOf } from '../../rendering/textStroke';
-import type { TextStrokePaint } from '../../rendering/textStroke';
+import { graphemeIndexOfCodePoints, graphemes } from '../../text/graphemes';
+import { drawnRichTextRuns, layoutWrappedText, richTextRunItem } from '../../text/textMeasurement';
+import { TEXT_STROKE_JOIN, textStrokeOf } from '../../text/textStroke';
+import type { TextStrokePaint } from '../../text/textStroke';
 import { paintAttrs, toSvgPaint } from './svgColor';
 import { fmt } from './svgEscape';
 import { glyphsPath, lineGlyphs } from './svgTextGlyphs';
@@ -303,7 +303,7 @@ function glyphGroupElements(
 }
 
 /**
- * The elements that draw the outline of a text (see `rendering/textStroke`)
+ * The elements that draw the outline of a text (see `text/textStroke`)
  * around the glyphs of `groups`: a stroked `<path>` each, to go under the
  * elements that fill them. Round joins and caps, as on the canvas.
  *
@@ -490,7 +490,7 @@ function strokedBoldPath(
  * another.
  *
  * Text with an underline or a strikethrough is serialized here too, tags or
- * none: each of their rectangles (see `rendering/textDecoration`) is a
+ * none: each of their rectangles (see `text/textDecoration`) is a
  * `<rect>`, painted and outlined as the text it belongs to.
  */
 function richTextSvg(

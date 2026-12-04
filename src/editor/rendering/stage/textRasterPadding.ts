@@ -6,8 +6,8 @@ import {
 } from 'pixi.js';
 import type { TextStyleOptions } from 'pixi.js';
 
-import { measureInkOverhang, rasterPaddingForOverhang } from '../textInkOverhang';
-import type { TextRunMetrics } from '../textInkOverhang';
+import { measureInkOverhang, rasterPaddingForOverhang } from '../../text/textInkOverhang';
+import type { TextRunMetrics } from '../../text/textInkOverhang';
 
 // Every render of a text layer asks again, mostly for a text and style it has
 // asked for before: a zoom step re-renders all of them.

@@ -156,7 +156,7 @@ export interface TextMeasurer {
   /**
    * Distance in px from the top of the item's first line box to its baseline,
    * where the canvas draws it: the font's capitals centred in the line box (see
-   * `rendering/textBaseline`). `svgText` adds `lineIndex * lineHeight` for later
+   * `text/textBaseline`). `svgText` adds `lineIndex * lineHeight` for later
    * lines.
    */
   firstBaseline(item: TextCanvasItem): number;

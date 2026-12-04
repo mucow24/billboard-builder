@@ -21,7 +21,7 @@ import { getItemAABB } from './selectionGeometry';
 import { getRenderBox } from '../geometry/renderBox';
 import { localToStage, rotateVector, stageToLocal, toRadians, type Point } from '../geometry/transform2d';
 import { getSnappedRect, isMultipleOf90, SNAP_THRESHOLD, type SnapCandidateCache } from './snapping';
-import { measureWordWrappedTextHeight } from './textMeasurement';
+import { measureWordWrappedTextHeight } from '../text/textMeasurement';
 
 export type ResizeHandle =
   | 'top-left'

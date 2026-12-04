@@ -2,7 +2,7 @@ import type { ProjectDocument, TextCanvasItem } from '../../document/documentTyp
 import { parseRichText } from '../../document/richText';
 import { isCanvasItemNode, visitNodes } from '../../document/sceneGraph';
 import { drawnText, isInEmojiFallbackRange } from '../../fonts/emojiFallback';
-import { richTextRunItem } from '../../rendering/textMeasurement';
+import { richTextRunItem } from '../../text/textMeasurement';
 import { documentToSvg } from './documentToSvg';
 import { emojiFallbackOutline, hasGlyphsFor } from './svgTextGlyphs';
 import { fontVariantKey, resolveOutline, type FontKind } from './fontOutlineProvider';

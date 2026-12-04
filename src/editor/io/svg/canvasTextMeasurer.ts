@@ -1,8 +1,8 @@
 import type { TextCanvasItem } from '../../document/documentTypes';
 import { subscribeToFontRegistrations } from '../../fonts/fontRegistrations';
 import { getRenderableCanvasFontDeclaration } from '../../fonts/fontStyles';
-import { measureFirstBaseline } from '../../rendering/textBaseline';
-import { inkWidthOf } from '../../rendering/textMeasurement';
+import { measureFirstBaseline } from '../../text/textBaseline';
+import { inkWidthOf } from '../../text/textMeasurement';
 import type { TextMeasurer } from './svgExportTypes';
 
 /**

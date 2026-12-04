@@ -51,13 +51,6 @@ export const layerDebt = {
   ],
   io: [
     'rendering/renderer/canvasRendererTypes.ts', // TEMPORARY until 4.4: exportPng.ts, documentPreview.ts and exportPng.test.ts.
-    'rendering/graphemes.ts', // TEMPORARY until A3: svg/svgText.ts, svg/svgTextGlyphs.ts and svg/syntheticFontStyle.ts.
-    'rendering/richTextLayout.ts', // TEMPORARY until A3: svg/svgText.ts.
-    'rendering/textBaseline.ts', // TEMPORARY until A3: svg/canvasTextMeasurer.ts.
-    'rendering/textDecoration.ts', // TEMPORARY until A3: svg/svgText.ts and svg/svgRichText.test.ts.
-    'rendering/textLineBreaking.ts', // TEMPORARY until A3: svg/svgText.ts.
-    'rendering/textMeasurement.ts', // TEMPORARY until A3: svg/canvasTextMeasurer.ts, svg/exportToSvg.ts and svg/svgText.ts.
-    'rendering/textStroke.ts', // TEMPORARY until A3: svg/svgText.ts.
   ],
   rendering: [
     'io/svg/canvasTextMeasurer.ts', // TEMPORARY until A3: stage/vectorTextOutline.ts.
@@ -81,7 +74,7 @@ export const pixiDebt = [
   'src/editor/rendering/renderer/pixiRendererHandle.ts', // TEMPORARY until 4.4.
   'src/editor/rendering/renderer/straightAlphaExtract.ts', // TEMPORARY until 4.4.
   'src/editor/rendering/renderer/normalizePixiEvent.ts', // TEMPORARY until 4.5.
-  'src/editor/rendering/textMeasurement.test.ts', // TEMPORARY until A7: compares with Pixi's wordWrap.
+  'src/editor/text/textMeasurement.test.ts', // TEMPORARY until A7: compares with Pixi's wordWrap.
 ];
 
 export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
