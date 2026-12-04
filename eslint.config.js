@@ -107,7 +107,6 @@ export const sizeDebt = [
   'src/editor/ui/Toolbar.tsx', // 416 of 300. TEMPORARY until D4.
   'src/editor/ui/DocumentLibraryDialog.tsx', // 406 of 300. TEMPORARY until D6.
   'src/editor/ui/ToolbarMenus.tsx', // 381 of 300. TEMPORARY until D4.
-  'src/editor/ui/inspector/inspectorFieldHelpers.ts', // 364 of 300. TEMPORARY until D3.
   'src/editor/ui/ColorPickerControl.tsx', // 351 of 300. TEMPORARY until D4.
   'src/editor/rendering/stage/PixiItemLayer.tsx', // 1,170 of 500. TEMPORARY until 4.2.
   'src/editor/rendering/stage/PixiSelectionOverlay.tsx', // 711 of 500. TEMPORARY until 5.3.
@@ -300,6 +299,21 @@ export default tseslint.config(
         // Without basePath the zones resolve against the directory ESLint
         // started in, and match nothing when that is not this one.
         { basePath: import.meta.dirname, zones: layerZones() },
+      ],
+    },
+  },
+  {
+    // The inspector's fields are data: FieldRenderer.tsx draws them.
+    files: ['src/editor/ui/inspector/fields/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: ['react', 'react-dom'].map((name) => ({
+            name,
+            message: 'Inspector fields import no React: draw a widget in FieldRenderer.tsx.',
+          })),
+        },
       ],
     },
   },

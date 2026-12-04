@@ -7,16 +7,15 @@ import {
   createPolygonItem,
   createRectangleItem,
   createTextItem,
-} from '../../document/documentDefaults';
-import type { CanvasItem } from '../../document/documentTypes';
+} from '../../../document/documentDefaults';
+import type { CanvasItem } from '../../../document/documentTypes';
 
-import { buildInspectorEnvironment, buildSelectionInspectorSections } from './selectionInspectorModel';
+import { inspectSelection } from '../../../../test/inspectorAdapter';
 
 function strokeStates(selectedItems: CanvasItem[]) {
-  const section = buildSelectionInspectorSections(selectedItems, buildInspectorEnvironment([], []))
-    .find((candidate) => candidate.key === 'stroke');
+  const section = inspectSelection(selectedItems).find((candidate) => candidate.key === 'stroke');
   return Object.fromEntries(
-    (section?.fields ?? []).map((field) => [field.descriptor.propertyKey, field.state])
+    (section?.fields ?? []).map((field) => [field.key, { mixed: field.mixed, value: field.value }])
   );
 }
 
@@ -35,8 +34,8 @@ describe('Stroke of a mixed selection', () => {
 
     for (const selection of [[text, shape], [shape, text]]) {
       const states = strokeStates(selection);
-      expect(states.stroke).toMatchObject({ isMixed: false, value: '#123456' });
-      expect(states.strokeWidth).toMatchObject({ isMixed: false, value: 4 });
+      expect(states.stroke).toMatchObject({ mixed: false, value: '#123456' });
+      expect(states.strokeWidth).toMatchObject({ mixed: false, value: 4 });
     }
   });
 
@@ -46,8 +45,8 @@ describe('Stroke of a mixed selection', () => {
 
     for (const selection of [[text, rectangle], [rectangle, text]]) {
       const states = strokeStates(selection);
-      expect(states.stroke).toMatchObject({ isMixed: true, value: null });
-      expect(states.strokeWidth).toMatchObject({ isMixed: true, value: null });
+      expect(states.stroke).toMatchObject({ mixed: true, value: null });
+      expect(states.strokeWidth).toMatchObject({ mixed: true, value: null });
     }
   });
 });

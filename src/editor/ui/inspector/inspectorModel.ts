@@ -5,7 +5,6 @@ import { getGenerator } from '../../generators';
 import type {
   CanvasItem,
   DocumentFontReference,
-  ImageAdjustments,
   UploadedFont,
 } from '../../document/documentTypes';
 import { isEmojiFallbackFamily } from '../../fonts/emojiFallback';
@@ -190,16 +189,4 @@ export function getLayerPreviewStyle(item: CanvasItem): Record<string, string> {
     };
   }
   return {};
-}
-
-export function buildImageAdjustmentsChange(
-  current: ImageAdjustments,
-  changes: Partial<ImageAdjustments>,
-): Partial<CanvasItem> {
-  return {
-    adjustments: {
-      ...current,
-      ...changes,
-    },
-  } as Partial<CanvasItem>;
 }

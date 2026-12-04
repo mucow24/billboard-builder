@@ -1,22 +1,28 @@
 /**
  * The one way tests read the selection inspector's model: what it shows for a
- * selection, and what a field's commit writes to an item. The model behind it
- * is about to be rewritten (step D3 of docs/reviews/plan-to-a-2026-12-03.md);
- * that rewrite changes this file and leaves the tests that use it, and the
- * goldens of src/editor/ui/inspector/inspectorPinned.test.ts, as they are.
+ * selection, and what a field's commit writes to an item. A rewrite of the
+ * model (src/editor/ui/inspector/fields/) changes this file and leaves the
+ * tests that use it, and the goldens of
+ * src/editor/ui/inspector/inspectorPinned.test.ts, as they are.
  */
 import type {
   CanvasItem,
   DocumentFontReference,
   UploadedFont,
 } from '../editor/document/documentTypes';
-import {
-  buildInspectorEnvironment,
-  buildSelectionInspectorSections,
-  type SelectOption,
-} from '../editor/ui/inspector/selectionInspectorModel';
+import type { Field, SelectOption } from '../editor/ui/inspector/fields/fieldTypes';
+import { resolveSections } from '../editor/ui/inspector/fields/resolveSections';
+import { buildFontOptions } from '../editor/ui/inspector/inspectorModel';
 
-export type { DimensionAction } from '../editor/ui/inspector/dimensionsField';
+export type { DimensionAction } from '../editor/ui/inspector/fields/fieldTypes';
+
+/** The kind of control each widget was before step D3, as the goldens name it. */
+const CONTROLS: Partial<Record<Field['widget'], string>> = {
+  checkbox: 'boolean',
+  color: 'color',
+  number: 'number',
+  text: 'text',
+};
 
 export interface InspectorEnvironmentOptions {
   availableFonts?: UploadedFont[];
@@ -91,31 +97,31 @@ export function inspectSelection(
   items: CanvasItem[],
   { availableFonts = [], canvasSize, fonts = [] }: InspectorEnvironmentOptions = {},
 ): InspectorSectionView[] {
-  const environment = buildInspectorEnvironment(availableFonts, fonts, canvasSize);
-  return buildSelectionInspectorSections(items, environment).map((section) => ({
+  const fontOptions = buildFontOptions(availableFonts, fonts);
+  return resolveSections(items, { canvasSize, fontOptions }).map((section) => ({
     key: section.key,
     label: section.label,
-    fields: section.fields.map(({ descriptor, disabled, options, selectorStates, state }) => {
+    fields: section.fields.map(({ commit, disabled, field, options, parts, state }) => {
       const settings: Record<string, unknown> = {};
       for (const name of INSPECTOR_FIELD_SETTINGS) {
-        const setting = (descriptor as FieldSettings)[name];
+        const setting = (field as FieldSettings)[name];
         if (setting !== undefined) settings[name] = setting;
       }
       return {
         ...settings,
-        control: descriptor.controlKind,
+        control: CONTROLS[field.widget] ?? 'custom',
         disabled,
         firstValue: state.firstValue,
-        key: descriptor.propertyKey,
-        label: descriptor.label,
+        key: field.key,
+        label: field.label,
         mixed: state.isMixed,
-        options,
+        options: [...options],
         parts: Object.fromEntries(
-          Object.entries(selectorStates).map(([name, part]) => [name, { mixed: part.isMixed, value: part.value }]),
+          Object.entries(parts).map(([name, part]) => [name, { mixed: part.isMixed, value: part.value }]),
         ),
-        section: descriptor.sectionKey,
+        section: section.key,
         value: state.value,
-        commit: (item, value) => descriptor.buildChange({ item }, value as never),
+        commit,
       };
     }),
   }));

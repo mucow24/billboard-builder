@@ -1,24 +1,18 @@
-import { ColorPickerControl } from '../ColorPickerControl';
+import { useMemo } from 'react';
 
 import type { SelectionLockState } from '../../core/selectionLock';
 import { DEFAULT_GROUP_NAME } from '../../document/sceneGraph';
+import { FieldRenderer } from './FieldRenderer';
+import { resolveSections } from './fields/resolveSections';
 import {
+  buildFontOptions,
   getInspectorHeadingSubtitle,
   getItemGlyph,
   getLayerPrimaryLabel,
 } from './inspectorModel';
-import {
-  buildInspectorEnvironment,
-  buildSelectionInspectorSections,
-  type ResolvedInspectorField,
-} from './selectionInspectorModel';
 import type { SelectionInspectorProps } from './types';
-import { FieldShell } from './controls/FieldShell';
 import { NumberInput } from './controls/NumberControls';
 import { SectionBlock } from './controls/SectionBlock';
-import { SelectInput } from './controls/SelectControls';
-import { TextInput } from './controls/TextControls';
-import { CheckboxInput } from './controls/ToggleControls';
 
 const LOCK_BUTTON_TITLES: Record<SelectionLockState, string> = {
   locked: 'Unlock',
@@ -86,103 +80,6 @@ function SelectionHeading({
   );
 }
 
-function FieldRenderer({
-  field,
-  onItemChange,
-}: {
-  field: ResolvedInspectorField;
-  onItemChange: SelectionInspectorProps['onItemChange'];
-}) {
-  function commitValue(nextValue: boolean | number | string | unknown) {
-    onItemChange((item) =>
-      field.descriptor.buildChange({ item }, nextValue as never)
-    );
-  }
-
-  switch (field.descriptor.controlKind) {
-    case 'number':
-      return (
-        <NumberInput
-          disabled={field.disabled}
-          digits={field.descriptor.digits}
-          integer={field.descriptor.integer}
-          label={field.descriptor.label}
-          tooltip={field.descriptor.tooltip}
-          max={field.descriptor.max}
-          mixed={field.state.isMixed}
-          min={field.descriptor.min}
-          textMin={field.descriptor.textMin}
-          textMax={field.descriptor.textMax}
-          slider={field.descriptor.slider}
-          sliderDetentThreshold={field.descriptor.sliderDetentThreshold}
-          sliderDetentValue={field.descriptor.sliderDetentValue}
-          step={field.descriptor.step}
-          value={typeof field.state.value === 'number' ? field.state.value : null}
-          onChange={commitValue}
-        />
-      );
-    case 'text':
-      return (
-        <TextInput
-          disabled={field.disabled}
-          label={field.descriptor.label}
-          tooltip={field.descriptor.tooltip}
-          mixed={field.state.isMixed}
-          multiline={field.descriptor.multiline}
-          value={typeof field.state.value === 'string' ? field.state.value : null}
-          onChange={commitValue}
-        />
-      );
-    case 'boolean':
-      return (
-        <CheckboxInput
-          checked={typeof field.state.value === 'boolean' ? field.state.value : null}
-          disabled={field.disabled}
-          label={field.descriptor.label}
-          tooltip={field.descriptor.tooltip}
-          mixed={field.state.isMixed}
-          onChange={commitValue}
-        />
-      );
-    case 'color':
-      return (
-        <FieldShell
-          hint={field.state.isMixed ? 'Mixed' : undefined}
-          label={field.descriptor.label}
-          tooltip={field.descriptor.tooltip}
-        >
-          <ColorPickerControl
-            disabled={field.disabled}
-            label={field.descriptor.label}
-            mixed={field.state.isMixed}
-            value={String(field.state.firstValue ?? '#000000')}
-            variant="compact"
-            onChange={commitValue}
-          />
-        </FieldShell>
-      );
-    case 'select':
-      return (
-        <SelectInput
-          disabled={field.disabled}
-          label={field.descriptor.label}
-          tooltip={field.descriptor.tooltip}
-          mixed={field.state.isMixed}
-          options={field.options}
-          value={typeof field.state.value === 'string' ? field.state.value : null}
-          onChange={commitValue}
-        />
-      );
-    case 'custom':
-      return field.descriptor.render({
-        field,
-        onCommit: commitValue,
-      });
-    default:
-      return null;
-  }
-}
-
 export function SelectionInspector({
   availableFonts,
   canvasSize,
@@ -198,8 +95,8 @@ export function SelectionInspector({
   selectedItems,
 }: SelectionInspectorProps) {
   const isMultiNodeSelection = selectedNodeCount > 1;
-  const environment = buildInspectorEnvironment(availableFonts, fonts, canvasSize);
-  const sections = buildSelectionInspectorSections(selectedItems, environment);
+  // A couple of hundred fonts, read on every frame of a drag: built only when they change.
+  const fontOptions = useMemo(() => buildFontOptions(availableFonts, fonts), [availableFonts, fonts]);
 
   if (selectedGroup && !isMultiNodeSelection) {
     return (
@@ -256,6 +153,7 @@ export function SelectionInspector({
 
   const isMultiSelection = isMultiNodeSelection || selectedItems.length > 1;
   const primaryItem = selectedItem ?? selectedItems[0];
+  const sections = resolveSections(selectedItems, { canvasSize, fontOptions });
 
   return (
     <div className="selection-inspector">
@@ -291,21 +189,16 @@ export function SelectionInspector({
         {sections.map((section) => (
           <SectionBlock
             key={section.key}
-            defaultExpanded={
-              section.key !== 'advancedText' &&
-              section.key !== 'blur' &&
-              section.key !== 'geometry' &&
-              section.key !== 'shadow'
-            }
+            defaultExpanded={section.startsOpen}
             title={section.label}
           >
             <div className="inspector-section-fields" data-section={section.key}>
-              {section.fields.map((field) => (
+              {section.fields.map((resolved) => (
                 <div
-                  key={field.key}
-                  className={field.disabled ? 'inspector-field-shell disabled' : 'inspector-field-shell'}
+                  key={resolved.field.key}
+                  className={resolved.disabled ? 'inspector-field-shell disabled' : 'inspector-field-shell'}
                 >
-                  <FieldRenderer field={field} onItemChange={onItemChange} />
+                  <FieldRenderer resolved={resolved} onItemChange={onItemChange} />
                 </div>
               ))}
             </div>
