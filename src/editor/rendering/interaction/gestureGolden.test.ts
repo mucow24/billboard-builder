@@ -300,7 +300,7 @@ function runSession(start: InteractionSession, moves: Point[], { zoom, keys }: V
   const context = { zoom };
   let session = start;
   for (const pointer of moves) {
-    session = resolveInteractionSession(session, pointer, keys, context);
+    session = resolveInteractionSession(session, pointer, { ...keys, command: false }, context);
   }
   const release = moves[moves.length - 1];
   // A release resolves with the keys of the last move, which the session stored.
@@ -585,7 +585,7 @@ function runCropFull(preview: ImageCanvasItem, start: ResizeSession | RotateSess
   let mode = startCropMode(preview);
   let drag: CropDrag = { kind: 'crop-image', base: preview, session: start, guides: [] };
   for (const pointer of moves) {
-    ({ mode, drag } = resolveCropDrag(mode, drag, pointer, variant.keys, { zoom: variant.zoom }));
+    ({ mode, drag } = resolveCropDrag(mode, drag, pointer, { ...variant.keys, command: false }, { zoom: variant.zoom }));
   }
   return { guides: drag.guides, previewItem: mode.previewItem, fullImageItem: mode.fullImageItem };
 }

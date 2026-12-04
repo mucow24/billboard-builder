@@ -26,6 +26,7 @@ import { modifiersOf, NO_MODIFIERS } from './modifiers';
 import { toLegacyCropSession } from './cropDrag';
 import { isEditableTarget } from '../../input/domUtils';
 import { escapeStackOpen } from '../../input/escapeStackOpen';
+import { isMacPlatform } from '../../input/platform';
 import { useInteractionDerivedState, useSubgroupOutlineFrames } from './useInteractionDerivedState';
 import {
   hasLockedAncestor,
@@ -463,7 +464,7 @@ export function useCanvasInteractionSession({
     if (event.buttons === 0 && cancelLostGesture()) {
       return;
     }
-    const modifiers = modifiersOf(event);
+    const modifiers = modifiersOf(event, isMacPlatform());
     // Inside the stage, Pixi hands every move to handleStagePointerMove (its
     // event system listens on the whole document, so DOM overlays don't hide
     // moves from it), which advances sessions and pending item gestures at
@@ -483,7 +484,7 @@ export function useCanvasInteractionSession({
 
   const handleWindowMouseUp = useEffectEvent((event: MouseEvent) => {
     // A crop drag resolves its release with the release's own keys.
-    const modifiers = modifiersOf(event);
+    const modifiers = modifiersOf(event, isMacPlatform());
     dispatch({ type: 'release', at: sampleAtClient(event.clientX, event.clientY), mods: modifiers });
   });
 
@@ -625,7 +626,7 @@ export function useCanvasInteractionSession({
       target,
       at: sampleAtCanvas(pointer),
       button: nativeEvent.button,
-      mods: { ...modifiersOf(nativeEvent), shift: shiftKey },
+      mods: { ...modifiersOf(nativeEvent, isMacPlatform()), shift: shiftKey },
       native: true,
       newItemId: crypto.randomUUID(),
     });
@@ -660,7 +661,7 @@ export function useCanvasInteractionSession({
         target: { kind: 'canvas', surface: event.isCanvasSurface && !duplicate },
         at,
         button: nativeEvent.button,
-        mods: modifiersOf(nativeEvent),
+        mods: modifiersOf(nativeEvent, isMacPlatform()),
         native: true,
         newItemId: crypto.randomUUID(),
       });
@@ -677,7 +678,7 @@ export function useCanvasInteractionSession({
       return;
     }
     const nativeEvent = event.nativeEvent as MouseEvent;
-    dispatch({ type: 'release', at: sampleFromStageEvent(event), mods: modifiersOf(nativeEvent) });
+    dispatch({ type: 'release', at: sampleFromStageEvent(event), mods: modifiersOf(nativeEvent, isMacPlatform()) });
   }, [dispatch, readMachine, sampleFromStageEvent]);
 
   const handleStagePointerMove = useCallback(
@@ -693,7 +694,7 @@ export function useCanvasInteractionSession({
       }
       const sample = sampleFromStageEvent(event);
       if (sample) {
-        dispatch({ type: 'move', at: sample, buttons: nativeEvent.buttons, mods: modifiersOf(nativeEvent) });
+        dispatch({ type: 'move', at: sample, buttons: nativeEvent.buttons, mods: modifiersOf(nativeEvent, isMacPlatform()) });
       }
     },
     [cancelLostGesture, dispatch, readMachine, sampleFromStageEvent],

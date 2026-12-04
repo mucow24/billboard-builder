@@ -75,6 +75,27 @@ describe('the hook dispatches to the gesture machine', () => {
     expect(result.current.marqueeInProgress).toBe(true);
   });
 
+  it('hands the platform to the keys: Meta is Cmd on macOS, and nothing elsewhere (B1)', () => {
+    const commandOf = (platform: string) => {
+      const platformRead = vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+      try {
+        const { result } = renderWith(withCanvas, () => {}, () => {});
+        act(() => {
+          result.current.handleItemPointerDown(top, 'top', { x: 150, y: 150 }, false);
+        });
+        const metaMove = { ...stagePress({ x: 190, y: 150 }, false).nativeEvent, metaKey: true } as MouseEvent;
+        act(() => {
+          result.current.handleStagePointerMove({ ...stagePress({ x: 190, y: 150 }, false), nativeEvent: metaMove });
+        });
+        return result.current.session?.modifiers.command;
+      } finally {
+        platformRead.mockRestore();
+      }
+    };
+    expect(commandOf('MacIntel')).toBe(true);
+    expect(commandOf('Win32')).toBe(false);
+  });
+
   it('dispatches no stage press without a viewport pointer or a canvas element (tests only: every app press has both)', () => {
     const onSelectNode = vi.fn();
     const { result } = renderWith(withoutCanvas, onSelectNode, () => {});

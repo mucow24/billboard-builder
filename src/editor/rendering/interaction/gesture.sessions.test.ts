@@ -30,6 +30,7 @@ import { NO_MODIFIERS, type Modifiers } from './modifiers';
 // The gesture machine's rows for sessions and pending presses (E8a).
 
 const CTRL: Modifiers = { ...NO_MODIFIERS, ctrl: true };
+const CMD: Modifiers = { ...NO_MODIFIERS, command: true };
 
 // The scene: a rectangle, a sibling 120 to its right, and one more item for multi-selections.
 
@@ -230,6 +231,12 @@ describe('step: the pickup rule', () => {
       { kind: 'update-item', itemId: 'rect', changes: expect.objectContaining({ x: 413, y: 294 }) },
     ]);
     expect(effectsOf(results)[2]).not.toEqual(snapped);
+  });
+
+  it('turns snapping off with Cmd on macOS as with Ctrl: the same commit (B1)', () => {
+    const withCtrl = play(ctx, [begin(pickup), move(ctx, { x: press.x + 40, y: press.y }, CTRL, 1), release(ctx, far, NO_MODIFIERS)], IDLE_STATE);
+    const results = playPure(ctx, [begin(pickup), move(ctx, { x: press.x + 40, y: press.y }, CMD, 1), release(ctx, far, NO_MODIFIERS)], IDLE_STATE);
+    expect(effectsOf(results)[2]).toEqual(last(withCtrl).effects);
   });
 
   it('resolves a plain drag inside the slop, storing the keys', () => {
