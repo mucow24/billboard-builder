@@ -2,6 +2,7 @@ import { cropFollowsDocument } from './cropDrag';
 import { dropCropDrag } from './gestureCrop';
 import type { GestureContext, GestureState, StepResult } from './gestureTypes';
 import { isCropDrag } from './gestureTypes';
+import { zoomBoxFollowsTool } from './gestureViewport';
 import { nextOwnedSelectionFrame } from './interactionSession';
 
 /*
@@ -80,5 +81,5 @@ function cropFollows(state: GestureState, ctx: GestureContext): GestureState {
 
 /** The state once the editor's change has been followed; the same object when no rule ran. */
 export function contextChanged(state: GestureState, ctx: GestureContext): GestureState {
-  return cropFollows(refitFrame(createEnds(state, ctx), ctx, false), ctx);
+  return zoomBoxFollowsTool(cropFollows(refitFrame(createEnds(state, ctx), ctx, false), ctx), ctx);
 }

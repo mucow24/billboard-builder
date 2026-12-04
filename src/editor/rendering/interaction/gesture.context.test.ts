@@ -59,7 +59,7 @@ describe('step: context-changed', () => {
     const turn = committed.frame?.frame.rotation;
     expect(turn).not.toBe(0);
 
-    const zoomed = { ...ctx, viewport: { zoom: 2, pan: { x: 0, y: 0 } } };
+    const zoomed = { ...ctx, viewport: { ...ctx.viewport, zoom: 2 } };
     expect(play(zoomed, [contextChanged], committed)[0].state).toBe(committed);
 
     const turnedDoc = applied(doc, effectsOf(results)[2][0]);

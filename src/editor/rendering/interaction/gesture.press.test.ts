@@ -90,7 +90,9 @@ describe('step: a press on an item', () => {
     expect(synthetic.state.gesture).toMatchObject({ kind: 'drag', pickup: true });
   });
 
-  it('Alt-cycles with the primary button only: a middle press with Alt drags the selection (cyclesSelection)', () => {
+  // A middle press pans before any item rule (4.5 commit 1), so the other
+  // button that reaches the item rules is the back button (3).
+  it('Alt-cycles with the primary button only: a back-button press with Alt drags the selection (cyclesSelection)', () => {
     const [primary] = playPure(topSelected, [press(topSelected, itemTarget('top'), overlap, { ...LEFT_PRESS, mods: ALT })], IDLE_STATE);
     expect(primary.effects).toEqual([
       { kind: 'select-vertex', selection: null },
@@ -99,7 +101,7 @@ describe('step: a press on an item', () => {
     expect(primary.state.gesture).toEqual({ kind: 'idle' });
     const [middle] = playPure(
       topSelected,
-      [press(topSelected, itemTarget('top'), overlap, { ...LEFT_PRESS, mods: ALT, button: 1 })],
+      [press(topSelected, itemTarget('top'), overlap, { ...LEFT_PRESS, mods: ALT, button: 3 })],
       IDLE_STATE,
     );
     expect(middle.effects).toEqual([]);

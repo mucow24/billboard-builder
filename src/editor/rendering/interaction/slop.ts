@@ -34,6 +34,13 @@ export const lineTapStayed = (from: Point, to: Point, zoom: number) => travel(fr
 export const createStayedClick = (from: Point, to: Point, zoom: number) =>
   travel(from, to) <= CREATE_CLICK_THRESHOLD / zoom;
 
+/** Travel, in viewport pixels along either axis, at which a Zoom tool press becomes a box. */
+const ZOOM_BOX_MIN_DRAG = 4;
+
+/** A Zoom tool press has gone far enough, along either axis, to be a box; a box released short of it is dropped. */
+export const zoomBoxPastMin = (from: Point, to: Point) =>
+  Math.abs(to.x - from.x) >= ZOOM_BOX_MIN_DRAG || Math.abs(to.y - from.y) >= ZOOM_BOX_MIN_DRAG;
+
 /** A Shift-drag has gone far enough to lock to an axis. */
 export const reachesAxisLock = (delta: Point, zoom: number) =>
   Math.hypot(delta.x, delta.y) >= SHIFT_AXIS_LOCK_DISTANCE / zoom;

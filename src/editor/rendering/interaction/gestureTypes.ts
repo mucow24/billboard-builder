@@ -39,9 +39,51 @@ export interface PendingMarquee {
   start: Point;
 }
 
-export type Gesture = { kind: 'idle' } | PendingClick | PendingMarquee | InteractionSession | CropDrag;
+/** A pan, in viewport space: the pan follows the pointer from where it was at the press. */
+export interface PanGesture {
+  kind: 'pan';
+  start: Point;
+  startPan: Point;
+}
 
-const NOT_SESSIONS = new Set<Gesture['kind']>(['idle', 'pending-click', 'pending-marquee', 'crop-resize', 'crop-pan', 'crop-image']);
+/** A Zoom tool press, in viewport space: a click until it has moved far enough to be a box. */
+export interface ZoomBoxGesture {
+  kind: 'zoom-box';
+  start: Point;
+  current: Point;
+  /** Alt at the press: a click zooms out. A box always zooms in. */
+  zoomOut: boolean;
+  /** Whether the press has gone past the minimum drag, which makes it a box for the rest of it. */
+  boxing: boolean;
+}
+
+/** An area of the viewport, in CSS pixels from its top-left. */
+export interface ViewportBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export type Gesture =
+  | { kind: 'idle' }
+  | PendingClick
+  | PendingMarquee
+  | InteractionSession
+  | CropDrag
+  | PanGesture
+  | ZoomBoxGesture;
+
+const NOT_SESSIONS = new Set<Gesture['kind']>([
+  'idle',
+  'pending-click',
+  'pending-marquee',
+  'crop-resize',
+  'crop-pan',
+  'crop-image',
+  'pan',
+  'zoom-box',
+]);
 
 /** Whether the gesture is one of the nine interaction sessions. */
 export function isSession(gesture: Gesture): gesture is InteractionSession {
@@ -141,7 +183,11 @@ export type GestureEffect =
   | { kind: 'update-item'; itemId: string; changes: Partial<CanvasItem> }
   | { kind: 'update-items'; updates: Array<{ itemId: string; changes: Partial<CanvasItem> }> }
   | { kind: 'add-item'; item: CanvasItem }
-  | { kind: 'set-tool'; tool: CanvasTool };
+  | { kind: 'set-tool'; tool: CanvasTool }
+  | { kind: 'set-pan'; pan: Point }
+  /** The Zoom tool's click: one step about a viewport point. */
+  | { kind: 'zoom-step'; around: Point; zoomOut: boolean }
+  | { kind: 'zoom-to-box'; box: ViewportBox };
 
 /** The editor as it is now, as `step` reads it. */
 export type GestureScene = InteractionDerivedState;
@@ -151,7 +197,11 @@ export interface GestureContext {
   document: ProjectDocument;
   selectedNodeIds: readonly string[];
   scene: GestureScene;
-  viewport: { zoom: number; pan: Point };
+  viewport: { zoom: number; pan: Point; size: { width: number; height: number } };
+  /** Space is held: a press pans unless a session is under way. */
+  spaceHeld: boolean;
+  /** Alt is held, with no pointer event: the Zoom tool's cursor reads it. */
+  altHeld: boolean;
 }
 
 export interface StepResult {

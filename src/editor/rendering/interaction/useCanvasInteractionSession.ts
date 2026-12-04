@@ -249,7 +249,12 @@ export function useCanvasInteractionSession({
       document,
       selectedNodeIds,
       scene,
-      viewport: { zoom: viewport.zoom, pan: { x: viewport.panX, y: viewport.panY } },
+      // TRANSITIONAL until 4.5's one event source (3b): pan and the zoom box
+      // still run in the viewport hook, and the stage hands step none of the
+      // presses that start them, so step reads no size, Space or Alt yet.
+      viewport: { zoom: viewport.zoom, pan: { x: viewport.panX, y: viewport.panY }, size: { width: 0, height: 0 } },
+      spaceHeld: false,
+      altHeld: false,
     };
     callbacksRef.current = { onSelectNode, onSelectNodes, onToggleSelectNode, onSelectPolygonVertex, onUpdateItem, onUpdateItems, onAddItem, onSetActiveTool, updateGuides };
   });
@@ -284,6 +289,11 @@ export function useCanvasInteractionSession({
         return;
       case 'set-tool':
         callbacks.onSetActiveTool(effect.tool);
+        return;
+      // TRANSITIONAL until 3b: no press the hook dispatches starts a pan or a zoom box.
+      case 'set-pan':
+      case 'zoom-step':
+      case 'zoom-to-box':
         return;
     }
   }, []);

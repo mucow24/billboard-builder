@@ -4,6 +4,7 @@ import { contextChanged, dropGesture, refitFrame } from './gestureContext';
 import { commitCrop, escapeCrop, moveCropDrag, releaseCropDrag } from './gestureCrop';
 import { buildSelectedDrag, dragInputsOf } from './gestureDrags';
 import { itemDoublePress, press } from './gesturePress';
+import { moveViewport, pressViewport, releaseViewport } from './gestureViewport';
 import {
   isCropDrag,
   isSession,
@@ -33,7 +34,8 @@ import { leftSlop, stayedClick, vertexMoved } from './slop';
  * editor comes in `ctx`, and what it changes there goes out as effects. The
  * rules of each part are in files of their own beside it: the press decisions
  * (gesturePress.ts), the drags a press builds (gestureDrags.ts), crop mode
- * (gestureCrop.ts) and the editor's changes (gestureContext.ts).
+ * (gestureCrop.ts), the editor's changes (gestureContext.ts), and pan and
+ * the zoom box (gestureViewport.ts).
  */
 
 export const IDLE_STATE: GestureState = {
@@ -81,6 +83,8 @@ function advance(state: GestureState, session: InteractionSession, pointer: Poin
 function move(state: GestureState, at: PointerSample, mods: Modifiers, ctx: GestureContext): StepResult {
   const { gesture } = state;
   const { zoom } = ctx.viewport;
+  const viewportMove = moveViewport(state, at, ctx);
+  if (viewportMove) return viewportMove;
   if (isCropDrag(gesture)) {
     return state.crop ? moveCropDrag(state, state.crop, gesture, at, mods, ctx) : unchanged(state);
   }
@@ -89,6 +93,10 @@ function move(state: GestureState, at: PointerSample, mods: Modifiers, ctx: Gest
       return unchanged(state);
     case 'pending-marquee':
       return advance(state, createMarqueeSession(gesture.start), at.canvas, mods, ctx);
+    case 'pan':
+    case 'zoom-box':
+      // Moved by moveViewport above.
+      return unchanged(state);
     case 'pending-click': {
       if (!leftSlop(gesture.start, at.canvas, zoom)) return unchanged(state);
       // Built now, not at the press: an undo while the button was held is
@@ -169,6 +177,8 @@ function click(state: GestureState, gesture: PendingClick): StepResult {
 
 function release(state: GestureState, at: PointerSample | null, mods: Modifiers, ctx: GestureContext): StepResult {
   const { gesture } = state;
+  const viewportRelease = releaseViewport(state, at, ctx);
+  if (viewportRelease) return viewportRelease;
   if (isCropDrag(gesture)) {
     return state.crop ? releaseCropDrag(state, state.crop, gesture, at, mods, ctx) : next(idle(state), []);
   }
@@ -177,6 +187,10 @@ function release(state: GestureState, at: PointerSample | null, mods: Modifiers,
       return unchanged(state);
     case 'pending-marquee':
       return next(idle(state), []);
+    case 'pan':
+    case 'zoom-box':
+      // Released by releaseViewport above.
+      return unchanged(state);
     case 'pending-click': {
       if (!at || stayedClick(gesture.start, at.canvas, ctx.viewport.zoom)) return click(state, gesture);
       const drag = buildSelectedDrag(dragInputsOf(state, ctx), gesture.dragOf.item, gesture.dragOf.nodeId, gesture.start);
@@ -194,7 +208,8 @@ function release(state: GestureState, at: PointerSample | null, mods: Modifiers,
 export function step(state: GestureState, event: GestureEvent, ctx: GestureContext): StepResult {
   switch (event.type) {
     case 'press':
-      return press(state, event, ctx);
+      // A press the viewport takes (pan, the zoom box) goes no further.
+      return pressViewport(state, event.target, event.at, event.button, event.mods.alt, ctx) ?? press(state, event, ctx);
     case 'move':
       // A move with no button held: the release was lost.
       return event.buttons === 0 ? dropGesture(state, ctx) : move(state, event.at, event.mods, ctx);
