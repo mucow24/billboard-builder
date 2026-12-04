@@ -110,7 +110,7 @@ it: wall time and outcome counts, the ten slowest tests, the tests that
 passed only on retry, the console errors tests logged, and the failed
 requests to the test server, by error, with the first few paths and tests of
 each. The test server writes `test-results/e2e-server.log`, which the next
-run also clears: socket errors, connection counts every 10 s, and changes in
+run also clears: socket errors, connection counts every 10 s when they change, and changes in
 the machine's network addresses, with UTC times.
 
 Baseline, 2026-12-03, on the owner's machine with 8 workers: 388 tests in
