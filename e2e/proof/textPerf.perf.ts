@@ -22,7 +22,7 @@
  *   silhouette) and with three more (the contour-outline route's scratch);
  * - memory: the textures one text item holds, the high-water mark of one
  *   re-raster (a keystroke), and what a drag of a text item leaves behind,
- *   each with the 2D canvases the text rasteriser made itself.
+ *   each with the 2D canvases the stage made itself for text.
  *
  * Writes part-perf.json and the clamp test's screens into BB_PROOF_OUT.
  */
@@ -120,14 +120,20 @@ interface Sample {
   frameMs: number;
   gapMs: number;
   workMs: number;
+  stallMs: number;
 }
+
+/** One frame at 60 Hz, in ms. */
+const VSYNC_MS = 1000 / 60;
 
 /**
  * Runs `action` with every frame recorded from two frames before it to ten
  * after it. Returns the longest frame (tick start to readPixels); the longest
  * time between two frames' ends, which also holds the work React did between
- * them; and the work of all the frames together, for work that one frame
- * starts and the next finishes.
+ * them; the work of all the frames together, for work that one frame
+ * starts and the next finishes; and the whole wait: every gap longer than one
+ * vsync (`VSYNC_MS`) added up, which counts work done outside Pixi's frames
+ * and spread over several of them.
  */
 async function measure(page: Page, action: () => Promise<void>): Promise<Sample> {
   await page.evaluate(() => window.__BB_TEST__!.rendererStats!.startFrames());
@@ -138,7 +144,12 @@ async function measure(page: Page, action: () => Promise<void>): Promise<Sample>
   expect(frames.length, 'frames recorded').toBeGreaterThan(10);
   const work = frames.map((frame) => frame.end - frame.start);
   const gaps = frames.slice(1).map((frame, index) => frame.end - frames[index].end);
-  return { frameMs: Math.max(...work), gapMs: Math.max(...gaps), workMs: work.reduce((sum, ms) => sum + ms, 0) };
+  return {
+    frameMs: Math.max(...work),
+    gapMs: Math.max(...gaps),
+    workMs: work.reduce((sum, ms) => sum + ms, 0),
+    stallMs: gaps.filter((ms) => ms > VSYNC_MS).reduce((sum, ms) => sum + ms, 0),
+  };
 }
 
 /**
@@ -153,8 +164,9 @@ function summarise(samples: Sample[]) {
     frameMs: best('frameMs'),
     gapMs: best('gapMs'),
     workMs: best('workMs'),
-    medians: [middle('frameMs'), middle('gapMs'), middle('workMs')],
-    samples: samples.map((sample) => [round(sample.frameMs), round(sample.gapMs), round(sample.workMs)]),
+    stallMs: best('stallMs'),
+    medians: [middle('frameMs'), middle('gapMs'), middle('workMs'), middle('stallMs')],
+    samples: samples.map((sample) => [round(sample.frameMs), round(sample.gapMs), round(sample.workMs), round(sample.stallMs)]),
   };
 }
 
@@ -256,8 +268,8 @@ async function keystrokes(page: Page) {
  * The largest of `peaks`: the growth of all the memory text takes over where
  * each started (new canvases and textures, beyond what the pools hold); the
  * most 2D canvas bytes lent out at once to draw text (the re-raster's working
- * set, taken from the pool); the canvases lent; the 2D canvases the text
- * rasteriser made itself and their bytes (`registerRasteriserCanvas`), which
+ * set, taken from the pool); the canvases lent; the 2D canvases the stage
+ * made itself for text and their bytes (`registerTextCanvas`), which
  * no pool lends; and what was still held once the re-raster was done.
  */
 function peakSummary(peaks: MemoryPeak[]) {

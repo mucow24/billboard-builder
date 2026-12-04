@@ -28,7 +28,7 @@ export default defineConfig({
     ...e2eConfig.use,
     launchOptions: {
       ...e2eConfig.use?.launchOptions,
-      // 2D canvases (the text rasteriser's, the generators') drawn in software. On the
+      // 2D canvases (Pixi's text, the generators') drawn in software. On the
       // GPU, Chrome draws glyphs of about 180 to 220 px from its glyph atlas
       // in a way that depends on what the page drew before: two captures of
       // one commit then differed by a level or two at glyph edges. WebGL,
