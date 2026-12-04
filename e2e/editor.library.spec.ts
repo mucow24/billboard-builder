@@ -44,6 +44,12 @@ async function expectSaveAndRevert(page: Page, expected: { save: boolean; revert
   const revert = menu.getByRole('button', { name: 'Revert', exact: true });
   await (expected.save ? expect(save).toBeEnabled() : expect(save).toBeDisabled());
   await (expected.revert ? expect(revert).toBeEnabled() : expect(revert).toBeDisabled());
+  // The click left focus on the Save trigger, so Escape closes the Save
+  // flyout alone and the next one the Canvas menu (docs/design/d4-popover-table.md,
+  // table 2, Escape).
+  await page.keyboard.press('Escape');
+  await expect(save).toBeHidden();
+  await expect(menu).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
 }
