@@ -259,6 +259,23 @@
 
 /* ── Row copy (label + secondary) ────────────────────────────────────────── */
 
+/* The button that selects the row: it covers the label and looks like none. */
+.layer-row-select {
+  display: flex;
+  flex: 1 1 auto;
+  align-self: stretch;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 .layer-row-copy {
   display: flex;
   flex: 1 1 auto;

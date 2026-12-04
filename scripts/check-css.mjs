@@ -29,7 +29,7 @@ const root = resolve(import.meta.dirname, "..");
  * time. Each entry says where the name is built.
  */
 export const cssClassExceptions = [
-  // LayersInspectorTab.tsx: `layer-row-type-${getItemDisplayKind(row.node)}`.
+  // LayerRowView.tsx: `layer-row-type-${getItemDisplayKind(node)}`.
   "layer-row-type-*",
 ];
 

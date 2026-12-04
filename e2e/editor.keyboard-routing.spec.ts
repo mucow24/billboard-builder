@@ -342,7 +342,9 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     await expect(page.getByRole('button', { name: 'Load', exact: true })).toHaveCount(0);
   });
 
-  test('KB-19 Space on a focused Layers row button presses it, and on the row selects it', async ({ page }) => {
+  test('KB-19 Space on a focused Layers row button presses it, and on the row\'s select button selects it', async ({
+    page,
+  }) => {
     await openWithLayersTab(page);
 
     const row = page.getByTestId('layers-row-r1');
@@ -350,10 +352,11 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     await page.keyboard.press('Space');
     await expect(row.getByRole('button', { name: 'Show layer' })).toBeVisible();
 
-    // The row itself takes Space as well: it selects its item.
-    await row.focus();
+    // The select button over the label takes Space as well: it selects the item.
+    const select = page.getByTestId('layers-row-select-r1');
+    await select.focus();
     await page.keyboard.press('Space');
-    await expect(row).toHaveAttribute('aria-pressed', 'true');
+    await expect(select).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('KB-17 Ctrl+Z during a canvas drag is ignored, so the history keeps every step', async ({ page }) => {

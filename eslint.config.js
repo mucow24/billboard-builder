@@ -103,7 +103,6 @@ export const sizeLimits = [
 // brings a file under removes its entry.
 export const sizeDebt = [
   'src/editor/ui/GoogleFontImportDialog.tsx', // 520 of 300. TEMPORARY until 5.3: D6 moves three components out, about 380 lines stay.
-  'src/editor/ui/inspector/LayersInspectorTab.tsx', // 426 of 300. TEMPORARY until D6.
   'src/editor/ui/Toolbar.tsx', // 416 of 300. TEMPORARY until D4.
   'src/editor/ui/DocumentLibraryDialog.tsx', // 406 of 300. TEMPORARY until D6.
   'src/editor/ui/ToolbarMenus.tsx', // 381 of 300. TEMPORARY until D4.

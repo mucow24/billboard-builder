@@ -9,6 +9,7 @@ import {
 } from '../../document/documentDefaults';
 import type { CanvasNode } from '../../document/documentTypes';
 import { createGroupNode, flattenLayerRows } from '../../document/sceneGraph';
+import { findNestedInteractive } from '../../../test/nestedInteractive';
 
 import { LayersInspectorTab } from './LayersInspectorTab';
 
@@ -562,30 +563,44 @@ describe('LayersInspectorTab', () => {
       expect(props.onSelectNode).not.toHaveBeenCalled();
     });
 
-    it('still selects the row when Enter is pressed on the row itself', async () => {
+    it('selects the row when Enter or Space is pressed on its select button', async () => {
       const user = userEvent.setup();
       const props = renderGroupRow();
 
-      screen.getByTestId(`layers-row-${props.group.id}`).focus();
+      screen.getByTestId(`layers-row-select-${props.group.id}`).focus();
       await user.keyboard('{Enter}');
-
       expect(props.onSelectNode).toHaveBeenCalledTimes(1);
+
+      await user.keyboard(' ');
+      expect(props.onSelectNode).toHaveBeenCalledTimes(2);
+      expect(props.onToggleNode).not.toHaveBeenCalled();
     });
 
-    it('leaves Space on a row the mouse focused to the canvas pan, and still selects it on Enter', async () => {
+    it('adds the row to the selection on Shift+Enter, as a shift-click does', async () => {
       const user = userEvent.setup();
       const props = renderGroupRow();
-      const row = screen.getByTestId(`layers-row-${props.group.id}`);
 
-      await user.click(row);
-      expect(row).toHaveFocus();
+      screen.getByTestId(`layers-row-select-${props.group.id}`).focus();
+      await user.keyboard('{Shift>}{Enter}{/Shift}');
+
+      expect(props.onToggleNode).toHaveBeenCalledWith(props.group.id);
+      expect(props.onSelectNode).not.toHaveBeenCalled();
+    });
+
+    it('leaves Space on a select button the mouse focused to the canvas pan, and still selects on Enter', async () => {
+      const user = userEvent.setup();
+      const props = renderGroupRow();
+      const select = screen.getByTestId(`layers-row-select-${props.group.id}`);
+
+      await user.click(select);
+      expect(select).toHaveFocus();
       expect(props.onSelectNode).toHaveBeenCalledTimes(1);
 
       await user.keyboard(' ');
       expect(props.onSelectNode).toHaveBeenCalledTimes(1);
 
-      // The auto-repeat keydowns of a held Space must not scroll the list.
-      expect(fireEvent.keyDown(row, { key: ' ', repeat: true })).toBe(false);
+      // Nor do the auto-repeat keydowns of a held Space arm the button.
+      expect(fireEvent.keyDown(select, { key: ' ', repeat: true })).toBe(false);
       expect(props.onSelectNode).toHaveBeenCalledTimes(1);
 
       await user.keyboard('{Enter}');
@@ -595,15 +610,62 @@ describe('LayersInspectorTab', () => {
     it('selects the row on Space once the keyboard brings focus back to it after a click', async () => {
       const user = userEvent.setup();
       const props = renderGroupRow();
-      const row = screen.getByTestId(`layers-row-${props.group.id}`);
+      const select = screen.getByTestId(`layers-row-select-${props.group.id}`);
 
-      await user.click(row);
+      await user.click(select);
       await user.tab();
       await user.tab({ shift: true });
-      expect(row).toHaveFocus();
+      expect(select).toHaveFocus();
       await user.keyboard(' ');
 
       expect(props.onSelectNode).toHaveBeenCalledTimes(2);
+    });
+
+    it('selects the row from a click on it outside every control, and toggles it on a shift-click', async () => {
+      const user = userEvent.setup();
+      const props = renderGroupRow();
+      const row = screen.getByTestId(`layers-row-${props.group.id}`);
+
+      await user.click(row);
+      expect(props.onSelectNode).toHaveBeenCalledWith(props.group.id);
+
+      await user.keyboard('{Shift>}');
+      await user.click(row);
+      await user.keyboard('{/Shift}');
+      expect(props.onToggleNode).toHaveBeenCalledWith(props.group.id);
+    });
+
+    it('holds no control inside another, renaming or not', async () => {
+      const user = userEvent.setup();
+      renderGroupRow();
+      const list = screen.getByTestId('layers-layer-list');
+      expect(findNestedInteractive(list)).toEqual([]);
+
+      await user.click(screen.getByRole('button', { name: 'Rename group' }));
+      expect(document.querySelector('.layer-rename-input')).not.toBeNull();
+      expect(findNestedInteractive(list)).toEqual([]);
+    });
+
+    it('marks the selected row on its select button', () => {
+      const group = createGroupNode([], 'Pressed Group');
+      render(
+        <LayersInspectorTab
+          rows={flattenLayerRows([group])}
+          collapsedGroupIds={new Set()}
+          selectedNodeIds={[group.id]}
+          onDeleteNode={vi.fn()}
+          onOpenProperties={vi.fn()}
+          onReorder={vi.fn()}
+          onSelectNode={vi.fn()}
+          onToggleNode={vi.fn()}
+          onToggleNodeLocked={vi.fn()}
+          onToggleNodeHidden={vi.fn()}
+          onToggleGroupCollapse={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByRole('button', { name: 'Pressed Group' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByTestId(`layers-row-${group.id}`)).not.toHaveAttribute('role');
     });
 
     it('does not open properties when a row button or the rename field is double-clicked', () => {
