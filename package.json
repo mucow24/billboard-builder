@@ -15,6 +15,9 @@
     "lint:e2e-hooks": "node scripts/check-e2e-hook-usage.mjs",
     "e2e": "node scripts/run-e2e.mjs",
     "e2e:headed": "node scripts/run-e2e.mjs --headed",
+    "e2e:status": "node scripts/e2e-queue.mjs status",
+    "e2e:pause": "node scripts/e2e-queue.mjs pause",
+    "e2e:resume": "node scripts/e2e-queue.mjs resume",
     "preflight": "node scripts/preflight.mjs",
     "prepare": "node scripts/install-hooks.mjs"
   },

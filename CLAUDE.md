@@ -43,6 +43,29 @@ npm run e2e
 The script is a thin wrapper around `playwright test`. Pass `--headed` (or
 use `npm run e2e:headed`) to watch the browser drive itself.
 
+### One run at a time
+
+Only one browser run goes at a time on this machine, across every checkout
+and worktree. `npm run e2e` and the gate wait their turn in a queue
+(`scripts/e2eQueue.mjs`) before Playwright starts. The queue is a folder in
+the shared `.git` directory (`.git/e2e-queue`); there is no daemon.
+
+- A waiting run prints its position and who holds the turn (checkout,
+  branch, pid, how long), and a reminder every 2 minutes. That is normal:
+  let it wait.
+- A run whose process has died is cleared by the next run that looks.
+- If a process that started a waiting run is stopped, the run exits
+  without testing ("parent process gone"). Start it again if you still
+  need it.
+- `npm run e2e:status` shows the holder, the runs waiting and whether the
+  queue is paused. `npm run e2e:pause` stops new runs from starting (the
+  one in progress finishes); `npm run e2e:resume` lets them go again.
+- A bare `npx playwright test` refuses to start. Use
+  `npm run e2e -- <playwright args>`, for example
+  `npm run e2e -- e2e/foo.spec.ts -g "title"`.
+- `BB_E2E_WORKERS` sets the number of Playwright workers (default 8).
+  Runs already go at below-normal priority.
+
 ### Server and port
 
 Every run builds this checkout (`npm run build`) and serves `dist/` with

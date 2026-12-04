@@ -1,5 +1,24 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Browser runs on this machine go one at a time, through the e2e queue in
+// scripts/run-e2e.mjs (see scripts/e2eQueue.mjs). It passes its ticket in
+// BB_E2E_QUEUE_TICKET; without one, refuse to start, so a bare
+// `npx playwright test` cannot run beside another session's suite. Workers
+// evaluate this file again and inherit the variable.
+if (!process.env.BB_E2E_QUEUE_TICKET) {
+  throw new Error(
+    'Browser runs on this machine go one at a time through the e2e queue. ' +
+      'Run `npm run e2e -- <playwright args>` instead of `npx playwright test` ' +
+      '(for example `npm run e2e -- e2e/foo.spec.ts -g "title"`).',
+  );
+}
+
+// Worker count. BB_E2E_WORKERS (a positive integer) turns it down without a
+// code change; anything else, or nothing, means 8.
+const requestedWorkers = Number(process.env.BB_E2E_WORKERS);
+const workers =
+  Number.isInteger(requestedWorkers) && requestedWorkers > 0 ? requestedWorkers : 8;
+
 // The e2e server has no fixed port. scripts/e2e-server.mjs serves this
 // checkout's build on a free port assigned by the operating system and prints
 // its address; `webServer.wait` below captures that address into
@@ -26,7 +45,7 @@ delete process.env.NO_COLOR;
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
-  workers: 8,
+  workers,
   retries: 1,
   reporter: 'list',
   timeout: 60_000,
