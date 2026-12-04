@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createTextItem } from '../../document/documentDefaults';
 import type { TextCanvasItem, UploadedFont } from '../../document/documentTypes';
-import { EMOJI_FALLBACK_FAMILY } from '../../fonts/emojiFallback';
+import { EMOJI_FALLBACK_FAMILY } from '../../document/emojiFallbackFamily';
 import { announceFontRegistration } from '../../fonts/fontRegistrations';
 import type { FontBytes, FontOutlineProvider, OutlineFont, TextOutlineShape } from '../../text/types';
 import { fakeOutlineFont } from '../../../test/svgExportFakes';

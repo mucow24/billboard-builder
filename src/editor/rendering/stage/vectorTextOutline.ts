@@ -31,16 +31,16 @@
  */
 import type { TextCanvasItem } from '../../document/documentTypes';
 import { parseRichText } from '../../document/richText';
+import { EMOJI_FALLBACK_FAMILY } from '../../document/emojiFallbackFamily';
 import { listRegisteredFonts } from '../../fonts/browserFontLoader';
 import {
   drawnText,
-  EMOJI_FALLBACK_FAMILY,
   getTextFontRegistrationCount,
   isInEmojiFallbackRange,
 } from '../../fonts/emojiFallback';
 import { toFontReference } from '../../fonts/fontModel';
 import { subscribeToFontRegistrations } from '../../fonts/fontRegistrations';
-import { drawnFontOf } from '../../fonts/boldWeight';
+import { drawnFontOf } from '../../document/boldWeight';
 import { findFontForVariant } from '../../fonts/fontRegistry';
 import { browserFontDeps } from '../../io/svg/browserSvgExport';
 import { canvasTextMeasure } from '../../text/canvasTextMeasurer';
