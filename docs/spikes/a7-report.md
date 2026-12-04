@@ -16,18 +16,20 @@ strikethroughs look softer when the text is shown smaller than it is drawn
 (see "Declared changes", 5b).
 
 Also declared, and not blocking:
-- **Zooming in on a document with very many texts freezes longer.** On the
-  text matrix (168 texts, the integrated GPU), the zoom from 200% to 600%
-  freezes for about 0.5 s where main froze for about 0.2 s, because every
-  text is redrawn at once before the frame. This is the one a person can
-  feel, on a document with very many texts. The zoom to 200% moved its work
+- **Zooming in on a document with very many texts freezes longer.** On a
+  normal document (the render reference), zooming from 200% to 600% is
+  within 15% of main on every measure; only on the 168-text stress document
+  (the text matrix, integrated GPU) does the zoom freeze for about 0.5 s
+  where main froze for about 0.2 s, because every text is redrawn at once
+  before the frame. That is the one a person can feel, and only on a
+  document with very many texts. The zoom to 200% moved its work
   before the frame (the gap +31%, the frame 44% faster, all the work 25%
   less): the work moved, it did not grow. The step of resizing a text box
   waits a little longer between frames (gap 18.7 to 22.5 ms, +20%). A
-  keystroke on a lone text stays well inside one frame (7.3 to 7.7 ms). On a
-  normal document (the render reference) the zoom to 600% takes about as
-  long as on main. Text memory at rest is less than half of main's at every
-  zoom, and the peaks are lower. A follow-up is offered to Mike: redraw the
+  keystroke on a lone text stays well inside one frame (7.3 to 7.7 ms). Text
+  memory at rest is less than half of main's at every zoom, and the peaks
+  are lower; releasing each text's canvas after its upload would roughly
+  halve it again (a known option, not built). A follow-up is offered to Mike: redraw the
   texts in view first and spread the rest over the following frames, keeping
   the old picture until its replacement is ready. Not built now; it needs its
   own design.
@@ -393,19 +395,26 @@ which the rasteriser frees (size 0) as soon as each raster is drawn: they
 exist only during the redraw. At 200%: 166 kept (152.2 MB), 42 working
 (36.0 MB).
 
+**A known option, not built:** the canvas behind each text's texture is kept
+alive after its upload: 335.7 MB of the 414 MB at 300% on the stress
+document. Releasing it after the upload would roughly halve text memory
+again, at the price of redrawing every text when the GPU context is lost.
+
 ### Timings
 
 **Faster:** zoom to 200% settles: the frame 85 to 48 ms (-44%), all the work
 293 to 221 ms (-25%).
 
 **Slower, past the rule: declared, not blocking** (the planning session):
-- Zoom from 200% to 600% settles on the text matrix (168 texts, the
-  integrated GPU): frame 192 to 357 ms (+85%), gap 214 to 536 ms (+151%),
-  work 354 to 510 ms (+44%). In plain words: the freeze grows from about
-  0.2 s to about 0.5 s, because every text is redrawn at once before the
-  frame, each at 6 texels per px into a canvas of its own, outline and shadow
-  layers included. This is the one a person can feel, on a document with very
-  many texts.
+- Zoom from 200% to 600% settles: on a normal document (the render
+  reference) within 15% of main on every measure (frame 452 to 467 ms, +3%;
+  gap 793 to 876 ms, +10%; work 918 to 735 ms, -20%); on the 168-text stress
+  document (the text matrix, integrated GPU) frame 192 to 357 ms (+85%), gap
+  214 to 536 ms (+151%), work 354 to 510 ms (+44%). In plain words: the
+  half-second freeze (about 0.2 s before) comes only with the stress
+  document, because every text is redrawn at once before the frame, each at
+  6 texels per px into a canvas of its own, outline and shadow layers
+  included.
 - Zoom to 200% settles, gap: 106 to 138 ms (+31%), while the frame is 44%
   faster and all the work 25% less: the text is drawn in React's commit,
   before the frame. The work moved; it did not grow.
@@ -413,11 +422,6 @@ exist only during the redraw. At 200%: 166 kept (152.2 MB), 42 working
 - The keystroke on a lone item: 7.3 to 7.7 ms (+5.5%) in this window, within
   the rule; 6.8 to 8.8 ms (+29%) in the first. Either way, well inside one
   frame.
-
-**On a normal document**, the render reference (three texts among shapes,
-images and generators), the zoom from 200% to 600% settles in about the same
-time: frame 452 to 467 ms (+3%), gap 793 to 876 ms (+10%), work 918 to
-735 ms (-20%), all within the rule.
 
 **Follow-up offered to Mike, not built:** redraw the texts in view first and
 spread the rest over the following frames, keeping the old texture until its
