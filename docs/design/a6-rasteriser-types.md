@@ -119,6 +119,7 @@ export interface TextRasterContent {
   decorations: readonly TextRasterRect[];
   stroke: TextRasterStroke | null;
   shadow: TextRasterShadow | null;
+  shadowCast: 'glyphs' | 'silhouette';         // blurred shadow: plain text from the glyphs, tagged once
   ink: TextRasterBox | null;                   // all ink with today's margin; null: nothing to draw
   texture: { width: number; height: number } | null;   // today's texture of plain text (Pixi's measured size)
 }
@@ -195,14 +196,25 @@ canvases alive) is not applied. No cell of the text matrix is capped at any of i
    `strokeText` in its own outline texture's px, as Pixi's outline text is placed, then
    `strokeRect` for every decoration. On the contour route: `drawContourOutline` with its own
    `piece` and `inside` (scratches 2 and 3), freed before returning, then the decoration strokes.
-2. **The shadow (changed by the shadow decision).** One cast per item. A blurred shadow: a
-   silhouette `B` (scratch) gets `S` and every glyph and decoration fill in opaque black, and is
-   drawn off the canvas into the main one with `shadowColor` `#rrggbbff`, `shadowBlur = blur * r`
-   and offsets `* r` (plus the distance off the canvas), at `globalAlpha = color.alpha`. An
-   unblurred shadow is not resampled from an image: the ink is drawn again on `B`, moved by the
-   offset in the transform (the outline stroked again on the browser route; `S` drawn moved on the
-   contour route), recoloured to the shadow's colour (`source-in`), and composited with its alpha.
-   `B` is freed. The shadow is cast from all ink whichever layers are drawn.
+2. **The shadow (changed by the shadow decisions).** One shadow layer per item, the working
+   canvas `B`, laid onto the main canvas once at `globalAlpha = color.alpha`. Which route casts a
+   blurred shadow is `TextRasterContent.shadowCast`, set from the layout's rule:
+   - **Plain (untagged) text, 'glyphs':** cast from the glyphs as Pixi casts it, one cast per
+     `strokeText` and `fillText` (per grapheme where letter-spaced), drawn off the canvas onto
+     `B` with `shadowColor` `#rrggbbff` (opaque), `shadowBlur = blur * r` and offsets `* r`.
+     Casts that overlap merge opaque on `B` before the one fade: today's path for outlined plain
+     text. The outline casts from the browser's stroke, also where faked bold draws the outline
+     itself from contours (as today's shadow text does).
+   - **Tagged and decorated text, 'silhouette':** `B` gets `S` and every glyph and decoration fill
+     in opaque black, and is drawn off the canvas into the main one with the shadow set: one cast
+     from all ink, as today's `richTextShadow` does.
+   - **Unblurred, either route:** not resampled from an image: the ink is drawn again on `B`,
+     moved by the offset in the transform (the outline stroked again on the browser route; `S`
+     drawn moved on the contour route), recoloured to the shadow's colour (`source-in`).
+
+   `B` is freed. The shadow is cast from all ink whichever layers are drawn. Step A6's proof
+   measured the silhouette route at up to 57/255 against Pixi's per-line cast on plain text at a
+   small blur (`docs/spikes/a6-proof.md`), which is why plain text now casts from the glyphs.
 3. **`S` composited** at `globalAlpha = stroke.alpha`, then freed.
 4. **Glyph fills,** then **decoration fills**.
 
@@ -272,11 +284,13 @@ Mipmaps on canvases that are not powers of two assume WebGL2 (`TextureSource.def
 
 ## 5. Where the types encode a decision
 
-- **8, declared changes.** One `TextRasterShadow` cast per item; the stroke layer composited in the
+- **8, declared changes.** One `TextRasterShadow` layer per item; the stroke layer composited in the
   canvas; decoration outlines in the stroke layer; opacity and blur outside the content. Accepted
   provisionally, each with its class (the proof report gives cells and numbers):
-  - every shadowed untagged cell, single-line fill-only included (blurred: cast from a silhouette;
-    unblurred: the ink drawn again at the offset, which matches Pixi exactly in the proof);
+  - a see-through blurred shadow of plain text where separate casts overlap (lines close
+    together, letter-spaced graphemes, the outline under the fill): today each cast carries the
+    shadow's alpha, so overlaps are darker; now the casts merge opaque before one fade, as today's
+    outlined plain text already does;
   - underline and strikethrough fills drawn into the text texture instead of Pixi Graphics;
   - the resolution clamp's basis moving from `item.width` to the canvas (the clamp cell is drawn at
     6 where today's clamp gives 5.98);
@@ -312,12 +326,13 @@ Mipmaps on canvases that are not powers of two assume WebGL2 (`TextureSource.def
    registration function to the stats tracker (rendererStats.ts in the stage); the main canvas and every `TextRasterEnv.scratch`
    canvas must call it so that A7's memory measures see them. Not on this base yet: wire it when
    PR 2's change is on the lane (in A7's env, which creates the canvases).
-4. **Two results with the planning session** (`docs/spikes/a6-proof.md`). The blurred shadow
-   is over its limit on `shadow-up-left` (57/255 against 18; see-through 24, its limit now 24):
-   inherent to one cast from an image, since Chrome blurs an image's shadow differently from
-   text's, and cast from the glyphs every shadow cell is within 6/255. Export with the frame set
-   to `todayQuad` is within 2/255 rotated and 7/255 minified (limits 1 and 3), with or without
-   the texels outside the quad cleared; with our quad, which ships, up to 73/255 at quad edges
-   and 51 minified.
+4. **Two results with the planning session** (`docs/spikes/a6-proof.md`). The silhouette cast
+   was over its limit on `shadow-up-left` (57/255 against 18; see-through 24, its limit now 24):
+   Chrome blurs a text shadow differently from an image shadow at a small blur, and the two treat
+   a fractional offset differently. Decided: plain text casts from the glyphs (above); the limit
+   of 18 stands for the silhouette route. The shadow classes are re-run once the new shadow cells
+   are in the matrix. Export with the frame set to `todayQuad` is within 2/255 rotated and 7/255
+   minified (limits 1 and 3), with or without the texels outside the quad cleared; with our quad,
+   which ships, up to 73/255 at quad edges and 51 minified.
 5. **The area cap is per canvas**, confirmed by the planning session: no working canvas is larger
    than the canvas it serves, which a unit test checks.

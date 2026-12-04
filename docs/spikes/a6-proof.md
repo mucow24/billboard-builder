@@ -6,16 +6,21 @@ session set them after step 0.11.
 
 ## Verdict
 
-**Every class is within its limit except blurred shadows.** Two cells of that
-class are over: `shadow-up-left-24` and `-48` (blur 2, opacity 1, offset
--6, -6) differ by up to 57/255 against a limit of 18. `shadow-see-through-24`
-differs by 24/255 at resolution 1, within the see-through limit as the
-planning session has since set it (24; it was 23). The rest of the blurred
-class is within 18/255, unblurred shadows are identical, and fill-only text,
-gradients, outlines, outline with shadow and tagged text are within their
-limits. The blurred shadow's difference is not a defect: it is inherent to
-casting one shadow from an image (see "Shadow", the diagnostic). Its limit is
-the planning session's to set.
+**Every class is within its limit except blurred shadows cast from a
+silhouette.** Measured on the route this run used (one cast per item from a
+silhouette image), two cells were over: `shadow-up-left-24` and `-48` (blur
+2, opacity 1, offset -6, -6) differ by up to 57/255 against a limit of 18;
+`shadow-see-through-24` by 24/255 at resolution 1 (its limit is now 24, it
+was 23). Unblurred shadows are identical, and fill-only text, gradients,
+outlines, outline with shadow and tagged text are within their limits.
+
+**The planning session has since changed the route** (see "Shadow"): plain
+text casts its blurred shadow from the glyphs, one opaque cast per draw as
+Pixi casts it, faded once; tagged and decorated text keep the silhouette
+cast, as today. A scratch run of that kind of cast put every shadow cell
+within 6/255. The new route is not measured yet: the shadow classes are
+re-run once the new shadow cells are in the matrix. The limit of 18 stands
+for anything still on the silhouette route.
 
 **Export > PNG.** With the sprite's frame set to today's quad, rotated text
 differs by up to 2/255 (limit 1) and minified text by up to 7/255 (limit 3),
@@ -62,8 +67,8 @@ every Pixi texture.
 | Fill-only untagged: fill, effect, emoji, empty, faked-bold (fill), clamp (0 at 1 and 1.25; elsewhere only the large-canvas case and cut ink) | 86 | 860 | 858 | 64 | 0 | 27 (255) | yes |
 | Gradient (0) | 14 | 140 | 140 | 0 | 0 | 0 | yes |
 | Outline (1 at 1 and 1.25, 7 elsewhere) | 11 | 110 | 95 | 1 in the fill's texture; 180 cut ink | 1 | 1 (255) | yes |
-| Shadow, blurred (18) | 8 | 80 | 0 | **57** | **57** | 0 | **no** |
-| Shadow, blurred, see-through (24, was 23) | 2 | 20 | 0 | 24 | 24 | 0 | yes (at the limit) |
+| Shadow, blurred, silhouette route (18) | 8 | 80 | 0 | **57** | **57** | 0 | **no** |
+| Shadow, blurred, see-through, silhouette route (24, was 23) | 2 | 20 | 0 | 24 | 24 | 0 | yes (at the limit) |
 | Shadow, unblurred (measure) | 2 | 20 | 20 | 0 | 0 | 0 | measured: 0 |
 | Outline with shadow (32) | 2 | 20 | 0 | 30 | 25 | 0 | yes |
 | Tagged and decorated (60 at glyph edges) | 14 | 140 | 112 | 60 | 50 | 0 | yes |
@@ -110,26 +115,45 @@ at 4 has cut ink outside every texture.
 | shadow-offset-24 (unblurred) | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | shadow-offset-48 (unblurred) | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
-**Cause (diagnostic run, 2026-12-04).** Chrome blurs the shadow of a drawn
-image, our silhouette, differently from the shadow of drawn text, which is
-what Pixi casts from, and the difference is largest where the blur is a few
-texels and the shadow opaque: blur 2 at resolutions 1 to 1.875, opacity 1
-(`shadow-up-left`), or 0.4 (`shadow-see-through`, where it is 0.4 of it).
+**Cause (diagnostic run, 2026-12-04).** It has two parts.
+
+1. Chrome blurs the shadow of drawn text, which is what Pixi casts from,
+   differently from the shadow of a drawn image, our silhouette, and the
+   difference is largest at a small blur in texels with an opaque shadow:
+   blur 2 at resolution 1 is a blur of 2 texels.
+2. The two routes treat a shadow offset that is not a whole number of texels
+   differently. `shadow-up-left-24` reads, from resolution 1 to 6, 57, 48,
+   28, 52, 16, 13, 11, 17, 9, 6, and its jumps sit exactly where -6 x r is
+   not a whole number of texels (1.25, 1.875, 3.75). The see-through cells
+   (offset 3) mirror this at 1.5 and 2.5. The app passes the offset to the
+   canvas unrounded on both routes; what the browser then does with a
+   fractional offset differs between a text shadow and an image shadow.
+
 With the shadow cast from the glyphs themselves instead (a scratch build:
 the fills drawn off the canvas with the shadow set, one cast per `fillText`
 as Pixi does), every shadow cell is within 6/255 and `shadow-up-left-24` and
-`-48` within 1/255, so the difference is inherent to one cast from an image,
-not to the offset's sign.
+`-48` within 1/255. The other two candidates are ruled out: the canvas does
+not grow in these cells (our canvas starts on Pixi's texture, anchor (0, 0),
+at both resolutions), and no shadow texel is cut (every differing texel is
+inside Pixi's texture).
 
-The three candidates the planning session named are ruled out by the
-numbers: the offset is not rounded on either side (both pass -6 x r texels,
--7.5 at 1.25, to the canvas unrounded); the canvas does not grow in these
-cells (our canvas starts on Pixi's texture, anchor (0, 0), at both
-resolutions); and no shadow texel is cut (every differing texel is inside
-Pixi's texture). Casting from the glyphs is not a drop-in fix: separate casts
-(lines, letter-spaced graphemes, tagged fragments, decorations, the outline)
-overlap and darken a see-through shadow where they meet, which is why the
-design casts once.
+The matrix could not tell "a small, opaque blur" apart from "a shadow up and
+left": only the two `shadow-up-left` cells have blur 2 at opacity 1, so the
+direction of the offset is not shown to play no part. The new shadow cells
+will tell.
+
+**The route since.** Plain (untagged) text casts its blurred shadow from the
+glyphs, one cast per `strokeText` and `fillText` (per grapheme where
+letter-spaced), with an opaque shadow colour, onto the shadow's working
+canvas, which is laid onto the canvas once at the shadow's alpha: today's
+path for outlined plain text, where overlapping casts merge opaque before the
+one fade. Faked bold casts from the browser's stroke, as today, not from the
+contour outline. Tagged and decorated text keep the one silhouette cast
+(today's `richTextShadow`). The choice is `TextRasterContent.shadowCast`,
+'glyphs' or 'silhouette', set from the layout's rule. What remains declared
+is a see-through blurred shadow of plain text where separate casts overlap:
+today each cast carries the shadow's alpha, so overlaps are darker; now they
+merge before one fade.
 
 | Cell, cast from the glyphs (diagnostic) | 1 | 1.25 | 1.5 | 1.875 | 2 | 2.5 | 3 | 3.75 | 4 | 6 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -145,10 +169,10 @@ a6-shadow-up-left-48-r1_25-x4.png (1.25) and
 a6-shadow-up-left-24-r1-glyphcast-x4.png (the diagnostic). Ours is softer
 and lighter than today's.
 
-Step 0.11's table has the same route at 57/255 at resolutions 1 and 1.25,
-while its text gives "up to 18/255" for blurred shadows, the figure the limit
-was taken from (see "Erratum" below). Unblurred shadows, drawn as the ink
-again at the offset, are identical.
+Step 0.11's table has the silhouette route at 57/255 at resolutions 1 and
+1.25, while its text gives "up to 18/255" for blurred shadows, the figure
+the limit was taken from (see "Erratum" below). Unblurred shadows, drawn as
+the ink again at the offset, are identical.
 
 ### Outline with shadow, tagged
 
@@ -258,13 +282,14 @@ sentences should read, in "Why the failing classes fail":
 
 > **shadow.** The design's one cast from a silhouette image is not Pixi's
 > per-line cast from the glyphs: a blurred shadow differs by up to 57/255
-> where the blur is small and the shadow opaque (`shadow-up-left`, blur 2,
-> at resolutions 1 to 1.875; 24 for the see-through one), and by at most
-> 18/255 elsewhere, because Chrome blurs the shadow of a drawn image
-> differently from the shadow of drawn text (step A6's diagnostic); ...
+> (`shadow-up-left`, blur 2, opacity 1, at resolution 1; 52 at 1.875; 24
+> for the see-through one). Two causes: Chrome blurs a text shadow
+> differently from an image shadow at a small blur, and the two treat an
+> offset that is not a whole number of texels differently (step A6's
+> diagnostic). Cast from the glyphs, every shadow cell is within 6/255; ...
 
-and in "Numbers for decisions 8 to 11": "Shadowed, design route (one cast):
-up to 57/255 blurred at blur 2 (18 at larger blurs), 24 see-through, ...".
-The file is not on this branch, so the correction waits for PR 2's lane: on
-this lane the docs test would fail on the proof kit's paths and scripts the
-report names.
+and in "Numbers for decisions 8 to 11": "Shadowed, design route (one cast
+from a silhouette): up to 57/255 blurred, 24 see-through, ...". The file is
+not on this branch yet, so the correction waits until this branch has main:
+on this lane the docs test would fail on the proof kit's paths and scripts
+the report names.

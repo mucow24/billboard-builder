@@ -42,6 +42,7 @@ function bare(width: number, height: number, run: Partial<TextRasterGlyphRun> = 
     decorations: [],
     stroke: null,
     shadow: null,
+    shadowCast: 'glyphs',
     ink: { x: 0, y: 0, width, height },
     texture: null,
   };
