@@ -261,6 +261,15 @@ describe("summarizeE2eReport", () => {
         "      and 1 more",
       ]);
     });
+
+    it("count as at least where an attempt recorded only some of its failed requests", () => {
+      const capped = structuredClone(report);
+      capped.suites[0].specs[0].tests[0].results[0].annotations.push({ type: "request-failed-dropped", description: "7" });
+      expect(summarizeE2eReport(capped)).toContain(
+        "    net::ERR_NETWORK_CHANGED: at least 3 in 2 tests, workers 0, 6, 21:46:19.390 to 21:46:19.402",
+      );
+      expect(summarizeE2eReport(capped)).toContain("    net::ERR_CONNECTION_FAILED: 1 in 1 tests, workers 3, 21:50:01.000");
+    });
   });
 
   it("reports the text shaper's load time where a test recorded it", () => {

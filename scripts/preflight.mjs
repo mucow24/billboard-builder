@@ -262,26 +262,32 @@ export function summarizeE2eReport(report, { slowest = 10, consoleMessages = 10,
   // not in one test (B30). test-results/e2e-server.log has the server's side.
   // A test that passed on retry is named nowhere else, and the next run clears
   // test-results/, so each error lists its first `failedRequests` paths and tests.
+  // An attempt with more failed requests than it records has a
+  // `request-failed-dropped` annotation: its errors are counted as "at least".
   const failures = new Map();
   for (const { test, title, file } of tests) {
     for (const result of test.results ?? []) {
-      for (const { description } of (result.annotations ?? []).filter((a) => a.type === "request-failed")) {
+      const annotations = result.annotations ?? [];
+      const dropped = annotations.some((a) => a.type === "request-failed-dropped");
+      for (const { description } of annotations.filter((a) => a.type === "request-failed")) {
         const [time, error, path = ""] = description.split(" ");
-        const entry = failures.get(error) ?? { tests: new Set(), workers: new Set(), requests: [] };
+        const entry = failures.get(error) ?? { tests: new Set(), workers: new Set(), requests: [], atLeast: false };
         entry.tests.add(test);
         entry.workers.add(result.workerIndex);
         entry.requests.push({ time, where: `${path}  ${title}  (${file})` });
+        entry.atLeast ||= dropped;
         failures.set(error, entry);
       }
     }
   }
   lines.push(`  Failed requests to the test server${failures.size ? " (UTC; see test-results/e2e-server.log):" : ": none."}`);
-  for (const [error, { tests: inTests, workers, requests }] of failures) {
+  for (const [error, { tests: inTests, workers, requests, atLeast }] of failures) {
     requests.sort((a, b) => a.time.localeCompare(b.time));
     const [first, last] = [requests[0].time.slice(11, 23), requests.at(-1).time.slice(11, 23)];
     const span = requests.length > 1 ? `${first} to ${last}` : first;
+    const count = `${atLeast ? "at least " : ""}${requests.length}`;
     lines.push(
-      `    ${error}: ${requests.length} in ${inTests.size} tests, workers ${[...workers].sort((a, b) => a - b).join(", ")}, ${span}`,
+      `    ${error}: ${count} in ${inTests.size} tests, workers ${[...workers].sort((a, b) => a - b).join(", ")}, ${span}`,
     );
     const places = [...new Set(requests.map((r) => r.where))];
     lines.push(...places.slice(0, failedRequests).map((where) => `      ${where}`));

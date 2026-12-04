@@ -34,6 +34,8 @@ interface ErrorCheckFixtures {
 /** At most this many console-error annotations per test, each at most this long. */
 const MAX_CONSOLE_ERRORS = 20;
 const MAX_MESSAGE_LENGTH = 300;
+/** At most this many request-failed annotations per test; past it, one request-failed-dropped with the rest's count. */
+const MAX_FAILED_REQUESTS = 20;
 /** Stack lines listed per uncaught error. */
 const STACK_LINES = 5;
 
@@ -74,8 +76,13 @@ export const test = base.extend<ErrorCheckFixtures>({
       for (const description of [...consoleErrors].slice(0, MAX_CONSOLE_ERRORS)) {
         testInfo.annotations.push({ type: 'console-error', description });
       }
-      for (const description of failedRequests.slice(0, MAX_CONSOLE_ERRORS)) {
+      for (const description of failedRequests.slice(0, MAX_FAILED_REQUESTS)) {
         testInfo.annotations.push({ type: 'request-failed', description: description.slice(0, MAX_MESSAGE_LENGTH) });
+      }
+      if (failedRequests.length > MAX_FAILED_REQUESTS) {
+        // The summary then counts this attempt's errors as "at least".
+        const dropped = String(failedRequests.length - MAX_FAILED_REQUESTS);
+        testInfo.annotations.push({ type: 'request-failed-dropped', description: dropped });
       }
       const unexpected = pageErrors.filter(({ summary }) => !allowed.some((pattern) => summary.search(pattern) >= 0));
       if (unexpected.length > 0) {
