@@ -164,6 +164,25 @@ Playwright sets from that line; setting the variable yourself has no effect.
 - Two runs in the *same* checkout share one `dist/` folder; the queue
   keeps those apart too.
 
+## Stylesheets
+
+`npm run lint` ends with `npm run lint:css` (`scripts/check-css.mjs`), which
+fails on a class selector in `src/styles` whose name no file in `src/`, `e2e/`
+or `index.html` contains as a whole word. A class whose name is built at run
+time needs an entry in its `cssClassExceptions` list; that list may only
+shrink, and an entry that no longer excuses a class fails the check too.
+
+`npm run css-dump` proves that a change to CSS or markup moved nothing. With
+`--out <file>` it builds the checkout, opens a fixed list of UI states
+(`e2e/css-dump.dump.ts`: each inspector kind, the popovers and toolbar menus,
+both dialogs, the Layers and Favorites tabs) and writes the box and computed
+style of every element in each. It is a browser run and goes through the e2e
+queue. Dump the base in its checkout and the change in its own, then
+`npm run css-dump -- --compare <before> <after>` lists every difference and
+exits 1 if there is one. Extra arguments go to Playwright, so `-g menu-`
+dumps only the menus, and `--repeat-each=2` writes two dumps of one build in
+one run (`<file>` and `<file>.1`, before `.json`), which compare equal.
+
 ## Google Fonts
 
 "Import font from Google…" in the font menu calls the Google Fonts Developer

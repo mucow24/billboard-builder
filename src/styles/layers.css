@@ -319,11 +319,10 @@
 }
 
 /*
- * Shared shell: compact color picker trigger and delete button.
+ * Shared shell: compact color picker trigger.
  * Color-picker shape overrides live in pickers.css.
  */
-.color-picker-trigger-compact,
-.delete-button {
+.color-picker-trigger-compact {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -343,23 +342,7 @@
   background: rgba(28, 40, 66, 0.98);
 }
 
-.delete-button {
-  border-color: rgba(102, 56, 67, 0.78);
-  background: rgba(61, 28, 37, 0.98);
-  color: #d09ca6;
-}
-
-.delete-button:hover:not(:disabled) {
-  border-color: rgba(196, 88, 108, 0.72);
-  background: rgba(78, 32, 42, 0.98);
-}
-
-.delete-button:active:not(:disabled) {
-  background: rgba(72, 29, 39, 0.98);
-}
-
-.color-picker-trigger-compact:disabled,
-.delete-button:disabled {
+.color-picker-trigger-compact:disabled {
   border-color: rgba(148, 163, 184, 0.16);
   background: var(--surface-disabled);
   color: var(--text-disabled);
@@ -367,8 +350,7 @@
   box-shadow: none;
 }
 
-.color-picker-trigger-compact svg,
-.delete-button svg {
+.color-picker-trigger-compact svg {
   width: 15px;
   height: 15px;
   stroke: currentColor;
@@ -526,35 +508,4 @@
 
 .favorite-name-input:focus {
   border-color: rgba(96, 165, 250, 0.7);
-}
-
-
-.pinned-utility-row {
-  margin-top: auto;
-  padding-top: 0.45rem;
-  border-top: 1px solid rgba(148, 163, 184, 0.08);
-}
-
-/* ── Layers panel meta (item count strip) ────────────────────────────────── */
-
-.layers-panel-meta {
-  margin: 0 -5px;
-  padding: 0;
-}
-
-.layers-panel-meta-rule {
-  height: 1px;
-  background: rgba(66, 87, 124, 0.44);
-}
-
-.layers-panel-meta-copy {
-  display: grid;
-  place-items: center;
-  height: 13px;
-  padding: 0;
-  color: #64789b;
-  font-size: 11px;
-  line-height: 1;
-  font-weight: 500;
-  text-align: center;
 }

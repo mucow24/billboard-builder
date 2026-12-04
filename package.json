@@ -12,7 +12,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p . && tsc -p e2e",
-    "lint": "eslint --max-warnings 0 .",
+    "lint": "eslint --max-warnings 0 . && npm run lint:css",
+    "lint:css": "node scripts/check-css.mjs",
     "test": "vitest run --coverage",
     "test:watch": "vitest",
     "e2e": "node scripts/run-e2e.mjs",
@@ -20,6 +21,7 @@
     "e2e:status": "node scripts/e2e-queue.mjs status",
     "e2e:pause": "node scripts/e2e-queue.mjs pause",
     "e2e:resume": "node scripts/e2e-queue.mjs resume",
+    "css-dump": "node scripts/css-dump.mjs",
     "preflight": "node scripts/preflight.mjs",
     "prepare": "node scripts/install-hooks.mjs"
   },

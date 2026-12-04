@@ -6,14 +6,6 @@
   padding: 1rem 1.25rem 1.25rem;
 }
 
-.editor-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 1rem;
-  align-items: start;
-  min-height: 0;
-}
-
 /* Overlay layout — replaces the classic side-by-side layout */
 
 .editor-layout-overlay {
@@ -83,10 +75,6 @@
 }
 
 @media (max-width: 1100px) {
-  .editor-main {
-    grid-template-columns: 1fr;
-  }
-
   .properties-panel {
     min-width: 0;
   }
