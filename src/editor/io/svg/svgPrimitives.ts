@@ -62,7 +62,7 @@ function shapeShadowStdDev(blur: number): number {
  * default of 4.
  */
 export const NGON_MITER_LIMIT = 10;
-/** Pixi renders text shadow via the canvas-2D text style with an un-halved blur, so text uses a larger sigma than shapes. */
+/** The text rasteriser casts a text shadow with the 2D canvas's own shadow and an un-halved blur, so text uses a larger sigma than shapes. */
 export const TEXT_SHADOW_BLUR_TO_STDDEV = 0.5;
 /** A Gaussian blur paints nothing that shows further out than this many standard deviations. */
 const GAUSSIAN_REACH_IN_STDDEVS = 3;
@@ -200,8 +200,8 @@ export function gradientOrSolidFill(
 /**
  * Combined blur + drop-shadow filter for an item, chained in Pixi's order (blur
  * first, then shadow casts off the blurred shape). Returns null when the item has
- * neither. Text shadow is handled separately (Pixi renders it via the text style),
- * so this skips shadow for text.
+ * neither. Text shadow is handled separately (the text rasteriser casts it with
+ * the 2D canvas's shadow), so this skips shadow for text.
  *
  * The filter draws nothing outside its region. By default that is the bounding
  * box of what it filters and half as much again on every side, a box that leaves
@@ -219,8 +219,8 @@ export function itemFilterDef(
   },
 ): string | null {
   // Shapes/lines/images route their shadow through this filter; text passes
-  // includeShadow + its own (larger) sigma because Pixi renders text shadow
-  // through the text style rather than the container filter.
+  // includeShadow + its own (larger) sigma because the text rasteriser casts text shadow
+  // with the 2D canvas's shadow rather than the container filter.
   const includeShadow = opts?.includeShadow ?? item.kind !== 'text';
   const shadowStdDevFactor = opts?.shadowStdDevFactor;
 
