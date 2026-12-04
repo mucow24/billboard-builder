@@ -55,7 +55,6 @@ export const pixiDebt = [
   'src/editor/rendering/renderer/pixiRendererHandle.ts', // TEMPORARY until 4.4.
   'src/editor/rendering/renderer/straightAlphaExtract.ts', // TEMPORARY until 4.4.
   'src/editor/rendering/renderer/normalizePixiEvent.ts', // TEMPORARY until 4.5.
-  'src/editor/text/textMeasurement.test.ts', // TEMPORARY until A7: compares with Pixi's wordWrap.
 ];
 
 export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
