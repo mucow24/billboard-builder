@@ -13,8 +13,8 @@ import type { TextMeasure } from './types';
  * Height of the lines of `item`'s text laid out `width` wide, measured with
  * `measure`, plus the padding, rounded up to whole px. Lines stack by the line
  * height, so this is 0 or less for a line height of 0 or below, where a box
- * must not be sized by it. Vertical alignment goes by the exact height (see
- * `measureTextTop`).
+ * must not be sized by it. Vertical alignment goes by the exact height,
+ * `lines * fontSize * lineHeight`, where `layoutText` puts the first line.
  */
 export function measureTextBlockHeight(item: TextCanvasItem, width: number, measure: TextMeasure): number {
   const verticalPadding = item.padding.top + item.padding.bottom;

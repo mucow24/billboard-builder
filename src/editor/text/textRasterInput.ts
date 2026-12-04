@@ -1,11 +1,11 @@
 /**
  * A text item and its layout (`layoutText`) as the text rasteriser's content
- * (`TextRasterContent`): its glyph runs with the pens today's Pixi texts draw
- * them at, the paints, outline, shadow, underlines and strikethroughs, and the
+ * (`TextRasterContent`): its glyph runs with the pens Pixi's texts drew them
+ * at before step A7, the paints, outline, shadow, underlines and strikethroughs, and the
  * box all of its ink stays inside. Nothing here depends on the resolution;
  * `textRasterGeometry` and `rasteriseText` take it from there.
  *
- * Every run stands for one of today's Pixi texts (`PixiItemLayer`): all of
+ * Every run stands for one of the Pixi texts the stage drew before A7: all of
  * plain text, or one fragment of tagged text. What Pixi works out for such a
  * text is worked out here the way Pixi does it, from the same measurements
  * (`TextMeasure`): its ascent from the ink of "|ÉqÅM", its line height and the
@@ -124,7 +124,7 @@ function drawsOf(item: TextCanvasItem, text: string, measure: TextMeasure): Text
   return graphemePenOffsets(text, item.letterSpacing, (part) => measure.measureWidth(item, part));
 }
 
-/** Today's text shadow as Pixi's text style has it (angle and distance), or null without one (`pixiDropShadowOf`). */
+/** The text shadow as Pixi's text style had it (angle and distance), or null without one. */
 function textShadowOf(item: TextCanvasItem): (TextRasterShadow & { pixi: RasterShadow; distance: number }) | null {
   const s = item.shadow;
   const paint = s ? shadowPaintOf(s) : null;
@@ -141,7 +141,7 @@ function textShadowOf(item: TextCanvasItem): (TextRasterShadow & { pixi: RasterS
   };
 }
 
-/** One of today's Pixi texts, as `measureTextRasterPadding` sees it. */
+/** One of the Pixi texts the stage drew before A7, as the stage's `measureTextRasterPadding` measured it. */
 interface PixiText {
   item: TextCanvasItem;
   lines: string[];
@@ -156,7 +156,7 @@ interface PixiText {
 /**
  * The size Pixi measures `text` at with an outline `strokeWidth` wide and a
  * shadow `shadowDistance` from it (`CanvasTextMetrics.measureText`), and the
- * padding it then gets (`measureTextRasterPadding`).
+ * padding it then got.
  */
 function pixiTexture(
   text: PixiText,

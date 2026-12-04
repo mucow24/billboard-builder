@@ -124,6 +124,11 @@ const testHygieneSyntax = [
       "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.value=/^\\./]",
     message: "Mock a relative module as vi.mock(import('./path')), so a stale path fails the type-check.",
   },
+];
+
+// Pixi's text elements in JSX (see pixiTextNames): banned beside the test
+// hygiene rules, in every block that spreads them.
+const pixiTextSyntax = [
   {
     selector: 'JSXOpeningElement[name.name=/^pixi(Text|BitmapText|HTMLText|SplitText|SplitBitmapText)$/]',
     message: 'Text is drawn by the text rasteriser and shown by PixiTextSprite, never by a Pixi text.',
@@ -304,7 +309,7 @@ export default tseslint.config(
   {
     files: ['src/**/*.{ts,tsx}', 'e2e/**/*.ts', 'scripts/**/*.test.mjs'],
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax],
     },
   },
   {
@@ -314,7 +319,7 @@ export default tseslint.config(
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/**/*.test.{ts,tsx}', 'src/editor/ui/popover/**', ...documentListenerDebt],
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...documentListenerBan],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...documentListenerBan],
     },
   },
   {
@@ -327,14 +332,14 @@ export default tseslint.config(
     files: requiredParameterDirectories,
     ignores: ['src/**/*.test.{ts,tsx}'],
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...documentListenerBan, ...requiredParameterGuards],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...documentListenerBan, ...requiredParameterGuards],
     },
   },
   {
     // The tests in those directories: an inner list of globs means all of them.
     files: requiredParameterDirectories.map((directory) => [directory, 'src/**/*.test.{ts,tsx}']),
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...requiredParameterGuards],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...requiredParameterGuards],
     },
   },
   {

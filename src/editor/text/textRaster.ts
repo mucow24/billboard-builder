@@ -1,7 +1,7 @@
 /**
  * The text rasteriser: draws a text item's content (`textRasterInput`) into a
- * 2D canvas, on the geometry `textRasterGeometry` works out, as today's Pixi
- * texts draw it. See `docs/design/a6-rasteriser-types.md`.
+ * 2D canvas, on the geometry `textRasterGeometry` works out, where Pixi's texts
+ * drew it before step A7. See `docs/design/a6-rasteriser-types.md`.
  *
  * Layers, bottom to top:
  *

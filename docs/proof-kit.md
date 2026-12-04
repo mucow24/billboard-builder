@@ -57,13 +57,15 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   the page's one copy, in the state the page left it. Pixi's side is the
   item's Pixi texts, so the command compares only on a checkout from before
   step A7: since A7 the stage draws every text item as one sprite of the text
-  rasteriser's canvas (`PixiTextSprite`) and has no Pixi text to draw.
+  rasteriser's canvas (`PixiTextSprite`) and has no Pixi text to draw.
 - `npm run proof:perf` measures today's text path on the integrated GPU
   (Chromium's own choice of GPU: its config, `playwright.perf.config.ts`,
   drops `--force_high_performance_gpu`), three times: the frame in which a
   zoom to 200% settles, a keystroke, a drag and a resize of a text item, the
   textures and GPU process memory text takes (per item, at the peak of a
-  re-raster, after a drag), the clamp-test headline at 600%, and the largest
+  re-raster, after a drag, each with the 2D canvases the text rasteriser makes
+  itself), the clamp-test headline at 600%, the zoom from 200% to 600% on the
+  render reference as well, and the largest
   canvas the GPU shows alone and with two or three more of its size alive. A
   time is the best of its repeats. It fails when a measure spreads more than
   15% across the runs, or 25% for a time under 12 ms (the rule the baseline
