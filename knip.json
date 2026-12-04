@@ -16,7 +16,14 @@
     // Started by path, not imported: the child process e2eQueue.test.mjs spawns.
     "scripts/e2eQueue.testChild.mjs",
     // Linted by path in lintGuards.test.ts; nothing imports them, on purpose.
-    "src/test/lintGuardFixtures/*.ts"
+    "src/test/lintGuardFixtures/*.ts",
+    // Run by hand (`node scripts/proof-documents.mjs`) to write the proof
+    // kit's reference documents; nothing imports it.
+    "scripts/proof-documents.mjs",
+    // Dead until A7 (2026-12-04): registerRasteriserCanvas, which the text
+    // rasteriser calls once A7 wires it (docs/spikes/0.12-text-perf-baseline.md).
+    // A7 removes this entry.
+    "src/editor/rendering/stage/rendererStats.ts"
   ],
   "project": ["src/**/*.{ts,tsx}!", "!src/**/*.test.{ts,tsx}!", "!src/test/**!", "e2e/**/*.ts", "scripts/*.mjs"],
   "ignoreExportsUsedInFile": true,
@@ -27,6 +34,10 @@
   "ignoreBinaries": ["vite!"],
   // playwright.config.ts throws unless the e2e queue started it (it refuses a
   // bare `npx playwright test`), so knip cannot load it. Name its specs here,
-  // and the style dump that playwright.css-dump.config.ts runs.
-  "playwright": { "config": [], "entry": ["e2e/**/*.spec.ts", "e2e/**/*.dump.ts"] }
+  // the style dump that playwright.css-dump.config.ts runs, and the proof
+  // kit's runs (playwright.proof.config.ts and playwright.perf.config.ts).
+  "playwright": {
+    "config": [],
+    "entry": ["e2e/**/*.spec.ts", "e2e/**/*.dump.ts", "e2e/**/*.proof.ts", "e2e/**/*.perf.ts"]
+  }
 }
