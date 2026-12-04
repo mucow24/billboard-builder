@@ -228,8 +228,14 @@ function shapeRun(
 
 /**
  * The glyphs drawn for `text` (a piece the canvas draws in one go) with
- * `shaping`, in `language`: see `TextSubstitutions`. Null when every
- * character keeps its own glyph at its own position.
+ * `shaping`: see `TextSubstitutions`. Null when every character keeps its own
+ * glyph at its own position.
+ *
+ * Without `language`, no language's rules apply, which is what the canvas
+ * draws: Pixi draws text on a canvas that is not in the page, and such a
+ * canvas was measured to take no language, neither the browser's
+ * (`navigator.language`) nor the page's `lang`, in Chromium, Firefox and
+ * WebKit (e2e/shaper/probes.shaper.ts, Poiret One's Serbian forms).
  */
 export function shapeText(shaping: ShapingFont, text: string, language?: string): TextSubstitutions | null {
   const chars = Array.from(text.replace(ASCII_WHITESPACE, ' '));

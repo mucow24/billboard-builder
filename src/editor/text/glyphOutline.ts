@@ -49,11 +49,6 @@ export function parseOutlineFont(bytes: ArrayBuffer, shapingFont?: () => Shaping
   };
 }
 
-/** The language the canvas shapes text in: the browser's, as far as a page can tell. */
-function browserLanguage(): string | undefined {
-  return typeof navigator === 'undefined' ? undefined : navigator.language;
-}
-
 /**
  * Whether a font chains glyphs to each other with cursive attachment (GPOS lookup
  * type 3): each glyph is moved, up and down too, to where the one before it ends.
@@ -79,7 +74,8 @@ function substitutionsOf(
   if (shapingFont) {
     const shaping = shapingFont();
     if (shaping.chainsGlyphs) return () => null;
-    return (text) => shapeText(shaping, text, browserLanguage());
+    // In no language, as the canvas draws: see `shapeText`.
+    return (text) => shapeText(shaping, text);
   }
   if (portChainsGlyphs(font)) return () => null;
   const port = createTextSubstitutions(font);

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import * as opentype from 'opentype.js';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { loadBundledFontBytes } from '../../test/bundledFonts';
 import { parseOutlineFont } from './glyphOutline';
@@ -263,6 +263,18 @@ describe('the substitutions of a font read with HarfBuzz', () => {
   it('are none for a font that chains its glyphs, though HarfBuzz would substitute', () => {
     expect(shapeText(shaping('Linefont-Regular.ttf'), '1234', 'en-US')).not.toBeNull();
     expect(outlineFont('Linefont-Regular.ttf').substitutions('1234')).toBeNull();
+  });
+
+  // Item a of round 2: the canvas Pixi draws on takes no language, so neither does the export.
+  it("take no language's rules, whatever the browser's language", () => {
+    const cyrillic = cp(0x431, 0x433, 0x434, 0x43f, 0x442);
+    vi.stubGlobal('navigator', { language: 'sr' });
+    try {
+      expect(shapeText(shaping('PoiretOne-Regular.ttf'), cyrillic, 'sr')).not.toBeNull();
+      expect(outlineFont('PoiretOne-Regular.ttf').substitutions(cyrillic)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   // Condition E: with letter spacing the canvas draws each grapheme alone.
