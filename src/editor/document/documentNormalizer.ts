@@ -1,4 +1,4 @@
-import { getGenerator, type GeneratorParams } from '../generators';
+import { generatorOfType, type GeneratorFieldSpec, type GeneratorParams } from '../generators';
 import { splitColorAlpha } from '../color/colorUtils';
 import { fontFamilyUseOf } from './boldWeight';
 import { clampFinite } from './clampFinite';
@@ -13,7 +13,6 @@ import {
 } from './documentDefaults';
 import { normalizeImageAdjustments } from './imageAdjustments';
 import type {
-  FileBandsParams,
   FileBaseItem,
   FileDocument,
   FileEllipseItem,
@@ -26,7 +25,6 @@ import type {
   FileNode,
   FilePolygonItem,
   FileRectangleItem,
-  FileScanlinesParams,
   FileTextItem,
 } from './documentSchema';
 import {
@@ -235,146 +233,131 @@ function normalizeImageSourceTransform(
   };
 }
 
-type NumberRange = readonly [min: number, max: number];
-
-type NumberKeys<T> = { [K in keyof T]-?: T[K] extends number ? K : never }[keyof T];
-
-/**
- * The range each generator setting is kept in when a file opens. These are
- * the bounds the file schema checked until decision 16, when a value outside
- * them stopped the file from opening; now it opens with the value moved into
- * them. They are looser than a box's `textMin` where files could hold less: a
- * Shapes or Zigzags count of 0 draws nothing, and opens as 0. Step B4 of the
- * plan to A moves them into each generator's field list.
- */
-const GENERATOR_PARAM_RANGES: {
-  readonly [P in GeneratorParams as P['generatorType']]: { readonly [K in NumberKeys<P>]?: NumberRange };
-} = {
-  bands: {
-    stripeCount: [1, Infinity],
-    stripeThickness: [1, Infinity],
-    stripeSpacingJitter: [0, Infinity],
-    stripeSkew: [0, Infinity],
-    stripeContrast: [0, 1],
-    stripeGlow: [0, 1],
-  },
-  burst: { burstRays: [1, Infinity], burstScale: [0, Infinity], opacity: [0, 1] },
-  zigzags: { count: [0, Infinity], zigzagAmplitude: [0, Infinity], thickness: [0, Infinity], opacity: [0, 1] },
-  flatGrid: { gridSpacingX: [1, Infinity], gridSpacingY: [1, Infinity], thickness: [0, Infinity] },
-  perspectiveGrid: {
-    perspectiveDepth: [1, Infinity],
-    thickness: [0, Infinity],
-    perspectiveThicknessFalloff: [0, Infinity],
-    perspectiveRows: [0, Infinity],
-  },
-  scanlines: { opacity: [0, 1], scanlineHeight: [1, Infinity], scanlineSpacing: [0, Infinity] },
-  noise: { intensity: [0, 1] },
-  vignette: { intensity: [0, 1] },
-  shapes: {
-    count: [0, Infinity],
-    shapeMinSize: [0, Infinity],
-    shapeMaxSize: [0, Infinity],
-    rotation: [0, Infinity],
-    opacity: [0, 1],
-    shapeOutline: [0, Infinity],
-    shapeMix: [0, 1],
-  },
-};
-
-/**
- * Rounds the whole-number settings of a generator layer: the fields its
- * generator marks `integer`. A decimal typed into one used to be stored as
- * typed, so a saved canvas may hold one. A setting above the largest value its
- * box accepts is brought down to it: the counts used to take any number, and
- * a layer saved with a huge one froze the tab while drawing on every reload.
- * Then every setting is moved into its range (`GENERATOR_PARAM_RANGES`). Both
- * are noted; the rounding is not. Returns the same object when there is
- * nothing to change, so the layer is not drawn again after every edit.
- */
-function repairNumberParams<T extends FileGeneratorParams>(params: T, note: NoteClamped): T {
-  const saved = params as unknown as Record<string, unknown>;
-  const ranges: { readonly [key: string]: NumberRange | undefined } =
-    GENERATOR_PARAM_RANGES[params.generatorType];
-  const integerMax = new Map(
-    (getGenerator(params.generatorType)?.fields ?? []).flatMap((field): [string, number][] =>
-      field.integer ? [[field.key, field.textMax ?? Infinity]] : [],
-    ),
-  );
-  let repaired: Record<string, unknown> | null = null;
-  for (const key of new Set([...integerMax.keys(), ...Object.keys(ranges)])) {
-    const value = saved[key];
-    if (typeof value !== 'number' || !Number.isFinite(value)) {
-      continue;
-    }
-    const max = integerMax.get(key);
-    const rounded = max === undefined ? value : Math.round(value);
-    const [rangeMin, rangeMax] = ranges[key] ?? [-Infinity, Infinity];
-    const next = Math.max(rangeMin, Math.min(rangeMax, max ?? Infinity, rounded));
-    if (next !== rounded) note(`generatorParams.${key}`);
-    if (next !== value) {
-      repaired ??= { ...params };
-      repaired[key] = next;
-    }
-  }
-  return repaired ? (repaired as unknown as T) : params;
+/** A non-null object, whose fields can be read by name. */
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null;
 }
 
 /**
- * Turns off the options a generator's on/off set (Shapes' Shape Types) lacks.
- * A Shape Types toggle on two selected Shapes layers used to write only the
- * option it turned as the whole set; an option left out was not drawn, so off
- * keeps the layer as it looked. Returns the same object when every set is
- * whole.
+ * One generator setting, by the type of its field:
+ * - a color is a string;
+ * - a range is a finite number, rounded when the field is whole (a decimal
+ *   typed into a count's box used to be stored as typed) and moved into its
+ *   `fileMin` and `fileMax`, which is noted;
+ * - an optional number is a finite number or null;
+ * - an on/off set (Shapes' Shape Types) has every option as true or false. An
+ *   option it lacks is off: a Shape Types toggle on two selected Shapes layers
+ *   used to write only the option it turned as the whole set, and an option
+ *   left out was not drawn, so off keeps the layer as it looked.
+ *
+ * Anything else takes `fallback`, the setting's default, unnoted. A value
+ * already right comes back as it is: the same set object, so a layer whose
+ * settings did not change is not drawn again (see `keepUnchanged`).
  */
-function fillToggleGroupParams<T extends FileGeneratorParams>(params: T): T {
-  let filled: Record<string, unknown> | null = null;
-  for (const field of getGenerator(params.generatorType)?.fields ?? []) {
-    if (field.type !== 'toggleGroup') {
-      continue;
+function normalizeParamField(field: GeneratorFieldSpec, value: unknown, fallback: unknown, note: NoteClamped): unknown {
+  switch (field.type) {
+    case 'color':
+      return typeof value === 'string' ? value : fallback;
+    case 'optionalNumber':
+      return value === null || isFiniteNumber(value) ? value : fallback;
+    case 'range': {
+      if (!isFiniteNumber(value)) return fallback;
+      const rounded = field.integer ? Math.round(value) : value;
+      const moved = Math.max(field.fileMin ?? -Infinity, Math.min(field.fileMax ?? Infinity, rounded));
+      if (moved !== rounded) note(`generatorParams.${field.key}`);
+      return moved;
     }
-    const saved = (params as unknown as Record<string, unknown>)[field.key];
-    const set = typeof saved === 'object' && saved !== null ? (saved as Record<string, unknown>) : {};
-    const missing = (field.options ?? []).filter((option) => typeof set[option.key] !== 'boolean');
-    if (missing.length > 0) {
-      filled ??= { ...params };
-      filled[field.key] = { ...set, ...Object.fromEntries(missing.map((option) => [option.key, false])) };
+    case 'toggleGroup': {
+      const options = field.options ?? [];
+      const set = isRecord(value) ? value : {};
+      const whole =
+        Object.keys(set).length === options.length && options.every((option) => typeof set[option.key] === 'boolean');
+      return whole ? set : Object.fromEntries(options.map((option) => [option.key, set[option.key] === true]));
     }
   }
-  return filled ? (filled as unknown as T) : params;
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
 }
 
 /**
- * Numbers are rounded and moved into range (see `repairNumberParams`), and
- * on/off sets made whole (see `fillToggleGroupParams`).
+ * The two settings older files lack, filled before the walk:
+ *
+ * Diagonal bands saved before the bands were centered on the item keep their
+ * old layout, so they look the same.
  *
  * Scanlines used to carry their transparency in the color's alpha digits.
  * Opacity is now a setting of its own, so a layer saved without one takes its
  * opacity from that alpha and keeps the color opaque: it looks the same.
- *
- * Diagonal bands saved before the bands were centered on the item keep their
- * old layout, so they look the same too.
  */
-function normalizeGeneratorParams(savedParams: FileGeneratorParams, note: NoteClamped): GeneratorParams {
-  const params = fillToggleGroupParams(repairNumberParams(savedParams, note));
-  if (params.generatorType === 'bands') {
-    return hasStripeCentered(params) ? params : { ...params, stripeCentered: false };
+function withLegacySettings(params: FileGeneratorParams): FileGeneratorParams {
+  if (params.generatorType === 'bands' && typeof params.stripeCentered !== 'boolean') {
+    return { ...params, stripeCentered: false };
   }
-  if (params.generatorType !== 'scanlines' || hasFiniteOpacity(params)) {
-    return params;
+  if (params.generatorType === 'scanlines' && !isFiniteNumber(params.opacity) && typeof params.scanlineColor === 'string') {
+    const { alpha, color } = splitColorAlpha(params.scanlineColor);
+    return { ...params, scanlineColor: color, opacity: alpha };
   }
-  const { alpha, color } = splitColorAlpha(params.scanlineColor);
-  return { ...params, scanlineColor: color, opacity: alpha };
+  return params;
 }
 
-// These two say a layer's settings are already whole, so it can be returned
-// as it is (see `repairNumberParams` on why the same object matters).
-
-function hasStripeCentered(params: FileBandsParams): params is FileBandsParams & { stripeCentered: boolean } {
-  return typeof params.stripeCentered === 'boolean';
+/**
+ * A generator layer's settings, each built from its field in the generator's
+ * field list (see `normalizeParamField`). The keys are those of the
+ * generator's defaults; one that is not a setting (bands' stripeCentered)
+ * keeps a value of its default's type. Any other key is dropped. Returns
+ * `saved` itself when nothing changed (see `keepUnchanged`).
+ */
+function normalizeGeneratorParams(saved: FileGeneratorParams, note: NoteClamped): GeneratorParams {
+  const generator = generatorOfType(saved.generatorType);
+  const defaults = generator.createDefaultParams();
+  const fields = new Map(generator.fields.map((field) => [field.key, field]));
+  const values = withLegacySettings(saved);
+  const params: Record<string, unknown> = {};
+  for (const [key, fallback] of Object.entries(defaults)) {
+    const field = fields.get(key);
+    const value = values[key];
+    if (field) {
+      params[key] = normalizeParamField(field, value, fallback, note);
+    } else {
+      params[key] = typeof value === typeof fallback ? value : fallback;
+    }
+  }
+  if (!isParamsLike(params, defaults)) {
+    throw new Error(`The ${generator.label} field list does not match its default settings.`);
+  }
+  return keepUnchanged(saved, params);
 }
 
-function hasFiniteOpacity(params: FileScanlinesParams): params is FileScanlinesParams & { opacity: number } {
-  return typeof params.opacity === 'number' && Number.isFinite(params.opacity);
+/**
+ * Whether `params` has the keys of `defaults` and nothing else, each holding a
+ * value of its default's type; a number may stand where the default is null
+ * (an optional number). The walk builds nothing else; this checks it.
+ */
+function isParamsLike(params: Readonly<Record<string, unknown>>, defaults: GeneratorParams): params is GeneratorParams {
+  const entries = Object.entries(defaults);
+  return (
+    Object.keys(params).length === entries.length &&
+    entries.every(([key, fallback]) => {
+      const value = params[key];
+      return typeof value === typeof fallback || (fallback === null && (value === null || isFiniteNumber(value)));
+    })
+  );
+}
+
+/**
+ * `saved` itself when it holds the same keys as `params` with the same values,
+ * so a layer whose settings did not change keeps their object, and
+ * useGeneratorCanvas does not draw it again after every edit.
+ */
+function keepUnchanged(saved: FileGeneratorParams, params: GeneratorParams): GeneratorParams {
+  return isSameParams(saved, params) ? saved : params;
+}
+
+function isSameParams(saved: FileGeneratorParams, params: GeneratorParams): saved is FileGeneratorParams & GeneratorParams {
+  const entries = Object.entries(params);
+  return Object.keys(saved).length === entries.length && entries.every(([key, value]) => saved[key] === value);
 }
 
 /**
@@ -603,7 +586,7 @@ function normalizeLegacyLine(item: FileLineItem, note: NoteClamped): PolygonCanv
 
 function normalizeGenerator(item: FileGeneratorItem, note: NoteClamped): GeneratorCanvasItem {
   return {
-    ...normalizeBase(item, note, getGenerator(item.generatorParams.generatorType)?.label ?? 'Generator'),
+    ...normalizeBase(item, note, generatorOfType(item.generatorParams.generatorType).label),
     // A generator covers the canvas: it is drawn from the origin, unturned
     // and unscaled, so its box is pinned there. No control moves, turns or
     // scales one, but a file, a favourite or an older Duplicate can hold a

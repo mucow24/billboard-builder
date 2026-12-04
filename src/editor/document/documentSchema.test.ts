@@ -12,6 +12,7 @@ import {
 } from './documentDefaults';
 import { createGroupNode } from './sceneGraph';
 import { parseCanvasNodes, parseProjectDocument, serializeProjectDocument } from './documentSchema';
+import { getAllGenerators } from '../generators';
 
 describe('document schema', () => {
   afterEach(() => {
@@ -701,6 +702,104 @@ describe('a file with a value out of range', () => {
     parseProjectDocument(JSON.parse(serializeProjectDocument(document)));
 
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+// The schema asks a generator layer's settings only for a known type; each
+// setting is then built from its field in the generator's field list.
+describe('a generator layer opened from its field list', () => {
+  const fields = getAllGenerators().flatMap((spec) =>
+    spec.fields.map((field) => ({ type: spec.type, key: field.key, field, defaults: spec.createDefaultParams() })),
+  );
+  const savedSettings = (type: string, settings: Record<string, unknown>) => {
+    const layer = createGeneratorItem(type, 1024, 1024);
+    return fileWith({ ...layer, generatorParams: { ...layer.generatorParams, ...settings } });
+  };
+  const openedSettings = (file: unknown): Record<string, unknown> => {
+    const [node] = parseProjectDocument(file).nodes;
+    if (node?.kind !== 'generator') throw new Error('Expected a generator layer.');
+    return { ...node.generatorParams };
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each(getAllGenerators().map((spec) => ({ type: spec.type, defaults: spec.createDefaultParams() })))(
+    'opens a $type layer with its default settings as they are',
+    ({ type, defaults }) => {
+      expect(openedSettings(savedSettings(type, {}))).toEqual(defaults);
+    },
+  );
+
+  // An on/off set is the exception: an option it lacks is off (see below).
+  const settingFields = fields.filter(({ field }) => field.type !== 'toggleGroup');
+
+  it.each(settingFields)('opens a $type layer saved without $key with its default', ({ type, key, defaults }) => {
+    const layer = createGeneratorItem(type, 1024, 1024);
+    const settings: Record<string, unknown> = { ...layer.generatorParams };
+    delete settings[key];
+
+    expect(openedSettings(fileWith({ ...layer, generatorParams: settings }))).toEqual(defaults);
+  });
+
+  it.each(settingFields)(
+    'opens a $type layer whose $key is not of its type with its default',
+    ({ type, key, defaults }) => {
+      expect(openedSettings(savedSettings(type, { [key]: true }))).toEqual(defaults);
+    },
+  );
+
+  it.each(fields.filter(({ field }) => field.fileMin !== undefined))(
+    'opens a $type layer whose $key is below its range at the bottom of it, and says so',
+    ({ type, key, field }) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      expect(openedSettings(savedSettings(type, { [key]: (field.fileMin ?? 0) - 1 }))).toMatchObject({
+        [key]: field.fileMin,
+      });
+      expect(warn.mock.calls[0]?.[0]).toContain(`generatorParams.${key}`);
+    },
+  );
+
+  it.each(fields.filter(({ field }) => field.fileMax !== undefined))(
+    'opens a $type layer whose $key is above its range at the top of it, and says so',
+    ({ type, key, field }) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      expect(openedSettings(savedSettings(type, { [key]: (field.fileMax ?? 0) + 1 }))).toMatchObject({
+        [key]: field.fileMax,
+      });
+      expect(warn.mock.calls[0]?.[0]).toContain(`generatorParams.${key}`);
+    },
+  );
+
+  it('drops a setting no field declares', () => {
+    expect(openedSettings(savedSettings('noise', { sparkle: 3 }))).toEqual(
+      createGeneratorItem('noise', 1024, 1024).generatorParams,
+    );
+  });
+
+  it('drops a Shape Type no option declares, and turns off every Shape Type of a set that is missing or not one', () => {
+    const allOff = { rect: false, diamond: false, triangle: false, circle: false, bar: false };
+    const layer = createGeneratorItem('shapes', 1024, 1024);
+    const { shapeTypes: ignoredShapeTypes, ...withoutShapeTypes } = { ...layer.generatorParams, shapeTypes: {} };
+    void ignoredShapeTypes;
+    expect(openedSettings(fileWith({ ...layer, generatorParams: withoutShapeTypes })).shapeTypes).toEqual(allOff);
+
+    expect(
+      openedSettings(savedSettings('shapes', { shapeTypes: { circle: true, hexagon: true } })).shapeTypes,
+    ).toEqual({ rect: false, diamond: false, triangle: false, circle: true, bar: false });
+    expect(openedSettings(savedSettings('shapes', { shapeTypes: 'circle' })).shapeTypes).toEqual(allOff);
+  });
+
+  it('keeps a seed override of null or a number', () => {
+    expect(openedSettings(savedSettings('noise', { seedOverride: null })).seedOverride).toBeNull();
+    expect(openedSettings(savedSettings('noise', { seedOverride: 42 })).seedOverride).toBe(42);
+  });
+
+  it('refuses a layer of a generator that does not exist', () => {
+    expect(() => parseProjectDocument(savedSettings('noise', { generatorType: 'sparkles' }))).toThrow();
   });
 });
 

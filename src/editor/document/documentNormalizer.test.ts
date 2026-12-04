@@ -937,6 +937,44 @@ describe('document normalizer', () => {
     ]);
   });
 
+  // The normalizer builds a layer's settings from the keys of its defaults,
+  // each from its field: a field whose key the defaults lack would be dropped,
+  // and a default with no field is kept only by type.
+  it.each(getAllGenerators().map((spec) => ({ spec, type: spec.type })))(
+    'has a field for every setting of a $type layer, and only those',
+    ({ spec }) => {
+      const defaultKeys = Object.keys(spec.createDefaultParams());
+      const fieldKeys = spec.fields.map((field) => field.key);
+
+      expect(fieldKeys.filter((key) => !defaultKeys.includes(key))).toEqual([]);
+      expect(defaultKeys.filter((key) => !fieldKeys.includes(key))).toEqual(
+        spec.type === 'bands' ? ['generatorType', 'stripeCentered'] : ['generatorType'],
+      );
+    },
+  );
+
+  const rangeFields = getAllGenerators().flatMap((spec) =>
+    spec.fields
+      .filter((field) => field.type === 'range')
+      .map((field) => ({ generatorType: spec.type, key: field.key })),
+  );
+
+  it.each(rangeFields.flatMap((field) => [NaN, Infinity].map((value) => ({ ...field, value }))))(
+    'gives the setting $key of a $generatorType layer its default for $value',
+    ({ generatorType, key, value }) => {
+      const layer = createGeneratorItem(generatorType, 1024, 1024);
+      const params = { ...layer.generatorParams, [key]: value };
+
+      const normalized = normalizeProjectDocument({
+        version: 2,
+        nodes: [{ ...layer, generatorParams: params } as GeneratorCanvasItem],
+        fonts: [],
+      });
+
+      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toEqual(layer.generatorParams);
+    },
+  );
+
   it('keeps the locked and hidden state of a group', () => {
     const group = { ...createGroupNode([createRectangleItem()]), locked: true, hidden: true };
 

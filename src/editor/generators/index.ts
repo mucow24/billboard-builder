@@ -59,6 +59,18 @@ export interface GeneratorFieldSpec {
    * setting, so a decimal typed into its box is stored as the box shows it.
    */
   integer?: boolean;
+  /**
+   * The range a range field's value is moved into when a document is
+   * normalized: when a file opens, and after every edit. Left out, that side
+   * is open. These are the bounds files were checked against before a value
+   * out of range stopped refusing the file (decision 16 of the plan to A), so
+   * they are looser than `textMin` where files could hold less: a Shapes or
+   * Zigzags count of 0 draws nothing, and opens as 0. A count's `fileMax` is
+   * its `textMax`: a layer saved with a huge count froze the tab while
+   * drawing, on every reload.
+   */
+  fileMin?: number;
+  fileMax?: number;
   options?: ToggleOption[];
 }
 
@@ -70,7 +82,9 @@ export interface GeneratorSpec<TParams extends GeneratorParams = GeneratorParams
   draw(ctx: CanvasRenderingContext2D, width: number, height: number, params: TParams, seed: number): void;
 }
 
-const generators: Record<string, GeneratorSpec> = {
+export type GeneratorType = GeneratorParams['generatorType'];
+
+const generators: { readonly [P in GeneratorParams as P['generatorType']]: GeneratorSpec<P> } = {
   bands: bandsGeneratorSpec,
   burst: burstGeneratorSpec,
   zigzags: zigzagsGeneratorSpec,
@@ -82,7 +96,16 @@ const generators: Record<string, GeneratorSpec> = {
   shapes: shapesGeneratorSpec,
 };
 
+export function isGeneratorType(type: string): type is GeneratorType {
+  return Object.hasOwn(generators, type);
+}
+
 export function getGenerator(type: string): GeneratorSpec | undefined {
+  return isGeneratorType(type) ? generators[type] : undefined;
+}
+
+/** The generator of a layer, whose type is one of them. */
+export function generatorOfType(type: GeneratorType): GeneratorSpec {
   return generators[type];
 }
 

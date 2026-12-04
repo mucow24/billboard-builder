@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { isGeneratorType, type GeneratorType } from '../generators';
 import { documentToFileDto } from './documentCodec';
 import { normalizeProjectDocument, type NoteClamped } from './documentNormalizer';
 import type { CanvasNode, ProjectDocument } from './documentTypes';
@@ -47,133 +48,16 @@ const TextPaddingSchema = z.object({
   left: z.number(),
 });
 
-// A decimal in a whole-number setting (counts, scanline pixels) is not an
-// error either: one typed into its box used to be saved as typed. The
-// normalizer rounds it, without a note.
-const BandsGeneratorParamsSchema = z.object({
-  generatorType: z.literal('bands'),
-  bandColorA: z.string(),
-  bandColorB: z.string(),
-  shadowColor: z.string(),
-  stripeCount: z.number(),
-  stripeAngle: z.number(),
-  stripeThickness: z.number(),
-  stripeSpacingJitter: z.number(),
-  stripeOffset: z.number(),
-  stripeSkew: z.number(),
-  stripeContrast: z.number(),
-  stripeGlow: z.number(),
-  seedOverride: z.number().nullable(),
-  // Absent in files saved before the bands were centered; the normalizer then
-  // keeps the layer on its old layout.
-  stripeCentered: z.boolean().optional(),
+// Generator settings are checked against the generator's field list by the
+// normalizer, one field at a time (see `normalizeGeneratorParams`), so the
+// schema asks only for a known generatorType and keeps every other key for it.
+// A setting that is missing or of the wrong type takes its default.
+const GeneratorParamsSchema = z.looseObject({
+  generatorType: z.custom<GeneratorType>(
+    (value) => typeof value === 'string' && isGeneratorType(value),
+    'Expected a known generator type',
+  ),
 });
-
-const BurstGeneratorParamsSchema = z.object({
-  generatorType: z.literal('burst'),
-  accentColor: z.string(),
-  bandColorB: z.string(),
-  burstRays: z.number(),
-  burstScale: z.number(),
-  opacity: z.number(),
-  offsetX: z.number(),
-  offsetY: z.number(),
-  rotation: z.number(),
-});
-
-const ZigzagsGeneratorParamsSchema = z.object({
-  generatorType: z.literal('zigzags'),
-  accentColor: z.string(),
-  bandColorA: z.string(),
-  count: z.number(),
-  zigzagAmplitude: z.number(),
-  thickness: z.number(),
-  opacity: z.number(),
-  seedOverride: z.number().nullable(),
-});
-
-const FlatGridGeneratorParamsSchema = z.object({
-  generatorType: z.literal('flatGrid'),
-  accentColor: z.string(),
-  gridSpacingX: z.number(),
-  gridSpacingY: z.number(),
-  thickness: z.number(),
-  offsetX: z.number(),
-  offsetY: z.number(),
-  rotation: z.number(),
-});
-
-const PerspectiveGridGeneratorParamsSchema = z.object({
-  generatorType: z.literal('perspectiveGrid'),
-  bandColorB: z.string(),
-  perspectiveHorizon: z.number(),
-  perspectiveDepth: z.number(),
-  perspectiveNear: z.number(),
-  perspectiveExtent: z.number(),
-  thickness: z.number(),
-  perspectiveThicknessFalloff: z.number(),
-  perspectiveRows: z.number(),
-});
-
-const ScanlinesGeneratorParamsSchema = z.object({
-  generatorType: z.literal('scanlines'),
-  scanlineColor: z.string(),
-  // Absent in files saved before opacity had its own setting; the normalizer
-  // then takes it from the color's alpha.
-  opacity: z.number().optional(),
-  scanlineHeight: z.number(),
-  scanlineSpacing: z.number(),
-});
-
-const NoiseGeneratorParamsSchema = z.object({
-  generatorType: z.literal('noise'),
-  intensity: z.number(),
-  seedOverride: z.number().nullable(),
-});
-
-const VignetteGeneratorParamsSchema = z.object({
-  generatorType: z.literal('vignette'),
-  intensity: z.number(),
-});
-
-// A missing type is off. A Shape Types toggle on two selected Shapes layers
-// used to save only the type it turned as the whole set, and a type left out
-// was not drawn, so off opens such a file looking as it was saved.
-const ShapeTypesSchema = z.object({
-  rect: z.boolean().default(false),
-  diamond: z.boolean().default(false),
-  triangle: z.boolean().default(false),
-  circle: z.boolean().default(false),
-  bar: z.boolean().default(false),
-});
-
-const ShapesGeneratorParamsSchema = z.object({
-  generatorType: z.literal('shapes'),
-  accentColor: z.string(),
-  bandColorA: z.string(),
-  bandColorB: z.string(),
-  shapeTypes: ShapeTypesSchema,
-  count: z.number(),
-  shapeMinSize: z.number(),
-  shapeMaxSize: z.number(),
-  rotation: z.number(),
-  opacity: z.number(),
-  shapeOutline: z.number(),
-  shapeMix: z.number(),
-  seedOverride: z.number().nullable(),
-});
-
-const GeneratorParamsSchema = z.discriminatedUnion('generatorType', [
-  BandsGeneratorParamsSchema,
-  BurstGeneratorParamsSchema,
-  ZigzagsGeneratorParamsSchema,
-  FlatGridGeneratorParamsSchema,
-  PerspectiveGridGeneratorParamsSchema,
-  ScanlinesGeneratorParamsSchema,
-  NoiseGeneratorParamsSchema,
-  VignetteGeneratorParamsSchema,
-  ShapesGeneratorParamsSchema,
-]);
 
 const BaseCanvasItemSchema = z.object({
   id: z.string(),
@@ -371,8 +255,6 @@ export type FilePolygonItem = z.infer<typeof PolygonCanvasItemSchema>;
 export type FileLineItem = z.infer<typeof LineCanvasItemSchema>;
 export type FileGeneratorItem = z.infer<typeof GeneratorCanvasItemSchema>;
 export type FileGeneratorParams = z.infer<typeof GeneratorParamsSchema>;
-export type FileBandsParams = z.infer<typeof BandsGeneratorParamsSchema>;
-export type FileScanlinesParams = z.infer<typeof ScanlinesGeneratorParamsSchema>;
 export type FileItem = z.infer<typeof CanvasItemSchema>;
 export type FileDocument = z.infer<typeof ProjectFileSchema>;
 
