@@ -94,6 +94,17 @@ function createImageData(width: number, height: number): ImageData {
 
 const noop = () => {};
 
+/** A linear gradient the fake context makes: it keeps its line and its stops, for tests to read. */
+export class FakeCanvasGradient implements CanvasGradient {
+  readonly stops: [offset: number, color: string][] = [];
+
+  constructor(readonly line: [x0: number, y0: number, x1: number, y1: number]) {}
+
+  addColorStop(offset: number, color: string): void {
+    this.stops.push([offset, color]);
+  }
+}
+
 /** The drawing state `save` and `restore` keep. */
 const STATE_DEFAULTS = {
   direction: 'inherit' as CanvasDirection,
@@ -219,8 +230,8 @@ export class FakeCanvasRenderingContext2D {
   }
 
   // Paint sources.
-  createLinearGradient(): CanvasGradient {
-    return { addColorStop: noop };
+  createLinearGradient(x0: number, y0: number, x1: number, y1: number): CanvasGradient {
+    return new FakeCanvasGradient([x0, y0, x1, y1]);
   }
 
   createRadialGradient(): CanvasGradient {

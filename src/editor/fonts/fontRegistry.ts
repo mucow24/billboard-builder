@@ -17,8 +17,8 @@
  *   change only for their own family or typeface: what a text's drawing is
  *   keyed on. A text is rasterised anew for its own fonts, not for each of the
  *   two hundred bundled files that register after the canvas is shown.
- * - `subscribeToFonts`, for React's `useSyncExternalStore` and for the few that
- *   must act at the moment of a registration (Pixi's text metrics).
+ * - `subscribeToFonts`, for React's `useSyncExternalStore` (the canvas's text
+ *   sprites) and for whatever must act at the moment of a registration.
  */
 import { fontFamilyGroupKey } from '../document/boldWeight';
 import type { DocumentFontReference, UploadedFont } from '../document/documentTypes';

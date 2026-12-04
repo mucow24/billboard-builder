@@ -44,10 +44,6 @@ export const layerDebt = {
   io: [
     'rendering/renderer/canvasRendererTypes.ts', // TEMPORARY until 4.4: exportPng.ts, documentPreview.ts and exportPng.test.ts.
   ],
-  rendering: [
-    'io/svg/exportToSvg.ts', // TEMPORARY until A7: stage/vectorTextOutline.ts (textItemsOf), which A7 deletes.
-    'io/svg/svgColor.ts', // TEMPORARY until A7: stage/vectorTextOutline.ts (toSvgPaint), which A7 deletes.
-  ],
 };
 
 // The same for imports of src/app from src/editor, relative to src/app.
@@ -59,10 +55,47 @@ export const pixiDebt = [
   'src/editor/rendering/renderer/pixiRendererHandle.ts', // TEMPORARY until 4.4.
   'src/editor/rendering/renderer/straightAlphaExtract.ts', // TEMPORARY until 4.4.
   'src/editor/rendering/renderer/normalizePixiEvent.ts', // TEMPORARY until 4.5.
-  'src/editor/text/textMeasurement.test.ts', // TEMPORARY until A7: compares with Pixi's wordWrap.
 ];
 
 export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
+
+// Files that still import Pixi's text (pixiTextNames), relative to the
+// repository root. The list may only shrink, as above.
+export const pixiTextDebt = [
+  // TEMPORARY until A7's proof report is taken: the proof kit's text-cells
+  // reference, Pixi's generator drawing the Pixi texts of a checkout from
+  // before A7 (docs/proof-kit.md). Since A7 the stage has none to draw.
+  'src/editor/rendering/stage/exportCapture.ts',
+  'src/editor/rendering/stage/textCellRaster.ts',
+];
+
+// Pixi's text: its text objects, their styles, metrics and layout helpers. Text
+// is drawn by the text rasteriser (src/editor/text/textRaster.ts) and shown as
+// a sprite (stage/PixiTextSprite.tsx), so nothing imports these, even where
+// Pixi may be imported. Their JSX elements are banned below as well.
+export const pixiTextNames = [
+  'AbstractBitmapFont',
+  'AbstractSplitText',
+  'AbstractText',
+  'BitmapFont',
+  'BitmapFontManager',
+  'BitmapText',
+  'CanvasTextGenerator',
+  'CanvasTextMetrics',
+  'DynamicBitmapFont',
+  'HTMLText',
+  'HTMLTextStyle',
+  'SplitBitmapText',
+  'SplitText',
+  'Text',
+  'TextStyle',
+  'fontStringFromTextStyle',
+  'measureHtmlText',
+  'measureTaggedText',
+  'parseTaggedText',
+  'textStyleToCSS',
+  'wordWrap',
+];
 
 // A listener on the document belongs to the popover hooks in
 // src/editor/ui/popover (step D4): one capture-phase pointerdown and focusin
@@ -131,6 +164,15 @@ const testHygieneSyntax = [
   },
 ];
 
+// Pixi's text elements in JSX (see pixiTextNames): banned beside the test
+// hygiene rules, in every block that spreads them.
+const pixiTextSyntax = [
+  {
+    selector: 'JSXOpeningElement[name.name=/^pixi(Text|BitmapText|HTMLText|SplitText|SplitBitmapText)$/]',
+    message: 'Text is drawn by the text rasteriser and shown by PixiTextSprite, never by a Pixi text.',
+  },
+];
+
 // File size limits in lines of code, blank lines and comments not counted.
 // Test files have their own limit wherever they are. e2e specs and their
 // support files are not test files in this sense and have no limit.
@@ -148,7 +190,7 @@ export const sizeLimits = [
 // brings a file under removes its entry.
 export const sizeDebt = [
   'src/editor/ui/GoogleFontImportDialog.tsx', // 361 of 300. TEMPORARY until 5.3: D6 moved three components out; the dialog itself needs a real split.
-  'src/editor/rendering/stage/PixiItemLayer.tsx', // 1,170 of 500. TEMPORARY until 4.2.
+  'src/editor/rendering/stage/PixiItemLayer.tsx', // 682 of 500. TEMPORARY until 4.2.
   'src/editor/rendering/interaction/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.
   'src/editor/rendering/interaction/interactionGeometry.test.ts', // 1,213 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
 ];
@@ -294,7 +336,7 @@ export default tseslint.config(
   {
     files: ['src/**/*.{ts,tsx}', 'e2e/**/*.ts', 'scripts/**/*.test.mjs'],
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax],
     },
   },
   {
@@ -304,20 +346,20 @@ export default tseslint.config(
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/**/*.test.{ts,tsx}', 'src/editor/ui/popover/**', ...documentListenerDebt, ...windowCaptureListenerDebt],
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...documentListenerBan, ...windowCaptureListenerBan],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...documentListenerBan, ...windowCaptureListenerBan],
     },
   },
   {
     // A file allowed one kind of listener is still held to the other ban.
     files: documentListenerDebt.filter((path) => !windowCaptureListenerDebt.includes(path)),
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...windowCaptureListenerBan],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...windowCaptureListenerBan],
     },
   },
   {
     files: windowCaptureListenerDebt.filter((path) => !documentListenerDebt.includes(path)),
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...documentListenerBan],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...documentListenerBan],
     },
   },
   {
@@ -333,6 +375,7 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         ...testHygieneSyntax,
+        ...pixiTextSyntax,
         ...documentListenerBan,
         ...windowCaptureListenerBan,
         ...requiredParameterGuards,
@@ -343,7 +386,7 @@ export default tseslint.config(
     // The tests in those directories: an inner list of globs means all of them.
     files: requiredParameterDirectories.map((directory) => [directory, 'src/**/*.test.{ts,tsx}']),
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...requiredParameterGuards],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...requiredParameterGuards],
     },
   },
   {
@@ -425,6 +468,25 @@ export default tseslint.config(
             name,
             message: 'Only src/editor/rendering/stage may import Pixi.',
           })),
+        },
+      ],
+    },
+  },
+  {
+    // Where Pixi may be imported, its text may not (see pixiTextNames).
+    files: ['src/editor/rendering/stage/**', ...pixiDebt],
+    ignores: pixiTextDebt,
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'pixi.js',
+              importNames: pixiTextNames,
+              message: 'Text is drawn by the text rasteriser (text/textRaster.ts) and shown by PixiTextSprite, never by Pixi.',
+            },
+          ],
         },
       ],
     },

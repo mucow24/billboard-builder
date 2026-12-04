@@ -95,6 +95,10 @@ function textCellInput(
   const item = items.find((candidate): candidate is TextCanvasItem => candidate.id === itemId && candidate.kind === 'text');
   const itemContainer = container?.getChildByLabel(itemId, true);
   if (!item || !itemContainer) throw new Error(`proof kit: no text item "${itemId}" on the stage`);
+  // Since step A7 the stage draws a text item as one sprite of the text
+  // rasteriser's canvas (`PixiTextSprite`), with no Pixi text and no shadow
+  // sprite: Pixi's side is then empty, and the command compares only on a
+  // checkout from before A7.
   const texts = itemContainer.children.filter((child): child is Text => child instanceof Text);
   return {
     input: {
@@ -108,6 +112,7 @@ function textCellInput(
         alpha: text.alpha,
         resolution: text.resolution,
       })),
+      pixiImages: [],
     },
     notCompared: itemContainer.children
       .filter((child) => !(child instanceof Text))
