@@ -47,7 +47,11 @@ mkdirSync(dirname(log), { recursive: true });
 function note(line, loud = false) {
   const text = `${new Date().toISOString()} ${line}`;
   if (loud) console.error(`E2E preview server: ${text}`);
-  appendFileSync(log, `${text}\n`);
+  try {
+    appendFileSync(log, `${text}\n`);
+  } catch {
+    // A diagnostic: a file that cannot be written must not stop the server.
+  }
 }
 let open = 0;
 let peak = 0;
