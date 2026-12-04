@@ -5,7 +5,7 @@
  * test uses its own temporary queue folder and short timings.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -78,6 +78,26 @@ async function until(check, what, timeoutMs = 8_000) {
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
     await sleep(25);
   }
+}
+
+/** bash: Git Bash's on Windows (never WSL's), /bin/bash elsewhere; null if none. */
+let bash;
+function bashPath() {
+  if (bash !== undefined) return bash;
+  bash = null;
+  try {
+    const candidate =
+      process.platform === "win32"
+        ? resolve(
+            execFileSync("git", ["--exec-path"], { encoding: "utf-8" }).trim(),
+            "../../../usr/bin/bash.exe",
+          )
+        : "/bin/bash";
+    if (existsSync(candidate)) bash = candidate;
+  } catch {
+    // no git
+  }
+  return bash;
 }
 
 function cli(command) {
@@ -165,6 +185,42 @@ describe("e2e queue", () => {
     writeFileSync(release, "");
     expect((await holder.done).code).toBe(0);
     expect(events().some((e) => e.label === "waiter" && e.event === "start")).toBe(false);
+  }, 20_000);
+
+  // The case the rule exists for: an agent's background task is a shell
+  // running a script (npm is one) that starts node; stopping the task kills
+  // that outer shell only. On Windows, Git Bash runs the script in a forked
+  // process that is gone by then, so Windows' own parent ids do not lead
+  // back to the outer shell; the queue has to ask Git Bash for the link.
+  it.skipIf(!bashPath())("drops a waiting run whose outer shell is killed", async () => {
+    const release = join(work, "release");
+    const holder = start("run", "holder", `until:${release}`);
+    await until(() => events().some((e) => e.label === "holder" && e.event === "start"), "the holder to start");
+
+    const slash = (p) => p.replaceAll("\\", "/");
+    const script = join(work, "waiter.sh");
+    writeFileSync(
+      script,
+      `"${slash(process.execPath)}" "${slash(childScript)}" run waiter "${slash(join(work, "log.jsonl"))}" 50\n`,
+    );
+    // "; true" makes bash fork for the script instead of replacing itself.
+    const shell = spawn(bashPath(), ["-c", `sh '${slash(script)}'; true`], {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    children.push(shell);
+    await until(() => tickets().length === 2, "the waiter's ticket");
+    const waiterTicket = tickets().find((n) => JSON.parse(readFileSync(join(dir, n), "utf-8")).label === "waiter");
+    const waiter = JSON.parse(readFileSync(join(dir, waiterTicket), "utf-8"));
+    expect(waiter.ancestors).toContain(shell.pid);
+
+    shell.kill("SIGKILL");
+    await until(() => !tickets().includes(waiterTicket), "the waiter's ticket to go", 5_000);
+    await until(() => !isAlive(waiter.pid), "the waiter to exit", 5_000);
+    expect(events().filter((e) => e.pid === waiter.pid).map((e) => e.event)).toEqual(["aborted"]);
+
+    writeFileSync(release, "");
+    expect((await holder.done).code).toBe(0);
   }, 20_000);
 
   it("holds new runs while paused and lets them go on resume; status names the holder", async () => {

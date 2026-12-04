@@ -82,13 +82,13 @@ That line is in the output of every run and names the build under test.
 The address reaches the specs as `baseURL` through `E2E_BASE_URL`, which
 Playwright sets from that line; setting the variable yourself has no effect.
 
-- Runs in different checkouts never share a server or a port, so they can
-  overlap freely. No port check is needed before `npm run e2e`,
-  `npm run preflight` or `git push`.
+- Runs in different checkouts never share a server or a port, so no port
+  check is needed before `npm run e2e` or `npm run preflight`. The queue
+  above, not the port, is what keeps two runs from overlapping.
 - A server that is already running is never reused, whatever port it is
   on. Each run rebuilds, including when only test files changed.
-- Two runs in the *same* checkout still share one `dist/` folder; do not
-  overlap those.
+- Two runs in the *same* checkout share one `dist/` folder; the queue
+  keeps those apart too.
 
 ## Google Fonts
 

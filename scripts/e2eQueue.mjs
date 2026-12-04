@@ -40,7 +40,7 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const defaultCheckout = resolve(import.meta.dirname, "..");
 const TICKET_RE = /^(\d{10})\.json$/;
@@ -133,7 +133,7 @@ function windowsAncestors() {
   const script =
     "Get-CimInstance Win32_Process | ForEach-Object { " +
     "$c = if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 }; " +
-    '"$($_.ProcessId) $($_.ParentProcessId) $c" }';
+    '"$($_.ProcessId) $($_.ParentProcessId) $c $($_.ExecutablePath)" }';
   const out = execFileSync(
     "powershell.exe",
     ["-NoProfile", "-NonInteractive", "-Command", script],
@@ -141,25 +141,73 @@ function windowsAncestors() {
   );
   const table = new Map();
   for (const line of out.split(/\r?\n/)) {
-    const [pid, ppid, created] = line.trim().split(/\s+/).map(Number);
-    if (Number.isInteger(pid)) table.set(pid, { ppid, created });
+    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s?(.*)$/.exec(line);
+    if (m) table.set(Number(m[1]), { ppid: Number(m[2]), created: Number(m[3]), exe: m[4].trim() });
   }
+  const validParent = (entry, parent) => {
+    const parentEntry = table.get(parent);
+    return Boolean(parentEntry) && !(entry?.created && parentEntry.created > entry.created);
+  };
+  let msys;
   const chain = [];
   let child = process.pid;
   while (chain.length < MAX_ANCESTORS) {
     const entry = table.get(child);
-    const parent = chain.length === 0 ? process.ppid : entry?.ppid;
+    let parent = chain.length === 0 ? process.ppid : entry?.ppid;
+    if (!validParent(entry, parent)) {
+      // Git Bash (MSYS) runs a command in a forked process that exits once
+      // the command has started, so the Windows parent id of a process a
+      // script started can name a process that is gone, while the shell that
+      // ran the script is still alive. MSYS keeps the real link; ask it.
+      msys ??= msysParents(entry?.exe);
+      const msysParent = msys.get(child);
+      if (msysParent && validParent(entry, msysParent)) parent = msysParent;
+    }
     if (!parent || parent <= 1) break;
-    const parentEntry = table.get(parent);
-    if (!parentEntry) {
+    if (!validParent(entry, parent)) {
       if (chain.length === 0) chain.push(parent);
       break;
     }
-    if (entry && entry.created && parentEntry.created > entry.created) break;
     chain.push(parent);
     child = parent;
   }
   return chain;
+}
+
+/**
+ * Windows pid → Windows pid of its parent, as Git Bash's MSYS runtime sees
+ * it, read with the `ps` next to an MSYS program (`exe`). Empty if `exe` is
+ * not an MSYS program.
+ */
+function msysParents(exe) {
+  const parents = new Map();
+  if (!exe) return parents;
+  const bin = dirname(exe);
+  const ps = join(bin, "ps.exe");
+  if (!existsSync(join(bin, "msys-2.0.dll")) || !existsSync(ps)) return parents;
+  let out;
+  try {
+    out = execFileSync(ps, ["-e"], {
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
+    });
+  } catch {
+    return parents;
+  }
+  // Columns: PID PPID PGID WINPID TTY UID STIME COMMAND, PID sometimes
+  // preceded by a one-letter state.
+  const rows = [];
+  for (const line of out.split(/\r?\n/)) {
+    const m = /^\s*[A-Z]?\s*(\d+)\s+(\d+)\s+\d+\s+(\d+)\s/.exec(line);
+    if (m) rows.push({ pid: Number(m[1]), ppid: Number(m[2]), winpid: Number(m[3]) });
+  }
+  const winpidOf = new Map(rows.map((r) => [r.pid, r.winpid]));
+  for (const r of rows) {
+    const parent = winpidOf.get(r.ppid);
+    if (parent) parents.set(r.winpid, parent);
+  }
+  return parents;
 }
 
 function posixAncestors() {
