@@ -172,10 +172,6 @@ async function capture(args) {
 // compare
 // ---------------------------------------------------------------------------
 
-function readPicture(path) {
-  return PNG.sync.read(readFileSync(path));
-}
-
 /**
  * A capture's folder: a label of this checkout (tmp/proof/<label>), or the
  * path of a capture folder, such as another worktree's.
@@ -329,8 +325,11 @@ async function textCells(args) {
     const name = `${cell.cell} at resolution ${resolutionOf(cell)} (dpr ${cell.dpr}, zoom ${cell.zoom})`;
     if (cell.problems.length > 0) return { ...cell, name, missing: cell.problems.join("; ") };
     if (!cell.pixiFile) return { ...cell, name, differing: 0, maxDelta: 0 };
-    const pixi = readPicture(join(dir, cell.pixiFile));
-    const theirs = readPicture(join(dir, cell.oursFile));
+    const pixiBytes = readFileSync(join(dir, cell.pixiFile));
+    const oursBytes = readFileSync(join(dir, cell.oursFile));
+    if (sameBytes(pixiBytes, oursBytes)) return { ...cell, name, differing: 0, maxDelta: 0 };
+    const pixi = PNG.sync.read(pixiBytes);
+    const theirs = PNG.sync.read(oursBytes);
     const result = comparePictures(pixi, theirs);
     const row = { ...cell, name, ...result };
     if (result.differing) {

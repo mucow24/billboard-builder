@@ -156,7 +156,12 @@ export function useExportCapture({
       },
     };
 
-    window.__BB_PROOF_PIXI__ = { CanvasTextGenerator };
+    // A getter: Pixi's names are read only when a plug-in asks for them.
+    window.__BB_PROOF_PIXI__ = {
+      get CanvasTextGenerator() {
+        return CanvasTextGenerator;
+      },
+    };
     window.__BB_TEST__ = { ...window.__BB_TEST__, proof: api } satisfies BBTestApi;
     return () => {
       delete window.__BB_PROOF_PIXI__;
