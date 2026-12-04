@@ -273,6 +273,24 @@ describe('the favorites library', () => {
       expect(window.localStorage.getItem(TEMPLATES_KEY)).toBeNull();
     });
 
+    it('sets the templates key aside, uncopied, beside the favorites key, as older builds ignored it then', async () => {
+      const templates = JSON.stringify({ version: 1, templates: [favorite('deleted-since')] });
+      window.localStorage.setItem(TEMPLATES_KEY, templates);
+      window.localStorage.setItem(FAVORITES_KEY, JSON.stringify({ version: 1, favorites: [favorite('a')] }));
+
+      const read = await service.load();
+
+      // Left over from a copy an older build made: copying it would bring back
+      // favorites deleted since.
+      expect(read.favorites).toEqual([favorite('a')]);
+      expect(read.unreadable).toEqual([
+        { source: 'legacy-favorites', raw: templates, reason: expect.stringContaining('older builds') },
+      ]);
+      await service.setAside(read.unreadable[0]!);
+      expect(window.localStorage.getItem(TEMPLATES_KEY)).toBeNull();
+      expect((await service.load()).favorites).toEqual([favorite('a')]);
+    });
+
     it('is copied without writing over an order it cannot read, which is then set aside', async () => {
       await putRecord('favorite-order', { version: 9 });
       window.localStorage.setItem(
