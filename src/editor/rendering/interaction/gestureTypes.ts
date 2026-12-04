@@ -1,5 +1,6 @@
 import type { PolygonVertexSelection } from '../../core/editorState';
 import type { CanvasItem, CanvasTool, ProjectDocument } from '../../document/documentTypes';
+import type { ResizeHandle, TransformBoxHandle } from '../../geometry/handles';
 import type { Point } from '../../geometry/transform2d';
 import type { CropDrag, CropMode } from './cropDrag';
 import type { InteractionSession, OwnedSelectionFrame } from './interactionSession';
@@ -63,9 +64,55 @@ export interface GestureState {
   frameFittedTo: readonly CanvasItem[] | null;
   /** How the last drill into a group was made (read by the test harness). */
   drilldownSource: 'item-hit' | 'stage-surface' | null;
+  /** The last press on a selected group's content from the canvas surface: the first half of a drill. */
+  drillClick: DrillClick | null;
+  /** The last item press made with a native event: a double-click on that item drills from it. */
+  lastItemPress: ItemPressRecord | null;
 }
 
+/** A press on the content of the selected group, from the canvas surface. */
+export interface DrillClick {
+  groupId: string;
+  itemId: string;
+  timeMs: number;
+  viewport: Point;
+  button: number;
+}
+
+/** 4.5 replaces it with itemDoubleClick.ts's ItemPress, the item pairing record. */
+export interface ItemPressRecord {
+  itemId: string;
+  nodeId: string;
+}
+
+/** What a press lands on. Ids, never items: step reads the items from the context as they are now. */
+export type PressTarget =
+  /** `surface`: a canvas-surface label was hit. */
+  | { kind: 'canvas'; surface: boolean }
+  /** `nodeId`: what a click on the item selects. */
+  | { kind: 'item'; itemId: string; nodeId: string }
+  | { kind: 'handle'; owner: { itemId: string } | 'selection'; handle: TransformBoxHandle }
+  | { kind: 'vertex'; itemId: string; index: number }
+  | { kind: 'edge'; itemId: string; index: number }
+  | { kind: 'crop-frame-handle'; handle: ResizeHandle }
+  | { kind: 'crop-image-handle'; handle: TransformBoxHandle }
+  | { kind: 'crop-image' };
+
 export type GestureEvent =
+  /**
+   * `native` is false for a press made without a native event (until 4.5):
+   * it records no item press and does not Alt-cycle. `newItemId` is minted at
+   * the listener and read only when the press starts a create session.
+   */
+  | {
+      type: 'press';
+      target: PressTarget;
+      at: PointerSample;
+      button: number;
+      mods: Modifiers;
+      native: boolean;
+      newItemId: string;
+    }
   | { type: 'move'; at: PointerSample; buttons: number; mods: Modifiers }
   /** `at` is null when there is no canvas element to place the release on. */
   | { type: 'release'; at: PointerSample | null; mods: Modifiers }
@@ -79,6 +126,8 @@ export type GestureEvent =
   | { type: 'begin'; gesture: InteractionSession | PendingClick | PendingMarquee | CropDrag }
   // TRANSITIONAL, until E8c: a double-click decides crop entry.
   | { type: 'crop-enter'; itemId: string }
+  // TRANSITIONAL, until 4.5: the scene pairs an item's two presses itself.
+  | { type: 'item-double-press'; itemId: string }
   // TRANSITIONAL, until 4.5: the crop overlay pairs its own double-press.
   | { type: 'crop-commit' };
 

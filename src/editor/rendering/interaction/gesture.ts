@@ -1,8 +1,9 @@
 import type { GuideLine } from '../../document/documentTypes';
 import type { Point } from '../../geometry/transform2d';
-import { contextChanged, refitFrame } from './gestureContext';
-import { commitCrop, dropCropDrag, enterCrop, escapeCrop, moveCropDrag, releaseCropDrag } from './gestureCrop';
+import { contextChanged, dropGesture, refitFrame } from './gestureContext';
+import { commitCrop, enterCrop, escapeCrop, moveCropDrag, releaseCropDrag } from './gestureCrop';
 import { buildSelectedDrag, dragInputsOf } from './gestureDrags';
+import { itemDoublePress, press } from './gesturePress';
 import {
   isCropDrag,
   isSession,
@@ -30,9 +31,9 @@ import { leftSlop, stayedClick, vertexMoved } from './slop';
  * The gesture machine (docs/reviews/e6-gesture-machine-types.md): `step` is
  * pure. It reads no clock, random source or store; what it needs of the
  * editor comes in `ctx`, and what it changes there goes out as effects. The
- * rules of each part are in files of their own beside it: the drags a press
- * builds (gestureDrags.ts), crop mode (gestureCrop.ts) and the editor's
- * changes (gestureContext.ts).
+ * rules of each part are in files of their own beside it: the press decisions
+ * (gesturePress.ts), the drags a press builds (gestureDrags.ts), crop mode
+ * (gestureCrop.ts) and the editor's changes (gestureContext.ts).
  */
 
 export const IDLE_STATE: GestureState = {
@@ -41,6 +42,8 @@ export const IDLE_STATE: GestureState = {
   frame: null,
   frameFittedTo: null,
   drilldownSource: null,
+  drillClick: null,
+  lastItemPress: null,
 };
 
 /**
@@ -60,17 +63,6 @@ const unchanged = (state: GestureState): StepResult => ({ state, effects: [], co
 const next = (state: GestureState, effects: GestureEffect[]): StepResult => ({ state, effects, consumed: false });
 
 const idle = (state: GestureState): GestureState => ({ ...state, gesture: { kind: 'idle' } });
-
-const isGroupSession = (gesture: GestureState['gesture']) =>
-  gesture.kind === 'group-drag' || gesture.kind === 'group-resize' || gesture.kind === 'group-rotate';
-
-/**
- * A gesture ended. When it was a group session, the frame is refitted now:
- * the refit waited for it.
- */
-function ended(previous: GestureState, state: GestureState, ctx: GestureContext): GestureState {
-  return isGroupSession(previous.gesture) ? refitFrame(state, ctx, true) : state;
-}
 
 /** A marquee selects what it touches as it is dragged; a move that touches the same nodes selects nothing. */
 function marqueeEffects(session: InteractionSession, ctx: GestureContext): GestureEffect[] {
@@ -196,23 +188,13 @@ function release(state: GestureState, at: PointerSample | null, mods: Modifiers,
 }
 
 /**
- * A gesture dropped as if it had not started (a lost release, a cancel):
- * nothing is committed, a marquee keeps the selection it has made, and a crop
- * drag goes back where it started, crop mode staying.
- */
-function drop(state: GestureState, ctx: GestureContext): StepResult {
-  const { gesture } = state;
-  if (gesture.kind === 'idle') return unchanged(state);
-  if (isCropDrag(gesture) && state.crop) return dropCropDrag(state, state.crop, gesture);
-  return next(ended(state, idle(state), ctx), []);
-}
-
-/**
  * The next state of the gesture machine for one event, and the effects to
  * run on the editor, in order, after the state is stored.
  */
 export function step(state: GestureState, event: GestureEvent, ctx: GestureContext): StepResult {
   switch (event.type) {
+    case 'press':
+      return press(state, event, ctx);
     case 'begin':
       // A crop drag exists only in crop mode.
       if (isCropDrag(event.gesture) && !state.crop) return unchanged(state);
@@ -220,11 +202,11 @@ export function step(state: GestureState, event: GestureEvent, ctx: GestureConte
       return next({ ...state, gesture: event.gesture }, []);
     case 'move':
       // A move with no button held: the release was lost.
-      return event.buttons === 0 ? drop(state, ctx) : move(state, event.at, event.mods, ctx);
+      return event.buttons === 0 ? dropGesture(state, ctx) : move(state, event.at, event.mods, ctx);
     case 'release':
       return release(state, event.at, event.mods, ctx);
     case 'cancel':
-      return drop(state, ctx);
+      return dropGesture(state, ctx);
     case 'key':
       return escapeCrop(state, event.inEditableField, ctx);
     case 'context-changed': {
@@ -233,6 +215,8 @@ export function step(state: GestureState, event: GestureEvent, ctx: GestureConte
     }
     case 'crop-enter':
       return enterCrop(state, event.itemId, ctx);
+    case 'item-double-press':
+      return itemDoublePress(state, event.itemId, ctx);
     case 'crop-commit':
       return commitCrop(state, ctx);
   }

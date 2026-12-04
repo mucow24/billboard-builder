@@ -23,9 +23,9 @@ import { getItemAABB, getSelectionRenderBounds } from './selectionGeometry';
 
 /*
  * The drags a press starts, built from the editor as it is now: the scene,
- * the items as drawn and the selection's frame. The gesture machine builds a
- * pending click's drag with them at the slop exit; until E8c the hook's
- * press handlers build theirs with them too.
+ * the items as drawn and the selection's frame. The press decisions
+ * (gesturePress.ts) build them at the press, and a pending click builds its
+ * drag with them at the slop exit.
  */
 
 
@@ -89,9 +89,11 @@ export function dragInputsOf(state: GestureState, ctx: GestureContext): DragInpu
   };
 }
 
-// The lines a gesture snaps to: the stage's, and those of the items it does
-// not move. Built once, at the press, and carried in the session.
-const snapAmong = (scene: GestureScene, siblings: CanvasItem[]) =>
+/**
+ * The lines a gesture snaps to: the stage's, and those of the items it does
+ * not move. Built once, at the press, and carried in the session.
+ */
+export const snapAmong = (scene: GestureScene, siblings: CanvasItem[]) =>
   buildSnapCandidates(siblings.map(getItemAABB), scene.stageBounds);
 
 function groupDragForNode(inputs: DragInputs, nodeId: string, pointer: Point) {

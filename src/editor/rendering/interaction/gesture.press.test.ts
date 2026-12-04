@@ -1,0 +1,252 @@
+import { describe, expect, it } from 'vitest';
+
+import { createDefaultProjectDocument, createImageItem, createRectangleItem } from '../../document/documentDefaults';
+import type { ImageCanvasItem, ProjectDocument } from '../../document/documentTypes';
+import { createGroupNode } from '../../document/sceneGraph';
+import {
+  begin,
+  ctxOf,
+  docOf,
+  effectsOf,
+  itemDoublePress,
+  last,
+  LEFT_PRESS,
+  move,
+  NEW_ITEM_ID,
+  play,
+  playPure,
+  press,
+  release,
+  snapOf,
+} from '../../../test/gestureTable';
+import { startCropMode } from './cropDrag';
+import { IDLE_STATE } from './gesture';
+import type { GestureState, PressTarget } from './gestureTypes';
+import { buildImagePreviewItem } from './imageCropGeometry';
+import { getShapeHandlePoints } from './interactionGeometry';
+import { createDragSession } from './interactionSession';
+import { NO_MODIFIERS, type Modifiers } from './modifiers';
+
+// The gesture machine's rows for presses and an item's double-click (E8c).
+
+const ALT: Modifiers = { ...NO_MODIFIERS, alt: true };
+const SHIFT: Modifiers = { ...NO_MODIFIERS, shift: true };
+const surface: PressTarget = { kind: 'canvas', surface: true };
+const itemTarget = (itemId: string): PressTarget => ({ kind: 'item', itemId, nodeId: itemId });
+
+// A stack: a locked item between two others.
+const bottom = createRectangleItem({ id: 'bottom', x: 0, y: 0, width: 300, height: 300 });
+const lockedMiddle = createRectangleItem({ id: 'locked-middle', x: 50, y: 50, width: 200, height: 200, locked: true });
+const top = createRectangleItem({ id: 'top', x: 100, y: 100, width: 100, height: 100 });
+const stack = docOf([bottom, lockedMiddle, top]);
+const overlap = { x: 150, y: 150 };
+const noneSelected = ctxOf(stack, [], 1, 'select');
+const topSelected = ctxOf(stack, ['top'], 1, 'select');
+
+// A 200x150 frame onto a 300x225 picture at (300,300); the sibling's left edge, x = 520, is a snap line.
+const picture: ImageCanvasItem = buildImagePreviewItem(
+  {
+    ...createImageItem({ src: 'data:,', mimeType: 'image/png', originalWidth: 400, originalHeight: 300, x: 300, y: 300, width: 200, height: 150 }),
+    id: 'picture',
+  },
+  { x: -40, y: -30, width: 300, height: 225, rotation: 0 },
+);
+const sibling = createRectangleItem({ id: 'sibling', x: 520, y: 100, width: 50, height: 50 });
+const pictureDoc = docOf([picture, sibling]);
+const pictureSelected = ctxOf(pictureDoc, ['picture'], 1, 'select');
+const pictureUnselected = ctxOf(pictureDoc, [], 1, 'select');
+const inCrop: GestureState = { ...IDLE_STATE, crop: startCropMode(picture) };
+const frameHandle = getShapeHandlePoints(startCropMode(picture).previewItem)['middle-right'];
+const widened = { x: frameHandle.x + 16, y: frameHandle.y };
+/** The crop frame's right edge dragged from x = 500 to the sibling's edge at 520, the document not yet written. */
+const widenFrame = [
+  press(pictureSelected, { kind: 'crop-frame-handle', handle: 'middle-right' }, frameHandle, LEFT_PRESS),
+  move(pictureSelected, widened, NO_MODIFIERS, 1),
+  release(pictureSelected, widened, NO_MODIFIERS),
+];
+
+// A leaf inside a nested group inside an outer group, the outer one selected.
+const leaf = createRectangleItem({ id: 'leaf', x: 340, y: 180, width: 130, height: 76 });
+const nested = { ...createGroupNode([leaf], 'Nested'), id: 'nested' };
+const outer = { ...createGroupNode([nested], 'Outer'), id: 'outer' };
+const groupDoc: ProjectDocument = { ...createDefaultProjectDocument(), nodes: [outer] };
+const outerSelected = ctxOf(groupDoc, ['outer'], 1, 'select');
+
+describe('step: a press on an item', () => {
+  it('picks an unselected item up: it is selected, and a drag past the slop moves it', () => {
+    const [result] = playPure(noneSelected, [press(noneSelected, itemTarget('top'), overlap, LEFT_PRESS)], IDLE_STATE);
+    expect(result.effects).toEqual([{ kind: 'select', nodeId: 'top' }]);
+    expect(result.state.gesture).toMatchObject({ kind: 'drag', itemId: 'top', pickup: true });
+  });
+
+  it('records the press for a double-click only when it has a native event, and Alt-cycles only then', () => {
+    const [native] = playPure(noneSelected, [press(noneSelected, itemTarget('top'), overlap, LEFT_PRESS)], IDLE_STATE);
+    expect(native.state.lastItemPress).toEqual({ itemId: 'top', nodeId: 'top' });
+    // Without a native event the adapter sends no Alt, but step does not cycle even with it.
+    const [synthetic] = playPure(
+      noneSelected,
+      [press(noneSelected, itemTarget('top'), overlap, { ...LEFT_PRESS, mods: ALT, native: false })],
+      IDLE_STATE,
+    );
+    expect(synthetic.state.lastItemPress).toBeNull();
+    expect(synthetic.effects).toEqual([{ kind: 'select', nodeId: 'top' }]);
+    expect(synthetic.state.gesture).toMatchObject({ kind: 'drag', pickup: true });
+  });
+
+  it('Alt-cycles with the primary button only: a middle press with Alt drags the selection (cyclesSelection)', () => {
+    const [primary] = playPure(topSelected, [press(topSelected, itemTarget('top'), overlap, { ...LEFT_PRESS, mods: ALT })], IDLE_STATE);
+    expect(primary.effects).toEqual([
+      { kind: 'select-vertex', selection: null },
+      { kind: 'select', nodeId: 'locked-middle' },
+    ]);
+    expect(primary.state.gesture).toEqual({ kind: 'idle' });
+    const [middle] = playPure(
+      topSelected,
+      [press(topSelected, itemTarget('top'), overlap, { ...LEFT_PRESS, mods: ALT, button: 1 })],
+      IDLE_STATE,
+    );
+    expect(middle.effects).toEqual([]);
+    expect(middle.state.gesture).toMatchObject({ kind: 'drag', itemId: 'top', pickup: false });
+  });
+
+  it('with Shift, toggles an unselected item at once and a selected one at the release', () => {
+    const [unselected] = playPure(noneSelected, [press(noneSelected, itemTarget('top'), overlap, { ...LEFT_PRESS, mods: SHIFT })], IDLE_STATE);
+    expect(unselected.effects).toEqual([{ kind: 'toggle-select', nodeId: 'top' }]);
+    expect(unselected.state.gesture).toEqual({ kind: 'idle' });
+    const [selected] = playPure(topSelected, [press(topSelected, itemTarget('top'), overlap, { ...LEFT_PRESS, mods: SHIFT })], IDLE_STATE);
+    expect(selected.effects).toEqual([]);
+    expect(selected.state.gesture).toMatchObject({ kind: 'pending-click', click: { kind: 'toggle', nodeId: 'top' } });
+  });
+
+  it('starts nothing on a selection that cannot move, and drops what ran', () => {
+    const lockedSelected = ctxOf(stack, ['locked-middle'], 1, 'select');
+    const running: GestureState = { ...IDLE_STATE, gesture: { kind: 'pending-marquee', start: { x: 0, y: 0 } } };
+    const [result] = playPure(lockedSelected, [press(lockedSelected, itemTarget('locked-middle'), { x: 60, y: 60 }, LEFT_PRESS)], running);
+    expect(result.effects).toEqual([]);
+    expect(result.state.gesture).toEqual({ kind: 'idle' });
+  });
+
+  it('writes crop mode first when it lands on another item', () => {
+    const results = playPure(pictureSelected, [...widenFrame, press(pictureSelected, itemTarget('sibling'), { x: 540, y: 120 }, LEFT_PRESS)], inCrop);
+    expect(last(results).effects).toEqual([
+      { kind: 'update-item', itemId: 'picture', changes: expect.objectContaining({ width: 220 }) },
+      { kind: 'select', nodeId: 'sibling' },
+    ]);
+    expect(last(results).state.crop).toBeNull();
+    expect(last(results).state.gesture).toMatchObject({ kind: 'drag', itemId: 'sibling', pickup: true });
+  });
+
+  it('starts nothing on an item that is gone, beyond recording the press', () => {
+    const [result] = play(noneSelected, [press(noneSelected, itemTarget('gone'), overlap, LEFT_PRESS)], IDLE_STATE);
+    expect(result.effects).toEqual([]);
+    expect(result.state).toEqual({ ...IDLE_STATE, lastItemPress: { itemId: 'gone', nodeId: 'gone' } });
+  });
+});
+
+describe('step: a press on the canvas', () => {
+  it('starts a marquee from an empty selection with Select, and ends the item press a double-click would pair with', () => {
+    const results = playPure(
+      noneSelected,
+      [press(noneSelected, itemTarget('top'), overlap, LEFT_PRESS), release(noneSelected, overlap, NO_MODIFIERS), press(noneSelected, surface, { x: 600, y: 600 }, LEFT_PRESS)],
+      IDLE_STATE,
+    );
+    expect(last(results).effects).toEqual([{ kind: 'select', nodeId: null }]);
+    expect(last(results).state).toMatchObject({ gesture: { kind: 'pending-marquee', start: { x: 600, y: 600 } }, lastItemPress: null });
+  });
+
+  it('starts a create session under the id the press minted', () => {
+    const rectangleTool = ctxOf(stack, [], 1, 'rectangle');
+    const [result] = playPure(rectangleTool, [press(rectangleTool, surface, { x: 600, y: 600 }, LEFT_PRESS)], IDLE_STATE);
+    expect(result.effects).toEqual([]);
+    expect(result.state.gesture).toMatchObject({ kind: 'create', itemId: NEW_ITEM_ID });
+  });
+
+  it('Alt-cycles in crop mode over the image where its preview is, not where the document has it (declared difference 3)', () => {
+    // x = 510 is inside the widened frame (to 520) and outside the document's image (to 500).
+    const results = playPure(pictureSelected, [...widenFrame, press(pictureSelected, surface, { x: 510, y: 375 }, { ...LEFT_PRESS, mods: ALT })], inCrop);
+    expect(results[2].state.crop?.previewItem.width).toBe(220);
+    expect(last(results).effects).toEqual([
+      { kind: 'update-item', itemId: 'picture', changes: expect.objectContaining({ width: 220 }) },
+      { kind: 'select-vertex', selection: null },
+      { kind: 'select', nodeId: 'picture' },
+    ]);
+    expect(last(results).state.crop).toBeNull();
+  });
+
+  it('drills into the group on a second surface press on the same content at exactly 500 ms and 6 px', () => {
+    const results = playPure(
+      outerSelected,
+      [
+        press(outerSelected, surface, { x: 360, y: 200 }, { ...LEFT_PRESS, timeMs: 1000 }),
+        press(outerSelected, surface, { x: 366, y: 200 }, { ...LEFT_PRESS, timeMs: 1500 }),
+      ],
+      IDLE_STATE,
+    );
+    expect(effectsOf(results)).toEqual([[], [{ kind: 'select', nodeId: 'nested' }]]);
+    expect(results[0].state.drillClick).toEqual({ groupId: 'outer', itemId: 'leaf', timeMs: 1000, viewport: { x: 360, y: 200 }, button: 0 });
+    expect(last(results).state).toMatchObject({ drillClick: null, drilldownSource: 'stage-surface', gesture: { kind: 'idle' } });
+  });
+
+  it('takes a second press one millisecond later, or past 6 px, as a new first press', () => {
+    for (const [point, timeMs] of [[{ x: 366, y: 200 }, 1501], [{ x: 366.01, y: 200 }, 1500]] as const) {
+      const results = playPure(
+        outerSelected,
+        [press(outerSelected, surface, { x: 360, y: 200 }, { ...LEFT_PRESS, timeMs: 1000 }), press(outerSelected, surface, point, { ...LEFT_PRESS, timeMs })],
+        IDLE_STATE,
+      );
+      expect(effectsOf(results)).toEqual([[], []]);
+      expect(last(results).state.drillClick).toEqual({ groupId: 'outer', itemId: 'leaf', timeMs, viewport: point, button: 0 });
+      expect(last(results).state.drilldownSource).toBeNull();
+    }
+  });
+});
+
+describe('step: a press on a handle', () => {
+  it('starts a resize from the item as it is now, and nothing when the item is gone', () => {
+    const [present] = playPure(topSelected, [press(topSelected, { kind: 'handle', owner: { itemId: 'top' }, handle: 'top-left' }, { x: 100, y: 100 }, LEFT_PRESS)], IDLE_STATE);
+    expect(present.state.gesture).toMatchObject({ kind: 'resize', itemId: 'top' });
+    const [gone] = play(topSelected, [press(topSelected, { kind: 'handle', owner: { itemId: 'gone' }, handle: 'top-left' }, { x: 100, y: 100 }, LEFT_PRESS)], IDLE_STATE);
+    expect(gone).toEqual({ state: IDLE_STATE, effects: [], consumed: false });
+  });
+
+  it('starts a crop drag in crop mode only', () => {
+    const target: PressTarget = { kind: 'crop-frame-handle', handle: 'middle-right' };
+    const [inMode] = playPure(pictureSelected, [press(pictureSelected, target, frameHandle, LEFT_PRESS)], inCrop);
+    expect(inMode.state.gesture).toMatchObject({ kind: 'crop-resize', handle: 'middle-right' });
+    const [outside] = play(pictureSelected, [press(pictureSelected, target, frameHandle, LEFT_PRESS)], IDLE_STATE);
+    expect(outside.state).toBe(IDLE_STATE);
+  });
+});
+
+describe('step: begin', () => {
+  it('leaves the first half of a surface drill as it was', () => {
+    const [recorded] = play(outerSelected, [press(outerSelected, surface, { x: 360, y: 200 }, LEFT_PRESS)], IDLE_STATE);
+    const [begun] = playPure(outerSelected, [begin(createDragSession(leaf, { x: 360, y: 200 }, snapOf(pictureDoc, [])))], recorded.state);
+    expect(begun.state.drillClick).toBe(recorded.state.drillClick);
+  });
+});
+
+describe('step: an item\'s double-click', () => {
+  it('drills one level into the selected group', () => {
+    const [result] = playPure(outerSelected, [itemDoublePress('leaf')], IDLE_STATE);
+    expect(result.effects).toEqual([{ kind: 'select', nodeId: 'nested' }]);
+    expect(result.state.drilldownSource).toBe('item-hit');
+  });
+
+  it('enters crop mode on an image the press just landed on, though the selection has not caught up, and only after a native press', () => {
+    const native = playPure(pictureUnselected, [press(pictureUnselected, itemTarget('picture'), { x: 400, y: 375 }, LEFT_PRESS), itemDoublePress('picture')], IDLE_STATE);
+    expect(last(native).state.crop?.itemId).toBe('picture');
+    expect(last(native).state.gesture).toEqual({ kind: 'idle' });
+    const synthetic = playPure(
+      pictureUnselected,
+      [press(pictureUnselected, itemTarget('picture'), { x: 400, y: 375 }, { ...LEFT_PRESS, native: false }), itemDoublePress('picture')],
+      IDLE_STATE,
+    );
+    expect(last(synthetic).state.crop).toBeNull();
+  });
+
+  it('does nothing in crop mode', () => {
+    const [result] = play(pictureSelected, [itemDoublePress('picture')], inCrop);
+    expect(result.state).toBe(inCrop);
+  });
+});

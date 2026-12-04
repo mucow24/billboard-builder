@@ -1,5 +1,6 @@
 import { cropFollowsDocument } from './cropDrag';
-import type { GestureContext, GestureState } from './gestureTypes';
+import { dropCropDrag } from './gestureCrop';
+import type { GestureContext, GestureState, StepResult } from './gestureTypes';
 import { isCropDrag } from './gestureTypes';
 import { nextOwnedSelectionFrame } from './interactionSession';
 
@@ -35,6 +36,19 @@ export function refitFrame(state: GestureState, ctx: GestureContext, sessionEnde
   // item has been turned on its own, or for other items, the frame is upright.
   const frame = selectedItems.length <= 1 ? null : nextOwnedSelectionFrame(state.frame, selectedItems);
   return { ...state, frame, frameFittedTo: selectedItems };
+}
+
+/**
+ * A gesture dropped as if it had not started (a lost release, a cancel, a
+ * press that drops what runs): nothing is committed, a marquee keeps the
+ * selection it has made, and a crop drag goes back where it started, crop
+ * mode staying. A group session's end refits the frame: the refit waited.
+ */
+export function dropGesture(state: GestureState, ctx: GestureContext): StepResult {
+  if (state.gesture.kind === 'idle') return { state, effects: [], consumed: false };
+  if (isCropDrag(state.gesture) && state.crop) return dropCropDrag(state, state.crop, state.gesture);
+  const idle: GestureState = { ...state, gesture: { kind: 'idle' } };
+  return { state: isGroupSession(state) ? refitFrame(idle, ctx, true) : idle, effects: [], consumed: false };
 }
 
 /** Rule 1: a create session ends, adding nothing, when the tool is no longer one that creates. */

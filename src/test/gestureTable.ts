@@ -5,8 +5,8 @@ import type { CanvasItem, CanvasTool, ProjectDocument } from '../editor/document
 import { buildSnapCandidates } from '../editor/geometry/snapping';
 import type { Point } from '../editor/geometry/transform2d';
 import { step } from '../editor/rendering/interaction/gesture';
-import type { GestureContext, GestureEvent, GestureState, StepResult } from '../editor/rendering/interaction/gestureTypes';
-import type { Modifiers } from '../editor/rendering/interaction/modifiers';
+import type { GestureContext, GestureEvent, GestureState, PressTarget, StepResult } from '../editor/rendering/interaction/gestureTypes';
+import { NO_MODIFIERS, type Modifiers } from '../editor/rendering/interaction/modifiers';
 import { getItemAABB } from '../editor/rendering/interaction/selectionGeometry';
 import { deriveScene } from '../editor/rendering/interaction/useInteractionDerivedState';
 
@@ -34,6 +34,32 @@ export const at = (ctx: GestureContext, point: Point) => ({
   canvas: point,
   timeMs: 0,
 });
+
+/** The id every press of these rows mints for the item a create session would add. */
+export const NEW_ITEM_ID = 'new-item';
+
+/** How a press was made: its button and keys, whether it had a native event, and when. */
+export interface PressInput {
+  button: number;
+  mods: Modifiers;
+  native: boolean;
+  timeMs: number;
+}
+
+/** A plain left press with a native event, at time 0. */
+export const LEFT_PRESS: PressInput = { button: 0, mods: NO_MODIFIERS, native: true, timeMs: 0 };
+
+export const press = (ctx: GestureContext, target: PressTarget, point: Point, input: PressInput): GestureEvent => ({
+  type: 'press',
+  target,
+  at: { ...at(ctx, point), timeMs: input.timeMs },
+  button: input.button,
+  mods: input.mods,
+  native: input.native,
+  newItemId: NEW_ITEM_ID,
+});
+
+export const itemDoublePress = (itemId: string): GestureEvent => ({ type: 'item-double-press', itemId });
 
 export const begin = (gesture: Extract<GestureEvent, { type: 'begin' }>['gesture']): GestureEvent => ({ type: 'begin', gesture });
 
