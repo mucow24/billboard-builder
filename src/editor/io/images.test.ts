@@ -3,8 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeClipboardData, makeClipboardItem } from '../../test/clipboard';
 import { getFirstImageFileFromClipboardData, importImageFile } from './images';
 
-const RealFileReader = FileReader;
-
 class MockFileReader {
   onerror: null | (() => void) = null;
   onload: null | (() => void) = null;
@@ -111,27 +109,38 @@ describe('image IO helpers', () => {
   it('rejects when the file cannot be read', async () => {
     const imageFile = new File(['image'], 'broken-read.png', { type: 'image/png' });
 
-    await expect(importImageFile(imageFile)).rejects.toThrow('Failed to read file: broken-read.png');
+    await expect(importImageFile(imageFile)).rejects.toThrow('“broken-read.png” could not be read.');
   });
 
   it('rejects when the image preview cannot be loaded', async () => {
     const imageFile = new File(['image'], 'broken-preview.png', { type: 'image/png' });
 
-    await expect(importImageFile(imageFile)).rejects.toThrow('Failed to load image preview');
+    await expect(importImageFile(imageFile)).rejects.toThrow('“broken-preview.png” is not an image the browser can open.');
   });
 
+  // SVG imports parse the file's text, read with File.text() rather than the
+  // mocked FileReader (the Image load-check keeps using MockImage). jsdom has
+  // no Blob.text(), so each file is given one.
   describe('SVG imports', () => {
-    beforeEach(() => {
-      // SVG imports parse the real file text, so restore jsdom's FileReader
-      // (the Image load-check keeps using MockImage).
-      vi.stubGlobal('FileReader', RealFileReader);
+    function svgFile(text: string, name: string, type = 'image/svg+xml') {
+      const file = new File([text], name, { type });
+      Object.defineProperty(file, 'text', { configurable: true, value: () => Promise.resolve(text) });
+      return file;
+    }
+
+    it('rejects an SVG file that cannot be read', async () => {
+      const unreadable = new File(['<svg/>'], 'unreadable.svg', { type: 'image/svg+xml' });
+      Object.defineProperty(unreadable, 'text', {
+        configurable: true,
+        value: () => Promise.reject(new DOMException('The requested file could not be read', 'NotReadableError')),
+      });
+
+      await expect(importImageFile(unreadable)).rejects.toThrow('“unreadable.svg” could not be read.');
     });
 
     it('imports SVG files with dimensions parsed from the markup, not the browser-reported natural size', async () => {
       const svgText = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90"><rect fill="#111827"/></svg>';
-      const svgFile = new File([svgText], 'logo.svg', { type: 'image/svg+xml' });
-
-      const asset = await importImageFile(svgFile);
+      const asset = await importImageFile(svgFile(svgText, 'logo.svg'));
 
       // MockImage reports 640×320; SVG sizing must come from the parsed viewBox.
       expect(asset).toMatchObject({
@@ -145,9 +154,7 @@ describe('image IO helpers', () => {
 
     it('routes typeless .svg files through the SVG importer', async () => {
       const svgText = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="24"/>';
-      const svgFile = new File([svgText], 'typeless.svg', { type: '' });
-
-      await expect(importImageFile(svgFile)).resolves.toMatchObject({
+      await expect(importImageFile(svgFile(svgText, 'typeless.svg', ''))).resolves.toMatchObject({
         mimeType: 'image/svg+xml',
         width: 48,
         height: 24,
@@ -155,9 +162,7 @@ describe('image IO helpers', () => {
     });
 
     it('rejects SVG files that are not renderable SVG documents', async () => {
-      const brokenFile = new File(['<svg'], 'broken.svg', { type: 'image/svg+xml' });
-
-      await expect(importImageFile(brokenFile)).rejects.toThrow('SVG markup is not well-formed XML');
+      await expect(importImageFile(svgFile('<svg', 'broken.svg'))).rejects.toThrow('The file is not well-formed SVG.');
     });
   });
 });

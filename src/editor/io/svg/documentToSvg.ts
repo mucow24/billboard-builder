@@ -16,13 +16,16 @@ import {
 } from './svgPrimitives';
 import { textSvg } from './svgText';
 import { fmt } from './svgEscape';
-import type { SvgExportDeps, SvgExportResult, SvgExportWarning } from './svgExportTypes';
+import { createSvgIds, type SvgExportDeps, type SvgExportResult, type SvgExportWarning, type SvgIds } from './svgExportTypes';
 
 /**
  * Pure, synchronous SVG serializer. Walks the document's visible leaves
  * (hidden subtrees skipped, group opacity already composed by
  * `flattenVisibleLeafNodes`) and emits a standalone SVG string plus a list of
  * warnings for content that could not be vectorized.
+ *
+ * The ids of its definitions are numbered for this SVG (`SvgIds`), never made
+ * from item ids, which may hold characters that break an attribute.
  *
  * Browser-specific work (glyph outlines, text measurement, generator
  * rasterization) is supplied through `deps`; see `svgExportTypes.ts`.
@@ -31,6 +34,7 @@ export function documentToSvg(doc: ProjectDocument, deps: SvgExportDeps): SvgExp
   const { width, height } = doc.canvas;
   const warnings: SvgExportWarning[] = [];
   const defs: string[] = [];
+  const ids = createSvgIds();
   const body: string[] = [];
 
   if (!isFullyTransparent(doc.background)) {
@@ -41,7 +45,7 @@ export function documentToSvg(doc: ProjectDocument, deps: SvgExportDeps): SvgExp
 
   // Document order is back-to-front, which matches SVG paint order (later = on top).
   for (const leaf of flattenVisibleLeafNodes(doc.nodes)) {
-    body.push(serializeLeaf(leaf, deps, defs, warnings));
+    body.push(serializeLeaf(leaf, deps, defs, ids, warnings));
   }
 
   const defsBlock = defs.length > 0 ? `<defs>${defs.join('')}</defs>` : '';
@@ -58,6 +62,7 @@ function serializeLeaf(
   leaf: FlattenedLeafNode,
   deps: SvgExportDeps,
   defs: string[],
+  ids: SvgIds,
   warnings: SvgExportWarning[],
 ): string {
   const { effectiveOpacity } = leaf;
@@ -68,49 +73,46 @@ function serializeLeaf(
   // Text and generators build their own filters/markup; everything else shares
   // the container filter computed here.
   if (item.kind === 'text') {
-    return textSvg(item, effectiveOpacity, deps, defs, warnings);
+    return textSvg(item, effectiveOpacity, deps, defs, ids, warnings);
   }
 
-  const filterAttr = pushItemFilter(item, defs);
+  const filterAttr = pushItemFilter(item, defs, ids);
   switch (item.kind) {
     case 'rectangle':
       return wrapItem(
         item,
         effectiveOpacity,
-        rectShape(item, gradientOrSolidFill(item, defs, item.width, item.height)),
+        rectShape(item, gradientOrSolidFill(item, defs, ids, item.width, item.height)),
         filterAttr,
       );
     case 'ellipse':
       return wrapItem(
         item,
         effectiveOpacity,
-        ellipseShape(item, gradientOrSolidFill(item, defs, item.width, item.height)),
+        ellipseShape(item, gradientOrSolidFill(item, defs, ids, item.width, item.height)),
         filterAttr,
       );
     case 'ngon':
       return wrapItem(
         item,
         effectiveOpacity,
-        ngonShape(item, gradientOrSolidFill(item, defs, item.width, item.height)),
+        ngonShape(item, gradientOrSolidFill(item, defs, ids, item.width, item.height)),
         filterAttr,
       );
     case 'polygon':
       return wrapItem(
         item,
         effectiveOpacity,
-        polygonShape(item, gradientOrSolidFill(item, defs, item.width, item.height)),
+        polygonShape(item, gradientOrSolidFill(item, defs, ids, item.width, item.height)),
         filterAttr,
       );
     case 'image':
-      return wrapItem(item, effectiveOpacity, imageShape(item, defs), filterAttr);
+      return wrapItem(item, effectiveOpacity, imageShape(item, defs, ids), filterAttr);
     case 'generator': {
       const dataUrl = deps.rasterizer.rasterizeGenerator(item, item.width, item.height);
-      // The canvas draws a generator over the whole canvas from the origin,
-      // unrotated, whatever its x, y and rotation say, so the export ignores
-      // them too. A generator can carry an offset: Duplicate and favorite
-      // inserts add one, and so did arrow-key nudges before sweep bug #40.
-      const atOrigin = { x: 0, y: 0, rotation: 0 };
-      return wrapItem(atOrigin, effectiveOpacity, generatorImage(item, dataUrl), filterAttr);
+      // The normalizer pins a generator to the origin, unturned, which is
+      // where the canvas draws it.
+      return wrapItem(item, effectiveOpacity, generatorImage(item, dataUrl), filterAttr);
     }
     default:
       return '';
@@ -148,8 +150,8 @@ export function itemInkArea(item: Exclude<CanvasItem, { kind: 'text' }>): {
  * a wide stroke and a shadow longer than half the item, and is empty for a
  * horizontal or vertical line, which then is not drawn at all.
  */
-function pushItemFilter(item: Exclude<CanvasItem, { kind: 'text' }>, defs: string[]): string {
-  const id = `fx-${item.id}`;
+function pushItemFilter(item: Exclude<CanvasItem, { kind: 'text' }>, defs: string[], ids: SvgIds): string {
+  const id = ids.next('fx');
   const def = itemFilterDef(id, item, { inkArea: itemInkArea(item) });
   if (!def) return '';
   defs.push(def);

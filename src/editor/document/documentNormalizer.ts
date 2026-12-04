@@ -217,7 +217,32 @@ function roundWholeNumberParams(params: GeneratorParams): GeneratorParams {
 }
 
 /**
- * Whole-number settings are rounded (see `roundWholeNumberParams`).
+ * Turns off the options a generator's on/off set (Shapes' Shape Types) lacks.
+ * A Shape Types toggle on two selected Shapes layers used to write only the
+ * option it turned as the whole set; an option left out was not drawn, so off
+ * keeps the layer as it looked. Returns the same object when every set is
+ * whole.
+ */
+function fillToggleGroupParams(params: GeneratorParams): GeneratorParams {
+  let filled: Record<string, unknown> | null = null;
+  for (const field of getGenerator(params.generatorType)?.fields ?? []) {
+    if (field.type !== 'toggleGroup') {
+      continue;
+    }
+    const saved = (params as unknown as Record<string, unknown>)[field.key];
+    const set = typeof saved === 'object' && saved !== null ? (saved as Record<string, unknown>) : {};
+    const missing = (field.options ?? []).filter((option) => typeof set[option.key] !== 'boolean');
+    if (missing.length > 0) {
+      filled ??= { ...params };
+      filled[field.key] = { ...set, ...Object.fromEntries(missing.map((option) => [option.key, false])) };
+    }
+  }
+  return filled ? (filled as unknown as GeneratorParams) : params;
+}
+
+/**
+ * Whole-number settings are rounded (see `roundWholeNumberParams`), and
+ * on/off sets made whole (see `fillToggleGroupParams`).
  *
  * Scanlines used to carry their transparency in the color's alpha digits.
  * Opacity is now a setting of its own, so a layer saved without one takes its
@@ -227,7 +252,7 @@ function roundWholeNumberParams(params: GeneratorParams): GeneratorParams {
  * old layout, so they look the same too.
  */
 function normalizeGeneratorParams(savedParams: GeneratorParams): GeneratorParams {
-  const params = roundWholeNumberParams(savedParams);
+  const params = fillToggleGroupParams(roundWholeNumberParams(savedParams));
   if (params.generatorType === 'bands') {
     return typeof params.stripeCentered === 'boolean'
       ? params
@@ -237,7 +262,10 @@ function normalizeGeneratorParams(savedParams: GeneratorParams): GeneratorParams
     return params;
   }
   if (typeof params.opacity === 'number' && Number.isFinite(params.opacity)) {
-    return { ...params, opacity: Math.max(0, Math.min(1, params.opacity)) };
+    const opacity = Math.max(0, Math.min(1, params.opacity));
+    // The same object when nothing changes, so the layer is not drawn again
+    // after every edit (see `roundWholeNumberParams`).
+    return opacity === params.opacity ? params : { ...params, opacity };
   }
   const { alpha, color } = splitColorAlpha(params.scanlineColor);
   return { ...params, scanlineColor: color, opacity: alpha };
@@ -271,6 +299,8 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         // Text saved before it had these has neither field.
         underline: Boolean(item.underline),
         strikethrough: Boolean(item.strikethrough),
+        // Text saved before it could be aligned vertically sat at the top.
+        verticalAlign: item.verticalAlign ?? 'top',
         // Any finite value: 0 puts every line on the first, and a negative one
         // stacks the lines upwards.
         lineHeight: clampFinite(item.lineHeight, 1),
@@ -490,15 +520,17 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
     case 'generator': {
       const normalizedGeneratorItem: GeneratorCanvasItem = {
         ...item,
-        x: clampFinite(item.x, 0),
-        y: clampFinite(item.y, 0),
+        // A generator covers the canvas: it is drawn from the origin,
+        // unturned and unscaled, so its box is pinned there. No control moves,
+        // turns or scales one, but a file, a favourite or an older Duplicate
+        // can hold a position, a turn or a scale, and anything that reads the
+        // box (the SVG export, hit testing) would then disagree with the
+        // canvas. Its size is the canvas's (see `normalizeProjectDocument`).
+        x: 0,
+        y: 0,
         width: clampDimension(item.width),
         height: clampDimension(item.height),
-        rotation: clampFinite(item.rotation, 0),
-        // A generator covers the canvas whatever its box says, so a scale
-        // means nothing for it and pins at 1. No control sets one, and one
-        // kept from a file would resize whatever does read the box (the SVG
-        // export sizes its picture by it).
+        rotation: 0,
         scaleX: 1,
         scaleY: 1,
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),

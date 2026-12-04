@@ -17,6 +17,12 @@ import type {
   NumberFieldDescriptor,
 } from './selectionInspectorModel';
 
+/** What one click on a toggle group commits: the option it turns, and to what. */
+interface ToggleGroupAction {
+  key: string;
+  value: boolean;
+}
+
 /**
  * Decimal places a field shows: as many as its step has, so a value the
  * slider can reach (0.09 at a step of 0.01) is not shown rounded to 0.1.
@@ -36,6 +42,14 @@ function createGeneratorFieldDescriptor(
   bounds: GeneratorFieldBounds,
 ): InspectorFieldDescriptor {
   if (field.type === 'toggleGroup') {
+    const options = field.options ?? [];
+    const setOf = (item: CanvasItem) =>
+      item.kind === 'generator'
+        ? (item.generatorParams as unknown as Record<string, Record<string, boolean> | undefined>)[field.key]
+        : undefined;
+    // Each option commits only its own key, and each item merges it into its
+    // own set: a multi-selection's items keep the rest of their sets. A
+    // selector per option carries its state, so each shows its own "mixed".
     const descriptor: CustomFieldDescriptor = {
       controlKind: 'custom',
       propertyKey: `gen_${field.key}`,
@@ -47,26 +61,28 @@ function createGeneratorFieldDescriptor(
       sectionOrder: SECTION_ORDER.generator,
 
       valueType: 'custom',
-      getValue: (item: CanvasItem) =>
-        item.kind === 'generator'
-          ? (item.generatorParams as unknown as Record<string, unknown>)[field.key]
-          : {},
+      getValue: () => null,
+      selectors: Object.fromEntries(
+        options.map((option) => [option.key, (item: CanvasItem) => setOf(item)?.[option.key] === true]),
+      ),
       buildChange: ({ item }, nextValue) => {
         if (item.kind !== 'generator') return {};
+        const { key, value } = nextValue as ToggleGroupAction;
         return {
-          generatorParams: { ...item.generatorParams, [field.key]: nextValue },
+          generatorParams: { ...item.generatorParams, [field.key]: { ...setOf(item), [key]: value } },
         } as Partial<CanvasItem>;
       },
-      render: ({ field: resolvedField, onCommit }) => {
-        const value = resolvedField.state.value as Record<string, boolean> ?? {};
-        return createElement(ToggleGroupInput, {
+      render: ({ field: resolvedField, onCommit }) =>
+        createElement(ToggleGroupInput, {
+          disabled: resolvedField.disabled,
           label: resolvedField.descriptor.label,
           tooltip: resolvedField.descriptor.tooltip,
-          options: field.options ?? [],
-          value,
-          onChange: (nextValue: Record<string, boolean>) => onCommit(nextValue),
-        });
-      },
+          options: options.map((option) => {
+            const state = resolvedField.selectorStates[option.key];
+            return { ...option, active: state?.isMixed ? null : state?.value === true };
+          }),
+          onToggle: (key: string, value: boolean) => onCommit({ key, value } satisfies ToggleGroupAction),
+        }),
     };
     return descriptor;
   }

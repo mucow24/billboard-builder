@@ -90,12 +90,12 @@ function resolveIntrinsicSize(
 export function normalizeSvgForImport(svgText: string): NormalizedSvgImage {
   const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
   if (doc.querySelector('parsererror')) {
-    throw new Error('SVG markup is not well-formed XML');
+    throw new Error('The file is not well-formed SVG.');
   }
 
   const root = doc.documentElement;
   if (root.localName !== 'svg' || root.namespaceURI !== SVG_NAMESPACE) {
-    throw new Error('File is not an SVG document');
+    throw new Error('The file is not an SVG image.');
   }
 
   const viewBox = parseViewBox(root.getAttribute('viewBox'));

@@ -2,7 +2,8 @@ import { PICKUP_DRAG_THRESHOLD } from '../interactionSession';
 
 /**
  * Double-clicks on canvas items. PixiJS federated events have no dblclick, so
- * the item layer pairs presses itself: a press is the second half of a
+ * the item layer and the crop overlay pair presses themselves, both with
+ * `pairPress` and `dropIfDragged`: a press is the second half of a
  * double-click only when it follows the first one on the same item closely in
  * time and place, with no other press in between, and the first one stayed a
  * click (it never turned into a drag).
@@ -48,4 +49,58 @@ export function isItemDoubleClick(first: ItemPress | null, press: ItemPress): bo
  */
 export function itemPressBecameDrag(press: ItemPress, clientX: number, clientY: number): boolean {
   return Math.hypot(clientX - press.clientX, clientY - press.clientY) >= PICKUP_DRAG_THRESHOLD;
+}
+
+/**
+ * What a press does to the pairing: whether it completes a double-click with
+ * `last`, the press kept so far, and the press to keep for the next one. A
+ * double-click uses both presses up; any other press may be the first half of
+ * the next one.
+ */
+export function pairPress(
+  last: ItemPress | null,
+  press: ItemPress,
+): { last: ItemPress | null; isDouble: boolean } {
+  return isItemDoubleClick(last, press)
+    ? { last: null, isDouble: true }
+    : { last: press, isDouble: false };
+}
+
+/**
+ * The press to keep after a pointer move: none once the pointer, with the
+ * primary button held, has dragged away from it.
+ */
+export function dropIfDragged(
+  last: ItemPress | null,
+  move: { buttons: number; clientX: number; clientY: number },
+): ItemPress | null {
+  return last && move.buttons & 1 && itemPressBecameDrag(last, move.clientX, move.clientY)
+    ? null
+    : last;
+}
+
+/**
+ * Keeps the pairing up to date from `target` (the window) until the returned
+ * function is called. Every press is counted in the capture phase, before
+ * Pixi sees it, so a press anywhere in between - blank canvas, a handle,
+ * another item - breaks a pair; a press whose held pointer moves away is a
+ * drag, and dropped.
+ */
+export function trackPresses(
+  target: EventTarget,
+  lastClickRef: { current: ItemPress | null },
+  pressSerialRef: { current: number },
+): () => void {
+  const countPress = () => {
+    pressSerialRef.current += 1;
+  };
+  const dropDraggedPress = (event: Event) => {
+    lastClickRef.current = dropIfDragged(lastClickRef.current, event as PointerEvent);
+  };
+  target.addEventListener('pointerdown', countPress, true);
+  target.addEventListener('pointermove', dropDraggedPress, true);
+  return () => {
+    target.removeEventListener('pointerdown', countPress, true);
+    target.removeEventListener('pointermove', dropDraggedPress, true);
+  };
 }

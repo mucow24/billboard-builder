@@ -13,6 +13,26 @@ export interface SvgExportDeps {
 }
 
 /**
+ * The ids of one SVG's definitions (gradients, filters, masks): each `next`
+ * is new in that SVG. They are numbered, never made from item ids, which may
+ * hold any character and need not be unique in a document.
+ */
+export interface SvgIds {
+  next(prefix: string): string;
+}
+
+/** A fresh `SvgIds`, for one SVG: `grad-1`, `fx-2`, `bold-3` and so on. */
+export function createSvgIds(): SvgIds {
+  let count = 0;
+  return {
+    next: (prefix) => {
+      count += 1;
+      return `${prefix}-${count}`;
+    },
+  };
+}
+
+/**
  * A text layer that could not be vectorized. The serializer omits the layer and
  * records this; the controller's blocking policy refuses the download when any
  * are present (decision: block + warn over degrading fidelity).

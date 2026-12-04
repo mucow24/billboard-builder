@@ -1,0 +1,112 @@
+{
+  "version": 2,
+  "name": "Legacy image",
+  "canvas": {
+    "width": 1024,
+    "height": 1024
+  },
+  "background": "#ffffff",
+  "nodes": [
+    {
+      "id": "image-bare",
+      "kind": "image",
+      "name": "photo.png",
+      "x": 64,
+      "y": 32,
+      "width": 400,
+      "height": 300,
+      "rotation": 10,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "hidden": false,
+      "opacity": 1,
+      "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "mimeType": "image/png",
+      "originalWidth": 800,
+      "originalHeight": 600,
+      "preserveAspectRatio": true,
+      "zIndex": 0,
+      "lockAspectRatio": false,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 800,
+        "height": 600
+      },
+      "sourceTransform": {
+        "x": 0,
+        "y": 0,
+        "width": 400,
+        "height": 300,
+        "rotation": 0
+      },
+      "mirrorHorizontal": false,
+      "adjustments": {
+        "brightness": 100,
+        "contrast": 50,
+        "tintColor": "#ffffff",
+        "tintStrength": 0
+      }
+    },
+    {
+      "id": "image-cropped-no-transform",
+      "kind": "image",
+      "name": "cropped.png",
+      "x": 0,
+      "y": 0,
+      "width": 200,
+      "height": 100,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "hidden": false,
+      "opacity": 1,
+      "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "mimeType": "image/png",
+      "originalWidth": 800,
+      "originalHeight": 600,
+      "crop": {
+        "x": 100,
+        "y": 50,
+        "width": 400,
+        "height": 200
+      },
+      "mirrorHorizontal": true,
+      "preserveAspectRatio": false,
+      "zIndex": 1,
+      "lockAspectRatio": false,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0,
+      "sourceTransform": {
+        "x": -150,
+        "y": -25,
+        "width": 400,
+        "height": 300,
+        "rotation": 0
+      },
+      "adjustments": {
+        "brightness": 100,
+        "contrast": 50,
+        "tintColor": "#ffffff",
+        "tintStrength": 0
+      }
+    }
+  ],
+  "fonts": []
+}

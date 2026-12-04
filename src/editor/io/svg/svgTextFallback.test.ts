@@ -245,12 +245,12 @@ describe('svgText with the emoji fallback', () => {
       { synthetic: { bold: true, italic: false }, fallback: { font: fallbackFont(), synthetic: { bold: true, italic: false } } },
     );
 
-    expect([...svg.matchAll(/<mask id="([^"]+)"/g)].map((match) => match[1])).toEqual([
-      'bold-text',
-      'bold-text-fallback',
-    ]);
-    expect(svg).toContain('mask="url(#bold-text)"');
-    expect(svg).toContain('mask="url(#bold-text-fallback)"');
+    const masks = [...svg.matchAll(/<mask id="([^"]+)"/g)].map((match) => match[1]);
+    expect(masks).toHaveLength(2);
+    expect(masks[0]).toMatch(/^bold-\d+$/);
+    expect(masks[1]).toBe(`${masks[0]}-fallback`);
+    expect(svg).toContain(`mask="url(#${masks[0]})"`);
+    expect(svg).toContain(`mask="url(#${masks[1]})"`);
   });
 
   it('asks the fallback about each grapheme on its own when the text is letter spaced', () => {

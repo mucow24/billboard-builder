@@ -683,6 +683,18 @@ describe('font references of the families text is set in', () => {
     );
   }
 
+  // Startup registers the default family before the editor mounts. SVG export
+  // takes a family without a reference for a system font, and refuses it.
+  it('references the bundled default font of new text, so that it exports', () => {
+    const barlow = fontFile('Barlow-Regular.ttf', { family: 'Barlow', kind: 'bundled' });
+    const state = reduceEditorState(
+      makeAvailable(createDefaultEditorState(), barlow),
+      toEditorAction({ type: 'add_node', item: createTextItem({ x: 0, y: 0 }) }),
+    );
+
+    expect(state.document.fonts).toEqual([reference(barlow)]);
+  });
+
   it('references the heavier weight bold text is drawn in, and drops it when the text is no longer bold', () => {
     const light = fontFile('PosterSans-Light.ttf', { family: 'Poster Sans Light' });
     const semiBold = fontFile('PosterSans-SemiBold.ttf', { family: 'Poster Sans SemiBold' });

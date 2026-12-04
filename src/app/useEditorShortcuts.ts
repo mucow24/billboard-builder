@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 
+import { reportFailure } from './appStatus';
 import {
   APP_CLIPBOARD_MIME_TYPE,
   readSelectionFromClipboardData,
@@ -281,7 +282,8 @@ export function useEditorShortcuts({
       const imageFile = getFirstImageFileFromClipboardData(event.clipboardData);
       if (imageFile) {
         event.preventDefault();
-        void onPasteImageFile(imageFile);
+        // It shows its own failures; a rejection is shown all the same.
+        Promise.resolve(onPasteImageFile(imageFile)).catch(reportFailure('Failed to import image'));
         return;
       }
     }

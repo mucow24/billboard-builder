@@ -24,7 +24,13 @@ import {
   rectanglePolygonVertices,
 } from './polygonVertices';
 
-export const DEFAULT_FONT_FAMILY = 'Arial';
+/**
+ * The family new text is set in: a bundled font (`Barlow-Regular.ttf` and its
+ * italic and bold files), so new text exports to SVG, which a system font such
+ * as Arial cannot. Startup loads its files before the editor mounts (see
+ * `runEditorStartup`), so new text is never drawn in a fallback first.
+ */
+export const DEFAULT_FONT_FAMILY = 'Barlow';
 
 /** The colour a text's outline has until one is chosen. New text has no outline: its width is 0. */
 export const DEFAULT_TEXT_STROKE = '#000000ff';

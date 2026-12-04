@@ -69,7 +69,6 @@ import { getRenderBox } from '../../geometry/renderBox';
 import { useImageElement } from '../useImageElement';
 import { useSvgImageCanvas } from '../useSvgImageCanvas';
 import { computeSvgPixelScale } from './svgRasterScale';
-import { getDevicePixelRatio } from './viewportMath';
 import { rasteriseRichTextShadow } from './richTextShadow';
 import { shadowPaintOf } from '../../color/shadowPaint';
 import { shadowScreenOffset } from './shadowPaint';
@@ -87,7 +86,7 @@ import type { RichTextShadowInput, ShadowCaster } from './richTextShadow';
 import { measureTextBaselineShift } from './textBaselineShift';
 import { getTextMeasuringContext, measureTextRasterPadding } from './textRasterPadding';
 import { configureZoomScaledFilter, registerZoomScaledFilter } from './zoomScaledFilters';
-import { isItemDoubleClick, itemPressBecameDrag, type ItemPress } from './itemDoubleClick';
+import { pairPress, type ItemPress } from './itemDoubleClick';
 import { openChainHitPad } from '../interactionHitTesting';
 
 // Stable reference so `pivot` prop doesn't trigger reconciliation every render.
@@ -972,19 +971,18 @@ function buildImageAdjustmentFilters(
 
 export const PixiImageContent = memo(function PixiImageContent({
   item,
-  zoom = 1,
-  devicePixelRatio = getDevicePixelRatio(),
+  zoom,
+  devicePixelRatio,
   adjustmentsOnItem = false,
 }: {
   item: ImageCanvasItem;
   /** The zoom an SVG source is rasterised for (see `useSettledZoom`). */
-  zoom?: number;
+  zoom: number;
   /**
    * The window's current device pixel ratio (see `useDevicePixelRatio`), which
-   * an SVG source and the colour adjustments are rasterised for too. Read from
-   * the window when left out.
+   * an SVG source and the colour adjustments are rasterised for too.
    */
-  devicePixelRatio?: number;
+  devicePixelRatio: number;
   /**
    * The item's container applies the colour adjustments, ahead of its blur
    * and shadow filters (see `itemFilters`): the sprite gets none here.
@@ -1236,6 +1234,13 @@ interface PixiItemLayerProps {
    * changes (a browser zoom, a move to a monitor with another pixel density).
    */
   devicePixelRatio: number;
+  /**
+   * The last press on an item or the image being cropped that may still be
+   * the first half of a double-click, and how many presses the page has seen
+   * (see PixiCanvasScene).
+   */
+  lastClickRef: { current: ItemPress | null };
+  pressSerialRef: { readonly current: number };
 }
 
 export function PixiItemLayer({
@@ -1252,35 +1257,9 @@ export function PixiItemLayer({
   zoom,
   rasterZoom,
   devicePixelRatio,
+  lastClickRef,
+  pressSerialRef,
 }: PixiItemLayerProps) {
-  // PixiJS federated events don't include dblclick, so presses on items are
-  // paired here (see itemDoubleClick.ts). One record for the layer: the last
-  // press on an item that may still be the first half of a double-click.
-  const lastClickRef = useRef<ItemPress | null>(null);
-  // Every press on the page is counted before Pixi sees it (capture phase on
-  // the window), so a press anywhere else between two presses on an item -
-  // blank canvas, a handle, another item - breaks the pair. A press whose
-  // held pointer moves far enough is a drag, and never the first half of a
-  // double-click.
-  const pressSerialRef = useRef(0);
-  useEffect(() => {
-    const countPress = () => {
-      pressSerialRef.current += 1;
-    };
-    const dropDraggedPress = (event: PointerEvent) => {
-      const last = lastClickRef.current;
-      if (last && event.buttons & 1 && itemPressBecameDrag(last, event.clientX, event.clientY)) {
-        lastClickRef.current = null;
-      }
-    };
-    window.addEventListener('pointerdown', countPress, true);
-    window.addEventListener('pointermove', dropDraggedPress, true);
-    return () => {
-      window.removeEventListener('pointerdown', countPress, true);
-      window.removeEventListener('pointermove', dropDraggedPress, true);
-    };
-  }, []);
-
   return (
     <>
       {items.map((item) => {
@@ -1315,7 +1294,7 @@ interface PixiItemViewProps {
   canvasHeight: number;
   devicePixelRatio: PixiItemLayerProps['devicePixelRatio'];
   item: RenderableCanvasItem;
-  /** Shared by the layer's items; see PixiItemLayer. */
+  /** Shared by the layer's items and the crop overlay; see PixiCanvasScene. */
   lastClickRef: { current: ItemPress | null };
   /** How many presses the page has seen, this one included while it is handled. */
   pressSerialRef: { readonly current: number };
@@ -1412,13 +1391,13 @@ const PixiItemView = memo(function PixiItemView({
           clientY: nativeEvent.clientY,
           pressSerial: pressSerialRef.current,
         };
-        if (isItemDoubleClick(lastClickRef.current, press)) {
-          lastClickRef.current = null;
+        const { last, isDouble } = pairPress(lastClickRef.current, press);
+        lastClickRef.current = last;
+        if (isDouble) {
           e.stopPropagation();
           onItemDoubleClick(item);
           return;
         }
-        lastClickRef.current = press;
       }
 
       e.stopPropagation();
@@ -1595,9 +1574,9 @@ const PixiItemView = memo(function PixiItemView({
   //
   // The item's turn is read through a ref, not built into the filters, so a
   // rotate gesture reconfigures them instead of building new ones each frame;
-  // the PNG export reconfigures them with the turn the item has then. A
-  // generator is drawn unturned, over the whole canvas.
-  const shadowRotation = item.kind === 'generator' ? 0 : item.rotation;
+  // the PNG export reconfigures them with the turn the item has then. (A
+  // generator's turn is pinned at 0, as it is drawn.)
+  const shadowRotation = item.rotation;
   useLayoutEffect(() => {
     shadowRotationRef.current = shadowRotation;
     if (!itemFilters) return;

@@ -323,7 +323,7 @@ describe('browser font loader', () => {
           ],
           { first: ['Canvas One', 'Broken Canvas', 'Not Bundled'] },
         );
-        void loading.first.then(() => {
+        const firstObserved = loading.first.then(() => {
           firstSettled = true;
         });
         await new Promise((settle) => setTimeout(settle, 0));
@@ -334,6 +334,7 @@ describe('browser font loader', () => {
 
         await finishLoad('/deferred/canvas-one.ttf');
         expect(firstSettled).toBe(true);
+        await firstObserved;
 
         const fonts = await loading.all;
         expect(sourcesInDocumentFonts()).toEqual([

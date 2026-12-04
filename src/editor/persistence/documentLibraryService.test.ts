@@ -9,10 +9,11 @@ import { normalizeProjectDocument } from '../document/documentNormalizer';
 import { serializeProjectDocument } from '../document/documentSchema';
 import type { ProjectDocument } from '../document/documentTypes';
 import { DocumentLibraryService, type DocumentLibraryEntry } from './documentLibraryService';
-import {
-  createDefaultRawDocumentLibraryStore,
-  InMemoryDocumentLibraryStore,
-} from './documentLibraryStore';
+import { IndexedDbDocumentLibraryStore } from './documentLibraryStore';
+import { freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
+
+// Real timers throughout: fake-indexeddb completes requests on macrotasks.
+freshIndexedDbPerTest();
 
 function createEntry(overrides: Partial<DocumentLibraryEntry> = {}): DocumentLibraryEntry {
   return {
@@ -39,7 +40,7 @@ describe('DocumentLibraryService', () => {
   });
 
   it('starts empty', async () => {
-    const service = new DocumentLibraryService(new InMemoryDocumentLibraryStore());
+    const service = new DocumentLibraryService(new IndexedDbDocumentLibraryStore());
 
     await expect(service.listEntries()).resolves.toEqual({ entries: [], complete: true });
     await expect(service.loadPreviews()).resolves.toEqual({});
@@ -47,7 +48,7 @@ describe('DocumentLibraryService', () => {
   });
 
   it('stores a document with its entry and preview and reads them back', async () => {
-    const service = new DocumentLibraryService(new InMemoryDocumentLibraryStore());
+    const service = new DocumentLibraryService(new IndexedDbDocumentLibraryStore());
     const entry = createEntry();
     const document = createDocument({ name: 'Poster' });
 
@@ -59,7 +60,7 @@ describe('DocumentLibraryService', () => {
   });
 
   it('lists the newest save first', async () => {
-    const service = new DocumentLibraryService(new InMemoryDocumentLibraryStore());
+    const service = new DocumentLibraryService(new IndexedDbDocumentLibraryStore());
     await service.save(createEntry({ id: 'old', updatedAt: 100 }), createDocument(), null);
     await service.save(createEntry({ id: 'new', updatedAt: 300 }), createDocument(), null);
     await service.save(createEntry({ id: 'middle', updatedAt: 200 }), createDocument(), null);
@@ -70,7 +71,7 @@ describe('DocumentLibraryService', () => {
   });
 
   it('replaces the saved version when a document is saved again', async () => {
-    const service = new DocumentLibraryService(new InMemoryDocumentLibraryStore());
+    const service = new DocumentLibraryService(new IndexedDbDocumentLibraryStore());
     await service.save(createEntry({ updatedAt: 100 }), createDocument({ background: '#111111' }), null);
 
     await service.save(createEntry({ updatedAt: 200 }), createDocument({ background: '#222222' }), null);
@@ -82,7 +83,7 @@ describe('DocumentLibraryService', () => {
   });
 
   it('keeps the stored preview when a document is saved again without one', async () => {
-    const service = new DocumentLibraryService(new InMemoryDocumentLibraryStore());
+    const service = new DocumentLibraryService(new IndexedDbDocumentLibraryStore());
     await service.save(createEntry(), createDocument(), 'data:image/png;base64,FIRST');
 
     await service.save(createEntry({ updatedAt: 200 }), createDocument(), null);
@@ -93,7 +94,7 @@ describe('DocumentLibraryService', () => {
   });
 
   it('renames a document through its entry, without rewriting the document or its preview', async () => {
-    const store = new InMemoryDocumentLibraryStore();
+    const store = new IndexedDbDocumentLibraryStore();
     const writeDocument = vi.spyOn(store, 'write');
     const service = new DocumentLibraryService(store);
     const entry = createEntry({ name: 'Before' });
@@ -112,7 +113,7 @@ describe('DocumentLibraryService', () => {
   });
 
   it('removes a document with its entry and preview', async () => {
-    const service = new DocumentLibraryService(new InMemoryDocumentLibraryStore());
+    const service = new DocumentLibraryService(new IndexedDbDocumentLibraryStore());
     const kept = createEntry({ id: 'kept' });
     const removed = createEntry({ id: 'removed' });
     await service.save(kept, createDocument(), 'data:image/png;base64,KEPT');
@@ -129,12 +130,12 @@ describe('DocumentLibraryService', () => {
   // thing using an uploaded font: the caller must know the list is not all there is.
   it('logs and leaves out entries it cannot read, and says the listing is incomplete', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const store = new InMemoryDocumentLibraryStore();
+    const store = new IndexedDbDocumentLibraryStore();
     const service = new DocumentLibraryService(store);
     const entry = createEntry();
     await service.save(entry, createDocument(), null);
-    await store.writeEntry('broken', { id: 'broken', name: '' });
-    await store.writeEntry('garbage', 'not an entry');
+    await store.write('broken', { id: 'broken', name: '' }, '{}', null);
+    await store.write('garbage', 'not an entry', '{}', null);
 
     await expect(service.listEntries()).resolves.toEqual({ entries: [entry], complete: false });
     expect(warn).toHaveBeenCalledTimes(2);
@@ -146,7 +147,7 @@ describe('DocumentLibraryService', () => {
   });
 
   it('leaves out previews it cannot read', async () => {
-    const store = new InMemoryDocumentLibraryStore();
+    const store = new IndexedDbDocumentLibraryStore();
     vi.spyOn(store, 'readPreviews').mockResolvedValue([
       { id: 'good', preview: 'data:image/png;base64,AAA' },
       { id: 'empty', preview: '' },
@@ -158,7 +159,7 @@ describe('DocumentLibraryService', () => {
   });
 
   it('fails to load a document that is not a valid project', async () => {
-    const store = new InMemoryDocumentLibraryStore();
+    const store = new IndexedDbDocumentLibraryStore();
     const service = new DocumentLibraryService(store);
     const entry = createEntry();
     await store.write(entry.id, entry, '{"version":1}', null);
@@ -167,7 +168,7 @@ describe('DocumentLibraryService', () => {
   });
 
   it('loads a document whose generator count was stored as a decimal, rounded', async () => {
-    const store = new InMemoryDocumentLibraryStore();
+    const store = new IndexedDbDocumentLibraryStore();
     const service = new DocumentLibraryService(store);
     const entry = createEntry();
     const stored = JSON.parse(
@@ -185,10 +186,10 @@ describe('DocumentLibraryService', () => {
   });
 
   it('runs operations in the order they were asked for', async () => {
-    const store = new InMemoryDocumentLibraryStore();
+    const store = new IndexedDbDocumentLibraryStore();
     vi.spyOn(store, 'write').mockImplementationOnce(async (id, entry, document, preview) => {
       await new Promise((resolve) => setTimeout(resolve, 20));
-      await InMemoryDocumentLibraryStore.prototype.write.call(store, id, entry, document, preview);
+      await IndexedDbDocumentLibraryStore.prototype.write.call(store, id, entry, document, preview);
     });
     const service = new DocumentLibraryService(store);
 
@@ -201,7 +202,7 @@ describe('DocumentLibraryService', () => {
   });
 
   it('keeps working after an operation has failed', async () => {
-    const store = new InMemoryDocumentLibraryStore();
+    const store = new IndexedDbDocumentLibraryStore();
     vi.spyOn(store, 'write').mockRejectedValueOnce(new Error('disk full'));
     const service = new DocumentLibraryService(store);
 
@@ -211,12 +212,10 @@ describe('DocumentLibraryService', () => {
     expect((await service.listEntries()).entries).toHaveLength(1);
   });
 
-  it('keeps the library in memory where IndexedDB is unavailable', () => {
+  it('rejects where IndexedDB is unavailable: there is nowhere else to keep the library', async () => {
     vi.stubGlobal('indexedDB', undefined);
-    try {
-      expect(createDefaultRawDocumentLibraryStore()).toBeInstanceOf(InMemoryDocumentLibraryStore);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const service = new DocumentLibraryService();
+
+    await expect(service.listEntries()).rejects.toThrow('IndexedDB is unavailable.');
   });
 });

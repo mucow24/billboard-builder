@@ -21,6 +21,8 @@ import { PixiImageCropContent, PixiImageCropOverlay } from './PixiImageCropOverl
 import { PixiItemLayer } from './PixiItemLayer';
 import type { ItemPressMode } from './PixiItemLayer';
 import { CHECKERBOARD_ALPHA, CHECKERBOARD_TILE_SCALE, getCheckerboardTile } from './checkerboardTile';
+import { trackPresses, type ItemPress } from './itemDoubleClick';
+import { useWheelKeptFromPage } from './keepWheelFromPage';
 import { PixiHoverOutline, PixiSelectionOverlay } from './PixiSelectionOverlay';
 import type { HoverOutline } from './hoverOutline';
 import { BACKDROP_SIZE, CANVAS_SURFACE_FILL } from './renderConstants';
@@ -202,6 +204,16 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
         app.renderer.resize(size.width, size.height, devicePixelRatio);
       }
     }, [size.width, size.height, devicePixelRatio, rendererReady]);
+
+    // --- Double-clicks ---------------------------------------------------------
+    // PixiJS federated events have no dblclick, so the item layer and the crop
+    // overlay pair presses themselves (see itemDoubleClick.ts). One record for
+    // both: the last press that may still be the first half of a double-click,
+    // and how many presses the page has seen.
+    const lastClickRef = useRef<ItemPress | null>(null);
+    const pressSerialRef = useRef(0);
+    useEffect(() => trackPresses(window, lastClickRef, pressSerialRef), []);
+    useWheelKeptFromPage(appRef, rendererReady);
 
     // --- Federated event wrappers -------------------------------------------
     // @pixi/react sets event handlers as `container.onwheel = fn` properties.
@@ -489,6 +501,8 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
                   zoom={zoom}
                   rasterZoom={rasterZoom}
                   devicePixelRatio={devicePixelRatio}
+                  lastClickRef={lastClickRef}
+                  pressSerialRef={pressSerialRef}
                 />
               </pixiContainer>
               {/* The image being cropped is content too; its controls are not. */}
@@ -496,6 +510,8 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
                 <PixiImageCropContent
                   fullImageItem={cropSession.fullImageItem}
                   previewItem={cropSession.previewItem}
+                  rasterZoom={rasterZoom}
+                  devicePixelRatio={devicePixelRatio}
                 />
               ) : null}
             </pixiContainer>
@@ -525,6 +541,8 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
                 beginCropResize={beginCropResize}
                 commitCropSession={commitCropSession}
                 fullImageItem={cropSession.fullImageItem}
+                lastClickRef={lastClickRef}
+                pressSerialRef={pressSerialRef}
                 previewItem={cropSession.previewItem}
                 toCanvasPointer={toCanvasPointer}
                 zoom={zoom}

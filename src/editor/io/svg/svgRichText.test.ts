@@ -66,20 +66,22 @@ describe('text with tags exported to SVG', () => {
     const gradients = [...svg.matchAll(/<linearGradient id="([^"]+)"[^>]* x1="([^"]+)" y1="([^"]+)" x2="([^"]+)" y2="([^"]+)"/g)].map(
       (match) => [match[1], ...match.slice(2).map(Number)],
     );
-    expect(gradients).toEqual([
-      ['grad-layer-1', 30, 10, 70, 10],
-      ['grad-layer-2', 0, 30, 40, 30],
+    expect(gradients.map(([, ...coordinates]) => coordinates)).toEqual([
+      [30, 10, 70, 10],
+      [0, 30, 40, 30],
     ]);
+    const [first, second] = gradients.map(([id]) => id);
+    expect(first).not.toBe(second);
     expect(pathTags(svg).map((tag) => tag.match(/fill="([^"]+)"/)?.[1])).toEqual([
       '#ffffff',
-      'url(#grad-layer-1)',
-      'url(#grad-layer-2)',
+      `url(#${first})`,
+      `url(#${second})`,
     ]);
   });
 
   it('runs a gradient without an angle from the top of the line box to its bottom', () => {
     const { svg } = exportLayer({ text: '<gradient start=#f00 end=#00f>ab</gradient>' });
-    expect(svg).toMatch(/<linearGradient id="grad-layer-0"[^>]* x1="10" y1="0" x2="10" y2="20">/);
+    expect(svg).toMatch(/<linearGradient id="grad-\d+"[^>]* x1="10" y1="0" x2="10" y2="20">/);
   });
 
   it('defines the layer\'s own gradient once and fills every untagged fragment with it', () => {
@@ -91,10 +93,11 @@ describe('text with tags exported to SVG', () => {
       secondaryFill: '#0000ff',
     });
     expect(svg.match(/<linearGradient /g)).toHaveLength(1);
+    const id = svg.match(/<linearGradient id="([^"]+)"/)?.[1];
     expect(pathTags(svg).map((tag) => tag.match(/fill="([^"]+)"/)?.[1])).toEqual([
-      'url(#grad-layer)',
-      'url(#grad-layer)',
-      'url(#grad-layer)',
+      `url(#${id})`,
+      `url(#${id})`,
+      `url(#${id})`,
     ]);
   });
 

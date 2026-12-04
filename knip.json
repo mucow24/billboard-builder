@@ -26,6 +26,7 @@
   // The trailing ! limits this ignore to the production run.
   "ignoreBinaries": ["vite!"],
   // playwright.config.ts throws unless the e2e queue started it (it refuses a
-  // bare `npx playwright test`), so knip cannot load it. Name its specs here.
-  "playwright": { "config": [], "entry": ["e2e/**/*.spec.ts"] }
+  // bare `npx playwright test`), so knip cannot load it. Name its specs here,
+  // and the style dump that playwright.css-dump.config.ts runs.
+  "playwright": { "config": [], "entry": ["e2e/**/*.spec.ts", "e2e/**/*.dump.ts"] }
 }

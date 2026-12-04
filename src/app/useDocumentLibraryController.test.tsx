@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { resetAppStatus } from './appStatus';
 import { useDocumentLibrarySession } from './documentLibrarySession';
 import {
   nameForCopy,
@@ -390,6 +391,22 @@ describe('useDocumentLibraryController', () => {
         result.current.state.documentId,
       );
       expect(itemIds()).toEqual([]);
+    });
+
+    it('stores nothing as the working copy while autosave is off', async () => {
+      resetAppStatus({ workingCopyReadFailed: true });
+      const saveWorkingCopy = vi.spyOn(defaultCanvasPersistenceService, 'save');
+      const { result } = renderController();
+
+      try {
+        await act(async () => {
+          await result.current.actions.newDocument();
+        });
+      } finally {
+        resetAppStatus();
+      }
+
+      expect(saveWorkingCopy).not.toHaveBeenCalled();
     });
 
     it('adds nothing to the library for a blank canvas', async () => {

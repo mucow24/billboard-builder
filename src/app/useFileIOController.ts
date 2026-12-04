@@ -1,20 +1,14 @@
 import type { CanvasRendererHandle } from '../editor/rendering/renderer/canvasRendererTypes';
 
 import { copyCanvasToClipboard, downloadCanvasAsPng } from '../editor/io/exportPng';
+import { downloadBlob } from '../editor/io/download';
 import { runSvgExport } from '../editor/io/svg/browserSvgExport';
-import { downloadSvg } from '../editor/io/svg/downloadSvg';
-import type { SvgExportWarning } from '../editor/io/svg/svgExportTypes';
+import { formatSvgExportWarnings } from '../editor/io/svg/svgExportMessages';
 import { sanitizeBasename } from '../editor/io/filename';
 import { importImageFile } from '../editor/io/images';
 import { downloadProject } from '../editor/io/projectFile';
 import { createImageItem, DEFAULT_CANVAS_NAME } from '../editor/document/documentDefaults';
 import type { ProjectDocument } from '../editor/document/documentTypes';
-
-function formatSvgExportWarnings(warnings: SvgExportWarning[]): string {
-  const layers = warnings.map((w) => `“${w.itemName}” (${w.fontFamily})`).join(', ');
-  return `Can't export to SVG: ${layers} use system fonts with no embeddable outlines. Switch them to a bundled font to include them.`;
-}
-
 import { getErrorMessage } from './errorUtils';
 
 interface UseFileIOControllerParams {
@@ -62,12 +56,19 @@ export function useFileIOController({
     await handleImageFile(file);
   }
 
-  function handleExport(handle: CanvasRendererHandle | null) {
+  async function handleExport(handle: CanvasRendererHandle | null): Promise<boolean> {
     if (!handle) {
-      return;
+      return false;
     }
-    const basename = sanitizeBasename(document.name, DEFAULT_CANVAS_NAME);
-    void downloadCanvasAsPng(handle, document.canvas.width, document.canvas.height, 1, `${basename}.png`);
+    try {
+      const basename = sanitizeBasename(document.name, DEFAULT_CANVAS_NAME);
+      await downloadCanvasAsPng(handle, document.canvas.width, document.canvas.height, `${basename}.png`);
+      setErrorMessage(null);
+      return true;
+    } catch (error) {
+      setErrorMessage(`Failed to export PNG: ${getErrorMessage(error, 'Unknown error.')}`);
+      return false;
+    }
   }
 
   async function handleExportToClipboard(handle: CanvasRendererHandle | null): Promise<boolean> {
@@ -75,7 +76,7 @@ export function useFileIOController({
       return false;
     }
     try {
-      await copyCanvasToClipboard(handle, document.canvas.width, document.canvas.height, 1);
+      await copyCanvasToClipboard(handle, document.canvas.width, document.canvas.height);
       setErrorMessage(null);
       return true;
     } catch (error) {
@@ -95,7 +96,7 @@ export function useFileIOController({
         return false;
       }
       const basename = sanitizeBasename(document.name, DEFAULT_CANVAS_NAME);
-      downloadSvg(svg, `${basename}.svg`);
+      downloadBlob(new Blob([svg], { type: 'image/svg+xml' }), `${basename}.svg`);
       setErrorMessage(null);
       return true;
     } catch (error) {
@@ -106,8 +107,13 @@ export function useFileIOController({
 
   /** Canvas > Save > To JSON: downloads the document as it is in the editor, unsaved changes included. */
   function handleExportJson() {
-    const basename = sanitizeBasename(document.name, DEFAULT_CANVAS_NAME);
-    downloadProject(document, `${basename}.json`);
+    try {
+      const basename = sanitizeBasename(document.name, DEFAULT_CANVAS_NAME);
+      downloadProject(document, `${basename}.json`);
+      setErrorMessage(null);
+    } catch (error) {
+      setErrorMessage(`Failed to save to JSON: ${getErrorMessage(error, 'Unknown error.')}`);
+    }
   }
 
   return {

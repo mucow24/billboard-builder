@@ -41,22 +41,25 @@ export function getFirstImageFileFromClipboardData(data: DataTransfer | null): F
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error(`Failed to read file: ${file.name}`));
+    reader.onerror = () => reject(unreadableFileError(file));
     reader.onload = () => resolve(String(reader.result));
     reader.readAsDataURL(file);
   });
 }
 
-function readFileAsText(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error(`Failed to read file: ${file.name}`));
-    reader.onload = () => resolve(String(reader.result));
-    reader.readAsText(file);
-  });
+async function readFileAsText(file: File): Promise<string> {
+  try {
+    return await file.text();
+  } catch {
+    throw unreadableFileError(file);
+  }
 }
 
-function getImageDimensions(src: string): Promise<{ width: number; height: number }> {
+function unreadableFileError(file: File) {
+  return new Error(`“${file.name}” could not be read.`);
+}
+
+function getImageDimensions(file: File, src: string): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => {
@@ -65,7 +68,7 @@ function getImageDimensions(src: string): Promise<{ width: number; height: numbe
         height: image.naturalHeight,
       });
     };
-    image.onerror = () => reject(new Error('Failed to load image preview'));
+    image.onerror = () => reject(new Error(`“${file.name}” is not an image the browser can open.`));
     image.src = src;
   });
 }
@@ -76,7 +79,7 @@ export async function importImageFile(file: File): Promise<ImportedImageAsset> {
   }
 
   const src = await readFileAsDataUrl(file);
-  const dimensions = await getImageDimensions(src);
+  const dimensions = await getImageDimensions(file, src);
 
   return {
     src,
@@ -93,7 +96,7 @@ export async function importImageFile(file: File): Promise<ImportedImageAsset> {
 async function importSvgImageFile(file: File): Promise<ImportedImageAsset> {
   const normalized = normalizeSvgForImport(await readFileAsText(file));
   const src = svgTextToDataUrl(normalized.svgText);
-  await getImageDimensions(src);
+  await getImageDimensions(file, src);
 
   return {
     src,

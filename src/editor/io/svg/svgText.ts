@@ -18,7 +18,7 @@ import {
   linearGradientDef,
   wrapItem,
 } from './svgPrimitives';
-import type { SvgExportDeps, SvgExportWarning } from './svgExportTypes';
+import type { SvgExportDeps, SvgExportWarning, SvgIds } from './svgExportTypes';
 
 /**
  * Serialize a text item as glyph outlines (`<path>`). The layout — wrap, line
@@ -44,6 +44,7 @@ export function textSvg(
   effectiveOpacity: number,
   deps: SvgExportDeps,
   defs: string[],
+  ids: SvgIds,
   warnings: SvgExportWarning[],
 ): string {
   const layout = layoutText(item, getRenderBox(item), deps.measurer);
@@ -61,8 +62,8 @@ export function textSvg(
   // Text with tags has a layout of its own, which also places underlines and
   // strikethroughs; other text is untouched by them.
   return layout.rule === 'plain'
-    ? plainTextSvg(item, layout, outline.pieces, effectiveOpacity, defs)
-    : taggedTextSvg(item, layout, outline.pieces, effectiveOpacity, defs);
+    ? plainTextSvg(item, layout, outline.pieces, effectiveOpacity, defs, ids)
+    : taggedTextSvg(item, layout, outline.pieces, effectiveOpacity, defs, ids);
 }
 
 /** Serialize plain text: all of its glyphs in one piece, filled with the item's own fill. */
@@ -72,20 +73,21 @@ function plainTextSvg(
   pieces: OutlinedPiece[],
   effectiveOpacity: number,
   defs: string[],
+  ids: SvgIds,
 ): string {
   const [piece] = pieces;
   if (!piece) return '';
 
-  const fillAttr = gradientOrSolidFill(item, defs, layout.box.width, layout.box.height);
+  const fillAttr = gradientOrSolidFill(item, defs, ids, layout.box.width, layout.box.height);
   // Room around the lines for ink that leaves them, the stroke included.
   const area = outlinedPieceArea(layout, piece);
-  const pathEls = glyphGroupElements(piece.groups, item, fillAttr, area, defs, `bold-${item.id}`);
+  const pathEls = glyphGroupElements(piece.groups, item, fillAttr, area, defs, ids.next('bold'));
   // The outline goes under the fill, and the shadow is cast from both.
   const { stroke } = layout;
   const strokeEls = stroke
-    ? strokeLayer(strokeElements(piece.groups, stroke, item, area, defs, `outline-${item.id}`), stroke)
+    ? strokeLayer(strokeElements(piece.groups, stroke, item, area, defs, ids.next('outline')), stroke)
     : '';
-  const filterAttr = pushTextFilter(item, defs, area);
+  const filterAttr = pushTextFilter(item, defs, ids, area);
   return wrapItem(item, effectiveOpacity, strokeEls + pathEls.join(''), filterAttr);
 }
 
@@ -109,10 +111,11 @@ function taggedTextSvg(
   pieces: OutlinedPiece[],
   effectiveOpacity: number,
   defs: string[],
+  ids: SvgIds,
 ): string {
   // The item's own fill, defined once however many fragments take it.
   let itemFill: string | null = null;
-  const itemFillAttr = () => (itemFill ??= gradientOrSolidFill(item, defs, layout.box.width, layout.box.height));
+  const itemFillAttr = () => (itemFill ??= gradientOrSolidFill(item, defs, ids, layout.box.width, layout.box.height));
 
   const elements: string[] = [];
   // The outline of every fragment, under the fill of every fragment.
@@ -158,33 +161,31 @@ function taggedTextSvg(
     return { fillAttr: itemFillAttr(), colours: item };
   };
 
-  // Each piece numbers the ids of its gradient and mask.
-  pieces.forEach((piece, written) => {
+  pieces.forEach((piece) => {
     if (!piece.fragment) return;
     const line = layout.lines[piece.fragment.line];
     const fragment = line.fragments[piece.fragment.index];
     const left = line.left + fragment.x;
 
-    const fragmentId = `${item.id}-${written}`;
     const { fillAttr, colours } = fillOf(
       fragment.run.paint,
       { x: left, y: line.top, width: fragment.width, height: layout.lineHeight },
-      `grad-${fragmentId}`,
+      ids.next('grad'),
     );
 
     const area = outlinedPieceArea(layout, piece);
     areas.push(area);
-    elements.push(...glyphGroupElements(piece.groups, colours, fillAttr, area, defs, `bold-${fragmentId}`));
+    elements.push(...glyphGroupElements(piece.groups, colours, fillAttr, area, defs, ids.next('bold')));
     if (stroke) {
-      strokeEls.push(...strokeElements(piece.groups, stroke, colours, area, defs, `outline-${fragmentId}`));
+      strokeEls.push(...strokeElements(piece.groups, stroke, colours, area, defs, ids.next('outline')));
     }
   });
 
   // Underlines and strikethroughs, over the glyphs as on the canvas; their
   // outlines go with the glyphs' own, under every fill.
-  layout.decorations.forEach((rect, index) => {
+  layout.decorations.forEach((rect) => {
     const box = `x="${fmt(rect.x)}" y="${fmt(rect.y)}" width="${fmt(rect.width)}" height="${fmt(rect.height)}"`;
-    const { fillAttr } = fillOf(rect.paint, rect.paintBox, `grad-${item.id}-line-${index}`);
+    const { fillAttr } = fillOf(rect.paint, rect.paintBox, ids.next('grad'));
     elements.push(`<rect ${box} ${fillAttr}/>`);
     if (stroke) {
       strokeEls.push(
@@ -197,7 +198,7 @@ function taggedTextSvg(
 
   if (elements.length === 0) return '';
   const inner = (stroke ? strokeLayer(strokeEls, stroke) : '') + elements.join('');
-  return wrapItem(item, effectiveOpacity, inner, pushTextFilter(item, defs, boxAround(areas)));
+  return wrapItem(item, effectiveOpacity, inner, pushTextFilter(item, defs, ids, boxAround(areas)));
 }
 
 interface Area {
@@ -211,7 +212,7 @@ interface Area {
  * The elements that draw the glyph groups, the text's own font first: a `<path>`
  * each, grown into faked bold where the group fakes it by a stroke (see
  * `strokedBoldPath`). `fillAttr` paints them, with the colours of `paint`;
- * `area` has to contain all of their ink; `maskId` is unique in the document.
+ * `area` has to contain all of their ink; `maskId` is unique in the SVG.
  */
 function glyphGroupElements(
   groups: GlyphGroups,
@@ -244,7 +245,7 @@ function glyphGroupElements(
  * fill neither shows. Where `paint`, the colours the glyphs are filled with, is
  * see-through, the stroke is cut back to the outline by a mask
  * (`boldOutlineMask`, `smearOutlineMask`) over `area`, which has to contain
- * all of the text's ink; `maskId` is unique in the document.
+ * all of the text's ink; `maskId` is unique in the SVG.
  *
  * The canvas draws the outline of faked bold from the same glyphs
  * (`outlineShapes`, `rendering/stage/vectorTextOutline`), and decides by the
@@ -379,7 +380,7 @@ function strokedBoldPath(
   strokeWidth: number,
   area: { x: number; y: number; width: number; height: number },
   defs: string[],
-  /** The id of the mask, where one is needed: unique in the document. */
+  /** The id of the mask, where one is needed: unique in the SVG. */
   id: string,
 ): string {
   const outline = ` stroke-width="${fmt(strokeWidth)}" stroke-linejoin="miter" stroke-miterlimit="4"`;
@@ -411,8 +412,8 @@ function strokedBoldPath(
  * bounding box of the glyphs, which has no room for a wide outline or a long
  * shadow and cuts them off.
  */
-function pushTextFilter(item: TextCanvasItem, defs: string[], inkArea: Area): string {
-  const id = `fx-${item.id}`;
+function pushTextFilter(item: TextCanvasItem, defs: string[], ids: SvgIds, inkArea: Area): string {
+  const id = ids.next('fx');
   const def = itemFilterDef(id, item, {
     includeShadow: true,
     shadowStdDevFactor: TEXT_SHADOW_BLUR_TO_STDDEV,
