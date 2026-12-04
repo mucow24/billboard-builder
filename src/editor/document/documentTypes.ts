@@ -189,21 +189,6 @@ export interface PolygonCanvasItem extends BaseCanvasItem, GradientFillItem {
   curveRadius: number;
 }
 
-/**
- * How lines were saved before they became open polygons. Only the schema and
- * the normalizer know this shape: the normalizer turns it into a two-vertex
- * open polygon, so nothing past loading ever sees one.
- */
-export interface LegacyLineCanvasItem extends Omit<BaseCanvasItem, 'kind'> {
-  kind: 'line';
-  stroke: string;
-  strokeWidth: number;
-  startX: number;
-  startY: number;
-  endX: number;
-  endY: number;
-}
-
 export interface GeneratorCanvasItem extends BaseCanvasItem {
   kind: 'generator';
   seed: number;

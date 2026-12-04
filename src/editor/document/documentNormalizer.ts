@@ -12,10 +12,18 @@ import {
   MIN_LINE_STROKE_WIDTH,
 } from './documentDefaults';
 import { normalizeImageAdjustments } from './imageAdjustments';
+import type {
+  FileBandsParams,
+  FileDocument,
+  FileGeneratorParams,
+  FileItem,
+  FileLineItem,
+  FileNode,
+  FileScanlinesParams,
+} from './documentSchema';
 import {
   collectLeafItems,
   normalizeLeafZIndices,
-  isGroupNode,
   updateGeneratorItemSizes,
 } from './sceneGraph';
 import { normalizeTextPadding } from './textPadding';
@@ -27,7 +35,6 @@ import type {
   GeneratorCanvasItem,
   GroupNode,
   ImageCanvasItem,
-  LegacyLineCanvasItem,
   NgonCanvasItem,
   PolygonCanvasItem,
   ProjectDocument,
@@ -195,7 +202,7 @@ function normalizeGradientFill<T extends { fill: string; secondaryFill?: string;
  * Returns the same object when there is nothing to change, so the layer is not
  * drawn again after every edit.
  */
-function roundWholeNumberParams(params: GeneratorParams): GeneratorParams {
+function roundWholeNumberParams<T extends FileGeneratorParams>(params: T): T {
   let rounded: Record<string, unknown> | null = null;
   for (const field of getGenerator(params.generatorType)?.fields ?? []) {
     if (!field.integer) {
@@ -212,7 +219,7 @@ function roundWholeNumberParams(params: GeneratorParams): GeneratorParams {
       rounded[field.key] = repaired;
     }
   }
-  return rounded ? (rounded as unknown as GeneratorParams) : params;
+  return rounded ? (rounded as unknown as T) : params;
 }
 
 /**
@@ -222,7 +229,7 @@ function roundWholeNumberParams(params: GeneratorParams): GeneratorParams {
  * keeps the layer as it looked. Returns the same object when every set is
  * whole.
  */
-function fillToggleGroupParams(params: GeneratorParams): GeneratorParams {
+function fillToggleGroupParams<T extends FileGeneratorParams>(params: T): T {
   let filled: Record<string, unknown> | null = null;
   for (const field of getGenerator(params.generatorType)?.fields ?? []) {
     if (field.type !== 'toggleGroup') {
@@ -236,7 +243,7 @@ function fillToggleGroupParams(params: GeneratorParams): GeneratorParams {
       filled[field.key] = { ...set, ...Object.fromEntries(missing.map((option) => [option.key, false])) };
     }
   }
-  return filled ? (filled as unknown as GeneratorParams) : params;
+  return filled ? (filled as unknown as T) : params;
 }
 
 /**
@@ -250,17 +257,15 @@ function fillToggleGroupParams(params: GeneratorParams): GeneratorParams {
  * Diagonal bands saved before the bands were centered on the item keep their
  * old layout, so they look the same too.
  */
-function normalizeGeneratorParams(savedParams: GeneratorParams): GeneratorParams {
+function normalizeGeneratorParams(savedParams: FileGeneratorParams): GeneratorParams {
   const params = fillToggleGroupParams(roundWholeNumberParams(savedParams));
   if (params.generatorType === 'bands') {
-    return typeof params.stripeCentered === 'boolean'
-      ? params
-      : { ...params, stripeCentered: false };
+    return hasStripeCentered(params) ? params : { ...params, stripeCentered: false };
   }
   if (params.generatorType !== 'scanlines') {
     return params;
   }
-  if (typeof params.opacity === 'number' && Number.isFinite(params.opacity)) {
+  if (hasFiniteOpacity(params)) {
     const opacity = Math.max(0, Math.min(1, params.opacity));
     // The same object when nothing changes, so the layer is not drawn again
     // after every edit (see `roundWholeNumberParams`).
@@ -270,11 +275,22 @@ function normalizeGeneratorParams(savedParams: GeneratorParams): GeneratorParams
   return { ...params, scanlineColor: color, opacity: alpha };
 }
 
+// These two say a layer's settings are already whole, so it can be returned
+// as it is (see `roundWholeNumberParams` on why the same object matters).
+
+function hasStripeCentered(params: FileBandsParams): params is FileBandsParams & { stripeCentered: boolean } {
+  return typeof params.stripeCentered === 'boolean';
+}
+
+function hasFiniteOpacity(params: FileScanlinesParams): params is FileScanlinesParams & { opacity: number } {
+  return typeof params.opacity === 'number' && Number.isFinite(params.opacity);
+}
+
 /**
  * Normalize one item. Also the single place a line saved in the old format
  * (start and end point, no fill) becomes a two-vertex open polygon.
  */
-export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): CanvasItem {
+export function normalizeCanvasItem(item: FileItem): CanvasItem {
   switch (item.kind) {
     case 'text': {
       const normalizedTextItem: TextCanvasItem = {
@@ -287,7 +303,7 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         rotation: clampFinite(item.rotation, 0),
         scaleX: normalizeScale(item.scaleX),
         scaleY: normalizeScale(item.scaleY),
-        zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
+        zIndex: 0,
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
         hidden: Boolean(item.hidden),
@@ -327,7 +343,7 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         rotation: clampFinite(item.rotation, 0),
         scaleX: normalizeScale(item.scaleX),
         scaleY: normalizeScale(item.scaleY),
-        zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
+        zIndex: 0,
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
         hidden: Boolean(item.hidden),
@@ -363,7 +379,7 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         rotation: clampFinite(item.rotation, 0),
         scaleX: normalizeScale(item.scaleX),
         scaleY: normalizeScale(item.scaleY),
-        zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
+        zIndex: 0,
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
         hidden: Boolean(item.hidden),
@@ -386,7 +402,7 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         rotation: clampFinite(item.rotation, 0),
         scaleX: normalizeScale(item.scaleX),
         scaleY: normalizeScale(item.scaleY),
-        zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
+        zIndex: 0,
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
         hidden: Boolean(item.hidden),
@@ -408,7 +424,7 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         rotation: clampFinite(item.rotation, 0),
         scaleX: normalizeScale(item.scaleX),
         scaleY: normalizeScale(item.scaleY),
-        zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
+        zIndex: 0,
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
         hidden: Boolean(item.hidden),
@@ -457,7 +473,7 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         // size from the shape.
         scaleX: 1,
         scaleY: 1,
-        zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
+        zIndex: 0,
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
         hidden: Boolean(item.hidden),
@@ -479,8 +495,8 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
       const endX = clampFinite(item.endX, item.x + item.width);
       const endY = clampFinite(item.endY, item.y + item.height);
       // Drop the old endpoint fields; the vertices carry them from here on.
-      const legacyRest: Omit<LegacyLineCanvasItem, 'startX' | 'startY' | 'endX' | 'endY'> &
-        Partial<LegacyLineCanvasItem> = { ...item };
+      const legacyRest: Omit<FileLineItem, 'startX' | 'startY' | 'endX' | 'endY'> &
+        Partial<FileLineItem> = { ...item };
       delete legacyRest.startX;
       delete legacyRest.startY;
       delete legacyRest.endX;
@@ -501,7 +517,7 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         rotation: 0,
         scaleX: 1,
         scaleY: 1,
-        zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
+        zIndex: 0,
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
         hidden: Boolean(item.hidden),
@@ -532,7 +548,7 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         rotation: 0,
         scaleX: 1,
         scaleY: 1,
-        zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
+        zIndex: 0,
         locked: Boolean(item.locked),
         lockAspectRatio: Boolean(item.lockAspectRatio),
         hidden: Boolean(item.hidden),
@@ -547,8 +563,8 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
   }
 }
 
-function normalizeCanvasNode(node: CanvasNode): CanvasNode {
-  if (isGroupNode(node)) {
+function normalizeCanvasNode(node: FileNode): CanvasNode {
+  if (node.kind === 'group') {
     const normalizedGroupNode: GroupNode = {
       id: typeof node.id === 'string' && node.id.length > 0 ? node.id : crypto.randomUUID(),
       kind: 'group',
@@ -563,7 +579,7 @@ function normalizeCanvasNode(node: CanvasNode): CanvasNode {
   return normalizeCanvasItem(node);
 }
 
-function normalizeCanvasNodes(nodes: CanvasNode[]): CanvasNode[] {
+function normalizeCanvasNodes(nodes: FileNode[]): CanvasNode[] {
   return normalizeLeafZIndices(nodes.map(normalizeCanvasNode));
 }
 
@@ -580,7 +596,9 @@ function normalizeDocumentFonts(
   return fonts.filter((font) => isUsed(font.family));
 }
 
-type ProjectInput = Partial<ProjectDocument> | undefined;
+// A file as the schema accepted it, or a document the editor already holds,
+// which is one too. Anything left out takes the new document's value.
+type ProjectInput = Partial<FileDocument> | undefined;
 
 export function normalizeProjectDocument(
   input: ProjectInput

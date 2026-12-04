@@ -1,24 +1,6 @@
-import type {
-  CanvasItem,
-  CanvasNode,
-  ProjectDocument,
-} from './documentTypes';
-import type { CanvasNodeFileV2, ProjectFile, ProjectFileV2 } from './documentFileDto';
-import { normalizeProjectDocument } from './documentNormalizer';
+import type { CanvasNode, ProjectDocument } from './documentTypes';
+import type { CanvasNodeFileV2, ProjectFileV2 } from './documentFileDto';
 import { isGroupNode } from './sceneGraph';
-
-function toRuntimeNode(node: CanvasNodeFileV2): CanvasNode {
-  if (node.kind === 'group') {
-    return {
-      ...node,
-      children: node.children.map(toRuntimeNode),
-    };
-  }
-  return {
-    ...node,
-    zIndex: 0,
-  } as CanvasItem;
-}
 
 function toFileNode(node: CanvasNode): CanvasNodeFileV2 {
   if (isGroupNode(node)) {
@@ -41,11 +23,4 @@ export function documentToFileDto(document: ProjectDocument): ProjectFileV2 {
     nodes: document.nodes.map(toFileNode),
     fonts: document.fonts,
   };
-}
-
-export function fileDtoToDocument(fileDocument: ProjectFile): ProjectDocument {
-  return normalizeProjectDocument({
-    ...fileDocument,
-    nodes: fileDocument.nodes.map(toRuntimeNode),
-  });
 }

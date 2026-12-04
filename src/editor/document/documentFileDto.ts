@@ -21,5 +21,3 @@ export interface ProjectFileV2 {
   nodes: CanvasNodeFileV2[];
   fonts: DocumentFontReference[];
 }
-
-export type ProjectFile = ProjectFileV2;

@@ -1,9 +1,8 @@
 import { z } from 'zod';
 
-import { fileDtoToDocument, documentToFileDto } from './documentCodec';
+import { documentToFileDto } from './documentCodec';
 import { normalizeProjectDocument } from './documentNormalizer';
 import type { CanvasNode, ProjectDocument } from './documentTypes';
-import type { ProjectFile } from './documentFileDto';
 
 const CanvasShadowSchema = z.object({
   color: z.string(),
@@ -305,21 +304,34 @@ const CanvasItemSchema = z.discriminatedUnion('kind', [
   GeneratorCanvasItemSchema,
 ]);
 
-const CanvasNodeSchema: z.ZodTypeAny = z.lazy(() =>
-  z.discriminatedUnion('kind', [
-    z.object({
-      id: z.string().min(1),
-      kind: z.literal('group'),
-      name: z.string().min(1),
-      // The normalizer takes a group saved without them as unlocked and visible.
-      locked: z.boolean().optional(),
-      hidden: z.boolean().optional(),
-      opacity: z.number().min(0).max(1),
-      children: z.array(CanvasNodeSchema),
-    }),
-    CanvasItemSchema,
-  ])
-);
+const GroupFieldsSchema = z.object({
+  id: z.string().min(1),
+  kind: z.literal('group'),
+  name: z.string().min(1),
+  // The normalizer takes a group saved without them as unlocked and visible.
+  locked: z.boolean().optional(),
+  hidden: z.boolean().optional(),
+  opacity: z.number().min(0).max(1),
+});
+
+// A group holds nodes, so the node types refer to each other. TypeScript cannot
+// infer a type that goes round a union, so these two are declared, and the
+// schema is checked against them.
+export interface FileGroupNode extends z.infer<typeof GroupFieldsSchema> {
+  children: FileNode[];
+}
+export type FileNode = FileGroupNode | FileItem;
+
+const GroupNodeSchema = GroupFieldsSchema.extend({
+  get children(): z.ZodArray<z.ZodType<FileNode>> {
+    return z.array(CanvasNodeSchema);
+  },
+});
+
+const CanvasNodeSchema: z.ZodType<FileNode> = z.discriminatedUnion('kind', [
+  GroupNodeSchema,
+  CanvasItemSchema,
+]);
 
 const ProjectFileSchema = z.object({
   version: z.literal(2),
@@ -340,14 +352,23 @@ const ProjectFileSchema = z.object({
   ),
 });
 
+// What a file holds once the schema has accepted it: the normalizer's input.
+// Its output is the strict document of documentTypes.ts. A file may leave out
+// what older builds did not save, and may hold a line in its old shape.
+export type FileLineItem = z.infer<typeof LineCanvasItemSchema>;
+export type FileGeneratorParams = z.infer<typeof GeneratorParamsSchema>;
+export type FileBandsParams = z.infer<typeof BandsGeneratorParamsSchema>;
+export type FileScanlinesParams = z.infer<typeof ScanlinesGeneratorParamsSchema>;
+export type FileItem = z.infer<typeof CanvasItemSchema>;
+export type FileDocument = z.infer<typeof ProjectFileSchema>;
+
 export function parseProjectDocument(input: unknown): ProjectDocument {
-  const parsedFile = ProjectFileSchema.parse(input) as ProjectFile;
-  return fileDtoToDocument(parsedFile);
+  return normalizeProjectDocument(ProjectFileSchema.parse(input));
 }
 
 export function parseCanvasNodes(input: unknown): CanvasNode[] {
-  const parsedNodes = z.array(CanvasNodeSchema).parse(input) as CanvasNode[];
-  return normalizeProjectDocument({ version: 2, nodes: parsedNodes }).nodes;
+  const nodes = z.array(CanvasNodeSchema).parse(input);
+  return normalizeProjectDocument({ version: 2, nodes }).nodes;
 }
 
 export function serializeProjectDocument(document: ProjectDocument): string {

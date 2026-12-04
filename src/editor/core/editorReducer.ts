@@ -208,7 +208,7 @@ function applyDocumentCommandWithEffects(
       break;
     case 'load_document':
       result = {
-        nextDocument: normalizeProjectDocument(command.document as ProjectDocument),
+        nextDocument: normalizeProjectDocument(command.document),
       };
       break;
   }
