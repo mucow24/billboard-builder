@@ -552,4 +552,65 @@ test.describe('outline of faked bold', () => {
       }
     }
   });
+
+  // The outline is drawn from the glyph's contours (`vectorTextOutline`), the
+  // fill by the browser. Where a TrueType glyph's left side bearing differs from
+  // where its coordinates start, the browser draws it by the bearing, and so
+  // must the contours: Rahkshi Font's B was outlined 125 px left of its fill.
+  test('sits on the fill of a glyph drawn by its left side bearing', async ({ page }) => {
+    await openFreshEditor(page);
+    await waitForBundledFonts(page);
+    const cell = { width: 700, height: 320 };
+    await uploadProject(page, {
+      ...createProjectDocument([
+        createTextFixture({
+          id: 'faked-bold-bearing',
+          text: 'B',
+          fontFamily: 'Rahkshi Font',
+          fontWeight: 'bold',
+          fontSize: 200,
+          fill: '#ffffff40',
+          x: 250,
+          y: 40,
+          width: 400,
+          height: 240,
+          stroke: STROKE,
+          strokeWidth: STROKE_WIDTH,
+        }),
+      ]),
+      canvas: cell,
+    });
+    const pngDownload = await captureDownload(page, async () => {
+      await clickToolbarPopoverItem(page, 'Export', 'PNG');
+    });
+    const png = await fs.readFile(await pngDownload.path());
+    await fs.writeFile(test.info().outputPath('faked-bold-bearing.png'), png);
+
+    // Left and right edges of the outline (red: the fill over it leaves it red)
+    // and of the fill seen alone (light), across the whole canvas.
+    const edges = await page.evaluate(async (source) => {
+      const context = await window.__bbDecodeImage!(source, { willReadFrequently: true });
+      const { data, width, height } = context.getImageData(0, 0, context.canvas.width, context.canvas.height);
+      const outline = { left: Infinity, right: -Infinity };
+      const fill = { left: Infinity, right: -Infinity };
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const at = (y * width + x) * 4;
+          if (data[at + 3] < 32) continue;
+          const edge = data[at + 1] < 128 ? outline : fill;
+          edge.left = Math.min(edge.left, x);
+          edge.right = Math.max(edge.right, x);
+        }
+      }
+      return { outline, fill };
+    }, `data:image/png;base64,${png.toString('base64')}`);
+
+    // The outline reaches past the fill by as much on the left as on the right.
+    const left = edges.fill.left - edges.outline.left;
+    const right = edges.outline.right - edges.fill.right;
+    expect(Number.isFinite(left) && Number.isFinite(right), `edges ${JSON.stringify(edges)}`).toBe(true);
+    expect(Math.abs(left - right), `outline past the fill: ${left} px on the left, ${right} px on the right`).toBeLessThanOrEqual(1.5);
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(left).toBeLessThanOrEqual(STROKE_WIDTH + 2);
+  });
 });
