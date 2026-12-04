@@ -1,5 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
+
+import { useHoverIntent } from './popover/useHoverIntent';
 
 /**
  * How long the pointer may be off a family's row, on its way to the submenu or
@@ -40,7 +42,11 @@ export function useSubmenuHoverIntent({
   followRow,
   closeSubmenu,
 }: SubmenuHoverIntentOptions) {
-  const switchTimerRef = useRef<number | null>(null);
+  const intent = useHoverIntent<string>({
+    openKey: openRowKey,
+    delay: SUBMENU_SWITCH_DELAY_MS,
+    onChange: followRow,
+  });
   // Where the pointer last was, the row it was on, and whether the menu has
   // scrolled since: see `handleListPointerMove`.
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
@@ -49,56 +55,14 @@ export function useSubmenuHoverIntent({
   // Where the row of the open submenu was when the submenu was placed beside it.
   const openRowTopRef = useRef(0);
 
-  useEffect(
-    () => () => {
-      if (switchTimerRef.current !== null) {
-        window.clearTimeout(switchTimerRef.current);
-      }
-    },
-    [],
-  );
-
-  function clearSwitchTimer() {
-    if (switchTimerRef.current !== null) {
-      window.clearTimeout(switchTimerRef.current);
-      switchTimerRef.current = null;
-    }
-  }
-
-  /** Closes the submenu unless the pointer comes back to it, or to its row, in a moment. */
-  function closeSubmenuSoon() {
-    clearSwitchTimer();
-    if (openRowKey !== null) {
-      switchTimerRef.current = window.setTimeout(() => {
-        switchTimerRef.current = null;
-        closeSubmenu();
-      }, SUBMENU_SWITCH_DELAY_MS);
-    }
-  }
-
   /**
    * The pointer came onto a row, or left the rows (`null`: a header, say). If
    * the row has scrolled away by the time the submenu would open, the pointer
    * is no longer on it, and its submenu stays shut.
    */
   function handleRowHover(rowKey: string | null, rowElement: Element | null) {
-    if (rowKey !== null && rowKey === openRowKey) {
-      clearSwitchTimer();
-      return;
-    }
     const rowTop = rowElement?.getBoundingClientRect().top;
-    const follow = () => {
-      switchTimerRef.current = null;
-      const rowIsInPlace =
-        !rowElement || rowTop === undefined || !rowHasMoved(rowElement, rowTop);
-      followRow(rowIsInPlace ? rowKey : null);
-    };
-    clearSwitchTimer();
-    if (openRowKey === null) {
-      follow();
-    } else {
-      switchTimerRef.current = window.setTimeout(follow, SUBMENU_SWITCH_DELAY_MS);
-    }
+    intent.enter(rowKey, () => !rowElement || rowTop === undefined || !rowHasMoved(rowElement, rowTop));
   }
 
   /**
@@ -145,12 +109,12 @@ export function useSubmenuHoverIntent({
 
   function handleMenuPointerLeave() {
     hoveredRowKeyRef.current = null;
-    closeSubmenuSoon();
+    intent.leave();
   }
 
   return {
-    clearSwitchTimer,
-    closeSubmenuSoon,
+    clearSwitchTimer: intent.cancel,
+    closeSubmenuSoon: intent.leave,
     handleListPointerMove,
     handleMenuPointerLeave,
     handleScroll,

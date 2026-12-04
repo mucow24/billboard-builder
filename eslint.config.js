@@ -97,7 +97,6 @@ export const documentListenerDebt = [
   'src/app/useEditorShortcuts.ts', // Stays: the canvas shortcuts' own listener, which B6 makes one module listener.
   'src/editor/rendering/useCropSession.ts', // TEMPORARY until E8: useCropSession goes into the interaction machine.
   'src/editor/ui/inspector/useListReorder.ts', // Stays: Escape cancels a row drag, which is no popover.
-  'src/editor/ui/useFontMenuPlacement.ts', // TEMPORARY until D4 moves the font menu onto the popover hooks.
   'src/editor/ui/useModalDialog.ts', // Stays: a modal dialog's Escape and focus, from outside the dialog too.
 ];
 

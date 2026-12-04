@@ -4,7 +4,6 @@ import type {
   MouseEvent as ReactMouseEvent,
   RefObject,
 } from 'react';
-import { createPortal } from 'react-dom';
 
 import { buildFontMenuSections, fontMenuEntryName } from '../fonts/fontMenuSections';
 import { useFontImport } from './FontImportContext';
@@ -22,8 +21,9 @@ import {
 import type { Entry, MenuKeyContext, MenuKeyResult, MenuKeyState, MenuRow } from './fontMenuModel';
 import { FontMenuImports, FontMenuSection } from './FontMenuSection';
 import { FontWeightSubmenu } from './FontWeightSubmenu';
+import { PopoverPortal } from './popover/PopoverPortal';
+import { useEscapeStack } from './popover/useEscapeStack';
 import { useFontMenuFocus } from './useFontMenuFocus';
-import type { TabOutDirection } from './useFontMenuFocus';
 import { useFontMenuPlacement } from './useFontMenuPlacement';
 import { useFontPreviewsInView } from './useFontPreviewsInView';
 import { useSubmenuHoverIntent } from './useSubmenuHoverIntent';
@@ -32,8 +32,11 @@ import { useSubmenuHoverIntent } from './useSubmenuHoverIntent';
 const IMPORT_SECTION_ID = 'import';
 
 interface FontMenuProps {
-  /** The font control the menu hangs from. A press on it is not a press outside the menu. */
+  /** The font control the menu hangs from. */
   anchorRef: RefObject<HTMLDivElement | null>;
+  /** Where the menu writes its own element, and its weight submenu's: both are inside the popover. */
+  popoverRef: RefObject<HTMLDivElement | null>;
+  submenuRef: RefObject<HTMLDivElement | null>;
   collapsedSections: ReadonlySet<string>;
   entries: readonly Entry[];
   menuId: string;
@@ -45,9 +48,9 @@ interface FontMenuProps {
   selectedFontIndex: number;
   triggerRef: RefObject<HTMLButtonElement | null>;
   onClose: (restoreFocus: boolean) => void;
+  /** The popover's own keys: Tab past the first or the last of the menu's Tab stops leaves the menu. */
+  onPopoverKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
   onSelect: (fontIndex: number) => void;
-  /** Tab past the first or the last of the menu's Tab stops: the menu closes, and the focus goes back to the control. */
-  onTabOut: (direction: TabOutDirection) => void;
   onToggleSection: (sectionId: string) => void;
 }
 
@@ -58,6 +61,8 @@ interface FontMenuProps {
  */
 export function FontMenu({
   anchorRef,
+  popoverRef,
+  submenuRef,
   collapsedSections,
   entries,
   menuId,
@@ -66,13 +71,11 @@ export function FontMenu({
   selectedFontIndex,
   triggerRef,
   onClose,
+  onPopoverKeyDown,
   onSelect,
-  onTabOut,
   onToggleSection,
 }: FontMenuProps) {
-  const popoverRef = useRef<HTMLDivElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
-  const submenuRef = useRef<HTMLDivElement | null>(null);
   const submenuId = `${menuId}-submenu`;
 
   const fontImport = useFontImport();
@@ -157,26 +160,34 @@ export function FontMenu({
     }
   }
 
-  useFontMenuPlacement({
+  const placeMenu = useFontMenuPlacement({
     anchorRef,
     popoverRef,
     scrollerRef,
-    submenuRef,
     focusId: initialRow.listId,
     scrollToId: initialRow.domId,
-    onClose,
   });
 
   // After the menu is placed and its selected row scrolled to.
   const showFontPreviewsInView = useFontPreviewsInView(scrollerRef);
   const focus = useFontMenuFocus({
-    anchorRef,
     popoverRef,
     scrollerRef,
-    submenuRef,
     activeListId: activeRow ? getSectionListId(menuId, activeRow.sectionId) : null,
-    onClose,
-    onTabOut,
+  });
+
+  // The submenu takes Escape of its own while the list, which drives it, has
+  // the focus: it closes, and the focus stays on the list. With the focus on
+  // a header or an import command, Escape closes the whole menu.
+  useEscapeStack(openFamily !== null, {
+    parts: { anchorRef: popoverRef, panelRef: submenuRef },
+    triggerRef: popoverRef,
+    keyboardIn: () => {
+      const focused = document.activeElement;
+      return focused?.getAttribute('role') === 'listbox' && Boolean(popoverRef.current?.contains(focused));
+    },
+    keepsFocus: true,
+    close: closeSubmenu,
   });
 
   function toggleSection(sectionId: string) {
@@ -209,10 +220,13 @@ export function FontMenu({
     }
   }
 
-  /** The keys of a list go to `menuKey`; Escape anywhere in the menu closes it. */
+  /**
+   * The keys of a list go to `menuKey`; Escape anywhere in the menu closes it.
+   * Escape and Tab are the popover's first (`useEscapeStack`, `usePopover`).
+   */
   function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Tab') {
-      focus.handleTab(event);
+    onPopoverKeyDown(event);
+    if (event.defaultPrevented) {
       return;
     }
     const inList = event.target instanceof Element && event.target.getAttribute('role') === 'listbox';
@@ -252,13 +266,12 @@ export function FontMenu({
 
   return (
     <>
-      {createPortal(
+      <PopoverPortal panelRef={popoverRef} place={placeMenu}>
         <div
           ref={popoverRef}
           id={menuId}
           className="font-family-picker-popover"
           data-editor-interactive="true"
-          onBlur={focus.handleBlur}
           onKeyDown={handleKeyDown}
           onMouseDown={focus.handleMouseDown}
           onPointerLeave={hover.handleMenuPointerLeave}
@@ -306,9 +319,8 @@ export function FontMenu({
               ))}
             </div>
           </div>
-        </div>,
-        document.body,
-      )}
+        </div>
+      </PopoverPortal>
       {openFamily && openRowDomId ? (
         <FontWeightSubmenu
           activeMemberIndex={keyState.activeMemberIndex}

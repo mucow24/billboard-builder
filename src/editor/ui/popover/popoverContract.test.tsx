@@ -1,9 +1,10 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ColorPickerControl } from '../ColorPickerControl';
+import { FontFamilyPicker } from '../FontFamilyPicker';
 import { Toolbar } from '../Toolbar';
 import { ToolPalette } from '../ToolPalette';
 
@@ -842,5 +843,173 @@ describe('3. Colour panel', () => {
     expect(onChange).toHaveBeenLastCalledWith('#abcdef33');
     expect(panelIsOpen()).toBe(false);
     expect(trigger).toHaveFocus();
+  });
+});
+
+describe('5. Font menu and weight submenu', () => {
+  function renderPicker() {
+    const onChange = vi.fn();
+    render(
+      <div>
+        <span id="font-family-label">Font family</span>
+        <FontFamilyPicker
+          fonts={['Arial', 'Barlow', 'Barlow Black', 'Barlow Light', 'Georgia'].map((family) => ({
+            family,
+            sourceName: family,
+            kind: 'bundled' as const,
+          }))}
+          labelId="font-family-label"
+          onChange={onChange}
+          value="Arial"
+        />
+        <button type="button">After</button>
+      </div>,
+    );
+    return { onChange, trigger: button('Font family') };
+  }
+  const list = () => screen.queryByRole('listbox', { name: 'All fonts' });
+  const submenu = () => screen.queryByRole('listbox', { name: 'Barlow weights' });
+
+  it('Tab on the trigger, menu open: goes to the first stop; focus leaving the control closes', async () => {
+    const user = userEvent.setup();
+    const { trigger } = renderPicker();
+    await user.click(trigger);
+    await user.click(button('Next font'));
+    expect(list()).toBeInTheDocument();
+    focus(trigger);
+    await user.tab();
+    expect(button('All fonts')).toHaveFocus();
+    focus(button('After'));
+    expect(list()).toBeNull();
+  });
+
+  it('Tab inside the menu, and past its last stop: closes, focus to Next font', async () => {
+    const user = userEvent.setup();
+    const { trigger } = renderPicker();
+    await user.click(trigger);
+    expect(list()).toHaveFocus();
+    await user.tab();
+    expect(list()).toBeNull();
+    expect(button('Next font')).toHaveFocus();
+  });
+
+  it('Shift+Tab: past the first stop, closes and focuses the trigger', async () => {
+    const user = userEvent.setup();
+    const { trigger } = renderPicker();
+    await user.click(trigger);
+    await user.tab({ shift: true });
+    expect(button('All fonts')).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(list()).toBeNull();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('Escape: closes, focus to the trigger, and the key is taken', async () => {
+    const user = userEvent.setup();
+    const { trigger } = renderPicker();
+    await user.click(trigger);
+    await user.keyboard('{Escape}');
+    expect(list()).toBeNull();
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(escapesTaken).toEqual([true]);
+  });
+
+  it('Escape with the weight submenu open: from the list only the submenu closes; from a header the whole menu', async () => {
+    const user = userEvent.setup();
+    const { trigger } = renderPicker();
+    await user.click(trigger);
+    await user.keyboard('{ArrowDown}{ArrowLeft}');
+    expect(submenu()).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(submenu()).toBeNull();
+    expect(list()).toHaveFocus();
+
+    await user.hover(screen.getByRole('option', { name: 'Barlow' }));
+    expect(submenu()).toBeInTheDocument();
+    focus(button('All fonts'));
+    await user.keyboard('{Escape}');
+    expect(list()).toBeNull();
+    expect(trigger).toHaveFocus();
+    expect(escapesTaken).toEqual([true, true]);
+  });
+
+  it('Click outside: a press outside the control, menu and submenu closes, without moving focus', async () => {
+    const user = userEvent.setup();
+    const { trigger } = renderPicker();
+    await user.click(trigger);
+    await user.hover(screen.getByRole('option', { name: 'Barlow' }));
+    fireEvent.pointerDown(screen.getByRole('option', { name: 'Barlow Black' }));
+    fireEvent.pointerDown(button('Previous font'));
+    expect(list()).toBeInTheDocument();
+    fireEvent.pointerDown(button('After'));
+    expect(list()).toBeNull();
+    expect(trigger).not.toHaveFocus();
+  });
+
+  it('Focus leaving: to an element outside closes; to the trigger or nowhere keeps it open', async () => {
+    const user = userEvent.setup();
+    const { trigger } = renderPicker();
+    await user.click(trigger);
+    focus(trigger);
+    blurToNowhere();
+    expect(list()).toBeInTheDocument();
+    focus(button('After'));
+    expect(list()).toBeNull();
+  });
+
+  it('Pointer: the weight submenu opens at once, gives way after 200 ms, and the menu has no hover', async () => {
+    const user = userEvent.setup();
+    const { trigger } = renderPicker();
+    await user.hover(trigger);
+    expect(list()).toBeNull();
+    await user.click(trigger);
+    await user.hover(screen.getByRole('option', { name: 'Barlow' }));
+    expect(submenu()).toBeInTheDocument();
+    await user.hover(screen.getByRole('option', { name: 'Georgia' }));
+    expect(submenu()).toBeInTheDocument();
+    await sleep(300);
+    expect(submenu()).toBeNull();
+  });
+
+  it('Re-clicking the trigger: closes; focus stays on the trigger', async () => {
+    const user = userEvent.setup();
+    const { trigger } = renderPicker();
+    await user.click(trigger);
+    await user.click(trigger);
+    expect(list()).toBeNull();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('Opening a sibling popover: a press on Previous or Next font is inside; the menu stays and the font steps', async () => {
+    const user = userEvent.setup();
+    const { onChange, trigger } = renderPicker();
+    await user.click(trigger);
+    await user.click(button('Next font'));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(list()).toBeInTheDocument();
+  });
+
+  it('Opening by keyboard: Enter, Space, ArrowDown or ArrowUp; the list takes the focus', async () => {
+    const user = userEvent.setup();
+    const { trigger } = renderPicker();
+    for (const key of ['{Enter}', ' ', '{ArrowDown}', '{ArrowUp}']) {
+      focus(trigger);
+      await user.keyboard(key);
+      expect(list()).toHaveFocus();
+      await user.keyboard('{Escape}');
+    }
+  });
+
+  it('Choosing an item: closes, focus to the trigger', async () => {
+    const user = userEvent.setup();
+    const { onChange, trigger } = renderPicker();
+    await user.click(trigger);
+    await user.click(screen.getByRole('option', { name: 'Georgia' }));
+    expect(onChange).toHaveBeenCalledWith('Georgia');
+    expect(list()).toBeNull();
+    await waitFor(() => expect(trigger).toHaveFocus());
+    // Its panels are drawn on the body and are the editor's own.
+    await user.click(trigger);
+    expect(list()!.closest('.font-family-picker-popover')).toHaveAttribute('data-editor-interactive', 'true');
   });
 });

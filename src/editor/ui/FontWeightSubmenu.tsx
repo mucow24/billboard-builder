@@ -1,10 +1,9 @@
-import { useLayoutEffect } from 'react';
 import type { RefObject } from 'react';
-import { createPortal } from 'react-dom';
 
 import { getFontPreviewFamily, getMemberDomId } from './fontMenuModel';
 import type { FamilyEntry } from './fontMenuModel';
 import { placeFontSubmenu } from './fontMenuPlacement';
+import { PopoverPortal } from './popover/PopoverPortal';
 
 interface FontWeightSubmenuProps {
   activeMemberIndex: number;
@@ -49,77 +48,72 @@ export function FontWeightSubmenu({
   // The submenu is drawn outside the menu, which scrolls and would clip it, so
   // it is placed by hand: beside its family's row, to the left of the menu, and
   // inside the window. This runs before the browser paints, and writes the
-  // place straight onto the element: nothing is drawn twice.
-  useLayoutEffect(() => {
-    function placeSubmenu() {
-      const row = document.getElementById(rowDomId);
-      const scroller = scrollerRef.current;
-      const submenu = elementRef.current;
-      if (!row || !scroller || !submenu) {
-        return;
-      }
-      const rowRect = row.getBoundingClientRect();
-      rowTopRef.current = rowRect.top;
-      const { left, top } = placeFontSubmenu(
-        {
-          row: rowRect,
-          list: scroller.getBoundingClientRect(),
-          // The menu's own box, border included, is the scrolling list's parent.
-          menu: (scroller.parentElement ?? scroller).getBoundingClientRect(),
-          submenu: submenu.getBoundingClientRect(),
-        },
-        { width: window.innerWidth, height: window.innerHeight },
-      );
-      submenu.style.left = `${left}px`;
-      submenu.style.top = `${top}px`;
+  // place straight onto the element: nothing is drawn twice. The menu's own
+  // scrolling does not move it: the submenu closes when its row scrolls away.
+  function placeSubmenu(submenu: HTMLElement) {
+    const row = document.getElementById(rowDomId);
+    const scroller = scrollerRef.current;
+    if (!row || !scroller) {
+      return;
     }
+    const rowRect = row.getBoundingClientRect();
+    rowTopRef.current = rowRect.top;
+    const { left, top } = placeFontSubmenu(
+      {
+        row: rowRect,
+        list: scroller.getBoundingClientRect(),
+        // The menu's own box, border included, is the scrolling list's parent.
+        menu: (scroller.parentElement ?? scroller).getBoundingClientRect(),
+        submenu: submenu.getBoundingClientRect(),
+      },
+      { width: window.innerWidth, height: window.innerHeight },
+    );
+    submenu.style.left = `${left}px`;
+    submenu.style.top = `${top}px`;
+  }
 
-    placeSubmenu();
-    window.addEventListener('resize', placeSubmenu);
-    return () => window.removeEventListener('resize', placeSubmenu);
-  }, [rowDomId, family, rowTopRef, scrollerRef, elementRef]);
-
-  return createPortal(
-    <div
-      id={id}
-      ref={elementRef}
-      aria-label={`${family.label} weights`}
-      className="font-family-picker-submenu"
-      data-editor-interactive="true"
-      data-testid="font-family-picker-submenu"
-      role="listbox"
-      // Clicking in the submenu must not take the focus, and the keys, from the menu.
-      onMouseDown={(event) => event.preventDefault()}
-      onPointerEnter={onPointerEnter}
-      onPointerLeave={onPointerLeave}
-    >
-      {family.members.map((member, memberIndex) => {
-        const isSelected = member.option.family === selectedFamily;
-        return (
-          <div
-            key={`${member.option.kind}-${member.option.family}`}
-            id={getMemberDomId(menuId, member.index)}
-            aria-label={`${family.label} ${member.label}`}
-            aria-selected={isSelected}
-            className={[
-              'font-family-picker-option',
-              'font-family-picker-member',
-              memberIndex === activeMemberIndex ? 'active' : '',
-              isSelected ? 'selected' : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
-            role="option"
-            style={{ fontFamily: getFontPreviewFamily(member.option.family) }}
-            title={member.option.family}
-            onClick={() => onSelect(member.index)}
-            onPointerEnter={() => onActivateMember(memberIndex)}
-          >
-            <span className="font-family-picker-option-text">{member.label}</span>
-          </div>
-        );
-      })}
-    </div>,
-    document.body,
+  return (
+    <PopoverPortal panelRef={elementRef} place={placeSubmenu} placeKey={rowDomId} scrollsWithin={[scrollerRef]}>
+      <div
+        id={id}
+        ref={elementRef}
+        aria-label={`${family.label} weights`}
+        className="font-family-picker-submenu"
+        data-editor-interactive="true"
+        data-testid="font-family-picker-submenu"
+        role="listbox"
+        // Clicking in the submenu must not take the focus, and the keys, from the menu.
+        onMouseDown={(event) => event.preventDefault()}
+        onPointerEnter={onPointerEnter}
+        onPointerLeave={onPointerLeave}
+      >
+        {family.members.map((member, memberIndex) => {
+          const isSelected = member.option.family === selectedFamily;
+          return (
+            <div
+              key={`${member.option.kind}-${member.option.family}`}
+              id={getMemberDomId(menuId, member.index)}
+              aria-label={`${family.label} ${member.label}`}
+              aria-selected={isSelected}
+              className={[
+                'font-family-picker-option',
+                'font-family-picker-member',
+                memberIndex === activeMemberIndex ? 'active' : '',
+                isSelected ? 'selected' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              role="option"
+              style={{ fontFamily: getFontPreviewFamily(member.option.family) }}
+              title={member.option.family}
+              onClick={() => onSelect(member.index)}
+              onPointerEnter={() => onActivateMember(memberIndex)}
+            >
+              <span className="font-family-picker-option-text">{member.label}</span>
+            </div>
+          );
+        })}
+      </div>
+    </PopoverPortal>
   );
 }
