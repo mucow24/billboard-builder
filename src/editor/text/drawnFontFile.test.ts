@@ -121,6 +121,22 @@ describe('drawnFontFile', () => {
       });
     });
 
+    // Pins the inference behind the bold-reference bug (fontListReferences.test.ts):
+    // bold Barlow text that got a saved reference to Barlow Black because Black
+    // loaded first is still outlined from Barlow's Bold file. The file comes from
+    // the registered files alone; this function, which SVG export
+    // (`loadRunOutline`) and the faked-bold outline (`vectorTextOutline`) both
+    // take their file from, is given no document and so no references.
+    it("is Barlow's own Bold for bold Barlow, whether or not Barlow Black registered first", () => {
+      const black = file('Barlow Black', 'Barlow-Black.ttf', '400');
+      const bold = barlow[0];
+      const blackFirst = [black, ...barlow, notoEmoji];
+      const blackLast = [...barlow, black, notoEmoji];
+
+      expect(drawnFontFile(textItem('Barlow', 'bold'), 'own', blackFirst)).toEqual({ file: bold });
+      expect(drawnFontFile(textItem('Barlow', 'bold'), 'own', blackLast)).toEqual({ file: bold });
+    });
+
     it('does not fake the bold of its emoji: the text is asked for in the regular weight', () => {
       expect(drawnFontFile(textItem('Foo Light', 'bold'), 'fallback', fonts)).toEqual({ file: notoEmoji });
     });

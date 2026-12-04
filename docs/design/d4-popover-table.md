@@ -183,7 +183,7 @@ first tabbable after the trigger" is Next font.
 14. Colour panel: opening by keyboard focuses the hex box.
 15. Colour panel: Escape with the focus inside the panel, and Enter in the hex box, return focus to the trigger (today it falls to the body). With the focus on the body, after a press on the wheel, Escape leaves it there, as today (answer 2).
 16. Colour panel (inline): Tab off its last stop no longer closes the whole Canvas menu; only the panel closes.
-17. Colour panel (portaled): gains `data-editor-interactive`, so keys on the focused wheel no longer reach the canvas shortcuts (today Delete there deletes the selection and arrows nudge it: `useEditorShortcuts.ts:171`, `:179-180`).
+17. Colour panel (portaled): gains `data-editor-interactive`, so keys on the focused wheel no longer reach the canvas shortcuts (today Delete there deletes the selection and arrows nudge it: the Delete and arrow-key branches of the shortcuts, now `src/app/editorShortcuts.ts`).
 18. Generator popup: Tab past the last generator, or focus leaving by any route, closes it.
 19. Colour panel and generator popup: moving to another popover by keyboard closes them, since focus left.
 20. Font menu: with the trigger focused while open (after a press on Previous or Next), Tab enters the menu, and focus leaving the control closes it.

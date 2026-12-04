@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 
-import { reportFailure } from './appStatus';
-import { collectRetainedUploadedFontReferences } from './uploadedFontPersistence';
+import { reportFailure } from '../editor/actions/appStatus';
+import { collectRetainedUploadedFontReferences } from '../editor/actions/uploadedFontPersistence';
 import type { DocumentFontReference } from '../editor/document/documentTypes';
 import { defaultUploadedFontPersistenceService } from '../editor/persistence/uploadedFontPersistenceService';
 import type { StoredFavorite } from '../editor/persistence/favoriteLibraryService';

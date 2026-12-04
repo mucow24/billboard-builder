@@ -1,5 +1,5 @@
-import { setErrorMessage, useAppStatus } from './appStatus';
-import { getErrorMessage } from './errorUtils';
+import { reportError, useAppStatus } from '../editor/actions/appStatus';
+import { getErrorMessage } from '../editor/actions/errorUtils';
 
 /**
  * Error events that are not errors: browsers report a ResizeObserver whose
@@ -33,7 +33,7 @@ export function listenForUncaughtErrors(target: Window = window): () => void {
     }
   };
   const onRejection = (event: PromiseRejectionEvent) => {
-    setErrorMessage(`Something went wrong: ${describe(event.reason, 'Unknown error.')}`);
+    reportError(`Something went wrong: ${describe(event.reason, 'Unknown error.')}`);
   };
   target.addEventListener('error', onError);
   target.addEventListener('unhandledrejection', onRejection);

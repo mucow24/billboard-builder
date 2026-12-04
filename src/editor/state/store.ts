@@ -70,7 +70,8 @@ export interface EditorStoreState {
   redo: () => void;
   beginInteraction: () => void;
   commitInteraction: () => void;
-  registerAvailableFont: (font: UploadedFont) => void;
+  /** Puts the font registry's list in the session (`fontList`): only the list's subscription calls it. */
+  setAvailableFonts: (fonts: UploadedFont[]) => void;
   setMissingFontFamilies: (families: string[]) => void;
   loadDocument: (document: ProjectDocument) => void;
   addImageItem: (item: CanvasItem) => void;
@@ -142,7 +143,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     redo: () => get().dispatch({ type: 'redo' }),
     beginInteraction: () => get().dispatch({ type: 'begin_interaction' }),
     commitInteraction: () => get().dispatch({ type: 'commit_interaction' }),
-    registerAvailableFont: (font) => get().dispatch({ type: 'register_available_font', font }),
+    setAvailableFonts: (fonts) => get().dispatch({ type: 'set_available_fonts', fonts }),
     setMissingFontFamilies: (families) => get().dispatch({ type: 'set_missing_font_families', families }),
     loadDocument: (document) => get().dispatch({ type: 'load_document', document }),
     addImageItem: (item) => get().dispatch({ type: 'insert_nodes', nodes: [item] }),

@@ -1,4 +1,4 @@
-import { resetDocumentLibrarySession } from '../app/documentLibrarySession';
+import { resetDocumentLibrarySession } from '../editor/actions/documentLibrarySession';
 import { defaultDocumentLibraryService } from '../editor/persistence/documentLibraryService';
 
 /**

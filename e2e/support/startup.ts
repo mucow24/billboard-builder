@@ -10,6 +10,12 @@ import { isEditorReady } from './harness';
 // before the harness; nothing else reads it.
 const EDITOR_TEST_URL = '/?bb-test=1';
 
+/** How long the harness and the renderer may take together, once the stage is visible. */
+const EDITOR_READY_TIMEOUT_MS = 30_000;
+
+/** How often the waits for the harness and the renderer check. */
+const POLL_INTERVAL_MS = 20;
+
 /** The version the app opens its database at (`indexedDbEditorDatabase.ts`). */
 const EDITOR_DATABASE_VERSION = 3;
 
@@ -26,24 +32,30 @@ export async function waitForEditor(page: Page) {
     await expect(page.getByTestId('canvas-stage-root')).toBeVisible();
     await expect(page.getByRole('toolbar', { name: 'Tools' })).toBeVisible();
   });
-  // The test harness's chunk loads after the editor. Generous timeouts: under
-  // workers=8 load, Pixi init has been observed to take well past 10s on a
-  // contended box; each poll exits the moment its condition holds.
+  // The test harness's chunk loads after the editor, and the Pixi
+  // <Application> must finish initializing: until the canvas is attached, any
+  // press or drag would throw. Both waits share one budget, generous since
+  // under workers=8 Pixi init has been seen to take well past 10 s on a
+  // contended box. Each check is 20 ms after the last: with Playwright's
+  // default intervals (100, 250, 500, then 1000 ms) a wait ends on the next of
+  // those checks, up to a second after its condition holds.
+  const deadline = Date.now() + EDITOR_READY_TIMEOUT_MS;
+  const remaining = () => Math.max(deadline - Date.now(), 1);
   await test.step('harness chunk', async () => {
     await expect
       .poll(() => page.evaluate(() => typeof window.__BB_TEST__?.state === 'function'), {
         message: 'waiting for the test harness chunk',
-        timeout: 30_000,
+        timeout: remaining(),
+        intervals: [POLL_INTERVAL_MS],
       })
       .toBe(true);
   });
-  // The Pixi <Application> must finish initializing: until the canvas is
-  // attached, any clickItem/dragItem call would throw.
   await test.step('renderer ready', async () => {
     await expect
       .poll(() => isEditorReady(page), {
         message: 'waiting for the Pixi renderer',
-        timeout: 30_000,
+        timeout: remaining(),
+        intervals: [POLL_INTERVAL_MS],
       })
       .toBe(true);
   });
