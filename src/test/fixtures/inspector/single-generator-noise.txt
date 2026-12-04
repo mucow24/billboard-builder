@@ -1,0 +1,22 @@
+# Selection: generator-noise
+[generator] "Noise"
+  gen_intensity "Intensity" number
+    shows {"disabled":false,"mixed":false,"value":0.05}
+    settings {"digits":3,"max":1,"min":0,"slider":true,"step":0.001,"textMax":1,"textMin":0,"tooltip":"Strength of the grain, from 0 (none) to 1 (strongest)."}
+    commit 0 to generator-noise: {"generatorParams":{"generatorType":"noise","intensity":0,"seedOverride":null}}
+    commit 0.5 to generator-noise: {"generatorParams":{"generatorType":"noise","intensity":0.5,"seedOverride":null}}
+    commit 1 to generator-noise: {"generatorParams":{"generatorType":"noise","intensity":1,"seedOverride":null}}
+  gen_seedOverride "Seed Override" number
+    shows {"disabled":false,"mixed":false,"value":0}
+    settings {"digits":1,"min":0,"slider":false,"tooltip":"Fix the random pattern to a number of your choice. Leave at 0 to use the item's own random pattern."}
+    commit 0 to generator-noise: {"generatorParams":{"generatorType":"noise","intensity":0.05,"seedOverride":null}}
+    commit 37.5 to generator-noise: {"generatorParams":{"generatorType":"noise","intensity":0.05,"seedOverride":37.5}}
+    commit 250 to generator-noise: {"generatorParams":{"generatorType":"noise","intensity":0.05,"seedOverride":250}}
+[blur] "Blur"
+  blurRadius "Radius" number
+    shows {"disabled":false,"mixed":false,"value":4}
+    settings {"digits":0,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How much the item is blurred, in pixels. 0 is sharp."}
+    commit 0 to generator-noise: {"blurRadius":0}
+    commit 50 to generator-noise: {"blurRadius":50}
+    commit 100 to generator-noise: {"blurRadius":100}
+    commit 200 to generator-noise: {"blurRadius":200}
