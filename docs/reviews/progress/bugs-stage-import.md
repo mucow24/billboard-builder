@@ -1,6 +1,6 @@
 # Bugs: stage and import
 
-B8 of the programme's bug follow-up list (kept by the planning session): an image import with no load deadline. B6 (items shimmer at fit and 25%) was measured here and moved to its own pull request, below. B13 and B14 are frozen while Mike decides whether the text rasteriser stays; they were neither sized nor built.
+B8 of the programme's bug follow-up list (`docs/reviews/bug-followups.md`): an image import with no load deadline. B6 (items shimmer at fit and 25%) was measured here and moved to its own pull request, below. B13 and B14 are frozen while Mike decides whether the text rasteriser stays; they were neither sized nor built.
 
 | Step | Commit | Checks | Open |
 | --- | --- | --- | --- |
