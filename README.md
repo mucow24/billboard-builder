@@ -22,7 +22,7 @@ A canvas-based design editor for creating billboards, digital signage, and graph
 
 **File I/O** — Export to PNG at the canvas's own size, to SVG, or to a JSON project file, and open JSON project files. Upload images and custom fonts.
 
-**Persistence** — Auto-saves the canvas being edited, the library, favorites, and uploaded fonts in the browser: favorites in localStorage, the rest in IndexedDB.
+**Persistence** — Auto-saves the canvas being edited, the library, favorites, and uploaded fonts in the browser, in IndexedDB.
 
 ## Tech Stack
 

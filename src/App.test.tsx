@@ -38,7 +38,7 @@ const {
   mockImportImageFile: vi.fn(),
   mockRegisterUploadedFontBytes: vi.fn(),
   mockFavoriteLibraryService: {
-    load: vi.fn(() => ({ favorites: [], unreadable: null })),
+    load: vi.fn(async () => ({ favorites: [], skipped: 0, unreadable: [] })),
     save: vi.fn(),
     setAside: vi.fn().mockResolvedValue(undefined),
   },
@@ -69,6 +69,12 @@ vi.mock('./editor/persistence/canvasPersistenceService', () => ({
 
 vi.mock('./editor/persistence/favoriteLibraryService', () => ({
   defaultFavoriteLibraryService: mockFavoriteLibraryService,
+}));
+
+// No IndexedDB here: no font is starred.
+vi.mock('./editor/persistence/favoriteFontsService', async (importActual) => ({
+  ...(await importActual<typeof import('./editor/persistence/favoriteFontsService')>()),
+  loadFavoriteFonts: async () => ({ fonts: [], complete: true, unreadable: null }),
 }));
 
 vi.mock('./editor/persistence/uploadedFontPersistenceService', async () => {
@@ -152,9 +158,9 @@ describe('App shell', () => {
     mockCanvasPersistenceService.save.mockResolvedValue(undefined);
     mockImportImageFile.mockReset();
     mockRegisterUploadedFontBytes.mockReset();
-    mockFavoriteLibraryService.load.mockReturnValue({ favorites: [], unreadable: null });
+    mockFavoriteLibraryService.load.mockResolvedValue({ favorites: [], skipped: 0, unreadable: [] });
     resetAppStatus();
-    mockFavoriteLibraryService.save.mockReset();
+    mockFavoriteLibraryService.save.mockReset().mockResolvedValue(undefined);
     mockUploadedFontPersistenceService.clear.mockReset();
     mockUploadedFontPersistenceService.loadByReferences.mockResolvedValue([]);
     mockUploadedFontPersistenceService.pruneUnreferenced.mockResolvedValue(undefined);
@@ -260,7 +266,10 @@ describe('App shell', () => {
       useEditorStore.getState().selectSingleNode(rectangle.id);
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save as favorite' }));
+    // Shown once the favorite is stored.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save as favorite' }));
+    });
     expect(screen.getByRole('status')).toHaveTextContent('Added to favorites');
 
     act(() => {
@@ -274,7 +283,9 @@ describe('App shell', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Added to favorites');
     expect(screen.getByRole('status')).toHaveClass('fading');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save as favorite' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save as favorite' }));
+    });
     expect(screen.getByRole('status')).toHaveTextContent('Added to favorites');
     expect(screen.getByRole('status')).not.toHaveClass('fading');
 
@@ -290,9 +301,7 @@ describe('App shell', () => {
   });
 
   it('does not show the favorite-added status when favorite persistence fails', async () => {
-    mockFavoriteLibraryService.save.mockImplementation(() => {
-      throw new Error('quota nope');
-    });
+    mockFavoriteLibraryService.save.mockRejectedValue(new Error('quota nope'));
     await renderApp();
     const rectangle = createRectangleItem({ id: 'favorite-error-rectangle' });
 
@@ -304,7 +313,9 @@ describe('App shell', () => {
       useEditorStore.getState().selectSingleNode(rectangle.id);
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save as favorite' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save as favorite' }));
+    });
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Failed to save favorite: quota nope');

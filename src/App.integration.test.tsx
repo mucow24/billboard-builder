@@ -114,6 +114,12 @@ vi.mock('./editor/persistence/favoriteLibraryService', () => ({
   },
 }));
 
+// No IndexedDB here: no font is starred.
+vi.mock('./editor/persistence/favoriteFontsService', async (importActual) => ({
+  ...(await importActual<typeof import('./editor/persistence/favoriteFontsService')>()),
+  loadFavoriteFonts: async () => ({ fonts: [], complete: true, unreadable: null }),
+}));
+
 vi.mock('./editor/persistence/uploadedFontPersistenceService', async () => {
   const actual =
     await vi.importActual<typeof import('./editor/persistence/uploadedFontPersistenceService')>(
@@ -183,8 +189,8 @@ describe('App integration', () => {
     mockPersistenceLoad.mockResolvedValue(null);
     mockPersistenceSave.mockResolvedValue(undefined);
     mockRegisterUploadedFontBytes.mockReset();
-    mockFavoriteLibraryLoad.mockReturnValue({ favorites: [], unreadable: null });
-    mockFavoriteLibrarySave.mockReset();
+    mockFavoriteLibraryLoad.mockResolvedValue({ favorites: [], skipped: 0, unreadable: [] });
+    mockFavoriteLibrarySave.mockReset().mockResolvedValue(undefined);
     mockUploadedFontPersistenceClear.mockReset();
     mockUploadedFontPersistenceLoadByReferences.mockResolvedValue([]);
     mockUploadedFontPersistencePruneUnreferenced.mockResolvedValue(undefined);

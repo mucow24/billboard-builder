@@ -10,7 +10,11 @@ import { collectLeafItems } from '../editor/document/sceneGraph';
 import { FAVORITE_FONTS_STORAGE_KEY } from '../editor/persistence/favoriteFontsService';
 import type { StoredFavorite } from '../editor/persistence/favoriteLibraryService';
 import { CANVAS_STORE_NAME, runTransaction } from '../editor/persistence/indexedDbEditorDatabase';
-import { putSetAsideRecord, type SetAsideSummary } from '../editor/persistence/setAsideStore';
+import {
+  listSetAside,
+  putSetAsideRecord,
+  type SetAsideSummary,
+} from '../editor/persistence/setAsideStore';
 import { clearDocumentLibrary } from '../test/documentLibrary';
 import { resetEditorStore } from '../test/editorStore';
 import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
@@ -95,10 +99,16 @@ async function waitPastAutosave() {
 async function renderControllerAfterStartup() {
   const startup = renderHook(() => useEditorStartup());
   await waitFor(() => expect(startup.result.current.fontsReady).toBe(true));
-  return renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+  const controller = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+  // The favorite fonts are read in the background.
+  await waitFor(() => expect(controller.result.current.state.favoriteFontNames).not.toBeNull());
+  return controller;
 }
 
 describe('useEditorController with storage that cannot be read', () => {
+  // The favorite fonts, and what is set aside, are read from it.
+  freshIndexedDbPerTest();
+
   beforeEach(async () => {
     await clearDocumentLibrary();
     resetEditorStore();
@@ -108,8 +118,8 @@ describe('useEditorController with storage that cannot be read', () => {
     mockCanvasPersistenceService.load.mockReset().mockResolvedValue(null);
     mockCanvasPersistenceService.save.mockReset().mockResolvedValue(undefined);
     mockCanvasPersistenceService.loadDocumentId.mockReset().mockResolvedValue(null);
-    mockFavoriteLibraryService.load.mockReset().mockReturnValue({ favorites: [], unreadable: null });
-    mockFavoriteLibraryService.save.mockReset();
+    mockFavoriteLibraryService.load.mockReset().mockResolvedValue({ favorites: [], skipped: 0, unreadable: [] });
+    mockFavoriteLibraryService.save.mockReset().mockResolvedValue(undefined);
     mockFavoriteLibraryService.setAside.mockReset().mockResolvedValue(undefined);
     mockUploadedFontPersistenceService.loadByReferences.mockReset().mockResolvedValue([]);
     mockUploadedFontPersistenceService.pruneUnreferenced.mockReset().mockResolvedValue(undefined);
@@ -122,7 +132,7 @@ describe('useEditorController with storage that cannot be read', () => {
   });
 
   it('inserts a favorite whose imported fonts cannot be restored, and says the fonts are missing', async () => {
-    mockFavoriteLibraryService.load.mockReturnValue({ favorites: [favoriteInPosterSans], unreadable: null });
+    mockFavoriteLibraryService.load.mockResolvedValue({ favorites: [favoriteInPosterSans], skipped: 0, unreadable: [] });
     mockUploadedFontPersistenceService.loadByReferences.mockRejectedValue(
       new DOMException('No such object store.', 'NotFoundError'),
     );
@@ -171,9 +181,9 @@ describe('useEditorController with storage that cannot be read', () => {
       expect(mockUploadedFontPersistenceService.pruneUnreferenced).not.toHaveBeenCalled();
     });
 
-    it('prunes nothing when the stored favorites cannot be read, and sets them aside', async () => {
+    it('prunes nothing when an older build\'s favorites cannot be read, and sets them aside', async () => {
       const unreadable = { source: 'favorites', raw: '{oops', reason: 'Unexpected token' };
-      mockFavoriteLibraryService.load.mockReturnValue({ favorites: [], unreadable });
+      mockFavoriteLibraryService.load.mockResolvedValue({ favorites: [], skipped: 0, unreadable: [unreadable] });
       renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
       await waitPastAutosave();
 
@@ -181,13 +191,34 @@ describe('useEditorController with storage that cannot be read', () => {
       expect(mockUploadedFontPersistenceService.pruneUnreferenced).not.toHaveBeenCalled();
     });
 
-    it('prunes nothing when the favorite fonts cannot be read', async () => {
+    it('prunes nothing when a stored favorite cannot be read', async () => {
+      mockFavoriteLibraryService.load.mockResolvedValue({ favorites: [], skipped: 1, unreadable: [] });
+      renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+      await waitPastAutosave();
+
+      expect(mockUploadedFontPersistenceService.pruneUnreferenced).not.toHaveBeenCalled();
+    });
+
+    it('prunes nothing when an older build\'s favorite fonts cannot be read, and sets them aside', async () => {
       window.localStorage.setItem(FAVORITE_FONTS_STORAGE_KEY, '{oops');
       renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
       await waitPastAutosave();
 
       expect(mockUploadedFontPersistenceService.pruneUnreferenced).not.toHaveBeenCalled();
-      expect(window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY)).toBe('{oops');
+      expect(window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY)).toBeNull();
+      await expect(listSetAside()).resolves.toEqual([
+        expect.objectContaining({ source: 'favorite-fonts' }),
+      ]);
+    });
+
+    it('prunes nothing when a stored favorite font cannot be read', async () => {
+      await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
+        store.put({ version: 7 }, 'favorite-font:Poster Sans');
+      });
+      renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+      await waitPastAutosave();
+
+      expect(mockUploadedFontPersistenceService.pruneUnreferenced).not.toHaveBeenCalled();
     });
 
     it('does not start pruning later in the session, once what was set aside is gone', async () => {
@@ -216,8 +247,6 @@ describe('useEditorController with storage that cannot be read', () => {
   });
 
   describe('with a working copy set aside', () => {
-    freshIndexedDbPerTest();
-
     it('autosaves nothing until it is discarded, then lists it no more', async () => {
       const record = await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
         const summary = putSetAsideRecord(store, {

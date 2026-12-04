@@ -1,8 +1,14 @@
 import { z } from 'zod';
 
 import type { DocumentFontReference } from '../document/documentTypes';
+import { CANVAS_STORE_NAME, runTransaction } from './indexedDbEditorDatabase';
 import { describeUnreadable, moveAside } from './setAsideStore';
 
+/**
+ * Where older builds kept the favorite fonts, as one payload in localStorage.
+ * It is copied into IndexedDB once, at startup, and removed only once the copy
+ * has committed.
+ */
 export const FAVORITE_FONTS_STORAGE_KEY = 'billboard-builder:favorite-fonts:v1';
 
 /**
@@ -20,89 +26,211 @@ export interface FavoriteFont {
   files: DocumentFontReference[];
 }
 
-const favoriteFontsSchema = z.object({
-  version: z.literal(1),
-  fonts: z.array(
+// Each favorite font is a record of its own in the `canvas` object store,
+// beside the working copy and the library, for the reason given in
+// documentLibraryStore.ts, keyed by the name of its row. Starring or unstarring
+// writes that one record, and a record that cannot be read is skipped and
+// never written over.
+const FONT_KEY_PREFIX = 'favorite-font:';
+
+const favoriteFontSchema = z.object({
+  name: z.string().min(1),
+  files: z.array(
     z.object({
-      name: z.string().min(1),
-      files: z.array(
-        z.object({
-          family: z.string(),
-          sourceName: z.string(),
-          kind: z.enum(['system', 'bundled', 'uploaded']),
-        }),
-      ),
+      family: z.string(),
+      sourceName: z.string(),
+      kind: z.enum(['system', 'bundled', 'uploaded']),
     }),
   ),
 });
 
-/** A stored payload of favorite fonts that could not be read. It stays stored until it is set aside. */
+const favoriteFontRecordSchema = favoriteFontSchema.extend({ version: z.literal(1) });
+
+const legacyPayloadSchema = z.object({
+  version: z.literal(1),
+  fonts: z.array(z.unknown()),
+});
+
+/**
+ * The favorite fonts an older build kept in localStorage, when they could not
+ * all be read. Those that could have been copied into IndexedDB; the payload
+ * stays where it was until it is set aside.
+ */
 export interface UnreadableFavoriteFonts {
   raw: string;
   reason: string;
 }
 
 export interface FavoriteFontsRead {
-  /** The stored favorite fonts: none when they could not be read. */
+  /** The stored favorite fonts that could be read, by name. */
   fonts: FavoriteFont[];
   /**
-   * False when storage refused to be read or the payload could not be: there
-   * may be favorites, and imported files they keep, that `fonts` does not list.
+   * False when some could not be read: there may be favorites, and imported
+   * files they keep, that `fonts` does not list.
    */
   complete: boolean;
-  /** The payload that could not be read, if any: pass it to `setAsideFavoriteFonts`. */
+  /** An older build's payload that could not all be read, if any: pass it to `setAsideFavoriteFonts`. */
   unreadable: UnreadableFavoriteFonts | null;
 }
 
-function parseFavoriteFonts(raw: string): FavoriteFont[] {
-  return favoriteFontsSchema.parse(JSON.parse(raw)).fonts;
+function fontKey(name: string): string {
+  return `${FONT_KEY_PREFIX}${name}`;
 }
 
-/** Reads the stored favorite fonts. A payload that cannot be read is left where it is. */
-export function readFavoriteFonts(): FavoriteFontsRead {
-  let raw: string | null;
-  try {
-    raw = window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY);
-  } catch {
-    return { fonts: [], complete: false, unreadable: null };
-  }
-  if (!raw) {
-    return { fonts: [], complete: true, unreadable: null };
-  }
-  try {
-    return { fonts: parseFavoriteFonts(raw), complete: true, unreadable: null };
-  } catch (error) {
-    return { fonts: [], complete: false, unreadable: { raw, reason: describeUnreadable(error) } };
-  }
+/** Every favorite font's key: U+FFFF sorts after any character a name holds. */
+function fontKeys(): IDBKeyRange {
+  return IDBKeyRange.bound(FONT_KEY_PREFIX, `${FONT_KEY_PREFIX}${String.fromCharCode(0xffff)}`);
 }
 
-/** The stored favorite fonts; none when they cannot be read (`readFavoriteFonts` says why). */
-export function loadFavoriteFonts(): FavoriteFont[] {
-  return readFavoriteFonts().fonts;
+function toRecord(font: FavoriteFont) {
+  return { version: 1, name: font.name, files: font.files };
+}
+
+function isReadableRecord(value: unknown): boolean {
+  return favoriteFontRecordSchema.safeParse(value).success;
 }
 
 /**
- * Moves an unreadable payload into a set-aside record (`setAsideStore`),
- * removing it from localStorage only once the record is stored. Until then
- * `saveFavoriteFonts` refuses to write over it.
+ * The fonts of an older build's payload, each read on its own: one that
+ * cannot be read does not cost the others. `failure` says why the payload, or
+ * the first font in it, could not be read; null when all could.
+ */
+function parseLegacyPayload(raw: string): { fonts: FavoriteFont[]; failure: string | null } {
+  let entries: unknown[];
+  try {
+    entries = legacyPayloadSchema.parse(JSON.parse(raw)).fonts;
+  } catch (error) {
+    return { fonts: [], failure: describeUnreadable(error) };
+  }
+  const fonts: FavoriteFont[] = [];
+  let failure: string | null = null;
+  for (const [index, entry] of entries.entries()) {
+    const parsed = favoriteFontSchema.safeParse(entry);
+    if (parsed.success) {
+      fonts.push({ name: parsed.data.name, files: parsed.data.files });
+    } else {
+      failure ??= describeUnreadable(
+        `Favorite font ${index + 1} of ${entries.length} could not be read: ${parsed.error.message}`,
+      );
+    }
+  }
+  return { fonts, failure };
+}
+
+/**
+ * Stores `fonts`, each where no favorite of its name is stored yet: one
+ * already stored, readable or not, is left as it is.
+ */
+function copyIntoRecords(fonts: readonly FavoriteFont[]): Promise<void> {
+  return runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
+    const keysRequest = store.getAllKeys(fontKeys());
+    keysRequest.onsuccess = () => {
+      const storedKeys = new Set(keysRequest.result.map(String));
+      for (const font of fonts) {
+        if (!storedKeys.has(fontKey(font.name))) {
+          store.put(toRecord(font), fontKey(font.name));
+        }
+      }
+    };
+  });
+}
+
+/**
+ * Copies an older build's payload into IndexedDB. The payload is removed once
+ * the copy has committed, and only if it is still the one copied. A payload
+ * that could not all be read is returned instead, kept where it is: it is
+ * removed only by being set aside.
+ */
+async function copyLegacyPayload(): Promise<UnreadableFavoriteFonts | null> {
+  const raw = window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY);
+  if (!raw) {
+    return null;
+  }
+  const { fonts, failure } = parseLegacyPayload(raw);
+  if (fonts.length > 0) {
+    await copyIntoRecords(fonts);
+  }
+  if (failure !== null) {
+    return { raw, reason: failure };
+  }
+  if (window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY) === raw) {
+    window.localStorage.removeItem(FAVORITE_FONTS_STORAGE_KEY);
+  }
+  return null;
+}
+
+/**
+ * Reads the stored favorite fonts, by name. One that cannot be read is
+ * skipped, left as it is stored, and counted. Rejects when storage fails.
+ */
+export async function readFavoriteFonts(): Promise<{ fonts: FavoriteFont[]; skipped: number }> {
+  const values = await runTransaction<unknown[]>(CANVAS_STORE_NAME, 'readonly', (store) =>
+    store.getAll(fontKeys()),
+  );
+  const fonts: FavoriteFont[] = [];
+  let skipped = 0;
+  for (const value of values) {
+    const parsed = favoriteFontRecordSchema.safeParse(value);
+    if (parsed.success) {
+      fonts.push({ name: parsed.data.name, files: parsed.data.files });
+    } else {
+      skipped += 1;
+    }
+  }
+  return { fonts, skipped };
+}
+
+/**
+ * Reads the stored favorite fonts, first copying in those an older build kept
+ * in localStorage. Rejects when storage fails, the copy included: an older
+ * build's payload then stays where it is.
+ */
+export async function loadFavoriteFonts(): Promise<FavoriteFontsRead> {
+  const unreadable = await copyLegacyPayload();
+  const { fonts, skipped } = await readFavoriteFonts();
+  return { fonts, complete: skipped === 0 && unreadable === null, unreadable };
+}
+
+/**
+ * Stores `font`, in place of the favorite of its name, if any. Rejects,
+ * storing nothing, when that favorite is stored but cannot be read.
+ */
+export async function saveFavoriteFont(font: FavoriteFont): Promise<void> {
+  const refused = await runTransaction<boolean>(CANVAS_STORE_NAME, 'readwrite', (store) => {
+    let unreadable = false;
+    const stored = store.get(fontKey(font.name));
+    stored.onsuccess = () => {
+      if (stored.result !== undefined && !isReadableRecord(stored.result)) {
+        unreadable = true;
+        return;
+      }
+      store.put(toRecord(font), fontKey(font.name));
+    };
+    return () => unreadable;
+  });
+  if (refused) {
+    throw new Error(
+      `The stored favorite font "${font.name}" could not be read. It is kept, and nothing is saved over it.`,
+    );
+  }
+}
+
+/** Deletes the favorite font `name`. */
+export async function removeFavoriteFont(name: string): Promise<void> {
+  await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
+    store.delete(fontKey(name));
+  });
+}
+
+/**
+ * Moves an older build's payload that could not all be read into a set-aside
+ * record (`setAsideStore`), removing it from localStorage only once the record
+ * is stored.
  */
 export function setAsideFavoriteFonts(unreadable: UnreadableFavoriteFonts): Promise<void> {
   return moveAside(
     { source: 'favorite-fonts', raw: unreadable.raw, documentId: null, reason: unreadable.reason },
     () => window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY),
     () => window.localStorage.removeItem(FAVORITE_FONTS_STORAGE_KEY),
-  );
-}
-
-/** Stores `fonts`. Throws, storing nothing, while the stored payload cannot be read. */
-export function saveFavoriteFonts(fonts: readonly FavoriteFont[]): void {
-  if (readFavoriteFonts().unreadable) {
-    throw new Error(
-      'The stored favorite fonts could not be read. They are kept, and nothing is saved over them.',
-    );
-  }
-  window.localStorage.setItem(
-    FAVORITE_FONTS_STORAGE_KEY,
-    JSON.stringify({ version: 1, fonts }),
   );
 }

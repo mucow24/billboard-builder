@@ -169,12 +169,17 @@ export function useEditorController({
     setErrorMessage,
   });
 
-  const { favoriteFontFiles, favoriteFontNames, favoriteFontsComplete, toggleFavoriteFont } =
-    useFavoriteFontsController({
-      availableFonts,
-      registerAvailableFont,
-      setErrorMessage,
-    });
+  const {
+    favoriteFontFiles,
+    favoriteFontNames,
+    favoriteFontsComplete,
+    favoriteFontsReady,
+    toggleFavoriteFont,
+  } = useFavoriteFontsController({
+    availableFonts,
+    registerAvailableFont,
+    setErrorMessage,
+  });
 
   const { handleFontUpload, handleGoogleFontImport } = useFontController({
     registerAvailableFont,
@@ -252,7 +257,8 @@ export function useEditorController({
     documentFonts: document.fonts,
     favoriteFontFiles,
     favorites,
-    favoritesReady,
+    // Both kinds of favorite keep fonts: nothing is pruned before both are read.
+    favoritesReady: favoritesReady && favoriteFontsReady,
     libraryFonts,
     libraryReady: libraryState.entriesKnown,
     storageRead: setAside.allStorageRead && favoritesComplete && favoriteFontsComplete,
