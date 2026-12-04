@@ -5,7 +5,9 @@
  * of package-lock.json (every package not marked dev), as installed in
  * node_modules. For each: its name, version and declared licence, and its
  * licence text from the package's own file, byte for byte but for line
- * endings, which are written as LF like the rest of the file. A package
+ * endings, which are written as LF like the rest of the file. Line endings
+ * are not part of the licence text, so licence files that ship CRLF are
+ * written as LF. A package
  * that ships no licence file gets the standard MIT text with the holder its
  * package.json names. Identical texts are written once and referred to.
  *
