@@ -7,12 +7,17 @@ interface SetAsideBannerProps {
   onDiscard: (id: string) => void;
 }
 
-/** What a set-aside record held, as the banner names it: in a sentence, and in its buttons' names. */
-const SUBJECTS: Record<SetAsideSummary['source'], { sentence: string; name: string }> = {
-  'working-copy': { sentence: 'The canvas stored in this browser', name: 'the canvas' },
-  favorites: { sentence: 'Your favorites', name: 'the favorites' },
-  'legacy-favorites': { sentence: 'Your favorites', name: 'the favorites' },
-  'favorite-fonts': { sentence: 'Your favorite fonts', name: 'the favorite fonts' },
+/**
+ * What a set-aside record held, as the banner names it: in a sentence, and in
+ * its buttons' names, and whether it is one thing or several.
+ */
+const SUBJECTS: Record<SetAsideSummary['source'], { sentence: string; name: string; one: boolean }> = {
+  'working-copy': { sentence: 'The canvas stored in this browser', name: 'the canvas', one: true },
+  favorites: { sentence: 'Your favorites', name: 'the favorites', one: false },
+  'legacy-favorites': { sentence: 'Your favorites', name: 'the favorites', one: false },
+  'favorite-fonts': { sentence: 'Your favorite fonts', name: 'the favorite fonts', one: false },
+  'favorite-record': { sentence: 'A favorite', name: 'the favorite', one: true },
+  'favorite-font-record': { sentence: 'A favorite font', name: 'the favorite font', one: true },
 };
 
 function formatDate(at: string): string {
@@ -21,8 +26,8 @@ function formatDate(at: string): string {
 
 /** The sentence that says what happened to `record`, and what follows from it. */
 function describeSetAside(record: SetAsideSummary): string {
-  const subject = SUBJECTS[record.source].sentence;
-  const verb = record.source === 'working-copy' ? 'it was' : 'they were';
+  const { sentence: subject, one } = SUBJECTS[record.source];
+  const verb = one ? 'it was' : 'they were';
   const consequence =
     record.source === 'working-copy' ? ' Until you discard it, changes are not autosaved.' : '';
   return `${subject} could not be read, so ${verb} set aside on ${formatDate(record.at)}.${consequence}`;

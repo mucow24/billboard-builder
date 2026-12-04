@@ -90,9 +90,9 @@ interface UseFavoriteFontsControllerParams {
  * (`useUploadedFontPersistence`) and loaded when the editor appears.
  *
  * The favorites are read when the editor appears; until then the menu shows
- * no stars. A stored favorite that cannot be read is skipped and never
- * written over. Favorites an older build kept in localStorage are copied in
- * then, and a payload of them that cannot be read is set aside, never deleted
+ * no stars. A stored favorite that cannot be read is set aside, never written
+ * over. Favorites an older build kept in localStorage are copied in then, and
+ * a payload of them that cannot be read is set aside, never deleted
  * (`setAsideStore`).
  */
 export function useFavoriteFontsController({
@@ -126,6 +126,11 @@ export function useFavoriteFontsController({
         show(read.fonts);
         setFavoriteFontsComplete(read.complete);
         setFavoriteFontsReady(true);
+        if (!read.complete && !read.unreadable) {
+          // A stored favorite font that could not be read was set aside as it
+          // was read: list it for the banner.
+          void refreshSetAside();
+        }
         if (read.unreadable) {
           setAsideFavoriteFonts(read.unreadable).then(refreshSetAside, (error: unknown) => {
             console.warn('The favorite fonts that could not be read could not be set aside.', error);
@@ -162,7 +167,12 @@ export function useFavoriteFontsController({
         }
         pendingWritesRef.current -= 1;
         try {
-          const { fonts } = await readFavoriteFonts();
+          const { fonts, skipped } = await readFavoriteFonts();
+          if (skipped > 0) {
+            // Stored since by another tab, it could not be read and was set aside.
+            setFavoriteFontsComplete(false);
+            void refreshSetAside();
+          }
           if (pendingWritesRef.current === 0) {
             show(fonts);
           }

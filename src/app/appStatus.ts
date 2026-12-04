@@ -82,6 +82,8 @@ const FILE_LABELS: Record<SetAsideRecord['source'], string> = {
   favorites: 'favorites',
   'legacy-favorites': 'favorites',
   'favorite-fonts': 'favorite-fonts',
+  'favorite-record': 'favorite',
+  'favorite-font-record': 'favorite-font',
 };
 
 /** The name of the file a set-aside record downloads as: JSON when it is JSON, text otherwise. */

@@ -59,7 +59,8 @@ export function useFavoritesController({
         setFavoritesComplete(skipped === 0 && unreadable.length === 0);
         setFavoritesReady(true);
         if (skipped > 0) {
-          console.warn(`${skipped} stored favorites could not be read. They are kept as they are.`);
+          // Set aside as they were read: list them for the banner.
+          void refreshSetAside();
         }
         // Never deleted: set aside, and kept until the user discards it.
         for (const payload of unreadable) {

@@ -35,6 +35,29 @@ describe('SetAsideBanner', () => {
     expect(banner).toHaveTextContent('imported fonts are kept even if nothing uses them');
   });
 
+  it('says when a single favorite, or a single favorite font, could not be read', async () => {
+    const onDownload = vi.fn();
+    const onDiscard = vi.fn();
+    render(
+      <SetAsideBanner
+        records={[record('favorite-record', 'favorite'), record('favorite-font-record', 'font')]}
+        onDownload={onDownload}
+        onDiscard={onDiscard}
+      />,
+    );
+
+    const banner = screen.getByRole('region', { name: 'Data that could not be read' });
+    expect(banner).toHaveTextContent(/A favorite could not be read, so it was set aside on .+\./);
+    expect(banner).toHaveTextContent(/A favorite font could not be read, so it was set aside on .+\./);
+    expect(banner).not.toHaveTextContent('autosaved');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Download the favorite' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Discard the favorite font' }));
+
+    expect(onDownload).toHaveBeenCalledExactlyOnceWith('favorite');
+    expect(onDiscard).toHaveBeenCalledExactlyOnceWith('font');
+  });
+
   it('downloads and discards each record by its id', async () => {
     const onDownload = vi.fn();
     const onDiscard = vi.fn();

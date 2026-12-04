@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { refreshSetAside, resetAppStatus } from './appStatus';
+import { refreshSetAside, resetAppStatus, useAppStatus } from './appStatus';
 import { loadDocumentLibrarySession } from './documentLibrarySession';
 import { useEditorController } from './useEditorController';
 import { useEditorStartup } from './useEditorStartup';
@@ -191,12 +191,24 @@ describe('useEditorController with storage that cannot be read', () => {
       expect(mockUploadedFontPersistenceService.pruneUnreferenced).not.toHaveBeenCalled();
     });
 
-    it('prunes nothing when a stored favorite cannot be read', async () => {
+    it('prunes nothing when a stored favorite cannot be read, and lists it as set aside', async () => {
+      // The service has set it aside while reading the favorites.
+      await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
+        putSetAsideRecord(store, {
+          source: 'favorite-record',
+          raw: { version: 1 },
+          documentId: null,
+          reason: 'Required',
+        });
+      });
       mockFavoriteLibraryService.load.mockResolvedValue({ favorites: [], skipped: 1, unreadable: [] });
       renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
       await waitPastAutosave();
 
       expect(mockUploadedFontPersistenceService.pruneUnreferenced).not.toHaveBeenCalled();
+      expect(useAppStatus.getState().setAside).toEqual([
+        expect.objectContaining({ source: 'favorite-record' }),
+      ]);
     });
 
     it('prunes nothing when an older build\'s favorite fonts cannot be read, and sets them aside', async () => {
@@ -211,7 +223,7 @@ describe('useEditorController with storage that cannot be read', () => {
       ]);
     });
 
-    it('prunes nothing when a stored favorite font cannot be read', async () => {
+    it('prunes nothing when a stored favorite font cannot be read, and sets it aside', async () => {
       await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
         store.put({ version: 7 }, 'favorite-font:Poster Sans');
       });
@@ -219,6 +231,9 @@ describe('useEditorController with storage that cannot be read', () => {
       await waitPastAutosave();
 
       expect(mockUploadedFontPersistenceService.pruneUnreferenced).not.toHaveBeenCalled();
+      expect(useAppStatus.getState().setAside).toEqual([
+        expect.objectContaining({ source: 'favorite-font-record' }),
+      ]);
     });
 
     it('does not start pruning later in the session, once what was set aside is gone', async () => {

@@ -5,9 +5,17 @@ import { CANVAS_STORE_NAME, hasIndexedDb, runTransaction } from './indexedDbEdit
  * - `working-copy`: the autosaved canvas (`current`, with `current-library-id`);
  * - `favorites`: the favorites library in localStorage;
  * - `legacy-favorites`: the favorites library of older builds, which called them templates;
- * - `favorite-fonts`: the fonts starred in the font menu, in localStorage.
+ * - `favorite-fonts`: the fonts starred in the font menu, in localStorage;
+ * - `favorite-record`: one favorite, a `favorite:<id>` record in IndexedDB;
+ * - `favorite-font-record`: one favorite font, a `favorite-font:<name>` record in IndexedDB.
  */
-export type SetAsideSource = 'working-copy' | 'favorites' | 'legacy-favorites' | 'favorite-fonts';
+export type SetAsideSource =
+  | 'working-copy'
+  | 'favorites'
+  | 'legacy-favorites'
+  | 'favorite-fonts'
+  | 'favorite-record'
+  | 'favorite-font-record';
 
 /**
  * A stored value that could not be read, moved out of the way instead of
@@ -70,6 +78,30 @@ export function putSetAsideRecord(
   const record: SetAsideRecord = { ...input, id: `${at}:${crypto.randomUUID()}`, at };
   store.put(record, setAsideKey(record.id));
   return summarize(record);
+}
+
+/**
+ * Queues, in `store`, a transaction on the `canvas` store, the move of the
+ * record at `key`, which holds `raw` and could not be read (`error`), into a
+ * set-aside record: the set-aside record is written and the one at `key`
+ * deleted in that transaction, so both happen or neither does.
+ */
+export function moveRecordAside(
+  store: IDBObjectStore,
+  key: string,
+  source: SetAsideSource,
+  raw: unknown,
+  error: unknown,
+): SetAsideSummary {
+  const summary = putSetAsideRecord(store, {
+    source,
+    raw,
+    documentId: null,
+    // The key first: a long reason is cut short.
+    reason: describeUnreadable(`The record "${key}" could not be read: ${describeUnreadable(error)}`),
+  });
+  store.delete(key);
+  return summary;
 }
 
 function isSetAsideRecord(value: unknown): value is SetAsideRecord {

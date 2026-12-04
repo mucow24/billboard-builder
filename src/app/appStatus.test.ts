@@ -47,6 +47,12 @@ describe('appStatus', () => {
     expect(setAsideFileName(record('legacy-favorites'), '{oops')).toBe(
       'unreadable-favorites-2026-12-03T10-05-09.txt',
     );
+    expect(setAsideFileName(record('favorite-record'), '{"version":1}')).toBe(
+      'unreadable-favorite-2026-12-03T10-05-09.json',
+    );
+    expect(setAsideFileName(record('favorite-font-record'), '{"version":7}')).toBe(
+      'unreadable-favorite-font-2026-12-03T10-05-09.json',
+    );
   });
 });
 
