@@ -11,6 +11,7 @@ import {
   resetAppStatus,
   selectAllStorageRead,
   selectAutosaveEnabled,
+  selectAutosaveHeldBy,
   setAsideFileName,
   useAppStatus,
   type AppStatusState,
@@ -21,16 +22,37 @@ function record(source: SetAsideSummary['source']): SetAsideSummary {
 }
 
 function status(state: Partial<AppStatusState>): AppStatusState {
-  return { setAside: [], workingCopyReadFailed: false, databaseUpgradeBlocked: false, ...state };
+  return {
+    setAside: [],
+    workingCopyReadFailed: false,
+    workingCopySetAsideThisSession: null,
+    autosave: { state: 'stored' },
+    errorMessage: null,
+    uncaughtError: null,
+    databaseUpgradeBlocked: false,
+    ...state,
+  };
 }
 
 describe('appStatus', () => {
-  it('turns autosave off while a working copy is set aside, or when the saved canvas could not be read', () => {
+  it('turns autosave off for the session that could not read the saved canvas', () => {
     expect(selectAutosaveEnabled(status({}))).toBe(true);
     expect(selectAutosaveEnabled(status({ setAside: null }))).toBe(true);
     expect(selectAutosaveEnabled(status({ setAside: [record('favorites')] }))).toBe(true);
-    expect(selectAutosaveEnabled(status({ setAside: [record('working-copy')] }))).toBe(false);
     expect(selectAutosaveEnabled(status({ workingCopyReadFailed: true }))).toBe(false);
+    // Set aside this session: off while its record is kept, or cannot be listed.
+    const setAsideNow = { workingCopySetAsideThisSession: 'r' };
+    expect(selectAutosaveEnabled(status({ ...setAsideNow, setAside: [record('working-copy')] }))).toBe(false);
+    expect(selectAutosaveEnabled(status({ ...setAsideNow, setAside: null }))).toBe(false);
+    expect(selectAutosaveEnabled(status({ ...setAsideNow, setAside: [] }))).toBe(true);
+  });
+
+  it('autosaves while a working copy set aside in an earlier session is kept', () => {
+    expect(selectAutosaveEnabled(status({ setAside: [record('working-copy')] }))).toBe(true);
+    expect(selectAutosaveHeldBy(status({ setAside: [record('working-copy')] }))).toBeNull();
+    expect(
+      selectAutosaveHeldBy(status({ workingCopySetAsideThisSession: 'r', setAside: [record('working-copy')] })),
+    ).toBe('r');
   });
 
   it('counts storage as read only when the set-aside list is known and empty', () => {

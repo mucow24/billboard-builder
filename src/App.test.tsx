@@ -203,7 +203,7 @@ describe('App shell', () => {
     mockCanvasPersistenceService.load.mockClear();
     try {
       let closeOtherTab = () => {};
-      void locks.request(
+      const otherTab = locks.request(
         EDITOR_TAB_LOCK_NAME,
         () => new Promise<void>((resolve) => (closeOtherTab = resolve)),
       );
@@ -220,6 +220,7 @@ describe('App shell', () => {
 
       expect(await screen.findByTestId('mock-stage')).toBeInTheDocument();
       expect(screen.queryByTestId('startup-notice')).toBeNull();
+      await otherTab;
     } finally {
       bootShell.remove();
       Object.defineProperty(navigator, 'locks', { configurable: true, value: previousLocks });
@@ -397,6 +398,49 @@ describe('App shell', () => {
     expect(latestSavedDocument.nodes.flatMap(collectLeafItems)).toHaveLength(1);
   });
 
+
+  it('says beside the canvas name that it is stored in this browser', async () => {
+    await renderApp();
+
+    await waitFor(() => expect(screen.getByTestId('autosave-status')).toHaveTextContent('Stored in this browser'));
+    expect(screen.queryByTestId('autosave-failed-banner')).not.toBeInTheDocument();
+  });
+
+  it('shows a banner with Save to JSON while changes cannot be stored, until they can', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockCanvasPersistenceService.save.mockRejectedValue(new Error('The quota has been exceeded.'));
+    await renderApp();
+
+    const banner = await screen.findByTestId('autosave-failed-banner');
+    expect(banner).toHaveTextContent(
+      'Changes could not be stored in this browser (The quota has been exceeded.), so a reload would lose them.',
+    );
+    expect(within(banner).getByRole('button', { name: 'Save to JSON' })).toBeInTheDocument();
+    expect(screen.getByTestId('autosave-status')).toHaveTextContent('Not stored in this browser');
+
+    mockCanvasPersistenceService.save.mockResolvedValue(undefined);
+    act(() => {
+      useEditorStore.getState().dispatch({ type: 'add_node', item: createRectangleItem() });
+    });
+
+    await waitFor(() => expect(screen.queryByTestId('autosave-failed-banner')).not.toBeInTheDocument());
+    expect(screen.getByTestId('autosave-status')).toHaveTextContent('Stored in this browser');
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it('says autosave is off, and why, in a session that could not read the stored canvas', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockCanvasPersistenceService.load.mockRejectedValue(new Error('Gone.'));
+    await renderApp();
+
+    expect(screen.getByTestId('autosave-status')).toHaveTextContent('Not stored in this browser');
+    expect(screen.getByTestId('autosave-status')).toHaveAttribute('data-state', 'off');
+    // Said, too: in a browser without IndexedDB this is how the user learns nothing is kept.
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The canvas stored in this browser could not be read (Gone.), so nothing is stored this session. Save to JSON to keep your work.',
+    );
+    vi.mocked(console.warn).mockRestore();
+  });
 
   it('persists image adjustments in the latest autosaved canvas snapshot', async () => {
     await renderApp();

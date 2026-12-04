@@ -1,18 +1,20 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { refreshSetAside, resetAppStatus } from './appStatus';
+import { refreshSetAside, resetAppStatus, useAppStatus } from './appStatus';
 import { loadDocumentLibrarySession } from './documentLibrarySession';
 import { useEditorController } from './useEditorController';
 import { useEditorStartup } from './useEditorStartup';
 import { createTextItem } from '../editor/document/documentDefaults';
 import { collectLeafItems } from '../editor/document/sceneGraph';
+import { loadBundledFonts } from '../editor/fonts';
 import { FAVORITE_FONTS_STORAGE_KEY } from '../editor/persistence/favoriteFontsService';
 import type { StoredFavorite } from '../editor/persistence/favoriteLibraryService';
 import { CANVAS_STORE_NAME, runTransaction } from '../editor/persistence/indexedDbEditorDatabase';
 import {
   listSetAside,
   putSetAsideRecord,
+  readSetAside,
   type SetAsideSummary,
 } from '../editor/persistence/setAsideStore';
 import { clearDocumentLibrary } from '../test/documentLibrary';
@@ -205,10 +207,11 @@ describe('useEditorController with storage that cannot be read', () => {
       await waitPastAutosave();
 
       expect(mockUploadedFontPersistenceService.pruneUnreferenced).not.toHaveBeenCalled();
+      // Set aside, never deleted.
       expect(window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY)).toBeNull();
-      await expect(listSetAside()).resolves.toEqual([
-        expect.objectContaining({ source: 'favorite-fonts' }),
-      ]);
+      const setAside = await listSetAside();
+      expect(setAside).toEqual([expect.objectContaining({ source: 'favorite-fonts' })]);
+      await expect(readSetAside(setAside[0].id)).resolves.toMatchObject({ raw: '{oops' });
     });
 
     it('prunes nothing when a stored favorite font cannot be read', async () => {
@@ -246,9 +249,29 @@ describe('useEditorController with storage that cannot be read', () => {
     expect(mockUploadedFontPersistenceService.pruneUnreferenced).not.toHaveBeenCalled();
   });
 
+  it('starts with the error shown and autosaves nothing when startup fails before the canvas is in', async () => {
+    resetAppStatus();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(loadBundledFonts).mockImplementationOnce(() => {
+      throw new Error('fonts broke');
+    });
+    const startup = renderHook(() => useEditorStartup());
+    await waitFor(() =>
+      expect(startup.result.current).toEqual({ canvasReady: true, fontsReady: true, otherTabOpen: false }),
+    );
+    expect(useAppStatus.getState().errorMessage).toBe('The editor did not start cleanly: fonts broke');
+    const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+
+    act(() => result.current.actions.dispatch({ type: 'set_canvas_name', name: 'Edited' }));
+    await waitPastAutosave();
+
+    expect(mockCanvasPersistenceService.save).not.toHaveBeenCalled();
+    expect(result.current.state.errorMessage).toBe('The editor did not start cleanly: fonts broke');
+  });
+
   describe('with a working copy set aside', () => {
-    it('autosaves nothing until it is discarded, then lists it no more', async () => {
-      const record = await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
+    function setWorkingCopyAside() {
+      return runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
         const summary = putSetAsideRecord(store, {
           source: 'working-copy',
           raw: '{oops',
@@ -257,16 +280,44 @@ describe('useEditorController with storage that cannot be read', () => {
         });
         return () => summary;
       });
+    }
+
+    it('autosaves while one set aside in an earlier session is kept', async () => {
+      const record = await setWorkingCopyAside();
       await refreshSetAside();
       const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
       expect(result.current.state.setAsideRecords).toEqual([record]);
+      expect(result.current.state.autosaveHeldBy).toBeNull();
+
+      act(() => result.current.actions.dispatch({ type: 'set_canvas_name', name: 'Edited' }));
+      await waitPastAutosave();
+
+      expect(mockCanvasPersistenceService.save).toHaveBeenCalled();
+      expect(result.current.state.autosave).toBe('stored');
+    });
+
+    it('autosaves nothing in the session that set it aside until it is discarded, then lists it no more', async () => {
+      resetAppStatus();
+      let record: SetAsideSummary | null = null;
+      // Startup reads the saved canvas, finds it unreadable, and sets it aside.
+      mockCanvasPersistenceService.load.mockImplementation(
+        async (onSetAside: (setAside: SetAsideSummary) => void) => {
+          record = await setWorkingCopyAside();
+          onSetAside(record);
+          return null;
+        },
+      );
+      const { result } = await renderControllerAfterStartup();
+      expect(result.current.state.setAsideRecords).toEqual([record]);
+      expect(result.current.state.autosaveHeldBy).toBe(record!.id);
+      expect(result.current.state.autosave).toBe('off');
 
       act(() => result.current.actions.dispatch({ type: 'set_canvas_name', name: 'Edited' }));
       await waitPastAutosave();
       expect(mockCanvasPersistenceService.save).not.toHaveBeenCalled();
 
       await act(async () => {
-        await result.current.actions.discardSetAside(record.id);
+        await result.current.actions.discardSetAside(record!.id);
       });
 
       expect(result.current.state.setAsideRecords).toEqual([]);

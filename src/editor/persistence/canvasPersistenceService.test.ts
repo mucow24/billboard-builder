@@ -127,9 +127,13 @@ describe('CanvasPersistenceService', () => {
     it('is set aside with the id of its library document, and nothing is stored in its place', async () => {
       await new IndexedDbCanvasStore().write('{oops', 'document-1');
       const service = new CanvasPersistenceService(new IndexedDbCanvasStore());
+      const onSetAside = vi.fn();
 
-      await expect(service.load()).resolves.toBeNull();
+      await expect(service.load(onSetAside)).resolves.toBeNull();
 
+      expect(onSetAside).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ source: 'working-copy', documentId: 'document-1' }),
+      );
       const stored = Object.entries(await readCanvasStore());
       expect(stored).toEqual([
         [

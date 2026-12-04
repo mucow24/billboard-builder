@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
-import { refreshSetAside, useAppStatus } from './appStatus';
+import { refreshSetAside, reportFailure, useAppStatus } from './appStatus';
+import { getErrorMessage } from './errorUtils';
 import { loadDocumentLibrarySession } from './documentLibrarySession';
 import { runEditorStartup } from './editorStartup';
 import { holdEditorTabLock, OTHER_TAB_NOTICE_DELAY_MS } from './editorTabLock';
@@ -35,6 +36,7 @@ export function useEditorStartup(): EditorStartupState {
 
   useEffect(() => {
     let cancelled = false;
+    let canvasReady = false;
     const { loadDocument, registerAvailableFont } = useEditorStore.getState();
     const registerFont = (font: UploadedFont) => {
       if (!cancelled) {
@@ -42,10 +44,21 @@ export function useEditorStartup(): EditorStartupState {
       }
     };
 
-    const start = () => {
-      void runEditorStartup({
-        loadSavedCanvas: () => defaultCanvasPersistenceService.load(),
-        onSavedCanvasReadFailed: () => useAppStatus.setState({ workingCopyReadFailed: true }),
+    const start = () =>
+      runEditorStartup({
+        // Recorded whether or not this run is the one kept: the saved canvas is
+        // set aside once, by whichever run reads it first.
+        loadSavedCanvas: () =>
+          defaultCanvasPersistenceService.load((setAside) =>
+            useAppStatus.setState({ workingCopySetAsideThisSession: setAside.id }),
+          ),
+        // Shown, as well as autosave being off: in a browser without IndexedDB,
+        // or with storage turned off, this is how the user learns nothing is kept.
+        onSavedCanvasReadFailed: (error) =>
+          useAppStatus.setState({
+            workingCopyReadFailed: true,
+            errorMessage: `The canvas stored in this browser could not be read (${getErrorMessage(error, 'Unknown error.')}), so nothing is stored this session. Save to JSON to keep your work.`,
+          }),
         loadSetAside: refreshSetAside,
         loadLibrarySession: (hasSavedCanvas) =>
           loadDocumentLibrarySession({
@@ -61,11 +74,13 @@ export function useEditorStartup(): EditorStartupState {
           }),
         registerAvailableFont: registerFont,
         loadDocument,
-        onCanvasReady: () => setState((current) => ({ ...current, canvasReady: true })),
+        onCanvasReady: () => {
+          canvasReady = true;
+          setState((current) => ({ ...current, canvasReady: true }));
+        },
         onFontsReady: () => setState((current) => ({ ...current, fontsReady: true })),
         isCancelled: () => cancelled,
       });
-    };
 
     // Nothing is read until this tab holds the lock. If another tab has it
     // and does not let go within the delay, that is said in place of the
@@ -74,12 +89,29 @@ export function useEditorStartup(): EditorStartupState {
       () => setState((current) => ({ ...current, otherTabOpen: true })),
       OTHER_TAB_NOTICE_DELAY_MS,
     );
-    void holdEditorTabLock().then(() => {
+    const startOnceHeld = async () => {
+      await holdEditorTabLock();
       clearTimeout(noticeTimer);
-      if (!cancelled) {
-        setState((current) => ({ ...current, otherTabOpen: false }));
-        start();
+      if (cancelled) {
+        return;
       }
+      setState((current) => ({ ...current, otherTabOpen: false }));
+      await start();
+    };
+    startOnceHeld().catch((error: unknown) => {
+      // The lock and each step of startup catch their own failures, so this
+      // is a bug: show the editor with the error rather than the boot spinner
+      // for good. If it fails before the saved canvas is in, that canvas may
+      // still be stored, and nothing is autosaved over it.
+      clearTimeout(noticeTimer);
+      if (cancelled) {
+        return;
+      }
+      reportFailure('The editor did not start cleanly')(error);
+      if (!canvasReady) {
+        useAppStatus.setState({ workingCopyReadFailed: true });
+      }
+      setState({ canvasReady: true, fontsReady: true, otherTabOpen: false });
     });
 
     return () => {

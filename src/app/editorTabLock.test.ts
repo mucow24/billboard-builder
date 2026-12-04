@@ -18,18 +18,19 @@ describe('holdEditorTabLock', () => {
   it('waits while another tab holds the lock, and resolves when that tab lets go', async () => {
     const locks = new FakeLockManager();
     let closeOtherTab = () => {};
-    void locks.request(
+    const otherTab = locks.request(
       EDITOR_TAB_LOCK_NAME,
       () => new Promise<void>((resolve) => (closeOtherTab = resolve)),
     );
     let held = false;
 
-    void holdEditorTabLock(locks.asLockManager()).then(() => (held = true));
+    const holding = holdEditorTabLock(locks.asLockManager()).then(() => (held = true));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(held).toBe(false);
 
     closeOtherTab();
-    await vi.waitFor(() => expect(held).toBe(true));
+    await Promise.all([otherTab, holding]);
+    expect(held).toBe(true);
   });
 
   it('resolves with a warning when the request fails, so the editor still starts', async () => {

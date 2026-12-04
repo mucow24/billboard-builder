@@ -330,6 +330,20 @@
   box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.22);
 }
 
+/* Beside the canvas name: whether the canvas is stored in this browser (AutosaveStatus). */
+.top-toolbar-autosave {
+  flex: 0 0 auto;
+  margin: 0 0.35rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.top-toolbar-autosave-off,
+.top-toolbar-autosave-failed {
+  color: #fca5a5;
+}
+
 .top-toolbar-menu-divider {
   height: 1px;
   margin: 4px 0;

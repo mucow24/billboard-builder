@@ -18,11 +18,14 @@ vi.mock('./editorStartup', () => ({ runEditorStartup }));
 
 let locks: FakeLockManager;
 
-/** Plays another tab of the app, which holds the editor's lock until `close` is called. */
+/**
+ * Plays another tab of the app, which holds the editor's lock until `close` is
+ * called. `closed` resolves once it has let go of the lock.
+ */
 function openOtherTab() {
   let close = () => {};
-  void locks.request(EDITOR_TAB_LOCK_NAME, () => new Promise<void>((resolve) => (close = resolve)));
-  return { close: () => close() };
+  const closed = locks.request(EDITOR_TAB_LOCK_NAME, () => new Promise<void>((resolve) => (close = resolve)));
+  return { close: () => close(), closed };
 }
 
 async function advance(ms: number) {
@@ -49,13 +52,15 @@ describe('useEditorStartup', () => {
     expect(runEditorStartup).toHaveBeenCalledTimes(1);
     expect(locks.requested).toEqual([EDITOR_TAB_LOCK_NAME]);
 
-    // The lock is still held: a second tab waits for it.
+    // The lock is still held: a second tab waits for it, its request neither
+    // granted nor failed.
     let secondTabStarted = false;
-    void locks.request(EDITOR_TAB_LOCK_NAME, () => {
+    const secondTab = locks.request(EDITOR_TAB_LOCK_NAME, () => {
       secondTabStarted = true;
     });
     await advance(1000);
     expect(secondTabStarted).toBe(false);
+    await expect(Promise.race([secondTab.then(() => 'settled'), 'waiting'])).resolves.toBe('waiting');
   });
 
   it('reads nothing and shows the notice while another tab holds the lock, and starts when it closes', async () => {
@@ -74,6 +79,7 @@ describe('useEditorStartup', () => {
 
     expect(result.current).toEqual({ canvasReady: true, fontsReady: true, otherTabOpen: false });
     expect(runEditorStartup).toHaveBeenCalledTimes(1);
+    await otherTab.closed;
   });
 
   it('shows no notice when the lock is released within the delay, as on a reload', async () => {
@@ -89,6 +95,7 @@ describe('useEditorStartup', () => {
 
     expect(noticeShown).toEqual([false, false]);
     expect(result.current.canvasReady).toBe(true);
+    await previousPage.closed;
   });
 
   it('starts nothing after unmounting while it waited for the lock', async () => {
@@ -101,5 +108,6 @@ describe('useEditorStartup', () => {
     await advance(1000);
 
     expect(runEditorStartup).not.toHaveBeenCalled();
+    await otherTab.closed;
   });
 });

@@ -226,6 +226,25 @@ export default tseslint.config(
     },
   },
   {
+    // Typed rules: every TypeScript file is in a tsconfig (tsconfig.json for
+    // src and the configs, e2e/tsconfig.json for e2e). A promise is awaited,
+    // returned, or caught; `void` does not drop one (ignoreVoid: false), since
+    // a rejection dropped that way reaches no one. A caught failure belongs on
+    // the app's error surface (`reportFailure` in src/app/appStatus.ts), not in
+    // an empty catch: lint cannot check that, review does.
+    files: ['**/*.{ts,tsx}'],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-floating-promises': ['error', { ignoreVoid: false }],
+      '@typescript-eslint/no-misused-promises': 'error',
+    },
+  },
+  {
     // A committed .only would silently skip every other test: Vitest's it.only
     // and describe.only, Playwright's test.only and test.describe.only alike.
     files: ['src/**/*.{ts,tsx}', 'e2e/**/*.ts', 'scripts/**/*.test.mjs'],

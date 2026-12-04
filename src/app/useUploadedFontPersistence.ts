@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 
+import { reportFailure } from './appStatus';
 import { collectRetainedUploadedFontReferences } from './uploadedFontPersistence';
 import type { DocumentFontReference } from '../editor/document/documentTypes';
 import { defaultUploadedFontPersistenceService } from '../editor/persistence/uploadedFontPersistenceService';
@@ -50,12 +51,14 @@ export function useUploadedFontPersistence({
     if (!storageRead) {
       return;
     }
-    void defaultUploadedFontPersistenceService.pruneUnreferenced(
-      collectRetainedUploadedFontReferences(
-        [...documentFonts, ...libraryFonts, ...favoriteFontFiles],
-        favorites,
-      ),
-    );
+    defaultUploadedFontPersistenceService
+      .pruneUnreferenced(
+        collectRetainedUploadedFontReferences(
+          [...documentFonts, ...libraryFonts, ...favoriteFontFiles],
+          favorites,
+        ),
+      )
+      .catch(reportFailure('Failed to remove unused imported fonts from this browser'));
   }, [
     documentFonts,
     favoriteFontFiles,

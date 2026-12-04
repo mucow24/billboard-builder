@@ -2,11 +2,7 @@ import { z } from 'zod';
 
 import type { DocumentFontReference, UploadedFont } from '../document/documentTypes';
 import type { PersistedUploadedFont } from '../fonts';
-import {
-  hasIndexedDb,
-  UPLOADED_FONT_STORE_NAME,
-  runTransaction,
-} from './indexedDbEditorDatabase';
+import { UPLOADED_FONT_STORE_NAME, runTransaction } from './indexedDbEditorDatabase';
 
 export interface RawUploadedFontStore {
   clear(): Promise<void>;
@@ -77,38 +73,13 @@ export class IndexedDbUploadedFontStore implements RawUploadedFontStore {
   }
 }
 
-export class NoopUploadedFontStore implements RawUploadedFontStore {
-  async clear(): Promise<void> {}
-
-  async delete(key: string): Promise<void> {
-    void key;
-  }
-
-  async keys(): Promise<string[]> {
-    return [];
-  }
-
-  async read(key: string): Promise<unknown> {
-    void key;
-    return null;
-  }
-
-  async write(key: string, value: PersistedUploadedFont): Promise<void> {
-    void key;
-    void value;
-  }
-}
-
-export function createDefaultRawUploadedFontStore(): RawUploadedFontStore {
-  return hasIndexedDb() ? new IndexedDbUploadedFontStore() : new NoopUploadedFontStore();
-}
-
 export class UploadedFontPersistenceService {
   private readonly store: RawUploadedFontStore;
   /** Keys saved since this page loaded. See `pruneUnreferenced`. */
   private readonly keysSavedThisSession = new Set<string>();
 
-  constructor(store: RawUploadedFontStore = createDefaultRawUploadedFontStore()) {
+  /** Without IndexedDB every operation rejects: there is nowhere else to keep fonts. */
+  constructor(store: RawUploadedFontStore = new IndexedDbUploadedFontStore()) {
     this.store = store;
   }
 

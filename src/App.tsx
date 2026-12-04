@@ -2,7 +2,8 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { CanvasRendererHandle } from './editor/rendering/renderer/canvasRendererTypes';
 
-import { useAppStatus } from './app/appStatus';
+import { reportFailure, useAppStatus } from './app/appStatus';
+import { EditorErrorBoundary } from './app/EditorErrorBoundary';
 import { readEditorRuntimeFlags } from './app/editorRuntimeFlags';
 import { useEditorController } from './app/useEditorController';
 import { useEditorStartup } from './app/useEditorStartup';
@@ -11,6 +12,8 @@ import { useStatusToast } from './app/useStatusToast';
 import { removeBootShell } from './bootstrapShell';
 import { CanvasStage } from './editor/rendering/CanvasStage';
 import { getGoogleFontsApiKey } from './editor/fonts/googleFonts/googleFontsApi';
+import { AlertBanner } from './editor/ui/AlertBanner';
+import { AutosaveStatus } from './editor/ui/AutosaveStatus';
 import { DocumentLibraryDialog } from './editor/ui/DocumentLibraryDialog';
 import { GoogleFontImportDialog } from './editor/ui/GoogleFontImportDialog';
 import { SetAsideBanner } from './editor/ui/SetAsideBanner';
@@ -37,7 +40,8 @@ import {
  * The editor appears once startup has put the saved canvas in place, and the
  * boot spinner stays up until then. Before that there is nothing to use, so
  * nothing can be done that the saved canvas would replace, and nothing is
- * autosaved over it.
+ * autosaved over it. If the editor throws while rendering, the error screen
+ * takes its place (`EditorErrorBoundary`).
  *
  * While startup waits for another tab, a notice says so in place of the
  * spinner: another tab of this build has the editor, or one of an older build
@@ -57,7 +61,11 @@ export default function App() {
   if (notice) {
     return <StartupNotice reason={notice} />;
   }
-  return canvasReady ? <Editor fontsReady={fontsReady} /> : null;
+  return canvasReady ? (
+    <EditorErrorBoundary>
+      <Editor fontsReady={fontsReady} />
+    </EditorErrorBoundary>
+  ) : null;
 }
 
 function Editor({ fontsReady }: { fontsReady: boolean }) {
@@ -89,6 +97,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
   const importFontFromFile = useCallback(() => fontInputRef.current?.click(), []);
   const openGoogleFontDialog = useCallback(() => setGoogleFontDialogOpen(true), []);
   const closeGoogleFontDialog = useCallback(() => setGoogleFontDialogOpen(false), []);
+  const uncaughtError = useAppStatus((status) => status.uncaughtError);
 
   const {
     actions: {
@@ -142,6 +151,9 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
     },
     state: {
       activeTool,
+      autosave,
+      autosaveFailure,
+      autosaveHeldBy,
       availableFonts,
       canRedo,
       canRevert,
@@ -285,6 +297,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
             canSaveFavorite={selectedNodeIds.length > 0}
             canvasName={document.name}
             onCanvasNameChange={(name) => dispatch({ type: 'set_canvas_name', name })}
+            canvasStatus={<AutosaveStatus state={autosave} />}
             favoriteStatusFading={favoriteStatus.fading}
             favoriteStatusMessage={favoriteStatus.message}
             clipboardStatusFading={clipboardStatus.fading}
@@ -295,17 +308,20 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
             onCanvasSizeChange={setCanvasSize}
             onDelete={deleteSelectedNodes}
             onExport={() => {
-              void handleExport(stageRef.current);
+              handleExport(stageRef.current).catch(reportFailure('Failed to export PNG'));
             }}
             onSaveToJson={handleExportJson}
             onExportSvg={() => {
-              void handleExportSvg();
+              handleExportSvg().catch(reportFailure('Failed to export SVG'));
             }}
-            onExportToClipboard={async () => {
-              const ok = await handleExportToClipboard(stageRef.current);
-              if (ok) {
-                clipboardStatus.show('Copied to clipboard');
-              }
+            onExportToClipboard={() => {
+              handleExportToClipboard(stageRef.current)
+                .then((ok) => {
+                  if (ok) {
+                    clipboardStatus.show('Copied to clipboard');
+                  }
+                })
+                .catch(reportFailure('Failed to copy to clipboard'));
             }}
             onExportIntentChange={handleExportIntentChange}
             onGroup={groupSelectedNodes}
@@ -313,18 +329,20 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
             onLoadFromLibrary={openLibrary}
             onMakeCopy={handleMakeCopy}
             onNewProject={() => {
-              void handleNewProject();
+              handleNewProject().catch(reportFailure('Failed to start a new canvas'));
             }}
             onRedo={redo}
             onReorder={reorderSelectedNode}
             onRevert={handleRevert}
             onSave={handleSave}
             onSaveFavorite={() => {
-              void saveSelectionAsFavorite().then((saved) => {
-                if (saved) {
-                  favoriteStatus.show('Added to favorites');
-                }
-              });
+              saveSelectionAsFavorite()
+                .then((saved) => {
+                  if (saved) {
+                    favoriteStatus.show('Added to favorites');
+                  }
+                })
+                .catch(reportFailure('Failed to save favorite'));
             }}
             onUndo={undo}
             onUngroup={ungroupSelectedNode}
@@ -342,10 +360,18 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
                 fonts={document.fonts}
                 layerRows={layerRows}
                 missingFontFamilies={missingFontFamilies}
-                onDeleteFavorite={deleteFavorite}
-                onRenameFavorite={renameFavorite}
-                onRecolorFavorite={recolorFavorite}
-                onReorderFavorite={reorderFavorite}
+                onDeleteFavorite={(favoriteId) => {
+                  deleteFavorite(favoriteId).catch(reportFailure('Failed to delete favorite'));
+                }}
+                onRenameFavorite={(favoriteId, name) => {
+                  renameFavorite(favoriteId, name).catch(reportFailure('Failed to rename favorite'));
+                }}
+                onRecolorFavorite={(favoriteId, color) => {
+                  recolorFavorite(favoriteId, color).catch(reportFailure('Failed to update favorite color'));
+                }}
+                onReorderFavorite={(fromIndex, toIndex) => {
+                  reorderFavorite(fromIndex, toIndex).catch(reportFailure('Failed to reorder favorites'));
+                }}
                 selectedGroup={selectedGroup ?? undefined}
                 selectedItem={selectedItem ?? undefined}
                 selectedItems={selectedItems}
@@ -365,7 +391,9 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
                   dispatch({ type: 'update_group', groupId, changes: { name } });
                 }}
                 onItemChange={updateSelectionItems}
-                onInsertFavorite={insertFavorite}
+                onInsertFavorite={(favoriteId) => {
+                  insertFavorite(favoriteId).catch(reportFailure('Failed to insert the favorite'));
+                }}
                 onSelectionLockedChange={setSelectionLocked}
                 onSelectNode={selectSingleNode}
                 onToggleNode={toggleSelectedNode}
@@ -404,15 +432,37 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
               </div>
             ) : null}
 
-            <SetAsideBanner
-              records={setAsideRecords}
-              onDownload={(id) => {
-                void downloadSetAside(id);
-              }}
-              onDiscard={(id) => {
-                void discardSetAside(id);
-              }}
-            />
+            <div className="overlay-banners">
+              {autosaveFailure !== null ? (
+                <AlertBanner
+                  label="Changes not stored"
+                  message={`Changes could not be stored in this browser (${autosaveFailure}), so a reload would lose them. Save the canvas to JSON to keep them.`}
+                  actions={[{ label: 'Save to JSON', onClick: handleExportJson }]}
+                  testId="autosave-failed-banner"
+                />
+              ) : null}
+              {uncaughtError ? (
+                <AlertBanner
+                  label="Something went wrong"
+                  message={`Something went wrong (${uncaughtError}). The canvas may have stopped responding: save it to JSON, then reload.`}
+                  actions={[
+                    { label: 'Save to JSON', onClick: handleExportJson },
+                    { label: 'Reload', onClick: () => window.location.reload() },
+                  ]}
+                  testId="uncaught-error-banner"
+                />
+              ) : null}
+              <SetAsideBanner
+                records={setAsideRecords}
+                autosaveHeldBy={autosaveHeldBy}
+                onDownload={(id) => {
+                  downloadSetAside(id).catch(reportFailure('Failed to download it'));
+                }}
+                onDiscard={(id) => {
+                  discardSetAside(id).catch(reportFailure('Failed to discard it'));
+                }}
+              />
+            </div>
 
             <div ref={toolPaletteRef} className="overlay-tools">
               <ToolPalette
@@ -442,21 +492,23 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
           currentDocumentHasUnsavedChanges={hasUnsavedChanges}
           onClose={closeLibrary}
           onOpen={(id) => {
-            void openLibraryDocument(id).then((opened) => {
-              if (opened) {
-                closeLibrary();
-              }
-            });
+            openLibraryDocument(id)
+              .then((opened) => {
+                if (opened) {
+                  closeLibrary();
+                }
+              })
+              .catch(reportFailure('Failed to open the canvas from the library'));
           }}
           onRename={renameLibraryDocument}
           onDelete={(id) => {
-            void deleteLibraryDocument(id);
+            deleteLibraryDocument(id).catch(reportFailure('Failed to delete the canvas from the library'));
           }}
           onDuplicate={(id) => {
-            void duplicateLibraryDocument(id);
+            duplicateLibraryDocument(id).catch(reportFailure('Failed to duplicate the canvas'));
           }}
           onExportJson={(id) => {
-            void exportLibraryDocument(id);
+            exportLibraryDocument(id).catch(reportFailure('Failed to export the canvas'));
           }}
         />
       ) : null}
@@ -486,7 +538,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
         type="file"
         accept="image/*"
         onChange={(event) => {
-          void handleImageUpload(event.target.files);
+          handleImageUpload(event.target.files).catch(reportFailure('Failed to import image'));
           event.currentTarget.value = '';
         }}
       />
@@ -497,7 +549,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
         type="file"
         accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2"
         onChange={(event) => {
-          void handleFontUpload(event.target.files);
+          handleFontUpload(event.target.files).catch(reportFailure('Failed to add font'));
           event.currentTarget.value = '';
         }}
       />
@@ -508,7 +560,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
         type="file"
         accept="application/json,.json"
         onChange={(event) => {
-          void handleOpenProject(event.target.files);
+          handleOpenProject(event.target.files).catch(reportFailure('Failed to open project'));
           event.currentTarget.value = '';
         }}
       />
