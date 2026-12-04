@@ -157,11 +157,14 @@ function inkTexels(content: TextRasterContent, resolution: number, anchorX: numb
     const left = Math.round(frame.x * resolution - anchorX);
     const top = Math.round(frame.y * resolution - anchorY);
     const ink = run.ink;
+    // The texture moved by the shift in whole texels; the pens take the rest
+    // back off (decision 10), so the glyphs are drawn this much off it.
+    const inkY = ink.y + (run.baselineShift - frame.shift);
     boxes.push({
       left: left + Math.floor((frame.padding + ink.x) * resolution) - 1,
-      top: top + Math.floor((frame.padding + ink.y) * resolution) - 1,
+      top: top + Math.floor((frame.padding + inkY) * resolution) - 1,
       right: left + Math.ceil((frame.padding + ink.x + ink.width) * resolution) + 1,
-      bottom: top + Math.ceil((frame.padding + ink.y + ink.height) * resolution) + 1,
+      bottom: top + Math.ceil((frame.padding + inkY + ink.height) * resolution) + 1,
     });
   }
   const halfStroke = (content.stroke?.width ?? 0) / 2;

@@ -122,6 +122,16 @@ describe('textRasterGeometry', () => {
     expect(Math.abs(texels - Math.round(texels))).toBeLessThan(1e-6);
   });
 
+  it('holds the glyphs where they are drawn, the baseline remainder included, with a texel to spare', () => {
+    // The texture moves by the shift rounded to whole texels (0 here); the
+    // glyphs are drawn 0.4 px higher, so their ink starts 0.6 px into it.
+    const content = bare(200, 40, { ink: { x: 2, y: 1, width: 200, height: 40 }, baselineShift: -0.4 });
+    const run = content.runs[0];
+    const geometry = textRasterGeometry(content, RASTER);
+    const inkTop = run.top + run.baselineShift + (run.ink?.y ?? 0);
+    expect(geometry?.origin.y).toBeLessThanOrEqual(inkTop - 1);
+  });
+
   it("puts the glyphs on the layout's baseline, not the texture's whole-texel one (decision 10)", () => {
     const content = bare(200, 40, { top: 3.3, baselineShift: 1.37, baseline: 30.5 });
     const run = content.runs[0];
