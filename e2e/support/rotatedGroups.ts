@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 
 import { expect } from './test';
 
-import { moveMouseToCanvasPoint, pressHandle, releaseMouse, type CanvasPoint } from './editor';
+import { type CanvasPoint, moveMouseToCanvasPoint, pressHandle, releaseMouse } from './canvas';
 import { readState, type BBTestState } from './harness';
 
 export type RenderGroupFrame = NonNullable<BBTestState['groupFrame']>;

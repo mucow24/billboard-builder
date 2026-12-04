@@ -2,16 +2,14 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  clickItem,
   createGroupedProjectDocument,
   createGroupNodeFixture,
   createRectangleFixture,
-  doubleClickItem,
-  openFreshEditor,
-  openLayersTab,
-  saveAndReadProject,
-  uploadProject,
-} from './support/editor';
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickItem, doubleClickItem } from './support/canvas';
+import { openLayersTab } from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
 
 type SavedNode = { id: string; kind?: string; x?: number; y?: number; children?: SavedNode[] };
 

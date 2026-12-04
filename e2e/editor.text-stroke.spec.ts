@@ -3,15 +3,10 @@ import fs from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  captureDownload,
-  clickToolbarPopoverItem,
-  createProjectDocument,
-  createTextFixture,
-  openFreshEditor,
-  uploadProject,
-  waitForBundledFonts,
-} from './support/editor';
+import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { clickToolbarPopoverItem } from './support/panels';
+import { captureDownload, uploadProject } from './support/files';
 
 /**
  * A text layer's outline is a stroke centred on the edge of its glyphs and drawn

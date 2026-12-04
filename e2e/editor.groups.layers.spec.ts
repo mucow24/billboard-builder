@@ -1,22 +1,23 @@
 import { expect, test } from './support/test';
 
 import {
-  clickItem,
-  clickLayerRow,
-  clickToolbarPopoverItem,
   createGroupedProjectDocument,
   createGroupNodeFixture,
   createImageFixture,
   createRectangleFixture,
   createTextFixture,
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickItem } from './support/canvas';
+import {
+  clickLayerRow,
+  clickToolbarPopoverItem,
   doubleClickLayerRow,
   dragLayerGrip,
-  openFreshEditor,
   openLayersTab,
   openPropertiesTab,
-  saveAndReadProject,
-  uploadProject,
-} from './support/editor';
+} from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 

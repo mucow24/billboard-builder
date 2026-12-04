@@ -1,16 +1,11 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  clickItem,
-  createImageFixture,
-  createProjectDocument,
-  createRectangleFixture,
-  openFreshEditor,
-  openPropertiesTab,
-  saveAndReadProject,
-  uploadProject,
-} from './support/editor';
+import { createImageFixture, createProjectDocument, createRectangleFixture } from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickItem } from './support/canvas';
+import { openPropertiesTab } from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
 
 test.describe('editor dimensions widget', () => {
   async function openGeometry(page: Page) {

@@ -2,9 +2,6 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  beginCanvasDrag,
-  clickEmptyCanvas,
-  clickItem,
   createEllipseFixture,
   createGroupedProjectDocument,
   createGroupNodeFixture,
@@ -13,22 +10,24 @@ import {
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
+  savedLineEnds,
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import {
+  beginCanvasDrag,
+  clickEmptyCanvas,
+  clickItem,
   doubleClickItem,
   dragEmptyCanvas,
   dragHandle,
   dragItemTo,
   middleDragCanvas,
   movePointerToCanvasPoint,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
   releasePointer,
-  saveAndReadProject,
-  savedLineEnds,
-  selectTool,
-  uploadProject,
   wheelAt,
-} from './support/editor';
+} from './support/canvas';
+import { openLayersTab, openPropertiesTab, selectTool } from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
 import {
   handleDistances,
   hasGroupOverlay,

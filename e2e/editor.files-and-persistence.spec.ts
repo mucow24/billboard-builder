@@ -5,23 +5,32 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  addGenerator,
-  captureDownload,
-  clickCanvasSaveItem,
-  clickItem,
-  clickLayerRow,
-  clickToolbarPopoverItem,
   createGroupedProjectDocument,
   createGroupNodeFixture,
   createProjectDocument,
   createRectangleFixture,
   createSimpleGroupFixture,
   createTextFixture,
+} from './support/fixtures';
+import {
   holdBundledFonts,
   openEditorWithSavedCanvas,
   openFreshEditor,
+  waitForBundledFonts,
+  waitForEditor,
+} from './support/startup';
+import { clickItem } from './support/canvas';
+import {
+  addGenerator,
+  clickCanvasSaveItem,
+  clickLayerRow,
+  clickToolbarPopoverItem,
   openLayersTab,
   openPropertiesTab,
+  waitForLibraryIdle,
+} from './support/panels';
+import {
+  captureDownload,
   readDownloadedJson,
   readDownloadedPngSize,
   readDownloadedSvg,
@@ -30,10 +39,7 @@ import {
   uploadFont,
   uploadProject,
   uploadSvgImage,
-  waitForBundledFonts,
-  waitForEditor,
-  waitForLibraryIdle,
-} from './support/editor';
+} from './support/files';
 import { readState } from './support/harness';
 import {
   expectPersistedCanvasFontFiles,

@@ -4,24 +4,23 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  BUNDLED_FONT_REQUEST,
-  captureDownload,
-  clickItem,
-  clickToolbarPopoverItem,
   createEllipseFixture,
   createGroupedProjectDocument,
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
+} from './support/fixtures';
+import {
+  BUNDLED_FONT_REQUEST,
   gotoEditor,
   holdBundledFonts,
-  openFavoritesTab,
   openFreshEditor,
-  openLayersTab,
-  uploadProject,
   waitForBundledFonts,
   waitForEditor,
-} from './support/editor';
+} from './support/startup';
+import { clickItem } from './support/canvas';
+import { clickToolbarPopoverItem, openFavoritesTab, openLayersTab } from './support/panels';
+import { captureDownload, uploadProject } from './support/files';
 import { DEFAULT_FONT_FAMILY, DEFAULT_FONT_FILES, isDefaultFontRequest } from './support/fonts';
 import { readPersistedCanvasDocument } from './support/persistence';
 

@@ -4,13 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  APP_CLIPBOARD_MIME_TYPE,
-  captureDownload,
-  clickItem,
   collectLeafNodes,
-  clickLayerRow,
-  clickToolbarPopoverItem,
-  copySelectionToClipboardPayload,
   createGroupedProjectDocument,
   createGroupNodeFixture,
   createLineFixture,
@@ -18,11 +12,15 @@ import {
   createRectangleFixture,
   createSimpleGroupFixture,
   createTextFixture,
+} from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts, waitForEditor } from './support/startup';
+import { clickItem, dragEmptyCanvas } from './support/canvas';
+import { clickLayerRow, clickToolbarPopoverItem, openLayersTab, openPropertiesTab } from './support/panels';
+import {
+  APP_CLIPBOARD_MIME_TYPE,
+  captureDownload,
+  copySelectionToClipboardPayload,
   cutSelectionToClipboardPayload,
-  dragEmptyCanvas,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
   pasteClipboardPayload,
   pasteClipboardPayloadOnActiveElement,
   pasteClipboardPayloadWithImageFile,
@@ -30,9 +28,7 @@ import {
   readDownloadedSvg,
   saveAndReadProject,
   uploadProject,
-  waitForBundledFonts,
-  waitForEditor,
-} from './support/editor';
+} from './support/files';
 import { isMounted } from './support/harness';
 import {
   expectPersistedCanvasFontFiles,

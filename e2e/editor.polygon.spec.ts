@@ -1,21 +1,11 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  clickEmptyCanvas,
-  clickItem,
-  createPolygonFixture,
-  createProjectDocument,
-  dragEmptyCanvas,
-  dragHandle,
-  exportPngPixels,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  saveAndReadProject,
-  selectTool,
-  uploadProject,
-} from './support/editor';
+import { createPolygonFixture, createProjectDocument } from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickEmptyCanvas, clickItem, dragEmptyCanvas, dragHandle } from './support/canvas';
+import { openLayersTab, openPropertiesTab, selectTool } from './support/panels';
+import { exportPngPixels, saveAndReadProject, uploadProject } from './support/files';
 import { readState } from './support/harness';
 
 // The fixture square: vertices (200,200) (440,200) (440,440) (200,440).

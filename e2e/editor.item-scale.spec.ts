@@ -11,12 +11,10 @@ import {
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
-  exportPngPixels,
-  openFreshEditor,
-  openPropertiesTab,
-  saveAndReadProject,
-  uploadProject,
-} from './support/editor';
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { openPropertiesTab } from './support/panels';
+import { exportPngPixels, saveAndReadProject, uploadProject } from './support/files';
 import { canvasPointsToPage, canvasPointToPage, readState } from './support/harness';
 
 // Width % and Height % in the inspector set an item's scaleX and scaleY. An

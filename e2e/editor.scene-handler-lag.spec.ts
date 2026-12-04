@@ -6,12 +6,10 @@ import {
   createPolygonFixture,
   createProjectDocument,
   createRectangleFixture,
-  openFreshEditor,
-  openLayersTab,
-  saveAndReadProject,
-  selectTool,
-  uploadProject,
-} from './support/editor';
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { openLayersTab, selectTool } from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
 import { canvasPointsToPage, readState } from './support/harness';
 
 // @pixi/react renders the Pixi scene in a React root of its own. The DOM tree

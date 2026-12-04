@@ -1,17 +1,16 @@
 import { expect, test } from './support/test';
 
+import { createProjectDocument, createRectangleFixture } from './support/fixtures';
+import { openFreshEditor } from './support/startup';
 import {
-  createProjectDocument,
-  createRectangleFixture,
   dragEmptyCanvas,
   moveMouseToCanvasPoint,
-  openFreshEditor,
   pressAtPagePoint,
   pressHandle,
   pressSelectedItem,
   releaseMouse,
-  uploadProject,
-} from './support/editor';
+} from './support/canvas';
+import { uploadProject } from './support/files';
 import { pointOf, readState } from './support/harness';
 import {
   assertRenderFrameTightlyWrapsItems,

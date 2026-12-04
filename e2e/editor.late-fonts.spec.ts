@@ -3,19 +3,11 @@ import fs from 'node:fs/promises';
 import type { Browser, Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  captureDownload,
-  clickItem,
-  clickToolbarPopoverItem,
-  createProjectDocument,
-  createTextFixture,
-  gotoEditor,
-  holdBundledFonts,
-  openPropertiesTab,
-  uploadProject,
-  waitForBundledFonts,
-  waitForEditor,
-} from './support/editor';
+import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { gotoEditor, holdBundledFonts, waitForBundledFonts, waitForEditor } from './support/startup';
+import { clickItem } from './support/canvas';
+import { clickToolbarPopoverItem, openPropertiesTab } from './support/panels';
+import { captureDownload, uploadProject } from './support/files';
 import { readState } from './support/harness';
 import { bundledFontPath, fontRequestPattern, hasFontFamily, waitForFontFamily } from './support/fonts';
 import { expectPersistedCanvasFontFiles, uploadNamedFontFromPath } from './support/persistence';

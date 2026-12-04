@@ -3,18 +3,11 @@ import fs from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  captureDownload,
-  clickItem,
-  clickToolbarPopoverItem,
-  createProjectDocument,
-  createTextFixture,
-  openFreshEditor,
-  openPropertiesTab,
-  saveAndReadProject,
-  uploadProject,
-  waitForBundledFonts,
-} from './support/editor';
+import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { clickItem } from './support/canvas';
+import { clickToolbarPopoverItem, openPropertiesTab } from './support/panels';
+import { captureDownload, saveAndReadProject, uploadProject } from './support/files';
 
 /**
  * Bold text is drawn in a heavier weight of its typeface where the typeface

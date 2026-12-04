@@ -1,22 +1,11 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  clickItem,
-  clickLayerRow,
-  createLegacyLineFixture,
-  createLineFixture,
-  createProjectDocument,
-  dragEmptyCanvas,
-  dragHandle,
-  exportPngPixels,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  saveAndReadProject,
-  selectTool,
-  uploadProject,
-} from './support/editor';
+import { createLegacyLineFixture, createLineFixture, createProjectDocument } from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickItem, dragEmptyCanvas, dragHandle } from './support/canvas';
+import { clickLayerRow, openLayersTab, openPropertiesTab, selectTool } from './support/panels';
+import { exportPngPixels, saveAndReadProject, uploadProject } from './support/files';
 import { hasLineHandles, hasShapeHandles, readState } from './support/harness';
 
 // A line is an open polygon: two vertices when drawn, more once it is split

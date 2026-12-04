@@ -7,10 +7,9 @@ import {
   createLineFixture,
   createProjectDocument,
   createRectangleFixture,
-  openFreshEditor,
-  saveAndReadProject,
-  uploadProject,
-} from './support/editor';
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { saveAndReadProject, uploadProject } from './support/files';
 import { canvasPointsToPage, canvasPointToPage, readState } from './support/harness';
 
 // Every gesture here is real mouse input on the Pixi canvas.

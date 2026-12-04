@@ -1,14 +1,18 @@
 import { expect, test } from './support/test';
 
 import {
-  clickEmptyCanvas,
-  clickItem,
   collectLeafNodes,
   createImageFixture,
   createLineFixture,
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
+  savedLineEnds,
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import {
+  clickEmptyCanvas,
+  clickItem,
   dragCanvasWithModifier,
   dragEmptyCanvas,
   dragHandle,
@@ -16,15 +20,11 @@ import {
   dragItemTo,
   middleDragCanvas,
   moveMouseToCanvasPoint,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
   pressHandle,
   releaseMouse,
-  saveAndReadProject,
-  savedLineEnds,
-  uploadProject,
-} from './support/editor';
+} from './support/canvas';
+import { openLayersTab, openPropertiesTab } from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
 import { hasLineHandles, hasShapeHandles, isMounted, pointOf, readState } from './support/harness';
 import { mapPointBetweenFrames } from './support/rotatedGroups';
 

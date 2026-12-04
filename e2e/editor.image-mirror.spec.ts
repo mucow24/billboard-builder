@@ -1,15 +1,11 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  clickItem,
-  createImageFixture,
-  createProjectDocument,
-  exportPngPixels,
-  openFreshEditor,
-  openPropertiesTab,
-  uploadProject,
-} from './support/editor';
+import { createImageFixture, createProjectDocument } from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickItem } from './support/canvas';
+import { openPropertiesTab } from './support/panels';
+import { exportPngPixels, uploadProject } from './support/files';
 import { readState } from './support/harness';
 
 type Ink = 'cyan' | 'orange' | 'other';

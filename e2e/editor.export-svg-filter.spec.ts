@@ -4,8 +4,6 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  captureDownload,
-  clickToolbarPopoverItem,
   createEllipseFixture,
   createImageFixture,
   createLineFixture,
@@ -14,10 +12,10 @@ import {
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
-  openFreshEditor,
-  uploadProject,
-  waitForBundledFonts,
-} from './support/editor';
+} from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { clickToolbarPopoverItem } from './support/panels';
+import { captureDownload, uploadProject } from './support/files';
 
 /**
  * The SVG export draws the blur and the drop shadow of a shape, line or image

@@ -2,16 +2,10 @@ import fs from 'node:fs/promises';
 
 import { expect, test } from './support/test';
 
-import {
-  captureDownload,
-  clickToolbarPopoverItem,
-  createProjectDocument,
-  createTextFixture,
-  openFreshEditor,
-  readDownloadedSvg,
-  uploadProject,
-  waitForBundledFonts,
-} from './support/editor';
+import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { clickToolbarPopoverItem } from './support/panels';
+import { captureDownload, readDownloadedSvg, uploadProject } from './support/files';
 
 /**
  * Emoji that the font of a text layer lacks are drawn from the bundled Noto

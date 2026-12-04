@@ -4,25 +4,22 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  chooseCanvasPreset,
-  clickEmptyCanvas,
-  clickItem,
-  clickToolbarPopoverItem,
   createGroupedProjectDocument,
   createGroupNodeFixture,
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
-  dragEmptyCanvas,
-  openEditorWithSavedCanvas,
-  openFreshEditor,
+} from './support/fixtures';
+import { openEditorWithSavedCanvas, openFreshEditor } from './support/startup';
+import { clickEmptyCanvas, clickItem, dragEmptyCanvas } from './support/canvas';
+import {
+  chooseCanvasPreset,
+  clickToolbarPopoverItem,
   openLayersTab,
   openPropertiesTab,
   openToolbarPopover,
-  saveAndReadProject,
-  startProjectFileChooser,
-  uploadProject,
-} from './support/editor';
+} from './support/panels';
+import { saveAndReadProject, startProjectFileChooser, uploadProject } from './support/files';
 import { canvasPointsToPage } from './support/harness';
 
 // The largest difference in any colour channel between two same-sized PNGs.

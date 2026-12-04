@@ -3,19 +3,15 @@ import path from 'node:path';
 import { expect, test } from './support/test';
 
 import {
-  clickEmptyCanvas,
-  clickItem,
   createGroupedProjectDocument,
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
-  openFavoritesTab,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  uploadProject,
-  waitForEditor,
-} from './support/editor';
+} from './support/fixtures';
+import { openFreshEditor, waitForEditor } from './support/startup';
+import { clickEmptyCanvas, clickItem } from './support/canvas';
+import { openFavoritesTab, openLayersTab, openPropertiesTab } from './support/panels';
+import { uploadProject } from './support/files';
 import {
   expectPersistedCanvasFontFiles,
   expectPersistedCanvasToReferenceFontFamily,

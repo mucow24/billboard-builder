@@ -1,17 +1,11 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  type CanvasPoint,
-  clickItem,
-  createProjectDocument,
-  createRectangleFixture,
-  createTextFixture,
-  openFreshEditor,
-  openLayersTab,
-  uploadProject,
-  waitForBundledFonts,
-} from './support/editor';
+import { createProjectDocument, createRectangleFixture, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { type CanvasPoint, clickItem } from './support/canvas';
+import { openLayersTab } from './support/panels';
+import { uploadProject } from './support/files';
 import { canvasPointsToPage, canvasPointToPage, hasGroupOverlay, readState } from './support/harness';
 
 // The editor, opened fresh; real mouse input reaches the Pixi canvas and its handles.

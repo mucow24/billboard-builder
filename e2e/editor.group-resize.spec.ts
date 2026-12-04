@@ -1,16 +1,10 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  type CanvasPoint,
-  collectLeafNodes,
-  createProjectDocument,
-  createRectangleFixture,
-  dragEmptyCanvas,
-  openFreshEditor,
-  saveAndReadProject,
-  uploadProject,
-} from './support/editor';
+import { collectLeafNodes, createProjectDocument, createRectangleFixture } from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { type CanvasPoint, dragEmptyCanvas } from './support/canvas';
+import { saveAndReadProject, uploadProject } from './support/files';
 import { readState } from './support/harness';
 import { pointForHandle, requireGroupFrame, rotateGroupTo, rotateVector } from './support/rotatedGroups';
 

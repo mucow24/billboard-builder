@@ -2,20 +2,21 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  beginCanvasDrag,
-  clickEmptyCanvas,
   createGroupedProjectDocument,
   createGroupNodeFixture,
   createRectangleFixture,
   createTextFixture,
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import {
+  beginCanvasDrag,
+  clickEmptyCanvas,
   dragEmptyCanvas,
   movePointerToCanvasPoint,
-  openFreshEditor,
-  openLayersTab,
   releasePointer,
-  selectTool,
-  uploadProject,
-} from './support/editor';
+} from './support/canvas';
+import { openLayersTab, selectTool } from './support/panels';
+import { uploadProject } from './support/files';
 import { readState } from './support/harness';
 
 const ZOOM_ALIGNMENT_GRID = 64;

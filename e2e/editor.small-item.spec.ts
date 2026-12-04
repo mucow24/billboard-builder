@@ -1,19 +1,10 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  clickEmptyCanvas,
-  clickItem,
-  collectLeafNodes,
-  createGroupedProjectDocument,
-  createImageFixture,
-  dragEmptyCanvas,
-  dragHandle,
-  dragItemTo,
-  openFreshEditor,
-  saveAndReadProject,
-  uploadProject,
-} from './support/editor';
+import { collectLeafNodes, createGroupedProjectDocument, createImageFixture } from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickEmptyCanvas, clickItem, dragEmptyCanvas, dragHandle, dragItemTo } from './support/canvas';
+import { saveAndReadProject, uploadProject } from './support/files';
 import { hasGroupOverlay, hasShapeHandles, readState } from './support/harness';
 
 // Selection handles take presses within 12px of their centres. These items

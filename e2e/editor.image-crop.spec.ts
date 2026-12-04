@@ -2,29 +2,32 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  beginCanvasDrag,
-  clickEmptyCanvas,
-  clickItem,
   collectLeafNodes,
   createGroupedProjectDocument,
   createGroupNodeFixture,
   createImageFixture,
   createRectangleFixture,
-  cutSelectionToClipboardPayload,
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import {
+  beginCanvasDrag,
+  clickEmptyCanvas,
+  clickItem,
   doubleClickCanvas,
   doubleClickItem,
   dragCanvasWithModifier,
   dragEmptyCanvas,
-  exportPngPixels,
   movePointerToCanvasPoint,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  pasteImageClipboardFile,
   releasePointer,
+} from './support/canvas';
+import { openLayersTab, openPropertiesTab } from './support/panels';
+import {
+  cutSelectionToClipboardPayload,
+  exportPngPixels,
+  pasteImageClipboardFile,
   saveAndReadProject,
   uploadProject,
-} from './support/editor';
+} from './support/files';
 import {
   canvasPointsToPage,
   canvasPointToPage,

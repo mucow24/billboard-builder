@@ -1,16 +1,10 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  createProjectDocument,
-  createTextFixture,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  uploadProject,
-  waitForBundledFonts,
-  waitForEditor,
-} from './support/editor';
+import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts, waitForEditor } from './support/startup';
+import { openLayersTab, openPropertiesTab } from './support/panels';
+import { uploadProject } from './support/files';
 import { mockGoogleFonts, type GoogleFontFixture } from './support/googleFonts';
 import {
   collectPersistedTextFontFamilies,

@@ -2,22 +2,22 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  beginCanvasDrag,
-  clickItem,
   collectLeafNodes,
   createGroupedProjectDocument,
   createGroupNodeFixture,
   createImageFixture,
   createRectangleFixture,
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import {
+  beginCanvasDrag,
+  clickItem,
   doubleClickItem,
   dragItemTo,
   movePointerToCanvasPoint,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  saveAndReadProject,
-  uploadProject,
-} from './support/editor';
+} from './support/canvas';
+import { openLayersTab, openPropertiesTab } from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
 import { canvasPointToPage, hasShapeHandles, readState } from './support/harness';
 
 type SavedNode = { id: string; x?: number; y?: number; children?: SavedNode[] };

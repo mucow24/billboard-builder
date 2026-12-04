@@ -4,19 +4,16 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  captureDownload,
-  clickToolbarPopoverItem,
   createGroupedProjectDocument,
   createGroupNodeFixture,
   createImageFixture,
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
-  exportPngPixels,
-  openFreshEditor,
-  uploadProject,
-  waitForBundledFonts,
-} from './support/editor';
+} from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { clickToolbarPopoverItem } from './support/panels';
+import { captureDownload, exportPngPixels, uploadProject } from './support/files';
 import { readState } from './support/harness';
 
 /**

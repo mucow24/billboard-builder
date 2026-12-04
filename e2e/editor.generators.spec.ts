@@ -1,15 +1,8 @@
 import { expect, test } from './support/test';
 
-import {
-  addGenerator,
-  clickLayerRow,
-  exportPngPixels,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  saveAndReadProject,
-  waitForEditor,
-} from './support/editor';
+import { openFreshEditor, waitForEditor } from './support/startup';
+import { addGenerator, clickLayerRow, openLayersTab, openPropertiesTab } from './support/panels';
+import { exportPngPixels, saveAndReadProject } from './support/files';
 import { readPersistedCanvasDocument } from './support/persistence';
 
 test.describe('generator layers', () => {

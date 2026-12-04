@@ -2,23 +2,20 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  clickEmptyCanvas,
-  clickItem,
   collectLeafNodes,
-  copySelectionToClipboardPayload,
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
-  openFavoritesTab,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  openToolbarPopover,
+} from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { clickEmptyCanvas, clickItem } from './support/canvas';
+import { openFavoritesTab, openLayersTab, openPropertiesTab, openToolbarPopover } from './support/panels';
+import {
+  copySelectionToClipboardPayload,
   pasteClipboardPayloadOnActiveElement,
   saveAndReadProject,
   uploadProject,
-  waitForBundledFonts,
-} from './support/editor';
+} from './support/files';
 import { canvasPointsToPage, readState } from './support/harness';
 import { mockGoogleFonts } from './support/googleFonts';
 

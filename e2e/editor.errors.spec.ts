@@ -1,17 +1,11 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  clickItem,
-  createProjectDocument,
-  createRectangleFixture,
-  createTextFixture,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  startProjectFileChooser,
-  uploadProject,
-} from './support/editor';
+import { createProjectDocument, createRectangleFixture, createTextFixture } from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickItem } from './support/canvas';
+import { openLayersTab, openPropertiesTab } from './support/panels';
+import { startProjectFileChooser, uploadProject } from './support/files';
 
 // What the editor says when it cannot use a file, and that it changes nothing
 // when it cannot: the canvas keeps its layers and there is nothing to undo.

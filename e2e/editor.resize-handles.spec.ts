@@ -2,16 +2,15 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  clickItem,
   collectLeafNodes,
   createImageFixture,
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
-  openFreshEditor,
-  saveAndReadProject,
-  uploadProject,
-} from './support/editor';
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickItem } from './support/canvas';
+import { saveAndReadProject, uploadProject } from './support/files';
 import { canvasPointToPage, hasShapeHandles, pointOf, readState } from './support/harness';
 import type { ResizeHandle as ResizeHandleName } from '../src/editor/geometry/handles';
 

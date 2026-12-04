@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import { openFreshEditor, openToolbarPopover } from './support/editor';
+import { openFreshEditor } from './support/startup';
+import { openToolbarPopover } from './support/panels';
 import { canvasPointsToPage, readState } from './support/harness';
 
 // The checkerboard behind a transparent canvas: white at alpha 0.025 on every

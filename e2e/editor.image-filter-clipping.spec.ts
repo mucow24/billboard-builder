@@ -1,13 +1,9 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  createImageFixture,
-  createProjectDocument,
-  exportPngPixels,
-  openFreshEditor,
-  uploadProject,
-} from './support/editor';
+import { createImageFixture, createProjectDocument } from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { exportPngPixels, uploadProject } from './support/files';
 import { canvasPointsToPage, readState } from './support/harness';
 
 // An image's colour adjustments (brightness, contrast, tint) are Pixi filters

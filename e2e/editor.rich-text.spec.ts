@@ -2,17 +2,11 @@ import fs from 'node:fs/promises';
 
 import { expect, test } from './support/test';
 
-import {
-  captureDownload,
-  clickItem,
-  clickToolbarPopoverItem,
-  createProjectDocument,
-  createTextFixture,
-  dragHandle,
-  openFreshEditor,
-  uploadProject,
-  waitForBundledFonts,
-} from './support/editor';
+import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { clickItem, dragHandle } from './support/canvas';
+import { clickToolbarPopoverItem } from './support/panels';
+import { captureDownload, uploadProject } from './support/files';
 import { readState } from './support/harness';
 
 /**

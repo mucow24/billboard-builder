@@ -3,14 +3,10 @@ import { promises as fs } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  captureDownload,
-  clickToolbarPopoverItem,
-  createProjectDocument,
-  createRectangleFixture,
-  openFreshEditor,
-  uploadProject,
-} from './support/editor';
+import { createProjectDocument, createRectangleFixture } from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickToolbarPopoverItem } from './support/panels';
+import { captureDownload, uploadProject } from './support/files';
 import { readState } from './support/harness';
 
 interface InkBox {

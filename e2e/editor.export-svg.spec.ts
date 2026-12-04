@@ -5,17 +5,10 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 import opentype from 'opentype.js';
 
-import {
-  addGenerator,
-  captureDownload,
-  clickToolbarPopoverItem,
-  createProjectDocument,
-  createTextFixture,
-  openFreshEditor,
-  readDownloadedSvg,
-  uploadProject,
-  waitForBundledFonts,
-} from './support/editor';
+import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { addGenerator, clickToolbarPopoverItem } from './support/panels';
+import { captureDownload, readDownloadedSvg, uploadProject } from './support/files';
 
 /**
  * Vertical bounds of each top-level `<g transform="translate(x y)">…<path>` (one

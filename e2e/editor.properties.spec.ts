@@ -2,21 +2,17 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  clickItem,
-  clickLayerRow,
   createEllipseFixture,
   createImageFixture,
   createLineFixture,
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
-  dragHandle,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  saveAndReadProject,
-  uploadProject,
-} from './support/editor';
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickItem, dragHandle } from './support/canvas';
+import { clickLayerRow, openLayersTab, openPropertiesTab } from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
 import { canvasPointsToPage, canvasPointToPage, readState } from './support/harness';
 
 async function expectSliders(page: Page, sectionName: string, labels: string[]) {
