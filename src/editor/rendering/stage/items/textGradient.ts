@@ -120,19 +120,26 @@ export function textGradientFill(
   };
 }
 
-/** Texels the strip keeps past each end of the texture's span, so that no corner samples the pattern's repeat. */
+/** Texels the strip keeps past each end of the texture's span, so that no corner samples where the repeat joins. */
 const STRIP_MARGIN = 2;
 /** The longest strip, in texels: past it the strip has fewer texels than the screen has pixels along the line. */
 const MAX_STRIP_TEXELS = 16_384;
 
 /**
- * The strip of `gradient`, one texel high: `texels` long, its first texel at
- * `t0` along the gradient's line (0 at its start, 1 at its end) and each
- * texel `step` of it. It covers the projection of the whole texture onto the
- * line, a texel per device pixel along it, so that the pattern's repeat
+ * The strip of `gradient`, one texel high, `texels` long. Strip texel `u` (of
+ * the endless repeat) lies on the line at `t = origin + u * step` (0 at the
+ * line's start, 1 at its end), `step` being a device pixel along the line: the
+ * pattern's texel 0 is at the texture's top left (see `gradientStripMatrix`).
+ * The texture's corners lie between texels `start + STRIP_MARGIN` and
+ * `start + texels - STRIP_MARGIN`, inside one repeat, so the repeat
  * (`'repeat'`, which Pixi hard-codes) never shows.
  */
-export function gradientStrip(gradient: SeeThroughGradient): { t0: number; step: number; texels: number } {
+export function gradientStrip(gradient: SeeThroughGradient): {
+  origin: number;
+  step: number;
+  start: number;
+  texels: number;
+} {
   const { line, width, height } = gradient;
   const dx = line.x1 - line.x0;
   const dy = line.y1 - line.y0;
@@ -143,46 +150,59 @@ export function gradientStrip(gradient: SeeThroughGradient): { t0: number; step:
     [0, height],
     [width, height],
   ].map(([x, y]) => ((x - line.x0) * dx + (y - line.y0) * dy) / lengthSquared);
-  const first = Math.min(...along);
-  const span = Math.max(...along) - first;
-  let step = 1 / (Math.sqrt(lengthSquared) * gradient.resolution);
-  let texels = Math.ceil(span / step) + STRIP_MARGIN * 2;
-  if (texels > MAX_STRIP_TEXELS) {
-    texels = MAX_STRIP_TEXELS;
-    step = span / (texels - STRIP_MARGIN * 2);
-  }
-  return { t0: first - STRIP_MARGIN * step, step, texels: Math.max(1, texels) };
+  const origin = along[0];
+  const span = Math.max(...along) - Math.min(...along);
+  const step = Math.max(
+    1 / (Math.sqrt(lengthSquared) * gradient.resolution),
+    span / (MAX_STRIP_TEXELS - STRIP_MARGIN * 2 - 2),
+  );
+  const texelsAlong = along.map((t) => (t - origin) / step);
+  const start = Math.floor(Math.min(...texelsAlong)) - STRIP_MARGIN;
+  const texels = Math.ceil(Math.max(...texelsAlong)) + STRIP_MARGIN - start;
+  return { origin, step, start, texels };
 }
 
 /** The strip of `gradient` drawn with the 2D canvas's own gradient, every stop with its alpha; null without a canvas. */
 export function drawGradientStrip(gradient: SeeThroughGradient): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
-  const { t0, step, texels } = gradientStrip(gradient);
+  const { origin, step, start, texels } = gradientStrip(gradient);
   const canvas = document.createElement('canvas');
   canvas.width = texels;
   canvas.height = 1;
   const context = canvas.getContext('2d');
   if (!context) return null;
-  // Texel u holds t = t0 + u * step; the 2D gradient pads its end colours past the line by itself.
-  const ramp = context.createLinearGradient(-t0 / step, 0, (1 - t0) / step, 0);
+  // In strip texels; the 2D gradient pads its end colours past the line by itself.
+  const ramp = context.createLinearGradient(-origin / step, 0, (1 - origin) / step, 0);
   ramp.addColorStop(0, Color.shared.setValue(gradient.from).toHexa());
   ramp.addColorStop(1, Color.shared.setValue(gradient.to).toHexa());
   context.fillStyle = ramp;
-  context.fillRect(0, 0, texels, 1);
+  // Texel u of the repeat is canvas texel u mod texels: the texels from
+  // `start` on, drawn once each, wrapped round the canvas's end.
+  const wrap = ((start % texels) + texels) % texels;
+  for (const shift of [wrap - start, wrap - start - texels]) {
+    context.setTransform(1, 0, 0, 1, shift, 0);
+    context.fillRect(start, 0, texels, 1);
+  }
   return canvas;
 }
 
 /**
  * The matrix that lays the strip of `gradient` along its line: strip texels
- * to px of the text's texture. Across the line the strip's one row repeats.
+ * to px of the text's texture, texel 0 at the texture's top left. Across the
+ * line the strip's one row repeats.
+ *
+ * It has no translation, because the pattern cannot be given one: Pixi hands
+ * the 2D pattern its own `Matrix`, whose translation is `tx` and `ty`, and the
+ * canvas reads a matrix's translation from `e` and `f` (pinned by
+ * `textGradient.test.ts`).
  */
 export function gradientStripMatrix(gradient: SeeThroughGradient): Matrix {
-  const { t0, step } = gradientStrip(gradient);
+  const { step } = gradientStrip(gradient);
   const { line } = gradient;
   const dx = line.x1 - line.x0;
   const dy = line.y1 - line.y0;
   const length = Math.sqrt(dx * dx + dy * dy);
-  return new Matrix(step * dx, step * dy, -dy / length, dx / length, line.x0 + t0 * dx, line.y0 + t0 * dy);
+  return new Matrix(step * dx, step * dy, -dy / length, dx / length, 0, 0);
 }
 
 /**
@@ -197,3 +217,4 @@ export function gradientPatternFill(gradient: SeeThroughGradient, strip: Texture
   pattern.setTransform(gradientStripMatrix(gradient).invert());
   return pattern;
 }
+

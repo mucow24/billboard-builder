@@ -35,19 +35,22 @@ describe('textGradientFill', () => {
 });
 
 describe('the strip of a see-through gradient', () => {
-  it("covers the whole texture's span along the line, a texel per device pixel, with a margin at both ends", () => {
-    const { texels, step } = gradientStrip(seeThrough);
-    const toStrip = gradientStripMatrix(seeThrough).invert();
-    const along = [
-      [0, 0],
-      [seeThrough.width, 0],
-      [0, seeThrough.height],
-      [seeThrough.width, seeThrough.height],
-    ].map(([x, y]) => apply(toStrip, x, y).x);
-    expect(Math.min(...along)).toBeCloseTo(2, 6);
-    expect(Math.max(...along)).toBeLessThanOrEqual(texels - 2);
-    const { line } = seeThrough;
-    expect(step * Math.hypot(line.x1 - line.x0, line.y1 - line.y0) * seeThrough.resolution).toBeCloseTo(1, 9);
+  it("covers the whole texture's span along the line in one repeat, a texel per device pixel, with a margin at both ends", () => {
+    for (const angle of [0, 45, 90, 135, 200, 300]) {
+      const gradientAt = gradient('#ff000080', '#0000ff', angle) as SeeThroughGradient;
+      const { texels, step, start } = gradientStrip(gradientAt);
+      const toStrip = gradientStripMatrix(gradientAt).invert();
+      const along = [
+        [0, 0],
+        [gradientAt.width, 0],
+        [0, gradientAt.height],
+        [gradientAt.width, gradientAt.height],
+      ].map(([x, y]) => apply(toStrip, x, y).x);
+      expect(Math.min(...along), `${angle}`).toBeGreaterThanOrEqual(start + 2);
+      expect(Math.max(...along), `${angle}`).toBeLessThanOrEqual(start + texels - 2);
+      const { line } = gradientAt;
+      expect(step * Math.hypot(line.x1 - line.x0, line.y1 - line.y0) * gradientAt.resolution).toBeCloseTo(1, 9);
+    }
   });
 
   it("puts the gradient's ends on the line's ends, every stop with its alpha", () => {
@@ -61,10 +64,12 @@ describe('the strip of a see-through gradient', () => {
     const toTexture = gradientStripMatrix(seeThrough);
     const [u0 = NaN, , u1 = NaN] = ramp?.line ?? [];
     const { line } = seeThrough;
-    expect(apply(toTexture, u0, 0).x).toBeCloseTo(line.x0, 6);
-    expect(apply(toTexture, u0, 0).y).toBeCloseTo(line.y0, 6);
-    expect(apply(toTexture, u1, 0).x).toBeCloseTo(line.x1, 6);
-    expect(apply(toTexture, u1, 0).y).toBeCloseTo(line.y1, 6);
+    // Where a point of the texture lies along the line: 0 at its start, 1 at its end.
+    const along = ({ x, y }: { x: number; y: number }) =>
+      ((x - line.x0) * (line.x1 - line.x0) + (y - line.y0) * (line.y1 - line.y0)) /
+      ((line.x1 - line.x0) ** 2 + (line.y1 - line.y0) ** 2);
+    expect(along(apply(toTexture, u0, 0))).toBeCloseTo(0, 9);
+    expect(along(apply(toTexture, u1, 0))).toBeCloseTo(1, 9);
   });
 });
 
@@ -87,6 +92,11 @@ describe("Pixi's canvas text and a FillPattern", () => {
     for (const field of ['a', 'b', 'c', 'd', 'tx', 'ty'] as const) {
       expect(given[field]).toBeCloseTo(wanted[field], 9);
     }
+    // It is Pixi's Matrix, whose translation (tx, ty) the canvas does not read:
+    // a DOMMatrix takes it from e and f. So the strip's matrix has none.
+    expect(given).toBeInstanceOf(Matrix);
+    expect('e' in given || 'f' in given).toBe(false);
+    expect([wanted.tx, wanted.ty]).toEqual([0, 0]);
     strip.destroy(true);
   });
 });
