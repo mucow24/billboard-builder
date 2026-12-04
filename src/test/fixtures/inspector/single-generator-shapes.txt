@@ -1,0 +1,81 @@
+# Selection: generator-shapes
+[generator] "Shapes"
+  gen_accentColor "Accent Color" color
+    shows {"disabled":false,"mixed":false,"value":"#ff2d95"}
+    settings {"tooltip":"Color used for a little under half of the shapes."}
+    commit "#123456" to generator-shapes: {"generatorParams":{"accentColor":"#123456","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit "#abcdef80" to generator-shapes: {"generatorParams":{"accentColor":"#abcdef80","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+  gen_bandColorA "Color A" color
+    shows {"disabled":false,"mixed":false,"value":"#8d1fff"}
+    settings {"tooltip":"One of two colors shared by the remaining shapes."}
+    commit "#123456" to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#123456","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit "#abcdef80" to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#abcdef80","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+  gen_bandColorB "Color B" color
+    shows {"disabled":false,"mixed":false,"value":"#30f2ff"}
+    settings {"tooltip":"The other color shared by the remaining shapes."}
+    commit "#123456" to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#123456","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit "#abcdef80" to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#abcdef80","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+  gen_shapeTypes "Shape Types" custom
+    shows {"disabled":false,"mixed":false,"value":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}
+    settings {"tooltip":"Which kinds of shape are scattered. Turn at least one on."}
+    commit {"bar":true,"circle":true,"diamond":true,"rect":false,"triangle":true} to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":false,"triangle":true}}}
+  gen_count "Count" number
+    shows {"disabled":false,"mixed":false,"value":12}
+    settings {"digits":0,"integer":true,"max":256,"min":1,"slider":true,"step":1,"textMax":1000000,"textMin":1,"tooltip":"Number of shapes drawn."}
+    commit 1 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":1,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 129 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":129,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 256 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":256,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 512 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":512,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+  gen_shapeMinSize "Min Size" number
+    shows {"disabled":false,"mixed":false,"value":40}
+    settings {"digits":0,"max":384,"min":1,"slider":true,"step":1,"textMax":"Infinity","textMin":1,"tooltip":"Smallest size a shape can be, in pixels."}
+    commit 1 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":1,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 192.5 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":192.5,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 384 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":384,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 768 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":768,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+  gen_shapeMaxSize "Max Size" number
+    shows {"disabled":false,"mixed":false,"value":180}
+    settings {"digits":0,"max":384,"min":1,"slider":true,"step":1,"textMax":"Infinity","textMin":1,"tooltip":"Largest size a shape can be, in pixels."}
+    commit 1 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":1,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 192.5 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":192.5,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 384 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":384,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 768 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":768,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+  gen_rotation "Rotation" number
+    shows {"disabled":false,"mixed":false,"value":0.5}
+    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"textMax":1,"textMin":0,"tooltip":"How far shapes are turned at random. 0 keeps them upright, 1 allows any angle."}
+    commit 0 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 0.5 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 1 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":1,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+  gen_opacity "Opacity" number
+    shows {"disabled":false,"mixed":false,"value":0.85}
+    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"textMax":1,"textMin":0,"tooltip":"Transparency of the shapes, from 0 (invisible) to 1 (solid)."}
+    commit 0 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 0.5 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.5,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 1 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":1,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+  gen_shapeOutline "Outline Width" number
+    shows {"disabled":false,"mixed":false,"value":6}
+    settings {"digits":0,"max":24,"min":0,"slider":true,"step":1,"textMax":"Infinity","textMin":0,"tooltip":"Line thickness of the shapes drawn as outlines, in pixels."}
+    commit 0 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":0,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 12 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":12,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 24 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":24,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 48 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":48,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+  gen_shapeMix "Fill Mix" number
+    shows {"disabled":false,"mixed":false,"value":0.7}
+    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"textMax":1,"textMin":0,"tooltip":"Share of shapes drawn solid rather than as outlines. 0 is all outlines, 1 is all solid."}
+    commit 0 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 0.5 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.5,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 1 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":1,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+  gen_seedOverride "Seed Override" number
+    shows {"disabled":false,"mixed":false,"value":0}
+    settings {"digits":1,"min":0,"slider":false,"tooltip":"Fix the random pattern to a number of your choice. Leave at 0 to use the item's own random pattern."}
+    commit 0 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 37.5 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":37.5,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+    commit 250 to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":250,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
+[blur] "Blur"
+  blurRadius "Radius" number
+    shows {"disabled":false,"mixed":false,"value":4}
+    settings {"digits":0,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How much the item is blurred, in pixels. 0 is sharp."}
+    commit 0 to generator-shapes: {"blurRadius":0}
+    commit 50 to generator-shapes: {"blurRadius":50}
+    commit 100 to generator-shapes: {"blurRadius":100}
+    commit 200 to generator-shapes: {"blurRadius":200}

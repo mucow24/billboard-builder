@@ -31,12 +31,6 @@ const root = resolve(import.meta.dirname, "..");
 export const cssClassExceptions = [
   // LayersInspectorTab.tsx: `layer-row-type-${getItemDisplayKind(row.node)}`.
   "layer-row-type-*",
-  // Unused today: the styles of a native select in the inspector rail's
-  // toolbar. Decision 20 of docs/reviews/plan-to-a-2026-12-03.md makes the
-  // favourites sort such a select; step D8 builds it with these rules, or
-  // deletes them and these two entries. TEMPORARY until D8.
-  "inspector-rail-select",
-  "inspector-rail-select-wrap",
 ];
 
 const SOURCE_DIRS = ["src", "e2e"];

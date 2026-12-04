@@ -6,6 +6,7 @@ import type { StoredFavorite } from '../../persistence/favoriteLibraryService';
 
 import {
   applyFavoritesFilterAndSort,
+  favoritesSortDirectionLabel,
   hexToHsl,
   type FavoritesSortDirection,
   type FavoritesSortField,
@@ -335,5 +336,16 @@ describe('applyFavoritesFilterAndSort — filter + sort interaction', () => {
         }),
       ),
     ).toEqual(['Alpha Bravo', 'Alpha Charlie']);
+  });
+});
+
+describe('favoritesSortDirectionLabel', () => {
+  it('names the order in words for each field, as the library does', () => {
+    expect(favoritesSortDirectionLabel('name', 'asc')).toBe('A to Z');
+    expect(favoritesSortDirectionLabel('name', 'desc')).toBe('Z to A');
+    expect(favoritesSortDirectionLabel('parts', 'asc')).toBe('Fewest first');
+    expect(favoritesSortDirectionLabel('parts', 'desc')).toBe('Most first');
+    expect(favoritesSortDirectionLabel('color', 'asc')).toBe('Muted first');
+    expect(favoritesSortDirectionLabel('color', 'desc')).toBe('Vivid first');
   });
 });

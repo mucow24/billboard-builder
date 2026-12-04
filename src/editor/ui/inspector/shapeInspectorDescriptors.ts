@@ -26,7 +26,8 @@ function createCurveRadiusField(
   tooltip: string
 ): InspectorFieldDescriptor {
   return createNumberField({
-    buildChange: (_context, nextValue) => ({ curveRadius: Math.max(0, nextValue) }),
+    // The normalizer keeps the radius at 0 or more (documentNormalizer.ts).
+    buildChange: (_context, nextValue) => ({ curveRadius: nextValue }),
     digits: 1,
     fieldOrder: 10,
     getValue: (item) => (item.kind === 'polygon' ? item.curveRadius : 0),
@@ -185,7 +186,8 @@ export function createShapeDescriptors(
       // The side count defines the shape, so it gets a section of its own that
       // starts open, rather than a row in Geometry, which starts closed.
       createNumberField({
-        buildChange: (_context, nextValue) => ({ sides: Math.max(3, Math.trunc(nextValue)) }),
+        // The normalizer makes the count a whole number of at least 3.
+        buildChange: (_context, nextValue) => ({ sides: nextValue }),
         digits: 0,
         integer: true,
         fieldOrder: 10,

@@ -1,0 +1,154 @@
+# Selection: rectangle, ngon
+[fill] "Fill"
+  gradientFill "Fill" custom
+    shows {"disabled":false,"firstValue":"#112233","mixed":true,"parts":{"gradientEnabled":{"mixed":false,"value":false},"secondaryFill":{"mixed":true,"value":null}},"value":null}
+    settings {}
+    commit {"kind":"primaryColor","value":"#123456"} to ngon: {"fill":"#123456"}
+    commit {"kind":"primaryColor","value":"#123456"} to rectangle: {"fill":"#123456"}
+    commit {"kind":"secondaryColor","value":"#654321"} to ngon: {"secondaryFill":"#654321"}
+    commit {"kind":"secondaryColor","value":"#654321"} to rectangle: {"secondaryFill":"#654321"}
+    commit {"kind":"swap"} to ngon: {"fill":"#0840e9","secondaryFill":"#334455"}
+    commit {"kind":"swap"} to rectangle: {"fill":"#445566","secondaryFill":"#112233"}
+    commit {"kind":"toggleGradient","value":true} to ngon: {"gradientEnabled":true}
+    commit {"kind":"toggleGradient","value":true} to rectangle: {"gradientEnabled":true}
+    commit {"kind":"toggleGradient","value":false} to ngon: {"gradientEnabled":false}
+    commit {"kind":"toggleGradient","value":false} to rectangle: {"gradientEnabled":false}
+  gradientAngle "Gradient angle" number
+    shows {"disabled":true,"firstValue":30,"mixed":true,"value":null}
+    settings {"digits":0,"max":180,"min":-180,"slider":true,"sliderDetentThreshold":5,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"Direction of the gradient in degrees. 0 runs top to bottom and 90 left to right. Only available while the gradient is on."}
+    commit -180 to ngon: {"gradientAngle":-180}
+    commit -180 to rectangle: {"gradientAngle":-180}
+    commit 0 to ngon: {"gradientAngle":0}
+    commit 0 to rectangle: {"gradientAngle":0}
+    commit 180 to ngon: {"gradientAngle":180}
+    commit 180 to rectangle: {"gradientAngle":180}
+    commit 360 to ngon: {"gradientAngle":360}
+    commit 360 to rectangle: {"gradientAngle":360}
+[stroke] "Stroke"
+  stroke "Color" color
+    shows {"disabled":false,"firstValue":"#778899ff","mixed":true,"value":null}
+    settings {"tooltip":"Color of the outline."}
+    commit "#123456" to ngon: {"stroke":"#123456"}
+    commit "#123456" to rectangle: {"stroke":"#123456"}
+    commit "#abcdef80" to ngon: {"stroke":"#abcdef80"}
+    commit "#abcdef80" to rectangle: {"stroke":"#abcdef80"}
+  strokeWidth "Width" number
+    shows {"disabled":false,"firstValue":3,"mixed":true,"value":null}
+    settings {"digits":1,"max":50,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"Thickness of the outline in pixels. 0 removes it."}
+    commit 0 to ngon: {"strokeWidth":0}
+    commit 0 to rectangle: {"strokeWidth":0}
+    commit 25 to ngon: {"strokeWidth":25}
+    commit 25 to rectangle: {"strokeWidth":25}
+    commit 50 to ngon: {"strokeWidth":50}
+    commit 50 to rectangle: {"strokeWidth":50}
+    commit 100 to ngon: {"strokeWidth":100}
+    commit 100 to rectangle: {"strokeWidth":100}
+[geometry] "Geometry"
+  x "X" number
+    shows {"disabled":false,"mixed":false,"value":200}
+    settings {"digits":1,"step":0.1,"tooltip":"Horizontal position of the item's top-left corner, in pixels from the left edge of the canvas."}
+    commit 0 to ngon: {"x":0}
+    commit 0 to rectangle: {"x":0}
+    commit 37.5 to ngon: {"x":37.5}
+    commit 37.5 to rectangle: {"x":37.5}
+    commit 250 to ngon: {"x":250}
+    commit 250 to rectangle: {"x":250}
+  y "Y" number
+    shows {"disabled":false,"mixed":false,"value":150}
+    settings {"digits":1,"step":0.1,"tooltip":"Vertical position of the item's top-left corner, in pixels from the top edge of the canvas."}
+    commit 0 to ngon: {"y":0}
+    commit 0 to rectangle: {"y":0}
+    commit 37.5 to ngon: {"y":37.5}
+    commit 37.5 to rectangle: {"y":37.5}
+    commit 250 to ngon: {"y":250}
+    commit 250 to rectangle: {"y":250}
+  dimensions "Dimensions" custom
+    shows {"disabled":false,"firstValue":300,"mixed":true,"parts":{"height":{"mixed":true,"value":null},"isImage":{"mixed":false,"value":false},"lockAspectRatio":{"mixed":false,"value":false},"originalHeight":{"mixed":false,"value":null},"originalWidth":{"mixed":false,"value":null},"scaleX":{"mixed":false,"value":1},"scaleY":{"mixed":false,"value":1}},"value":null}
+    settings {}
+    commit {"kind":"absWidth","value":300} to ngon: {"scaleX":1,"width":300}
+    commit {"kind":"absWidth","value":300} to rectangle: {"scaleX":1,"width":300}
+    commit {"kind":"absHeight","value":150} to ngon: {"height":150,"scaleY":1}
+    commit {"kind":"absHeight","value":150} to rectangle: {"height":150,"scaleY":1}
+    commit {"kind":"pctWidth","value":50} to ngon: {"scaleX":0.5}
+    commit {"kind":"pctWidth","value":50} to rectangle: {"scaleX":0.5}
+    commit {"kind":"pctHeight","value":200} to ngon: {"scaleY":2}
+    commit {"kind":"pctHeight","value":200} to rectangle: {"scaleY":2}
+    commit {"kind":"setLock","value":true} to ngon: {"lockAspectRatio":true}
+    commit {"kind":"setLock","value":true} to rectangle: {"lockAspectRatio":true}
+    commit {"kind":"setLock","value":false} to ngon: {"lockAspectRatio":false}
+    commit {"kind":"setLock","value":false} to rectangle: {"lockAspectRatio":false}
+    commit {"kind":"resetOriginal"} to ngon: {}
+    commit {"kind":"resetOriginal"} to rectangle: {}
+  rotation "Rotation" number
+    shows {"disabled":false,"mixed":false,"value":0}
+    settings {"digits":0,"max":180,"min":-180,"slider":true,"sliderDetentThreshold":5,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"Angle of the item in degrees, turning around its center. Positive values turn clockwise."}
+    commit -180 to ngon: {"rotation":-180,"x":360,"y":310}
+    commit -180 to rectangle: {"rotation":-180,"x":500,"y":350}
+    commit 0 to ngon: {"rotation":0,"x":200,"y":150}
+    commit 0 to rectangle: {"rotation":0,"x":200,"y":150}
+    commit 180 to ngon: {"rotation":180,"x":360,"y":310}
+    commit 180 to rectangle: {"rotation":180,"x":500,"y":350}
+    commit 360 to ngon: {"rotation":360,"x":200,"y":150}
+    commit 360 to rectangle: {"rotation":360,"x":200,"y":150}
+[blur] "Blur"
+  blurRadius "Radius" number
+    shows {"disabled":false,"mixed":false,"value":1}
+    settings {"digits":0,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How much the item is blurred, in pixels. 0 is sharp."}
+    commit 0 to ngon: {"blurRadius":0}
+    commit 0 to rectangle: {"blurRadius":0}
+    commit 50 to ngon: {"blurRadius":50}
+    commit 50 to rectangle: {"blurRadius":50}
+    commit 100 to ngon: {"blurRadius":100}
+    commit 100 to rectangle: {"blurRadius":100}
+    commit 200 to ngon: {"blurRadius":200}
+    commit 200 to rectangle: {"blurRadius":200}
+[shadow] "Shadow"
+  opacity "Opacity" number
+    shows {"disabled":false,"mixed":false,"value":0.4}
+    settings {"digits":1,"max":1,"min":0,"slider":true,"step":0.1,"tooltip":"Transparency of the shadow, from 0 (no shadow) to 1 (solid)."}
+    commit 0 to ngon: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0}}
+    commit 0 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0}}
+    commit 0.5 to ngon: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.5}}
+    commit 0.5 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.5}}
+    commit 1 to ngon: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":1}}
+    commit 1 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":1}}
+  color "Color" color
+    shows {"disabled":false,"mixed":false,"value":"#102030"}
+    settings {"tooltip":"Color of the drop shadow."}
+    commit "#123456" to ngon: {"shadow":{"blur":6,"color":"#123456","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit "#123456" to rectangle: {"shadow":{"blur":6,"color":"#123456","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit "#abcdef80" to ngon: {"shadow":{"blur":6,"color":"#abcdef80","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit "#abcdef80" to rectangle: {"shadow":{"blur":6,"color":"#abcdef80","offsetX":4,"offsetY":-3,"opacity":0.4}}
+  blur "Blur Radius" number
+    shows {"disabled":false,"mixed":false,"value":6}
+    settings {"digits":1,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How soft the shadow's edge is, in pixels. 0 gives a hard edge."}
+    commit 0 to ngon: {"shadow":{"blur":0,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 0 to rectangle: {"shadow":{"blur":0,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 50 to ngon: {"shadow":{"blur":50,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 50 to rectangle: {"shadow":{"blur":50,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 100 to ngon: {"shadow":{"blur":100,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 100 to rectangle: {"shadow":{"blur":100,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 200 to ngon: {"shadow":{"blur":200,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 200 to rectangle: {"shadow":{"blur":200,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+  offsetX "Offset X" number
+    shows {"disabled":false,"mixed":false,"value":4}
+    settings {"digits":1,"max":100,"min":-100,"slider":true,"sliderDetentThreshold":2,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"How far the shadow sits to the right of the item, in pixels. Negative values move it left."}
+    commit -100 to ngon: {"shadow":{"blur":6,"color":"#102030","offsetX":-100,"offsetY":-3,"opacity":0.4}}
+    commit -100 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":-100,"offsetY":-3,"opacity":0.4}}
+    commit 0 to ngon: {"shadow":{"blur":6,"color":"#102030","offsetX":0,"offsetY":-3,"opacity":0.4}}
+    commit 0 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":0,"offsetY":-3,"opacity":0.4}}
+    commit 100 to ngon: {"shadow":{"blur":6,"color":"#102030","offsetX":100,"offsetY":-3,"opacity":0.4}}
+    commit 100 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":100,"offsetY":-3,"opacity":0.4}}
+    commit 200 to ngon: {"shadow":{"blur":6,"color":"#102030","offsetX":200,"offsetY":-3,"opacity":0.4}}
+    commit 200 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":200,"offsetY":-3,"opacity":0.4}}
+  offsetY "Offset Y" number
+    shows {"disabled":false,"mixed":false,"value":-3}
+    settings {"digits":1,"max":100,"min":-100,"slider":true,"sliderDetentThreshold":2,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"How far the shadow sits below the item, in pixels. Negative values move it up."}
+    commit -100 to ngon: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-100,"opacity":0.4}}
+    commit -100 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-100,"opacity":0.4}}
+    commit 0 to ngon: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":0,"opacity":0.4}}
+    commit 0 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":0,"opacity":0.4}}
+    commit 100 to ngon: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":100,"opacity":0.4}}
+    commit 100 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":100,"opacity":0.4}}
+    commit 200 to ngon: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":200,"opacity":0.4}}
+    commit 200 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":200,"opacity":0.4}}
