@@ -72,6 +72,7 @@ verdict if there is one, and the URL of the comment you posted.
    a targeted test, a quick measurement. A fresh worktree needs
    `npm install` first, and `git lfs checkout` if font files are pointer
    stubs. Do not run the full e2e suite; CI already has.
+   Where e2e runs, and why: "Why e2e does not run in GitHub CI" in `CLAUDE.md`.
 6. Post the review comment and decide what happens next (see "Deciding").
 
 ## Topics

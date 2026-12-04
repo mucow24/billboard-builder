@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 /**
  * Preflight gate — runs all quality checks before allowing a push.
+ * This file is the one definition of the gate's steps; CI runs it too, with
+ * --skip-e2e (see "Why e2e does not run in GitHub CI" in CLAUDE.md).
  *
  * Usage:  node scripts/preflight.mjs [flags]
  *
  * Flags:
  *   --skip-clean-check   Skip the clean-working-tree check
- *   --skip-e2e           Skip e2e tests (convenience for local dev)
+ *   --skip-e2e           Build instead of running e2e tests (the e2e run
+ *                        builds the checkout itself)
  */
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
@@ -21,7 +24,11 @@ const steps = [
   { label: "Lint", fn: () => run("npm", ["run", "lint"]) },
   { label: "Typecheck", fn: () => run("npm", ["run", "typecheck"]) },
   { label: "Unit/integration tests", fn: () => run("npm", ["test"]) },
-  ...(!skipE2e ? [{ label: "E2e tests", fn: () => run("npm", ["run", "e2e"]) }] : []),
+  skipE2e
+    ? { label: "Build", fn: () => run("npm", ["run", "build"]) }
+    : // --forbid-only: a committed test.only fails the gate instead of
+      // quietly running one test.
+      { label: "E2e tests", fn: () => run("npm", ["run", "e2e", "--", "--forbid-only"]) },
 ];
 
 const total = steps.length;

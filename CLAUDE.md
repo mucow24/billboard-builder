@@ -10,10 +10,12 @@ npm run preflight
 ```
 
 This runs, in order: clean-tree check, lint, typecheck, unit/integration
-tests, and e2e tests. The git pre-push hook calls this automatically.
-
-The same gate is enforced on Claude Code via `.claude/settings.json` —
-any `git push` or `gh pr create` triggers the preflight automatically.
+tests with coverage, and e2e tests. The git pre-push hook calls this
+automatically. `scripts/preflight.mjs` is the only list of these steps:
+GitHub CI runs the same script with `--skip-e2e` (see "Why e2e does not run
+in GitHub CI" below). The e2e step passes `--forbid-only` to Playwright, so a
+committed `test.only` fails the gate; a focused run through `npm run e2e`
+still works.
 
 The e2e step builds and serves the checkout it runs in, on a port of its
 own (see "E2E Tests" below), so gates in several checkouts or worktrees can
@@ -21,8 +23,8 @@ run at the same time without waiting for each other.
 
 | Flag | Effect |
 |---|---|
-| `--skip-clean-check` | Skip the dirty-tree check (used by Claude Code hooks) |
-| `--skip-e2e` | Skip e2e tests (convenience during local dev) |
+| `--skip-clean-check` | Skip the dirty-tree check |
+| `--skip-e2e` | Run `npm run build` in place of the e2e tests (CI uses it; also a convenience during local dev) |
 
 **Escape hatch:** `git push --no-verify` bypasses the pre-push hook.
 Use sparingly — the gate exists to prevent broken code from reaching the remote.
@@ -36,6 +38,24 @@ The `post-merge` and `post-checkout` hooks run `npm install` when a merge or
 a branch checkout changes `package-lock.json`, and print one line when they
 do, so a pull of main never leaves `node_modules` behind the lock file. A new
 clone or worktree still needs its own `npm install`.
+
+## Why e2e does not run in GitHub CI
+
+The canvas and PNG export are drawn with WebGL (Pixi.js), and GitHub's free
+runners have no usable GPU. The suite is pinned to a real GPU through
+Chromium's D3D11 backend (`--use-angle=d3d11` in `playwright.config.ts`), so
+it runs only on a developer machine, in the local gate.
+
+History: while the canvas was Konva on Canvas2D, CI ran e2e in four shards.
+The Pixi.js migration (commit 12c22dc, PR #82) deleted that job in the same
+pull request that added the local gate. The gate is the deliberate
+substitute, not a gap to fill: GitHub CI runs `node scripts/preflight.mjs
+--skip-e2e` (clean tree, lint, typecheck, unit tests, production build) and
+nothing more.
+
+Do not propose e2e in GitHub CI, a software renderer such as SwiftShader, or
+a self-hosted runner (the repository is public, so a self-hosted runner would
+run code from anyone's pull request on the machine that hosts it).
 
 ## E2E Tests
 
@@ -73,7 +93,8 @@ the shared `.git` directory (`.git/e2e-queue`); there is no daemon.
 
 ### Server and port
 
-Every run builds this checkout (`npm run build`) and serves `dist/` with
+Every run builds this checkout (`npm run build`, which is `vite build` with
+no type-check; the gate type-checks before its e2e step) and serves `dist/` with
 its own server, `scripts/e2e-server.mjs`. There is no fixed port (it used
 to be 4173): the server binds port 0, so the operating system assigns a
 free port, and Playwright takes the address from the line the server

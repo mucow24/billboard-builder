@@ -39,7 +39,7 @@ A canvas-based design editor for creating billboards, digital signage, and graph
 
 ## Getting Started
 
-**Prerequisites:** Node.js 22+
+**Prerequisites:** Node.js 24 (`engines.node` in `package.json`)
 
 ```bash
 npm install
@@ -54,7 +54,7 @@ The dev server starts at `http://localhost:5173` with hot module replacement.
 |---|---|
 | `npm run dev` | Start dev server with HMR |
 | `npm start` | Start dev server in optimized mode |
-| `npm run build` | Type-check and build for production |
+| `npm run build` | Build for production (no type-check: see `npm run typecheck`) |
 | `npm run preview` | Preview the production build |
 | `npm run typecheck` | Run TypeScript type checking |
 | `npm run lint` | Run ESLint |
@@ -164,7 +164,7 @@ src/
   assets/fonts/         # Bundled font files
   test/                 # Test utilities and setup
 e2e/                    # Playwright E2E tests
-scripts/                # Helper scripts (E2E runner, lint checks)
+scripts/                # Helper scripts (preflight gate, E2E runner)
 docs/                   # Interaction test coverage matrix
 ```
 

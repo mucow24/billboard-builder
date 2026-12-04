@@ -62,6 +62,10 @@ export default defineConfig({
       height: 1200,
     },
     launchOptions: {
+      // The suite needs a real GPU (WebGL through D3D11), which is why it runs
+      // only in the local gate: see "Why e2e does not run in GitHub CI" in
+      // CLAUDE.md.
+      //
       // --force_high_performance_gpu: on laptops with two GPUs, Chromium's
       // D3D11 backend otherwise picks the integrated one, and eight workers
       // drawing WebGL on it starve the desktop compositor until the machine

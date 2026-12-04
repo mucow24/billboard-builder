@@ -1,3 +1,5 @@
+# CI runs the local gate's script without its e2e step. Do not add e2e here:
+# see "Why e2e does not run in GitHub CI" in CLAUDE.md.
 name: CI
 
 on:
@@ -17,10 +19,8 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: package.json # engines.node
           cache: npm
 
       - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
+      - run: node scripts/preflight.mjs --skip-e2e
