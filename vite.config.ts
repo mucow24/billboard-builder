@@ -103,7 +103,21 @@ export default defineConfig(({ mode }) => ({
       provider: 'v8',
       reporter: ['text', 'html'],
       include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/main.tsx', 'src/test/**', 'src/**/*.test.{ts,tsx}'],
+      exclude: [
+        'src/main.tsx',
+        'src/test/**',
+        'src/**/*.test.{ts,tsx}',
+        // Rendering files whose bodies run only on a GPU, named one by one
+        // (no globs): only the local gate's e2e exercises them.
+        // A shader filter: its body is the shader and Pixi's filter setup.
+        'src/editor/rendering/stage/filters/focusVeilFilter.ts',
+        // Reads pixels back from the WebGL renderer (its unpremultiply step is unit-tested).
+        'src/editor/rendering/stage/straightAlphaExtract.ts',
+        // The renderer's texture statistics, read only by e2e and the proof kit.
+        'src/editor/rendering/stage/testHarness/rendererStats.ts',
+        // The proof kit's capture through the renderer, used only by e2e.
+        'src/editor/rendering/stage/testHarness/exportCapture.ts',
+      ],
       // Per-directory floors, set at the measured values rounded down to a
       // whole percent; there is no global threshold. A floor only ever rises:
       // raise it when a directory's coverage goes up, never lower it to pass.
@@ -115,6 +129,17 @@ export default defineConfig(({ mode }) => ({
         'src/editor/generators/**': { statements: 100, branches: 95, functions: 100, lines: 100 },
         'src/app/**': { statements: 97, branches: 95, functions: 98, lines: 97 },
         'src/editor/actions/**': { statements: 95, branches: 93, functions: 98, lines: 95 },
+        // Measured on 2026-12-04 with each directory's own tests only (PR 13c);
+        // the full run adds the other directories' tests, so it measures at
+        // least as high.
+        'src/editor/color/**': { statements: 99, branches: 94, functions: 100, lines: 99 },
+        'src/editor/input/**': { statements: 90, branches: 96, functions: 90, lines: 90 },
+        'src/editor/geometry/**': { statements: 92, branches: 94, functions: 91, lines: 92 },
+        'src/editor/fonts/**': { statements: 98, branches: 95, functions: 98, lines: 98 },
+        'src/editor/text/**': { statements: 94, branches: 94, functions: 95, lines: 94 },
+        'src/editor/io/**': { statements: 97, branches: 92, functions: 100, lines: 97 },
+        'src/editor/ui/**': { statements: 97, branches: 91, functions: 96, lines: 97 },
+        'src/editor/rendering/**': { statements: 84, branches: 89, functions: 87, lines: 84 },
       },
     },
   },

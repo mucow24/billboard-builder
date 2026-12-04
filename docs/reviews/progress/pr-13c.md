@@ -61,9 +61,9 @@ Branch `plan-to-a-pr-13c`, cut from main at `a6459c80` (PR 272 merged). The part
 | `README.md` | Architecture paragraph and Project Structure (D3); a paragraph on what the unit suite covers (R5e) | The map and B27; `UT/T11` |
 | `CLAUDE.md` | Not yet changed: the Working rules from AGENTS.md (D1) and the unit-suite paragraph (R5e), drafted for Mike | Decision 5; `UT/T11` |
 | `.claude/skills/start-review/reviewer-prompt.md` | Not yet changed: line 123 names AGENTS.md (D1) | Decision 5 |
-| `vite.config.ts` | Not yet changed: the named Pixi and GL list in `coverage.exclude` (R5c) and the coverage floors (R5d), proposed below | `UT/T11` |
+| `vite.config.ts` | Four rendering files named one by one in `coverage.exclude`, each with its reason (R5c); coverage floors for color, input, geometry, fonts, text, io, ui and rendering (R5d). Both as the planning session agreed | `UT/T11` |
 
-### R5(c) and R5(d): proposals, measured, nothing set
+### R5(c) and R5(d): measured, agreed by the planning session, set in `vite.config.ts`
 
 Measured on this branch at `2b3ad1d2`, each directory with its own tests only (`vitest run src/editor/<dir> --coverage --coverage.include='src/editor/<dir>/**'`), never the full `npm test`. The gate's full run adds the other directories' tests, so it can only measure higher: floors at these numbers, rounded down, cannot fail it.
 
@@ -86,6 +86,60 @@ The named list for `coverage.exclude` (paths, no globs), each needing the GPU fo
 
 Left off, being 4.5's: `PixiImageCropOverlay.tsx` (5%), `PixiSelectionOverlay.tsx` (26%), `canvasTestApi.ts` (27%), `normalizePixiEvent.ts`, `stageHandlers.ts`. The other shader filters and Pixi components are covered by their own tests (`clampingBlurFilter.ts` 98%, `downsampledDropShadowFilter.ts` and the item components 97 to 100%), so they need no exclusion.
 
+## PR description draft
+
+## Problem
+
+The plan to A's close-out (steps 5.2 and 5.3) still had its documents and ratchets open: two files of agent rules, an ARCHITECTURE.md of 7,714 words that described the layers as an order the lint table does not enforce (B27), README shortcut tables nothing checked, a layer allowance, a size exemption, Pixi and persistence mocks no rule banned, mocks the type check could not see, and no coverage floor for eight directories.
+
+## What changed
+
+The items, commits and checks are in `docs/reviews/progress/pr-13c.md`. Behaviour-neutral: nothing the user sees changes.
+
+## Protected paths
+
+| Path | Change | Reason |
+| --- | --- | --- |
+| `eslint.config.js` | The layer table's header comment no longer calls it an order; `layerDebt` empty; `GoogleFontImportDialog.tsx`'s size exemption gone; the test hygiene list bans Pixi mocks outside `pixiMockFiles`, persistence mocks outside `persistenceMockDebt` (a recorded limit: 6 files, 12 mocks), and every `vi.mock` written as a string; three blocks give the listed files the rest of the hygiene | B27; step 5.3; `UT/T11` |
+| `README.md` | The Architecture paragraph and Project Structure follow the new map; Testing says what the unit suite covers | D3; `UT/T11` |
+| `vite.config.ts` | Four GPU-only rendering files excluded from coverage by name, each with its reason; floors for eight more directories, measured with each directory's own tests on 2026-12-04, rounded down | `UT/T11` |
+| `CLAUDE.md` | Working rules from AGENTS.md (decision 5); what each suite covers | Decision 5; `UT/T11` |
+| `.claude/skills/start-review/reviewer-prompt.md` | Line 123 no longer names AGENTS.md | Decision 5 |
+
+The three texts, exactly as they will be merged (pending Mike; not committed yet):
+
+1. `CLAUDE.md`, a new last section:
+
+```
+## Working rules
+
+- Prefer test-first: start with or extend a test before changing behaviour, where the workflow allows.
+- A change to what the user sees or does in the browser gets a browser test that starts where the user starts: the canvas, Layers, real keyboard input. `docs/canvas-interaction-matrix.md` is the contract ("Contract Rules"): hook tests, mocked wiring and prepared state support a browser test but never replace it, and an interaction change updates the matrix and ends with what it proved and what it left unproven.
+- Stage new files in the change that creates them.
+- Keep to the layer table (`layerTable` in `eslint.config.js`, mapped in `ARCHITECTURE.md`). `src/editor/document` owns the document's invariants and imports only `color` and `generators`.
+- Keep a canvas gesture's state, resolution and commit math in pure functions under `src/editor/rendering/interaction`, not in React hooks or stage components.
+```
+
+2. `CLAUDE.md`, the last paragraph of "Why e2e does not run in GitHub CI":
+
+```
+What each suite covers: the unit suite (`npm test`, which CI runs) draws no pixels. It runs with a fake 2D canvas context and a stub of `@pixi/react`'s Application, so it checks what is data: the document model, the reducer and stores, storage on fake-indexeddb, text layout, SVG export's output, and what the stage draws as data. Pixels (the Pixi stage, PNG export, the shader filters) and real mouse and keyboard gestures are checked only by e2e, in the local gate.
+```
+
+3. `.claude/skills/start-review/reviewer-prompt.md`, lines 122 and 123. Before:
+
+```
+**Documentation** (blocking). Are comments, `ARCHITECTURE.md`, `CLAUDE.md`,
+`AGENTS.md`, `docs/` and the README still true after this change?
+```
+
+After (the name removed; renaming it to CLAUDE.md would name CLAUDE.md twice):
+
+```
+**Documentation** (blocking). Are comments, `ARCHITECTURE.md`, `CLAUDE.md`,
+`docs/` and the README still true after this change?
+```
+
 ## Ledger
 
 | Item | Commit | Checks | Open |
@@ -101,6 +155,8 @@ Left off, being 4.5's: `PixiImageCropOverlay.tsx` (5%), `PixiSelectionOverlay.ts
 | R6: exit-criteria greps | `3bfd5cb5` | Output at `2b3ad1d2`, below. | Two did not pass: `as never`, fixed below; `subscribeToFonts` at import, in the hand-over above. |
 | R5(e), README part | `3bfd5cb5` | One paragraph under Testing, Unit tests: what the unit suite checks as data, and that pixels and real gestures are checked only by e2e in the local gate. `docs.test.ts` passes. | The CLAUDE.md paragraph waits for Mike. |
 | R6, `as never` fixed | (this commit) | `imagePlaceholder.test.ts` records over a real Pixi `Graphics` (`createRecorder(new Graphics())`, as `graphicsRecorder.test.ts` does), so the target is a `Graphics` and the four casts go; the recorded calls are the same. Its 4 tests pass; eslint and `tsc -p .` clean. The grep now finds nothing in `src/editor/rendering`. | None. |
+| Merge of main | `925c737b` | `origin/main` at `cbdeec03` (PR 273, the B30 diagnostic), a normal merge. `CLAUDE.md` and `bug-followups.md` merged by Git without a conflict, both sides kept (B27's state beside B30, B33 and B34). | None. |
+| R5(c) and R5(d): `vite.config.ts` | (this commit) | The four files above in `coverage.exclude`, each with its reason; floors for eight directories at the measured figures rounded down. Proof, after a queue check before each run: `vitest run src/editor/<dir> --coverage --coverage.include='src/editor/<dir>/**'` passes its floors for each of the eight (color 99.31/94.44/100/99.31, input 90.82/96.66/90.47/90.82, geometry 92.37/94.64/91.11/92.37, fonts 98.69/95.77/98.79/98.69, text 94.58/94.43/95.83/94.58, io 97.11/92.97/100/97.11, ui 97.04/91.34/96.71/97.04, rendering 84.95/89.47/87.76/84.95, as statements, branches, functions, lines). The floors are checked in such a run: with `color` included and its tests not run, the run fails on all four of color's floors. | None. |
 
 ### R6 output, at `2b3ad1d2`
 
