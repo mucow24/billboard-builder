@@ -13,7 +13,10 @@ devDependency used only by the test.
   src/editor/text/__snapshots__/glyphSubstitution.harfbuzz.txt.
 - **Report:** `npm run harfbuzz:diff` rewrites the second half of this file
   (below the marker) and writes every disagreement to
-  tmp/a10-harfbuzz-diff.json. It needs no browser.
+  tmp/a10-harfbuzz-diff.json. It needs no browser, but it runs two
+  production builds (for the size tables), so it falls under the rule for
+  builds: while a gate (preflight) or a perf run holds the e2e queue
+  (`npm run e2e:status`), wait.
 
 ## How the two are compared
 
@@ -40,14 +43,42 @@ lacks.
   the canvas, so the advance-equality check that `TXA/T8` proposed was not
   needed and no browser was run.
 
+What the test cannot show:
+
+- **Positions and small caps.** Only glyph ids per character are compared.
+  "Kerning 836/836" says that kerning pairs get the same glyph ids, not that
+  they are placed alike (kerning is GPOS, and legacy `kern` tables, which
+  harfbuzzjs's reduced build ignores). "Small caps 136/136" says that neither
+  side applies `smcp` or `c2sc` with the canvas's default features, not that
+  small caps are drawn right.
+- **Run cutting.** Both sides cut a line into runs by the same rule (script
+  changes, characters the font lacks), written here to imitate Chromium. The
+  test therefore cannot show where that rule differs from Chromium's; only a
+  browser can.
+
 ## Findings
 
-**The port's substitution engine matches HarfBuzz.** On ligatures,
-contextual alternates, small caps, kerning pairs, missing characters and the
-scripts it shapes, every font agrees on every string, except that HarfBuzz
-groups CalSans's f-ligature glyphs differently (14 strings): the same glyph
-ids in the same order, with HarfBuzz putting `f` and the glyph after it in
-one cluster. Small caps are applied by neither, as the canvas asks for none.
+**The port's substitution engine matches HarfBuzz, with two exceptions.** On
+ligatures, contextual alternates, small caps, kerning pairs, missing
+characters and the scripts it shapes, every font agrees on every string,
+except that HarfBuzz groups CalSans's f-ligature glyphs differently (14
+strings): the same glyph ids in the same order, with HarfBuzz putting `f` and
+the glyph after it in one cluster. Small caps are applied by neither, as the
+canvas asks for none. The planning session's own checks (46,928 random Latin
+strings over all 209 fonts, and 12,415 normalised Latin, Cyrillic and Greek
+strings with marks) found no glyph difference either.
+
+The two exceptions are places where the port does attempt something and gets
+it wrong:
+
+- **U+034F.** The port has an explicit rule never to look past the combining
+  grapheme joiner (`isNeverSkipped`), and it is wrong here: HarfBuzz forms
+  ligatures and applies contextual rules across it (the 105 rows below).
+- **The language table.** The port maps language codes to OpenType language
+  systems with a table of its own, which has no entry for some codes
+  HarfBuzz knows: with language `sh`, PoiretOne gets its Serbian forms from
+  HarfBuzz and its default forms from the port (found by the planning
+  session's checks; `sh` is not in this corpus).
 
 Every other disagreement is something the port does not try to do, and in
 each one HarfBuzz is what Chromium does:
