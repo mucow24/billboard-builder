@@ -229,9 +229,8 @@ describe('interaction geometry', () => {
 
     /** A text item whose box is exactly as tall as its text. */
     function fittedText(text: string, overrides: Partial<TextCanvasItem> = {}) {
-      // Height 1 to start with: the estimate that stands in for a canvas
-      // measurement under jsdom never returns less than the item's own height.
-      const base = createTextItem({ x: 200, y: 120, width: 320, height: 1, text, ...overrides });
+      // Measured on the test setup's canvas, whatever height the box had.
+      const base = createTextItem({ x: 200, y: 120, width: 320, text, ...overrides });
       return { ...base, height: measureWordWrappedTextHeight(base, base.width) };
     }
 

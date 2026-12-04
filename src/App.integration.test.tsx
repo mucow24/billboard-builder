@@ -48,28 +48,37 @@ vi.mock('pixi-filters', () => ({
   DropShadowFilter: class { constructor() {} },
 }));
 
-vi.mock('pixi.js', () => ({
-  AlphaFilter: class { constructor() {} },
-  BlurFilter: class { constructor() {} },
-  BufferImageSource: class { constructor() {} },
-  ColorMatrixFilter: class { matrix = new Float32Array(20); constructor() { this.matrix[0] = 1; this.matrix[6] = 1; this.matrix[12] = 1; this.matrix[18] = 1; } },
-  Container: class {},
-  FillGradient: class { constructor() {} },
-  Filter: class { constructor() {} },
-  GlProgram: { from: () => ({}) },
-  GpuProgram: { from: () => ({}) },
-  Graphics: class {},
-  Polygon: class { constructor() {} },
-  Rectangle: class {
-    constructor(public x = 0, public y = 0, public width = 0, public height = 0) {}
-  },
-  Sprite: class {},
-  Text: class {},
-  Texture: { from: () => ({}), EMPTY: {} },
-  TextureSource: { defaultOptions: {} },
-  TexturePool: { getSameSizeTexture: () => ({}), returnTexture: () => {} },
-  TilingSprite: class {},
-}));
+// Pixi's text measurement is real: the test setup gives every canvas a 2D context.
+vi.mock('pixi.js', async (importOriginal) => {
+  const { CanvasTextMetrics, TextStyle, fontStringFromTextStyle, generateTextStyleKey } =
+    await importOriginal<typeof import('pixi.js')>();
+  return {
+    CanvasTextMetrics,
+    TextStyle,
+    fontStringFromTextStyle,
+    generateTextStyleKey,
+    AlphaFilter: class { constructor() {} },
+    BlurFilter: class { constructor() {} },
+    BufferImageSource: class { constructor() {} },
+    ColorMatrixFilter: class { matrix = new Float32Array(20); constructor() { this.matrix[0] = 1; this.matrix[6] = 1; this.matrix[12] = 1; this.matrix[18] = 1; } },
+    Container: class {},
+    FillGradient: class { constructor() {} },
+    Filter: class { constructor() {} },
+    GlProgram: { from: () => ({}) },
+    GpuProgram: { from: () => ({}) },
+    Graphics: class {},
+    Polygon: class { constructor() {} },
+    Rectangle: class {
+      constructor(public x = 0, public y = 0, public width = 0, public height = 0) {}
+    },
+    Sprite: class {},
+    Text: class {},
+    Texture: { from: () => ({}), EMPTY: {} },
+    TextureSource: { defaultOptions: {} },
+    TexturePool: { getSameSizeTexture: () => ({}), returnTexture: () => {} },
+    TilingSprite: class {},
+  };
+});
 
 vi.mock('@pixi/react', () => {
   type MockProps = PropsWithChildren<Record<string, unknown>>;

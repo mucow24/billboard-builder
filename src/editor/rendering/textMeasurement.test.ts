@@ -11,6 +11,7 @@ import {
   wrapLikePixi,
 } from './textMeasurement';
 import { createTextItem } from '../document/documentDefaults';
+import { FAKE_ADVANCE_PER_EM, withoutCanvasContext } from '../../test/fakeCanvasContext';
 
 // `wrapLikePixi` is a port of Pixi's `wordWrap`, for the style PixiItemLayer
 // draws text with (`whiteSpace: 'pre'`, no `breakWords`). Run both on the same
@@ -291,14 +292,14 @@ describe('layoutWrappedText', () => {
 });
 
 describe('text measurement', () => {
-  it('uses the jsdom fallback estimator when canvas measurement is unavailable', () => {
+  it('falls back to an estimate where there is no canvas to measure with', () => {
     const item = createTextItem({
       width: 320,
       height: 96,
       text: 'One two three four five six seven eight nine ten eleven twelve.',
     });
 
-    const height = measureWordWrappedTextHeight(item, 120);
+    const height = withoutCanvasContext(() => measureWordWrappedTextHeight(item, 120));
 
     expect(height).toBeGreaterThan(item.height);
   });
@@ -307,9 +308,11 @@ describe('text measurement', () => {
     const CR = String.fromCharCode(13);
     const LF = String.fromCharCode(10);
     const heightOf = (text: string) =>
-      measureWordWrappedTextHeight(
-        createTextItem({ text, height: 1, fontSize: 10, lineHeight: 1, padding: { top: 0, right: 0, bottom: 0, left: 0 } }),
-        320,
+      withoutCanvasContext(() =>
+        measureWordWrappedTextHeight(
+          createTextItem({ text, height: 1, fontSize: 10, lineHeight: 1, padding: { top: 0, right: 0, bottom: 0, left: 0 } }),
+          320,
+        ),
       );
 
     expect(heightOf(`a${CR}b`)).toBe(20);
@@ -321,33 +324,20 @@ describe('text measurement', () => {
     expect(heightOf(`a${LF}${LF}`)).toBe(30);
   });
 
-  it('uses canvas measurement when a browser-like canvas context is available', () => {
+  it('measures with the canvas, which may make a box smaller than it was', () => {
+    // The test canvas advances 6px a character at 10px: "alpha beta gamma" is
+    // 96px, and " delta" would take it past 120px, so there are two lines.
     const item = createTextItem({
       width: 320,
       height: 96,
       text: 'alpha beta gamma delta epsilon zeta',
+      fontSize: 10,
+      lineHeight: 1,
+      padding: { top: 0, right: 0, bottom: 0, left: 0 },
     });
-    const originalCreateElement = document.createElement.bind(document);
-    const measureText = vi.fn((text: string) => ({ width: text.length * 14 }));
 
-    vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) => {
-      if (tagName === 'canvas') {
-        return {
-          getContext: () => ({
-            font: '',
-            measureText,
-          }),
-        } as unknown as HTMLCanvasElement;
-      }
-      return originalCreateElement(tagName);
-    }) as typeof document.createElement);
-
-    const height = measureWordWrappedTextHeight(item, 120);
-
-    expect(measureText).toHaveBeenCalled();
-    const canvasElement = document.createElement('canvas');
-    void canvasElement;
-    expect(height).toBeGreaterThan(item.height);
+    expect(FAKE_ADVANCE_PER_EM * item.fontSize).toBe(6);
+    expect(measureWordWrappedTextHeight(item, 120)).toBe(20);
   });
 
   it('stacks lines upwards for a negative line height, and still sizes a box at least 1 high', () => {

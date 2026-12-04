@@ -1,6 +1,8 @@
 import '@testing-library/jest-dom';
 import { vi } from 'vitest';
 
+import { FakeCanvasRenderingContext2D, fakeGetContext } from './fakeCanvasContext';
+
 class TestFontFace {
   family: string;
   source: string | ArrayBuffer;
@@ -77,15 +79,19 @@ if (typeof globalThis.PointerEvent === 'undefined' && typeof MouseEvent !== 'und
   globalThis.PointerEvent = TestPointerEvent as unknown as typeof PointerEvent;
 }
 
-// jsdom doesn't implement HTMLCanvasElement.getContext.  rasterCaps.ts probes
-// for a WebGL context to discover MAX_TEXTURE_SIZE and already handles a null
-// return, but jsdom's "not implemented" stub logs to stderr before throwing.
-// Stub the method to return null so the probe falls through cleanly.
+// jsdom doesn't implement HTMLCanvasElement.getContext (its stub logs "not
+// implemented" and returns null). Every canvas gets the one fake 2D context of
+// fakeCanvasContext.ts instead, which measures text by documented metrics; any
+// other context type, WebGL included, is null, so rasterCaps.ts's probe falls
+// through cleanly.
 if (typeof HTMLCanvasElement !== 'undefined') {
   Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
     configurable: true,
-    value: () => null,
+    value: fakeGetContext,
   });
+  if (typeof globalThis.CanvasRenderingContext2D === 'undefined') {
+    vi.stubGlobal('CanvasRenderingContext2D', FakeCanvasRenderingContext2D);
+  }
 }
 
 // Filter known-harmless React warnings caused by mocking @pixi/react.
