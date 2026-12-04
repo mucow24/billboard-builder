@@ -1,7 +1,9 @@
 # D4: popovers, before and after (decision 18)
 
-For approval before step D4 is built. The contract test (`popoverContract.test.tsx`)
-asserts the "Proposed" column of every table below.
+Approved, and built in step D4 (`4703633`, `14919cf`, `892e020`, with the fixes of PR 8's review
+round). The planning session's six answers to the open questions are at the end; where an answer
+changed a "Proposed" cell, the cell says what was built and names the answer. The contract test
+(`popoverContract.test.tsx`) asserts the "Proposed" column of every table below.
 
 Read from branch `claude/plan-a-08-ui` at `8bc91d2` (PR 8: D8, D1, D2, D5 and D3 done).
 Every "Today" cell is read from the code, not from the app; line numbers are on that commit.
@@ -33,7 +35,7 @@ Mark: **CHANGED** where the proposed behaviour differs from today.
 | Tab on the trigger, menu open | The menu closes and focus goes to the next toolbar control; keyboard users cannot enter it. The keydown rule closes on any Tab whose target is not inside the menu, and the trigger is excluded from "inside" (`Toolbar.tsx:167-173`, `:185-187`). Pinned by `Toolbar.test.tsx:537-538`. | Focus goes to the menu's first item; the menu stays open. | **CHANGED** (known bug 1) |
 | Tab inside the menu, and past its last stop | Browser order through items, open flyouts, the Size boxes and the colour control. Tab off the last stop moves focus out and the keyup check closes the menu (`Toolbar.tsx:183-184`, `:190-194`; `Toolbar.test.tsx:541-555`). | Same. Tab on the last stop closes and focus goes to the first tabbable after the trigger outside the panel, which is where the browser puts it. | |
 | Shift+Tab | From the first item focus lands on the trigger and keyup closes the menu, since the trigger is not "inside" (`:170`, `:191`). From the trigger: closes on keydown (`:185`). | Same: on the first stop, closes and focuses the trigger; on the trigger, focus leaves and it closes. | |
-| Escape | Document capture keydown, `preventDefault`, closes, focus to the trigger on the next frame, wherever focus is (`:175-181`). | Same, through the Escape stack. | |
+| Escape | Document capture keydown, `preventDefault`, closes, focus to the trigger on the next frame, wherever focus is (`:175-181`). | Same, through the Escape stack: focus to the trigger wherever it is, the body included. | |
 | Escape with a nested popover open | Canvas menu with the colour panel or a Load/Save/Size flyout open: everything closes at once, focus to the Canvas trigger. Both capture listeners fire (`Toolbar.tsx:176-180`, `ColorPickerControl.tsx:116-121`); flyouts have no key handler and unmount with the menu. | Escape closes the innermost popover the keyboard is in (focus inside it or on its trigger; with focus on the body, the one last pressed in), and focus goes to that popover's trigger. A flyout or colour panel opened only by hover, with focus still elsewhere in the Canvas menu, is not that popover: the Canvas menu closes whole, as today. | **CHANGED** |
 | Click outside | A press outside the whole `<header>` closes (`:142-156`, root at `:220`). The header holds the inspector (`:424-456`), so a press on the inspector, the canvas name, Undo or any toolbar button leaves the menu open. | A press outside the inside set closes, without moving focus; the press still reaches its target. A press on the inspector or another toolbar control closes the menu. | **CHANGED** (U6's intended change) |
 | Focus leaving (blur) | Only Tab is watched (`:183-194`). Focus moved by a click elsewhere in the header (canvas name, an inspector field) or by code leaves the menu open. | Focus moving to an element outside the inside set closes it, without moving focus. Focus that goes nowhere (`relatedTarget` null: window blur, a press on something unfocusable) keeps it open. | **CHANGED** |
@@ -41,7 +43,7 @@ Mark: **CHANGED** where the proposed behaviour differs from today.
 | Re-clicking the trigger | Toggles closed (`:204-206`). Closing Export by click blurs its trigger so the cue clears (`:235-237`). | Same. | |
 | Opening a sibling popover | Canvas and Export share an openMenu state (`:129`): a click on one trigger swaps them. The generator popup is outside the header, so pressing its trigger closes the menu. A colour or font popover opened in the inspector leaves the menu open beside it, and one Escape then closes both. | Each menu owns its popover; the press on the other trigger is an outside press, so the visible swap is the same. Opening an inspector popover closes the menu (by the press, or by focus leaving). | **CHANGED** (inspector part) |
 | Opening by keyboard | Enter or Space opens; focus stays on the trigger (`:231`, `:280`). | Same; Tab then enters (first row). | |
-| Choosing an item | Closes first, then acts (`:212-217`); focus falls to the body as the item unmounts. | Same (open question 5). | |
+| Choosing an item | Closes first, then acts (`:212-217`); focus falls to the body as the item unmounts. | Closes first, then acts. A choice from the keyboard (Enter or Space) in the Canvas menu gives the focus to the Canvas trigger; in Export it does not, so the export-bounds cue does not stay lit (answer 5). By pointer: same. | **CHANGED** (Canvas, keyboard) |
 
 ## 2. Canvas menu flyouts (Load, Save, Size)
 
@@ -58,7 +60,7 @@ Mark: **CHANGED** where the proposed behaviour differs from today.
 | Re-clicking the trigger | A click only opens, never closes (`:117`). | Same. | |
 | Opening a sibling popover | Siblings are independent: each closes only on its own pointer leave, so two can be open at once. | At most one open flyout per menu: opening one closes the other (at once by press or keyboard, after the hover delay by pointer). | **CHANGED** |
 | Opening by keyboard | Enter or Space opens (`:117`); focus stays on the trigger. | Same. | |
-| Choosing an item | Load and Save items use the Canvas menu's handler: the menu closes, then acts. Size presets close nothing (`:215-219`, `:252-258`). | Same. | |
+| Choosing an item | Load and Save items use the Canvas menu's handler: the menu closes, then acts. Size presets close nothing (`:215-219`, `:252-258`). | Same; a Load or Save item chosen from the keyboard gives the focus to the Canvas trigger, as every Canvas menu item does (answer 5). | **CHANGED** (keyboard) |
 
 ## 3. Colour panel
 
@@ -71,9 +73,9 @@ lightness, alpha.
 | Row | Today (evidence) | Proposed | |
 | --- | --- | --- | --- |
 | Tab on the trigger, panel open | Portaled: focus goes to the next inspector control; the panel is skipped and stays open with nothing to close it but a press or Escape. Inline: focus enters the panel. | Both: focus goes to the panel's first stop. A portaled panel sits in the Tab order right after its trigger. | **CHANGED** (portaled) |
-| Tab inside the panel, and past its last stop | Tab from the hex box closes the panel: its blur commits and closes (`:279`), and focus falls to the body. With the inline panel, the Canvas menu's keyup then closes the Canvas menu too (`Toolbar.tsx:190-194`). Tab from alpha: portaled, to whatever follows in `body`, panel stays open; inline, to Size, panel stays open until the pointer leaves. | The hex box's blur commits and does not close. Tab walks every stop. Tab on alpha closes the panel; focus goes to the first tabbable after the trigger (portaled: the next inspector control; inline: Size, and the Canvas menu stays open). | **CHANGED** (known bug 2) |
+| Tab inside the panel, and past its last stop | Tab from the hex box closes the panel: its blur commits and closes (`:279`), and focus falls to the body. With the inline panel, the Canvas menu's keyup then closes the Canvas menu too (`Toolbar.tsx:190-194`). Tab from alpha: portaled, to whatever follows in `body`, panel stays open; inline, to Size, panel stays open until the pointer leaves. | The hex box's blur commits and does not close. Tab walks the hex box and the four sliders; the wheel is no Tab stop (answer 3). Tab on alpha closes the panel; focus goes to the first tabbable after the trigger (portaled: the next inspector control; inline: Size, and the Canvas menu stays open). | **CHANGED** (known bug 2) |
 | Shift+Tab | From the hex box: closes (blur). From the wheel: portaled, to the element before the portal in `body`, panel stays open; inline, to the Color item, stays open. From a portaled trigger: to the previous control, stays open. | On the first stop: closes, focus on the trigger. On the trigger: focus leaves, it closes. | **CHANGED** |
-| Escape | Closes wherever focus is: on the trigger, on the body after a wheel press, inside the panel (document capture `:116-121` skips the panel; the panel's own handler `:253-258`; the hex box restores its draft first, `:289-294`); `preventDefault` in each. Focus: stays on the trigger or the body; from inside the panel it falls to the body. A picker disabled while open takes no Escape (`:124-127`). | Closes; the hex draft is restored by a before-close hook; focus goes to the trigger in every case. Disabled while open: still takes no Escape. | **CHANGED** (focus only) |
+| Escape | Closes wherever focus is: on the trigger, on the body after a wheel press, inside the panel (document capture `:116-121` skips the panel; the panel's own handler `:253-258`; the hex box restores its draft first, `:289-294`); `preventDefault` in each. Focus: stays on the trigger or the body; from inside the panel it falls to the body. A picker disabled while open takes no Escape (`:124-127`). | Closes; the hex draft is restored by a before-close hook. Focus inside the panel or on the trigger goes to the trigger; focus on the body (after a press on the wheel) stays there (answer 2). Disabled while open: still takes no Escape. | **CHANGED** (focus from inside) |
 | Escape with a nested popover open | The inline panel is itself nested in the Canvas menu: Escape closes the panel and the menu together, focus to the Canvas trigger. | When the keyboard is in the panel (focus inside it or on the Color item, or a press on it with focus on the body, as in `editor.keyboard-routing.spec.ts:194-214`), only the panel closes, focus to the Color item, the Canvas menu stays. Opened only by hover with focus elsewhere in the Canvas menu: the menu closes whole, as today. | **CHANGED** |
 | Click outside | A press outside the control (trigger, and the inline panel inside it) and the panel closes, without moving focus (`:104-109`); also while disabled (`:123`). | Same. | |
 | Focus leaving (blur) | Only the hex box's blur closes, wherever focus goes, even into the panel (`:279`). So a press on a slider, or on the wheel (whose library blurs the focused element on press, `@uiw/react-drag-event-interactive/esm/index.js:57-59`), after typing in the hex box closes the panel. Focus leaving from any other stop closes nothing. | The hex box's blur only commits. Focus moving to an element outside the inside set closes the panel, without moving focus. Focus that goes nowhere (a wheel press, window blur) keeps it open. | **CHANGED** (known bug 2) |
@@ -98,7 +100,7 @@ lightness, alpha.
 | Re-clicking the trigger | Toggles (`:142`). | Same. | |
 | Opening a sibling popover | A press on a toolbar menu or an inspector popover trigger is outside: closes. Opening one by keyboard leaves the popup open too, and one Escape then closes both. | By press: same. By keyboard: closed when focus left it. | **CHANGED** (keyboard) |
 | Opening by keyboard | Enter or Space opens; focus stays on the trigger; Tab enters. | Same. | |
-| Choosing an item | Adds the generator, then closes (`:155-158`), both in one handler; focus falls to the body. | Same. | |
+| Choosing an item | Adds the generator, then closes (`:155-158`), both in one handler; focus falls to the body. | Adds the generator, then closes. A choice from the keyboard (Enter or Space) gives the focus to the trigger (answer 5). By pointer: same. | **CHANGED** (keyboard) |
 
 ## 5. Font menu and weight submenu
 
@@ -127,12 +129,12 @@ first tabbable after the trigger" is Next font.
 
 | Popover | Changed rows (of 12) |
 | --- | --- |
-| 1. Toolbar menus | 5 |
-| 2. Canvas menu flyouts | 7 |
+| 1. Toolbar menus | 6 |
+| 2. Canvas menu flyouts | 8 |
 | 3. Colour panel | 10 |
-| 4. Add generator popup | 4 |
+| 4. Add generator popup | 5 |
 | 5. Font menu | 1 |
-| Total | 27 |
+| Total | 30 |
 
 ## The shared contract
 
@@ -152,14 +154,16 @@ first tabbable after the trigger" is Next font.
 - **Escape** (the one capture-phase `keydown`, with a stack): closes the innermost open popover
   the keyboard is in: focus inside it or on its trigger; for the font weight submenu, while its
   list has focus; with focus on the body, the one last pressed in. Then focus goes to that
-  popover's trigger (the weight submenu: no move). A before-close hook runs first (the hex draft).
+  popover's trigger, wherever it was (the weight submenu: no move; the colour panel: only when the
+  focus was inside it or on its trigger, answer 2). A before-close hook runs first (the hex draft).
   A disabled popover takes no Escape. Handlers inside a popover ignore an Escape already handled.
 - **Hover intent** (opt-in: flyouts, inline colour panel, weight submenu): opens at once when no
   sibling is open, and after the delay while one is; closes the delay after the pointer leaves
   the anchor and panel, unless focus is inside the panel. Delays stay as today: 250 ms in the
   toolbar, 200 ms in the font menu.
 - **Trigger**: a click toggles, except on hover-opened popovers (flyouts, inline colour panel),
-  where it only opens. What choosing an item does stays each popover's own.
+  where it only opens. What choosing an item does stays each popover's own; a choice from the
+  keyboard in the Canvas menu or the generator popup gives the focus to the trigger (answer 5).
 
 ## Every behaviour change
 
@@ -177,12 +181,14 @@ first tabbable after the trigger" is Next font.
 12. Colour panel (portaled): Tab on an open panel's trigger enters the panel; Tab past alpha closes and goes to the next control; Shift+Tab out of the panel closes and focuses the trigger; Shift+Tab or Tab off the trigger closes.
 13. Colour panel: the hex box's blur commits without closing; the panel closes when focus leaves it (known bug 2). A press on a slider or the wheel after typing in the hex box no longer closes it. `ColorPickerControl.test.tsx:69-86` changes (a blur with no `relatedTarget` keeps the panel open).
 14. Colour panel: opening by keyboard focuses the hex box.
-15. Colour panel: Escape, and Enter in the hex box, return focus to the trigger (today it stays on the body when focus was inside the panel or on the body).
+15. Colour panel: Escape with the focus inside the panel, and Enter in the hex box, return focus to the trigger (today it falls to the body). With the focus on the body, after a press on the wheel, Escape leaves it there, as today (answer 2).
 16. Colour panel (inline): Tab off its last stop no longer closes the whole Canvas menu; only the panel closes.
 17. Colour panel (portaled): gains `data-editor-interactive`, so keys on the focused wheel no longer reach the canvas shortcuts (today Delete there deletes the selection and arrows nudge it: `useEditorShortcuts.ts:171`, `:179-180`).
 18. Generator popup: Tab past the last generator, or focus leaving by any route, closes it.
 19. Colour panel and generator popup: moving to another popover by keyboard closes them, since focus left.
 20. Font menu: with the trigger focused while open (after a press on Previous or Next), Tab enters the menu, and focus leaving the control closes it.
+21. Colour panel: the wheel is no Tab stop; Tab walks the hex box and the four sliders (answer 3).
+22. Canvas menu (its Load and Save items too) and generator popup: a choice made from the keyboard gives the focus to the trigger instead of dropping it to the body; Export's does not (answer 5).
 
 The plan's two known bugs are 1 and 13. Items 10, 13's press half and 17 are further faults read
 from the code and not reproduced in the app; they are fixed by the contract, not by extra rules.
@@ -191,23 +197,26 @@ Not changed, and asserted as such: Escape's `preventDefault` (the KB-15 specs), 
 cue, close-then-act in the toolbar, the disabled picker's Escape and outside press, the font
 menu's Tab stops, submenu Escape, blur rule, hover intent and placement.
 
-## Open questions
+## The planning session's answers
 
-1. Escape rule. The verdict says a popover opened by hover should not sit on the Escape stack;
-   the U7 verdict says the weight submenu must be its own stack entry. "Innermost popover the
-   keyboard is in" satisfies both. Its new effect is item 5: in the Canvas menu, Escape after a
-   press on the colour wheel closes the colour panel only, and the Canvas menu stays. Approve, or
-   keep "Escape closes the whole toolbar menu" in the toolbar?
-2. Escape and Enter in the colour panel move focus to the trigger even when focus was on the body
-   after a wheel press (item 15). That gives a keyboard user a place to continue from, but shows a
-   focus ring after a mouse session. Approve, or only restore focus when it was inside the panel?
-3. The wheel is a Tab stop that takes no keys (the library forces `tabIndex=0`). Keep it as the
-   panel's first stop, or have the panel's Tab handling skip it, as the font menu skips stars?
-4. Hover switching (item 9): adopt the weight submenu's "switch after the delay while one is
-   open" for the Canvas menu flyouts and inline colour panel? And keep two delays (250 ms toolbar,
-   200 ms font menu), or settle on one?
-5. Choosing an item by keyboard in a toolbar menu or the generator popup drops focus to the body
-   today, and stays so in this table. Should a keyboard choice return focus to the trigger? On
-   Export it would keep the export-bounds cue lit while the trigger has focus.
-6. Should the flyouts (Load, Save, Size) also open on ArrowRight and close on ArrowLeft, as menus
-   usually do? Not proposed: they are `role="group"`, not menus, and Tab already reaches them.
+The six questions this table asked before it was built, each with the planning session's answer.
+
+1. **Escape rule.** "Escape closes the innermost popover the keyboard is in" is approved, in the
+   toolbar too (item 5): in the Canvas menu, Escape after a press on the colour wheel closes the
+   colour panel only, and the Canvas menu stays; the next Escape closes the menu.
+2. **Focus after Escape and Enter in the colour panel.** Only restore the focus when it was inside
+   the panel (or on its trigger): after a press on the wheel the focus is on the body, and Escape
+   leaves it there, so a mouse session shows no focus ring. Enter in the hex box has the focus
+   inside, so it always goes to the trigger. The answer is the colour panel's alone: the toolbar
+   menus, the flyouts, the generator popup and the font menu give the focus to their trigger
+   wherever it was, as table 1's Escape row says.
+3. **The wheel's Tab stop.** The panel's Tab handling skips it, as the font menu skips its stars:
+   the panel's stops are the hex box and the four sliders.
+4. **Hover switching.** Adopted for the Canvas menu's flyouts and the inline colour panel (item 9).
+   The two delays stay: 250 ms in the toolbar, 200 ms in the font menu.
+5. **Focus after a keyboard choice.** A choice made from the keyboard (Enter or Space) in the
+   Canvas menu, its Load and Save flyouts included, and in the generator popup gives the focus to
+   the trigger. Export's does not, so the export-bounds cue does not stay lit. A choice by pointer
+   is unchanged: the focus falls to the body.
+6. **Arrow keys on the flyouts.** Not added: the flyouts are `role="group"`, not menus, and Tab
+   reaches them.
