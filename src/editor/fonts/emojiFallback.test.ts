@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { EMOJI_FALLBACK_FAMILY } from '../document/emojiFallbackFamily';
 import {
-  EMOJI_FALLBACK_FAMILY,
   EMOJI_FALLBACK_UNICODE_RANGE,
   FIRST_KEYCAP_CODE_POINT,
   KEYCAP_BASES,

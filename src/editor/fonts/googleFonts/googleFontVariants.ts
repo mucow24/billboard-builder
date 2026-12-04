@@ -13,7 +13,7 @@
  *
  * Pure: no DOM, so it is testable on its own.
  */
-import type { ParsedFontMetadata } from '../fontModel';
+import type { ParsedFontMetadata } from '../../document/fontEntries';
 
 export interface GoogleFontVariant {
   /** Google's key for the style: "regular", "italic", "300", "300italic". */

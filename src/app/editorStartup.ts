@@ -5,7 +5,8 @@ import type {
   UploadedFont,
 } from '../editor/document/documentTypes';
 import type { FontLoad, FontLoadOptions } from '../editor/fonts/browserFontLoader';
-import { EMOJI_FALLBACK_FAMILY, hasEmojiCharacter } from '../editor/fonts/emojiFallback';
+import { EMOJI_FALLBACK_FAMILY } from '../editor/document/emojiFallbackFamily';
+import { hasEmojiCharacter } from '../editor/fonts/emojiFallback';
 
 export interface EditorStartupDeps {
   /** Reads the autosaved canvas; null when there is none. */

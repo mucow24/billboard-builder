@@ -3,7 +3,7 @@ import type {
   DocumentFontReference,
   ProjectDocument,
 } from './documentTypes';
-import { fontFamilyUseOf } from '../fonts/boldWeight';
+import { fontFamilyUseOf } from './boldWeight';
 import { getItemDisplayKind, isLineItem } from './polygonVertices';
 import { collectLeafItems, isGroupNode } from './sceneGraph';
 
