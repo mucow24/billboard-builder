@@ -99,7 +99,27 @@ export function differenceImage(before, after) {
 
 /** The key that pairs a capture of one run with the same capture of another. */
 export function captureKey(capture) {
-  return [capture.document, `dpr${capture.dpr}`, `zoom${capture.zoom}`, `pr${capture.pixelRatio}`, capture.cell ?? "*"].join("|");
+  const key = [capture.document, `dpr${capture.dpr}`, `zoom${capture.zoom}`, `pr${capture.pixelRatio}`, capture.cell ?? "*"];
+  if (capture.view) key.push(`screen ${capture.view}`);
+  return key.join("|");
+}
+
+/**
+ * The regions of a whole capture, each as a rectangle of its pixels: those of
+ * `regions` (canvas rectangles) that the capture shows at least in part. A
+ * capture of the screen shows `scale` pixels per canvas px; an export,
+ * `pixelRatio`.
+ */
+export function regionsInCapture(capture, regions) {
+  if (capture.cell) return [];
+  const scale = capture.scale ?? capture.pixelRatio;
+  return regions
+    .map((region) => ({ id: region.id, rect: rectInCapture(region.rect, capture.rect, scale) }))
+    .filter(({ rect }) => {
+      const width = Math.min(rect.x + rect.width, capture.rect.width * scale) - Math.max(rect.x, 0);
+      const height = Math.min(rect.y + rect.height, capture.rect.height * scale) - Math.max(rect.y, 0);
+      return width > 0 && height > 0;
+    });
 }
 
 /**
@@ -129,3 +149,4 @@ export function checkManifests(before, after) {
 export function sameBytes(a, b) {
   return a.length === b.length && a.equals(b);
 }
+

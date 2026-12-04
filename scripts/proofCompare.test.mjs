@@ -9,6 +9,7 @@ import {
   differenceImage,
   premultiply,
   rectInCapture,
+  regionsInCapture,
   sameBytes,
 } from "./proofCompare.mjs";
 
@@ -107,6 +108,41 @@ describe("captureKey", () => {
     const capture = { document: "text-matrix", dpr: 1.25, zoom: 1.5, pixelRatio: 1.875, cell: "wrap-24" };
     expect(captureKey(capture)).toBe("text-matrix|dpr1.25|zoom1.5|pr1.875|wrap-24");
     expect(captureKey({ ...capture, cell: undefined })).toBe("text-matrix|dpr1.25|zoom1.5|pr1.875|*");
+  });
+
+  it("tells a capture of the screen from an export by its view", () => {
+    const capture = { document: "render-reference", dpr: 1, zoom: 2, pixelRatio: 1, cell: null, view: "zoom2" };
+    expect(captureKey(capture)).toBe("render-reference|dpr1|zoom2|pr1|*|screen zoom2");
+  });
+});
+
+describe("regionsInCapture", () => {
+  const regions = [
+    { id: "inside", rect: { x: 0, y: 0, width: 256, height: 256 } },
+    { id: "cut", rect: { x: 256, y: 0, width: 256, height: 256 } },
+    { id: "outside", rect: { x: 1024, y: 0, width: 256, height: 256 } },
+  ];
+
+  it("places the regions of a whole export at its pixel ratio", () => {
+    const capture = { cell: null, pixelRatio: 0.25, rect: { x: 0, y: 0, width: 1536, height: 1536 } };
+    expect(regionsInCapture(capture, regions).map(({ id, rect }) => [id, rect.x, rect.width])).toEqual([
+      ["inside", 0, 64],
+      ["cut", 64, 64],
+      ["outside", 256, 64],
+    ]);
+  });
+
+  it("places them on the screen by zoom and pan, and leaves out those off it", () => {
+    // Zoom 2 at device pixel ratio 1.25, the canvas point (128, -64) at the top left.
+    const capture = { cell: null, pixelRatio: 1.25, scale: 2.5, rect: { x: 128, y: -64, width: 300, height: 200 } };
+    expect(regionsInCapture(capture, regions)).toEqual([
+      { id: "inside", rect: { x: -320, y: 160, width: 640, height: 640 } },
+      { id: "cut", rect: { x: 320, y: 160, width: 640, height: 640 } },
+    ]);
+  });
+
+  it("gives a capture of one cell no regions", () => {
+    expect(regionsInCapture({ cell: "inside", pixelRatio: 1, rect: regions[0].rect }, regions)).toEqual([]);
   });
 });
 

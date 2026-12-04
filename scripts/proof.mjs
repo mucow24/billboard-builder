@@ -4,9 +4,10 @@
  * compared pixel by pixel on this machine.
  *
  *   npm run proof:capture -- <label> [--cells <regex>]
- *       Exports the reference documents in e2e/proof/documents/ into
- *       tmp/proof/<label>/ (git-ignored), with manifest.json: commit, Chrome,
- *       GPU, fonts loaded, and every capture with how long it took.
+ *       Exports the reference documents in e2e/proof/documents/, and captures
+ *       them on the screen in a few views, into tmp/proof/<label>/
+ *       (git-ignored), with manifest.json: commit, Chrome, GPU, fonts loaded,
+ *       and every capture with how long it took.
  *
  *   npm run proof:compare -- <before> <after>
  *       Compares two captures, each a label of this checkout or the path of a
@@ -40,7 +41,7 @@ import {
   checkManifests,
   comparePictures,
   differenceImage,
-  rectInCapture,
+  regionsInCapture,
   sameBytes,
 } from "./proofCompare.mjs";
 
@@ -192,22 +193,23 @@ function readManifest(dir) {
  * pixel differs.
  */
 function comparePair(before, after, beforeDir, afterDir, regions, diffDir) {
-  const name = `${before.document} ${before.cell ?? "(whole)"} at dpr ${before.dpr}, zoom ${before.zoom}, pixel ratio ${before.pixelRatio}`;
-  const base = { document: before.document, cell: before.cell, class: before.class, dpr: before.dpr, zoom: before.zoom, pixelRatio: before.pixelRatio };
+  const where = before.view ? `on the screen (${before.view})` : before.cell ?? "(whole)";
+  const name = `${before.document} ${where} at dpr ${before.dpr}, zoom ${before.zoom}, pixel ratio ${before.pixelRatio}`;
+  const base = { document: before.document, cell: before.cell, class: before.class, view: before.view, dpr: before.dpr, zoom: before.zoom, pixelRatio: before.pixelRatio };
+  const regionName = (id) => `${before.document} ${id}${before.view ? ` on the screen (${before.view})` : ""}`;
   if (before.skipped || after.skipped) return [{ ...base, name, skipped: before.skipped ?? after.skipped }];
   const bytesA = readFileSync(join(beforeDir, before.file));
   const bytesB = readFileSync(join(afterDir, after.file));
-  const parts = before.cell ? [] : regions;
+  const parts = regionsInCapture(before, regions);
   if (sameBytes(bytesA, bytesB)) {
-    return [{ ...base, name, differing: 0, maxDelta: 0 }, ...parts.map((region) => ({ ...base, cell: region.id, name: `${before.document} ${region.id}`, differing: 0, maxDelta: 0 }))];
+    return [{ ...base, name, differing: 0, maxDelta: 0 }, ...parts.map((region) => ({ ...base, cell: region.id, name: regionName(region.id), differing: 0, maxDelta: 0 }))];
   }
   const a = PNG.sync.read(bytesA);
   const b = PNG.sync.read(bytesB);
   const whole = comparePictures(a, b);
   const rows = [{ ...base, name, ...whole }];
   for (const region of parts) {
-    const rect = rectInCapture(region.rect, before.rect, before.pixelRatio);
-    rows.push({ ...base, cell: region.id, name: `${before.document} ${region.id}`, ...comparePictures(a, b, rect) });
+    rows.push({ ...base, cell: region.id, name: regionName(region.id), ...comparePictures(a, b, region.rect) });
   }
   if (whole.differing) {
     const file = join(diffDir, before.file.replace(/\.png$/, ".diff.png"));
@@ -260,7 +262,7 @@ function compare(args) {
   // One line per document, device pixel ratio, zoom and pixel ratio.
   const groups = new Map();
   for (const row of rows) {
-    const key = `${row.document}  dpr ${row.dpr}  zoom ${row.zoom}  pixel ratio ${row.pixelRatio}`;
+    const key = `${row.document}${row.view ? `  screen ${row.view}` : ""}  dpr ${row.dpr}  zoom ${row.zoom}  pixel ratio ${row.pixelRatio}`;
     const group = groups.get(key) ?? { compared: 0, differing: 0, skipped: 0, maxDelta: 0 };
     if (row.skipped) group.skipped += 1;
     else group.compared += 1;
