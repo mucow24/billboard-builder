@@ -1,4 +1,4 @@
-import { createEvent, fireEvent } from '@testing-library/react';
+import { act, createEvent, fireEvent } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -8,10 +8,11 @@ import {
 import {
   createDefaultProjectDocument,
   createLineItem,
+  createPolygonItem,
   createRectangleItem,
   createTextItem,
 } from '../editor/document/documentDefaults';
-import type { CanvasItem, UploadedFont } from '../editor/document/documentTypes';
+import type { CanvasItem, CanvasNode, UploadedFont } from '../editor/document/documentTypes';
 import { createGroupNode, DUPLICATE_ITEM_OFFSET, getNodeById } from '../editor/document/sceneGraph';
 import { useEditorStore } from '../editor/state/store';
 import { installEditorShortcuts, type EditorShortcutOptions } from './editorShortcuts';
@@ -372,6 +373,78 @@ describe('installEditorShortcuts', () => {
 
       expect(currentDocument().nodes).toHaveLength(1);
       expect(currentDocument().fonts).toEqual([]);
+    });
+  });
+
+  // F4: the editing branches, each on the real store, asserting the document.
+  describe('editing branches on the real store', () => {
+    const rect = (id: string, x = 0) => createRectangleItem({ id, x, y: 0 });
+    const ids = () => useEditorStore.getState().editor.document.nodes.map((node) => node.id);
+
+    function startWith(nodes: CanvasNode[], selectedNodeIds: string[]) {
+      resetEditorStore({
+        document: { ...createDefaultProjectDocument(), nodes },
+        session: { selectedNodeIds },
+      });
+      install({
+        ...createShortcutArgs(),
+        onDuplicate: () => {
+          useEditorStore.getState().duplicateSelectedNodes();
+        },
+      });
+    }
+
+    it('Ctrl+D duplicates the selection just above it, and selects the copy', () => {
+      startWith([rect('a'), rect('b', 300)], ['a']);
+
+      dispatchKeyDown(document.body, { key: 'd', ctrlKey: true });
+
+      const [, copyId] = ids();
+      expect(ids()).toHaveLength(3);
+      expect(ids()).toEqual(['a', copyId, 'b']);
+      expect(useEditorStore.getState().editor.session.selectedNodeIds).toEqual([copyId]);
+    });
+
+    it('Ctrl+G groups the selection, and Ctrl+Shift+G ungroups it again', () => {
+      startWith([rect('a'), rect('b', 300)], ['a', 'b']);
+
+      dispatchKeyDown(document.body, { key: 'g', ctrlKey: true });
+      const [group] = useEditorStore.getState().editor.document.nodes;
+      expect(group).toMatchObject({ kind: 'group', children: [{ id: 'a' }, { id: 'b' }] });
+
+      dispatchKeyDown(document.body, { key: 'g', ctrlKey: true, shiftKey: true });
+      expect(ids()).toEqual(['a', 'b']);
+    });
+
+    it.each(['Delete', 'Backspace'])('%s deletes the selection', (key) => {
+      startWith([rect('a'), rect('b', 300)], ['a']);
+
+      dispatchKeyDown(document.body, { key });
+
+      expect(ids()).toEqual(['b']);
+    });
+
+    it('Delete removes a selected polygon vertex first, and keeps the polygon', () => {
+      const polygon = createPolygonItem({ id: 'poly' });
+      const vertexCount = polygon.vertices.length;
+      startWith([polygon], ['poly']);
+      act(() => useEditorStore.getState().setSelectedPolygonVertex({ itemId: 'poly', vertexIndex: 0 }));
+
+      dispatchKeyDown(document.body, { key: 'Delete' });
+
+      const [kept] = useEditorStore.getState().editor.document.nodes;
+      expect(kept).toMatchObject({ id: 'poly' });
+      expect((kept as typeof polygon).vertices).toHaveLength(vertexCount - 1);
+    });
+
+    it('Ctrl+Shift+Up brings the selection to the top, and Ctrl+Down moves it one step down', () => {
+      startWith([rect('a'), rect('b', 300), rect('c', 600)], ['a']);
+
+      dispatchKeyDown(document.body, { key: 'ArrowUp', ctrlKey: true, shiftKey: true });
+      expect(ids()).toEqual(['b', 'c', 'a']);
+
+      dispatchKeyDown(document.body, { key: 'ArrowDown', ctrlKey: true });
+      expect(ids()).toEqual(['b', 'a', 'c']);
     });
   });
 
