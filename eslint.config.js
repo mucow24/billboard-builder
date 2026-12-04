@@ -7,10 +7,14 @@ import tseslint from 'typescript-eslint';
 
 // The layer table: each directory of src/editor, and the directories of
 // src/editor its files may import. Read as an order: color, generators,
-// document, geometry, core, state, fonts, persistence, text and actions; then
-// io, rendering and ui side by side, never importing each other; then src/app,
-// which may import everything. input is a leaf that only rendering, ui and app
-// use. Lint enforces it with the zones built below, test files included.
+// document, geometry, core, state, fonts, persistence and text; then io; then
+// actions, which may import io (export, import, library previews) and which io
+// never imports; then rendering and ui side by side, never importing each
+// other, ui importing actions; then src/app, which may import everything.
+// actions never imports rendering: a rendering handle an action needs, such as
+// the stage the PNG export draws from, is passed to it as an argument. input
+// is a leaf that only rendering, ui and app use. Lint enforces it with the
+// zones built below, test files included.
 export const layerTable = {
   color: [],
   generators: ['color'],
@@ -22,7 +26,7 @@ export const layerTable = {
   persistence: ['document', 'fonts'],
   text: ['color', 'document', 'geometry', 'fonts', 'persistence'],
   input: [],
-  actions: ['color', 'generators', 'document', 'geometry', 'core', 'state', 'fonts', 'persistence', 'text'],
+  actions: ['color', 'generators', 'document', 'geometry', 'core', 'state', 'fonts', 'persistence', 'text', 'io'],
   io: ['color', 'generators', 'document', 'geometry', 'fonts', 'persistence', 'text'],
   rendering: ['color', 'generators', 'document', 'geometry', 'core', 'state', 'fonts', 'text', 'input'],
   ui: ['color', 'generators', 'document', 'geometry', 'core', 'state', 'fonts', 'persistence', 'input', 'actions'],
