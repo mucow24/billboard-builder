@@ -86,10 +86,7 @@ export const layerDebt = {
 };
 
 // The same for imports of src/app from src/editor, relative to src/app.
-export const appDebt = [
-  'useKeyHeld.ts', // TEMPORARY until 0.7b: rendering/stage/useCanvasViewport.ts.
-  'pointerFocus.ts', // TEMPORARY until 0.7b: ui/inspector/LayersInspectorTab.tsx.
-];
+export const appDebt = [];
 
 // Files outside src/editor/rendering/stage that still import Pixi, relative to
 // the repository root. The list may only shrink, as above.

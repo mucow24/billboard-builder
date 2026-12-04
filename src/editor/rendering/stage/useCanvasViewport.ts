@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
-import { useKeyHeld } from '../../../app/useKeyHeld';
+import { useKeyHeld } from '../../input/useKeyHeld';
 import type { CanvasTool } from '../../document/documentTypes';
 import type { Point } from '../interactionGeometry';
-import { useModifierKeys } from '../useModifierKeys';
+import { useModifierKeys } from '../../input/useModifierKeys';
 
 import {
   alignViewportPanToDevicePixels,

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
-import { usePointerFocus } from '../../../app/pointerFocus';
+import { usePointerFocus } from '../../input/pointerFocus';
 import { getItemDisplayKind } from '../../document/polygonVertices';
 import { isCanvasItemNode } from '../../document/sceneGraph';
 

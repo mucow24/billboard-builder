@@ -41,7 +41,7 @@ import {
   getSelectionCycleTargetAtPoint,
   resolveCoveredSelectionPress,
 } from './interactionHitTesting';
-import { useModifierKeys } from './useModifierKeys';
+import { useModifierKeys } from '../input/useModifierKeys';
 import {
   collectLeafItems,
   getNextDrilldownNodeId,
