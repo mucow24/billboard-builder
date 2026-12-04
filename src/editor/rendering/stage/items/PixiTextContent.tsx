@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { CanvasTextMetrics } from 'pixi.js';
-import type { FillGradient, Graphics, Sprite, Texture } from 'pixi.js';
+import type { Container, FillGradient, Graphics, Sprite, Texture } from 'pixi.js';
 
 import { usesBold } from '../../../document/boldWeight';
 import type { TextCanvasItem } from '../../../document/documentTypes';
@@ -259,22 +259,41 @@ function PixiTextOf({ layer, style, mask }: { layer: PixiTextLayer; style: Recor
  */
 function MaskedGradientText({ layer, gradient, strip }: { layer: PixiTextLayer; gradient: SeeThroughGradient; strip: Texture }) {
   const [mask, setMask] = useState<Sprite | null>(null);
+  const [group, setGroup] = useState<Container | null>(null);
   const { dropShadow, ...style } = layer.style;
   const padding = Number(layer.style.padding ?? 0);
   const place = gradientMaskTransform(gradient);
+  // The masked text is drawn once into a texture of its own, at its
+  // resolution, its origin on the text texture's top left so that the texels
+  // fall where the text's do (Pixi's cacheAsTexture), not masked again on
+  // every frame. Pixi draws that texture anew only when told: whenever the
+  // resolution changes, and on every render here, which comes only from a
+  // change to the text, its style or its fonts (PixiTextContent is memoised).
+  useLayoutEffect(() => {
+    group?.cacheAsTexture({ resolution: layer.resolution });
+  }, [group, layer.resolution]);
+  useLayoutEffect(() => {
+    group?.updateCacheTexture();
+  });
   return (
     <>
       {dropShadow ? <PixiTextOf layer={layer} style={{ ...layer.style, fill: NO_TEXT_PAINT }} mask={null} /> : null}
-      <pixiSprite
-        ref={setMask}
-        texture={strip}
-        x={layer.x - padding + place.x}
-        y={layer.y - padding + place.y}
-        rotation={place.rotation}
-        scale={{ x: place.scaleX, y: place.scaleY }}
-        eventMode="none"
-      />
-      <PixiTextOf layer={layer} style={{ ...style, fill: seeThroughColours(gradient) }} mask={mask} />
+      <pixiContainer ref={setGroup} x={layer.x - padding} y={layer.y - padding} eventMode="none">
+        <pixiSprite
+          ref={setMask}
+          texture={strip}
+          x={place.x}
+          y={place.y}
+          rotation={place.rotation}
+          scale={{ x: place.scaleX, y: place.scaleY }}
+          eventMode="none"
+        />
+        <PixiTextOf
+          layer={{ ...layer, x: padding, y: padding }}
+          style={{ ...style, fill: seeThroughColours(gradient) }}
+          mask={mask}
+        />
+      </pixiContainer>
     </>
   );
 }

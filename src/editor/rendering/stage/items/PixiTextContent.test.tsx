@@ -1,9 +1,10 @@
 import { StrictMode } from 'react';
-import { render } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, render } from '@testing-library/react';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createTextItem } from '../../../document/documentDefaults';
 import type { TextCanvasItem } from '../../../document/documentTypes';
+import { registerTestFont } from '../../../../test/registerTestFont';
 import { PixiTextContent } from './PixiTextContent';
 import { rasteriseRichTextShadow } from './richTextShadow';
 
@@ -39,6 +40,23 @@ afterEach(() => {
   drawn.mockClear();
 });
 
+// Under the test stub a container's ref is its DOM element: give it the two
+// methods of Pixi's cacheAsTexture that the masked text calls.
+declare global {
+  interface HTMLElement {
+    cacheAsTexture(options: { resolution: number }): void;
+    updateCacheTexture(): void;
+  }
+}
+beforeAll(() => {
+  HTMLElement.prototype.cacheAsTexture = vi.fn();
+  HTMLElement.prototype.updateCacheTexture = vi.fn();
+});
+afterAll(() => {
+  delete (HTMLElement.prototype as Partial<HTMLElement>).cacheAsTexture;
+  delete (HTMLElement.prototype as Partial<HTMLElement>).updateCacheTexture;
+});
+
 describe('PixiTextContent', () => {
   it('draws a plain text as one Pixi text at the zoom times the pixel ratio, wrapped by Pixi', () => {
     const { container } = render(show(item, 2, 1.25));
@@ -57,6 +75,27 @@ describe('PixiTextContent', () => {
     const { container } = render(show({ ...item, underline: true }));
     expect(container.querySelectorAll('pixitext').length).toBeGreaterThan(0);
     expect(container.querySelectorAll('pixigraphics')).toHaveLength(1);
+  });
+
+  it('bakes a see-through gradient text anew on an edit, a colour change, a zoom and its font arriving', async () => {
+    const fading = { ...item, gradientEnabled: true, fill: '#ff000080', secondaryFill: '#0000ff', gradientAngle: 135 };
+    const { rerender } = render(show(fading));
+    const baked = vi.mocked(HTMLElement.prototype.cacheAsTexture);
+    const updated = vi.mocked(HTMLElement.prototype.updateCacheTexture);
+    expect(baked).toHaveBeenLastCalledWith({ resolution: 1 });
+    const before = updated.mock.calls.length;
+    rerender(show({ ...fading, text: 'Hullo' }));
+    expect(updated.mock.calls.length).toBeGreaterThan(before);
+    const afterEdit = updated.mock.calls.length;
+    rerender(show({ ...fading, text: 'Hullo', secondaryFill: '#00ff00' }));
+    expect(updated.mock.calls.length).toBeGreaterThan(afterEdit);
+    rerender(show({ ...fading, text: 'Hullo', secondaryFill: '#00ff00' }, 2));
+    expect(baked).toHaveBeenLastCalledWith({ resolution: 2 });
+    const afterZoom = updated.mock.calls.length;
+    await act(async () => {
+      registerTestFont('Content Sans');
+    });
+    expect(updated.mock.calls.length).toBeGreaterThan(afterZoom);
   });
 
   it('fades only the fill of a see-through gradient, by a mask, with its shadow and outline in texts of their own', () => {
