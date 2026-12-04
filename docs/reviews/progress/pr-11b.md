@@ -1,0 +1,54 @@
+# PR 11b: Broken images
+
+Base: PR 11's head 1a19300b (squashed onto main as 4d25c2e; main's tree equals 1a19300b, recorded with a `-s ours` merge, 0bffbbc).
+
+| Step | Commit | Checks | Open |
+| --- | --- | --- | --- |
+| Image store: retry and diagnostics | 8d12ff5 | tsc (src, e2e); per-file eslint; imageStore.test.tsx (21 tests). | `retryImages`, through `state/imageLoadStatus.ts` (actions may not import the stage): a failed image is loaded anew, one that timed out gets the deadline again (its first load may still come), one no item shows is loaded once. The marker stays while it is tried. The one console warning per broken image says error or 10 s timeout, data URL or not, its type and byte length. "Once per image" is once per store entry: an image shown again after 30 s idle warns again. |
+| Marker | 6252541 | imagePlaceholder.test.ts, PixiImageContent.test.tsx. | In PixiImageContent's placeholder path, no new layer. Red tint (alpha 0.3), outline inside the bounds and corner-to-corner cross, 4 screen px each with a 1 px white edge, drawn for the settled zoom (`useSettledZoom`: during a zoom gesture the lines scale for 150 ms, then are redrawn). Drawn inside the item's container, so the item's opacity and blur apply to it: a broken image at opacity 0.1 shows a faint marker. |
+| Dialog, remove and export | 1a8ff4e | tsc; eslint; lint:css; brokenImages, fileActions, BrokenImagesDialog, useEditorServices, App, docs tests. | PNG, clipboard and SVG open the dialog instead of the banner. Remove dispatches one `delete_nodes` (one undo step) and reruns the same export with `afterChange` (the stage waits two frames so the removal is drawn). Cancel selects the images. The dialog counts in `dialogOpen`, so paste does not reach the canvas behind it. After a copy through the dialog, the "Copied to clipboard" toast does not show (the toast belongs to the toolbar's own click). |
+| Merge of main | 0bffbbc | `git diff --quiet origin/main 1a19300b`: equal. | Records main; no file changes. |
+| Proof document | 34c56d4 | `node scripts/proof-documents.mjs`; only render-reference.json kept. | `image-broken` (48 x 48, source `data:image/png;base64,AAAA`) in the free bottom-left corner of group-opacity's region at (288, 1200). No region, canvas size or other item moves; the region list is unchanged. Moves expected: group-opacity's region in every whole render-reference capture, and the zoom2 screen view, which shows that corner. **Found:** the script no longer reproduces the committed text-matrix.json (it writes no `zIndex`; the file has `zIndex` on 25 items); text-matrix.json was left as committed. |
+| e2e spec | a3f41c1 | tsc -p e2e; eslint. Not run (browser held). | `e2e/editor.broken-images.spec.ts`: Enter cancels and selects; Remove and export downloads a PNG with no red pixels; one undo brings it back. |
+| Browser runs | pending "run" | | (a) today's box vs. the marker at fit, 100%, 25%; (b) the spec; (c) full checks; (d) proof:capture of 1a19300b and of this branch, proof:compare. |
+
+## PR description draft
+
+## Problem
+
+When the canvas cannot load an image, it draws a faint red crossed box that is easy to miss, and every export refuses through the error banner with no way forward but finding and deleting the image by hand.
+
+## What changed
+
+- **Marker.** A broken image is drawn with a red tint, a thick red outline inside its bounds and a red cross from corner to corner, each line 4 screen pixels with a 1 pixel white edge, at every zoom, selected or not. It replaces the faint red crossed box (`imagePlaceholder.ts`, in `PixiImageContent`'s existing placeholder path).
+- **Dialog in place of the banner.** Export > PNG, Copy to clipboard and Export > SVG open a dialog when the canvas shows a broken image. It names the images, says they are shown on the canvas as a red box with a cross (with a small drawing of the marker), and that nothing can be exported until they are removed or replaced. Buttons: "Remove N broken image(s) and export" and "Cancel".
+- **Remove and export.** Removes the named images in one step that undo takes back (the existing `delete_nodes` action), then runs the export the user asked for. Cancel selects the broken images.
+- **Retry.** Before the dialog opens, each broken image is tried once more.
+- **Diagnostics.** The console line for a broken image now says whether the browser fired an error or nothing within 10 s, and whether the source is a data URL, of what type and how many bytes.
+- **Proof kit.** The render reference gains a broken image (`image-broken`) in a free corner of an existing region.
+
+## Declared visible changes
+
+1. The broken-image marker on the canvas (replaces the red crossed box).
+2. The broken images dialog in place of the error banner, for PNG, clipboard and SVG export.
+
+## The planning session's calls (Mike can change any of these)
+
+1. Marker: thick red outline and corner-to-corner cross, constant thickness on screen, over a tint; canvas only (exports refuse). Built as 4 px red lines with 1 px white edges over a 30% red tint.
+2. The refusal is a modal dialog (the `useModalDialog` contract), not the banner, for PNG, clipboard and SVG alike, saying in words what the marker looks like, with a small drawing.
+3. Buttons "Remove N broken image(s) and export" and "Cancel"; Cancel has the focus, so Enter does not delete; removal is one undo step through the existing delete action; the export that follows is the one asked for; Cancel selects the broken images.
+4. Only the shown broken images block and are removed. A hidden broken image does neither; the dialog mentions hidden broken images only when there are some (the hidden images are loaded once to find out).
+5. Each broken image is tried once more before the dialog opens.
+6. Each broken image is reported once on the console with its reason; and the question below is answered from the code.
+
+## What the retry costs
+
+An image that failed outright is decoded once more: a few milliseconds for a data URL. An image that timed out gets the 10 s deadline again, since its first load may still finish. So the user waits at most 10 s before the dialog, and only when an image timed out. Hidden images are loaded once, under the same deadline, only when the dialog is about to open.
+
+## Is a file the browser cannot decode refused when it is added?
+
+Yes. Adding an image from the image picker or by pasting goes through `importImageFile` (`src/editor/io/images.ts`), which loads it into an `<img>` before anything reaches the canvas. When the browser fires `error`, the import fails with "Failed to import image: “<name>” is not an image the browser can open." and nothing is added. There is no drag-and-drop route. So a broken image on the canvas is our failure (a load that fails or times out later, for example under memory pressure) or comes from a project file whose image source is damaged: opened JSON, the library, the saved canvas, a favourite or pasted layers all carry `src` as written, and the schema only checks that it is a string. One more case: a file opened in a browser that cannot decode a format the first browser could. One gap found: the import's own load has no deadline, so an image that fires neither event would leave the import waiting for ever.
+
+## Size
+
+Production (src, scripts, CSS, ARCHITECTURE.md): +435 / -79 lines (src alone +427 / -78, net +349, much of it comments). Tests: +403 / -44 (unit) and +63 (e2e).
