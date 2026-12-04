@@ -13,6 +13,7 @@ import { removeBootShell } from './bootstrapShell';
 import { CanvasStage } from './editor/rendering/CanvasStage';
 import { toggleNodeHidden, toggleNodeLocked } from './editor/state/commands';
 import { getGoogleFontsApiKey } from './editor/fonts/googleFonts/googleFontsApi';
+import { prefetchShaper } from './editor/text/shaper';
 import { AlertBanner } from './editor/ui/AlertBanner';
 import { AutosaveStatus } from './editor/ui/AutosaveStatus';
 import { DocumentLibraryDialog } from './editor/ui/DocumentLibraryDialog';
@@ -249,6 +250,9 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
 
   const handleExportIntentChange = useCallback((active: boolean) => {
     setExportButtonHovered(active);
+    // SVG export needs the text shaper, a download of its own: start it as
+    // soon as the export menu is reached for.
+    if (active) prefetchShaper();
   }, []);
 
   const handleCanvasFocusToggle = useCallback(() => {
