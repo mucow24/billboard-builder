@@ -234,17 +234,27 @@ export function useFavoritesController({
     );
   }
 
-  function reorderFavorite(fromIndex: number, toIndex: number): Promise<boolean> {
-    if (fromIndex === toIndex) {
+  /**
+   * Moves the favorite `favoriteId` to just before `beforeId`, or to the end
+   * when that is null or no longer stored. Named by id, not by position: a
+   * change queued before this one may not be on screen yet, so the positions
+   * the user saw need not be the stored ones, and would move the wrong one.
+   */
+  function reorderFavorite(favoriteId: string, beforeId: string | null): Promise<boolean> {
+    if (favoriteId === beforeId) {
       return Promise.resolve(false);
     }
     return changeFavorites((stored) => {
-      const next = stored.slice();
-      const [moved] = next.splice(fromIndex, 1);
+      const moved = stored.find((favorite) => favorite.id === favoriteId);
       if (!moved) {
         return null;
       }
-      next.splice(toIndex, 0, moved);
+      const next = stored.filter((favorite) => favorite !== moved);
+      const beforeIndex = next.findIndex((favorite) => favorite.id === beforeId);
+      next.splice(beforeIndex === -1 ? next.length : beforeIndex, 0, moved);
+      if (next.every((favorite, index) => favorite === stored[index])) {
+        return null;
+      }
       return { next, stored: { order: next.map((favorite) => favorite.id) } };
     }, 'Failed to reorder favorites');
   }

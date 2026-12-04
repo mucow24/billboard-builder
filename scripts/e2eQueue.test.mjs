@@ -131,7 +131,13 @@ describe("e2e queue", () => {
     const releaseB = join(work, "release-b");
     const a = start("run", "a", `until:${releaseA}`);
     const b = start("run", "b", `until:${releaseB}`);
-    await until(() => /waiting at position 2 of 2/.test(a.output() + b.output()), "one run to queue behind the other");
+    // The waiting run may first say the holder has "not started yet" (its
+    // ticket is there but not marked running), then, once it runs, who holds
+    // the turn: wait for the latter, which both runs holding makes sure of.
+    await until(
+      () => /waiting at position 2 of 2; turn held by/.test(a.output() + b.output()),
+      "one run to queue behind the other while it holds the turn",
+    );
     writeFileSync(releaseA, "");
     writeFileSync(releaseB, "");
     const [ra, rb] = await Promise.all([a.done, b.done]);
