@@ -9,7 +9,7 @@ import { expect } from './test';
 export async function readPersistedCanvasDocument(page: Page) {
   return page.evaluate(async () => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('billboard-builder', 2);
+      const request = indexedDB.open('billboard-builder', 3);
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });
@@ -38,7 +38,7 @@ export async function readPersistedCanvasDocument(page: Page) {
 export async function readSetAsideRecords(page: Page) {
   return page.evaluate(async () => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('billboard-builder', 2);
+      const request = indexedDB.open('billboard-builder', 3);
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });
@@ -139,7 +139,7 @@ export async function expectPersistedCanvasFontFiles(page: Page, expectedSourceN
 export async function readStoredUploadedFontFiles(page: Page): Promise<string[]> {
   return page.evaluate(async () => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('billboard-builder', 2);
+      const request = indexedDB.open('billboard-builder', 3);
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });

@@ -431,7 +431,8 @@ describe('App integration', () => {
     );
     const ui = <App />;
     const view = render(ui);
-    expect(mockPersistenceLoad).toHaveBeenCalledOnce();
+    // Startup reads once this tab holds the editor's lock, a few microtasks on.
+    await waitFor(() => expect(mockPersistenceLoad).toHaveBeenCalledOnce());
 
     // Longer than the autosave debounce.
     await act(async () => {

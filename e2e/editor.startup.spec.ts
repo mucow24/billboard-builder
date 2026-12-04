@@ -13,6 +13,7 @@ import {
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
+  gotoEditor,
   holdBundledFonts,
   openFavoritesTab,
   openFreshEditor,
@@ -267,5 +268,42 @@ test.describe('editor startup', () => {
     releaseOtherFonts();
     await waitForBundledFonts(page);
     await expect(page.getByText('Missing fonts')).toHaveCount(0);
+  });
+
+  // Two tabs would autosave over each other's working copy. Pages of one
+  // browser context share storage and Web Locks, as two tabs do.
+  test('SU-05 opens the editor in one tab at a time, and in the second once the first closes', async ({ page }) => {
+    await openFreshEditor(page);
+
+    const secondTab = await page.context().newPage();
+    await gotoEditor(secondTab);
+    await expect(
+      secondTab.getByRole('heading', { name: 'Billboard Builder is open in another tab' }),
+    ).toBeVisible();
+    await expect(secondTab.getByTestId('canvas-stage-root')).toHaveCount(0);
+
+    await page.close();
+
+    await waitForEditor(secondTab);
+    await expect(secondTab.getByTestId('startup-notice')).toHaveCount(0);
+  });
+
+  test('SU-06 never shows the other-tab notice on a reload', async ({ page }) => {
+    // Records, across reloads, whether the notice was ever put on the page.
+    await page.addInitScript(() => {
+      new MutationObserver(() => {
+        if (document.querySelector('[data-testid="startup-notice"]')) {
+          sessionStorage.setItem('bb-e2e-startup-notice-seen', 'true');
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await openFreshEditor(page);
+
+    for (let reload = 0; reload < 10; reload += 1) {
+      await page.reload();
+      await waitForEditor(page);
+    }
+
+    expect(await page.evaluate(() => sessionStorage.getItem('bb-e2e-startup-notice-seen'))).toBeNull();
   });
 });

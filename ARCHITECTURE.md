@@ -91,6 +91,8 @@ The favorites (`billboard-builder:favorites:v1`, and `billboard-builder:template
 
 The library shares the store with the working copy on purpose. A store of its own would need a new database version, and a build that still opens the old version cannot open the database at all.
 
+The database is at version 3. Every upgrade only creates the stores that are missing and never deletes or rewrites a record; version 3 exists to repair version-2 databases that lacked `uploaded-fonts`. Each connection closes when a newer version asks for the database. Builds from before version 3 do not, so while a tab of one is open the upgrade waits: the app then shows a notice asking to close its other tabs, and goes on by itself once they are closed (`onUpgradeBlockedChange`).
+
 Every read and write goes through `runTransaction` (`src/editor/persistence/indexedDbEditorDatabase.ts`): one transaction on one store, resolved only once it has committed, with the database closed whether it commits, fails or aborts. Unit tests run it on `fake-indexeddb` with real timers (`src/test/fakeIndexedDb.ts`).
 
 ### Invariants
@@ -100,7 +102,8 @@ Every read and write goes through `runTransaction` (`src/editor/persistence/inde
 - Nothing stored is deleted because it cannot be read. The working copy, the favorites, the legacy templates key and the favorite fonts are set aside instead: the `unreadable:<id>` record is stored before the value is removed from where it was, and until then nothing is saved over it. A banner (`SetAsideBanner`) lists what is set aside at every start, with Download and Discard; only Discard deletes it.
 - Nothing is autosaved while a working copy is set aside, nor in a session whose saved canvas storage failed to read (`selectAutosaveEnabled` in `src/app/appStatus.ts`).
 - Library operations are exclusive. While one runs (`busy`), the others do nothing and the editor takes no input other than the answer to that question.
-- The entry's name is authoritative. Renaming is immediate, is written straight to the entry, and is not an unsaved change; the name inside a stored document is ignored.
+- The entry's name is authoritative. Renaming is immediate, is written straight to the entry, and is not an unsaved change; the name inside a stored document is ignored. A rename is written only while the document is stored, so one that comes after a delete leaves no entry behind.
+- One tab at a time works on the working copy and the library. Startup reads nothing until the tab holds the Web Lock `billboard-builder-editor`, which it keeps for the life of the page (`holdEditorTabLock` in `src/app/editorTabLock.ts`, asked for once, so StrictMode's second mount does not wait for the first). A second tab shows a notice in place of the editor, after a short delay so a reload does not flash it, and starts by itself when the first tab closes.
 - Stored uploaded fonts are pruned only when the library is fully known (`entriesKnown`). An entry that cannot be read is left out of the list, but its document may be the only user of a font. For the same reason nothing is pruned in a session that could not read the saved canvas, the favorites or the favorite fonts, nor while anything is set aside (`selectAllStorageRead`).
 - Startup reads the library, and lists what is set aside, before the editor is shown (`runEditorStartup`), because the editor autosaves and prunes fonts from its first render.
 

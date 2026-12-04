@@ -15,7 +15,10 @@ import {
 import { collectLeafItems, DUPLICATE_ITEM_OFFSET } from './editor/document/sceneGraph';
 import type { PersistedUploadedFont } from './editor/fonts';
 import { useEditorStore } from './editor/state/store';
-import { resetAppStatus } from './app/appStatus';
+import { resetAppStatus, useAppStatus } from './app/appStatus';
+import { EDITOR_TAB_LOCK_NAME } from './app/editorTabLock';
+import { BOOT_SHELL_ID } from './bootstrapShell';
+import { FakeLockManager } from './test/fakeWebLocks';
 import { clearDocumentLibrary } from './test/documentLibrary';
 import { resetEditorStore } from './test/editorStore';
 import { settleRender } from './test/settleRender';
@@ -183,6 +186,53 @@ describe('App shell', () => {
     expect(screen.getByTestId('mock-stage')).toHaveTextContent(
       'Tool: rectangle / Items: 0',
     );
+  });
+
+  it('says another tab has the editor in place of it, and starts by itself when that tab closes', async () => {
+    const locks = new FakeLockManager();
+    const previousLocks = navigator.locks;
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: locks });
+    const bootShell = document.body.appendChild(document.createElement('div'));
+    bootShell.id = BOOT_SHELL_ID;
+    mockCanvasPersistenceService.load.mockClear();
+    try {
+      let closeOtherTab = () => {};
+      void locks.request(
+        EDITOR_TAB_LOCK_NAME,
+        () => new Promise<void>((resolve) => (closeOtherTab = resolve)),
+      );
+
+      render(<App />);
+
+      expect(await screen.findByRole('heading', { name: 'Billboard Builder is open in another tab' }))
+        .toBeInTheDocument();
+      expect(document.getElementById(BOOT_SHELL_ID)).toBeNull();
+      expect(screen.queryByTestId('mock-stage')).toBeNull();
+      expect(mockCanvasPersistenceService.load).not.toHaveBeenCalled();
+
+      closeOtherTab();
+
+      expect(await screen.findByTestId('mock-stage')).toBeInTheDocument();
+      expect(screen.queryByTestId('startup-notice')).toBeNull();
+    } finally {
+      bootShell.remove();
+      Object.defineProperty(navigator, 'locks', { configurable: true, value: previousLocks });
+    }
+  });
+
+  it('asks to close the other tabs while they block the database upgrade, and goes on when they are closed', async () => {
+    useAppStatus.setState({ databaseUpgradeBlocked: true });
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: "Close Billboard Builder's other tabs" }))
+      .toBeInTheDocument();
+    expect(screen.queryByTestId('mock-stage')).toBeNull();
+
+    act(() => useAppStatus.setState({ databaseUpgradeBlocked: false }));
+
+    expect(await screen.findByTestId('mock-stage')).toBeInTheDocument();
+    expect(screen.queryByTestId('startup-notice')).toBeNull();
   });
 
   it('restores the persisted document on boot', async () => {

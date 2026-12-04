@@ -150,7 +150,11 @@ export class DocumentLibraryService {
     );
   }
 
-  /** Replaces the entry of a stored document, to rename it. */
+  /**
+   * Replaces the entry of a stored document, to rename it. Queued like every
+   * other operation; writes nothing when the document is no longer stored, as
+   * when a delete was asked for first.
+   */
   updateEntry(entry: DocumentLibraryEntry): Promise<void> {
     return this.enqueue(() => this.store.writeEntry(entry.id, entry));
   }

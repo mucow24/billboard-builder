@@ -108,7 +108,7 @@ describe('indexedDbCanvasStore', () => {
 
   it('rejects when the database cannot be opened', async () => {
     // A newer build's database: this build cannot open it at its own version.
-    await createDatabase(EDITOR_DATABASE_NAME, 3, [CANVAS_STORE_NAME]);
+    await createDatabase(EDITOR_DATABASE_NAME, 4, [CANVAS_STORE_NAME]);
 
     await expect(new IndexedDbCanvasStore().readWorkingCopy(asText)).rejects.toMatchObject({
       name: 'VersionError',

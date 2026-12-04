@@ -133,8 +133,8 @@ describe('DocumentLibraryService', () => {
     const service = new DocumentLibraryService(store);
     const entry = createEntry();
     await service.save(entry, createDocument(), null);
-    await store.writeEntry('broken', { id: 'broken', name: '' });
-    await store.writeEntry('garbage', 'not an entry');
+    await store.write('broken', { id: 'broken', name: '' }, '{}', null);
+    await store.write('garbage', 'not an entry', '{}', null);
 
     await expect(service.listEntries()).resolves.toEqual({ entries: [entry], complete: false });
     expect(warn).toHaveBeenCalledTimes(2);

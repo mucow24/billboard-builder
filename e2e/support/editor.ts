@@ -14,7 +14,8 @@ export type { StageDebugInfo };
 
 export const APP_CLIPBOARD_MIME_TYPE = 'application/x-billboard-builder-selection+json';
 const EDITOR_TEST_URL = '/?bb-test=1';
-const EDITOR_DATABASE_VERSION = 2;
+/** The version the app opens its database at (`indexedDbEditorDatabase.ts`). */
+const EDITOR_DATABASE_VERSION = 3;
 
 export interface CanvasPoint {
   x: number;

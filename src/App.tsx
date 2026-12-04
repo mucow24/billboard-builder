@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { CanvasRendererHandle } from './editor/rendering/renderer/canvasRendererTypes';
 
+import { useAppStatus } from './app/appStatus';
 import { readEditorRuntimeFlags } from './app/editorRuntimeFlags';
 import { useEditorController } from './app/useEditorController';
 import { useEditorStartup } from './app/useEditorStartup';
@@ -13,6 +14,7 @@ import { getGoogleFontsApiKey } from './editor/fonts/googleFonts/googleFontsApi'
 import { DocumentLibraryDialog } from './editor/ui/DocumentLibraryDialog';
 import { GoogleFontImportDialog } from './editor/ui/GoogleFontImportDialog';
 import { SetAsideBanner } from './editor/ui/SetAsideBanner';
+import { StartupNotice } from './editor/ui/StartupNotice';
 import { UnsavedChangesDialog } from './editor/ui/UnsavedChangesDialog';
 import { ToolPalette } from './editor/ui/ToolPalette';
 import { Toolbar } from './editor/ui/Toolbar';
@@ -36,16 +38,25 @@ import {
  * boot spinner stays up until then. Before that there is nothing to use, so
  * nothing can be done that the saved canvas would replace, and nothing is
  * autosaved over it.
+ *
+ * While startup waits for another tab, a notice says so in place of the
+ * spinner: another tab of this build has the editor, or one of an older build
+ * keeps the database from being upgraded. Either way it goes on by itself.
  */
 export default function App() {
-  const { canvasReady, fontsReady } = useEditorStartup();
+  const { canvasReady, fontsReady, otherTabOpen } = useEditorStartup();
+  const upgradeBlocked = useAppStatus((state) => state.databaseUpgradeBlocked);
+  const notice = otherTabOpen ? 'other-tab' : upgradeBlocked ? 'upgrade-blocked' : null;
 
   useLayoutEffect(() => {
-    if (canvasReady) {
+    if (canvasReady || notice) {
       removeBootShell();
     }
-  }, [canvasReady]);
+  }, [canvasReady, notice]);
 
+  if (notice) {
+    return <StartupNotice reason={notice} />;
+  }
   return canvasReady ? <Editor fontsReady={fontsReady} /> : null;
 }
 

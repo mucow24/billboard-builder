@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import { downloadBlob } from '../editor/io/download';
+import { onUpgradeBlockedChange } from '../editor/persistence/indexedDbEditorDatabase';
 import {
   discardSetAside,
   listSetAside,
@@ -26,13 +27,20 @@ export interface AppStatusState {
    * stored, so nothing is autosaved over it this session.
    */
   workingCopyReadFailed: boolean;
+  /**
+   * Opening the database waits for a tab of an older build to close
+   * (`onUpgradeBlockedChange`). Storage goes on by itself once it has.
+   */
+  databaseUpgradeBlocked: boolean;
 }
 
 function createInitialState(): AppStatusState {
-  return { setAside: null, workingCopyReadFailed: false };
+  return { setAside: null, workingCopyReadFailed: false, databaseUpgradeBlocked: false };
 }
 
 export const useAppStatus = create<AppStatusState>(createInitialState);
+
+onUpgradeBlockedChange((blocked) => useAppStatus.setState({ databaseUpgradeBlocked: blocked }));
 
 /** Forgets the status, as if the app had just started; `state` overrides it. For tests. */
 export function resetAppStatus(state: Partial<AppStatusState> = {}) {

@@ -75,7 +75,7 @@ describe('loadDocumentLibrarySession', () => {
     const store = new InMemoryDocumentLibraryStore();
     const library = new DocumentLibraryService(store);
     await library.save(createEntry(), savedDocument, null);
-    await store.writeEntry('broken', { id: 'broken' });
+    await store.write('broken', { id: 'broken' }, '{}', null);
 
     await loadDocumentLibrarySession({
       hasWorkingCopy: true,

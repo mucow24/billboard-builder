@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { deleteDatabase, freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
+import { createDefaultProjectDocument } from '../document/documentDefaults';
+import { DocumentLibraryService, type DocumentLibraryEntry } from './documentLibraryService';
 import { IndexedDbDocumentLibraryStore } from './documentLibraryStore';
 import { IndexedDbCanvasStore } from './indexedDbCanvasStore';
 import { EDITOR_DATABASE_NAME } from './indexedDbEditorDatabase';
@@ -81,5 +83,38 @@ describe('IndexedDbDocumentLibraryStore', () => {
       value: '{"working":true}',
     });
     await expect(workingCopy.readDocumentId()).resolves.toBe('a');
+  });
+
+  it('writes an entry only while its document is stored', async () => {
+    const store = new IndexedDbDocumentLibraryStore();
+    await store.write('a', entry('a', 'First'), '{"a":1}', null);
+    await store.remove('a');
+
+    await store.writeEntry('a', entry('a', 'Renamed'));
+    await store.writeEntry('never-saved', entry('never-saved', 'Orphan'));
+
+    await expect(store.readEntries()).resolves.toEqual([]);
+    await expect(deleteDatabase(EDITOR_DATABASE_NAME)).resolves.toBe('deleted');
+  });
+});
+
+describe('DocumentLibraryService on IndexedDB', () => {
+  it('writes nothing for a rename queued behind the delete of the same document', async () => {
+    const service = new DocumentLibraryService(new IndexedDbDocumentLibraryStore());
+    const saved: DocumentLibraryEntry = {
+      id: 'a',
+      name: 'Before',
+      createdAt: 1,
+      updatedAt: 1,
+      fonts: [],
+    };
+    await service.save(saved, createDefaultProjectDocument(), null);
+
+    // Not awaited: the rename is asked for while the delete is under way.
+    const removed = service.remove('a');
+    const renamed = service.updateEntry({ ...saved, name: 'After' });
+    await Promise.all([removed, renamed]);
+
+    await expect(service.listEntries()).resolves.toEqual({ entries: [], complete: true });
   });
 });
