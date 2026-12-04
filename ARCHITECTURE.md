@@ -4,25 +4,7 @@ This editor is organized around a small set of ownership boundaries.
 
 ## Layer ownership
 
-- `src/editor/document`
-  - Owns document types, schema validation, normalization, defaults, and pure data helpers.
-  - Must not import `ui`, `rendering`, `state`, or `app`.
-- `src/editor/core`
-  - Owns reducer, editor actions, transactions, selection logic, and selectors.
-  - May depend on `document` only.
-- `src/editor/state`
-  - Owns store hosting and convenience wiring.
-  - Hosts `editor: EditorState` directly.
-  - May depend on `core` and `document`, but must not add duplicate business rules.
-- `src/editor/rendering`
-  - Owns Konva integration, geometry, snapping, and interaction orchestration.
-  - May depend on `document` and `core`, but not `ui` or `app`.
-- `src/editor/ui`
-  - Owns React controls and inspector/toolbar composition.
-  - May depend on lower layers but should keep domain logic out of JSX-heavy modules.
-- `src/app`
-  - Owns top-level composition, bootstrap, persistence wiring, and app-shell concerns.
-  - Hosts the document-library session store (see "Document library").
+Which directory of `src/editor` may import which is one table, `layerTable` in `eslint.config.js`, and lint holds every file under `src` to it, tests included. Read as an order: `color`, `generators`, `document`, `geometry`, `core`, `state`, `fonts`, `persistence`, `text` and `actions`; then `io`, `rendering` and `ui` side by side, never importing each other; then `src/app`, which may import everything. `input` is a leaf that only `rendering`, `ui` and `src/app` use. Imports that break the table today are listed beside it as TEMPORARY allowances, which may only shrink.
 
 ## Invariant rules
 
