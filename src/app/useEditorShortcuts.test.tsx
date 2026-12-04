@@ -822,7 +822,7 @@ describe('useEditorShortcuts', () => {
       const harness = createShortcutHarness();
       selectItemsInStore([createRectangleItem({ x: 40, y: 60 })]);
       renderHook(() => useEditorShortcuts(harness.args));
-      // As the toolbar menus and the Favorites sort menu do on Escape.
+      // As the toolbar menus and the colour picker do on Escape.
       const takeKey = (event: KeyboardEvent) => event.preventDefault();
       document.addEventListener('keydown', takeKey, true);
 

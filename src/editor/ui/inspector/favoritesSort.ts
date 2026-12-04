@@ -5,6 +5,35 @@ import { normalizeForSearch } from '../searchText';
 export type FavoritesSortField = 'manual' | 'name' | 'parts' | 'color';
 export type FavoritesSortDirection = 'asc' | 'desc';
 
+/** The sort select's options, in menu order. */
+export const FAVORITES_SORT_FIELDS: readonly FavoritesSortField[] = ['manual', 'name', 'color', 'parts'];
+
+export const FAVORITES_SORT_FIELD_LABELS: Record<FavoritesSortField, string> = {
+  manual: 'Manual sort',
+  name: 'Name',
+  color: 'Color',
+  parts: 'Parts',
+};
+
+/**
+ * The order in words, for the button that reverses it: "A to Z", "Fewest
+ * first"... Colours sort greys first, then by lightness and hue.
+ */
+export function favoritesSortDirectionLabel(
+  field: Exclude<FavoritesSortField, 'manual'>,
+  direction: FavoritesSortDirection,
+): string {
+  const ascending = direction === 'asc';
+  switch (field) {
+    case 'name':
+      return ascending ? 'A to Z' : 'Z to A';
+    case 'parts':
+      return ascending ? 'Fewest first' : 'Most first';
+    case 'color':
+      return ascending ? 'Muted first' : 'Vivid first';
+  }
+}
+
 export interface FavoritesFilterSortOptions {
   favorites: readonly StoredFavorite[];
   query: string;

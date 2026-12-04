@@ -129,7 +129,7 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     });
   }
 
-  test('KB-15 Escape that closes the Favorites sort menu leaves the selection alone', async ({ page }) => {
+  test('KB-15 Escape on the Favorites sort select leaves the selection alone', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -140,13 +140,11 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     await expect(page.getByRole('status')).toHaveText('Added to favorites');
     await openFavoritesTab(page);
 
-    const sortTrigger = page.getByTestId('favorites-tab-body').locator('.inspector-rail-menu-trigger');
-    await sortTrigger.click();
-    const menu = page.getByRole('group', { name: 'Sort favorites' });
-    await expect(menu).toBeVisible();
-    await menu.getByRole('button').first().focus();
+    // A native select: its list is the browser's, and Escape there is the select's, not the canvas's.
+    const sortSelect = page.getByTestId('favorites-tab-body').getByRole('combobox', { name: 'Sort favorites' });
+    await sortSelect.focus();
     await page.keyboard.press('Escape');
-    await expect(menu).toHaveCount(0);
+    await expect(sortSelect).toBeFocused();
     expect(await selectedIds(page)).toEqual(['r1']);
   });
 
@@ -215,7 +213,7 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     await expect(selectTool(page)).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('KB-16 arrow keys in the Favorites sort menu do not reach the canvas', async ({ page }) => {
+  test('KB-16 arrow keys on the Favorites sort select do not reach the canvas', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -226,10 +224,11 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     await expect(page.getByRole('status')).toHaveText('Added to favorites');
     await openFavoritesTab(page);
 
-    const sortTrigger = page.getByTestId('favorites-tab-body').locator('.inspector-rail-menu-trigger');
-    await sortTrigger.focus();
+    const sortSelect = page.getByTestId('favorites-tab-body').getByRole('combobox', { name: 'Sort favorites' });
+    await sortSelect.focus();
+    // On Windows and Linux an arrow on a closed select picks the next option.
     await page.keyboard.press('ArrowDown');
-    await expect(page.getByRole('group', { name: 'Sort favorites' })).toBeVisible();
+    await expect(sortSelect).toHaveValue('name');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Shift+ArrowDown');
     await page.keyboard.press('ArrowUp');
