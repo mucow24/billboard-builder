@@ -29,7 +29,6 @@ import {
   buildFullImageTransformItem,
   buildImageCropCommitChanges,
   buildImagePreviewItem,
-  buildSourceTransformFromFullImageItem,
   panImageUnderCrop,
   resizeImageCrop,
 } from './imageCropGeometry';
@@ -50,10 +49,13 @@ import {
   resolveInteractionSession,
   type InteractionCommit,
   type InteractionSession,
+  type ResizeSession,
+  type RotateSession,
   type SelectionFrame,
   type ShapeItem,
 } from './interactionSession';
 import { NO_MODIFIERS } from './modifiers';
+import { resolveCropDrag, startCropMode, type CropDrag } from './cropDrag';
 import { getItemAABB, getSelectionRenderBounds } from './selectionGeometry';
 import { buildSnapCandidates, SNAP_THRESHOLD, type SnapCandidates } from '../../geometry/snapping';
 
@@ -79,8 +81,9 @@ import { buildSnapCandidates, SNAP_THRESHOLD, type SnapCandidates } from '../../
  * - The harness may change when the functions it calls change their
  *   signatures; the golden files may not. A change to a golden file is a
  *   change of behaviour and is reviewed as one.
- * - The crop full-image resize and rotate are not one pure function yet: the
- *   harness repeats useCropSession's switch for them (runCropFull below).
+ * - The crop full-image resize and rotate run through resolveCropDrag with
+ *   every key of the variant, Alt included, so the Alt rows check that crop
+ *   masks it (runCropFull below).
  *
  * To re-record, after a reviewed behaviour change only:
  *   Bash:        GESTURE_GOLDEN=record npx vitest run src/editor/rendering/interaction/gestureGolden.test.ts
@@ -577,20 +580,14 @@ function cropRow(
   };
 }
 
-/** useCropSession's 'full-resize' and 'full-rotate' cases, move by move. */
-function runCropFull(preview: ImageCanvasItem, start: InteractionSession, moves: Point[], variant: Variant) {
-  let full = buildFullImageTransformItem(preview);
-  let guides: unknown = [];
-  let nextPreview = preview;
+/** A resize or turn of the whole picture under the crop, move by move. */
+function runCropFull(preview: ImageCanvasItem, start: ResizeSession | RotateSession, moves: Point[], variant: Variant) {
+  let mode = startCropMode(preview);
+  let drag: CropDrag = { kind: 'crop-image', base: preview, session: start, guides: [] };
   for (const pointer of moves) {
-    // useCropSession masks Alt: crop reads Ctrl and Shift only.
-    const resolved = resolveInteractionSession(start, pointer, { ...variant.keys, alt: false }, { zoom: variant.zoom });
-    if (!('previewItem' in resolved) || resolved.previewItem?.kind !== 'image') continue;
-    guides = start.kind === 'rotate' ? [] : resolved.guides;
-    full = resolved.previewItem;
-    nextPreview = buildImagePreviewItem(preview, buildSourceTransformFromFullImageItem(preview, full));
+    ({ mode, drag } = resolveCropDrag(mode, drag, pointer, variant.keys, { zoom: variant.zoom }));
   }
-  return { guides, previewItem: nextPreview, fullImageItem: full };
+  return { guides: drag.guides, previewItem: mode.previewItem, fullImageItem: mode.fullImageItem };
 }
 
 function recordCrop(golden: Golden) {
