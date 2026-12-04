@@ -26,6 +26,15 @@ export default defineConfig(({ mode }) => ({
       reporter: ['text', 'html'],
       include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/main.tsx', 'src/test/**', 'src/**/*.test.{ts,tsx}'],
+      // Per-directory floors, set at the measured values rounded down to a
+      // whole percent; there is no global threshold. A floor only ever rises:
+      // raise it when a directory's coverage goes up, never lower it to pass.
+      thresholds: {
+        'src/editor/document/**': { statements: 98, branches: 92, functions: 99, lines: 98 },
+        'src/editor/core/**': { statements: 96, branches: 95, functions: 96, lines: 96 },
+        'src/editor/state/**': { statements: 95, branches: 96, functions: 93, lines: 95 },
+        'src/editor/persistence/**': { statements: 84, branches: 89, functions: 69, lines: 84 },
+      },
     },
   },
 }));
