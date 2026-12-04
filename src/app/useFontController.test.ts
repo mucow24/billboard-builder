@@ -148,7 +148,9 @@ describe('useFontController: font files', () => {
   });
 
   it('names a file the browser cannot use as a font, instead of passing on its bare error', async () => {
-    mockRegisterFontFile.mockRejectedValue(new DOMException('A network error occurred.', 'NetworkError'));
+    const failure = new DOMException('A network error occurred.', 'NetworkError');
+    mockRegisterFontFile.mockRejectedValue(failure);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { handleFontUpload, registerAvailableFont, setErrorMessage } = createController();
 
     await handleFontUpload(fontFiles(new File(['not a font'], 'notes.ttf')));
@@ -156,5 +158,8 @@ describe('useFontController: font files', () => {
     expect(registerAvailableFont).not.toHaveBeenCalled();
     expect(mockSave).not.toHaveBeenCalled();
     expect(setErrorMessage).toHaveBeenCalledWith('Failed to add font: “notes.ttf” is not a font the browser can use.');
+    // The bare error is still logged: it may be another failure, such as the file not being readable.
+    expect(warn).toHaveBeenCalledWith('The font file “notes.ttf” could not be added.', failure);
+    warn.mockRestore();
   });
 });
