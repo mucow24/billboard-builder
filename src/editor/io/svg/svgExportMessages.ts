@@ -46,6 +46,19 @@ function reasonSentence(reason: OutlineUnavailableReason, warnings: readonly Svg
       return one
         ? `${layers} has characters only the emoji font can draw, and it did not load: reload the page, or take those characters out.`
         : `${layers} have characters only the emoji font can draw, and it did not load: reload the page, or take those characters out.`;
+    case 'right-to-left':
+      return one
+        ? `${layers} has right-to-left text, which SVG export cannot lay out yet: take it out of the layer.`
+        : `${layers} have right-to-left text, which SVG export cannot lay out yet: take it out of the layers.`;
+    case 'missing-glyphs':
+      return one
+        ? `${layers} has characters its font has no glyph for: switch to a font that has them, or take them out.`
+        : `${layers} have characters their fonts have no glyph for: switch to fonts that have them, or take them out.`;
+    // It is one download for every text, so the layers are not named.
+    case 'shaper-unavailable':
+      return 'The text shaper SVG export needs could not be loaded: check your connection and export again.';
+    case 'shaper-needs-reload':
+      return 'The text shaper SVG export needs could not be loaded: check your connection and reload the page.';
     default: {
       const unhandled: never = reason;
       return unhandled;

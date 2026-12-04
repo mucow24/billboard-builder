@@ -1,4 +1,5 @@
 // @vitest-environment node
+import * as opentype from 'opentype.js';
 import { describe, expect, it } from 'vitest';
 
 import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
@@ -25,7 +26,10 @@ describe('text layers exported as glyph outlines', () => {
     { file: 'Modernia.otf', fontSize: 42 },
   ])('writes a path that reads to its end for $file at $fontSize px', async ({ file, fontSize }) => {
     registerTestFont('Bundled', {}, { bytes: loadBundledFontBytes(file) });
-    const layer = createTextItem({ text: PRINTABLE_ASCII, fontFamily: 'Bundled', fontSize });
+    // Only what the font has: a character it lacks is refused (decision 13).
+    const font = opentype.parse(loadBundledFontBytes(file));
+    const text = [...PRINTABLE_ASCII].filter((ch) => font.hasChar(ch)).join('');
+    const layer = createTextItem({ text, fontFamily: 'Bundled', fontSize });
 
     const { svg, warnings } = await exportToSvg(
       { ...createDefaultProjectDocument(), nodes: [layer] },
@@ -40,7 +44,7 @@ describe('text layers exported as glyph outlines', () => {
     const commands = parsePathData(paths[0]);
     // No character was dropped: every glyph's outline starts with a move.
     expect(commands.filter((command) => command.type === 'M').length).toBeGreaterThanOrEqual(
-      PRINTABLE_ASCII.length,
+      text.length,
     );
   });
 });
@@ -129,5 +133,19 @@ describe('characters that draw nothing on the canvas, exported', () => {
     // has no tab glyph, shows its inked space there.
     const FONT = 'Jersey-10-Charted-Regular.ttf';
     expect(await contoursOf(FONT, `x${ch(0x09)}y`)).toBe(await contoursOf(FONT, 'x y'));
+  });
+
+  it("outlines a line tabulation and a form feed as the font's space, as the canvas draws them", async () => {
+    // Every browser draws both as U+0020 (e2e/shaper/probes.shaper.ts); the
+    // export drew the missing-glyph box there.
+    const FONT = 'Jersey-10-Charted-Regular.ttf';
+    const space = await contoursOf(FONT, 'x y');
+    expect(await contoursOf(FONT, `x${ch(0x0b)}y`)).toBe(space);
+    expect(await contoursOf(FONT, `x${ch(0x0c)}y`)).toBe(space);
+    // A font with no space: nothing is drawn there.
+    const ALBERTUS = 'Albertus MT Std Regular.otf';
+    const plain = await contoursOf(ALBERTUS, 'xy');
+    expect(await contoursOf(ALBERTUS, `x${ch(0x0b)}y`)).toBe(plain);
+    expect(await contoursOf(ALBERTUS, `x${ch(0x0c)}y`)).toBe(plain);
   });
 });

@@ -4,22 +4,22 @@ import { createTextItem } from '../document/documentDefaults';
 import { loadBundledFontBytes } from '../../test/bundledFonts';
 import { registerTestFont } from '../../test/registerTestFont';
 
-// A real font file whose GSUB walk throws: parsing it goes past opentype.js's
-// own parse, which `parseOutlineFont` catches, into the substitutions, which
-// run on whatever file was uploaded.
-const createTextSubstitutions = vi.fn((): never => {
-  throw new Error('A GSUB lookup the walk cannot follow');
+// A real font file that HarfBuzz cannot take: parsing it goes past opentype.js's
+// own parse, which `parseOutlineFont` catches, into the shaper's font, which
+// is made from whatever file was uploaded.
+const createShapingFont = vi.fn((): never => {
+  throw new Error('A face HarfBuzz cannot make');
 });
-vi.mock(import('./glyphSubstitution'), async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./glyphSubstitution')>()),
-  createTextSubstitutions: () => createTextSubstitutions(),
+vi.mock(import('./shape'), async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./shape')>()),
+  createShapingFont: () => createShapingFont(),
 }));
 
 import { _resetFontOutlines, fontOutlinesSettled, loadRunOutline, peekRunOutline, requestRunOutline } from './fontOutlines';
 
 beforeEach(() => {
   _resetFontOutlines();
-  createTextSubstitutions.mockClear();
+  createShapingFont.mockClear();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
@@ -41,6 +41,6 @@ describe('the outlines of a text whose font file throws while it is read', () =>
     // Kept as unreadable: the canvas does not read it again.
     requestRunOutline(run);
     await expect(loadRunOutline(run)).resolves.toEqual(unreadable);
-    expect(createTextSubstitutions).toHaveBeenCalledTimes(1);
+    expect(createShapingFont).toHaveBeenCalledTimes(1);
   });
 });

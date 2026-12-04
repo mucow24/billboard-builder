@@ -1,5 +1,70 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import type { Plugin } from 'vite';
+
+/** What `lazyOnly` reads of a chunk of Rollup's output bundle. */
+interface BundleChunk {
+  type: 'chunk';
+  fileName: string;
+  isEntry: boolean;
+  imports: string[];
+  moduleIds: string[];
+}
+
+/**
+ * The modules of `bundle` (Rollup's output) whose id matches one of
+ * `patterns` and that the page loads at startup: in an entry chunk, or in a
+ * chunk an entry imports statically, however indirectly. Each is named with
+ * its chunk.
+ */
+export function eagerlyLoaded(bundle: Record<string, { type: string }>, patterns: RegExp[]): string[] {
+  const chunks = new Map(
+    Object.values(bundle)
+      .filter((output): output is BundleChunk => output.type === 'chunk')
+      .map((chunk) => [chunk.fileName, chunk]),
+  );
+  const reached = new Set<string>();
+  const visit = (fileName: string) => {
+    const chunk = chunks.get(fileName);
+    if (!chunk || reached.has(fileName)) return;
+    reached.add(fileName);
+    chunk.imports.forEach(visit);
+  };
+  for (const chunk of chunks.values()) if (chunk.isEntry) visit(chunk.fileName);
+  return [...reached].flatMap((fileName) =>
+    chunks
+      .get(fileName)!
+      .moduleIds.filter((id) => patterns.some((pattern) => pattern.test(id)))
+      .map((id) => `${id} (in ${fileName})`),
+  );
+}
+
+/**
+ * A build check: modules matching `patterns` are loaded only with `import()`,
+ * never at startup. HarfBuzz is one: about 190 KB gzipped that only SVG export
+ * and the canvas's contour outlines need (src/editor/text/shaper.ts). A
+ * static import of it anywhere would put it into the first download without
+ * anything else failing.
+ */
+export function lazyOnly(patterns: RegExp[]): Plugin {
+  return {
+    name: 'bb-lazy-only',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const eager = eagerlyLoaded(bundle, patterns);
+      if (eager.length > 0) {
+        this.error(`These modules must be loaded only with import(), but load at startup:\n${eager.join('\n')}`);
+      }
+    },
+  };
+}
+
+/**
+ * The modules `lazyOnly` keeps out of the startup download: harfbuzzjs's
+ * JavaScript. The `?url` import of its WASM file is only the file's address,
+ * which the loader needs from the start.
+ */
+export const LAZY_ONLY_MODULES = [/[\\/]node_modules[\\/]harfbuzzjs[\\/][^?]*\.m?js$/];
 
 export default defineConfig(({ mode }) => ({
   // Use relative asset URLs ('./') for production builds so the same dist/ works
@@ -21,7 +86,10 @@ export default defineConfig(({ mode }) => ({
   define: {
     __BB_TEST_HARNESS__: JSON.stringify(mode !== 'production' || process.env.VITE_BB_TEST === '1'),
   },
-  plugins: [react()],
+  plugins: [react(), lazyOnly(LAZY_ONLY_MODULES)],
+  // harfbuzzjs finds its WASM file next to itself (new URL(..., import.meta.url));
+  // pre-bundled into node_modules/.vite it would look in the wrong folder.
+  optimizeDeps: { exclude: ['harfbuzzjs'] },
   test: {
     testTimeout: 15_000,
     environment: 'jsdom',

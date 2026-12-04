@@ -1,4 +1,5 @@
 import { isInEmojiFallbackRange } from '../fonts/emojiFallback';
+import { asCanvasShapes } from './drawnAsSpace';
 import { graphemes } from './graphemes';
 import type { GlyphPathStyle, OutlineFont, SubstituteGlyph, TextSubstitutions } from './types';
 
@@ -42,22 +43,20 @@ const DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
 /** A space or a tab, which draws nothing where the font has no glyph for it. */
 const SPACE_OR_TAB = /[\p{Zs}\t]/u;
 
-const TAB = String.fromCharCode(0x09);
-const SPACE = ' ';
-
 /**
- * The character the canvas draws for `ch`: a tab as a space (`fillText` turns
- * ASCII white space into U+0020), every other character as itself.
+ * The character the canvas draws for `ch`: a tab, a line tabulation or a form
+ * feed as a space (`asCanvasShapes`), every other character as itself.
  */
 function drawnCharacter(ch: string): string {
-  return ch === TAB ? SPACE : ch;
+  return asCanvasShapes(ch);
 }
 
 /**
  * Whether the canvas draws nothing for the character `ch` in `font`: a default
  * ignorable always (the soft hyphen too: the canvas never shows a hyphen for one,
  * even where a line breaks after it), and a space the font has no glyph for (a
- * tab is drawn as a space). A space the font has a glyph for is drawn, whatever
+ * tab, a line tabulation or a form feed is drawn as a space: `drawnCharacter`).
+ * A space the font has a glyph for is drawn, whatever
  * the glyph is.
  */
 export function drawsNothing(font: OutlineFont, ch: string): boolean {
@@ -145,9 +144,10 @@ export function lineGlyphs(
 
 /**
  * SVG path data for what is drawn at one character of a line: the character's own
- * glyph, or the glyphs substituted for it, the first at the pen position and each
- * further one moved on by the advance of the one before. Null when nothing is
- * drawn there, as for a character that draws nothing (`drawsNothing`). `style` applies to every glyph (see `GlyphPathStyle`).
+ * glyph, or the glyphs substituted for it, each where it is placed relative to
+ * the pen position (`SubstituteGlyph`). Null when nothing is drawn there, as
+ * for a character that draws nothing (`drawsNothing`). `style` applies to
+ * every glyph (see `GlyphPathStyle`).
  */
 export function glyphsPath(
   font: OutlineFont,
@@ -161,11 +161,13 @@ export function glyphsPath(
     return drawsNothing(font, drawn) ? null : font.glyphPath(drawnCharacter(drawn), fontSizePx, penX, baselineY, style);
   }
   const paths: string[] = [];
-  let x = penX;
-  for (const { glyph, advance } of drawn) {
-    const path = font.glyphPath(glyph, fontSizePx, x, baselineY, style);
+  for (const { glyph, x, y } of drawn) {
+    // Faked italic leans the whole line about its baseline, so a glyph raised
+    // above it (a mark) leans that much further right.
+    const raised = y * fontSizePx;
+    const leaned = (style?.slant ?? 0) * raised;
+    const path = font.glyphPath(glyph, fontSizePx, penX + x * fontSizePx + leaned, baselineY - raised, style);
     if (path) paths.push(path);
-    x += advance * fontSizePx;
   }
   return paths.length > 0 ? paths.join(' ') : null;
 }
