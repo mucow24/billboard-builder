@@ -129,7 +129,7 @@ describe('editor store history', () => {
     expect(selectCanUndo(useEditorStore.getState().editor.history)).toBe(true);
   });
 
-  it('deduplicates available fonts and supports explicit document loading', () => {
+  it('takes the font list and supports explicit document loading', () => {
     const uploadedFont = {
       family: 'Session Sans',
       sourceName: 'SessionSans.ttf',
@@ -142,8 +142,7 @@ describe('editor store history', () => {
       background: '#222222',
     };
 
-    useEditorStore.getState().registerAvailableFont(uploadedFont);
-    useEditorStore.getState().registerAvailableFont(uploadedFont);
+    useEditorStore.getState().setAvailableFonts([uploadedFont]);
     useEditorStore.getState().loadDocument(loadedDocument);
 
     expect(getEditorState().session.availableFonts).toEqual([uploadedFont]);

@@ -1,11 +1,11 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createGeneratorItem } from '../../../document/documentDefaults';
 import type { CanvasItem, GeneratorCanvasItem } from '../../../document/documentTypes';
 import type { ShapesGeneratorParams, ShapeTypeKey } from '../../../generators/shapesGenerator';
 
-import { SelectionInspector } from '../SelectionInspector';
+import { renderSelectionInspector } from '../../../../test/renderInspector';
 
 function createShapesLayer(shapeTypes: Record<ShapeTypeKey, boolean>): GeneratorCanvasItem {
   const layer = createGeneratorItem('shapes', 1024, 1024);
@@ -28,16 +28,7 @@ function applyLatestChange(onItemChange: ReturnType<typeof vi.fn>, item: CanvasI
 }
 
 function renderInspector(selectedItems: CanvasItem[], onItemChange = vi.fn()) {
-  render(
-    <SelectionInspector
-      availableFonts={[]}
-      fonts={[]}
-      onGroupOpacityChange={vi.fn()}
-      onItemChange={onItemChange}
-      selectedNodeCount={selectedItems.length}
-      selectedItems={selectedItems}
-    />
-  );
+  renderSelectionInspector({ onItemChange, selectedItems });
   return onItemChange;
 }
 

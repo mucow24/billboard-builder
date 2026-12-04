@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -8,10 +8,16 @@ import {
   createTextItem,
 } from '../../document/documentDefaults';
 import type { CanvasNode } from '../../document/documentTypes';
-import { createGroupNode, flattenLayerRows } from '../../document/sceneGraph';
+import { createGroupNode, getNodeById } from '../../document/sceneGraph';
+import { useEditorStore } from '../../state/store';
 import { findNestedInteractive } from '../../../test/nestedInteractive';
+import { editorNodes, putInEditor, renderLayersTab } from '../../../test/renderInspector';
+import { useShellStore } from '../shellStore';
 
-import { LayersInspectorTab } from './LayersInspectorTab';
+/** The node with `id` in the store's document now. */
+function storedNode(id: string) {
+  return getNodeById(editorNodes(), id);
+}
 
 describe('LayersInspectorTab', () => {
   it('renders layers in z-index order and deletes a layer via its inline delete button', async () => {
@@ -21,21 +27,12 @@ describe('LayersInspectorTab', () => {
     const backItem = createRectangleItem();
     const frontItem = createTextItem();
 
-    render(
-      <LayersInspectorTab
-        rows={flattenLayerRows([backItem, frontItem])}
-        onDeleteNode={onDeleteNode}
-        onOpenProperties={vi.fn()}
-        onReorder={vi.fn()}
-        onSelectNode={onSelectNode}
-        onToggleNode={vi.fn()}
-        onToggleNodeLocked={vi.fn()}
-        onToggleNodeHidden={vi.fn()}
-        collapsedGroupIds={new Set()}
-        onToggleGroupCollapse={vi.fn()}
-        selectedNodeIds={[frontItem.id]}
-      />,
-    );
+    renderLayersTab({
+      nodes: [backItem, frontItem],
+      onDeleteNode,
+      onSelectNode,
+      selectedNodeIds: [frontItem.id],
+    });
 
     const layerRows = screen.getAllByRole('button', { name: /^(Rectangle|Text)$/i });
     expect(layerRows[0]).toHaveTextContent('Text');
@@ -57,21 +54,12 @@ describe('LayersInspectorTab', () => {
     const onSelectNode = vi.fn();
     const item = createRectangleItem();
 
-    render(
-      <LayersInspectorTab
-        rows={flattenLayerRows([item])}
-        onDeleteNode={vi.fn()}
-        onOpenProperties={onOpenProperties}
-        onReorder={vi.fn()}
-        onSelectNode={onSelectNode}
-        onToggleNode={vi.fn()}
-        onToggleNodeLocked={vi.fn()}
-        onToggleNodeHidden={vi.fn()}
-        collapsedGroupIds={new Set()}
-        onToggleGroupCollapse={vi.fn()}
-        selectedNodeIds={[item.id]}
-      />,
-    );
+    renderLayersTab({
+      nodes: [item],
+      onOpenProperties,
+      onSelectNode,
+      selectedNodeIds: [item.id],
+    });
 
     fireEvent.doubleClick(screen.getByRole('button', { name: 'Rectangle' }));
     expect(onSelectNode).toHaveBeenCalledWith(item.id);
@@ -81,21 +69,10 @@ describe('LayersInspectorTab', () => {
   it('leaves the layer order buttons to the top toolbar', () => {
     const item = createRectangleItem();
 
-    render(
-      <LayersInspectorTab
-        rows={flattenLayerRows([item])}
-        onDeleteNode={vi.fn()}
-        onOpenProperties={vi.fn()}
-        onReorder={vi.fn()}
-        onSelectNode={vi.fn()}
-        onToggleNode={vi.fn()}
-        onToggleNodeLocked={vi.fn()}
-        onToggleNodeHidden={vi.fn()}
-        collapsedGroupIds={new Set()}
-        onToggleGroupCollapse={vi.fn()}
-        selectedNodeIds={[item.id]}
-      />,
-    );
+    renderLayersTab({
+      nodes: [item],
+      selectedNodeIds: [item.id],
+    });
 
     expect(screen.queryByRole('button', { name: /^Move / })).not.toBeInTheDocument();
   });
@@ -108,21 +85,9 @@ describe('LayersInspectorTab', () => {
       originalHeight: 20,
     });
 
-    render(
-      <LayersInspectorTab
-        rows={flattenLayerRows([item])}
-        onDeleteNode={vi.fn()}
-        onOpenProperties={vi.fn()}
-        onReorder={vi.fn()}
-        onSelectNode={vi.fn()}
-        onToggleNode={vi.fn()}
-        onToggleNodeLocked={vi.fn()}
-        onToggleNodeHidden={vi.fn()}
-        collapsedGroupIds={new Set()}
-        onToggleGroupCollapse={vi.fn()}
-        selectedNodeIds={[]}
-      />,
-    );
+    renderLayersTab({
+      nodes: [item],
+    });
 
     const preview = screen.getByTestId(`layers-preview-anchor-${item.id}`);
     const thumbnail = screen.getByTestId(`layers-thumbnail-${item.id}`);
@@ -134,26 +99,14 @@ describe('LayersInspectorTab', () => {
   it('toggles group disclosure inline and allows selecting child rows from layers', async () => {
     const user = userEvent.setup();
     const onSelectNode = vi.fn();
-    const onToggleGroupCollapse = vi.fn();
     const child = createRectangleItem({ id: 'child-1' });
     const group = createGroupNode([child], 'Hero Group');
     group.id = 'group-1';
 
-    const { container, rerender } = render(
-      <LayersInspectorTab
-        rows={flattenLayerRows([group])}
-        onDeleteNode={vi.fn()}
-        onOpenProperties={vi.fn()}
-        onReorder={vi.fn()}
-        onSelectNode={onSelectNode}
-        onToggleNode={vi.fn()}
-        onToggleNodeLocked={vi.fn()}
-        onToggleNodeHidden={vi.fn()}
-        collapsedGroupIds={new Set()}
-        onToggleGroupCollapse={onToggleGroupCollapse}
-        selectedNodeIds={[]}
-      />,
-    );
+    const { container } = renderLayersTab({
+      nodes: [group],
+      onSelectNode,
+    });
 
     expect(screen.getByRole('button', { name: 'Hero Group' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Rectangle' })).toBeInTheDocument();
@@ -161,98 +114,45 @@ describe('LayersInspectorTab', () => {
     expect(container.querySelector('.layer-row-type-toggle')).not.toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Collapse Hero Group' }));
-    expect(onToggleGroupCollapse).toHaveBeenCalledWith(group.id);
-
-    rerender(
-      <LayersInspectorTab
-        rows={flattenLayerRows([group])}
-        onDeleteNode={vi.fn()}
-        onOpenProperties={vi.fn()}
-        onReorder={vi.fn()}
-        onSelectNode={onSelectNode}
-        onToggleNode={vi.fn()}
-        onToggleNodeLocked={vi.fn()}
-        onToggleNodeHidden={vi.fn()}
-        collapsedGroupIds={new Set([group.id])}
-        onToggleGroupCollapse={onToggleGroupCollapse}
-        selectedNodeIds={[]}
-      />,
-    );
+    expect(useShellStore.getState().collapsedGroupIds).toEqual(new Set([group.id]));
 
     expect(screen.queryByRole('button', { name: 'Rectangle' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Expand Hero Group' })).toBeInTheDocument();
 
-    rerender(
-      <LayersInspectorTab
-        rows={flattenLayerRows([group])}
-        onDeleteNode={vi.fn()}
-        onOpenProperties={vi.fn()}
-        onReorder={vi.fn()}
-        onSelectNode={onSelectNode}
-        onToggleNode={vi.fn()}
-        onToggleNodeLocked={vi.fn()}
-        onToggleNodeHidden={vi.fn()}
-        collapsedGroupIds={new Set()}
-        onToggleGroupCollapse={onToggleGroupCollapse}
-        selectedNodeIds={[child.id]}
-      />,
-    );
+    await user.click(screen.getByRole('button', { name: 'Expand Hero Group' }));
+    act(() => putInEditor({ nodes: [group], selectedNodeIds: [child.id] }));
 
     await user.click(screen.getByRole('button', { name: 'Rectangle' }));
     expect(onSelectNode).toHaveBeenCalledWith(child.id);
   });
 
-  it('calls onToggleNodeLocked when clicking the lock button without selecting the row', async () => {
+  it('locks the layer when clicking the lock button without selecting the row', async () => {
     const user = userEvent.setup();
     const onSelectNode = vi.fn();
-    const onToggleNodeLocked = vi.fn();
     const item = createRectangleItem();
 
-    render(
-      <LayersInspectorTab
-        rows={flattenLayerRows([item])}
-        onDeleteNode={vi.fn()}
-        onOpenProperties={vi.fn()}
-        onReorder={vi.fn()}
-        onSelectNode={onSelectNode}
-        onToggleNode={vi.fn()}
-        onToggleNodeLocked={onToggleNodeLocked}
-        onToggleNodeHidden={vi.fn()}
-        collapsedGroupIds={new Set()}
-        onToggleGroupCollapse={vi.fn()}
-        selectedNodeIds={[]}
-      />,
-    );
+    renderLayersTab({
+      nodes: [item],
+      onSelectNode,
+    });
 
     await user.click(screen.getByRole('button', { name: 'Lock layer' }));
-    expect(onToggleNodeLocked).toHaveBeenCalledWith(item.id);
+    expect(storedNode(item.id)?.locked).toBe(true);
     expect(onSelectNode).not.toHaveBeenCalled();
   });
 
-  it('calls onToggleNodeHidden when clicking the visibility button without selecting the row', async () => {
+  it('hides the layer when clicking the visibility button without selecting the row', async () => {
     const user = userEvent.setup();
     const onSelectNode = vi.fn();
-    const onToggleNodeHidden = vi.fn();
     const item = createRectangleItem();
 
-    render(
-      <LayersInspectorTab
-        rows={flattenLayerRows([item])}
-        onDeleteNode={vi.fn()}
-        onOpenProperties={vi.fn()}
-        onReorder={vi.fn()}
-        onSelectNode={onSelectNode}
-        onToggleNode={vi.fn()}
-        onToggleNodeLocked={vi.fn()}
-        onToggleNodeHidden={onToggleNodeHidden}
-        collapsedGroupIds={new Set()}
-        onToggleGroupCollapse={vi.fn()}
-        selectedNodeIds={[]}
-      />,
-    );
+    renderLayersTab({
+      nodes: [item],
+      onSelectNode,
+    });
 
     await user.click(screen.getByRole('button', { name: 'Hide layer' }));
-    expect(onToggleNodeHidden).toHaveBeenCalledWith(item.id);
+    expect(storedNode(item.id)?.hidden).toBe(true);
     expect(onSelectNode).not.toHaveBeenCalled();
   });
 
@@ -262,22 +162,9 @@ describe('LayersInspectorTab', () => {
     group.id = 'group-1';
     const topLevelItem = createTextItem();
 
-    render(
-      <LayersInspectorTab
-        rows={flattenLayerRows([group, topLevelItem])}
-        onDeleteNode={vi.fn()}
-        onOpenProperties={vi.fn()}
-        onReorder={vi.fn()}
-        onSelectNode={vi.fn()}
-        onToggleNode={vi.fn()}
-        onToggleNodeLocked={vi.fn()}
-        onToggleNodeHidden={vi.fn()}
-        onRenameGroup={vi.fn()}
-        collapsedGroupIds={new Set()}
-        onToggleGroupCollapse={vi.fn()}
-        selectedNodeIds={[]}
-      />,
-    );
+    renderLayersTab({
+      nodes: [group, topLevelItem],
+    });
 
     expect(screen.getAllByRole('button', { name: 'Rename group' })).toHaveLength(1);
   });
@@ -288,120 +175,67 @@ describe('LayersInspectorTab', () => {
     const group = createGroupNode([child], 'Hero Group');
     group.id = 'group-1';
 
-    render(
-      <LayersInspectorTab
-        rows={flattenLayerRows([group])}
-        onDeleteNode={vi.fn()}
-        onOpenProperties={vi.fn()}
-        onReorder={vi.fn()}
-        onSelectNode={vi.fn()}
-        onToggleNode={vi.fn()}
-        onToggleNodeLocked={vi.fn()}
-        onToggleNodeHidden={vi.fn()}
-        onRenameGroup={vi.fn()}
-        collapsedGroupIds={new Set()}
-        onToggleGroupCollapse={vi.fn()}
-        selectedNodeIds={[]}
-      />,
-    );
+    renderLayersTab({
+      nodes: [group],
+    });
 
     await user.click(screen.getByRole('button', { name: 'Rename group' }));
     expect(screen.getByDisplayValue('Hero Group')).toBeInTheDocument();
   });
 
-  it('commits the new name on Enter and calls onRenameGroup', async () => {
+  it('commits the new name on Enter', async () => {
     const user = userEvent.setup();
-    const onRenameGroup = vi.fn();
     const child = createRectangleItem({ id: 'child-1' });
     const group = createGroupNode([child], 'Hero Group');
     group.id = 'group-1';
 
-    render(
-      <LayersInspectorTab
-        rows={flattenLayerRows([group])}
-        onDeleteNode={vi.fn()}
-        onOpenProperties={vi.fn()}
-        onReorder={vi.fn()}
-        onSelectNode={vi.fn()}
-        onToggleNode={vi.fn()}
-        onToggleNodeLocked={vi.fn()}
-        onToggleNodeHidden={vi.fn()}
-        onRenameGroup={onRenameGroup}
-        collapsedGroupIds={new Set()}
-        onToggleGroupCollapse={vi.fn()}
-        selectedNodeIds={[]}
-      />,
-    );
+    renderLayersTab({
+      nodes: [group],
+    });
 
     await user.click(screen.getByRole('button', { name: 'Rename group' }));
     const input = screen.getByDisplayValue('Hero Group');
     await user.clear(input);
     await user.type(input, 'New Name{Enter}');
 
-    expect(onRenameGroup).toHaveBeenCalledWith('group-1', 'New Name');
+    expect(storedNode('group-1')).toMatchObject({ name: 'New Name' });
   });
 
-  it('cancels rename on Escape without calling onRenameGroup', async () => {
+  it('cancels rename on Escape, leaving the name as it was', async () => {
     const user = userEvent.setup();
-    const onRenameGroup = vi.fn();
     const child = createRectangleItem({ id: 'child-1' });
     const group = createGroupNode([child], 'Hero Group');
     group.id = 'group-1';
 
-    render(
-      <LayersInspectorTab
-        rows={flattenLayerRows([group])}
-        onDeleteNode={vi.fn()}
-        onOpenProperties={vi.fn()}
-        onReorder={vi.fn()}
-        onSelectNode={vi.fn()}
-        onToggleNode={vi.fn()}
-        onToggleNodeLocked={vi.fn()}
-        onToggleNodeHidden={vi.fn()}
-        onRenameGroup={onRenameGroup}
-        collapsedGroupIds={new Set()}
-        onToggleGroupCollapse={vi.fn()}
-        selectedNodeIds={[]}
-      />,
-    );
+    renderLayersTab({
+      nodes: [group],
+    });
+    const nodes = editorNodes();
 
     await user.click(screen.getByRole('button', { name: 'Rename group' }));
     await user.type(screen.getByDisplayValue('Hero Group'), 'Changed{Escape}');
 
-    expect(onRenameGroup).not.toHaveBeenCalled();
+    expect(editorNodes()).toBe(nodes);
     expect(screen.getByText('Hero Group')).toBeInTheDocument();
   });
 
   it('reverts to the previous name when the input is cleared and submitted', async () => {
     const user = userEvent.setup();
-    const onRenameGroup = vi.fn();
     const child = createRectangleItem({ id: 'child-1' });
     const group = createGroupNode([child], 'Hero Group');
     group.id = 'group-1';
 
-    render(
-      <LayersInspectorTab
-        rows={flattenLayerRows([group])}
-        onDeleteNode={vi.fn()}
-        onOpenProperties={vi.fn()}
-        onReorder={vi.fn()}
-        onSelectNode={vi.fn()}
-        onToggleNode={vi.fn()}
-        onToggleNodeLocked={vi.fn()}
-        onToggleNodeHidden={vi.fn()}
-        onRenameGroup={onRenameGroup}
-        collapsedGroupIds={new Set()}
-        onToggleGroupCollapse={vi.fn()}
-        selectedNodeIds={[]}
-      />,
-    );
+    renderLayersTab({
+      nodes: [group],
+    });
+    const nodes = editorNodes();
 
     await user.click(screen.getByRole('button', { name: 'Rename group' }));
     const input = screen.getByDisplayValue('Hero Group');
     await user.clear(input);
     await user.type(input, '{Enter}');
 
-    expect(onRenameGroup).not.toHaveBeenCalled();
+    expect(editorNodes()).toBe(nodes);
     await waitFor(() => {
       expect(screen.getByText('Hero Group')).toBeInTheDocument();
     });
@@ -414,22 +248,10 @@ describe('LayersInspectorTab', () => {
     const group = createGroupNode([child], 'Hero Group');
     group.id = 'group-1';
 
-    render(
-      <LayersInspectorTab
-        rows={flattenLayerRows([group])}
-        onDeleteNode={vi.fn()}
-        onOpenProperties={vi.fn()}
-        onReorder={vi.fn()}
-        onSelectNode={onSelectNode}
-        onToggleNode={vi.fn()}
-        onToggleNodeLocked={vi.fn()}
-        onToggleNodeHidden={vi.fn()}
-        onRenameGroup={vi.fn()}
-        collapsedGroupIds={new Set()}
-        onToggleGroupCollapse={vi.fn()}
-        selectedNodeIds={[]}
-      />,
-    );
+    renderLayersTab({
+      nodes: [group],
+      onSelectNode,
+    });
 
     await user.click(screen.getByRole('button', { name: 'Rename group' }));
     expect(onSelectNode).not.toHaveBeenCalled();
@@ -439,22 +261,9 @@ describe('LayersInspectorTab', () => {
     const a = createRectangleItem({ id: 'a' });
     const b = createTextItem({ id: 'b' });
 
-    render(
-      <LayersInspectorTab
-        rows={flattenLayerRows([a, b])}
-        onDeleteNode={vi.fn()}
-        onOpenProperties={vi.fn()}
-        onReorder={vi.fn()}
-        onMoveNode={vi.fn()}
-        onSelectNode={vi.fn()}
-        onToggleNode={vi.fn()}
-        onToggleNodeLocked={vi.fn()}
-        onToggleNodeHidden={vi.fn()}
-        collapsedGroupIds={new Set()}
-        onToggleGroupCollapse={vi.fn()}
-        selectedNodeIds={[]}
-      />,
-    );
+    renderLayersTab({
+      nodes: [a, b],
+    });
 
     expect(screen.getByRole('button', { name: 'Reorder Text' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reorder Rectangle' })).toBeInTheDocument();
@@ -465,89 +274,50 @@ describe('LayersInspectorTab', () => {
     // Create a minimal generator-like node for testing
     const gen = { ...createRectangleItem({ id: 'gen' }), kind: 'generator' as const, name: 'Scanlines' };
 
-    render(
-      <LayersInspectorTab
-        rows={flattenLayerRows([rect, gen as unknown as CanvasNode])}
-        onDeleteNode={vi.fn()}
-        onOpenProperties={vi.fn()}
-        onReorder={vi.fn()}
-        onMoveNode={vi.fn()}
-        onSelectNode={vi.fn()}
-        onToggleNode={vi.fn()}
-        onToggleNodeLocked={vi.fn()}
-        onToggleNodeHidden={vi.fn()}
-        collapsedGroupIds={new Set()}
-        onToggleGroupCollapse={vi.fn()}
-        selectedNodeIds={[]}
-      />,
-    );
+    renderLayersTab({
+      nodes: [rect, gen as unknown as CanvasNode],
+    });
 
     const genGrip = screen.getByRole('button', { name: 'Reorder Scanlines' });
     expect(genGrip).not.toHaveAttribute('aria-disabled');
   });
 
   it('moves the row whose grip has Alt+Arrow, not the selection, and keeps the key from the canvas (#44)', () => {
-    const onReorder = vi.fn();
     const onDocumentKeyDown = vi.fn();
     const back = createRectangleItem({ name: 'Back' });
     const middle = createRectangleItem({ name: 'Middle' });
     const front = createRectangleItem({ name: 'Front' });
 
-    render(
-      <LayersInspectorTab
-        rows={flattenLayerRows([back, middle, front])}
-        onDeleteNode={vi.fn()}
-        onOpenProperties={vi.fn()}
-        onReorder={onReorder}
-        onSelectNode={vi.fn()}
-        onToggleNode={vi.fn()}
-        onToggleNodeLocked={vi.fn()}
-        onToggleNodeHidden={vi.fn()}
-        collapsedGroupIds={new Set()}
-        onToggleGroupCollapse={vi.fn()}
-        selectedNodeIds={[back.id]}
-      />,
-    );
+    renderLayersTab({
+      nodes: [back, middle, front],
+      selectedNodeIds: [back.id],
+    });
     document.addEventListener('keydown', onDocumentKeyDown);
 
     try {
-      fireEvent.keyDown(screen.getByRole('button', { name: 'Reorder Middle' }), { key: 'ArrowUp', altKey: true });
-      fireEvent.keyDown(screen.getByRole('button', { name: 'Reorder Back' }), { key: 'ArrowDown', altKey: true });
-      // Already at the top: nothing to move, and still not the canvas's key.
+      // Already at the top, or at the bottom: nothing to move, and still not the canvas's key.
       fireEvent.keyDown(screen.getByRole('button', { name: 'Reorder Front' }), { key: 'ArrowUp', altKey: true });
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Reorder Back' }), { key: 'ArrowDown', altKey: true });
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Reorder Middle' }), { key: 'ArrowUp', altKey: true });
     } finally {
       document.removeEventListener('keydown', onDocumentKeyDown);
     }
 
-    expect(onReorder.mock.calls).toEqual([
-      ['forward', middle.id],
-    ]);
+    // Middle went one step up, over Front; the selection (Back) did not move.
+    expect(editorNodes().map((node) => node.id)).toEqual([back.id, front.id, middle.id]);
+    expect(useEditorStore.getState().editor.session.selectedNodeIds).toEqual([back.id]);
     expect(onDocumentKeyDown).not.toHaveBeenCalled();
   });
 
   describe('row buttons and fields', () => {
-    function renderGroupRow(overrides: Partial<React.ComponentProps<typeof LayersInspectorTab>> = {}) {
+    function renderGroupRow() {
       const group = createGroupNode([createRectangleItem({ id: 'child' })], 'Hero Group');
       const props = {
-        onDeleteNode: vi.fn(),
         onOpenProperties: vi.fn(),
-        onReorder: vi.fn(),
         onSelectNode: vi.fn(),
         onToggleNode: vi.fn(),
-        onToggleNodeLocked: vi.fn(),
-        onToggleNodeHidden: vi.fn(),
-        onToggleGroupCollapse: vi.fn(),
-        onRenameGroup: vi.fn(),
-        ...overrides,
       };
-      render(
-        <LayersInspectorTab
-          rows={flattenLayerRows([group])}
-          collapsedGroupIds={new Set()}
-          selectedNodeIds={[]}
-          {...props}
-        />,
-      );
+      renderLayersTab({ nodes: [group], ...props });
       return { ...props, group };
     }
 
@@ -648,21 +418,10 @@ describe('LayersInspectorTab', () => {
 
     it('marks the selected row on its select button', () => {
       const group = createGroupNode([], 'Pressed Group');
-      render(
-        <LayersInspectorTab
-          rows={flattenLayerRows([group])}
-          collapsedGroupIds={new Set()}
-          selectedNodeIds={[group.id]}
-          onDeleteNode={vi.fn()}
-          onOpenProperties={vi.fn()}
-          onReorder={vi.fn()}
-          onSelectNode={vi.fn()}
-          onToggleNode={vi.fn()}
-          onToggleNodeLocked={vi.fn()}
-          onToggleNodeHidden={vi.fn()}
-          onToggleGroupCollapse={vi.fn()}
-        />,
-      );
+      renderLayersTab({
+        nodes: [group],
+        selectedNodeIds: [group.id],
+      });
 
       expect(screen.getByRole('button', { name: 'Pressed Group' })).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByTestId(`layers-row-${group.id}`)).not.toHaveAttribute('role');
@@ -691,21 +450,9 @@ describe('LayersInspectorTab', () => {
     it('gives a layer label a tooltip with its full text', () => {
       const name = 'A very long group name that the layer row has to cut with an ellipsis';
       const group = createGroupNode([], name);
-      render(
-        <LayersInspectorTab
-          rows={flattenLayerRows([group])}
-          collapsedGroupIds={new Set()}
-          selectedNodeIds={[]}
-          onDeleteNode={vi.fn()}
-          onOpenProperties={vi.fn()}
-          onReorder={vi.fn()}
-          onSelectNode={vi.fn()}
-          onToggleNode={vi.fn()}
-          onToggleNodeLocked={vi.fn()}
-          onToggleNodeHidden={vi.fn()}
-          onToggleGroupCollapse={vi.fn()}
-        />,
-      );
+      renderLayersTab({
+        nodes: [group],
+      });
 
       expect(screen.getByText(name)).toHaveAttribute('title', name);
     });

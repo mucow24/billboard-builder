@@ -16,6 +16,9 @@ import { getAllGenerators } from '../generators';
 import type { CanvasTool } from '../document/documentTypes';
 import { GENERATOR_ICONS } from './generatorIcons';
 import { usePopover } from './popover/usePopover';
+import { TOOL_HOTKEYS } from '../core/toolHotkeys';
+import { addGenerator } from '../state/commands';
+import { useEditorStore } from '../state/store';
 
 type IconComponent = ComponentType<{ width?: number | string; height?: number | string }>;
 
@@ -47,26 +50,27 @@ function PolygonIcon({ width = 15, height = 15 }: { width?: number | string; hei
   );
 }
 
-const TOOLS: Array<{ id: CanvasTool; label: string; hotkey: string; Icon: IconComponent }> = [
-  { id: 'select', label: 'Select', hotkey: 'V', Icon: CursorArrowIcon },
-  { id: 'pan', label: 'Hand', hotkey: 'H', Icon: HandIcon },
-  { id: 'zoom', label: 'Zoom', hotkey: 'Z', Icon: MagnifyingGlassIcon },
-  { id: 'text', label: 'Text', hotkey: 'T', Icon: TextIcon },
-  { id: 'rectangle', label: 'Rect', hotkey: 'R', Icon: SquareIcon },
-  { id: 'ellipse', label: 'Ellipse', hotkey: 'O', Icon: CircleIcon },
-  { id: 'ngon', label: 'N-gon', hotkey: 'G', Icon: VercelLogoIcon },
-  { id: 'polygon', label: 'Polygon', hotkey: 'P', Icon: PolygonIcon },
-  { id: 'line', label: 'Line', hotkey: 'L', Icon: SlashIcon },
+const TOOLS: Array<{ id: CanvasTool; label: string; Icon: IconComponent }> = [
+  { id: 'select', label: 'Select', Icon: CursorArrowIcon },
+  { id: 'pan', label: 'Hand', Icon: HandIcon },
+  { id: 'zoom', label: 'Zoom', Icon: MagnifyingGlassIcon },
+  { id: 'text', label: 'Text', Icon: TextIcon },
+  { id: 'rectangle', label: 'Rect', Icon: SquareIcon },
+  { id: 'ellipse', label: 'Ellipse', Icon: CircleIcon },
+  { id: 'ngon', label: 'N-gon', Icon: VercelLogoIcon },
+  { id: 'polygon', label: 'Polygon', Icon: PolygonIcon },
+  { id: 'line', label: 'Line', Icon: SlashIcon },
 ];
 
 interface ToolPaletteProps {
-  activeTool: CanvasTool;
-  onChange: (tool: CanvasTool) => void;
+  /** Opens the image file picker, which the app owns. */
   onImageUpload: () => void;
-  onAddGenerator: (generatorType: string) => void;
 }
 
-export function ToolPalette({ activeTool, onChange, onImageUpload, onAddGenerator }: ToolPaletteProps) {
+/** The tools, the image button and the generators. It reads and sets the tool in the editor store. */
+export function ToolPalette({ onImageUpload }: ToolPaletteProps) {
+  const activeTool = useEditorStore((state) => state.editor.session.activeTool);
+  const onChange = useEditorStore((state) => state.setActiveTool);
   const [generatorOpen, setGeneratorOpen] = useState(false);
   const generatorTriggerRef = useRef<HTMLButtonElement | null>(null);
   const generatorPanelRef = useRef<HTMLDivElement | null>(null);
@@ -87,8 +91,8 @@ export function ToolPalette({ activeTool, onChange, onImageUpload, onAddGenerato
           onClick={() => {
             onChange(tool.id);
           }}
-          aria-label={`${tool.label} (${tool.hotkey})`}
-          title={`${tool.label} (${tool.hotkey})`}
+          aria-label={`${tool.label} (${TOOL_HOTKEYS[tool.id].toUpperCase()})`}
+          title={`${tool.label} (${TOOL_HOTKEYS[tool.id].toUpperCase()})`}
           aria-pressed={tool.id === activeTool}
         >
           <span className="tool-button-icon tool-button-radix-icon" aria-hidden="true">
@@ -143,7 +147,7 @@ export function ToolPalette({ activeTool, onChange, onImageUpload, onAddGenerato
                 type="button"
                 className="tool-palette-popup-item"
                 onClick={(event) => {
-                  onAddGenerator(spec.type);
+                  addGenerator(spec.type);
                   // A choice from the keyboard (a click of detail 0) gives the focus back to the trigger.
                   if (event.detail === 0) {
                     popover.closeToTrigger();

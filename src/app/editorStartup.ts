@@ -27,7 +27,8 @@ export interface EditorStartupDeps {
    * a working copy of. `hasSavedCanvas` says whether there is a saved canvas.
    */
   loadLibrarySession: (hasSavedCanvas: boolean) => Promise<unknown>;
-  registerAvailableFont: (font: UploadedFont) => void;
+  /** Puts a loaded bundled file in the font list (`listAvailableFont`), once its family has loaded. */
+  listAvailableFont: (font: UploadedFont) => void;
   loadDocument: (document: ProjectDocument) => void;
   /** The saved canvas, if any, is in the editor: it can be shown, edited and autosaved. */
   onCanvasReady: () => void;
@@ -120,7 +121,7 @@ export async function runEditorStartup(deps: EditorStartupDeps): Promise<void> {
         return;
       }
       for (const font of fonts) {
-        deps.registerAvailableFont(font);
+        deps.listAvailableFont(font);
       }
     },
   });
