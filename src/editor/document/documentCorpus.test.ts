@@ -5,7 +5,10 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { normalizeProjectDocument } from './documentNormalizer';
 import { parseProjectDocument, serializeProjectDocument } from './documentSchema';
+import type { CanvasNode, ProjectDocument } from './documentTypes';
+import { collectLeafItems, getNodeEntry, updateItemNode, visitNodes } from './sceneGraph';
 
 // The golden corpus: project files as older builds saved them, each opened
 // through parseProjectDocument (the real load path: the schema strips unknown
@@ -79,5 +82,41 @@ describe('golden document corpus', () => {
     const reopened = parseProjectDocument(JSON.parse(serializeProjectDocument(opened)));
 
     expect(asData(reopened)).toEqual(asData(opened));
+  });
+});
+
+// Item identity (step B5 of the plan to A): what the normalizer has already
+// made normal it returns as itself, so an edit to one item leaves every other
+// item the same object, and nothing keyed on an item draws it again.
+describe('the document corpus, once open', () => {
+  function open(path: string): ProjectDocument {
+    return parseProjectDocument(JSON.parse(readFileSync(path, 'utf8')));
+  }
+
+  it.each(cases)('$name normalizes to itself, the same object', ({ path }) => {
+    const opened = open(path);
+
+    expect(normalizeProjectDocument(opened)).toBe(opened);
+  });
+
+  it.each(cases)('$name keeps every node but an edited item and its groups', ({ path }) => {
+    const opened = open(path);
+    const edited = opened.nodes.flatMap(collectLeafItems).at(-1);
+    if (!edited) return;
+    const changed = new Set([edited.id, ...getNodeEntry(opened.nodes, edited.id)!.ancestors.map(({ id }) => id)]);
+
+    const next = normalizeProjectDocument({
+      ...opened,
+      nodes: updateItemNode(opened.nodes, edited.id, { name: `${edited.name} edited` }),
+    });
+
+    const before = new Map<string, CanvasNode>();
+    visitNodes(opened.nodes, (node) => before.set(node.id, node));
+    visitNodes(next.nodes, (node) => {
+      if (changed.has(node.id)) expect(node).not.toBe(before.get(node.id));
+      else expect(node, node.id).toBe(before.get(node.id));
+    });
+    expect(next.canvas).toBe(opened.canvas);
+    expect(next.fonts).toBe(opened.fonts);
   });
 });

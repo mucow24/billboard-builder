@@ -12,6 +12,7 @@ import {
   MIN_LINE_STROKE_WIDTH,
 } from './documentDefaults';
 import { normalizeImageAdjustments } from './imageAdjustments';
+import { keepIfSame } from './keepIdentity';
 import type {
   FileBaseItem,
   FileDocument,
@@ -251,7 +252,7 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
  *
  * Anything else takes `fallback`, the setting's default, unnoted. A value
  * already right comes back as it is: the same set object, so a layer whose
- * settings did not change is not drawn again (see `keepUnchanged`).
+ * settings did not change is not drawn again (see `normalizeGeneratorParams`).
  */
 function normalizeParamField(field: GeneratorFieldSpec, value: unknown, fallback: unknown, note: NoteClamped): unknown {
   switch (field.type) {
@@ -306,7 +307,9 @@ function withLegacySettings(params: FileGeneratorParams): FileGeneratorParams {
  * field list (see `normalizeParamField`). The keys are those of the
  * generator's defaults; one that is not a setting (bands' stripeCentered)
  * keeps a value of its default's type. Any other key is dropped. Returns
- * `saved` itself when nothing changed (see `keepUnchanged`).
+ * `saved` itself when nothing changed, so a layer whose settings did not
+ * change keeps their object even when the layer itself changed (a rename, say),
+ * and useGeneratorCanvas does not draw it again.
  */
 function normalizeGeneratorParams(saved: FileGeneratorParams, note: NoteClamped): GeneratorParams {
   const generator = generatorOfType(saved.generatorType);
@@ -326,7 +329,7 @@ function normalizeGeneratorParams(saved: FileGeneratorParams, note: NoteClamped)
   if (!isParamsLike(params, defaults)) {
     throw new Error(`The ${generator.label} field list does not match its default settings.`);
   }
-  return keepUnchanged(saved, params);
+  return keepIfSame(saved, params);
 }
 
 /**
@@ -343,20 +346,6 @@ function isParamsLike(params: Readonly<Record<string, unknown>>, defaults: Gener
       return typeof value === typeof fallback || (fallback === null && (value === null || isFiniteNumber(value)));
     })
   );
-}
-
-/**
- * `saved` itself when it holds the same keys as `params` with the same values,
- * so a layer whose settings did not change keeps their object, and
- * useGeneratorCanvas does not draw it again after every edit.
- */
-function keepUnchanged(saved: FileGeneratorParams, params: GeneratorParams): GeneratorParams {
-  return isSameParams(saved, params) ? saved : params;
-}
-
-function isSameParams(saved: FileGeneratorParams, params: GeneratorParams): saved is FileGeneratorParams & GeneratorParams {
-  const entries = Object.entries(params);
-  return Object.keys(saved).length === entries.length && entries.every(([key, value]) => saved[key] === value);
 }
 
 /**
@@ -562,15 +551,17 @@ function normalizeLegacyLine(item: FileLineItem, note: NoteClamped): PolygonCanv
     { x: clampFinite(item.startX, item.x), y: clampFinite(item.startY, item.y) },
     { x: clampFinite(item.endX, item.x + item.width), y: clampFinite(item.endY, item.y + item.height) },
   ];
+  // The fields in the order normalizePolygon gives them, so that the polygon
+  // this becomes is normal as it is (see `keepIdentity`).
   return {
     ...normalizeBase(item, note, 'Line'),
-    ...polygonBox(vertices),
-    kind: 'polygon',
     // Part of the polygon model, never painted on an open chain.
     fill: '#f97316',
     secondaryFill: '#0840e9',
     gradientEnabled: false,
     gradientAngle: 0,
+    ...polygonBox(vertices),
+    kind: 'polygon',
     stroke: item.stroke,
     // A line saved in the old format was never drawn thinner than 1.
     strokeWidth: clampDimension(item.strokeWidth, note, 'strokeWidth'),
@@ -607,9 +598,14 @@ function noteFor(node: { kind: string; name: string }, note: NoteClamped): NoteC
 
 /**
  * Normalize one item. Also the single place a line saved in the old format
- * becomes a two-vertex open polygon.
+ * becomes a two-vertex open polygon. An item that was already normal comes
+ * back as itself, the same object (see `keepIdentity`).
  */
 export function normalizeCanvasItem(item: FileItem, note: NoteClamped = ignoreClamps): CanvasItem {
+  return keepIfSame(item, buildCanvasItem(item, note));
+}
+
+function buildCanvasItem(item: FileItem, note: NoteClamped): CanvasItem {
   const noteField = noteFor(item, note);
   switch (item.kind) {
     case 'text':
@@ -641,9 +637,11 @@ function normalizeCanvasNode(node: FileNode, note: NoteClamped): CanvasNode {
       locked: Boolean(node.locked),
       hidden: Boolean(node.hidden),
       opacity: clampOpacity(node.opacity, noteField),
-      children: Array.isArray(node.children) ? node.children.map((child) => normalizeCanvasNode(child, note)) : [],
+      children: Array.isArray(node.children)
+        ? keepIfSame(node.children, node.children.map((child) => normalizeCanvasNode(child, note)))
+        : [],
     };
-    return normalizedGroupNode;
+    return keepIfSame(node, normalizedGroupNode);
   }
   return normalizeCanvasItem(node, note);
 }
@@ -668,6 +666,11 @@ type ProjectInput = Partial<FileDocument> | undefined;
 /**
  * The document a file or a command describes, with every value in its range.
  * `note` hears of each value that was not (see `NoteClamped`).
+ *
+ * What was already normal comes back as itself: each item and group, each
+ * list of nodes, the canvas, the fonts and the document, so after an edit to
+ * one item every other item is the same object as before (see
+ * `keepIdentity`).
  */
 export function normalizeProjectDocument(
   input: ProjectInput,
@@ -676,41 +679,47 @@ export function normalizeProjectDocument(
   const baseDocument = createDefaultProjectDocument();
   const projectInput = input ?? {};
   const rawNodes = projectInput.nodes ?? [];
-  const canvas = {
+  const canvas = keepIfSame(input?.canvas, {
     width: normalizeCanvasDimension(input?.canvas?.width ?? baseDocument.canvas.width, note, 'canvas width'),
     height: normalizeCanvasDimension(input?.canvas?.height ?? baseDocument.canvas.height, note, 'canvas height'),
     presetId:
       typeof input?.canvas?.presetId === 'string' ? input.canvas.presetId : undefined,
-  };
+  });
   // A generator covers the canvas, so its box is the canvas's. One inserted
   // from a favorite, or kept in a file, may carry the size of the canvas it
   // was made on; the canvas would draw it full-size while the SVG export and
   // hit testing read the stale box.
-  const normalizedNodes = updateGeneratorItemSizes(
-    rawNodes.map((node) => normalizeCanvasNode(node, note)),
-    canvas.width,
-    canvas.height,
+  const normalizedNodes = keepIfSame(
+    rawNodes,
+    updateGeneratorItemSizes(
+      rawNodes.map((node) => normalizeCanvasNode(node, note)),
+      canvas.width,
+      canvas.height,
+    ),
   );
-  const normalizedFonts = normalizeDocumentFonts(
-    normalizedNodes,
-    (input?.fonts ?? []).filter((font): font is ProjectDocument['fonts'][number] => {
-      return (
-        typeof font?.family === 'string' &&
-        typeof font?.sourceName === 'string' &&
-        (font?.kind === 'system' || font?.kind === 'bundled' || font?.kind === 'uploaded')
-      );
-    }),
+  const normalizedFonts = keepIfSame(
+    input?.fonts,
+    normalizeDocumentFonts(
+      normalizedNodes,
+      (input?.fonts ?? []).filter((font): font is ProjectDocument['fonts'][number] => {
+        return (
+          typeof font?.family === 'string' &&
+          typeof font?.sourceName === 'string' &&
+          (font?.kind === 'system' || font?.kind === 'bundled' || font?.kind === 'uploaded')
+        );
+      }),
+    ),
   );
 
   const trimmedName =
     typeof input?.name === 'string' ? input.name.trim() : '';
 
-  return {
+  return keepIfSame(input, {
     version: 2,
     name: trimmedName.length > 0 ? trimmedName : DEFAULT_CANVAS_NAME,
     canvas,
     background: input?.background ?? baseDocument.background,
     nodes: normalizedNodes,
     fonts: normalizedFonts,
-  };
+  });
 }

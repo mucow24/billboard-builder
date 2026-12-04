@@ -4,6 +4,7 @@ import type {
   GroupNode,
   ReorderMode,
 } from './documentTypes';
+import { holdsValues, mapKeepingIdentity } from './keepIdentity';
 import { translateItem } from './translateItem';
 
 export const DUPLICATE_ITEM_OFFSET = 24;
@@ -221,6 +222,18 @@ export function cloneCanvasNode(node: CanvasNode, offset = DUPLICATE_ITEM_OFFSET
   return { ...translateItem(node, offset, offset), id: crypto.randomUUID() };
 }
 
+/**
+ * A group with `children`: the group itself when they are its own, so a group
+ * whose children an operation left alone stays the same object.
+ */
+function withChildren(group: GroupNode, children: CanvasNode[]): GroupNode {
+  return children === group.children ? group : { ...group, children };
+}
+
+// The operations below return the same node, and the same list, for every
+// node they leave alone, and `nodes` itself when they change nothing (see
+// `keepIdentity`).
+
 export function updateGeneratorItemSizes(
   nodes: CanvasNode[],
   width: number,
@@ -228,51 +241,47 @@ export function updateGeneratorItemSizes(
 ): CanvasNode[] {
   function update(node: CanvasNode): CanvasNode {
     if (isGroupNode(node)) {
-      return { ...node, children: node.children.map(update) };
+      return withChildren(node, mapKeepingIdentity(node.children, update));
     }
-    if (node.kind === 'generator') {
+    if (node.kind === 'generator' && (node.width !== width || node.height !== height)) {
       return { ...node, width, height };
     }
     return node;
   }
-  return nodes.map(update);
+  return mapKeepingIdentity(nodes, update);
 }
 
+/** The item `itemId` with `changes`; the item itself when it already holds them. */
 export function updateItemNode(
   nodes: CanvasNode[],
   itemId: string,
   changes: Partial<CanvasItem>
 ): CanvasNode[] {
-  return nodes.map((node) => {
+  return mapKeepingIdentity(nodes, (node) => {
     if (isGroupNode(node)) {
-      return {
-        ...node,
-        children: updateItemNode(node.children, itemId, changes),
-      };
+      return withChildren(node, updateItemNode(node.children, itemId, changes));
     }
-    return node.id === itemId ? ({ ...node, ...changes } as CanvasItem) : node;
+    if (node.id !== itemId || holdsValues(node, changes)) {
+      return node;
+    }
+    return { ...node, ...changes } as CanvasItem;
   });
 }
 
+/** The group `groupId` with `changes`; the group itself when it already holds them. */
 export function updateGroupNode(
   nodes: CanvasNode[],
   groupId: string,
   changes: Partial<Pick<GroupNode, 'name' | 'opacity' | 'locked' | 'hidden'>>
 ): CanvasNode[] {
-  return nodes.map((node) => {
+  return mapKeepingIdentity(nodes, (node) => {
     if (!isGroupNode(node)) {
       return node;
     }
     if (node.id === groupId) {
-      return {
-        ...node,
-        ...changes,
-      };
+      return holdsValues(node, changes) ? node : { ...node, ...changes };
     }
-    return {
-      ...node,
-      children: updateGroupNode(node.children, groupId, changes),
-    };
+    return withChildren(node, updateGroupNode(node.children, groupId, changes));
   });
 }
 
@@ -421,20 +430,14 @@ function updateChildren(
   if (parentId === null) {
     return updater(nodes);
   }
-  return nodes.map((node) => {
+  return mapKeepingIdentity(nodes, (node) => {
     if (!isGroupNode(node)) {
       return node;
     }
     if (node.id === parentId) {
-      return {
-        ...node,
-        children: updater(node.children),
-      };
+      return withChildren(node, updater(node.children));
     }
-    return {
-      ...node,
-      children: updateChildren(node.children, parentId, updater),
-    };
+    return withChildren(node, updateChildren(node.children, parentId, updater));
   });
 }
 
@@ -515,10 +518,10 @@ function reorderChildren(children: CanvasNode[], nodeIds: Set<string>, mode: Reo
     return children;
   }
   if (mode === 'front') {
-    return [...unselectedChildren, ...selectedChildren];
+    return keepOrder(children, [...unselectedChildren, ...selectedChildren]);
   }
   if (mode === 'back') {
-    return [...selectedChildren, ...unselectedChildren];
+    return keepOrder(children, [...selectedChildren, ...unselectedChildren]);
   }
 
   // One step for every selected child: each swaps with the unselected child
@@ -535,7 +538,12 @@ function reorderChildren(children: CanvasNode[], nodeIds: Set<string>, mode: Reo
       nextChildren[index] = neighbour;
     }
   }
-  return nextChildren;
+  return keepOrder(children, nextChildren);
+}
+
+/** `children` itself when `reordered` holds them in the same order: a reorder that moved nothing. */
+function keepOrder(children: CanvasNode[], reordered: CanvasNode[]): CanvasNode[] {
+  return reordered.every((node, index) => node === children[index]) ? children : reordered;
 }
 
 export function canReorderNodes(nodes: CanvasNode[], nodeIds: string[]): boolean {
