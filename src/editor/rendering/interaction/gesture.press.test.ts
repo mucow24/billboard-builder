@@ -240,12 +240,22 @@ describe('step: an item\'s double-click', () => {
   });
 
   it('enters crop mode on an image the press just landed on, though the selection has not caught up, and only after a native press', () => {
-    const native = playPure(pictureUnselected, [press(pictureUnselected, itemTarget('picture'), { x: 400, y: 375 }, LEFT_PRESS), itemDoublePress('picture')], IDLE_STATE);
+    // play applies the press's selection; the `{ ctx }` entry puts the editor
+    // back as it was, the selection not yet caught up when the double-click lands.
+    const native = playPure(
+      pictureUnselected,
+      [press(pictureUnselected, itemTarget('picture'), { x: 400, y: 375 }, LEFT_PRESS), { ctx: pictureUnselected }, itemDoublePress('picture')],
+      IDLE_STATE,
+    );
     expect(last(native).state.crop?.itemId).toBe('picture');
     expect(last(native).state.gesture).toEqual({ kind: 'idle' });
     const synthetic = playPure(
       pictureUnselected,
-      [press(pictureUnselected, itemTarget('picture'), { x: 400, y: 375 }, { ...LEFT_PRESS, native: false }), itemDoublePress('picture')],
+      [
+        press(pictureUnselected, itemTarget('picture'), { x: 400, y: 375 }, { ...LEFT_PRESS, native: false }),
+        { ctx: pictureUnselected },
+        itemDoublePress('picture'),
+      ],
       IDLE_STATE,
     );
     expect(last(synthetic).state.crop).toBeNull();

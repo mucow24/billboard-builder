@@ -1,5 +1,6 @@
 import { expect } from 'vitest';
 
+import { toggleSelectionNode } from '../editor/core/selectionOps';
 import { createDefaultProjectDocument } from '../editor/document/documentDefaults';
 import type { CanvasItem, CanvasTool, ProjectDocument } from '../editor/document/documentTypes';
 import { buildSnapCandidates } from '../editor/geometry/snapping';
@@ -89,7 +90,29 @@ export const cropCommit: GestureEvent = { type: 'crop-commit' };
 /** An event, or a rerender with another editor from then on: play dispatches context-changed for it. */
 export type Script = Array<GestureEvent | { ctx: GestureContext }>;
 
-/** Folds step over a script and returns each entry's result. */
+/**
+ * The selection after an event's effects, as the store would make it, or
+ * null when they select nothing: `select`, `select-exactly` and `toggle-select`.
+ */
+function selectionAfter(selectedNodeIds: readonly string[], effects: StepResult['effects']): string[] | null {
+  let selection: string[] | null = null;
+  for (const effect of effects) {
+    const before = selection ?? [...selectedNodeIds];
+    if (effect.kind === 'select') selection = effect.nodeId === null ? [] : [effect.nodeId];
+    if (effect.kind === 'select-exactly') selection = [...effect.nodeIds];
+    if (effect.kind === 'toggle-select') selection = toggleSelectionNode(before, effect.nodeId);
+  }
+  return selection;
+}
+
+/**
+ * Folds step over a script and returns each entry's result. After an event
+ * whose effects change the selection, the selection is applied to the
+ * context, as the store and the rerender would, and context-changed is
+ * dispatched; the state it returns is the one recorded for the event (the
+ * types document's section 6). A `{ ctx }` entry is a rerender: its slot
+ * records the context-changed it dispatches.
+ */
 export function play(ctx: GestureContext, script: Script, from: GestureState): StepResult[] {
   let state = from;
   let current = ctx;
@@ -102,7 +125,12 @@ export function play(ctx: GestureContext, script: Script, from: GestureState): S
     } else {
       event = entry;
     }
-    const result = step(state, event, current);
+    let result = step(state, event, current);
+    const selection = selectionAfter(current.selectedNodeIds, result.effects);
+    if (selection) {
+      current = { ...current, selectedNodeIds: selection, scene: deriveScene(current.document, selection) };
+      result = { ...result, state: step(result.state, contextChanged, current).state };
+    }
     results.push(result);
     state = result.state;
   }
