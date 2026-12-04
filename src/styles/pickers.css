@@ -143,6 +143,12 @@
   background: rgba(68, 143, 224, 0.16);
 }
 
+/* A Tab stop: the ring is drawn inside, where the scrolling list does not clip it. */
+.font-family-picker-import:focus-visible {
+  outline: 2px solid rgba(96, 165, 250, 0.85);
+  outline-offset: -2px;
+}
+
 /* Shown, but not to be had: this build has no key for Google Fonts. */
 .font-family-picker-import[aria-disabled='true'] {
   color: var(--text-primary);

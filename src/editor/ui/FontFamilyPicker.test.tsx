@@ -50,7 +50,7 @@ describe('FontFamilyPicker', () => {
 
     await user.click(trigger);
 
-    const listbox = screen.getByRole('listbox', { name: 'Font family' });
+    const listbox = screen.getByRole('listbox', { name: 'All fonts' });
     const selectedOption = screen.getByRole('option', { name: 'Arial' });
     const previewOption = screen.getByRole('option', { name: 'Georgia' });
 
@@ -65,7 +65,7 @@ describe('FontFamilyPicker', () => {
     const { trigger } = renderFontFamilyPicker(onChange);
 
     await user.click(trigger);
-    const listbox = screen.getByRole('listbox', { name: 'Font family' });
+    const listbox = screen.getByRole('listbox', { name: 'All fonts' });
     await user.keyboard('{End}');
     expect(listbox.getAttribute('aria-activedescendant')).toContain('option-2');
 
@@ -93,7 +93,7 @@ describe('FontFamilyPicker', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
 
     await user.click(trigger);
-    fireEvent.keyDown(screen.getByRole('listbox', { name: 'Font family' }), { key: 'Escape' });
+    fireEvent.keyDown(screen.getByRole('listbox', { name: 'All fonts' }), { key: 'Escape' });
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     await waitFor(() => {
       expect(trigger).toHaveFocus();
@@ -104,23 +104,47 @@ describe('FontFamilyPicker', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
-  it('opens from trigger arrow keys, toggles closed on trigger click, and closes on tab without restoring focus', async () => {
+  it('opens from trigger arrow keys, toggles closed on trigger click, and closes when Tab leaves it', async () => {
     const user = userEvent.setup();
     const { outsideButton, trigger } = renderFontFamilyPicker();
 
     trigger.focus();
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
-    expect(screen.getByRole('listbox', { name: 'Font family' })).toBeInTheDocument();
+    expect(screen.getByRole('listbox', { name: 'All fonts' })).toHaveFocus();
 
     await user.click(trigger);
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
 
+    // Tab on the list, the menu's last stop, goes on from the control: to the next button.
     fireEvent.keyDown(trigger, { key: 'ArrowUp' });
-    const listbox = screen.getByRole('listbox', { name: 'Font family' });
-    fireEvent.keyDown(listbox, { key: 'Tab' });
-
+    await user.tab();
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next font' })).toHaveFocus();
     expect(outsideButton).not.toHaveFocus();
+
+    // Back from the header, its first, goes back to the control.
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    await user.tab({ shift: true });
+    expect(screen.getByRole('button', { name: 'All fonts' })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('closes when the focus goes elsewhere, and not when it goes to the trigger', async () => {
+    const user = userEvent.setup();
+    const { outsideButton, trigger } = renderFontFamilyPicker();
+
+    await user.click(trigger);
+    act(() => trigger.focus());
+    expect(screen.getByRole('listbox', { name: 'All fonts' })).toBeInTheDocument();
+
+    await user.click(trigger);
+    await user.click(trigger);
+    expect(screen.getByRole('listbox', { name: 'All fonts' })).toHaveFocus();
+    act(() => outsideButton.focus());
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(outsideButton).toHaveFocus();
   });
 
   it('falls back to the first option when the current value is missing', async () => {
@@ -131,7 +155,7 @@ describe('FontFamilyPicker', () => {
 
     await user.click(trigger);
 
-    const listbox = screen.getByRole('listbox', { name: 'Font family' });
+    const listbox = screen.getByRole('listbox', { name: 'All fonts' });
     expect(listbox.getAttribute('aria-activedescendant')).toContain('option-0');
   });
 
@@ -250,7 +274,7 @@ describe('FontFamilyPicker families', () => {
 
     await user.click(trigger);
 
-    const menu = screen.getByRole('listbox', { name: 'Font family' });
+    const menu = screen.getByRole('listbox', { name: 'All fonts' });
     expect(
       [...menu.querySelectorAll('[role="option"]')].map((row) => row.textContent),
     ).toEqual(['Arial', 'Barlow', 'Georgia']);
@@ -286,7 +310,7 @@ describe('FontFamilyPicker families', () => {
 
     await user.click(trigger);
 
-    const menu = screen.getByRole('listbox', { name: 'Font family' });
+    const menu = screen.getByRole('listbox', { name: 'All fonts' });
     const family = screen.getByRole('option', { name: 'Barlow' });
     expect(family).toHaveAttribute('aria-selected', 'true');
     expect(menu.getAttribute('aria-activedescendant')).toBe(family.id);
@@ -303,7 +327,7 @@ describe('FontFamilyPicker families', () => {
     const { onChange, trigger } = renderFamilyPicker();
 
     await user.click(trigger);
-    const menu = screen.getByRole('listbox', { name: 'Font family' });
+    const menu = screen.getByRole('listbox', { name: 'All fonts' });
     await user.keyboard('{ArrowDown}{Enter}');
 
     // The submenu opens on the regular weight when the selected font is not in it.
@@ -327,7 +351,7 @@ describe('FontFamilyPicker families', () => {
     const { onChange, trigger } = renderFamilyPicker();
 
     await user.click(trigger);
-    const menu = screen.getByRole('listbox', { name: 'Font family' });
+    const menu = screen.getByRole('listbox', { name: 'All fonts' });
     await user.keyboard('{ArrowDown}{ArrowLeft}');
     expect(screen.getByRole('listbox', { name: 'Barlow weights' })).toBeInTheDocument();
 
@@ -408,7 +432,7 @@ describe('FontFamilyPicker families', () => {
       });
 
       expect(screen.queryByRole('listbox', { name: 'Barlow weights' })).not.toBeInTheDocument();
-      expect(screen.getByRole('listbox', { name: 'Font family' })).toBeInTheDocument();
+      expect(screen.getByRole('listbox', { name: 'All fonts' })).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -447,7 +471,7 @@ describe('FontFamilyPicker families', () => {
     await user.click(screen.getByRole('option', { name: 'Barlow' }));
 
     fireEvent.pointerDown(screen.getByRole('listbox', { name: 'Barlow weights' }));
-    expect(screen.getByRole('listbox', { name: 'Font family' })).toBeInTheDocument();
+    expect(screen.getByRole('listbox', { name: 'All fonts' })).toBeInTheDocument();
 
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
@@ -558,7 +582,7 @@ describe('FontFamilyPicker imports', () => {
     // Clicking it does nothing, and the menu stays open.
     await user.click(google);
     expect(importFromFile).not.toHaveBeenCalled();
-    expect(screen.getByRole('listbox', { name: 'Font family' })).toBeInTheDocument();
+    expect(screen.getByRole('listbox', { name: 'All fonts' })).toBeInTheDocument();
   });
 
   it('does not grey Google out when the build has a key for it', async () => {
@@ -584,6 +608,7 @@ describe('FontFamilyPicker sections', () => {
 
   interface HarnessProps {
     canvasFamilies?: string[];
+    importFromFile?: () => void;
     initialFavorites?: string[];
     onChange?: (family: string) => void;
     onToggleFavorite?: (name: string) => void;
@@ -593,6 +618,7 @@ describe('FontFamilyPicker sections', () => {
   /** The picker as the editor shows it: with the import commands, the canvas's fonts and favorites that are kept. */
   function Harness({
     canvasFamilies = ['Arial'],
+    importFromFile = () => {},
     initialFavorites = [],
     onChange = () => {},
     onToggleFavorite,
@@ -609,7 +635,7 @@ describe('FontFamilyPicker sections', () => {
       [onToggleFavorite],
     );
     return (
-      <FontImportProvider importFromFile={() => {}} importFromGoogle={null}>
+      <FontImportProvider importFromFile={importFromFile} importFromGoogle={null}>
         <FontMenuProvider
           canvasFamilies={canvasFamilies}
           favoriteNames={favoriteNames}
@@ -668,7 +694,7 @@ describe('FontFamilyPicker sections', () => {
     render(<Harness onChange={onChange} />);
 
     await user.click(screen.getByRole('button', { name: 'Font family' }));
-    const menu = screen.getByRole('listbox', { name: 'Font family' });
+    const menu = screen.getByRole('listbox', { name: 'In this canvas' });
     expect(screen.getAllByRole('button', { name: 'Add Arial to favorites' })).toHaveLength(2);
 
     await user.click(section('all').getByRole('button', { name: 'Add Arial to favorites' }));
@@ -691,7 +717,7 @@ describe('FontFamilyPicker sections', () => {
 
     expect(rowNames('favorites')).toEqual([]);
     expect(screen.getAllByRole('button', { name: 'Add Arial to favorites' })).toHaveLength(2);
-    expect(screen.getByRole('listbox', { name: 'Font family' })).toBeInTheDocument();
+    expect(screen.getByRole('listbox', { name: 'All fonts' })).toBeInTheDocument();
   });
 
   it('stars a family as a whole, by its name', async () => {
@@ -725,9 +751,11 @@ describe('FontFamilyPicker sections', () => {
     for (const row of rows) {
       expect(row).toHaveAttribute('aria-selected', 'true');
     }
-    expect(
-      screen.getByRole('listbox', { name: 'Font family' }).getAttribute('aria-activedescendant'),
-    ).toBe(section('canvas').getByRole('option', { name: 'Georgia' }).id);
+    const canvasList = screen.getByRole('listbox', { name: 'In this canvas' });
+    expect(canvasList).toHaveFocus();
+    expect(canvasList.getAttribute('aria-activedescendant')).toBe(
+      section('canvas').getByRole('option', { name: 'Georgia' }).id,
+    );
   });
 
   it('moves through the rows of all sections with the arrow keys', async () => {
@@ -736,9 +764,11 @@ describe('FontFamilyPicker sections', () => {
     render(<Harness canvasFamilies={['Georgia']} onChange={onChange} value="Georgia" />);
 
     await user.click(screen.getByRole('button', { name: 'Font family' }));
-    const menu = screen.getByRole('listbox', { name: 'Font family' });
-    // From the one row of the canvas, past the empty favorites, into the full list.
+    const menu = screen.getByRole('listbox', { name: 'All fonts' });
+    // From the one row of the canvas, past the empty favorites, into the full
+    // list, whose own list takes the focus.
     await user.keyboard('{ArrowDown}');
+    expect(menu).toHaveFocus();
     expect(menu.getAttribute('aria-activedescendant')).toBe(
       section('all').getByRole('option', { name: 'Arial' }).id,
     );
@@ -746,7 +776,9 @@ describe('FontFamilyPicker sections', () => {
     expect(menu.getAttribute('aria-activedescendant')).toBe(
       section('all').getByRole('option', { name: 'Georgia' }).id,
     );
-    await user.keyboard('{Home}{ArrowDown}{Enter}');
+    await user.keyboard('{Home}');
+    expect(screen.getByRole('listbox', { name: 'In this canvas' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}{Enter}');
 
     expect(onChange).toHaveBeenCalledWith('Arial');
   });
@@ -756,7 +788,7 @@ describe('FontFamilyPicker sections', () => {
     const { unmount } = render(<Harness />);
 
     await user.click(screen.getByRole('button', { name: 'Font family' }));
-    const menu = screen.getByRole('listbox', { name: 'Font family' });
+    const menu = screen.getByRole('listbox', { name: 'In this canvas' });
     const header = screen.getByRole('button', { name: 'All fonts' });
     await user.click(header);
 
@@ -781,5 +813,126 @@ describe('FontFamilyPicker sections', () => {
     expect(screen.getByRole('button', { name: 'Import' })).toHaveAttribute('aria-expanded', 'false');
     await user.click(screen.getByRole('button', { name: 'All fonts' }));
     expect(rowNames('all')).toEqual(['Arial', 'Barlow', 'Georgia']);
+  });
+
+  /** The role and name of what has the focus. */
+  function focused() {
+    const element = document.activeElement as HTMLElement;
+    const name = element.getAttribute('role') === 'listbox'
+      ? document.getElementById(element.getAttribute('aria-labelledby') ?? '')?.textContent
+      : element.textContent;
+    return `${element.getAttribute('role') ?? element.tagName.toLowerCase()}: ${name}`;
+  }
+
+  it('reaches the headers and the import commands with Tab, and only the list the keyboard is in', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.click(screen.getByRole('button', { name: 'Font family' }));
+    expect(focused()).toBe('listbox: In this canvas▾');
+
+    await user.tab({ shift: true });
+    expect(focused()).toBe('button: In this canvas▾');
+    await user.tab({ shift: true });
+    await user.tab({ shift: true });
+    await user.tab({ shift: true });
+    expect(focused()).toBe('button: Import▾');
+
+    const stops = [];
+    for (let stop = 0; stop < 6; stop += 1) {
+      await user.tab();
+      stops.push(focused());
+    }
+    expect(stops).toEqual([
+      'button: Import font from file…',
+      'button: Import font from Google…',
+      'button: In this canvas▾',
+      'listbox: In this canvas▾',
+      'button: Favorites▾',
+      'button: All fonts▾',
+    ]);
+    // The arrows carry the keyboard into the full list, which takes its place in the order of Tab.
+    await user.tab({ shift: true });
+    await user.tab({ shift: true });
+    await user.keyboard('{ArrowDown}');
+    expect(focused()).toBe('listbox: All fonts▾');
+    expect(screen.getByRole('listbox', { name: 'In this canvas' })).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('listbox', { name: 'All fonts' })).toHaveAttribute('tabindex', '0');
+  });
+
+  it('runs the headers and the import commands from the keyboard', async () => {
+    const user = userEvent.setup();
+    const importFromFile = vi.fn();
+    render(<Harness importFromFile={importFromFile} />);
+
+    await user.click(screen.getByRole('button', { name: 'Font family' }));
+    await user.tab();
+    await user.tab();
+    expect(focused()).toBe('button: All fonts▾');
+    await user.keyboard('{Enter}');
+    expect(rowNames('all')).toEqual([]);
+    expect(focused()).toBe('button: All fonts▸');
+    await user.keyboard(' ');
+    expect(rowNames('all')).toEqual(['Arial', 'Barlow', 'Georgia']);
+
+    for (let stop = 0; stop < 5; stop += 1) {
+      await user.tab({ shift: true });
+    }
+    expect(focused()).toBe('button: Import font from file…');
+    await user.keyboard('{Enter}');
+    expect(importFromFile).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('stars the active row with *, and takes the star away again', async () => {
+    const user = userEvent.setup();
+    const onToggleFavorite = vi.fn();
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} onToggleFavorite={onToggleFavorite} />);
+
+    await user.click(screen.getByRole('button', { name: 'Font family' }));
+    await user.keyboard('*');
+    expect(onToggleFavorite).toHaveBeenLastCalledWith('Arial');
+    expect(rowNames('favorites')).toEqual(['Arial']);
+    expect(screen.getAllByRole('button', { name: 'Remove Arial from favorites' })).toHaveLength(3);
+
+    // A family is starred as a whole, from any of its rows.
+    await user.keyboard('{End}{ArrowUp}*');
+    expect(onToggleFavorite).toHaveBeenLastCalledWith('Barlow');
+    expect(rowNames('favorites')).toEqual(['Arial', 'Barlow']);
+
+    await user.keyboard('{Home}*');
+    expect(rowNames('favorites')).toEqual(['Barlow']);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('listbox', { name: 'In this canvas' })).toHaveFocus();
+  });
+
+  it('closes on Escape from a header, with the focus back on the trigger', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const trigger = screen.getByRole('button', { name: 'Font family' });
+
+    await user.click(trigger);
+    await user.tab({ shift: true });
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(trigger).toHaveFocus();
+    });
+  });
+
+  it('gives the focus to the header of a section that closes around it', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.click(screen.getByRole('button', { name: 'Font family' }));
+    await user.keyboard('{End}');
+    expect(focused()).toBe('listbox: All fonts▾');
+    await user.click(screen.getByRole('button', { name: 'All fonts' }));
+
+    expect(rowNames('all')).toEqual([]);
+    expect(focused()).toBe('button: All fonts▸');
+    expect(screen.getByRole('listbox', { name: 'In this canvas' })).toBeInTheDocument();
   });
 });

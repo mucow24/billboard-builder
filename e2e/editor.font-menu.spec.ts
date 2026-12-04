@@ -47,7 +47,7 @@ const GOOGLE_FONTS: GoogleFontFixture[] = [
 ];
 
 const trigger = (page: Page) => page.getByTestId('font-family-picker-trigger');
-const menu = (page: Page) => page.getByTestId('font-family-picker-listbox');
+const menu = (page: Page) => page.getByTestId('font-family-picker-scroller');
 /** A section of the menu: 'import', 'canvas', 'favorites' or 'all'. */
 const section = (page: Page, id: string) => page.getByTestId(`font-menu-section-${id}`);
 /** The full list. A font is also a row of each other section it belongs to. */
@@ -494,6 +494,47 @@ test.describe('font menu', () => {
     await page.mouse.move(300, 300, { steps: 5 });
     await expect(submenu(page)).toHaveCount(0);
     await expect(menu(page)).toBeVisible();
+  });
+
+  test('reaches the star, the headers and the import commands from the keyboard', async ({ page }) => {
+    await openEditorWithSelectedText(page);
+    await waitForBundledFonts(page);
+    await trigger(page).focus();
+    await page.keyboard.press('ArrowDown');
+
+    // The menu opens on the canvas's font, in that section's own list.
+    const canvasList = section(page, 'canvas').getByRole('listbox');
+    await expect(canvasList).toBeFocused();
+
+    // * stars the row the keyboard is on.
+    await page.keyboard.press('*');
+    await expect(section(page, 'favorites').getByRole('option')).toHaveText(['Arial']);
+    await expect(canvasList).toBeFocused();
+
+    // Back along the Tab stops: the section's header, then the import commands.
+    await page.keyboard.press('Shift+Tab');
+    await expect(section(page, 'canvas').locator('.font-menu-section-toggle')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByRole('button', { name: 'Import font from Google…' })).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByRole('button', { name: 'Import font from file…' })).toBeFocused();
+
+    // On past the list to the last header, which closes and opens its section.
+    for (let stop = 0; stop < 5; stop += 1) {
+      await page.keyboard.press('Tab');
+    }
+    const allHeader = allFonts(page).locator('.font-menu-section-toggle');
+    await expect(allHeader).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(allHeader).toHaveAttribute('aria-expanded', 'false');
+    await expect(allFonts(page).getByRole('option')).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await expect(allHeader).toHaveAttribute('aria-expanded', 'true');
+
+    // Tab past the last stop leaves the menu, which closes, for what follows the font control.
+    await page.keyboard.press('Tab');
+    await expect(menu(page)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Next font' })).toBeFocused();
   });
 
   test('stars a font in every section that lists it, and keeps favorites across a reload, imported fonts too', async ({ page }) => {
