@@ -208,10 +208,24 @@ describe("colour literals", () => {
     expect(colorKey("rgba(var(--x), 0.5)")).toBeNull();
   });
 
+  it("reads hsl() and hsla() by value, the same as the hex or rgb() of their colour", () => {
+    expect(colorKey("hsl(0, 0%, 100%)")).toBe(colorKey("#fff"));
+    expect(colorKey("hsl(120deg 100% 25%)")).toBe(colorKey("rgb(0, 128, 0)"));
+    expect(colorKey("hsla(240, 100%, 50%, 0.5)")).toBe(colorKey("rgba(0, 0, 255, 0.5)"));
+    expect(colorKey("hsl(0.5turn 100% 50% / 50%)")).toBe(colorKey("rgba(0, 255, 255, 0.5)"));
+    expect(colorKey("hsl(210, 40%, 20%)")).toBe(colorKey("#1f3347"));
+  });
+
   it("finds the literals of a value, not those in strings, url()s or words", () => {
     expect(
       colorLiterals("0 1px #102030, inset 0 0 0 1px rgba(1, 2, 3, 0.5), url(\"a.svg#fff\") 'white' var(--white-ish)"),
     ).toEqual(["#102030", "rgba(1, 2, 3, 0.5)"]);
+  });
+
+  it("reads no named colour in a font's name", () => {
+    expect(colorLiterals("Archivo Black, sans-serif", "font-family")).toEqual([]);
+    expect(colorLiterals("700 1rem Archivo Black, sans-serif", "font")).toEqual([]);
+    expect(colorLiterals("1px solid Black", "border")).toEqual(["Black"]);
   });
 
   it("reports a colour used twice, a literal of a token's colour, and two tokens of one colour", () => {

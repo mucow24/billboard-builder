@@ -34,10 +34,11 @@
  *    token: a custom property of src/styles/tokens.css whose value is that
  *    literal, used through var(). A literal equal to a token's colour is
  *    reported too, and so are two tokens of one colour. Colours are compared
- *    by value (`#fff` is `rgb(255, 255, 255)`). Literals are hex colours,
- *    rgb(), rgba(), hsl() and hsla() of numbers, and the named colours in
- *    `NAMED_COLORS`; `transparent` and `currentColor` are keywords, not
- *    literals. Colours written in TypeScript (the canvas's document colours,
+ *    by value (`#fff` is `rgb(255, 255, 255)` and `hsl(0, 0%, 100%)`).
+ *    Literals are hex colours, rgb(), rgba(), hsl() and hsla() of numbers,
+ *    and the named colours in `NAMED_COLORS`, except in the value of a font
+ *    property, where they are words of a font's name ("Archivo Black");
+ *    `transparent` and `currentColor` are keywords, not literals. Colours written in TypeScript (the canvas's document colours,
  *    the generators' palettes, a few inline styles) are out of scope: they
  *    share the syntax with the chrome's but are not the chrome's palette.
  *
@@ -345,18 +346,37 @@ export function colorKey(literal) {
   const match = /^(rgba?|hsla?)\((.*)\)$/.exec(text);
   if (!match) return null;
   const parts = match[2].trim().split(/\s*[,/]\s*|\s+/);
-  if (match[1].startsWith("hsl")) return `hsla(${parts.slice(0, 3).join(",")},${parts[3] ?? 1})`;
   const channel = (part) => (part.endsWith("%") ? Math.round((parseFloat(part) * 255) / 100) : Number(part));
   const alpha = parts[3] === undefined ? 1 : parts[3].endsWith("%") ? parseFloat(parts[3]) / 100 : Number(parts[3]);
-  return `rgba(${parts.slice(0, 3).map(channel).join(",")},${alpha})`;
+  const rgb = match[1].startsWith("hsl") ? hslToRgb(parts) : parts.slice(0, 3).map(channel);
+  return `rgba(${rgb.join(",")},${alpha})`;
 }
 
-/** The colour literals of a declaration's value, strings and url()s left out. */
-export function colorLiterals(value) {
+const HUE_UNITS = { deg: 1, grad: 360 / 400, rad: 180 / Math.PI, turn: 360 };
+
+/** The red, green and blue (0 to 255) of an hsl()'s hue, saturation and lightness. */
+function hslToRgb([hue, saturation, lightness]) {
+  const unit = /[a-z]+$/.exec(hue)?.[0] ?? "deg";
+  const h = (((parseFloat(hue) * (HUE_UNITS[unit] ?? 1)) % 360) + 360) % 360;
+  const s = parseFloat(saturation) / 100;
+  const l = parseFloat(lightness) / 100;
+  const k = (n) => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  return [0, 8, 4].map((n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)))));
+}
+
+/** A property whose value may name a font: a named colour there is a word of the font's name ("Archivo Black"). */
+const FONT_PROPERTY = /(?:^|-)font(?:-|$)/;
+
+/** The colour literals of a declaration's value, strings and url()s left out, and named colours in a font's name. */
+export function colorLiterals(value, property = "") {
   const bare = value
     .replace(/\burl\([^)]*\)/gi, "")
     .replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, "");
-  return [...bare.matchAll(COLOR_PATTERN)].map((match) => match[0]).filter((literal) => colorKey(literal) !== null);
+  return [...bare.matchAll(COLOR_PATTERN)]
+    .map((match) => match[0])
+    .filter((literal) => !(FONT_PROPERTY.test(property) && NAMED_RGB[literal.toLowerCase()]))
+    .filter((literal) => colorKey(literal) !== null);
 }
 
 /**
@@ -372,7 +392,7 @@ export function findRepeatedColors(sheets, tokensFile) {
   for (const [file, rules] of sheets) {
     for (const rule of rules) {
       for (const { property, value, line } of rule.declarations) {
-        for (const literal of colorLiterals(value)) {
+        for (const literal of colorLiterals(value, property)) {
           const key = colorKey(literal);
           if (file === tokensFile && property.startsWith("--") && value.trim() === literal) {
             if (tokens.has(key)) {
