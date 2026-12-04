@@ -18,9 +18,9 @@ import type { CanvasItem, TextCanvasItem } from '../../document/documentTypes';
 import { parseFontSourceName } from '../../fonts/fontModel';
 import { createPixiRendererHandle } from '../renderer/pixiRendererHandle';
 import { extractStraightAlphaCanvas } from '../renderer/straightAlphaExtract';
+import { getMaxTextureSize } from '../../geometry/rasterCaps';
 import type { BBTestApi } from './canvasTestApi';
 import { plugInName, rasteriseTextCell } from './proofPlugIn';
-import { getMaxTextureSize } from '../../geometry/rasterCaps';
 import { fontOutlinesSettled } from '../../text/fontOutlines';
 import { pairOnOneGrid, pixiGeneratorRasteriser, type TextCellPair, type TextCellInput } from './textCellRaster';
 
