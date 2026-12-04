@@ -3,7 +3,7 @@
   "name": "Proof kit: text matrix",
   "canvas": {
     "width": 2816,
-    "height": 9176
+    "height": 9336
   },
   "background": "#ffffff00",
   "fonts": [
@@ -7981,6 +7981,53 @@
       },
       "stroke": "#2563ebff",
       "strokeWidth": 2
+    },
+    {
+      "id": "tag-gradient-see-through-48",
+      "kind": "text",
+      "name": "tag-gradient-see-through-48",
+      "x": 40,
+      "y": 9216,
+      "width": 2168,
+      "height": 80,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "lockAspectRatio": false,
+      "hidden": false,
+      "opacity": 1,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0,
+      "text": "A <gradient start=#2563ebff end=#f59e0b00 angle=90>fading</gradient> tag",
+      "fontFamily": "Barlow",
+      "fontSize": 48,
+      "fontStyle": "normal",
+      "fontWeight": "normal",
+      "underline": false,
+      "strikethrough": false,
+      "fill": "#1f2937",
+      "secondaryFill": "#1f2937",
+      "gradientEnabled": false,
+      "gradientAngle": 0,
+      "align": "left",
+      "verticalAlign": "top",
+      "lineHeight": 1.1,
+      "letterSpacing": 0,
+      "padding": {
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      "stroke": "#000000ff",
+      "strokeWidth": 0
     }
   ]
 }

@@ -5,7 +5,7 @@ before and after it, on this machine, and comparing the pixels. Nothing is
 compared with stored pictures: glyph and filter pixels depend on the GPU, its
 driver and the Chrome build.
 
-- `e2e/proof/documents/text-matrix.json`: 169 text cells (fonts, sizes,
+- `e2e/proof/documents/text-matrix.json`: 170 text cells (fonts, sizes,
   wrapping, alignment, spacing, outlines, shadows, gradients, tags, emoji,
   the resolution clamp), each with a class in `text-matrix.cells.json`.
   Classes that take a limit of their own: centred and right-aligned tagged

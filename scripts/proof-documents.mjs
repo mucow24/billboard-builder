@@ -285,6 +285,12 @@ cell("faked-bold-outline-joiner-48", "faked-bold-joiner", 48, {
   strokeWidth: 2,
 });
 
+// A tagged gradient that fades to transparent: its stops' alpha shows on the
+// canvas, in PNG and in SVG alike (decision 14).
+cell("tag-gradient-see-through-48", "gradient", 48, {
+  text: `A <gradient start=${BLUE}ff end=${AMBER}00 angle=90>fading</gradient> tag`,
+});
+
 function rotatedBounds(width, height, degrees) {
   const angle = (degrees * Math.PI) / 180;
   const cos = Math.cos(angle);
