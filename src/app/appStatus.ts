@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import { downloadBlob } from '../editor/io/download';
 import { onUpgradeBlockedChange } from '../editor/persistence/indexedDbEditorDatabase';
+import { onUploadedFontSetAside } from '../editor/persistence/uploadedFontPersistenceService';
 import {
   discardSetAside,
   listSetAside,
@@ -113,6 +114,12 @@ export async function refreshSetAside(): Promise<void> {
   }
 }
 
+// An imported font that cannot be read is set aside whenever it is read: when
+// a canvas, a favorite or an export needs it, or by the prune.
+onUploadedFontSetAside(() => {
+  refreshSetAside().catch(reportFailure('Failed to list what was set aside'));
+});
+
 /**
  * The set-aside record that keeps autosave off: the one startup moved the
  * saved canvas into this session, while it is kept (or while what is kept
@@ -154,6 +161,7 @@ const FILE_LABELS: Record<SetAsideRecord['source'], string> = {
   'favorite-record': 'favorite',
   'favorite-font-record': 'favorite-font',
   'favorite-order-record': 'favorite-order',
+  'uploaded-font-record': 'imported-font',
 };
 
 /** The name of the file a set-aside record downloads as: JSON when it is JSON, text otherwise. */
@@ -169,13 +177,42 @@ export function setAsideFileName(record: SetAsideSummary, text: string): string 
   return `unreadable-${FILE_LABELS[record.source]}-${stamp}.${extension}`;
 }
 
+function isArrayBuffer(value: unknown): value is ArrayBuffer {
+  // Not instanceof: a buffer read from IndexedDB may come from another realm.
+  return Object.prototype.toString.call(value) === '[object ArrayBuffer]';
+}
+
+function toBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  // In chunks: one call with every byte of a font as an argument overflows the stack.
+  for (let start = 0; start < bytes.length; start += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
+  }
+  return btoa(binary);
+}
+
+/**
+ * A set-aside value as the text it downloads as: a string as it is, anything
+ * else as JSON, with the bytes of a buffer (an imported font's file), which
+ * JSON would write as `{}`, as `{ "base64": ... }`.
+ */
+export function setAsideText(raw: unknown): string {
+  if (typeof raw === 'string') {
+    return raw;
+  }
+  return JSON.stringify(raw, (_key, value: unknown) =>
+    isArrayBuffer(value) ? { base64: toBase64(value) } : value,
+  );
+}
+
 /** Downloads the set-aside record `id` exactly as it was stored. Rejects when it cannot be read. */
 export async function downloadSetAsideRecord(id: string): Promise<void> {
   const record = await readSetAside(id);
   if (!record) {
     throw new Error('It is no longer stored.');
   }
-  const text = typeof record.raw === 'string' ? record.raw : JSON.stringify(record.raw);
+  const text = setAsideText(record.raw);
   downloadBlob(new Blob([text], { type: 'text/plain' }), setAsideFileName(record, text));
 }
 
