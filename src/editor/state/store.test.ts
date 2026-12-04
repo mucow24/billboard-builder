@@ -338,11 +338,26 @@ describe('editor store history', () => {
     const item = createRectangleItem();
     useEditorStore.getState().dispatch({ type: 'add_node', item });
 
-    useEditorStore.getState().updateSelectedItem({ width: 512, height: 256 });
+    useEditorStore.getState().updateSelectionItems({ width: 512, height: 256 });
 
     const updatedItem = getEditorState().document.nodes.flatMap(collectLeafItems)[0];
     expect(updatedItem.width).toBe(512);
     expect(updatedItem.height).toBe(256);
+  });
+
+  it('updates the one item of a selected group that holds only it, as one undo step', () => {
+    // The editor cannot make such a group, but a file, a paste or a
+    // favourite can hold one.
+    const item = createRectangleItem({ id: 'only' });
+    const group = createGroupNode([item], 'Single');
+    useEditorStore.getState().loadDocument({ ...createDefaultProjectDocument(), nodes: [group] });
+    useEditorStore.getState().selectSingleNode(group.id);
+
+    useEditorStore.getState().updateSelectionItems({ width: 512 });
+
+    expect(getNodeById(getEditorState().document.nodes, 'only')).toMatchObject({ width: 512 });
+    useEditorStore.getState().undo();
+    expect(getNodeById(getEditorState().document.nodes, 'only')).toMatchObject({ width: item.width });
   });
 
   it('supports convenience actions for selection, reorder and export scale', () => {
@@ -919,7 +934,7 @@ describe('editor store history', () => {
   it('treats empty undo, redo, and selection convenience actions as no-ops', () => {
     useEditorStore.getState().undo();
     useEditorStore.getState().redo();
-    useEditorStore.getState().updateSelectedItem({ width: 320 });
+    useEditorStore.getState().updateSelectionItems({ width: 320 });
     useEditorStore.getState().deleteSelectedNodes();
     useEditorStore.getState().reorderSelectedNode('front');
 
