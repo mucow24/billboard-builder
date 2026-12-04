@@ -306,6 +306,60 @@ describe('documentLibrary', () => {
       expect(storedEntry.name).toBe('After');
     });
 
+    /** Starts a save whose preview waits for the returned `finish`, so the test can act while it is under way. */
+    function startSlowSave(result: Controller) {
+      let finishPreview: (preview: string) => void = () => {};
+      capturePreview.mockReturnValueOnce(
+        new Promise<string | null>((resolve) => {
+          finishPreview = resolve;
+        }),
+      );
+      let saved: Promise<boolean> = Promise.resolve(false);
+      act(() => {
+        saved = result.current.actions.saveDocument();
+      });
+      return async () => {
+        await act(async () => {
+          finishPreview('data:image/png;base64,LATE');
+          await saved;
+        });
+      };
+    }
+
+    it('lists the document under a name typed while a save of it was under way', async () => {
+      const { result } = libraryHarness();
+      renameCanvas('Before');
+      addRectangle('first');
+      await save(result);
+      addRectangle('second');
+
+      const finishSave = startSlowSave(result);
+      renameCanvas('After');
+      await finishSave();
+
+      expect(result.current.state.entries.map((entry) => entry.name)).toEqual(['After']);
+      await waitFor(async () => {
+        const [storedEntry] = (await defaultDocumentLibraryService.listEntries()).entries;
+        expect(storedEntry.name).toBe('After');
+      });
+    });
+
+    it('lists a document saved for the first time under a name typed while the save was under way', async () => {
+      const { result } = libraryHarness();
+      renameCanvas('Before');
+      addRectangle('first');
+
+      const finishSave = startSlowSave(result);
+      renameCanvas('After');
+      await finishSave();
+
+      expect(result.current.state.entries.map((entry) => entry.name)).toEqual(['After']);
+      await waitFor(async () => {
+        const [storedEntry] = (await defaultDocumentLibraryService.listEntries()).entries;
+        expect(storedEntry.name).toBe('After');
+      });
+    });
+
     it('renames the open document in the editor when it is renamed in the library', async () => {
       const { result } = libraryHarness();
       addRectangle('first');

@@ -200,6 +200,10 @@ async function storeInLibrary(
     entries: upsertLibraryEntry(state.entries, entry),
     previews: preview === null ? state.previews : { ...state.previews, [entry.id]: preview },
   }));
+  // The entry is named as the save began. A name typed while it was under
+  // way went to the entry before this one was stored over it, or, on a first
+  // save, found no entry to go to: list the document under its name now.
+  followDocumentName(useEditorStore.getState().editor.document.name);
 }
 
 /**
