@@ -15,7 +15,7 @@ import {
   type ResizeHandle,
 } from '../interactionGeometry';
 import type { RenderableCanvasItem } from '../renderAdapter';
-import { getRenderBox } from '../transformGeometry';
+import { getRenderBox } from '../../geometry/renderBox';
 import type { HoverOutline } from './hoverOutline';
 import {
   BASE_POLYGON_SELECTION_OUTSET,

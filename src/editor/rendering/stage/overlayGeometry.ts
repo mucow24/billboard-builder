@@ -8,7 +8,7 @@ import {
   type Point,
   type ResizeHandle,
 } from '../interactionGeometry';
-import { getRenderBox } from '../transformGeometry';
+import { getRenderBox } from '../../geometry/renderBox';
 
 const BASE_HANDLE_RADIUS = 8;
 const BASE_HANDLE_STROKE_WIDTH = 2;

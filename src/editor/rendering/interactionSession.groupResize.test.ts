@@ -12,7 +12,7 @@ import {
   type SessionWithModifiers,
 } from './interactionSession';
 import { rotatePoint } from './selectionGeometry';
-import type { Point } from './transformGeometry';
+import type { Point } from '../geometry/renderBox';
 
 const canvasBounds = { x: 0, y: 0, width: 4000, height: 4000 };
 

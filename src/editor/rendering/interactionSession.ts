@@ -19,7 +19,7 @@ import {
   buildGroupRotatePreviews,
   getGroupResizeFrame,
 } from './groupTransforms';
-import type { RenderBox } from './transformGeometry';
+import type { RenderBox } from '../geometry/renderBox';
 import {
   getItemSelectionPoints,
   getRigidTurn,

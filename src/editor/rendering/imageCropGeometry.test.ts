@@ -11,7 +11,7 @@ import {
 } from './imageCropGeometry';
 import { localToStage, stageToLocal } from './interactionGeometry';
 import { getItemAABB } from './selectionGeometry';
-import { getRenderBox } from './transformGeometry';
+import { getRenderBox } from '../geometry/renderBox';
 
 describe('image crop geometry', () => {
   it('derives the full image transform item from a cropped visible image', () => {

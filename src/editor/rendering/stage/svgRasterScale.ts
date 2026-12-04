@@ -1,4 +1,4 @@
-import { clampRasterResolution } from './rasterCaps';
+import { clampRasterResolution } from '../../geometry/rasterCaps';
 
 // SVG image items are vector sources, so their texture can be rasterized at
 // whatever resolution the current presentation needs instead of being stuck at

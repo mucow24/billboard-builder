@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { rgba } from './colorUtils';
+import { rgba } from '../color/colorUtils';
 import { scanlinesGeneratorSpec } from './scanlinesGenerator';
 
 function createMockContext() {

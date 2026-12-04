@@ -2,7 +2,7 @@ import {
   buildImageMirrorChange,
   buildResetImageCropChange,
   isImageCropped,
-} from '../../rendering/imagePresentation';
+} from '../../geometry/imagePresentation';
 import {
   renderMirrorField,
   renderTextActionField,

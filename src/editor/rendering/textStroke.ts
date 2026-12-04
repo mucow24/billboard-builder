@@ -8,7 +8,7 @@
  * room the stroke needs; a mitered one reaches several times as far at the
  * sharp corners of letters such as "M" and "V".
  */
-import { splitColorAlpha } from '../generators/colorUtils';
+import { splitColorAlpha } from '../color/colorUtils';
 import type { TextCanvasItem } from '../document/documentTypes';
 import { snapPaddingToTexels } from './textInkOverhang';
 

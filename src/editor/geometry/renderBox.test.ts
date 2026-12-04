@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getRenderBox } from './transformGeometry';
+import { getRenderBox } from './renderBox';
 import {
   createEllipseItem,
   createLineItem,

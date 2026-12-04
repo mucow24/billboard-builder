@@ -12,8 +12,8 @@
  * Vertex-list editing operations (insert/remove/bounds) live in
  * `src/editor/document/polygonVertices.ts` with the document model.
  */
-import type { PolygonVertex } from '../../document/documentTypes';
-import { polygonEdgeCount } from '../../document/polygonVertices';
+import type { PolygonVertex } from '../document/documentTypes';
+import { polygonEdgeCount } from '../document/polygonVertices';
 
 // Edges shorter than this collapse the corner-trim math (division by ~0), so
 // path building falls back to straight segments.

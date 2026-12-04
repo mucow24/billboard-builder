@@ -1,6 +1,6 @@
 import type { BandsGeneratorParams } from '../document/documentTypes';
 
-import { mixColor, mulberry32, rgba } from './colorUtils';
+import { mixColor, mulberry32, rgba } from '../color/colorUtils';
 import { MAX_GENERATOR_COUNT } from './generatorLimits';
 import type { GeneratorSpec } from './index';
 

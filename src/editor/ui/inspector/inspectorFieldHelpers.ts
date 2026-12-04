@@ -3,7 +3,7 @@ import type {
   GradientFillItem,
 } from '../../document/documentTypes';
 import { localToStage, rotateVector } from '../../rendering/interactionGeometry';
-import { getRenderBox } from '../../rendering/transformGeometry';
+import { getRenderBox } from '../../geometry/renderBox';
 import {
   renderGradientFillField,
 } from './selectionInspectorRenderers';

@@ -51,13 +51,6 @@ export const layerDebt = {
   ],
   io: [
     'rendering/renderer/canvasRendererTypes.ts', // TEMPORARY until 4.4: exportPng.ts, documentPreview.ts and exportPng.test.ts.
-    'rendering/geometry/colorAdjustmentMatrix.ts', // TEMPORARY until 3.0: svg/svgPrimitives.ts.
-    'rendering/geometry/gradientGeometry.ts', // TEMPORARY until 3.0: svg/svgPrimitives.ts and svg/svgText.ts.
-    'rendering/geometry/ngonGeometry.ts', // TEMPORARY until 3.0: svg/svgPrimitives.ts.
-    'rendering/geometry/polygonGeometry.ts', // TEMPORARY until 3.0: svg/svgPrimitives.ts.
-    'rendering/imageAdjustments.ts', // TEMPORARY until 3.0: svg/svgPrimitives.ts.
-    'rendering/imagePresentation.ts', // TEMPORARY until 3.0: svg/svgPrimitives.ts.
-    'rendering/transformGeometry.ts', // TEMPORARY until 3.0: svg/svgText.ts.
     'rendering/graphemes.ts', // TEMPORARY until A3: svg/svgText.ts, svg/svgTextGlyphs.ts and svg/syntheticFontStyle.ts.
     'rendering/richTextLayout.ts', // TEMPORARY until A3: svg/svgText.ts.
     'rendering/textBaseline.ts', // TEMPORARY until A3: svg/canvasTextMeasurer.ts.
@@ -78,10 +71,7 @@ export const layerDebt = {
     'io/svg/svgText.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
   ],
   ui: [
-    'rendering/geometry/gradientGeometry.ts', // TEMPORARY until 3.0: inspector/shapeInspectorDescriptors.ts.
-    'rendering/imagePresentation.ts', // TEMPORARY until 3.0: inspector/dimensionsField.ts and inspector/imageInspectorDescriptors.ts.
     'rendering/interactionGeometry.ts', // TEMPORARY until 3.0: inspector/inspectorFieldHelpers.ts and inspector/selectionInspectorModel.test.ts.
-    'rendering/transformGeometry.ts', // TEMPORARY until 3.0: inspector/inspectorFieldHelpers.ts.
   ],
 };
 

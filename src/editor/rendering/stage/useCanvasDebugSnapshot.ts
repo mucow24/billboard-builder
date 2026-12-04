@@ -10,7 +10,7 @@ import {
   type ResizeHandle,
 } from '../interactionGeometry';
 import type { CanvasRendererHandle } from '../renderer/canvasRendererTypes';
-import { getRenderBox } from '../transformGeometry';
+import { getRenderBox } from '../../geometry/renderBox';
 import { useCanvasTestApi } from './canvasTestApi';
 import { getShapeOverlayHandlePoints } from './overlayGeometry';
 

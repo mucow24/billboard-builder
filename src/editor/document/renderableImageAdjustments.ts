@@ -1,6 +1,6 @@
 import { parseHexColor } from '../color/hexColor';
-import type { ImageAdjustments } from '../document/documentTypes';
-import { normalizeImageAdjustments } from '../document/imageAdjustments';
+import type { ImageAdjustments } from './documentTypes';
+import { normalizeImageAdjustments } from './imageAdjustments';
 
 export interface RenderableImageAdjustments {
   brightness: number;

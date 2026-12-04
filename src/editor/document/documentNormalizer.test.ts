@@ -18,7 +18,7 @@ import {
 } from './documentNormalizer';
 import type { BandsGeneratorParams, GeneratorCanvasItem, ImageCanvasItem } from './documentTypes';
 import { getAllGenerators } from '../generators';
-import { rgba } from '../generators/colorUtils';
+import { rgba } from '../color/colorUtils';
 
 describe('document normalizer', () => {
   describe('item scale', () => {

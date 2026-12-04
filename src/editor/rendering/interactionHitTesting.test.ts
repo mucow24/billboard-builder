@@ -9,7 +9,7 @@ import {
   resolveCoveredSelectionPress,
 } from './interactionHitTesting';
 import { buildRenderableCanvasItems } from './renderAdapter';
-import { getRenderBox } from './transformGeometry';
+import { getRenderBox } from '../geometry/renderBox';
 import {
   createDefaultProjectDocument,
   createGeneratorItem,

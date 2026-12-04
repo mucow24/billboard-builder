@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { BandsGeneratorParams } from '../document/documentTypes';
 
 import { bandsGeneratorSpec } from './bandsGenerator';
-import { mixColor, mulberry32, rgba } from './colorUtils';
+import { mixColor, mulberry32, rgba } from '../color/colorUtils';
 
 type Call = [string, ...unknown[]];
 

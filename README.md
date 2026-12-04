@@ -146,6 +146,7 @@ src/
   editor/
     core/               # Reducer, actions, selectors
     document/           # Types, schema, normalization, defaults
+    geometry/           # Pure geometry shared by rendering, export and the inspector
     rendering/          # Pixi canvas, geometry, snapping
     ui/                 # Toolbar, inspector, layer panel
     input/              # Keyboard and pointer-focus helpers

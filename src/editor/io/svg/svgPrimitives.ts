@@ -7,19 +7,19 @@ import type {
   PolygonCanvasItem,
   RectangleCanvasItem,
 } from '../../document/documentTypes';
-import { computeNgonPoints } from '../../rendering/geometry/ngonGeometry';
-import { buildPolygonPathSegments } from '../../rendering/geometry/polygonGeometry';
+import { computeNgonPoints } from '../../geometry/ngonGeometry';
+import { buildPolygonPathSegments } from '../../geometry/polygonGeometry';
 import {
   brightnessContrastMatrix,
   tintMatrix,
   type ColorMatrix,
-} from '../../rendering/geometry/colorAdjustmentMatrix';
-import { getRenderableImageAdjustments } from '../../rendering/imageAdjustments';
-import { getImageNodePresentation } from '../../rendering/imagePresentation';
+} from '../../color/colorMatrix';
+import { getRenderableImageAdjustments } from '../../document/renderableImageAdjustments';
+import { getImageNodePresentation } from '../../geometry/imagePresentation';
 import {
   computeGradientEndpoints,
   type GradientEndpoints,
-} from '../../rendering/geometry/gradientGeometry';
+} from '../../geometry/gradientGeometry';
 import { paintAttrs, toSvgPaint } from './svgColor';
 import { escapeXml, fmt } from './svgEscape';
 

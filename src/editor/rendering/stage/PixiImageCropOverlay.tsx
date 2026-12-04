@@ -9,7 +9,7 @@ import {
   type Point,
   type ResizeHandle,
 } from '../interactionGeometry';
-import { getRenderBox } from '../transformGeometry';
+import { getRenderBox } from '../../geometry/renderBox';
 
 import {
   getCanvasOverlayMetrics,

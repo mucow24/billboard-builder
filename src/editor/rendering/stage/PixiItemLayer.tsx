@@ -23,7 +23,7 @@ import type { FederatedPointerEvent, Filter } from 'pixi.js';
 import { gaussianBlurResolution } from './blurDownsampling';
 import { ClampingBlurFilter } from './clampingBlurFilter';
 import { DownsampledDropShadowFilter } from './downsampledDropShadowFilter';
-import { clampRasterResolution, getMaxTextureSize } from './rasterCaps';
+import { clampRasterResolution, getMaxTextureSize } from '../../geometry/rasterCaps';
 
 import type {
   CanvasItem,
@@ -40,16 +40,16 @@ import { drawnText, getTextFontRegistrationCount, textFontFamilies } from '../..
 import { subscribeToFontRegistrations } from '../../fonts/fontRegistrations';
 import { usesBold } from '../../fonts/boldWeight';
 import { getDrawnFontItem, getRenderableCombinedFontStyle } from '../../fonts/fontStyles';
-import { getRenderableImageAdjustments } from '../imageAdjustments';
-import { computeGradientEndpoints, computeGradientTextureMatrix } from '../geometry/gradientGeometry';
-import { computeNgonPoints } from '../geometry/ngonGeometry';
+import { getRenderableImageAdjustments } from '../../document/renderableImageAdjustments';
+import { computeGradientEndpoints, computeGradientTextureMatrix } from '../../geometry/gradientGeometry';
+import { computeNgonPoints } from '../../geometry/ngonGeometry';
 import {
   buildPolygonPathSegments,
   distanceToPolygonEdges,
   pointInPolygonVertices,
-} from '../geometry/polygonGeometry';
-import { brightnessContrastMatrix, tintMatrix } from '../geometry/colorAdjustmentMatrix';
-import { getImageNodePresentation } from '../imagePresentation';
+} from '../../geometry/polygonGeometry';
+import { brightnessContrastMatrix, tintMatrix } from '../../color/colorMatrix';
+import { getImageNodePresentation } from '../../geometry/imagePresentation';
 import type { Point } from '../interactionGeometry';
 import type { RenderableCanvasItem } from '../renderAdapter';
 import { parseRichText } from '../../document/richText';
@@ -68,7 +68,7 @@ import {
 } from '../textMeasurement';
 import { useGeneratorCanvas } from '../../generators/useGeneratorCanvas';
 import { bakeItemScale } from '../../document/itemScale';
-import { getRenderBox } from '../transformGeometry';
+import { getRenderBox } from '../../geometry/renderBox';
 import { useImageElement } from '../useImageElement';
 import { useSvgImageCanvas } from '../useSvgImageCanvas';
 import { computeSvgPixelScale } from './svgRasterScale';
@@ -949,7 +949,7 @@ function buildImageAdjustmentFilters(
 
   const filters: Filter[] = [];
 
-  // Matrix math lives in ../geometry/colorAdjustmentMatrix so the SVG exporter
+  // Matrix math lives in ../../color/colorMatrix so the SVG exporter
   // emits the identical adjustment via <feColorMatrix>.
   const brightnessContrast = brightnessContrastMatrix(adj.brightness, adj.contrast);
   if (brightnessContrast) {

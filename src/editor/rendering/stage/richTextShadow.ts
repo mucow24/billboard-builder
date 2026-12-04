@@ -27,7 +27,7 @@ import { shadowBlurReach } from '../textInkOverhang';
 import { shadowCanvasRects } from '../textShadowCanvas';
 import type { TexelRect } from '../textShadowCanvas';
 import { strokedTextPlacement } from '../textStroke';
-import { clampRasterResolution, getMaxTextureSize } from './rasterCaps';
+import { clampRasterResolution, getMaxTextureSize } from '../../geometry/rasterCaps';
 import { measureTextRasterPadding } from './textRasterPadding';
 
 /** A fragment the shadow is cast from. */

@@ -7,7 +7,7 @@ import {
 import { normalizeRectFromPoints, rotateGroupPointerDelta } from '../interactionSession';
 import { getGroupResizeFrame } from '../groupTransforms';
 import { getSelectionFrameForRotation } from '../selectionGeometry';
-import { getRenderBox } from '../transformGeometry';
+import { getRenderBox } from '../../geometry/renderBox';
 import {
   getCanvasOverlayMetrics,
   getResizeHandleViewportRects,

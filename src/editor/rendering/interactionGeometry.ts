@@ -16,9 +16,9 @@ import type {
 } from '../document/documentTypes';
 import { scaleItemStyle } from '../document/itemStyleScale';
 import { polygonBounds, translatePolygonVertices } from '../document/polygonVertices';
-import { scaleImageSourceTransform } from './imagePresentation';
+import { scaleImageSourceTransform } from '../geometry/imagePresentation';
 import { getItemAABB } from './selectionGeometry';
-import { getRenderBox } from './transformGeometry';
+import { getRenderBox } from '../geometry/renderBox';
 import { getSnappedRect, isMultipleOf90, SNAP_THRESHOLD, type SnapCandidateCache } from './snapping';
 import { measureWordWrappedTextHeight } from './textMeasurement';
 

@@ -61,7 +61,7 @@ import type {
 } from '../../io/svg/svgExportTypes';
 import { textSvg } from '../../io/svg/svgText';
 import { emojiFallbackOutline, hasGlyphsFor } from '../../io/svg/svgTextGlyphs';
-import { clampRasterResolution, getMaxTextureSize } from './rasterCaps';
+import { clampRasterResolution, getMaxTextureSize } from '../../geometry/rasterCaps';
 
 /** Whether the emoji fallback may draw any of `text` (see `fonts/emojiFallback`). */
 const mayUseFallback = (text: string) => [...drawnText(text)].some(isInEmojiFallbackRange);

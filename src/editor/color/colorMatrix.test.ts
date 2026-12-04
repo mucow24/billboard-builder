@@ -4,7 +4,7 @@ import {
   IDENTITY_COLOR_MATRIX,
   brightnessContrastMatrix,
   tintMatrix,
-} from './colorAdjustmentMatrix';
+} from './colorMatrix';
 
 describe('brightnessContrastMatrix', () => {
   it('returns null when there is nothing to adjust', () => {

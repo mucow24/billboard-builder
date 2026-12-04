@@ -7,7 +7,7 @@ import type {
   ImageSourceTransform,
   SnapRect,
 } from '../document/documentTypes';
-import { buildVisibleImageCropFromSourceTransform } from './imagePresentation';
+import { buildVisibleImageCropFromSourceTransform } from '../geometry/imagePresentation';
 import { getCommitChanges } from './interactionSession';
 import { getItemAABB } from './selectionGeometry';
 import {
