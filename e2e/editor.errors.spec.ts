@@ -40,13 +40,21 @@ async function openProjectFile(page: Page, name: string, text: string) {
   await chooser.setFiles({ name, mimeType: 'application/json', buffer: Buffer.from(text, 'utf8') });
 }
 
+/**
+ * The message of the app's error alert, without the alert's Dismiss button,
+ * whose name is part of the alert's own text.
+ */
+function errorMessage(page: Page) {
+  return page.getByRole('alert').getByRole('paragraph');
+}
+
 test.describe('editor failure messages', () => {
   test('a file that is not JSON is refused with its reason, and the canvas is kept', async ({ page }) => {
     await openWithTwoLayers(page);
 
     await openProjectFile(page, 'notes.json', 'these are notes, not a project');
 
-    await expect(page.getByRole('alert')).toHaveText('Failed to open project: The file is not valid JSON.');
+    await expect(errorMessage(page)).toHaveText('Failed to open project: The file is not valid JSON.');
     await expectNothingChanged(page);
   });
 
@@ -56,7 +64,7 @@ test.describe('editor failure messages', () => {
     const broken = createProjectDocument([createRectangleFixture({ id: 'bad', width: 'wide' })]);
     await openProjectFile(page, 'broken.json', JSON.stringify(broken));
 
-    await expect(page.getByRole('alert')).toHaveText(/^Failed to open project: The file has a problem at nodes\[0\]/);
+    await expect(errorMessage(page)).toHaveText(/^Failed to open project: The file has a problem at nodes\[0\]/);
     await expectNothingChanged(page);
   });
 
@@ -74,7 +82,7 @@ test.describe('editor failure messages', () => {
     ]);
     await chooser.setFiles({ name: 'empty.ttf', mimeType: 'font/ttf', buffer: Buffer.alloc(0) });
 
-    await expect(page.getByRole('alert')).toHaveText(
+    await expect(errorMessage(page)).toHaveText(
       'Failed to add font: “empty.ttf” is not a font the browser can use.',
     );
     await page.keyboard.press('Escape');
@@ -91,7 +99,7 @@ test.describe('editor failure messages', () => {
     ]);
     await chooser.setFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('not a png at all') });
 
-    await expect(page.getByRole('alert')).toHaveText(/^Failed to import image: /);
+    await expect(errorMessage(page)).toHaveText(/^Failed to import image: /);
     await expectNothingChanged(page);
   });
 
