@@ -42,6 +42,7 @@ import { fontOutlineProvider, peekRunOutline, requestRunOutline } from '../../te
 import type { FontOutlineProvider, OutlineResult, TextOutlineShape } from '../../text/types';
 import { layoutText } from '../../text/layoutText';
 import { outlineShapes } from '../../text/outlineText';
+import { drawContourOutline, outlineBox } from '../../text/contourOutline';
 import { getRenderBox } from '../../geometry/renderBox';
 import { clampRasterResolution, getMaxTextureSize } from '../../geometry/rasterCaps';
 
@@ -162,48 +163,6 @@ export interface VectorOutlineImage {
  */
 const MAX_TEXELS = 8_000_000;
 
-export interface Box {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
-/**
- * A box around the outline of `shape`, `strokeWidth` px wide: the box of the
- * contours' points, control points included, grown by what the outline and
- * the faked bold add. Tighter than the shape's `area`, which allows a whole
- * font size around the lines. The `area` itself where the path data is not
- * the absolute moves, lines and curves that glyph contours are written in.
- */
-export function outlineBox(shape: TextOutlineShape, strokeWidth: number): Box {
-  const { area } = shape;
-  const whole = { left: area.x, top: area.y, right: area.x + area.width, bottom: area.y + area.height };
-  if (/[^MLQCZ\d\s.,eE+-]/.test(shape.d)) return whole;
-  const numbers = shape.d.match(/-?\d*\.?\d+(?:[eE][-+]?\d+)?/g)?.map(Number) ?? [];
-  if (numbers.length < 2 || numbers.length % 2 !== 0 || numbers.some((value) => !Number.isFinite(value))) return whole;
-  let left = Infinity;
-  let top = Infinity;
-  let right = -Infinity;
-  let bottom = -Infinity;
-  for (let i = 0; i < numbers.length; i += 2) {
-    left = Math.min(left, numbers[i]);
-    right = Math.max(right, numbers[i]);
-    top = Math.min(top, numbers[i + 1]);
-    bottom = Math.max(bottom, numbers[i + 1]);
-  }
-  // Half the outline, and for grown bold half the growth, which a mitered
-  // corner carries up to four times as far; a px for the soft edge.
-  const growth = shape.bold?.kind === 'stroke' ? shape.bold.width : 0;
-  const room = strokeWidth / 2 + growth * 2 + 1;
-  return {
-    left: Math.max(whole.left, left - room),
-    top: Math.max(whole.top, top - room),
-    right: Math.min(whole.right, right + room),
-    bottom: Math.min(whole.bottom, bottom + room),
-  };
-}
-
 const OPAQUE = '#ffffff';
 
 /**
@@ -240,72 +199,11 @@ export function rasteriseVectorOutline(
   const inside = makeCanvas();
   if (!image || !piece || !inside) return null;
 
-  /** Ready `context` to draw anew, in px of the item. */
-  const start = (context: CanvasRenderingContext2D) => {
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.globalCompositeOperation = 'source-over';
-    context.clearRect(0, 0, context.canvas.width, context.canvas.height);
-    context.setTransform(resolution, 0, 0, resolution, -left * resolution, -top * resolution);
-    context.fillStyle = OPAQUE;
-    context.strokeStyle = OPAQUE;
-  };
-  const stroke = (context: CanvasRenderingContext2D, path: Path2D, lineWidth: number, join: CanvasLineJoin) => {
-    if (!(lineWidth > 0)) return;
-    context.lineWidth = lineWidth;
-    context.lineJoin = join;
-    context.lineCap = join === 'round' ? 'round' : 'butt';
-    context.miterLimit = 4;
-    context.stroke(path);
-  };
-  /** Take what is drawn on `inside` out of `piece`, moved `dx` px to the right. */
-  const takeOut = (dx = 0) => {
-    piece.context.setTransform(1, 0, 0, 1, 0, 0);
-    piece.context.globalCompositeOperation = 'destination-out';
-    piece.context.drawImage(inside.canvas, dx * resolution, 0);
-  };
-
-  // Every piece is drawn and cut on its own, then added to the image: what is
-  // taken out of one piece's outline stays in its neighbours'.
-  for (const shape of shapes) {
-    const path = new Path2D(shape.d);
-    start(piece.context);
-
-    if (!shape.bold) {
-      // Glyphs whose bold is real, or that are not bold: their outline as it is.
-      stroke(piece.context, path, strokeWidth, 'round');
-    } else if (shape.bold.kind === 'stroke') {
-      // Grown bold: its edge lies half the growth outside the contours, and the
-      // outline reaches half its own width to either side of that.
-      const growth = shape.bold.width;
-      stroke(piece.context, path, strokeWidth + growth, 'round');
-      start(inside.context);
-      inside.context.fill(path);
-      if (growth >= strokeWidth) {
-        // The inside of the outline is the glyphs grown short of the bold, as
-        // the bold itself is grown: mitered.
-        stroke(inside.context, path, growth - strokeWidth, 'miter');
-      } else {
-        // It lies inside the contours: the glyphs less a rim of them.
-        inside.context.globalCompositeOperation = 'destination-out';
-        stroke(inside.context, path, strokeWidth - growth, 'round');
-      }
-      takeOut();
-    } else {
-      // Smeared bold: the outline of every copy, less the inside of the smear,
-      // which is one copy made smaller by half the outline, at every place the
-      // glyph is smeared to. (In a stem thinner than the outline is wide, a
-      // sliver narrower than the smear stays.)
-      stroke(piece.context, path, strokeWidth, 'round');
-      const unsmeared = new Path2D(shape.unsmearedD);
-      start(inside.context);
-      inside.context.fill(unsmeared);
-      inside.context.globalCompositeOperation = 'destination-out';
-      stroke(inside.context, unsmeared, strokeWidth, 'round');
-      for (const offset of shape.bold.offsets) takeOut(offset);
-    }
-
-    image.context.drawImage(piece.canvas, 0, 0);
-  }
+  drawContourOutline(image.context, piece.context, inside.context, shapes, strokeWidth, {
+    resolution,
+    x: left * resolution,
+    y: top * resolution,
+  }, OPAQUE, (d) => new Path2D(d));
 
   // Give the working canvases' memory back now, not when they are collected.
   for (const { canvas } of [piece, inside]) {
