@@ -15,11 +15,14 @@
  *   canvas with nothing on it, at zoom fit and at 200%;
  * - whether the clamp-test headline still shows at 600%, where its texture
  *   is the largest the resolution clamp allows;
+ * - the zoom from 200% to 600% on the render reference too, a document with
+ *   an ordinary number of texts;
  * - the largest canvas the GPU shows without a long stall, alone, with two
  *   more of its size alive (a rasteriser's final canvas, outline scratch and
  *   silhouette) and with three more (the contour-outline route's scratch);
  * - memory: the textures one text item holds, the high-water mark of one
- *   re-raster (a keystroke), and what a drag of a text item leaves behind.
+ *   re-raster (a keystroke), and what a drag of a text item leaves behind,
+ *   each with the 2D canvases the text rasteriser made itself.
  *
  * Writes part-perf.json and the clamp test's screens into BB_PROOF_OUT.
  */
@@ -252,8 +255,9 @@ async function keystrokes(page: Page) {
  * The largest of `peaks`: the growth of all the memory text takes over where
  * each started (new canvases and textures, beyond what the pools hold); the
  * most 2D canvas bytes lent out at once to draw text (the re-raster's working
- * set, taken from the pool); the canvases lent; and what was still held once
- * the re-raster was done.
+ * set, taken from the pool); the canvases lent; the 2D canvases the text
+ * rasteriser made itself and their bytes (`registerRasteriserCanvas`), which
+ * no pool lends; and what was still held once the re-raster was done.
  */
 function peakSummary(peaks: MemoryPeak[]) {
   const growth = (peak: MemoryPeak) => peak.peak.totalBytes - peak.start.totalBytes;
@@ -263,6 +267,8 @@ function peakSummary(peaks: MemoryPeak[]) {
     textureGrowthBytes: most((peak) => peak.peak.textureBytes - peak.start.textureBytes),
     lentCanvasBytes: most((peak) => peak.maxLentCanvasBytes),
     canvasLoans: most((peak) => peak.loans),
+    ownCanvases: most((peak) => peak.ownCanvases),
+    ownCanvasBytes: most((peak) => peak.ownCanvasBytes),
     heldAfterBytes: most((peak) => peak.end.totalBytes - peak.start.totalBytes),
     samples: peaks.map((peak) => [growth(peak), peak.maxLentCanvasBytes, peak.loans, peak.end.totalBytes - peak.start.totalBytes]),
   };
@@ -407,6 +413,8 @@ test('text performance on the integrated GPU', async ({ page }) => {
     settledTextures: afterDrag.textureCount - dragPeak.start.textureCount,
     canvasLoans: dragPeak.loans,
     lentCanvasBytes: dragPeak.maxLentCanvasBytes,
+    ownCanvases: dragPeak.ownCanvases,
+    ownCanvasBytes: dragPeak.ownCanvasBytes,
   };
 
   // The same keystrokes with the item alone in the document: what one text
@@ -438,6 +446,17 @@ test('text performance on the integrated GPU', async ({ page }) => {
   const clampTextures = await snapshot(page, gpuPid);
   const clampInkAt6 = await screenInk(page, 'clamp-zoom6');
 
+  // The same zoom from 200% to 600% on the render reference, a document with
+  // an ordinary number of texts (three), for what a usual document feels.
+  await openReferenceDocument(page, readReferenceDocument('render-reference'));
+  await fitCanvas(page);
+  const referenceSamples = [];
+  for (let i = 0; i <= repeatsOf(CLAMP_REPEATS); i += 1) {
+    await setZoom(page, 2);
+    await settle(page);
+    referenceSamples.push(await measure(page, () => setZoom(page, 6)));
+  }
+
   const measures: Record<string, unknown> = {
       zoomSettle: summarise(zoomSamples),
       keystroke: summarise(matrixKeys.samples),
@@ -463,6 +482,7 @@ test('text performance on the integrated GPU', async ({ page }) => {
         inkAtZoom2: clampInkAt2,
         inkAtZoom6: clampInkAt6,
       },
+      renderReferenceSettle: summarise(referenceSamples),
   };
   const raw: Record<string, unknown> = { emptyFit, emptyZoom2, emptyZoom6, textFit, textZoom2, aloneZoom2, clampTextures, dragPeak, afterDrag };
   const write = () => writePart('perf', { environment: { ...environment, viewport: page.viewportSize() }, measures, raw });
