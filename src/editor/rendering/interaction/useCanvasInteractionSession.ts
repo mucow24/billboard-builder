@@ -1,36 +1,37 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { StagePointerEvent, StageHandle } from './stageTypes';
 import { isCreateTool } from './interactionGeometry';
 import type { ResizeHandle } from '../../geometry/handles';
 import { type Point } from '../../geometry/transform2d';
 import { buildSnapCandidates } from '../../geometry/snapping';
-import { getItemAABB, getSelectionRenderBounds } from './selectionGeometry';
+import { getItemAABB } from './selectionGeometry';
 import {
-  buildInteractionCommit,
   buildRenderedRenderables,
   createCreateSession,
   createDragSession,
-  createGroupDragSession,
   createGroupResizeSession,
   createGroupRotateSession,
-  createMarqueeSession,
   createPolygonEdgeInsertSession,
   createPolygonVertexSession,
   createResizeSession,
   createRotateSession,
-  currentSelectionSetSignature,
-  getMarqueeSelection,
   nextOwnedSelectionFrame,
-  ownedFrameForGroupCommit,
-  resolveInteractionSession,
-  selectionFrameFor,
   type InteractionSession,
-  type OwnedSelectionFrame,
   type ShapeItem,
 } from './interactionSession';
-import { modifiersOf, type Modifiers } from './modifiers';
-import { PICKUP_DRAG_THRESHOLD } from './slop';
+import {
+  buildPickupDrag,
+  buildSelectedDrag,
+  guidesOf,
+  IDLE_STATE,
+  isSession,
+  selectionFramesOf,
+  step,
+  type DragInputs,
+} from './gesture';
+import type { GestureContext, GestureEffect, GestureEvent, GestureState, PendingClick, PointerSample } from './gestureTypes';
+import { modifiersOf } from './modifiers';
 import { useCropSession } from './useCropSession';
 import { useInteractionDerivedState, useSubgroupOutlineFrames } from './useInteractionDerivedState';
 import {
@@ -40,7 +41,6 @@ import {
   resolveCoveredSelectionPress,
 } from './interactionHitTesting';
 import {
-  collectLeafItems,
   getNextDrilldownNodeId,
   getNodeById,
   hasLockedAncestor,
@@ -79,21 +79,6 @@ interface UseCanvasInteractionSessionParams {
   onSelectPolygonVertex?: (selection: PolygonVertexSelection | null) => void;
   stageRef: React.RefObject<StageHandle | null>;
 }
-
-interface PendingItemGestureBase {
-  pointerStart: Point;
-  selectionNodeId: string;
-  item: CanvasItem;
-}
-
-type PendingItemGesture =
-  | (PendingItemGestureBase & { kind: 'pickup-drag' | 'shift-toggle' })
-  /**
-   * A press on an unselected item that covers the selection. `item` and
-   * `selectionNodeId` are the covered selection, which a drag moves; a release
-   * without a drag selects `pressedSelectionNodeId`, the node of the pressed item.
-   */
-  | (PendingItemGestureBase & { kind: 'covered-selection'; pressedSelectionNodeId: string });
 
 interface HandledItemPointerEvent {
   nativeEvent: MouseEvent;
@@ -157,27 +142,24 @@ export function useCanvasInteractionSession({
   onSelectPolygonVertex,
   stageRef,
 }: UseCanvasInteractionSessionParams) {
-  const sessionRef = useRef<InteractionSession | null>(null);
-  const sessionRafRef = useRef<number | null>(null);
+  // The gesture machine's state (gesture.ts). The ref is always current; the
+  // React state is what the last render drew.
+  const machineRef = useRef<GestureState>(IDLE_STATE);
+  const machineRafRef = useRef<number | null>(null);
+  const [machine, setMachine] = useState<GestureState>(IDLE_STATE);
   const guidesRef = useRef<GuideLine[]>([]);
   const guidesRafRef = useRef<number | null>(null);
-  const pendingMarqueeRef = useRef<{ pointerStart: Point } | null>(null);
-  const pendingItemGestureRef = useRef<PendingItemGesture | null>(null);
   const lastHandledItemPointerEventRef = useRef<HandledItemPointerEvent | null>(null);
   const lastStageDescendantClickRef = useRef<StageDescendantClickSample | null>(null);
-  const [session, setSession] = useState<InteractionSession | null>(null);
-  const [ownedSelectionFrame, setOwnedSelectionFrame] = useState<OwnedSelectionFrame | null>(null);
-  const [lastDrilldownSource, setLastDrilldownSource] = useState<'item-hit' | 'stage-surface' | null>(null);
-  const [hasPendingMarquee, setHasPendingMarquee] = useState(false);
-  const [hasPendingItemGesture, setHasPendingItemGesture] = useState(false);
 
   useEffect(() => {
     return () => {
-      if (sessionRafRef.current !== null) cancelAnimationFrame(sessionRafRef.current);
+      if (machineRafRef.current !== null) cancelAnimationFrame(machineRafRef.current);
       if (guidesRafRef.current !== null) cancelAnimationFrame(guidesRafRef.current);
     };
   }, []);
 
+  const derived = useInteractionDerivedState(document, selectedNodeIds);
   const {
     selectedIdSet,
     renderables,
@@ -188,7 +170,21 @@ export function useCanvasInteractionSession({
     selectedLeafIdSet,
     groupBounds,
     stageBounds,
-  } = useInteractionDerivedState(document, selectedNodeIds);
+  } = derived;
+  const scene = useMemo(
+    () => ({
+      selectedIdSet,
+      renderables,
+      orderedItems,
+      renderableByLeafId,
+      selectedNodes,
+      selectedItems,
+      selectedLeafIdSet,
+      groupBounds,
+      stageBounds,
+    }),
+    [groupBounds, orderedItems, renderableByLeafId, renderables, selectedIdSet, selectedItems, selectedLeafIdSet, selectedNodes, stageBounds],
+  );
 
   const updateGuides = useCallback((nextGuides: GuideLine[]) => {
     guidesRef.current = nextGuides;
@@ -205,12 +201,6 @@ export function useCanvasInteractionSession({
       });
     }
   }, [onGuidesChange]);
-
-  const resolveSession = useCallback(
-    (current: InteractionSession, pointer: Point, modifiers: Modifiers): InteractionSession =>
-      resolveInteractionSession(current, pointer, modifiers, { zoom: viewport.zoom }),
-    [viewport.zoom]
-  );
 
   // The lines a gesture snaps to: the stage's, and those of the items it does
   // not move. Built once, at the press, and carried in the session.
@@ -240,6 +230,8 @@ export function useCanvasInteractionSession({
     updateGuides,
   });
 
+  const session = isSession(machine.gesture) ? machine.gesture : null;
+
   const renderedItems = useMemo(
     () => {
       const nextRenderables = buildRenderedRenderables(renderables, session);
@@ -259,28 +251,9 @@ export function useCanvasInteractionSession({
     [crop?.mode, renderables, session]
   );
 
-  const selectionSetSignature = useMemo(() => currentSelectionSetSignature(selectedItems.map((item) => item.id)), [selectedItems]);
-  // Only a frame made for the items selected now: one kept from another
-  // selection would lend it that selection's rotation.
-  const selectionFrame = useMemo(
-    () => selectionFrameFor(ownedSelectionFrame, selectionSetSignature),
-    [ownedSelectionFrame, selectionSetSignature],
-  );
-
-  const renderedSelectedItems = useMemo(() => renderedItems.filter((item) => selectedLeafIdSet.has(item.id)), [renderedItems, selectedLeafIdSet]);
-  const renderedGroupBounds = useMemo(() => getSelectionRenderBounds(renderedSelectedItems), [renderedSelectedItems]);
-  const renderedSelectionFrame = useMemo(() => {
-    if (renderedSelectedItems.length <= 1) {
-      return null;
-    }
-    if (selectionFrame) {
-      return selectionFrame;
-    }
-    return renderedGroupBounds ? { bounds: renderedGroupBounds, rotation: 0 } : null;
-  }, [renderedGroupBounds, renderedSelectedItems.length, selectionFrame]);
-  const activeSelectionFrame = useMemo(
-    () => renderedSelectionFrame ?? (groupBounds ? { bounds: groupBounds, rotation: 0 } : null),
-    [groupBounds, renderedSelectionFrame]
+  const { renderedSelectedItems, renderedGroupBounds, renderedSelectionFrame, activeSelectionFrame } = useMemo(
+    () => selectionFramesOf(scene, machine.frame, renderedItems),
+    [machine.frame, renderedItems, scene],
   );
   const selectedDocumentItem = useMemo(
     () => (selectedNodes[0] && isCanvasItemNode(selectedNodes[0]) ? selectedNodes[0] : null),
@@ -290,58 +263,163 @@ export function useCanvasInteractionSession({
   const selectedRenderedItem = renderedItems.find((item) => item.id === selectedItemId) ?? null;
   const subgroupOutlineFrames = useSubgroupOutlineFrames(document, selectedNodes, renderedItems);
 
-  const updateSession = useCallback((nextSession: InteractionSession | null) => {
-    const startsMarquee = sessionRef.current === null && nextSession?.kind === 'marquee';
-    sessionRef.current = nextSession;
-    if (nextSession === null || startsMarquee) {
-      // A gesture's end renders at once, so its commit is immediate. So does
-      // a marquee's start, in the same batch as the selection its first move
-      // can already make: a frame with that selection but no marquee would
-      // draw the selection's handles under the box.
-      if (sessionRafRef.current !== null) {
-        cancelAnimationFrame(sessionRafRef.current);
-        sessionRafRef.current = null;
+  // What step reads of the editor, and the callbacks its effects call, as of
+  // the last render: a layout effect keeps them current, so a press right
+  // after a selection change sees it.
+  const ctxRef = useRef<GestureContext | null>(null);
+  const callbacksRef = useRef({ onSelectNode, onSelectNodes, onToggleSelectNode, onSelectPolygonVertex, onUpdateItem, onUpdateItems, onAddItem, onSetActiveTool, updateGuides });
+  useLayoutEffect(() => {
+    ctxRef.current = {
+      tool: activeTool,
+      document,
+      selectedNodeIds,
+      scene,
+      viewport: { zoom: viewport.zoom, pan: { x: viewport.panX, y: viewport.panY } },
+      cropPreview: crop?.mode.previewItem ?? null,
+    };
+    callbacksRef.current = { onSelectNode, onSelectNodes, onToggleSelectNode, onSelectPolygonVertex, onUpdateItem, onUpdateItems, onAddItem, onSetActiveTool, updateGuides };
+  });
+
+  /** Stores the machine's next state, drawn now or, for a move within a session, on the next frame. */
+  const storeState = useCallback((nextState: GestureState, renderNow: boolean) => {
+    machineRef.current = nextState;
+    if (renderNow) {
+      if (machineRafRef.current !== null) {
+        cancelAnimationFrame(machineRafRef.current);
+        machineRafRef.current = null;
       }
-      setSession(nextSession);
-    } else if (sessionRafRef.current === null) {
-      // Active gesture: coalesce to one React render per animation frame
-      sessionRafRef.current = requestAnimationFrame(() => {
-        sessionRafRef.current = null;
-        setSession(sessionRef.current);
+      setMachine(nextState);
+    } else if (machineRafRef.current === null) {
+      // A gesture under way: one React render per animation frame.
+      machineRafRef.current = requestAnimationFrame(() => {
+        machineRafRef.current = null;
+        setMachine(machineRef.current);
       });
     }
   }, []);
 
-  const setPendingMarquee = useCallback((nextPending: { pointerStart: Point } | null) => {
-    pendingMarqueeRef.current = nextPending;
-    setHasPendingMarquee(Boolean(nextPending));
+  const runEffect = useCallback((effect: GestureEffect) => {
+    const callbacks = callbacksRef.current;
+    switch (effect.kind) {
+      case 'select':
+        callbacks.onSelectNode(effect.nodeId ?? undefined);
+        return;
+      case 'select-exactly':
+        callbacks.onSelectNodes(effect.nodeIds);
+        return;
+      case 'toggle-select':
+        callbacks.onToggleSelectNode?.(effect.nodeId);
+        return;
+      case 'select-vertex':
+        callbacks.onSelectPolygonVertex?.(effect.selection);
+        return;
+      case 'update-item':
+        callbacks.onUpdateItem(effect.itemId, effect.changes);
+        return;
+      case 'update-items':
+        if (callbacks.onUpdateItems) {
+          callbacks.onUpdateItems(effect.updates);
+        } else {
+          effect.updates.forEach(({ itemId, changes }) => callbacks.onUpdateItem(itemId, changes));
+        }
+        return;
+      case 'add-item':
+        callbacks.onAddItem(effect.item);
+        return;
+      case 'set-tool':
+        callbacks.onSetActiveTool(effect.tool);
+        return;
+    }
   }, []);
 
-  const clearPendingMarquee = useCallback(() => {
-    pendingMarqueeRef.current = null;
-    setHasPendingMarquee(false);
-  }, []);
+  // Not reentrant: an event raised while effects run waits for them.
+  const dispatchingRef = useRef(false);
+  const queuedEventsRef = useRef<GestureEvent[]>([]);
+  const dispatch = useCallback((event: GestureEvent) => {
+    const ctx = ctxRef.current;
+    if (!ctx) return;
+    if (dispatchingRef.current) {
+      queuedEventsRef.current.push(event);
+      return;
+    }
+    dispatchingRef.current = true;
+    try {
+      let current: GestureEvent | undefined = event;
+      while (current) {
+        const previous = machineRef.current;
+        const result = step(previous, current, ctxRef.current ?? ctx);
+        if (result.state !== previous) {
+          // A move within one session draws on the next frame; every other
+          // change draws at once.
+          const coalesce =
+            current.type === 'move' &&
+            isSession(previous.gesture) &&
+            isSession(result.state.gesture) &&
+            previous.gesture.kind === result.state.gesture.kind;
+          storeState(result.state, !coalesce);
+          callbacksRef.current.updateGuides(guidesOf(result.state));
+          result.effects.forEach(runEffect);
+        }
+        current = queuedEventsRef.current.shift();
+      }
+    } finally {
+      dispatchingRef.current = false;
+    }
+  }, [runEffect, storeState]);
 
-  const setPendingItemGesture = useCallback((nextPending: PendingItemGesture | null) => {
-    pendingItemGestureRef.current = nextPending;
-    setHasPendingItemGesture(Boolean(nextPending));
-  }, []);
+  /**
+   * TRANSITIONAL, until the press decisions move into step (E8c) and the
+   * frame refit into context-changed (E8b): a direct write of the state's
+   * frame or drill source, drawn at once.
+   */
+  const writeState = useCallback((update: (state: GestureState) => GestureState) => {
+    storeState(update(machineRef.current), true);
+  }, [storeState]);
 
+  const setLastDrilldownSource = useCallback((source: GestureState['drilldownSource']) => {
+    if (machineRef.current.drilldownSource !== source) {
+      writeState((state) => ({ ...state, drilldownSource: source }));
+    }
+  }, [writeState]);
+
+  const begin = useCallback((gesture: InteractionSession | PendingClick | { kind: 'pending-marquee'; start: Point }) => {
+    dispatch({ type: 'begin', gesture });
+  }, [dispatch]);
+
+  /** Ends the gesture under way without committing it, as a lost release does. */
+  const dropGesture = useCallback(() => {
+    dispatch({ type: 'cancel' });
+  }, [dispatch]);
+
+  /** Drops a pending click (the press handlers' old pending record), leaving any other gesture. */
   const clearPendingItemGesture = useCallback(() => {
-    pendingItemGestureRef.current = null;
-    setHasPendingItemGesture(false);
-  }, []);
+    if (machineRef.current.gesture.kind === 'pending-click') {
+      dropGesture();
+    }
+  }, [dropGesture]);
 
-  const getCanvasPointerFromClient = useCallback((clientX: number, clientY: number) => {
+  const sampleAtViewport = useCallback((viewportPoint: Point): PointerSample => ({
+    viewport: viewportPoint,
+    canvas: {
+      x: (viewportPoint.x - viewport.panX) / viewport.zoom,
+      y: (viewportPoint.y - viewport.panY) / viewport.zoom,
+    },
+    timeMs: Date.now(),
+  }), [viewport.panX, viewport.panY, viewport.zoom]);
+
+  /** A sample at a client point, or null without a canvas element to place it on. */
+  const sampleAtClient = useCallback((clientX: number, clientY: number): PointerSample | null => {
     const containerBounds = stageRef.current?.getCanvasElement()?.getBoundingClientRect();
     if (!containerBounds) {
       return null;
     }
-    return {
-      x: (clientX - containerBounds.left - viewport.panX) / viewport.zoom,
-      y: (clientY - containerBounds.top - viewport.panY) / viewport.zoom,
-    };
-  }, [stageRef, viewport.panX, viewport.panY, viewport.zoom]);
+    return sampleAtViewport({ x: clientX - containerBounds.left, y: clientY - containerBounds.top });
+  }, [sampleAtViewport, stageRef]);
+
+  const getCanvasPointerFromClient = useCallback(
+    (clientX: number, clientY: number) => sampleAtClient(clientX, clientY)?.canvas ?? null,
+    [sampleAtClient],
+  );
 
   const isClientPointInsideStage = useCallback((clientX: number, clientY: number) => {
     const containerBounds = stageRef.current?.getCanvasElement()?.getBoundingClientRect();
@@ -358,14 +436,15 @@ export function useCanvasInteractionSession({
 
   useEffect(() => {
     if ((activeTool === 'select' || activeTool === 'pan' || activeTool === 'zoom') && session?.kind === 'create') {
-      updateSession(null);
-      updateGuides([]);
+      dropGesture();
     }
-  }, [activeTool, updateGuides, session, updateSession]);
+  }, [activeTool, dropGesture, session]);
 
   useEffect(() => {
     if (selectedItems.length <= 1) {
-      setOwnedSelectionFrame(null);
+      if (machineRef.current.frame !== null) {
+        writeState((state) => ({ ...state, frame: null }));
+      }
       return;
     }
     if (session?.kind === 'group-drag' || session?.kind === 'group-resize' || session?.kind === 'group-rotate') {
@@ -375,19 +454,21 @@ export function useCanvasInteractionSession({
     // same items when they have moved or turned together (a nudge, an undo or
     // redo) and stays through a resize; once an item has been turned on its
     // own, or for other items, the frame is upright.
-    setOwnedSelectionFrame((current) => nextOwnedSelectionFrame(current, selectedItems));
-  }, [selectedItems, session?.kind]);
+    writeState((state) => ({ ...state, frame: nextOwnedSelectionFrame(state.frame, selectedItems) }));
+  }, [selectedItems, session?.kind, writeState]);
 
-  const getCanvasPointerFromStageEvent = useCallback((event: StagePointerEvent) => {
+  const sampleFromStageEvent = useCallback((event: StagePointerEvent) => {
     if (event.viewportPointer) {
-      return {
-        x: (event.viewportPointer.x - viewport.panX) / viewport.zoom,
-        y: (event.viewportPointer.y - viewport.panY) / viewport.zoom,
-      };
+      return sampleAtViewport(event.viewportPointer);
     }
     const nativeEvent = event.nativeEvent as MouseEvent;
-    return getCanvasPointerFromClient(nativeEvent.clientX, nativeEvent.clientY);
-  }, [getCanvasPointerFromClient, viewport.panX, viewport.panY, viewport.zoom]);
+    return sampleAtClient(nativeEvent.clientX, nativeEvent.clientY);
+  }, [sampleAtClient, sampleAtViewport]);
+
+  const getCanvasPointerFromStageEvent = useCallback(
+    (event: StagePointerEvent) => sampleFromStageEvent(event)?.canvas ?? null,
+    [sampleFromStageEvent],
+  );
 
   // A locked selection can be looked at and inspected, never transformed from
   // the canvas: its handles are not drawn and every transform entry point
@@ -436,269 +517,16 @@ export function useCanvasInteractionSession({
     );
   }, [document.nodes, renderableByLeafId, selectedIdSet, selectedNodeIds]);
 
-  const createGroupDragSessionForNode = useCallback((
-    nodeId: string,
-    pointer: Point,
-  ) => {
-    const node = getNodeById(document.nodes, nodeId);
-    if (!node || !isGroupNode(node)) {
-      return null;
-    }
-
-    const groupItems = collectLeafItems(node);
-    const groupLeafIds = new Set(groupItems.map((groupItem) => groupItem.id));
-    const groupRenderBounds = getSelectionRenderBounds(
-      renderedItems.filter((renderedItem) => groupLeafIds.has(renderedItem.id)),
-    );
-
-    return createGroupDragSession(pointer, {
-      selectedItems: groupItems,
-      snap: snapCandidatesFor(orderedItems.filter((entry) => !groupLeafIds.has(entry.id))),
-      activeSelectionFrame: groupRenderBounds ? { bounds: groupRenderBounds, rotation: 0 } : null,
-    });
-  }, [document.nodes, orderedItems, renderedItems, snapCandidatesFor]);
-
-  const createSelectedDragSession = useCallback((
-    item: CanvasItem,
-    selectionNodeId: string,
-    pointer: Point,
-  ) => {
-    if (item.kind === 'generator' || selectionFixed) return null;
-    const selectedGroupNodeId =
-      selectedNodeIds.length === 1 &&
-      (() => {
-        const selectedNode = getNodeById(document.nodes, selectedNodeIds[0]);
-        return selectedNode && isGroupNode(selectedNode) ? selectedNode.id : null;
-      })();
-    const clickedRenderable = renderableByLeafId.get(item.id);
-    if (
-      selectedGroupNodeId &&
-      clickedRenderable?.groupPath.includes(selectedGroupNodeId)
-    ) {
-      if (selectedItems.length > 1) {
-        return createGroupDragSession(pointer, {
-          selectedItems,
-          snap: snapCandidatesFor(orderedItems.filter((entry) => !selectedLeafIdSet.has(entry.id))),
-          activeSelectionFrame,
-        });
-      }
-      return createDragSession(
-        item,
-        pointer,
-        snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id)),
-      );
-    }
-
-    if (!selectedIdSet.has(selectionNodeId)) {
-      return null;
-    }
-
-    if (selectedItems.length > 1) {
-      return createGroupDragSession(pointer, {
-        selectedItems,
-        snap: snapCandidatesFor(orderedItems.filter((entry) => !selectedLeafIdSet.has(entry.id))),
-        activeSelectionFrame,
-      });
-    }
-
-    if (selectionNodeId === item.id) {
-      return createDragSession(
-        item,
-        pointer,
-        snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id)),
-      );
-    }
-
-    return createGroupDragSessionForNode(selectionNodeId, pointer);
-  }, [
-    activeSelectionFrame,
-    createGroupDragSessionForNode,
-    document.nodes,
-    orderedItems,
-    renderableByLeafId,
-    selectedIdSet,
-    selectedNodeIds,
-    selectedItems,
-    selectedLeafIdSet,
-    selectionFixed,
-    snapCandidatesFor,
-  ]);
-
-  // A pickup drag selects `selectionNodeId` and moves it in one gesture, so it
-  // refuses whatever that node, once selected, would refuse: a locked node,
-  // one inside a locked group (a sibling in a drilled-into locked group), or
-  // one holding a locked group, a locked item or a generator.
-  const createSelectableNodeDragSession = useCallback((
-    item: CanvasItem,
-    selectionNodeId: string,
-    pointer: Point,
-  ) => {
-    if (item.kind === 'generator' || item.locked) return null;
-    const node = getNodeById(document.nodes, selectionNodeId);
-    if (
-      !node ||
-      nodeHoldsLock(node) ||
-      hasLockedAncestor(document.nodes, selectionNodeId) ||
-      collectLeafItems(node).some((leaf) => leaf.kind === 'generator')
-    ) {
-      return null;
-    }
-    if (selectionNodeId === item.id) {
-      return createDragSession(
-        item,
-        pointer,
-        snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id)),
-      );
-    }
-
-    return createGroupDragSessionForNode(selectionNodeId, pointer);
-  }, [createGroupDragSessionForNode, document.nodes, orderedItems, snapCandidatesFor]);
-
-  const createPendingItemSession = useCallback((pending: PendingItemGesture) => (
-    pending.kind === 'shift-toggle' || pending.kind === 'covered-selection'
-      ? createSelectedDragSession(
-          pending.item,
-          pending.selectionNodeId,
-          pending.pointerStart,
-        )
-      : createSelectableNodeDragSession(
-          pending.item,
-          pending.selectionNodeId,
-          pending.pointerStart,
-        )
-  ), [createSelectableNodeDragSession, createSelectedDragSession]);
+  const dragInputs = useMemo<DragInputs>(
+    () => ({ document, selectedNodeIds, scene, renderedItems, activeSelectionFrame, selectionFixed }),
+    [activeSelectionFrame, document, renderedItems, scene, selectedNodeIds, selectionFixed],
+  );
 
   const startImageCropSession = useCallback((item: ImageCanvasItem) => {
-    updateSession(null);
-    clearPendingMarquee();
-    clearPendingItemGesture();
+    dropGesture();
     updateGuides([]);
     startCropSession(item);
-  }, [clearPendingItemGesture, clearPendingMarquee, startCropSession, updateGuides, updateSession]);
-
-  const finishSession = useCallback((current: InteractionSession, pointer: Point) => {
-    // A session resolves its release with the keys of its last move.
-    const resolved = resolveSession(current, pointer, current.modifiers);
-    updateGuides([]);
-    const commit = buildInteractionCommit(resolved, {
-      nodes: document.nodes,
-      pointer,
-      canvasBounds: stageBounds,
-      zoom: viewport.zoom,
-    });
-
-    switch (commit.kind) {
-      case 'none':
-        return;
-      case 'create':
-        onAddItem(commit.item);
-        onSetActiveTool(commit.nextTool);
-        return;
-      case 'marquee':
-        // Always, even when the live selection already matches: something
-        // else (Escape, a shortcut) may have changed it during the drag, and
-        // a release leaves exactly what the box touches selected.
-        onSelectNodes(commit.nodeIds);
-        return;
-      case 'group':
-        // The frame belongs to the items the gesture transformed, as it
-        // leaves them.
-        setOwnedSelectionFrame(ownedFrameForGroupCommit(commit, selectedItems));
-        if (onUpdateItems) {
-          onUpdateItems(commit.updates);
-        } else {
-          commit.updates.forEach(({ itemId, changes }) => onUpdateItem(itemId, changes));
-        }
-        return;
-      case 'single-item':
-        onUpdateItem(commit.itemId, commit.changes);
-        // Vertex sub-selection follows massimo's semantics: an edge "+" tap
-        // leaves the freshly inserted vertex selected (Delete-ready), and a
-        // no-move click on a vertex handle selects that vertex. A real drag
-        // leaves the sub-selection as it was. On a straight line the reducer
-        // drops the request (reconcilePolygonVertexSelection): a straight
-        // line never holds a sub-selection, so Delete and the arrow keys keep
-        // acting on the whole line.
-        if (resolved.kind === 'polygon-vertex' && onSelectPolygonVertex) {
-          const moved =
-            Math.hypot(pointer.x - resolved.pointerStart.x, pointer.y - resolved.pointerStart.y) >
-            PICKUP_DRAG_THRESHOLD / viewport.zoom;
-          if (resolved.insertedVertex || !moved) {
-            onSelectPolygonVertex({ itemId: resolved.itemId, vertexIndex: resolved.vertexIndex });
-          }
-        }
-        return;
-    }
-  }, [document.nodes, onAddItem, updateGuides, onSetActiveTool, onSelectNodes, onSelectPolygonVertex, onUpdateItem, onUpdateItems, resolveSession, selectedItems, stageBounds, viewport.zoom]);
-
-  const commitActiveSession = useCallback((pointer: Point | null) => {
-    const current = sessionRef.current;
-    const resolvedPointer = pointer ?? current?.pointerStart ?? null;
-    clearPendingItemGesture();
-    if (!current || !resolvedPointer) {
-      updateSession(null);
-      updateGuides([]);
-      return;
-    }
-    finishSession(current, resolvedPointer);
-    updateSession(null);
-  }, [clearPendingItemGesture, finishSession, updateGuides, updateSession]);
-
-  const advanceSessionAtPointer = useCallback(
-    (pointer: Point | null, modifiers: Modifiers) => {
-      if (!pointer) {
-        return;
-      }
-
-      let current = sessionRef.current;
-      if (pendingItemGestureRef.current) {
-        const pending = pendingItemGestureRef.current;
-        const distance = Math.hypot(
-          pointer.x - pending.pointerStart.x,
-          pointer.y - pending.pointerStart.y,
-        );
-        if (distance >= PICKUP_DRAG_THRESHOLD / viewport.zoom) {
-          clearPendingItemGesture();
-          if (!current) {
-            current = createPendingItemSession(pending);
-          }
-        } else {
-          return;
-        }
-      }
-      if (!current && pendingMarqueeRef.current) {
-        current = createMarqueeSession(pendingMarqueeRef.current.pointerStart);
-      }
-      if (!current) {
-        return;
-      }
-
-      const next = resolveSession(current, pointer, modifiers);
-      clearPendingMarquee();
-      updateGuides(next.guides);
-      updateSession(next);
-      if (next.kind === 'marquee') {
-        // The selection follows the box while it is dragged; a move that
-        // leaves it touching the same nodes dispatches nothing.
-        const nodeIds = getMarqueeSelection(next, document.nodes);
-        if (currentSelectionSetSignature(nodeIds) !== currentSelectionSetSignature(selectedNodeIds)) {
-          onSelectNodes(nodeIds);
-        }
-      }
-    },
-    [
-      clearPendingItemGesture,
-      clearPendingMarquee,
-      createPendingItemSession,
-      document.nodes,
-      onSelectNodes,
-      resolveSession,
-      selectedNodeIds,
-      updateGuides,
-      updateSession,
-      viewport.zoom,
-    ],
-  );
+  }, [dropGesture, startCropSession, updateGuides]);
 
   // A gesture whose release never arrives (released outside the window, focus
   // taken by Alt+Tab, a pointercancel) is dropped as if it had not started:
@@ -706,22 +534,14 @@ export function useCanvasInteractionSession({
   // committed. A marquee keeps the selection it has made so far. Gestures
   // write to the document only on release, so no history step is left open.
   const cancelLostGesture = useCallback(() => {
-    const hadGesture = Boolean(
-      sessionRef.current ||
-        pendingItemGestureRef.current ||
-        pendingMarqueeRef.current ||
-        cropRef.current?.drag,
-    );
+    const hadGesture = machineRef.current.gesture.kind !== 'idle' || Boolean(cropRef.current?.drag);
     if (!hadGesture) {
       return false;
     }
     cancelCropInteraction();
-    clearPendingItemGesture();
-    clearPendingMarquee();
-    updateSession(null);
-    updateGuides([]);
+    dropGesture();
     return true;
-  }, [cancelCropInteraction, clearPendingItemGesture, clearPendingMarquee, cropRef, updateGuides, updateSession]);
+  }, [cancelCropInteraction, cropRef, dropGesture]);
 
   const handleWindowMouseMove = useEffectEvent((event: MouseEvent) => {
     // A move with no button held during a gesture: its release was lost.
@@ -746,67 +566,11 @@ export function useCanvasInteractionSession({
       advanceCropInteractionAtPointer(pointer, modifiers);
       return;
     }
-    const pointer = getCanvasPointerFromClient(event.clientX, event.clientY);
-    advanceSessionAtPointer(pointer, modifiers);
+    const sample = sampleAtClient(event.clientX, event.clientY);
+    if (sample) {
+      dispatch({ type: 'move', at: sample, buttons: event.buttons, mods: modifiers });
+    }
   });
-
-  const commitPendingItemGesture = useCallback(
-    (pointer: Point | null) => {
-      if (!pendingItemGestureRef.current) {
-        return false;
-      }
-
-      const pending = pendingItemGestureRef.current;
-      clearPendingItemGesture();
-      // A release without a drag: the deferred click takes effect.
-      const commitClick = () => {
-        if (pending.kind === 'shift-toggle') {
-          onToggleSelectNode?.(pending.selectionNodeId);
-        } else if (pending.kind === 'covered-selection') {
-          setLastDrilldownSource(null);
-          onSelectPolygonVertex?.(null);
-          onSelectNode(pending.pressedSelectionNodeId);
-        }
-        updateSession(null);
-        updateGuides([]);
-      };
-      if (!pointer) {
-        commitClick();
-        return true;
-      }
-
-      const distance = Math.hypot(
-        pointer.x - pending.pointerStart.x,
-        pointer.y - pending.pointerStart.y,
-      );
-      if (distance < PICKUP_DRAG_THRESHOLD / viewport.zoom) {
-        commitClick();
-        return true;
-      }
-
-      const pendingSession = sessionRef.current ?? createPendingItemSession(pending);
-      if (!pendingSession) {
-        updateSession(null);
-        updateGuides([]);
-        return true;
-      }
-
-      finishSession(pendingSession, pointer);
-      updateSession(null);
-      return true;
-    },
-    [
-      clearPendingItemGesture,
-      createPendingItemSession,
-      finishSession,
-      updateGuides,
-      onSelectNode,
-      onSelectPolygonVertex,
-      onToggleSelectNode,
-      updateSession,
-      viewport.zoom,
-    ],
-  );
 
   const handleWindowMouseUp = useEffectEvent((event: MouseEvent) => {
     // A crop drag resolves its release with the release's own keys.
@@ -817,18 +581,7 @@ export function useCanvasInteractionSession({
       endCropInteraction();
       return;
     }
-    if (pendingItemGestureRef.current) {
-      const pointer = getCanvasPointerFromClient(event.clientX, event.clientY);
-      if (commitPendingItemGesture(pointer)) {
-        return;
-      }
-    }
-    if (!sessionRef.current && pendingMarqueeRef.current) {
-      clearPendingMarquee();
-      updateGuides([]);
-      return;
-    }
-    commitActiveSession(getCanvasPointerFromClient(event.clientX, event.clientY));
+    dispatch({ type: 'release', at: sampleAtClient(event.clientX, event.clientY), mods: modifiers });
   });
 
   // Chromium sends a release over a disabled control (Reset crop, greyed out)
@@ -856,15 +609,15 @@ export function useCanvasInteractionSession({
     }));
   });
 
-  const hasActiveSession = Boolean(session);
+  const gestureUnderWay = machine.gesture.kind !== 'idle';
   const hasCropInteraction = Boolean(crop?.drag);
   // From the press on blank canvas until release. Counting the pending press
   // matters: a marquee's first move can select items in a render where the
   // session itself has not landed yet, and the pending flag still holds there.
-  const marqueeInProgress = hasPendingMarquee || session?.kind === 'marquee';
+  const marqueeInProgress = machine.gesture.kind === 'pending-marquee' || session?.kind === 'marquee';
 
   useEffect(() => {
-    if (!hasActiveSession && !hasPendingMarquee && !hasPendingItemGesture && !hasCropInteraction) {
+    if (!gestureUnderWay && !hasCropInteraction) {
       return;
     }
 
@@ -901,17 +654,17 @@ export function useCanvasInteractionSession({
     // Not the effect-event handlers: a new one each render, they would have
     // every listener removed and added again on each render of a gesture.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- this version of the rule does not know useEffectEvent.
-  }, [cancelLostGesture, hasActiveSession, hasCropInteraction, hasPendingItemGesture, hasPendingMarquee]);
+  }, [cancelLostGesture, gestureUnderWay, hasCropInteraction]);
 
   const beginCreate = useCallback((tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>, pointer: Point) => {
     // The new item's id is minted here, once: the preview and the added item keep it.
-    updateSession(createCreateSession(tool, pointer, snapCandidatesFor(orderedItems), crypto.randomUUID()));
-  }, [orderedItems, snapCandidatesFor, updateSession]);
+    begin(createCreateSession(tool, pointer, snapCandidatesFor(orderedItems), crypto.randomUUID()));
+  }, [begin, orderedItems, snapCandidatesFor]);
 
   const beginDrag = useCallback((item: CanvasItem, pointer: Point) => {
     if (item.kind === 'generator' || isItemLocked(item)) return;
-    updateSession(createDragSession(item, pointer, snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id))));
-  }, [isItemLocked, orderedItems, snapCandidatesFor, updateSession]);
+    begin(createDragSession(item, pointer, snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id))));
+  }, [begin, isItemLocked, orderedItems, snapCandidatesFor]);
 
   // The handles are drawn by the Pixi scene, which commits after the DOM tree
   // (see useLatestCallbacks): a press on one right after a nudge or an undo
@@ -930,10 +683,10 @@ export function useCanvasInteractionSession({
   ) => {
     const item = currentRenderedItem(pressedItem);
     if (!item || isItemLocked(item) || (item as CanvasItem).kind === 'generator') return;
-    updateSession(
+    begin(
       createResizeSession(item, handle, pointer, snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id)))
     );
-  }, [currentRenderedItem, isItemLocked, orderedItems, snapCandidatesFor, updateSession]);
+  }, [begin, currentRenderedItem, isItemLocked, orderedItems, snapCandidatesFor]);
 
   const beginGroupResize = useCallback((
     handle: ResizeHandle,
@@ -946,15 +699,15 @@ export function useCanvasInteractionSession({
       activeSelectionFrame,
     });
     if (nextSession) {
-      updateSession(nextSession);
+      begin(nextSession);
     }
-  }, [activeSelectionFrame, orderedItems, snapCandidatesFor, selectedItems, selectedLeafIdSet, selectionFixed, updateSession]);
+  }, [activeSelectionFrame, begin, orderedItems, snapCandidatesFor, selectedItems, selectedLeafIdSet, selectionFixed]);
 
   const beginRotate = useCallback((pressedItem: ShapeItem, pointer: Point) => {
     const item = currentRenderedItem(pressedItem);
     if (!item || isItemLocked(item) || (item as CanvasItem).kind === 'generator') return;
-    updateSession(createRotateSession(item, pointer));
-  }, [currentRenderedItem, isItemLocked, updateSession]);
+    begin(createRotateSession(item, pointer));
+  }, [begin, currentRenderedItem, isItemLocked]);
 
   const beginGroupRotate = useCallback((pointer: Point) => {
     if (selectionFixed) return;
@@ -963,9 +716,9 @@ export function useCanvasInteractionSession({
       activeSelectionFrame,
     });
     if (nextSession) {
-      updateSession(nextSession);
+      begin(nextSession);
     }
-  }, [activeSelectionFrame, selectedItems, selectionFixed, updateSession]);
+  }, [activeSelectionFrame, begin, selectedItems, selectionFixed]);
 
   const beginPolygonVertexHandle = useCallback((
     pressedItem: PolygonCanvasItem,
@@ -981,9 +734,9 @@ export function useCanvasInteractionSession({
       snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id)),
     );
     if (nextSession) {
-      updateSession(nextSession);
+      begin(nextSession);
     }
-  }, [currentRenderedItem, isItemLocked, orderedItems, snapCandidatesFor, updateSession]);
+  }, [begin, currentRenderedItem, isItemLocked, orderedItems, snapCandidatesFor]);
 
   const beginPolygonEdgeInsert = useCallback((
     pressedItem: PolygonCanvasItem,
@@ -999,9 +752,9 @@ export function useCanvasInteractionSession({
       snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id)),
     );
     if (nextSession) {
-      updateSession(nextSession);
+      begin(nextSession);
     }
-  }, [currentRenderedItem, isItemLocked, orderedItems, snapCandidatesFor, updateSession]);
+  }, [begin, currentRenderedItem, isItemLocked, orderedItems, snapCandidatesFor]);
 
   // Alt-click: select through the stack of items under the pointer, including
   // locked and covered ones. Purely a selection gesture: it never starts a
@@ -1014,9 +767,7 @@ export function useCanvasInteractionSession({
     if (cropRef.current) {
       commitCropSession();
     }
-    clearPendingItemGesture();
-    clearPendingMarquee();
-    updateSession(null);
+    dropGesture();
     updateGuides([]);
     setLastDrilldownSource(null);
     lastStageDescendantClickRef.current = null;
@@ -1024,16 +775,15 @@ export function useCanvasInteractionSession({
     onSelectNode(targetNodeId);
     return true;
   }, [
-    clearPendingItemGesture,
-    clearPendingMarquee,
     commitCropSession,
     cropRef,
+    dropGesture,
     onSelectNode,
     onSelectPolygonVertex,
     renderedItems,
     selectedNodeIds,
+    setLastDrilldownSource,
     updateGuides,
-    updateSession,
     viewport.zoom,
   ]);
 
@@ -1069,17 +819,15 @@ export function useCanvasInteractionSession({
       if (
         covered &&
         coveredItem &&
-        createSelectedDragSession(coveredItem, covered.nodeId, pointer)
+        buildSelectedDrag(dragInputs, coveredItem, covered.nodeId, pointer)
       ) {
         setLastDrilldownSource(null);
-        setPendingItemGesture({
-          kind: 'covered-selection',
-          pointerStart: pointer,
-          selectionNodeId: covered.nodeId,
-          item: coveredItem,
-          pressedSelectionNodeId: selectionNodeId,
+        begin({
+          kind: 'pending-click',
+          start: pointer,
+          click: { kind: 'select', nodeId: selectionNodeId },
+          dragOf: { item: coveredItem, nodeId: covered.nodeId },
         });
-        updateSession(null);
         return;
       }
     }
@@ -1088,25 +836,25 @@ export function useCanvasInteractionSession({
     if (item.kind === 'polygon') {
       onSelectPolygonVertex?.(null);
     }
-    const selectedSession = createSelectedDragSession(item, selectionNodeId, pointer);
+    const selectedSession = buildSelectedDrag(dragInputs, item, selectionNodeId, pointer);
     if (cropRef.current && cropRef.current.mode.itemId !== item.id) {
       commitCropSession();
     }
+    // Defer a toggle until the release, so a Shift-drag can still constrain
+    // the move: a pending click, whose drag is built if the slop is left.
+    const shiftToggle: PendingClick = {
+      kind: 'pending-click',
+      start: pointer,
+      click: { kind: 'toggle', nodeId: selectionNodeId },
+      dragOf: { item, nodeId: selectionNodeId },
+    };
     if (selectedSession) {
-      clearPendingItemGesture();
       setLastDrilldownSource(null);
       if (shiftKey && onToggleSelectNode && selectedIdSet.has(selectionNodeId)) {
-        // Defer the toggle until mouseup so shift-drag can still constrain movement.
-        setPendingItemGesture({
-          kind: 'shift-toggle',
-          pointerStart: pointer,
-          selectionNodeId,
-          item,
-        });
-        updateSession(null);
+        begin(shiftToggle);
         return;
       }
-      updateSession(selectedSession);
+      begin(selectedSession);
       return;
     }
     // A press on a selection that cannot move (locked, or holding a
@@ -1114,17 +862,12 @@ export function useCanvasInteractionSession({
     // starts nothing. Shift still takes the pressed node out of the selection
     // on release.
     if (selectionFixed && isPressOnSelection(item, selectionNodeId)) {
-      clearPendingItemGesture();
       setLastDrilldownSource(null);
       if (shiftKey && onToggleSelectNode && selectedIdSet.has(selectionNodeId)) {
-        setPendingItemGesture({
-          kind: 'shift-toggle',
-          pointerStart: pointer,
-          selectionNodeId,
-          item,
-        });
+        begin(shiftToggle);
+      } else {
+        dropGesture();
       }
-      updateSession(null);
       return;
     }
     if (shiftKey && onToggleSelectNode && !selectedIdSet.has(selectionNodeId)) {
@@ -1133,25 +876,23 @@ export function useCanvasInteractionSession({
       onToggleSelectNode(selectionNodeId);
       return;
     }
-    setPendingItemGesture({
-      kind: 'pickup-drag',
-      pointerStart: pointer,
-      selectionNodeId,
-      item,
-    });
-    const pickupSession = createSelectableNodeDragSession(item, selectionNodeId, pointer);
+    // A pickup: the press selects the node, and a drag past the slop moves it.
+    const pickupSession = buildPickupDrag(dragInputs, item, selectionNodeId, pointer);
     if (pickupSession) {
-      updateSession(pickupSession);
+      begin(pickupSession);
+    } else {
+      clearPendingItemGesture();
     }
     setLastDrilldownSource(null);
     onSelectNode(selectionNodeId);
   }, [
+    begin,
     clearPendingItemGesture,
     commitCropSession,
     cropRef,
-    createSelectableNodeDragSession,
-    createSelectedDragSession,
     cycleSelectionAtPointer,
+    dragInputs,
+    dropGesture,
     isPressOnSelection,
     onSelectNode,
     onSelectPolygonVertex,
@@ -1161,8 +902,7 @@ export function useCanvasInteractionSession({
     selectedIdSet,
     selectedNodeIds,
     selectionFixed,
-    setPendingItemGesture,
-    updateSession,
+    setLastDrilldownSource,
     viewport.zoom,
   ]);
 
@@ -1204,7 +944,7 @@ export function useCanvasInteractionSession({
       setLastDrilldownSource(null);
       startImageCropSession(item);
     }
-  }, [cropRef, document.nodes, isItemLocked, onSelectNode, selectedNodeIds, startImageCropSession]);
+  }, [cropRef, document.nodes, isItemLocked, onSelectNode, selectedNodeIds, setLastDrilldownSource, startImageCropSession]);
 
   const handleStageMouseDown = useCallback((event: StagePointerEvent) => {
     const isCanvasSurface = event.isCanvasSurface;
@@ -1231,7 +971,8 @@ export function useCanvasInteractionSession({
       }
       return;
     }
-    if (pendingItemGestureRef.current || sessionRef.current) {
+    const { gesture } = machineRef.current;
+    if (gesture.kind === 'pending-click' || isSession(gesture)) {
       return;
     }
     const handledItemEvent = lastHandledItemPointerEventRef.current;
@@ -1333,8 +1074,7 @@ export function useCanvasInteractionSession({
       // it touches, Shift or not: toggling against the existing selection
       // (CS-10 in docs/canvas-interaction-matrix.md) is not implemented.
       onSelectNode(undefined);
-      setPendingMarquee({ pointerStart: pointer });
-      updateSession(null);
+      begin({ kind: 'pending-marquee', start: pointer });
       return;
     }
     setLastDrilldownSource(null);
@@ -1342,6 +1082,7 @@ export function useCanvasInteractionSession({
     onSelectNode(undefined);
   }, [
     activeTool,
+    begin,
     beginCreate,
     clearPendingItemGesture,
     commitCropSession,
@@ -1353,24 +1094,14 @@ export function useCanvasInteractionSession({
     onSelectNode,
     renderedItems,
     selectedNodeIds,
-    setPendingMarquee,
-    updateSession,
+    setLastDrilldownSource,
     viewport.zoom,
   ]);
 
   const handleStageMouseUp = useCallback((event: StagePointerEvent) => {
-    const pointer = getCanvasPointerFromStageEvent(event);
-    if (pendingItemGestureRef.current && commitPendingItemGesture(pointer)) {
-      return;
-    }
-    if (!sessionRef.current && pendingMarqueeRef.current) {
-      clearPendingMarquee();
-      updateGuides([]);
-      return;
-    }
-    if (!sessionRef.current) return;
-    commitActiveSession(pointer);
-  }, [clearPendingMarquee, commitActiveSession, commitPendingItemGesture, getCanvasPointerFromStageEvent, updateGuides]);
+    const nativeEvent = event.nativeEvent as MouseEvent;
+    dispatch({ type: 'release', at: sampleFromStageEvent(event), mods: modifiersOf(nativeEvent) });
+  }, [dispatch, sampleFromStageEvent]);
 
   const handleStagePointerMove = useCallback(
     (event: StagePointerEvent) => {
@@ -1379,10 +1110,12 @@ export function useCanvasInteractionSession({
       if (nativeEvent.buttons === 0 && cancelLostGesture()) {
         return;
       }
-      const pointer = getCanvasPointerFromStageEvent(event);
-      advanceSessionAtPointer(pointer, modifiersOf(nativeEvent));
+      const sample = sampleFromStageEvent(event);
+      if (sample) {
+        dispatch({ type: 'move', at: sample, buttons: nativeEvent.buttons, mods: modifiersOf(nativeEvent) });
+      }
     },
-    [advanceSessionAtPointer, cancelLostGesture, getCanvasPointerFromStageEvent],
+    [cancelLostGesture, dispatch, sampleFromStageEvent],
   );
 
   return {
@@ -1412,7 +1145,7 @@ export function useCanvasInteractionSession({
     renderedGroupBounds,
     renderedSelectionFrame,
     selectedDocumentItem,
-    lastDrilldownSource,
+    lastDrilldownSource: machine.drilldownSource,
     marqueeInProgress,
     selectedRenderedItem,
     selectionHasGenerator,

@@ -52,7 +52,10 @@ function selectedItemsOf(nodes: CanvasNode[], selectedNodes: CanvasNode[]) {
 
 const stageBoundsOf = (width: number, height: number) => ({ x: 0, y: 0, width, height });
 
-/** The scene of a document and a selection, as the gesture machine reads it. */
+/**
+ * The scene of a document and a selection, as the gesture machine reads it.
+ * @internal The tables of step build their context with it; the hook memoises the same pieces one by one.
+ */
 export function deriveScene(document: ProjectDocument, selectedNodeIds: string[]): InteractionDerivedState {
   const renderables = buildRenderableCanvasItems(document, selectedNodeIds);
   const selectedNodes = selectedNodesOf(document.nodes, selectedNodeIds);
