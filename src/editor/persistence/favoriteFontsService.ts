@@ -180,7 +180,8 @@ export function readFavoriteFonts(): Promise<{ fonts: FavoriteFont[]; skipped: n
           fonts.push({ name: parsed.data.name, files: parsed.data.files });
         } else {
           const key = String(keysRequest.result[index]);
-          moveRecordAside(store, key, 'favorite-font-record', value, parsed.error);
+          const name = key.slice(FONT_KEY_PREFIX.length);
+          moveRecordAside(store, key, 'favorite-font-record', value, parsed.error, name);
           skipped += 1;
         }
       }

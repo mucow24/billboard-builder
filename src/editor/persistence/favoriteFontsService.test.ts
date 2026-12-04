@@ -89,6 +89,7 @@ describe('the favorite fonts', () => {
     const [summary] = await listSetAside();
     expect(summary).toMatchObject({
       source: 'favorite-font-record',
+      name: 'Arial',
       documentId: null,
       reason: expect.stringContaining('favorite-font:Arial'),
     });

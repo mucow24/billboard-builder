@@ -7,7 +7,8 @@ import { CANVAS_STORE_NAME, hasIndexedDb, runTransaction } from './indexedDbEdit
  * - `legacy-favorites`: the favorites library of older builds, which called them templates;
  * - `favorite-fonts`: the fonts starred in the font menu, in localStorage;
  * - `favorite-record`: one favorite, a `favorite:<id>` record in IndexedDB;
- * - `favorite-font-record`: one favorite font, a `favorite-font:<name>` record in IndexedDB.
+ * - `favorite-font-record`: one favorite font, a `favorite-font:<name>` record in IndexedDB;
+ * - `favorite-order-record`: the order of the favorites, the `favorite-order` record in IndexedDB.
  */
 export type SetAsideSource =
   | 'working-copy'
@@ -15,7 +16,8 @@ export type SetAsideSource =
   | 'legacy-favorites'
   | 'favorite-fonts'
   | 'favorite-record'
-  | 'favorite-font-record';
+  | 'favorite-font-record'
+  | 'favorite-order-record';
 
 /**
  * A stored value that could not be read, moved out of the way instead of
@@ -30,6 +32,8 @@ export interface SetAsideRecord {
   reason: string;
   /** For a working copy: the id of the library document it was a working copy of, if stored. */
   documentId: string | null;
+  /** What the user knows it by, when its key says: the name of a favorite font. */
+  name?: string;
   /** The value exactly as it was stored: usually a string. */
   raw: unknown;
 }
@@ -56,6 +60,7 @@ function summarize(record: SetAsideRecord): SetAsideSummary {
     at: record.at,
     reason: record.reason,
     documentId: record.documentId,
+    ...(typeof record.name === 'string' ? { name: record.name } : {}),
   };
 }
 
@@ -84,7 +89,8 @@ export function putSetAsideRecord(
  * Queues, in `store`, a transaction on the `canvas` store, the move of the
  * record at `key`, which holds `raw` and could not be read (`error`), into a
  * set-aside record: the set-aside record is written and the one at `key`
- * deleted in that transaction, so both happen or neither does.
+ * deleted in that transaction, so both happen or neither does. `name` is what
+ * the user knows it by, if its key says.
  */
 export function moveRecordAside(
   store: IDBObjectStore,
@@ -92,11 +98,13 @@ export function moveRecordAside(
   source: SetAsideSource,
   raw: unknown,
   error: unknown,
+  name?: string,
 ): SetAsideSummary {
   const summary = putSetAsideRecord(store, {
     source,
     raw,
     documentId: null,
+    ...(name === undefined ? {} : { name }),
     // The key first: a long reason is cut short.
     reason: describeUnreadable(`The record "${key}" could not be read: ${describeUnreadable(error)}`),
   });

@@ -53,6 +53,9 @@ describe('appStatus', () => {
     expect(setAsideFileName(record('favorite-font-record'), '{"version":7}')).toBe(
       'unreadable-favorite-font-2026-12-03T10-05-09.json',
     );
+    expect(setAsideFileName(record('favorite-order-record'), 'not an order')).toBe(
+      'unreadable-favorite-order-2026-12-03T10-05-09.txt',
+    );
   });
 });
 

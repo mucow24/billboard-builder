@@ -58,6 +58,32 @@ describe('SetAsideBanner', () => {
     expect(onDiscard).toHaveBeenCalledExactlyOnceWith('font');
   });
 
+  it('names a favorite font by its name, and says when the order of the favorites could not be read', async () => {
+    const acme = `${String.fromCharCode(0x201c)}Acme${String.fromCharCode(0x201d)}`;
+    const onDiscard = vi.fn();
+    render(
+      <SetAsideBanner
+        records={[
+          { ...record('favorite-font-record', 'acme'), name: 'Acme' },
+          record('favorite-order-record', 'order'),
+        ]}
+        onDownload={vi.fn()}
+        onDiscard={onDiscard}
+      />,
+    );
+
+    const banner = screen.getByRole('region', { name: 'Data that could not be read' });
+    expect(banner).toHaveTextContent(`The favorite font ${acme} could not be read, so it was set aside on `);
+    expect(banner).toHaveTextContent(
+      /The order of your favorites could not be read, so it was set aside on .+\./,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: `Discard the favorite font ${acme}` }));
+    await userEvent.click(screen.getByRole('button', { name: 'Discard the order of the favorites' }));
+
+    expect(onDiscard.mock.calls).toEqual([['acme'], ['order']]);
+  });
+
   it('downloads and discards each record by its id', async () => {
     const onDownload = vi.fn();
     const onDiscard = vi.fn();
