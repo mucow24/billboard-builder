@@ -2,7 +2,8 @@ import type { CanvasItem, GeneratorCanvasItem, PolygonCanvasItem } from '../../d
 import { isLineItem } from '../../document/polygonVertices';
 
 type ShapeItem = Exclude<CanvasItem, GeneratorCanvasItem>;
-import { type Point, type ResizeHandle } from '../interactionGeometry';
+import { type ResizeHandle } from '../interactionGeometry';
+import { type Point } from '../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../renderAdapter';
 
 import { toOverlayStyle } from './viewportMath';

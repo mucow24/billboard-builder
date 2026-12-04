@@ -1,4 +1,4 @@
-import type { Point } from '../interactionGeometry';
+import type { Point } from '../../geometry/transform2d';
 
 export const MIN_ZOOM = 0.001;
 export const MAX_ZOOM = 16;

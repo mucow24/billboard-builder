@@ -50,7 +50,7 @@ import {
 } from '../../geometry/polygonGeometry';
 import { brightnessContrastMatrix, tintMatrix } from '../../color/colorMatrix';
 import { getImageNodePresentation } from '../../geometry/imagePresentation';
-import type { Point } from '../interactionGeometry';
+import type { Point } from '../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../renderAdapter';
 import { parseRichText } from '../../document/richText';
 import type { RichTextRun } from '../../document/richText';
@@ -74,7 +74,8 @@ import { useSvgImageCanvas } from '../useSvgImageCanvas';
 import { computeSvgPixelScale } from './svgRasterScale';
 import { getDevicePixelRatio } from './viewportMath';
 import { rasteriseRichTextShadow } from './richTextShadow';
-import { shadowPaintOf, shadowScreenOffset } from './shadowPaint';
+import { shadowPaintOf } from '../../color/shadowPaint';
+import { shadowScreenOffset } from './shadowPaint';
 import {
   fontOutlinesVersion,
   peekFontOutlines,

@@ -9,7 +9,7 @@ import {
   panImageUnderCrop,
   resizeImageCrop,
 } from './imageCropGeometry';
-import { localToStage, stageToLocal } from './interactionGeometry';
+import { localToStage, stageToLocal } from '../geometry/transform2d';
 import { getItemAABB } from './selectionGeometry';
 import { getRenderBox } from '../geometry/renderBox';
 

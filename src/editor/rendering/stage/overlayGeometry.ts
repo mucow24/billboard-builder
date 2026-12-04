@@ -1,13 +1,10 @@
 import type { CanvasItem } from '../../document/documentTypes';
 import { isStraightLine } from '../../document/polygonVertices';
 import {
-  localToStage,
   RESIZE_HANDLE_NAMES,
-  rotateVector,
-  stageToLocal,
-  type Point,
   type ResizeHandle,
 } from '../interactionGeometry';
+import { localToStage, rotateVector, stageToLocal, type Point } from '../../geometry/transform2d';
 import { getRenderBox } from '../../geometry/renderBox';
 
 const BASE_HANDLE_RADIUS = 8;

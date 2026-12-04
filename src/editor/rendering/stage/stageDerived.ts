@@ -1,9 +1,9 @@
 import type { CanvasItem } from '../../document/documentTypes';
 import { isLineItem } from '../../document/polygonVertices';
 import {
-  localToStage,
   RESIZE_HANDLE_NAMES,
 } from '../interactionGeometry';
+import { localToStage } from '../../geometry/transform2d';
 import { normalizeRectFromPoints, rotateGroupPointerDelta } from '../interactionSession';
 import { getGroupResizeFrame } from '../groupTransforms';
 import { getSelectionFrameForRotation } from '../selectionGeometry';

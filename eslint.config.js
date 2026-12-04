@@ -70,9 +70,6 @@ export const layerDebt = {
     'io/svg/svgExportTypes.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts, its test and stage/PixiItemLayer.tsx.
     'io/svg/svgText.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
   ],
-  ui: [
-    'rendering/interactionGeometry.ts', // TEMPORARY until 3.0: inspector/inspectorFieldHelpers.ts and inspector/selectionInspectorModel.test.ts.
-  ],
 };
 
 // The same for imports of src/app from src/editor, relative to src/app.
@@ -114,11 +111,11 @@ export const sizeDebt = [
   'src/editor/ui/inspector/inspectorFieldHelpers.ts', // 364 of 300. TEMPORARY until D3.
   'src/editor/ui/ColorPickerControl.tsx', // 351 of 300. TEMPORARY until D4.
   'src/editor/ui/inspector/textInspectorDescriptors.ts', // 303 of 300. TEMPORARY until D3.
-  'src/editor/rendering/stage/PixiItemLayer.tsx', // 1,185 of 500. TEMPORARY until 4.2.
+  'src/editor/rendering/stage/PixiItemLayer.tsx', // 1,186 of 500. TEMPORARY until 4.2.
   'src/editor/rendering/stage/PixiSelectionOverlay.tsx', // 711 of 500. TEMPORARY until 5.3.
   'src/editor/rendering/stage/canvasTestApi.ts', // 534 of 500. TEMPORARY until C5.
   'src/editor/rendering/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.
-  'src/editor/rendering/interactionGeometry.test.ts', // 1,255 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
+  'src/editor/rendering/interactionGeometry.test.ts', // 1,241 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
 ];
 
 export function sizeLimitConfigs({ exemptions = sizeDebt } = {}) {

@@ -7,14 +7,12 @@ import {
   getSelectionOutlinePoints,
   getShapeHandlePoints,
   isCreateTool,
-  localToStage,
-  rotateVector,
   solveDragSession,
   solvePolygonVertexSession,
   solveResizeSession,
   solveRotateSession,
-  stageToLocal,
 } from './interactionGeometry';
+import { localToStage, rotateVector } from '../geometry/transform2d';
 import {
   createImageItem,
   createLineItem,
@@ -439,18 +437,6 @@ describe('interaction geometry', () => {
     expect(result.guides).toEqual(
       expect.arrayContaining([{ orientation: 'vertical', position: 480 }])
     );
-  });
-
-  it('converts between stage and local coordinates for rotated items', () => {
-    const origin = { x: 120, y: 80 };
-    const local = { x: 40, y: -20 };
-    const stagePoint = localToStage(local, origin, 90);
-
-    expect(stagePoint).toEqual({ x: 140, y: 120 });
-    const roundTripped = stageToLocal(stagePoint, origin, 90);
-
-    expect(roundTripped.x).toBeCloseTo(local.x, 5);
-    expect(roundTripped.y).toBeCloseTo(local.y, 5);
   });
 
   it('builds outlines for rotated shapes and handle rects for line endpoints', () => {

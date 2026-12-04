@@ -3,9 +3,9 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import type { CanvasPointerEvent, CanvasRendererHandle } from './renderer/canvasRendererTypes';
 import {
   isCreateTool,
-  type Point,
   type ResizeHandle,
 } from './interactionGeometry';
+import { type Point } from '../geometry/transform2d';
 import { getSelectionRenderBounds } from './selectionGeometry';
 import {
   buildInteractionCommit,

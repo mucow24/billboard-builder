@@ -19,13 +19,9 @@ import { polygonBounds, translatePolygonVertices } from '../document/polygonVert
 import { scaleImageSourceTransform } from '../geometry/imagePresentation';
 import { getItemAABB } from './selectionGeometry';
 import { getRenderBox } from '../geometry/renderBox';
+import { localToStage, rotateVector, stageToLocal, toRadians, type Point } from '../geometry/transform2d';
 import { getSnappedRect, isMultipleOf90, SNAP_THRESHOLD, type SnapCandidateCache } from './snapping';
 import { measureWordWrappedTextHeight } from './textMeasurement';
-
-export interface Point {
-  x: number;
-  y: number;
-}
 
 export type ResizeHandle =
   | 'top-left'
@@ -60,10 +56,6 @@ export const RESIZE_HANDLE_NAMES: ResizeHandle[] = [
   'bottom-right',
 ];
 
-function toRadians(rotation: number) {
-  return (rotation * Math.PI) / 180;
-}
-
 /**
  * For a local edge at 90-degree-multiple rotations, returns the stage-space
  * value, snap orientation, and derivative for reverse-mapping snap deltas.
@@ -88,43 +80,6 @@ function getStageEdgeInfo(
     return { stageValue: origin.y + localEdgeValue * cos, orientation: 'horizontal', derivative: cos };
   }
   return { stageValue: origin.x - localEdgeValue * sin, orientation: 'vertical', derivative: -sin };
-}
-
-export function rotateVector(point: Point, rotation: number): Point {
-  const angle = toRadians(rotation);
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-
-  return {
-    x: point.x * cos - point.y * sin,
-    y: point.x * sin + point.y * cos,
-  };
-}
-
-export function stageToLocal(
-  point: Point,
-  origin: Point,
-  rotation: number
-): Point {
-  return rotateVector(
-    {
-      x: point.x - origin.x,
-      y: point.y - origin.y,
-    },
-    -rotation
-  );
-}
-
-export function localToStage(
-  point: Point,
-  origin: Point,
-  rotation: number
-): Point {
-  const rotated = rotateVector(point, rotation);
-  return {
-    x: origin.x + rotated.x,
-    y: origin.y + rotated.y,
-  };
 }
 
 function normalizeBounds(

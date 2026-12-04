@@ -2,7 +2,7 @@ import type {
   CanvasItem,
   GradientFillItem,
 } from '../../document/documentTypes';
-import { localToStage, rotateVector } from '../../rendering/interactionGeometry';
+import { localToStage, rotateVector } from '../../geometry/transform2d';
 import { getRenderBox } from '../../geometry/renderBox';
 import {
   renderGradientFillField,

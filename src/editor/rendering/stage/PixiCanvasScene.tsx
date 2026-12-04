@@ -10,7 +10,8 @@ import type {
   GuideLine,
   ProjectDocument,
 } from '../../document/documentTypes';
-import { localToStage, type Point, type ResizeHandle } from '../interactionGeometry';
+import { type ResizeHandle } from '../interactionGeometry';
+import { localToStage, type Point } from '../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../renderAdapter';
 import type { CanvasPointerEvent, CanvasRendererHandle } from '../renderer/canvasRendererTypes';
 import { normalizePixiEvent } from '../renderer/normalizePixiEvent';

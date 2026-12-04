@@ -1,4 +1,4 @@
-import { stageToLocal, type Point } from './interactionGeometry';
+import { stageToLocal, type Point } from '../geometry/transform2d';
 import {
   distanceToPolygonEdges,
   pointInPolygonVertices,

@@ -10,9 +10,9 @@ import {
   solveResizeSession,
   solveRotateSession,
   withPolygonGeometry,
-  type Point,
   type ResizeHandle,
 } from './interactionGeometry';
+import { type Point } from '../geometry/transform2d';
 import {
   buildGroupDragPreviews,
   buildGroupResizePreviews,

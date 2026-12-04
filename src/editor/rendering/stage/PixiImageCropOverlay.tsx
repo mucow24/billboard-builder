@@ -6,9 +6,9 @@ import type { ImageCanvasItem } from '../../document/documentTypes';
 import {
   getSelectionOutlinePoints,
   RESIZE_HANDLE_NAMES,
-  type Point,
   type ResizeHandle,
 } from '../interactionGeometry';
+import { type Point } from '../../geometry/transform2d';
 import { getRenderBox } from '../../geometry/renderBox';
 
 import {

@@ -4,11 +4,10 @@ import type { CanvasItem } from '../../document/documentTypes';
 import { getItemDisplayKind, isLineItem } from '../../document/polygonVertices';
 import {
   getPolygonVertexHandleRects,
-  localToStage,
   RESIZE_HANDLE_NAMES,
-  type Point,
   type ResizeHandle,
 } from '../interactionGeometry';
+import { localToStage, type Point } from '../../geometry/transform2d';
 import type { CanvasRendererHandle } from '../renderer/canvasRendererTypes';
 import { getRenderBox } from '../../geometry/renderBox';
 import { useCanvasTestApi } from './canvasTestApi';
