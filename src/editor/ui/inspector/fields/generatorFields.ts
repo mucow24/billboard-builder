@@ -1,6 +1,7 @@
 import type { CanvasItem, GeneratorCanvasItem } from '../../../document/documentTypes';
 import {
   getGenerator,
+  getGeneratorParam,
   type GeneratorFieldBounds,
   type GeneratorFieldSpec,
 } from '../../../generators';
@@ -19,32 +20,36 @@ function digitsForStep(step: number | undefined): number {
   return decimals ? decimals.length : 0;
 }
 
+/** One of the item's generator settings; undefined for an item that is not a generator. */
+const paramOf = (item: CanvasItem, key: string) =>
+  item.kind === 'generator' ? getGeneratorParam(item.generatorParams, key) : undefined;
+
+/** The item with one generator setting replaced; no change for an item that is not a generator. */
+function withParam(item: CanvasItem, key: string, value: unknown): Partial<CanvasItem> {
+  if (item.kind !== 'generator') return {};
+  return { generatorParams: { ...item.generatorParams, [key]: value } } as Partial<CanvasItem>;
+}
+
+/** Whether the option is on in a toggle group's set; a set that is missing has every option off. */
+function hasOption(item: CanvasItem, key: string, optionKey: string): boolean {
+  const set = paramOf(item, key);
+  return typeof set === 'object' && set !== null && (set as Record<string, unknown>)[optionKey] === true;
+}
+
 function generatorField(field: GeneratorFieldSpec, bounds: GeneratorFieldBounds): Field {
-  const key = `gen_${field.key}`;
-  const base = { key, label: field.label, tooltip: field.tooltip };
+  const base = { key: `gen_${field.key}`, label: field.label, tooltip: field.tooltip };
 
   if (field.type === 'toggleGroup') {
-    const options = field.options ?? [];
-    const setOf = (item: CanvasItem) =>
-      item.kind === 'generator'
-        ? (item.generatorParams as unknown as Record<string, Record<string, boolean> | undefined>)[field.key]
-        : undefined;
-    // Each option commits only its own key, and each item merges it into its
-    // own set: a multi-selection's items keep the rest of their sets. A part
-    // per option carries its state, so each shows its own "mixed".
+    // An option is read and written by itself, and each item merges it into
+    // its own set: a multi-selection's items keep the rest of their sets.
     return {
       ...base,
       widget: 'toggles',
-      options,
-      get: () => null,
-      parts: Object.fromEntries(
-        options.map((option) => [option.key, (item: CanvasItem) => setOf(item)?.[option.key] === true]),
-      ),
-      apply: (item, { key: optionKey, value }) => {
-        if (item.kind !== 'generator') return {};
-        return {
-          generatorParams: { ...item.generatorParams, [field.key]: { ...setOf(item), [optionKey]: value } },
-        } as Partial<CanvasItem>;
+      options: field.options ?? [],
+      get: (item, optionKey) => hasOption(item, field.key, optionKey),
+      set: (item, optionKey, on) => {
+        const set = paramOf(item, field.key);
+        return withParam(item, field.key, { ...(typeof set === 'object' ? set : {}), [optionKey]: on });
       },
     };
   }
@@ -53,16 +58,11 @@ function generatorField(field: GeneratorFieldSpec, bounds: GeneratorFieldBounds)
     return {
       ...base,
       widget: 'color',
-      get: (item) =>
-        item.kind === 'generator'
-          ? (item.generatorParams as unknown as Record<string, unknown>)[field.key] as string
-          : '',
-      set: (item, value) => {
-        if (item.kind !== 'generator') return {};
-        return {
-          generatorParams: { ...item.generatorParams, [field.key]: value },
-        } as Partial<CanvasItem>;
+      get: (item) => {
+        const color = paramOf(item, field.key);
+        return typeof color === 'string' ? color : '';
       },
+      set: (item, color) => withParam(item, field.key, color),
     };
   }
 
@@ -77,19 +77,14 @@ function generatorField(field: GeneratorFieldSpec, bounds: GeneratorFieldBounds)
     digits: digitsForStep(field.step),
     integer: field.integer,
     slider: field.type === 'range',
-    get: (item) =>
-      item.kind === 'generator'
-        ? ((item.generatorParams as unknown as Record<string, unknown>)[field.key] as number) ?? 0
-        : 0,
-    set: (item, nextValue) => {
-      if (item.kind !== 'generator') return {};
-      const value = field.type === 'optionalNumber' && (nextValue === 0 || Number.isNaN(nextValue))
-        ? null
-        : nextValue;
-      return {
-        generatorParams: { ...item.generatorParams, [field.key]: value },
-      } as Partial<CanvasItem>;
+    // An optional number that is not set (null) reads 0.
+    get: (item) => {
+      const value = paramOf(item, field.key);
+      return typeof value === 'number' ? value : 0;
     },
+    // 0 clears an optional number.
+    set: (item, value) =>
+      withParam(item, field.key, field.type === 'optionalNumber' && (value === 0 || Number.isNaN(value)) ? null : value),
   };
 }
 

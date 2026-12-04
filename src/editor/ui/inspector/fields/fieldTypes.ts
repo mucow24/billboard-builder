@@ -126,9 +126,16 @@ export type DimensionsField = CompoundField<'dimensions', DimensionAction>;
 /** Bold, italic, underline and strikethrough: one part per style. */
 export type FormattingField = CompoundField<'formatting', TextFormattingAction>;
 
-/** Independent on/off options under one label, such as a generator's Shape Types: one part per option. */
-export interface TogglesField extends CompoundField<'toggles', ToggleGroupAction> {
+/**
+ * Independent on/off options under one label, such as a generator's Shape
+ * Types. Each option is read and written by itself: no control holds a whole
+ * set, so a click never carries one item's set to another.
+ */
+export interface TogglesField extends FieldBase {
+  widget: 'toggles';
   options: readonly { icon?: string; key: string; label: string }[];
+  get: (item: CanvasItem, optionKey: string) => boolean;
+  set: (item: CanvasItem, optionKey: string, on: boolean) => Partial<CanvasItem>;
 }
 
 export type Field =

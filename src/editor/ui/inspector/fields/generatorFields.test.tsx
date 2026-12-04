@@ -1,15 +1,15 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createGeneratorItem } from '../../document/documentDefaults';
+import { createGeneratorItem } from '../../../document/documentDefaults';
 import type {
   CanvasItem,
   GeneratorCanvasItem,
   ShapesGeneratorParams,
   ShapeTypeKey,
-} from '../../document/documentTypes';
+} from '../../../document/documentTypes';
 
-import { SelectionInspector } from './SelectionInspector';
+import { SelectionInspector } from '../SelectionInspector';
 
 function createShapesLayer(shapeTypes: Record<ShapeTypeKey, boolean>): GeneratorCanvasItem {
   const layer = createGeneratorItem('shapes', 1024, 1024);

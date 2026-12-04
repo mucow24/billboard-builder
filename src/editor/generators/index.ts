@@ -79,3 +79,12 @@ export function getGenerator(type: string): GeneratorSpec | undefined {
 export function getAllGenerators(): GeneratorSpec[] {
   return Object.values(generators);
 }
+
+/**
+ * One setting of a generator, by the key its spec's field names. A spec names
+ * its fields by string, so this is the one place a generator's settings are
+ * read as a record.
+ */
+export function getGeneratorParam(params: GeneratorParams, key: string): unknown {
+  return (params as unknown as Readonly<Record<string, unknown>>)[key];
+}

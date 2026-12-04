@@ -1,6 +1,6 @@
 import type { CanvasItem } from '../../../document/documentTypes';
 import type { FontOption } from '../../fontMenuModel';
-import type { Field, Primitive, Section, SelectOption } from './fieldTypes';
+import type { Field, Primitive, Section, SelectOption, ToggleGroupAction } from './fieldTypes';
 import { sectionsFor } from './index';
 
 export interface InspectorEnvironment {
@@ -58,11 +58,25 @@ function write(field: Field, item: CanvasItem, value: unknown): Partial<CanvasIt
     case 'dimensions':
     case 'formatting':
     case 'gradientFill':
-    case 'toggles':
       return field.apply(item, value as never);
+    case 'toggles': {
+      const { key, value: on } = value as ToggleGroupAction;
+      return field.set(item, key, on);
+    }
     default:
       return field.set(item, value as never);
   }
+}
+
+type Reader = (item: CanvasItem) => Primitive;
+
+/** How a field reads an item: its value, and each of its parts. A toggle group has a part per option and no value. */
+function readersOf(field: Field): { parts: Readonly<Record<string, Reader>>; value: Reader } {
+  if (field.widget === 'toggles') {
+    const parts = field.options.map((option): [string, Reader] => [option.key, (item) => field.get(item, option.key)]);
+    return { parts: Object.fromEntries(parts), value: () => null };
+  }
+  return { parts: 'parts' in field ? field.parts : {}, value: field.get };
 }
 
 function optionsOf(field: Field, fontOptions: readonly FontOption[]): readonly SelectOption[] {
@@ -89,17 +103,17 @@ export function resolveSections(
       const id = fieldId(section, field);
       const own = tables.map((table) => table.get(id));
       if (!own.every((candidate) => candidate !== undefined)) return [];
-      const read = (part: (owned: Field) => ((item: CanvasItem) => Primitive) | undefined) =>
-        stateOf(items.map((item, index) => (part(own[index] as Field) ?? part(field))?.(item) ?? null));
-      const partNames = 'parts' in field ? Object.keys(field.parts) : [];
+      const first = readersOf(field);
+      const readers = own.map((owned) => readersOf(owned as Field));
+      // Each item through its own field; a part its field lacks, through the first item's.
+      const read = (reader: (of: ReturnType<typeof readersOf>) => Reader | undefined) =>
+        stateOf(items.map((item, index) => (reader(readers[index]) ?? reader(first))?.(item) ?? null));
       return [{
         field,
         disabled: field.disabled?.(items) ?? false,
         options: optionsOf(field, fontOptions),
-        state: read((owned) => owned.get),
-        parts: Object.fromEntries(
-          partNames.map((name) => [name, read((owned) => ('parts' in owned ? owned.parts[name] : undefined))]),
-        ),
+        state: read((of) => of.value),
+        parts: Object.fromEntries(Object.keys(first.parts).map((name) => [name, read((of) => of.parts[name])])),
         commit: (item, value) => write(ownField(item, id) ?? field, item, value),
       }];
     });

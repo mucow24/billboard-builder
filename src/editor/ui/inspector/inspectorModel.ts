@@ -1,7 +1,7 @@
 import { WEB_SAFE_FONTS } from '../../document/documentDefaults';
 import { getItemDisplayKind, isLineItem } from '../../document/polygonVertices';
 import { parseRichText } from '../../document/richText';
-import { getGenerator } from '../../generators';
+import { getGenerator, getGeneratorParam } from '../../generators';
 import type {
   CanvasItem,
   DocumentFontReference,
@@ -179,9 +179,12 @@ export function getLayerPreviewStyle(item: CanvasItem): Record<string, string> {
   if (item.kind === 'generator') {
     const spec = getGenerator(item.generatorParams.generatorType);
     const colorFields = spec?.fields.filter((f) => f.type === 'color') ?? [];
-    const params = item.generatorParams as unknown as Record<string, unknown>;
-    const primary = colorFields[0] ? (params[colorFields[0].key] as string) : null;
-    const secondary = colorFields[1] ? (params[colorFields[1].key] as string) : null;
+    const colorAt = (index: number) => {
+      const color = colorFields[index] && getGeneratorParam(item.generatorParams, colorFields[index].key);
+      return typeof color === 'string' ? color : null;
+    };
+    const primary = colorAt(0);
+    const secondary = colorAt(1);
     return {
       background: secondary ?? 'rgba(12, 19, 32, 0.92)',
       borderColor: primary ?? 'rgba(147, 168, 201, 0.26)',
