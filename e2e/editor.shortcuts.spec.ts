@@ -648,7 +648,7 @@ test.describe('editor shortcuts', () => {
     ]);
   });
 
-  test('CB-12 a copied group that is locked and hidden is pasted locked and hidden', async ({ page }) => {
+  test('CB-12 a copied group that is locked and hidden is pasted hidden and unlocked', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(page, createSimpleGroupFixture(), 'clipboard-locked-group.json');
 
@@ -663,9 +663,11 @@ test.describe('editor shortcuts', () => {
     const pasted = await pasteClipboardPayload(page, copied.payload);
     expect(pasted.defaultPrevented).toBe(true);
 
-    // Both group rows show the locked and the hidden state; their items have neither.
+    // Both group rows show the hidden state, and only the original the locked
+    // one: a pasted copy starts unlocked. Their items have neither.
     await expect(page.getByRole('button', { name: 'Simple Group', exact: true })).toHaveCount(2);
-    await expect(page.getByRole('button', { name: 'Unlock layer' })).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Unlock layer' })).toHaveCount(1);
+    await expect(groupRow.getByRole('button', { name: 'Unlock layer' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Show layer' })).toHaveCount(2);
 
     const groups = ((await saveAndReadProject(page)).nodes as SavedNode[]).filter(
@@ -673,7 +675,7 @@ test.describe('editor shortcuts', () => {
     );
     expect(groups).toEqual([
       expect.objectContaining({ id: 'simple-group', locked: true, hidden: true }),
-      expect.objectContaining({ locked: true, hidden: true }),
+      expect.objectContaining({ locked: false, hidden: true }),
     ]);
   });
 
