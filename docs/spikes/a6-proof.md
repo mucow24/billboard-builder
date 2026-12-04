@@ -1,5 +1,7 @@
 # Step A6: the text rasteriser against Pixi's generator, cell by cell
 
+> **Superseded.** This proof compares the text rasteriser (step A6, PR 262) with Pixi's generator. The text switch was reverted by R1 (`docs/reviews/revert-text-switch-steps.md`, ledger `docs/reviews/progress/revert-r1.md`): Pixi's text draws text again, as at `807fe44d^`. This record is kept as it was written; the code it names is gone.
+
 Plan: `docs/reviews/plan-to-a-2026-12-03.md`, track A, step A6. Design:
 `docs/design/a6-rasteriser-types.md`. Tolerances: decision 8 as the planning
 session set them after step 0.11.

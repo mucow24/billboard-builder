@@ -9,7 +9,9 @@ import { describe, expect, it } from 'vitest';
 // Keeps the living documents true about the names they mention: repository
 // paths, identifiers, npm scripts, script flags and packages. Prose (what a
 // feature does, what CI runs) is not checked here; the reviewer reads that.
-// docs/reviews/ holds dated records and is never scanned.
+// docs/reviews/ holds dated records and is never scanned, nor is a document
+// whose first lines mark it superseded (`> **Superseded.**`): a record of
+// code that is gone, kept as it was written.
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -97,7 +99,9 @@ function livingDocs(): Doc[] {
     ...repoFiles.filter((file) => file.startsWith('docs/') && !file.startsWith('docs/reviews/') && file.endsWith('.md')),
     ...repoFiles.filter((file) => file.startsWith('.claude/skills/start-review/') && file.endsWith('.md')),
   ];
-  return paths.map((path) => ({ path, lines: readText(path).split('\n') }));
+  return paths
+    .map((path) => ({ path, lines: readText(path).split('\n') }))
+    .filter((doc) => !doc.lines.slice(0, 5).some((line) => line.startsWith('> **Superseded.**')));
 }
 
 /** Inline code spans outside fenced blocks, and the lines of fenced blocks. */

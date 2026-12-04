@@ -1,5 +1,7 @@
 # Step A7: the switch to one text sprite, against main
 
+> **Superseded.** This report describes the switch to the text rasteriser (step A7, PR 262). The text switch was reverted by R1 (`docs/reviews/revert-text-switch-steps.md`, ledger `docs/reviews/progress/revert-r1.md`): Pixi's text draws text again, as at `807fe44d^`. This record is kept as it was written; the code it names is gone.
+
 Plan: `docs/reviews/plan-to-a-2026-12-03.md`, track A, step A7. Design:
 `docs/design/a6-rasteriser-types.md`. Before it: `docs/spikes/a6-proof.md`
 (the rasteriser against Pixi's generator, cell by cell). The limits, guards

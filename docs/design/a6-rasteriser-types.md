@@ -1,5 +1,7 @@
 # A6: the text rasteriser's layout and paint types
 
+> **Superseded.** This is the design of the text rasteriser (steps A6 to A8, PRs 262 and 265). The text switch was reverted by R1 (`docs/reviews/revert-text-switch-steps.md`, ledger `docs/reviews/progress/revert-r1.md`): Pixi's text draws text again, as at `807fe44d^`. This record is kept as it was written; the code it names is gone.
+
 Design for step A6 of `docs/reviews/plan-to-a-2026-12-03.md`, read against
 `claude/plan-a-05-text-layer` at 9d34e2d (A4 merged: `TextLayout` is plain data). Revised on
 2026-12-04 to the planning session's required changes, then kept true as A6 was built on
