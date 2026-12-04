@@ -107,7 +107,11 @@ Every run writes Playwright's JSON report to `test-results/e2e-report.json`
 (git-ignored, replaced by the next run), where opening the editor is a step of
 its own (`open editor`). After its e2e step the gate prints a summary read from
 it: wall time and outcome counts, the ten slowest tests, the tests that
-passed only on retry, and the console errors tests logged.
+passed only on retry, the console errors tests logged, and the failed
+requests to the test server, by error, with the first few paths and tests of
+each. The test server writes `test-results/e2e-server.log`, which the next
+run also clears: socket errors, connection counts every 10 s, and changes in
+the machine's network addresses, with UTC times.
 
 Baseline, 2026-12-03, on the owner's machine with 8 workers: 388 tests in
 162 s of Playwright wall time (about 3 minutes with the build), none passing
