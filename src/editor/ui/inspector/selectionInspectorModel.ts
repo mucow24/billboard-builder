@@ -19,7 +19,7 @@ import { createTextDescriptors } from './textInspectorDescriptors';
 import { buildFontOptions } from './inspectorModel';
 
 // Re-export DimensionAction from its new home for backwards compatibility.
-export type { DimensionAction } from './inspectorFieldHelpers';
+export type { DimensionAction } from './dimensionsField';
 
 export type InspectorValueType =
   | 'boolean'

@@ -1,0 +1,266 @@
+// @vitest-environment node
+/**
+ * The e2e queue (scripts/e2eQueue.mjs), driven through real node processes
+ * (e2eQueue.testChild.mjs) that do pretend work in place of Playwright. Each
+ * test uses its own temporary queue folder and short timings.
+ */
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { isAlive, queueDir } from "./e2eQueue.mjs";
+
+const childScript = resolve(import.meta.dirname, "e2eQueue.testChild.mjs");
+const cliScript = resolve(import.meta.dirname, "e2e-queue.mjs");
+
+let dir;
+let work;
+let env;
+let children;
+
+beforeEach(() => {
+  work = mkdtempSync(join(tmpdir(), "e2e-queue-test-"));
+  dir = join(work, "queue");
+  env = {
+    ...process.env,
+    BB_E2E_QUEUE_DIR: dir,
+    BB_E2E_QUEUE_POLL_MS: "100",
+    BB_E2E_QUEUE_HEARTBEAT_MS: "200",
+    BB_E2E_QUEUE_STALE_MS: "2000",
+  };
+  children = [];
+});
+
+afterEach(() => {
+  for (const c of children) if (c.exitCode === null && c.signalCode === null) c.kill();
+  rmSync(work, { recursive: true, force: true });
+});
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Starts a child; resolves `done` with its exit code and output. */
+function start(mode, label, workArg, log = join(work, "log.jsonl")) {
+  const child = spawn(process.execPath, [childScript, mode, label, log, workArg], {
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  children.push(child);
+  let output = "";
+  child.stdout.on("data", (d) => (output += d));
+  child.stderr.on("data", (d) => (output += d));
+  const done = new Promise((r) => child.on("exit", (code) => r({ code, output })));
+  return { child, done, output: () => output };
+}
+
+function events(log = join(work, "log.jsonl")) {
+  try {
+    return readFileSync(log, "utf-8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l));
+  } catch {
+    return [];
+  }
+}
+
+function tickets() {
+  try {
+    return readdirSync(dir).filter((n) => /^\d{10}\.json$/.test(n));
+  } catch {
+    return [];
+  }
+}
+
+async function until(check, what, timeoutMs = 8_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!check()) {
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await sleep(25);
+  }
+}
+
+/** bash: Git Bash's on Windows (never WSL's), /bin/bash elsewhere; null if none. */
+let bash;
+function bashPath() {
+  if (bash !== undefined) return bash;
+  bash = null;
+  try {
+    const candidate =
+      process.platform === "win32"
+        ? resolve(
+            execFileSync("git", ["--exec-path"], { encoding: "utf-8" }).trim(),
+            "../../../usr/bin/bash.exe",
+          )
+        : "/bin/bash";
+    if (existsSync(candidate)) bash = candidate;
+  } catch {
+    // no git
+  }
+  return bash;
+}
+
+function cli(command) {
+  return execFileSync(process.execPath, [cliScript, command], { env, encoding: "utf-8" });
+}
+
+describe("e2e queue", () => {
+  it("puts its folder in the git directory every worktree shares", () => {
+    const saved = process.env.BB_E2E_QUEUE_DIR;
+    delete process.env.BB_E2E_QUEUE_DIR;
+    try {
+      const root = resolve(import.meta.dirname, "..");
+      const common = execFileSync("git", ["rev-parse", "--git-common-dir"], {
+        cwd: root,
+        encoding: "utf-8",
+      }).trim();
+      expect(queueDir(root)).toBe(resolve(root, common, "e2e-queue"));
+    } finally {
+      if (saved !== undefined) process.env.BB_E2E_QUEUE_DIR = saved;
+    }
+  });
+
+  it("runs two runs started together one after the other", async () => {
+    // Each run holds the turn until its release file exists, so the other is
+    // sure to queue behind it however slowly either one starts (the ancestor
+    // query alone takes most of a second on Windows).
+    const releaseA = join(work, "release-a");
+    const releaseB = join(work, "release-b");
+    const a = start("run", "a", `until:${releaseA}`);
+    const b = start("run", "b", `until:${releaseB}`);
+    await until(() => /waiting at position 2 of 2/.test(a.output() + b.output()), "one run to queue behind the other");
+    writeFileSync(releaseA, "");
+    writeFileSync(releaseB, "");
+    const [ra, rb] = await Promise.all([a.done, b.done]);
+    expect(ra.code, ra.output).toBe(0);
+    expect(rb.code, rb.output).toBe(0);
+
+    const log = events();
+    const span = (label) => ({
+      start: log.find((e) => e.label === label && e.event === "start").t,
+      end: log.find((e) => e.label === label && e.event === "end").t,
+    });
+    const [first, second] = [span("a"), span("b")].sort((x, y) => x.start - y.start);
+    expect(second.start).toBeGreaterThanOrEqual(first.end);
+    // The one that waited said who held the turn.
+    expect(ra.output + rb.output).toMatch(/waiting at position 2 of 2; turn held by .*pid \d+/);
+    expect(tickets()).toEqual([]);
+  }, 20_000);
+
+  it("removes tickets of dead runs instead of waiting for them", async () => {
+    const gone = spawn(process.execPath, ["-e", ""]);
+    await new Promise((r) => gone.on("exit", r));
+    const ticket = (seq, pid, state) =>
+      JSON.stringify({ seq, pid, ancestors: [], checkout: "x", branch: "b", label: "l", startedAt: Date.now(), state, runningSince: Date.now() });
+    mkdirSync(dir, { recursive: true });
+    // A process that has exited, marked as holding the turn.
+    writeFileSync(join(dir, "0000000001.json"), ticket(1, gone.pid, "running"));
+    // A process that is alive (this one) but whose heartbeat stopped long ago,
+    // as when Windows has given a dead run's process id to another process.
+    const stale = join(dir, "0000000002.json");
+    writeFileSync(stale, ticket(2, process.pid, "running"));
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(stale, old, old);
+
+    const run = start("run", "c", "50");
+    const { code, output } = await run.done;
+    expect(code, output).toBe(0);
+    expect(output).toMatch(/removed dead ticket #1 .*process not running/);
+    expect(output).toMatch(/removed dead ticket #2 .*no heartbeat/);
+    expect(events().map((e) => e.event)).toEqual(["start", "end"]);
+    expect(tickets()).toEqual([]);
+  }, 20_000);
+
+  it("drops a waiting run whose parent process has gone, without running it", async () => {
+    const release = join(work, "release");
+    const holder = start("run", "holder", `until:${release}`);
+    await until(() => events().some((e) => e.label === "holder" && e.event === "start"), "the holder to start");
+
+    const middle = start("spawn", "waiter", "50");
+    await until(() => tickets().length === 2, "the waiter's ticket");
+    const waiterTicket = tickets().find((n) => {
+      const pid = JSON.parse(readFileSync(join(dir, n), "utf-8")).pid;
+      return pid !== holder.child.pid;
+    });
+    const waiterPid = JSON.parse(readFileSync(join(dir, waiterTicket), "utf-8")).pid;
+
+    middle.child.kill("SIGKILL");
+    await until(() => !tickets().includes(waiterTicket), "the waiter's ticket to go", 5_000);
+    await until(() => !isAlive(waiterPid), "the waiter to exit", 5_000);
+    expect(events().filter((e) => e.pid === waiterPid).map((e) => e.event)).toEqual(["aborted"]);
+    expect(events().find((e) => e.event === "aborted").message).toMatch(/parent process gone; not starting a stale run/);
+
+    writeFileSync(release, "");
+    expect((await holder.done).code).toBe(0);
+    expect(events().some((e) => e.label === "waiter" && e.event === "start")).toBe(false);
+  }, 20_000);
+
+  // The case the rule exists for: an agent's background task is a shell
+  // running a script (npm is one) that starts node; stopping the task kills
+  // that outer shell only. On Windows, Git Bash runs the script in a forked
+  // process that is gone by then, so Windows' own parent ids do not lead
+  // back to the outer shell; the queue has to ask Git Bash for the link.
+  it.skipIf(!bashPath())("drops a waiting run whose outer shell is killed", async () => {
+    const release = join(work, "release");
+    const holder = start("run", "holder", `until:${release}`);
+    await until(() => events().some((e) => e.label === "holder" && e.event === "start"), "the holder to start");
+
+    const slash = (p) => p.replaceAll("\\", "/");
+    const script = join(work, "waiter.sh");
+    writeFileSync(
+      script,
+      `"${slash(process.execPath)}" "${slash(childScript)}" run waiter "${slash(join(work, "log.jsonl"))}" 50\n`,
+    );
+    // "; true" makes bash fork for the script instead of replacing itself.
+    // /usr/bin/sh by absolute path: a PATH inherited from PowerShell or cmd
+    // has Git's cmd folder but not its usr/bin, where sh lives.
+    const shell = spawn(bashPath(), ["-c", `/usr/bin/sh '${slash(script)}'; true`], {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    children.push(shell);
+    await until(() => tickets().length === 2, "the waiter's ticket");
+    const waiterTicket = tickets().find((n) => JSON.parse(readFileSync(join(dir, n), "utf-8")).label === "waiter");
+    const waiter = JSON.parse(readFileSync(join(dir, waiterTicket), "utf-8"));
+    expect(waiter.ancestors).toContain(shell.pid);
+
+    shell.kill("SIGKILL");
+    await until(() => !tickets().includes(waiterTicket), "the waiter's ticket to go", 5_000);
+    await until(() => !isAlive(waiter.pid), "the waiter to exit", 5_000);
+    expect(events().filter((e) => e.pid === waiter.pid).map((e) => e.event)).toEqual(["aborted"]);
+
+    writeFileSync(release, "");
+    expect((await holder.done).code).toBe(0);
+  }, 20_000);
+
+  it("holds new runs while paused and lets them go on resume; status names the holder", async () => {
+    const release = join(work, "release");
+    const holder = start("run", "holder", `until:${release}`);
+    await until(() => events().some((e) => e.label === "holder" && e.event === "start"), "the holder to start");
+
+    const status = cli("status");
+    expect(status).toContain("Paused: no");
+    expect(status).toMatch(new RegExp(`Holder: #\\d+ pid ${holder.child.pid}, .*"holder", running for`));
+
+    cli("pause");
+    const next = start("run", "next", "50");
+    await until(() => tickets().length === 2, "the second run's ticket");
+    writeFileSync(release, "");
+    expect((await holder.done).code).toBe(0);
+
+    // The holder finished, but the queue is paused: the next run must not start.
+    await sleep(800);
+    expect(events().some((e) => e.label === "next" && e.event === "start")).toBe(false);
+    const paused = cli("status");
+    expect(paused).toContain("Paused: yes");
+    expect(paused).toContain("Holder: none");
+    expect(paused).toMatch(new RegExp(`#\\d+ pid ${next.child.pid}, .*"next", waiting for`));
+    expect(next.output()).toContain("npm run e2e:resume");
+
+    cli("resume");
+    const { code, output } = await next.done;
+    expect(code, output).toBe(0);
+    expect(events().some((e) => e.label === "next" && e.event === "end")).toBe(true);
+    expect(cli("status")).toContain("Holder: none");
+  }, 20_000);
+});

@@ -7,13 +7,12 @@ import {
 } from './clipboard';
 import {
   createDefaultProjectDocument,
-  DUPLICATE_ITEM_OFFSET,
   createLineItem,
   createRectangleItem,
   createTextItem,
 } from '../editor/document/documentDefaults';
 import type { CanvasItem, UploadedFont } from '../editor/document/documentTypes';
-import { createGroupNode, getNodeById } from '../editor/document/sceneGraph';
+import { createGroupNode, DUPLICATE_ITEM_OFFSET, getNodeById } from '../editor/document/sceneGraph';
 import { useEditorStore } from '../editor/state/store';
 import { useEditorShortcuts } from './useEditorShortcuts';
 import { resetEditorStore } from '../test/editorStore';

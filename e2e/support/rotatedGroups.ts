@@ -1,4 +1,6 @@
-import { expect, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
+import { expect } from './test';
 
 import {
   beginGroupHandleDrag,
@@ -13,7 +15,10 @@ import {
 } from './editor';
 
 export type DebugGroupFrame = NonNullable<StageDebugInfo['groupFrame']>;
-export type DebugSelectedItem = NonNullable<StageDebugInfo['selectedItems']>[number];
+// Only a line reports its ends. Its `kind` cannot narrow the union (every
+// display kind includes 'line'), so the ends are optional on every member.
+export type DebugSelectedItem = NonNullable<StageDebugInfo['selectedItems']>[number] &
+  Partial<Record<'startX' | 'startY' | 'endX' | 'endY', number>>;
 export type RenderGroupFrame = NonNullable<RenderSnapshot['groupOverlay']>;
 
 export function rotateVector(vector: CanvasPoint, rotationDegrees: number): CanvasPoint {

@@ -5,7 +5,7 @@ import type { CanvasRendererHandle } from './editor/rendering/renderer/canvasRen
 import { readEditorRuntimeFlags } from './app/editorRuntimeFlags';
 import { useEditorController } from './app/useEditorController';
 import { useEditorStartup } from './app/useEditorStartup';
-import { useKeyHeld } from './app/useKeyHeld';
+import { useKeyHeld } from './editor/input/useKeyHeld';
 import { useStatusToast } from './app/useStatusToast';
 import { removeBootShell } from './bootstrapShell';
 import { CanvasStage } from './editor/rendering/CanvasStage';

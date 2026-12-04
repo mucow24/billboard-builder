@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { isEditableTarget } from '../editor/rendering/domUtils';
+import { isEditableTarget } from './domUtils';
 import { watchPointerFocus } from './pointerFocus';
 import { getShortcutKey } from './shortcutKey';
 

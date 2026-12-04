@@ -1,4 +1,5 @@
-import { expect, test, type ElementHandle, type Page } from '@playwright/test';
+import type { ElementHandle, Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
 import {
   canvasPointsToPage,

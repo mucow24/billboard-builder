@@ -4,7 +4,178 @@ import importPlugin from 'eslint-plugin-import';
 import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
-import prettier from 'eslint-config-prettier';
+
+// The layer table: each directory of src/editor, and the directories of
+// src/editor its files may import. Read as an order: color, generators,
+// document, geometry, core, state, fonts, persistence, text and actions; then
+// io, rendering and ui side by side, never importing each other; then src/app,
+// which may import everything. input is a leaf that only rendering, ui and app
+// use. Lint enforces it with the zones built below, test files included.
+export const layerTable = {
+  color: [],
+  generators: ['color'],
+  document: ['color', 'generators'],
+  geometry: ['document'],
+  core: ['document'],
+  state: ['document', 'core'],
+  fonts: ['document'],
+  persistence: ['document', 'fonts'],
+  text: ['color', 'document', 'geometry', 'fonts', 'persistence'],
+  input: [],
+  actions: ['color', 'generators', 'document', 'geometry', 'core', 'state', 'fonts', 'persistence', 'text'],
+  io: ['color', 'generators', 'document', 'geometry', 'fonts', 'persistence', 'text'],
+  rendering: ['color', 'generators', 'document', 'geometry', 'core', 'state', 'fonts', 'text', 'input'],
+  ui: ['color', 'generators', 'document', 'geometry', 'core', 'state', 'fonts', 'persistence', 'input', 'actions'],
+};
+
+// Imports that break the table today: for each directory, the exact files
+// (relative to src/editor) it still imports against the table. Each names the
+// step of docs/reviews/plan-to-a-2026-12-03.md that removes it. The lists may
+// only shrink: src/test/lintGuards.test.ts fails when an entry no longer
+// excuses an import, so the step that removes an import removes its entry.
+export const layerDebt = {
+  generators: [
+    'document/documentTypes.ts', // TEMPORARY until B2: every generator, index.ts, useGeneratorCanvas.ts and two tests.
+    'document/documentDefaults.ts', // TEMPORARY until B2: useGeneratorCanvas.test.tsx.
+  ],
+  document: [
+    'fonts/boldWeight.ts', // TEMPORARY until B2: documentNormalizer.ts and favoriteLibrary.ts.
+  ],
+  core: [
+    'fonts/boldWeight.ts', // TEMPORARY until B2: editorReducer.ts.
+    'fonts/fontModel.ts', // TEMPORARY until B2: editorReducer.ts.
+  ],
+  fonts: [
+    'io/svg/glyphOutline.ts', // TEMPORARY until A3: emojiKeycapFont.test.ts moves to text with glyphOutline.
+    'ui/inspector/inspectorModel.ts', // TEMPORARY until B6: fontModel.test.ts reads the font list from ui.
+  ],
+  io: [
+    'rendering/renderer/canvasRendererTypes.ts', // TEMPORARY until 4.4: exportPng.ts, documentPreview.ts and exportPng.test.ts.
+    'rendering/geometry/colorAdjustmentMatrix.ts', // TEMPORARY until 3.0: svg/svgPrimitives.ts.
+    'rendering/geometry/gradientGeometry.ts', // TEMPORARY until 3.0: svg/svgPrimitives.ts and svg/svgText.ts.
+    'rendering/geometry/ngonGeometry.ts', // TEMPORARY until 3.0: svg/svgPrimitives.ts.
+    'rendering/geometry/polygonGeometry.ts', // TEMPORARY until 3.0: svg/svgPrimitives.ts.
+    'rendering/imageAdjustments.ts', // TEMPORARY until 3.0: svg/svgPrimitives.ts.
+    'rendering/imagePresentation.ts', // TEMPORARY until 3.0: svg/svgPrimitives.ts.
+    'rendering/transformGeometry.ts', // TEMPORARY until 3.0: svg/svgText.ts.
+    'rendering/graphemes.ts', // TEMPORARY until A3: svg/svgText.ts, svg/svgTextGlyphs.ts and svg/syntheticFontStyle.ts.
+    'rendering/richTextLayout.ts', // TEMPORARY until A3: svg/svgText.ts.
+    'rendering/textBaseline.ts', // TEMPORARY until A3: svg/canvasTextMeasurer.ts.
+    'rendering/textDecoration.ts', // TEMPORARY until A3: svg/svgText.ts and svg/svgRichText.test.ts.
+    'rendering/textLineBreaking.ts', // TEMPORARY until A3: svg/svgText.ts.
+    'rendering/textMeasurement.ts', // TEMPORARY until A3: svg/canvasTextMeasurer.ts, svg/exportToSvg.ts and svg/svgText.ts.
+    'rendering/textStroke.ts', // TEMPORARY until A3: svg/svgText.ts.
+  ],
+  rendering: [
+    'io/svg/canvasTextMeasurer.ts', // TEMPORARY until A3: stage/vectorTextOutline.ts.
+    'io/svg/documentFontBytes.ts', // TEMPORARY until A3: stage/vectorTextOutline.ts.
+    'io/svg/fontOutlineProvider.ts', // TEMPORARY until A3: stage/vectorTextOutline.ts.
+    'io/svg/svgTextGlyphs.ts', // TEMPORARY until A3: stage/vectorTextOutline.ts.
+    'io/svg/browserSvgExport.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
+    'io/svg/exportToSvg.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts and its test.
+    'io/svg/svgColor.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
+    'io/svg/svgExportTypes.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts, its test and stage/PixiItemLayer.tsx.
+    'io/svg/svgText.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
+  ],
+  ui: [
+    'rendering/geometry/gradientGeometry.ts', // TEMPORARY until 3.0: inspector/shapeInspectorDescriptors.ts.
+    'rendering/imagePresentation.ts', // TEMPORARY until 3.0: inspector/dimensionsField.ts and inspector/imageInspectorDescriptors.ts.
+    'rendering/interactionGeometry.ts', // TEMPORARY until 3.0: inspector/inspectorFieldHelpers.ts and inspector/selectionInspectorModel.test.ts.
+    'rendering/transformGeometry.ts', // TEMPORARY until 3.0: inspector/inspectorFieldHelpers.ts.
+  ],
+};
+
+// The same for imports of src/app from src/editor, relative to src/app.
+export const appDebt = [];
+
+// Files outside src/editor/rendering/stage that still import Pixi, relative to
+// the repository root. The list may only shrink, as above.
+export const pixiDebt = [
+  'src/editor/rendering/renderer/pixiRendererHandle.ts', // TEMPORARY until 4.4.
+  'src/editor/rendering/renderer/straightAlphaExtract.ts', // TEMPORARY until 4.4.
+  'src/editor/rendering/renderer/normalizePixiEvent.ts', // TEMPORARY until 4.5.
+  'src/editor/rendering/textMeasurement.test.ts', // TEMPORARY until A7: compares with Pixi's wordWrap.
+];
+
+export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
+
+// File size limits in lines of code, blank lines and comments not counted.
+// Test files have their own limit wherever they are. e2e specs and their
+// support files are not test files in this sense and have no limit.
+const testFiles = ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.mjs'];
+export const sizeLimits = [
+  { files: ['src/editor/ui/**/*.{ts,tsx}'], ignores: testFiles, max: 300 },
+  { files: ['src/editor/rendering/stage/**/*.{ts,tsx}'], ignores: testFiles, max: 500 },
+  { files: testFiles, max: 1200 },
+];
+
+// Files over their limit today, relative to the repository root, each with its
+// counted size and the step of docs/reviews/plan-to-a-2026-12-03.md that
+// splits or deletes it. The list may only shrink: src/test/lintGuards.test.ts
+// fails when a listed file no longer exceeds its limit, so the step that
+// brings a file under removes its entry.
+export const sizeDebt = [
+  'src/editor/ui/FontFamilyPicker.tsx', // 910 of 300. TEMPORARY until D5.
+  'src/editor/ui/GoogleFontImportDialog.tsx', // 520 of 300. TEMPORARY until 5.3: D6 moves three components out, about 380 lines stay.
+  'src/editor/ui/inspector/LayersInspectorTab.tsx', // 426 of 300. TEMPORARY until D6.
+  'src/editor/ui/Toolbar.tsx', // 416 of 300. TEMPORARY until D4.
+  'src/editor/ui/DocumentLibraryDialog.tsx', // 406 of 300. TEMPORARY until D6.
+  'src/editor/ui/ToolbarMenus.tsx', // 381 of 300. TEMPORARY until D4.
+  'src/editor/ui/inspector/inspectorFieldHelpers.ts', // 364 of 300. TEMPORARY until D3.
+  'src/editor/ui/ColorPickerControl.tsx', // 351 of 300. TEMPORARY until D4.
+  'src/editor/ui/inspector/textInspectorDescriptors.ts', // 303 of 300. TEMPORARY until D3.
+  'src/editor/ui/inspector/SelectionInspector.tsx', // 302 of 300. TEMPORARY until D3.
+  'src/editor/rendering/stage/PixiItemLayer.tsx', // 1,185 of 500. TEMPORARY until 4.2.
+  'src/editor/rendering/stage/PixiSelectionOverlay.tsx', // 711 of 500. TEMPORARY until 5.3.
+  'src/editor/rendering/stage/canvasTestApi.ts', // 534 of 500. TEMPORARY until C5.
+  'src/editor/rendering/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.
+  'src/editor/rendering/interactionGeometry.test.ts', // 1,255 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
+];
+
+export function sizeLimitConfigs({ exemptions = sizeDebt } = {}) {
+  return sizeLimits.map(({ files, ignores = [], max }) => ({
+    files,
+    ignores: [...ignores, ...exemptions],
+    rules: {
+      'max-lines': ['error', { max, skipBlankLines: true, skipComments: true }],
+    },
+  }));
+}
+
+export function layerZones({ debt = layerDebt, appExceptions = appDebt } = {}) {
+  return [
+    ...Object.entries(layerTable).map(([layer, allowed]) => ({
+      target: `./src/editor/${layer}`,
+      from: './src/editor',
+      except: [layer, ...allowed, ...(debt[layer] ?? [])].map((path) => `./${path}`),
+      message: `src/editor/${layer} may import only ${allowed.join(', ') || 'nothing'} from src/editor: see the layer table in eslint.config.js.`,
+    })),
+    {
+      target: './src/editor',
+      from: './src/app',
+      except: appExceptions.map((path) => `./${path}`),
+      message: 'src/editor may not import src/app.',
+    },
+    {
+      target: './src/editor',
+      from: ['./src/App.tsx', './src/main.tsx'],
+      message: 'src/editor may not import the app shell.',
+    },
+    {
+      // Only tests may import the test helpers; the helpers may import each other.
+      target: ['./src/!(test)/**/!(*.test).{ts,tsx}', './src/!(*.test).{ts,tsx}'],
+      from: './src/test',
+      message: 'Only test files may import src/test.',
+    },
+  ];
+}
+
+// e2e may import types from src, and no values (see the e2e blocks below).
+const e2eSrcImports = {
+  group: ['**/src/**'],
+  allowTypeImports: true,
+  message: 'e2e may import only types from src: use `import type`.',
+};
 
 export default tseslint.config(
   {
@@ -14,14 +185,11 @@ export default tseslint.config(
       'coverage',
       'playwright-report',
       'test-results',
-      '*.d.ts',
-      '*.js',
-      '*.tsbuildinfo',
     ],
   },
   {
     files: ['**/*.{ts,tsx}'],
-    extends: [js.configs.recommended, ...tseslint.configs.recommended, prettier],
+    extends: [js.configs.recommended, ...tseslint.configs.recommended],
     languageOptions: {
       ecmaVersion: 2022,
       globals: {
@@ -35,6 +203,9 @@ export default tseslint.config(
       'react-refresh': reactRefresh,
     },
     settings: {
+      // Sets import/parsers and import/extensions for .ts and .tsx: without
+      // them the import rules parse no TypeScript file and no-cycle is inert.
+      ...importPlugin.flatConfigs.typescript.settings,
       'import/resolver': {
         node: {
           extensions: ['.js', '.jsx', '.ts', '.tsx'],
@@ -42,7 +213,6 @@ export default tseslint.config(
       },
     },
     rules: {
-      'import/no-cycle': 'error',
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': [
         'warn',
@@ -51,47 +221,92 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/editor/document/**/*.{ts,tsx}'],
+    files: ['src/**/*.{ts,tsx}'],
     rules: {
-      'no-restricted-imports': [
+      'import/no-cycle': 'error',
+    },
+  },
+  {
+    // A committed .only would silently skip every other test: Vitest's it.only
+    // and describe.only, Playwright's test.only and test.describe.only alike.
+    files: ['src/**/*.{ts,tsx}', 'e2e/**/*.ts', 'scripts/**/*.test.mjs'],
+    rules: {
+      'no-restricted-syntax': [
         'error',
         {
-          patterns: ['../ui/*', '../rendering/*', '../state/*', '../../app/*'],
+          selector: "CallExpression[callee.property.name='only']",
+          message: 'Remove .only before committing: it skips every other test.',
         },
       ],
     },
   },
   {
-    files: ['src/editor/core/**/*.{ts,tsx}'],
+    // Node scripts and this config.
+    files: ['**/*.{js,mjs}'],
+    extends: [js.configs.recommended],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: globals.node,
+    },
+  },
+  {
+    // Playwright loads specs in Node: a value imported from src would pull the
+    // app's React and Pixi modules into the runner. Types are free.
+    files: ['e2e/**/*.ts'],
     rules: {
-      'no-restricted-imports': [
+      '@typescript-eslint/no-restricted-imports': ['error', { patterns: [e2eSrcImports] }],
+    },
+  },
+  {
+    // Specs take test and expect from e2e/support/test.ts, whose test fails on
+    // uncaught page errors. Types such as Page still come from Playwright. A
+    // later block replaces a rule's options rather than adding to them, so
+    // this one repeats the src restriction above.
+    files: ['e2e/**/*.spec.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
         'error',
         {
-          patterns: ['../ui/*', '../rendering/*', '../state/*', '../../app/*'],
+          paths: [
+            {
+              name: '@playwright/test',
+              importNames: ['test', 'expect'],
+              allowTypeImports: true,
+              message: "Import test and expect from './support/test': its test fails on uncaught page errors.",
+            },
+          ],
+          patterns: [e2eSrcImports],
         },
       ],
     },
   },
   {
-    files: ['src/editor/state/**/*.{ts,tsx}'],
+    files: ['src/**/*.{ts,tsx}'],
     rules: {
-      'no-restricted-imports': [
+      'import/no-restricted-paths': [
         'error',
-        {
-          patterns: ['../ui/*', '../rendering/*', '../../app/*'],
-        },
+        // Without basePath the zones resolve against the directory ESLint
+        // started in, and match nothing when that is not this one.
+        { basePath: import.meta.dirname, zones: layerZones() },
       ],
     },
   },
   {
-    files: ['src/editor/rendering/**/*.{ts,tsx}'],
+    // Pixi is drawn only by the stage.
+    files: ['**/*.{ts,tsx,js,mjs}'],
+    ignores: ['src/editor/rendering/stage/**', ...pixiDebt],
     rules: {
       'no-restricted-imports': [
         'error',
         {
-          patterns: ['../ui/*', '../../app/*'],
+          paths: pixiPackages.map((name) => ({
+            name,
+            message: 'Only src/editor/rendering/stage may import Pixi.',
+          })),
         },
       ],
     },
-  }
+  },
+  ...sizeLimitConfigs()
 );

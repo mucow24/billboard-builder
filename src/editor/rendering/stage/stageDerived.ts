@@ -5,11 +5,9 @@ import {
   RESIZE_HANDLE_NAMES,
 } from '../interactionGeometry';
 import { normalizeRectFromPoints, rotateGroupPointerDelta } from '../interactionSession';
-import {
-  getGroupResizeFrame,
-  getRenderBox,
-  getSelectionFrameForRotation,
-} from '../transformGeometry';
+import { getGroupResizeFrame } from '../groupTransforms';
+import { getSelectionFrameForRotation } from '../selectionGeometry';
+import { getRenderBox } from '../transformGeometry';
 import {
   getCanvasOverlayMetrics,
   getResizeHandleViewportRects,

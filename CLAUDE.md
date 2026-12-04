@@ -2,35 +2,91 @@
 
 ## Preflight Gate
 
-Every push is gated by a local pre-push hook that runs the full quality
-suite. Nothing reaches the remote unless all checks pass.
+Nothing reaches `main` unless the full quality suite passed on the pull
+request's head commit, up to date with `main`. Pushing is ungated and instant; the gate runs after
+the push, on the pushed commit:
 
 ```
+git push
 npm run preflight
 ```
 
 This runs, in order: clean-tree check, lint, typecheck, unit/integration
-tests, and e2e tests. The git pre-push hook calls this automatically.
+tests with coverage, and e2e tests. `scripts/preflight.mjs` is the only list of these steps:
+GitHub CI runs the same script with `--skip-e2e` (see "Why e2e does not run
+in GitHub CI" below). The e2e step passes `--forbid-only` to Playwright, so a
+committed `test.only` fails the gate; a focused run through `npm run e2e`
+still works.
 
-The same gate is enforced on Claude Code via `.claude/settings.json` —
-any `git push` or `gh pr create` triggers the preflight automatically.
+### The `preflight` status
+
+A full run (no flags) reports on HEAD as the commit status `preflight`:
+`pending` while it runs, then `success`, or `failure` with the failed
+step's name in the description. Before any step it checks that GitHub has
+the commit; if not, it stops at once with "push first". At the end it
+checks that the tree is still clean and HEAD has not moved, and posts
+`failure` ("tree changed during the run") if either changed. A run that
+cannot post its status fails.
+
+- `main` requires two checks on a pull request's head, `quality` (GitHub
+  CI) and `preflight`, and requires the branch to be up to date with
+  `main`. A merge of `main` into the branch is a new head, which needs the
+  gate again.
+- Only the script posts `preflight`. Never post it by hand, and never merge
+  around it with `gh pr merge --admin`.
+- A run with `--skip-e2e` or `--skip-clean-check` posts nothing, and says
+  so before its first step.
+- Ctrl+C or Ctrl+Break (and SIGTERM, where the system sends one) posts
+  `failure` ("interrupted") before the run exits, best effort. A run
+  killed harder (a forced kill, which is what stopping a process on Windows
+  usually is, a crash, a closed terminal) leaves `pending`, which blocks the
+  merge until the gate is run again on that head.
+- The status vouches for whatever is installed in `node_modules`. The
+  `post-merge` and `post-checkout` hooks reinstall when the lock file
+  changes (see "Hooks" below), and CI's `npm ci` runs lint, typecheck and
+  unit tests on a clean install, but nothing runs e2e on one. After
+  changing `package-lock.json` yourself, run `npm install` before the gate.
 
 The e2e step builds and serves the checkout it runs in, on a port of its
-own (see "E2E Tests" below), so gates in several checkouts or worktrees can
-run at the same time without waiting for each other.
+own (see "E2E Tests" below). Browser runs still go one at a time on this
+machine (see "One run at a time"), so gates in several checkouts or
+worktrees wait for each other at the e2e step.
 
 | Flag | Effect |
 |---|---|
-| `--skip-clean-check` | Skip the dirty-tree check (used by Claude Code hooks) |
-| `--skip-e2e` | Skip e2e tests (convenience during local dev) |
+| `--skip-clean-check` | Skip the dirty-tree check; posts no status |
+| `--skip-e2e` | Run `npm run build` in place of the e2e tests (CI uses it; also a convenience during local dev); posts no status |
 
-**Escape hatch:** `git push --no-verify` bypasses the pre-push hook.
-Use sparingly — the gate exists to prevent broken code from reaching the remote.
-
-### Hook setup
+### Hooks
 
 Hooks activate automatically on `npm install` (via the `prepare` script).
 If hooks aren't firing, run: `git config core.hooksPath .githooks`
+
+Pushing runs no checks: the `pre-push` hook only does Git LFS's part of the
+push, like the other hooks' Git LFS lines.
+
+The `post-merge` and `post-checkout` hooks run `npm install` when a merge or
+a branch checkout changes `package-lock.json`, and print one line when they
+do, so a pull of main never leaves `node_modules` behind the lock file. A new
+clone or worktree still needs its own `npm install`.
+
+## Why e2e does not run in GitHub CI
+
+The canvas and PNG export are drawn with WebGL (Pixi.js), and GitHub's free
+runners have no usable GPU. The suite is pinned to a real GPU through
+Chromium's D3D11 backend (`--use-angle=d3d11` in `playwright.config.ts`), so
+it runs only on a developer machine, in the local gate.
+
+History: while the canvas was drawn with Canvas2D, before Pixi.js, CI ran e2e in four shards.
+The Pixi.js migration (commit 12c22dc, PR #82) deleted that job in the same
+pull request that added the local gate. The gate is the deliberate
+substitute, not a gap to fill: GitHub CI runs `node scripts/preflight.mjs
+--skip-e2e` (clean tree, lint, typecheck, unit tests, production build) and
+nothing more.
+
+Do not propose e2e in GitHub CI, a software renderer such as SwiftShader, or
+a self-hosted runner (the repository is public, so a self-hosted runner would
+run code from anyone's pull request on the machine that hosts it).
 
 ## E2E Tests
 
@@ -43,9 +99,50 @@ npm run e2e
 The script is a thin wrapper around `playwright test`. Pass `--headed` (or
 use `npm run e2e:headed`) to watch the browser drive itself.
 
+Every run writes Playwright's JSON report to `test-results/e2e-report.json`
+(git-ignored, replaced by the next run), where opening the editor is a step of
+its own (`open editor`). After its e2e step the gate prints a summary read from
+it: wall time and outcome counts, the ten slowest tests, the tests that
+passed only on retry, and the console errors tests logged.
+
+Baseline, 2026-12-03, on the owner's machine with 8 workers: 388 tests in
+162 s of Playwright wall time (about 3 minutes with the build), none passing
+only on retry; the slowest single test took 8.4 s. Compare a new number with
+this one only on the same machine and worker count.
+
+Specs take `test` and `expect` from `e2e/support/test.ts` (lint enforces it).
+Its `test` fails a test in which a page threw an uncaught error, unless the
+test called `allowPageErrors(pattern)` for input meant to make the app throw.
+Console errors do not fail a test yet: each is recorded on it as a
+`console-error` annotation.
+
+### One run at a time
+
+Only one browser run goes at a time on this machine, across every checkout
+and worktree. `npm run e2e` and the gate wait their turn in a queue
+(`scripts/e2eQueue.mjs`) before Playwright starts. The queue is a folder in
+the shared `.git` directory (`.git/e2e-queue`); there is no daemon.
+
+- A waiting run prints its position and who holds the turn (checkout,
+  branch, pid, how long), and a reminder every 2 minutes. That is normal:
+  let it wait.
+- A run whose process has died is cleared by the next run that looks.
+- If a process that started a waiting run is stopped, the run exits
+  without testing ("parent process gone"). Start it again if you still
+  need it.
+- `npm run e2e:status` shows the holder, the runs waiting and whether the
+  queue is paused. `npm run e2e:pause` stops new runs from starting (the
+  one in progress finishes); `npm run e2e:resume` lets them go again.
+- A bare `npx playwright test` refuses to start. Use
+  `npm run e2e -- <playwright args>`, for example
+  `npm run e2e -- e2e/foo.spec.ts -g "title"`.
+- `BB_E2E_WORKERS` sets the number of Playwright workers (default 8).
+  Runs already go at below-normal priority.
+
 ### Server and port
 
-Every run builds this checkout (`npm run build`) and serves `dist/` with
+Every run builds this checkout (`npm run build`, which is `vite build` with
+no type-check; the gate type-checks before its e2e step) and serves `dist/` with
 its own server, `scripts/e2e-server.mjs`. There is no fixed port (it used
 to be 4173): the server binds port 0, so the operating system assigns a
 free port, and Playwright takes the address from the line the server
@@ -59,13 +156,13 @@ That line is in the output of every run and names the build under test.
 The address reaches the specs as `baseURL` through `E2E_BASE_URL`, which
 Playwright sets from that line; setting the variable yourself has no effect.
 
-- Runs in different checkouts never share a server or a port, so they can
-  overlap freely. No port check is needed before `npm run e2e`,
-  `npm run preflight` or `git push`.
+- Runs in different checkouts never share a server or a port, so no port
+  check is needed before `npm run e2e` or `npm run preflight`. The queue
+  above, not the port, is what keeps two runs from overlapping.
 - A server that is already running is never reused, whatever port it is
   on. Each run rebuilds, including when only test files changed.
-- Two runs in the *same* checkout still share one `dist/` folder; do not
-  overlap those.
+- Two runs in the *same* checkout share one `dist/` folder; the queue
+  keeps those apart too.
 
 ## Google Fonts
 

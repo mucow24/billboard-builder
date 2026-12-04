@@ -7,7 +7,7 @@ import {
   type Point,
   type ResizeHandle,
 } from './interactionGeometry';
-import { getSelectionRenderBounds } from './transformGeometry';
+import { getSelectionRenderBounds } from './selectionGeometry';
 import {
   buildInteractionCommit,
   PICKUP_DRAG_THRESHOLD,
@@ -41,7 +41,7 @@ import {
   getSelectionCycleTargetAtPoint,
   resolveCoveredSelectionPress,
 } from './interactionHitTesting';
-import { useModifierKeys } from './useModifierKeys';
+import { useModifierKeys } from '../input/useModifierKeys';
 import {
   collectLeafItems,
   getNextDrilldownNodeId,

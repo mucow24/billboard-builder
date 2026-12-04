@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
 import {
   clickItem,
@@ -218,7 +219,7 @@ test.describe('polygon tool flows', () => {
     expect(saved.nodes).toEqual([
       expect.objectContaining({ kind: 'polygon' }),
     ]);
-    const polygonNode = saved.nodes[0] as { vertices: unknown[] };
+    const polygonNode = (saved.nodes as unknown[])[0] as { vertices: unknown[] };
     expect(polygonNode.vertices).toHaveLength(3);
   });
 

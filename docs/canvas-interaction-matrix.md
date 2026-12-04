@@ -26,17 +26,11 @@ For any interaction-heavy patch, use this matrix to decide what must be tested, 
   - visible handles, borders, and outlines
   - no stolen focus or browser text selection where relevant
 - Use debug or render snapshots only to disambiguate geometry or affordance presence.
-- For browser-mediated interactions, keep a small cross-browser semantic subset whenever practical.
+- Browser tests run in Chromium only: `playwright.config.ts` defines one project. A Scope that names another browser is not run today.
 - At the end of each interaction-focused patch, list:
   - user flows proven
   - user flows still unproven
   - indirect tests that exist but do not count as UI proof
-
-## Execution Lanes
-
-- `Lane A: Critical canvas semantics`
-- `Lane B: Remaining user entrypoints`
-- `Lane C: UI regression and stabilization`
 
 ## Must-Pass Core Pack
 
@@ -51,13 +45,6 @@ For any interaction-heavy patch, use this matrix to decide what must be tested, 
 - blank-canvas clear
 - no text selection or focus theft
 - nested-group child manipulation without outer-group movement
-
-## Failure Triage
-
-- `semantic interaction failure`
-- `rendering affordance failure`
-- `geometry precision failure`
-- `browser-specific event/focus failure`
 
 ## Matrix Columns
 
@@ -377,8 +364,8 @@ These are first-class invariants. Drilled-in editing must not silently fall back
 | KB-15 | Keyboard | Canvas item selected; the Export or Canvas menu, the Favorites sort menu, or a colour picker (the inspector's Fill picker, the Canvas menu's Color picker) is open | Press Escape, for a picker both with focus on its button and after a click on its wheel (focus on the page body) | Only the menu or picker closes; the item stays selected and the tool stays as it was; the next Escape is the canvas's again | The canvas shortcuts skip a key a menu or dialog already handled (defaultPrevented). An open colour picker takes Escape wherever focus is, in the capture phase with preventDefault, as the toolbar menus do | user-flow | Chromium | Covered in [e2e/editor.keyboard-routing.spec.ts](../e2e/editor.keyboard-routing.spec.ts) |
 | KB-16 | Keyboard | Canvas item selected; focus in the Favorites sort menu, or on a Layers or Favorites reorder grip | Press ArrowUp/ArrowDown (with or without Shift) in the menu, or Alt+ArrowUp/ArrowDown on a grip, at either end of the list too | The menu's highlight moves, or the grip's own row moves one step; the selected item stays put | No nudge; a Layers grip reorders its own node, not the selection | user-flow | Chromium | Covered in [e2e/editor.keyboard-routing.spec.ts](../e2e/editor.keyboard-routing.spec.ts) |
 | KB-17 | Canvas + Keyboard | Canvas history exists | Start a drag, resize or rotate (or a crop drag), press Cmd/Ctrl+Z or a redo shortcut with the button still down, release | Nothing changes until release; the gesture lands where it was dropped | Undo and redo are ignored while a canvas gesture or crop drag is under way, so the release does not write over an undo or clear the redo steps; every earlier step stays reachable. Between crop drags, in crop mode, undo and redo work as usual | user-flow | Chromium | Covered in [e2e/editor.keyboard-routing.spec.ts](../e2e/editor.keyboard-routing.spec.ts) (drag) and [e2e/editor.image-crop.spec.ts](../e2e/editor.image-crop.spec.ts) (crop drag, and undo between crop drags) |
-| KB-18 | Keyboard | A keyboard layout whose letters are not Latin (Russian, Greek, Hebrew) | Press a letter shortcut: Cmd/Ctrl+S, Z, Y, A, D, G, B, I, a tool key, or hold F | The shortcut acts as on a Latin layout, and the browser does not open its Save Page dialog | Letters are matched by key position when the typed letter is not Latin; Latin layouts keep their own letters, and AltGr letters are left alone | support/debug | Chromium | Unit tests only, in [src/app/useEditorShortcuts.test.tsx](../src/app/useEditorShortcuts.test.tsx) and [src/app/shortcutKey.test.ts](../src/app/shortcutKey.test.ts): Playwright cannot switch the keyboard layout |
-| KB-19 | Keyboard | Focus on a button outside the canvas that the keyboard brought it to (Tab, or a dialog or menu focusing it): a toolbar button, a Layers row or one of its buttons, a dialog button | Press Space | The button activates, as with Enter; the view does not pan | The canvas's hold-Space-to-pan ignores Space on a focused button or button-like control (`button`, `summary`, `role` button, checkbox, switch, radio, tab, option, menu item) unless a mouse or pen press put focus there (VP-20, and VP-21 for a Layers row) | user-flow | Chromium | Covered in [e2e/editor.keyboard-routing.spec.ts](../e2e/editor.keyboard-routing.spec.ts) (Canvas menu, Layers Hide layer button, Layers row) and unit tests in [src/app/useKeyHeld.test.ts](../src/app/useKeyHeld.test.ts) |
+| KB-18 | Keyboard | A keyboard layout whose letters are not Latin (Russian, Greek, Hebrew) | Press a letter shortcut: Cmd/Ctrl+S, Z, Y, A, D, G, B, I, a tool key, or hold F | The shortcut acts as on a Latin layout, and the browser does not open its Save Page dialog | Letters are matched by key position when the typed letter is not Latin; Latin layouts keep their own letters, and AltGr letters are left alone | support/debug | Chromium | Unit tests only, in [src/app/useEditorShortcuts.test.tsx](../src/app/useEditorShortcuts.test.tsx) and [src/editor/input/shortcutKey.test.ts](../src/editor/input/shortcutKey.test.ts): Playwright cannot switch the keyboard layout |
+| KB-19 | Keyboard | Focus on a button outside the canvas that the keyboard brought it to (Tab, or a dialog or menu focusing it): a toolbar button, a Layers row or one of its buttons, a dialog button | Press Space | The button activates, as with Enter; the view does not pan | The canvas's hold-Space-to-pan ignores Space on a focused button or button-like control (`button`, `summary`, `role` button, checkbox, switch, radio, tab, option, menu item) unless a mouse or pen press put focus there (VP-20, and VP-21 for a Layers row) | user-flow | Chromium | Covered in [e2e/editor.keyboard-routing.spec.ts](../e2e/editor.keyboard-routing.spec.ts) (Canvas menu, Layers Hide layer button, Layers row) and unit tests in [src/editor/input/useKeyHeld.test.ts](../src/editor/input/useKeyHeld.test.ts) |
 
 ## 12. Clipboard Flows
 
@@ -462,62 +449,6 @@ These are state snapshots and affordance checks, not just behavior checks.
 | LIB-12 | Library | Two canvases in the library, one open | Duplicate one from its card; open the copy; duplicate the copy | Copy listed first as "<name> Copy", then "<name> Copy 2", with the original's preview; the open canvas stays open | Copy is a library document of its own, made from the saved version | user-flow | Chromium | Covered in [e2e/editor.library.spec.ts](../e2e/editor.library.spec.ts) |
 | LIB-13 | Toolbar + Browser reload | Two canvases in the library, one open | Canvas > Make a copy; reload; edit; Canvas > Make a copy and answer "Copy only" | Canvas is renamed "<name> Copy", then "<name> Copy 2", with no dot; the copy is still open after a reload; with unsaved changes the question says the copy includes them and offers "Save original too" or "Copy only" | Copy is saved to the library as the canvas is in the editor and becomes the open document; "Copy only" leaves the original at its saved version | user-flow | Chromium | Covered in [e2e/editor.library.spec.ts](../e2e/editor.library.spec.ts) |
 | LIB-14 | Library + Browser reload | Two canvases in the library | Open one from the library; type in the search box, clear it with its button and with Escape; pick each sort field and reverse it; reload | Last opened first by default, so the canvas just opened moves to the top; cards narrow to names containing the search, ignoring case and accents, with "n of m canvases"; Escape clears the search before it closes the library; a newly picked field starts A to Z or newest first, and the order button reverses it; cards show the date sorted by ("Opened", "Saved", "Created"), the last save for a canvas never opened | A canvas counts as opened when opened from the library, first saved, or made by Make a copy, and that date is stored in its library entry; one with no such date sorts by its last save; sort field and order are remembered in local storage, the search is not | user-flow | Chromium | Covered in [e2e/editor.library.spec.ts](../e2e/editor.library.spec.ts) |
-
-## Assertion Quality Audit
-
-Each covered scenario's test assertions are classified as:
-
-- **A (Real UI proof)**: Asserts visible DOM — properties panel headings, layer row labels, toolbar button states, element bounding boxes, CSS values, screenshots
-- **B (Debug hook)**: Reads `[data-testid="stage-debug"]` JSON — `hasShapeHandles`, `hasGroupOverlay`, `sessionKind`, `selectedItems`, `groupFrame`, etc.
-- **C (Saved-state only)**: Checks geometry in `saveAndReadProject()` JSON — never checks visual state during or after interaction
-
-A scenario only counts as fully proven if it has at least one A-class assertion matching its "Visible Result" column.
-
-### Scenarios with A-class assertions (fully proven)
-
-CS-01 through CS-18, GD-01 through GD-15, NI-01, NI-04, NI-05, NI-11, NI-12, ST-01 through ST-12, ST-13, ST-14, ST-15, ST-16, IC-01 through IC-13, GT-04 through GT-11, GT-09, all LY/PI/TL/KB/CB/FL entries, all UI entries except UI-01 to UI-04, UI-06 and UI-07. Those six are not fully proven: their tests check the Layers row and Properties panel (A-class), but the handles, overlays and outlines their Visible Result column requires are drawn on the canvas with no DOM, so they are checked through the stage debug state only (B-class, see section 14).
-
-### Scenarios with A-class assertions added during audit
-
-| ID | Assertion added | File |
-| --- | --- | --- |
-| CS-08 | `heading '2 items selected'` visible in properties panel | editor.entrypoints.spec.ts |
-| CS-09 | `heading '2 items selected'` visible in properties panel | editor.entrypoints.spec.ts |
-| GT-10 | `Group Opacity` slider visible in properties panel | editor.groups.spec.ts |
-| GT-11 | `Group Opacity` slider visible in properties panel after drag | editor.groups.spec.ts |
-| NI-02 | `Fill` label visible, `Group Opacity` absent in properties panel after transforms | editor.groups.spec.ts |
-| NI-03 | Same as NI-02 (shared test) | editor.groups.spec.ts |
-| NI-06 | `Group Opacity` slider visible in properties panel after transforms | editor.groups.spec.ts |
-| NI-07 | Same as NI-06 (shared test) | editor.groups.spec.ts |
-| NI-08 | Same as NI-06 (shared test) | editor.groups.spec.ts |
-| ST-01 | Properties panel heading check after drag | editor.transforms.spec.ts |
-| ST-02 | Properties panel heading check after resize | editor.transforms.spec.ts |
-| ST-03 | Properties panel heading check after rotate | editor.transforms.spec.ts |
-| ST-04/05/06 | Properties panel heading checks per transform | editor.transforms.spec.ts |
-| ST-07/08/09 | Properties panel heading checks per transform | editor.transforms.spec.ts |
-| ST-10/11/12 | Properties panel heading checks per transform | editor.transforms.spec.ts |
-
-### Reclassified scenarios
-
-| ID | Old class | New class | Reason |
-| --- | --- | --- | --- |
-| (rotated group resizing alignment) | user-flow | geometry/precision | Test reads debug state, computes handle positions, drags hooks, and runs `mapPointBetweenFrames` geometric proof. Tests math, not user flow. Renamed with `geometry:` prefix. |
-
-### Flakes fixed during audit
-
-| Issue | Root cause | Fix |
-| --- | --- | --- |
-| `expectActiveLayerLabel` failing across GT-10, GT-11, NI-06/07/08 and others | `.layer-row-select` class was removed from the DOM in commit `679dca4` but the test selector was never updated (other test files were fixed in `33592ace` but `editor.groups.spec.ts` was missed) | Changed selector from `.layer-row.active .layer-row-select` to `.layer-row.active` |
-| VP-01 mouse wheel zoom assertion failing cross-browser | `readStageDebug` ran before the wheel event was processed by the app | Changed to `expect.poll()` to wait for zoom state to update |
-| GT-04/05/06/07/08 group rotation step producing 0 rotation | `groupRotaterPoint` helper computed canvas-space coordinates with a viewport-pixel offset (-50), breaking when zoom != 1 | Replaced with `stageDebug.groupRotaterViewportPoint` and direct `page.mouse` calls |
-
-## Current Critical Gaps
-
-No current critical matrix gaps remain in the planned rollout.
-
-Non-critical deferred scenarios can still exist elsewhere in the matrix when the browser entrypoint conflicts with current product semantics, such as `CS-10`.
-
-Non-critical gaps: `HO-05` and `HO-09` (hover outline during a gesture, and around a generator) have unit coverage only.
 
 ## Patch Closeout Template
 

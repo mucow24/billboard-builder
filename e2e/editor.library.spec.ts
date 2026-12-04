@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
 import {
   captureDownload,
@@ -302,7 +303,7 @@ test.describe('document library', () => {
 
     const sample = await preview.evaluate(async (image: HTMLImageElement) => {
       await image.decode();
-      const canvas = document.createElement('canvas');
+      const canvas = window.document.createElement('canvas');
       canvas.width = image.naturalWidth;
       canvas.height = image.naturalHeight;
       const context = canvas.getContext('2d');

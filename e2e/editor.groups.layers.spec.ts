@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/test';
 
 import {
   clickLayerRow,
@@ -469,9 +469,9 @@ test.describe('editor group layers and inspector flows', () => {
     await expect(page.locator('.layer-row')).toHaveCount(1);
     await expect(page.locator('.layer-row')).toContainText('Rectangle');
 
-    const savedProject = await saveAndReadProject(page);
-    expect(savedProject.nodes).toHaveLength(1);
-    expect(savedProject.nodes[0].id).toBe('keep-rect');
+    const savedNodes = (await saveAndReadProject(page)).nodes as Array<{ id: string }>;
+    expect(savedNodes).toHaveLength(1);
+    expect(savedNodes[0].id).toBe('keep-rect');
   });
 
   test('reorders groups from the toolbar layer order controls as whole top-level nodes', async ({
@@ -752,7 +752,7 @@ test.describe('editor group layers and inspector flows', () => {
 
     // Verify: child-c moved from data index 2 to data index 1
     const savedProject = await saveAndReadProject(page);
-    const group = savedProject.nodes.find((n: { id: string }) => n.id === 'reorder-group') as {
+    const group = (savedProject.nodes as Array<{ id: string }>).find((n) => n.id === 'reorder-group') as {
       id: string;
       children: Array<{ id: string }>;
     };
@@ -786,7 +786,7 @@ test.describe('editor group layers and inspector flows', () => {
 
     // Outside should now be inside Target Group
     const savedProject = await saveAndReadProject(page);
-    const group = savedProject.nodes.find((n: { id: string }) => n.id === 'target-group') as {
+    const group = (savedProject.nodes as Array<{ id: string }>).find((n) => n.id === 'target-group') as {
       id: string;
       children: Array<{ id: string }>;
     };

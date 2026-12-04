@@ -28,20 +28,3 @@ export function translateRenderBox(bounds: RenderBox, deltaX: number, deltaY: nu
     y: bounds.y + deltaY,
   };
 }
-
-// Re-export from split modules for backward compatibility
-export {
-  getItemSelectionPoints,
-  getSelectionRenderBounds,
-  getSelectionFrameForRotation,
-  itemIntersectsSelectionRect,
-} from './selectionGeometry';
-
-export {
-  buildGroupDragPreviews,
-  buildGroupResizePreviews,
-  buildGroupRotatePreviews,
-  getGroupResizeBounds,
-  getGroupResizeFrame,
-  getResizedBoundsFromHandle,
-} from './groupTransforms';

@@ -18,14 +18,14 @@ import {
   buildGroupResizePreviews,
   buildGroupRotatePreviews,
   getGroupResizeFrame,
-  itemIntersectsSelectionRect,
-  type RenderBox,
-} from './transformGeometry';
+} from './groupTransforms';
+import type { RenderBox } from './transformGeometry';
 import {
   getItemSelectionPoints,
   getRigidTurn,
   getSelectionFrameForRotation,
   getSelectionRenderBounds,
+  itemIntersectsSelectionRect,
   rotatePoint,
 } from './selectionGeometry';
 import { buildCandidateCache, getResizeSnappedRect, getSnappedRect, SNAP_THRESHOLD, type SnapCandidateCache } from './snapping';

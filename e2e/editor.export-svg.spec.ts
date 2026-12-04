@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 import opentype from 'opentype.js';
 
 import {
@@ -277,7 +278,7 @@ test.describe('SVG export', () => {
     // canvas joins the letters, the two letters where it does not.
     const commandsOf = (d: string) => d.match(/[MLCQZ][^MLCQZ]*/g) ?? [];
     layers.forEach((layer, index) => {
-      let rest = commandsOf(exportedPaths[index]);
+      let rest: string[] = commandsOf(exportedPaths[index]);
       for (const ch of layer.glyphs) {
         const expected = bundledGlyphOutline(layer.font.file, ch, fontSize);
         const count = commandsOf(expected).length;
@@ -498,7 +499,7 @@ test.describe('SVG export', () => {
   // canvas itself (Export > PNG). Letter spacing takes the character-by-character
   // drawing path, hence the spaced layer. The last layer fakes nothing: it shows
   // how closely plain outlines match the canvas, which the faked ones are held to.
-  test('fakes bold and italic the way the canvas does for a family without those files', async ({ page, browserName }) => {
+  test('fakes bold and italic the way the canvas does for a family without those files', async ({ page }) => {
     await openFreshEditor(page);
     // The bundled fonts have to be in first: see the kerning test above.
     await waitForBundledFonts(page);
@@ -538,11 +539,9 @@ test.describe('SVG export', () => {
     });
     const png = readFileSync(await pngDownload.path()).toString('base64');
 
-    // Bold is a stroke on the glyphs, except in Firefox, which smears them and
-    // gets copies of the outlines instead; italic adds no stroke.
+    // Bold is a stroke on the glyphs; italic adds no stroke.
     const strokes = [...svg.matchAll(/<path d="[^"]+"([^>]*)>/g)].map((match) => / stroke-width="/.test(match[1]));
-    const stroked = browserName !== 'firefox';
-    expect(strokes).toEqual([stroked, false, stroked, stroked, false]);
+    expect(strokes).toEqual([true, false, true, true, false]);
     // A stroke follows the contours as written, so each has to be closed (as many
     // Zs as Ms): an open one has no stroke on its closing edge and a notch at the
     // corner it starts from.
@@ -939,7 +938,21 @@ test.describe('SVG export', () => {
 
     const albertus = { fontFamily: 'Albertus MT Std', fontSize: 70 };
     const wrapping = { ...albertus, text: 'To AVATAR Ty Toy', lines: 2 };
-    const layers = [
+    // `reach` widens a layer's line boxes past the box; most layers have none.
+    const layers: Array<{
+      id: string;
+      text: string;
+      lines: number;
+      align: string;
+      x: number;
+      y: number;
+      width: number;
+      fontFamily: string;
+      fontSize: number;
+      fontStyle?: string;
+      letterSpacing?: number;
+      reach?: number;
+    }> = [
       { id: 'wrapped-right', ...wrapping, align: 'right', x: 20, y: 30, width: 420 },
       { id: 'wrapped-centred-spaced', ...wrapping, align: 'center', letterSpacing: 6, x: 520, y: 30, width: 460 },
       // Left-aligned lines were right before and must stay where they are.

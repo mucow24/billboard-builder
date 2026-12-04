@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { getRigidTurn, rotatePoint } from './selectionGeometry';
+import { createLineItem, createRectangleItem } from '../document/documentDefaults';
+
+import {
+  getRigidTurn,
+  getSelectionFrameForRotation,
+  itemIntersectsSelectionRect,
+  rotatePoint,
+} from './selectionGeometry';
 
 const points = [
   { x: 100, y: 100 },
@@ -54,5 +61,61 @@ describe('getRigidTurn', () => {
   it('is null when the number of points differs, or there are none', () => {
     expect(getRigidTurn(points, points.slice(1))).toBeNull();
     expect(getRigidTurn([], [])).toBeNull();
+  });
+});
+
+describe('selection geometry helpers', () => {
+  it('derives a tight rotated selection frame from transformed items', () => {
+    const first = createRectangleItem({
+      x: 491.95742541744534,
+      y: 149.67908016820786,
+      width: 162.60692115950522,
+      height: 64,
+      rotation: 121.16557781446062,
+    });
+    const second = createRectangleItem({
+      x: 317.47841164755494,
+      y: 360.87644284358583,
+      width: 149.05634439621312,
+      height: 58,
+      rotation: 121.16557781446062,
+    });
+
+    expect(
+      getSelectionFrameForRotation(
+        [first, second],
+        121.16557781446062,
+        { x: 424.8487546458423, y: 256.9506172839506 }
+      )
+    ).toEqual({
+      bounds: expect.objectContaining({
+        width: expect.closeTo(420.06787966205513, 5),
+        height: expect.closeTo(98, 5),
+      }),
+      rotation: 121.16557781446062,
+    });
+  });
+
+  it('detects selection intersections for rotated shapes and crossing lines', () => {
+    const rotated = createRectangleItem({
+      x: 120,
+      y: 120,
+      width: 80,
+      height: 40,
+      rotation: 45,
+    });
+    const line = createLineItem({
+      vertices: [{ x: 20, y: 160 }, { x: 220, y: 160 }],
+    });
+
+    expect(
+      itemIntersectsSelectionRect(rotated, { x: 150, y: 130, width: 20, height: 20 })
+    ).toBe(true);
+    expect(
+      itemIntersectsSelectionRect(line, { x: 100, y: 150, width: 20, height: 20 })
+    ).toBe(true);
+    expect(
+      itemIntersectsSelectionRect(rotated, { x: 260, y: 260, width: 20, height: 20 })
+    ).toBe(false);
   });
 });

@@ -1,0 +1,192 @@
+// @vitest-environment node
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { ESLint, type Linter } from 'eslint';
+import { describe, expect, it } from 'vitest';
+
+// Lint rules that never fire look the same as rules that pass. These run the
+// repository's own ESLint config on code that breaks each guard, under the
+// path of a real file inside a tsconfig, and expect the guard to report.
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+const eslint = new ESLint({ cwd: repoRoot });
+
+interface LintConfig {
+  layerTable: Record<string, string[]>;
+  layerDebt: Record<string, string[]>;
+  appDebt: string[];
+  pixiDebt: string[];
+  pixiPackages: string[];
+  layerZones(options: { debt: Record<string, string[]>; appExceptions: string[] }): unknown[];
+  sizeDebt: string[];
+  sizeLimitConfigs(options: { exemptions: string[] }): Linter.Config[];
+}
+
+const loadLintConfig = async (): Promise<LintConfig> =>
+  (await import(/* @vite-ignore */ pathToFileURL(join(repoRoot, 'eslint.config.js')).href)) as LintConfig;
+
+const toPosix = (path: string) => path.split(sep).join('/');
+
+// The file an import specifier in a lint message names, relative to the repository.
+function resolveImport(importer: string, specifier: string): string {
+  const base = resolve(dirname(importer), specifier);
+  const candidates = ['', '.ts', '.tsx', '/index.ts', '/index.tsx'].map((suffix) => base + suffix);
+  const found = candidates.find((candidate) => existsSync(candidate) && statSync(candidate).isFile());
+  expect(found, `${specifier} from ${importer}`).toBeDefined();
+  return toPosix(relative(repoRoot, found!));
+}
+
+async function ruleIdsFor(code: string, filePath: string): Promise<(string | null)[]> {
+  const [result] = await eslint.lintText(code, { filePath: join(repoRoot, filePath) });
+  expect(result.messages.filter((message) => message.fatal)).toEqual([]);
+  return result.messages.map((message) => message.ruleId);
+}
+
+// ESLint loads its config, the import plugin and the TypeScript parser on the
+// first lint, which alone can take over 15 s when the machine is busy (the
+// gate runs beside other work). Every test here gets a minute.
+describe('lint guards', { timeout: 60_000 }, () => {
+  it('reports an import cycle in TypeScript', async () => {
+    // cycleEnd.ts imports cycleStart.ts, so this import closes the cycle.
+    const code = "import { cycleEnd } from './cycleEnd';\n\nexport const cycleStart = cycleEnd;\n";
+    expect(await ruleIdsFor(code, 'src/test/lintGuardFixtures/cycleStart.ts')).toContain('import/no-cycle');
+  });
+
+  it('reports a Vitest .only in src', async () => {
+    const code = [
+      "import { describe, it } from 'vitest';",
+      '',
+      "describe.only('a suite', () => {",
+      "  it.only('a test', () => {});",
+      '});',
+      '',
+    ].join('\n');
+    const ruleIds = await ruleIdsFor(code, 'src/test/settleRender.test.tsx');
+    expect(ruleIds.filter((ruleId) => ruleId === 'no-restricted-syntax')).toHaveLength(2);
+  });
+
+  it('reports a Playwright .only in e2e', async () => {
+    const code = [
+      "import { test } from '@playwright/test';",
+      '',
+      "test.describe.only('a suite', () => {",
+      "  test.only('a test', async () => {});",
+      '});',
+      '',
+    ].join('\n');
+    const ruleIds = await ruleIdsFor(code, 'e2e/editor.smoke.spec.ts');
+    expect(ruleIds.filter((ruleId) => ruleId === 'no-restricted-syntax')).toHaveLength(2);
+  });
+
+  it('reports an import that breaks the layer table', async () => {
+    const code = "import '../rendering/snapping';\n";
+    expect(await ruleIdsFor(code, 'src/editor/document/documentNormalizer.ts')).toContain('import/no-restricted-paths');
+  });
+
+  it('reports src/app imported from src/editor', async () => {
+    const code = "import '../../../app/editorStartup';\n";
+    expect(await ruleIdsFor(code, 'src/editor/rendering/stage/PixiItemLayer.tsx')).toContain('import/no-restricted-paths');
+  });
+
+  it('reports the test helpers imported outside tests, and only there', async () => {
+    const code = "import '../../test/settleRender';\n";
+    expect(await ruleIdsFor(code, 'src/editor/document/documentNormalizer.ts')).toContain('import/no-restricted-paths');
+    expect(await ruleIdsFor(code, 'src/editor/document/documentNormalizer.test.ts')).not.toContain('import/no-restricted-paths');
+    expect(await ruleIdsFor("import './settleRender';\n", 'src/test/editorStore.ts')).not.toContain('import/no-restricted-paths');
+  });
+
+  it('reports Pixi imported outside the stage', async () => {
+    expect(await ruleIdsFor("import 'pixi.js';\n", 'src/editor/document/documentNormalizer.ts')).toContain('no-restricted-imports');
+  });
+
+  // Blank lines and comments do not count, so a file of exactly the limit
+  // passes with one of each added, and one more line of code fails.
+  it.each([
+    ['src/editor/ui/ToolPalette.tsx', 300],
+    ['src/editor/rendering/stage/PixiCanvasScene.tsx', 500],
+    ['src/editor/ui/Toolbar.test.tsx', 1200],
+    ['scripts/preflight.test.mjs', 1200],
+  ])('reports %s over %i lines of code', async (filePath, max) => {
+    const code = (lines: number) =>
+      ['// A comment.', '', ...Array.from({ length: lines }, (_, index) => `export const line${index} = ${index};`), ''].join('\n');
+    expect(await ruleIdsFor(code(max), filePath)).not.toContain('max-lines');
+    expect(await ruleIdsFor(code(max + 1), filePath)).toContain('max-lines');
+  });
+
+  it('names every directory of src/editor in the layer table', async () => {
+    const { layerTable } = await loadLintConfig();
+    const directories = readdirSync(join(repoRoot, 'src/editor'), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+    expect(directories.filter((directory) => !(directory in layerTable))).toEqual([]);
+  });
+
+  // The allowances may only shrink: one that no longer excuses an import must
+  // be deleted, or a later import could hide behind it.
+  it('lists only layer allowances that still excuse an import', { timeout: 60_000 }, async () => {
+    const { layerDebt, appDebt, layerZones } = await loadLintConfig();
+    const withoutAllowances = new ESLint({
+      cwd: repoRoot,
+      overrideConfig: {
+        files: ['src/**/*.{ts,tsx}'],
+        rules: {
+          'import/no-restricted-paths': [
+            'error',
+            { basePath: repoRoot, zones: layerZones({ debt: {}, appExceptions: [] }) },
+          ],
+        },
+      },
+      ruleFilter: ({ ruleId }) => ruleId === 'import/no-restricted-paths',
+    });
+    const excused = new Set<string>();
+    for (const result of await withoutAllowances.lintFiles(['src/editor'])) {
+      const layer = toPosix(relative(join(repoRoot, 'src/editor'), result.filePath)).split('/')[0];
+      for (const message of result.messages) {
+        const specifier = /^Unexpected path "(.+?)"/.exec(message.message)?.[1];
+        expect(specifier, message.message).toBeDefined();
+        const imported = resolveImport(result.filePath, specifier!);
+        excused.add(
+          imported.startsWith('src/app/')
+            ? `app:${imported.slice('src/app/'.length)}`
+            : `${layer}:${imported.slice('src/editor/'.length)}`,
+        );
+      }
+    }
+    const allowances = [
+      ...Object.entries(layerDebt).flatMap(([layer, files]) => files.map((file) => `${layer}:${file}`)),
+      ...appDebt.map((file) => `app:${file}`),
+    ];
+    expect(allowances.filter((allowance) => !excused.has(allowance))).toEqual([]);
+  });
+
+  it('lists only Pixi allowances that still import Pixi', async () => {
+    const { pixiDebt, pixiPackages } = await loadLintConfig();
+    const pixiBan = new ESLint({
+      cwd: repoRoot,
+      overrideConfig: {
+        files: ['**/*.{ts,tsx}'],
+        rules: { 'no-restricted-imports': ['error', { paths: pixiPackages }] },
+      },
+      ruleFilter: ({ ruleId }) => ruleId === 'no-restricted-imports',
+    });
+    const results = await pixiBan.lintFiles(pixiDebt);
+    expect(results).toHaveLength(pixiDebt.length);
+    const stale = results.filter((result) => result.messages.length === 0);
+    expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
+  });
+
+  it('lists only size exemptions that still exceed their limit', async () => {
+    const { sizeDebt, sizeLimitConfigs } = await loadLintConfig();
+    expect(sizeDebt.filter((path) => !existsSync(join(repoRoot, path)))).toEqual([]);
+    const withoutExemptions = new ESLint({
+      cwd: repoRoot,
+      overrideConfig: sizeLimitConfigs({ exemptions: [] }),
+      ruleFilter: ({ ruleId }) => ruleId === 'max-lines',
+    });
+    const results = await withoutExemptions.lintFiles(sizeDebt);
+    expect(results).toHaveLength(sizeDebt.length);
+    const stale = results.filter((result) => !result.messages.some((message) => message.ruleId === 'max-lines'));
+    expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
+  });
+});

@@ -1,6 +1,5 @@
-import { DUPLICATE_ITEM_OFFSET } from '../editor/document/documentDefaults';
 import { isLineItem } from '../editor/document/polygonVertices';
-import { cloneCanvasNode, isGroupNode } from '../editor/document/sceneGraph';
+import { cloneCanvasNode, DUPLICATE_ITEM_OFFSET, isGroupNode } from '../editor/document/sceneGraph';
 import type { CanvasNode } from '../editor/document/documentTypes';
 import type { StoredFavorite } from '../editor/persistence/favoriteLibraryService';
 

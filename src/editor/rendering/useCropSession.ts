@@ -21,7 +21,7 @@ import {
   resizeImageCrop,
 } from './imageCropGeometry';
 import { SNAP_THRESHOLD } from './snapping';
-import { isEditableTarget } from './domUtils';
+import { isEditableTarget } from '../input/domUtils';
 import type {
   CanvasItem,
   GuideLine,

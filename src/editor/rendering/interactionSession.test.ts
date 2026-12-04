@@ -32,7 +32,7 @@ import {
 } from '../document/documentDefaults';
 import { buildRenderableCanvasItems } from './renderAdapter';
 import { getSelectionRenderBounds, rotatePoint } from './selectionGeometry';
-import { buildGroupRotatePreviews } from './transformGeometry';
+import { buildGroupRotatePreviews } from './groupTransforms';
 import type { CanvasItem, ProjectDocument } from '../document/documentTypes';
 
 function createDocument(nodes: ProjectDocument['nodes']): ProjectDocument {

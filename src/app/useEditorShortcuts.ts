@@ -5,8 +5,8 @@ import {
   readSelectionFromClipboardData,
   writeSelectionToClipboardData,
 } from './clipboard';
-import { getShortcutKey } from './shortcutKey';
-import { isEditableTarget, isTextEntryTarget } from '../editor/rendering/domUtils';
+import { getShortcutKey } from '../editor/input/shortcutKey';
+import { isEditableTarget, isTextEntryTarget } from '../editor/input/domUtils';
 import { getFirstImageFileFromClipboardData } from '../editor/io/images';
 import { cloneCanvasNode, getNodeIds } from '../editor/document/sceneGraph';
 import type { CanvasTool } from '../editor/document/documentTypes';

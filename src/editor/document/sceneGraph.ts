@@ -1,11 +1,11 @@
-import { DUPLICATE_ITEM_OFFSET } from './documentDefaults';
-
 import type {
   CanvasItem,
   CanvasNode,
   GroupNode,
   ReorderMode,
 } from './documentTypes';
+
+export const DUPLICATE_ITEM_OFFSET = 24;
 
 export interface FlattenedLeafNode {
   item: CanvasItem;

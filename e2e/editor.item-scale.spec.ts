@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
 import {
   canvasPointToPage,
@@ -63,7 +64,7 @@ async function dragCanvas(page: Page, from: Point, to: Point) {
 
 async function savedItem(page: Page, id: string): Promise<SavedItem> {
   const saved = await saveAndReadProject(page);
-  const item = collectLeafNodes(saved.nodes).find((node) => node.id === id);
+  const item = collectLeafNodes(saved.nodes as Array<Record<string, unknown>>).find((node) => node.id === id);
   expect(item, `saved item ${id}`).toBeTruthy();
   return item as SavedItem;
 }

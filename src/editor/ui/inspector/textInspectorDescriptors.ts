@@ -20,7 +20,6 @@ import {
   ALIGN_OPTIONS,
   createColorField,
   createCustomField,
-  createDimensionsField,
   createPositionXField,
   createPositionYField,
   createGradientAngleDescriptor,
@@ -31,6 +30,7 @@ import {
   SECTION_ORDER,
   VERTICAL_ALIGN_OPTIONS,
 } from './inspectorFieldHelpers';
+import { createDimensionsField } from './dimensionsField';
 import type { CustomFieldDescriptor, InspectorFieldDescriptor } from './selectionInspectorModel';
 
 function createFontFamilyField(): CustomFieldDescriptor {
