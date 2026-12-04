@@ -100,6 +100,159 @@ Accepted until E8b and E8c (planning session, on E8a). When E8c ends nothing out
 - [x] The drill source: the press handlers and `handleItemDoubleClick` write `state.drilldownSource` (E8c: the press moves into step). Gone in E8c commit 2. Nothing outside dispatch writes the state now. The state, its setter and the last returned state live in `useGestureMachine`, which hands the hook only `{ state, read, dispatch }`. `useCanvasInteractionSession.dispatch.test.tsx` fails if any of the three is named outside it, or if the module exports anything but the hook, or if the hook returns a key that starts with `set` or `write`. In development, `dispatch` throws if `step` is handed any state but the one it last returned.
 - [x] `ctx.cropPreview`: the crop preview stands in for crop mode, which is outside the state (E8b: crop mode moves in). Gone in E8b commit 2.
 
+## E9: the fate of every hook test title
+
+Restated before porting (call 15) from the run-time titles at E9's base, `28323681`: `useCanvasInteractionSession.test.tsx` runs 121 tests (115 static `it(`; the two `it(` of the covered-selection loop run over four cases), `useCanvasInteractionSession.cropEscape.test.tsx` 2 (D3) and `src/app/cropEscapeWithPopover.test.tsx` 5. Each title has one fate from the types document's section 6.
+
+| Fate | Titles |
+| --- | --- |
+| A row of a `gesture.<topic>.test.ts` (call 8) | 103 |
+| A hook wiring test | 9 of the hook test, and the 7 of the two kept wiring files |
+| Kept until 4.5: the four inside-stage move-source tests | 4 |
+| Kept until 4.5's StageView: derived values (section 6's fifth fate; finding 6) | 4 |
+| Deleted | 1 |
+
+How the fates are carried (findings 6, 18 and 33):
+
+- Every title leaves `useCanvasInteractionSession.test.tsx`, so the file is deleted in the commit that moves its last tests out; its `sizeDebt` entry and the eight matrix rows that cite it (`docs/canvas-interaction-matrix.md` CS-08, CS-27, CS-28, CT-11, GD-17, ST-23, ST-26, ST-30) change in that same commit.
+- The hook tests that stay go to files named for what they test, each under 1,200 lines: the move and release sources (PR 3's three window `pointerup` titles, blur and `pointercancel`, the listeners added once, and the four kept until 4.5) to `useCanvasInteractionSession.sources.test.tsx`; the derived values to `useCanvasInteractionSession.derived.test.tsx`; the marquee's first move without a frame to the render test; Escape's `consumed` and `inEditableField` to the crop Escape test. They are moved off `beginDrag` (onto a press on a selected item, which starts the same plain drag) and off `cropSession` (onto `cropMode` and `cropDrag`) in the commit that moves them, before `beginDrag`, `begin` and `cropSession` go.
+- A row reads what the hook derives from the state through the same pure functions: the selection frame and group bounds through `selectionFramesOf`, the drawn items through `renderedItemsOf`. The `selectionLocked` and `selectionHasGenerator` reads of rows' old tests (H78, H107, H110, H115, H116, H117) go to the derived file beside H121.
+- The guides reads that section 6 names as wiring (old lines 226, 1108, 1326, 1345, 2633, 2947) are the render test's: an emptied or still-empty list reaches `onGuidesChange` at once, a non-empty one once per frame. The titles that hold them become rows, which read `guides` from the state.
+- Section 6's wiring list without a title of its own gets new wiring tests: events reach `step` once, effects call the callbacks, one `onSelectNodes` per selection change across marquee moves, a press after a selection change sees it, and context-changed from the layout effect (a rerender with unchanged inputs dispatches nothing).
+- `handleItemDoubleClick` is called in 14 tests (16 calls). 10 become `item-double-press` rows (H59, H61, H62, H63, H66, H67, H69, H90, H98, H103). The other 4 are a wiring test or kept until 4.5 by section 6 (H64, H65, H68, H104): they enter crop mode through the adapter, which stays until 4.5. The 7 `lastDrilldownSource` assertions (H52, H53, H55, H58, H59, H60) read `drilldownSource`.
+- `play` applies `select`, `select-exactly` and `toggle-select` to the context's selection after each event and records the state of the `context-changed` it then dispatches (section 6).
+
+| # | Title at run time | Fate | Note |
+| --- | --- | --- | --- |
+| H1 | starts a create session from a blank-canvas mouse down | row, `gesture.create.test.ts` |  |
+| H2 | starts a create session from checkerboard surface clicks | row, `gesture.create.test.ts` |  |
+| H3 | commits a created item and returns to arrow mode on mouse up | row, `gesture.create.test.ts` |  |
+| H4 | clears selection when the select tool clicks blank canvas | row, `gesture.marquee.test.ts` | Its empty-guides read (old line 226): the render wiring test. |
+| H5 | commits drag geometry from the final pointer position | row, `gesture.transforms.test.ts` |  |
+| H6 | commits an active drag on window mouseup even when the release stays inside the stage | row, `gesture.transforms.test.ts` | Section 6's release row. |
+| H7 | adds its window listeners once for a gesture, not again on each render of it | wiring, `useCanvasInteractionSession.sources.test.tsx` | Moved off `beginDrag` onto a press. |
+| H8 | commits resize geometry using the solver output | row, `gesture.transforms.test.ts` |  |
+| H9 | commits rotate geometry using the resolved preview box | row, `gesture.transforms.test.ts` |  |
+| H10 | starts no handle gesture on an item that is no longer in the document | row, `gesture.transforms.test.ts` |  |
+| H11 | starts a resize from the item as the document has it, not as the handle handed it in | row, `gesture.transforms.test.ts` |  |
+| H12 | preserves the rotated group selection frame after commit | row, `gesture.group.test.ts` |  |
+| H13 | turns the selection frame back upright when the group rotation is undone, and forward on redo | row, `gesture.group.test.ts` |  |
+| H14 | starts a second group rotation from the committed rotated frame | row, `gesture.group.test.ts` |  |
+| H15 | gives a different multi-selection an upright frame after a rotated one | row, `gesture.group.test.ts` |  |
+| H16 | keeps the rotated frame when the same items are selected again in another order | row, `gesture.group.test.ts` |  |
+| H17 | resizes a rotated group using the rotated frame axes | row, `gesture.group.test.ts` |  |
+| H18 | keeps rotated group preview frames aligned across all resize handles | deleted | Ends in `toBeTruthy`; `groupTransforms.test.ts` ('keeps rotated group resize previews tight across handle and angle matrices') already runs all eight handles at three angles. |
+| H19 | preserves the logical rotated group frame after a resize commit | row, `gesture.group.test.ts` |  |
+| H20 | commits only the dragged line endpoint | row, `gesture.transforms.test.ts` |  |
+| H21 | selects a tapped point of a bent line, and splits a line only when its "+" is dragged | row, `gesture.transforms.test.ts` |  |
+| H22 | updates preview geometry and guides during drag mousemove | row, `gesture.transforms.test.ts` | Guides read from the state; their report once per frame: the render wiring test. |
+| H23 | ignores window mousemove while the pointer remains inside the stage bounds for stage-owned drags | kept until 4.5, `useCanvasInteractionSession.sources.test.tsx` | Moved off `beginDrag` onto a press. |
+| H24 | cancels a create session when the active tool changes back to select | row, `gesture.create.test.ts` | Its empty-guides read (old line 1108): the render wiring test. |
+| H25 | selects exactly the marquee hits when shift is held (no toggle, CS-10) | row, `gesture.marquee.test.ts` | Keeps CS-10 in its title. |
+| H26 | live marquee selection > selects and deselects items while the marquee is still being dragged | row, `gesture.marquee.test.ts` | The effects applied by `play`; one `onSelectNodes` per selection change: a new wiring test. |
+| H27 | live marquee selection > leaves the box selected on release after the selection was cleared mid-drag | row, `gesture.marquee.test.ts` |  |
+| H28 | live marquee selection > holds the marquee state from the press through its first move, without waiting for a frame | wiring, `useCanvasInteractionSession.render.test.tsx` | Section 6: the marquee holds through its first move without a frame. |
+| H29 | live marquee selection > applies the release point when the last move was missed | row, `gesture.marquee.test.ts` |  |
+| H30 | live marquee selection > keeps selecting a touched group as a whole after selecting it live | row, `gesture.marquee.test.ts` |  |
+| H31 | clears a pending marquee without committing when the pointer never moves | row, `gesture.marquee.test.ts` | Its empty-guides read (old line 1326): the render wiring test. |
+| H32 | clears a pending marquee on stage mouseup when the release stays inside the stage | row, `gesture.marquee.test.ts` | Section 6's release row. Its empty-guides read (old line 1345): the render wiring test. |
+| H33 | locks drag motion to a dominant axis while shift is held | row, `gesture.transforms.test.ts` |  |
+| H34 | click-versus-drag thresholds are in screen pixels > at 800% a 16-screen-pixel drag of an unselected item moves it | row, `gesture.clicks.test.ts` |  |
+| H35 | click-versus-drag thresholds are in screen pixels > at 10% a Shift-click with a pixel of jitter on a selected item toggles it and moves nothing | row, `gesture.clicks.test.ts` |  |
+| H36 | click-versus-drag thresholds are in screen pixels > at 800% Shift locks a drag to its axis once it has gone 6 screen pixels | row, `gesture.clicks.test.ts` |  |
+| H37 | applies each move of an overlay-owned drag once, from the stage, while it stays inside the stage | kept until 4.5, `useCanvasInteractionSession.sources.test.tsx` | Moved off `beginDrag` onto a press. |
+| H38 | advances overlay-owned resize sessions from stage moves, not window moves, inside the stage | kept until 4.5, `useCanvasInteractionSession.sources.test.tsx` |  |
+| H39 | disables snapping while ctrl-dragging | row, `gesture.transforms.test.ts` |  |
+| H40 | toggles selection instead of dragging when shift-clicking an item | row, `gesture.clicks.test.ts` |  |
+| H41 | starts dragging instead of toggling when shift is held on an already-selected item | row, `gesture.clicks.test.ts` |  |
+| H42 | toggles selection on mouseup when shift-clicking an already-selected item without dragging | row, `gesture.clicks.test.ts` |  |
+| H43 | starts a group drag when clicking an already-selected item in a multi-selection | row, `gesture.clicks.test.ts` |  |
+| H44 | selects a group without committing movement when clicking grouped content that is not already selected | row, `gesture.clicks.test.ts` |  |
+| H45 | starts a pickup drag for an unselected leaf item after the pointer moves | row, `gesture.clicks.test.ts` |  |
+| H46 | starts a pickup drag for an unselected group after the pointer moves | row, `gesture.clicks.test.ts` |  |
+| H47 | commits a pickup drag for an unselected leaf item on mouseup when move events were missed | row, `gesture.clicks.test.ts` |  |
+| H48 | commits a pickup drag for an unselected group on mouseup when move events were missed | row, `gesture.clicks.test.ts` |  |
+| H49 | uses the outermost group as the selectable target before drill-in for nested groups | kept until 4.5 (derived value), `useCanvasInteractionSession.derived.test.tsx` |  |
+| H50 | makes sibling leaves directly selectable when editing a child inside a group | kept until 4.5 (derived value), `useCanvasInteractionSession.derived.test.tsx` |  |
+| H51 | computes rendered bounds for multi-group selections and drilled-in child editing | kept until 4.5 (derived value), `useCanvasInteractionSession.derived.test.tsx` |  |
+| H52 | does not drill into the next descendant on single click when a group is selected | row, `gesture.drill.test.ts` |  |
+| H53 | treats stage-surface descendant single-click as a no-op when a group is selected | row, `gesture.drill.test.ts` |  |
+| H54 | blank press inside a grouped straight line's box, off its stroke > clears the selection and starts a marquee | row, `gesture.drill.test.ts` |  |
+| H55 | blank press inside a grouped straight line's box, off its stroke > still drills into the line on a double-click there | row, `gesture.drill.test.ts` |  |
+| H56 | blank press inside a grouped straight line's box, off its stroke > keeps the group selected for a press on the line's stroke | row, `gesture.drill.test.ts` |  |
+| H57 | blank press inside a grouped straight line's box, off its stroke > measures the stroke's corridor in screen pixels (#108) | row, `gesture.drill.test.ts` |  |
+| H58 | treats selected-group descendant drag as group movement instead of drill-in | row, `gesture.drill.test.ts` |  |
+| H59 | drills into the next descendant on item double-click when a group is selected | row, `gesture.drill.test.ts` |  |
+| H60 | drills into the next descendant on stage-surface fallback double-click when a group is selected | row, `gesture.drill.test.ts` |  |
+| H61 | keeps grouped-image double-click drill-in precedence before entering crop mode | row, `gesture.drill.test.ts` |  |
+| H62 | enters crop mode from a selected image double-click without requiring custom pointer cadence samples | row, `gesture.crop.test.ts` |  |
+| H63 | enters crop mode when a direct image double-click outruns the selection rerender | row, `gesture.crop.test.ts` |  |
+| H64 | cancels crop mode on Escape before selection-climb behavior can run | wiring, `useCanvasInteractionSession.cropEscape.test.tsx` | Section 6: `consumed` stops the key event. Reads `cropMode`, not `cropSession`. |
+| H65 | leaves Escape from a text field to that field during crop mode | wiring, `useCanvasInteractionSession.cropEscape.test.tsx` | Section 6: `inEditableField` from the target. Reads `cropMode`, not `cropSession`. |
+| H66 | keeps the crop frame fixed while crop-mode rotation changes only the source transform | row, `gesture.crop.test.ts` |  |
+| H67 | snaps crop-resize previews to guides and disables that snapping while ctrl is held | row, `gesture.crop.test.ts` | Its guides read (old line 2633): the render wiring test. |
+| H68 | advances a crop gesture from window moves inside the stage | kept until 4.5, `useCanvasInteractionSession.sources.test.tsx` | Reads `cropDrag`, not `cropSession`. |
+| H69 | writes each crop gesture to the document as it ends, follows the document, and puts the image back on Escape | row, `gesture.crop.test.ts` |  |
+| H70 | snaps group drag previews and emits guides | row, `gesture.group.test.ts` |  |
+| H71 | disables group drag snapping while ctrl is held | row, `gesture.group.test.ts` |  |
+| H72 | snaps unrotated group resize previews and emits guides | row, `gesture.group.test.ts` |  |
+| H73 | disables unrotated group resize snapping while ctrl is held | row, `gesture.group.test.ts` |  |
+| H74 | single-item resize snapping > snaps the dragged edge to a sibling and emits the guide | row, `gesture.transforms.test.ts` |  |
+| H75 | single-item resize snapping > disables that snapping while ctrl is held | row, `gesture.transforms.test.ts` | Its guides read (old line 2947): the render wiring test. |
+| H76 | ignores non-canvas stage mouse downs and clears selection for pan tool clicks | row, `gesture.marquee.test.ts` |  |
+| H77 | blocks group drag when any selected item is locked | row, `gesture.locks.test.ts` |  |
+| H78 | treats a selected group as locked when a group nested inside it is locked | row, `gesture.locks.test.ts` | `selectionLocked` read: the derived file. |
+| H79 | pressing an unselected item that covers the selection > selects the pressed item on a click over a single covered item | row, `gesture.covered.test.ts` |  |
+| H80 | pressing an unselected item that covers the selection > moves the selection on a drag from over a single covered item | row, `gesture.covered.test.ts` |  |
+| H81 | pressing an unselected item that covers the selection > selects the pressed item on a click over a multi-selection with one item covered | row, `gesture.covered.test.ts` |  |
+| H82 | pressing an unselected item that covers the selection > moves the selection on a drag from over a multi-selection with one item covered | row, `gesture.covered.test.ts` |  |
+| H83 | pressing an unselected item that covers the selection > selects the pressed item on a click over a selected group with one item covered | row, `gesture.covered.test.ts` |  |
+| H84 | pressing an unselected item that covers the selection > moves the selection on a drag from over a selected group with one item covered | row, `gesture.covered.test.ts` |  |
+| H85 | pressing an unselected item that covers the selection > selects the pressed item on a click over a drilled-in child covered by a sibling | row, `gesture.covered.test.ts` |  |
+| H86 | pressing an unselected item that covers the selection > moves the selection on a drag from over a drilled-in child covered by a sibling | row, `gesture.covered.test.ts` |  |
+| H87 | pressing an unselected item that covers the selection > selects the pressed item at once when the selection is not under the pointer | row, `gesture.covered.test.ts` |  |
+| H88 | pressing an unselected item that covers the selection > still adds the pressed item to the selection on shift-press | row, `gesture.covered.test.ts` |  |
+| H89 | pressing an unselected item that covers the selection > picks up the pressed item when the selection underneath is locked or a generator | row, `gesture.covered.test.ts` |  |
+| H90 | pressing an unselected item that covers the selection > addresses the pressed item, not the covered selection, on double-click | row, `gesture.covered.test.ts` |  |
+| H91 | alt-click selection cycling > selects the item under the pointer without starting a drag when nothing there is selected | row, `gesture.altCycle.test.ts` |  |
+| H92 | alt-click selection cycling > steps to the locked item underneath when the pressed item is already selected | row, `gesture.altCycle.test.ts` |  |
+| H93 | alt-click selection cycling > wraps from the bottom of the stack back to the top | row, `gesture.altCycle.test.ts` |  |
+| H94 | alt-click selection cycling > selects a locked item from a canvas-surface press, which is where clicks on locked items land | row, `gesture.altCycle.test.ts` |  |
+| H95 | alt-click selection cycling > behaves like a plain blank-canvas click when nothing is under the pointer | row, `gesture.altCycle.test.ts` |  |
+| H96 | alt-click selection cycling > leaves a plain click on a locked item alone | row, `gesture.altCycle.test.ts` |  |
+| H97 | alt-click selection cycling > does not cycle with a non-select tool or the middle button | row, `gesture.altCycle.test.ts` |  |
+| H98 | alt-click selection cycling > commits an open crop session before moving the selection on | row, `gesture.altCycle.test.ts` |  |
+| H99 | a gesture whose release is lost > is cancelled when the window loses focus | wiring, `useCanvasInteractionSession.sources.test.tsx` | Section 6: blur dispatches `cancel`. Moved off `beginDrag`. |
+| H100 | a gesture whose release is lost > is cancelled on pointercancel | wiring, `useCanvasInteractionSession.sources.test.tsx` | Section 6: `pointercancel` dispatches `cancel`. Moved off `beginDrag`. |
+| H101 | a gesture whose release is lost > is cancelled by a stage move with no button held | row, `gesture.sessions.test.ts` |  |
+| H102 | a gesture whose release is lost > is cancelled by a window move outside the stage with no button held | row, `gesture.sessions.test.ts` |  |
+| H103 | a gesture whose release is lost > puts a crop gesture back where it started and stays in crop mode | row, `gesture.crop.test.ts` |  |
+| H104 | a release that arrives as a pointerup with no mouseup > ends a crop drag where its last move left it, and the move after it keeps the drag | wiring, `useCanvasInteractionSession.sources.test.tsx` | PR 3's window `pointerup`. Reads `cropDrag`, not `cropSession`. |
+| H105 | a release that arrives as a pointerup with no mouseup > commits a drag released outside the stage, once | wiring, `useCanvasInteractionSession.sources.test.tsx` | PR 3's window `pointerup`. Moved off `beginDrag`. |
+| H106 | a release that arrives as a pointerup with no mouseup > leaves a release inside the stage to the stage, which ends it first | wiring, `useCanvasInteractionSession.sources.test.tsx` | PR 3's window `pointerup`. Moved off `beginDrag`. |
+| H107 | locked selections > refuses to resize, rotate or drag a selected locked item | row, `gesture.locks.test.ts` | `selectionLocked` read: the derived file. |
+| H108 | locked selections > refuses to move the endpoints of a selected locked line | row, `gesture.locks.test.ts` |  |
+| H109 | locked selections > refuses to move or insert vertices on a selected locked polygon | row, `gesture.locks.test.ts` |  |
+| H110 | locked selections > refuses group resize and rotate when any selected item is locked | row, `gesture.locks.test.ts` | `selectionLocked` read: the derived file. |
+| H111 | locked selections > body drags > does not move a selected locked group dragged by a child, and keeps it selected | row, `gesture.locks.test.ts` |  |
+| H112 | locked selections > body drags > selects an unselected locked group on a press-drag without picking it up | row, `gesture.locks.test.ts` |  |
+| H113 | locked selections > body drags > does not pick up an unselected group that holds a locked item | row, `gesture.locks.test.ts` |  |
+| H114 | locked selections > body drags > does not move a multi-selection holding a locked item when its unlocked member is dragged | row, `gesture.locks.test.ts` |  |
+| H115 | locked selections > still transforms an unlocked selection | row, `gesture.locks.test.ts` | `selectionLocked` read: the derived file. |
+| H116 | generator selections > refuses to resize, rotate or drag a selected generator | row, `gesture.locks.test.ts` | `selectionHasGenerator` read: the derived file. |
+| H117 | generator selections > refuses group drag, resize and rotate when the selection includes a generator | row, `gesture.locks.test.ts` | `selectionHasGenerator` read: the derived file. |
+| H118 | generator selections > shift-click on a selection that holds a generator > removes a selected generator from the selection | row, `gesture.locks.test.ts` |  |
+| H119 | generator selections > shift-click on a selection that holds a generator > removes a selected group that holds a generator from the selection | row, `gesture.locks.test.ts` |  |
+| H120 | generator selections > shift-click on a selection that holds a generator > removes the other member of the selection, not the generator | row, `gesture.locks.test.ts` |  |
+| H121 | generator selections > reports no generator for an ordinary selection | kept until 4.5 (derived value), `useCanvasInteractionSession.derived.test.tsx` |  |
+| E1 | leaves the undo stack and the document as they were when nothing was changed | wiring, kept (`useCanvasInteractionSession.cropEscape.test.tsx`, D3) | |
+| E2 | writes nothing back for geometry equal value for value but with its keys in another order | wiring, kept (`useCanvasInteractionSession.cropEscape.test.tsx`, D3) | |
+| P1 | opened before crop mode was entered, its listener first: the popover closes, then crop mode ends | wiring, kept (`src/app/cropEscapeWithPopover.test.tsx`) | |
+| P2 | opened after crop mode was entered, crop mode's listener first: the popover closes, then crop mode ends | wiring, kept (`src/app/cropEscapeWithPopover.test.tsx`) | |
+| P3 | after a document change too: the popover closes, then crop mode ends | wiring, kept (`src/app/cropEscapeWithPopover.test.tsx`) | |
+| P4 | crop mode leaves an Escape a handler before it has taken alone, whatever the stack holds | wiring, kept (`src/app/cropEscapeWithPopover.test.tsx`) | |
+| P5 | with nothing open, hears an Escape in the same task as the event that entered crop mode | wiring, kept (`src/app/cropEscapeWithPopover.test.tsx`) | |
+
 ## Ledger
 
 | Step | Commit | Checks | Open |
@@ -119,3 +272,4 @@ Accepted until E8b and E8c (planning session, on E8a). When E8c ends nothing out
 | E8c e2e | `11e8826` | One `npm run e2e` on `11e8826d`: scene-handler lag, selection gestures, click thresholds, groups, grouped regressions, drilled-selection actions, resize handles, group resize, image crop, smoke, entrypoints, line, polygon, ngon, transforms, small item, hover outline, item scale. 160 passed in 1.1 min, none on retry. | |
 | Escape in crop mode: the menu first (decided by Mike) | this commit | Typecheck (both), lint, both knip runs, `check-matrix --strict`, every test under `src/editor/rendering`, `src/editor/document`, `src/editor/ui`, `src/editor/input`, `src/app` and `src/test` (143 files, 2,700 tests); the golden table unchanged. The new e2e row (IC-26) is not run yet (asked for a slot). | Declared: in crop mode with a popover, a menu or a dialog open, Escape closes only that; a second Escape leaves crop mode. It replaces E8b's declared "Escape with a popover open in crop mode always ends crop mode and keeps the popover". Mechanism as settled above: `input/escapeStackOpen.ts` (written by the stack's layout effects, read by the hook's listener, reset in `src/test/setup.ts`) or an already `defaultPrevented` Escape gives the `key` event's `heldElsewhere`, and `escapeCrop` declines it. Pins: `src/app/cropEscapeWithPopover.test.tsx` against the real stack. Its three order cases each assert which listener ran first: the stack's when the popover opened before the hook mounted, crop's otherwise. A fourth case: an Escape a listener before it took. The same-task Escape with nothing open still ends crop mode. Also a `gesture.crop.test.ts` row (declined with a crop drag running, then the next Escape ends crop mode) and e2e IC-26 with the Export menu, a new row of `docs/canvas-interaction-matrix.md`. Removing either half of `heldElsewhere` fails a case: without the flag the crop-first cases fail, and without `defaultPrevented` the taken-Escape case fails. For the PR description, under "Decided by Mike, 2026-12-04", today's two accidental behaviours. Straight after entering crop mode, Escape ended crop mode and left the popover open. After a document change, one Escape closed the popover and ended crop mode too. E8b made the first the only one. |
 | Escape e2e | `ae81c0c` | `npm run e2e -- e2e/editor.image-crop.spec.ts` on `ae81c0ce`: 20 passed in 19.2 s, IC-26 among them, none on retry. | |
+| E9: the fate ledger | this commit | Docs only. The titles from a run of the three files on `28323681` (121, 2 and 5 tests). | Before any porting (call 15). Fates in the section above: 103 rows, 9 + 7 wiring, 4 kept until 4.5, 4 derived values kept until 4.5's StageView, 1 deleted. |
