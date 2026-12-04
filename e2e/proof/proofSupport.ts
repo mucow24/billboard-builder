@@ -16,6 +16,7 @@ import type { ConsoleMessage, Page } from '@playwright/test';
 import type { CaptureRect } from '../../src/editor/rendering/stage/testHarness/exportCapture';
 import { clickItem, dragEmptyCanvas, openEditorWithSavedCanvas, readStageDebug, waitForBundledFonts } from '../support/editor';
 import { expect } from '../support/test';
+import { zoomsMatch } from './zoomMatch';
 
 export const DOCUMENTS_DIR = fileURLToPath(new URL('./documents/', import.meta.url));
 
@@ -198,7 +199,9 @@ export async function setZoom(page: Page, zoom: number): Promise<void> {
   await page.getByTestId('viewport-zoom-input').fill(String(percent));
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('viewport-zoom')).toHaveText(`Zoom: ${percent}%`);
-  await expect.poll(async () => (await readStageDebug(page)).viewport.rasterZoom, { timeout: 10_000 }).toBe(zoom);
+  await expect
+    .poll(async () => zoomsMatch((await readStageDebug(page)).viewport.rasterZoom, zoom), { timeout: 10_000 })
+    .toBe(true);
 }
 
 /**
