@@ -185,6 +185,13 @@ export function layerZones({ debt = layerDebt, appExceptions = appDebt } = {}) {
       message: 'src/editor may not import the app shell.',
     },
     {
+      // Interaction (sessions, hit tests, the stage's types) knows nothing of
+      // Pixi's scene: the stage imports it, never the other way.
+      target: './src/editor/rendering/interaction',
+      from: './src/editor/rendering/stage',
+      message: 'src/editor/rendering/interaction may not import the stage.',
+    },
+    {
       // Only tests may import the test helpers; the helpers may import each other.
       target: ['./src/!(test)/**/!(*.test).{ts,tsx}', './src/!(*.test).{ts,tsx}'],
       from: './src/test',

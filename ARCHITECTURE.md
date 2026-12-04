@@ -4,7 +4,7 @@ This editor is organized around a small set of ownership boundaries.
 
 ## Layer ownership
 
-Which directory of `src/editor` may import which is one table, `layerTable` in `eslint.config.js`, and lint holds every file under `src` to it, tests included. Read as an order: `color`, `generators`, `document`, `geometry`, `core`, `state`, `fonts`, `persistence`, `text` and `actions`; then `io`, `rendering` and `ui` side by side, never importing each other; then `src/app`, which may import everything. `input` is a leaf that only `rendering`, `ui` and `src/app` use. Imports that break the table today are listed beside it as TEMPORARY allowances, which may only shrink.
+Which directory of `src/editor` may import which is one table, `layerTable` in `eslint.config.js`, and lint holds every file under `src` to it, tests included. Read as an order: `color`, `generators`, `document`, `geometry`, `core`, `state`, `fonts`, `persistence`, `text` and `actions`; then `io`, `rendering` and `ui` side by side, never importing each other; then `src/app`, which may import everything. `input` is a leaf that only `rendering`, `ui` and `src/app` use. Inside `rendering`, `interaction` never imports `stage`, the only directory that may import Pixi. Imports that break the table today are listed beside it as TEMPORARY allowances, which may only shrink.
 
 ## Invariant rules
 
