@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { Texture } from 'pixi.js';
 
-import { setImageBroken } from '../../../state/imageLoadStatus';
+import { setImageBroken, setImageRetry } from '../../../state/imageLoadStatus';
 import { beginImageLoad } from './pendingImages';
 
 /**
@@ -47,6 +47,8 @@ interface Entry {
   settleLoad: (() => void) | null;
   deadline: ReturnType<typeof setTimeout> | null;
   idle: ReturnType<typeof setTimeout> | null;
+  /** Why the last load failed: the browser fired an error, or nothing came within the deadline. */
+  failure: 'error' | 'timeout' | null;
   warned: boolean;
 }
 
@@ -82,9 +84,20 @@ function isSvgDataUrl(src: string): boolean {
   return src.startsWith('data:image/svg+xml');
 }
 
-/** A source short enough for a console line: data URLs run to megabytes. */
+/**
+ * A source for a console line: whether it is a data URL, of what type and
+ * how many bytes, and its start (data URLs run to megabytes).
+ */
 function describeSource(src: string): string {
-  return src.length > 64 ? `${src.slice(0, 64)}...` : src;
+  const start = src.length > 64 ? `${src.slice(0, 64)}...` : src;
+  const comma = src.indexOf(',');
+  if (!src.startsWith('data:') || comma < 0) return `a URL of ${src.length} characters: ${start}`;
+  const header = src.slice(5, comma);
+  const payload = src.length - comma - 1;
+  const bytes = header.endsWith(';base64')
+    ? Math.floor((payload * 3) / 4) - (src.endsWith('==') ? 2 : src.endsWith('=') ? 1 : 0)
+    : payload;
+  return `a data URL (${header || 'no type'}) of ${bytes} bytes: ${start}`;
 }
 
 function settle(entry: Entry): void {
@@ -99,12 +112,56 @@ function publish(entry: Entry, snapshot: LoadedImage): void {
   for (const listener of [...entry.listeners]) listener();
 }
 
-function fail(entry: Entry, reason: string): void {
+/**
+ * The image is broken. The first time, the console says why, with what the
+ * source is: an image that cannot be had is our failure or a damaged file,
+ * since an image file the browser cannot open is refused when it is added
+ * (`io/images.ts`).
+ */
+function fail(entry: Entry, failure: 'error' | 'timeout'): void {
+  entry.failure = failure;
   if (!entry.warned) {
     entry.warned = true;
-    console.warn(`An image ${reason}, so it is drawn as a broken image: ${describeSource(entry.src)}`);
+    const reason =
+      failure === 'error'
+        ? 'could not be loaded (the browser fired an error)'
+        : `did not load within ${IMAGE_LOAD_DEADLINE_MS / 1000} s (the browser fired neither load nor error)`;
+    console.warn(`An image ${reason}, so it is drawn as a broken image. Its source is ${describeSource(entry.src)}`);
   }
   publish(entry, ERROR);
+}
+
+function clearDeadline(entry: Entry): void {
+  if (entry.deadline) clearTimeout(entry.deadline);
+  entry.deadline = null;
+}
+
+/** Fails a load that has fired neither load nor error within the deadline; a later load still shows. */
+function armDeadline(entry: Entry): void {
+  entry.deadline = setTimeout(() => {
+    entry.deadline = null;
+    if (entry.snapshot.status !== 'ready') fail(entry, 'timeout');
+  }, IMAGE_LOAD_DEADLINE_MS);
+}
+
+/** Loads the entry's source into `element`, which becomes the entry's. */
+function startLoad(entry: Entry, element: HTMLImageElement): void {
+  entry.element = element;
+  // SVGs must rasterize under a forced-light color scheme; assigning `src`
+  // while attached to the light host is what captures that scheme.
+  if (isSvgDataUrl(entry.src)) getLightRasterHost()?.appendChild(element);
+  element.onload = () => {
+    clearDeadline(entry);
+    publish(entry, { status: 'ready', element });
+  };
+  element.onerror = () => {
+    clearDeadline(entry);
+    // A failed SVG is never drawn; it leaves the host now.
+    element.remove();
+    fail(entry, 'error');
+  };
+  armDeadline(entry);
+  element.src = entry.src;
 }
 
 function createEntry(src: string): Entry {
@@ -119,29 +176,11 @@ function createEntry(src: string): Entry {
     settleLoad: null,
     deadline: null,
     idle: null,
+    failure: null,
     warned: false,
   };
-  // SVGs must rasterize under a forced-light color scheme; assigning `src`
-  // while attached to the light host is what captures that scheme.
-  if (isSvgDataUrl(src)) getLightRasterHost()?.appendChild(element);
-  element.onload = () => {
-    if (entry.deadline) clearTimeout(entry.deadline);
-    entry.deadline = null;
-    publish(entry, { status: 'ready', element });
-  };
-  element.onerror = () => {
-    if (entry.deadline) clearTimeout(entry.deadline);
-    entry.deadline = null;
-    // A failed SVG is never drawn; it leaves the host now.
-    element.remove();
-    fail(entry, 'could not be loaded');
-  };
-  entry.deadline = setTimeout(() => {
-    entry.deadline = null;
-    if (entry.snapshot === LOADING) fail(entry, `did not load within ${IMAGE_LOAD_DEADLINE_MS / 1000} s`);
-  }, IMAGE_LOAD_DEADLINE_MS);
   entries.set(src, entry);
-  element.src = src;
+  startLoad(entry, element);
   return entry;
 }
 
@@ -206,3 +245,40 @@ export function imageTextureOf(src: string): Texture | null {
   entry.texture ??= Texture.from(entry.element, true);
   return entry.texture;
 }
+
+/**
+ * Tries each image at `sources` once more, and resolves when each has loaded
+ * or failed again: what an export does before it refuses a broken image. One
+ * that failed is loaded anew; one that fired nothing in time is given the
+ * deadline again, as its first load may still come; one no item has shown (a
+ * hidden layer's) is loaded once, so that the export knows whether it is
+ * broken. One ready is left alone, and one loading is waited for.
+ */
+function retryImages(sources: readonly string[]): Promise<void> {
+  const waits = [...new Set(sources)].filter(Boolean).map(
+    (src) =>
+      new Promise<void>((resolve) => {
+        if (entries.get(src)?.snapshot.status === 'ready') {
+          resolve();
+          return;
+        }
+        // A user while it waits: the entry is not dropped in between.
+        const unsubscribe = subscribe(src, () => {
+          unsubscribe();
+          resolve();
+        });
+        const entry = entries.get(src);
+        // An entry with a deadline running is being tried already.
+        if (entry?.snapshot.status !== 'error' || entry.deadline) return;
+        if (entry.failure === 'timeout') {
+          armDeadline(entry);
+          return;
+        }
+        entry.element.remove();
+        startLoad(entry, new Image());
+      }),
+  );
+  return Promise.all(waits).then(() => undefined);
+}
+
+setImageRetry(retryImages);
