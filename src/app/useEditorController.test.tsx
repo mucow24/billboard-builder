@@ -280,7 +280,7 @@ describe('useEditorController', () => {
       background: '#112233',
     };
     const stageExport = vi.fn(async () => 'data:image/png;base64,stage');
-    const stage = { getCanvasElement: () => null, exportToDataURL: stageExport };
+    const stage = { getSceneRoot: () => null, pickSceneNode: () => null, getCanvasElement: () => null, exportToDataURL: stageExport };
     mockRegisterFontFile.mockResolvedValue({
       family: 'Poster Sans',
       sourceName: 'PosterSans.ttf',

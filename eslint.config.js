@@ -205,8 +205,9 @@ export function layerZones({ debt = layerDebt, appExceptions = appDebt } = {}) {
     },
     {
       // Interaction (sessions, hit tests, the stage's types) knows nothing of
-      // Pixi's scene: the stage imports it, never the other way.
-      target: './src/editor/rendering/interaction',
+      // Pixi's scene: the stage imports it, never the other way. Its tests may
+      // check a session against what the stage derives from it.
+      target: './src/editor/rendering/interaction/**/!(*.test).{ts,tsx}',
       from: './src/editor/rendering/stage',
       message: 'src/editor/rendering/interaction may not import the stage.',
     },

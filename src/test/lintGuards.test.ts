@@ -105,6 +105,7 @@ describe('lint guards', { timeout: 60_000 }, () => {
     const zone = 'import/no-restricted-paths';
     expect(await ruleIdsFor("import '../stage/stageHandle';\n", 'src/editor/rendering/interaction/selectionGeometry.ts')).toContain(zone);
     expect(await ruleIdsFor("import '../interaction/selectionGeometry';\n", 'src/editor/rendering/stage/stageDerived.ts')).not.toContain(zone);
+    expect(await ruleIdsFor("import '../stage/stageDerived';\n", 'src/editor/rendering/interaction/interactionSession.test.ts')).not.toContain(zone);
   });
 
   it('reports src/app imported from src/editor', async () => {
