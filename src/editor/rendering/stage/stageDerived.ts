@@ -1,15 +1,13 @@
 import type { CanvasItem } from '../../document/documentTypes';
 import { isLineItem } from '../../document/polygonVertices';
-import {
-  RESIZE_HANDLE_NAMES,
-} from '../interactionGeometry';
-import { localToStage } from '../../geometry/transform2d';
-import { normalizeRectFromPoints, rotateGroupPointerDelta } from '../interactionSession';
-import { getGroupResizeFrame } from '../groupTransforms';
-import { getSelectionFrameForRotation } from '../selectionGeometry';
+import { handlePointsForBox, RESIZE_HANDLE_NAMES, type ResizeHandle } from '../../geometry/handles';
+import { normalizeRectFromPoints, rotateGroupPointerDelta } from '../interaction/interactionSession';
+import { getGroupResizeFrame } from '../interaction/groupTransforms';
+import { getSelectionFrameForRotation } from '../interaction/selectionGeometry';
 import { getRenderBox } from '../../geometry/renderBox';
 import {
   getCanvasOverlayMetrics,
+  getGroupTransformBox,
   getResizeHandleViewportRects,
   getShapeOverlayHandlePoints,
   getViewportHandleRect,
@@ -25,7 +23,7 @@ interface RotationSession {
 }
 
 interface GroupResizeSession extends RotationSession {
-  handle: string;
+  handle: ResizeHandle;
   lockRatio?: boolean;
 }
 
@@ -50,7 +48,7 @@ function getGroupOverlayFrame(params: {
     bounds?: { x: number; y: number; width: number; height: number };
     currentPointer?: { x: number; y: number };
     frameRotation?: number;
-    handle?: string;
+    handle?: ResizeHandle;
     lockRatio?: boolean;
     pointerStart?: { x: number; y: number };
     previewItems?: CanvasItem[];
@@ -94,7 +92,7 @@ function getGroupOverlayFrame(params: {
   if (resizeSession) {
     return getGroupResizeFrame(
       resizeSession.bounds,
-      resizeSession.handle as never,
+      resizeSession.handle,
       resizeSession.currentPointer,
       resizeSession.frameRotation,
       resizeSession.lockRatio,
@@ -127,7 +125,7 @@ export function buildStageDerivedState(params: {
     kind: string;
     currentPointer?: { x: number; y: number };
     frameRotation?: number;
-    handle?: string;
+    handle?: ResizeHandle;
     lockRatio?: boolean;
     pointerStart?: { x: number; y: number };
     previewItem?: CanvasItem;
@@ -199,47 +197,19 @@ export function buildStageDerivedState(params: {
     params.renderedSelectedItems.length <= 1 && params.selectedRenderedItem
       ? params.viewport.toViewportRect(getRenderBox(params.selectedRenderedItem))
       : null;
-  const groupHandleViewportPoints = groupOverlayFrame && !hideTransformHandles
+  const groupHandlePoints = groupOverlayFrame && !hideTransformHandles
+    ? handlePointsForBox(getGroupTransformBox(groupOverlayFrame), overlayMetrics.rotateHandleOffset)
+    : null;
+  const groupHandleViewportPoints = groupHandlePoints
     ? Object.fromEntries(
-        RESIZE_HANDLE_NAMES.map((handle) => {
-          const width = groupOverlayFrame.bounds.width;
-          const height = groupOverlayFrame.bounds.height;
-          const localPoint = {
-            x: handle.includes('left')
-              ? -width / 2
-              : handle.includes('right')
-                ? width / 2
-                : 0,
-            y: handle.includes('top')
-              ? -height / 2
-              : handle.includes('bottom')
-                ? height / 2
-                : 0,
-          };
-          const center = {
-            x: groupOverlayFrame.bounds.x + width / 2,
-            y: groupOverlayFrame.bounds.y + height / 2,
-          };
-          return [
-            handle,
-            params.viewport.toViewportPoint(
-              localToStage(localPoint, center, groupOverlayFrame.rotation),
-            ),
-          ] as const;
-        }),
+        RESIZE_HANDLE_NAMES.map((handle) => [
+          handle,
+          params.viewport.toViewportPoint(groupHandlePoints[handle]),
+        ] as const),
       )
     : null;
-  const groupRotaterViewportPoint = groupOverlayFrame && !hideTransformHandles
-    ? params.viewport.toViewportPoint(
-        localToStage(
-          { x: 0, y: -(groupOverlayFrame.bounds.height / 2) - overlayMetrics.rotateHandleOffset },
-          {
-            x: groupOverlayFrame.bounds.x + groupOverlayFrame.bounds.width / 2,
-            y: groupOverlayFrame.bounds.y + groupOverlayFrame.bounds.height / 2,
-          },
-          groupOverlayFrame.rotation,
-        ),
-      )
+  const groupRotaterViewportPoint = groupHandlePoints
+    ? params.viewport.toViewportPoint(groupHandlePoints.rotater)
     : null;
   const cropHandleViewportPoints = cropSession
     ? Object.fromEntries(

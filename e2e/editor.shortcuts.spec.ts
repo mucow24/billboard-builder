@@ -220,7 +220,6 @@ test.describe('editor shortcuts', () => {
       y: 100,
       width: 80,
       height: 40,
-      zIndex: 0,
     });
     const second = createRectangleFixture({
       id: 'second',
@@ -230,7 +229,6 @@ test.describe('editor shortcuts', () => {
       height: 60,
       fill: '#0ea5e9',
       stroke: '#0369a1ff',
-      zIndex: 1,
     });
 
     await openFreshEditor(page);
@@ -254,8 +252,8 @@ test.describe('editor shortcuts', () => {
     await uploadProject(
       page,
       createProjectDocument([
-        createRectangleFixture({ id: 'shown', name: 'Shown', zIndex: 0 }),
-        createRectangleFixture({ id: 'hidden', name: 'Hidden', x: 500, hidden: true, zIndex: 1 }),
+        createRectangleFixture({ id: 'shown', name: 'Shown' }),
+        createRectangleFixture({ id: 'hidden', name: 'Hidden', x: 500, hidden: true }),
       ]),
     );
     await openLayersTab(page);
@@ -277,9 +275,9 @@ test.describe('editor shortcuts', () => {
     await uploadProject(
       page,
       createProjectDocument([
-        createRectangleFixture({ id: 'a', name: 'A', x: 100, y: 100, width: 200, height: 120, zIndex: 0 }),
-        createRectangleFixture({ id: 'b', name: 'B', x: 400, y: 100, width: 200, height: 120, zIndex: 1 }),
-        createRectangleFixture({ id: 'c', name: 'C', x: 700, y: 100, width: 200, height: 120, zIndex: 2 }),
+        createRectangleFixture({ id: 'a', name: 'A', x: 100, y: 100, width: 200, height: 120 }),
+        createRectangleFixture({ id: 'b', name: 'B', x: 400, y: 100, width: 200, height: 120 }),
+        createRectangleFixture({ id: 'c', name: 'C', x: 700, y: 100, width: 200, height: 120 }),
       ]),
     );
     await openLayersTab(page);
@@ -320,8 +318,8 @@ test.describe('editor shortcuts', () => {
       await uploadProject(
         page,
         createProjectDocument([
-          createRectangleFixture({ id: 'bottom', name: 'Bottom', zIndex: 0 }),
-          createTextFixture({ id: 'top', name: 'Top', zIndex: 1 }),
+          createRectangleFixture({ id: 'bottom', name: 'Bottom' }),
+          createTextFixture({ id: 'top', name: 'Top' }),
         ]),
       );
       await openLayersTab(page);
@@ -351,7 +349,7 @@ test.describe('editor shortcuts', () => {
 
   test('KB-13 toggles bold and italic on the selected text with Cmd/Ctrl+B and Cmd/Ctrl+I', async ({ page }) => {
     const text = createTextFixture({ id: 'styled-text', x: 180, y: 180 });
-    const shape = createRectangleFixture({ id: 'plain-shape', x: 600, y: 400, zIndex: 2 });
+    const shape = createRectangleFixture({ id: 'plain-shape', x: 600, y: 400 });
 
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([text, shape]));
@@ -399,7 +397,6 @@ test.describe('editor shortcuts', () => {
             y: 180,
             width: 180,
             height: 120,
-            zIndex: 0,
           }),
           createLineFixture({
             id: 'shortcut-group-line',
@@ -411,7 +408,6 @@ test.describe('editor shortcuts', () => {
             endY: 318,
             width: 210,
             height: 58,
-            zIndex: 1,
           }),
         ],
         {
@@ -495,7 +491,6 @@ test.describe('editor shortcuts', () => {
             y: 180,
             width: 180,
             height: 120,
-            zIndex: 0,
           }),
         ],
         {
@@ -512,7 +507,6 @@ test.describe('editor shortcuts', () => {
         height: 120,
         fill: '#0ea5e9',
         stroke: '#0369a1ff',
-        zIndex: 1,
       }),
     ]);
 
@@ -577,7 +571,6 @@ test.describe('editor shortcuts', () => {
             y: 180,
             width: 180,
             height: 120,
-            zIndex: 0,
           }),
           createRectangleFixture({
             id: 'clipboard-group-rect-2',
@@ -587,7 +580,6 @@ test.describe('editor shortcuts', () => {
             height: 96,
             fill: '#22c55e',
             stroke: '#15803dff',
-            zIndex: 1,
           }),
         ],
         {
@@ -669,7 +661,6 @@ test.describe('editor shortcuts', () => {
       y: 180,
       width: 200,
       height: 120,
-      zIndex: 0,
     });
 
     await openFreshEditor(page);

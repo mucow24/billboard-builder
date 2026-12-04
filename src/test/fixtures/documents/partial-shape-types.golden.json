@@ -9,7 +9,6 @@
   "nodes": [
     {
       "id": "shapes-one-turned-on",
-      "kind": "generator",
       "name": "Shapes",
       "x": 0,
       "y": 0,
@@ -30,6 +29,7 @@
         "opacity": 0
       },
       "blurRadius": 0,
+      "kind": "generator",
       "seed": 21,
       "generatorParams": {
         "generatorType": "shapes",
@@ -37,10 +37,10 @@
         "bandColorA": "#8d1fff",
         "bandColorB": "#30f2ff",
         "shapeTypes": {
-          "circle": true,
           "rect": false,
           "diamond": false,
           "triangle": false,
+          "circle": true,
           "bar": false
         },
         "count": 24,
@@ -51,12 +51,10 @@
         "shapeOutline": 2,
         "shapeMix": 0.5,
         "seedOverride": null
-      },
-      "zIndex": 0
+      }
     },
     {
       "id": "shapes-one-turned-off",
-      "kind": "generator",
       "name": "Shapes",
       "x": 0,
       "y": 0,
@@ -77,6 +75,7 @@
         "opacity": 0
       },
       "blurRadius": 0,
+      "kind": "generator",
       "seed": 22,
       "generatorParams": {
         "generatorType": "shapes",
@@ -98,8 +97,7 @@
         "shapeOutline": 0,
         "shapeMix": 0,
         "seedOverride": null
-      },
-      "zIndex": 1
+      }
     }
   ],
   "fonts": []

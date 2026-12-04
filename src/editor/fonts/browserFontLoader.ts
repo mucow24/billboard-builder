@@ -1,12 +1,9 @@
 import type { UploadedFont } from '../document/documentTypes';
-import { EMOJI_FALLBACK_UNICODE_RANGE, isEmojiFallbackFamily } from './emojiFallback';
+import { isEmojiFallbackFamily } from '../document/emojiFallbackFamily';
+import { fontEntriesForFile, type ParsedFontMetadata } from '../document/fontEntries';
+import { EMOJI_FALLBACK_UNICODE_RANGE } from './emojiFallback';
 import { announceFontRegistration } from './fontRegistrations';
-import {
-  fontEntriesForFile,
-  parseFontSourceName,
-  type ParsedFontMetadata,
-  type PersistedUploadedFont,
-} from './fontModel';
+import { parseFontSourceName, type PersistedUploadedFont } from './fontModel';
 
 /**
  * The font file behind each face this module added to `document.fonts`. A

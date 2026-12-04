@@ -374,7 +374,6 @@ test.describe('editor toolbar flows', () => {
       y: 140,
       width: 180,
       height: 120,
-      zIndex: 0,
     });
     const second = createRectangleFixture({
       id: 'toolbar-second',
@@ -384,7 +383,6 @@ test.describe('editor toolbar flows', () => {
       height: 120,
       fill: '#0ea5e9',
       stroke: '#0369a1ff',
-      zIndex: 1,
     });
 
     await openFreshEditor(page);
@@ -489,7 +487,6 @@ test.describe('editor toolbar flows', () => {
             y: 180,
             width: 200,
             height: 120,
-            zIndex: 0,
           }),
         ],
         {

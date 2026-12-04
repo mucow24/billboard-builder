@@ -8,10 +8,7 @@ export interface RenderBox {
   height: number;
 }
 
-export interface Point {
-  x: number;
-  y: number;
-}
+export type { Point } from './transform2d';
 
 export function getRenderBox(item: CanvasItem): RenderBox {
   return {

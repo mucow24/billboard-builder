@@ -1,11 +1,12 @@
-import type { CanvasItem, EditorCommand, TextCanvasItem } from '../document/documentTypes';
+import type { CanvasItem, TextCanvasItem } from '../document/documentTypes';
+import type { EditorAction } from './editorActions';
 
 /** The styles a whole text item has on or off, in the order the inspector's Formatting buttons show them. */
 export const TEXT_STYLE_TOGGLES = ['bold', 'italic', 'underline', 'strikethrough'] as const;
 
 export type TextStyleToggle = (typeof TEXT_STYLE_TOGGLES)[number];
 
-type UpdateNodeCommand = Extract<EditorCommand, { type: 'update_node' }>;
+type UpdateNodeCommand = Extract<EditorAction, { type: 'update_node' }>;
 
 /** Whether all of `item`'s text has `style`. */
 export function hasTextStyle(item: TextCanvasItem, style: TextStyleToggle): boolean {

@@ -1,4 +1,4 @@
-import { PICKUP_DRAG_THRESHOLD } from '../interactionSession';
+import { PICKUP_DRAG_THRESHOLD } from '../interaction/interactionSession';
 
 /**
  * Double-clicks on canvas items. PixiJS federated events have no dblclick, so

@@ -16,8 +16,8 @@ import { selectSelectedNodes } from '../editor/core/selectors';
 import type { InspectorTab } from '../editor/ui/inspector/types';
 
 interface UseEditorShortcutsArgs {
-  applyTransaction: EditorStoreState['applyTransaction'];
   deleteSelectedNodes: EditorStoreState['deleteSelectedNodes'];
+  dispatch: EditorStoreState['dispatch'];
   duplicateSelectedNodes: () => void;
   groupSelectedNodes: EditorStoreState['groupSelectedNodes'];
   nudgeSelectedNodes: EditorStoreState['nudgeSelectedNodes'];
@@ -39,8 +39,8 @@ interface UseEditorShortcutsArgs {
 }
 
 export function useEditorShortcuts({
-  applyTransaction,
   deleteSelectedNodes,
+  dispatch,
   duplicateSelectedNodes,
   groupSelectedNodes,
   nudgeSelectedNodes,
@@ -74,7 +74,7 @@ export function useEditorShortcuts({
     }
 
     function clearSelection() {
-      applyTransaction([{ family: 'selection', command: { type: 'clear_selection' } }]);
+      dispatch({ type: 'select_nodes', nodeIds: [] });
     }
 
     function handleKeyDown(event: KeyboardEvent) {
@@ -266,16 +266,13 @@ export function useEditorShortcuts({
         pasteStateRef.current = { payload, count: nextPasteCount };
         event.preventDefault();
         const clones = pastedNodes.map((node) => cloneCanvasNode(node, 24 * nextPasteCount));
-        applyTransaction([
-          {
-            family: 'document' as const,
-            command: { type: 'insert_nodes' as const, nodes: clones },
-          },
-          {
-            family: 'selection' as const,
-            command: { type: 'select_nodes' as const, nodeIds: clones.map((node) => node.id) },
-          },
-        ]);
+        dispatch({
+          type: 'transaction',
+          actions: [
+            { type: 'insert_nodes', nodes: clones },
+            { type: 'select_nodes', nodeIds: clones.map((node) => node.id) },
+          ],
+        });
         return;
       }
 
@@ -299,8 +296,8 @@ export function useEditorShortcuts({
       window.document.removeEventListener('paste', handlePaste);
     };
   }, [
-    applyTransaction,
     deleteSelectedNodes,
+    dispatch,
     duplicateSelectedNodes,
     groupSelectedNodes,
     nudgeSelectedNodes,

@@ -1,14 +1,24 @@
-import type { GeneratorParams } from '../document/documentTypes';
+import { bandsGeneratorSpec, type BandsGeneratorParams } from './bandsGenerator';
+import { burstGeneratorSpec, type BurstGeneratorParams } from './burstGenerator';
+import { flatGridGeneratorSpec, type FlatGridGeneratorParams } from './flatGridGenerator';
+import { noiseGeneratorSpec, type NoiseGeneratorParams } from './noiseGenerator';
+import { perspectiveGridGeneratorSpec, type PerspectiveGridGeneratorParams } from './perspectiveGridGenerator';
+import { scanlinesGeneratorSpec, type ScanlinesGeneratorParams } from './scanlinesGenerator';
+import { shapesGeneratorSpec, type ShapesGeneratorParams } from './shapesGenerator';
+import { vignetteGeneratorSpec, type VignetteGeneratorParams } from './vignetteGenerator';
+import { zigzagsGeneratorSpec, type ZigzagsGeneratorParams } from './zigzagsGenerator';
 
-import { bandsGeneratorSpec } from './bandsGenerator';
-import { burstGeneratorSpec } from './burstGenerator';
-import { flatGridGeneratorSpec } from './flatGridGenerator';
-import { noiseGeneratorSpec } from './noiseGenerator';
-import { perspectiveGridGeneratorSpec } from './perspectiveGridGenerator';
-import { scanlinesGeneratorSpec } from './scanlinesGenerator';
-import { shapesGeneratorSpec } from './shapesGenerator';
-import { vignetteGeneratorSpec } from './vignetteGenerator';
-import { zigzagsGeneratorSpec } from './zigzagsGenerator';
+/** The settings of a generator layer: each generator's file declares its own. */
+export type GeneratorParams =
+  | BandsGeneratorParams
+  | BurstGeneratorParams
+  | ZigzagsGeneratorParams
+  | FlatGridGeneratorParams
+  | PerspectiveGridGeneratorParams
+  | ScanlinesGeneratorParams
+  | NoiseGeneratorParams
+  | VignetteGeneratorParams
+  | ShapesGeneratorParams;
 
 export interface ToggleOption {
   key: string;
@@ -49,6 +59,18 @@ export interface GeneratorFieldSpec {
    * setting, so a decimal typed into its box is stored as the box shows it.
    */
   integer?: boolean;
+  /**
+   * The range a range field's value is moved into when a document is
+   * normalized: when a file opens, and after every edit. Left out, that side
+   * is open. These are the bounds files were checked against before a value
+   * out of range stopped refusing the file (decision 16 of the plan to A), so
+   * they are looser than `textMin` where files could hold less: a Shapes or
+   * Zigzags count of 0 draws nothing, and opens as 0. A count's `fileMax` is
+   * its `textMax`: a layer saved with a huge count froze the tab while
+   * drawing, on every reload.
+   */
+  fileMin?: number;
+  fileMax?: number;
   options?: ToggleOption[];
 }
 
@@ -60,7 +82,9 @@ export interface GeneratorSpec<TParams extends GeneratorParams = GeneratorParams
   draw(ctx: CanvasRenderingContext2D, width: number, height: number, params: TParams, seed: number): void;
 }
 
-const generators: Record<string, GeneratorSpec> = {
+export type GeneratorType = GeneratorParams['generatorType'];
+
+const generators: { readonly [P in GeneratorParams as P['generatorType']]: GeneratorSpec<P> } = {
   bands: bandsGeneratorSpec,
   burst: burstGeneratorSpec,
   zigzags: zigzagsGeneratorSpec,
@@ -72,7 +96,16 @@ const generators: Record<string, GeneratorSpec> = {
   shapes: shapesGeneratorSpec,
 };
 
+export function isGeneratorType(type: string): type is GeneratorType {
+  return Object.hasOwn(generators, type);
+}
+
 export function getGenerator(type: string): GeneratorSpec | undefined {
+  return isGeneratorType(type) ? generators[type] : undefined;
+}
+
+/** The generator of a layer, whose type is one of them. */
+export function generatorOfType(type: GeneratorType): GeneratorSpec {
   return generators[type];
 }
 

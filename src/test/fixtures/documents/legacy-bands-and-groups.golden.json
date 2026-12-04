@@ -38,7 +38,6 @@
         "seedOverride": null,
         "stripeCentered": false
       },
-      "zIndex": 0,
       "lockAspectRatio": false,
       "shadow": {
         "color": "#000000",
@@ -76,7 +75,6 @@
           "stroke": "#c2410cff",
           "strokeWidth": 0,
           "cornerRadius": 0,
-          "zIndex": 1,
           "secondaryFill": "#f97316",
           "gradientEnabled": false,
           "gradientAngle": 0,
@@ -114,7 +112,6 @@
               "fill": "#0000ff",
               "stroke": "#0369a1ff",
               "strokeWidth": 3,
-              "zIndex": 2,
               "secondaryFill": "#0000ff",
               "gradientEnabled": false,
               "gradientAngle": 0,

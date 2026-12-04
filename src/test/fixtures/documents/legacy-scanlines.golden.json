@@ -29,7 +29,6 @@
         "scanlineSpacing": 4,
         "opacity": 0.09019607843137255
       },
-      "zIndex": 0,
       "lockAspectRatio": false,
       "shadow": {
         "color": "#000000",
@@ -62,7 +61,6 @@
         "scanlineSpacing": 2,
         "opacity": 1
       },
-      "zIndex": 1,
       "lockAspectRatio": false,
       "shadow": {
         "color": "#000000",
@@ -95,7 +93,6 @@
         "scanlineSpacing": 3,
         "opacity": 1
       },
-      "zIndex": 2,
       "lockAspectRatio": false,
       "shadow": {
         "color": "#000000",
@@ -128,7 +125,6 @@
         "scanlineSpacing": 4,
         "opacity": 1
       },
-      "zIndex": 3,
       "lockAspectRatio": false,
       "shadow": {
         "color": "#000000",
@@ -161,7 +157,6 @@
         "scanlineHeight": 2,
         "scanlineSpacing": 3
       },
-      "zIndex": 4,
       "lockAspectRatio": false,
       "shadow": {
         "color": "#000000",

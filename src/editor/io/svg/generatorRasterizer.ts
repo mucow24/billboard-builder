@@ -1,5 +1,5 @@
-import type { GeneratorCanvasItem, GeneratorParams } from '../../document/documentTypes';
-import { getGenerator } from '../../generators';
+import type { GeneratorCanvasItem } from '../../document/documentTypes';
+import { getGenerator, type GeneratorParams } from '../../generators';
 import type { NodeRasterizer } from './svgExportTypes';
 
 interface GeneratorSpecLike {

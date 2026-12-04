@@ -1,0 +1,363 @@
+{
+  "version": 2,
+  "name": "Out of range",
+  "canvas": {
+    "width": 1024,
+    "height": 1024
+  },
+  "background": "#ffffff00",
+  "nodes": [
+    {
+      "id": "group-empty-name",
+      "kind": "group",
+      "name": "Group",
+      "locked": false,
+      "hidden": false,
+      "opacity": 1,
+      "children": [
+        {
+          "id": "text-opacity-3",
+          "name": "Title",
+          "x": 40,
+          "y": 100,
+          "width": 120,
+          "height": 80,
+          "rotation": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "locked": false,
+          "lockAspectRatio": false,
+          "hidden": false,
+          "opacity": 1,
+          "shadow": {
+            "color": "#000000",
+            "blur": 0,
+            "offsetX": 0,
+            "offsetY": 0,
+            "opacity": 0
+          },
+          "blurRadius": 0,
+          "fill": "#111111ff",
+          "secondaryFill": "#111111ff",
+          "gradientEnabled": false,
+          "gradientAngle": 0,
+          "kind": "text",
+          "text": "Hello",
+          "fontFamily": "Arial",
+          "fontSize": 1,
+          "fontStyle": "normal",
+          "fontWeight": "normal",
+          "underline": false,
+          "strikethrough": false,
+          "align": "left",
+          "verticalAlign": "top",
+          "lineHeight": 1.2,
+          "letterSpacing": 0,
+          "padding": {
+            "top": 0,
+            "right": 0,
+            "bottom": 0,
+            "left": 0
+          },
+          "stroke": "#000000ff",
+          "strokeWidth": 0
+        },
+        {
+          "id": "rectangle-negative",
+          "name": "Rectangle",
+          "x": 200,
+          "y": 100,
+          "width": 120,
+          "height": 80,
+          "rotation": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "locked": false,
+          "lockAspectRatio": false,
+          "hidden": false,
+          "opacity": 0,
+          "shadow": {
+            "color": "#000000",
+            "blur": 0,
+            "offsetX": 0,
+            "offsetY": 0,
+            "opacity": 1
+          },
+          "blurRadius": 0,
+          "fill": "#f97316",
+          "secondaryFill": "#f97316",
+          "gradientEnabled": false,
+          "gradientAngle": 0,
+          "kind": "rectangle",
+          "stroke": "#c2410cff",
+          "strokeWidth": 0,
+          "cornerRadius": 0
+        },
+        {
+          "id": "ngon-two-and-a-half",
+          "name": "N-gon",
+          "x": 360,
+          "y": 100,
+          "width": 120,
+          "height": 80,
+          "rotation": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "locked": false,
+          "lockAspectRatio": false,
+          "hidden": false,
+          "opacity": 1,
+          "shadow": {
+            "color": "#000000",
+            "blur": 0,
+            "offsetX": 0,
+            "offsetY": 0,
+            "opacity": 0
+          },
+          "blurRadius": 0,
+          "fill": "#a855f7",
+          "secondaryFill": "#a855f7",
+          "gradientEnabled": false,
+          "gradientAngle": 0,
+          "kind": "ngon",
+          "stroke": "#6d28d9ff",
+          "strokeWidth": 0,
+          "sides": 3
+        },
+        {
+          "id": "polygon-one-vertex",
+          "name": "Polygon",
+          "x": 520,
+          "y": 100,
+          "width": 120,
+          "height": 80,
+          "rotation": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "locked": false,
+          "lockAspectRatio": false,
+          "hidden": false,
+          "opacity": 1,
+          "shadow": {
+            "color": "#000000",
+            "blur": 0,
+            "offsetX": 0,
+            "offsetY": 0,
+            "opacity": 0
+          },
+          "blurRadius": 0,
+          "fill": "#f97316",
+          "secondaryFill": "#f97316",
+          "gradientEnabled": false,
+          "gradientAngle": 0,
+          "kind": "polygon",
+          "stroke": "#6d28d9ff",
+          "strokeWidth": 2,
+          "vertices": [
+            {
+              "x": 520,
+              "y": 100
+            },
+            {
+              "x": 640,
+              "y": 100
+            },
+            {
+              "x": 640,
+              "y": 180
+            },
+            {
+              "x": 520,
+              "y": 180
+            }
+          ],
+          "closed": true,
+          "curveRadius": 0
+        },
+        {
+          "id": "image-adjusted",
+          "name": "Image",
+          "x": 680,
+          "y": 100,
+          "width": 120,
+          "height": 80,
+          "rotation": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "locked": false,
+          "lockAspectRatio": false,
+          "hidden": false,
+          "opacity": 1,
+          "shadow": {
+            "color": "#000000",
+            "blur": 0,
+            "offsetX": 0,
+            "offsetY": 0,
+            "opacity": 0
+          },
+          "blurRadius": 0,
+          "kind": "image",
+          "src": "data:image/png;base64,AAA",
+          "mimeType": "image/png",
+          "originalWidth": 40,
+          "originalHeight": 20,
+          "crop": {
+            "x": 0,
+            "y": 0,
+            "width": 40,
+            "height": 20
+          },
+          "sourceTransform": {
+            "x": 0,
+            "y": 0,
+            "width": 120,
+            "height": 80,
+            "rotation": 0
+          },
+          "mirrorHorizontal": false,
+          "preserveAspectRatio": true,
+          "adjustments": {
+            "brightness": 200,
+            "contrast": 50,
+            "tintColor": "#ffffff",
+            "tintStrength": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "shapes-count-below-0",
+      "name": "Shapes",
+      "x": 0,
+      "y": 0,
+      "width": 1024,
+      "height": 1024,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "lockAspectRatio": false,
+      "hidden": false,
+      "opacity": 1,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0,
+      "kind": "generator",
+      "seed": 14,
+      "generatorParams": {
+        "generatorType": "shapes",
+        "accentColor": "#ff2d95",
+        "bandColorA": "#8d1fff",
+        "bandColorB": "#30f2ff",
+        "shapeTypes": {
+          "rect": false,
+          "diamond": true,
+          "triangle": false,
+          "circle": false,
+          "bar": false
+        },
+        "count": 0,
+        "shapeMinSize": 40,
+        "shapeMaxSize": 180,
+        "rotation": 0.5,
+        "opacity": 1,
+        "shapeOutline": 6,
+        "shapeMix": 1,
+        "seedOverride": null
+      }
+    },
+    {
+      "id": "shapes-count-0",
+      "name": "Shapes",
+      "x": 0,
+      "y": 0,
+      "width": 1024,
+      "height": 1024,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "lockAspectRatio": false,
+      "hidden": false,
+      "opacity": 1,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0,
+      "kind": "generator",
+      "seed": 14,
+      "generatorParams": {
+        "generatorType": "shapes",
+        "accentColor": "#ff2d95",
+        "bandColorA": "#8d1fff",
+        "bandColorB": "#30f2ff",
+        "shapeTypes": {
+          "rect": false,
+          "diamond": true,
+          "triangle": false,
+          "circle": false,
+          "bar": false
+        },
+        "count": 0,
+        "shapeMinSize": 40,
+        "shapeMaxSize": 180,
+        "rotation": 0.5,
+        "opacity": 0.85,
+        "shapeOutline": 6,
+        "shapeMix": 0.7,
+        "seedOverride": null
+      }
+    },
+    {
+      "id": "bands-out-of-range",
+      "name": "Diagonal Bands",
+      "x": 0,
+      "y": 0,
+      "width": 1024,
+      "height": 1024,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "lockAspectRatio": false,
+      "hidden": false,
+      "opacity": 1,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0,
+      "kind": "generator",
+      "seed": 2,
+      "generatorParams": {
+        "generatorType": "bands",
+        "bandColorA": "#8d1fff",
+        "bandColorB": "#30f2ff",
+        "shadowColor": "#000000",
+        "stripeCount": 1,
+        "stripeAngle": -20,
+        "stripeThickness": 56,
+        "stripeSpacingJitter": 0.32,
+        "stripeOffset": 0,
+        "stripeSkew": 0.28,
+        "stripeContrast": 1,
+        "stripeGlow": 0.14,
+        "seedOverride": 0,
+        "stripeCentered": true
+      }
+    }
+  ],
+  "fonts": []
+}
