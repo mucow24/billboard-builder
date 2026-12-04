@@ -87,6 +87,28 @@ const documentListenerBan = documentListenerSelectors.map((selector) => ({
   message: 'Listen on the document only through the popover hooks in src/editor/ui/popover.',
 }));
 
+// A capture-phase listener on the window (`window.addEventListener(type,
+// handler, true)`) hears every event of its type before anything on the page
+// can stop it: the popover folder (src/editor/ui/popover) may add them, since
+// a popover must see presses, focus and scrolling anywhere to close or move
+// (PopoverPortal.tsx re-places a portaled panel on any scroll). The files
+// below, relative to the repository root, add their own. The list may only
+// shrink: lintGuards.test.ts fails when a listed file adds none any more.
+export const windowCaptureListenerDebt = [
+  'src/editor/input/pointerFocus.ts', // Stays: whether a pointer press put focus on a control (Space-to-pan); a handler that stops the press must not hide it.
+  'src/editor/state/useHistoryInteraction.ts', // Stays: a slider or wheel drag ends its undo step wherever the pointer is let go, even where a handler stops the release.
+  'src/editor/rendering/stage/canvasTestApi.ts', // Stays, test only: mirrors held modifiers and buttons for the in-page test API, which only the test switch (?bb-test=1, or Vitest) mounts.
+  'src/editor/rendering/interaction/useCanvasInteractionSession.ts', // TEMPORARY until E8 (added 2026-12-04): a canvas gesture's release or lost release outside the canvas, which the gesture machine takes over.
+];
+
+export const windowCaptureListenerSelectors = [
+  "CallExpression[callee.property.name='addEventListener'][callee.object.name='window'][arguments.2.value=true]",
+];
+const windowCaptureListenerBan = windowCaptureListenerSelectors.map((selector) => ({
+  selector,
+  message: 'Listen on the window in the capture phase only in src/editor/ui/popover, or with an entry in windowCaptureListenerDebt.',
+}));
+
 // A committed .only would silently skip every other test: Vitest's it.only
 // and describe.only, Playwright's test.only and test.describe.only alike.
 // A relative module mocked by a path string is not checked by anything, so
@@ -276,7 +298,20 @@ export default tseslint.config(
     // this one repeats the test hygiene above. Tests may listen on the
     // document, to see what reached it.
     files: ['src/**/*.{ts,tsx}'],
-    ignores: ['src/**/*.test.{ts,tsx}', 'src/editor/ui/popover/**', ...documentListenerDebt],
+    ignores: ['src/**/*.test.{ts,tsx}', 'src/editor/ui/popover/**', ...documentListenerDebt, ...windowCaptureListenerDebt],
+    rules: {
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...documentListenerBan, ...windowCaptureListenerBan],
+    },
+  },
+  {
+    // A file allowed one kind of listener is still held to the other ban.
+    files: documentListenerDebt.filter((path) => !windowCaptureListenerDebt.includes(path)),
+    rules: {
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...windowCaptureListenerBan],
+    },
+  },
+  {
+    files: windowCaptureListenerDebt.filter((path) => !documentListenerDebt.includes(path)),
     rules: {
       'no-restricted-syntax': ['error', ...testHygieneSyntax, ...documentListenerBan],
     },
@@ -287,11 +322,17 @@ export default tseslint.config(
     // the step that creates or rewrites it. A later block replaces a rule's
     // options rather than adding to them, so this one repeats the guards
     // above: the test hygiene, and for files that are not tests the
-    // document-listener ban.
+    // document-listener and window-capture bans.
     files: requiredParameterDirectories,
     ignores: ['src/**/*.test.{ts,tsx}'],
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...documentListenerBan, ...requiredParameterGuards],
+      'no-restricted-syntax': [
+        'error',
+        ...testHygieneSyntax,
+        ...documentListenerBan,
+        ...windowCaptureListenerBan,
+        ...requiredParameterGuards,
+      ],
     },
   },
   {
