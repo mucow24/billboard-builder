@@ -2,7 +2,7 @@
  * Text layout as data: where every line and every fragment of a text item
  * goes, what paints it, its underlines and strikethroughs, and the box its ink
  * stays inside. The SVG export (`io/svg/svgText`), the outline of faked bold
- * (`rendering/stage/vectorTextOutline`) and the measured height of a text box
+ * (`text/vectorTextOutline`) and the measured height of a text box
  * all take their layout from `layoutText`; the glyphs come from `outlineText`.
  *
  * The layout follows one of two rules, which break and align lines alike:
@@ -17,7 +17,7 @@
  * of a tagged line runs from the leftmost ink of its fragments to the rightmost.
  *
  * Under both, the block of lines is aligned vertically by its exact height,
- * `lines * fontSize * lineHeight`, on the canvas as well (`measureTextTop`);
+ * `lines * fontSize * lineHeight`, on the canvas as well (it draws this layout);
  * only the height of a text box is rounded up (`measureTextBlockHeight`).
  *
  * Everything here is plain data: numbers, strings and the runs of

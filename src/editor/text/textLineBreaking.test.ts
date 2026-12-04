@@ -9,10 +9,11 @@ import { wrapLikePixi } from './textMeasurement';
 
 // Line breaking frozen as a corpus: 4,000 seeded texts, each with a box width
 // and a letter spacing, and the lines they break into. The lines were recorded
-// from `wrapLikePixi` while `textMeasurement.test.ts` showed it breaking these
-// very texts as Pixi's own `wordWrap` does, so they are the lines Pixi drew.
-// The corpus outlives that comparison: it is the oracle for any rewrite of the
-// breaker, and existing documents keep their breaks.
+// from `wrapLikePixi` while a comparison test (deleted in step A7, when the
+// canvas stopped drawing Pixi texts) showed it breaking these very texts as
+// Pixi's own `wordWrap` does, so they are the lines Pixi drew. The corpus
+// outlives that comparison: it is the oracle for any rewrite of the breaker,
+// and existing documents keep their breaks.
 //
 // To re-record after a deliberate change to where lines break, run
 //   RECORD_LINE_BREAKS=1 npx vitest run src/editor/text/textLineBreaking.test.ts
@@ -29,7 +30,7 @@ interface LineBreakCase {
 
 const code = (value: number) => String.fromCharCode(value);
 
-// A fake font, the one the comparison with Pixi measures with. Advance widths
+// A fake font, the one the comparison with Pixi measured with. Advance widths
 // by character; 10px for any other.
 const advances = new Map([
   ['a', 10],

@@ -2,7 +2,7 @@
  * The glyph outlines of a laid-out text (`layoutText`): which font draws each
  * character, where its glyphs go, and how the browser fakes bold and italic
  * with each font. The SVG export (`io/svg/svgText`) writes them; the outline of
- * faked bold on the canvas (`rendering/stage/vectorTextOutline`) is drawn from
+ * faked bold on the canvas (`text/vectorTextOutline`) is drawn from
  * them (`outlineShapes`).
  *
  * opentype supplies only the glyphs' shapes; every position comes from the

@@ -50,8 +50,8 @@ export function textStrokeOf(
  * come to whole blocks of texels (see `snapPaddingToTexels`): the stroke is
  * then rasterised around glyphs that sit texel for texel where the fill's do.
  *
- * `inkRoom` is the room the stroked text needs as padding
- * (`measureTextRasterPadding`), `resolution` the texels per px it is
+ * `inkRoom` is the room the stroked text needs as padding, `resolution` the
+ * texels per px it is
  * rasterised at.
  */
 export function strokedTextPlacement(

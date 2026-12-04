@@ -144,11 +144,10 @@ export interface PixiWrap<T = string> {
 /**
  * Break a text, cut into Pixi's tokens (`tokenizeLikePixi`), into the lines the
  * canvas draws, each a list of tokens. This is a port of Pixi's `wordWrap`
- * (pixi.js `scene/text/canvas/utils/wordWrap`) for the style `PixiItemLayer`
- * draws text with: `whiteSpace: 'pre'` and no `breakWords`. The comparison test
- * in `textMeasurement.test.ts` runs it, through `wrapLikePixi`, and Pixi's own
- * `wordWrap` on the same texts and expects the same lines; keep them in step on
- * a Pixi upgrade or a change of that style.
+ * (pixi.js `scene/text/canvas/utils/wordWrap`) for the style the canvas drew
+ * text with before it drew text itself: `whiteSpace: 'pre'` and no
+ * `breakWords`. It no longer follows Pixi: it is the document format's rule
+ * for where lines break, frozen by the corpus of `textLineBreaking.test.ts`.
  *
  * The tokens may be anything that `kindOf` can tell apart; `widthOf` gives how
  * much of a line a token takes up, letter spacing included (`pixiTokenWidth`).

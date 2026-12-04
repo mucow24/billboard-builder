@@ -18,6 +18,8 @@ interface LintConfig {
   appDebt: string[];
   pixiDebt: string[];
   pixiPackages: string[];
+  pixiTextDebt: string[];
+  pixiTextNames: string[];
   documentListenerDebt: string[];
   documentListenerSelectors: string[];
   layerZones(options: { debt: Record<string, string[]>; appExceptions: string[] }): unknown[];
@@ -133,6 +135,26 @@ describe('lint guards', { timeout: 60_000 }, () => {
     expect(await ruleIdsFor("import 'pixi.js';\n", 'src/editor/document/documentNormalizer.ts')).toContain('no-restricted-imports');
   });
 
+  it("reports Pixi's text imported where Pixi may be, tests and types included, and nothing else of Pixi", async () => {
+    const stage = 'src/editor/rendering/stage/PixiItemLayer.tsx';
+    for (const [code, filePath] of [
+      ["import { Text } from 'pixi.js';\n", stage],
+      ["import { CanvasTextMetrics, Sprite } from 'pixi.js';\n", 'src/editor/rendering/stage/zoomScaledFilters.test.ts'],
+      ["import type { TextStyle } from 'pixi.js';\n", 'src/editor/rendering/renderer/pixiRendererHandle.ts'],
+    ]) {
+      expect(await ruleIdsFor(code, filePath), `${code} in ${filePath}`).toContain('no-restricted-imports');
+    }
+    expect(await ruleIdsFor("import { Sprite, Texture } from 'pixi.js';\n", stage)).not.toContain('no-restricted-imports');
+  });
+
+  it("reports Pixi's text elements in JSX", async () => {
+    const code = (element: string) => `export const view = <${element} eventMode="none" />;\n`;
+    const stage = 'src/editor/rendering/stage/PixiTextSprite.tsx';
+    expect(await ruleIdsFor(code('pixiText'), stage)).toContain('no-restricted-syntax');
+    expect(await ruleIdsFor(code('pixiBitmapText'), stage)).toContain('no-restricted-syntax');
+    expect(await ruleIdsFor(code('pixiSprite'), stage)).not.toContain('no-restricted-syntax');
+  });
+
   it('reports optional and defaulted parameters, fields and members where they are ruled out, and only there', async () => {
     const code = [
       'export function defaulted(x = 1) { return x; }',
@@ -223,6 +245,22 @@ describe('lint guards', { timeout: 60_000 }, () => {
     });
     const results = await pixiBan.lintFiles(pixiDebt);
     expect(results).toHaveLength(pixiDebt.length);
+    const stale = results.filter((result) => result.messages.length === 0);
+    expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
+  });
+
+  it("lists only Pixi text allowances that still import Pixi's text", async () => {
+    const { pixiTextDebt, pixiTextNames } = await loadLintConfig();
+    const textBan = new ESLint({
+      cwd: repoRoot,
+      overrideConfig: {
+        files: ['**/*.{ts,tsx}'],
+        rules: { 'no-restricted-imports': ['error', { paths: [{ name: 'pixi.js', importNames: pixiTextNames }] }] },
+      },
+      ruleFilter: ({ ruleId }) => ruleId === 'no-restricted-imports',
+    });
+    const results = await textBan.lintFiles(pixiTextDebt);
+    expect(results).toHaveLength(pixiTextDebt.length);
     const stale = results.filter((result) => result.messages.length === 0);
     expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
   });
