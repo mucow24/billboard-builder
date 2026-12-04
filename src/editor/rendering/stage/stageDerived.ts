@@ -1,7 +1,7 @@
 import type { CanvasItem } from '../../document/documentTypes';
 import { handlePointsForBox, RESIZE_HANDLE_NAMES } from '../../geometry/handles';
-import { rotateGroupPointerDelta, type InteractionSession } from '../interaction/interactionSession';
-import { getGroupResizeFrame } from '../interaction/groupTransforms';
+import type { InteractionSession } from '../interaction/interactionSession';
+import { getGroupResizeFrame, groupRotationDelta } from '../interaction/groupTransforms';
 import { constrain } from '../interaction/modifiers';
 import { getSelectionFrameForRotation } from '../interaction/selectionGeometry';
 import type { CropMode } from '../interaction/cropDrag';
@@ -29,11 +29,11 @@ function getGroupOverlayFrame(params: {
       return getSelectionFrameForRotation(
         session.previewItems,
         session.frameRotation +
-          rotateGroupPointerDelta(
+          groupRotationDelta(
             session.bounds,
             session.pointerStart,
             session.currentPointer,
-            constrain(session.modifiers),
+            constrain(session.modifiers) ? session.frameRotation : null,
           ),
       );
     case 'group-drag':

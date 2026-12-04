@@ -532,6 +532,16 @@ export function solveResizeSession({
   };
 }
 
+/** The angle step a Shift-rotation snaps to, counted from upright. */
+export const ROTATION_SNAP_STEP = 22.5;
+
+/**
+ * A Shift-rotation's angle: the nearest step from upright. One rule for a
+ * single item and a multi-selection's frame (decision 24, decided by Mike,
+ * 2026-12-04: "Standardize to 22.5 deg absolute").
+ */
+export const snapRotation = (degrees: number): number => Math.round(degrees / ROTATION_SNAP_STEP) * ROTATION_SNAP_STEP;
+
 export function solveRotateSession(
   item: CanvasItem,
   startPointer: Point,
@@ -542,7 +552,7 @@ export function solveRotateSession(
   const startAngle = Math.atan2(startPointer.y - center.y, startPointer.x - center.x);
   const nextAngle = Math.atan2(currentPointer.y - center.y, currentPointer.x - center.x);
   const rawRotation = item.rotation + ((nextAngle - startAngle) * 180) / Math.PI;
-  const nextRotation = snapAbsolute ? Math.round(rawRotation / 22.5) * 22.5 : rawRotation;
+  const nextRotation = snapAbsolute ? snapRotation(rawRotation) : rawRotation;
 
   if (item.kind === 'polygon') {
     // Polygons carry geometry in their vertex list (rotation stays 0), so a box

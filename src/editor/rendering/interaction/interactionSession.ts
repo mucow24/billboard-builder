@@ -20,6 +20,7 @@ import {
   buildGroupDragPreviews,
   buildGroupResizePreviews,
   buildGroupRotatePreviews,
+  groupRotationDelta,
   getGroupResizeFrame,
 } from './groupTransforms';
 import type { RenderBox } from '../../geometry/renderBox';
@@ -353,22 +354,6 @@ export function selectionFrameFor(
   selectionSignature: string,
 ): SelectionFrame | null {
   return owned && owned.selectionSignature === selectionSignature ? owned.frame : null;
-}
-
-export function rotateGroupPointerDelta(
-  bounds: RenderBox,
-  startPointer: Point,
-  currentPointer: Point,
-  snap = false
-): number {
-  const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-  const startAngle = Math.atan2(startPointer.y - center.y, startPointer.x - center.x);
-  const currentAngle = Math.atan2(currentPointer.y - center.y, currentPointer.x - center.x);
-  let deltaDegrees = ((currentAngle - startAngle) * 180) / Math.PI;
-  if (snap) {
-    deltaDegrees = Math.round(deltaDegrees / 15) * 15;
-  }
-  return deltaDegrees;
 }
 
 function buildPreviewRenderable(
@@ -1111,7 +1096,7 @@ export function resolveInteractionSession(
           current.bounds,
           current.pointerStart,
           pointer,
-          constrain(modifiers)
+          constrain(modifiers) ? current.frameRotation : null
         ),
       };
   }
@@ -1182,11 +1167,11 @@ export function buildInteractionCommit(
         bounds: resolved.bounds,
         rotation:
           resolved.frameRotation +
-          rotateGroupPointerDelta(
+          groupRotationDelta(
             resolved.bounds,
             resolved.pointerStart,
             resolved.currentPointer,
-            constrain(resolved.modifiers)
+            constrain(resolved.modifiers) ? resolved.frameRotation : null
           ),
       };
     } else if (resolved.kind === 'group-resize') {

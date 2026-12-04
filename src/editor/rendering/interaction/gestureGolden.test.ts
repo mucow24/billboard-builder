@@ -683,22 +683,7 @@ describe('gesture golden table', () => {
     golden.check('crop');
   });
 
-  // The two rotation snaps differ today, and the table keeps them so: one
-  // item snaps its absolute angle to 22.5 degrees, a multi-selection snaps
-  // the turn it makes to 15 degrees. A start at 20 degrees tells them apart.
-  it('snaps a single item to absolute 22.5 degrees and a selection by relative 15 degrees', () => {
-    const shift: Variant = { name: 'shift', zoom: 1, keys: { ...NO_KEYS, shift: true } };
-    const item = createRectangleItem({ id: 'turned', x: 300, y: 300, width: 200, height: 120, rotation: 20 });
-    const press = handlePoint(item, 'rotater');
-    const single = runSession(createRotateSession(item, press), path(press, 80, 45), shift).commit;
-    expect(single.kind === 'single-item' && single.changes.rotation).toBe(67.5);
-
-    const items = [item, createRectangleItem({ id: 'other', x: 560, y: 300, width: 100, height: 100, rotation: 20 })];
-    const bounds = getSelectionRenderBounds(items);
-    if (!bounds) throw new Error('No bounds');
-    const args = { selectedItems: items, activeSelectionFrame: { bounds, rotation: 20 } };
-    const rotater = { x: bounds.x + bounds.width / 2, y: bounds.y - 50 };
-    const group = runSession(createGroupRotateSession(rotater, args) as InteractionSession, path(rotater, 80, 45), shift).commit;
-    expect(group.kind === 'group' && group.selectionFrame?.rotation).toBe(65);
-  });
+  // The rotation snap is one rule since B2 (decision 24): an item and a
+  // multi-selection both snap the angle to 22.5 degree steps from upright,
+  // pinned by GT-22 in interactionSession.test.ts, which outlives this table.
 });

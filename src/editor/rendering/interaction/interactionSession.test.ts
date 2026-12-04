@@ -11,6 +11,7 @@ import {
   createMarqueeSession,
   createPolygonEdgeInsertSession,
   createPolygonVertexSession,
+  createRotateSession,
   currentSelectionSetSignature,
   getCommitChanges,
   getMarqueeSelection,
@@ -616,40 +617,42 @@ describe('interactionSession', () => {
     );
   });
 
-  it('snaps committed group-rotate frame rotation when Shift is held', () => {
-    const first = createRectangleItem({ id: 'first', x: 100, y: 100, width: 80, height: 40 });
-    const second = createRectangleItem({ id: 'second', x: 220, y: 100, width: 80, height: 40 });
-    const frame: SelectionFrame = {
-      bounds: { x: 100, y: 100, width: 200, height: 40 },
-      rotation: 0,
+  // Decision 24 (decided by Mike, 2026-12-04: "Standardize to 22.5 deg
+  // absolute"): one rule for an item and a multi-selection. Started at 20
+  // degrees and turned by 45 with Shift, both land on 67.5. The rule it
+  // replaced snapped a selection's turn to 15 degree steps from where the
+  // drag started, which gave the selection 65.
+  it('GT-22 snaps a Shift-rotation to 22.5 degree steps from upright, for one item and for a multi-selection alike', () => {
+    const shift = { ...NO_MODIFIERS, shift: true };
+    const turned = (id: string, x: number) => createRectangleItem({ id, x, y: 300, width: 200, height: 120, rotation: 20 });
+    // The pointer turns 45 degrees around a centre, from straight above it.
+    const turnAround = (center: { x: number; y: number }) => {
+      const start = { x: center.x, y: center.y - 100 };
+      return { start, end: rotatePoint(start, center, 45) };
     };
-    const session = createGroupRotateSession({ x: 300, y: 120 }, {
-      selectedItems: [first, second],
-      activeSelectionFrame: frame,
-    });
 
-    if (!session) {
-      throw new Error('Expected group rotate session.');
-    }
+    const item = turned('item', 300);
+    const box = getItemAABB(item);
+    const itemTurn = turnAround({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    const single = buildInteractionCommit(
+      resolveInteractionSession(createRotateSession(item, itemTurn.start), itemTurn.end, shift, { zoom: 1 }),
+      { nodes: [item], pointer: itemTurn.end, canvasBounds },
+    );
+    expect(single.kind === 'single-item' && single.changes.rotation).toBe(67.5);
 
-    // Hold Shift and resolve with a pointer that produces a non-15° angle
-    const resolved = resolveInteractionSession(session, { x: 250, y: 50 }, { ...NO_MODIFIERS, shift: true }, {
-      zoom: 1,
-    });
-    const commit = buildInteractionCommit(resolved, {
-      nodes: [first, second],
-      pointer: { x: 250, y: 50 },
-      canvasBounds,
-    });
-
-    expect(commit.kind).toBe('group');
-    if (commit.kind !== 'group') {
-      throw new Error('Expected group commit.');
-    }
-
-    // The committed frame rotation must be a multiple of 15°
-    expect(commit.selectionFrame?.rotation).not.toBeUndefined();
-    expect(Math.abs(commit.selectionFrame!.rotation % 15)).toBe(0);
+    const items = [turned('first', 300), turned('second', 600)];
+    const bounds = getSelectionRenderBounds(items);
+    if (!bounds) throw new Error('Expected selection bounds.');
+    const groupTurn = turnAround({ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 });
+    const session = createGroupRotateSession(groupTurn.start, { selectedItems: items, activeSelectionFrame: { bounds, rotation: 20 } });
+    if (!session) throw new Error('Expected group rotate session.');
+    const group = buildInteractionCommit(
+      resolveInteractionSession(session, groupTurn.end, shift, { zoom: 1 }),
+      { nodes: items, pointer: groupTurn.end, canvasBounds },
+    );
+    if (group.kind !== 'group') throw new Error('Expected group commit.');
+    expect(group.selectionFrame?.rotation).toBeCloseTo(67.5, 9);
+    group.updates.forEach(({ changes }) => expect(changes.rotation).toBeCloseTo(67.5, 9));
   });
 
   it('snaps create session preview to stage guides', () => {
@@ -1108,7 +1111,7 @@ describe('nextOwnedSelectionFrame', () => {
 
   /** The items as a group rotation by `degrees` about the pair's centre leaves them. */
   function turnTogether(items: CanvasItem[], degrees: number): CanvasItem[] {
-    return buildGroupRotatePreviews(items, pairBounds, rotaterStart, rotatePoint(rotaterStart, pairCenter, degrees));
+    return buildGroupRotatePreviews(items, pairBounds, rotaterStart, rotatePoint(rotaterStart, pairCenter, degrees), null);
   }
 
   /** The frame a group rotation by `degrees` leaves on its items. */
@@ -1249,7 +1252,7 @@ describe('ownedFrameForGroupCommit', () => {
   const left = createRectangleItem({ id: 'left', x: 100, y: 100, width: 80, height: 40 });
   const right = createRectangleItem({ id: 'right', x: 220, y: 100, width: 80, height: 40 });
   const bounds = { x: 100, y: 100, width: 200, height: 40 };
-  const turned = buildGroupRotatePreviews([left, right], bounds, { x: 200, y: 20 }, { x: 300, y: 120 });
+  const turned = buildGroupRotatePreviews([left, right], bounds, { x: 200, y: 20 }, { x: 300, y: 120 }, null);
   const commit = {
     kind: 'group' as const,
     updates: turned.map((item) => ({ itemId: item.id, changes: getCommitChanges(item) })),

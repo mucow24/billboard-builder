@@ -35,7 +35,7 @@ function centerOf(bounds: RenderBox): Point {
 function turnSelection(items: CanvasItem[], bounds: RenderBox, angle: number): CanvasItem[] {
   const center = centerOf(bounds);
   const above = { x: center.x, y: center.y - 120 };
-  return buildGroupRotatePreviews(items, bounds, above, rotatePoint(above, center, angle));
+  return buildGroupRotatePreviews(items, bounds, above, rotatePoint(above, center, angle), null);
 }
 
 function normalizeDegrees(degrees: number): number {
@@ -494,7 +494,7 @@ describe('group transform helpers', () => {
       [first, second],
       bounds,
       { x: center.x, y: center.y - 100 },
-      { x: center.x + 100, y: center.y }
+      { x: center.x + 100, y: center.y }, null
     );
 
     const previews = buildGroupResizePreviews(
@@ -544,7 +544,7 @@ describe('group transform helpers', () => {
       [first, second],
       bounds,
       { x: 200, y: 20 },
-      { x: 300, y: 120 }
+      { x: 300, y: 120 }, null
     );
     const previews = buildGroupResizePreviews(
       rotatedItems,
@@ -582,7 +582,7 @@ describe('group transform helpers', () => {
       [first, second],
       bounds,
       { x: center.x, y: center.y - 120 },
-      { x: center.x + 120 * Math.sin(radians), y: center.y - 120 * Math.cos(radians) }
+      { x: center.x + 120 * Math.sin(radians), y: center.y - 120 * Math.cos(radians) }, null
     );
     const pointer = { x: center.x + 50, y: center.y + 160 };
     const previews = buildGroupResizePreviews(
@@ -619,7 +619,7 @@ describe('group transform helpers', () => {
       bounds,
       { x: bounds.x + bounds.width / 2, y: bounds.y - 100 },
       { x: bounds.x + bounds.width / 2 + 100, y: bounds.y + bounds.height / 2 },
-      true
+      0
     );
 
     expect(previews[0]).toMatchObject({
@@ -659,7 +659,7 @@ describe('group transform helpers', () => {
         baseItems,
         bounds,
         { x: center.x, y: center.y - 120 },
-        rotatePoint({ x: center.x, y: center.y - 120 }, center, angle)
+        rotatePoint({ x: center.x, y: center.y - 120 }, center, angle), null
       );
 
       for (const handle of handles) {
@@ -739,7 +739,7 @@ describe('group transform helpers', () => {
       baseItems,
       bounds,
       { x: center.x, y: center.y - 120 },
-      rotatePoint({ x: center.x, y: center.y - 120 }, center, angle)
+      rotatePoint({ x: center.x, y: center.y - 120 }, center, angle), null
     );
     const currentPointer = localToStage({ x: 0, y: 71 }, center, angle);
     const previews = buildGroupResizePreviews(
@@ -881,7 +881,7 @@ describe('group transform helpers', () => {
         baseItems,
         bounds,
         { x: center.x, y: center.y - 120 },
-        rotatePoint({ x: center.x, y: center.y - 120 }, center, angle)
+        rotatePoint({ x: center.x, y: center.y - 120 }, center, angle), null
       );
       const rotatedImage = rotatedItems[0] as ImageCanvasItem;
 
