@@ -22,7 +22,7 @@ export const DOCUMENTS_DIR = fileURLToPath(new URL('./documents/', import.meta.u
 /** Where this run writes, from scripts/proof.mjs. */
 export function outputDir(): string {
   const dir = process.env.BB_PROOF_OUT;
-  if (!dir) throw new Error('BB_PROOF_OUT is not set: run the proof kit through npm run proof:capture or proof:text-cells.');
+  if (!dir) throw new Error('BB_PROOF_OUT is not set: run the proof kit through npm run proof:capture.');
   return dir;
 }
 

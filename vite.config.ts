@@ -1,31 +1,5 @@
-import { relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { normalizePath, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-
-const root = fileURLToPath(new URL('.', import.meta.url));
-const proofPlugInStub = normalizePath(resolve(root, 'src/editor/rendering/stage/proofPlugIn.ts'));
-
-/**
- * The proof kit's text-cells plug-in (docs/proof-kit.md), built into the page:
- * with `modulePath`, a build loads `proofPlugIn.ts` as a re-export of that
- * module's `rasteriseTextCell`, so the plug-in shares every module it imports
- * with the page (one font registry, one Pixi). Without it, or outside a
- * build, the stub stays and exports nothing.
- */
-export function proofPlugIn(modulePath: string | undefined): Plugin {
-  return {
-    name: 'bb-proof-plug-in',
-    apply: 'build',
-    load(id) {
-      if (!modulePath || normalizePath(id) !== proofPlugInStub) return null;
-      const absolute = normalizePath(resolve(root, modulePath));
-      const name = normalizePath(relative(root, absolute));
-      return `export { rasteriseTextCell } from ${JSON.stringify(absolute)};\nexport const plugInName = ${JSON.stringify(name)};\n`;
-    },
-  };
-}
 
 export default defineConfig(({ mode }) => ({
   // Use relative asset URLs ('./') for production builds so the same dist/ works
@@ -40,8 +14,7 @@ export default defineConfig(({ mode }) => ({
   // 'production' for both `vite build` and `vite preview`), so the Playwright e2e
   // suite, which drives the preview server at '/', is unaffected.
   base: mode === 'production' ? './' : '/',
-  // BB_PROOF_OURS_MODULE is set only by `npm run proof:text-cells -- --ours`.
-  plugins: [react(), proofPlugIn(process.env.BB_PROOF_OURS_MODULE)],
+  plugins: [react()],
   test: {
     testTimeout: 15_000,
     environment: 'jsdom',
