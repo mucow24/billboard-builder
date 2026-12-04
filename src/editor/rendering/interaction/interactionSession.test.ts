@@ -31,10 +31,11 @@ import {
 } from '../../document/documentDefaults';
 import { createGroupNode } from '../../document/sceneGraph';
 import { buildRenderableCanvasItems } from './renderAdapter';
-import { getSelectionRenderBounds } from './selectionGeometry';
+import { getItemAABB, getSelectionRenderBounds } from './selectionGeometry';
+import { buildSnapCandidates } from '../../geometry/snapping';
 import { rotatePoint } from '../../geometry/transform2d';
 import { buildGroupRotatePreviews } from './groupTransforms';
-import type { CanvasItem, ProjectDocument } from '../../document/documentTypes';
+import type { CanvasItem, ProjectDocument, SnapRect } from '../../document/documentTypes';
 
 function createDocument(nodes: ProjectDocument['nodes']): ProjectDocument {
   return {
@@ -49,6 +50,11 @@ function createDocument(nodes: ProjectDocument['nodes']): ProjectDocument {
     nodes,
     fonts: [],
   };
+}
+
+// The lines a press builds for a gesture among these siblings.
+function snapAmong(siblings: CanvasItem[], stageRect: SnapRect) {
+  return buildSnapCandidates(siblings.map(getItemAABB), stageRect);
 }
 
 describe('interactionSession', () => {
@@ -68,7 +74,7 @@ describe('interactionSession', () => {
       itemId: second.id,
       originalItem: second,
       previewItem: preview,
-      siblingItems: [first],
+      snap: snapAmong([first], canvasBounds),
       pointerStart: { x: 0, y: 0 },
       guides: [],
       snapDisabled: false,
@@ -105,7 +111,7 @@ describe('interactionSession', () => {
       tool: 'rectangle',
       pointerStart: { x: 10, y: 20 },
       previewItem: createPreview,
-      siblingItems: [],
+      snap: snapAmong([], canvasBounds),
       guides: [],
       snapDisabled: false,
     });
@@ -128,7 +134,7 @@ describe('interactionSession', () => {
         { x: 10, y: 20 },
         {
           selectedItems: [item],
-          siblingItems: [],
+          snap: snapAmong([], canvasBounds),
           activeSelectionFrame: null,
         }
       )
@@ -136,7 +142,7 @@ describe('interactionSession', () => {
   });
 
   it('uses the final pointer to build a create commit when there is no preview item yet', () => {
-    const session = createCreateSession('rectangle', { x: 100, y: 120 });
+    const session = createCreateSession('rectangle', { x: 100, y: 120 }, snapAmong([], canvasBounds));
     const commit = buildInteractionCommit(session, {
       nodes: [],
       pointer: { x: 180, y: 200 },
@@ -161,11 +167,11 @@ describe('interactionSession', () => {
     // 1x1 preview; a click must still drop the full default-size item centered
     // on the click, not the degenerate preview.
     const start = { x: 500, y: 400 };
-    const session = createCreateSession('polygon', start);
+    const session = createCreateSession('polygon', start, snapAmong([], canvasBounds));
     const moved = resolveInteractionSession(
       { ...session, snapDisabled: true },
       start,
-      { stageBounds: canvasBounds },
+      { zoom: 1 },
     );
     expect(moved.kind).toBe('create');
     if (moved.kind !== 'create') return;
@@ -187,11 +193,11 @@ describe('interactionSession', () => {
   });
 
   it('keeps a real drag preview when the pointer traveled past the click threshold', () => {
-    const session = createCreateSession('rectangle', { x: 100, y: 120 });
+    const session = createCreateSession('rectangle', { x: 100, y: 120 }, snapAmong([], canvasBounds));
     const dragged = resolveInteractionSession(
       { ...session, snapDisabled: true },
       { x: 260, y: 300 },
-      { stageBounds: canvasBounds },
+      { zoom: 1 },
     );
     if (dragged.kind !== 'create') throw new Error('expected create session');
 
@@ -206,9 +212,9 @@ describe('interactionSession', () => {
 
   describe('the create click-vs-drag threshold is in screen pixels', () => {
     const createAt = (zoom: number, start: { x: number; y: number }, end: { x: number; y: number }, move = true) => {
-      const session = createCreateSession('rectangle', start);
+      const session = createCreateSession('rectangle', start, snapAmong([], canvasBounds));
       const resolved = move
-        ? resolveInteractionSession({ ...session, snapDisabled: true }, end, { stageBounds: canvasBounds, zoom })
+        ? resolveInteractionSession({ ...session, snapDisabled: true }, end, { zoom })
         : session;
       const commit = buildInteractionCommit(resolved, { nodes: [], pointer: end, canvasBounds, zoom });
       if (commit.kind !== 'create') throw new Error('expected create commit');
@@ -241,12 +247,12 @@ describe('interactionSession', () => {
     const plus = { x: 200, y: 100 };
 
     function commitInsert(item: ReturnType<typeof createLineItem>, pointer: { x: number; y: number }, zoom = 1) {
-      const session = createPolygonEdgeInsertSession(item, 0, plus, []);
+      const session = createPolygonEdgeInsertSession(item, 0, plus, snapAmong([], canvasBounds));
       if (!session) throw new Error('expected an insert session');
       const resolved = resolveInteractionSession(
         { ...session, snapDisabled: true },
         pointer,
-        { stageBounds: canvasBounds, zoom },
+        { zoom },
       );
       return buildInteractionCommit(resolved, { nodes: [item], pointer, canvasBounds, zoom });
     }
@@ -297,8 +303,8 @@ describe('interactionSession', () => {
     const press = { x: 600, y: 600 };
 
     const commitDrag = (release: { x: number; y: number }, zoom: number) => {
-      const session = createDragSession(nearGuides, press, [other]);
-      const resolved = resolveInteractionSession(session, release, { stageBounds: canvasBounds, zoom });
+      const session = createDragSession(nearGuides, press, snapAmong([other], canvasBounds));
+      const resolved = resolveInteractionSession(session, release, { zoom });
       return buildInteractionCommit(resolved, { nodes: [nearGuides, other], pointer: release, canvasBounds, zoom });
     };
 
@@ -308,8 +314,8 @@ describe('interactionSession', () => {
     });
 
     it('shows the box unmoved and unsnapped while the pointer stays inside the slop', () => {
-      const resolved = resolveInteractionSession(createDragSession(nearGuides, press, [other]), { x: 601, y: 600 }, {
-        stageBounds: canvasBounds,
+      const resolved = resolveInteractionSession(createDragSession(nearGuides, press, snapAmong([other], canvasBounds)), { x: 601, y: 600 }, {
+        zoom: 1,
       });
       if (resolved.kind !== 'drag') throw new Error('expected a drag session');
 
@@ -318,14 +324,14 @@ describe('interactionSession', () => {
     });
 
     it('once the pointer has left the slop, coming back inside it still snaps, and commits what it showed', () => {
-      const session = createDragSession(nearGuides, press, [other]);
-      const away = resolveInteractionSession(session, { x: 650, y: 650 }, { stageBounds: canvasBounds });
-      const back = resolveInteractionSession(away, { x: 601, y: 600 }, { stageBounds: canvasBounds });
+      const session = createDragSession(nearGuides, press, snapAmong([other], canvasBounds));
+      const away = resolveInteractionSession(session, { x: 650, y: 650 }, { zoom: 1 });
+      const back = resolveInteractionSession(away, { x: 601, y: 600 }, { zoom: 1 });
       if (back.kind !== 'drag') throw new Error('expected a drag session');
       expect(back.previewItem).toMatchObject({ x: 512, y: 512 });
       expect(back.guides).not.toEqual([]);
 
-      const atRelease = resolveInteractionSession(back, { x: 601, y: 600 }, { stageBounds: canvasBounds });
+      const atRelease = resolveInteractionSession(back, { x: 601, y: 600 }, { zoom: 1 });
       expect(
         buildInteractionCommit(atRelease, {
           nodes: [nearGuides, other],
@@ -339,11 +345,11 @@ describe('interactionSession', () => {
     it('shows a group unmoved and unsnapped while the pointer stays inside the slop', () => {
       const session = createGroupDragSession(press, {
         selectedItems: [nearGuides, other],
-        siblingItems: [],
+        snap: snapAmong([], canvasBounds),
         activeSelectionFrame: { bounds: { x: 100, y: 100, width: 615, height: 575 }, rotation: 0 },
       });
       if (!session) throw new Error('expected a group drag session');
-      const resolved = resolveInteractionSession(session, { x: 601, y: 601 }, { stageBounds: canvasBounds });
+      const resolved = resolveInteractionSession(session, { x: 601, y: 601 }, { zoom: 1 });
       if (resolved.kind !== 'group-drag') throw new Error('expected a group drag session');
 
       expect(resolved.previewItems).toEqual(session.previewItems);
@@ -360,11 +366,11 @@ describe('interactionSession', () => {
     it('commits nothing for a group drag that never moved', () => {
       const session = createGroupDragSession(press, {
         selectedItems: [nearGuides, other],
-        siblingItems: [],
+        snap: snapAmong([], canvasBounds),
         activeSelectionFrame: { bounds: { x: 100, y: 100, width: 615, height: 575 }, rotation: 0 },
       });
       if (!session) throw new Error('expected a group drag session');
-      const resolved = resolveInteractionSession(session, press, { stageBounds: canvasBounds });
+      const resolved = resolveInteractionSession(session, press, { zoom: 1 });
 
       expect(
         buildInteractionCommit(resolved, { nodes: [nearGuides, other], pointer: press, canvasBounds, zoom: 1 }),
@@ -524,7 +530,7 @@ describe('interactionSession', () => {
     };
     const session = createGroupResizeSession('middle-right', { x: 300, y: 120 }, {
       selectedItems: [first, second],
-      siblingItems: [createLineItem({ id: 'sibling-line' })],
+      snap: snapAmong([createLineItem({ id: 'sibling-line' })], canvasBounds),
       activeSelectionFrame: frame,
     });
 
@@ -533,7 +539,7 @@ describe('interactionSession', () => {
     }
 
     const resolved = resolveInteractionSession(session, { x: 360, y: 120 }, {
-      stageBounds: { x: 0, y: 0, width: 1024, height: 1024 },
+      zoom: 1,
     });
     const commit = buildInteractionCommit(resolved, {
       nodes: [first, second],
@@ -573,7 +579,7 @@ describe('interactionSession', () => {
     const rectangle = createRectangleItem({ id: 'rect', x: 320, y: 100, width: 80, height: 100 });
     const session = createGroupResizeSession('middle-right', { x: 400, y: 150 }, {
       selectedItems: [image, rectangle],
-      siblingItems: [],
+      snap: snapAmong([], canvasBounds),
       activeSelectionFrame: { bounds: { x: 100, y: 100, width: 300, height: 100 }, rotation: 0 },
     });
     if (!session) {
@@ -581,7 +587,7 @@ describe('interactionSession', () => {
     }
 
     const resolved = resolveInteractionSession(session, { x: 700, y: 150 }, {
-      stageBounds: canvasBounds,
+      zoom: 1,
     });
     const commit = buildInteractionCommit(resolved, {
       nodes: [image, rectangle],
@@ -608,7 +614,7 @@ describe('interactionSession', () => {
     };
     const session = createGroupDragSession({ x: 200, y: 120 }, {
       selectedItems: [first, second],
-      siblingItems: [],
+      snap: snapAmong([], canvasBounds),
       activeSelectionFrame: frame,
     });
 
@@ -620,13 +626,11 @@ describe('interactionSession', () => {
     // At zoom=1, threshold=8 so 12px is too far — no snap.
     // At zoom=0.5, threshold=16 so 12px should snap.
     const noSnap = resolveInteractionSession(session, { x: 424, y: 120 }, {
-      stageBounds: { x: 0, y: 0, width: 1024, height: 1024 },
       zoom: 1,
     });
     expect(noSnap.guides).toEqual([]);
 
     const snapped = resolveInteractionSession(session, { x: 424, y: 120 }, {
-      stageBounds: { x: 0, y: 0, width: 1024, height: 1024 },
       zoom: 0.5,
     });
     expect(snapped.guides).toEqual(
@@ -643,7 +647,6 @@ describe('interactionSession', () => {
     };
     const session = createGroupRotateSession({ x: 300, y: 120 }, {
       selectedItems: [first, second],
-      siblingItems: [],
       activeSelectionFrame: frame,
     });
 
@@ -654,7 +657,7 @@ describe('interactionSession', () => {
     // Apply shiftConstrain and resolve with a pointer that produces a non-15° angle
     const withShift = { ...session, shiftConstrain: true };
     const resolved = resolveInteractionSession(withShift, { x: 250, y: 50 }, {
-      stageBounds: { x: 0, y: 0, width: 1024, height: 1024 },
+      zoom: 1,
     });
     const commit = buildInteractionCommit(resolved, {
       nodes: [first, second],
@@ -674,12 +677,11 @@ describe('interactionSession', () => {
 
   it('snaps create session preview to stage guides', () => {
     const session = {
-      ...createCreateSession('rectangle', { x: 50, y: 50 }),
-      siblingItems: [] as ReturnType<typeof createRectangleItem>[],
+      ...createCreateSession('rectangle', { x: 50, y: 50 }, snapAmong([], canvasBounds)),
     };
     // Pointer x=515 is 3px from canvas center (512) — within snap threshold
     const resolved = resolveInteractionSession(session, { x: 515, y: 200 }, {
-      stageBounds: canvasBounds,
+      zoom: 1,
     });
 
     expect(resolved.guides).toEqual(
@@ -693,12 +695,11 @@ describe('interactionSession', () => {
 
   it('snaps create session line endpoint to stage guides', () => {
     const session = {
-      ...createCreateSession('line', { x: 100, y: 100 }),
-      siblingItems: [] as ReturnType<typeof createRectangleItem>[],
+      ...createCreateSession('line', { x: 100, y: 100 }, snapAmong([], canvasBounds)),
     };
     // Pointer y=515 is 3px from canvas center (512)
     const resolved = resolveInteractionSession(session, { x: 400, y: 515 }, {
-      stageBounds: canvasBounds,
+      zoom: 1,
     });
 
     expect(resolved.guides).toEqual(
@@ -708,12 +709,11 @@ describe('interactionSession', () => {
 
   it('does not snap create session when snapDisabled is true', () => {
     const session = {
-      ...createCreateSession('rectangle', { x: 50, y: 50 }),
-      siblingItems: [] as ReturnType<typeof createRectangleItem>[],
+      ...createCreateSession('rectangle', { x: 50, y: 50 }, snapAmong([], canvasBounds)),
       snapDisabled: true,
     };
     const resolved = resolveInteractionSession(session, { x: 515, y: 200 }, {
-      stageBounds: canvasBounds,
+      zoom: 1,
     });
 
     expect(resolved.guides).toEqual([]);
@@ -721,12 +721,11 @@ describe('interactionSession', () => {
 
   it('constrains create rectangle to square when shiftConstrain is true', () => {
     const session = {
-      ...createCreateSession('rectangle', { x: 100, y: 100 }),
-      siblingItems: [] as ReturnType<typeof createRectangleItem>[],
+      ...createCreateSession('rectangle', { x: 100, y: 100 }, snapAmong([], canvasBounds)),
       shiftConstrain: true,
     };
     const resolved = resolveInteractionSession(session, { x: 250, y: 180 }, {
-      stageBounds: canvasBounds,
+      zoom: 1,
     });
 
     if (resolved.kind !== 'create' || !resolved.previewItem) {
@@ -739,12 +738,11 @@ describe('interactionSession', () => {
 
   it('constrains create ellipse to circle when shiftConstrain is true', () => {
     const session = {
-      ...createCreateSession('ellipse', { x: 100, y: 100 }),
-      siblingItems: [] as ReturnType<typeof createRectangleItem>[],
+      ...createCreateSession('ellipse', { x: 100, y: 100 }, snapAmong([], canvasBounds)),
       shiftConstrain: true,
     };
     const resolved = resolveInteractionSession(session, { x: 200, y: 260 }, {
-      stageBounds: canvasBounds,
+      zoom: 1,
     });
 
     if (resolved.kind !== 'create' || !resolved.previewItem) {
@@ -758,12 +756,11 @@ describe('interactionSession', () => {
 
   it('does not constrain create line with shiftConstrain', () => {
     const session = {
-      ...createCreateSession('line', { x: 100, y: 100 }),
-      siblingItems: [] as ReturnType<typeof createRectangleItem>[],
+      ...createCreateSession('line', { x: 100, y: 100 }, snapAmong([], canvasBounds)),
       shiftConstrain: true,
     };
     const resolved = resolveInteractionSession(session, { x: 250, y: 180 }, {
-      stageBounds: canvasBounds,
+      zoom: 1,
     });
 
     if (resolved.kind !== 'create' || !resolved.previewItem || resolved.previewItem.kind !== 'polygon') {
@@ -787,7 +784,7 @@ describe('interactionSession', () => {
     };
     const session = createGroupResizeSession('bottom-right', { x: 300, y: 140 }, {
       selectedItems: [first, second],
-      siblingItems: [],
+      snap: snapAmong([], canvasBounds),
       activeSelectionFrame: frame,
     });
 
@@ -800,7 +797,7 @@ describe('interactionSession', () => {
     const resolved = resolveInteractionSession(
       withShift,
       { x: 400, y: 170 },
-      { stageBounds: canvasBounds }
+      { zoom: 1 }
     );
 
     if (resolved.kind !== 'group-resize') {
@@ -833,7 +830,7 @@ describe('interactionSession', () => {
     const frame: SelectionFrame = { bounds: { x: 100, y: 100, width: 200, height: 200 }, rotation: 0 };
     const session = createGroupResizeSession('bottom-right', { x: 300, y: 300 }, {
       selectedItems: [first, second],
-      siblingItems: [sibling],
+      snap: snapAmong([sibling], canvasBounds),
       activeSelectionFrame: frame,
     });
     if (!session) throw new Error('Expected group resize session.');
@@ -842,7 +839,7 @@ describe('interactionSession', () => {
     const resolved = resolveInteractionSession(
       withShift,
       { x: 462, y: 462 },
-      { stageBounds: canvasBounds }
+      { zoom: 1 }
     );
     if (resolved.kind !== 'group-resize') throw new Error('Expected group-resize session.');
 
@@ -869,7 +866,7 @@ describe('interactionSession', () => {
     const frame: SelectionFrame = { bounds: { x: 100, y: 100, width: 200, height: 200 }, rotation: 0 };
     const session = createGroupResizeSession('bottom-right', { x: 300, y: 300 }, {
       selectedItems: [first, second],
-      siblingItems: [sibling],
+      snap: snapAmong([sibling], canvasBounds),
       activeSelectionFrame: frame,
     });
     if (!session) throw new Error('Expected group resize session.');
@@ -878,7 +875,7 @@ describe('interactionSession', () => {
     const resolved = resolveInteractionSession(
       withShift,
       { x: 462, y: 462 },
-      { stageBounds: canvasBounds }
+      { zoom: 1 }
     );
     if (resolved.kind !== 'group-resize') throw new Error('Expected group-resize session.');
 
@@ -908,7 +905,7 @@ describe('interactionSession', () => {
     };
     const session = createGroupDragSession({ x: 200, y: 120 }, {
       selectedItems: [first, second],
-      siblingItems: [],
+      snap: snapAmong([], canvasBounds),
       activeSelectionFrame: frame,
     });
 
@@ -918,7 +915,7 @@ describe('interactionSession', () => {
 
     // Resolve the session — should not throw and should produce valid previews
     const resolved = resolveInteractionSession(session, { x: 300, y: 120 }, {
-      stageBounds: { x: 0, y: 0, width: 1024, height: 1024 },
+      zoom: 1,
     });
 
     expect(resolved.kind).toBe('group-drag');
@@ -931,12 +928,12 @@ describe('interactionSession', () => {
   describe('shift-drag of a multi-selection', () => {
     const first = createRectangleItem({ id: 'first', x: 100, y: 100, width: 80, height: 40 });
     const second = createRectangleItem({ id: 'second', x: 200, y: 100, width: 80, height: 40 });
-    const stage = { stageBounds: { x: 0, y: 0, width: 1024, height: 1024 } };
+    const stage = { zoom: 1 };
 
     function startSession() {
       const session = createGroupDragSession({ x: 150, y: 120 }, {
         selectedItems: [first, second],
-        siblingItems: [],
+        snap: snapAmong([], canvasBounds),
         activeSelectionFrame: { bounds: { x: 100, y: 100, width: 180, height: 40 }, rotation: 0 },
       });
       if (!session) {
@@ -1000,14 +997,14 @@ describe('polygon vertex sessions', () => {
 
   it('drags a vertex through resolve and commits the updated vertices', () => {
     const item = squarePolygon();
-    const session = createPolygonVertexSession(item, 1, { x: 300, y: 100 }, []);
+    const session = createPolygonVertexSession(item, 1, { x: 300, y: 100 }, snapAmong([], stageBounds));
     if (!session) throw new Error('Expected polygon vertex session.');
     expect(session.insertedVertex).toBe(false);
 
     const resolved = resolveInteractionSession(
       { ...session, snapDisabled: true },
       { x: 360, y: 80 },
-      { stageBounds },
+      { zoom: 1 },
     );
     expect(resolved.kind).toBe('polygon-vertex');
     if (resolved.kind !== 'polygon-vertex') return;
@@ -1036,12 +1033,12 @@ describe('polygon vertex sessions', () => {
   });
 
   it('returns null for a vertex session on a missing vertex', () => {
-    expect(createPolygonVertexSession(squarePolygon(), 9, { x: 0, y: 0 }, [])).toBeNull();
+    expect(createPolygonVertexSession(squarePolygon(), 9, { x: 0, y: 0 }, snapAmong([], stageBounds))).toBeNull();
   });
 
   it('edge insert starts from a preview containing the midpoint vertex', () => {
     const item = squarePolygon();
-    const session = createPolygonEdgeInsertSession(item, 1, { x: 300, y: 200 }, []);
+    const session = createPolygonEdgeInsertSession(item, 1, { x: 300, y: 200 }, snapAmong([], stageBounds));
     if (!session) throw new Error('Expected edge insert session.');
 
     expect(session.insertedVertex).toBe(true);
@@ -1063,7 +1060,7 @@ describe('polygon vertex sessions', () => {
   });
 
   it('rejects an edge insert for an out-of-range edge index', () => {
-    expect(createPolygonEdgeInsertSession(squarePolygon(), 4, { x: 0, y: 0 }, [])).toBeNull();
+    expect(createPolygonEdgeInsertSession(squarePolygon(), 4, { x: 0, y: 0 }, snapAmong([], stageBounds))).toBeNull();
   });
 
   it('persists vertices plus the derived box on commit', () => {

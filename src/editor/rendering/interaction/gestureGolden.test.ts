@@ -24,6 +24,8 @@ import type {
 import { polygonBounds } from '../../document/polygonVertices';
 import type { Point } from '../../geometry/transform2d';
 import {
+  buildCropPanSnapCandidates,
+  buildCropResizeSnapCandidates,
   buildCroppedImagePreviewItem,
   buildFullImageTransformItem,
   buildImageCropCommitChanges,
@@ -52,8 +54,8 @@ import {
   type SessionWithModifiers,
   type ShapeItem,
 } from './interactionSession';
-import { getSelectionRenderBounds } from './selectionGeometry';
-import { SNAP_THRESHOLD } from './snapping';
+import { getItemAABB, getSelectionRenderBounds } from './selectionGeometry';
+import { buildSnapCandidates, SNAP_THRESHOLD, type SnapCandidates } from '../../geometry/snapping';
 
 /*
  * The golden table of gesture results (step E3 of
@@ -287,7 +289,7 @@ function path(press: Point, x: number, y: number): Point[] {
 const SNAP_KINDS = new Set(['create', 'drag', 'resize', 'polygon-vertex', 'group-drag', 'group-resize']);
 
 function runSession(start: InteractionSession, moves: Point[], { zoom, keys }: Variant) {
-  const context = { stageBounds: STAGE, zoom };
+  const context = { zoom };
   let session = start;
   for (const pointer of moves) {
     session = resolveInteractionSession(
@@ -335,6 +337,7 @@ function groupRow(items: CanvasItem[], start: InteractionSession | null, moves: 
 }
 
 const siblingsOf = (ids: string[]) => SIBLINGS.filter((item) => !ids.includes(item.id));
+const snapOf = (ids: string[]) => buildSnapCandidates(siblingsOf(ids).map(getItemAABB), STAGE);
 const handlePoint = (item: CanvasItem, handle: ResizeHandle | 'rotater') => getShapeHandlePoints(item)[handle];
 
 // ---------------------------------------------------------------------------
@@ -349,7 +352,7 @@ function recordSingleItems(golden: Golden) {
       // sibling rectangle: inside the snap distance at zoom 0.28 and 1, not 8.
       const paths: Array<[string, Point[]]> = [['snap', path(press, 113, -6)], ['click', [add(press, 1, 1)]]];
       for (const [pathName, moves] of paths) {
-        const start = createDragSession(item, press, siblingsOf([item.id]));
+        const start = createDragSession(item, press, snapOf([item.id]));
         golden.add(`drag | ${item.id} | ${variant.name} | ${pathName}`, itemRow(item, start, moves, variant));
       }
     }
@@ -363,7 +366,7 @@ function recordSingleItems(golden: Golden) {
         [{ name: 'flip z1', zoom: 1, keys: NO_KEYS }, path(press, -260, -170)],
       ];
       for (const [variant, moves] of resizeVariants) {
-        const start = createResizeSession(item, handle, press, siblingsOf([item.id]));
+        const start = createResizeSession(item, handle, press, snapOf([item.id]));
         golden.add(`resize | ${item.id} | ${handle} | ${variant.name}`, itemRow(item, start, moves, variant));
       }
     }
@@ -373,7 +376,7 @@ function recordSingleItems(golden: Golden) {
     const press = handlePoint(item, 'rotater');
     for (const variant of [{ name: 'free', zoom: 1, keys: NO_KEYS }, { name: 'shift', zoom: 1, keys: { ...NO_KEYS, shift: true } }]) {
       for (const [pathName, x, y] of [['a', 80, 45], ['b', -120, 160]] as const) {
-        const start = createRotateSession(item, press, siblingsOf([item.id]));
+        const start = createRotateSession(item, press);
         golden.add(`rotate | ${item.id} | ${variant.name} | ${pathName}`, itemRow(item, start, path(press, x, y), variant));
       }
     }
@@ -383,7 +386,7 @@ function recordSingleItems(golden: Golden) {
     item.vertices.forEach((vertex, index) => {
       for (const variant of variants(['ctrl'])) {
         const press = add(vertex, 1, -1);
-        const start = createPolygonVertexSession(item, index, press, siblingsOf([item.id]));
+        const start = createPolygonVertexSession(item, index, press, snapOf([item.id]));
         golden.add(`vertex | ${item.id} | ${index} | ${variant.name}`, itemRow(item, start, path(press, 29, 17), variant));
       }
     });
@@ -399,7 +402,7 @@ function recordSingleItems(golden: Golden) {
         ['drag', { name: 'ctrl z1', zoom: 1, keys: { ...NO_KEYS, ctrl: true } }, path(press, 31, -19)],
       ];
       for (const [pathName, variant, moves] of edgeVariants) {
-        const start = createPolygonEdgeInsertSession(item, edge, press, siblingsOf([item.id]));
+        const start = createPolygonEdgeInsertSession(item, edge, press, snapOf([item.id]));
         golden.add(`edge-insert | ${item.id} | ${edge} | ${variant.name} | ${pathName}`, itemRow(item, start, moves, variant));
       }
     }
@@ -422,7 +425,7 @@ function recordCreateAndMarquee(golden: Golden) {
   ];
   for (const tool of CREATE_TOOLS) {
     for (const [pathName, variant, moves] of createVariants) {
-      const { resolved, commit } = runSession(createCreateSession(tool, press, SIBLINGS), moves, variant);
+      const { resolved, commit } = runSession(createCreateSession(tool, press, snapOf([])), moves, variant);
       golden.add(`create | ${tool} | ${variant.name} | ${pathName}`, {
         commit: serializeCommit(commit),
         guides: resolved.guides,
@@ -460,7 +463,7 @@ function recordCreateAndMarquee(golden: Golden) {
   ];
   for (const [start, end] of marquees) {
     const session: InteractionSession = { kind: 'marquee', pointerStart: start, currentPointer: start, guides: [] };
-    const resolved = resolveInteractionSession(session, end, { stageBounds: STAGE, zoom: 1 });
+    const resolved = resolveInteractionSession(session, end, { zoom: 1 });
     const commit = buildInteractionCommit(resolved, { nodes, pointer: end, canvasBounds: STAGE, zoom: 1 });
     golden.add(`marquee | ${start.x},${start.y} to ${end.x},${end.y}`, { commit: serializeCommit(commit) });
   }
@@ -519,7 +522,7 @@ function selections(): Selection[] {
 
 function recordGroups(golden: Golden) {
   for (const { name, items, frame } of selections()) {
-    const args = { selectedItems: items, siblingItems: siblingsOf(items.map((item) => item.id)), activeSelectionFrame: frame };
+    const args = { selectedItems: items, snap: snapOf(items.map((item) => item.id)), activeSelectionFrame: frame };
     const press = { x: frame.bounds.x + 30, y: frame.bounds.y + 20 };
     for (const variant of variants(['shift', 'ctrl'])) {
       const paths: Array<[string, Point[]]> = [['snap', path(press, 113, -6)], ['click', [add(press, 1, 1)]]];
@@ -587,7 +590,7 @@ function runCropFull(preview: ImageCanvasItem, start: InteractionSession, moves:
     const resolved = resolveInteractionSession(
       { ...start, snapDisabled: variant.keys.ctrl, shiftConstrain: variant.keys.shift } as SessionWithModifiers,
       pointer,
-      { stageBounds: STAGE, zoom: variant.zoom },
+      { zoom: variant.zoom },
     );
     if (!('previewItem' in resolved) || resolved.previewItem?.kind !== 'image') continue;
     guides = start.kind === 'rotate' ? [] : resolved.guides;
@@ -600,11 +603,15 @@ function runCropFull(preview: ImageCanvasItem, start: InteractionSession, moves:
 function recordCrop(golden: Golden) {
   const snapVariants = variants(['ctrl']);
   for (const { name, documentItem, preview } of cropSubjects()) {
-    const siblings = SIBLINGS;
+    const siblingBoxes = SIBLINGS.map(getItemAABB);
+    const snapAt = (variant: Variant, candidates: SnapCandidates) =>
+      variant.keys.ctrl ? null : { candidates, threshold: SNAP_THRESHOLD / variant.zoom };
     for (const handle of RESIZE_HANDLE_NAMES) {
       const handleAt = handlePoint(preview, handle);
       const press = add(handleAt, 2, -1);
       for (const variant of snapVariants) {
+        // Built at the press, as useCropSession does.
+        const candidates = buildCropResizeSnapCandidates(preview, siblingBoxes, STAGE);
         let next = null;
         for (const pointer of path(press, 23, 17)) {
           next = resizeImageCrop({
@@ -612,10 +619,7 @@ function recordCrop(golden: Golden) {
             handle,
             pointer,
             pointerOffset: { x: press.x - handleAt.x, y: press.y - handleAt.y },
-            siblingItems: siblings,
-            snapEnabled: !variant.keys.ctrl,
-            stageRect: STAGE,
-            threshold: SNAP_THRESHOLD / variant.zoom,
+            snap: snapAt(variant, candidates),
           });
         }
         if (!next) throw new Error('No crop move');
@@ -626,16 +630,14 @@ function recordCrop(golden: Golden) {
     const panStart = add(handlePoint(preview, 'top-left'), 50, 40);
     for (const variant of snapVariants) {
       for (const [pathName, x, y] of [['a', 17, 9], ['b', -61, 44]] as const) {
+        const candidates = buildCropPanSnapCandidates(preview, siblingBoxes, STAGE);
         let next = null;
         for (const pointer of path(panStart, x, y)) {
           next = panImageUnderCrop({
             baseItem: preview,
             pointerStart: panStart,
             pointer,
-            siblingItems: siblings,
-            snapEnabled: !variant.keys.ctrl,
-            stageRect: STAGE,
-            threshold: SNAP_THRESHOLD / variant.zoom,
+            snap: snapAt(variant, candidates),
           });
         }
         if (!next) throw new Error('No pan move');
@@ -647,7 +649,7 @@ function recordCrop(golden: Golden) {
     for (const handle of RESIZE_HANDLE_NAMES) {
       const press = add(handlePoint(full, handle), 2, -1);
       for (const variant of variants(['shift', 'ctrl'])) {
-        const start = createResizeSession(full, handle, press, siblings);
+        const start = createResizeSession(full, handle, press, buildSnapCandidates(siblingBoxes, STAGE));
         const next = runCropFull(preview, start, path(press, 37, 23), variant);
         golden.add(`crop-full-resize | ${name} | ${handle} | ${variant.name}`, cropRow(documentItem, preview, next));
       }
@@ -655,7 +657,7 @@ function recordCrop(golden: Golden) {
     const rotater = handlePoint(full, 'rotater');
     for (const variant of [{ name: 'free', zoom: 1, keys: NO_KEYS }, { name: 'shift', zoom: 1, keys: { ...NO_KEYS, shift: true } }]) {
       for (const [pathName, x, y] of [['a', 80, 45], ['b', -120, 160]] as const) {
-        const start = createRotateSession(full, rotater, siblings);
+        const start = createRotateSession(full, rotater);
         const next = runCropFull(preview, start, path(rotater, x, y), variant);
         golden.add(`crop-full-rotate | ${name} | ${variant.name} | ${pathName}`, cropRow(documentItem, preview, next));
       }
@@ -697,13 +699,13 @@ describe('gesture golden table', () => {
     const shift: Variant = { name: 'shift', zoom: 1, keys: { ...NO_KEYS, shift: true } };
     const item = createRectangleItem({ id: 'turned', x: 300, y: 300, width: 200, height: 120, rotation: 20 });
     const press = handlePoint(item, 'rotater');
-    const single = runSession(createRotateSession(item, press, SIBLINGS), path(press, 80, 45), shift).commit;
+    const single = runSession(createRotateSession(item, press), path(press, 80, 45), shift).commit;
     expect(single.kind === 'single-item' && single.changes.rotation).toBe(67.5);
 
     const items = [item, createRectangleItem({ id: 'other', x: 560, y: 300, width: 100, height: 100, rotation: 20 })];
     const bounds = getSelectionRenderBounds(items);
     if (!bounds) throw new Error('No bounds');
-    const args = { selectedItems: items, siblingItems: SIBLINGS, activeSelectionFrame: { bounds, rotation: 20 } };
+    const args = { selectedItems: items, activeSelectionFrame: { bounds, rotation: 20 } };
     const rotater = { x: bounds.x + bounds.width / 2, y: bounds.y - 50 };
     const group = runSession(createGroupRotateSession(rotater, args) as InteractionSession, path(rotater, 80, 45), shift).commit;
     expect(group.kind === 'group' && group.selectionFrame?.rotation).toBe(65);

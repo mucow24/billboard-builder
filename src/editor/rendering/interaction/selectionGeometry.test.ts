@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createLineItem, createRectangleItem } from '../../document/documentDefaults';
 
 import {
+  getItemAABB,
   getRigidTurn,
   getSelectionFrameForRotation,
   itemIntersectsSelectionRect,
@@ -117,5 +118,49 @@ describe('selection geometry helpers', () => {
     expect(
       itemIntersectsSelectionRect(rotated, { x: 260, y: 260, width: 20, height: 20 })
     ).toBe(false);
+  });
+});
+
+describe('getItemAABB', () => {
+  it('returns the same bounds as getRenderBox for an unrotated item', () => {
+    const item = createRectangleItem({ x: 100, y: 200, width: 300, height: 150, rotation: 0 });
+    const aabb = getItemAABB(item);
+    expect(aabb).toEqual({ x: 100, y: 200, width: 300, height: 150 });
+  });
+
+  it('returns swapped dimensions for a 90-degree rotated item', () => {
+    // A 100x60 rect at (200, 100) rotated 90°:
+    // Corners rotate around top-left (200, 100):
+    //   (200,100) → (200,100)
+    //   (300,100) → (200,200)
+    //   (300,160) → (140,200)
+    //   (200,160) → (140,100)
+    // AABB: x=140, y=100, width=60, height=100
+    const item = createRectangleItem({ x: 200, y: 100, width: 100, height: 60, rotation: 90 });
+    const aabb = getItemAABB(item);
+    expect(aabb.x).toBeCloseTo(140, 5);
+    expect(aabb.y).toBeCloseTo(100, 5);
+    expect(aabb.width).toBeCloseTo(60, 5);
+    expect(aabb.height).toBeCloseTo(100, 5);
+  });
+
+  it('returns an expanded AABB for a 45-degree rotated item', () => {
+    // A 100x100 square at (0, 0) rotated 45°:
+    // The diagonal is 100*sqrt(2) ≈ 141.4
+    // The AABB should be larger than the original 100x100
+    const item = createRectangleItem({ x: 0, y: 0, width: 100, height: 100, rotation: 45 });
+    const aabb = getItemAABB(item);
+    // At 45°, a square becomes a diamond; AABB is wider and taller
+    expect(aabb.width).toBeGreaterThan(100);
+    expect(aabb.height).toBeGreaterThan(100);
+    // Both dimensions should be ~141.4 for a square rotated 45°
+    expect(aabb.width).toBeCloseTo(141.42, 0);
+    expect(aabb.height).toBeCloseTo(141.42, 0);
+  });
+
+  it('returns line bounds unchanged (lines have no rotation)', () => {
+    const line = createLineItem({ vertices: [{ x: 100, y: 50 }, { x: 300, y: 200 }] });
+    const aabb = getItemAABB(line);
+    expect(aabb).toEqual({ x: 100, y: 50, width: 200, height: 150 });
   });
 });

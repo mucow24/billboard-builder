@@ -11,11 +11,15 @@ import {
   type SelectionFrame,
   type SessionWithModifiers,
 } from './interactionSession';
-import { getItemSelectionPoints } from './selectionGeometry';
+import { buildSnapCandidates } from '../../geometry/snapping';
+import { getItemAABB, getItemSelectionPoints } from './selectionGeometry';
 import { rotatePoint } from '../../geometry/transform2d';
 import type { Point } from '../../geometry/renderBox';
 
 const canvasBounds = { x: 0, y: 0, width: 4000, height: 4000 };
+// The lines a press builds for a gesture among these siblings.
+const snapAmong = (siblings: CanvasItem[], stageRect: typeof canvasBounds) =>
+  buildSnapCandidates(siblings.map(getItemAABB), stageRect);
 
 // A 160x90 image beside a 100x90 box: a 300x90 frame at (100,100).
 const upright: SelectionFrame = { bounds: { x: 100, y: 100, width: 300, height: 90 }, rotation: 0 };
@@ -62,14 +66,14 @@ function resizeTo(
 ) {
   const session = createGroupResizeSession(handle, press, {
     selectedItems: selected,
-    siblingItems: options.siblings ?? [],
+    snap: snapAmong(options.siblings ?? [], canvasBounds),
     activeSelectionFrame: options.frame ?? upright,
   });
   if (!session) throw new Error('Expected a group resize session.');
   const resolved = resolveInteractionSession(
     { ...session, snapDisabled: !options.siblings, ...options.modifiers } as SessionWithModifiers,
     pointer,
-    { stageBounds: canvasBounds },
+    { zoom: 1 },
   );
   if (resolved.kind !== 'group-resize') throw new Error('Expected a group resize session.');
   const commit = buildInteractionCommit(resolved, { nodes: selected, pointer, canvasBounds });

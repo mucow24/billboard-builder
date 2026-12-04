@@ -120,10 +120,13 @@ const testSyntaxGuards = [
 
 // The directories where no parameter, destructured field or member is
 // optional or defaulted, each from the step of the plan to A that created or
-// rewrote it: geometry and the stage's overlays from E4.
+// rewrote it: geometry and the stage's overlays from E4; crop mode's geometry
+// from E5, which moved snapping into geometry and rewrote crop's snapping, until
+// the rule covers the whole of interaction/.
 export const requiredParameterDirectories = [
   'src/editor/geometry/**/*.{ts,tsx}',
   'src/editor/rendering/stage/overlays/**/*.{ts,tsx}',
+  'src/editor/rendering/interaction/imageCropGeometry.ts',
 ];
 
 const requiredParameterMessage =

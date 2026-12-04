@@ -20,8 +20,21 @@ import {
   createRectangleItem,
   createTextItem,
 } from '../../document/documentDefaults';
-import type { ImageCanvasItem, PolygonCanvasItem, TextCanvasItem } from '../../document/documentTypes';
+import type {
+  CanvasItem,
+  ImageCanvasItem,
+  PolygonCanvasItem,
+  SnapRect,
+  TextCanvasItem,
+} from '../../document/documentTypes';
+import { buildSnapCandidates, SNAP_THRESHOLD, type Snap } from '../../geometry/snapping';
+import { getItemAABB } from './selectionGeometry';
 import { measureWordWrappedTextHeight } from '../textMeasurement';
+
+/** Snapping to the stage and the given items, with their lines built as a press builds them. */
+function snapAmong(siblings: CanvasItem[], stageRect: SnapRect, threshold = SNAP_THRESHOLD): Snap {
+  return { candidates: buildSnapCandidates(siblings.map(getItemAABB), stageRect), threshold };
+}
 
 describe('interaction geometry', () => {
   it('creates normalized rectangle bounds regardless of drag direction', () => {
@@ -64,14 +77,15 @@ describe('interaction geometry', () => {
       height: 120,
     });
     const handle = getShapeHandlePoints(item)['top-center'];
-    const result = solveResizeSession(
+    const result = solveResizeSession({
       item,
-      'top-center',
-      { x: handle.x, y: item.y + item.height + 60 },
-      { x: 0, y: 0 },
-      [],
-      { x: 0, y: 0, width: 1200, height: 600 }
-    );
+      handle: 'top-center',
+      pointer: { x: handle.x, y: item.y + item.height + 60 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([], { x: 0, y: 0, width: 1200, height: 600 }),
+      shiftConstrain: false,
+      scaleContents: false,
+    });
 
     expect(result.item.y).toBeCloseTo(240, 0);
     expect(result.item.height).toBeCloseTo(60, 0);
@@ -86,14 +100,15 @@ describe('interaction geometry', () => {
       height: 120,
     });
     const handle = getShapeHandlePoints(item)['middle-left'];
-    const result = solveResizeSession(
+    const result = solveResizeSession({
       item,
-      'middle-left',
-      { x: item.x + item.width + 80, y: handle.y },
-      { x: 0, y: 0 },
-      [],
-      { x: 0, y: 0, width: 1200, height: 600 }
-    );
+      handle: 'middle-left',
+      pointer: { x: item.x + item.width + 80, y: handle.y },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([], { x: 0, y: 0, width: 1200, height: 600 }),
+      shiftConstrain: false,
+      scaleContents: false,
+    });
 
     expect(result.item.x).toBeCloseTo(440, 0);
     expect(result.item.width).toBeCloseTo(80, 0);
@@ -115,14 +130,15 @@ describe('interaction geometry', () => {
     });
     const handle = getShapeHandlePoints(item)['top-center'];
 
-    const result = solveResizeSession(
+    const result = solveResizeSession({
       item,
-      'top-center',
-      { x: handle.x, y: 190 },
-      { x: 0, y: 0 },
-      [sibling],
-      { x: 0, y: 0, width: 1200, height: 600 }
-    );
+      handle: 'top-center',
+      pointer: { x: handle.x, y: 190 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([sibling], { x: 0, y: 0, width: 1200, height: 600 }),
+      shiftConstrain: false,
+      scaleContents: false,
+    });
 
     expect(result.item.y).toBe(188);
     expect(result.item.y + result.item.height).toBe(304);
@@ -140,14 +156,15 @@ describe('interaction geometry', () => {
       height: 160,
     });
     const handle = getShapeHandlePoints(item)['bottom-right'];
-    const result = solveResizeSession(
+    const result = solveResizeSession({
       item,
-      'bottom-right',
-      { x: handle.x + 120, y: handle.y + 20 },
-      { x: 0, y: 0 },
-      [],
-      { x: 0, y: 0, width: 1200, height: 600 }
-    );
+      handle: 'bottom-right',
+      pointer: { x: handle.x + 120, y: handle.y + 20 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([], { x: 0, y: 0, width: 1200, height: 600 }),
+      shiftConstrain: false,
+      scaleContents: false,
+    });
 
     expect(result.item.width / result.item.height).toBeCloseTo(2, 5);
     expect(result.item.width).toBeGreaterThan(item.width);
@@ -178,14 +195,15 @@ describe('interaction geometry', () => {
       rotation: 0,
     };
     const handle = getShapeHandlePoints(item)['bottom-right'];
-    const result = solveResizeSession(
+    const result = solveResizeSession({
       item,
-      'bottom-right',
-      { x: handle.x + 80, y: handle.y + 30 },
-      { x: 0, y: 0 },
-      [],
-      { x: 0, y: 0, width: 1200, height: 600 }
-    );
+      handle: 'bottom-right',
+      pointer: { x: handle.x + 80, y: handle.y + 30 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([], { x: 0, y: 0, width: 1200, height: 600 }),
+      shiftConstrain: false,
+      scaleContents: false,
+    });
 
     if (result.item.kind !== 'image') {
       throw new Error('Expected image resize result.');
@@ -208,14 +226,15 @@ describe('interaction geometry', () => {
       text: 'One two three four five six seven eight nine ten eleven twelve.',
     });
     const handle = getShapeHandlePoints(item)['middle-right'];
-    const result = solveResizeSession(
+    const result = solveResizeSession({
       item,
-      'middle-right',
-      { x: handle.x - 120, y: handle.y },
-      { x: 0, y: 0 },
-      [],
-      { x: 0, y: 0, width: 1200, height: 600 }
-    );
+      handle: 'middle-right',
+      pointer: { x: handle.x - 120, y: handle.y },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([], { x: 0, y: 0, width: 1200, height: 600 }),
+      shiftConstrain: false,
+      scaleContents: false,
+    });
 
     expect(result.item.width).toBeCloseTo(200, 0);
     expect(result.item.height).toBeGreaterThan(item.height);
@@ -240,15 +259,15 @@ describe('interaction geometry', () => {
       const handle = getShapeHandlePoints(item)['top-center'];
 
       for (const dragDown of [10, 30, item.height - 1, item.height + 10]) {
-        const result = solveResizeSession(
+        const result = solveResizeSession({
           item,
-          'top-center',
-          { x: handle.x, y: handle.y + dragDown },
-          noOffset,
-          [],
-          stage,
-          false
-        );
+          handle: 'top-center',
+          pointer: { x: handle.x, y: handle.y + dragDown },
+          pointerOffset: noOffset,
+          snap: null,
+          shiftConstrain: false,
+          scaleContents: false,
+        });
 
         // The box stays as tall as its text and does not slide down with the
         // pointer, also just after the pointer has crossed the bottom edge.
@@ -261,15 +280,15 @@ describe('interaction geometry', () => {
       const item = fittedText('Hello world');
       const bottom = item.y + item.height;
       const handle = getShapeHandlePoints(item)['top-center'];
-      const result = solveResizeSession(
+      const result = solveResizeSession({
         item,
-        'top-center',
-        { x: handle.x, y: bottom + item.height + 40 },
-        noOffset,
-        [],
-        stage,
-        false
-      );
+        handle: 'top-center',
+        pointer: { x: handle.x, y: bottom + item.height + 40 },
+        pointerOffset: noOffset,
+        snap: null,
+        shiftConstrain: false,
+        scaleContents: false,
+      });
 
       expect(result.item.y).toBeCloseTo(bottom, 5);
       expect(result.item.height).toBeCloseTo(item.height + 40, 5);
@@ -280,15 +299,15 @@ describe('interaction geometry', () => {
       const bottom = item.y + item.height;
       const right = item.x + item.width;
       const handle = getShapeHandlePoints(item)['top-left'];
-      const result = solveResizeSession(
+      const result = solveResizeSession({
         item,
-        'top-left',
-        { x: handle.x + 200, y: handle.y },
-        noOffset,
-        [],
-        stage,
-        false
-      );
+        handle: 'top-left',
+        pointer: { x: handle.x + 200, y: handle.y },
+        pointerOffset: noOffset,
+        snap: null,
+        shiftConstrain: false,
+        scaleContents: false,
+      });
 
       expect(result.item.width).toBeCloseTo(120, 5);
       expect(result.item.height).toBeGreaterThan(item.height);
@@ -299,15 +318,15 @@ describe('interaction geometry', () => {
     it('keeps the top edge fixed when the bottom handle is dragged up past it', () => {
       const item = fittedText('Hello world');
       const handle = getShapeHandlePoints(item)['bottom-center'];
-      const result = solveResizeSession(
+      const result = solveResizeSession({
         item,
-        'bottom-center',
-        { x: handle.x, y: item.y - 10 },
-        noOffset,
-        [],
-        stage,
-        false
-      );
+        handle: 'bottom-center',
+        pointer: { x: handle.x, y: item.y - 10 },
+        pointerOffset: noOffset,
+        snap: null,
+        shiftConstrain: false,
+        scaleContents: false,
+      });
 
       expect(result.item.y).toBeCloseTo(item.y, 5);
       expect(result.item.height).toBeCloseTo(item.height, 5);
@@ -318,7 +337,7 @@ describe('interaction geometry', () => {
       const origin = { x: item.x, y: item.y };
       const bottomLeft = localToStage({ x: 0, y: item.height }, origin, 30);
       const pointer = localToStage({ x: item.width / 2, y: 25 }, origin, 30);
-      const result = solveResizeSession(item, 'top-center', pointer, noOffset, [], stage, false);
+      const result = solveResizeSession({ item, handle: 'top-center', pointer, pointerOffset: noOffset, snap: null, shiftConstrain: false, scaleContents: false });
 
       const resultBottomLeft = localToStage(
         { x: 0, y: result.item.height },
@@ -336,28 +355,30 @@ describe('interaction geometry', () => {
       const item = fittedText('Hello world');
       const sibling = createRectangleItem({ x: 700, y: item.y + 32, width: 100, height: 300 });
       const handle = getShapeHandlePoints(item)['top-center'];
-      const held = solveResizeSession(
+      const held = solveResizeSession({
         item,
-        'top-center',
-        { x: handle.x, y: handle.y + 30 },
-        noOffset,
-        [sibling],
-        stage
-      );
+        handle: 'top-center',
+        pointer: { x: handle.x, y: handle.y + 30 },
+        pointerOffset: noOffset,
+        snap: snapAmong([sibling], stage),
+        shiftConstrain: false,
+        scaleContents: false,
+      });
 
       expect(held.item.y).toBeCloseTo(item.y, 5);
       expect(held.guides).toEqual([]);
 
       // A box with room to shrink does snap, and shows the guide.
       const tall = { ...item, height: 200 };
-      const free = solveResizeSession(
-        tall,
-        'top-center',
-        { x: handle.x, y: handle.y + 30 },
-        noOffset,
-        [sibling],
-        stage
-      );
+      const free = solveResizeSession({
+        item: tall,
+        handle: 'top-center',
+        pointer: { x: handle.x, y: handle.y + 30 },
+        pointerOffset: noOffset,
+        snap: snapAmong([sibling], stage),
+        shiftConstrain: false,
+        scaleContents: false,
+      });
 
       expect(free.item.y).toBeCloseTo(item.y + 32, 5);
       expect(free.guides).toEqual([{ orientation: 'horizontal', position: item.y + 32 }]);
@@ -393,14 +414,13 @@ describe('interaction geometry', () => {
       vertices: [{ x: 160, y: 160 }, { x: 400, y: 184 }],
     });
     // A line's start is vertex 0 of its open polygon.
-    const result = solvePolygonVertexSession(
+    const result = solvePolygonVertexSession({
       item,
-      0,
-      { x: 240, y: 200 },
-      { x: 0, y: 0 },
-      [],
-      { x: 0, y: 0, width: 1200, height: 600 }
-    );
+      vertexIndex: 0,
+      pointer: { x: 240, y: 200 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([], { x: 0, y: 0, width: 1200, height: 600 }),
+    });
 
     const line = result.item as PolygonCanvasItem;
 
@@ -424,13 +444,12 @@ describe('interaction geometry', () => {
       width: 240,
       height: 120,
     });
-    const result = solveDragSession(
+    const result = solveDragSession({
       item,
-      { x: 300, y: 180 },
-      { x: 584, y: 180 },
-      [sibling],
-      { x: 0, y: 0, width: 1200, height: 600 }
-    );
+      pointerStart: { x: 300, y: 180 },
+      pointer: { x: 584, y: 180 },
+      snap: snapAmong([sibling], { x: 0, y: 0, width: 1200, height: 600 }),
+    });
 
     expect(result.item.x).toBeCloseTo(480, 0);
     expect(result.guides).toEqual(
@@ -476,14 +495,15 @@ describe('interaction geometry', () => {
     });
     const handle = getShapeHandlePoints(item)['top-center'];
 
-    const result = solveResizeSession(
+    const result = solveResizeSession({
       item,
-      'top-center',
-      { x: handle.x, y: 190 },
-      { x: 0, y: 0 },
-      [sibling],
-      { x: 0, y: 0, width: 1200, height: 600 }
-    );
+      handle: 'top-center',
+      pointer: { x: handle.x, y: 190 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([sibling], { x: 0, y: 0, width: 1200, height: 600 }),
+      shiftConstrain: false,
+      scaleContents: false,
+    });
 
     expect(result.guides).toEqual([]);
   });
@@ -516,15 +536,13 @@ describe('interaction geometry', () => {
       vertices: [{ x: 100, y: 120 }, { x: 240, y: 260 }],
     });
 
-    const result = solvePolygonVertexSession(
+    const result = solvePolygonVertexSession({
       item,
-      1,
-      { x: 104, y: 126 },
-      { x: 0, y: 0 },
-      [],
-      { x: 0, y: 0, width: 1200, height: 600 },
-      true
-    );
+      vertexIndex: 1,
+      pointer: { x: 104, y: 126 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([], { x: 0, y: 0, width: 1200, height: 600 }),
+    });
 
     expect(result.item).toMatchObject({
       vertices: [
@@ -554,15 +572,12 @@ describe('interaction geometry', () => {
       height: 120,
     });
     // 12px away from sibling edge — too far for default threshold (8), but within 16
-    const result = solveDragSession(
+    const result = solveDragSession({
       item,
-      { x: 300, y: 180 },
-      { x: 588, y: 180 },
-      [sibling],
-      { x: 0, y: 0, width: 1200, height: 600 },
-      true,
-      16
-    );
+      pointerStart: { x: 300, y: 180 },
+      pointer: { x: 588, y: 180 },
+      snap: snapAmong([sibling], { x: 0, y: 0, width: 1200, height: 600 }, 16),
+    });
 
     expect(result.item.x).toBeCloseTo(480, 0);
     expect(result.guides).toEqual(
@@ -575,16 +590,13 @@ describe('interaction geometry', () => {
       vertices: [{ x: 100, y: 120 }, { x: 240, y: 260 }],
     });
     // 12px away from anchor Y — too far for default threshold (8), but within 16
-    const result = solvePolygonVertexSession(
+    const result = solvePolygonVertexSession({
       item,
-      1,
-      { x: 200, y: 132 },
-      { x: 0, y: 0 },
-      [],
-      { x: 0, y: 0, width: 1200, height: 600 },
-      true,
-      16
-    );
+      vertexIndex: 1,
+      pointer: { x: 200, y: 132 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([], { x: 0, y: 0, width: 1200, height: 600 }, 16),
+    });
 
     expect(result.item).toMatchObject({
       vertices: [
@@ -610,15 +622,15 @@ describe('interaction geometry', () => {
     // Pointer: at 90°, stageToLocal({300, 404}, {300,200}, 90) → local {204, 0}.
     // middle-right sets rawEdges.right = 204. Stage value = 200 + 204 = 404.
     // Sibling top is at 400 → 4px away → within threshold 8 → snaps.
-    const result = solveResizeSession(
+    const result = solveResizeSession({
       item,
-      'middle-right',
-      { x: 300, y: 404 },
-      { x: 0, y: 0 },
-      [sibling],
-      stageRect,
-      true,
-    );
+      handle: 'middle-right',
+      pointer: { x: 300, y: 404 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([sibling], stageRect),
+      shiftConstrain: false,
+      scaleContents: false,
+    });
 
     expect(result.guides.length).toBeGreaterThan(0);
     expect(result.guides[0].orientation).toBe('horizontal');
@@ -630,15 +642,15 @@ describe('interaction geometry', () => {
     const sibling = createRectangleItem({ x: 480, y: 200, width: 200, height: 100 });
     const stageRect = { x: 0, y: 0, width: 1024, height: 1024 };
 
-    const result = solveResizeSession(
+    const result = solveResizeSession({
       item,
-      'middle-right',
-      { x: 500, y: 350 },
-      { x: 0, y: 0 },
-      [sibling],
-      stageRect,
-      true,
-    );
+      handle: 'middle-right',
+      pointer: { x: 500, y: 350 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([sibling], stageRect),
+      shiftConstrain: false,
+      scaleContents: false,
+    });
 
     expect(result.guides).toEqual([]);
   });
@@ -651,18 +663,15 @@ describe('interaction geometry', () => {
       height: 100,
     });
     const handle = getShapeHandlePoints(item)['bottom-right'];
-    const result = solveResizeSession(
+    const result = solveResizeSession({
       item,
-      'bottom-right',
-      { x: handle.x + 120, y: handle.y + 20 },
-      { x: 0, y: 0 },
-      [],
-      { x: 0, y: 0, width: 1200, height: 600 },
-      true,
-      undefined,
-      undefined,
-      true // shiftConstrain
-    );
+      handle: 'bottom-right',
+      pointer: { x: handle.x + 120, y: handle.y + 20 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([], { x: 0, y: 0, width: 1200, height: 600 }),
+      shiftConstrain: true,
+      scaleContents: false,
+    });
 
     expect(result.item.width / result.item.height).toBeCloseTo(2, 5);
     expect(result.item.width).toBeGreaterThan(item.width);
@@ -676,18 +685,15 @@ describe('interaction geometry', () => {
       height: 100,
     });
     const handle = getShapeHandlePoints(item)['middle-right'];
-    const result = solveResizeSession(
+    const result = solveResizeSession({
       item,
-      'middle-right',
-      { x: handle.x + 80, y: handle.y },
-      { x: 0, y: 0 },
-      [],
-      { x: 0, y: 0, width: 1200, height: 600 },
-      true,
-      undefined,
-      undefined,
-      true // shiftConstrain
-    );
+      handle: 'middle-right',
+      pointer: { x: handle.x + 80, y: handle.y },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([], { x: 0, y: 0, width: 1200, height: 600 }),
+      shiftConstrain: true,
+      scaleContents: false,
+    });
 
     // Edge handle: width changes freely, height stays the same
     expect(result.item.width).toBeCloseTo(280, 0);
@@ -706,26 +712,24 @@ describe('interaction geometry', () => {
       mimeType: 'image/png',
     });
     const handle = getShapeHandlePoints(item)['bottom-right'];
-    const withoutShift = solveResizeSession(
+    const withoutShift = solveResizeSession({
       item,
-      'bottom-right',
-      { x: handle.x + 120, y: handle.y + 20 },
-      { x: 0, y: 0 },
-      [],
-      { x: 0, y: 0, width: 1200, height: 600 }
-    );
-    const withShift = solveResizeSession(
+      handle: 'bottom-right',
+      pointer: { x: handle.x + 120, y: handle.y + 20 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([], { x: 0, y: 0, width: 1200, height: 600 }),
+      shiftConstrain: false,
+      scaleContents: false,
+    });
+    const withShift = solveResizeSession({
       item,
-      'bottom-right',
-      { x: handle.x + 120, y: handle.y + 20 },
-      { x: 0, y: 0 },
-      [],
-      { x: 0, y: 0, width: 1200, height: 600 },
-      true,
-      undefined,
-      undefined,
-      true // shiftConstrain
-    );
+      handle: 'bottom-right',
+      pointer: { x: handle.x + 120, y: handle.y + 20 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([], { x: 0, y: 0, width: 1200, height: 600 }),
+      shiftConstrain: true,
+      scaleContents: false,
+    });
 
     expect(withShift.item.width).toBeCloseTo(withoutShift.item.width, 5);
     expect(withShift.item.height).toBeCloseTo(withoutShift.item.height, 5);
@@ -739,18 +743,15 @@ describe('interaction geometry', () => {
     // the height too, or the locked ratio breaks across the snap band.
     const item = createRectangleItem({ x: 100, y: 100, width: 200, height: 100 });
     const sibling = createRectangleItem({ x: 404, y: 500, width: 100, height: 50 });
-    const result = solveResizeSession(
+    const result = solveResizeSession({
       item,
-      'bottom-right',
-      { x: 400, y: 250 },
-      { x: 0, y: 0 },
-      [sibling],
-      { x: 0, y: 0, width: 1200, height: 600 },
-      true,
-      undefined,
-      undefined,
-      true // shiftConstrain
-    );
+      handle: 'bottom-right',
+      pointer: { x: 400, y: 250 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([sibling], { x: 0, y: 0, width: 1200, height: 600 }),
+      shiftConstrain: true,
+      scaleContents: false,
+    });
 
     // Right edge snapped 400 → 404 (width 300 → 304) and height scaled to match.
     expect(result.item.width).toBeCloseTo(304, 3);
@@ -770,18 +771,15 @@ describe('interaction geometry', () => {
     // bottom edge must scale the width proportionally.
     const item = createRectangleItem({ x: 100, y: 100, width: 200, height: 100 });
     const sibling = createRectangleItem({ x: 50, y: 404, width: 60, height: 40 });
-    const result = solveResizeSession(
+    const result = solveResizeSession({
       item,
-      'bottom-right',
-      { x: 700, y: 400 },
-      { x: 0, y: 0 },
-      [sibling],
-      { x: 0, y: 0, width: 1200, height: 600 },
-      true,
-      undefined,
-      undefined,
-      true // shiftConstrain
-    );
+      handle: 'bottom-right',
+      pointer: { x: 700, y: 400 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([sibling], { x: 0, y: 0, width: 1200, height: 600 }),
+      shiftConstrain: true,
+      scaleContents: false,
+    });
 
     // Bottom edge snapped 400 → 404 (height 300 → 304) and width scaled to match.
     expect(result.item.height).toBeCloseTo(304, 3);
@@ -826,15 +824,15 @@ describe('interaction geometry', () => {
       ] as const;
 
       for (const [handle, delta, expected] of cases) {
-        const result = solveResizeSession(
+        const result = solveResizeSession({
           item,
           handle,
-          { x: points[handle].x + delta.x, y: points[handle].y + delta.y },
-          noOffset,
-          [],
-          stage,
-          false
-        );
+          pointer: { x: points[handle].x + delta.x, y: points[handle].y + delta.y },
+          pointerOffset: noOffset,
+          snap: null,
+          shiftConstrain: false,
+          scaleContents: false,
+        });
 
         expect(result.item.x, handle).toBeCloseTo(expected.x, 5);
         expect(result.item.y, handle).toBeCloseTo(expected.y, 5);
@@ -846,15 +844,15 @@ describe('interaction geometry', () => {
     it('scales the picture inside the frame by one factor', () => {
       const item = lockedImage();
       const handle = getShapeHandlePoints(item)['middle-right'];
-      const result = solveResizeSession(
+      const result = solveResizeSession({
         item,
-        'middle-right',
-        { x: handle.x + 80, y: handle.y },
-        noOffset,
-        [],
-        stage,
-        false
-      );
+        handle: 'middle-right',
+        pointer: { x: handle.x + 80, y: handle.y },
+        pointerOffset: noOffset,
+        snap: null,
+        shiftConstrain: false,
+        scaleContents: false,
+      });
 
       if (result.item.kind !== 'image') {
         throw new Error('Expected image resize result.');
@@ -868,14 +866,15 @@ describe('interaction geometry', () => {
       const item = lockedImage();
       const sibling = createRectangleItem({ x: 580, y: 500, width: 100, height: 50 });
       const handle = getShapeHandlePoints(item)['middle-right'];
-      const result = solveResizeSession(
+      const result = solveResizeSession({
         item,
-        'middle-right',
-        { x: 577, y: handle.y },
-        noOffset,
-        [sibling],
-        stage
-      );
+        handle: 'middle-right',
+        pointer: { x: 577, y: handle.y },
+        pointerOffset: noOffset,
+        snap: snapAmong([sibling], stage),
+        shiftConstrain: false,
+        scaleContents: false,
+      });
 
       expect(result.item.width).toBeCloseTo(280, 5);
       expect(result.item.height).toBeCloseTo(140, 5);
@@ -885,15 +884,15 @@ describe('interaction geometry', () => {
     it('keeps the proportions when the handle is dragged past the fixed edge', () => {
       const item = lockedImage();
       const handle = getShapeHandlePoints(item)['middle-right'];
-      const result = solveResizeSession(
+      const result = solveResizeSession({
         item,
-        'middle-right',
-        { x: item.x - 60, y: handle.y },
-        noOffset,
-        [],
-        stage,
-        false
-      );
+        handle: 'middle-right',
+        pointer: { x: item.x - 60, y: handle.y },
+        pointerOffset: noOffset,
+        snap: null,
+        shiftConstrain: false,
+        scaleContents: false,
+      });
 
       expect(result.item.x).toBeCloseTo(240, 5);
       expect(result.item.width).toBeCloseTo(60, 5);
@@ -906,7 +905,7 @@ describe('interaction geometry', () => {
       const origin = { x: item.x, y: item.y };
       const fixedMiddle = localToStage({ x: 0, y: 50 }, origin, 30);
       const pointer = localToStage({ x: 280, y: 50 }, origin, 30);
-      const result = solveResizeSession(item, 'middle-right', pointer, noOffset, [], stage, false);
+      const result = solveResizeSession({ item, handle: 'middle-right', pointer, pointerOffset: noOffset, snap: null, shiftConstrain: false, scaleContents: false });
 
       const resultFixedMiddle = localToStage(
         { x: 0, y: result.item.height / 2 },
@@ -922,15 +921,15 @@ describe('interaction geometry', () => {
     it('leaves the side handles free once the image stops preserving its aspect ratio', () => {
       const item = lockedImage({ preserveAspectRatio: false });
       const handle = getShapeHandlePoints(item)['middle-right'];
-      const result = solveResizeSession(
+      const result = solveResizeSession({
         item,
-        'middle-right',
-        { x: handle.x + 80, y: handle.y },
-        noOffset,
-        [],
-        stage,
-        false
-      );
+        handle: 'middle-right',
+        pointer: { x: handle.x + 80, y: handle.y },
+        pointerOffset: noOffset,
+        snap: null,
+        shiftConstrain: false,
+        scaleContents: false,
+      });
 
       expect(result.item.width).toBeCloseTo(280, 5);
       expect(result.item.height).toBeCloseTo(100, 5);
@@ -946,18 +945,15 @@ describe('interaction geometry', () => {
       // past the fixed top-left corner to (50,50): the box has to lie up and
       // left of (100,100), the way the unconstrained resize does.
       const item = createRectangleItem({ x: 100, y: 100, width: 200, height: 100 });
-      const result = solveResizeSession(
+      const result = solveResizeSession({
         item,
-        'bottom-right',
-        { x: 50, y: 50 },
-        { x: 0, y: 0 },
-        [],
-        stage,
-        false,
-        undefined,
-        undefined,
-        true // shiftConstrain
-      );
+        handle: 'bottom-right',
+        pointer: { x: 50, y: 50 },
+        pointerOffset: { x: 0, y: 0 },
+        snap: null,
+        shiftConstrain: true,
+        scaleContents: false,
+      });
 
       // The taller-than-2:1 drag is sized from its height (50), so 100x50.
       expect(result.item.width).toBeCloseTo(100, 5);
@@ -977,7 +973,7 @@ describe('interaction geometry', () => {
         width: 200,
         height: 100,
       });
-      const result = solveResizeSession(item, 'bottom-right', { x: 50, y: 50 }, { x: 0, y: 0 }, [], stage, false);
+      const result = solveResizeSession({ item, handle: 'bottom-right', pointer: { x: 50, y: 50 }, pointerOffset: { x: 0, y: 0 }, snap: null, shiftConstrain: false, scaleContents: false });
 
       expect(result.item.width / result.item.height).toBeCloseTo(2, 5);
       expect(result.item.x + result.item.width).toBeCloseTo(100, 5);
@@ -987,18 +983,15 @@ describe('interaction geometry', () => {
     it('flips on one axis only when the pointer crosses just one fixed edge', () => {
       // Pointer left of the fixed left edge but still below the fixed top edge.
       const item = createRectangleItem({ x: 100, y: 100, width: 200, height: 100 });
-      const result = solveResizeSession(
+      const result = solveResizeSession({
         item,
-        'bottom-right',
-        { x: 40, y: 120 },
-        { x: 0, y: 0 },
-        [],
-        stage,
-        false,
-        undefined,
-        undefined,
-        true
-      );
+        handle: 'bottom-right',
+        pointer: { x: 40, y: 120 },
+        pointerOffset: { x: 0, y: 0 },
+        snap: null,
+        shiftConstrain: true,
+        scaleContents: false,
+      });
 
       expect(result.item.width).toBeCloseTo(60, 5);
       expect(result.item.height).toBeCloseTo(30, 5);
@@ -1017,18 +1010,15 @@ describe('interaction geometry', () => {
       ] as const;
 
       for (const [handle, pointer, fixed, fixedIs] of cases) {
-        const result = solveResizeSession(
+        const result = solveResizeSession({
           item,
           handle,
           pointer,
-          { x: 0, y: 0 },
-          [],
-          stage,
-          false,
-          undefined,
-          undefined,
-          true
-        );
+          pointerOffset: { x: 0, y: 0 },
+          snap: null,
+          shiftConstrain: true,
+          scaleContents: false,
+        });
         const box = result.item;
         const fixedCorner = {
           x: fixedIs.includes('left') ? box.x : box.x + box.width,
@@ -1048,18 +1038,15 @@ describe('interaction geometry', () => {
       // past the fixed top-left corner on both local axes.
       const item = createRectangleItem({ x: 300, y: 200, width: 200, height: 100, rotation: 90 });
       const pointer = localToStage({ x: -60, y: -40 }, { x: 300, y: 200 }, 90);
-      const result = solveResizeSession(
+      const result = solveResizeSession({
         item,
-        'bottom-right',
+        handle: 'bottom-right',
         pointer,
-        { x: 0, y: 0 },
-        [],
-        stage,
-        false,
-        undefined,
-        undefined,
-        true
-      );
+        pointerOffset: { x: 0, y: 0 },
+        snap: null,
+        shiftConstrain: true,
+        scaleContents: false,
+      });
 
       // Sized from the taller local span (40), so 80x40, with its far corner
       // (local bottom-right of the new box) on the fixed corner (300,200).
@@ -1079,18 +1066,15 @@ describe('interaction geometry', () => {
       // right edge at x=44 is in range, so the box scales to reach it.
       const item = createRectangleItem({ x: 100, y: 100, width: 200, height: 100 });
       const sibling = createRectangleItem({ x: 4, y: 500, width: 40, height: 40 });
-      const result = solveResizeSession(
+      const result = solveResizeSession({
         item,
-        'bottom-right',
-        { x: 40, y: 80 },
-        { x: 0, y: 0 },
-        [sibling],
-        stage,
-        true,
-        undefined,
-        undefined,
-        true
-      );
+        handle: 'bottom-right',
+        pointer: { x: 40, y: 80 },
+        pointerOffset: { x: 0, y: 0 },
+        snap: snapAmong([sibling], stage),
+        shiftConstrain: true,
+        scaleContents: false,
+      });
 
       expect(result.item.x).toBeCloseTo(44, 3);
       expect(result.item.width).toBeCloseTo(56, 3);
@@ -1188,14 +1172,12 @@ describe('polygon interactions', () => {
 
   it('translates every vertex and the derived box in a whole-shape drag', () => {
     const item = trianglePolygon();
-    const result = solveDragSession(
+    const result = solveDragSession({
       item,
-      { x: 0, y: 0 },
-      { x: 50, y: -25 },
-      [],
-      stageRect,
-      false,
-    );
+      pointerStart: { x: 0, y: 0 },
+      pointer: { x: 50, y: -25 },
+      snap: null,
+    });
 
     expect(result.item.kind).toBe('polygon');
     if (result.item.kind !== 'polygon') throw new Error('expected polygon');
@@ -1209,15 +1191,13 @@ describe('polygon interactions', () => {
 
   it('moves a single vertex and re-derives the box in a vertex drag', () => {
     const item = trianglePolygon();
-    const result = solvePolygonVertexSession(
+    const result = solvePolygonVertexSession({
       item,
-      2,
-      { x: 320, y: 500 },
-      { x: 0, y: 0 },
-      [],
-      stageRect,
-      false,
-    );
+      vertexIndex: 2,
+      pointer: { x: 320, y: 500 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: null,
+    });
 
     if (result.item.kind !== 'polygon') throw new Error('expected polygon');
     expect(result.item.vertices[2]).toEqual({ x: 320, y: 500 });
@@ -1227,15 +1207,13 @@ describe('polygon interactions', () => {
   it('axis-aligns a dragged vertex to its neighbors when snapping', () => {
     const item = trianglePolygon();
     // 3px off the first vertex's y — inside the snap threshold.
-    const result = solvePolygonVertexSession(
+    const result = solvePolygonVertexSession({
       item,
-      2,
-      { x: 320, y: 203 },
-      { x: 0, y: 0 },
-      [],
-      stageRect,
-      true,
-    );
+      vertexIndex: 2,
+      pointer: { x: 320, y: 203 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([], stageRect),
+    });
 
     if (result.item.kind !== 'polygon') throw new Error('expected polygon');
     expect(result.item.vertices[2].y).toBe(200);
@@ -1244,15 +1222,13 @@ describe('polygon interactions', () => {
 
   it('leaves the polygon untouched for an out-of-range vertex index', () => {
     const item = trianglePolygon();
-    const result = solvePolygonVertexSession(
+    const result = solvePolygonVertexSession({
       item,
-      7,
-      { x: 0, y: 0 },
-      { x: 0, y: 0 },
-      [],
-      stageRect,
-      false,
-    );
+      vertexIndex: 7,
+      pointer: { x: 0, y: 0 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: null,
+    });
 
     expect(result.item).toBe(item);
   });
@@ -1267,23 +1243,21 @@ describe('polygon interactions', () => {
         { x: 500, y: 100 },
       ],
     });
-    const open = solvePolygonVertexSession(item, 2, { x: 520, y: 104 }, { x: 0, y: 0 }, [], stageRect, true);
+    const open = solvePolygonVertexSession({ item, vertexIndex: 2, pointer: { x: 520, y: 104 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmong([], stageRect) });
     expect((open.item as PolygonCanvasItem).vertices[2]).toEqual({ x: 520, y: 104 });
     expect(open.guides).toEqual([]);
 
-    const closed = solvePolygonVertexSession(
-      { ...item, closed: true },
-      2,
-      { x: 520, y: 104 },
-      { x: 0, y: 0 },
-      [],
-      stageRect,
-      true,
-    );
+    const closed = solvePolygonVertexSession({
+      item: { ...item, closed: true },
+      vertexIndex: 2,
+      pointer: { x: 520, y: 104 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: snapAmong([], stageRect),
+    });
     expect((closed.item as PolygonCanvasItem).vertices[2]).toEqual({ x: 520, y: 100 });
 
     // It still aligns to the neighbor it does have.
-    const toNeighbor = solvePolygonVertexSession(item, 2, { x: 304, y: 180 }, { x: 0, y: 0 }, [], stageRect, true);
+    const toNeighbor = solvePolygonVertexSession({ item, vertexIndex: 2, pointer: { x: 304, y: 180 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmong([], stageRect) });
     expect((toNeighbor.item as PolygonCanvasItem).vertices[2]).toEqual({ x: 300, y: 180 });
   });
 
@@ -1324,15 +1298,15 @@ describe('polygon interactions', () => {
   it('scales every vertex from the old AABB into the resized box on a box resize', () => {
     const item = trianglePolygon(); // AABB (200,200,200,200)
     const handle = getShapeHandlePoints(item)['bottom-right'];
-    const result = solveResizeSession(
+    const result = solveResizeSession({
       item,
-      'bottom-right',
-      { x: handle.x + 100, y: handle.y + 100 },
-      { x: 0, y: 0 },
-      [],
-      stageRect,
-      false,
-    );
+      handle: 'bottom-right',
+      pointer: { x: handle.x + 100, y: handle.y + 100 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: null,
+      shiftConstrain: false,
+      scaleContents: false,
+    });
 
     if (result.item.kind !== 'polygon') throw new Error('expected polygon');
     // Box grows from 200x200 to 300x300 anchored at (200,200): every vertex
@@ -1377,7 +1351,7 @@ describe('polygon interactions', () => {
     it.each([1018, 1020, 1022, 1024, 1027, 1030])(
       'pointer x=%d lands the end on the canvas centre guide',
       (pointerX) => {
-        const result = solvePolygonVertexSession(line, 1, { x: pointerX, y: 600 }, { x: 0, y: 0 }, [], stage, true, 8);
+        const result = solvePolygonVertexSession({ item: line, vertexIndex: 1, pointer: { x: pointerX, y: 600 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmong([], stage, 8) });
         const vertex = (result.item as PolygonCanvasItem).vertices[1];
         expect(result.guides).toContainEqual({ orientation: 'vertical', position: 1024 });
         expect(vertex.x).toBe(1024);
@@ -1386,7 +1360,7 @@ describe('polygon interactions', () => {
 
     it.each([698, 703])('pointer x=%d lands the end on a sibling edge at 700', (pointerX) => {
       const sibling = createRectangleItem({ x: 700, y: 1500, width: 200, height: 100 });
-      const result = solvePolygonVertexSession(line, 1, { x: pointerX, y: 600 }, { x: 0, y: 0 }, [sibling], stage, true, 8);
+      const result = solvePolygonVertexSession({ item: line, vertexIndex: 1, pointer: { x: pointerX, y: 600 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmong([sibling], stage, 8) });
       const vertex = (result.item as PolygonCanvasItem).vertices[1];
       expect(result.guides).toContainEqual({ orientation: 'vertical', position: 700 });
       expect(vertex.x).toBe(700);
@@ -1401,7 +1375,7 @@ describe('gestures on an item with a scale', () => {
 
   it('a drag moves a scaled rectangle and leaves its box and scale alone', () => {
     const item = createRectangleItem({ x: 100, y: 100, width: 100, height: 80, scaleX: 2, scaleY: 0.5 });
-    const result = solveDragSession(item, { x: 150, y: 110 }, { x: 250, y: 160 }, [], stage, false);
+    const result = solveDragSession({ item, pointerStart: { x: 150, y: 110 }, pointer: { x: 250, y: 160 }, snap: null });
 
     expect(result.item).toEqual({ ...item, x: 200, y: 150 });
   });
@@ -1421,7 +1395,7 @@ describe('gestures on an item with a scale', () => {
       scaleX: 2,
       sourceTransform: { x: 0, y: 0, width: 320, height: 90, rotation: 0 },
     };
-    const result = solveDragSession(item, { x: 150, y: 110 }, { x: 150, y: 110 }, [], stage, false);
+    const result = solveDragSession({ item, pointerStart: { x: 150, y: 110 }, pointer: { x: 150, y: 110 }, snap: null });
 
     expect(result.item).toEqual(item);
   });
@@ -1430,7 +1404,7 @@ describe('gestures on an item with a scale', () => {
     const item = createRectangleItem({ x: 100, y: 100, width: 100, height: 80, scaleX: 2 });
     const sibling = createRectangleItem({ x: 500, y: 300, width: 100, height: 100 });
     // Drawn 200 wide: its right edge lands 4 short of the sibling's left edge.
-    const result = solveDragSession(item, { x: 150, y: 110 }, { x: 346, y: 110 }, [sibling], stage);
+    const result = solveDragSession({ item, pointerStart: { x: 150, y: 110 }, pointer: { x: 346, y: 110 }, snap: snapAmong([sibling], stage) });
 
     expect(result.item).toMatchObject({ x: 300, width: 100, scaleX: 2 });
   });

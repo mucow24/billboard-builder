@@ -93,7 +93,7 @@ describe('lint guards', { timeout: 60_000 }, () => {
   });
 
   it('reports an import that breaks the layer table', async () => {
-    const code = "import '../rendering/interaction/snapping';\n";
+    const code = "import '../rendering/interaction/selectionGeometry';\n";
     expect(await ruleIdsFor(code, 'src/editor/document/documentNormalizer.ts')).toContain('import/no-restricted-paths');
   });
 
@@ -126,6 +126,8 @@ describe('lint guards', { timeout: 60_000 }, () => {
       (await ruleIdsFor(code, filePath)).filter((ruleId) => ruleId === 'no-restricted-syntax').length;
     expect(await count('src/editor/geometry/transform2d.ts')).toBe(6);
     expect(await count('src/editor/rendering/stage/overlays/TransformBoxOverlay.tsx')).toBe(6);
+    expect(await count('src/editor/rendering/interaction/imageCropGeometry.ts')).toBe(6);
+    expect(await count('src/editor/rendering/interaction/interactionGeometry.ts')).toBe(0);
     expect(await count('src/editor/document/documentNormalizer.ts')).toBe(0);
   });
 

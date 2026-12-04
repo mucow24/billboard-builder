@@ -10,6 +10,8 @@ import {
   type SessionWithModifiers,
 } from './interactionSession';
 import {
+  buildCropPanSnapCandidates,
+  buildCropResizeSnapCandidates,
   buildCroppedImagePreviewItem,
   buildFullImageTransformItem,
   buildImageCropCommitChanges,
@@ -17,7 +19,8 @@ import {
   panImageUnderCrop,
   resizeImageCrop,
 } from './imageCropGeometry';
-import { SNAP_THRESHOLD } from './snapping';
+import { getItemAABB } from './selectionGeometry';
+import { buildSnapCandidates, SNAP_THRESHOLD, type SnapCandidates } from '../../geometry/snapping';
 import { isEditableTarget } from '../../input/domUtils';
 import type {
   CanvasItem,
@@ -33,11 +36,13 @@ type CropInteraction =
       handle: ResizeHandle;
       pointerOffset: Point;
       initialPreviewItem: ImageCanvasItem;
+      snap: SnapCandidates;
     }
   | {
       kind: 'image-pan';
       pointerStart: Point;
       initialPreviewItem: ImageCanvasItem;
+      snap: SnapCandidates;
     }
   | {
       kind: 'full-resize';
@@ -235,6 +240,13 @@ export function useCropSession({
     };
   }, [cancelCropSession, cropSession]);
 
+  // The bounds of every item but the image, which a gesture's snap lines are
+  // built from at its press.
+  const siblingBoxes = useCallback(
+    (itemId: string) => orderedItems.filter((entry) => entry.id !== itemId).map(getItemAABB),
+    [orderedItems],
+  );
+
   const beginCropResize = useCallback((
     handle: ResizeHandle,
     pointer: Point,
@@ -254,9 +266,10 @@ export function useCropSession({
           y: pointer.y - handlePoint.y,
         },
         initialPreviewItem: current.previewItem,
+        snap: buildCropResizeSnapCandidates(current.previewItem, siblingBoxes(current.itemId), stageBounds),
       },
     });
-  }, [updateCropSession]);
+  }, [siblingBoxes, stageBounds, updateCropSession]);
 
   const beginCropPan = useCallback((pointer: Point) => {
     const current = cropSessionRef.current;
@@ -269,9 +282,10 @@ export function useCropSession({
         kind: 'image-pan',
         pointerStart: pointer,
         initialPreviewItem: current.previewItem,
+        snap: buildCropPanSnapCandidates(current.previewItem, siblingBoxes(current.itemId), stageBounds),
       },
     });
-  }, [updateCropSession]);
+  }, [siblingBoxes, stageBounds, updateCropSession]);
 
   const beginCropFullResize = useCallback((
     handle: ResizeHandle,
@@ -289,12 +303,12 @@ export function useCropSession({
           current.fullImageItem,
           handle,
           pointer,
-          orderedItems.filter((entry) => entry.id !== current.itemId),
+          buildSnapCandidates(siblingBoxes(current.itemId), stageBounds),
         ),
         initialPreviewItem: current.previewItem,
       },
     });
-  }, [orderedItems, updateCropSession]);
+  }, [siblingBoxes, stageBounds, updateCropSession]);
 
   const beginCropFullRotate = useCallback((pointer: Point) => {
     const current = cropSessionRef.current;
@@ -305,15 +319,11 @@ export function useCropSession({
       ...current,
       activeInteraction: {
         kind: 'full-rotate',
-        rotateSession: createRotateSession(
-          current.fullImageItem,
-          pointer,
-          orderedItems.filter((entry) => entry.id !== current.itemId),
-        ),
+        rotateSession: createRotateSession(current.fullImageItem, pointer),
         initialPreviewItem: current.previewItem,
       },
     });
-  }, [orderedItems, updateCropSession]);
+  }, [updateCropSession]);
 
   const advanceCropInteractionAtPointer = useCallback((
     pointer: Point | null,
@@ -323,6 +333,9 @@ export function useCropSession({
     if (!current?.activeInteraction || !pointer) {
       return;
     }
+    // Ctrl turns snapping off; the threshold is screen pixels at this move's zoom.
+    const snapTo = (candidates: SnapCandidates) =>
+      modifiers.ctrlKey ? null : { candidates, threshold: SNAP_THRESHOLD / zoom };
 
     switch (current.activeInteraction.kind) {
       case 'crop-resize': {
@@ -331,10 +344,7 @@ export function useCropSession({
           handle: current.activeInteraction.handle,
           pointer,
           pointerOffset: current.activeInteraction.pointerOffset,
-          siblingItems: orderedItems.filter((entry) => entry.id !== current.itemId),
-          snapEnabled: !modifiers.ctrlKey,
-          stageRect: stageBounds,
-          threshold: SNAP_THRESHOLD / zoom,
+          snap: snapTo(current.activeInteraction.snap),
         });
         updateGuides(next.guides);
         updateCropSession({
@@ -350,10 +360,7 @@ export function useCropSession({
           baseItem: current.activeInteraction.initialPreviewItem,
           pointerStart: current.activeInteraction.pointerStart,
           pointer,
-          siblingItems: orderedItems.filter((entry) => entry.id !== current.itemId),
-          snapEnabled: !modifiers.ctrlKey,
-          stageRect: stageBounds,
-          threshold: SNAP_THRESHOLD / zoom,
+          snap: snapTo(current.activeInteraction.snap),
         });
         updateGuides(next.guides);
         updateCropSession({
@@ -418,7 +425,7 @@ export function useCropSession({
         });
       }
     }
-  }, [updateGuides, orderedItems, resolveSession, stageBounds, updateCropSession, zoom]);
+  }, [updateGuides, resolveSession, updateCropSession, zoom]);
 
   const endCropInteraction = useCallback(() => {
     const current = cropSessionRef.current;
