@@ -102,10 +102,11 @@ const windowCaptureListenerBan = windowCaptureListenerSelectors.map((selector) =
 
 // A committed .only would silently skip every other test: Vitest's it.only
 // and describe.only, Playwright's test.only and test.describe.only alike.
-// A relative module mocked by a path string is not checked by anything, so
-// a stale path silently mocks nothing; written as import('./path'), the
-// path is type-checked. Packages may stay strings. Pixi and the persistence
-// modules are not mocked, outside the files listed below.
+// A module mocked by a string is not checked by anything, so a stale path
+// silently mocks nothing and the factory can return anything; written as
+// import('./path') or import('package'), the path is type-checked and the
+// factory's exports are checked against the module's. Pixi and the
+// persistence modules are not mocked, outside the files listed below.
 const viMockCall = "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock)$/]";
 const mockedModule = (pattern) => `${viMockCall}:matches([arguments.0.value=${pattern}], [arguments.0.source.value=${pattern}])`;
 const pixiMockBan = {
@@ -123,8 +124,8 @@ const testHygieneSyntax = [
   },
   {
     selector:
-      "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.value=/^\\./]",
-    message: "Mock a relative module as vi.mock(import('./path')), so a stale path fails the type-check.",
+      "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.type='Literal']",
+    message: "Mock a module as vi.mock(import('./path')) or vi.mock(import('package')), so the path and the mock's exports are type-checked.",
   },
   pixiMockBan,
   persistenceMockBan,

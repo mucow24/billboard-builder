@@ -194,10 +194,12 @@ if (typeof HTMLCanvasElement !== 'undefined') {
 
 // Every test file gets the real @pixi/react except its Application, which needs
 // WebGL: the stub of pixiReactStub.tsx stands in for it.
-vi.mock('@pixi/react', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@pixi/react')>()),
-  Application: (await import('./pixiReactStub')).Application,
-}));
+vi.mock(import('@pixi/react'), async (importOriginal) => {
+  const actual = await importOriginal();
+  // The stub takes any props: it renders its children and ignores the rest.
+  const { Application } = await import('./pixiReactStub');
+  return { ...actual, Application: Application as unknown as typeof actual.Application };
+});
 
 // Filter known-harmless React warnings caused by the stub Application.
 // Production uses @pixi/react v8's lowercase JSX (<pixiContainer>, etc.), which

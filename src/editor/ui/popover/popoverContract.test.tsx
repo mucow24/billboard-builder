@@ -22,13 +22,13 @@ vi.mock(import('../../actions/documentLibrary'), async (importOriginal) => ({
 // The contract of the five popovers: each `it` is a cell of the "Proposed"
 // column of docs/design/d4-popover-table.md, named by its table and row.
 
-vi.mock('@uiw/react-color', async () => {
-  const actual = await vi.importActual<typeof import('@uiw/react-color')>('@uiw/react-color');
+vi.mock(import('@uiw/react-color'), async (importOriginal) => {
+  const actual = await importOriginal();
   return {
     ...actual,
     // Like the library's: a Tab stop that takes no keys, and a press on it
     // takes the focus off whatever had it and gives it to nothing.
-    Wheel: ({ onChange }: { onChange?: (color: { hexa: string }) => void }) => (
+    Wheel: (({ onChange }: { onChange?: (color: { hexa: string }) => void }) => (
       <div
         data-testid="colour-wheel"
         tabIndex={0}
@@ -38,7 +38,7 @@ vi.mock('@uiw/react-color', async () => {
         }}
         onClick={() => onChange?.({ hexa: '#12345678' })}
       />
-    ),
+    )) as unknown as typeof actual.Wheel,
   };
 });
 
