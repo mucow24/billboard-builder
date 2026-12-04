@@ -44,6 +44,7 @@
       "blurRadius": 0,
       "underline": false,
       "strikethrough": false,
+      "verticalAlign": "top",
       "letterSpacing": 0,
       "padding": {
         "top": 0,

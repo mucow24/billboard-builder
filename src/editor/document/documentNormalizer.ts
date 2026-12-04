@@ -271,6 +271,8 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
         // Text saved before it had these has neither field.
         underline: Boolean(item.underline),
         strikethrough: Boolean(item.strikethrough),
+        // Text saved before it could be aligned vertically sat at the top.
+        verticalAlign: item.verticalAlign ?? 'top',
         // Any finite value: 0 puts every line on the first, and a negative one
         // stacks the lines upwards.
         lineHeight: clampFinite(item.lineHeight, 1),
