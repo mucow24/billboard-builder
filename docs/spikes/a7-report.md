@@ -249,6 +249,61 @@ several numbers are larger than this table's screen rows.
   under about 3% of its drawn size) halve unevenly, where Pixi's pooled
   power-of-two textures halved exactly.
 
+## Placement rules that stay
+
+Five fields of the rasteriser place text where Pixi put it. PR 6b renames
+three of them and keeps all five. For each: whether it is geometry any
+rasteriser needs or a rule that only matches Pixi, about how many production
+lines would go if it were dropped (counted from this branch, comments
+included, before whatever would replace it), and how far text would move,
+from numbers already measured (step 0.11's report, decisions 9 and 10 in
+`docs/reviews/plan-to-a-2026-12-03.md`, A6's and this report); nothing was
+measured for this.
+
+- **`pixiTexture` (6b: runTexture).** (i) It matches Pixi: it works out the
+  texture and padding Pixi gave each text, so that every glyph run starts on
+  the texel grid of that texture. (ii) About 320 lines: the function and its
+  Pixi text shape in `textRasterInput.ts` (about 75), and the ink-overhang
+  measurement in `textInkOverhang.ts` that only it uses (about 240). (iii)
+  Glyphs would move by under one texel, onto other fractions of a texel:
+  step 0.11 found glyphs placed anywhere but on Pixi's texture grid differ by
+  up to 10/255 (60/255 for tagged text).
+- **`pixiFont` (6b: fontMetricsOf).** (i) It matches Pixi: the ascent and
+  descent from the ink of the characters Pixi measures, which put Pixi's
+  first baseline; a rasteriser needs a baseline, but the layout already gives
+  one. (ii) About 30 lines (it and `pixiFirstBaseline`), and with it the
+  baseline shift below goes too. (iii) Dropped with `baselineShift`, lines
+  move as decision 10 measured: by 0 or 1 whole texel where Chrome draws
+  glyphs from its cache (of 1,290 untagged cell-resolutions 1,079 stay, 40
+  move down one texel, 69 up one), and by the exact remainder, at most half a
+  texel, for glyphs of 256 device px and more.
+- **`todayQuad` (6b: textureQuad).** (i) It matches Pixi: Pixi's texture
+  as a rectangle of our canvas, kept inside the canvas for the option of
+  showing today's quad, which PR 6 does not ship. (ii) About 25 lines
+  (geometry, types, and the texture size `textRasterInput` keeps for it).
+  (iii) Text would not move at all; only the canvas could end a little
+  sooner to the right and below where the ink ends before Pixi's texture did.
+- **`strokeRoom`.** (i) Room for the outline is geometry, and that is all it
+  amounts to: Pixi's separate outline texture starts whole blocks of texels
+  from the fill's (`strokedTextPlacement`), so the outline's glyphs land on
+  the fill's texels. (ii) About 35 lines (`strokedTextPlacement` and the
+  outline frame), if the outline were drawn in the fill's own frame. (iii)
+  Nothing would move, by construction; A6 measured outlines within 1/255 of
+  Pixi's inside the fill's texture.
+- **`baselineShift`.** (i) The shift is geometry (our cap-centred first
+  baseline less Pixi's), but moving it in whole texels only matches Pixi;
+  what it leaves is decision 10's remainder. (ii) About 10 lines (the field,
+  its snap, and the geometry's `glyphBaselineOffset`). (iii) Decision 10's
+  numbers, as above: 0 or 1 whole texel per line where glyphs come from the
+  cache (109 of 1,290 cell-resolutions move one texel), the exact remainder
+  of at most half a texel for glyphs of 256 device px and more.
+
+**All the Pixi-matching rules dropped together** (runTexture,
+fontMetricsOf, textureQuad, `baselineShift`'s whole-texel snap, and the
+outline's separate frame): about 420 production lines go, before the few
+dozen that would place pens from the layout directly, and the largest move
+is one texel per line (decision 10), with everything else under one texel.
+
 ## Corrections to the first draft
 
 - The whole text matrix at 0.25 differs by 119 (display 1) and 107 (display
