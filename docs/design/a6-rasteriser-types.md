@@ -324,10 +324,10 @@ Mipmaps on canvases that are not powers of two assume WebGL2 (`TextureSource.def
    raster key carries the registry's part. They move to `text/` in A7 (section 3).
 2. `measureInk` takes the ascent of `|ÉqÅM` under our font declaration, Pixi under its own font
    string. The proof run finds no cell where that differs.
-3. **TODO (PR 2): register the rasteriser's canvases with the stats tracker.** PR 2 adds one exported
-   registration function to the stats tracker (rendererStats.ts in the stage); the main canvas and every `TextRasterEnv.scratch`
-   canvas must call it so that A7's memory measures see them. Not on this base yet: wire it when
-   PR 2's change is on the lane (in A7's env, which creates the canvases).
+3. **Done in A7: the rasteriser's canvases are registered with the stats tracker.** PR 2's
+   `registerRasteriserCanvas` (rendererStats.ts in the stage) is called for the main canvas and every
+   `TextRasterEnv.scratch` canvas, in A7's `createTextRasterCanvas`, so that A7's memory measures
+   see them.
 4. **Two results with the planning session** (`docs/spikes/a6-proof.md`). The silhouette cast
    was over its limit on `shadow-up-left` (57/255 against 18; see-through 24, its limit now 24):
    Chrome blurs a text shadow differently from an image shadow at a small blur, and the two treat
