@@ -920,6 +920,41 @@ describe('FontFamilyPicker sections', () => {
     expect(screen.getByRole('listbox', { name: 'In this canvas' })).toHaveFocus();
   });
 
+  it('keeps the keyboard on a neighbour when * takes a row out of Favorites', async () => {
+    const user = userEvent.setup();
+    render(<Harness initialFavorites={['Arial', 'Barlow', 'Georgia']} />);
+    /** The focused list and the row it names as active. */
+    const active = () => {
+      const list = document.activeElement;
+      const rowId = list?.getAttribute('aria-activedescendant');
+      const row = rowId ? document.getElementById(rowId) : null;
+      return `${list?.getAttribute('aria-labelledby')?.split('-').at(-2)}: ${row?.textContent ?? 'none'}`;
+    };
+
+    await user.click(screen.getByRole('button', { name: 'Font family' }));
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(active()).toBe('favorites: Barlow');
+
+    // The next favourite takes its place.
+    await user.keyboard('*');
+    expect(rowNames('favorites')).toEqual(['Arial', 'Georgia']);
+    expect(active()).toBe('favorites: Georgia');
+    await user.keyboard('{ArrowUp}');
+    expect(active()).toBe('favorites: Arial');
+
+    // The last favourite: the one before it.
+    await user.keyboard('{ArrowDown}*');
+    expect(rowNames('favorites')).toEqual(['Arial']);
+    expect(active()).toBe('favorites: Arial');
+
+    // No favourite left: the same font in another section, whose list takes the focus.
+    await user.keyboard('*');
+    expect(rowNames('favorites')).toEqual([]);
+    expect(active()).toBe('canvas: Arial');
+    await user.keyboard('{ArrowDown}');
+    expect(active()).toBe('all: Arial');
+  });
+
   it('closes on Escape from a header, with the focus back on the trigger', async () => {
     const user = userEvent.setup();
     render(<Harness />);

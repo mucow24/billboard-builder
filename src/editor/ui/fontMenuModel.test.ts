@@ -153,6 +153,31 @@ describe('menuKey', () => {
     });
   });
 
+  it('moves the keyboard on before * takes a row out of Favorites', () => {
+    const favoritesOf = (names: string[]) => {
+      const sections = buildFontMenuSections(ENTRIES, { canvasFamilies: ['Georgia'], favoriteNames: names });
+      return { ...MENU, rows: buildMenuRows(sections, new Set(), ENTRIES) };
+    };
+    const starOff = (name: string) => ({ kind: 'toggleFavorite', name });
+    const three = favoritesOf(['Arial', 'Barlow', 'Georgia']);
+    // The next favourite, else the one before it.
+    expect(menuKey(onRow('favorites|family-Barlow'), '*', three)).toEqual({
+      state: onRow('favorites|bundled-Georgia'),
+      effect: starOff('Barlow'),
+    });
+    expect(menuKey(onRow('favorites|bundled-Georgia'), '*', three)).toEqual({
+      state: onRow('favorites|family-Barlow'),
+      effect: starOff('Georgia'),
+    });
+    // The last favourite: the same font in another section.
+    expect(menuKey(onRow('favorites|bundled-Georgia'), '*', favoritesOf(['Georgia']))).toEqual({
+      state: onRow(CANVAS_GEORGIA),
+      effect: starOff('Georgia'),
+    });
+    // A row elsewhere stays where it is.
+    expect(menuKey(onRow(ARIAL), '*', three)).toEqual({ state: onRow(ARIAL), effect: starOff('Arial') });
+  });
+
   it('leaves * to the browser when the menu has no stars', () => {
     expect(menuKey(onRow(ARIAL), '*', { ...MENU, hasStars: false })).toBeNull();
   });

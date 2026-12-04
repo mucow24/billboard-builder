@@ -222,6 +222,23 @@ function submenuKey(state: MenuKeyState, key: string, family: FamilyEntry): Menu
   }
 }
 
+/**
+ * The row the keyboard goes to when the row at `index` leaves the menu: the
+ * next of its section, else the one before it, else the same font in another
+ * section, else the nearest row.
+ */
+function rowInPlaceOf(rows: readonly MenuRow[], index: number): MenuRow | undefined {
+  const leaving = rows[index];
+  const sameSection = (row: MenuRow | undefined) => (row?.sectionId === leaving.sectionId ? row : undefined);
+  return (
+    sameSection(rows[index + 1]) ??
+    sameSection(rows[index - 1]) ??
+    rows.find((row) => row.entryIndex === leaving.entryIndex && row.sectionId !== leaving.sectionId) ??
+    rows[index + 1] ??
+    rows[index - 1]
+  );
+}
+
 /** Keys in the menu itself. */
 function listKey(state: MenuKeyState, key: string, menu: MenuKeyContext): MenuKeyResult | null {
   const { rows, entries } = menu;
@@ -259,13 +276,20 @@ function listKey(state: MenuKeyState, key: string, menu: MenuKeyContext): MenuKe
     }
     case 'Escape':
       return { state, effect: { kind: 'close' } };
-    case STAR_KEY:
+    case STAR_KEY: {
       if (!menu.hasStars) {
         return null;
       }
-      return activeEntry
-        ? { state, effect: { kind: 'toggleFavorite', name: fontMenuEntryName(activeEntry) } }
-        : { state };
+      if (!activeEntry) {
+        return { state };
+      }
+      // A row of Favorites leaves it with its star: the keyboard moves on before it goes.
+      const stays = activeRow.sectionId === 'favorites' ? rowInPlaceOf(rows, activeRowIndex) : activeRow;
+      return {
+        state: { ...state, activeRowKey: stays?.key ?? state.activeRowKey },
+        effect: { kind: 'toggleFavorite', name: fontMenuEntryName(activeEntry) },
+      };
+    }
     default:
       return null;
   }
