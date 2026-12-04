@@ -7,7 +7,7 @@ import { BREAKING_SPACES } from './textLineBreaking';
 import { layoutWrappedText } from './textMeasurement';
 
 // Every character 10 wide, bold ones 12, with ink no wider.
-const measure = (text: string, run: { bold: boolean }) => ({ advance: text.length * (run.bold ? 12 : 10), ink: 0 });
+const measure = (text: string, run: { bold: boolean }) => ({ advance: text.length * (run.bold ? 12 : 10), ink: 0, inkLeft: 0 });
 
 const layout = (text: string, width: number, letterSpacing = 0) =>
   layoutRichText(parseRichText(text).runs, width, letterSpacing, measure).map((line) => ({
@@ -131,7 +131,7 @@ describe('layoutRichText', () => {
   // 10px a character, bold ones 12; a word ending in "f" leans 6px past its advance.
   const leaningMeasure = (text: string, run: { bold: boolean }) => {
     const advance = text.length * (run.bold ? 12 : 10);
-    return { advance, ink: text.trim().length === 0 ? 0 : advance + (text.endsWith('f') ? 6 : 0) };
+    return { advance, ink: text.trim().length === 0 ? 0 : advance + (text.endsWith('f') ? 6 : 0), inkLeft: 0 };
   };
 
   it('wraps a word by its ink where its last letter leans past its advance', () => {
@@ -144,6 +144,37 @@ describe('layoutRichText', () => {
     // "x " is 20; "aa" advances 20 and a bold "f" takes up its ink, 12 + 6.
     expect(lineTexts('x aa<b>f</b>', 58, leaningMeasure)).toEqual(['x aaf']);
     expect(lineTexts('x aa<b>f</b>', 57, leaningMeasure)).toEqual(['x', 'aaf']);
+  });
+
+  it('gives a line the width Pixi aligns it by: the larger of its advance and its ink', () => {
+    const widthOf = (text: string, letterSpacing = 0) =>
+      layoutRichText(parseRichText(text).runs, 1000, letterSpacing, leaningMeasure)[0].width;
+
+    // "aa" and "f" advance 30; the "f" leans 6px past its advance.
+    expect(widthOf('aa<color=#f00>f</color>')).toBe(36);
+    // Letter spacing between the three graphemes, as Pixi adds it to both widths.
+    expect(widthOf('aa<color=#f00>f</color>', 5)).toBe(46);
+    // A bold "f" advances 12 and leans as far.
+    expect(widthOf('x <b>f</b>')).toBe(38);
+    // No lean: the advance.
+    expect(widthOf('a<color=#f00>a</color>')).toBe(20);
+  });
+
+  it('takes the ink of a line from the leftmost and rightmost ink of its fragments', () => {
+    // Ink 2px right of the pen in "ab"; a "c" whose ink reaches 3px left of its
+    // pen and 4px past its advance. Every character advances 10.
+    const inkOf: Record<string, { ink: number; inkLeft: number }> = {
+      ab: { ink: 18, inkLeft: -2 },
+      c: { ink: 17, inkLeft: 3 },
+    };
+    const measureInk = (text: string) => ({ advance: text.length * 10, ...inkOf[text] });
+    const [cFirst] = layoutRichText(parseRichText('c<color=#f00>ab</color>').runs, 1000, 0, measureInk);
+    const [cLast] = layoutRichText(parseRichText('ab<color=#f00>c</color>').runs, 1000, 0, measureInk);
+
+    // From 3px left of the line's start to the end of "ab": 33.
+    expect(cFirst.width).toBe(33);
+    // From 2px right of the start to 4px past the end: 32.
+    expect(cLast.width).toBe(32);
   });
 });
 
@@ -168,7 +199,7 @@ describe('layoutRichText against the same text without tags', () => {
   // glyphs start 1px after the pen, except a "W", which starts at it.
   const ink = (text: string) =>
     text.trim().length === 0 ? 0 : advance(text) + (text.endsWith('f') ? 6 : 0) - (text.startsWith('W') ? 0 : 1);
-  const widths = (text: string) => ({ advance: advance(text), ink: ink(text) });
+  const widths = (text: string) => ({ advance: advance(text), ink: ink(text), inkLeft: 0 });
 
   const trimRight = (line: string) => {
     let end = line.length;

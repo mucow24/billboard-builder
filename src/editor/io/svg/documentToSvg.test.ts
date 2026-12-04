@@ -947,6 +947,12 @@ describe('documentToSvg — text line alignment', () => {
       expect(pensByLine({ text: 'ABf', align: 'left' }, leaningMeasurer)).toEqual([[0, 10, 20]]);
     });
 
+    it('aligns a tagged line by its ink width as well, where the same text sits without tags', () => {
+      // The first path only: "AB", before the tag.
+      expect(pensByLine({ text: 'AB<color=#f00>f</color>', align: 'right' }, leaningMeasurer)).toEqual([[286, 296]]);
+      expect(pensByLine({ text: 'ABf', align: 'center', underline: true }, leaningMeasurer)).toEqual([[143, 153, 163]]);
+    });
+
     it('aligns a line by its advance where the ink is narrower', () => {
       expect(pensByLine({ text: 'AB', align: 'right' }, leaningMeasurer)).toEqual([[300, 310]]);
       expect(pensByLine({ text: 'AB', align: 'center' }, leaningMeasurer)).toEqual([[150, 160]]);

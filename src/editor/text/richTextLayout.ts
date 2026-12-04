@@ -40,12 +40,27 @@ export interface RichTextFragment {
 
 export interface RichTextLine {
   fragments: RichTextFragment[];
-  /** From the start of the first fragment to the end of the last. */
+  /**
+   * The width the line is aligned by, worked out as Pixi works out the width of
+   * a line without tags (`CanvasTextMetrics._measureText`): the larger of its
+   * advance, from the start of the first fragment to the end of the last, and
+   * its ink, from the leftmost ink of any fragment to the rightmost, both
+   * without letter spacing; plus the letter spacing between its graphemes.
+   */
   width: number;
 }
 
-/** Both widths of `text` set in the style of `run`, letter spacing left out. */
-export type RichTextMeasure = (text: string, run: RichTextRun) => TextWidths;
+/** The widths of a text that lines are broken and aligned by, letter spacing left out. */
+export interface RichTextWidths extends TextWidths {
+  /**
+   * How far the ink reaches left of the pen (canvas `actualBoundingBoxLeft`),
+   * negative where it starts right of it. The ink ends `ink - inkLeft` right of the pen.
+   */
+  inkLeft: number;
+}
+
+/** The widths of `text` set in the style of `run`, letter spacing left out. */
+export type RichTextMeasure = (text: string, run: RichTextRun) => RichTextWidths;
 
 /** Some of the text of one run. */
 interface Piece {
@@ -148,13 +163,28 @@ export function layoutRichText(
 
     const fragments: RichTextFragment[] = [];
     let x = 0;
+    // Along the line without letter spacing: the pen, and the ends of the ink.
+    let pen = 0;
+    let inkStart = Infinity;
+    let inkEnd = -Infinity;
+    let graphemeCount = 0;
     for (const { text, run } of merged) {
-      const advance = measure(text, run).advance;
-      const width = advance + Math.max(graphemes(text).length - 1, 0) * letterSpacing;
-      fragments.push({ text, run, x, width, advance });
+      const widths = measure(text, run);
+      const count = graphemes(text).length;
+      const width = widths.advance + Math.max(count - 1, 0) * letterSpacing;
+      fragments.push({ text, run, x, width, advance: widths.advance });
+      // A fragment without ink, such as spaces, has no ends to give.
+      if (widths.ink > 0) {
+        inkStart = Math.min(inkStart, pen - widths.inkLeft);
+        inkEnd = Math.max(inkEnd, pen + widths.ink - widths.inkLeft);
+      }
       x += width + letterSpacing;
+      pen += widths.advance;
+      graphemeCount += count;
     }
-    return { fragments, width: fragments.length > 0 ? x - letterSpacing : 0 };
+    if (fragments.length === 0) return { fragments, width: 0 };
+    const ink = inkEnd > inkStart ? inkEnd - inkStart : 0;
+    return { fragments, width: Math.max(pen, ink) + (graphemeCount - 1) * letterSpacing };
   };
 
   const wrap = breakLinesLikePixi(
