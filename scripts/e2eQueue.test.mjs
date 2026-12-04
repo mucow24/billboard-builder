@@ -121,8 +121,16 @@ describe("e2e queue", () => {
   });
 
   it("runs two runs started together one after the other", async () => {
-    const a = start("run", "a", "300");
-    const b = start("run", "b", "300");
+    // Each run holds the turn until its release file exists, so the other is
+    // sure to queue behind it however slowly either one starts (the ancestor
+    // query alone takes most of a second on Windows).
+    const releaseA = join(work, "release-a");
+    const releaseB = join(work, "release-b");
+    const a = start("run", "a", `until:${releaseA}`);
+    const b = start("run", "b", `until:${releaseB}`);
+    await until(() => /waiting at position 2 of 2/.test(a.output() + b.output()), "one run to queue behind the other");
+    writeFileSync(releaseA, "");
+    writeFileSync(releaseB, "");
     const [ra, rb] = await Promise.all([a.done, b.done]);
     expect(ra.code, ra.output).toBe(0);
     expect(rb.code, rb.output).toBe(0);
@@ -204,7 +212,9 @@ describe("e2e queue", () => {
       `"${slash(process.execPath)}" "${slash(childScript)}" run waiter "${slash(join(work, "log.jsonl"))}" 50\n`,
     );
     // "; true" makes bash fork for the script instead of replacing itself.
-    const shell = spawn(bashPath(), ["-c", `sh '${slash(script)}'; true`], {
+    // /usr/bin/sh by absolute path: a PATH inherited from PowerShell or cmd
+    // has Git's cmd folder but not its usr/bin, where sh lives.
+    const shell = spawn(bashPath(), ["-c", `/usr/bin/sh '${slash(script)}'; true`], {
       env,
       stdio: ["ignore", "pipe", "pipe"],
     });
