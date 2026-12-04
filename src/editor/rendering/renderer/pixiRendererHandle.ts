@@ -51,7 +51,7 @@ export function createPixiRendererHandle(
       };
     },
 
-    async exportToDataURL({ contentWidth, contentHeight, pixelRatio, mimeType = 'image/png' }) {
+    async exportToDataURL({ x = 0, y = 0, contentWidth, contentHeight, pixelRatio, mimeType = 'image/png' }) {
       // The outline of faked bold is drawn from the font's contours once they
       // have been read (`vectorTextOutline`), and by the browser's own stroke
       // until then: an export waits for the reading, and for the canvas to
@@ -81,7 +81,7 @@ export function createPixiRendererHandle(
       try {
         const canvas = extractStraightAlphaCanvas(app.renderer, {
           target: exportContainer,
-          frame: new Rectangle(0, 0, contentWidth, contentHeight),
+          frame: new Rectangle(x, y, contentWidth, contentHeight),
           resolution: pixelRatio,
         });
 

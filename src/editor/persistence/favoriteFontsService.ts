@@ -70,6 +70,11 @@ export interface FavoriteFontsRead {
    * be read has been set aside: list what is set aside again to show it.
    */
   complete: boolean;
+  /**
+   * How many stored favorite fonts could not be read. Each has been set aside
+   * in the transaction that read it: list what is set aside again to show them.
+   */
+  skipped: number;
   /** An older build's payload that could not all be read, if any: pass it to `setAsideFavoriteFonts`. */
   unreadable: UnreadableFavoriteFonts | null;
 }
@@ -198,7 +203,7 @@ export function readFavoriteFonts(): Promise<{ fonts: FavoriteFont[]; skipped: n
 export async function loadFavoriteFonts(): Promise<FavoriteFontsRead> {
   const unreadable = await copyLegacyPayload();
   const { fonts, skipped } = await readFavoriteFonts();
-  return { fonts, complete: skipped === 0 && unreadable === null, unreadable };
+  return { fonts, complete: skipped === 0 && unreadable === null, skipped, unreadable };
 }
 
 /**
