@@ -14,8 +14,8 @@ export interface EditorStartupDeps {
    * be read and was set aside. Rejects when storage itself fails.
    */
   loadSavedCanvas: () => Promise<ProjectDocument | null>;
-  /** Storage failed while the saved canvas was read: it may still be stored. */
-  onSavedCanvasReadFailed: () => void;
+  /** Storage failed, with `error`, while the saved canvas was read: it may still be stored. */
+  onSavedCanvasReadFailed: (error: unknown) => void;
   /** Lists what is set aside, which reading the saved canvas may have added to. */
   loadSetAside: () => Promise<unknown>;
   loadBundledFonts: (options: FontLoadOptions) => FontLoad;
@@ -105,7 +105,7 @@ export async function runEditorStartup(deps: EditorStartupDeps): Promise<void> {
   } catch (error) {
     console.warn('Starting without the saved canvas, which could not be read.', error);
     if (!deps.isCancelled()) {
-      deps.onSavedCanvasReadFailed();
+      deps.onSavedCanvasReadFailed(error);
     }
   }
   if (deps.isCancelled()) {

@@ -1,4 +1,9 @@
 import '@testing-library/jest-dom';
+// The editor keeps everything in IndexedDB, and has no fallback without it:
+// every test file gets an in-memory one (`fake-indexeddb`), shared by its
+// tests. For an empty one per test, use `freshIndexedDbPerTest`. Requests
+// complete on macrotasks, so code that reaches it runs on real timers.
+import 'fake-indexeddb/auto';
 import { vi } from 'vitest';
 
 class TestFontFace {

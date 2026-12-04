@@ -1,6 +1,5 @@
 import {
   CANVAS_STORE_NAME,
-  hasIndexedDb,
   UPLOADED_FONT_STORE_NAME,
   runTransaction,
 } from './indexedDbEditorDatabase';
@@ -131,23 +130,4 @@ export class IndexedDbCanvasStore implements RawCanvasStore {
     );
     return typeof result === 'string' && result.length > 0 ? result : null;
   }
-}
-
-export class NoopCanvasStore implements RawCanvasStore {
-  async readWorkingCopy<T>(): Promise<WorkingCopyRead<T>> {
-    return { kind: 'none' };
-  }
-
-  async write(serializedDocument: string, documentId: string): Promise<void> {
-    void serializedDocument;
-    void documentId;
-  }
-
-  async readDocumentId(): Promise<string | null> {
-    return null;
-  }
-}
-
-export function createDefaultRawCanvasStore(): RawCanvasStore {
-  return hasIndexedDb() ? new IndexedDbCanvasStore() : new NoopCanvasStore();
 }

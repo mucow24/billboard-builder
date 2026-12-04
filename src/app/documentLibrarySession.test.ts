@@ -13,7 +13,8 @@ import {
   DocumentLibraryService,
   type DocumentLibraryEntry,
 } from '../editor/persistence/documentLibraryService';
-import { InMemoryDocumentLibraryStore } from '../editor/persistence/documentLibraryStore';
+import { IndexedDbDocumentLibraryStore } from '../editor/persistence/documentLibraryStore';
+import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
 
 function createEntry(overrides: Partial<DocumentLibraryEntry> = {}): DocumentLibraryEntry {
   return { id: 'doc-1', name: 'Poster', createdAt: 100, updatedAt: 100, fonts: [], ...overrides };
@@ -37,10 +38,13 @@ const savedDocument = normalizeProjectDocument({
 });
 
 async function createLibraryWithPoster() {
-  const library = new DocumentLibraryService(new InMemoryDocumentLibraryStore());
+  const library = new DocumentLibraryService(new IndexedDbDocumentLibraryStore());
   await library.save(createEntry(), savedDocument, 'data:image/png;base64,AAA');
   return library;
 }
+
+// Real timers throughout: fake-indexeddb completes requests on macrotasks.
+freshIndexedDbPerTest();
 
 describe('loadDocumentLibrarySession', () => {
   beforeEach(() => {
@@ -72,7 +76,7 @@ describe('loadDocumentLibrarySession', () => {
 
   // A font that only the unreadable document uses must not be pruned.
   it('does not claim to know the library when one of its entries cannot be read', async () => {
-    const store = new InMemoryDocumentLibraryStore();
+    const store = new IndexedDbDocumentLibraryStore();
     const library = new DocumentLibraryService(store);
     await library.save(createEntry(), savedDocument, null);
     await store.writeEntry('broken', { id: 'broken' });

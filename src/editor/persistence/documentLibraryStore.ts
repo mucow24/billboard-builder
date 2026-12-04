@@ -1,8 +1,4 @@
-import {
-  CANVAS_STORE_NAME,
-  hasIndexedDb,
-  runTransaction,
-} from './indexedDbEditorDatabase';
+import { CANVAS_STORE_NAME, runTransaction } from './indexedDbEditorDatabase';
 
 /** A stored preview image, with the id of the library document it shows. */
 export interface RawDocumentPreview {
@@ -96,50 +92,4 @@ export class IndexedDbDocumentLibraryStore implements RawDocumentLibraryStore {
       store.delete(`${PREVIEW_KEY_PREFIX}${id}`);
     });
   }
-}
-
-/** Keeps the library for as long as the page is open. Used where IndexedDB is unavailable. */
-export class InMemoryDocumentLibraryStore implements RawDocumentLibraryStore {
-  private readonly entries = new Map<string, unknown>();
-  private readonly documents = new Map<string, string>();
-  private readonly previews = new Map<string, RawDocumentPreview>();
-
-  async readEntries(): Promise<unknown[]> {
-    return [...this.entries.values()];
-  }
-
-  async readDocument(id: string): Promise<string | null> {
-    return this.documents.get(id) ?? null;
-  }
-
-  async readPreviews(): Promise<unknown[]> {
-    return [...this.previews.values()];
-  }
-
-  async write(
-    id: string,
-    entry: unknown,
-    serializedDocument: string,
-    preview: string | null,
-  ): Promise<void> {
-    this.entries.set(id, entry);
-    this.documents.set(id, serializedDocument);
-    if (preview !== null) {
-      this.previews.set(id, { id, preview });
-    }
-  }
-
-  async writeEntry(id: string, entry: unknown): Promise<void> {
-    this.entries.set(id, entry);
-  }
-
-  async remove(id: string): Promise<void> {
-    this.entries.delete(id);
-    this.documents.delete(id);
-    this.previews.delete(id);
-  }
-}
-
-export function createDefaultRawDocumentLibraryStore(): RawDocumentLibraryStore {
-  return hasIndexedDb() ? new IndexedDbDocumentLibraryStore() : new InMemoryDocumentLibraryStore();
 }

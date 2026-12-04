@@ -3,8 +3,9 @@ import { afterEach, beforeEach, vi } from 'vitest';
 
 /**
  * Gives each test of the calling file an empty in-memory IndexedDB
- * (`fake-indexeddb`). Construct stores in the test: default services read
- * `indexedDB` when their module loads, before this runs.
+ * (`fake-indexeddb`), in place of the one the file shares (`setup.ts`).
+ * Stores open the database through `indexedDB` on every operation, so the
+ * default services use it too.
  *
  * Use real timers in these tests. `fake-indexeddb` completes requests on
  * macrotasks (`setImmediate`), which `vi.useFakeTimers()` freezes.

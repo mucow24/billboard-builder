@@ -4,9 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createDatabase, deleteDatabase, freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
 import {
   CANVAS_STORE_NAME,
-  createDefaultRawCanvasStore,
   IndexedDbCanvasStore,
-  NoopCanvasStore,
   readStoredWorkingCopy,
   setAsideWorkingCopy,
 } from './indexedDbCanvasStore';
@@ -19,13 +17,10 @@ freshIndexedDbPerTest();
 const asText = (serializedDocument: string) => serializedDocument;
 
 describe('indexedDbCanvasStore', () => {
-  it('uses a noop store when IndexedDB is unavailable', async () => {
+  it('rejects where IndexedDB is unavailable: there is nowhere else to keep the canvas', async () => {
     vi.stubGlobal('indexedDB', undefined);
 
-    const store = createDefaultRawCanvasStore();
-
-    expect(store).toBeInstanceOf(NoopCanvasStore);
-    await expect(store.readWorkingCopy(asText)).resolves.toEqual({ kind: 'none' });
+    await expect(new IndexedDbCanvasStore().readWorkingCopy(asText)).rejects.toThrow('IndexedDB is unavailable.');
   });
 
   it('reads nothing from a new database', async () => {

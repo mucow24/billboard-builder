@@ -1,4 +1,4 @@
-import { CANVAS_STORE_NAME, hasIndexedDb, runTransaction } from './indexedDbEditorDatabase';
+import { CANVAS_STORE_NAME, runTransaction } from './indexedDbEditorDatabase';
 
 /**
  * Where a set-aside value was stored before it was found unreadable:
@@ -94,14 +94,8 @@ function setAsideKeys(): IDBKeyRange {
   return IDBKeyRange.bound(SET_ASIDE_KEY_PREFIX, `${SET_ASIDE_KEY_PREFIX}${String.fromCharCode(0xffff)}`);
 }
 
-/**
- * What is set aside, oldest first, without the values. Without IndexedDB
- * nothing can have been set aside: the list is empty.
- */
+/** What is set aside, oldest first, without the values. Rejects when storage fails. */
 export async function listSetAside(): Promise<SetAsideSummary[]> {
-  if (!hasIndexedDb()) {
-    return [];
-  }
   const records = await runTransaction<unknown[]>(CANVAS_STORE_NAME, 'readonly', (store) =>
     store.getAll(setAsideKeys()),
   );

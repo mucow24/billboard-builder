@@ -366,13 +366,17 @@ describe('App shell', () => {
     vi.mocked(console.error).mockRestore();
   });
 
-  it('says autosave is off in a session that could not read the stored canvas', async () => {
+  it('says autosave is off, and why, in a session that could not read the stored canvas', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     mockCanvasPersistenceService.load.mockRejectedValue(new Error('Gone.'));
     await renderApp();
 
     expect(screen.getByTestId('autosave-status')).toHaveTextContent('Not stored in this browser');
     expect(screen.getByTestId('autosave-status')).toHaveAttribute('data-state', 'off');
+    // Said, too: in a browser without IndexedDB this is how the user learns nothing is kept.
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The canvas stored in this browser could not be read (Gone.), so nothing is stored this session. Save to JSON to keep your work.',
+    );
     vi.mocked(console.warn).mockRestore();
   });
 

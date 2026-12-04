@@ -11,7 +11,12 @@ import { loadBundledFonts } from '../editor/fonts';
 import { FAVORITE_FONTS_STORAGE_KEY } from '../editor/persistence/favoriteFontsService';
 import type { StoredFavorite } from '../editor/persistence/favoriteLibraryService';
 import { CANVAS_STORE_NAME, runTransaction } from '../editor/persistence/indexedDbEditorDatabase';
-import { putSetAsideRecord, type SetAsideSummary } from '../editor/persistence/setAsideStore';
+import {
+  listSetAside,
+  putSetAsideRecord,
+  readSetAside,
+  type SetAsideSummary,
+} from '../editor/persistence/setAsideStore';
 import { clearDocumentLibrary } from '../test/documentLibrary';
 import { resetEditorStore } from '../test/editorStore';
 import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
@@ -188,7 +193,11 @@ describe('useEditorController with storage that cannot be read', () => {
       await waitPastAutosave();
 
       expect(mockUploadedFontPersistenceService.pruneUnreferenced).not.toHaveBeenCalled();
-      expect(window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY)).toBe('{oops');
+      // Set aside, never deleted.
+      expect(window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY)).toBeNull();
+      const setAside = await listSetAside();
+      const fonts = setAside.find((record) => record.source === 'favorite-fonts');
+      await expect(readSetAside(fonts!.id)).resolves.toMatchObject({ raw: '{oops' });
     });
 
     it('does not start pruning later in the session, once what was set aside is gone', async () => {

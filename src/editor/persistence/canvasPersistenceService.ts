@@ -1,15 +1,13 @@
 import { parseProjectDocument, serializeProjectDocument } from '../document/documentSchema';
 import type { ProjectDocument } from '../document/documentTypes';
-import {
-  createDefaultRawCanvasStore,
-  type RawCanvasStore,
-} from './indexedDbCanvasStore';
+import { IndexedDbCanvasStore, type RawCanvasStore } from './indexedDbCanvasStore';
 import type { SetAsideSummary } from './setAsideStore';
 
 export class CanvasPersistenceService {
   private readonly store: RawCanvasStore;
 
-  constructor(store: RawCanvasStore = createDefaultRawCanvasStore()) {
+  /** Without IndexedDB every operation rejects: startup then starts blank, with autosave off. */
+  constructor(store: RawCanvasStore = new IndexedDbCanvasStore()) {
     this.store = store;
   }
 

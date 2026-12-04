@@ -45,10 +45,10 @@ function storedValue(initial: string | null) {
 }
 
 describe('setAsideStore', () => {
-  it('lists nothing in a new database, and nothing where there is no IndexedDB', async () => {
+  it('lists nothing in a new database, and rejects where there is no IndexedDB', async () => {
     await expect(listSetAside()).resolves.toEqual([]);
     vi.stubGlobal('indexedDB', undefined);
-    await expect(listSetAside()).resolves.toEqual([]);
+    await expect(listSetAside()).rejects.toThrow('IndexedDB is unavailable.');
   });
 
   it('lists what was set aside oldest first, without the values, and reads one with its value', async () => {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { refreshSetAside, reportFailure, useAppStatus } from './appStatus';
+import { getErrorMessage } from './errorUtils';
 import { loadDocumentLibrarySession } from './documentLibrarySession';
 import { runEditorStartup } from './editorStartup';
 import { restoreUploadedFontsForReferences } from './uploadedFontPersistence';
@@ -40,7 +41,13 @@ export function useEditorStartup(): EditorStartupState {
         defaultCanvasPersistenceService.load((setAside) =>
           useAppStatus.setState({ workingCopySetAsideThisSession: setAside.id }),
         ),
-      onSavedCanvasReadFailed: () => useAppStatus.setState({ workingCopyReadFailed: true }),
+      // Shown, as well as autosave being off: in a browser without IndexedDB,
+      // or with storage turned off, this is how the user learns nothing is kept.
+      onSavedCanvasReadFailed: (error) =>
+        useAppStatus.setState({
+          workingCopyReadFailed: true,
+          errorMessage: `The canvas stored in this browser could not be read (${getErrorMessage(error, 'Unknown error.')}), so nothing is stored this session. Save to JSON to keep your work.`,
+        }),
       loadSetAside: refreshSetAside,
       loadLibrarySession: (hasSavedCanvas) =>
         loadDocumentLibrarySession({

@@ -91,7 +91,9 @@ The favorites (`billboard-builder:favorites:v1`, and `billboard-builder:template
 
 The library shares the store with the working copy on purpose. A store of its own would need a new database version, and a build that still opens the old version cannot open the database at all.
 
-Every read and write goes through `runTransaction` (`src/editor/persistence/indexedDbEditorDatabase.ts`): one transaction on one store, resolved only once it has committed, with the database closed whether it commits, fails or aborts. Unit tests run it on `fake-indexeddb` with real timers (`src/test/fakeIndexedDb.ts`).
+Every read and write goes through `runTransaction` (`src/editor/persistence/indexedDbEditorDatabase.ts`): one transaction on one store, resolved only once it has committed, with the database closed whether it commits, fails or aborts. Unit tests run it on `fake-indexeddb` with real timers: every test file gets one (`src/test/setup.ts`), and `freshIndexedDbPerTest` gives each test an empty one (`src/test/fakeIndexedDb.ts`).
+
+There is no fallback for a browser without IndexedDB: every read and write rejects. Startup then starts blank with autosave off and says why, and the library cannot be used.
 
 ### Invariants
 
