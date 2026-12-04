@@ -21,12 +21,16 @@ Also declared, and not blocking:
   freezes for about 0.5 s where main froze for about 0.2 s, because every
   text is redrawn at once before the frame. This is the one a person can
   feel, on a document with very many texts. The zoom to 200% moved its work
-  before the frame (the gap +36%, the frame 43% faster, all the work 25%
-  less): the work moved, it did not grow. A keystroke on a lone text takes
-  8.8 ms instead of 6.8, well inside one frame. A follow-up is offered to
-  Mike: redraw the texts in view first and spread the rest over the following
-  frames, keeping the old picture until its replacement is ready. Not built
-  now; it needs its own design.
+  before the frame (the gap +31%, the frame 44% faster, all the work 25%
+  less): the work moved, it did not grow. The step of resizing a text box
+  waits a little longer between frames (gap 18.7 to 22.5 ms, +20%). A
+  keystroke on a lone text stays well inside one frame (7.3 to 7.7 ms). On a
+  normal document (the render reference) the zoom to 600% takes about as
+  long as on main. Text memory at rest is less than half of main's at every
+  zoom, and the peaks are lower. A follow-up is offered to Mike: redraw the
+  texts in view first and spread the rest over the following frames, keeping
+  the old picture until its replacement is ready. Not built now; it needs its
+  own design.
 - **The lower rows on screen** (decorated, tagged, faked-bold and effect
   text, at 50% and 25%) differ as declared changes 1, 2, 5a and 5b show
   there, within limits set as measured (see "Screen views of the lower
@@ -332,84 +336,118 @@ for the twenty runs, tmp/a7-blank-hunt/ in the proof worktree.
 `npm run proof:perf -- --repeats 10`, three runs each, on the integrated
 Intel GPU (Chromium's own choice), first in the main worktree, then in
 PR 6's, under the defer rule: other authors held their builds, test runs and
-captures. Before each, a check found the e2e queue empty (no holder, nothing
-waiting) and no vitest, vite build, tsc, knip or eslint process in any
-worktree (main at 06:33:46, PR 6 at 06:42:23). A process list logged every
-30 s during both runs shows only the probe's own processes; the CPU load it
-logged (55% to 96%) is the probe's.
+captures. The numbers below are from the second quiet window, after the
+probe counted the rasteriser's own canvases (`b59e2846`; the same probe
+change was applied, uncommitted, to main's worktree for its run and reverted
+after). Before each run, a check found the e2e queue empty (no holder,
+nothing waiting) and no vitest, vite build, tsc, knip or eslint process in
+any worktree: main at 07:12:01, PR 6 at 07:22:44. A first window (06:33 and
+06:42) gave the same picture.
 
 The comparison rule of `docs/spikes/0.12-text-perf-baseline.md`: a time of
 12 ms or more compares at 15%, a time under 12 ms on the minimum of the
 repeats at 25%. A time below is the best of its repeats in each run; the
 change compares the best of the three runs.
 
-**Faster or smaller:**
-- Text textures and memory: textures 259 to 172 at fit and 596 to 172 at
-  600%; texels and texture bytes 54% to 61% fewer; GPU shared memory 11% to
-  38% less; one item alone 3.9 MB against 14.0 MB; no 2D canvas left in
-  Pixi's pool (19 to 440 MB before).
-- Zoom to 200% settles: the frame 88 to 49 ms, all the work 333 to 227 ms.
-- The largest canvas the GPU shows, alone and with two or three more alive:
-  unchanged within 10%.
+### Memory
+
+Text memory at rest is the texture bytes on the GPU, plus the 2D canvases
+still held: the canvases behind the textures (four bytes a texel) and, on
+main, the idle canvases of Pixi's pool. The median of the three runs:
+
+| Zoom | Side | Texture bytes (GPU) | Canvases behind textures | Pixi pool | Total at rest |
+| --- | --- | --- | --- | --- | --- |
+| fit | main | 117.6 MB | 88.2 MB | 19.2 MB | 224.9 MB |
+| fit | pr6 | 53.9 MB | 40.4 MB | 0.0 MB | 94.4 MB |
+| fit | PR 6 against main | | | | -58.0% |
+| 200% | main | 497.9 MB | 343.2 MB | 77.0 MB | 918.1 MB |
+| 200% | pr6 | 203.0 MB | 152.2 MB | 0.0 MB | 355.2 MB |
+| 200% | PR 6 against main | | | | -61.3% |
+| 600% | main | 4366.0 MB | 3046.2 MB | 440.4 MB | 7852.6 MB |
+| 600% | pr6 | 1697.1 MB | 1272.8 MB | 0.0 MB | 2969.9 MB |
+| 600% | PR 6 against main | | | | -62.2% |
+
+| Peak | Side | Growth of tracked memory | Lent from the pool | Own canvases (count, bytes) | Extra at the peak | Total at the peak (rest at 200% + extra) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Keystroke, text matrix at 200% | main | 0.0 MB | 8.4 MB | 0, 0.0 MB | 0.0 MB | 918.1 MB |
+| Keystroke, text matrix at 200% | pr6 | 0.2 MB | 0.0 MB | 1, 3.2 MB | 3.3 MB | 358.5 MB |
+| Keystroke, text matrix at 200% | PR 6 against main | | | | | -61.0% |
+| Keystroke, item alone at 200% | main | 0.0 MB | 8.4 MB | 0, 0.0 MB | 0.0 MB | (alone: extra only) |
+| Keystroke, item alone at 200% | pr6 | 0.2 MB | 0.0 MB | 1, 3.2 MB | 3.3 MB | (alone: extra only) |
+| Drag pile-up | main | 0.0 MB | 8.4 MB | 0, 0.0 MB | 0.0 MB | 918.1 MB |
+| Drag pile-up | pr6 | 0.0 MB | 0.0 MB | 0, 0.0 MB | 0.0 MB | 355.2 MB |
+| Drag pile-up | PR 6 against main | | | | | -61.3% |
+
+**PR 6 holds less than half of main's text memory at every zoom**, and the
+peaks are lower: a keystroke's re-raster makes one canvas of its own (3.2 MB)
+and 0.2 MB of texture, where main borrowed 8.4 MB from a pool it already
+kept; a drag redraws nothing and makes no canvas. These peak rows count the
+rasteriser's own canvases (`ownCanvases`, carried by the probe since
+`b59e2846`), so they stand.
+
+**Where a full re-raster's canvases go** (a scratch check in the same quiet
+window: the whole text matrix drawn again at 300%): of 208 canvases and
+414 MB made, 166 are the texture canvases, one per text item, kept alive
+(335.7 MB), and 42 are working canvases for outlines and shadows (78.5 MB),
+which the rasteriser frees (size 0) as soon as each raster is drawn: they
+exist only during the redraw. At 200%: 166 kept (152.2 MB), 42 working
+(36.0 MB).
+
+### Timings
+
+**Faster:** zoom to 200% settles: the frame 85 to 48 ms (-44%), all the work
+293 to 221 ms (-25%).
 
 **Slower, past the rule: declared, not blocking** (the planning session):
 - Zoom from 200% to 600% settles on the text matrix (168 texts, the
-  integrated GPU): frame 199 to 367 ms (+84%), gap 223 to 525 ms (+135%),
-  work 361 to 521 ms (+44%). In plain words: the freeze grows from about
+  integrated GPU): frame 192 to 357 ms (+85%), gap 214 to 536 ms (+151%),
+  work 354 to 510 ms (+44%). In plain words: the freeze grows from about
   0.2 s to about 0.5 s, because every text is redrawn at once before the
   frame, each at 6 texels per px into a canvas of its own, outline and shadow
   layers included. This is the one a person can feel, on a document with very
   many texts.
-- Zoom to 200% settles, gap: 104 to 141 ms (+36%), while the frame is 43%
+- Zoom to 200% settles, gap: 106 to 138 ms (+31%), while the frame is 44%
   faster and all the work 25% less: the text is drawn in React's commit,
   before the frame. The work moved; it did not grow.
-- The keystroke with the item alone: frame 6.8 to 8.8 ms (+29%, past 25%),
-  work 69 to 89 ms (+29%): still well inside one frame.
+- The resize step's gap: 18.7 to 22.5 ms (+20%), the box redrawn as it wraps.
+- The keystroke on a lone item: 7.3 to 7.7 ms (+5.5%) in this window, within
+  the rule; 6.8 to 8.8 ms (+29%) in the first. Either way, well inside one
+  frame.
+
+**On a normal document**, the render reference (three texts among shapes,
+images and generators), the zoom from 200% to 600% settles in about the same
+time: frame 452 to 467 ms (+3%), gap 793 to 876 ms (+10%), work 918 to
+735 ms (-20%), all within the rule.
 
 **Follow-up offered to Mike, not built:** redraw the texts in view first and
 spread the rest over the following frames, keeping the old texture until its
 replacement is ready. It needs its own design.
 
-**The four provisional short-frame measures, re-measured:** keystroke on a
-lone item 6.8 to 8.8 ms (over, above); drag step 9.6 to 7.9 ms; resize step
-9.4 to 8.8 ms; the 200% to 600% settle, above (over).
-
-**Spread:** 12 measures of main's run and 7 of PR 6's spread more across
+**Spread:** 10 measures of main's run and 11 of PR 6's spread more across
 their three runs than the rule allows (marked "!" in the table); they are
-reported as measured, not re-run. Main's include the keystroke, the lone
-keystroke, the resize and the clamp settle; PR 6's the drag, the lone
-keystroke's gap, the resize gap and memory at fit.
+reported as measured, not re-run.
 
-**The re-raster peak and drag pile-up rows are void.** The stats tracker
-counts the rasteriser's own canvases (`ownCanvases`): a scratch check in the
-same quiet window found 208 canvases and 414 MB of them during a re-raster
-of the text matrix at 300%. But the probe's summary of a peak
-(`peakSummary` in `e2e/proof/textPerf.perf.ts`) leaves that field out, so
-the keystroke peak and the drag pile-up rows below count only Pixi's pool,
-which PR 6 no longer uses (0 lent, 0 loans). Carrying `ownCanvases` and
-`ownCanvasBytes` into the summary is a change to the kit, not made here; with
-it, one more PR 6 run gives those rows.
+### Every measure
 
-Every measure (before best in each run / median of the runs' medians; after
-the same):
+Before best in each run / median of the runs' medians; after the same:
 
 | Measure | Before best (runs) | Before median | After best (runs) | After median | Change of best | Rule | Spread before / after |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `zoomSettle.frameMs` | 88 / 85.6 / 86 | 92.3 | 48.9 / 49.8 / 50 | 53.8 | -42.9% | 15% | 3% / 2% |
-| `zoomSettle.gapMs` | 108.8 / 103.7 / 105.8 | 112.8 | 141.1 / 142.6 / 143.1 | 152.1 | 36.1% **over** | 15% | 5% / 1% |
-| `zoomSettle.workMs` | 332.7 / 310.3 / 303.9 | 346.9 | 230 / 240.9 / 226.8 | 256.1 | -25.4% | 15% | 9% / 6% |
-| `keystroke.frameMs` | 12.5 / 9.3 / 12.1 | 12.7 | 9.9 / 10.7 / 9.4 | 11.9 | 1.1% | 25% (min of repeats) | 26%! / 13% |
-| `keystroke.gapMs` | 19.6 / 21.2 / 20.3 | 22.6 | 20.7 / 19.5 / 21.8 | 22.4 | -0.5% | 15% | 8% / 11% |
-| `keystroke.workMs` | 113.9 / 87.9 / 124.8 | 126.0 | 99.9 / 95.2 / 83.6 | 104.0 | -4.9% | 15% | 32%! / 17%! |
-| `keystrokeItemAlone.frameMs` | 7.3 / 6.8 / 9.7 | 9.4 | 9 / 8.8 / 10.7 | 10.9 | 29.4% **over** | 25% (min of repeats) | 40%! / 21% |
-| `keystrokeItemAlone.gapMs` | 18.3 / 17.5 / 21.3 | 22.9 | 21.2 / 18.7 / 24.7 | 21.8 | 6.9% | 15% | 21%! / 28%! |
-| `keystrokeItemAlone.workMs` | 73.7 / 69.2 / 82.7 | 82.4 | 89.1 / 94 / 95.5 | 98.7 | 28.8% **over** | 15% | 18%! / 7% |
-| `drag.frameMs` | 9.6 / 9.9 / 11.7 | 10.9 | 11.3 / 11.2 / 7.9 | 11.7 | -17.7% | 25% (min of repeats) | 21% / 30%! |
-| `drag.gapMs` | 18.9 / 20.3 / 20.7 | 23.6 | 20.1 / 19.3 / 24 | 21.1 | 2.1% | 15% | 9% / 23%! |
-| `drag.workMs` | 90.3 / 93.7 / 111.5 | 103.0 | 99.9 / 105.1 / 78.3 | 101.5 | -13.3% | 15% | 23%! / 27%! |
-| `resize.frameMs` | 12.2 / 9.4 / 12.5 | 12.3 | 8.8 / 10.2 / 10.3 | 11.4 | -6.4% | 25% (min of repeats) | 25%! / 15% |
-| `resize.gapMs` | 18.8 / 19.6 / 21.2 | 24.8 | 21.4 / 18.4 / 24.2 | 22.3 | -2.1% | 15% | 12% / 27%! |
-| `resize.workMs` | 112 / 89.4 / 113.4 | 113.7 | 97.7 / 90.1 / 92.3 | 102.5 | 0.8% | 15% | 21%! / 8% |
+| `zoomSettle.frameMs` | 84.8 / 85.3 / 86.5 | 91.3 | 47.7 / 50.2 / 47.7 | 54.5 | -43.7% | 15% | 2% / 5% |
+| `zoomSettle.gapMs` | 105.7 / 106.7 / 105.8 | 112.7 | 141.7 / 147.7 / 138.2 | 152.5 | 30.7% **over** | 15% | 1% / 7% |
+| `zoomSettle.workMs` | 292.8 / 307.9 / 307.3 | 343.9 | 228 / 220.6 / 228.5 | 250.3 | -24.7% | 15% | 5% / 3% |
+| `keystroke.frameMs` | 8.7 / 11.8 / 12.4 | 13.1 | 9.9 / 11.4 / 11.1 | 12.3 | 13.8% | 25% (min of repeats) | 31%! / 14% |
+| `keystroke.gapMs` | 19.3 / 19.6 / 20.5 | 21.1 | 21.6 / 20.6 / 23 | 24.8 | 6.7% | 15% | 6% / 11% |
+| `keystroke.workMs` | 94.2 / 96.8 / 107.7 | 106.8 | 88.5 / 108.3 / 97 | 114.3 | -6.1% | 15% | 14% / 20%! |
+| `keystrokeItemAlone.frameMs` | 9 / 9 / 7.3 | 9.8 | 9.5 / 10.4 / 7.7 | 11.3 | 5.5% | 25% (min of repeats) | 19% / 28%! |
+| `keystrokeItemAlone.gapMs` | 18.8 / 17.6 / 18.1 | 18.9 | 18.3 / 24.6 / 23.4 | 25.1 | 4.0% | 15% | 7% / 27%! |
+| `keystrokeItemAlone.workMs` | 81.1 / 93.2 / 72.3 | 85 | 92.2 / 97.3 / 71.9 | 101.0 | -0.6% | 15% | 26%! / 28%! |
+| `drag.frameMs` | 7.8 / 8.8 / 7.4 | 10.2 | 7.8 / 8 / 9 | 9.5 | 5.4% | 25% (min of repeats) | 18% / 15% |
+| `drag.gapMs` | 18.7 / 19 / 17.4 | 20.1 | 18 / 23.5 / 20.5 | 24.6 | 3.4% | 15% | 9% / 27%! |
+| `drag.workMs` | 81.7 / 89.9 / 73.9 | 85.2 | 74.3 / 76.1 / 82 | 86.3 | 0.5% | 15% | 20%! / 10% |
+| `resize.frameMs` | 12 / 9.9 / 9.3 | 11.9 | 9.9 / 10.1 / 7.4 | 10.9 | -20.4% | 25% (min of repeats) | 27%! / 27%! |
+| `resize.gapMs` | 19.4 / 19.1 / 18.7 | 20.8 | 24.9 / 24.2 / 22.5 | 25.3 | 20.3% **over** | 15% | 4% / 10% |
+| `resize.workMs` | 101.2 / 97.6 / 83.5 | 102.0 | 87.3 / 101.5 / 79.5 | 96.8 | -4.8% | 15% | 18%! / 25%! |
 | `textAtFit.textures.count` | 259 / 259 / 259 | - | 172 / 172 / 172 | - | -33.6% | equal or explained | 0% / 0% |
 | `textAtFit.textures.texels` | 22.0M / 22.0M / 22.0M | - | 10.1M / 10.1M / 10.1M | - | -54.1% | equal or explained | 0% / 0% |
 | `textAtFit.textures.bytes` | 117.6M / 117.6M / 117.6M | - | 53.9M / 53.9M / 53.9M | - | -54.1% | equal or explained | 0% / 0% |
@@ -417,8 +455,8 @@ the same):
 | `textAtFit.textures.canvasTexels` | 22.0M / 22.0M / 22.0M | - | 10.1M / 10.1M / 10.1M | - | -54.1% | equal or explained | 0% / 0% |
 | `textAtFit.textures.pooledCanvases` | 24 / 24 / 24 | - | 0 / 0 / 0 | - | -100.0% | equal or explained | 0% / 0% |
 | `textAtFit.textures.pooledCanvasBytes` | 19.2M / 19.2M / 19.2M | - | 0 / 0 / 0 | - | -100.0% | equal or explained | 0% / 0% |
-| `textAtFit.memory.privateBytes` | 490.7M / 372.4M / 227.3M | - | 149.1M / 346.0M / 311.0M | - | -16.5% | equal or explained | 71%! / 63%! |
-| `textAtFit.memory.sharedGpuBytes` | 276.5M / 278.6M / 284.2M | - | 257.7M / 249.0M / 236.7M | - | -10.6% | equal or explained | 3% / 8% |
+| `textAtFit.memory.privateBytes` | 469.0M / 376.2M / 283.1M | - | 294.0M / 258.3M / 322.4M | - | -21.8% | equal or explained | 49%! / 22%! |
+| `textAtFit.memory.sharedGpuBytes` | 274.2M / 276.7M / 307.9M | - | 242.8M / 243.0M / 226.5M | - | -12.2% | equal or explained | 12% / 7% |
 | `textAtFit.memory.dedicatedGpuBytes` | 0 / 0 / 0 | - | 0 / 0 / 0 | - | - | equal or explained | 0% / 0% |
 | `textAtZoom2.textures.count` | 391 / 391 / 391 | - | 172 / 172 / 172 | - | -56.0% | equal or explained | 0% / 0% |
 | `textAtZoom2.textures.texels` | 93.4M / 93.4M / 93.4M | - | 38.1M / 38.1M / 38.1M | - | -59.2% | equal or explained | 0% / 0% |
@@ -427,8 +465,8 @@ the same):
 | `textAtZoom2.textures.canvasTexels` | 85.8M / 85.8M / 85.8M | - | 38.1M / 38.1M / 38.1M | - | -55.7% | equal or explained | 0% / 0% |
 | `textAtZoom2.textures.pooledCanvases` | 33 / 33 / 33 | - | 0 / 0 / 0 | - | -100.0% | equal or explained | 0% / 0% |
 | `textAtZoom2.textures.pooledCanvasBytes` | 77.0M / 77.0M / 77.0M | - | 0 / 0 / 0 | - | -100.0% | equal or explained | 0% / 0% |
-| `textAtZoom2.memory.privateBytes` | 805.3M / 803.5M / 906.8M | - | 576.3M / 618.6M / 579.1M | - | -28.1% | equal or explained | 13% / 7% |
-| `textAtZoom2.memory.sharedGpuBytes` | 793.4M / 790.9M / 837.5M | - | 504.9M / 497.8M / 501.8M | - | -36.8% | equal or explained | 6% / 1% |
+| `textAtZoom2.memory.privateBytes` | 803.4M / 880.9M / 760.2M | - | 634.7M / 518.3M / 512.8M | - | -35.5% | equal or explained | 15%! / 24%! |
+| `textAtZoom2.memory.sharedGpuBytes` | 798.1M / 810.2M / 801.7M | - | 623.6M / 471.1M / 472.1M | - | -41.1% | equal or explained | 2% / 32%! |
 | `textAtZoom2.memory.dedicatedGpuBytes` | 0 / 0 / 0 | - | 0 / 0 / 0 | - | - | equal or explained | 0% / 0% |
 | `textAtZoom6.textures.count` | 596 / 596 / 596 | - | 172 / 172 / 172 | - | -71.1% | equal or explained | 0% / 0% |
 | `textAtZoom6.textures.texels` | 818.6M / 818.6M / 818.6M | - | 318.2M / 318.2M / 318.2M | - | -61.1% | equal or explained | 0% / 0% |
@@ -437,8 +475,8 @@ the same):
 | `textAtZoom6.textures.canvasTexels` | 761.6M / 761.6M / 761.6M | - | 318.2M / 318.2M / 318.2M | - | -58.2% | equal or explained | 0% / 0% |
 | `textAtZoom6.textures.pooledCanvases` | 48 / 48 / 48 | - | 0 / 0 / 0 | - | -100.0% | equal or explained | 0% / 0% |
 | `textAtZoom6.textures.pooledCanvasBytes` | 440.4M / 440.4M / 440.4M | - | 0 / 0 / 0 | - | -100.0% | equal or explained | 0% / 0% |
-| `textAtZoom6.memory.privateBytes` | 5888.5M / 5832.6M / 5754.2M | - | 4065.5M / 3975.6M / 3569.8M | - | -31.8% | equal or explained | 2% / 12% |
-| `textAtZoom6.memory.sharedGpuBytes` | 5692.8M / 5716.0M / 5677.8M | - | 3671.9M / 3550.6M / 3543.2M | - | -37.6% | equal or explained | 1% / 4% |
+| `textAtZoom6.memory.privateBytes` | 5862.1M / 5953.2M / 5933.5M | - | 3642.2M / 3627.5M / 3954.6M | - | -38.6% | equal or explained | 2% / 9% |
+| `textAtZoom6.memory.sharedGpuBytes` | 5693.4M / 5869.7M / 5691.0M | - | 3548.8M / 3552.3M / 3552.4M | - | -37.6% | equal or explained | 3% / 0% |
 | `textAtZoom6.memory.dedicatedGpuBytes` | 0 / 0 / 0 | - | 0 / 0 / 0 | - | - | equal or explained | 0% / 0% |
 | `perItem.alone.count` | 2 / 2 / 2 | - | 1 / 1 / 1 | - | -50.0% | equal or explained | 0% / 0% |
 | `perItem.alone.texels` | 2.6M / 2.6M / 2.6M | - | 734720 / 734720 / 734720 | - | -72.0% | equal or explained | 0% / 0% |
@@ -454,11 +492,15 @@ the same):
 | `reRasterPeak.keystroke.textureGrowthBytes` | 0 / 0 / 0 | - | 191147 / 191147 / 191147 | - | - | equal or explained | 0% / 0% |
 | `reRasterPeak.keystroke.lentCanvasBytes` | 8.4M / 8.4M / 8.4M | - | 0 / 0 / 0 | - | -100.0% | equal or explained | 0% / 0% |
 | `reRasterPeak.keystroke.canvasLoans` | 1 / 1 / 1 | - | 0 / 0 / 0 | - | -100.0% | equal or explained | 0% / 0% |
+| `reRasterPeak.keystroke.ownCanvases` | 0 / 0 / 0 | - | 1 / 1 / 1 | - | - | equal or explained | 0% / 0% |
+| `reRasterPeak.keystroke.ownCanvasBytes` | 0 / 0 / 0 | - | 3.2M / 3.2M / 3.2M | - | - | equal or explained | 0% / 0% |
 | `reRasterPeak.keystroke.heldAfterBytes` | 0 / 0 / 0 | - | 191147 / 191147 / 191147 | - | - | equal or explained | 0% / 0% |
 | `reRasterPeak.keystrokeItemAlone.growthBytes` | 0 / 0 / 0 | - | 191147 / 191147 / 191147 | - | - | equal or explained | 0% / 0% |
 | `reRasterPeak.keystrokeItemAlone.textureGrowthBytes` | 0 / 0 / 0 | - | 191147 / 191147 / 191147 | - | - | equal or explained | 0% / 0% |
 | `reRasterPeak.keystrokeItemAlone.lentCanvasBytes` | 8.4M / 8.4M / 8.4M | - | 0 / 0 / 0 | - | -100.0% | equal or explained | 0% / 0% |
 | `reRasterPeak.keystrokeItemAlone.canvasLoans` | 1 / 1 / 1 | - | 0 / 0 / 0 | - | -100.0% | equal or explained | 0% / 0% |
+| `reRasterPeak.keystrokeItemAlone.ownCanvases` | 0 / 0 / 0 | - | 1 / 1 / 1 | - | - | equal or explained | 0% / 0% |
+| `reRasterPeak.keystrokeItemAlone.ownCanvasBytes` | 0 / 0 / 0 | - | 3.2M / 3.2M / 3.2M | - | - | equal or explained | 0% / 0% |
 | `reRasterPeak.keystrokeItemAlone.heldAfterBytes` | 0 / 0 / 0 | - | 191147 / 191147 / 191147 | - | - | equal or explained | 0% / 0% |
 | `dragPileUp.peakGrowthBytes` | 0 / 0 / 0 | - | 0 / 0 / 0 | - | - | equal or explained | 0% / 0% |
 | `dragPileUp.peakTextureGrowth` | 0 / 0 / 0 | - | 0 / 0 / 0 | - | - | equal or explained | 0% / 0% |
@@ -468,27 +510,31 @@ the same):
 | `dragPileUp.settledTextures` | 0 / 0 / 0 | - | 0 / 0 / 0 | - | - | equal or explained | 0% / 0% |
 | `dragPileUp.canvasLoans` | 21 / 21 / 21 | - | 0 / 0 / 0 | - | -100.0% | equal or explained | 0% / 0% |
 | `dragPileUp.lentCanvasBytes` | 8.4M / 8.4M / 8.4M | - | 0 / 0 / 0 | - | -100.0% | equal or explained | 0% / 0% |
-| `clamp.settle.frameMs` | 282.3 / 198.9 / 237 | 286.8 | 370.4 / 366.7 / 382.2 | 388.8 | 84.4% **over** | 15% | 35%! / 4% |
-| `clamp.settle.gapMs` | 307.3 / 223.3 / 260 | 314.7 | 536.4 / 525.4 / 540.8 | 563.8 | 135.3% **over** | 15% | 32%! / 3% |
-| `clamp.settle.workMs` | 463.7 / 360.8 / 407.1 | 451.6 | 520.7 / 525.6 / 538.1 | 545.9 | 44.3% **over** | 15% | 25%! / 3% |
+| `dragPileUp.ownCanvases` | 0 / 0 / 0 | - | 0 / 0 / 0 | - | - | equal or explained | 0% / 0% |
+| `dragPileUp.ownCanvasBytes` | 0 / 0 / 0 | - | 0 / 0 / 0 | - | - | equal or explained | 0% / 0% |
+| `clamp.settle.frameMs` | 192.3 / 275.6 / 192.8 | 298.4 | 356.6 / 360.9 / 374.2 | 380.1 | 85.4% **over** | 15% | 43%! / 5% |
+| `clamp.settle.gapMs` | 213.6 / 299.5 / 225.7 | 324.4 | 536.7 / 535.7 / 543.7 | 554.5 | 150.8% **over** | 15% | 38%! / 1% |
+| `clamp.settle.workMs` | 353.6 / 455.7 / 354.6 | 478.6 | 521.1 / 510.3 / 522.2 | 536 | 44.3% **over** | 15% | 29%! / 2% |
 | `clamp.largestTextureAtZoom6.width` | 8192 / 8192 / 8192 | - | 6288 / 6288 / 6288 | - | -23.2% | equal or explained | 0% / 0% |
 | `clamp.largestTextureAtZoom6.height` | 4096 / 4096 / 4096 | - | 2576 / 2576 / 2576 | - | -37.1% | equal or explained | 0% / 0% |
 | `clamp.inkAtZoom2` | 0.1 / 0.1 / 0.1 | - | 0.1 / 0.1 / 0.1 | - | 0.0% | equal or explained | 0% / 0% |
 | `clamp.inkAtZoom6` | 0.2 / 0.2 / 0.2 | - | 0.2 / 0.2 / 0.2 | - | 0.0% | equal or explained | 0% / 0% |
+| `renderReferenceSettle.frameMs` | 452.2 / 518.9 / 467.6 | 514.9 | 556.1 / 466.7 / 576.8 | 628.6 | 3.2% | 15% | 14% / 20%! |
+| `renderReferenceSettle.gapMs` | 851.8 / 918.9 / 792.6 | 920 | 989.2 / 896 / 875.6 | 1046.0 | 10.5% | 15% | 15% / 13% |
+| `renderReferenceSettle.workMs` | 918.1 / 996.5 / 947.2 | 1013.1 | 830.5 / 734.7 / 855.1 | 897.5 | -20.0% | 15% | 8% / 14% |
 | `largestCanvas.alone.width` | 16384 / 16384 / 16384 | - | 16384 / 16384 / 16384 | - | 0.0% | equal or explained | 0% / 0% |
 | `largestCanvas.alone.height` | 16384 / 16384 / 16384 | - | 16384 / 16384 / 16384 | - | 0.0% | equal or explained | 0% / 0% |
 | `largestCanvas.alone.texels` | 268.4M / 268.4M / 268.4M | - | 268.4M / 268.4M / 268.4M | - | 0.0% | equal or explained | 0% / 0% |
-| `largestCanvas.alone.frameMs` | 281.2 / 283.3 / 273 | - | 277.1 / 282.3 / 277.3 | - | 1.5% | 15% | 4% / 2% |
+| `largestCanvas.alone.frameMs` | 276.3 / 273.8 / 275.3 | - | 275.2 / 283.3 / 281.4 | - | 0.5% | 15% | 1% / 3% |
 | `largestCanvas.withTwoMore.width` | 16384 / 16384 / 16384 | - | 16384 / 16384 / 16384 | - | 0.0% | equal or explained | 0% / 0% |
 | `largestCanvas.withTwoMore.height` | 16384 / 16384 / 16384 | - | 16384 / 16384 / 16384 | - | 0.0% | equal or explained | 0% / 0% |
 | `largestCanvas.withTwoMore.texels` | 268.4M / 268.4M / 268.4M | - | 268.4M / 268.4M / 268.4M | - | 0.0% | equal or explained | 0% / 0% |
-| `largestCanvas.withTwoMore.frameMs` | 496 / 506.2 / 480.5 | - | 436 / 501.8 / 484 | - | -9.3% | 15% | 5% / 14% |
+| `largestCanvas.withTwoMore.frameMs` | 451.7 / 449.6 / 453.6 | - | 455.4 / 458.5 / 447.3 | - | -0.5% | 15% | 1% / 2% |
 | `largestCanvas.withThreeMore.width` | 16384 / 16384 / 16384 | - | 16384 / 16384 / 16384 | - | 0.0% | equal or explained | 0% / 0% |
 | `largestCanvas.withThreeMore.height` | 16384 / 16384 / 16384 | - | 16384 / 16384 / 16384 | - | 0.0% | equal or explained | 0% / 0% |
 | `largestCanvas.withThreeMore.texels` | 268.4M / 268.4M / 268.4M | - | 268.4M / 268.4M / 268.4M | - | 0.0% | equal or explained | 0% / 0% |
-| `largestCanvas.withThreeMore.frameMs` | 656.6 / 641.2 / 633.9 | - | 614.2 / 623.2 / 649.7 | - | -3.1% | 15% | 4% / 6% |
+| `largestCanvas.withThreeMore.frameMs` | 529.5 / 597.5 / 572.4 | - | 593.2 / 587.1 / 581.5 | - | 9.8% | 15% | 12% / 2% |
 | `largestCanvas.longStallMs` | 1000 / 1000 / 1000 | - | 1000 / 1000 / 1000 | - | 0.0% | 15% | 0% / 0% |
-
 
 ## Screen views of the lower rows
 
