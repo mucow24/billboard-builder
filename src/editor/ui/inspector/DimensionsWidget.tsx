@@ -1,4 +1,4 @@
-import { BareNumberInput } from './inspectorControls';
+import { BareNumberInput } from './controls/NumberControls';
 import type { DimensionAction } from './selectionInspectorModel';
 
 interface DimensionsWidgetProps {

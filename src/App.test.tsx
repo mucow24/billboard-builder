@@ -13,7 +13,7 @@ import {
   createTextItem,
 } from './editor/document/documentDefaults';
 import { collectLeafItems, DUPLICATE_ITEM_OFFSET } from './editor/document/sceneGraph';
-import type { PersistedUploadedFont } from './editor/fonts';
+import type { PersistedUploadedFont } from './editor/fonts/fontModel';
 import { useEditorStore } from './editor/state/store';
 import { clearDocumentLibrary } from './test/documentLibrary';
 import { resetEditorStore } from './test/editorStore';
@@ -47,10 +47,10 @@ const {
   },
 }));
 
-vi.mock('./editor/fonts', async () => {
+vi.mock('./editor/fonts/browserFontLoader', async () => {
   const actual =
-    await vi.importActual<typeof import('./editor/fonts')>(
-      './editor/fonts',
+    await vi.importActual<typeof import('./editor/fonts/browserFontLoader')>(
+      './editor/fonts/browserFontLoader',
     );
   return {
     ...actual,

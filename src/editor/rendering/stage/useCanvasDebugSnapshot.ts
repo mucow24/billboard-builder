@@ -4,40 +4,20 @@ import type { CanvasItem } from '../../document/documentTypes';
 import { getItemDisplayKind, isLineItem } from '../../document/polygonVertices';
 import {
   getPolygonVertexHandleRects,
-  getShapeHandleRects,
   localToStage,
   RESIZE_HANDLE_NAMES,
   type Point,
   type ResizeHandle,
 } from '../interactionGeometry';
-import type { PointerGestureSource } from '../interactionSession';
 import type { CanvasRendererHandle } from '../renderer/canvasRendererTypes';
 import { getRenderBox } from '../transformGeometry';
 import { useCanvasTestApi } from './canvasTestApi';
-import { getShapeOverlayHandlePoints, hasTransformBox } from './overlayGeometry';
+import { getShapeOverlayHandlePoints } from './overlayGeometry';
 
 // `Window.__BB_TEST__` is declared in `./canvasTestApi.ts`; both files share it.
 //
 // Every `kind` reported here is the display kind: a line (an open polygon) is
 // 'line', so tests can tell it from a closed polygon without reading vertices.
-
-function buildHandleDebug(clientRect: {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}) {
-  return {
-    rightMiddle: {
-      x: clientRect.x + clientRect.width,
-      y: clientRect.y + clientRect.height / 2,
-    },
-    rotater: {
-      x: clientRect.x + clientRect.width / 2,
-      y: clientRect.y - 50,
-    },
-  };
-}
 
 function parseRotationDegrees(transform: string | null): number {
   if (!transform) {
@@ -80,13 +60,12 @@ function readViewportHookPoint(node: HTMLElement | null) {
 }
 
 interface UseCanvasDebugSnapshotParams {
-  beginGroupDrag: (pointer: Point, source?: PointerGestureSource) => void;
+  beginGroupDrag: (pointer: Point) => void;
   beginGroupResize: (
     handle: ResizeHandle,
     pointer: Point,
-    source?: PointerGestureSource,
   ) => void;
-  beginGroupRotate: (pointer: Point, source?: PointerGestureSource) => void;
+  beginGroupRotate: (pointer: Point) => void;
   cropFullImageHandleViewportPoints?: Record<string, Point> | null;
   cropFullImageRotaterViewportPoint?: Point | null;
   cropHandleViewportPoints?: Record<string, Point> | null;
@@ -101,7 +80,6 @@ interface UseCanvasDebugSnapshotParams {
   groupRotaterViewportPoint: Point | null;
   lastTestHookEvent: string | null;
   marqueeViewportRect: { left: number; top: number; width: number; height: number } | null;
-  nodeClientRect: { x: number; y: number; width: number; height: number } | null;
   pan: Point;
   lastDrilldownSource: 'item-hit' | 'stage-surface' | null;
   previewItem: CanvasItem | null;
@@ -116,13 +94,6 @@ interface UseCanvasDebugSnapshotParams {
   selectedNodeIds: string[];
   selectedItemViewportRect: { left: number; top: number; width: number; height: number } | null;
   selectedLineHandleRects: Record<string, { left: number; top: number; width: number; height: number }> | null;
-  selectedNode: {
-    rotation: () => number;
-    scaleX: () => number;
-    scaleY: () => number;
-    x: () => number;
-    y: () => number;
-  } | null;
   rendererReady?: boolean;
   selectedRenderedItem: CanvasItem | null;
   selectedShapeHandleRects: Record<string, { left: number; top: number; width: number; height: number }> | null;
@@ -153,7 +124,6 @@ export function useCanvasDebugSnapshot({
   groupRotaterViewportPoint,
   lastTestHookEvent,
   marqueeViewportRect,
-  nodeClientRect,
   pan,
   lastDrilldownSource,
   previewItem,
@@ -164,7 +134,6 @@ export function useCanvasDebugSnapshot({
   selectedNodeIds,
   selectedItemViewportRect,
   selectedLineHandleRects,
-  selectedNode,
   selectedRenderedItem,
   selectedShapeHandleRects,
   rendererReady = false,
@@ -212,13 +181,6 @@ export function useCanvasDebugSnapshot({
         session?.kind === 'group-rotate'
           ? session.handle ?? null
           : null,
-      activeAnchor:
-        session?.kind === 'resize' ||
-        session?.kind === 'rotate' ||
-        session?.kind === 'group-resize' ||
-        session?.kind === 'group-rotate'
-          ? session.handle ?? null
-          : null,
       cropSession: cropSession
         ? {
             crop: cropSession.crop,
@@ -255,21 +217,6 @@ export function useCanvasDebugSnapshot({
             id: previewItem.id,
           }
         : null,
-      node: selectedNode
-        ? {
-            x: selectedNode.x(),
-            y: selectedNode.y(),
-            rotation: selectedNode.rotation(),
-            scaleX: selectedNode.scaleX(),
-            scaleY: selectedNode.scaleY(),
-          }
-        : null,
-      nodeClientRect,
-      anchorClientRects:
-        selectedRenderedItem && hasTransformBox(selectedRenderedItem)
-          ? getShapeHandleRects(selectedRenderedItem)
-          : null,
-      handles: nodeClientRect ? buildHandleDebug(nodeClientRect) : null,
       lineHandleRects:
         // A line's two ends are its first and last vertex.
         selectedRenderedItem && isLineItem(selectedRenderedItem)
@@ -325,7 +272,6 @@ export function useCanvasDebugSnapshot({
       groupRotaterViewportPoint,
       lastTestHookEvent,
       marqueeViewportRect,
-      nodeClientRect,
       renderedItems.length,
       pan.x,
       pan.y,
@@ -333,7 +279,6 @@ export function useCanvasDebugSnapshot({
       previewItem,
       renderedSelectedItems,
       selectedDocumentItem,
-      selectedNode,
       selectedRenderedItem,
       selectedShapeHandleRects,
       selectedLineHandleRects,

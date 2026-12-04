@@ -4,7 +4,7 @@ import { loadDocumentLibrarySession } from './documentLibrarySession';
 import { runEditorStartup } from './editorStartup';
 import { restoreUploadedFontsForReferences } from './uploadedFontPersistence';
 import type { UploadedFont } from '../editor/document/documentTypes';
-import { loadBundledFonts } from '../editor/fonts';
+import { loadBundledFonts } from '../editor/fonts/browserFontLoader';
 import { defaultCanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
 import { useEditorStore } from '../editor/state/store';
 

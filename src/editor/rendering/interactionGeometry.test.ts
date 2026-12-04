@@ -5,7 +5,6 @@ import {
   getCreatePreview,
   getPolygonVertexHandleRects,
   getSelectionOutlinePoints,
-  getShapeHandleRects,
   getShapeHandlePoints,
   isCreateTool,
   localToStage,
@@ -454,7 +453,7 @@ describe('interaction geometry', () => {
     expect(roundTripped.y).toBeCloseTo(local.y, 5);
   });
 
-  it('builds handle rects and outlines for rotated shapes and line endpoints', () => {
+  it('builds outlines for rotated shapes and handle rects for line endpoints', () => {
     const rectangle = createRectangleItem({
       x: 100,
       y: 120,
@@ -466,12 +465,10 @@ describe('interaction geometry', () => {
       vertices: [{ x: 20, y: 30 }, { x: 120, y: 90 }],
     });
 
-    const rects = getShapeHandleRects(rectangle);
     const outline = getSelectionOutlinePoints(rectangle);
     // A line's endpoint handles are the vertex handles of its open polygon.
     const lineRects = getPolygonVertexHandleRects(line);
 
-    expect(rects['top-left']).toMatchObject({ width: 16, height: 16 });
     expect(outline).toHaveLength(8);
     expect(lineRects).toHaveLength(2);
     expect(lineRects[0]).toMatchObject({ x: 12, y: 22, width: 16, height: 16 });

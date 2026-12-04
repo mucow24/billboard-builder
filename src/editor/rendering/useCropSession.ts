@@ -9,7 +9,6 @@ import {
   createResizeSession,
   createRotateSession,
   type InteractionSession,
-  type PointerGestureSource,
   type SessionWithModifiers,
 } from './interactionSession';
 import {
@@ -36,25 +35,21 @@ type CropInteraction =
       handle: ResizeHandle;
       pointerOffset: Point;
       initialPreviewItem: ImageCanvasItem;
-      source: PointerGestureSource;
     }
   | {
       kind: 'image-pan';
       pointerStart: Point;
       initialPreviewItem: ImageCanvasItem;
-      source: PointerGestureSource;
     }
   | {
       kind: 'full-resize';
       resizeSession: ReturnType<typeof createResizeSession>;
       initialPreviewItem: ImageCanvasItem;
-      source: PointerGestureSource;
     }
   | {
       kind: 'full-rotate';
       rotateSession: ReturnType<typeof createRotateSession>;
       initialPreviewItem: ImageCanvasItem;
-      source: PointerGestureSource;
     };
 
 export interface ImageCropSessionState {
@@ -245,7 +240,6 @@ export function useCropSession({
   const beginCropResize = useCallback((
     handle: ResizeHandle,
     pointer: Point,
-    source: PointerGestureSource = 'stage',
   ) => {
     const current = cropSessionRef.current;
     if (!current) {
@@ -262,12 +256,11 @@ export function useCropSession({
           y: pointer.y - handlePoint.y,
         },
         initialPreviewItem: current.previewItem,
-        source,
       },
     });
   }, [updateCropSession]);
 
-  const beginCropPan = useCallback((pointer: Point, source: PointerGestureSource = 'stage') => {
+  const beginCropPan = useCallback((pointer: Point) => {
     const current = cropSessionRef.current;
     if (!current) {
       return;
@@ -278,7 +271,6 @@ export function useCropSession({
         kind: 'image-pan',
         pointerStart: pointer,
         initialPreviewItem: current.previewItem,
-        source,
       },
     });
   }, [updateCropSession]);
@@ -286,7 +278,6 @@ export function useCropSession({
   const beginCropFullResize = useCallback((
     handle: ResizeHandle,
     pointer: Point,
-    source: PointerGestureSource = 'stage',
   ) => {
     const current = cropSessionRef.current;
     if (!current) {
@@ -301,15 +292,13 @@ export function useCropSession({
           handle,
           pointer,
           orderedItems.filter((entry) => entry.id !== current.itemId),
-          source,
         ),
         initialPreviewItem: current.previewItem,
-        source,
       },
     });
   }, [orderedItems, updateCropSession]);
 
-  const beginCropFullRotate = useCallback((pointer: Point, source: PointerGestureSource = 'stage') => {
+  const beginCropFullRotate = useCallback((pointer: Point) => {
     const current = cropSessionRef.current;
     if (!current) {
       return;
@@ -322,10 +311,8 @@ export function useCropSession({
           current.fullImageItem,
           pointer,
           orderedItems.filter((entry) => entry.id !== current.itemId),
-          source,
         ),
         initialPreviewItem: current.previewItem,
-        source,
       },
     });
   }, [orderedItems, updateCropSession]);

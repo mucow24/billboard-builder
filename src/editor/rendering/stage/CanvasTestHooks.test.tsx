@@ -153,7 +153,6 @@ describe('CanvasTestHooks', () => {
       { x: 120, y: 90 },
       false,
       expect.any(MouseEvent),
-      'overlay',
     );
     expect(beginResize).not.toHaveBeenCalled();
     expect(onTestEvent).toHaveBeenCalledWith('selected-item-overlay');
@@ -226,9 +225,9 @@ describe('CanvasTestHooks', () => {
     });
 
     // A line's ends are the first and last vertex of its open polygon.
-    expect(beginPolygonVertexHandle).toHaveBeenNthCalledWith(1, renderedLine, 0, { x: 30, y: 40 }, 'overlay');
-    expect(beginPolygonVertexHandle).toHaveBeenNthCalledWith(2, renderedLine, 1, { x: 50, y: 60 }, 'overlay');
-    expect(beginGroupResize).toHaveBeenCalledWith('middle-right', { x: 110, y: 70 }, 'overlay');
-    expect(beginGroupRotate).toHaveBeenCalledWith({ x: 90, y: 20 }, 'overlay');
+    expect(beginPolygonVertexHandle).toHaveBeenNthCalledWith(1, renderedLine, 0, { x: 30, y: 40 });
+    expect(beginPolygonVertexHandle).toHaveBeenNthCalledWith(2, renderedLine, 1, { x: 50, y: 60 });
+    expect(beginGroupResize).toHaveBeenCalledWith('middle-right', { x: 110, y: 70 });
+    expect(beginGroupRotate).toHaveBeenCalledWith({ x: 90, y: 20 });
   });
 });

@@ -1,17 +1,16 @@
 /**
  * Thin abstraction layer between business logic and the canvas rendering backend.
  *
- * Targets the three seams where renderer identity leaks into renderer-agnostic code:
- * 1. Event objects (KonvaEventObject → CanvasPointerEvent)
- * 2. Stage handle (Konva.Stage → CanvasRendererHandle)
- * 3. Export API (stage.toDataURL → handle.exportToDataURL)
+ * It covers the three seams where the renderer would otherwise leak into
+ * renderer-agnostic code: pointer events (CanvasPointerEvent), the stage
+ * handle (CanvasRendererHandle) and export (handle.exportToDataURL).
  */
 
-/** Normalized pointer event — replaces KonvaEventObject in event handlers. */
+/** Normalized pointer event, as the event handlers receive it. */
 export interface CanvasPointerEvent {
   /** Pointer position in viewport (stage pixel) coordinates. */
   viewportPointer: { x: number; y: number } | null;
-  /** The underlying browser event (both Konva and PixiJS expose this). */
+  /** The underlying browser event. */
   nativeEvent: MouseEvent | WheelEvent;
   /** Stop propagation within the renderer's scene graph. */
   stopPropagation(): void;
@@ -19,7 +18,7 @@ export interface CanvasPointerEvent {
   isCanvasSurface?: boolean;
 }
 
-/** Abstraction over the renderer's stage/application — replaces Konva.Stage ref. */
+/** Abstraction over the renderer's stage/application. */
 export interface CanvasRendererHandle {
   /** The DOM element containing the canvas (for getBoundingClientRect). */
   getContainerElement(): HTMLElement | null;

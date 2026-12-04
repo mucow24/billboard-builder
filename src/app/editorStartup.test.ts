@@ -7,7 +7,7 @@ import {
   createTextItem,
 } from '../editor/document/documentDefaults';
 import type { ProjectDocument, UploadedFont } from '../editor/document/documentTypes';
-import type { FontLoadOptions } from '../editor/fonts';
+import type { FontLoadOptions } from '../editor/fonts/browserFontLoader';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

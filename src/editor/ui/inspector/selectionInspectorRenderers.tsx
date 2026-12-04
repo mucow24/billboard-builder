@@ -5,13 +5,9 @@ import type { FontOption } from '../FontFamilyPicker';
 import { modKey } from '../toolbarUtils';
 
 import { GradientFillWidget } from './GradientFillWidget';
-import {
-  ActionButtonInput,
-  FontPickerInput,
-  SegmentedSelectInput,
-  ToggleButtonInput,
-  ToggleRowInput,
-} from './inspectorControls';
+import { FontPickerInput } from './controls/FontPickerInput';
+import { SegmentedSelectInput } from './controls/SelectControls';
+import { ActionButtonInput, ToggleButtonInput, ToggleRowInput } from './controls/ToggleControls';
 import { DimensionsWidget } from './DimensionsWidget';
 import type { CustomFieldRenderProps, ResolvedInspectorFieldState, SelectOption } from './selectionInspectorModel';
 import type { DimensionAction } from './selectionInspectorModel';

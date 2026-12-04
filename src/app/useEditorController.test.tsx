@@ -10,7 +10,7 @@ import {
   createTextItem,
 } from '../editor/document/documentDefaults';
 import { collectLeafItems } from '../editor/document/sceneGraph';
-import { parseFontSourceName, type PersistedUploadedFont } from '../editor/fonts';
+import { parseFontSourceName, type PersistedUploadedFont } from '../editor/fonts/fontModel';
 import { useEditorStore } from '../editor/state/store';
 import { loadDocumentLibrarySession } from './documentLibrarySession';
 import { defaultDocumentLibraryService } from '../editor/persistence/documentLibraryService';
@@ -98,9 +98,9 @@ vi.mock('../editor/io/projectFile', async () => {
   };
 });
 
-vi.mock('../editor/fonts', async () => {
+vi.mock('../editor/fonts/browserFontLoader', async () => {
   const actual =
-    await vi.importActual<typeof import('../editor/fonts')>('../editor/fonts');
+    await vi.importActual<typeof import('../editor/fonts/browserFontLoader')>('../editor/fonts/browserFontLoader');
   return {
     ...actual,
     loadBundledFonts: vi.fn(() => ({ first: Promise.resolve(), all: Promise.resolve([]) })),

@@ -29,7 +29,6 @@ describe('useCanvasDebugSnapshot', () => {
         groupRotaterViewportPoint: { x: 180, y: 80 },
         lastTestHookEvent: 'group-overlay',
         marqueeViewportRect: { left: 30, top: 40, width: 50, height: 60 },
-        nodeClientRect: { x: 10, y: 20, width: 80, height: 50 },
         pan: { x: 100, y: 120 },
         lastDrilldownSource: 'item-hit',
         previewItem: preview,
@@ -39,13 +38,6 @@ describe('useCanvasDebugSnapshot', () => {
         selectedNodeIds: [rectangle.id],
         selectedItemViewportRect: { left: 110, top: 140, width: 160, height: 100 },
         selectedLineHandleRects: null,
-        selectedNode: {
-          x: () => rectangle.x,
-          y: () => rectangle.y,
-          rotation: () => rectangle.rotation,
-          scaleX: () => rectangle.scaleX,
-          scaleY: () => rectangle.scaleY,
-        },
         selectedRenderedItem: rectangle,
         selectedShapeHandleRects: { rotater: { left: 140, top: 70, width: 16, height: 16 } },
         session: { kind: 'group-resize', handle: 'middle-right' },
@@ -66,11 +58,6 @@ describe('useCanvasDebugSnapshot', () => {
     );
     expect(result.current.previewItem).toEqual(
       expect.objectContaining({ id: preview.id, x: preview.x, y: preview.y }),
-    );
-    expect(result.current.handles).toEqual(
-      expect.objectContaining({
-        rightMiddle: expect.objectContaining({ x: 90, y: 45 }),
-      }),
     );
     expect(result.current.groupFrame).toEqual(
       expect.objectContaining({ x: 10, y: 20, width: 80, height: 50, rotation: 15 }),
@@ -147,7 +134,6 @@ describe('useCanvasDebugSnapshot', () => {
         groupRotaterViewportPoint: null,
         lastTestHookEvent: null,
         marqueeViewportRect: null,
-        nodeClientRect: null,
         pan: { x: 100, y: 120 },
         lastDrilldownSource: 'stage-surface',
         previewItem: null,
@@ -157,7 +143,6 @@ describe('useCanvasDebugSnapshot', () => {
         selectedNodeIds: ['shape', 'line'],
         selectedItemViewportRect: null,
         selectedLineHandleRects: { start: { left: 10, top: 20, width: 16, height: 16 } },
-        selectedNode: null,
         selectedRenderedItem: rectangle,
         selectedShapeHandleRects: { rotater: { left: 140, top: 70, width: 16, height: 16 } },
         session: { kind: 'group-drag' },

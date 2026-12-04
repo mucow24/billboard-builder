@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { DocumentFontReference, UploadedFont } from '../document/documentTypes';
-import type { PersistedUploadedFont } from '../fonts';
+import type { PersistedUploadedFont } from '../fonts/fontModel';
 import { UploadedFontPersistenceService } from './uploadedFontPersistenceService';
 
 interface MockUploadedFontStore {

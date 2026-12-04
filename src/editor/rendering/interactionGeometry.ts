@@ -183,23 +183,6 @@ export function getShapeHandlePoints(
   ) as Record<ResizeHandle | 'rotater', Point>;
 }
 
-export function getShapeHandleRects(
-  item: CanvasItem
-) {
-  const points = getShapeHandlePoints(item);
-  return Object.fromEntries(
-    Object.entries(points).map(([name, point]) => [
-      name,
-      {
-        x: point.x - HANDLE_SIZE / 2,
-        y: point.y - HANDLE_SIZE / 2,
-        width: HANDLE_SIZE,
-        height: HANDLE_SIZE,
-      },
-    ])
-  ) as Record<ResizeHandle | 'rotater', SnapRect>;
-}
-
 /** One HANDLE_SIZE rect per vertex, centered on it (vertex-editing handles). */
 export function getPolygonVertexHandleRects(item: PolygonCanvasItem): SnapRect[] {
   return item.vertices.map((vertex) => ({

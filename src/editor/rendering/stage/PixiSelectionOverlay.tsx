@@ -14,7 +14,6 @@ import {
   type Point,
   type ResizeHandle,
 } from '../interactionGeometry';
-import type { PointerGestureSource } from '../interactionSession';
 import type { RenderableCanvasItem } from '../renderAdapter';
 import { getRenderBox } from '../transformGeometry';
 import type { HoverOutline } from './hoverOutline';
@@ -193,26 +192,22 @@ export interface PixiSelectionOverlayProps {
     item: Exclude<CanvasItem, GeneratorCanvasItem>,
     handle: ResizeHandle,
     pointer: Point,
-    source?: PointerGestureSource,
   ) => void;
   beginRotate: (
     item: Exclude<CanvasItem, GeneratorCanvasItem>,
     pointer: Point,
-    source?: PointerGestureSource,
   ) => void;
-  beginGroupResize: (handle: ResizeHandle, pointer: Point, source?: PointerGestureSource) => void;
-  beginGroupRotate: (pointer: Point, source?: PointerGestureSource) => void;
+  beginGroupResize: (handle: ResizeHandle, pointer: Point) => void;
+  beginGroupRotate: (pointer: Point) => void;
   beginPolygonVertexHandle: (
     item: PolygonCanvasItem,
     vertexIndex: number,
     pointer: Point,
-    source?: PointerGestureSource,
   ) => void;
   beginPolygonEdgeInsert: (
     item: PolygonCanvasItem,
     edgeIndex: number,
     pointer: Point,
-    source?: PointerGestureSource,
   ) => void;
   selectedPolygonVertexIndex: number | null;
   toCanvasPointer: (pointer: Point) => Point;

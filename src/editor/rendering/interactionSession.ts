@@ -43,7 +43,6 @@ import { insertPolygonVertex, isLineItem } from '../document/polygonVertices';
 import { flattenVisibleLeafNodes } from '../document/sceneGraph';
 
 export type ShapeItem = Exclude<CanvasItem, GeneratorCanvasItem>;
-export type PointerGestureSource = 'stage' | 'overlay';
 
 export interface SelectionFrame {
   bounds: RenderBox;
@@ -62,7 +61,6 @@ interface InteractionSessionBase {
     | 'group-resize'
     | 'group-rotate';
   pointerStart: Point;
-  pointerSource: PointerGestureSource;
   guides: GuideLine[];
   snapDisabled?: boolean;
   snapCache?: SnapCandidateCache;
@@ -601,13 +599,11 @@ export function createCreateSession(
   tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>,
   pointer: Point,
   siblingItems: CanvasItem[] = [],
-  pointerSource: PointerGestureSource = 'stage',
 ): CreateSession {
   return {
     kind: 'create',
     tool,
     pointerStart: pointer,
-    pointerSource,
     previewItem: null,
     siblingItems,
     guides: [],
@@ -619,7 +615,6 @@ export function createDragSession(
   item: CanvasItem,
   pointer: Point,
   siblingItems: CanvasItem[],
-  pointerSource: PointerGestureSource = 'stage',
 ): DragSession {
   return {
     kind: 'drag',
@@ -628,7 +623,6 @@ export function createDragSession(
     previewItem: item,
     siblingItems,
     pointerStart: pointer,
-    pointerSource,
     guides: [],
     snapDisabled: false,
     axisLock: undefined,
@@ -640,7 +634,6 @@ export function createResizeSession(
   handle: ResizeHandle,
   pointer: Point,
   siblingItems: CanvasItem[],
-  pointerSource: PointerGestureSource = 'stage',
 ): ResizeSession {
   const handlePoint = getShapeHandlePoints(item)[handle];
   return {
@@ -650,7 +643,6 @@ export function createResizeSession(
     previewItem: item,
     siblingItems,
     pointerStart: pointer,
-    pointerSource,
     pointerOffset: { x: pointer.x - handlePoint.x, y: pointer.y - handlePoint.y },
     handle,
     guides: [],
@@ -662,7 +654,6 @@ export function createRotateSession(
   item: ShapeItem,
   pointer: Point,
   siblingItems: CanvasItem[],
-  pointerSource: PointerGestureSource = 'stage',
 ): RotateSession {
   return {
     kind: 'rotate',
@@ -671,7 +662,6 @@ export function createRotateSession(
     previewItem: item,
     siblingItems,
     pointerStart: pointer,
-    pointerSource,
     handle: 'rotater',
     guides: [],
     snapDisabled: false,
@@ -683,7 +673,6 @@ export function createPolygonVertexSession(
   vertexIndex: number,
   pointer: Point,
   siblingItems: CanvasItem[],
-  pointerSource: PointerGestureSource = 'stage',
 ): PolygonVertexSession | null {
   const vertex = item.vertices[vertexIndex];
   if (!vertex) return null;
@@ -694,7 +683,6 @@ export function createPolygonVertexSession(
     previewItem: item,
     siblingItems,
     pointerStart: pointer,
-    pointerSource,
     pointerOffset: { x: pointer.x - vertex.x, y: pointer.y - vertex.y },
     vertexIndex,
     insertedVertex: false,
@@ -714,7 +702,6 @@ export function createPolygonEdgeInsertSession(
   edgeIndex: number,
   pointer: Point,
   siblingItems: CanvasItem[],
-  pointerSource: PointerGestureSource = 'stage',
 ): PolygonVertexSession | null {
   const vertices = insertPolygonVertex(item.vertices, edgeIndex);
   if (vertices === item.vertices) return null;
@@ -728,7 +715,6 @@ export function createPolygonEdgeInsertSession(
     previewItem: inserted,
     siblingItems,
     pointerStart: pointer,
-    pointerSource,
     pointerOffset: { x: pointer.x - vertex.x, y: pointer.y - vertex.y },
     vertexIndex,
     insertedVertex: true,
@@ -746,7 +732,6 @@ interface GroupSessionArgs {
 export function createGroupDragSession(
   pointer: Point,
   args: GroupSessionArgs,
-  pointerSource: PointerGestureSource = 'stage',
 ): GroupDragSession | null {
   const { activeSelectionFrame, selectedItems, siblingItems } = args;
   if (!activeSelectionFrame || selectedItems.length <= 1) {
@@ -761,7 +746,6 @@ export function createGroupDragSession(
     bounds: activeSelectionFrame.bounds,
     frameRotation: activeSelectionFrame.rotation,
     pointerStart: pointer,
-    pointerSource,
     currentPointer: pointer,
     guides: [],
     snapDisabled: false,
@@ -772,7 +756,6 @@ export function createGroupResizeSession(
   handle: ResizeHandle,
   pointer: Point,
   args: GroupSessionArgs,
-  pointerSource: PointerGestureSource = 'stage',
 ): GroupResizeSession | null {
   const { activeSelectionFrame, selectedItems, siblingItems } = args;
   if (!activeSelectionFrame || selectedItems.length <= 1) {
@@ -793,7 +776,6 @@ export function createGroupResizeSession(
     bounds,
     frameRotation: rotation,
     pointerStart: pointer,
-    pointerSource,
     pointerOffset: { x: pointer.x - handlePoint.x, y: pointer.y - handlePoint.y },
     // The handle itself, so the frame drawn before the first move is the
     // frame that was grabbed.
@@ -808,7 +790,6 @@ export function createGroupResizeSession(
 export function createGroupRotateSession(
   pointer: Point,
   args: GroupSessionArgs,
-  pointerSource: PointerGestureSource = 'stage',
 ): GroupRotateSession | null {
   const { activeSelectionFrame, selectedItems, siblingItems } = args;
   if (!activeSelectionFrame || selectedItems.length <= 1) {
@@ -823,7 +804,6 @@ export function createGroupRotateSession(
     bounds: activeSelectionFrame.bounds,
     frameRotation: activeSelectionFrame.rotation,
     pointerStart: pointer,
-    pointerSource,
     currentPointer: pointer,
     handle: 'rotater',
     guides: [],

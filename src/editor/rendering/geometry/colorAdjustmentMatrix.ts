@@ -16,7 +16,7 @@ export const IDENTITY_COLOR_MATRIX: ColorMatrix = [
 
 /**
  * Brightness (additive) + contrast (scale around the 0.5 midpoint), matching the
- * Konva-derived formula the editor renders with:
+ * formula the editor renders with:
  *   factor = ((contrast + 100) / 100)^2
  *   v' = v * factor + brightness * factor + 0.5 * (1 - factor)
  * `brightness`/`contrast` are the normalized values from `getRenderableImageAdjustments`.

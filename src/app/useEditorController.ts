@@ -13,7 +13,7 @@ import { useFileIOController } from './useFileIOController';
 import { useFontController } from './useFontController';
 import { useMissingGoogleFonts } from './useMissingGoogleFonts';
 import { useUploadedFontPersistence } from './useUploadedFontPersistence';
-import { findMissingFonts } from '../editor/fonts';
+import { findMissingFonts } from '../editor/fonts/fontRegistry';
 import {
   selectCanRedo,
   selectCanUndo,

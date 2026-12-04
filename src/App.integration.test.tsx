@@ -136,11 +136,18 @@ vi.mock('./editor/persistence/uploadedFontPersistenceService', async () => {
   };
 });
 
-vi.mock('./editor/fonts', async () => {
-  const actual = await vi.importActual<typeof import('./editor/fonts')>('./editor/fonts');
+vi.mock('./editor/fonts/fontRegistry', async () => {
+  const actual = await vi.importActual<typeof import('./editor/fonts/fontRegistry')>('./editor/fonts/fontRegistry');
   return {
     ...actual,
     findMissingFonts: vi.fn(() => []),
+  };
+});
+
+vi.mock('./editor/fonts/browserFontLoader', async () => {
+  const actual = await vi.importActual<typeof import('./editor/fonts/browserFontLoader')>('./editor/fonts/browserFontLoader');
+  return {
+    ...actual,
     loadBundledFonts: (...args: unknown[]) => mockLoadBundledFonts(...args),
     registerFontFile: (...args: unknown[]) => mockRegisterFontFile(...args),
     registerUploadedFontBytes: (...args: unknown[]) => mockRegisterUploadedFontBytes(...args),

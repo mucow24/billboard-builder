@@ -5,14 +5,14 @@ import { Wheel, type ColorResult } from '@uiw/react-color';
 
 import { computeInlinePickerShift, computePickerPosition } from './colorPickerPosition';
 import { useHistoryInteraction } from '../state/useHistoryInteraction';
+import { toStoredHexColor } from '../color/hexColor';
 import {
   commitHexColorInput,
   hexColorToHsla,
   hexColorToHsva,
   hslaToStoredHexColor,
   hsvaToStoredHexColor,
-  toStoredHexColor,
-} from '../ui/colors';
+} from './colors';
 
 interface ColorPickerControlProps {
   disabled?: boolean;
