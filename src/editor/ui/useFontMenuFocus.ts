@@ -1,48 +1,28 @@
 import { useLayoutEffect } from 'react';
-import type {
-  FocusEvent as ReactFocusEvent,
-  KeyboardEvent as ReactKeyboardEvent,
-  MouseEvent as ReactMouseEvent,
-  RefObject,
-} from 'react';
+import type { MouseEvent as ReactMouseEvent, RefObject } from 'react';
 
 /**
  * The menu's Tab stops, in the order of the page: the section headers, the
- * import commands, and the one list the keyboard is in. Stars are not.
+ * import commands, and the one list the keyboard is in. Stars are not. Tab
+ * past either end leaves the menu (`usePopover`): backwards to the trigger,
+ * forwards to Next font.
  */
-const TAB_STOPS = 'button:not([tabindex="-1"]), [role="listbox"][tabindex="0"]';
-
-export type TabOutDirection = 'forward' | 'backward';
+export const FONT_MENU_TAB_STOPS = 'button:not([tabindex="-1"]), [role="listbox"][tabindex="0"]';
 
 interface FontMenuFocusOptions {
-  /** The font control: the focus going there (a click on the trigger) is not the focus leaving. */
-  anchorRef: RefObject<HTMLElement | null>;
   popoverRef: RefObject<HTMLElement | null>;
   scrollerRef: RefObject<HTMLElement | null>;
-  submenuRef: RefObject<HTMLElement | null>;
   /** The list of the section the active row is in; null when no row is active. */
   activeListId: string | null;
-  onClose: (restoreFocus: boolean) => void;
-  /** Tab past the first or the last of the menu's Tab stops. */
-  onTabOut: (direction: TabOutDirection) => void;
 }
 
 /**
  * Where the focus goes in the open menu. Each section's rows are a list of
  * their own, outside which sit its header and the import commands, all of
  * them Tab stops. The arrow keys walk the rows of every section, and the
- * focus follows them from one section's list to the next. Tab past either
- * end leaves the menu, and the menu closes when the focus has gone.
+ * focus follows them from one section's list to the next.
  */
-export function useFontMenuFocus({
-  anchorRef,
-  popoverRef,
-  scrollerRef,
-  submenuRef,
-  activeListId,
-  onClose,
-  onTabOut,
-}: FontMenuFocusOptions) {
+export function useFontMenuFocus({ popoverRef, scrollerRef, activeListId }: FontMenuFocusOptions) {
   // Only while a list has the focus: a header or an import command the
   // keyboard is on keeps it when the pointer opens a submenu elsewhere.
   useLayoutEffect(() => {
@@ -58,39 +38,6 @@ export function useFontMenuFocus({
     }
     document.getElementById(activeListId)?.focus({ preventScroll: true });
   }, [activeListId, popoverRef]);
-
-  /** Tab on the first or the last Tab stop leaves the menu; the others are the browser's. */
-  function handleTab(event: ReactKeyboardEvent<HTMLElement>) {
-    const popover = popoverRef.current;
-    const target = event.target;
-    if (!popover || !(target instanceof Element)) {
-      return;
-    }
-    const beyond = event.shiftKey
-      ? Node.DOCUMENT_POSITION_PRECEDING
-      : Node.DOCUMENT_POSITION_FOLLOWING;
-    const isLastStop = ![...popover.querySelectorAll(TAB_STOPS)].some(
-      (stop) => stop !== target && (target.compareDocumentPosition(stop) & beyond) !== 0,
-    );
-    if (isLastStop) {
-      event.preventDefault();
-      onTabOut(event.shiftKey ? 'backward' : 'forward');
-    }
-  }
-
-  /**
-   * The focus went to something outside the menu, its submenu and the font
-   * control. Focus that goes nowhere (the window losing it) leaves the menu open.
-   */
-  function handleBlur(event: ReactFocusEvent<HTMLElement>) {
-    const next = event.relatedTarget;
-    if (
-      next instanceof Node &&
-      ![anchorRef, popoverRef, submenuRef].some((ref) => ref.current?.contains(next))
-    ) {
-      onClose(false);
-    }
-  }
 
   /**
    * A press in the menu leaves the focus where it is, but for a press on a
@@ -120,5 +67,5 @@ export function useFontMenuFocus({
     }
   }
 
-  return { handleBlur, handleMouseDown, handleTab, moveFocusOutOfSection };
+  return { handleMouseDown, moveFocusOutOfSection };
 }

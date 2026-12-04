@@ -512,7 +512,7 @@ describe('Toolbar', () => {
     });
   });
 
-  it('closes popovers on outside click, escape, and tab', async () => {
+  it('closes popovers on outside click and escape, and Tab on the open trigger enters them', async () => {
     const user = userEvent.setup();
     renderToolbar();
 
@@ -535,7 +535,8 @@ describe('Toolbar', () => {
     expect(screen.getByRole('button', { name: 'Load' })).toBeVisible();
 
     await user.tab();
-    expect(screen.queryByRole('button', { name: 'Load' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Load' })).toBeVisible();
   });
 
   it('keeps the canvas menu open while tabbing between size fields and closes it once focus leaves', async () => {
@@ -552,6 +553,26 @@ describe('Toolbar', () => {
 
     await user.tab();
     expect(screen.queryByRole('button', { name: 'Load' })).not.toBeInTheDocument();
+  });
+
+  // Fault 1 of step D4: the hover close of a flyout and of the inline colour
+  // panel ran while focus was in them, so a size or a hex half typed was lost
+  // when the pointer drifted off.
+  it.each([
+    ['the Size flyout', 'Size', 'Canvas width'],
+    ['the inline colour panel', 'Canvas background', 'Canvas background hex'],
+  ])('keeps %s open while focus is in it after the pointer leaves', async (_name, itemName, fieldLabel) => {
+    const user = userEvent.setup();
+    renderToolbar();
+
+    await user.click(screen.getByRole('button', { name: 'Canvas' }));
+    await user.hover(screen.getByRole('button', { name: itemName }));
+    await user.click(screen.getByLabelText(fieldLabel));
+    await user.keyboard('12');
+    await user.hover(screen.getByTestId('canvas-name-display'));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    expect(screen.getByLabelText(fieldLabel)).toHaveFocus();
   });
 
   it('shows a background color picker in the canvas menu and fires onBackgroundChange', async () => {

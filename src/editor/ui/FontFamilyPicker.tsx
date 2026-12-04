@@ -3,7 +3,8 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 import { groupFontOptions } from '../fonts/fontFamilyGroups';
 import { FontMenu } from './FontMenu';
-import type { TabOutDirection } from './useFontMenuFocus';
+import { usePopover } from './popover/usePopover';
+import { FONT_MENU_TAB_STOPS } from './useFontMenuFocus';
 import {
   buildEntryIndexByFontIndex,
   getFontPreviewFamily,
@@ -55,7 +56,8 @@ export function FontFamilyPicker({
 }: FontFamilyPickerProps) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const nextButtonRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const submenuRef = useRef<HTMLDivElement | null>(null);
   const menuId = useId();
   const [isOpen, setIsOpen] = useState(false);
   // Kept here, not in the menu, so that the sections stay as they were left
@@ -84,12 +86,18 @@ export function FontFamilyPicker({
     }
   }, []);
 
-  // The menu comes after the control in the order of Tab: leaving it
-  // backwards goes to the control, and forwards to what follows the control.
-  const leaveMenu = useCallback((direction: TabOutDirection) => {
-    setIsOpen(false);
-    (direction === 'backward' ? triggerRef : nextButtonRef).current?.focus();
-  }, []);
+  // The whole control is the menu's anchor: a press on Previous or Next font
+  // keeps it open. The menu comes after the trigger in the order of Tab:
+  // leaving it backwards goes to the trigger, and forwards to Next font.
+  const popover = usePopover({
+    isOpen,
+    close: () => setIsOpen(false),
+    triggerRef,
+    anchorRef: rootRef,
+    panelRef: popoverRef,
+    alsoInside: submenuRef,
+    stops: FONT_MENU_TAB_STOPS,
+  });
 
   function selectFont(index: number) {
     const selectedFont = fonts[index];
@@ -137,6 +145,7 @@ export function FontFamilyPicker({
   }
 
   function handleTriggerKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
+    popover.handleTriggerKeyDown(event);
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       if (disabled) {
         return;
@@ -191,7 +200,6 @@ export function FontFamilyPicker({
         </span>
       </button>
       <button
-        ref={nextButtonRef}
         aria-label="Next font"
         className="font-family-picker-cycle-button"
         disabled={disabled}
@@ -204,6 +212,8 @@ export function FontFamilyPicker({
       {isOpen ? (
         <FontMenu
           anchorRef={rootRef}
+          popoverRef={popoverRef}
+          submenuRef={submenuRef}
           collapsedSections={collapsedSections}
           entries={entries}
           menuId={menuId}
@@ -212,8 +222,8 @@ export function FontFamilyPicker({
           selectedFontIndex={mixed ? -1 : selectedIndex}
           triggerRef={triggerRef}
           onClose={closePicker}
+          onPopoverKeyDown={popover.handlePanelKeyDown}
           onSelect={selectFont}
-          onTabOut={leaveMenu}
           onToggleSection={toggleSection}
         />
       ) : null}
