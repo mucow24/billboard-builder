@@ -37,7 +37,7 @@ import type {
   TextCanvasItem,
 } from '../../document/documentTypes';
 import { drawnText, getTextFontRegistrationCount, textFontFamilies } from '../../fonts/emojiFallback';
-import { subscribeToFontRegistrations } from '../../fonts/fontRegistrations';
+import { subscribeToFonts } from '../../fonts/fontRegistry';
 import { usesBold } from '../../document/boldWeight';
 import { getDrawnFontItem, getRenderableCombinedFontStyle } from '../../fonts/fontStyles';
 import { getRenderableImageAdjustments } from '../../document/renderableImageAdjustments';
@@ -742,7 +742,7 @@ function VectorTextOutline({
 // answer. Measured before the declaration's font was registered, it describes a
 // fallback font, so it is dropped whenever a font is registered. This runs
 // before React re-renders the text layers that follow the registration.
-subscribeToFontRegistrations(() => CanvasTextMetrics.clearMetrics());
+subscribeToFonts(() => CanvasTextMetrics.clearMetrics());
 
 // Memoised: every render gives each Pixi text a new style object, which Pixi
 // takes as a new style and rasterises the text for again. So this renders only
@@ -773,7 +773,7 @@ const PixiTextContent = memo(function PixiTextContent({
   // emoji fallback counts for every item: the text may have characters only it
   // can draw.
   const hasBold = usesBold(item);
-  const fontRegistrations = useSyncExternalStore(subscribeToFontRegistrations, () =>
+  const fontRegistrations = useSyncExternalStore(subscribeToFonts, () =>
     getTextFontRegistrationCount(item.fontFamily, hasBold),
   );
 

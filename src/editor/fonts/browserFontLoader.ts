@@ -2,15 +2,8 @@ import type { UploadedFont } from '../document/documentTypes';
 import { isEmojiFallbackFamily } from '../document/emojiFallbackFamily';
 import { fontEntriesForFile, type ParsedFontMetadata } from '../document/fontEntries';
 import { EMOJI_FALLBACK_UNICODE_RANGE } from './emojiFallback';
-import { announceFontRegistration } from './fontRegistrations';
+import { addRegisteredFont } from './fontRegistry';
 import { parseFontSourceName, type PersistedUploadedFont } from './fontModel';
-
-/**
- * The font file behind each face this module added to `document.fonts`. A
- * `FontFace` does not expose its source, so this is the only way back from a face
- * to its file.
- */
-const registeredFontFiles = new WeakMap<FontFace, UploadedFont>();
 
 const bundledFontUrls = import.meta.glob('../../assets/fonts/*.{ttf,otf,woff,woff2}', {
   query: '?url',
@@ -53,8 +46,9 @@ async function loadFontFace(
 
 /**
  * Add a loaded face to `document.fonts`, which is what lets text render with it,
- * and remember its file. The order of these calls matters: among faces with the
- * same family, weight and style, text renders with the one added last.
+ * and its file to the registry (`fontRegistry`). The order of these calls
+ * matters: among faces with the same family, weight and style, text renders
+ * with the one added last.
  */
 function registerFontFace(
   fontFace: FontFace,
@@ -69,37 +63,9 @@ function registerFontFace(
     style: metadata.style,
     kind,
   };
-  registeredFontFiles.set(fontFace, font);
   // Text already on the canvas in this family was drawn without this face.
-  announceFontRegistration(metadata.family);
+  addRegisteredFont(font);
   return font;
-}
-
-/**
- * Every bundled and uploaded font file registered so far, in `document.fonts`
- * order. That is the order the browser matches faces in: among faces with the
- * same family, weight and style, the last one added is the one text renders with.
- *
- * It is not filename order. Bundled fonts load in parallel and join
- * `document.fonts` as each finishes, so the order differs from one page load to
- * the next. The exception is files with the same family, weight and style (e.g.
- * "Example Bold Italic.otf" and "Example Bold Oblique.otf"): `loadFontEntries`
- * registers those in filename order, so the same one comes last, and is rendered
- * with, on every page load. Resolve against this list, not a sorted one, to get
- * the file the canvas is actually using.
- */
-export function listRegisteredFonts(): UploadedFont[] {
-  if (typeof document === 'undefined' || !document.fonts) {
-    return [];
-  }
-  const fonts: UploadedFont[] = [];
-  for (const fontFace of document.fonts) {
-    const font = registeredFontFiles.get(fontFace);
-    if (font) {
-      fonts.push(font);
-    }
-  }
-  return fonts;
 }
 
 /**

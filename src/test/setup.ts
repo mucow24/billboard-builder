@@ -4,10 +4,17 @@ import '@testing-library/jest-dom';
 // tests. For an empty one per test, use `freshIndexedDbPerTest`. Requests
 // complete on macrotasks, so code that reaches it runs on real timers.
 import 'fake-indexeddb/auto';
-import { vi } from 'vitest';
+import { afterEach, vi } from 'vitest';
 
+import { resetFontRegistry } from '../editor/fonts/fontRegistry';
 import { FakeCanvasRenderingContext2D, fakeGetContext } from './fakeCanvasContext';
 import { FakeLockManager } from './fakeWebLocks';
+
+// The font registry is module state that outlives a test: every test starts
+// with no font registered.
+afterEach(() => {
+  resetFontRegistry();
+});
 
 class TestFontFace {
   family: string;

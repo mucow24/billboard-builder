@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createTextItem } from '../document/documentDefaults';
-import { announceFontRegistration } from '../fonts/fontRegistrations';
+import { registerTestFont } from '../../test/registerTestFont';
 import { createCanvasTextMeasurer } from './canvasTextMeasurer';
 
 /**
@@ -49,7 +49,7 @@ beforeEach(() => {
   fakedFamilies.clear();
   drawn.length = 0;
   // Forgets what earlier tests compared.
-  announceFontRegistration('Any');
+  registerTestFont('Any');
 });
 
 describe('drawsBoldAsRegular', () => {
@@ -88,7 +88,7 @@ describe('drawsBoldAsRegular', () => {
     expect(measurer.drawsBoldAsRegular(bold('Late'), 'H')).toBe(true);
     fakedFamilies.add('Late');
     expect(measurer.drawsBoldAsRegular(bold('Late'), 'H')).toBe(true);
-    announceFontRegistration('Late');
+    registerTestFont('Late');
     expect(measurer.drawsBoldAsRegular(bold('Late'), 'H')).toBe(false);
   });
 });

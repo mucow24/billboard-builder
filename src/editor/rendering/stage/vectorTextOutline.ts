@@ -32,16 +32,14 @@
 import type { TextCanvasItem } from '../../document/documentTypes';
 import { parseRichText } from '../../document/richText';
 import { EMOJI_FALLBACK_FAMILY } from '../../document/emojiFallbackFamily';
-import { listRegisteredFonts } from '../../fonts/browserFontLoader';
 import {
   drawnText,
   getTextFontRegistrationCount,
   isInEmojiFallbackRange,
 } from '../../fonts/emojiFallback';
 import { toFontReference } from '../../fonts/fontModel';
-import { subscribeToFontRegistrations } from '../../fonts/fontRegistrations';
 import { drawnFontOf } from '../../document/boldWeight';
-import { findFontForVariant } from '../../fonts/fontRegistry';
+import { findFontForVariant, registeredFonts, subscribeToFonts } from '../../fonts/fontRegistry';
 import { browserFontDeps } from '../../io/svg/browserSvgExport';
 import { canvasTextMeasure } from '../../text/canvasTextMeasurer';
 import { syntheticStyle } from '../../text/documentFontBytes';
@@ -76,7 +74,7 @@ const mayUseFallback = (text: string) => [...drawnText(text)].some(isInEmojiFall
  * and leaves the outline to the browser.
  */
 export function hasFakedBold(item: TextCanvasItem): boolean {
-  const registered = listRegisteredFonts();
+  const registered = registeredFonts();
   return textItemsOf(item).some((run) => {
     // Bold that a heavier weight of the typeface draws is not faked.
     const drawn = drawnFontOf(run, registered);
@@ -151,7 +149,7 @@ const ownKey = (run: TextCanvasItem) =>
 // where a heavier weight of its typeface draws its bold (`drawnFontOf`): two
 // bold runs may need the fallback in different weights.
 const fallbackKey = (run: TextCanvasItem) =>
-  `fallback|${drawnFontOf(run, listRegisteredFonts()).fontWeight}|${run.fontStyle}|${getTextFontRegistrationCount(EMOJI_FALLBACK_FAMILY)}`;
+  `fallback|${drawnFontOf(run, registeredFonts()).fontWeight}|${run.fontStyle}|${getTextFontRegistrationCount(EMOJI_FALLBACK_FAMILY)}`;
 
 function changed(): void {
   version += 1;
@@ -160,7 +158,7 @@ function changed(): void {
 
 // A file registered for a family may be the one the browser now draws with:
 // what was read for the family before is dropped.
-subscribeToFontRegistrations(() => {
+subscribeToFonts(() => {
   let dropped = false;
   for (const [key, kept] of fonts) {
     if (kept.registrations === getTextFontRegistrationCount(kept.family)) continue;
@@ -250,7 +248,7 @@ export function requestFontOutlines(item: TextCanvasItem): void {
     if (own && (!own.ok || !needsFallback(own.font, run) || fonts.has(fallbackKey(run)))) continue;
 
     // Every registered family has a file, which is all the document's own font list says.
-    const deps = browserFontDeps(listRegisteredFonts().map(toFontReference));
+    const deps = browserFontDeps(registeredFonts().map(toFontReference));
     const all = ensureRead(ownKey(run), run.fontFamily, () => deps.loadFontBytes(run))
       .then(() => {
         const read = fonts.get(ownKey(run))?.read;

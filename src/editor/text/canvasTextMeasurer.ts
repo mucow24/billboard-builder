@@ -1,5 +1,5 @@
 import type { TextCanvasItem } from '../document/documentTypes';
-import { subscribeToFontRegistrations } from '../fonts/fontRegistrations';
+import { perFontsVersion } from '../fonts/fontRegistry';
 import { getRenderableCanvasFontDeclaration } from '../fonts/fontStyles';
 import { measureFirstBaseline } from './textBaseline';
 import { inkWidthOf } from './textMeasurement';
@@ -16,8 +16,7 @@ const BOLD_PROBE_CANVAS_SIZE = BOLD_PROBE_FONT_SIZE * 2;
 // What `drawsBoldAsRegular` has drawn and compared, by the bold declaration
 // and the sample. A file registered later may be the one the browser draws
 // with from then on, so a registration forgets all of it.
-const drawnAsRegular = new Map<string, boolean>();
-subscribeToFontRegistrations(() => drawnAsRegular.clear());
+const drawnAsRegular = perFontsVersion(() => new Map<string, boolean>());
 let probe: CanvasRenderingContext2D | null | undefined;
 /** The pixels of `sample` drawn with `font`, on a canvas of its own. */
 const drawn = (font: string, sample: string): Uint8ClampedArray | null => {
@@ -65,7 +64,8 @@ export function createCanvasTextMeasurer(): TextMeasure {
       const probed = { ...item, fontSize: BOLD_PROBE_FONT_SIZE };
       const bold = getRenderableCanvasFontDeclaration(probed);
       const key = `${bold}\n${sample}`;
-      let same = drawnAsRegular.get(key);
+      const kept = drawnAsRegular();
+      let same = kept.get(key);
       if (same === undefined) {
         const boldPixels = drawn(bold, sample);
         const regularPixels = drawn(getRenderableCanvasFontDeclaration({ ...probed, fontWeight: 'normal' }), sample);
@@ -76,7 +76,7 @@ export function createCanvasTextMeasurer(): TextMeasure {
           regularPixels !== null &&
           regularPixels.some((value) => value !== 0) &&
           boldPixels.every((value, index) => value === regularPixels[index]);
-        drawnAsRegular.set(key, same);
+        kept.set(key, same);
       }
       return same;
     },

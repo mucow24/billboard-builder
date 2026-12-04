@@ -1,28 +1,20 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createTextItem } from '../document/documentDefaults';
 import type { UploadedFont } from '../document/documentTypes';
-import { announceFontRegistration } from './fontRegistrations';
+import { registerTestFont } from '../../test/registerTestFont';
 import { getDrawnFontItem, getRenderableCanvasFontDeclaration, getRenderableCombinedFontStyle } from './fontStyles';
 
-const registered: UploadedFont[] = [];
-
-vi.mock(import('./browserFontLoader'), () => ({
-  listRegisteredFonts: () => registered,
-}));
-
 function register(family: string, weight: UploadedFont['weight'] = '400') {
-  registered.push({ family, sourceName: `${family}.ttf`, weight, style: 'normal', kind: 'bundled' });
-  announceFontRegistration(family);
+  registerTestFont(family, { weight });
 }
 
 describe('the font bold text is drawn with', () => {
   beforeEach(() => {
-    registered.length = 0;
-    // A font set that can be listed and has every variant asked for.
+    // A font set that has every variant asked for.
     Object.defineProperty(document, 'fonts', {
       configurable: true,
-      value: { check: () => true, addEventListener: () => undefined, [Symbol.iterator]: () => [].values() },
+      value: { check: () => true },
     });
   });
 

@@ -3,15 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTextItem } from '../../document/documentDefaults';
 import type { TextCanvasItem, UploadedFont } from '../../document/documentTypes';
 import { EMOJI_FALLBACK_FAMILY } from '../../document/emojiFallbackFamily';
-import { announceFontRegistration } from '../../fonts/fontRegistrations';
+import { addRegisteredFont } from '../../fonts/fontRegistry';
 import type { FontBytes, FontOutlineProvider, OutlineFont, TextOutlineShape } from '../../text/types';
 import { fakeOutlineFont } from '../../../test/svgExportFakes';
 
-// The fonts registered with the browser, as each test has them.
-const registered: UploadedFont[] = [];
-vi.mock(import('../../fonts/browserFontLoader'), () => ({
-  listRegisteredFonts: () => registered,
-}));
+// Register files with the font registry, as the font loader does.
+const register = (...fonts: UploadedFont[]) => fonts.forEach(addRegisteredFont);
 
 // How font files are read: every test sets what its loaders answer.
 const loadFontBytes = vi.fn<(item: TextCanvasItem) => Promise<FontBytes>>();
@@ -82,7 +79,6 @@ const EMOJI = String.fromCodePoint(0x1f600);
 const latinOnly: OutlineFont = { ...fakeOutlineFont, hasGlyph: (ch) => (ch.codePointAt(0) ?? 0) < 0x80 };
 
 beforeEach(() => {
-  registered.length = 0;
   drawnAsRegular.clear();
   fontOfBytes.clear();
   loadFontBytes.mockReset();
@@ -92,18 +88,18 @@ beforeEach(() => {
 
 describe('hasFakedBold', () => {
   it('is false where the family has a bold file', () => {
-    registered.push(font('Thin', '400'), font('Thin', '700'));
+    register(font('Thin', '400'), font('Thin', '700'));
     expect(hasFakedBold(text({ fontWeight: 'bold' }))).toBe(false);
   });
 
   it('is true for bold text in a family with a regular file only', () => {
-    registered.push(font('Thin', '400'));
+    register(font('Thin', '400'));
     expect(hasFakedBold(text({ fontWeight: 'bold' }))).toBe(true);
     expect(hasFakedBold(text({ fontWeight: 'normal' }))).toBe(false);
   });
 
   it('is false where a heavier weight of the typeface draws the bold', () => {
-    registered.push(font('Foo Light', '400'), font('Foo SemiBold', '400'));
+    register(font('Foo Light', '400'), font('Foo SemiBold', '400'));
     expect(hasFakedBold(text({ fontWeight: 'bold', fontFamily: 'Foo Light' }))).toBe(false);
     expect(hasFakedBold(text({ fontFamily: 'Foo Light', text: 'A<b>B</b>' }))).toBe(false);
     // The heaviest weight has nothing heavier: its bold is faked.
@@ -115,13 +111,13 @@ describe('hasFakedBold', () => {
   });
 
   it('is true for a bold run tagged in regular text', () => {
-    registered.push(font('Thin', '400'));
+    register(font('Thin', '400'));
     expect(hasFakedBold(text({ text: 'A<b>B</b>' }))).toBe(true);
     expect(hasFakedBold(text({ text: 'A<i>B</i>' }))).toBe(false);
   });
 
   it('is true where only the emoji fallback has no bold file, for text that may use it', () => {
-    registered.push(font('Thin', '400'), font('Thin', '700'), font(EMOJI_FALLBACK_FAMILY, '400'));
+    register(font('Thin', '400'), font('Thin', '700'), font(EMOJI_FALLBACK_FAMILY, '400'));
     expect(hasFakedBold(text({ fontWeight: 'bold', text: 'AB' }))).toBe(false);
     expect(hasFakedBold(text({ fontWeight: 'bold', text: `A${EMOJI}` }))).toBe(true);
   });
@@ -130,7 +126,7 @@ describe('hasFakedBold', () => {
 describe('wantsVectorOutline', () => {
   const fakedBold = { fontWeight: 'bold' as const, stroke: '#ff0000ff', strokeWidth: 4 };
   beforeEach(() => {
-    registered.push(font('Thin', '400'));
+    register(font('Thin', '400'));
   });
 
   it('wants one for an outlined text with faked bold and a see-through fill', () => {
@@ -241,7 +237,7 @@ describe('the fonts read for an item', () => {
 
   it('keeps the fallback by the weight a bold run is drawn in: real bold and faked bold each get their own', async () => {
     // Bold "Foo Light" is drawn in "Foo SemiBold", regular; bold "Foo SemiBold" has its bold faked.
-    registered.push(font('Foo Light', '400'), font('Foo SemiBold', '400'));
+    register(font('Foo Light', '400'), font('Foo SemiBold', '400'));
     const regularFallback: OutlineFont = { ...fakeOutlineFont };
     const boldFallback: OutlineFont = { ...fakeOutlineFont };
     loadFontBytes.mockResolvedValue(bytesFor(latinOnly));
@@ -295,7 +291,7 @@ describe('the fonts read for an item', () => {
     await fontOutlinesSettled();
     const before = fontOutlinesVersion();
 
-    announceFontRegistration('Thin');
+    register(font('Thin', '400'));
     expect(fontOutlinesVersion()).toBeGreaterThan(before);
     expect(peekFontOutlines(item)).toBeNull();
     requestFontOutlines(item);

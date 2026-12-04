@@ -26,7 +26,7 @@ export interface FontByteLoaders {
  * them), so the file is chosen at export time from `registeredFonts`: the one
  * matching the item's weight and style, or the nearest the family has (see
  * `findFontForVariant`). `registeredFonts` must be in registration order
- * (`listRegisteredFonts`) so that a family with two files for one variant exports
+ * (`registeredFonts`) so that a family with two files for one variant exports
  * with the one the canvas renders with.
  *
  * If none of the family's files are registered in this session, the document's

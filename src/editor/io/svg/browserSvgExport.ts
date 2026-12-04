@@ -1,5 +1,6 @@
 import type { ProjectDocument } from '../../document/documentTypes';
-import { getBundledFontUrl, listRegisteredFonts } from '../../fonts/browserFontLoader';
+import { getBundledFontUrl } from '../../fonts/browserFontLoader';
+import { registeredFonts } from '../../fonts/fontRegistry';
 import { defaultUploadedFontPersistenceService } from '../../persistence/uploadedFontPersistenceService';
 import { canvasTextMeasure } from '../../text/canvasTextMeasurer';
 import { createDocumentFontLoader, createFallbackFontLoader, type FontByteLoaders } from '../../text/documentFontBytes';
@@ -29,7 +30,7 @@ export function runSvgExport(doc: ProjectDocument): Promise<SvgExportResult> {
 export function browserFontDeps(
   fonts: ProjectDocument['fonts'],
 ): Pick<ExportToSvgDeps, 'loadFontBytes' | 'loadFallbackFontBytes'> {
-  const registeredFonts = listRegisteredFonts();
+  const registered = registeredFonts();
   const loaders: FontByteLoaders = {
     loadBundledBytes: async (sourceName) => {
       const url = getBundledFontUrl(sourceName);
@@ -44,7 +45,7 @@ export function browserFontDeps(
   };
 
   return {
-    loadFontBytes: createDocumentFontLoader({ fonts }, registeredFonts, loaders),
-    loadFallbackFontBytes: createFallbackFontLoader(registeredFonts, loaders),
+    loadFontBytes: createDocumentFontLoader({ fonts }, registered, loaders),
+    loadFallbackFontBytes: createFallbackFontLoader(registered, loaders),
   };
 }

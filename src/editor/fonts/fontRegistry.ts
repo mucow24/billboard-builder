@@ -1,4 +1,124 @@
+/**
+ * The font files registered with the browser, and the one place that knows of
+ * them.
+ *
+ * Whatever is drawn or measured through a canvas font declaration uses what
+ * the browser has for the family at that moment: a fallback font, if the
+ * family's own file has not been registered yet. The browser sends no event
+ * when a face that is already loaded joins `document.fonts`, which is how this
+ * app adds all of its fonts, so the font loader (`registerFontFace` in
+ * `browserFontLoader`) adds each file here, after its face.
+ *
+ * What changed is told three ways, each for its own kind of user:
+ * - A version, which changes with every registration: for caches of cheap
+ *   answers, which rebuild when it has moved (`perFontsVersion`). No cache
+ *   subscribes.
+ * - `getFontRegistrationCount` and `getTypefaceRegistrationCount`, which
+ *   change only for their own family or typeface: what a text's drawing is
+ *   keyed on. A text is rasterised anew for its own fonts, not for each of the
+ *   two hundred bundled files that register after the canvas is shown.
+ * - `subscribeToFonts`, for React's `useSyncExternalStore` and for the few that
+ *   must act at the moment of a registration (Pixi's text metrics).
+ */
+import { fontFamilyGroupKey } from '../document/boldWeight';
 import type { DocumentFontReference, UploadedFont } from '../document/documentTypes';
+
+/** Every registered file, in registration order. Replaced on each registration, never changed. */
+let fonts: readonly UploadedFont[] = [];
+let version = 0;
+const registrationsByFamily = new Map<string, number>();
+const registrationsByTypeface = new Map<string, number>();
+const listeners = new Set<() => void>();
+
+/** The browser matches family names without regard to case. */
+function familyKey(family: string): string {
+  return family.trim().toLowerCase();
+}
+
+/**
+ * Every bundled and uploaded font file registered so far, in the order their
+ * faces joined `document.fonts`. That is the order the browser matches faces
+ * in: among faces with the same family, weight and style, the last one added
+ * is the one text renders with.
+ *
+ * It is not filename order. Bundled fonts load in parallel and register as
+ * each finishes, so the order differs from one page load to the next, except
+ * among files with the same family, weight and style, which the loader
+ * registers in filename order (`loadFontEntriesInStages`). Resolve against this
+ * list, not a sorted one, to get the file the canvas is actually using.
+ */
+export function registeredFonts(): readonly UploadedFont[] {
+  return fonts;
+}
+
+/**
+ * How many faces have been registered for `family` since the page loaded. The
+ * number changes exactly when what the browser can draw that family with may
+ * have changed, and never because of another family.
+ */
+export function getFontRegistrationCount(family: string): number {
+  return registrationsByFamily.get(familyKey(family)) ?? 0;
+}
+
+/**
+ * How many faces have been registered for every weight of `family`'s typeface
+ * (see `fontFamilyGroupKey`) since the page loaded. Bold text is drawn in a
+ * heavier weight of its typeface where one is registered (`boldWeight`), so
+ * this is the number that changes when what text set in `family` is drawn with
+ * may have changed.
+ *
+ * Kept as counters rather than counted from `registeredFonts`: it is asked for
+ * by every text item on every registration and every render.
+ */
+export function getTypefaceRegistrationCount(family: string): number {
+  return registrationsByTypeface.get(fontFamilyGroupKey(family)) ?? 0;
+}
+
+/** Calls `listener` after every registration, of any family. Returns the unsubscribe function. */
+export function subscribeToFonts(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** For the font loader alone: call once `font`'s face has joined `document.fonts`. */
+export function addRegisteredFont(font: UploadedFont): void {
+  fonts = [...fonts, font];
+  version += 1;
+  const key = familyKey(font.family);
+  registrationsByFamily.set(key, (registrationsByFamily.get(key) ?? 0) + 1);
+  const typeface = fontFamilyGroupKey(font.family);
+  registrationsByTypeface.set(typeface, (registrationsByTypeface.get(typeface) ?? 0) + 1);
+  for (const listener of [...listeners]) {
+    listener();
+  }
+}
+
+/**
+ * A getter for a value made by `create` that is made anew once a font has
+ * been registered since: for caches of answers that a new file may change.
+ */
+export function perFontsVersion<T>(create: () => T): () => T {
+  let made: { value: T; version: number } | null = null;
+  return () => {
+    if (made?.version !== version) made = { value: create(), version };
+    return made.value;
+  };
+}
+
+/**
+ * Visible for tests: forget every registration. Every cache built with
+ * `perFontsVersion` is made anew after it. `src/test/setup.ts` calls it after
+ * each test.
+ * @internal
+ */
+export function resetFontRegistry(): void {
+  fonts = [];
+  version += 1;
+  registrationsByFamily.clear();
+  registrationsByTypeface.clear();
+}
 
 /**
  * The font file a family renders with at the given weight and style — the choice

@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PersistedUploadedFont } from './fontModel';
-import { getFontRegistrationCount, subscribeToFontRegistrations } from './fontRegistrations';
+import { getFontRegistrationCount, registeredFonts, subscribeToFonts } from './fontRegistry';
 import {
-  listRegisteredFonts,
   loadBundledFonts,
   loadFontEntriesInStages,
   registerFontFile,
@@ -237,7 +236,7 @@ describe('browser font loader', () => {
   // browser sends no event for a face that joins the font set already loaded.
   it('announces a font once the browser can render with it, and not before', async () => {
     const registeredWhenAnnounced: number[] = [];
-    const unsubscribe = subscribeToFontRegistrations(() => {
+    const unsubscribe = subscribeToFonts(() => {
       registeredWhenAnnounced.push(vi.mocked(document.fonts.add).mock.calls.length);
     });
     try {
@@ -521,7 +520,7 @@ describe('browser font loader', () => {
     });
   });
 
-  describe('listRegisteredFonts', () => {
+  describe('the registry', () => {
     beforeEach(stubFontSet);
 
     it('lists registered files in the order their faces joined document.fonts, not filename order', async () => {
@@ -530,12 +529,12 @@ describe('browser font loader', () => {
       // Nothing is listed until its face has loaded and been added. The Bold
       // file is listed twice: as Poster's bold face and as "Poster Bold".
       const boldOnly = ['Poster Bold.otf', 'Poster Bold.otf'];
-      expect(listRegisteredFonts().map((font) => font.sourceName)).toEqual(boldOnly);
+      expect(registeredFonts().map((font) => font.sourceName)).toEqual(boldOnly);
 
       // The later of the two regular files finishes loading first. It is not
       // listed yet: its face waits for the earlier file's.
       await finishLoad('/deferred/poster-regular.ttf');
-      expect(listRegisteredFonts().map((font) => font.sourceName)).toEqual(boldOnly);
+      expect(registeredFonts().map((font) => font.sourceName)).toEqual(boldOnly);
       await finishLoad('/deferred/poster-book.otf');
       const fonts = await loading;
 
@@ -546,7 +545,7 @@ describe('browser font loader', () => {
         'Poster Bold.otf',
       ]);
       // ...while the registry reports the order the browser matches faces in.
-      expect(listRegisteredFonts()).toEqual([
+      expect(registeredFonts()).toEqual([
         { family: 'Poster', sourceName: 'Poster Bold.otf', weight: '700', style: 'normal', kind: 'bundled' },
         { family: 'Poster Bold', sourceName: 'Poster Bold.otf', weight: '400', style: 'normal', kind: 'bundled' },
         { family: 'Poster', sourceName: 'Poster Book.otf', weight: '400', style: 'normal', kind: 'bundled' },
@@ -565,7 +564,7 @@ describe('browser font loader', () => {
         bytes: new Uint8Array([1]).buffer,
       });
 
-      expect(listRegisteredFonts()).toEqual([
+      expect(registeredFonts()).toEqual([
         { family: 'Good One', sourceName: 'Good-One.ttf', weight: '400', style: 'normal', kind: 'bundled' },
         { family: 'Good One', sourceName: 'GoodOne-Bold.ttf', weight: '700', style: 'normal', kind: 'uploaded' },
         { family: 'Good One Bold', sourceName: 'GoodOne-Bold.ttf', weight: '400', style: 'normal', kind: 'uploaded' },
@@ -581,16 +580,10 @@ describe('browser font loader', () => {
           ['src/assets/fonts/Good-One.ttf', '/fonts/good-one.ttf'],
         ]);
 
-        expect(listRegisteredFonts().map((font) => font.sourceName)).toEqual(['Good-One.ttf']);
+        expect(registeredFonts().map((font) => font.sourceName)).toEqual(['Good-One.ttf']);
       } finally {
         warnSpy.mockRestore();
       }
-    });
-
-    it('lists nothing where the browser has no font set', () => {
-      Object.defineProperty(document, 'fonts', { configurable: true, value: undefined });
-
-      expect(listRegisteredFonts()).toEqual([]);
     });
   });
 });

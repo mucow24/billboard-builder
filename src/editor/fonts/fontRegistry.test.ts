@@ -1,10 +1,99 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { UploadedFont } from '../document/documentTypes';
+import { registerTestFont } from '../../test/registerTestFont';
 import {
   findFontForVariant,
   findMissingFonts,
+  getFontRegistrationCount,
+  getTypefaceRegistrationCount,
+  perFontsVersion,
+  registeredFonts,
+  resetFontRegistry,
+  subscribeToFonts,
 } from './fontRegistry';
+
+describe('the font registry', () => {
+  it('lists the registered files in registration order, in a new array each time', () => {
+    const before = registeredFonts();
+    const regular = registerTestFont('Listed Sans');
+    const bold = registerTestFont('Listed Sans', { sourceName: 'ListedSans-Bold.ttf', weight: '700' });
+
+    expect(registeredFonts()).toEqual([regular, bold]);
+    expect(before).toEqual([]);
+  });
+
+  it('counts registrations per family', () => {
+    expect(getFontRegistrationCount('Counted Sans')).toBe(0);
+
+    registerTestFont('Counted Sans');
+    registerTestFont('Counted Sans', { weight: '700' });
+
+    expect(getFontRegistrationCount('Counted Sans')).toBe(2);
+  });
+
+  it('leaves the count of every other family alone', () => {
+    registerTestFont('Arriving Serif');
+
+    expect(getFontRegistrationCount('Bystander Serif')).toBe(0);
+  });
+
+  it('treats family names that differ only in case as one family, as the browser does', () => {
+    registerTestFont('Mixed Case');
+
+    expect(getFontRegistrationCount('MIXED CASE')).toBe(1);
+    expect(getFontRegistrationCount('mixed case')).toBe(1);
+  });
+
+  it('counts registrations per typeface, every weight of it together', () => {
+    registerTestFont('Weighted Light');
+    registerTestFont('Weighted SemiBold');
+    registerTestFont('Weighted Extra');
+
+    expect(getTypefaceRegistrationCount('Weighted')).toBe(2);
+    expect(getTypefaceRegistrationCount('Weighted Black')).toBe(2);
+    expect(getFontRegistrationCount('Weighted Light')).toBe(1);
+  });
+
+  it('makes a cached value anew once a font has been registered since, and only then', () => {
+    const create = vi.fn(() => new Map<string, number>());
+    const cache = perFontsVersion(create);
+
+    cache().set('kept', 1);
+    expect(cache().get('kept')).toBe(1);
+    expect(create).toHaveBeenCalledTimes(1);
+
+    registerTestFont('Invalidating Sans');
+    expect(cache().get('kept')).toBeUndefined();
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it('notifies subscribers after the registration, until they unsubscribe', () => {
+    const seen: number[] = [];
+    const listener = vi.fn(() => seen.push(getFontRegistrationCount('Notified Mono')));
+    const unsubscribe = subscribeToFonts(listener);
+
+    registerTestFont('Notified Mono');
+    expect(seen).toEqual([1]);
+
+    unsubscribe();
+    registerTestFont('Notified Mono');
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets every registration on reset, and every cache with them', () => {
+    const cache = perFontsVersion(() => ({ made: Symbol('made') }));
+    registerTestFont('Forgotten Sans');
+    const made = cache();
+
+    resetFontRegistry();
+
+    expect(registeredFonts()).toEqual([]);
+    expect(getFontRegistrationCount('Forgotten Sans')).toBe(0);
+    expect(getTypefaceRegistrationCount('Forgotten Sans')).toBe(0);
+    expect(cache()).not.toBe(made);
+  });
+});
 
 function font(
   sourceName: string,
