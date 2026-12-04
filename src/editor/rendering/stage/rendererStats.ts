@@ -98,6 +98,14 @@ export interface MemoryPeak {
    */
   maxLentCanvasBytes: number;
   loans: number;
+  /**
+   * The 2D canvases the text rasteriser made itself while the peak was
+   * followed, and their bytes when made: canvases not lent by Pixi's pool,
+   * which none of the numbers above see. Counted only through
+   * `registerRasteriserCanvas`; nothing calls it yet, so both are 0 today.
+   */
+  ownCanvases: number;
+  ownCanvasBytes: number;
 }
 
 declare module './canvasTestApi' {
@@ -151,6 +159,23 @@ function textureStats(app: Application): TextureStats {
   return stats;
 }
 
+/** The peak trackers following memory now: see `registerRasteriserCanvas`. */
+const ownCanvasListeners = new Set<(canvas: { width: number; height: number }) => void>();
+
+/**
+ * Tells the peak tracker that the text rasteriser made a 2D canvas of its
+ * own. The tracker sees only canvases lent by Pixi's pool (`lentCanvasBytes`,
+ * `loans`, and the growth of the total), so a rasteriser that makes its own,
+ * as step 0.11's prototype does, would read as a saving that never happened.
+ * Step A6's rasteriser calls this where it creates a canvas, and A7's report
+ * shows `ownCanvases` above zero during a re-raster (see
+ * docs/spikes/0.12-text-perf-baseline.md). Does nothing unless a peak is
+ * being followed. Nothing calls it yet, so no number recorded today changes.
+ */
+export function registerRasteriserCanvas(canvas: { width: number; height: number }): void {
+  for (const listener of ownCanvasListeners) listener(canvas);
+}
+
 type CanvasAndContext = { canvas: { width: number; height: number } };
 interface PoolMethods {
   getOptimalCanvasAndContext(...args: unknown[]): CanvasAndContext;
@@ -162,7 +187,8 @@ interface PoolMethods {
  * canvas pool is wrapped so that a canvas lent out for drawing a text counts
  * too, and is sampled at each loan and return: the peak of a re-raster lies
  * inside one frame. Canvases the app makes itself (faked bold's outline) are
- * not counted.
+ * not counted, except those the text rasteriser reports through
+ * `registerRasteriserCanvas`, which are counted apart (`ownCanvases`).
  */
 function createPeakTracker(app: Application) {
   const pool = CanvasPool as unknown as PoolMethods;
@@ -173,6 +199,12 @@ function createPeakTracker(app: Application) {
   let samples = 0;
   let maxLent = 0;
   let loans = 0;
+  let ownCanvases = 0;
+  let ownCanvasBytes = 0;
+  const noteOwnCanvas = (canvas: { width: number; height: number }) => {
+    ownCanvases += 1;
+    ownCanvasBytes += canvas.width * canvas.height * 4;
+  };
 
   const sample = (): MemorySample => {
     const stats = textureStats(app);
@@ -216,10 +248,14 @@ function createPeakTracker(app: Application) {
       restore = () => {
         pool.getOptimalCanvasAndContext = get;
         pool.returnCanvasAndContext = give;
+        ownCanvasListeners.delete(noteOwnCanvas);
       };
       samples = 0;
       maxLent = 0;
       loans = 0;
+      ownCanvases = 0;
+      ownCanvasBytes = 0;
+      ownCanvasListeners.add(noteOwnCanvas);
       start = sample();
       peak = start;
     },
@@ -228,7 +264,7 @@ function createPeakTracker(app: Application) {
       const end = sample();
       restore?.();
       restore = null;
-      const result = { start: start ?? end, peak: peak ?? end, end, samples, maxLentCanvasBytes: maxLent, loans };
+      const result = { start: start ?? end, peak: peak ?? end, end, samples, maxLentCanvasBytes: maxLent, loans, ownCanvases, ownCanvasBytes };
       start = null;
       peak = null;
       return result;
