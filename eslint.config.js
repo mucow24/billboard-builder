@@ -37,11 +37,7 @@ export const layerTable = {
 // step of docs/reviews/plan-to-a-2026-12-03.md that removes it. The lists may
 // only shrink: src/test/lintGuards.test.ts fails when an entry no longer
 // excuses an import, so the step that removes an import removes its entry.
-export const layerDebt = {
-  fonts: [
-    'ui/inspector/inspectorModel.ts', // TEMPORARY until B6: fontModel.test.ts reads the font list from ui.
-  ],
-};
+export const layerDebt = {};
 
 // The same for imports of src/app from src/editor, relative to src/app.
 export const appDebt = [];
