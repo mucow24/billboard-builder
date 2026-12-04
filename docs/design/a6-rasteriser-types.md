@@ -97,8 +97,9 @@ negative spacing at resolution 6, line height 0, tagged) at resolutions 1 to 6.
 
 - **Faked bold.** On the fill side the browser fakes bold (and italic) inside `fillText` from the
   font declaration, as today. Faked bold matters only for the outline, through the contour route:
-  `rasteriseVectorOutline`'s drawing code moved, unchanged, into `text/contourOutline.ts`
-  (`drawContourOutline`, with `outlineBox`), which the stage's sprite now calls too.
+  the drawing code of the stage's outline sprite moved, unchanged, into `text/contourOutline.ts`
+  (`drawContourOutline`, with `outlineBox`), which the stage's sprite called too until A7 deleted
+  that sprite.
 - **Pen positions.** A letter-spaced line is drawn one grapheme at a time; `draws` come from
   `graphemePenOffsets(text, letterSpacing, widthOf)` in `text/graphemes.ts`, whose advances are
   Pixi's steps (the width of the rest of the line, then the spacing) and which the drawing adds
@@ -155,7 +156,7 @@ the compiler checks that a real context is one. `null` from geometry and drawing
 From it come Pixi's ascent and descent of `PIXI_METRICS_TEXT` (`|ÉqÅM`), the cap height, the ink of
 every draw, and the overhangs that give today's padding (`measureInkOverhang`,
 `rasterPaddingForOverhang`). `canvasTextMeasurer` keeps no cache of it, so there is nothing to
-invalidate; Pixi's `clearMetrics` subscription disappears in A7.
+invalidate; the stage's subscription that cleared Pixi's metrics was deleted in A7.
 
 **Ink.** Each run keeps the measured ink of its draws (grown by half the outline on the browser
 route), from where the run is placed. `content.ink` is the union of the runs' ink, the decorations
@@ -243,8 +244,8 @@ come from an allowlist:
 Left out: `id`, `name`, `x`, `y`, `rotation`, `zIndex`, `locked`, `lockAspectRatio`, `hidden`,
 `opacity`, `blurRadius`, and the document's font count.
 
-**Deferred to A7:** `wantsVectorOutline`, `hasFakedBold` and `hasSeeThroughFill` stay in
-`rendering/stage/vectorTextOutline.ts` for A6. Nothing in `text/` needs them yet: the caller (A7's
+**Deferred to A7:** `wantsVectorOutline`, `hasFakedBold` and `hasSeeThroughFill` stayed in
+the stage's `vectorTextOutline.ts` for A6; A7 moved them to `text/vectorTextOutline.ts`. Nothing in `text/` needs them yet: the caller (A7's
 sprite, in rendering) decides the outline and passes it in as data, and the key builder is in the
 stage beside them.
 
@@ -260,12 +261,13 @@ A redraw runs in this order: take the geometry; create a fresh canvas at exactly
 canvas's differs (a test checks it assigns none to a canvas that has it); update the source; wrap
 it in a texture. Pixi's `CanvasSource` given a resolution reassigns the canvas's width when
 `width / resolution * resolution` is not exactly `width`, which wipes a drawn bitmap, so the canvas
-is drawn after the source is made (or the source is given resolution 1 and the sprite scaled).
+is drawn after the source is made (or the source is given resolution 1 and the sprite scaled, which
+is what A7's `drawTextRaster` does).
 
 **The quad.** The texture can show the whole canvas (all ink, nothing cut at the old texture's
 edge) or, for plain text, exactly today's quad: `todayQuad` is today's texture in the canvas's
-texels, a frame for the texture. Which one the stage shows is decided by the Export > PNG check in
-`docs/spikes/a6-proof.md`.
+texels, a frame for the texture. Which one the stage shows was to be decided by the Export > PNG
+check in `docs/spikes/a6-proof.md`; the planning session chose the whole canvas, and A7 shows it.
 
 Mipmaps on canvases that are not powers of two assume WebGL2 (`TextureSource.defaultOptions` has
 `autoGenerateMipmaps` on in `PixiCanvasScene`).
