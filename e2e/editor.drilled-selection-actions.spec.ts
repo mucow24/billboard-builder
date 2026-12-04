@@ -2,17 +2,14 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  clickItem,
-  createGroupNodeFixture,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
   createRectangleFixture,
-  doubleClickItem,
-  openFreshEditor,
-  openLayersTab,
-  saveAndReadProject,
-  setCanvasTestHooksEnabled,
-  uploadProject,
-} from './support/editor';
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickItem, doubleClickItem } from './support/canvas';
+import { openLayersTab } from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
 
 type SavedNode = { id: string; kind?: string; x?: number; y?: number; children?: SavedNode[] };
 
@@ -42,7 +39,6 @@ async function readSavedNodes(page: Page) {
 async function openAndDrillInto(page: Page, document: Record<string, unknown>, viaId: string, childId: string) {
   await openFreshEditor(page);
   await uploadProject(page, document, 'drilled-actions.json');
-  await setCanvasTestHooksEnabled(page, false);
   await openLayersTab(page);
   await clickItem(page, viaId);
   await expect(page.getByTestId('layers-row-outer-group')).toHaveClass(/active/);
@@ -95,7 +91,7 @@ test.describe('store actions on a selection drilled into a group', () => {
     expect(nodes[0].children?.map((child) => child.id)).toEqual(['child-b', 'child-c', 'child-a']);
   });
 
-  test('GD-22 Ctrl+G groups siblings drilled into inside their own group', async ({ page }) => {
+  test('KB-04 GD-22 Ctrl+G groups siblings drilled into inside their own group', async ({ page }) => {
     await openAndDrillInto(page, threeChildGroup(), 'child-c', 'child-a');
     await clickItem(page, 'child-b', { shiftKey: true });
     await expect(page.locator('.layer-row.active')).toHaveCount(2);

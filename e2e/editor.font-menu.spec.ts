@@ -1,16 +1,10 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  createProjectDocument,
-  createTextFixture,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  uploadProject,
-  waitForBundledFonts,
-  waitForEditor,
-} from './support/editor';
+import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts, waitForEditor } from './support/startup';
+import { openLayersTab, openPropertiesTab } from './support/panels';
+import { uploadProject } from './support/files';
 import { mockGoogleFonts, type GoogleFontFixture } from './support/googleFonts';
 import {
   collectPersistedTextFontFamilies,
@@ -543,7 +537,7 @@ test.describe('font menu', () => {
     await expect(page.getByRole('button', { name: 'Next font' })).toBeFocused();
   });
 
-  test('stars a font in every section that lists it, and keeps favorites across a reload, imported fonts too', async ({ page }) => {
+  test('FL-19 stars a font in every section that lists it, and keeps favorites across a reload, imported fonts too', async ({ page }) => {
     await mockGoogleFonts(page, GOOGLE_FONTS);
     await openEditorWithSelectedText(page);
     await waitForBundledFonts(page);

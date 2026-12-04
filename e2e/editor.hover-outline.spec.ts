@@ -2,21 +2,16 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  canvasPointsToPage,
-  clickItem,
   createProjectDocument,
   createRectangleFixture,
   createSimpleGroupFixture,
   createTextFixture,
-  doubleClickItem,
-  movePointerToCanvasPoint,
-  openFreshEditor,
-  openLayersTab,
-  readStageDebug,
-  selectTool,
-  setCanvasTestHooksEnabled,
-  uploadProject,
-} from './support/editor';
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickItem, doubleClickItem, movePointerToCanvasPoint } from './support/canvas';
+import { openLayersTab, selectTool } from './support/panels';
+import { uploadProject } from './support/files';
+import { canvasPointsToPage, readState } from './support/harness';
 
 interface CanvasBox {
   x: number;
@@ -52,15 +47,8 @@ async function countHoverOutlinePixels(page: Page, box: CanvasBox) {
     scale: 'css',
   });
   return page.evaluate(async (base64) => {
-    const image = new Image();
-    image.src = `data:image/png;base64,${base64}`;
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = image.width;
-    canvas.height = image.height;
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('no 2d context');
-    context.drawImage(image, 0, 0);
+    const context = await window.__bbDecodeImage!(`data:image/png;base64,${base64}`);
+    const canvas = context.canvas;
     const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
     let count = 0;
     for (let i = 0; i < data.length; i += 4) {
@@ -177,7 +165,6 @@ test.describe('canvas hover outline', () => {
     // pointer moves over the page's own elements reach the canvas.
     const fill = createRectangleFixture({ id: 'fill-rect', x: 0, y: 0, width: 1024, height: 1024 });
     await openFreshEditor(page);
-    await setCanvasTestHooksEnabled(page, false);
     await uploadProject(page, createProjectDocument([fill]), 'hover-under-ui.json');
     // Fitted, then zoomed in on about its centre.
     await page.getByRole('button', { name: 'Fit canvas to viewport' }).click();
@@ -185,7 +172,7 @@ test.describe('canvas hover outline', () => {
     const zoomInput = page.getByTestId('viewport-zoom-input');
     await zoomInput.fill('300');
     await zoomInput.press('Enter');
-    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBe(3);
+    await expect.poll(async () => (await readState(page)).viewport.zoom).toBe(3);
 
     // The outline as it stands once every event so far has been handled.
     const settledHoverOutline = async () => {
@@ -218,9 +205,9 @@ test.describe('canvas hover outline', () => {
     await openLayersTab(page);
     const row = page.getByTestId('layers-row-fill-rect');
     await row.getByRole('button', { name: 'Hide layer' }).click();
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(0);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(0);
     await row.getByRole('button', { name: 'Show layer' }).click();
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(1);
     const rowCentre = await centreOf(row);
     expectOverRect(rowCentre);
     expect(await settledHoverOutline()).toBeNull();

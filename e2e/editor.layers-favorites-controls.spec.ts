@@ -2,16 +2,14 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  clickItem,
-  createGroupNodeFixture,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
   createRectangleFixture,
-  openFavoritesTab,
-  openFreshEditor,
-  openLayersTab,
-  saveAndReadProject,
-  uploadProject,
-} from './support/editor';
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickItem } from './support/canvas';
+import { openFavoritesTab, openLayersTab } from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
 
 test.describe('layer drag autoscroll', () => {
   test('dropping after autoscrolling with a still pointer lands at the gap under the pointer', async ({ page }) => {

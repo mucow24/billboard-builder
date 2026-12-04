@@ -1,5 +1,7 @@
 import { test as base, expect, type ConsoleMessage } from '@playwright/test';
 
+import { installImageDecoder } from './pixels';
+
 export { expect };
 
 /**
@@ -21,6 +23,8 @@ interface ErrorCheckFixtures {
   allowPageErrors: (pattern: RegExp) => void;
   /** Automatic: collects page and console errors; yields the allowed patterns. */
   pageErrorCheck: RegExp[];
+  /** Automatic: the shared image decoder (`support/pixels.ts`) in every page. */
+  imageDecoder: void;
 }
 
 /** At most this many console-error annotations per test, each at most this long. */
@@ -68,6 +72,13 @@ export const test = base.extend<ErrorCheckFixtures>({
             unexpected.map(({ detail }) => detail).join('\n\n'),
         );
       }
+    },
+    { auto: true },
+  ],
+  imageDecoder: [
+    async ({ context }, run) => {
+      await context.addInitScript(installImageDecoder);
+      await run();
     },
     { auto: true },
   ],

@@ -2,24 +2,18 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  canvasPointToPage,
-  canvasPointsToPage,
-  clickItem,
-  clickLayerRow,
   createEllipseFixture,
   createImageFixture,
   createLineFixture,
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
-  dragHandle,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  readRenderSnapshot,
-  saveAndReadProject,
-  uploadProject,
-} from './support/editor';
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickItem, dragHandle } from './support/canvas';
+import { clickLayerRow, openLayersTab, openPropertiesTab } from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
+import { canvasPointsToPage, canvasPointToPage, readState } from './support/harness';
 
 async function expectSliders(page: Page, sectionName: string, labels: string[]) {
   const toggle = page.locator('button.property-block-toggle').filter({
@@ -70,8 +64,8 @@ async function dragSliderThumbTo(page: Page, slider: Locator, destination: { x: 
 }
 
 async function rectanglePosition(page: Page, id: string) {
-  const item = (await readRenderSnapshot(page)).selectedItems.find((entry) => entry.id === id);
-  return item ? { x: Math.round(item.geometry.x), y: Math.round(item.geometry.y) } : null;
+  const item = (await readState(page)).selectedItems.find((entry) => entry.id === id);
+  return item ? { x: Math.round(item.x), y: Math.round(item.y) } : null;
 }
 
 test.describe('editor properties flows', () => {
@@ -393,7 +387,7 @@ test.describe('editor properties flows', () => {
     ]);
   });
 
-  test('PI-12 edits blur radius through the Properties panel and persists the value', async ({
+  test('edits blur radius through the Properties panel and persists the value', async ({
     page,
   }) => {
     const rectangle = createRectangleFixture({

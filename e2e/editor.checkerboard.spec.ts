@@ -1,7 +1,9 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import { canvasPointsToPage, openFreshEditor, openToolbarPopover, readStageDebug } from './support/editor';
+import { openFreshEditor } from './support/startup';
+import { openToolbarPopover } from './support/panels';
+import { canvasPointsToPage, readState } from './support/harness';
 
 // The checkerboard behind a transparent canvas: white at alpha 0.025 on every
 // other 20 px cell, the top-left cell lit, partial cells cut at the right and
@@ -92,7 +94,7 @@ function intersect(a: Rect, b: Rect): Rect | null {
  * with the colour it must have: the inside of every cell, lit or not.
  */
 async function checkerboardRegions(page: Page, width: number, height: number, clear: Rect) {
-  const { zoom } = (await readStageDebug(page)).viewport;
+  const { zoom } = (await readState(page)).viewport;
   const canvas = await canvasScreenRect(page, width, height);
   const regions: PixelRegion[] = [];
   const columns = Math.ceil(width / CELL_SIZE);
@@ -133,15 +135,8 @@ async function regionDeviations(page: Page, clip: Rect, regions: PixelRegion[]) 
   });
   return page.evaluate(
     async ({ base64, origin, regions }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${base64}`;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('no 2d context');
-      context.drawImage(image, 0, 0);
+      const context = await window.__bbDecodeImage!(`data:image/png;base64,${base64}`);
+      const canvas = context.canvas;
       const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
       return regions.map((region) => {
         // Whole pixels inside the region.

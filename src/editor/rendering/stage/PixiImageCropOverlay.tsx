@@ -319,6 +319,7 @@ export function PixiImageCropOverlay({
     <>
       {/* Pan area over full image */}
       <pixiContainer
+        label="crop-pan-area"
         x={fullRenderBox.x}
         y={fullRenderBox.y}
         rotation={fullRotationRad}
@@ -341,6 +342,7 @@ export function PixiImageCropOverlay({
         return (
           <pixiContainer
             key={`crop-full-hit-${handle}`}
+            label={`crop-full-handle:${handle}`}
             x={pt.x}
             y={pt.y}
             eventMode="static"
@@ -352,6 +354,7 @@ export function PixiImageCropOverlay({
 
       {/* Rotate handle hit area */}
       <pixiContainer
+        label="crop-full-handle:rotater"
         x={fullHandlePoints.rotater.x}
         y={fullHandlePoints.rotater.y}
         eventMode="static"
@@ -375,6 +378,7 @@ export function PixiImageCropOverlay({
         return (
           <pixiContainer
             key={`crop-handle-hit-${handle}`}
+            label={`crop-handle:${handle}`}
             x={pt.x}
             y={pt.y}
             eventMode="static"
