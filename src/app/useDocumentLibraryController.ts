@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { selectAutosaveEnabled, useAppStatus } from './appStatus';
 import {
   upsertLibraryEntry,
   useDocumentLibrarySession,
@@ -101,7 +102,11 @@ async function putDocumentInEditor(document: ProjectDocument, id: string, isSave
   });
 
   // Not left to the autosave, which waits a moment: a reload right after the
-  // switch would bring the previous document back.
+  // switch would bring the previous document back. While autosave is off,
+  // nothing is stored (`selectAutosaveEnabled`).
+  if (!selectAutosaveEnabled(useAppStatus.getState())) {
+    return;
+  }
   try {
     await defaultCanvasPersistenceService.save(editorDocument, id);
   } catch (error) {

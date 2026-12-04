@@ -7,15 +7,28 @@ import {
 } from '../document/documentDefaults';
 import { normalizeProjectDocument } from '../document/documentNormalizer';
 import { serializeProjectDocument } from '../document/documentSchema';
+import { freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
 import { CanvasPersistenceService } from './canvasPersistenceService';
-import type { RawCanvasStore } from './indexedDbCanvasStore';
+import { CANVAS_STORE_NAME, IndexedDbCanvasStore, type RawCanvasStore } from './indexedDbCanvasStore';
+import { runTransaction } from './indexedDbEditorDatabase';
 
-function createMockStore(overrides: Partial<RawCanvasStore> = {}): RawCanvasStore {
+/**
+ * A store whose working copy is what `read` returns. It sets nothing aside:
+ * the tests of that use IndexedDB.
+ */
+function createMockStore({
+  read = async () => null,
+  ...overrides
+}: Partial<Omit<RawCanvasStore, 'readWorkingCopy'>> & {
+  read?: () => Promise<string | null>;
+} = {}): RawCanvasStore {
   return {
-    read: vi.fn().mockResolvedValue(null),
+    readWorkingCopy: async (parse) => {
+      const raw = await read();
+      return raw === null ? { kind: 'none' } : { kind: 'ok', value: parse(raw) };
+    },
     write: vi.fn().mockResolvedValue(undefined),
     readDocumentId: vi.fn().mockResolvedValue(null),
-    clear: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
 }
@@ -24,7 +37,7 @@ describe('CanvasPersistenceService', () => {
   it('round-trips a persisted canvas document', async () => {
     let serializedDocument: string | null = null;
     const store = createMockStore({
-      read: vi.fn().mockImplementation(async () => serializedDocument),
+      read: async () => serializedDocument,
       write: vi.fn().mockImplementation(async (value: string) => {
         serializedDocument = value;
       }),
@@ -44,7 +57,7 @@ describe('CanvasPersistenceService', () => {
   it('round-trips persisted image adjustments through the autosave store', async () => {
     let serializedDocument: string | null = null;
     const store = createMockStore({
-      read: vi.fn().mockImplementation(async () => serializedDocument),
+      read: async () => serializedDocument,
       write: vi.fn().mockImplementation(async (value: string) => {
         serializedDocument = value;
       }),
@@ -98,15 +111,47 @@ describe('CanvasPersistenceService', () => {
     });
   });
 
-  it('clears invalid persisted payloads instead of throwing', async () => {
-    const store = createMockStore({
-      read: vi.fn().mockResolvedValue('{oops'),
-      clear: vi.fn().mockResolvedValue(undefined),
-    });
-    const service = new CanvasPersistenceService(store);
+  describe('a working copy that cannot be read', () => {
+    freshIndexedDbPerTest();
 
-    await expect(service.load()).resolves.toBeNull();
-    expect(store.clear).toHaveBeenCalledOnce();
+    /** Every record of the `canvas` store, by key. */
+    async function readCanvasStore(): Promise<Record<string, unknown>> {
+      return runTransaction<Record<string, unknown>>(CANVAS_STORE_NAME, 'readonly', (store) => {
+        const keys = store.getAllKeys();
+        const values = store.getAll();
+        return () =>
+          Object.fromEntries(keys.result.map((key, index) => [String(key), values.result[index]]));
+      });
+    }
+
+    it('is set aside with the id of its library document, and nothing is stored in its place', async () => {
+      await new IndexedDbCanvasStore().write('{oops', 'document-1');
+      const service = new CanvasPersistenceService(new IndexedDbCanvasStore());
+
+      await expect(service.load()).resolves.toBeNull();
+
+      const stored = Object.entries(await readCanvasStore());
+      expect(stored).toEqual([
+        [
+          expect.stringMatching(/^unreadable:/),
+          expect.objectContaining({ source: 'working-copy', raw: '{oops', documentId: 'document-1' }),
+        ],
+      ]);
+      // Nothing is loaded and no id stays behind, so the editor starts blank
+      // as a new document, and its autosave cannot be taken for the old one.
+      await expect(service.loadDocumentId()).resolves.toBeNull();
+    });
+
+    it('is set aside when it is JSON that is not a document, and a later start finds nothing to read', async () => {
+      await new IndexedDbCanvasStore().write('{"nodes":"no"}', 'document-1');
+      const service = new CanvasPersistenceService(new IndexedDbCanvasStore());
+
+      await expect(service.load()).resolves.toBeNull();
+      await expect(service.load()).resolves.toBeNull();
+
+      const records = Object.values(await readCanvasStore());
+      expect(records).toEqual([expect.objectContaining({ raw: '{"nodes":"no"}' })]);
+    });
   });
 
   it('opens a saved canvas whose generator count was stored as a decimal, rounded, and keeps it stored', async () => {
@@ -115,7 +160,7 @@ describe('CanvasPersistenceService', () => {
       serializeProjectDocument({ ...createDefaultProjectDocument(), nodes: [layer] }),
     );
     saved.nodes[0].generatorParams.stripeCount = 5.5;
-    const store = createMockStore({ read: vi.fn().mockResolvedValue(JSON.stringify(saved)) });
+    const store = createMockStore({ read: async () => JSON.stringify(saved) });
     const service = new CanvasPersistenceService(store);
 
     const loaded = await service.load();
@@ -124,17 +169,5 @@ describe('CanvasPersistenceService', () => {
       kind: 'generator',
       generatorParams: { generatorType: 'bands', stripeCount: 6 },
     });
-    expect(store.clear).not.toHaveBeenCalled();
-  });
-
-  it('clears persisted state on request', async () => {
-    const store = createMockStore({
-      clear: vi.fn().mockResolvedValue(undefined),
-    });
-    const service = new CanvasPersistenceService(store);
-
-    await service.clear();
-
-    expect(store.clear).toHaveBeenCalledOnce();
   });
 });

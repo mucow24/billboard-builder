@@ -9,8 +9,15 @@ import type { FontLoad, FontLoadOptions } from '../editor/fonts';
 import { EMOJI_FALLBACK_FAMILY, hasEmojiCharacter } from '../editor/fonts/emojiFallback';
 
 export interface EditorStartupDeps {
-  /** Reads the autosaved canvas; null when there is none. */
+  /**
+   * Reads the autosaved canvas; null when there is none, or when it could not
+   * be read and was set aside. Rejects when storage itself fails.
+   */
   loadSavedCanvas: () => Promise<ProjectDocument | null>;
+  /** Storage failed while the saved canvas was read: it may still be stored. */
+  onSavedCanvasReadFailed: () => void;
+  /** Lists what is set aside, which reading the saved canvas may have added to. */
+  loadSetAside: () => Promise<unknown>;
   loadBundledFonts: (options: FontLoadOptions) => FontLoad;
   /** Registers the stored uploaded fonts behind these references. */
   restoreUploadedFonts: (references: DocumentFontReference[]) => Promise<unknown>;
@@ -78,6 +85,8 @@ function collectFirstFontFamilies(savedCanvas: ProjectDocument | null): string[]
  *    - Read the document library and which of its documents the saved canvas
  *      is a working copy of. The editor needs this from its first render: it
  *      decides what Save and Revert do, and which stored fonts are still in use.
+ *    - List what is set aside: from its first render, the editor autosaves and
+ *      prunes fonts only if nothing is.
  * 3. Put the saved canvas in the editor and report `onCanvasReady`. The editor
  *    must not be usable before this: the saved canvas would replace whatever had
  *    been done, and autosaving any earlier would overwrite the saved canvas.
@@ -86,7 +95,8 @@ function collectFirstFontFamilies(savedCanvas: ProjectDocument | null): string[]
  *    known which fonts are missing.
  *
  * A step that fails is logged and skipped: the editor still starts, without
- * whatever could not be read.
+ * whatever could not be read. A saved canvas that storage failed to read is
+ * reported (`onSavedCanvasReadFailed`), so that nothing is autosaved over it.
  */
 export async function runEditorStartup(deps: EditorStartupDeps): Promise<void> {
   let savedCanvas: ProjectDocument | null = null;
@@ -94,6 +104,9 @@ export async function runEditorStartup(deps: EditorStartupDeps): Promise<void> {
     savedCanvas = await deps.loadSavedCanvas();
   } catch (error) {
     console.warn('Starting without the saved canvas, which could not be read.', error);
+    if (!deps.isCancelled()) {
+      deps.onSavedCanvasReadFailed();
+    }
   }
   if (deps.isCancelled()) {
     return;
@@ -119,7 +132,10 @@ export async function runEditorStartup(deps: EditorStartupDeps): Promise<void> {
   const librarySession = deps.loadLibrarySession(savedCanvas !== null).catch((error: unknown) => {
     console.warn('Starting without the document library, which could not be read.', error);
   });
-  await Promise.all([bundledFonts.first, uploadedFonts, librarySession]);
+  const setAside = deps.loadSetAside().catch((error: unknown) => {
+    console.warn('Starting without knowing what is set aside.', error);
+  });
+  await Promise.all([bundledFonts.first, uploadedFonts, librarySession, setAside]);
   if (deps.isCancelled()) {
     return;
   }

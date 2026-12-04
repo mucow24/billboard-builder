@@ -34,6 +34,30 @@ export async function readPersistedCanvasDocument(page: Page) {
   });
 }
 
+/** The records of what was set aside because it could not be read (`unreadable:<id>`), as stored. */
+export async function readSetAsideRecords(page: Page) {
+  return page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('billboard-builder', 2);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
+
+    try {
+      return await new Promise<Array<Record<string, unknown>>>((resolve, reject) => {
+        const transaction = database.transaction('canvas', 'readonly');
+        const request = transaction
+          .objectStore('canvas')
+          .getAll(IDBKeyRange.bound('unreadable:', `unreadable:${String.fromCharCode(0xffff)}`));
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve(request.result as Array<Record<string, unknown>>);
+      });
+    } finally {
+      database.close();
+    }
+  });
+}
+
 export function collectPersistedTextFontFamilies(node: unknown): string[] {
   if (!node || typeof node !== 'object') {
     return [];

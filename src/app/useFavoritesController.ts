@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { refreshSetAside } from './appStatus';
 import {
   buildDefaultFavoriteName,
   instantiateFavoriteNodes,
@@ -32,11 +33,22 @@ export function useFavoritesController({
 }: UseFavoritesControllerParams) {
   const [favorites, setFavorites] = useState<StoredFavorite[]>([]);
   const [favoritesReady, setFavoritesReady] = useState(false);
+  // False when the stored favorites could not be read: there may be favorites,
+  // and fonts they keep, that `favorites` does not list.
+  const [favoritesComplete, setFavoritesComplete] = useState(false);
   const favoriteInsertCountsRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
     try {
-      setFavorites(defaultFavoriteLibraryService.load());
+      const { favorites: storedFavorites, unreadable } = defaultFavoriteLibraryService.load();
+      setFavorites(storedFavorites);
+      setFavoritesComplete(unreadable === null);
+      // Never deleted: set aside, and kept until the user discards it.
+      if (unreadable) {
+        defaultFavoriteLibraryService.setAside(unreadable).then(refreshSetAside, (error: unknown) => {
+          console.warn('The favorites that could not be read could not be set aside.', error);
+        });
+      }
     } catch (error) {
       setErrorMessage(
         `Failed to load favorites library: ${getErrorMessage(error, 'Unknown error.')}`,
@@ -91,11 +103,20 @@ export function useFavoritesController({
       return;
     }
 
-    const restoredFamilies = await restoreUploadedFontsForReferences({
-      references: favorite.fonts,
-      availableFonts,
-      registerAvailableFont,
-    });
+    // A font that cannot be restored is missing, as in a file opened without
+    // it: the favorite is inserted all the same.
+    let restoredFamilies = new Set<string>();
+    let fontsRestored = true;
+    try {
+      restoredFamilies = await restoreUploadedFontsForReferences({
+        references: favorite.fonts,
+        availableFonts,
+        registerAvailableFont,
+      });
+    } catch (error) {
+      fontsRestored = false;
+      console.warn('The imported fonts of a favorite could not be restored.', error);
+    }
 
     const nextInsertCount = (favoriteInsertCountsRef.current[favoriteId] ?? 0) + 1;
     favoriteInsertCountsRef.current[favoriteId] = nextInsertCount;
@@ -121,7 +142,9 @@ export function useFavoritesController({
         },
       },
     ]);
-    setErrorMessage(null);
+    setErrorMessage(
+      fontsRestored ? null : 'The imported fonts of this favorite could not be loaded.',
+    );
   }
 
   function deleteFavorite(favoriteId: string) {
@@ -194,6 +217,7 @@ export function useFavoritesController({
 
   return {
     favorites,
+    favoritesComplete,
     favoritesReady,
     deleteFavorite,
     insertFavorite,

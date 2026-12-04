@@ -15,6 +15,12 @@ interface UseUploadedFontPersistenceArgs {
   libraryFonts: DocumentFontReference[];
   /** False when it is not known what the library holds: nothing is pruned then. */
   libraryReady: boolean;
+  /**
+   * False when something stored could not be read at startup (the saved
+   * canvas, the favorites, the favorite fonts), or something is set aside: it
+   * may be the only user of a font, so nothing is pruned this session.
+   */
+  storageRead: boolean;
 }
 
 export function useUploadedFontPersistence({
@@ -24,6 +30,7 @@ export function useUploadedFontPersistence({
   favoritesReady,
   libraryFonts,
   libraryReady,
+  storageRead,
 }: UseUploadedFontPersistenceArgs) {
   const hasPrunedOnBootstrapRef = useRef(false);
 
@@ -37,12 +44,25 @@ export function useUploadedFontPersistence({
     // `documentFonts` is complete.
     // During the active session, explicit uploads must remain usable even if the user
     // temporarily removes all canvas references before closing the window.
+    // Decided once: data discarded later in the session does not start a prune
+    // against fonts that may have been in use when the session began.
     hasPrunedOnBootstrapRef.current = true;
+    if (!storageRead) {
+      return;
+    }
     void defaultUploadedFontPersistenceService.pruneUnreferenced(
       collectRetainedUploadedFontReferences(
         [...documentFonts, ...libraryFonts, ...favoriteFontFiles],
         favorites,
       ),
     );
-  }, [documentFonts, favoriteFontFiles, favorites, favoritesReady, libraryFonts, libraryReady]);
+  }, [
+    documentFonts,
+    favoriteFontFiles,
+    favorites,
+    favoritesReady,
+    libraryFonts,
+    libraryReady,
+    storageRead,
+  ]);
 }

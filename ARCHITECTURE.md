@@ -85,6 +85,9 @@ Everything lives in the `canvas` object store of the `billboard-builder` Indexed
 | `library-entry:<id>` | Name, dates and fonts of a library document. Small, read at startup. |
 | `library-document:<id>` | The saved version, serialized. Read when the document is opened or exported. |
 | `library-preview:<id>` | The preview image. Read when the library dialog opens. |
+| `unreadable:<id>` | Something stored that could not be read, set aside (`src/editor/persistence/setAsideStore.ts`): the value exactly as stored, where it was (the working copy, with its `current-library-id`; the favorites; the legacy templates key; the favorite fonts), when and why. Kept until the user discards it. |
+
+The favorites (`billboard-builder:favorites:v1`, and `billboard-builder:templates:v1` from older builds) and the favorite fonts (`billboard-builder:favorite-fonts:v1`) are in localStorage.
 
 The library shares the store with the working copy on purpose. A store of its own would need a new database version, and a build that still opens the old version cannot open the database at all.
 
@@ -92,12 +95,14 @@ Every read and write goes through `runTransaction` (`src/editor/persistence/inde
 
 ### Invariants
 
-- `current` and `current-library-id` are written, and cleared, in one transaction. A working copy is never stored beside another document's id.
-- Unsaved changes are never dropped, and never saved over the saved version, without the user saying so. Before another document replaces one that has them, the user is asked: Save, Discard or Cancel. A failed save calls the switch off.
+- `current` and `current-library-id` are written, and set aside, in one transaction. A working copy is never stored beside another document's id.
+- Unsaved changes are never dropped, and never saved over the saved version, without the user saying so. Before another document replaces one that has them, the user is asked: Save, Discard or Cancel. A failed save calls the switch off. At startup too: a working copy that cannot be read is set aside, not dropped.
+- Nothing stored is deleted because it cannot be read. The working copy, the favorites, the legacy templates key and the favorite fonts are set aside instead: the `unreadable:<id>` record is stored before the value is removed from where it was, and until then nothing is saved over it. A banner (`SetAsideBanner`) lists what is set aside at every start, with Download and Discard; only Discard deletes it.
+- Nothing is autosaved while a working copy is set aside, nor in a session whose saved canvas storage failed to read (`selectAutosaveEnabled` in `src/app/appStatus.ts`).
 - Library operations are exclusive. While one runs (`busy`), the others do nothing and the editor takes no input other than the answer to that question.
 - The entry's name is authoritative. Renaming is immediate, is written straight to the entry, and is not an unsaved change; the name inside a stored document is ignored.
-- Stored uploaded fonts are pruned only when the library is fully known (`entriesKnown`). An entry that cannot be read is left out of the list, but its document may be the only user of a font.
-- Startup reads the library before the editor is shown (`runEditorStartup`), because the editor autosaves and prunes fonts from its first render.
+- Stored uploaded fonts are pruned only when the library is fully known (`entriesKnown`). An entry that cannot be read is left out of the list, but its document may be the only user of a font. For the same reason nothing is pruned in a session that could not read the saved canvas, the favorites or the favorite fonts, nor while anything is set aside (`selectAllStorageRead`).
+- Startup reads the library, and lists what is set aside, before the editor is shown (`runEditorStartup`), because the editor autosaves and prunes fonts from its first render.
 
 ## Shell rules
 

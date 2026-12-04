@@ -7,13 +7,11 @@ const {
   mockDownloadCanvasAsPng,
   mockImportImageFile,
   mockLoadBundledFonts,
-  mockPersistenceClear,
   mockPersistenceLoad,
   mockPersistenceSave,
   mockReadProjectFile,
   mockRegisterFontFile,
   mockRegisterUploadedFontBytes,
-  mockFavoriteLibraryClear,
   mockFavoriteLibraryLoad,
   mockFavoriteLibrarySave,
   mockUploadedFontPersistenceClear,
@@ -25,13 +23,11 @@ const {
   mockDownloadCanvasAsPng: vi.fn(),
   mockImportImageFile: vi.fn(),
   mockLoadBundledFonts: vi.fn(),
-  mockPersistenceClear: vi.fn(),
   mockPersistenceLoad: vi.fn(),
   mockPersistenceSave: vi.fn(),
   mockReadProjectFile: vi.fn(),
   mockRegisterFontFile: vi.fn(),
   mockRegisterUploadedFontBytes: vi.fn(),
-  mockFavoriteLibraryClear: vi.fn(),
   mockFavoriteLibraryLoad: vi.fn(),
   mockFavoriteLibrarySave: vi.fn(),
   mockUploadedFontPersistenceClear: vi.fn(),
@@ -105,7 +101,6 @@ vi.mock('./editor/io/projectFile', () => ({
 
 vi.mock('./editor/persistence/canvasPersistenceService', () => ({
   defaultCanvasPersistenceService: {
-    clear: (...args: unknown[]) => mockPersistenceClear(...args),
     load: (...args: unknown[]) => mockPersistenceLoad(...args),
     loadDocumentId: async () => null,
     save: (...args: unknown[]) => mockPersistenceSave(...args),
@@ -114,7 +109,6 @@ vi.mock('./editor/persistence/canvasPersistenceService', () => ({
 
 vi.mock('./editor/persistence/favoriteLibraryService', () => ({
   defaultFavoriteLibraryService: {
-    clear: (...args: unknown[]) => mockFavoriteLibraryClear(...args),
     load: (...args: unknown[]) => mockFavoriteLibraryLoad(...args),
     save: (...args: unknown[]) => mockFavoriteLibrarySave(...args),
   },
@@ -186,12 +180,10 @@ describe('App integration', () => {
     await clearDocumentLibrary();
     resetEditorStore();
     mockLoadBundledFonts.mockReturnValue(({ first: Promise.resolve(), all: Promise.resolve([]) }));
-    mockPersistenceClear.mockResolvedValue(undefined);
     mockPersistenceLoad.mockResolvedValue(null);
     mockPersistenceSave.mockResolvedValue(undefined);
     mockRegisterUploadedFontBytes.mockReset();
-    mockFavoriteLibraryClear.mockReset();
-    mockFavoriteLibraryLoad.mockReturnValue([]);
+    mockFavoriteLibraryLoad.mockReturnValue({ favorites: [], unreadable: null });
     mockFavoriteLibrarySave.mockReset();
     mockUploadedFontPersistenceClear.mockReset();
     mockUploadedFontPersistenceLoadByReferences.mockResolvedValue([]);

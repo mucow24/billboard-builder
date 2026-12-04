@@ -1,7 +1,7 @@
 import { parseProjectDocument, serializeProjectDocument } from '../document/documentSchema';
 import type { ProjectDocument } from '../document/documentTypes';
 
-function downloadBlob(blob: Blob, fileName: string) {
+export function downloadBlob(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;

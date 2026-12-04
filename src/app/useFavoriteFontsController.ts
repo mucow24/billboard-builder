@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { refreshSetAside } from './appStatus';
 import { restoreUploadedFontsForReferences } from './uploadedFontPersistence';
 import type { DocumentFontReference, UploadedFont } from '../editor/document/documentTypes';
 import { splitFontFamilyVariant } from '../editor/fonts/fontFamilyGroups';
 import { toFontReference } from '../editor/fonts/fontModel';
 import {
   loadFavoriteFonts,
+  readFavoriteFonts,
   saveFavoriteFonts,
+  setAsideFavoriteFonts,
   type FavoriteFont,
 } from '../editor/persistence/favoriteFontsService';
 import { useEditorStore } from '../editor/state/store';
@@ -84,15 +87,17 @@ interface UseFavoriteFontsControllerParams {
  * object uses it. A starred one is stored for as long as it is starred: each
  * favorite records its imported files, which are kept in storage
  * (`useUploadedFontPersistence`) and loaded when the editor appears.
+ *
+ * Stored favorites that cannot be read are set aside when the editor appears,
+ * never deleted (`setAsideStore`); until then nothing is stored over them.
  */
 export function useFavoriteFontsController({
   availableFonts,
   registerAvailableFont,
   setErrorMessage,
 }: UseFavoriteFontsControllerParams) {
-  const [favoriteFonts, setFavoriteFonts] = useState<readonly FavoriteFont[]>(() =>
-    loadFavoriteFonts(),
-  );
+  const [initialRead] = useState(readFavoriteFonts);
+  const [favoriteFonts, setFavoriteFonts] = useState<readonly FavoriteFont[]>(initialRead.fonts);
   // What `favoriteFonts` is about to be: several changes can come before a render.
   const latestRef = useRef(favoriteFonts);
   const saveFailedRef = useRef(false);
@@ -123,6 +128,15 @@ export function useFavoriteFontsController({
     },
     [setErrorMessage],
   );
+
+  useEffect(() => {
+    if (!initialRead.unreadable) {
+      return;
+    }
+    setAsideFavoriteFonts(initialRead.unreadable).then(refreshSetAside, (error: unknown) => {
+      console.warn('The favorite fonts that could not be read could not be set aside.', error);
+    });
+  }, [initialRead]);
 
   // An imported font that only a favorite refers to is not loaded with any
   // canvas: bring those back once, when the editor appears.
@@ -181,5 +195,14 @@ export function useFavoriteFontsController({
     [favoriteFonts],
   );
 
-  return { favoriteFontFiles, favoriteFontNames, toggleFavoriteFont };
+  return {
+    favoriteFontFiles,
+    favoriteFontNames,
+    /**
+     * False when the stored favorites could not all be read at startup: they
+     * may keep imported files that `favoriteFontFiles` does not list.
+     */
+    favoriteFontsComplete: initialRead.complete,
+    toggleFavoriteFont,
+  };
 }

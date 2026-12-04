@@ -78,6 +78,21 @@ describe('useCanvasPersistence', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('saves nothing while autosave is off, not even when the page is hidden', () => {
+    const save = vi.spyOn(defaultCanvasPersistenceService, 'save').mockResolvedValue();
+    const view = renderHook(
+      ({ document }) => useCanvasPersistence({ document, documentId: 'canvas', enabled: false }),
+      { initialProps: { document: firstDocument } },
+    );
+    view.rerender({ document: secondDocument });
+    vi.advanceTimersByTime(1000);
+    window.dispatchEvent(new Event('pagehide'));
+    setVisibility('hidden');
+    window.document.dispatchEvent(new Event('visibilitychange'));
+
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('does not save when the page becomes visible', () => {
     const { save } = renderEditedDocument();
 

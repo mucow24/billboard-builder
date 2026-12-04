@@ -9,9 +9,12 @@ import {
   NoopCanvasStore,
 } from './indexedDbCanvasStore';
 import { EDITOR_DATABASE_NAME } from './indexedDbEditorDatabase';
+import { listSetAside, readSetAside } from './setAsideStore';
 
 // Real timers throughout: fake-indexeddb completes requests on macrotasks.
 freshIndexedDbPerTest();
+
+const asText = (serializedDocument: string) => serializedDocument;
 
 describe('indexedDbCanvasStore', () => {
   it('uses a noop store when IndexedDB is unavailable', async () => {
@@ -20,30 +23,61 @@ describe('indexedDbCanvasStore', () => {
     const store = createDefaultRawCanvasStore();
 
     expect(store).toBeInstanceOf(NoopCanvasStore);
-    await expect(store.read()).resolves.toBeNull();
+    await expect(store.readWorkingCopy(asText)).resolves.toEqual({ kind: 'none' });
   });
 
   it('reads nothing from a new database', async () => {
     const store = new IndexedDbCanvasStore();
 
-    await expect(store.read()).resolves.toBeNull();
+    await expect(store.readWorkingCopy(asText)).resolves.toEqual({ kind: 'none' });
     await expect(store.readDocumentId()).resolves.toBeNull();
   });
 
-  it('round-trips the working copy and the id of its library document, and clears both', async () => {
+  it('round-trips the working copy and the id of its library document', async () => {
     const store = new IndexedDbCanvasStore();
 
     await store.write('first', 'document-1');
     await store.write('next', 'document-7');
-    await expect(store.read()).resolves.toBe('next');
+    await expect(store.readWorkingCopy(asText)).resolves.toEqual({ kind: 'ok', value: 'next' });
     await expect(store.readDocumentId()).resolves.toBe('document-7');
-
-    // Clearing takes the id of the library document with the working copy, so
-    // a canvas stored later is never tied to the previous one's document.
-    await store.clear();
-    await expect(store.read()).resolves.toBeNull();
-    await expect(store.readDocumentId()).resolves.toBeNull();
     await expect(deleteDatabase(EDITOR_DATABASE_NAME)).resolves.toBe('deleted');
+  });
+
+  it('sets aside a working copy that cannot be parsed, with its id, and removes both in one go', async () => {
+    const store = new IndexedDbCanvasStore();
+    await store.write('{oops', 'document-1');
+
+    const result = await store.readWorkingCopy((raw) => JSON.parse(raw) as unknown);
+
+    expect(result).toEqual({
+      kind: 'unreadable',
+      setAside: expect.objectContaining({ source: 'working-copy', documentId: 'document-1' }),
+    });
+    await expect(store.readWorkingCopy(asText)).resolves.toEqual({ kind: 'none' });
+    await expect(store.readDocumentId()).resolves.toBeNull();
+    const [summary] = await listSetAside();
+    await expect(readSetAside(summary!.id)).resolves.toMatchObject({ raw: '{oops' });
+    await expect(deleteDatabase(EDITOR_DATABASE_NAME)).resolves.toBe('deleted');
+  });
+
+  it('keeps the working copy where it is when it cannot be set aside', async () => {
+    const store = new IndexedDbCanvasStore();
+    await store.write('{oops', 'document-1');
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new DOMException('Quota exceeded.', 'QuotaExceededError');
+    });
+    try {
+      // Thrown in a request's callback, the error aborts the transaction.
+      await expect(store.readWorkingCopy((raw) => JSON.parse(raw) as unknown)).rejects.toMatchObject({
+        name: 'AbortError',
+      });
+    } finally {
+      vi.restoreAllMocks();
+    }
+
+    await expect(store.readWorkingCopy(asText)).resolves.toEqual({ kind: 'ok', value: '{oops' });
+    await expect(store.readDocumentId()).resolves.toBe('document-1');
+    await expect(listSetAside()).resolves.toEqual([]);
   });
 
   it('stores the working copy and the id of its library document together or not at all', async () => {
@@ -67,7 +101,7 @@ describe('indexedDbCanvasStore', () => {
     });
     vi.restoreAllMocks();
 
-    await expect(store.read()).resolves.toBe('saved');
+    await expect(store.readWorkingCopy(asText)).resolves.toEqual({ kind: 'ok', value: 'saved' });
     await expect(store.readDocumentId()).resolves.toBe('document-1');
     await expect(deleteDatabase(EDITOR_DATABASE_NAME)).resolves.toBe('deleted');
   });
@@ -76,7 +110,7 @@ describe('indexedDbCanvasStore', () => {
     // A newer build's database: this build cannot open it at its own version.
     await createDatabase(EDITOR_DATABASE_NAME, 3, [CANVAS_STORE_NAME]);
 
-    await expect(new IndexedDbCanvasStore().read()).rejects.toMatchObject({
+    await expect(new IndexedDbCanvasStore().readWorkingCopy(asText)).rejects.toMatchObject({
       name: 'VersionError',
     });
   });

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { refreshSetAside, useAppStatus } from './appStatus';
 import { loadDocumentLibrarySession } from './documentLibrarySession';
 import { runEditorStartup } from './editorStartup';
 import { restoreUploadedFontsForReferences } from './uploadedFontPersistence';
@@ -33,6 +34,8 @@ export function useEditorStartup(): EditorStartupState {
 
     void runEditorStartup({
       loadSavedCanvas: () => defaultCanvasPersistenceService.load(),
+      onSavedCanvasReadFailed: () => useAppStatus.setState({ workingCopyReadFailed: true }),
+      loadSetAside: refreshSetAside,
       loadLibrarySession: (hasSavedCanvas) =>
         loadDocumentLibrarySession({
           hasWorkingCopy: hasSavedCanvas,

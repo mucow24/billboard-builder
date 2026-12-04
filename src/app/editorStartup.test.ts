@@ -73,8 +73,10 @@ function startStartup(overrides: Partial<EditorStartupDeps> = {}) {
       events.push(`restore uploaded fonts: ${references.map((font) => font.family).join(', ')}`);
       return uploadedFonts.promise;
     },
-    // The library is in place at once unless a test says otherwise.
+    // The library and the set-aside list are in place at once unless a test says otherwise.
     loadLibrarySession: () => Promise.resolve(),
+    loadSetAside: () => Promise.resolve(),
+    onSavedCanvasReadFailed: () => events.push('saved canvas read failed'),
     registerAvailableFont: (font) => events.push(`register ${font.family}`),
     loadDocument: (document) => events.push(`load document with ${document.nodes.length} nodes`),
     onCanvasReady: () => events.push('canvas ready'),
@@ -237,7 +239,7 @@ describe('runEditorStartup', () => {
     expect(startup.events).toEqual(['load bundled fonts, first: Barlow', 'register Barlow', 'canvas ready']);
   });
 
-  it('starts with an empty canvas when the saved one cannot be read', async () => {
+  it('starts with an empty canvas, and says so, when storage fails to read the saved one', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const startup = startStartup();
     startup.savedCanvas.reject(new Error('storage is unavailable'));
@@ -245,8 +247,64 @@ describe('runEditorStartup', () => {
     startup.allFonts.resolve([]);
     await startup.finished;
 
-    expect(startup.events).toEqual(['load bundled fonts, first: Barlow', 'canvas ready', 'fonts ready']);
+    // Reported before the editor appears: it must not autosave over what may still be stored.
+    expect(startup.events).toEqual([
+      'saved canvas read failed',
+      'load bundled fonts, first: Barlow',
+      'canvas ready',
+      'fonts ready',
+    ]);
     expect(warn).toHaveBeenCalled();
+  });
+
+  it('does not report a failed read for a run that was cancelled meanwhile', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const startup = startStartup();
+    startup.cancel();
+    startup.savedCanvas.reject(new Error('storage is unavailable'));
+    await startup.finished;
+
+    expect(startup.events).toEqual([]);
+  });
+
+  describe('what is set aside', () => {
+    function startStartupWithSetAside() {
+      const setAside = deferred<void>();
+      const startup = startStartup({
+        loadSetAside: () => {
+          startup.events.push('list set aside');
+          return setAside.promise;
+        },
+      });
+      return { startup, setAside };
+    }
+
+    it('is listed once the saved canvas was read, which may set it aside, and holds the editor back till then', async () => {
+      const { startup, setAside } = startStartupWithSetAside();
+      await settle();
+      expect(startup.events).toEqual([]);
+
+      startup.savedCanvas.resolve(null);
+      startup.firstFonts.resolve();
+      await settle();
+      expect(startup.events).toEqual(['load bundled fonts, first: Barlow', 'list set aside']);
+
+      setAside.resolve();
+      await settle();
+      expect(startup.events.at(-1)).toBe('canvas ready');
+    });
+
+    it('does not keep the editor from starting when it cannot be listed', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { startup, setAside } = startStartupWithSetAside();
+      startup.savedCanvas.resolve(null);
+      startup.firstFonts.resolve();
+      setAside.reject(new Error('database gone'));
+      await settle();
+
+      expect(startup.events.at(-1)).toBe('canvas ready');
+      expect(warn).toHaveBeenCalled();
+    });
   });
 
   it('still shows the saved canvas when its uploaded fonts cannot be restored', async () => {

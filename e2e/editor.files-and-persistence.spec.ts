@@ -24,6 +24,7 @@ import {
   openPropertiesTab,
   readDownloadedJson,
   readDownloadedPngSize,
+  readDownloadedSvg,
   readStageDebug,
   saveAndReadProject,
   setCanvasTestHooksEnabled,
@@ -39,6 +40,7 @@ import {
   expectPersistedCanvasFontFiles,
   expectPersistedCanvasToReferenceFontFamily,
   readPersistedCanvasDocument,
+  readSetAsideRecords,
   uploadNamedFontFromPath,
 } from './support/persistence';
 
@@ -507,7 +509,7 @@ test.describe('editor file and persistence flows', () => {
     expect(savedProject.nodes).toEqual([]);
   });
 
-  test('restores valid persisted state and safely clears corrupt persisted state on reload', async ({ page }) => {
+  test('restores valid persisted state, and sets aside a saved canvas it cannot read until it is discarded', async ({ page }) => {
     const persistedDocument = createProjectDocument([
       createRectangleFixture({ id: 'persisted-rect', x: 200, y: 220, width: 180, height: 120 }),
     ]);
@@ -526,6 +528,28 @@ test.describe('editor file and persistence flows', () => {
     await openEditorWithSavedCanvas(page, '{not-valid-json');
     await openLayersTab(page);
     await expect(page.locator('.layer-row')).toHaveCount(0);
+
+    // Set aside under a key of its own, never deleted, and offered in a banner.
+    const banner = page.getByRole('region', { name: 'Data that could not be read' });
+    await expect(banner).toContainText('The canvas stored in this browser could not be read');
+    expect(await readSetAsideRecords(page)).toEqual([
+      expect.objectContaining({ source: 'working-copy', raw: '{not-valid-json' }),
+    ]);
+    expect(await readPersistedCanvasDocument(page)).toBeNull();
+
+    const download = await captureDownload(page, async () => {
+      await banner.getByRole('button', { name: 'Download the canvas' }).click();
+    });
+    expect(download.suggestedFilename()).toMatch(/^unreadable-canvas-.+\.txt$/);
+    expect(await readDownloadedSvg(download)).toBe('{not-valid-json');
+
+    // Still there at the next start, until it is discarded.
+    await page.reload();
+    await waitForEditor(page);
+    await expect(banner).toBeVisible();
+    await banner.getByRole('button', { name: 'Discard the canvas' }).click();
+    await expect(banner).toHaveCount(0);
+    expect(await readSetAsideRecords(page)).toEqual([]);
   });
 
   // A decimal typed into a count box used to be stored as typed, and a canvas
