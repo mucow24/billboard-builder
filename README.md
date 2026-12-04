@@ -72,6 +72,8 @@ The dev server starts at `http://localhost:5173` with hot module replacement.
 
 Place `.ttf`, `.otf`, `.woff`, or `.woff2` files in `src/assets/fonts/`. The app automatically loads every supported font file in that directory at startup and adds it to the font picker.
 
+New text is set in Barlow (`Barlow-Regular.ttf`), a bundled font, so that it exports to SVG, which text in a system font such as Arial does not. Its files load before the editor appears, with the fonts of the saved canvas, and the others load after it (see `runEditorStartup`).
+
 Users can also add fonts at runtime from the font menu: "Import font from file…" takes a font file, and "Import font from Google…" finds a family on Google Fonts by name and downloads the styles that are ticked. Imported fonts are stored in the browser (IndexedDB) for as long as a canvas, a favorite or a starred font uses them.
 
 The font menu lists the fonts of the open canvas and the starred ones above the full list. A star marks a font, or a family with all its weights, as a favorite; favorites are kept in the browser, apart from any canvas.

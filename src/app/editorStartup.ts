@@ -1,3 +1,4 @@
+import { DEFAULT_FONT_FAMILY } from '../editor/document/documentDefaults';
 import { collectLeafItems } from '../editor/document/sceneGraph';
 import type {
   DocumentFontReference,
@@ -52,6 +53,18 @@ function collectTextFontFamilies(document: ProjectDocument): string[] {
 }
 
 /**
+ * The bundled families the editor waits for: the ones the saved canvas, if any,
+ * is drawn with, and the default family new text is set in. Without the latter,
+ * text added before it arrived would be drawn in a fallback and laid out again
+ * when it did.
+ */
+function collectFirstFontFamilies(savedCanvas: ProjectDocument | null): string[] {
+  return [
+    ...new Set([...(savedCanvas ? collectTextFontFamilies(savedCanvas) : []), DEFAULT_FONT_FAMILY]),
+  ];
+}
+
+/**
  * Brings the editor up, in an order that never puts the user's work at risk.
  *
  * 1. Read the saved canvas.
@@ -60,7 +73,8 @@ function collectTextFontFamilies(document: ProjectDocument): string[] {
  *      families (the emoji fallback's too, where the text has emoji), loaded
  *      before any other bundled font, and its uploaded fonts
  *      from storage. Text drawn before its font is registered keeps its fallback
- *      look, so the canvas waits for these fonts, and only for these.
+ *      look, so the canvas waits for these fonts, and only for these. The
+ *      default family new text is set in loads with them, saved canvas or not.
  *    - Read the document library and which of its documents the saved canvas
  *      is a working copy of. The editor needs this from its first render: it
  *      decides what Save and Revert do, and which stored fonts are still in use.
@@ -86,7 +100,7 @@ export async function runEditorStartup(deps: EditorStartupDeps): Promise<void> {
   }
 
   const bundledFonts = deps.loadBundledFonts({
-    first: savedCanvas ? collectTextFontFamilies(savedCanvas) : [],
+    first: collectFirstFontFamilies(savedCanvas),
     onFamilyLoaded: (fonts) => {
       if (deps.isCancelled()) {
         return;
