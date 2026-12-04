@@ -14,7 +14,7 @@ import { layoutText } from '../../../text/layoutText';
 import { rasteriseText } from '../../../text/textRaster';
 import { TEXT_RASTER_MAX_TEXELS, textRasterGeometry } from '../../../text/textRasterGeometry';
 import { textRasterInput } from '../../../text/textRasterInput';
-import { registerRasteriserCanvas } from '../testHarness/rendererStats';
+import { registerTextCanvas } from '../testHarness/rendererStats';
 import type {
   TextRasterContent,
   TextRasterContext,
@@ -61,7 +61,7 @@ function createTextRasterCanvas(width: number, height: number): { canvas: HTMLCa
   canvas.width = width;
   canvas.height = height;
   // Counted apart by the stats tracker's peak: Pixi's pool does not lend it.
-  registerRasteriserCanvas(canvas);
+  registerTextCanvas(canvas);
   const context = canvas.getContext('2d');
   if (!context) throw new Error('A text raster has no 2D context.');
   return { canvas, context };

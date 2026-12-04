@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createTextItem } from '../../../document/documentDefaults';
-import { registerRasteriserCanvas } from '../testHarness/rendererStats';
+import { registerTextCanvas } from '../testHarness/rendererStats';
 import { drawTextRaster, freeTextRaster, textRasterContent, textRasterSettings } from './textRasterTexture';
 
 vi.mock(import('../testHarness/rendererStats'), async (importOriginal) => ({
   ...(await importOriginal()),
-  registerRasteriserCanvas: vi.fn(),
+  registerTextCanvas: vi.fn(),
 }));
 
-const registered = vi.mocked(registerRasteriserCanvas);
+const registered = vi.mocked(registerTextCanvas);
 
 afterEach(() => {
   registered.mockClear();
