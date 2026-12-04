@@ -5,38 +5,15 @@ import type { BandsGeneratorParams } from '../document/documentTypes';
 import { bandsGeneratorSpec } from './bandsGenerator';
 import { mixColor, rgba } from '../color/colorUtils';
 import { mulberry32 } from './random';
+import { createFakeContext2D } from '../../test/fakeCanvasContext';
+import { createRecorder, type RecordedCall } from '../../test/recorder';
 
-type Call = [string, ...unknown[]];
+type Call = RecordedCall;
 
-/** A 2D context that only records what is done to it. */
+/** A 2D context that records what is done to it. */
 function createRecordingContext() {
-  const calls: Call[] = [];
-  const record = (name: string) => (...args: unknown[]) => {
-    calls.push([name, ...args]);
-  };
-  const ctx = {
-    save: record('save'),
-    restore: record('restore'),
-    translate: record('translate'),
-    rotate: record('rotate'),
-    beginPath: record('beginPath'),
-    moveTo: record('moveTo'),
-    lineTo: record('lineTo'),
-    closePath: record('closePath'),
-    fill: record('fill'),
-    fillRect: record('fillRect'),
-    getTransform: () => ({ a: 1 }),
-    set fillStyle(value: unknown) {
-      calls.push(['fillStyle', value]);
-    },
-    set globalAlpha(value: unknown) {
-      calls.push(['globalAlpha', value]);
-    },
-    set filter(value: unknown) {
-      calls.push(['filter', value]);
-    },
-  };
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, calls };
+  const { target: ctx, calls } = createRecorder(createFakeContext2D());
+  return { ctx, calls };
 }
 
 /**

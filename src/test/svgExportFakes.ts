@@ -7,9 +7,10 @@ import type {
 } from '../editor/io/svg/svgExportTypes';
 
 /**
- * Deterministic injected fakes for SVG-export unit tests. jsdom has no working 2D
- * canvas, so real measurement/rasterization is impossible here — these stand in
- * with predictable numbers so glyph positions and emitted markup are assertable.
+ * Deterministic injected fakes for SVG-export unit tests. The test canvas
+ * (fakeCanvasContext.ts) measures but draws nothing, so rasterization is
+ * impossible here; these stand in with simpler numbers still, so glyph
+ * positions and emitted markup are assertable at a glance.
  * (Real fidelity is covered by the node-env opentype test and the e2e spec.)
  */
 

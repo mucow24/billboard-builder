@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { makeClipboardData, makeClipboardItem } from '../../test/clipboard';
 import { getFirstImageFileFromClipboardData, importImageFile } from './images';
 
 const RealFileReader = FileReader;
@@ -36,27 +37,6 @@ class MockImage {
 
     this.onload?.();
   }
-}
-
-function makeClipboardItem(file: File | null, type = file?.type ?? 'image/png'): DataTransferItem {
-  return {
-    kind: file ? 'file' : 'string',
-    type,
-    getAsFile: () => file,
-  } as DataTransferItem;
-}
-
-function makeClipboardData({
-  items = [],
-  files = [],
-}: {
-  items?: DataTransferItem[];
-  files?: File[];
-} = {}): DataTransfer {
-  return {
-    items,
-    files,
-  } as unknown as DataTransfer;
 }
 
 describe('image IO helpers', () => {

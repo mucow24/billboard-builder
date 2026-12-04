@@ -1,10 +1,8 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import opentype from 'opentype.js';
 import { describe, expect, it } from 'vitest';
 
+import { loadBundledFontBytes } from '../../test/bundledFonts';
 import { parseOutlineFont } from '../io/svg/glyphOutline';
 import { FIRST_KEYCAP_CODE_POINT, KEYCAP_BASES } from './emojiFallback';
 
@@ -16,10 +14,7 @@ import { FIRST_KEYCAP_CODE_POINT, KEYCAP_BASES } from './emojiFallback';
  * fails here rather than on the canvas.
  */
 
-const bytes = (() => {
-  const buf = readFileSync(resolve('src/assets/fonts/NotoEmoji-Regular.ttf'));
-  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-})();
+const bytes = loadBundledFontBytes('NotoEmoji-Regular.ttf');
 const font = opentype.parse(bytes);
 const outline = parseOutlineFont(bytes);
 
