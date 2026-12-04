@@ -135,8 +135,8 @@ export interface TextRasterContent {
   /**
    * Where a blurred shadow is cast from: 'glyphs', one cast per draw as Pixi
    * casts the shadow of plain text, opaque, faded once; 'silhouette', once
-   * from an image of all of the ink, as today's shadow of tagged and
-   * decorated text is (`richTextShadow`). Set from the layout's rule.
+   * from an image of all of the ink, as the shadow of tagged and decorated
+   * text was before A7 (`richTextShadow`). Set from the layout's rule.
    */
   shadowCast: 'glyphs' | 'silhouette';
   /**

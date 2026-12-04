@@ -45,10 +45,6 @@ function useTextRaster(content: TextRasterContent, requestedResolution: number, 
  * Memoised: it renders only for a change to the item, to the zoom it is
  * rasterised for or to the device pixel ratio, not whenever the item view
  * does.
- *
- * It replaced `PixiTextContent` in step A7, which drew a text as Pixi texts
- * (up to three, or two per fragment of tagged text) and sprites for the
- * shadow of tagged text and the outline of faked bold.
  */
 export const PixiTextSprite = memo(function PixiTextSprite({
   item,

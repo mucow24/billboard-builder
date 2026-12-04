@@ -211,7 +211,8 @@ than Pixi's. The planning session's rule: capture with the texture's frame set
 to Pixi's quad; within 1/255 on the rotated cells and `fractional-24` (3/255
 minified), the cause is proven; otherwise stop and report.
 
-**Method.** In the scratch worktree, `PixiTextContent` showed every fill-only
+**Method.** In the scratch worktree, the stage's text component of the time (which A7 replaced
+with `PixiTextSprite`) showed every fill-only
 item (no tags, decorations, outline or shadow) as one sprite of the
 rasteriser's canvas instead of its Pixi text: drawn by `rasteriseText` at the
 stage's resolution, the canvas source at resolution 1 and the sprite scaled

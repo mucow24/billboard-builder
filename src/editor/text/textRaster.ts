@@ -16,8 +16,8 @@
  *    the outline cast from the browser's stroke even where it is drawn from
  *    contours; the casts are opaque, so where they overlap they merge before
  *    the fade. A blurred shadow of tagged or decorated text ('silhouette') is
- *    cast once from a silhouette of all of the ink, as today's
- *    `richTextShadow` does. Both are drawn off the canvas so that only the
+ *    cast once from a silhouette of all of the ink, as the stage's
+ *    `richTextShadow` did before A7. Both are drawn off the canvas so that only the
  *    shadow shows. An unblurred shadow is the ink drawn again, moved by the
  *    offset, in the shadow's colour.
  * 3. The stroke layer, faded once by the outline colour's alpha.
