@@ -510,7 +510,7 @@ test.describe('editor image crop', () => {
     // at x=700, and the box is big enough that, at the fitted zoom, the
     // middle of the crop frame is clear of the crop handles.
     // "Preserve aspect ratio" is unticked so that Width % changes the width
-    // alone: a ticked image takes the same Height % (DIM-09).
+    // alone: a ticked image takes the same Height % (PI-25).
     const image = createImageFixture({
       id: 'crop-scaled-image',
       name: 'Crop Scaled Image',

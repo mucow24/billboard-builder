@@ -398,7 +398,7 @@ test.describe('editor properties flows', () => {
     ]);
   });
 
-  test('PI-12 edits blur radius through the Properties panel and persists the value', async ({
+  test('edits blur radius through the Properties panel and persists the value', async ({
     page,
   }) => {
     const rectangle = createRectangleFixture({

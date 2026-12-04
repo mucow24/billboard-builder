@@ -171,7 +171,7 @@ test.describe('editor dimensions widget', () => {
     ]);
   });
 
-  test('DIM-09 typing W for an image with "Preserve aspect ratio" ticked keeps its proportions', async ({ page }) => {
+  test('PI-25 typing W for an image with "Preserve aspect ratio" ticked keeps its proportions', async ({ page }) => {
     // 160 by 90, the checkbox ticked (the default). The file's
     // `lockAspectRatio` is false: for an image the chain beside W and H
     // shows the checkbox's setting instead.
@@ -199,7 +199,7 @@ test.describe('editor dimensions widget', () => {
     ]);
   });
 
-  test('DIM-10 typing W for an image with "Preserve aspect ratio" unticked changes only the width', async ({ page }) => {
+  test('PI-25 typing W for an image with "Preserve aspect ratio" unticked changes only the width', async ({ page }) => {
     const image = createImageFixture({ id: 'dim-image', x: 100, y: 100 });
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([image]), 'dim-10.json');
@@ -219,7 +219,7 @@ test.describe('editor dimensions widget', () => {
     ]);
   });
 
-  test('DIM-11 for an image the chain beside W and H and "Preserve aspect ratio" are one setting', async ({ page }) => {
+  test('PI-25 for an image the chain beside W and H and "Preserve aspect ratio" are one setting', async ({ page }) => {
     const image = createImageFixture({ id: 'dim-image', x: 100, y: 100 });
     const chain = page.getByRole('button', { name: 'Lock aspect ratio' });
     const checkbox = page.getByLabel('Preserve aspect ratio');
