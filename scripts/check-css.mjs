@@ -17,7 +17,11 @@
  *    by a later rule of the same file for the same selector (in the same
  *    @media or @supports block), is dead where it is overridden: the earlier
  *    one goes. A declaration survives while any selector of its rule is not
- *    declared again.
+ *    declared again. A deliberate fallback survives too: in one rule, a
+ *    declaration followed by the same property in a unit or function an
+ *    older browser drops (`height: 100vh; height: 100dvh`, a colour then a
+ *    color-mix()), or a vendor-prefixed value followed by the standard one
+ *    (`position: -webkit-sticky; position: sticky`).
  *
  * 3. One owner per component class. The component classes of a selector are
  *    the classes of its subject (its last compound selector, with the
@@ -262,8 +266,31 @@ export function findDeadClasses(classes, words, exceptions) {
 }
 
 /**
+ * Units and functions that an older browser does not know, so that it drops
+ * a declaration using them and keeps the one before (rule 2's fallbacks).
+ */
+const NEWER_FEATURES = [
+  /\d(?:d|s|l)v(?:h|w|i|b|min|max)\b/,
+  /\dcq(?:w|h|i|b|min|max)\b/,
+  /\b(?:color-mix|light-dark|oklch|oklab|lch|lab|clamp|min|max|env)\(/,
+];
+
+/**
+ * Whether `earlier` is a deliberate fallback for `later`, in one rule: the
+ * later value uses a unit or function the earlier one does not (`100vh` then
+ * `100dvh`, a colour then a color-mix()), or the earlier value is the
+ * vendor-prefixed form (`-webkit-sticky` then `sticky`).
+ */
+export function isFallback(earlier, later) {
+  if (/^-(?:webkit|moz|ms|o)-/.test(earlier.trim())) return true;
+  return NEWER_FEATURES.some((feature) => feature.test(later) && !feature.test(earlier));
+}
+
+/**
  * The declarations of one stylesheet that a later one overrides for every
- * selector of their rule (rule 2), each with the line of one that wins.
+ * selector of their rule (rule 2), each with the line of one that wins. A
+ * fallback followed in its rule by what it stands in for is not dead
+ * (`isFallback`).
  */
 export function findDoubledDeclarations(rules) {
   const doubled = [];
@@ -274,6 +301,8 @@ export function findDoubledDeclarations(rules) {
         later.property === declaration.property && (later.important || !declaration.important);
       const winners = rule.selectors.map((selector) => {
         const sameRule = rule.declarations.slice(declarationIndex + 1).find(overrides);
+        // A fallback for browsers that drop the next one: not dead where they do.
+        if (sameRule && isFallback(declaration.value, sameRule.value)) return undefined;
         if (sameRule) return sameRule;
         for (const later of rules.slice(ruleIndex + 1)) {
           if (later.context !== rule.context || !later.selectors.includes(selector)) continue;

@@ -21,6 +21,7 @@ import {
   findDoubledDeclarations,
   findRepeatedColors,
   findSharedOwners,
+  isFallback,
   parseCss,
   subjectClasses,
 } from "./check-css.mjs";
@@ -181,6 +182,42 @@ describe("findDoubledDeclarations", () => {
         ].join("\n"),
       ),
     ).toEqual([]);
+  });
+
+  it("keeps a fallback for the declaration after it in its rule, and nothing that only looks like one", () => {
+    expect(
+      doubled(
+        [
+          ".a {",
+          "  height: 100vh;",
+          "  height: 100dvh;",
+          "  position: -webkit-sticky;",
+          "  position: sticky;",
+          "  color: #123456;",
+          "  color: color-mix(in srgb, #123456 50%, white);",
+          "  width: 10rem;",
+          "  width: min(10rem, 50vw);",
+          "  gap: 1px;",
+          "  gap: 2px;",
+          "  top: 1dvh;",
+          "  top: 2dvh;",
+          "}",
+          ".a { height: 50vh; }",
+        ].join("\n"),
+      ),
+    ).toEqual(["height:3>15", "gap:10>11", "top:12>13"]);
+  });
+});
+
+describe("isFallback", () => {
+  it("knows a newer unit or function, and a vendor-prefixed value", () => {
+    expect(isFallback("100vh", "100dvh")).toBe(true);
+    expect(isFallback("calc(100vh - 1rem)", "calc(100svh - 1rem)")).toBe(true);
+    expect(isFallback("10px", "clamp(8px, 1vw, 12px)")).toBe(true);
+    expect(isFallback("-webkit-box", "flex")).toBe(true);
+    expect(isFallback("1px", "2px")).toBe(false);
+    expect(isFallback("min(1px, 2px)", "min(3px, 4px)")).toBe(false);
+    expect(isFallback("grid", "minmax(0, 1fr)")).toBe(false);
   });
 });
 
