@@ -16,7 +16,11 @@
     // Started by path, not imported: the child process e2eQueue.test.mjs spawns.
     "scripts/e2eQueue.testChild.mjs",
     // Linted by path in lintGuards.test.ts; nothing imports them, on purpose.
-    "src/test/lintGuardFixtures/*.ts"
+    "src/test/lintGuardFixtures/*.ts",
+    // Dead until A7 (2026-12-04): the text rasteriser (step A6) and its raster
+    // key, which nothing in the app calls until A7 switches the stage to them.
+    // A7 removes this entry.
+    "src/editor/{text/textRaster,text/textRasterInput,text/textRasterGeometry,text/textRasterTypes,rendering/stage/textRasterKey}.ts!"
   ],
   "project": ["src/**/*.{ts,tsx}!", "!src/**/*.test.{ts,tsx}!", "!src/test/**!", "e2e/**/*.ts", "scripts/*.mjs"],
   "ignoreExportsUsedInFile": true,
