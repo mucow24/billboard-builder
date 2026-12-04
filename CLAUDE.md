@@ -178,6 +178,10 @@ component class styled in more than one file. A component class is a class
 of a selector's subject that is not a state class (`cssStateClasses`:
 `.active`, `.open` and the like); its rules, the contextual ones such as
 `.properties-panel .color-picker-trigger` too, live in its one file.
+And it fails on a colour literal used twice: a colour used a second time is
+a token in `src/styles/tokens.css`, written `var(--token)`, and a literal
+equal to a token's colour is reported too (colours compare by value, so
+`#fff` is `white`). Colours written in TypeScript are out of its scope.
 
 `npm run css-dump` proves that a change to CSS or markup moved nothing. With
 `--out <file>` it builds the checkout, opens a fixed list of UI states

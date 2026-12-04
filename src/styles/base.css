@@ -5,7 +5,7 @@
     radial-gradient(circle at top left, rgba(99, 102, 241, 0.28), transparent 24%),
     radial-gradient(circle at 85% 12%, rgba(34, 211, 238, 0.18), transparent 22%),
     radial-gradient(circle at 50% 100%, rgba(236, 72, 153, 0.1), transparent 26%),
-    linear-gradient(180deg, #07111f 0%, #0b1220 40%, #0d1424 100%);
+    linear-gradient(180deg, #07111f 0%, var(--surface-page) 40%, #0d1424 100%);
   line-height: 1.5;
   font-weight: 400;
   color-scheme: dark;
@@ -47,8 +47,8 @@ body::before {
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.02)),
-    linear-gradient(transparent 0, rgba(255, 255, 255, 0.02) 100%);
+    linear-gradient(var(--white-a02), var(--white-a02)),
+    linear-gradient(transparent 0, var(--white-a02) 100%);
   mask-image: radial-gradient(circle at center, black, transparent 80%);
 }
 
@@ -106,9 +106,9 @@ button {
 }
 
 .app-status-error {
-  border: 1px solid rgba(248, 113, 113, 0.4);
-  background: rgba(127, 29, 29, 0.36);
-  color: #fee2e2;
+  border: 1px solid var(--red-a40);
+  background: var(--maroon-a36);
+  color: var(--text-danger);
 }
 
 .app-status-warning {

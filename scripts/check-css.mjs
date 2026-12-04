@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * CSS check: the stylesheets in src/styles keep three rules.
+ * CSS check: the stylesheets in src/styles keep four rules.
  *
  * Run by `npm run lint` (through `npm run lint:css`), so the gate runs it too.
  *
@@ -28,6 +28,18 @@
  *    .color-picker-trigger` is the colour picker's). Rules whose subject is
  *    only an element or a state class (`.properties-panel label`) are not
  *    constrained.
+ *
+ * 4. A colour literal occurs once (decision 21 of
+ *    docs/reviews/plan-to-a-2026-12-03.md). A colour used a second time is a
+ *    token: a custom property of src/styles/tokens.css whose value is that
+ *    literal, used through var(). A literal equal to a token's colour is
+ *    reported too, and so are two tokens of one colour. Colours are compared
+ *    by value (`#fff` is `rgb(255, 255, 255)`). Literals are hex colours,
+ *    rgb(), rgba(), hsl() and hsla() of numbers, and the named colours in
+ *    `NAMED_COLORS`; `transparent` and `currentColor` are keywords, not
+ *    literals. Colours written in TypeScript (the canvas's document colours,
+ *    the generators' palettes, a few inline styles) are out of scope: they
+ *    share the syntax with the chrome's but are not the chrome's palette.
  *
  * Usage:  node scripts/check-css.mjs
  */
@@ -71,7 +83,11 @@ export const cssStateClasses = [
 const SOURCE_DIRS = ["src", "e2e"];
 const SOURCE_FILES = ["index.html"];
 const STYLES_DIR = "src/styles";
+const TOKENS_FILE = "src/styles/tokens.css";
 const TEXT_EXTENSION = /\.(?:ts|tsx|js|jsx|mjs|html|json|md|svg)$/;
+
+/** Named colours counted as literals (rule 4). The others are not used and would be read as words. */
+const NAMED_COLORS = ["black", "white"];
 
 const toPosix = (path) => path.split(sep).join("/");
 
@@ -307,6 +323,85 @@ export function findSharedOwners(sheets, stateClasses) {
     .map(([name, files]) => ({ name, at: [...files].map(([file, line]) => `${file}:${line}`) }));
 }
 
+const COLOR_PATTERN = new RegExp(
+  `#[0-9a-fA-F]{3,8}(?![\\w-])|\\b(?:rgba?|hsla?)\\([^()]*\\)|(?<![\\w-])(?:${NAMED_COLORS.join("|")})(?![\\w-])`,
+  "gi",
+);
+const NAMED_RGB = { black: [0, 0, 0], white: [255, 255, 255] };
+
+/** A colour literal's value, the same for every spelling of one colour; null if it is not a literal. */
+export function colorKey(literal) {
+  const text = literal.toLowerCase().trim().replace(/\s+/g, " ");
+  if (NAMED_RGB[text]) return `rgba(${NAMED_RGB[text].join(",")},1)`;
+  if (text.startsWith("#")) {
+    let hex = text.slice(1);
+    if (![3, 4, 6, 8].includes(hex.length)) return null;
+    if (hex.length <= 4) hex = [...hex].map((digit) => digit + digit).join("");
+    const bytes = hex.match(/../g).map((pair) => parseInt(pair, 16));
+    const alpha = bytes.length === 4 ? Number((bytes[3] / 255).toFixed(4)) : 1;
+    return `rgba(${bytes.slice(0, 3).join(",")},${alpha})`;
+  }
+  if (text.includes("var(")) return null;
+  const match = /^(rgba?|hsla?)\((.*)\)$/.exec(text);
+  if (!match) return null;
+  const parts = match[2].trim().split(/\s*[,/]\s*|\s+/);
+  if (match[1].startsWith("hsl")) return `hsla(${parts.slice(0, 3).join(",")},${parts[3] ?? 1})`;
+  const channel = (part) => (part.endsWith("%") ? Math.round((parseFloat(part) * 255) / 100) : Number(part));
+  const alpha = parts[3] === undefined ? 1 : parts[3].endsWith("%") ? parseFloat(parts[3]) / 100 : Number(parts[3]);
+  return `rgba(${parts.slice(0, 3).map(channel).join(",")},${alpha})`;
+}
+
+/** The colour literals of a declaration's value, strings and url()s left out. */
+export function colorLiterals(value) {
+  const bare = value
+    .replace(/\burl\([^)]*\)/gi, "")
+    .replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, "");
+  return [...bare.matchAll(COLOR_PATTERN)].map((match) => match[0]).filter((literal) => colorKey(literal) !== null);
+}
+
+/**
+ * The colour literals that break rule 4, one problem line each.
+ *
+ * @param {[string, {declarations: {property: string, value: string, line: number}[]}[]][]} sheets each file and its rules
+ * @param {string} tokensFile the file whose custom properties are the tokens
+ */
+export function findRepeatedColors(sheets, tokensFile) {
+  const tokens = new Map();
+  const problems = [];
+  const uses = new Map();
+  for (const [file, rules] of sheets) {
+    for (const rule of rules) {
+      for (const { property, value, line } of rule.declarations) {
+        for (const literal of colorLiterals(value)) {
+          const key = colorKey(literal);
+          if (file === tokensFile && property.startsWith("--") && value.trim() === literal) {
+            if (tokens.has(key)) {
+              problems.push(`${file}:${line}: ${property} is the colour of ${tokens.get(key)}; keep one token`);
+            } else {
+              tokens.set(key, property);
+            }
+            continue;
+          }
+          if (!uses.has(key)) uses.set(key, []);
+          uses.get(key).push({ literal, at: `${file}:${line}` });
+        }
+      }
+    }
+  }
+  for (const [key, places] of uses) {
+    if (tokens.has(key)) {
+      for (const { literal, at } of places) {
+        problems.push(`${at}: ${literal} is the token ${tokens.get(key)}; write var(${tokens.get(key)})`);
+      }
+    } else if (places.length > 1) {
+      problems.push(
+        `${places[0].at}: ${places[0].literal} is used ${places.length} times (${places.map(({ at }) => at).join(", ")}); make it a token in ${tokensFile}`,
+      );
+    }
+  }
+  return problems;
+}
+
 /** Runs the check on this checkout; returns the problems, one line each. */
 export function checkCss(checkout = root, exceptions = cssClassExceptions, stateClasses = cssStateClasses) {
   const sheets = listFiles(join(checkout, STYLES_DIR))
@@ -343,6 +438,7 @@ export function checkCss(checkout = root, exceptions = cssClassExceptions, state
     ...findSharedOwners(sheets, stateClasses).map(
       ({ name, at }) => `${at[0]}: .${name} is styled in ${at.length} files (${at.join(", ")}); keep its rules in one`,
     ),
+    ...findRepeatedColors(sheets, TOKENS_FILE),
   ];
 }
 
@@ -354,6 +450,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.exit(1);
   }
   console.log(
-    "check-css: every class in src/styles is used, no declaration is doubled, and each component class has one file.",
+    "check-css: every class in src/styles is used, no declaration is doubled, each component class has one file, and no colour literal repeats.",
   );
 }

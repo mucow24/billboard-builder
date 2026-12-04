@@ -8,9 +8,9 @@
   margin: 0;
   padding: 0.28rem 0.24rem;
   border-radius: var(--radius-full);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  border: 1px solid var(--slate-a14);
   background: rgba(8, 13, 25, 0.86);
-  box-shadow: 0 16px 32px rgba(2, 6, 23, 0.22);
+  box-shadow: 0 16px 32px var(--shadow-a22);
   /* Receives pointer events when used inside an overlay */
   pointer-events: auto;
 }
@@ -21,9 +21,9 @@
   width: 2.72rem;
   height: 2.72rem;
   padding: 0;
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  border: 1px solid var(--slate-a16);
   border-radius: var(--radius-full);
-  background: rgba(12, 18, 32, 0.84);
+  background: var(--surface-control);
   color: var(--text-primary);
   transition:
     border-color 150ms ease,
@@ -33,11 +33,11 @@
 }
 
 .tool-button:hover {
-  border-color: rgba(129, 140, 248, 0.45);
+  border-color: var(--indigo-a45);
 }
 
 .tool-button:focus-visible {
-  outline: 2px solid rgba(96, 165, 250, 0.85);
+  outline: 2px solid var(--blue-a85);
   outline-offset: 2px;
 }
 
@@ -62,7 +62,7 @@
 .tool-palette-divider {
   width: 60%;
   height: 1px;
-  background: rgba(148, 163, 184, 0.18);
+  background: var(--slate-a18);
 }
 
 .tool-button-radix-icon {
@@ -94,7 +94,7 @@
   flex-direction: column;
   min-width: 160px;
   padding: 4px;
-  border: 1px solid rgba(148, 163, 184, 0.18);
+  border: 1px solid var(--slate-a18);
   border-radius: var(--radius-base);
   background: rgba(8, 13, 25, 0.96);
   box-shadow: 0 12px 28px rgba(2, 6, 23, 0.35);

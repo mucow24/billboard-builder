@@ -2,8 +2,9 @@
 /**
  * The CSS check (scripts/check-css.mjs): what it reads as a class, and that it
  * fails on an unused class and on an exception that excuses nothing, on a
- * doubled declaration and on a component class styled in two files. The last
- * test runs it on this checkout, as `npm run lint:css` does.
+ * doubled declaration, on a component class styled in two files and on a
+ * repeated colour literal. The last test runs it on this checkout, as
+ * `npm run lint:css` does.
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,11 +12,14 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   checkCss,
+  colorKey,
+  colorLiterals,
   cssClassExceptions,
   cssStateClasses,
   findCssClasses,
   findDeadClasses,
   findDoubledDeclarations,
+  findRepeatedColors,
   findSharedOwners,
   parseCss,
   subjectClasses,
@@ -92,6 +96,18 @@ describe("checkCss", () => {
     write("src/Orphan.tsx", 'export const Orphan = () => <p className="orphan" />;\n');
     expect(checkCss(checkout, ["orphan"])).toEqual([
       'scripts/check-css.mjs: the exception "orphan" excuses no unused class; delete it from cssClassExceptions',
+    ]);
+  });
+
+  it("names the file and line of a doubled declaration, a class styled in two files and a repeated colour", () => {
+    write("src/styles/tokens.css", ":root { --ink: #102030; }\n");
+    write("src/styles/c.css", ".app { gap: 1px; color: #102030; }\n.app { gap: 2px; border-color: #abc; }\n");
+    write("src/styles/d.css", "#root .app { outline-color: #aabbcc; }\n");
+    expect(checkCss(checkout, ["orphan"])).toEqual([
+      "src/styles/c.css:1: gap of .app is declared again at line 2, which wins; delete this one",
+      "src/styles/a.css:1: .app is styled in 3 files (src/styles/a.css:1, src/styles/c.css:1, src/styles/d.css:1); keep its rules in one",
+      "src/styles/c.css:1: #102030 is the token --ink; write var(--ink)",
+      "src/styles/c.css:2: #abc is used 2 times (src/styles/c.css:2, src/styles/d.css:1); make it a token in src/styles/tokens.css",
     ]);
   });
 });
@@ -180,6 +196,34 @@ describe("subjectClasses and findSharedOwners", () => {
       ["b.css", parseCss([".panel .row {}", ".tab.active {}", ".panel span {}"].join("\n")).rules],
     ];
     expect(findSharedOwners(sheets, cssStateClasses)).toEqual([{ name: "row", at: ["a.css:1", "b.css:1"] }]);
+  });
+});
+
+describe("colour literals", () => {
+  it("reads one value for every spelling of a colour", () => {
+    expect(colorKey("#fff")).toBe(colorKey("rgb(255, 255, 255)"));
+    expect(colorKey("#FFFFFF")).toBe(colorKey("white"));
+    expect(colorKey("rgba(1, 2, 3, 0.5)")).toBe(colorKey("rgb(1 2 3 / 0.5)"));
+    expect(colorKey("#ffffff80")).not.toBe(colorKey("#ffffff"));
+    expect(colorKey("rgba(var(--x), 0.5)")).toBeNull();
+  });
+
+  it("finds the literals of a value, not those in strings, url()s or words", () => {
+    expect(
+      colorLiterals("0 1px #102030, inset 0 0 0 1px rgba(1, 2, 3, 0.5), url(\"a.svg#fff\") 'white' var(--white-ish)"),
+    ).toEqual(["#102030", "rgba(1, 2, 3, 0.5)"]);
+  });
+
+  it("reports a colour used twice, a literal of a token's colour, and two tokens of one colour", () => {
+    const sheets = [
+      ["t.css", parseCss(":root { --ink: #000; --paper: #fff; --white: white; }").rules],
+      ["a.css", parseCss([".a { color: #123; border-color: #112233; }", ".b { color: #000000; background: #456; }"].join("\n")).rules],
+    ];
+    expect(findRepeatedColors(sheets, "t.css")).toEqual([
+      "t.css:1: --white is the colour of --paper; keep one token",
+      "a.css:1: #123 is used 2 times (a.css:1, a.css:1); make it a token in t.css",
+      "a.css:2: #000000 is the token --ink; write var(--ink)",
+    ]);
   });
 });
 

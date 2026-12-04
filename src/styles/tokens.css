@@ -1,19 +1,108 @@
+/*
+ * The design tokens. A colour literal may occur once in src/styles; a second
+ * use is a token here (decision 21, checked by scripts/check-css.mjs). Opaque
+ * colours are named for what they colour; tints are named for their hue and
+ * alpha (`--slate-a16` is slate at 16%), as one tint serves borders, fills and
+ * shadows alike. Each token has the value of the literals it replaced.
+ */
 :root {
   /* ── Surfaces ─────────────────────────────────────────────────────────── */
   --surface-shell: rgba(6, 11, 23, 0.84);
   --surface-base: rgba(19, 28, 46, 0.98);
   --surface-hover: rgba(26, 39, 63, 1);
   --surface-disabled: rgba(12, 20, 34, 0.67);
+  /* The page behind the editor, and a library card's empty canvas. */
+  --surface-page: #0b1220;
+  /* Buttons, triggers and fields at rest, and under the pointer. */
+  --surface-control: rgba(12, 18, 32, 0.84);
+  --surface-control-hover: rgba(28, 40, 66, 0.98);
+  /* A rename field in the Layers and Favourites rows. */
+  --surface-input: rgba(15, 23, 42, 0.9);
+  /* A section header under the pointer: its gradient, top to bottom. */
+  --surface-header-hover-top: rgba(22, 35, 56, 1);
+  --surface-header-hover-bottom: rgba(14, 23, 38, 1);
+  /* A Layers or Favourites row under the pointer. */
+  --surface-row-hover: rgba(22, 35, 57, 0.72);
+  /* The Export button's gradient. */
+  --surface-export-start: rgba(59, 130, 246, 1);
+  --surface-export-end: rgba(8, 145, 178, 0.98);
 
   /* ── Text ──────────────────────────────────────────────────────────────── */
   --text-primary: #f8fbff;
   --text-secondary: #c2d1e8;
   --text-disabled: #6e7a8e;
+  /* Section headings, an empty font section, an unlit star. */
+  --text-muted: #8fa2c4;
+  /* Hints, subtitles and the percent labels of the inspector. */
+  --text-hint: #8fa4c8;
+  /* The inspector's field labels. */
+  --text-label: #aebfdd;
+  /* Second lines of list rows, a grip under the pointer. */
+  --text-quiet: #93a8c9;
+  /* A grip at rest, a search field's placeholder. */
+  --text-faint: #64789b;
+  /* The inspector's small action buttons. */
+  --text-action: #c8d8f0;
+  /* A control that shows a mixed value. */
+  --text-mixed: #d4e1f7;
+  /* A list action's icon when it is on or under the pointer. */
+  --text-bright: #e0eaff;
+  /* A font menu option. */
+  --text-option: #f8fafc;
+  /* Errors, on their red backgrounds. */
+  --text-danger: #fee2e2;
+  --text-danger-soft: #fecaca;
+
+  /* ── Accents ───────────────────────────────────────────────────────────── */
+  --accent-sky: #7dd3fc;
+  /* A favourite font's star, and the unsaved-changes dot. */
+  --accent-amber: #fbbf24;
 
   /* ── Borders ───────────────────────────────────────────────────────────── */
   --border-default: rgba(148, 163, 184, 0.28);
   --border-active: rgba(125, 211, 252, 0.9);
   --border-strong: rgba(129, 140, 248, 0.62);
+
+  /* ── Tints ─────────────────────────────────────────────────────────────── */
+  --slate-a12: rgba(148, 163, 184, 0.12);
+  --slate-a14: rgba(148, 163, 184, 0.14);
+  --slate-a16: rgba(148, 163, 184, 0.16);
+  --slate-a18: rgba(148, 163, 184, 0.18);
+  --slate-a20: rgba(148, 163, 184, 0.2);
+  --slate-a22: rgba(148, 163, 184, 0.22);
+  --slate-a55: rgba(148, 163, 184, 0.55);
+  --mist-a26: rgba(147, 168, 201, 0.26);
+  --indigo-a45: rgba(129, 140, 248, 0.45);
+  --indigo-a55: rgba(129, 140, 248, 0.55);
+  --indigo-a60: rgba(129, 140, 248, 0.6);
+  --sky-a30: rgba(125, 211, 252, 0.3);
+  --sky-a34: rgba(125, 211, 252, 0.34);
+  --sky-a36: rgba(125, 211, 252, 0.36);
+  --blue-a50: rgba(96, 165, 250, 0.5);
+  --blue-a70: rgba(96, 165, 250, 0.7);
+  --blue-a85: rgba(96, 165, 250, 0.85);
+  --blue-a90: rgba(96, 165, 250, 0.9);
+  --azure-a16: rgba(68, 143, 224, 0.16);
+  --azure-a24: rgba(68, 143, 224, 0.24);
+  --cobalt-a24: rgba(50, 132, 214, 0.24);
+  --steel-a25: rgba(125, 160, 210, 0.25);
+  --steel-a40: rgba(125, 160, 210, 0.4);
+  --denim-a18: rgba(50, 80, 130, 0.18);
+  --navy-a16: rgba(54, 80, 122, 0.16);
+  --navy-a24: rgba(54, 80, 122, 0.24);
+  --cyan-a28: rgba(6, 182, 212, 0.28);
+  --red-a40: rgba(248, 113, 113, 0.4);
+  --red-a50: rgba(248, 113, 113, 0.5);
+  --maroon-a36: rgba(127, 29, 29, 0.36);
+  --white-a02: rgba(255, 255, 255, 0.02);
+  --white-a03: rgba(255, 255, 255, 0.03);
+  --white-a035: rgba(255, 255, 255, 0.035);
+  --white-a04: rgba(255, 255, 255, 0.04);
+  --white-a12: rgba(255, 255, 255, 0.12);
+  --black-a35: rgba(0, 0, 0, 0.35);
+  /* Drop shadows. */
+  --shadow-a22: rgba(2, 6, 23, 0.22);
+  --shadow-a42: rgba(2, 6, 23, 0.42);
 
   /* ── Border radius ─────────────────────────────────────────────────────── */
   --radius-sm: 2px;

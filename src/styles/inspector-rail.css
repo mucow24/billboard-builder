@@ -30,19 +30,19 @@
   font-weight: 500;
   font-family: inherit;
   outline: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 1px 0 var(--white-a03);
 }
 
 .properties-panel .inspector-rail-toolbar .inspector-rail-field .inspector-rail-text-input::placeholder {
-  color: #64789b;
+  color: var(--text-faint);
 }
 
 .properties-panel .inspector-rail-toolbar .inspector-rail-field .inspector-rail-text-input:hover {
-  border-color: rgba(129, 140, 248, 0.45);
+  border-color: var(--indigo-a45);
 }
 
 .properties-panel .inspector-rail-toolbar .inspector-rail-field .inspector-rail-text-input:focus {
-  border-color: rgba(129, 140, 248, 0.55);
+  border-color: var(--indigo-a55);
 }
 
 .inspector-rail-select-wrap {
@@ -78,21 +78,21 @@
   font-weight: 500;
   font-family: inherit;
   outline: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 1px 0 var(--white-a03);
   cursor: pointer;
 }
 
 .properties-panel .inspector-rail-toolbar .inspector-rail-select-wrap .inspector-rail-select:hover {
-  border-color: rgba(129, 140, 248, 0.45);
+  border-color: var(--indigo-a45);
 }
 
 .properties-panel .inspector-rail-toolbar .inspector-rail-select-wrap .inspector-rail-select:focus {
-  border-color: rgba(129, 140, 248, 0.55);
+  border-color: var(--indigo-a55);
 }
 
 .properties-panel .inspector-rail-toolbar .inspector-rail-select-wrap .inspector-rail-select:focus-visible,
 .properties-panel .inspector-rail-toolbar .inspector-rail-button:focus-visible {
-  outline: 2px solid rgba(96, 165, 250, 0.85);
+  outline: 2px solid var(--blue-a85);
   outline-offset: 2px;
 }
 
@@ -112,10 +112,10 @@
   font-weight: 500;
   font-family: inherit;
   white-space: nowrap;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 1px 0 var(--white-a03);
   cursor: pointer;
 }
 
 .properties-panel .inspector-rail-toolbar .inspector-rail-button:hover {
-  border-color: rgba(129, 140, 248, 0.45);
+  border-color: var(--indigo-a45);
 }

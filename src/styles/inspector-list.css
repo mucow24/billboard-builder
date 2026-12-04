@@ -51,7 +51,7 @@
 }
 
 .list-action-btn.active svg {
-  stroke: #e0eaff;
+  stroke: var(--text-bright);
 }
 
 .list-row:hover .list-action-btn {
@@ -65,9 +65,9 @@
 .list-action-btn:hover,
 .list-action-btn.active:hover {
   opacity: 1;
-  background: rgba(129, 140, 248, 0.55);
+  background: var(--indigo-a55);
 }
 
 .list-action-btn:hover svg {
-  stroke: #e0eaff;
+  stroke: var(--text-bright);
 }

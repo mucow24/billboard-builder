@@ -26,13 +26,13 @@
 
 .panel-section {
   padding: 0.62rem;
-  border: 1px solid rgba(148, 163, 184, 0.18);
+  border: 1px solid var(--slate-a18);
   border-radius: 10px;
   background: var(--surface-shell);
   backdrop-filter: blur(18px);
   box-shadow:
-    0 10px 22px rgba(2, 6, 23, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.03);
+    0 10px 22px var(--shadow-a22),
+    inset 0 1px 0 var(--white-a03);
 }
 
 .panel-section h2 {
@@ -94,7 +94,7 @@
 
 .empty-panel-inner p {
   margin: 0;
-  color: #aebfdd;
+  color: var(--text-label);
 }
 
 /* ── Tabbed right rail ───────────────────────────────────────────────────── */
@@ -115,8 +115,8 @@
   backdrop-filter: blur(27px);
   background: var(--surface-shell);
   box-shadow:
-    0 24px 44px rgba(2, 6, 23, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.03);
+    0 24px 44px var(--shadow-a42),
+    inset 0 1px 0 var(--white-a03);
 }
 
 /* Tabbed rail: content layout only — visual frame is on .top-toolbar-inspector-panel */

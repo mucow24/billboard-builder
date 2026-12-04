@@ -8,9 +8,9 @@
 .properties-panel input:not([type='range']):not([type='checkbox']),
 .properties-panel select,
 .properties-panel textarea {
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  border: 1px solid var(--slate-a16);
   border-radius: var(--radius-base);
-  background: rgba(12, 18, 32, 0.84);
+  background: var(--surface-control);
   color: var(--text-primary);
   transition:
     border-color 150ms ease,
@@ -22,13 +22,13 @@
 .properties-panel input:not([type='range']):not([type='checkbox']):hover,
 .properties-panel select:hover,
 .properties-panel textarea:hover {
-  border-color: rgba(129, 140, 248, 0.45);
-  background: rgba(28, 40, 66, 0.98);
+  border-color: var(--indigo-a45);
+  background: var(--surface-control-hover);
 }
 
 .properties-panel input:not([type='range']):not([type='checkbox']):focus-visible,
 .properties-panel select:focus-visible,
 .properties-panel textarea:focus-visible {
-  outline: 2px solid rgba(96, 165, 250, 0.85);
+  outline: 2px solid var(--blue-a85);
   outline-offset: 2px;
 }

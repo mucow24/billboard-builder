@@ -59,7 +59,7 @@ The dev server starts at `http://localhost:5173` with hot module replacement.
 | `npm run preview` | Preview the production build |
 | `npm run typecheck` | Run TypeScript type checking |
 | `npm run lint` | Run ESLint, then `npm run lint:css` |
-| `npm run lint:css` | Fail on a class in `src/styles` that nothing uses, a doubled declaration, or a component class styled in two files (`scripts/check-css.mjs`) |
+| `npm run lint:css` | Fail on a class in `src/styles` that nothing uses, a doubled declaration, a component class styled in two files, or a repeated colour literal (`scripts/check-css.mjs`) |
 | `npm test` | Run unit tests with coverage |
 | `npm run test:watch` | Run unit tests in watch mode |
 | `npm run e2e` | Run E2E tests |
