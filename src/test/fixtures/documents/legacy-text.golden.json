@@ -29,7 +29,6 @@
       "fill": "#ffffff",
       "align": "center",
       "lineHeight": 1.1,
-      "zIndex": 0,
       "secondaryFill": "#ffffff",
       "gradientEnabled": false,
       "gradientAngle": 0,
@@ -82,7 +81,6 @@
       "lineHeight": 1.4,
       "stroke": "#00ff00ff",
       "strokeWidth": 2,
-      "zIndex": 1,
       "secondaryFill": "#ff0000",
       "lockAspectRatio": false,
       "shadow": {

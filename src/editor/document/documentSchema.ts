@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
 import { isGeneratorType, type GeneratorType } from '../generators';
-import { documentToFileDto } from './documentCodec';
 import { normalizeProjectDocument, type NoteClamped } from './documentNormalizer';
 import type { CanvasNode, ProjectDocument } from './documentTypes';
 
@@ -285,6 +284,11 @@ function reportingClamps<T>(open: (note: NoteClamped) => T): T {
   return opened;
 }
 
+/**
+ * A document as a file. The document holds only what a file holds (the
+ * schema's `FileDocument` accepts it as it is), so it is written as it is.
+ */
 export function serializeProjectDocument(document: ProjectDocument): string {
-  return JSON.stringify(documentToFileDto(document), null, 2);
+  const file: FileDocument = document;
+  return JSON.stringify(file, null, 2);
 }

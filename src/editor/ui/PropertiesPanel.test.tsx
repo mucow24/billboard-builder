@@ -69,7 +69,7 @@ describe('PropertiesPanel', () => {
   });
 
   it('calls onOpenProperties when a layer is double-clicked', () => {
-    const item = createTextItem({ zIndex: 1 });
+    const item = createTextItem();
     const onOpenProperties = vi.fn();
 
     render(
@@ -239,7 +239,7 @@ describe('PropertiesPanel', () => {
   });
 
   it('preserves per-tab scroll positions across tab switches', () => {
-    const item = createTextItem({ zIndex: 1 });
+    const item = createTextItem();
 
     const { rerender } = render(
       <PropertiesPanel
@@ -319,7 +319,7 @@ describe('PropertiesPanel', () => {
 
   it('renders favorites as thin rows with swatch, name, count, and action buttons', () => {
     const rect = createRectangleItem({ fill: '#ef4444' });
-    const text = createTextItem({ zIndex: 1 });
+    const text = createTextItem();
     const favorite = {
       id: 'fav-1',
       name: 'Hero banner',

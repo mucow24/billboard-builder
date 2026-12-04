@@ -231,8 +231,8 @@ describe('useEditorShortcuts', () => {
   });
 
   it('pastes every item from a valid app clipboard payload in order', () => {
-    const firstItem = createRectangleItem({ id: 'first', x: 10, y: 20, zIndex: 0 });
-    const secondItem = createRectangleItem({ id: 'second', x: 30, y: 40, zIndex: 1 });
+    const firstItem = createRectangleItem({ id: 'first', x: 10, y: 20 });
+    const secondItem = createRectangleItem({ id: 'second', x: 30, y: 40 });
     const harness = createShortcutHarness();
     const clipboardData = makeClipboardData();
 

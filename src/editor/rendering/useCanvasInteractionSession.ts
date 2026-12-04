@@ -451,9 +451,7 @@ export function useCanvasInteractionSession({
       return null;
     }
 
-    const groupItems = collectLeafItems(node)
-      .slice()
-      .sort((left, right) => left.zIndex - right.zIndex);
+    const groupItems = collectLeafItems(node);
     const groupLeafIds = new Set(groupItems.map((groupItem) => groupItem.id));
     const groupRenderBounds = getSelectionRenderBounds(
       renderedItems.filter((renderedItem) => groupLeafIds.has(renderedItem.id)),

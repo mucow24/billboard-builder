@@ -29,7 +29,6 @@ import type {
 } from './documentSchema';
 import {
   collectLeafItems,
-  normalizeLeafZIndices,
   updateGeneratorItemSizes,
 } from './sceneGraph';
 import { normalizeTextPadding } from './textPadding';
@@ -380,9 +379,6 @@ function normalizeBase(item: FileBaseItem, note: NoteClamped, defaultName: strin
     rotation: clampFinite(item.rotation, 0),
     scaleX: normalizeScale(item.scaleX),
     scaleY: normalizeScale(item.scaleY),
-    // A file holds no zIndex: it is the order of the document, numbered once
-    // the nodes are in (`normalizeLeafZIndices`).
-    zIndex: 0,
     locked: Boolean(item.locked),
     lockAspectRatio: Boolean(item.lockAspectRatio),
     hidden: Boolean(item.hidden),
@@ -652,10 +648,6 @@ function normalizeCanvasNode(node: FileNode, note: NoteClamped): CanvasNode {
   return normalizeCanvasItem(node, note);
 }
 
-function normalizeCanvasNodes(nodes: FileNode[], note: NoteClamped): CanvasNode[] {
-  return normalizeLeafZIndices(nodes.map((node) => normalizeCanvasNode(node, note)));
-}
-
 function normalizeDocumentFonts(
   nodes: CanvasNode[],
   fonts: ProjectDocument['fonts'],
@@ -695,7 +687,7 @@ export function normalizeProjectDocument(
   // was made on; the canvas would draw it full-size while the SVG export and
   // hit testing read the stale box.
   const normalizedNodes = updateGeneratorItemSizes(
-    normalizeCanvasNodes(rawNodes, note),
+    rawNodes.map((node) => normalizeCanvasNode(node, note)),
     canvas.width,
     canvas.height,
   );

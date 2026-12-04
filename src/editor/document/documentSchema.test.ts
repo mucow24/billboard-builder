@@ -21,8 +21,8 @@ describe('document schema', () => {
 
   it('round-trips a valid recursive project document and preserves node order', () => {
     const document = createDefaultProjectDocument();
-    const firstItem = createRectangleItem({ zIndex: 4 });
-    const secondItem = createRectangleItem({ zIndex: 2 });
+    const firstItem = createRectangleItem();
+    const secondItem = createRectangleItem();
 
     document.nodes = [createGroupNode([firstItem, secondItem])];
 
@@ -800,6 +800,24 @@ describe('a generator layer opened from its field list', () => {
 
   it('refuses a layer of a generator that does not exist', () => {
     expect(() => parseProjectDocument(savedSettings('noise', { generatorType: 'sparkles' }))).toThrow();
+  });
+});
+
+// Items once carried a zIndex, numbered from the order of the document. No
+// build wrote it to a file, but a file may hold one.
+describe('a file whose items hold a zIndex', () => {
+  it('opens in the order of the document, without one, and saves without one', () => {
+    const front = { ...createTextItem({ id: 'front' }), zIndex: 0 };
+    const file = fileWith(
+      { ...createRectangleItem({ id: 'back' }), zIndex: 7 },
+      { ...createGroupNode([front]), id: 'group' },
+    );
+
+    const opened = parseProjectDocument(file);
+
+    expect(opened.nodes.map((node) => node.id)).toEqual(['back', 'group']);
+    expect(JSON.stringify(opened)).not.toContain('zIndex');
+    expect(serializeProjectDocument(opened)).not.toContain('zIndex');
   });
 });
 

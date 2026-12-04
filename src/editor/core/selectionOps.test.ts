@@ -19,9 +19,9 @@ describe('selectionOps', () => {
   });
 
   it('normalizes selection ids against available nodes and preserves first-seen order', () => {
-    const nodeA = createRectangleItem({ id: 'node-a', zIndex: 2 });
-    const nodeB = createEllipseItem({ id: 'node-b', zIndex: 1 });
-    const nodeC = createTextItem({ id: 'node-c', zIndex: 0 });
+    const nodeA = createRectangleItem({ id: 'node-a' });
+    const nodeB = createEllipseItem({ id: 'node-b' });
+    const nodeC = createTextItem({ id: 'node-c' });
 
     const result = normalizeSelectionForNodes(
       ['node-a', 'missing', 'node-a', 'node-b', 'node-c'],
@@ -32,9 +32,9 @@ describe('selectionOps', () => {
   });
 
   it('selects all nodes in document order', () => {
-    const nodeA = createRectangleItem({ id: 'node-a', zIndex: 2 });
-    const nodeB = createEllipseItem({ id: 'node-b', zIndex: 1 });
-    const nodeC = createTextItem({ id: 'node-c', zIndex: 0 });
+    const nodeA = createRectangleItem({ id: 'node-a' });
+    const nodeB = createEllipseItem({ id: 'node-b' });
+    const nodeC = createTextItem({ id: 'node-c' });
 
     expect(selectAllNodes([nodeA, nodeB, nodeC])).toEqual(['node-a', 'node-b', 'node-c']);
   });

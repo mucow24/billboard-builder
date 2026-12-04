@@ -254,9 +254,9 @@ describe('editor reducer', () => {
     expect(nextItem.generatorParams).toMatchObject({ stripeCount: 6, stripeThickness: 5.5 });
   });
 
-  it('reorders items and renormalizes z-indices', () => {
-    const firstItem = createTextItem({ zIndex: 0 });
-    const secondItem = createRectangleItem({ zIndex: 1 });
+  it('reorders items', () => {
+    const firstItem = createTextItem();
+    const secondItem = createRectangleItem();
     const document = {
       ...createDefaultProjectDocument(),
       nodes: [firstItem, secondItem],
@@ -273,7 +273,6 @@ describe('editor reducer', () => {
       secondItem.id,
       firstItem.id,
     ]);
-    expect(items.map((item) => item.zIndex)).toEqual([0, 1]);
   });
 
   it('updates canvas settings and registered fonts', () => {

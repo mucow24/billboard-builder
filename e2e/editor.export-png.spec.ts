@@ -119,7 +119,6 @@ test.describe('PNG export of filtered items', () => {
       height: 400,
       fill: '#ff00ff',
       blurRadius: 6,
-      zIndex: 0,
     });
     const shadowed = createRectangleFixture({
       id: 'shadowed-rect',
@@ -130,7 +129,6 @@ test.describe('PNG export of filtered items', () => {
       height: 200,
       fill: '#00ff00',
       shadow: { color: '#000000', blur: 0, offsetX: 40, offsetY: 30, opacity: 1 },
-      zIndex: 1,
     });
 
     await openFreshEditor(page);
@@ -250,7 +248,6 @@ test.describe('PNG export of gradient fills', () => {
               secondaryFill: '#0000ff',
               gradientEnabled: true,
               gradientAngle: angle,
-              zIndex: index,
             }),
           ),
         ),

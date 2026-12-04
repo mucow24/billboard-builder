@@ -234,7 +234,6 @@ describe('document normalizer', () => {
       originalWidth: 40,
       originalHeight: 20,
     });
-    imageItem.zIndex = 3;
     imageItem.adjustments = {
       brightness: 250,
       contrast: -10,
@@ -250,14 +249,13 @@ describe('document normalizer', () => {
     imageItem.mirrorHorizontal = true;
 
     const textItem = createTextItem({
-      zIndex: 1,
       fontFamily: 'System Sans',
     });
     textItem.padding = { top: -4, right: Number.POSITIVE_INFINITY, bottom: 12, left: -2 };
 
     const group = createGroupNode([
       textItem,
-      createLineItem({ zIndex: 2 }),
+      createLineItem(),
     ]);
     group.opacity = 3;
 
@@ -265,7 +263,7 @@ describe('document normalizer', () => {
       version: 2,
       nodes: [
         {
-          ...createRectangleItem({ zIndex: 4 }),
+          ...createRectangleItem(),
           shadow: { color: '#000000ff' } as never,
         },
         imageItem,
@@ -302,7 +300,6 @@ describe('document normalizer', () => {
         tintStrength: 100,
       },
       mirrorHorizontal: true,
-      zIndex: 1,
     });
     expect(normalized.nodes[2]).toMatchObject({
       kind: 'group',
@@ -314,12 +311,10 @@ describe('document normalizer', () => {
     expect(normalized.nodes[2].children[0]).toMatchObject({
       kind: 'text',
       padding: { top: -4, right: 0, bottom: 12, left: -2 },
-      zIndex: 2,
     });
     expect(normalized.nodes[2].children[1]).toMatchObject({
       kind: 'polygon',
       closed: false,
-      zIndex: 3,
     });
     expect(normalized.fonts).toEqual([
       { family: 'System Sans', sourceName: 'system', kind: 'system' },
@@ -568,7 +563,6 @@ describe('document normalizer', () => {
       rotation: 0,
       scaleX: 1,
       scaleY: 1,
-      zIndex: 0,
       locked: true,
       lockAspectRatio: false,
       hidden: false,

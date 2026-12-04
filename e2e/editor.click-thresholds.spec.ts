@@ -240,8 +240,8 @@ test.describe('only a second click in place makes a double-click (#7, #112)', ()
 
 test.describe('a line takes clicks the same screen distance from its stroke at any zoom (#108)', () => {
   // A thin horizontal line over a rectangle that fills the canvas.
-  const backdrop = createRectangleFixture({ id: 'rect', x: 0, y: 0, width: 1024, height: 1024, zIndex: 1 });
-  const line = createLineFixture({ id: 'line', startX: 400, startY: 512, endX: 624, endY: 512, strokeWidth: 2, zIndex: 2 });
+  const backdrop = createRectangleFixture({ id: 'rect', x: 0, y: 0, width: 1024, height: 1024 });
+  const line = createLineFixture({ id: 'line', startX: 400, startY: 512, endX: 624, endY: 512, strokeWidth: 2 });
   // The line takes clicks within 12 screen pixels of its centre line.
 
   test('zoomed in past 800%, a click 60 screen pixels off the line selects what is under it', async ({ page }) => {

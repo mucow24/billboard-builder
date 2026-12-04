@@ -62,14 +62,12 @@ export function useInteractionDerivedState(
     [document.nodes, selectedNodeIds],
   );
 
-  const selectedItems = useMemo(
-    () =>
-      selectedNodes
-        .flatMap(collectLeafItems)
-        .slice()
-        .sort((left, right) => left.zIndex - right.zIndex),
-    [selectedNodes],
-  );
+  // In stacking order, which is the order of the document, however the
+  // selection was made: items clicked top first come out bottom first.
+  const selectedItems = useMemo(() => {
+    const selectedLeafIds = new Set(selectedNodes.flatMap(collectLeafItems).map((item) => item.id));
+    return document.nodes.flatMap(collectLeafItems).filter((item) => selectedLeafIds.has(item.id));
+  }, [document.nodes, selectedNodes]);
 
   const selectedLeafIdSet = useMemo(
     () => new Set(selectedItems.map((item) => item.id)),

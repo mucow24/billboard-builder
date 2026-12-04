@@ -87,8 +87,8 @@ describe('getItemsAtPoint', () => {
 describe('a line takes presses the same screen distance from its stroke at any zoom (#108)', () => {
   // A thin horizontal line over a rectangle that fills the canvas.
   const nodes = [
-    rect('rect', 0, 0, 1024, { zIndex: 1 }),
-    createLineItem({ id: 'line', vertices: [{ x: 400, y: 512 }, { x: 624, y: 512 }], strokeWidth: 2, zIndex: 2 }),
+    rect('rect', 0, 0, 1024),
+    createLineItem({ id: 'line', vertices: [{ x: 400, y: 512 }, { x: 624, y: 512 }], strokeWidth: 2 }),
   ];
   const hitIds = (screenOffset: number, zoom: number) =>
     getItemsAtPoint(renderablesFor(nodes), { x: 512, y: 512 + screenOffset / zoom }, zoom).map((item) => item.id);

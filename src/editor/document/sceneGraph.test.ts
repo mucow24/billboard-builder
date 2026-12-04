@@ -19,7 +19,6 @@ import {
   hasLockedAncestor,
   moveNode,
   nodeHoldsLock,
-  normalizeLeafZIndices,
   removeNodesByIds,
   reorderNodes,
   ungroupNode,
@@ -47,8 +46,8 @@ describe('scene graph helpers', () => {
   });
 
   it('builds layer rows in front-to-back display order with ancestor metadata', () => {
-    const backChild = createRectangleItem({ id: 'child-back', zIndex: 0 });
-    const frontChild = createTextItem({ id: 'child-front', zIndex: 1 });
+    const backChild = createRectangleItem({ id: 'child-back' });
+    const frontChild = createTextItem({ id: 'child-front' });
     const group = createGroupNode([backChild, frontChild]);
     group.id = 'group-1';
 
@@ -78,10 +77,10 @@ describe('scene graph helpers', () => {
   });
 
   it('tracks immediate child counts for groups instead of descendant leaf counts', () => {
-    const nestedLeaf = createRectangleItem({ id: 'nested-leaf', zIndex: 0 });
+    const nestedLeaf = createRectangleItem({ id: 'nested-leaf' });
     const nestedGroup = createGroupNode([nestedLeaf], 'Nested Group');
     nestedGroup.id = 'nested-group';
-    const siblingLeaf = createTextItem({ id: 'sibling-leaf', zIndex: 1 });
+    const siblingLeaf = createTextItem({ id: 'sibling-leaf' });
     const group = createGroupNode([nestedGroup, siblingLeaf], 'Outer Group');
     group.id = 'outer-group';
 
@@ -172,15 +171,6 @@ describe('scene graph helpers', () => {
     expect(cloneCanvasNode(rectangle)).toMatchObject({ x: 34, y: 44 });
     expect(cloneCanvasNode(generator)).toMatchObject({ x: 0, y: 0, rotation: 0 });
     expect(cloneCanvasNode(generator).id).not.toBe(generator.id);
-  });
-
-  it('normalizes derived leaf z-indices in traversal order', () => {
-    const first = createRectangleItem({ id: 'first', zIndex: 10 });
-    const second = createTextItem({ id: 'second', zIndex: 20 });
-    const nodes = normalizeLeafZIndices([createGroupNode([first]), second]);
-
-    const flattened = collectLeafItems(nodes[0]!).concat(nodes[1]!.kind === 'group' ? [] : [nodes[1]!]);
-    expect(flattened.map((item) => item.zIndex)).toEqual([0, 1]);
   });
 
   it('returns ancestry information for recursive nodes', () => {

@@ -89,8 +89,6 @@ export interface BaseCanvasItem {
   rotation: number;
   scaleX: number;
   scaleY: number;
-  // Derived runtime ordering for leaf helpers that still assume flat items.
-  zIndex: number;
   locked: boolean;
   // The chain beside W and H in the inspector: a typed width or height moves
   // the other. Not read for an image, whose one ratio lock is
