@@ -232,7 +232,7 @@ function selectAll(initialItems: CanvasItem[]) {
   /** Presses the handle where the stage draws it, as the test API did. */
   function press(handle: GroupHandle) {
     const { derived } = view();
-    const overlayRect = derived.groupOverlayViewportRect;
+    const overlayRect = derived.groupOverlayFrame && viewport.toViewportRect(derived.groupOverlayFrame.bounds);
     const pressed =
       handle === 'rotater'
         ? derived.groupRotaterViewportPoint
@@ -351,7 +351,7 @@ function expectFiniteGeometry(view: GroupView, label: string) {
 /** The drawn handles and rotater sit on the drawn frame, turned with it. */
 function expectOverlayOnFrame(view: GroupView, label: string) {
   const { frame, derived } = view;
-  const overlay = derived.groupOverlayViewportRect;
+  const overlay = derived.groupOverlayFrame && viewport.toViewportRect(derived.groupOverlayFrame.bounds);
   const handles = derived.groupHandleViewportPoints;
   const rotater = derived.groupRotaterViewportPoint;
   if (!overlay || !handles || !rotater) throw new Error(`${label}: expected the frame's handles and rotater.`);

@@ -2738,13 +2738,14 @@ describe('useCanvasInteractionSession', () => {
     const { result } = renderHook(() => useCanvasInteractionSession(params));
 
     act(() => {
-      result.current.beginGroupDrag({ x: 200, y: 120 });
+      // A user drags a selection by one of its items.
+      result.current.handleItemPointerDown(first, first.id, { x: 140, y: 120 }, false);
     });
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
           buttons: 1,
-          clientX: 104,
+          clientX: 44,
           clientY: 120,
         })
       );
@@ -2760,7 +2761,7 @@ describe('useCanvasInteractionSession', () => {
         position: 0,
       }),
     ]);
-    expect(result.current.session.currentPointer).toEqual({ x: 100, y: 120 });
+    expect(result.current.session.currentPointer).toEqual({ x: 40, y: 120 });
     expect(result.current.renderedGroupBounds).toMatchObject({
       x: 0,
       y: 100,
@@ -2779,13 +2780,13 @@ describe('useCanvasInteractionSession', () => {
     const { result } = renderHook(() => useCanvasInteractionSession(params));
 
     act(() => {
-      result.current.beginGroupDrag({ x: 200, y: 120 });
+      result.current.handleItemPointerDown(first, first.id, { x: 140, y: 120 }, false);
     });
     act(() => {
       window.dispatchEvent(
         new MouseEvent('mousemove', {
           buttons: 1,
-          clientX: 104,
+          clientX: 44,
           clientY: 120,
           ctrlKey: true,
         })
@@ -2797,7 +2798,7 @@ describe('useCanvasInteractionSession', () => {
       throw new Error('Expected group-drag session.');
     }
     expect(result.current.session.guides).toEqual([]);
-    expect(result.current.session.currentPointer).toEqual({ x: 104, y: 120 });
+    expect(result.current.session.currentPointer).toEqual({ x: 44, y: 120 });
     expect(result.current.renderedGroupBounds).toMatchObject({
       x: 4,
       y: 100,
@@ -2964,7 +2965,7 @@ describe('useCanvasInteractionSession', () => {
     const { result } = renderHook(() => useCanvasInteractionSession(params));
 
     act(() => {
-      result.current.beginGroupDrag({ x: 200, y: 120 });
+      result.current.handleItemPointerDown(unlocked, unlocked.id, { x: 140, y: 120 }, false);
     });
 
     expect(result.current.session).toBeNull();
@@ -2984,7 +2985,7 @@ describe('useCanvasInteractionSession', () => {
 
     expect(result.current.selectionLocked).toBe(true);
     act(() => {
-      result.current.beginGroupDrag({ x: 360, y: 120 });
+      result.current.handleItemPointerDown(loose, outer.id, { x: 380, y: 120 }, false);
     });
     expect(result.current.session).toBeNull();
   });
@@ -3793,7 +3794,7 @@ describe('useCanvasInteractionSession', () => {
       expect(result.current.selectionHasGenerator).toBe(true);
 
       act(() => {
-        result.current.beginGroupDrag({ x: 500, y: 500 });
+        result.current.handleItemPointerDown(rectangle, rectangle.id, { x: 140, y: 120 }, false);
       });
       expect(result.current.session).toBeNull();
 

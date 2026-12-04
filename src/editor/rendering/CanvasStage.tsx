@@ -7,7 +7,6 @@ import type {
 import type { CanvasRendererHandle } from './renderer/canvasRendererTypes';
 import { useCanvasInteractionSession } from './interaction/useCanvasInteractionSession';
 import { PixiCanvasScene } from './stage/PixiCanvasScene';
-import { CanvasTestHooks } from './stage/CanvasTestHooks';
 import { CanvasViewportHud } from './stage/CanvasViewportHud';
 import { buildStageDerivedState } from './stage/stageDerived';
 import { buildStageSceneHandlers } from './stage/stageHandlers';
@@ -23,11 +22,7 @@ import { useEditorStore } from '../state/store';
 // the switch on has (see `__BB_TEST_HARNESS__` in vite.config.ts).
 const TestHarness = __BB_TEST_HARNESS__ ? lazy(() => import('./testHarness/TestHarness')) : null;
 
-/** A stable do-nothing callback: nothing reads the test hooks' events. */
-const NOOP = () => {};
-
 export interface CanvasStageProps {
-  showCanvasTestHooks?: boolean;
   showExportBoundsCue?: boolean;
   guides: GuideLine[];
   onGuidesChange: (guides: GuideLine[]) => void;
@@ -56,7 +51,6 @@ function commitFocusedField(event: React.PointerEvent<HTMLElement>) {
 }
 
 export function CanvasStage({
-  showCanvasTestHooks = false,
   showExportBoundsCue = false,
   guides,
   onGuidesChange,
@@ -127,7 +121,6 @@ export function CanvasStage({
   });
 
   const {
-    beginGroupDrag,
     beginGroupResize,
     beginGroupRotate,
     commitCropSession,
@@ -208,13 +201,8 @@ export function CanvasStage({
     cropHandleViewportPoints,
     groupHandleViewportPoints,
     groupOverlayFrame,
-    groupOverlayViewportRect,
     groupRotaterViewportPoint,
-    marqueeViewportRect,
-    selectedItemViewportRect,
-    selectedLineHandleRects,
-    selectedShapeHandleRects,
-    showGroupInteractionHooks,
+    showGroupSelection,
   } = buildStageDerivedState({
     activeTool,
     canvasBounds,
@@ -345,7 +333,7 @@ export function CanvasStage({
         hideTransformHandles={hideTransformHandles}
         session={session as never}
         showFocusVeil={showExportBoundsCue}
-        showGroupSelection={showGroupInteractionHooks}
+        showGroupSelection={showGroupSelection}
         size={viewport.viewportSize}
 
         spacebarHeld={viewport.spacebarHeld}
@@ -365,16 +353,12 @@ export function CanvasStage({
       {TestHarness ? (
         <Suspense fallback={null}>
           <TestHarness
-            beginGroupDrag={beginGroupDrag}
-            beginGroupResize={beginGroupResize}
-            beginGroupRotate={beginGroupRotate}
             cropFullImageHandleViewportPoints={cropFullImageHandleViewportPoints}
             cropFullImageRotaterViewportPoint={cropFullImageRotaterViewportPoint}
             cropHandleViewportPoints={cropHandleViewportPoints}
             cropSession={cropSession as never}
             groupHandleViewportPoints={groupHandleViewportPoints}
             groupOverlayFrame={groupOverlayFrame}
-            groupOverlayViewportRect={groupOverlayViewportRect}
             groupRotaterViewportPoint={groupRotaterViewportPoint}
             guideCount={guides.length}
             lastDrilldownSource={lastDrilldownSource}
@@ -388,47 +372,10 @@ export function CanvasStage({
             selectedNodeIds={selectedNodeIds}
             session={session as never}
             stageRef={stageRef}
-            startPanDrag={viewport.startPanDrag}
             subgroupOutlineFrames={subgroupOutlineFrames}
             zoom={viewport.zoom}
           />
         </Suspense>
-      ) : null}
-      {showCanvasTestHooks ? (
-        <CanvasTestHooks
-          beginCropFullResize={beginCropFullResize}
-          beginCropFullRotate={beginCropFullRotate}
-          beginCropPan={beginCropPan}
-          beginCropResize={beginCropResize}
-          beginGroupDrag={beginGroupDrag}
-          beginGroupResize={beginGroupResize}
-          beginGroupRotate={beginGroupRotate}
-          beginPolygonVertexHandle={beginPolygonVertexHandle}
-          beginResize={beginResize}
-          beginRotate={beginRotate}
-          cropFullImageHandleViewportPoints={cropFullImageHandleViewportPoints}
-          cropFullImageRotaterViewportPoint={cropFullImageRotaterViewportPoint}
-          cropHandleViewportPoints={cropHandleViewportPoints}
-          cropSession={cropSession as never}
-          getViewportPointerFromClient={viewport.getViewportPointerFromClient}
-          groupHandleViewportPoints={groupHandleViewportPoints}
-          groupOverlayFrame={groupOverlayFrame}
-          groupOverlayViewportRect={groupOverlayViewportRect}
-          groupRotaterViewportPoint={groupRotaterViewportPoint}
-          handleItemPointerDown={handleItemPointerDown}
-          marqueeViewportRect={marqueeViewportRect}
-          onTestEvent={NOOP}
-          selectedItemViewportRect={selectedItemViewportRect}
-          selectedLineHandleRects={selectedLineHandleRects}
-          selectedRenderedItem={selectedRenderedItem}
-          selectedShapeHandleRects={selectedShapeHandleRects}
-          session={session as never}
-          showGroupInteractionHooks={showGroupInteractionHooks}
-          spacebarHeld={viewport.spacebarHeld}
-          startPanDrag={viewport.startPanDrag}
-          toCanvasPointer={viewport.toCanvasPointer}
-          toViewportRect={viewport.toViewportRect}
-        />
       ) : null}
     </div>
   );

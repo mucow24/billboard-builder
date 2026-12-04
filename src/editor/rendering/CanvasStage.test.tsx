@@ -1,5 +1,5 @@
 // This file intentionally mocks the interaction session; Pixi is real, under the test setup's stub Application (src/test/pixiReactStub.tsx). It covers stage wiring without a renderer.
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React, { createRef } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,7 +7,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { mockInteractionSession } = vi.hoisted(() => ({
   mockInteractionSession: {
     beginDrag: vi.fn(),
-    beginGroupDrag: vi.fn(),
     beginGroupResize: vi.fn(),
     beginGroupRotate: vi.fn(),
     beginCropFullResize: vi.fn(),
@@ -84,7 +83,6 @@ type StageProps = Partial<React.ComponentProps<typeof ActualCanvasStage>> & Stor
 function stageElement(rest: Partial<React.ComponentProps<typeof ActualCanvasStage>>) {
   return (
     <ActualCanvasStage
-      showCanvasTestHooks
       guides={[]}
       onGuidesChange={vi.fn()}
       stageRef={createRef()}
@@ -121,8 +119,7 @@ describe('CanvasStage viewport controls', () => {
     delete window.__BB_TEST__;
     Object.assign(mockInteractionSession, {
       beginDrag: vi.fn(),
-      beginGroupDrag: vi.fn(),
-      beginGroupResize: vi.fn(),
+        beginGroupResize: vi.fn(),
       beginGroupRotate: vi.fn(),
       beginCropFullResize: vi.fn(),
       beginCropFullRotate: vi.fn(),
@@ -186,20 +183,6 @@ describe('CanvasStage viewport controls', () => {
     vi.stubGlobal('ResizeObserver', TestResizeObserver);
   });
 
-  it('omits the test hooks when they are off', () => {
-    setupStore();
-    render(
-      <ActualCanvasStage
-        showCanvasTestHooks={false}
-        guides={[]}
-        onGuidesChange={vi.fn()}
-        stageRef={createRef()}
-      />,
-    );
-
-    expect(screen.queryByTestId('canvas-test-hooks')).toBeNull();
-  });
-
   it('installs the read-only test harness, and takes it away on unmount', async () => {
     const { unmount } = renderStage({ selectedNodeIds: [] });
 
@@ -246,202 +229,6 @@ describe('CanvasStage viewport controls', () => {
     await user.click(screen.getByTestId('viewport-zoom'));
     await user.keyboard('99999{Enter}');
     expect(screen.getByTestId('viewport-zoom')).toHaveTextContent('Zoom: 1600%');
-  });
-
-  it('starts a pan drag instead of group drag when middle-clicking the group overlay hook', async () => {
-    const document = createDefaultProjectDocument();
-    const first = createRectangleItem({ id: 'first', x: 20, y: 30, width: 80, height: 40 });
-    const second = createRectangleItem({ id: 'second', x: 140, y: 60, width: 60, height: 50 });
-    document.nodes = [first, second];
-
-    Object.assign(mockInteractionSession, {
-      renderedItems: [first, second],
-      renderedSelectedItems: [first, second],
-      renderedGroupBounds: { x: 20, y: 30, width: 180, height: 80 },
-      renderedSelectionFrame: { bounds: { x: 20, y: 30, width: 180, height: 80 }, rotation: 0 },
-    });
-
-    const { container } = renderStage({
-      document,
-      selectedNodeIds: [first.id, second.id],
-    });
-
-    const overlayHook = screen.getByTestId('canvas-group-overlay');
-    const initialDebug = await harnessState();
-
-    fireEvent.mouseDown(overlayHook, { button: 1, clientX: 300, clientY: 220 });
-    fireEvent.pointerMove(window, { clientX: 360, clientY: 270, buttons: 4 });
-
-    const nextDebug = await harnessState();
-    expect(mockInteractionSession.beginGroupDrag).not.toHaveBeenCalled();
-    expect(nextDebug.viewport.panX).not.toBe(initialDebug.viewport.panX);
-    expect(nextDebug.viewport.panY).not.toBe(initialDebug.viewport.panY);
-
-    fireEvent.pointerUp(window, { clientX: 1400, clientY: 900 });
-    expect(window.document.body.style.cursor).toBe('');
-    expect(container.querySelector('[data-testid="canvas-group-overlay"]')).not.toBeNull();
-  });
-
-  it('starts a pan drag instead of group resize when middle-clicking a group handle hook', async () => {
-    const document = createDefaultProjectDocument();
-    const first = createRectangleItem({ id: 'first', x: 20, y: 30, width: 80, height: 40 });
-    const second = createRectangleItem({ id: 'second', x: 140, y: 60, width: 60, height: 50 });
-    document.nodes = [first, second];
-
-    Object.assign(mockInteractionSession, {
-      renderedItems: [first, second],
-      renderedSelectedItems: [first, second],
-      renderedGroupBounds: { x: 20, y: 30, width: 180, height: 80 },
-      renderedSelectionFrame: { bounds: { x: 20, y: 30, width: 180, height: 80 }, rotation: 0 },
-    });
-
-    renderStage({
-      document,
-      selectedNodeIds: [first.id, second.id],
-    });
-
-    const handleHook = screen.getByTestId('canvas-group-handle-middle-right');
-    const initialDebug = await harnessState();
-
-    fireEvent.mouseDown(handleHook, { button: 1, clientX: 360, clientY: 220 });
-    fireEvent.pointerMove(window, { clientX: 410, clientY: 260, buttons: 4 });
-
-    const nextDebug = await harnessState();
-    expect(mockInteractionSession.beginGroupResize).not.toHaveBeenCalled();
-    expect(nextDebug.viewport.panX).not.toBe(initialDebug.viewport.panX);
-    expect(nextDebug.viewport.panY).not.toBe(initialDebug.viewport.panY);
-  });
-
-  it('starts a pan drag instead of item drag when middle-clicking the selected item overlay hook', async () => {
-    const document = createDefaultProjectDocument();
-    const rectangle = createRectangleItem({ id: 'shape', x: 120, y: 80, width: 160, height: 100 });
-    document.nodes = [rectangle];
-
-    Object.assign(mockInteractionSession, {
-      renderedItems: [rectangle],
-      renderedSelectedItems: [rectangle],
-      selectedRenderedItem: {
-        ...rectangle,
-        selectableNodeId: rectangle.id,
-      },
-    });
-
-    renderStage({
-      document,
-      selectedNodeIds: [rectangle.id],
-    });
-
-    const overlayHook = screen.getByTestId('canvas-selected-item-overlay');
-    const initialDebug = await harnessState();
-
-    fireEvent.mouseDown(overlayHook, { button: 1, clientX: 240, clientY: 160 });
-    fireEvent.pointerMove(window, { clientX: 300, clientY: 220, buttons: 4 });
-
-    const nextDebug = await harnessState();
-    expect(mockInteractionSession.handleItemPointerDown).not.toHaveBeenCalled();
-    expect(nextDebug.viewport.panX).not.toBe(initialDebug.viewport.panX);
-    expect(nextDebug.viewport.panY).not.toBe(initialDebug.viewport.panY);
-  });
-
-  it('starts a pan drag instead of item drag when spacebar-clicking the selected item overlay hook', async () => {
-    const document = createDefaultProjectDocument();
-    const rectangle = createRectangleItem({ id: 'shape', x: 120, y: 80, width: 160, height: 100 });
-    document.nodes = [rectangle];
-
-    Object.assign(mockInteractionSession, {
-      renderedItems: [rectangle],
-      renderedSelectedItems: [rectangle],
-      selectedRenderedItem: {
-        ...rectangle,
-        selectableNodeId: rectangle.id,
-      },
-    });
-
-    renderStage({
-      document,
-      selectedNodeIds: [rectangle.id],
-    });
-
-    const overlayHook = screen.getByTestId('canvas-selected-item-overlay');
-    const initialDebug = await harnessState();
-
-    fireEvent.keyDown(window, { key: ' ' });
-    fireEvent.mouseDown(overlayHook, { button: 0, clientX: 240, clientY: 160 });
-    fireEvent.pointerMove(window, { clientX: 300, clientY: 220, buttons: 1 });
-
-    const nextDebug = await harnessState();
-    expect(mockInteractionSession.handleItemPointerDown).not.toHaveBeenCalled();
-    expect(nextDebug.viewport.panX).not.toBe(initialDebug.viewport.panX);
-    expect(nextDebug.viewport.panY).not.toBe(initialDebug.viewport.panY);
-
-    fireEvent.pointerUp(window, { button: 0, clientX: 300, clientY: 220 });
-    fireEvent.keyUp(window, { key: ' ' });
-  });
-
-  it('forwards shift-modified selected-item overlay drags to the interaction session', () => {
-    const document = createDefaultProjectDocument();
-    const rectangle = createRectangleItem({ id: 'shape', x: 120, y: 80, width: 160, height: 100 });
-    document.nodes = [rectangle];
-
-    Object.assign(mockInteractionSession, {
-      renderedItems: [rectangle],
-      renderedSelectedItems: [rectangle],
-      selectedRenderedItem: {
-        ...rectangle,
-        selectableNodeId: rectangle.id,
-      },
-    });
-
-    renderStage({
-      document,
-      selectedNodeIds: [rectangle.id],
-    });
-
-    fireEvent.mouseDown(screen.getByTestId('canvas-selected-item-overlay'), {
-      button: 0,
-      shiftKey: true,
-      clientX: 240,
-      clientY: 160,
-    });
-
-    expect(mockInteractionSession.handleItemPointerDown).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: rectangle.id,
-        selectableNodeId: rectangle.id,
-      }),
-      rectangle.id,
-      expect.any(Object),
-      true,
-      expect.anything(),
-    );
-  });
-
-  it('starts a pan drag instead of item resize when middle-clicking a selected item handle hook', async () => {
-    const document = createDefaultProjectDocument();
-    const rectangle = createRectangleItem({ id: 'shape', x: 120, y: 80, width: 160, height: 100 });
-    document.nodes = [rectangle];
-
-    Object.assign(mockInteractionSession, {
-      renderedItems: [rectangle],
-      renderedSelectedItems: [rectangle],
-      selectedRenderedItem: rectangle,
-    });
-
-    renderStage({
-      document,
-      selectedNodeIds: [rectangle.id],
-    });
-
-    const handleHook = screen.getByTestId('canvas-shape-handle-middle-right');
-    const initialDebug = await harnessState();
-
-    fireEvent.mouseDown(handleHook, { button: 1, clientX: 300, clientY: 130 });
-    fireEvent.pointerMove(window, { clientX: 350, clientY: 180, buttons: 4 });
-
-    const nextDebug = await harnessState();
-    expect(mockInteractionSession.beginResize).not.toHaveBeenCalled();
-    expect(nextDebug.viewport.panX).not.toBe(initialDebug.viewport.panX);
-    expect(nextDebug.viewport.panY).not.toBe(initialDebug.viewport.panY);
   });
 
   it('uses preview group bounds during rotated drag and resize sessions', async () => {

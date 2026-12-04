@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
-import type { ResizeHandle } from '../../geometry/handles';
 import type { Point } from '../../geometry/transform2d';
 import { getItemAABB } from '../interaction/selectionGeometry';
 import type { CanvasRendererHandle, SceneNode } from '../renderer/canvasRendererTypes';
@@ -17,13 +16,6 @@ const OVERLAYS_LABEL = 'editor-overlays';
 
 export interface TestHarnessProps extends HarnessInputs {
   stageRef: React.RefObject<CanvasRendererHandle | null>;
-  // For the synthetic dispatcher (canvasTestApi.ts), which lives here until
-  // the real-mouse port deletes it (step C5).
-  groupOverlayViewportRect: { left: number; top: number; width: number; height: number } | null;
-  beginGroupDrag: (pointer: Point) => void;
-  beginGroupResize: (handle: ResizeHandle, pointer: Point) => void;
-  beginGroupRotate: (pointer: Point) => void;
-  startPanDrag: (pointer: Point) => void;
 }
 
 function getCanvas(stageRef: TestHarnessProps['stageRef']): HTMLCanvasElement | null {
@@ -80,13 +72,6 @@ export default function TestHarness(props: TestHarnessProps) {
     pan: props.pan,
     zoom: props.zoom,
     rendererReady: props.rendererReady,
-    groupHandleViewportPoints: props.groupHandleViewportPoints,
-    groupRotaterViewportPoint: props.groupRotaterViewportPoint,
-    groupOverlayViewportRect: props.groupOverlayViewportRect,
-    beginGroupDrag: props.beginGroupDrag,
-    beginGroupResize: props.beginGroupResize,
-    beginGroupRotate: props.beginGroupRotate,
-    startPanDrag: props.startPanDrag,
   });
 
   useEffect(() => {
