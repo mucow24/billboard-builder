@@ -115,7 +115,6 @@ export const sizeLimits = [
 // fails when a listed file no longer exceeds its limit, so the step that
 // brings a file under removes its entry.
 export const sizeDebt = [
-  'src/editor/ui/FontFamilyPicker.tsx', // 910 of 300. TEMPORARY until D5.
   'src/editor/ui/GoogleFontImportDialog.tsx', // 520 of 300. TEMPORARY until 5.3: D6 moves three components out, about 380 lines stay.
   'src/editor/ui/inspector/LayersInspectorTab.tsx', // 426 of 300. TEMPORARY until D6.
   'src/editor/ui/Toolbar.tsx', // 416 of 300. TEMPORARY until D4.
