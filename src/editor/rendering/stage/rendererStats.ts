@@ -119,12 +119,39 @@ const PROBE_COLOUR = [255, 0, 255] as const;
 /** The probe's sprite on the screen, in CSS px from the top left. */
 const PROBE_SPRITE_SIZE = 128;
 
-function textureStats(app: Application): TextureStats {
-  // The WebGL and WebGPU texture systems both list them, with a gap (null)
-  // where one was removed; Pixi's types do not say so.
-  const sources = (app.renderer.texture as unknown as { managedTextures: Array<TextureSource | null> }).managedTextures.filter(
-    (source): source is TextureSource => source !== null,
+function missingPixiField(field: string): Error {
+  return new Error(
+    `rendererStats: Pixi's ${field} is missing or has changed shape, so the probe cannot count what the renderer holds. Update rendererStats.ts for this version of Pixi.`,
   );
+}
+
+/**
+ * The textures the renderer holds, from a field Pixi does not type
+ * (`managedTextures` of the WebGL and WebGPU texture systems, with a gap,
+ * null, where one was removed). Throws if a Pixi upgrade renamed it, rather
+ * than reporting no textures.
+ */
+export function managedTextureSources(textureSystem: object): TextureSource[] {
+  const sources: unknown = (textureSystem as { managedTextures?: unknown }).managedTextures;
+  if (!Array.isArray(sources)) throw missingPixiField('renderer.texture.managedTextures');
+  return (sources as Array<TextureSource | null>).filter((source): source is TextureSource => source !== null);
+}
+
+type PooledCanvas = { canvas: { width: number; height: number } };
+
+/**
+ * The 2D canvases idle in Pixi's canvas pool, one list per size, from its
+ * private map (Pixi keeps no public count). Throws if a Pixi upgrade renamed
+ * it, rather than reporting an empty pool.
+ */
+export function pooledCanvasLists(pool: object = CanvasPool): PooledCanvas[][] {
+  const lists: unknown = (pool as { _canvasPool?: unknown })._canvasPool;
+  if (typeof lists !== 'object' || lists === null) throw missingPixiField('CanvasPool._canvasPool');
+  return Object.values(lists as Record<string, PooledCanvas[]>);
+}
+
+function textureStats(app: Application): TextureStats {
+  const sources = managedTextureSources(app.renderer.texture);
   const stats: TextureStats = {
     count: 0,
     texels: 0,
@@ -148,9 +175,7 @@ function textureStats(app: Application): TextureStats {
       stats.largest = { width: source.pixelWidth, height: source.pixelHeight };
     }
   }
-  // Pixi keeps no public count of its pool.
-  const pool = (CanvasPool as unknown as { _canvasPool: Record<string, Array<{ canvas: { width: number; height: number } }>> })._canvasPool;
-  for (const entries of Object.values(pool ?? {})) {
+  for (const entries of pooledCanvasLists()) {
     for (const { canvas } of entries) {
       stats.pooledCanvases += 1;
       stats.pooledCanvasBytes += canvas.width * canvas.height * 4;
