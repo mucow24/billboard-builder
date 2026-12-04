@@ -498,7 +498,7 @@ test.describe('SVG export', () => {
   // canvas itself (Export > PNG). Letter spacing takes the character-by-character
   // drawing path, hence the spaced layer. The last layer fakes nothing: it shows
   // how closely plain outlines match the canvas, which the faked ones are held to.
-  test('fakes bold and italic the way the canvas does for a family without those files', async ({ page, browserName }) => {
+  test('fakes bold and italic the way the canvas does for a family without those files', async ({ page }) => {
     await openFreshEditor(page);
     // The bundled fonts have to be in first: see the kerning test above.
     await waitForBundledFonts(page);
@@ -538,11 +538,9 @@ test.describe('SVG export', () => {
     });
     const png = readFileSync(await pngDownload.path()).toString('base64');
 
-    // Bold is a stroke on the glyphs, except in Firefox, which smears them and
-    // gets copies of the outlines instead; italic adds no stroke.
+    // Bold is a stroke on the glyphs; italic adds no stroke.
     const strokes = [...svg.matchAll(/<path d="[^"]+"([^>]*)>/g)].map((match) => / stroke-width="/.test(match[1]));
-    const stroked = browserName !== 'firefox';
-    expect(strokes).toEqual([stroked, false, stroked, stroked, false]);
+    expect(strokes).toEqual([true, false, true, true, false]);
     // A stroke follows the contours as written, so each has to be closed (as many
     // Zs as Ms): an open one has no stroke on its closing edge and a notch at the
     // corner it starts from.

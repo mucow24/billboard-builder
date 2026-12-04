@@ -449,12 +449,7 @@ test.describe('editor groups', () => {
     expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
   });
 
-  test('GD-09 UI-02 drills into a grouped child through the direct item-hit path', async ({
-    page,
-    browserName,
-  }) => {
-    test.skip(browserName !== 'chromium', 'Explicit drill-in route proof stays Chromium-only.');
-
+  test('GD-09 UI-02 drills into a grouped child through the direct item-hit path', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(page, createSimpleGroupFixture(), 'group-drill-item-hit.json');
     await setCanvasTestHooksEnabled(page, false);
@@ -477,12 +472,7 @@ test.describe('editor groups', () => {
     expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
   });
 
-  test('GD-14 drills into a grouped child through the direct item-hit path when the child hit is fully off-canvas', async ({
-    page,
-    browserName,
-  }) => {
-    test.skip(browserName !== 'chromium', 'Explicit drill-in route proof stays Chromium-only.');
-
+  test('GD-14 drills into a grouped child through the direct item-hit path when the child hit is fully off-canvas', async ({ page }) => {
     const groupedDocument = createGroupedProjectDocument([
       createGroupNodeFixture(
         [
@@ -536,12 +526,7 @@ test.describe('editor groups', () => {
     expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
   });
 
-  test('GD-10 drills into a grouped child through the stage-surface fallback path', async ({
-    page,
-    browserName,
-  }) => {
-    test.skip(browserName !== 'chromium', 'Explicit drill-in route proof stays Chromium-only.');
-
+  test('GD-10 drills into a grouped child through the stage-surface fallback path', async ({ page }) => {
     const groupedDocument = createGroupedProjectDocument([
       createGroupNodeFixture(
         [
@@ -773,12 +758,7 @@ test.describe('editor groups', () => {
     await expectActiveLayerLabel(page, 'Drag Group');
   });
 
-  test('NI-02 NI-03 rotates and resizes only the drilled-in child, not the parent group', async ({
-    page,
-    browserName,
-  }) => {
-    test.skip(browserName !== 'chromium', 'Lane A precision handles stay Chromium-only.');
-
+  test('NI-02 NI-03 rotates and resizes only the drilled-in child, not the parent group', async ({ page }) => {
     const groupedDocument = createGroupedProjectDocument([
       createGroupNodeFixture(
         [
@@ -863,12 +843,7 @@ test.describe('editor groups', () => {
     );
   });
 
-  test('NI-06 NI-07 NI-08 UI-03 drags, rotates, and resizes only the drilled-in inner group', async ({
-    page,
-    browserName,
-  }) => {
-    test.skip(browserName !== 'chromium', 'Lane A precision handles stay Chromium-only.');
-
+  test('NI-06 NI-07 NI-08 UI-03 drags, rotates, and resizes only the drilled-in inner group', async ({ page }) => {
     const groupedDocument = createGroupedProjectDocument([
       createGroupNodeFixture(
         [
@@ -1234,12 +1209,7 @@ test.describe('editor groups', () => {
     expect(Number(expectSavedNode(savedProject, 'transform-group-right').width)).toBeGreaterThan(180);
   });
 
-  test('GT-09 transforms a true mixed line-and-shape group through the real group overlay', async ({
-    page,
-    browserName,
-  }) => {
-    test.skip(browserName !== 'chromium', 'Mixed grouped transform coverage stays Chromium-only.');
-
+  test('GT-09 transforms a true mixed line-and-shape group through the real group overlay', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(page, createMixedShapeLineGroupFixture(), 'mixed-line-shape-group.json');
     await setCanvasTestHooksEnabled(page, false);
