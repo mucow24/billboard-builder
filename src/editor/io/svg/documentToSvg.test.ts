@@ -14,8 +14,8 @@ import {
 import { createGroupNode } from '../../document/sceneGraph';
 import { normalizeProjectDocument } from '../../document/documentNormalizer';
 import type { CanvasNode, ImageCanvasItem, ProjectDocument, TextCanvasItem } from '../../document/documentTypes';
-import { fakeOutlineFont, makeSvgDeps, nullOutlineProvider } from '../../../test/svgExportFakes';
-import type { FontOutlineProvider, TextMeasurer } from '../../text/types';
+import { fakeMeasurer, fakeOutlineFont, makeSvgDeps, nullOutlineProvider } from '../../../test/svgExportFakes';
+import type { FontOutlineProvider, TextMeasure } from '../../text/types';
 import { documentToSvg } from './documentToSvg';
 
 /** Pull the pen-X start of every glyph out of the emitted `<path d>` (fake glyph encodes it as `M{penX} {baselineY}`). */
@@ -651,7 +651,8 @@ describe('documentToSvg — text kerning', () => {
   // A font that kerns the pair "AV" 3px tighter. Every character advances 10px
   // on its own, as in the default fake; a text that contains "AV" measures 3px
   // narrower per occurrence, which is how canvas `measureText` reports kerning.
-  const kernedMeasurer: TextMeasurer = {
+  const kernedMeasurer: TextMeasure = {
+    ...fakeMeasurer,
     measureWidth: (_item, text) => text.length * 10 - 3 * (text.split('AV').length - 1),
     firstBaseline: () => 8,
   };
@@ -730,7 +731,7 @@ describe('documentToSvg — text line alignment', () => {
   const noPadding = { top: 0, right: 0, bottom: 0, left: 0 };
 
   /** Pen X of every glyph, one array per line from the top. */
-  function pensByLine(overrides: Partial<TextCanvasItem>, measurer?: TextMeasurer): number[][] {
+  function pensByLine(overrides: Partial<TextCanvasItem>, measurer?: TextMeasure): number[][] {
     const { svg } = documentToSvg(
       docWith({ nodes: [createTextItem(overrides)] }),
       makeSvgDeps(measurer ? { measurer } : {}),
@@ -931,7 +932,8 @@ describe('documentToSvg — text line alignment', () => {
     // advance, because the f leans out over the next character's space. Any other
     // line's ink is 2px narrower than its advance (ordinary side bearings). Pixi
     // aligns a line by whichever of the two widths is larger.
-    const leaningMeasurer: TextMeasurer = {
+    const leaningMeasurer: TextMeasure = {
+      ...fakeMeasurer,
       measureWidth: (_item, text) => text.length * 10,
       measureInkWidth: (_item, text) => text.length * 10 + (text.endsWith('f') ? 4 : -2),
       firstBaseline: () => 8,

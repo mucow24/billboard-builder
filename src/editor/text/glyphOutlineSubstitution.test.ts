@@ -19,7 +19,7 @@ describe('parseOutlineFont: substituted glyphs', () => {
     const reference = opentype.parse(loadBundledFontBytes(ALBERTUS));
     const ligature = reference.charToGlyph(FI_CHARACTER);
 
-    const shaped = font.substitutions!('office');
+    const shaped = font.substitutions('office');
     expect(shaped).toHaveLength(6);
     // o f fi(-) c e: only the second f and the i are touched
     expect(shaped!.map((entry) => entry?.length ?? null)).toEqual([null, null, 1, 0, null, null]);
@@ -29,19 +29,19 @@ describe('parseOutlineFont: substituted glyphs', () => {
 
   it('returns null for text without a substitution', () => {
     const font = parseOutlineFont(loadBundledFontBytes(ALBERTUS))!;
-    expect(font.substitutions!('Hamburg')).toBeNull();
-    expect(font.substitutions!('f')).toBeNull();
-    expect(font.substitutions!('i')).toBeNull();
+    expect(font.substitutions('Hamburg')).toBeNull();
+    expect(font.substitutions('f')).toBeNull();
+    expect(font.substitutions('i')).toBeNull();
   });
 
   it('returns null for every text in a font without substitution rules', () => {
     const font = parseOutlineFont(loadBundledFontBytes('Azonix.otf'))!;
-    expect(font.substitutions!('office fluff')).toBeNull();
+    expect(font.substitutions('office fluff')).toBeNull();
   });
 
   it('outlines a substituted glyph by its index, a different shape from the letters it replaces', () => {
     const font = parseOutlineFont(loadBundledFontBytes(ALBERTUS))!;
-    const ligature = font.substitutions!('fi')![0]![0].glyph;
+    const ligature = font.substitutions('fi')![0]![0].glyph;
 
     const outline = font.glyphPath(ligature, 100, 12, 80);
     expect(outline).toBeTruthy();
@@ -65,12 +65,12 @@ describe('parseOutlineFont: substituted glyphs', () => {
     // Barlow keeps f and i apart in Turkish; the canvas takes the language from the browser.
     vi.stubGlobal('navigator', { language: 'tr-TR' });
     const turkish = parseOutlineFont(loadBundledFontBytes('Barlow-Regular.ttf'))!;
-    const shaped = turkish.substitutions!('fi');
+    const shaped = turkish.substitutions('fi');
     // The i becomes the Turkish i (one glyph for one character); no ligature.
     expect(shaped!.map((entry) => entry?.length ?? null)).toEqual([null, 1]);
 
     vi.stubGlobal('navigator', { language: 'en-US' });
     const english = parseOutlineFont(loadBundledFontBytes('Barlow-Regular.ttf'))!;
-    expect(english.substitutions!('fi')!.map((entry) => entry?.length ?? null)).toEqual([1, 0]);
+    expect(english.substitutions('fi')!.map((entry) => entry?.length ?? null)).toEqual([1, 0]);
   });
 });

@@ -37,7 +37,7 @@ const drawnAsRegular = new Set<string>();
 vi.mock(import('../../text/canvasTextMeasurer'), async () => {
   const { fakeMeasurer } = await import('../../../test/svgExportFakes');
   return {
-    createCanvasTextMeasurer: () => ({
+    canvasTextMeasure: () => ({
       ...fakeMeasurer,
       drawsBoldAsRegular: (item: TextCanvasItem) => drawnAsRegular.has(item.fontFamily),
     }),

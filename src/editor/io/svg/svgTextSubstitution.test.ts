@@ -31,6 +31,7 @@ function substitutingFont(calls: Calls = []): OutlineFont {
       const width = typeof glyph === 'number' ? glyph : 10;
       return `M${penX} ${baselineY}h${width}v-10h-${width}Z`;
     },
+    hasGlyph: () => true,
     substitutions(text): TextSubstitutions | null {
       calls.push(text);
       const chars = [...text];

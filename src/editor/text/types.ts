@@ -9,7 +9,7 @@ import type { FontKind } from './fontOutlineProvider';
  *
  * opentype is a SHAPE provider only: `OutlineFont.glyphPath` returns a glyph
  * contour; it never reports advances. All positioning comes from the
- * `TextMeasurer` (canvas `measureText`, the source Pixi lays text out with).
+ * `TextMeasure` (canvas `measureText`, the source Pixi lays text out with).
  * Measuring does not by itself get kerning right: the widths of single
  * characters leave it out. `svgText` therefore places each glyph from the
  * measured width of the rest of its line, which is the rule the canvas follows.
@@ -30,16 +30,11 @@ export interface OutlineFont {
   /**
    * The glyphs the canvas draws in place of the characters' own when it draws
    * `text` in one piece: ligatures (f + i as one glyph) and the other substitutions
-   * a font applies to all text. Null when `text` has none. A font that cannot
-   * tell (the test fakes) leaves this out, and is drawn one character at a time.
+   * a font applies to all text. Null when `text` has none.
    */
-  substitutions?(text: string): TextSubstitutions | null;
-  /**
-   * Whether the font has a glyph for the character `ch` (one code point). A
-   * font that cannot tell (the test fakes) leaves this out, and is taken to
-   * have a glyph for every character.
-   */
-  hasGlyph?(ch: string): boolean;
+  substitutions(text: string): TextSubstitutions | null;
+  /** Whether the font has a glyph for the character `ch` (one code point). */
+  hasGlyph(ch: string): boolean;
 }
 
 /** How `OutlineFont.glyphPath` writes a glyph, for the styles the export fakes (see syntheticFontStyle). */
@@ -112,7 +107,12 @@ export interface FontOutlineProvider {
   getOutlineFont(item: TextCanvasItem): OutlineResult;
 }
 
-export interface TextMeasurer {
+/**
+ * How text is measured, as the canvas draws it. One implementation:
+ * `canvasTextMeasure` (`text/canvasTextMeasurer`), the canvas's own
+ * `measureText`. Unit tests use the fake in `src/test/svgExportFakes.ts`.
+ */
+export interface TextMeasure {
   /**
    * Width in px of `text` at the item's resolved font, EXCLUDING letterSpacing
    * and INCLUDING the kerning between its characters, as canvas `measureText`
@@ -127,20 +127,16 @@ export interface TextMeasurer {
    * swashed glyphs do. Pixi aligns a line by the larger of the two widths, so
    * `svgText` needs both to put centred and right-aligned lines where the canvas
    * does.
-   *
-   * Optional: lines measured without it are aligned by their advance width.
    */
-  measureInkWidth?(item: TextCanvasItem, text: string): number;
+  measureInkWidth(item: TextCanvasItem, text: string): number;
   /**
    * How much wider the browser draws `sample` (one character) in the item's bold
    * than in the same font at regular weight, in px; 0 when it is no wider. Only
    * meaningful for an item whose bold is faked: both weights then come from one
    * file, and a difference means the browser fakes bold by smearing the glyph
    * that far (Firefox) rather than by growing its outline.
-   *
-   * Optional: without it faked bold is exported as a grown outline.
    */
-  syntheticBoldAdvance?(item: TextCanvasItem, sample: string): number;
+  syntheticBoldAdvance(item: TextCanvasItem, sample: string): number;
   /**
    * Whether the browser draws `sample` (one grapheme) in the item's bold exactly
    * as it draws it in the same font at regular weight. Only meaningful for an
@@ -150,10 +146,8 @@ export interface TextMeasurer {
    *
    * False where it cannot be told: nothing to draw with, or a sample that
    * leaves no ink (a zero-width space), which is drawn the same in any weight.
-   *
-   * Optional: without it the bold of such an item is taken as faked.
    */
-  drawsBoldAsRegular?(item: TextCanvasItem, sample: string): boolean;
+  drawsBoldAsRegular(item: TextCanvasItem, sample: string): boolean;
   /**
    * Distance in px from the top of the item's first line box to its baseline,
    * where the canvas draws it: the font's capitals centred in the line box (see

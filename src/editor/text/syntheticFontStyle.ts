@@ -1,5 +1,5 @@
 import type { TextCanvasItem } from '../document/documentTypes';
-import type { TextMeasurer } from './types';
+import type { TextMeasure } from './types';
 import { graphemes } from './graphemes';
 
 /**
@@ -117,12 +117,12 @@ const SMEAR_DETECTION_PX = 0.01;
 export function syntheticBoldFor(
   item: TextCanvasItem,
   text: string,
-  measurer: TextMeasurer,
+  measurer: TextMeasure,
 ): SyntheticBold | null {
   const sample = graphemes(text).find((piece) => piece.trim().length > 0);
-  const smear = sample ? (measurer.syntheticBoldAdvance?.(item, sample) ?? 0) : 0;
+  const smear = sample ? measurer.syntheticBoldAdvance(item, sample) : 0;
   // A smeared character is wider, which settles it without drawing anything.
-  if (sample && !(smear > SMEAR_DETECTION_PX) && measurer.drawsBoldAsRegular?.(item, sample)) return null;
+  if (sample && !(smear > SMEAR_DETECTION_PX) && measurer.drawsBoldAsRegular(item, sample)) return null;
   return smear > SMEAR_DETECTION_PX
     ? { kind: 'smear', offsets: smearOffsets(smear, item.fontSize) }
     : { kind: 'stroke', width: syntheticBoldStrokeWidth(item.fontSize) };

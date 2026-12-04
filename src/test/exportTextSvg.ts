@@ -7,7 +7,7 @@ import type {
   FallbackOutline,
   OutlineFont,
   SyntheticFontStyle,
-  TextMeasurer,
+  TextMeasure,
 } from '../editor/text/types';
 import { fakeMeasurer, fakeOutlineFont, makeSvgDeps } from './svgExportFakes';
 
@@ -17,7 +17,7 @@ export interface TextExportOptions {
   font?: OutlineFont;
   synthetic?: SyntheticFontStyle;
   fallback?: FallbackOutline;
-  measurer?: TextMeasurer;
+  measurer?: TextMeasure;
 }
 
 /**

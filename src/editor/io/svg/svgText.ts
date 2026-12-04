@@ -29,7 +29,7 @@ import type {
   OutlineFont,
   OutlineResult,
   SyntheticFontStyle,
-  TextMeasurer,
+  TextMeasure,
   TextOutlineShape,
 } from '../../text/types';
 import { SYNTHETIC_OBLIQUE_SLANT, syntheticBoldFor, type SyntheticBold } from '../../text/syntheticFontStyle';
@@ -71,7 +71,7 @@ export function textSvg(
   const box = getRenderBox(item);
   const contentWidth = Math.max(1, box.width - item.padding.left - item.padding.right);
   const measure = (text: string) => deps.measurer.measureWidth(item, text);
-  const widths = (text: string) => ({ advance: measure(text), ink: deps.measurer.measureInkWidth?.(item, text) ?? 0 });
+  const widths = (text: string) => ({ advance: measure(text), ink: deps.measurer.measureInkWidth(item, text) });
 
   const lines = layoutWrappedText(item, contentWidth, widths).map((tokens) =>
     drawnLine(tokens.join(''), item, deps.measurer),
@@ -189,7 +189,7 @@ function glyphGroup(
   font: OutlineFont,
   synthetic: SyntheticFontStyle | undefined,
   text: string,
-  measurer: TextMeasurer,
+  measurer: TextMeasure,
 ): GlyphGroup {
   const bold = synthetic?.bold ? syntheticBoldFor(item, text, measurer) : null;
   return {
@@ -229,7 +229,7 @@ function glyphGroups(
   fontItem: TextCanvasItem,
   lookup: OutlineFonts,
   lines: readonly ShapedLine[],
-  measurer: TextMeasurer,
+  measurer: TextMeasure,
 ): GlyphGroups {
   const textFrom = (fallback: boolean) =>
     lines
@@ -524,7 +524,7 @@ function richTextSvg(
     const runItem = fontOf(run).item;
     return {
       advance: deps.measurer.measureWidth(runItem, text),
-      ink: deps.measurer.measureInkWidth?.(runItem, text) ?? 0,
+      ink: deps.measurer.measureInkWidth(runItem, text),
     };
   });
   const textTop = textBlockTop(item, box.height, lines.length * lineHeight);
@@ -690,10 +690,10 @@ interface DrawnLine {
  * (`CanvasTextMetrics._measureText`). The ink is the wider one when a glyph at
  * either end reaches past its advance, as slanted and swashed glyphs do.
  */
-function drawnLine(laidOutText: string, item: TextCanvasItem, measurer: TextMeasurer): DrawnLine {
+function drawnLine(laidOutText: string, item: TextCanvasItem, measurer: TextMeasure): DrawnLine {
   const text = withoutTrailingSpaces(laidOutText);
   const advance = measurer.measureWidth(item, text);
-  const ink = measurer.measureInkWidth?.(item, text) ?? 0;
+  const ink = measurer.measureInkWidth(item, text);
   const spacing = Math.max(graphemes(text).length - 1, 0) * item.letterSpacing;
   return { text, advance, width: Math.max(advance, ink) + spacing };
 }

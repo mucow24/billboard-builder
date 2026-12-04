@@ -13,7 +13,6 @@ import type { GlyphPathStyle, OutlineFont, SubstituteGlyph, TextSubstitutions } 
  * (`CanvasTextGenerator._drawLetterSpacing`, Pixi 8.)
  */
 export function lineSubstitutions(font: OutlineFont, line: string, letterSpacing: number): TextSubstitutions | null {
-  if (!font.substitutions) return null;
   if (letterSpacing === 0) return font.substitutions(line);
 
   const entries: (readonly SubstituteGlyph[] | null)[] = [];
@@ -39,7 +38,7 @@ const NOT_DRAWN = /[\p{Default_Ignorable_Code_Point}\p{Cc}]/u;
 
 /** Whether `font` has a glyph for every character of `text` that is drawn at all. */
 export function hasGlyphsFor(font: OutlineFont, text: string): boolean {
-  return [...text].every((ch) => NOT_DRAWN.test(ch) || (font.hasGlyph?.(ch) ?? true));
+  return [...text].every((ch) => NOT_DRAWN.test(ch) || font.hasGlyph(ch));
 }
 
 /**
@@ -47,7 +46,7 @@ export function hasGlyphsFor(font: OutlineFont, text: string): boolean {
  * U+80, whatever glyphs it has (see `EMOJI_FALLBACK_UNICODE_RANGE`).
  */
 export function emojiFallbackOutline(font: OutlineFont): OutlineFont {
-  return { ...font, hasGlyph: (ch) => isInEmojiFallbackRange(ch) && (font.hasGlyph?.(ch) ?? true) };
+  return { ...font, hasGlyph: (ch) => isInEmojiFallbackRange(ch) && font.hasGlyph(ch) };
 }
 
 /**

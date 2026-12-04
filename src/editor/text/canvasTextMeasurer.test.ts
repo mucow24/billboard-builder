@@ -57,38 +57,38 @@ describe('drawsBoldAsRegular', () => {
 
   it('is true when the sample is drawn the same in bold and in the regular weight', () => {
     const measurer = createCanvasTextMeasurer();
-    expect(measurer.drawsBoldAsRegular?.(bold('Heavy'), 'H')).toBe(true);
+    expect(measurer.drawsBoldAsRegular(bold('Heavy'), 'H')).toBe(true);
     expect(drawn.map(({ font }) => font.includes('bold'))).toEqual([true, false]);
     expect(drawn.every(({ text, font }) => text === 'H' && font.includes('"Heavy"'))).toBe(true);
   });
 
   it('is false when the bold is drawn differently', () => {
     fakedFamilies.add('Thin');
-    expect(createCanvasTextMeasurer().drawsBoldAsRegular?.(bold('Thin'), 'H')).toBe(false);
+    expect(createCanvasTextMeasurer().drawsBoldAsRegular(bold('Thin'), 'H')).toBe(false);
   });
 
   // Text pasted from the web can start with one. Both weights are then drawn
   // the same, empty, which says nothing about whether bold is faked.
   it('is false for a sample that leaves no ink: it cannot be told, and bold is taken as faked', () => {
-    expect(createCanvasTextMeasurer().drawsBoldAsRegular?.(bold('Heavy'), INVISIBLE)).toBe(false);
+    expect(createCanvasTextMeasurer().drawsBoldAsRegular(bold('Heavy'), INVISIBLE)).toBe(false);
   });
 
   it('draws at one size whatever the size of the text, and once for a font and sample', () => {
     const measurer = createCanvasTextMeasurer();
-    measurer.drawsBoldAsRegular?.(bold('Heavy', 20), 'H');
-    measurer.drawsBoldAsRegular?.(bold('Heavy', 900), 'H');
+    measurer.drawsBoldAsRegular(bold('Heavy', 20), 'H');
+    measurer.drawsBoldAsRegular(bold('Heavy', 900), 'H');
     expect(drawn).toHaveLength(2);
     expect(drawn[0].font).toContain('48px');
-    measurer.drawsBoldAsRegular?.(bold('Heavy'), 'a');
+    measurer.drawsBoldAsRegular(bold('Heavy'), 'a');
     expect(drawn).toHaveLength(4);
   });
 
   it('draws anew after a font is registered: the family may be drawn with another file from then on', () => {
     const measurer = createCanvasTextMeasurer();
-    expect(measurer.drawsBoldAsRegular?.(bold('Late'), 'H')).toBe(true);
+    expect(measurer.drawsBoldAsRegular(bold('Late'), 'H')).toBe(true);
     fakedFamilies.add('Late');
-    expect(measurer.drawsBoldAsRegular?.(bold('Late'), 'H')).toBe(true);
+    expect(measurer.drawsBoldAsRegular(bold('Late'), 'H')).toBe(true);
     announceFontRegistration('Late');
-    expect(measurer.drawsBoldAsRegular?.(bold('Late'), 'H')).toBe(false);
+    expect(measurer.drawsBoldAsRegular(bold('Late'), 'H')).toBe(false);
   });
 });

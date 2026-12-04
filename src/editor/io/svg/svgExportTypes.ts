@@ -1,5 +1,5 @@
 import type { GeneratorCanvasItem } from '../../document/documentTypes';
-import type { FontOutlineProvider, OutlineUnavailableReason, TextMeasurer, TextOutlineShape } from '../../text/types';
+import type { FontOutlineProvider, OutlineUnavailableReason, TextMeasure, TextOutlineShape } from '../../text/types';
 
 export interface NodeRasterizer {
   /** Rasterize a full-canvas generator to a PNG data URL. */
@@ -8,7 +8,7 @@ export interface NodeRasterizer {
 
 export interface SvgExportDeps {
   fontOutlines: FontOutlineProvider;
-  measurer: TextMeasurer;
+  measurer: TextMeasure;
   rasterizer: NodeRasterizer;
   /**
    * Told every piece of a text item's outline as it is written (see

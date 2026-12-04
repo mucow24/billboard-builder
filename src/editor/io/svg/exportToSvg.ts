@@ -7,7 +7,7 @@ import { documentToSvg } from './documentToSvg';
 import { emojiFallbackOutline, hasGlyphsFor } from '../../text/svgTextGlyphs';
 import { fontVariantKey, resolveOutline } from '../../text/fontOutlineProvider';
 import type { NodeRasterizer, SvgExportResult } from './svgExportTypes';
-import type { FontBytes, FontOutlineProvider, OutlineResult, TextMeasurer } from '../../text/types';
+import type { FontBytes, FontOutlineProvider, OutlineResult, TextMeasure } from '../../text/types';
 
 export interface ExportToSvgDeps {
   /** Resolve a text item's font kind and bytes. Async byte loading (fetch/IndexedDB) lives here. */
@@ -18,7 +18,7 @@ export interface ExportToSvgDeps {
    * such characters. Without it, they are outlined from the item's own font.
    */
   loadFallbackFontBytes?: (item: TextCanvasItem) => Promise<FontBytes>;
-  measurer: TextMeasurer;
+  measurer: TextMeasure;
   rasterizer: NodeRasterizer;
 }
 

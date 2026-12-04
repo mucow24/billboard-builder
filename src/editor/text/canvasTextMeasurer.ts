@@ -3,7 +3,7 @@ import { subscribeToFontRegistrations } from '../fonts/fontRegistrations';
 import { getRenderableCanvasFontDeclaration } from '../fonts/fontStyles';
 import { measureFirstBaseline } from './textBaseline';
 import { inkWidthOf } from './textMeasurement';
-import type { TextMeasurer } from './types';
+import type { TextMeasure } from './types';
 
 /**
  * The size `drawsBoldAsRegular` draws its sample at, and the side of the canvas
@@ -37,25 +37,24 @@ const drawn = (font: string, sample: string): Uint8ClampedArray | null => {
 /**
  * Canvas-2D backed measurer — the SAME engine Pixi rasterizes text with, so widths
  * (kerning included) match what's on screen by construction, and the baseline
- * comes from the function the canvas places its text by. Falls back to rough
- * estimates when no 2D context is available (e.g. jsdom).
+ * comes from the function the canvas places its text by. Throws where there is
+ * no 2D context to measure with. The app measures with one of these,
+ * `canvasTextMeasure`.
  */
-export function createCanvasTextMeasurer(): TextMeasurer {
+export function createCanvasTextMeasurer(): TextMeasure {
   const ctx = document.createElement('canvas').getContext('2d');
+  if (!ctx) throw new Error('There is no 2D canvas context to measure text with.');
 
   return {
     measureWidth(item: TextCanvasItem, text: string): number {
-      if (!ctx) return text.length * item.fontSize * 0.6;
       ctx.font = getRenderableCanvasFontDeclaration(item);
       return ctx.measureText(text).width;
     },
     measureInkWidth(item: TextCanvasItem, text: string): number {
-      if (!ctx) return text.length * item.fontSize * 0.6;
       ctx.font = getRenderableCanvasFontDeclaration(item);
       return inkWidthOf(ctx.measureText(text));
     },
     syntheticBoldAdvance(item: TextCanvasItem, sample: string): number {
-      if (!ctx) return 0;
       ctx.font = getRenderableCanvasFontDeclaration(item);
       const bold = ctx.measureText(sample).width;
       ctx.font = getRenderableCanvasFontDeclaration({ ...item, fontWeight: 'normal' });
@@ -86,4 +85,12 @@ export function createCanvasTextMeasurer(): TextMeasurer {
       return measureFirstBaseline(item);
     },
   };
+}
+
+let shared: TextMeasure | null = null;
+
+/** The text measure of the app: one `createCanvasTextMeasurer`, made when first asked for. */
+export function canvasTextMeasure(): TextMeasure {
+  shared ??= createCanvasTextMeasurer();
+  return shared;
 }

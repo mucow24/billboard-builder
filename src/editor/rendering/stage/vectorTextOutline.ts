@@ -43,7 +43,7 @@ import { subscribeToFontRegistrations } from '../../fonts/fontRegistrations';
 import { drawnFontOf } from '../../fonts/boldWeight';
 import { findFontForVariant } from '../../fonts/fontRegistry';
 import { browserFontDeps } from '../../io/svg/browserSvgExport';
-import { createCanvasTextMeasurer } from '../../text/canvasTextMeasurer';
+import { canvasTextMeasure } from '../../text/canvasTextMeasurer';
 import { syntheticStyle } from '../../text/documentFontBytes';
 import { textItemsOf } from '../../io/svg/exportToSvg';
 import { fontVariantKey, resolveOutline } from '../../text/fontOutlineProvider';
@@ -56,7 +56,6 @@ import type {
   OutlineResult,
   OutlineUnavailableReason,
   SyntheticFontStyle,
-  TextMeasurer,
   TextOutlineShape,
 } from '../../text/types';
 import { textSvg } from '../../io/svg/svgText';
@@ -290,8 +289,6 @@ export function _resetFontOutlines(): void {
 // The outline's shapes
 // ---------------------------------------------------------------------------
 
-let measurer: TextMeasurer | null = null;
-
 /**
  * The pieces of `item`'s outline, laid out as the SVG export lays them out,
  * which is as the canvas draws the text. Null where the outline is the
@@ -299,7 +296,6 @@ let measurer: TextMeasurer | null = null;
  * contours to be had (a system font).
  */
 export function textOutlineShapes(item: TextCanvasItem, fontOutlines: FontOutlineProvider): TextOutlineShape[] | null {
-  measurer ??= createCanvasTextMeasurer();
   const shapes: TextOutlineShape[] = [];
   const warnings: SvgExportWarning[] = [];
   textSvg(
@@ -307,7 +303,7 @@ export function textOutlineShapes(item: TextCanvasItem, fontOutlines: FontOutlin
     1,
     {
       fontOutlines,
-      measurer,
+      measurer: canvasTextMeasure(),
       // Text has nothing to rasterise.
       rasterizer: { rasterizeGenerator: () => '' },
       onTextOutline: (shape) => shapes.push(shape),
