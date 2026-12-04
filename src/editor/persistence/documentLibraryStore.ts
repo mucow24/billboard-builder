@@ -28,7 +28,11 @@ export interface RawDocumentLibraryStore {
    * A `preview` replaces the stored one; null leaves the stored one as it is.
    */
   write(id: string, entry: unknown, serializedDocument: string, preview: string | null): Promise<void>;
-  /** Replaces the entry of a stored document and leaves the rest alone. */
+  /**
+   * Replaces the entry of a stored document and leaves the rest alone. Writes
+   * nothing when the document is not stored, as after it was removed: an entry
+   * without its document would be listed and could not be opened.
+   */
   writeEntry(id: string, entry: unknown): Promise<void>;
   /** Removes the entry, the document and the preview. */
   remove(id: string): Promise<void>;
@@ -85,7 +89,13 @@ export class IndexedDbDocumentLibraryStore implements RawDocumentLibraryStore {
 
   async writeEntry(id: string, entry: unknown): Promise<void> {
     await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
-      store.put(entry, `${ENTRY_KEY_PREFIX}${id}`);
+      // Checked in the same transaction, so a removal cannot slip in between.
+      const documentKey = store.getKey(`${DOCUMENT_KEY_PREFIX}${id}`);
+      documentKey.onsuccess = () => {
+        if (documentKey.result !== undefined) {
+          store.put(entry, `${ENTRY_KEY_PREFIX}${id}`);
+        }
+      };
     });
   }
 
@@ -130,7 +140,9 @@ export class InMemoryDocumentLibraryStore implements RawDocumentLibraryStore {
   }
 
   async writeEntry(id: string, entry: unknown): Promise<void> {
-    this.entries.set(id, entry);
+    if (this.documents.has(id)) {
+      this.entries.set(id, entry);
+    }
   }
 
   async remove(id: string): Promise<void> {
