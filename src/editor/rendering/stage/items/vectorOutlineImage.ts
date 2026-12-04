@@ -1,5 +1,6 @@
 import { clampRasterResolution, getMaxTextureSize } from '../../../geometry/rasterCaps';
 import { drawContourOutline, outlineBox } from '../../../text/contourOutline';
+import { TEXEL_BLOCK } from '../../../text/textInkOverhang';
 import type { TextOutlineShape } from '../../../text/types';
 import { registerTextCanvas } from '../testHarness/rendererStats';
 
@@ -17,24 +18,32 @@ const OPAQUE = '#ffffff';
 
 /**
  * Draw the outline of `shapes` (`text/vectorTextOutline`), `strokeWidth` px
- * wide, at `requestedResolution` texels per px, clamped only to the GPU's
- * largest side as the fill's texts are (B24), with `drawContourOutline`.
- * Drawing it takes two more canvases of its size for a moment. Null where
- * there is nothing to draw with.
+ * wide, with `drawContourOutline`, on the texels of the fill it goes around:
+ * at `fill.resolution` (clamped only to the GPU's largest side, as the fill's
+ * texts are, B24) and from a corner a whole number of blocks of 16 texels
+ * from the fill's text at (`fill.x`, `fill.y`), whose texture's padding is
+ * whole blocks too (B14). Drawing it takes two more canvases of its size for a
+ * moment. Null where there is nothing to draw with.
  */
 export function rasteriseVectorOutline(
   shapes: TextOutlineShape[],
   strokeWidth: number,
-  requestedResolution: number,
+  fill: { x: number; y: number; resolution: number },
 ): VectorOutlineImage | null {
   if (typeof document === 'undefined' || typeof Path2D === 'undefined' || shapes.length === 0) return null;
 
   const boxes = shapes.map((shape) => outlineBox(shape, strokeWidth));
-  const left = Math.floor(Math.min(...boxes.map((box) => box.left)));
-  const top = Math.floor(Math.min(...boxes.map((box) => box.top)));
-  const width = Math.max(1, Math.ceil(Math.max(...boxes.map((box) => box.right))) - left);
-  const height = Math.max(1, Math.ceil(Math.max(...boxes.map((box) => box.bottom))) - top);
-  const resolution = clampRasterResolution(requestedResolution, Math.max(width, height, 1), getMaxTextureSize());
+  const right = Math.max(...boxes.map((box) => box.right));
+  const bottom = Math.max(...boxes.map((box) => box.bottom));
+  // Clamped by its far edges from the item's corner, as the fill is by the item's box; snapping
+  // below adds less than a block a side, which the clamp's own margin covers.
+  const resolution = clampRasterResolution(fill.resolution, Math.max(right, bottom, 1), getMaxTextureSize());
+  const block = TEXEL_BLOCK / resolution;
+  const onBlocks = (edge: number, origin: number) => origin + Math.floor((edge - origin) / block + 1e-9) * block;
+  const left = onBlocks(Math.min(...boxes.map((box) => box.left)), fill.x);
+  const top = onBlocks(Math.min(...boxes.map((box) => box.top)), fill.y);
+  const width = Math.max(1, right - left);
+  const height = Math.max(1, bottom - top);
 
   const makeCanvas = () => {
     const canvas = document.createElement('canvas');

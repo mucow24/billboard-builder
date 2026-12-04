@@ -166,15 +166,17 @@ function useVectorOutlineShapes(item: TextCanvasItem, fontRegistrations: number)
 function VectorTextOutline({
   shapes,
   stroke,
-  resolution,
+  fill,
 }: {
   shapes: TextOutlineShape[];
   stroke: TextStrokePaint;
-  resolution: number;
+  /** The first of the item's fill texts, whose texels the outline is drawn on. */
+  fill: PixiTextLayer;
 }) {
+  const { x, y, resolution } = fill;
   const image = useCanvasImage(
-    () => rasteriseVectorOutline(shapes, stroke.width, resolution),
-    [shapes, stroke.width, resolution],
+    () => rasteriseVectorOutline(shapes, stroke.width, { x, y, resolution }),
+    [shapes, stroke.width, x, y, resolution],
   );
 
   if (!image) return null;
@@ -351,9 +353,10 @@ export const PixiTextContent = memo(function PixiTextContent({
   // shadow, under every fill).
   const stroke = textStrokeOf(item);
   const outlineShapes = useVectorOutlineShapes(item, fontRegistrations);
+  const firstFill = layers.find((layer) => layer.key === 'fill' || layer.key.startsWith('fill:'));
   const vectorOutline =
-    stroke && outlineShapes ? (
-      <VectorTextOutline key="vector-outline" shapes={outlineShapes} stroke={stroke} resolution={requestedResolution} />
+    stroke && outlineShapes && firstFill ? (
+      <VectorTextOutline key="vector-outline" shapes={outlineShapes} stroke={stroke} fill={firstFill} />
     ) : null;
   const firstStroke = layers.findIndex(isStrokeLayer);
   const shown = vectorOutline ? layers.filter((layer) => !isStrokeLayer(layer)) : layers;

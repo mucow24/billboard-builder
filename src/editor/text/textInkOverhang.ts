@@ -280,7 +280,7 @@ export function rasterPaddingForOverhang(overhang: InkOverhang, fontSize: number
  * fourth exactly as before, which covers the text shown at 1/16 of its raster
  * size.
  */
-const TEXEL_BLOCK = 16;
+export const TEXEL_BLOCK = 16;
 
 /**
  * `padding` rounded up to whole blocks of texels at `resolution`, the number of
