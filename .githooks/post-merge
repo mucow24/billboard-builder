@@ -1,3 +1,8 @@
 #!/bin/sh
 command -v git-lfs >/dev/null 2>&1 || { printf >&2 "\n%s\n\n" "This repository is configured for Git LFS but 'git-lfs' was not found on your path. If you no longer wish to use Git LFS, remove this hook by deleting the 'post-merge' file in the hooks directory (set by 'core.hookspath'; usually '.githooks')."; exit 2; }
 git lfs post-merge "$@"
+
+# Reinstall packages when the merge changed the lock file, so a pull of main
+# never leaves node_modules behind it. ORIG_HEAD is the commit before the merge.
+. "$(dirname "$0")/reinstall-packages.sh"
+reinstall_if_lock_changed ORIG_HEAD HEAD

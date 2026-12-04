@@ -32,6 +32,11 @@ Use sparingly — the gate exists to prevent broken code from reaching the remot
 Hooks activate automatically on `npm install` (via the `prepare` script).
 If hooks aren't firing, run: `git config core.hooksPath .githooks`
 
+The `post-merge` and `post-checkout` hooks run `npm install` when a merge or
+a branch checkout changes `package-lock.json`, and print one line when they
+do, so a pull of main never leaves `node_modules` behind the lock file. A new
+clone or worktree still needs its own `npm install`.
+
 ## E2E Tests
 
 Run e2e tests via:
