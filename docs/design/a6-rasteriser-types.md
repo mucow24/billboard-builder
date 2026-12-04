@@ -77,7 +77,7 @@ export interface TextRasterGlyphRun {
   left: number;            // where the text is placed across, px of the item
   snapLeft: boolean;       // a tagged fragment's left is put on whole texels first, as today
   top: number;             // the top of its first line box
-  baselineShift: number;   // our first baseline minus Pixi's (what measureTextBaselineShift returns)
+  baselineShift: number;   // the layout's first baseline minus the texture's (textureFirstBaseline)
   room: number;            // the padding today's texture gets, px before it is put on blocks
   strokeRoom: number | null;  // the same for the run's outline text
   baseline: number; lineHeight: number;   // the layout's first baseline below top (A8; was Pixi's ascent and lineShift)
@@ -94,6 +94,17 @@ and `textLinePen` the pen of each line in that texture's px, both in Pixi's arit
 bit. A unit test pins them to values recorded from the 0.11 prototype for nine items (plain, wrapped
 and centred, right-aligned and letter-spaced, outlined, shadowed, line height 0.6 with padding,
 negative spacing at resolution 6, line height 0, tagged) at resolutions 1 to 6.
+
+**Decision 10 (A8, a deviation from the approved text).** The design's move `TXF/C1` deleted
+the texture's own first baseline and the measurement of "|ÉqÅM" with the remainder. A8 keeps
+both, `textureFirstBaseline` and `FONT_METRICS_TEXT`: they anchor the canvas's texel grid (the
+first run's texture, moved by the baseline shift in whole texels, `TextRunFrame.shift`), and
+without them every canvas would move by whole texels against its glyphs, which regroups the mip
+texels zoomed out. The remainder comes off in `textLinePen` instead: the pen is the layout's
+baseline (`TextRasterGlyphRun.baseline`) less the texture's whole-texel shift, so every line
+stands on the layout's baseline exactly and only glyphs move, vertically, by one texel or less
+(`docs/spikes/a8-report.md`). The pens across stay pinned to the 0.11 prototype to the last bit;
+down they are pinned less the remainder.
 
 - **Faked bold.** On the fill side the browser fakes bold (and italic) inside `fillText` from the
   font declaration, as today. Faked bold matters only for the outline, through the contour route:
