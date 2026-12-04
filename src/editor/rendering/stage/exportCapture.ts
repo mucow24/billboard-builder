@@ -1,5 +1,5 @@
 /**
- * The proof kit's capture (CLAUDE.md "Proof kit"): exports any rectangle of
+ * The proof kit's capture (docs/proof-kit.md): exports any rectangle of
  * the canvas at any pixel ratio through the export path Export > PNG takes
  * (`CanvasRendererHandle.exportToDataURL`), without the download; reads the
  * stage canvas as the screen shows it, overlays and all; and draws a

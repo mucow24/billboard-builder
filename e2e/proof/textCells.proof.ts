@@ -1,5 +1,5 @@
 /**
- * `npm run proof:text-cells` (CLAUDE.md "Proof kit"): draws every cell of the
+ * `npm run proof:text-cells` (docs/proof-kit.md): draws every cell of the
  * text matrix with Pixi's text generator and with the plug-in rasteriser
  * (src/editor/rendering/stage/textCellRaster.ts), at every text resolution in
  * TEXT_RESOLUTIONS, and writes both as PNGs on one texel grid for

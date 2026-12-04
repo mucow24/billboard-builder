@@ -1,5 +1,5 @@
 /**
- * `npm run proof:perf` (CLAUDE.md "Proof kit"): the performance and memory
+ * `npm run proof:perf` (docs/proof-kit.md): the performance and memory
  * baseline of today's text path on the integrated GPU, at device pixel ratio
  * 1.5 and 1920 x 1080. Runs only under playwright.perf.config.ts, which leaves
  * Chromium on its own choice of GPU.

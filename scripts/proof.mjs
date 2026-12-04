@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The proof kit (CLAUDE.md "Proof kit"): rendering before and after a change,
+ * The proof kit (docs/proof-kit.md): rendering before and after a change,
  * compared pixel by pixel on this machine.
  *
  *   npm run proof:capture -- <label> [--cells <regex>]

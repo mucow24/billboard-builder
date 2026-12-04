@@ -1,5 +1,5 @@
 /**
- * What the proof kit's two runs share (CLAUDE.md "Proof kit"): the reference
+ * What the proof kit's two runs share (docs/proof-kit.md): the reference
  * documents, the resolutions they are captured at, opening a document and
  * waiting until it is drawn, and the record of the run's environment.
  *

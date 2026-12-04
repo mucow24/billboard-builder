@@ -9,7 +9,7 @@ dist
 coverage
 playwright-report
 test-results
-# The proof kit's captures and reports (CLAUDE.md "Proof kit").
+# The proof kit's captures and reports (docs/proof-kit.md).
 /tmp/
 *.swp
 *.un~

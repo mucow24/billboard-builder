@@ -1,5 +1,5 @@
 /**
- * The performance probe's view of the renderer (CLAUDE.md "Proof kit",
+ * The performance probe's view of the renderer (docs/proof-kit.md,
  * `npm run proof:perf`): what the GPU holds, how long each frame takes with
  * the GPU's work in it, and how large a canvas the GPU still shows.
  *

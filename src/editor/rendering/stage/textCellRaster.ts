@@ -1,6 +1,6 @@
 /**
- * The proof kit's third command (`npm run proof:text-cells`, see CLAUDE.md
- * "Proof kit"): one text item drawn by Pixi's text generator and by another
+ * The proof kit's third command (`npm run proof:text-cells`, see
+ * docs/proof-kit.md): one text item drawn by Pixi's text generator and by another
  * rasteriser, as two canvases on one texel grid, so that they can be compared
  * texel by texel.
  *

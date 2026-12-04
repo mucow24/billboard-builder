@@ -1,5 +1,5 @@
 /**
- * `npm run proof:capture -- <label>` (CLAUDE.md "Proof kit"): exports the two
+ * `npm run proof:capture -- <label>` (docs/proof-kit.md): exports the two
  * reference documents into tmp/proof/<label>/ for `npm run proof:compare`.
  *
  * - The render reference: the whole canvas at each device pixel ratio, at

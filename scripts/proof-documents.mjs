@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Writes the proof kit's two reference documents (CLAUDE.md "Proof kit"):
+ * Writes the proof kit's two reference documents (docs/proof-kit.md):
  *
  *   e2e/proof/documents/text-matrix.json         one text item per cell
  *   e2e/proof/documents/render-reference.json    every other kind of thing drawn

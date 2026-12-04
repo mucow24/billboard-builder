@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 import e2eConfig from './playwright.config';
 
-// The proof kit's own config (CLAUDE.md "Proof kit"), run only by
+// The proof kit's own config (docs/proof-kit.md), run only by
 // scripts/proof.mjs: never by `npm run e2e` or the gate, which use
 // playwright.config.ts, whose specs end in .spec.ts. The proof kit's end in
 // .proof.ts, which that config does not match.

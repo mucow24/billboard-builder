@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 import proofConfig from './playwright.proof.config';
 
-// The proof kit's performance probe (CLAUDE.md "Proof kit", `npm run
+// The proof kit's performance probe (docs/proof-kit.md, `npm run
 // proof:perf`), run only by scripts/proof.mjs. Its spec ends in .perf.ts,
 // which neither the e2e config nor the proof config matches.
 //

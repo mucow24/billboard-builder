@@ -1,6 +1,6 @@
 /**
  * The proof kit's comparison, as pure functions over decoded pictures and
- * manifests (CLAUDE.md "Proof kit"). scripts/proof.mjs does the file work.
+ * manifests (docs/proof-kit.md). scripts/proof.mjs does the file work.
  *
  * Pictures are compared premultiplied: an export writes straight alpha, which
  * turns a difference of one level at low alpha into a large difference of
