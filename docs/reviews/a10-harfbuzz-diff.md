@@ -17,7 +17,7 @@ devDependency used only by the test.
   production builds (for the size tables), so it falls under the rule for
   builds: while a gate (preflight) or a perf run holds the e2e queue
   (`npm run e2e:status`), wait.
-- **Since A11** the port is deleted, and with it the test, its snapshot and
+- **Since the last part of A10** the port is deleted, and with it the test, its snapshot and
   `npm run harfbuzz:diff`, which cannot run without it. The second half of
   this file is their last run, with both shapers present (PR 12, after the
   safety net's last run); it stays as the record.
@@ -278,13 +278,49 @@ the PR's description:
   through the port and through HarfBuzz before the port was deleted; every
   difference fell in a declared class. Its table stays as the record,
   docs/reviews/a10-harfbuzz-safety-net.md; the harness, its classifier and
-  the font-table readers it judged with went with the port (A11), as none
-  can run without it.
-- **The port deleted (A11).** glyphSubstitution.ts and its test, and
+  the font-table readers it judged with went with the port, as none can
+  run without it.
+- **The port deleted, the last part of A10.** (Its commit, 15b92c74, calls
+  it "A11"; that was wrong.) glyphSubstitution.ts and its test, and
   glyphOutline.ts's branch that used it: a font read without the shaper now
   has no substitutions (each character its own glyph), for the tests that
   need only contours. Tests that read substitutions read them through
   HarfBuzz (`shapedBundledFont`).
+- **A11 is not done.** The plan's A11 takes the contours from HarfBuzz too, so
+  that opentype.js leaves the runtime, and only if a contour-equality test over
+  every bundled font passes. Two font parsers remain in the runtime: HarfBuzz
+  for the glyphs, opentype.js for their contours. The decision is Mike's. The
+  measurement, a11-contour-equality.md beside this file (written by
+  a11-contour-equality.mjs, about 50 s in Node): of 135,239 glyphs in the 209
+  files, 2,507 are equal, 131,185 equal after normalising (the close written
+  out, the start point, a quadratic with its control point on an end) and
+  1,547 differ. 1,105 of those, in 15 CFF fonts and the two Codystar
+  TrueType files, differ by float rounding alone (at most 6.1e-5 font units:
+  HarfBuzz computes in 32-bit floats). The other 442, in 11 TrueType fonts, are moved as a whole, each by
+  exactly its hmtx left side bearing less its glyf xMin: HarfBuzz puts the
+  glyph where the bearing says, opentype.js where the coordinates say. Most
+  are 1 unit; Rahkshi Font moves 69 glyphs by up to 2,823 units, VlaShu,
+  edusong-big5 and Sarina single glyphs by 75 to 117. Which of the two the
+  canvas draws was not measured. No bundled CFF font leans by its FontMatrix,
+  so whether HarfBuzz applies such a lean (the export applies it to
+  opentype.js's outlines itself) is not measured either.
+- **Where opentype.js runs today** (read, not run). It is imported in one
+  runtime module, glyphOutline.ts, reached only through fontOutlines.ts's
+  `parseFile`, which runs after the shaper has loaded (`readFile` awaits
+  `loadShaper` first). So none of its uses runs before HarfBuzz is in,
+  though the module is in the startup download (the canvas's faked-bold
+  outline imports fontOutlines statically). Its uses: parsing the file (a
+  file it cannot parse is kept as `parse-failed`); the cmap (`hasGlyph`,
+  through `hasChar`: the missing-glyph refusal, `drawsNothing`,
+  `hasGlyphsFor` and the emoji fallback's routing; and `glyphPath`'s
+  character-to-glyph lookup); `unitsPerEm`; the contours (`glyphPath`);
+  and the CFF FontMatrix's lean (`fontMatrixSlant`). Nothing else at run
+  time reads a font's tables: family names, weights and styles come from file
+  names (`parseFontSourceName`) and the Google Fonts API, the registry at
+  start-up and imports go through the browser's FontFace, and the faked-bold
+  question asks the browser (`drawsBoldAsRegular`). HarfBuzz has the cmap
+  (`nominalGlyph`, which shape.ts already uses), the units per em and the
+  contours; not the FontMatrix, nor opentype.js's refusal of a broken file.
 - **Third-party notices** (a declared addition, Mike's scope).
   `public/THIRD-PARTY-NOTICES.txt` ships in the build and covers every npm
   package of the production dependency tree (54 packages: 51 MIT, 2
@@ -293,8 +329,11 @@ the PR's description:
   and HarfBuzz 15.0.0's COPYING. `npm run notices` writes the packages part
   from `package-lock.json`, and a test fails when a production dependency is
   added, removed or at another version until it is run. It does not cover
-  the bundled fonts, whose licences are audited separately, nor the tools
-  used only to develop and build, which do not ship.
+  the bundled fonts, whose licences are audited separately. Of the tools
+  that develop and build the app, only the code Vite writes into the build
+  ships (its preload helpers, a stand-in module, and a helper of
+  @rollup/plugin-commonjs): those are under a heading of their own, with
+  Vite's licence and the plugin's. The rest do not ship.
 
 <!-- written by npm run harfbuzz:diff; do not edit below -->
 

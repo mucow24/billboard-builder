@@ -24,3 +24,19 @@ Undeclared, a mark the font lacks, and own glyphs back at their own characters:
 - own glyphs back at their own characters: CalSans-Regular.ttf: f<U+2060>i (no ink, en-US, letter spacing 0)
 - own glyphs back at their own characters: CalSans-Regular.ttf: f<U+200E>i (no ink, en-US, letter spacing 0)
 - a mark the font lacks: DecolmaxRegular-nAZz4.ttf: fi<U+0301> (combining marks, en-US, letter spacing 0)
+
+## Known looseness
+
+Two of the classes took more than they should have; the review of PR 12 found
+both. Neither is fixed: the safety net was deleted with the port.
+
+- "no ink" matched the glyph ids dropped, not the characters they were dropped
+  at: a dropped glyph counted if its id was the own glyph of any default
+  ignorable in the text (or the box of a space the font lacks), wherever it
+  had been. It holds 0 exports in this table.
+- "Devanagari" took a change at a neutral character (a space, a digit,
+  punctuation) wherever the text had Devanagari anywhere, not only next to
+  it. It holds 2 exports, which can be checked by eye: GajrajOne-Regular.ttf,
+  the scripts sample "namaste duniya" (U+0928 U+092E U+0938 U+094D U+0924
+  U+0947 U+0020 U+0926 U+0941 U+0928 U+093F U+092F U+093E), language en-US,
+  at letter spacing 0 and at 3.
