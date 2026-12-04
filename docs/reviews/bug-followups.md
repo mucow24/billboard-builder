@@ -73,7 +73,7 @@ R2 follows R1 and fixes the defects that come back with the old text path, one c
 | B14 | Faked bold with an outline: fill off its outline at some zooms (already listed above) | about 5 lines | queued for R2 |
 | B22 | A see-through outline is drawn darker where it crosses an underline | about 10 lines | queued for R2 |
 | B23 | A text's shadow overlaps itself slightly (5 of 255) | about 15 lines | queued for R2 |
-| B24 | The faked-bold outline picture is capped at 8 million pixels, so very large faked-bold outlined text goes soft | 1 line | queued for R2 |
+| B24 | The faked-bold outline picture is capped at 8 million pixels, so very large faked-bold outlined text goes soft | 1 line | fixed in R2: the cap went (-1 net line); a 28-million-texel outline shows (scratch spec), the capture moved nothing (docs/reviews/progress/r2.md) |
 | B25 | A dragged text is redrawn on every step of the drag | about 5 lines | queued for R2 |
 | B29 | A text with a gradient makes a new gradient picture on every redraw and never frees it (older than the programme; comes back with the old text path, also for underlines and strikethroughs) | its own commit: reuse one strip per gradient, as shapes do | queued for R2: R1 measured it bounded, as Pixi frees an unused gradient picture about 60 s after its last use |
 | B26 | Outline with shadow looks heavier when zoomed out than in the export (15.9% against 5.4% with the switch) | 40 to 80 lines, one extra picture per text | Mike 12-04: fix it. Queued for R2, with its memory cost measured first |

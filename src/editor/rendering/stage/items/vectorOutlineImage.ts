@@ -13,20 +13,14 @@ export interface VectorOutlineImage {
   resolution: number;
 }
 
-/**
- * The image is no larger than this, in texels. Drawing it takes two more
- * canvases of its size for a moment; past this it is drawn smaller and shown
- * scaled up. (An image of 16 million texels did not show at all: Chromium on
- * Windows, November 2026.)
- */
-const MAX_TEXELS = 8_000_000;
-
 const OPAQUE = '#ffffff';
 
 /**
  * Draw the outline of `shapes` (`text/vectorTextOutline`), `strokeWidth` px
- * wide, at `requestedResolution` texels per px or as near as the image may be
- * large, with `drawContourOutline`. Null where there is nothing to draw with.
+ * wide, at `requestedResolution` texels per px, clamped only to the GPU's
+ * largest side as the fill's texts are (B24), with `drawContourOutline`.
+ * Drawing it takes two more canvases of its size for a moment. Null where
+ * there is nothing to draw with.
  */
 export function rasteriseVectorOutline(
   shapes: TextOutlineShape[],
@@ -40,10 +34,7 @@ export function rasteriseVectorOutline(
   const top = Math.floor(Math.min(...boxes.map((box) => box.top)));
   const width = Math.max(1, Math.ceil(Math.max(...boxes.map((box) => box.right))) - left);
   const height = Math.max(1, Math.ceil(Math.max(...boxes.map((box) => box.bottom))) - top);
-  const resolution = Math.min(
-    clampRasterResolution(requestedResolution, Math.max(width, height, 1), getMaxTextureSize()),
-    Math.sqrt(MAX_TEXELS / Math.max(1, width * height)),
-  );
+  const resolution = clampRasterResolution(requestedResolution, Math.max(width, height, 1), getMaxTextureSize());
 
   const makeCanvas = () => {
     const canvas = document.createElement('canvas');
