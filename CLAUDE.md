@@ -11,8 +11,9 @@ git push
 npm run preflight
 ```
 
-This runs, in order: clean-tree check, lint, typecheck, unit/integration
-tests with coverage, and e2e tests. `scripts/preflight.mjs` is the only list of these steps:
+This runs, in order: clean-tree check, the interaction matrix report
+(`npm run check-matrix`, which only reports and never fails the gate), lint,
+typecheck, unit/integration tests with coverage, and e2e tests. `scripts/preflight.mjs` is the only list of these steps:
 GitHub CI runs the same script with `--skip-e2e` (see "Why e2e does not run
 in GitHub CI" below). The e2e step passes `--forbid-only` to Playwright, so a
 committed `test.only` fails the gate; a focused run through `npm run e2e`
@@ -81,8 +82,8 @@ History: while the canvas was drawn with Canvas2D, before Pixi.js, CI ran e2e in
 The Pixi.js migration (commit 12c22dc, PR #82) deleted that job in the same
 pull request that added the local gate. The gate is the deliberate
 substitute, not a gap to fill: GitHub CI runs `node scripts/preflight.mjs
---skip-e2e` (clean tree, lint, typecheck, unit tests, production build) and
-nothing more.
+--skip-e2e` (clean tree, the interaction matrix report, lint, typecheck, unit
+tests, production build) and nothing more.
 
 Do not propose e2e in GitHub CI, a software renderer such as SwiftShader, or
 a self-hosted runner (the repository is public, so a self-hosted runner would

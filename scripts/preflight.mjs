@@ -9,6 +9,9 @@
  * requires before a pull request can merge. Push first; pushing is ungated.
  * A run with either flag posts nothing.
  *
+ * Its first check, the interaction matrix (scripts/check-matrix.mjs), only
+ * reports: it never fails the gate.
+ *
  * After the e2e step, passed or failed, it prints a summary of the run from
  * Playwright's JSON report: wall time, slowest tests, tests that passed only
  * on retry, console errors.
@@ -87,6 +90,10 @@ export async function runGate(argv, exec = run) {
   const sh = (command) => () => exec(command, [], { shell: true });
   const steps = [
     ...(!skipClean ? [{ label: "Checking working tree is clean", fn: () => checkClean(exec) }] : []),
+    // Report-only for now: it prints the interaction matrix's coverage and
+    // never fails the gate, so the count shows on CI too. First, so a later
+    // failure does not hide it.
+    { label: "Interaction matrix (report only)", fn: reportOnly(sh("npm run check-matrix")) },
     { label: "Lint", fn: sh("npm run lint") },
     { label: "Typecheck", fn: sh("npm run typecheck") },
     { label: "Unit/integration tests", fn: sh("npm test") },
@@ -145,6 +152,17 @@ async function report(state, description, exec) {
   const sha = reporting;
   reporting = null;
   if (sha) await postStatus(sha, state, description, exec);
+}
+
+/** A step that reports and never fails: an error is printed, not thrown. */
+function reportOnly(fn) {
+  return async () => {
+    try {
+      await fn();
+    } catch (e) {
+      console.log(`\n  (report only, not a failure: ${e.message})`);
+    }
+  };
 }
 
 async function checkClean(exec) {

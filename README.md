@@ -67,6 +67,7 @@ The dev server starts at `http://localhost:5173` with hot module replacement.
 | `npm run e2e:pause` | Stop new e2e runs from starting (the one in progress finishes) |
 | `npm run e2e:resume` | Let e2e runs start again |
 | `npm run preflight` | Run the full gate (clean tree, lint, typecheck, unit tests, e2e) on the pushed HEAD and post its `preflight` status (see `CLAUDE.md`) |
+| `npm run check-matrix` | Report which ids of `docs/canvas-interaction-matrix.md` no test title names, and which titles name an id it lacks (report only; `--strict` fails on either) |
 
 ## Adding Fonts
 
