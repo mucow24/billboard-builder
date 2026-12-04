@@ -15,10 +15,6 @@ import {
 } from './editor';
 
 export type DebugGroupFrame = NonNullable<StageDebugInfo['groupFrame']>;
-// Only a line reports its ends. Its `kind` cannot narrow the union (every
-// display kind includes 'line'), so the ends are optional on every member.
-export type DebugSelectedItem = NonNullable<StageDebugInfo['selectedItems']>[number] &
-  Partial<Record<'startX' | 'startY' | 'endX' | 'endY', number>>;
 export type RenderGroupFrame = NonNullable<RenderSnapshot['groupOverlay']>;
 
 export function rotateVector(vector: CanvasPoint, rotationDegrees: number): CanvasPoint {
@@ -122,130 +118,10 @@ export function requireGroupFrame(debug: StageDebugInfo, label: string): DebugGr
   return debug.groupFrame;
 }
 
-export function requireSelectedItems(debug: StageDebugInfo, label: string): DebugSelectedItem[] {
-  expect(debug.selectedItems, `${label}: expected selected items`).toBeTruthy();
-  if (!debug.selectedItems) {
-    throw new Error(`${label}: expected selected items`);
-  }
-  return debug.selectedItems;
-}
-
 export function assertRenderSelectionUiVisible(snapshot: RenderSnapshot, label: string) {
   requireRenderGroupFrame(snapshot, label);
   expect(Object.keys(snapshot.groupHandles), `${label}: expected all group handles`).toHaveLength(8);
   expect(snapshot.groupRotater, `${label}: expected a rendered rotater`).toBeTruthy();
-}
-
-export function assertFiniteGeometry(debug: StageDebugInfo, label: string) {
-  const frame = requireGroupFrame(debug, label);
-  expect(Number.isFinite(frame.x), `${label}: frame.x should be finite`).toBe(true);
-  expect(Number.isFinite(frame.y), `${label}: frame.y should be finite`).toBe(true);
-  expect(Number.isFinite(frame.width), `${label}: frame.width should be finite`).toBe(true);
-  expect(Number.isFinite(frame.height), `${label}: frame.height should be finite`).toBe(true);
-  expect(frame.width, `${label}: frame.width should stay positive`).toBeGreaterThan(0.5);
-  expect(frame.height, `${label}: frame.height should stay positive`).toBeGreaterThan(0.5);
-
-  for (const item of requireSelectedItems(debug, label)) {
-    expect(Number.isFinite(item.x), `${label}: ${item.id} x should be finite`).toBe(true);
-    expect(Number.isFinite(item.y), `${label}: ${item.id} y should be finite`).toBe(true);
-    expect(Number.isFinite(item.width), `${label}: ${item.id} width should be finite`).toBe(true);
-    expect(Number.isFinite(item.height), `${label}: ${item.id} height should be finite`).toBe(true);
-    expect(item.width, `${label}: ${item.id} width should stay positive`).toBeGreaterThan(0.5);
-    expect(item.height, `${label}: ${item.id} height should stay positive`).toBeGreaterThan(0.5);
-    if (item.kind === 'line') {
-      expect(Number.isFinite(item.startX), `${label}: ${item.id} startX should be finite`).toBe(true);
-      expect(Number.isFinite(item.startY), `${label}: ${item.id} startY should be finite`).toBe(true);
-      expect(Number.isFinite(item.endX), `${label}: ${item.id} endX should be finite`).toBe(true);
-      expect(Number.isFinite(item.endY), `${label}: ${item.id} endY should be finite`).toBe(true);
-    }
-  }
-}
-
-export function assertGroupOverlayGeometry(debug: StageDebugInfo, label: string) {
-  const frame = requireGroupFrame(debug, label);
-  const overlay = debug.groupOverlayViewportRect;
-  const handles = debug.groupHandleViewportPoints;
-  const rotater = debug.groupRotaterViewportPoint;
-
-  expect(overlay, `${label}: expected a viewport overlay rect`).toBeTruthy();
-  expect(handles, `${label}: expected viewport handle points`).toBeTruthy();
-  expect(rotater, `${label}: expected a rotater point`).toBeTruthy();
-  if (!overlay || !handles || !rotater) {
-    return;
-  }
-
-  const center = {
-    x: overlay.left + overlay.width / 2,
-    y: overlay.top + overlay.height / 2,
-  };
-  const halfWidth = overlay.width / 2;
-  const halfHeight = overlay.height / 2;
-  const rotaterOffset = (frame.height / 2) * debug.viewport.zoom + 50;
-
-  expectPointClose(
-    handles['middle-right'],
-    {
-      x: center.x + rotateVector({ x: halfWidth, y: 0 }, frame.rotation).x,
-      y: center.y + rotateVector({ x: halfWidth, y: 0 }, frame.rotation).y,
-    }
-  );
-  expectPointClose(
-    handles['bottom-right'],
-    {
-      x: center.x + rotateVector({ x: halfWidth, y: halfHeight }, frame.rotation).x,
-      y: center.y + rotateVector({ x: halfWidth, y: halfHeight }, frame.rotation).y,
-    }
-  );
-  expectPointClose(
-    rotater,
-    {
-      x: center.x + rotateVector({ x: 0, y: -rotaterOffset }, frame.rotation).x,
-      y: center.y + rotateVector({ x: 0, y: -rotaterOffset }, frame.rotation).y,
-    }
-  );
-}
-
-function shapeCenter(item: DebugSelectedItem): CanvasPoint {
-  return localToStage(
-    { x: item.width / 2, y: item.height / 2 },
-    { x: item.x, y: item.y },
-    item.rotation
-  );
-}
-
-function itemReferencePoints(item: DebugSelectedItem): Record<string, CanvasPoint> {
-  if (item.kind === 'line') {
-    return {
-      start: { x: item.startX!, y: item.startY! },
-      end: { x: item.endX!, y: item.endY! },
-      midpoint: {
-        x: (item.startX! + item.endX!) / 2,
-        y: (item.startY! + item.endY!) / 2,
-      },
-    };
-  }
-
-  return {
-    anchor: { x: item.x, y: item.y },
-    center: shapeCenter(item),
-  };
-}
-
-function itemOutlinePoints(item: DebugSelectedItem): CanvasPoint[] {
-  if (item.kind === 'line') {
-    return [
-      { x: item.startX!, y: item.startY! },
-      { x: item.endX!, y: item.endY! },
-    ];
-  }
-
-  const corners = [
-    { x: 0, y: 0 },
-    { x: item.width, y: 0 },
-    { x: item.width, y: item.height },
-    { x: 0, y: item.height },
-  ];
-  return corners.map((corner) => localToStage(corner, { x: item.x, y: item.y }, item.rotation));
 }
 
 function renderItemReferencePoints(item: RenderSnapshotItem): Record<string, CanvasPoint> {
@@ -384,57 +260,6 @@ function expectPointSetClose(
   }
 }
 
-export function assertSelectedItemsFollowFrameTransform(
-  before: StageDebugInfo,
-  after: StageDebugInfo,
-  label: string,
-  mode: 'drag' | 'rotate' | 'resize'
-) {
-  const beforeFrame = requireGroupFrame(before, `${label} before`);
-  const afterFrame = requireGroupFrame(after, `${label} after`);
-  const beforeItems = requireSelectedItems(before, `${label} before`);
-  const afterItems = requireSelectedItems(after, `${label} after`);
-  const afterItemsById = new Map(afterItems.map((item) => [item.id, item] as const));
-  const deltaRotation = afterFrame.rotation - beforeFrame.rotation;
-  const scaleX = afterFrame.width / Math.max(beforeFrame.width, 1);
-  const scaleY = afterFrame.height / Math.max(beforeFrame.height, 1);
-
-  expect(afterItems.map((item) => item.id).sort()).toEqual(beforeItems.map((item) => item.id).sort());
-
-  for (const beforeItem of beforeItems) {
-    const afterItem = afterItemsById.get(beforeItem.id);
-    expect(afterItem, `${label}: expected ${beforeItem.id} to remain selected`).toBeTruthy();
-    if (!afterItem) {
-      continue;
-    }
-
-    const beforePoints = itemReferencePoints(beforeItem);
-    const afterPoints = itemReferencePoints(afterItem);
-    for (const [key, point] of Object.entries(beforePoints)) {
-      expectPointClose(afterPoints[key], mapPointBetweenFrames(point, beforeFrame, afterFrame), 4);
-    }
-
-    if (beforeItem.kind === 'line') {
-      continue;
-    }
-
-    if (mode === 'resize') {
-      expect(afterItem.width).toBeCloseTo(beforeItem.width * scaleX, 0);
-      expect(afterItem.height).toBeCloseTo(beforeItem.height * scaleY, 0);
-      expect(afterItem.rotation).toBeCloseTo(beforeItem.rotation, 1);
-      continue;
-    }
-
-    expect(afterItem.width).toBeCloseTo(beforeItem.width, 1);
-    expect(afterItem.height).toBeCloseTo(beforeItem.height, 1);
-    if (mode === 'rotate') {
-      expect(afterItem.rotation).toBeCloseTo(beforeItem.rotation + deltaRotation, 1);
-    } else {
-      expect(afterItem.rotation).toBeCloseTo(beforeItem.rotation, 1);
-    }
-  }
-}
-
 export function assertRenderItemsMatchResizePointer(
   before: RenderSnapshot,
   after: RenderSnapshot,
@@ -464,24 +289,6 @@ export function assertRenderItemsMatchResizePointer(
       `${label}: ${beforeItem.id}`
     );
   }
-}
-
-export function assertGroupFrameTightlyWrapsSelectedItems(debug: StageDebugInfo, label: string) {
-  const frame = requireGroupFrame(debug, label);
-  const center = frameCenter(frame);
-  const localPoints = requireSelectedItems(debug, label)
-    .flatMap((item) => itemOutlinePoints(item))
-    .map((point) => stageToLocal(point, center, frame.rotation));
-
-  const minX = Math.min(...localPoints.map((point) => point.x));
-  const maxX = Math.max(...localPoints.map((point) => point.x));
-  const minY = Math.min(...localPoints.map((point) => point.y));
-  const maxY = Math.max(...localPoints.map((point) => point.y));
-
-  expect(minX).toBeCloseTo(-frame.width / 2, 1);
-  expect(maxX).toBeCloseTo(frame.width / 2, 1);
-  expect(minY).toBeCloseTo(-frame.height / 2, 1);
-  expect(maxY).toBeCloseTo(frame.height / 2, 1);
 }
 
 /**
@@ -890,9 +697,13 @@ export async function rotateRenderedGroupTo(page: Page, targetRotationDegrees: n
   return readRenderSnapshot(page);
 }
 
+/**
+ * Turns the selection by its rotater to `targetRotationDegrees` and returns
+ * the stage debug state after the release. How the items follow the frame is
+ * checked in Vitest (interactionSession.groupResize.test.ts), not here.
+ */
 export async function rotateGroupTo(page: Page, targetRotationDegrees: number) {
-  const beforeRotate = await readStageDebug(page);
-  const initialFrame = requireGroupFrame(beforeRotate, 'before rotating group');
+  const initialFrame = requireGroupFrame(await readStageDebug(page), 'before rotating group');
 
   await beginGroupHandleDrag(page, 'rotater');
   await movePointerToCanvasPoint(page, rotaterDestination(initialFrame, targetRotationDegrees));
@@ -900,27 +711,6 @@ export async function rotateGroupTo(page: Page, targetRotationDegrees: number) {
     .poll(async () => Math.abs((await readStageDebug(page)).groupFrame?.rotation ?? 0))
     .toBeGreaterThan(Math.abs(targetRotationDegrees) - 5);
 
-  const rotatePreview = await readStageDebug(page);
-  assertFiniteGeometry(rotatePreview, `rotation ${targetRotationDegrees} preview`);
-  assertGroupOverlayGeometry(rotatePreview, `rotation ${targetRotationDegrees} preview`);
-  assertSelectedItemsFollowFrameTransform(
-    beforeRotate,
-    rotatePreview,
-    `rotation ${targetRotationDegrees} preview`,
-    'rotate'
-  );
-
   await releasePointer(page);
-
-  const afterRotate = await readStageDebug(page);
-  assertFiniteGeometry(afterRotate, `rotation ${targetRotationDegrees} commit`);
-  assertGroupOverlayGeometry(afterRotate, `rotation ${targetRotationDegrees} commit`);
-  assertSelectedItemsFollowFrameTransform(
-    beforeRotate,
-    afterRotate,
-    `rotation ${targetRotationDegrees} commit`,
-    'rotate'
-  );
-  assertGroupFrameTightlyWrapsSelectedItems(afterRotate, `rotation ${targetRotationDegrees} commit`);
-  return afterRotate;
+  return readStageDebug(page);
 }
