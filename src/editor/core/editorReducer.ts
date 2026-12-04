@@ -1,6 +1,6 @@
 import { normalizeCanvasDimension, normalizeProjectDocument } from '../document/documentNormalizer';
-import { drawnFontFamiliesOf } from '../fonts/boldWeight';
-import { fontEntriesForFile } from '../fonts/fontModel';
+import { drawnFontFamiliesOf } from '../document/boldWeight';
+import { fontEntriesForFile } from '../document/fontEntries';
 import { isStraightLine } from '../document/polygonVertices';
 import {
   collectLeafItems,

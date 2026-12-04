@@ -19,9 +19,9 @@
  * Pure: no DOM, so it is testable on its own, and the document's own code can
  * use it.
  */
-import type { TextCanvasItem, UploadedFont } from '../document/documentTypes';
-import { parseRichText } from '../document/richText';
-import { splitFontFamilyVariant } from './fontFamilyGroups';
+import type { TextCanvasItem, UploadedFont } from './documentTypes';
+import { parseRichText } from './richText';
+import { splitFontFamilyVariant } from './fontFamilyVariant';
 
 /** How much heavier than a text's own weight its bold aims to be. */
 export const BOLD_WEIGHT_STEP = 300;

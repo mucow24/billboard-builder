@@ -1,28 +1,29 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { createGeneratorItem } from '../../document/documentDefaults';
+import { getGenerator } from '../../generators';
+import { createFakeContext2D } from '../../../test/fakeCanvasContext';
+import { callsNamed, createRecorder } from '../../../test/recorder';
 import { createGeneratorRasterizer } from './generatorRasterizer';
 
-function fakeCanvas(toDataURL = vi.fn(() => 'data:image/png;base64,STUB')) {
-  const ctx = { setTransform: vi.fn(), clearRect: vi.fn() };
+function fakeCanvas() {
+  const { target: ctx, calls } = createRecorder(createFakeContext2D());
   const canvas = {
     width: 0,
     height: 0,
-    getContext: vi.fn(() => ctx),
-    toDataURL,
+    getContext: () => ctx,
+    toDataURL: () => 'data:image/png;base64,STUB',
   };
-  return { canvas, ctx, toDataURL };
+  return { canvas, calls };
 }
 
 describe('createGeneratorRasterizer', () => {
-  it('replays the generator draw into a supersampled canvas and returns its data URL', () => {
-    const { canvas, ctx } = fakeCanvas();
-    const draw = vi.fn();
+  it("replays the generator's own draw into a supersampled canvas and returns its data URL", () => {
+    const { canvas, calls } = fakeCanvas();
     const item = createGeneratorItem('bands', 100, 80);
 
     const rasterizer = createGeneratorRasterizer({
       createCanvas: () => canvas as unknown as HTMLCanvasElement,
-      getGeneratorSpec: () => ({ draw }),
       pixelRatio: 2,
     });
 
@@ -31,8 +32,13 @@ describe('createGeneratorRasterizer', () => {
     expect(url).toBe('data:image/png;base64,STUB');
     expect(canvas.width).toBe(200); // 100 * pixelRatio
     expect(canvas.height).toBe(160);
-    expect(ctx.setTransform).toHaveBeenCalledWith(2, 0, 0, 2, 0, 0);
-    expect(draw).toHaveBeenCalledWith(ctx, 100, 80, item.generatorParams, item.seed);
+    // The bands, drawn in logical units under the pixel ratio, as the editor draws them.
+    const expected = createRecorder(createFakeContext2D());
+    expected.target.setTransform(2, 0, 0, 2, 0, 0);
+    expected.target.clearRect(0, 0, 100, 80);
+    getGenerator('bands')!.draw(expected.target, 100, 80, item.generatorParams, item.seed);
+    expect(calls).toEqual(expected.calls);
+    expect(callsNamed(calls, 'fill').length).toBeGreaterThan(0);
   });
 
   it('returns an empty string when the generator type is unknown', () => {

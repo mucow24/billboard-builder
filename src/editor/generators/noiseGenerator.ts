@@ -1,7 +1,11 @@
-import type { NoiseGeneratorParams } from '../document/documentTypes';
-
 import { mulberry32 } from './random';
 import type { GeneratorSpec } from './index';
+
+export interface NoiseGeneratorParams {
+  generatorType: 'noise';
+  intensity: number;
+  seedOverride: number | null;
+}
 
 let noiseCanvas: HTMLCanvasElement | null = null;
 let noiseCtx: CanvasRenderingContext2D | null = null;

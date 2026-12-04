@@ -1,7 +1,13 @@
-import type { ScanlinesGeneratorParams } from '../document/documentTypes';
-
 import { rgba } from '../color/colorUtils';
 import type { GeneratorSpec } from './index';
+
+export interface ScanlinesGeneratorParams {
+  generatorType: 'scanlines';
+  scanlineColor: string;
+  opacity: number;
+  scanlineHeight: number;
+  scanlineSpacing: number;
+}
 
 export const scanlinesGeneratorSpec: GeneratorSpec<ScanlinesGeneratorParams> = {
   type: 'scanlines',

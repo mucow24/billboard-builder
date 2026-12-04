@@ -1,14 +1,24 @@
-import type { GeneratorParams } from '../document/documentTypes';
+import { bandsGeneratorSpec, type BandsGeneratorParams } from './bandsGenerator';
+import { burstGeneratorSpec, type BurstGeneratorParams } from './burstGenerator';
+import { flatGridGeneratorSpec, type FlatGridGeneratorParams } from './flatGridGenerator';
+import { noiseGeneratorSpec, type NoiseGeneratorParams } from './noiseGenerator';
+import { perspectiveGridGeneratorSpec, type PerspectiveGridGeneratorParams } from './perspectiveGridGenerator';
+import { scanlinesGeneratorSpec, type ScanlinesGeneratorParams } from './scanlinesGenerator';
+import { shapesGeneratorSpec, type ShapesGeneratorParams } from './shapesGenerator';
+import { vignetteGeneratorSpec, type VignetteGeneratorParams } from './vignetteGenerator';
+import { zigzagsGeneratorSpec, type ZigzagsGeneratorParams } from './zigzagsGenerator';
 
-import { bandsGeneratorSpec } from './bandsGenerator';
-import { burstGeneratorSpec } from './burstGenerator';
-import { flatGridGeneratorSpec } from './flatGridGenerator';
-import { noiseGeneratorSpec } from './noiseGenerator';
-import { perspectiveGridGeneratorSpec } from './perspectiveGridGenerator';
-import { scanlinesGeneratorSpec } from './scanlinesGenerator';
-import { shapesGeneratorSpec } from './shapesGenerator';
-import { vignetteGeneratorSpec } from './vignetteGenerator';
-import { zigzagsGeneratorSpec } from './zigzagsGenerator';
+/** The settings of a generator layer: each generator's file declares its own. */
+export type GeneratorParams =
+  | BandsGeneratorParams
+  | BurstGeneratorParams
+  | ZigzagsGeneratorParams
+  | FlatGridGeneratorParams
+  | PerspectiveGridGeneratorParams
+  | ScanlinesGeneratorParams
+  | NoiseGeneratorParams
+  | VignetteGeneratorParams
+  | ShapesGeneratorParams;
 
 export interface ToggleOption {
   key: string;

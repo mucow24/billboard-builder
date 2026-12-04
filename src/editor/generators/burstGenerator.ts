@@ -1,8 +1,18 @@
-import type { BurstGeneratorParams } from '../document/documentTypes';
-
 import { rgba } from '../color/colorUtils';
 import { MAX_GENERATOR_COUNT } from './generatorLimits';
 import type { GeneratorFieldBoundsContext, GeneratorSpec } from './index';
+
+export interface BurstGeneratorParams {
+  generatorType: 'burst';
+  accentColor: string;
+  bandColorB: string;
+  burstRays: number;
+  burstScale: number;
+  opacity: number;
+  offsetX: number;
+  offsetY: number;
+  rotation: number;
+}
 
 /** The burst centre can travel this share of the canvas size either way: the whole canvas plus a margin. */
 const OFFSET_RANGE = 0.75;

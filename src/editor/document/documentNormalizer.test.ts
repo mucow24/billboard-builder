@@ -16,8 +16,9 @@ import { createGroupNode } from './sceneGraph';
 import {
   normalizeProjectDocument,
 } from './documentNormalizer';
-import type { BandsGeneratorParams, GeneratorCanvasItem, ImageCanvasItem } from './documentTypes';
+import type { GeneratorCanvasItem, ImageCanvasItem } from './documentTypes';
 import { getAllGenerators } from '../generators';
+import type { BandsGeneratorParams } from '../generators/bandsGenerator';
 import { rgba } from '../color/colorUtils';
 
 describe('document normalizer', () => {
