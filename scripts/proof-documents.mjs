@@ -23,7 +23,8 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { PNG } from "pngjs";
 
-const outDir = resolve(import.meta.dirname, "..", "e2e", "proof", "documents");
+// PROOF_DOCUMENTS_DIR: another folder, for the test that the committed files are this script's output.
+const outDir = process.env.PROOF_DOCUMENTS_DIR ?? resolve(import.meta.dirname, "..", "e2e", "proof", "documents");
 const GRID = 8;
 const ceil8 = (value) => Math.ceil(value / GRID) * GRID;
 
