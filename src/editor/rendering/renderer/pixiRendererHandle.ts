@@ -1,6 +1,7 @@
 import type { ApplicationRef } from '@pixi/react';
 import { Container, Rectangle } from 'pixi.js';
 
+import { imagesSettled } from '../pendingImages';
 import { fontOutlinesSettled } from '../stage/vectorTextOutline';
 import { configureZoomScaledFilters } from '../stage/zoomScaledFilters';
 import type { CanvasRendererHandle } from './canvasRendererTypes';
@@ -54,8 +55,12 @@ export function createPixiRendererHandle(
       // The outline of faked bold is drawn from the font's contours once they
       // have been read (`vectorTextOutline`), and by the browser's own stroke
       // until then: an export waits for the reading, and for the canvas to
-      // have taken the outlines in.
-      if (await fontOutlinesSettled()) await nextFrames(2);
+      // have taken the outlines in. An image still loading draws a
+      // placeholder box in its place (`useImageElement`), so the export waits
+      // for those too, and for the canvas to have taken the images in.
+      const waitedForImages = await imagesSettled();
+      const waitedForOutlines = await fontOutlinesSettled();
+      if (waitedForImages || waitedForOutlines) await nextFrames(2);
 
       const app = appRef.current?.getApplication();
       const exportContainer = exportContainerRef.current;
