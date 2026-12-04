@@ -12,14 +12,42 @@ interface SetAsideBannerProps {
   onDiscard: (id: string) => void;
 }
 
-/** What a set-aside record held, as the banner names it: in a sentence, and in its buttons' names. */
-const SUBJECTS: Record<SetAsideSummary['source'], { sentence: string; name: string }> = {
-  'working-copy': { sentence: 'The canvas stored in this browser', name: 'the canvas' },
-  favorites: { sentence: 'Your favorites', name: 'the favorites' },
-  'legacy-favorites': { sentence: 'Your favorites', name: 'the favorites' },
-  'favorite-fonts': { sentence: 'Your favorite fonts', name: 'the favorite fonts' },
-  'crashed-working-copy': { sentence: 'The canvas open when the editor stopped working', name: 'the canvas' },
+/**
+ * What a set-aside record held, as the banner names it: in a sentence, and in
+ * its buttons' names, and whether it is one thing or several.
+ */
+const SUBJECTS: Record<SetAsideSummary['source'], { sentence: string; name: string; one: boolean }> = {
+  'working-copy': { sentence: 'The canvas stored in this browser', name: 'the canvas', one: true },
+  favorites: { sentence: 'Your favorites', name: 'the favorites', one: false },
+  'legacy-favorites': { sentence: 'Your favorites', name: 'the favorites', one: false },
+  'favorite-fonts': { sentence: 'Your favorite fonts', name: 'the favorite fonts', one: false },
+  'crashed-working-copy': {
+    sentence: 'The canvas open when the editor stopped working',
+    name: 'the canvas',
+    one: true,
+  },
+  'favorite-record': { sentence: 'A favorite', name: 'the favorite', one: true },
+  'favorite-font-record': { sentence: 'A favorite font', name: 'the favorite font', one: true },
+  'favorite-order-record': {
+    sentence: 'The order of your favorites',
+    name: 'the order of the favorites',
+    one: true,
+  },
 };
+
+// Curly quotes around a name, by code point.
+const OPEN_QUOTE = String.fromCharCode(0x201c);
+const CLOSE_QUOTE = String.fromCharCode(0x201d);
+
+/** How the banner names `record`: by its name, when it has one, as a favorite font does. */
+function subjectOf(record: SetAsideSummary): { sentence: string; name: string; one: boolean } {
+  const subject = SUBJECTS[record.source];
+  if (record.source === 'favorite-font-record' && record.name) {
+    const quoted = `${OPEN_QUOTE}${record.name}${CLOSE_QUOTE}`;
+    return { sentence: `The favorite font ${quoted}`, name: `the favorite font ${quoted}`, one: true };
+  }
+  return subject;
+}
 
 function formatDate(at: string): string {
   return new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -27,11 +55,11 @@ function formatDate(at: string): string {
 
 /** The sentence that says what happened to `record`, and what follows from it. */
 function describeSetAside(record: SetAsideSummary, holdsAutosave: boolean): string {
-  const subject = SUBJECTS[record.source].sentence;
+  const { sentence: subject, one } = subjectOf(record);
   if (record.source === 'crashed-working-copy') {
     return `${subject} was set aside on ${formatDate(record.at)}, when you chose Start blank.`;
   }
-  const verb = record.source === 'working-copy' ? 'it was' : 'they were';
+  const verb = one ? 'it was' : 'they were';
   const consequence = holdsAutosave
     ? ' Changes are not stored in this browser this session, unless you discard it.'
     : '';
@@ -55,7 +83,7 @@ export function SetAsideBanner({ records, autosaveHeldBy = null, onDownload, onD
     >
       <ul className="set-aside-list">
         {records.map((record) => {
-          const { name } = SUBJECTS[record.source];
+          const { name } = subjectOf(record);
           return (
             <li key={record.id} className="set-aside-item">
               <p className="set-aside-message">{describeSetAside(record, record.id === autosaveHeldBy)}</p>

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import type { DocumentFontReference } from '../document/documentTypes';
 import { CANVAS_STORE_NAME, runTransaction } from './indexedDbEditorDatabase';
-import { describeUnreadable, moveAside } from './setAsideStore';
+import { describeUnreadable, moveAside, moveRecordAside } from './setAsideStore';
 
 /**
  * Where older builds kept the favorite fonts, as one payload in localStorage.
@@ -29,8 +29,8 @@ export interface FavoriteFont {
 // Each favorite font is a record of its own in the `canvas` object store,
 // beside the working copy and the library, for the reason given in
 // documentLibraryStore.ts, keyed by the name of its row. Starring or unstarring
-// writes that one record, and a record that cannot be read is skipped and
-// never written over.
+// writes that one record, and a record that cannot be read is set aside when
+// it is read, never written over.
 const FONT_KEY_PREFIX = 'favorite-font:';
 
 const favoriteFontSchema = z.object({
@@ -66,7 +66,8 @@ export interface FavoriteFontsRead {
   fonts: FavoriteFont[];
   /**
    * False when some could not be read: there may be favorites, and imported
-   * files they keep, that `fonts` does not list.
+   * files they keep, that `fonts` does not list. A stored one that could not
+   * be read has been set aside: list what is set aside again to show it.
    */
   complete: boolean;
   /** An older build's payload that could not all be read, if any: pass it to `setAsideFavoriteFonts`. */
@@ -160,24 +161,33 @@ async function copyLegacyPayload(): Promise<UnreadableFavoriteFonts | null> {
 }
 
 /**
- * Reads the stored favorite fonts, by name. One that cannot be read is
- * skipped, left as it is stored, and counted. Rejects when storage fails.
+ * Reads the stored favorite fonts, by name. Each that cannot be read is set
+ * aside in the same transaction (`moveRecordAside`), exactly as it was
+ * stored, and counted in `skipped`: list what is set aside again to show it.
+ * If one cannot be set aside, none is. Rejects when storage fails.
  */
-export async function readFavoriteFonts(): Promise<{ fonts: FavoriteFont[]; skipped: number }> {
-  const values = await runTransaction<unknown[]>(CANVAS_STORE_NAME, 'readonly', (store) =>
-    store.getAll(fontKeys()),
-  );
-  const fonts: FavoriteFont[] = [];
-  let skipped = 0;
-  for (const value of values) {
-    const parsed = favoriteFontRecordSchema.safeParse(value);
-    if (parsed.success) {
-      fonts.push({ name: parsed.data.name, files: parsed.data.files });
-    } else {
-      skipped += 1;
-    }
-  }
-  return { fonts, skipped };
+export function readFavoriteFonts(): Promise<{ fonts: FavoriteFont[]; skipped: number }> {
+  return runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
+    const fonts: FavoriteFont[] = [];
+    let skipped = 0;
+    const keysRequest = store.getAllKeys(fontKeys());
+    const valuesRequest = store.getAll(fontKeys());
+    // Requests complete in order: the keys have been read by now.
+    valuesRequest.onsuccess = () => {
+      for (const [index, value] of valuesRequest.result.entries()) {
+        const parsed = favoriteFontRecordSchema.safeParse(value);
+        if (parsed.success) {
+          fonts.push({ name: parsed.data.name, files: parsed.data.files });
+        } else {
+          const key = String(keysRequest.result[index]);
+          const name = key.slice(FONT_KEY_PREFIX.length);
+          moveRecordAside(store, key, 'favorite-font-record', value, parsed.error, name);
+          skipped += 1;
+        }
+      }
+    };
+    return () => ({ fonts, skipped });
+  });
 }
 
 /**

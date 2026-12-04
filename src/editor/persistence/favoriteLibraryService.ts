@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { parseCanvasNodes } from '../document/documentSchema';
 import type { CanvasNode, DocumentFontReference } from '../document/documentTypes';
 import { CANVAS_STORE_NAME, runTransaction } from './indexedDbEditorDatabase';
-import { describeUnreadable, moveAside } from './setAsideStore';
+import { describeUnreadable, moveAside, moveRecordAside } from './setAsideStore';
 
 export interface StoredFavorite {
   color?: string;
@@ -30,8 +30,10 @@ export interface FavoriteLibraryRead {
   /** The stored favorites that could be read, in their order. */
   favorites: StoredFavorite[];
   /**
-   * How many stored favorites could not be read. They are skipped and left
-   * exactly as they are stored: nothing is ever written over them.
+   * How many stored records of the favorites (a favorite, or their order)
+   * could not be read. Each has been set aside (`setAsideStore`), exactly as
+   * it was stored, in the transaction that read it: list what is set aside
+   * again to show them.
    */
   skipped: number;
   /** The payloads of older builds that could not all be read: pass each to `setAside`. */
@@ -51,7 +53,8 @@ export interface FavoritesChange {
 // Each favorite is a record of its own in the `canvas` object store, beside
 // the working copy and the library, for the reason given in
 // documentLibraryStore.ts. A change writes only the favorites it changes, and
-// a favorite that cannot be read is skipped and never written over. The order
+// a favorite that cannot be read is set aside when it is read, never written
+// over. The order
 // is a small record of its own, so reordering writes no favorite.
 const FAVORITE_KEY_PREFIX = 'favorite:';
 const ORDER_KEY = 'favorite-order';
@@ -144,10 +147,28 @@ function toOrderRecord(ids: readonly string[]) {
   return { version: 1, ids: [...ids] };
 }
 
-/** The ids in a stored order record; null when there is none, or it cannot be read. */
-function readOrder(value: unknown): string[] | null {
+/** The ids in `value`, a stored order record; null when it cannot be read. */
+function parseOrder(value: unknown): string[] | null {
   const parsed = orderRecordSchema.safeParse(value);
   return parsed.success ? parsed.data.ids : null;
+}
+
+/**
+ * The ids in `value`, the order record as read in `store`'s transaction, or
+ * none. One that cannot be read is set aside in that transaction
+ * (`moveRecordAside`), never written over: the favorites are then listed
+ * oldest first, and `setAside` is true.
+ */
+function readOrder(store: IDBObjectStore, value: unknown): { ids: string[]; setAside: boolean } {
+  if (value === undefined) {
+    return { ids: [], setAside: false };
+  }
+  const parsed = orderRecordSchema.safeParse(value);
+  if (parsed.success) {
+    return { ids: parsed.data.ids, setAside: false };
+  }
+  moveRecordAside(store, ORDER_KEY, 'favorite-order-record', value, parsed.error);
+  return { ids: [], setAside: true };
 }
 
 /**
@@ -220,7 +241,13 @@ function copyIntoRecords(favorites: readonly StoredFavorite[]): Promise<void> {
       for (const favorite of copied) {
         store.put(toRecord(favorite), favoriteKey(favorite.id));
       }
-      const order = readOrder(orderRequest.result) ?? [];
+      const stored: unknown = orderRequest.result;
+      const order = stored === undefined ? [] : parseOrder(stored);
+      if (order === null) {
+        // Left as it is: the read that follows sets it aside, and the copied
+        // favorites are listed oldest first meanwhile.
+        return;
+      }
       const known = new Set(order);
       store.put(
         toOrderRecord([...order, ...copied.map((favorite) => favorite.id).filter((id) => !known.has(id))]),
@@ -254,33 +281,45 @@ async function copyLegacyPayload(legacy: LegacyPayload): Promise<UnreadableFavor
   return null;
 }
 
-async function readRecords(): Promise<{ favorites: StoredFavorite[]; skipped: number }> {
-  const [values, orderValue] = await runTransaction<[unknown[], unknown]>(
-    CANVAS_STORE_NAME,
-    'readonly',
-    (store) => {
-      const valuesRequest = store.getAll(favoriteKeys());
-      const orderRequest = store.get(ORDER_KEY);
-      return () => [valuesRequest.result, orderRequest.result];
-    },
-  );
-  const favorites: StoredFavorite[] = [];
-  let skipped = 0;
-  for (const value of values) {
-    try {
-      favorites.push(toStoredFavorite(favoriteRecordSchema.parse(value)));
-    } catch {
-      skipped += 1;
-    }
-  }
-  return { favorites: sortByOrder(favorites, readOrder(orderValue) ?? []), skipped };
+/**
+ * Reads the stored favorites and their order. Each record that cannot be read
+ * is set aside in the same transaction (`moveRecordAside`), so it is never
+ * lost nor written over: if one cannot be set aside, none is, and the read
+ * rejects.
+ */
+function readRecords(): Promise<{ favorites: StoredFavorite[]; skipped: number }> {
+  return runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
+    let favorites: StoredFavorite[] = [];
+    let skipped = 0;
+    const keysRequest = store.getAllKeys(favoriteKeys());
+    const valuesRequest = store.getAll(favoriteKeys());
+    const orderRequest = store.get(ORDER_KEY);
+    // Requests complete in order: the keys and values have been read by now.
+    orderRequest.onsuccess = () => {
+      const read: StoredFavorite[] = [];
+      for (const [index, value] of valuesRequest.result.entries()) {
+        try {
+          read.push(toStoredFavorite(favoriteRecordSchema.parse(value)));
+        } catch (error) {
+          moveRecordAside(store, String(keysRequest.result[index]), 'favorite-record', value, error);
+          skipped += 1;
+        }
+      }
+      const order = readOrder(store, orderRequest.result);
+      if (order.setAside) {
+        skipped += 1;
+      }
+      favorites = sortByOrder(read, order.ids);
+    };
+    return () => ({ favorites, skipped });
+  });
 }
 
 /**
  * Reads the stored favorites, first copying in those an older build kept in
- * localStorage. A favorite that cannot be read is skipped and left as it is
- * stored. Rejects when storage fails, the copy included: an older build's
- * payload then stays where it is.
+ * localStorage. A favorite that cannot be read is set aside. Rejects when
+ * storage fails, the copy included: an older build's payload then stays
+ * where it is.
  */
 async function load(): Promise<FavoriteLibraryRead> {
   const unreadable: UnreadableFavorites[] = [];

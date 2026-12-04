@@ -1,3 +1,4 @@
+import { IDBObjectStore as FakeIDBObjectStore } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
@@ -25,6 +26,15 @@ function putRecord(key: string, value: unknown): Promise<void> {
 
 function readRecord(key: string): Promise<unknown> {
   return runTransaction<unknown>(CANVAS_STORE_NAME, 'readonly', (store) => store.get(key));
+}
+
+/** Every record of the `canvas` store, by key. */
+function storedRecords(): Promise<Map<string, unknown>> {
+  return runTransaction(CANVAS_STORE_NAME, 'readonly', (store) => {
+    const keys = store.getAllKeys();
+    const values = store.getAll();
+    return () => new Map(keys.result.map((key, index) => [String(key), values.result[index]]));
+  });
 }
 
 describe('the favorite fonts', () => {
@@ -57,15 +67,72 @@ describe('the favorite fonts', () => {
     });
   });
 
-  it('skips one it cannot read, and never stores over it', async () => {
+  it('sets aside one it cannot read, as stored, in its place, and keeps the others', async () => {
     await saveFavoriteFont({ name: 'Georgia', files: [] });
+    await saveFavoriteFont(calSans);
     await putRecord('favorite-font:Arial', { version: 7 });
+    const before = await storedRecords();
 
     await expect(loadFavoriteFonts()).resolves.toEqual({
-      fonts: [{ name: 'Georgia', files: [] }],
+      fonts: [calSans, { name: 'Georgia', files: [] }],
       complete: false,
       unreadable: null,
     });
+
+    const after = await storedRecords();
+    expect([...after.keys()].filter((key) => key.startsWith('unreadable:'))).toHaveLength(1);
+    expect(after.has('favorite-font:Arial')).toBe(false);
+    // The others are exactly as they were.
+    for (const key of ['favorite-font:Georgia', 'favorite-font:Cal Sans']) {
+      expect(after.get(key)).toEqual(before.get(key));
+    }
+    const [summary] = await listSetAside();
+    expect(summary).toMatchObject({
+      source: 'favorite-font-record',
+      name: 'Arial',
+      documentId: null,
+      reason: expect.stringContaining('favorite-font:Arial'),
+    });
+    await expect(readSetAside(summary!.id)).resolves.toMatchObject({ raw: { version: 7 } });
+
+    // Read again, it is not set aside a second time, and the name is free.
+    await expect(readFavoriteFonts()).resolves.toMatchObject({ skipped: 0 });
+    await expect(listSetAside()).resolves.toHaveLength(1);
+    await saveFavoriteFont({ name: 'Arial', files: [] });
+    await expect(readRecord('favorite-font:Arial')).resolves.toEqual({ version: 1, name: 'Arial', files: [] });
+  });
+
+  it('sets aside every one it cannot read or none, in one transaction', async () => {
+    await saveFavoriteFont({ name: 'Georgia', files: [] });
+    await putRecord('favorite-font:Arial', { version: 7 });
+    await putRecord('favorite-font:Verdana', 'not a font');
+    const before = await storedRecords();
+    // The second set-aside record cannot be stored, after the first has been
+    // queued and its favorite deleted.
+    const put = FakeIDBObjectStore.prototype.put;
+    let setAsidePuts = 0;
+    vi.spyOn(FakeIDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      value: unknown,
+      key?: IDBValidKey,
+    ) {
+      if (String(key).startsWith('unreadable:') && ++setAsidePuts === 2) {
+        throw new DOMException('Quota exceeded.', 'QuotaExceededError');
+      }
+      return put.call(this, value, key);
+    });
+
+    // Thrown in a request's callback, the error aborts the transaction.
+    await expect(loadFavoriteFonts()).rejects.toMatchObject({ name: 'AbortError' });
+    vi.restoreAllMocks();
+
+    expect(setAsidePuts).toBe(2);
+    expect(await storedRecords()).toEqual(before);
+  });
+
+  it('never stores over one it cannot read that has not been set aside yet', async () => {
+    await putRecord('favorite-font:Arial', { version: 7 });
+
     await expect(saveFavoriteFont({ name: 'Arial', files: [] })).rejects.toThrow('could not be read');
     await expect(readRecord('favorite-font:Arial')).resolves.toEqual({ version: 7 });
   });

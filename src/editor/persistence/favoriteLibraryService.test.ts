@@ -116,10 +116,11 @@ describe('the favorites library', () => {
     ]);
   });
 
-  it('skips a favorite it cannot read, keeps the others, and never writes over it', async () => {
+  it('sets aside a favorite it cannot read, as stored, in its place, and keeps the others', async () => {
     await saveAll([favorite('a'), favorite('b')]);
     const unreadable = { version: 1, ...unreadableFavorite('broken') };
     await putRecord('favorite:broken', unreadable);
+    const before = await storedRecords();
 
     await expect(service.load()).resolves.toEqual({
       favorites: [favorite('a'), favorite('b')],
@@ -127,13 +128,109 @@ describe('the favorites library', () => {
       unreadable: [],
     });
 
-    // Whatever is done with the others, it stays exactly as it was stored.
-    await service.save({ put: [favorite('c')], order: ['a', 'b', 'c'] });
-    await service.save({ put: [favorite('a', { name: 'Renamed' })] });
-    await service.save({ remove: ['b'], order: ['c', 'a'] });
+    const after = await storedRecords();
+    const setAsideKeys = [...after.keys()].filter((key) => key.startsWith('unreadable:'));
+    expect(setAsideKeys).toHaveLength(1);
+    expect(after.has('favorite:broken')).toBe(false);
+    // The others are exactly as they were.
+    for (const key of ['favorite:a', 'favorite:b', 'favorite-order']) {
+      expect(after.get(key)).toEqual(before.get(key));
+    }
+    const [summary] = await listSetAside();
+    expect(summary).toMatchObject({
+      source: 'favorite-record',
+      documentId: null,
+      reason: expect.stringContaining('favorite:broken'),
+    });
+    await expect(readSetAside(summary!.id)).resolves.toMatchObject({ raw: unreadable });
 
-    expect((await storedRecords()).get('favorite:broken')).toEqual(unreadable);
-    expect((await service.load()).favorites.map((entry) => entry.id)).toEqual(['c', 'a']);
+    // Read again, it is not set aside a second time.
+    await expect(service.load()).resolves.toMatchObject({ skipped: 0 });
+    await expect(listSetAside()).resolves.toHaveLength(1);
+  });
+
+  it('sets aside every favorite it cannot read or none, in one transaction', async () => {
+    await saveAll([favorite('a')]);
+    await putRecord('favorite:broken-1', { version: 1, ...unreadableFavorite('broken-1') });
+    await putRecord('favorite:broken-2', 'not a favorite');
+    const before = await storedRecords();
+    // The second set-aside record cannot be stored, after the first has been
+    // queued and its favorite deleted.
+    const put = FakeIDBObjectStore.prototype.put;
+    let setAsidePuts = 0;
+    vi.spyOn(FakeIDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      value: unknown,
+      key?: IDBValidKey,
+    ) {
+      if (String(key).startsWith('unreadable:') && ++setAsidePuts === 2) {
+        throw new DOMException('Quota exceeded.', 'QuotaExceededError');
+      }
+      return put.call(this, value, key);
+    });
+
+    // Thrown in a request's callback, the error aborts the transaction.
+    await expect(service.load()).rejects.toMatchObject({ name: 'AbortError' });
+    vi.restoreAllMocks();
+
+    expect(setAsidePuts).toBe(2);
+    expect(await storedRecords()).toEqual(before);
+  });
+
+  it('sets aside an order it cannot read, lists the favorites oldest first, and saves a new one', async () => {
+    await saveAll([
+      favorite('b', { createdAt: '2026-03-01T00:00:00.000Z' }),
+      favorite('a', { createdAt: '2026-03-02T00:00:00.000Z' }),
+    ]);
+    await putRecord('favorite-order', { version: 9 });
+    const before = await storedRecords();
+
+    const read = await service.load();
+
+    expect(read.favorites.map((entry) => entry.id)).toEqual(['b', 'a']);
+    expect(read.skipped).toBe(1);
+    const after = await storedRecords();
+    expect(after.has('favorite-order')).toBe(false);
+    expect(after.get('favorite:a')).toEqual(before.get('favorite:a'));
+    expect(after.get('favorite:b')).toEqual(before.get('favorite:b'));
+    const [summary] = await listSetAside();
+    expect(summary).toMatchObject({
+      source: 'favorite-order-record',
+      reason: expect.stringContaining('favorite-order'),
+    });
+    await expect(readSetAside(summary!.id)).resolves.toMatchObject({ raw: { version: 9 } });
+
+    // The next save stores an order of its own; what was set aside stays.
+    await service.save({ order: ['a', 'b'] });
+    expect((await service.load()).favorites.map((entry) => entry.id)).toEqual(['a', 'b']);
+    await expect(listSetAside()).resolves.toHaveLength(1);
+  });
+
+  it('sets aside an unreadable favorite and an unreadable order together or not at all', async () => {
+    await saveAll([favorite('a')]);
+    await putRecord('favorite:broken', { version: 1, ...unreadableFavorite('broken') });
+    await putRecord('favorite-order', 'not an order');
+    const before = await storedRecords();
+    // The order's set-aside record cannot be stored, after the favorite's has
+    // been queued and the favorite deleted.
+    const put = FakeIDBObjectStore.prototype.put;
+    let setAsidePuts = 0;
+    vi.spyOn(FakeIDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      value: unknown,
+      key?: IDBValidKey,
+    ) {
+      if (String(key).startsWith('unreadable:') && ++setAsidePuts === 2) {
+        throw new DOMException('Quota exceeded.', 'QuotaExceededError');
+      }
+      return put.call(this, value, key);
+    });
+
+    await expect(service.load()).rejects.toMatchObject({ name: 'AbortError' });
+    vi.restoreAllMocks();
+
+    expect(setAsidePuts).toBe(2);
+    expect(await storedRecords()).toEqual(before);
   });
 
   it('lists favorites the stored order does not, last and oldest first', async () => {
@@ -174,6 +271,25 @@ describe('the favorites library', () => {
 
       expect((await service.load()).favorites).toEqual([favorite('legacy')]);
       expect(window.localStorage.getItem(TEMPLATES_KEY)).toBeNull();
+    });
+
+    it('is copied without writing over an order it cannot read, which is then set aside', async () => {
+      await putRecord('favorite-order', { version: 9 });
+      window.localStorage.setItem(
+        FAVORITES_KEY,
+        JSON.stringify({ version: 1, favorites: [favorite('a')] }),
+      );
+
+      const read = await service.load();
+
+      expect(read.favorites).toEqual([favorite('a')]);
+      expect(read.skipped).toBe(1);
+      expect(window.localStorage.getItem(FAVORITES_KEY)).toBeNull();
+      const [summary] = await listSetAside();
+      await expect(readSetAside(summary!.id)).resolves.toMatchObject({
+        source: 'favorite-order-record',
+        raw: { version: 9 },
+      });
     });
 
     it('is never copied over a favorite already stored', async () => {
