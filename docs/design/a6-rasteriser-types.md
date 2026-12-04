@@ -312,5 +312,7 @@ Mipmaps on canvases that are not powers of two assume WebGL2 (`TextureSource.def
    registration function to the stats tracker (rendererStats.ts in the stage); the main canvas and every `TextRasterEnv.scratch`
    canvas must call it so that A7's memory measures see them. Not on this base yet: wire it when
    PR 2's change is on the lane (in A7's env, which creates the canvases).
-4. **The blurred shadow class is over its limit** (`docs/spikes/a6-proof.md`): back to the
-   planning session before A7.
+4. **Two results go back to the planning session before A7** (`docs/spikes/a6-proof.md`): the
+   blurred shadow class is over its limit (57/255 against 18 on `shadow-up-left`, 24 against 23
+   on `shadow-see-through-24`), and Export > PNG with the frame set to `todayQuad` is within 2/255
+   on rotated text and 7/255 minified, against the rule's 1 and 3.
