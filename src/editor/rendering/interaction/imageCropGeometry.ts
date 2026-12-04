@@ -16,9 +16,7 @@ import {
   getSnappedRect,
   isMultipleOf90,
 } from './snapping';
-import {
-  type ResizeHandle,
-} from './interactionGeometry';
+import { handleSides, moveEdgesForHandle, type ResizeHandle } from '../../geometry/handles';
 import { localToStage, stageToLocal, type Point } from '../../geometry/transform2d';
 
 function clamp(value: number, min: number, max: number): number {
@@ -148,30 +146,25 @@ export function resizeImageCrop(params: {
     baseItem.rotation,
   );
 
-  let left = 0;
-  let top = 0;
-  let right = baseItem.width;
-  let bottom = baseItem.height;
-
-  if (handle.includes('left')) {
-    left = clamp(localPointer.x, -Number.MAX_SAFE_INTEGER, right - 1);
+  // The handle's edges follow the pointer, and stay at least 1 px from the
+  // edge opposite them.
+  const sides = handleSides(handle);
+  let { left, top, right, bottom } = moveEdgesForHandle(
+    { left: 0, top: 0, right: baseItem.width, bottom: baseItem.height },
+    handle,
+    localPointer,
+  );
+  if (sides.left) {
+    left = clamp(left, -Number.MAX_SAFE_INTEGER, right - 1);
   }
-  if (handle.includes('right')) {
-    right = clamp(localPointer.x, left + 1, Number.MAX_SAFE_INTEGER);
+  if (sides.right) {
+    right = clamp(right, left + 1, Number.MAX_SAFE_INTEGER);
   }
-  if (handle.includes('top')) {
-    top = clamp(localPointer.y, -Number.MAX_SAFE_INTEGER, bottom - 1);
+  if (sides.top) {
+    top = clamp(top, -Number.MAX_SAFE_INTEGER, bottom - 1);
   }
-  if (handle.includes('bottom')) {
-    bottom = clamp(localPointer.y, top + 1, Number.MAX_SAFE_INTEGER);
-  }
-  if (handle === 'top-center' || handle === 'bottom-center') {
-    left = 0;
-    right = baseItem.width;
-  }
-  if (handle === 'middle-left' || handle === 'middle-right') {
-    top = 0;
-    bottom = baseItem.height;
+  if (sides.bottom) {
+    bottom = clamp(bottom, top + 1, Number.MAX_SAFE_INTEGER);
   }
 
   let guides: GuideLine[] = [];

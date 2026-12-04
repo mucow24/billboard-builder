@@ -106,6 +106,38 @@ export const sizeDebt = [
   'src/editor/rendering/interaction/interactionGeometry.test.ts', // 1,241 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
 ];
 
+// Syntax no file may contain: see the block that uses it below.
+const testSyntaxGuards = [
+  {
+    selector: "CallExpression[callee.property.name='only']",
+    message: 'Remove .only before committing: it skips every other test.',
+  },
+  {
+    selector:
+      "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.value=/^\\./]",
+    message: "Mock a relative module as vi.mock(import('./path')), so a stale path fails the type-check.",
+  },
+];
+
+// The directories where no parameter, destructured field or member is
+// optional or defaulted, each from the step of the plan to A that created or
+// rewrote it: geometry and the stage's overlays from E4.
+export const requiredParameterDirectories = [
+  'src/editor/geometry/**/*.{ts,tsx}',
+  'src/editor/rendering/stage/overlays/**/*.{ts,tsx}',
+];
+
+const requiredParameterMessage =
+  'Make it required: a caller passes every value it means, so no parameter, field or member here is optional or defaulted.';
+const requiredParameterGuards = [
+  ':function > AssignmentPattern',
+  ':function > ObjectPattern AssignmentPattern',
+  'Identifier[optional=true]',
+  'TSPropertySignature[optional=true]',
+  'TSMethodSignature[optional=true]',
+  'PropertyDefinition[optional=true]',
+].map((selector) => ({ selector, message: requiredParameterMessage }));
+
 export function sizeLimitConfigs({ exemptions = sizeDebt } = {}) {
   return sizeLimits.map(({ files, ignores = [], max }) => ({
     files,
@@ -227,18 +259,18 @@ export default tseslint.config(
     // path is type-checked. Packages may stay strings.
     files: ['src/**/*.{ts,tsx}', 'e2e/**/*.ts', 'scripts/**/*.test.mjs'],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: "CallExpression[callee.property.name='only']",
-          message: 'Remove .only before committing: it skips every other test.',
-        },
-        {
-          selector:
-            "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.value=/^\\./]",
-          message: "Mock a relative module as vi.mock(import('./path')), so a stale path fails the type-check.",
-        },
-      ],
+      'no-restricted-syntax': ['error', ...testSyntaxGuards],
+    },
+  },
+  {
+    // Every caller says what it means: no parameter, destructured field or
+    // member may be optional or have a default. On for each directory from
+    // the step that creates or rewrites it. A later block replaces a rule's
+    // options rather than adding to them, so this one repeats the guards
+    // above.
+    files: requiredParameterDirectories,
+    rules: {
+      'no-restricted-syntax': ['error', ...testSyntaxGuards, ...requiredParameterGuards],
     },
   },
   {

@@ -5,9 +5,11 @@ import { translateItem } from '../../document/translateItem';
 
 import { scaleImageSourceTransform } from '../../geometry/imagePresentation';
 import { withPolygonGeometry } from './interactionGeometry';
-import { getItemSelectionPoints, rotatePoint } from './selectionGeometry';
+import { getItemSelectionPoints } from './selectionGeometry';
 import { measureWordWrappedTextHeight } from '../textMeasurement';
 import { getRenderBox, type Point, type RenderBox } from '../../geometry/renderBox';
+import { handleSides, moveEdgesForHandle, type ResizeHandle } from '../../geometry/handles';
+import { localToStage, rotatePoint, scaleRectPoint, stageToLocal } from '../../geometry/transform2d';
 
 interface ResizeFrameAxes {
   origin: Point;
@@ -79,34 +81,6 @@ function normalizeRect(rect: RenderBox): RenderBox {
   };
 }
 
-function scalePointWithinBounds(point: Point, bounds: RenderBox, nextBounds: RenderBox): Point {
-  const safeWidth = Math.max(bounds.width, 1);
-  const safeHeight = Math.max(bounds.height, 1);
-  return {
-    x: nextBounds.x + ((point.x - bounds.x) / safeWidth) * nextBounds.width,
-    y: nextBounds.y + ((point.y - bounds.y) / safeHeight) * nextBounds.height,
-  };
-}
-
-function stageToOriginLocal(point: Point, origin: Point, rotation: number): Point {
-  const rotated = rotatePoint(point, origin, -rotation);
-  return {
-    x: rotated.x - origin.x,
-    y: rotated.y - origin.y,
-  };
-}
-
-function originLocalToStage(point: Point, origin: Point, rotation: number): Point {
-  return rotatePoint(
-    {
-      x: origin.x + point.x,
-      y: origin.y + point.y,
-    },
-    origin,
-    rotation
-  );
-}
-
 function getBaseResizeFrameAxes(bounds: RenderBox, rotation: number): ResizeFrameAxes {
   const origin = {
     x: bounds.x + bounds.width / 2,
@@ -122,45 +96,28 @@ function getBaseResizeFrameAxes(bounds: RenderBox, rotation: number): ResizeFram
   };
 }
 
-function isHorizontalSideHandle(handle: string): boolean {
-  return handle === 'middle-left' || handle === 'middle-right';
+// A side handle that moves a vertical edge (middle-left, middle-right).
+function isHorizontalSideHandle(handle: ResizeHandle): boolean {
+  const sides = handleSides(handle);
+  return !sides.top && !sides.bottom;
 }
 
-function isVerticalSideHandle(handle: string): boolean {
-  return handle === 'top-center' || handle === 'bottom-center';
+// A side handle that moves a horizontal edge (top-center, bottom-center).
+function isVerticalSideHandle(handle: ResizeHandle): boolean {
+  const sides = handleSides(handle);
+  return !sides.left && !sides.right;
 }
 
 function getResizedFrameAxes(
   bounds: RenderBox,
-  handle: string,
+  handle: ResizeHandle,
   currentPointer: Point,
   rotation: number,
   proportionalSides: boolean
 ): ResizeFrameAxes {
   const axes = getBaseResizeFrameAxes(bounds, rotation);
-  const localPointer = stageToOriginLocal(currentPointer, axes.origin, rotation);
-  let { left, right, top, bottom } = axes;
-
-  if (handle.includes('left')) {
-    left = localPointer.x;
-  }
-  if (handle.includes('right')) {
-    right = localPointer.x;
-  }
-  if (handle.includes('top')) {
-    top = localPointer.y;
-  }
-  if (handle.includes('bottom')) {
-    bottom = localPointer.y;
-  }
-  if (handle === 'top-center' || handle === 'bottom-center') {
-    left = axes.left;
-    right = axes.right;
-  }
-  if (handle === 'middle-left' || handle === 'middle-right') {
-    top = axes.top;
-    bottom = axes.bottom;
-  }
+  const localPointer = stageToLocal(currentPointer, axes.origin, rotation);
+  let { left, right, top, bottom } = moveEdgesForHandle(axes, handle, localPointer);
 
   // A handle dragged past the opposite edge leaves the edges in reverse
   // order. Mapping the items into such a frame mirrors them, and a mirrored
@@ -206,7 +163,7 @@ function selectionFrameFromAxes(axes: ResizeFrameAxes): SelectionFrame {
     x: (axes.left + axes.right) / 2,
     y: (axes.top + axes.bottom) / 2,
   };
-  const stageCenter = originLocalToStage(localCenter, axes.origin, axes.rotation);
+  const stageCenter = localToStage(localCenter, axes.origin, axes.rotation);
   return {
     bounds: {
       x: stageCenter.x - width / 2,
@@ -223,12 +180,12 @@ function mapPointBetweenResizeFrames(
   fromAxes: ResizeFrameAxes,
   toAxes: ResizeFrameAxes
 ): Point {
-  const local = stageToOriginLocal(point, fromAxes.origin, fromAxes.rotation);
+  const local = stageToLocal(point, fromAxes.origin, fromAxes.rotation);
   const normalized = {
     x: (local.x - fromAxes.left) / Math.max(fromAxes.right - fromAxes.left, 1),
     y: (local.y - fromAxes.top) / Math.max(fromAxes.bottom - fromAxes.top, 1),
   };
-  return originLocalToStage(
+  return localToStage(
     {
       x: toAxes.left + (toAxes.right - toAxes.left) * normalized.x,
       y: toAxes.top + (toAxes.bottom - toAxes.top) * normalized.y,
@@ -313,29 +270,21 @@ export function buildGroupDragPreviews(items: CanvasItem[], deltaX: number, delt
  */
 export function getResizedBoundsFromHandle(
   bounds: RenderBox,
-  handle: string,
+  handle: ResizeHandle,
   currentPointer: Point,
   proportionalSides = false
 ): RenderBox {
-  const right = bounds.x + bounds.width;
-  const bottom = bounds.y + bounds.height;
-  let nextX = bounds.x;
-  let nextY = bounds.y;
-  let nextRight = right;
-  let nextBottom = bottom;
-  if (handle.includes('left')) nextX = currentPointer.x;
-  if (handle.includes('right')) nextRight = currentPointer.x;
-  if (handle.includes('top')) nextY = currentPointer.y;
-  if (handle.includes('bottom')) nextBottom = currentPointer.y;
-  if (handle === 'top-center' || handle === 'bottom-center') {
-    nextX = bounds.x;
-    nextRight = right;
-  }
-  if (handle === 'middle-left' || handle === 'middle-right') {
-    nextY = bounds.y;
-    nextBottom = bottom;
-  }
-  const rect = normalizeRect({ x: nextX, y: nextY, width: nextRight - nextX, height: nextBottom - nextY });
+  const next = moveEdgesForHandle(
+    { left: bounds.x, top: bounds.y, right: bounds.x + bounds.width, bottom: bounds.y + bounds.height },
+    handle,
+    currentPointer
+  );
+  const rect = normalizeRect({
+    x: next.left,
+    y: next.top,
+    width: next.right - next.left,
+    height: next.bottom - next.top,
+  });
   if (proportionalSides && isHorizontalSideHandle(handle)) {
     const height = bounds.height * (rect.width / Math.max(bounds.width, 1));
     return { ...rect, y: bounds.y + bounds.height / 2 - height / 2, height };
@@ -349,7 +298,7 @@ export function getResizedBoundsFromHandle(
 
 export function getGroupResizeFrame(
   bounds: RenderBox,
-  handle: string,
+  handle: ResizeHandle,
   currentPointer: Point,
   frameRotation = 0,
   proportionalSides = false
@@ -369,7 +318,7 @@ export function getGroupResizeFrame(
 function buildAxisAlignedGroupResizePreviews(
   items: CanvasItem[],
   bounds: RenderBox,
-  handle: string,
+  handle: ResizeHandle,
   currentPointer: Point,
   styleScale: number,
   proportionalSides: boolean
@@ -378,12 +327,12 @@ function buildAxisAlignedGroupResizePreviews(
   return items.map((item) => {
     if (item.kind === 'polygon') {
       return scaleItemStyle(
-        mapPolygonItem(item, (point) => scalePointWithinBounds(point, bounds, nextBounds)),
+        mapPolygonItem(item, (point) => scaleRectPoint(point, bounds, nextBounds)),
         styleScale
       );
     }
     const mappedPoints = getItemSelectionPoints(item).map((point) =>
-      scalePointWithinBounds(point, bounds, nextBounds)
+      scaleRectPoint(point, bounds, nextBounds)
     ) as [Point, Point, Point, Point];
     return finishResizedItem(item, rebuildShapeItemFromCorners(item, mappedPoints), styleScale);
   });
@@ -404,7 +353,7 @@ function buildAxisAlignedGroupResizePreviews(
 export function buildGroupResizePreviews(
   items: CanvasItem[],
   bounds: RenderBox,
-  handle: string,
+  handle: ResizeHandle,
   currentPointer: Point,
   frameRotation = 0,
   styleScale = 1,

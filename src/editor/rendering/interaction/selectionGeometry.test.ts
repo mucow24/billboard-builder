@@ -6,8 +6,8 @@ import {
   getRigidTurn,
   getSelectionFrameForRotation,
   itemIntersectsSelectionRect,
-  rotatePoint,
 } from './selectionGeometry';
+import { rotatePoint } from '../../geometry/transform2d';
 
 const points = [
   { x: 100, y: 100 },

@@ -15,7 +15,7 @@ import {
   setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
-import type { ResizeHandle as ResizeHandleName } from '../src/editor/rendering/interaction/interactionGeometry';
+import type { ResizeHandle as ResizeHandleName } from '../src/editor/geometry/handles';
 
 interface Box {
   x: number;

@@ -2,37 +2,21 @@ import type { CanvasItem } from '../../document/documentTypes';
 import { isLineItem } from '../../document/polygonVertices';
 
 import { getRenderBox, type Point, type RenderBox } from '../../geometry/renderBox';
-
-export function rotatePoint(point: Point, center: Point, deltaDegrees: number): Point {
-  const radians = (deltaDegrees * Math.PI) / 180;
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
-  const dx = point.x - center.x;
-  const dy = point.y - center.y;
-  return {
-    x: center.x + dx * cos - dy * sin,
-    y: center.y + dx * sin + dy * cos,
-  };
-}
+import { localToStage, rotatePoint } from '../../geometry/transform2d';
 
 export function getItemSelectionPoints(item: CanvasItem): Point[] {
   if (item.kind === 'polygon') {
     return item.vertices.map((vertex) => ({ x: vertex.x, y: vertex.y }));
   }
   const box = getRenderBox(item);
-  const radians = (item.rotation * Math.PI) / 180;
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
+  const origin = { x: box.x, y: box.y };
   const corners = [
     { x: 0, y: 0 },
     { x: box.width, y: 0 },
     { x: box.width, y: box.height },
     { x: 0, y: box.height },
   ];
-  return corners.map((corner) => ({
-    x: box.x + corner.x * cos - corner.y * sin,
-    y: box.y + corner.x * sin + corner.y * cos,
-  }));
+  return corners.map((corner) => localToStage(corner, origin, item.rotation));
 }
 
 export function getItemAABB(item: CanvasItem): RenderBox {

@@ -24,20 +24,7 @@ import {
   setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
-
-function rotatePoint(
-  point: { x: number; y: number },
-  origin: { x: number; y: number },
-  rotation: number
-) {
-  const radians = (rotation * Math.PI) / 180;
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
-  return {
-    x: origin.x + (point.x - origin.x) * cos - (point.y - origin.y) * sin,
-    y: origin.y + (point.x - origin.x) * sin + (point.y - origin.y) * cos,
-  };
-}
+import { rotatePoint } from './support/rotatedGroups';
 
 function mapPointBetweenFrames(
   point: { x: number; y: number },

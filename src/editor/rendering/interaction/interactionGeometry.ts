@@ -20,19 +20,22 @@ import { translateItem } from '../../document/translateItem';
 import { scaleImageSourceTransform } from '../../geometry/imagePresentation';
 import { getItemAABB } from './selectionGeometry';
 import { getRenderBox } from '../../geometry/renderBox';
-import { localToStage, rotateVector, stageToLocal, toRadians, type Point } from '../../geometry/transform2d';
+import {
+  localToStage,
+  rotateVector,
+  scaleRectPoint,
+  stageToLocal,
+  toRadians,
+  type Point,
+} from '../../geometry/transform2d';
+import {
+  handleSides,
+  isCornerResizeHandle,
+  moveEdgesForHandle,
+  type ResizeHandle,
+} from '../../geometry/handles';
 import { getSnappedRect, isMultipleOf90, SNAP_THRESHOLD, type SnapCandidateCache } from './snapping';
 import { measureWordWrappedTextHeight } from '../textMeasurement';
-
-export type ResizeHandle =
-  | 'top-left'
-  | 'top-center'
-  | 'top-right'
-  | 'middle-left'
-  | 'middle-right'
-  | 'bottom-left'
-  | 'bottom-center'
-  | 'bottom-right';
 
 export interface InteractionItemPreview {
   item: CanvasItem;
@@ -45,17 +48,6 @@ const ROTATE_HANDLE_OFFSET = 50;
 // create tools drop the default-size item centered on the click instead of a
 // drag-sized one. Divide by the zoom to compare with canvas-unit travel.
 export const CREATE_CLICK_THRESHOLD = 4;
-
-export const RESIZE_HANDLE_NAMES: ResizeHandle[] = [
-  'top-left',
-  'top-center',
-  'top-right',
-  'middle-left',
-  'middle-right',
-  'bottom-left',
-  'bottom-center',
-  'bottom-right',
-];
 
 /**
  * For a local edge at 90-degree-multiple rotations, returns the stage-space
@@ -233,20 +225,6 @@ function snapValue(
   };
 }
 
-/** Map a point proportionally from one axis-aligned rect into another. */
-function scaleRectPoint(
-  point: Point,
-  from: { x: number; y: number; width: number; height: number },
-  to: { x: number; y: number; width: number; height: number }
-): Point {
-  const safeWidth = Math.max(from.width, 1);
-  const safeHeight = Math.max(from.height, 1);
-  return {
-    x: to.x + ((point.x - from.x) / safeWidth) * to.width,
-    y: to.y + ((point.y - from.y) / safeHeight) * to.height,
-  };
-}
-
 function applyShapeFrame<T extends CanvasItem>(
   item: T,
   localRect: SnapRect
@@ -363,18 +341,12 @@ function applyAspectRatio(
   originalWidth: number,
   originalHeight: number
 ) {
-  if (
-    handle === 'top-center' ||
-    handle === 'middle-left' ||
-    handle === 'middle-right' ||
-    handle === 'bottom-center'
-  ) {
+  if (!isCornerResizeHandle(handle)) {
     return rawEdges;
   }
 
   const ratio = originalWidth / originalHeight;
-  const movesLeft = handle.includes('left');
-  const movesTop = handle.startsWith('top');
+  const { left: movesLeft, top: movesTop } = handleSides(handle);
   const fixedX = movesLeft ? originalWidth : 0;
   const fixedY = movesTop ? originalHeight : 0;
   // The dragged edges, signed from the fixed corner: a corner dragged past the
@@ -406,17 +378,6 @@ function applyAspectRatio(
     top: movesTop ? movingY : fixedY,
     bottom: movesTop ? fixedY : movingY,
   };
-}
-
-const CORNER_RESIZE_HANDLES: ResizeHandle[] = [
-  'top-left',
-  'top-right',
-  'bottom-left',
-  'bottom-right',
-];
-
-export function isCornerResizeHandle(handle: ResizeHandle): boolean {
-  return CORNER_RESIZE_HANDLES.includes(handle);
 }
 
 /**
@@ -491,37 +452,12 @@ export function solveResizeSession(
     { x: renderBox.x, y: renderBox.y },
     item.rotation
   );
-  const rawEdges = {
-    left: 0,
-    top: 0,
-    right: renderBox.width,
-    bottom: renderBox.height,
-  };
-
-  if (handle.includes('left')) {
-    rawEdges.left = localPoint.x;
-  }
-  if (handle.includes('right')) {
-    rawEdges.right = localPoint.x;
-  }
-  if (handle.startsWith('top')) {
-    rawEdges.top = localPoint.y;
-  }
-  if (handle.startsWith('bottom')) {
-    rawEdges.bottom = localPoint.y;
-  }
-  if (handle === 'top-center') {
-    rawEdges.top = localPoint.y;
-  }
-  if (handle === 'bottom-center') {
-    rawEdges.bottom = localPoint.y;
-  }
-  if (handle === 'middle-left') {
-    rawEdges.left = localPoint.x;
-  }
-  if (handle === 'middle-right') {
-    rawEdges.right = localPoint.x;
-  }
+  const sides = handleSides(handle);
+  const rawEdges = moveEdgesForHandle(
+    { left: 0, top: 0, right: renderBox.width, bottom: renderBox.height },
+    handle,
+    localPoint
+  );
 
   const shouldConstrain =
     shiftConstrain || scalesContents || (item.kind === 'image' && item.preserveAspectRatio);
@@ -542,10 +478,10 @@ export function solveResizeSession(
       // edge's snap into a uniform scale about the fixed anchor corner and apply
       // whichever moves the corner least — the snapping edge still lands on its
       // guide, but width and height scale together so the ratio stays locked.
-      const movingXEdge = handle.includes('left') ? 'left' : 'right';
-      const movingYEdge = handle.startsWith('top') ? 'top' : 'bottom';
-      const anchorX = handle.includes('left') ? ratioEdges.right : ratioEdges.left;
-      const anchorY = handle.startsWith('top') ? ratioEdges.bottom : ratioEdges.top;
+      const movingXEdge = sides.left ? 'left' : 'right';
+      const movingYEdge = sides.top ? 'top' : 'bottom';
+      const anchorX = sides.left ? ratioEdges.right : ratioEdges.left;
+      const anchorY = sides.top ? ratioEdges.bottom : ratioEdges.top;
       const spanX = ratioEdges[movingXEdge] - anchorX;
       const spanY = ratioEdges[movingYEdge] - anchorY;
 
@@ -582,21 +518,21 @@ export function solveResizeSession(
         guides.push(winner.guide);
       }
     } else {
-      if (handle.includes('left') || handle === 'middle-left') {
+      if (sides.left) {
         const snapped = snapResizeEdge(ratioEdges.left, 'x', origin, item.rotation, siblingItems, stageRect, threshold, cache);
         if (snapped) {
           ratioEdges.left += snapped.deltaLocal;
           guides.push(snapped.guide);
         }
       }
-      if (handle.includes('right') || handle === 'middle-right') {
+      if (sides.right) {
         const snapped = snapResizeEdge(ratioEdges.right, 'x', origin, item.rotation, siblingItems, stageRect, threshold, cache);
         if (snapped) {
           ratioEdges.right += snapped.deltaLocal;
           guides.push(snapped.guide);
         }
       }
-      if (handle.startsWith('top') || handle === 'top-center') {
+      if (sides.top) {
         const snapped = snapResizeEdge(ratioEdges.top, 'y', origin, item.rotation, siblingItems, stageRect, threshold, cache);
         if (snapped) {
           ratioEdges.top += snapped.deltaLocal;
@@ -604,7 +540,7 @@ export function solveResizeSession(
           topBottomGuides.push(snapped.guide);
         }
       }
-      if (handle.startsWith('bottom') || handle === 'bottom-center') {
+      if (sides.bottom) {
         const snapped = snapResizeEdge(ratioEdges.bottom, 'y', origin, item.rotation, siblingItems, stageRect, threshold, cache);
         if (snapped) {
           ratioEdges.bottom += snapped.deltaLocal;
@@ -621,7 +557,7 @@ export function solveResizeSession(
     // it, growing evenly on both sides of the middle of the fixed edge. Shift
     // and Alt do not do this to other kinds: their side handles stay free.
     const ratio = renderBox.width / renderBox.height;
-    if (handle === 'middle-left' || handle === 'middle-right') {
+    if (sides.left || sides.right) {
       const height = Math.abs(ratioEdges.right - ratioEdges.left) / ratio;
       ratioEdges.top = (renderBox.height - height) / 2;
       ratioEdges.bottom = (renderBox.height + height) / 2;
@@ -652,8 +588,8 @@ export function solveResizeSession(
       // it is: a top handle stops against the text (or the box grows upward
       // when a narrower box wraps it taller) instead of pushing the bottom
       // edge down. A side handle moves neither edge, and the box grows down.
-      const movesTop = handle.startsWith('top');
-      const movesBottom = handle.startsWith('bottom');
+      const movesTop = sides.top;
+      const movesBottom = sides.bottom;
       const localY = movesTop ? renderBox.height - textHeight : movesBottom ? 0 : localRect.y;
       const stageOrigin = localToStage(
         { x: localRect.x, y: localY },

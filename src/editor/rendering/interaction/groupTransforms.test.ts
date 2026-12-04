@@ -20,10 +20,11 @@ import {
   getItemSelectionPoints,
   getSelectionFrameForRotation,
   getSelectionRenderBounds,
-  rotatePoint,
 } from './selectionGeometry';
 import { measureWordWrappedTextHeight } from '../textMeasurement';
 import type { Point, RenderBox } from '../../geometry/renderBox';
+import { localToStage, rotatePoint } from '../../geometry/transform2d';
+import type { ResizeHandle } from '../../geometry/handles';
 
 function centerOf(bounds: RenderBox): Point {
   return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
@@ -74,21 +75,6 @@ function mapPointBetweenFrames(
     },
     toCenter,
     toFrame.rotation
-  );
-}
-
-function localToStage(
-  point: { x: number; y: number },
-  origin: { x: number; y: number },
-  rotation: number
-) {
-  return rotatePoint(
-    {
-      x: origin.x + point.x,
-      y: origin.y + point.y,
-    },
-    origin,
-    rotation
   );
 }
 
@@ -197,7 +183,7 @@ describe('resizing a rotated selection frame past its opposite edge', () => {
 
   // Pointers are given for the upright frame; each crosses the edge (or, for
   // the corners, one or both edges) opposite its handle.
-  const crossings = [
+  const crossings: { handle: ResizeHandle; pointer: Point }[] = [
     { handle: 'middle-right', pointer: { x: left - 40, y: center.y } },
     { handle: 'bottom-center', pointer: { x: center.x, y: top - 30 } },
     { handle: 'bottom-right', pointer: { x: left - 40, y: bottom + 20 } },

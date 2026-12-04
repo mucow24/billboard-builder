@@ -4,15 +4,19 @@ import {
   getCreatePreview,
   getShapeHandlePoints,
   getUniformScale,
-  isCornerResizeHandle,
   solveDragSession,
   solvePolygonVertexSession,
   solveResizeSession,
   solveRotateSession,
   withPolygonGeometry,
-  type ResizeHandle,
 } from './interactionGeometry';
-import { type Point } from '../../geometry/transform2d';
+import {
+  handleSides,
+  isCornerResizeHandle,
+  moveEdgesForHandle,
+  type ResizeHandle,
+} from '../../geometry/handles';
+import { rotatePoint, type Point } from '../../geometry/transform2d';
 import {
   buildGroupDragPreviews,
   buildGroupResizePreviews,
@@ -26,7 +30,6 @@ import {
   getSelectionFrameForRotation,
   getSelectionRenderBounds,
   itemIntersectsSelectionRect,
-  rotatePoint,
 } from './selectionGeometry';
 import { buildCandidateCache, getResizeSnappedRect, getSnappedRect, SNAP_THRESHOLD, type SnapCandidateCache } from './snapping';
 import type { RenderableCanvasItem } from './renderAdapter';
@@ -493,33 +496,16 @@ export function getCommitChanges(item: CanvasItem): Partial<CanvasItem> {
 }
 
 function getGroupResizeRect(bounds: RenderBox, handle: ResizeHandle, pointer: Point): RenderBox {
-  const edges = {
-    left: bounds.x,
-    right: bounds.x + bounds.width,
-    top: bounds.y,
-    bottom: bounds.y + bounds.height,
-  };
-
-  if (handle.includes('left')) {
-    edges.left = pointer.x;
-  }
-  if (handle.includes('right')) {
-    edges.right = pointer.x;
-  }
-  if (handle.includes('top')) {
-    edges.top = pointer.y;
-  }
-  if (handle.includes('bottom')) {
-    edges.bottom = pointer.y;
-  }
-  if (handle === 'top-center' || handle === 'bottom-center') {
-    edges.left = bounds.x;
-    edges.right = bounds.x + bounds.width;
-  }
-  if (handle === 'middle-left' || handle === 'middle-right') {
-    edges.top = bounds.y;
-    edges.bottom = bounds.y + bounds.height;
-  }
+  const edges = moveEdgesForHandle(
+    {
+      left: bounds.x,
+      right: bounds.x + bounds.width,
+      top: bounds.y,
+      bottom: bounds.y + bounds.height,
+    },
+    handle,
+    pointer
+  );
 
   return {
     x: edges.left,
@@ -538,10 +524,11 @@ function getGroupResizePointer(
   const centerY = bounds.y + bounds.height / 2;
   const right = rect.x + rect.width;
   const bottom = rect.y + rect.height;
+  const sides = handleSides(handle);
 
   return {
-    x: handle.includes('left') ? rect.x : handle.includes('right') ? right : centerX,
-    y: handle.includes('top') ? rect.y : handle.includes('bottom') ? bottom : centerY,
+    x: sides.left ? rect.x : sides.right ? right : centerX,
+    y: sides.top ? rect.y : sides.bottom ? bottom : centerY,
   };
 }
 
@@ -582,12 +569,13 @@ function constrainSnappedRectToRatio(
   // getResizeSnappedRect leaves the anchor edges (opposite the dragged handle)
   // fixed, so rawRect's anchor corner is authoritative; only the moving edges
   // scale away from it.
-  const anchorX = handle.includes('left') ? rawRect.x + rawRect.width : rawRect.x;
-  const anchorY = handle.includes('top') ? rawRect.y + rawRect.height : rawRect.y;
+  const sides = handleSides(handle);
+  const anchorX = sides.left ? rawRect.x + rawRect.width : rawRect.x;
+  const anchorY = sides.top ? rawRect.y + rawRect.height : rawRect.y;
   return {
     rect: {
-      x: handle.includes('left') ? anchorX - width : anchorX,
-      y: handle.includes('top') ? anchorY - height : anchorY,
+      x: sides.left ? anchorX - width : anchorX,
+      y: sides.top ? anchorY - height : anchorY,
       width,
       height,
     },
@@ -847,17 +835,13 @@ function constrainToRatio(anchor: Point, current: Point, ratio: number): Point {
 }
 
 function getGroupResizeAnchor(bounds: RenderBox, handle: ResizeHandle): Point | null {
-  if (
-    handle === 'top-center' ||
-    handle === 'middle-left' ||
-    handle === 'middle-right' ||
-    handle === 'bottom-center'
-  ) {
+  if (!isCornerResizeHandle(handle)) {
     return null;
   }
+  const sides = handleSides(handle);
   return {
-    x: handle.includes('left') ? bounds.x + bounds.width : bounds.x,
-    y: handle.startsWith('top') ? bounds.y + bounds.height : bounds.y,
+    x: sides.left ? bounds.x + bounds.width : bounds.x,
+    y: sides.top ? bounds.y + bounds.height : bounds.y,
   };
 }
 

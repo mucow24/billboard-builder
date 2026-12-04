@@ -32,7 +32,8 @@ import {
   panImageUnderCrop,
   resizeImageCrop,
 } from './imageCropGeometry';
-import { getShapeHandlePoints, RESIZE_HANDLE_NAMES, type ResizeHandle } from './interactionGeometry';
+import { getShapeHandlePoints } from './interactionGeometry';
+import { RESIZE_HANDLE_NAMES, type ResizeHandle } from '../../geometry/handles';
 import {
   buildInteractionCommit,
   createCreateSession,

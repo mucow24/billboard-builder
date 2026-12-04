@@ -49,6 +49,17 @@ export function localToStage(point: CanvasPoint, origin: CanvasPoint, rotationDe
   };
 }
 
+/** A canvas point turned by `rotationDegrees` about `center`, as the app's rotatePoint does. */
+export function rotatePoint(point: CanvasPoint, center: CanvasPoint, rotationDegrees: number): CanvasPoint {
+  const radians = (rotationDegrees * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  return {
+    x: center.x + (point.x - center.x) * cos - (point.y - center.y) * sin,
+    y: center.y + (point.x - center.x) * sin + (point.y - center.y) * cos,
+  };
+}
+
 export function frameCenter(frame: DebugGroupFrame): CanvasPoint {
   return {
     x: frame.x + frame.width / 2,

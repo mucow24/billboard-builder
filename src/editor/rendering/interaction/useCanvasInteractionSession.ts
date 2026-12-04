@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import type { CanvasPointerEvent, CanvasRendererHandle } from '../renderer/canvasRendererTypes';
-import {
-  isCreateTool,
-  type ResizeHandle,
-} from './interactionGeometry';
+import { isCreateTool } from './interactionGeometry';
+import type { ResizeHandle } from '../../geometry/handles';
 import { type Point } from '../../geometry/transform2d';
 import { getSelectionRenderBounds } from './selectionGeometry';
 import {

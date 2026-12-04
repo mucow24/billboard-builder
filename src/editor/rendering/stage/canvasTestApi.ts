@@ -20,7 +20,7 @@ import { useEffect, useRef } from 'react';
 
 import type { CanvasItem } from '../../document/documentTypes';
 import { isLineItem } from '../../document/polygonVertices';
-import type { ResizeHandle } from '../interaction/interactionGeometry';
+import type { ResizeHandle } from '../../geometry/handles';
 import type { Point } from '../../geometry/renderBox';
 import { getItemAABB } from '../interaction/selectionGeometry';
 import type { CanvasRendererHandle } from '../renderer/canvasRendererTypes';

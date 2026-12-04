@@ -31,7 +31,8 @@ import {
 } from '../../document/documentDefaults';
 import { createGroupNode } from '../../document/sceneGraph';
 import { buildRenderableCanvasItems } from './renderAdapter';
-import { getSelectionRenderBounds, rotatePoint } from './selectionGeometry';
+import { getSelectionRenderBounds } from './selectionGeometry';
+import { rotatePoint } from '../../geometry/transform2d';
 import { buildGroupRotatePreviews } from './groupTransforms';
 import type { CanvasItem, ProjectDocument } from '../../document/documentTypes';
 

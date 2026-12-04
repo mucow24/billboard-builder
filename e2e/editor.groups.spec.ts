@@ -32,6 +32,7 @@ import {
   setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
+import { rotatePoint } from './support/rotatedGroups';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
@@ -79,20 +80,6 @@ function frameCenter(frame: NonNullable<Awaited<ReturnType<typeof readStageDebug
   return {
     x: frame.x + frame.width / 2,
     y: frame.y + frame.height / 2,
-  };
-}
-
-function rotatePoint(
-  point: { x: number; y: number },
-  origin: { x: number; y: number },
-  rotation: number,
-) {
-  const radians = (rotation * Math.PI) / 180;
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
-  return {
-    x: origin.x + (point.x - origin.x) * cos - (point.y - origin.y) * sin,
-    y: origin.y + (point.x - origin.x) * sin + (point.y - origin.y) * cos,
   };
 }
 

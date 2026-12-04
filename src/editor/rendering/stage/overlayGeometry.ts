@@ -3,7 +3,7 @@ import { isStraightLine } from '../../document/polygonVertices';
 import {
   RESIZE_HANDLE_NAMES,
   type ResizeHandle,
-} from '../interaction/interactionGeometry';
+} from '../../geometry/handles';
 import { localToStage, rotateVector, stageToLocal, type Point } from '../../geometry/transform2d';
 import { getRenderBox } from '../../geometry/renderBox';
 

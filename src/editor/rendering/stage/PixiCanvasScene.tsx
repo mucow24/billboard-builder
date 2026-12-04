@@ -10,7 +10,7 @@ import type {
   GuideLine,
   ProjectDocument,
 } from '../../document/documentTypes';
-import { type ResizeHandle } from '../interaction/interactionGeometry';
+import type { ResizeHandle } from '../../geometry/handles';
 import { localToStage, type Point } from '../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../interaction/renderAdapter';
 import type { CanvasPointerEvent, CanvasRendererHandle } from '../renderer/canvasRendererTypes';

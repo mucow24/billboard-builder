@@ -11,7 +11,7 @@ import { polygonEdgeCount, polygonEdgeMidpoint } from '../../document/polygonVer
 import {
   RESIZE_HANDLE_NAMES,
   type ResizeHandle,
-} from '../interaction/interactionGeometry';
+} from '../../geometry/handles';
 import { localToStage, type Point } from '../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../interaction/renderAdapter';
 import { getRenderBox } from '../../geometry/renderBox';

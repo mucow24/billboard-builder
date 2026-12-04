@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import {
-  getShapeHandlePoints,
-  type ResizeHandle,
-} from './interactionGeometry';
+import { getShapeHandlePoints } from './interactionGeometry';
+import type { ResizeHandle } from '../../geometry/handles';
 import { type Point } from '../../geometry/transform2d';
 import {
   createResizeSession,
