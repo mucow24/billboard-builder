@@ -6,7 +6,6 @@ import { ClampingBlurFilter } from '../filters/clampingBlurFilter';
 import { DownsampledDropShadowFilter } from '../filters/downsampledDropShadowFilter';
 import { getMaxTextureSize } from '../../../geometry/rasterCaps';
 import type { GeneratorCanvasItem, ImageCanvasItem } from '../../../document/documentTypes';
-import { distanceToPolygonEdges, pointInPolygonVertices } from '../../../geometry/polygonGeometry';
 import type { Point } from '../../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../../interaction/renderAdapter';
 import { getRenderBox } from '../../../geometry/renderBox';
@@ -21,6 +20,7 @@ import { PixiTextSprite } from './PixiTextSprite';
 import { configureZoomScaledFilter, registerZoomScaledFilter } from '../filters/zoomScaledFilters';
 import { pairPress, type ItemPress } from './itemDoubleClick';
 import { openChainHitPad } from '../../interaction/interactionHitTesting';
+import { polygonHitTest } from './itemHitArea';
 import { buildImageAdjustmentFilters } from './imageAdjustmentFilters';
 import { PixiGeneratorContent } from './PixiGeneratorContent';
 import { PixiImageContent } from './PixiImageContent';
@@ -272,30 +272,23 @@ export const PixiItemView = memo(function PixiItemView({
     [canvasWidth, canvasHeight],
   );
 
-  // Exact hit testing in local space against the straight-edged vertex ring:
-  // closed polygons hit on the fill plus the stroke band, open chains hit on a
-  // padded corridor along the stroke, as wide on screen at any zoom.
+  // Polygons are hit tested exactly (`polygonHitTest`), in their own box.
   const openChainPad =
     item.kind === 'polygon' && !item.closed ? openChainHitPad(item.strokeWidth, zoom) : null;
   const polygonHitArea = useMemo(() => {
     if (item.kind !== 'polygon') return null;
     const polygon = item as RenderableCanvasItem & { kind: 'polygon' };
-    const local = polygon.vertices.map((v) => ({
+    const localVertices = polygon.vertices.map((v) => ({
       x: v.x - polygon.x,
       y: v.y - polygon.y,
     }));
-    if (polygon.closed) {
-      const rim = polygon.strokeWidth / 2;
-      return {
-        contains: (x: number, y: number) =>
-          pointInPolygonVertices({ x, y }, local) ||
-          (rim > 0 && distanceToPolygonEdges({ x, y }, local, true) <= rim),
-      };
-    }
-    const pad = openChainPad ?? 0;
     return {
-      contains: (x: number, y: number) =>
-        distanceToPolygonEdges({ x, y }, local, false) <= pad,
+      contains: polygonHitTest({
+        localVertices,
+        closed: polygon.closed,
+        strokeWidth: polygon.strokeWidth,
+        openChainPad: openChainPad ?? 0,
+      }),
     };
   }, [item, openChainPad]);
 
