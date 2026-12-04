@@ -15,7 +15,9 @@
  *
  * Usage:  node scripts/e2e-server.mjs
  */
-import { resolve } from "node:path";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { networkInterfaces } from "node:os";
+import { dirname, resolve } from "node:path";
 import { preview } from "vite";
 
 const root = resolve(import.meta.dirname, "..");
@@ -32,3 +34,47 @@ const distDir = resolve(root, server.config.build.outDir);
 // stderr, because Playwright shows a webServer's stderr by default: every
 // run then says which checkout's build it is testing.
 console.error(`E2E preview server: serving ${distDir} at http://${host}:${port}`);
+
+// Diagnostics for B30 (docs/reviews/bug-followups.md): a page sometimes cannot
+// reach this server. test-results/e2e-server.log gets, with UTC times to set
+// beside the failed requests in the gate's e2e summary: socket errors, the
+// connection counts every 10 s while they change, and changes in the machine's
+// network addresses, which make Chromium fail every request in flight with
+// ERR_NETWORK_CHANGED. Address changes also go to stderr, by interface name
+// only (no addresses); a quiet run prints nothing more.
+const log = resolve(root, "test-results/e2e-server.log");
+mkdirSync(dirname(log), { recursive: true });
+function note(line, loud = false) {
+  const text = `${new Date().toISOString()} ${line}`;
+  if (loud) console.error(`E2E preview server: ${text}`);
+  appendFileSync(log, `${text}\n`);
+}
+let open = 0;
+let peak = 0;
+let total = 0;
+server.httpServer.on("connection", (socket) => {
+  open++;
+  total++;
+  peak = Math.max(peak, open);
+  socket.once("close", () => open--);
+});
+// Vite's own clientError listener answers or drops the socket; this one only records.
+server.httpServer.on("clientError", (error, socket) => {
+  note(`socket error ${error.code ?? error.message} (client port ${socket.remotePort}); ${open} open, ${total} so far`);
+});
+const addresses = () =>
+  Object.entries(networkInterfaces()).flatMap(([name, list]) => (list ?? []).map((a) => `${name}\t${a.address}`));
+let known = addresses();
+let tick = 0;
+let counted = "";
+setInterval(() => {
+  const now = addresses();
+  const changes = {};
+  for (const entry of known) if (!now.includes(entry)) (changes[entry.split("\t")[0]] ??= [0, 0])[0]++;
+  for (const entry of now) if (!known.includes(entry)) (changes[entry.split("\t")[0]] ??= [0, 0])[1]++;
+  const text = Object.entries(changes).map(([name, [gone, added]]) => `${name}${gone ? ` -${gone}` : ""}${added ? ` +${added}` : ""}`);
+  if (text.length > 0) note(`network addresses changed (addresses per interface): ${text.join(", ")}`, true);
+  known = now;
+  const counts = `connections: ${open} open, peak ${peak}, ${total} so far`;
+  if (++tick % 10 === 0 && counts !== counted) note((counted = counts));
+}, 1000).unref();
