@@ -31,7 +31,8 @@ import type { Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 
 import type { CanvasLimitResult, MemoryPeak, TextureStats } from '../../src/editor/rendering/stage/rendererStats';
-import { beginCanvasDrag, clickItem, movePointerToCanvasPoint, readStageDebug, releasePointer } from '../support/editor';
+import { beginCanvasDrag, clickItem, movePointerToCanvasPoint, releasePointer } from '../support/canvas';
+import { readState } from '../support/harness';
 import { expect, test } from '../support/test';
 import {
   centreOn,
@@ -203,7 +204,7 @@ function delta(text: Snapshot, empty: Snapshot) {
 
 /** The selected item's box, from the stage's debug readout. */
 async function selectedBox(page: Page) {
-  const [item] = (await readStageDebug(page)).selectedItems ?? [];
+  const [item] = (await readState(page)).selectedItems ?? [];
   if (!item) throw new Error('nothing is selected');
   return item as { x: number; y: number; width: number; height: number };
 }

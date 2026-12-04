@@ -23,6 +23,8 @@ import { useEditorStore } from '../state/store';
 const TestHarness = __BB_TEST_HARNESS__ ? lazy(() => import('./testHarness/TestHarness')) : null;
 
 export interface CanvasStageProps {
+  // Offers the proof kit's capture on `window.__BB_TEST__` (docs/proof-kit.md).
+  exposeExportCapture?: boolean;
   showExportBoundsCue?: boolean;
   guides: GuideLine[];
   onGuidesChange: (guides: GuideLine[]) => void;
@@ -51,6 +53,7 @@ function commitFocusedField(event: React.PointerEvent<HTMLElement>) {
 }
 
 export function CanvasStage({
+  exposeExportCapture = false,
   showExportBoundsCue = false,
   guides,
   onGuidesChange,
@@ -299,7 +302,7 @@ export function CanvasStage({
         ref={stageRef}
         activeTool={activeTool}
         onRendererReady={() => setRendererReady(true)}
-        exposeExportCapture={debugMode}
+        exposeExportCapture={exposeExportCapture}
         beginCropFullResize={sceneHandlers.beginCropFullResize}
         beginCropFullRotate={sceneHandlers.beginCropFullRotate}
         beginCropPan={sceneHandlers.beginCropPan}
@@ -374,6 +377,7 @@ export function CanvasStage({
             session={session as never}
             stageRef={stageRef}
             subgroupOutlineFrames={subgroupOutlineFrames}
+            viewportSize={viewport.viewportSize}
             zoom={viewport.zoom}
           />
         </Suspense>

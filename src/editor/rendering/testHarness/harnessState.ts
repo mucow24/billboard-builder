@@ -13,6 +13,8 @@ export interface HarnessInputs {
   zoom: number;
   rasterZoom: number;
   pan: Point;
+  // The stage's size in CSS pixels.
+  viewportSize: { width: number; height: number };
   session: { kind: string; handle?: string } | null;
   previewItem: CanvasItem | null;
   cropSession: { crop: Rect; fullImageItem: CanvasItem; previewItem: CanvasItem } | null;
@@ -68,6 +70,7 @@ export function buildHarnessState(inputs: HarnessInputs, scene: SceneFacts): BBT
   return {
     ready: inputs.rendererReady && scene.canvasPresent,
     viewport: { zoom: inputs.zoom, rasterZoom: inputs.rasterZoom, panX: inputs.pan.x, panY: inputs.pan.y },
+    stageSize: { width: inputs.viewportSize.width, height: inputs.viewportSize.height },
     sessionKind: cropSession ? 'image-crop' : (session?.kind ?? null),
     sessionHandle: session && HANDLED_SESSIONS.has(session.kind) ? (session.handle ?? null) : null,
     selectedNodeIds: [...inputs.selectedNodeIds],

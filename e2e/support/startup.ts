@@ -5,8 +5,10 @@ import { isDefaultFontRequest } from './fonts';
 import { expect, test } from './test';
 import { isEditorReady } from './harness';
 
-// The e2e build holds the test harness (VITE_BB_TEST=1); the page needs no flag.
-const EDITOR_TEST_URL = '/';
+// The e2e build holds the test harness (VITE_BB_TEST=1). ?bb-test=1 offers the
+// proof kit's capture on window.__BB_TEST__ too (docs/proof-kit.md), as it did
+// before the harness; nothing else reads it.
+const EDITOR_TEST_URL = '/?bb-test=1';
 
 /** The version the app opens its database at (`indexedDbEditorDatabase.ts`). */
 const EDITOR_DATABASE_VERSION = 3;

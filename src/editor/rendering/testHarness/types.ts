@@ -61,6 +61,8 @@ export type BBTestState = {
   /** The renderer has started and its canvas is in the page. */
   ready: boolean;
   viewport: { zoom: number; rasterZoom: number; panX: number; panY: number };
+  /** The stage's size in CSS pixels. */
+  stageSize: { width: number; height: number };
   /** The gesture in progress; 'image-crop' while crop mode is open. */
   sessionKind: string | null;
   sessionHandle: string | null;

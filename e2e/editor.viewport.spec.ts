@@ -329,13 +329,13 @@ test.describe('wheel zoom', () => {
     await openEditor(page);
     const target = await canvasPointToPage(page, { x: 300, y: 300 });
     await page.mouse.move(target.x, target.y);
-    const before = (await readStageDebug(page)).viewport.zoom;
+    const before = (await readState(page)).viewport.zoom;
 
     await page.keyboard.down('Control');
     await page.mouse.wheel(0, -100);
     await page.keyboard.up('Control');
-    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(before);
-    const afterWheel = (await readStageDebug(page)).viewport.zoom;
+    await expect.poll(async () => (await readState(page)).viewport.zoom).toBeGreaterThan(before);
+    const afterWheel = (await readState(page)).viewport.zoom;
 
     // Chrome turns a pinch into Control+wheel events for the page, and zooms
     // the page only when they are not cancelled.
@@ -346,7 +346,7 @@ test.describe('wheel zoom', () => {
       scaleFactor: 2,
       gestureSourceType: 'mouse',
     });
-    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(afterWheel);
+    await expect.poll(async () => (await readState(page)).viewport.zoom).toBeGreaterThan(afterWheel);
 
     expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
     expect(passiveErrors).toEqual([]);

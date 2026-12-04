@@ -4,6 +4,7 @@ import type { CanvasRendererHandle } from './editor/rendering/renderer/canvasRen
 
 import { reportFailure, useAppStatus } from './app/appStatus';
 import { EditorErrorBoundary } from './app/EditorErrorBoundary';
+import { readEditorRuntimeFlags } from './app/editorRuntimeFlags';
 import { useEditorController } from './app/useEditorController';
 import { useEditorStartup } from './app/useEditorStartup';
 import { useKeyHeld } from './editor/input/useKeyHeld';
@@ -67,6 +68,7 @@ export default function App() {
 }
 
 function Editor({ fontsReady }: { fontsReady: boolean }) {
+  const runtimeFlags = readEditorRuntimeFlags();
   const stageRef = useRef<CanvasRendererHandle | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const fontInputRef = useRef<HTMLInputElement | null>(null);
@@ -266,6 +268,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
       >
       <main className="editor-layout editor-layout-overlay">
         <CanvasStage
+          exposeExportCapture={runtimeFlags.exposeExportCapture}
           showExportBoundsCue={showExportBoundsCue}
           guides={guides}
           onGuidesChange={setGuides}
