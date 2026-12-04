@@ -82,6 +82,45 @@ function expectPathToDraw(d: string, outline: OutlineCommand[]): void {
   expect(next).toBe(written.length);
 }
 
+/** The TrueType file `ttf` as a WOFF 1.0 file, its tables stored uncompressed. */
+function woffOf(ttf: ArrayBuffer): ArrayBuffer {
+  const source = new DataView(ttf);
+  const count = source.getUint16(4);
+  const tables = Array.from({ length: count }, (_, index) => {
+    const record = 12 + index * 16;
+    return {
+      tag: source.getUint32(record),
+      checksum: source.getUint32(record + 4),
+      offset: source.getUint32(record + 8),
+      length: source.getUint32(record + 12),
+    };
+  });
+  const padded = (length: number) => (length + 3) & ~3;
+  let size = 44 + 20 * count;
+  const placed = tables.map((table) => {
+    const at = size;
+    size += padded(table.length);
+    return at;
+  });
+  const bytes = new Uint8Array(size);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, 0x774f4646); // 'wOFF'
+  view.setUint32(4, source.getUint32(0));
+  view.setUint32(8, size);
+  view.setUint16(12, count);
+  view.setUint32(16, 12 + 16 * count + tables.reduce((sum, table) => sum + padded(table.length), 0));
+  tables.forEach((table, index) => {
+    const record = 44 + 20 * index;
+    view.setUint32(record, table.tag);
+    view.setUint32(record + 4, placed[index]);
+    view.setUint32(record + 8, table.length);
+    view.setUint32(record + 12, table.length);
+    view.setUint32(record + 16, table.checksum);
+    bytes.set(new Uint8Array(ttf, table.offset, table.length), placed[index]);
+  });
+  return bytes.buffer;
+}
+
 describe('parseOutlineFont', () => {
   it('extracts a non-empty glyph contour from a TrueType font', () => {
     const font = parseOutlineFont(loadBundledFontBytes('Audiowide-Regular.ttf'));
@@ -206,6 +245,88 @@ describe('parseOutlineFont', () => {
       const [uprightX, uprightY] = uprightPoints[index];
       expect(y).toBe(uprightY);
       expect(Math.abs(x - (uprightX + 0.45 * (80 - uprightY)))).toBeLessThan(0.02);
+    });
+  });
+
+  // A TrueType glyph is drawn where its left side bearing (hmtx) says, as browsers
+  // and HarfBuzz draw it, not where its glyf coordinates put it. The two differ
+  // in some fonts: by 1,275 units for Rahkshi Font's B, 75 for Sarina's Y.
+  describe('places a TrueType glyph by its left side bearing', () => {
+    const PEN_X = 12;
+    const SIZE = 200;
+    /** The leftmost point of `d`, control points included. */
+    const leftmost = (d: string) => Math.min(...points(d).map(([x]) => x));
+
+    it.each([
+      { file: 'Rahkshi Font.ttf', ch: 'B', moved: 1275 },
+      { file: 'Sarina-Regular.ttf', ch: 'Y', moved: 75 },
+      { file: 'Sarina-Regular.ttf', ch: 'A', moved: 0 },
+    ])('$file "$ch", whose bearing is $moved units right of its xMin', ({ file, ch, moved }) => {
+      const bytes = loadBundledFontBytes(file);
+      const reference = opentype.parse(bytes);
+      const glyph = reference.charToGlyph(ch);
+      glyph.getPath();
+      expect(glyph.leftSideBearing! - glyph.xMin!).toBe(moved);
+      const scale = SIZE / reference.unitsPerEm;
+
+      const font = parseOutlineFont(bytes)!;
+      const d = font.glyphPath(ch, SIZE, PEN_X, 300)!;
+      expect(Math.abs(leftmost(d) - (PEN_X + glyph.leftSideBearing! * scale))).toBeLessThan(0.01);
+      // Moved as a whole, across only.
+      expectPathToDraw(d, glyph.getPath(PEN_X + moved * scale, 300, SIZE).commands);
+    });
+
+    // opentype.js 2.0.0 gives every glyph past the hmtx table's full metrics the
+    // last bearing of those (Linefont: -50 from glyph 260 on). Their own bearings,
+    // read from the table, equal their xMin here: they stay where they are.
+    it.each([
+      { file: 'Linefont-Regular.ttf', glyphIndex: 261, opentypeBearing: -50 },
+      { file: 'Kodchasan-Regular.ttf', glyphIndex: 732, opentypeBearing: -402 },
+    ])('reads the bearing of $file glyph $glyphIndex from the table', ({ file, glyphIndex, opentypeBearing }) => {
+      const bytes = loadBundledFontBytes(file);
+      const reference = opentype.parse(bytes);
+      expect(glyphIndex).toBeGreaterThanOrEqual(reference.tables.hhea.numberOfHMetrics);
+      const glyph = reference.glyphs.get(glyphIndex);
+      expect(glyph.leftSideBearing).toBe(opentypeBearing);
+      expect(glyph.xMin).not.toBe(opentypeBearing);
+
+      const font = parseOutlineFont(bytes)!;
+      expectPathToDraw(font.glyphPath(glyphIndex, SIZE, PEN_X, 300)!, glyph.getPath(PEN_X, 300, SIZE).commands);
+    });
+
+    // B28, a known limit: the bearings past the full metrics are read from a
+    // bare TrueType file only. In a WOFF such a glyph is not moved at all: not by
+    // opentype.js's misread bearing (-50 for Linefont's glyph 261), and not by
+    // its own either, which would be wrong where that differs from its xMin.
+    // (Here it does not: -85 in the table, -85 xMin.)
+    it('B28: leaves a WOFF glyph past the full metrics where its coordinates put it', () => {
+      const woff = woffOf(loadBundledFontBytes('Linefont-Regular.ttf'));
+      const reference = opentype.parse(woff);
+      const glyph = reference.glyphs.get(261);
+      expect(glyph.leftSideBearing).toBe(-50);
+      expect(glyph.xMin).toBe(-85);
+
+      const font = parseOutlineFont(woff)!;
+      expectPathToDraw(font.glyphPath(261, SIZE, PEN_X, 300)!, glyph.getPath(PEN_X, 300, SIZE).commands);
+    });
+
+    it('leaves a CFF glyph where its coordinates put it', () => {
+      const bytes = loadBundledFontBytes('Albertus MT Std Regular.otf');
+      const reference = opentype.parse(bytes);
+      const font = parseOutlineFont(bytes)!;
+      for (const ch of 'AHgo') {
+        expectPathToDraw(font.glyphPath(ch, SIZE, PEN_X, 300)!, reference.charToGlyph(ch).getPath(PEN_X, 300, SIZE).commands);
+      }
+    });
+
+    it('leans the glyph about the baseline after moving it', () => {
+      const font = parseOutlineFont(loadBundledFontBytes('Rahkshi Font.ttf'))!;
+      const uprightPoints = points(font.glyphPath('B', SIZE, PEN_X, 300)!);
+      points(font.glyphPath('B', SIZE, PEN_X, 300, { slant: 0.25 })!).forEach(([x, y], index) => {
+        const [uprightX, uprightY] = uprightPoints[index];
+        expect(y).toBe(uprightY);
+        expect(Math.abs(x - (uprightX + 0.25 * (300 - uprightY)))).toBeLessThan(0.02);
+      });
     });
   });
 

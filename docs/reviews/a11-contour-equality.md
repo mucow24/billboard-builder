@@ -1,27 +1,22 @@
 # A11: contour equality, HarfBuzz against opentype.js
 
-Written by `node docs/reviews/a11-contour-equality.mjs` (the method is its comment), with harfbuzzjs 15.0.0 and opentype.js 2.0.0, over 209 bundled font files, in 48.4 s in Node.
-A measurement only: nothing in the app changed. Coordinates are in font units.
+Written by `node docs/reviews/a11-contour-equality.mjs` (the method is its comment), with harfbuzzjs 15.0.0 and opentype.js 2.0.0, over 209 bundled font files, in 59.9 s in Node.
+A measurement only. opentype.js's outlines are taken as glyphOutline.ts takes them. Coordinates are in font units.
 
 ## Totals
 
 | Glyphs compared | Equal | Equal after normalising | Different |
 | ---: | ---: | ---: | ---: |
-| 135239 | 2507 | 131185 | 1547 |
+| 135239 | 2507 | 131627 | 1105 |
 
 | Kind of difference | Glyphs |
 | --- | ---: |
-| moved as a whole | 442 |
 | float rounding (at most 0.05) | 1105 |
 
-Of the glyphs moved as a whole, 442 are moved across by exactly their hmtx left side bearing less their glyf xMin: HarfBuzz puts a TrueType glyph where its left side bearing says, opentype.js where its glyf coordinates say. Which of the two the canvas draws is not measured here.
+opentype.js keeps a TrueType glyph where its glyf coordinates put it; HarfBuzz and the browsers put it where its hmtx left side bearing says. Since B17, glyphOutline.ts moves the outline across by the bearing less the glyf xMin, and so does this comparison. Of the glyphs still moved as a whole, 0 are moved by exactly that amount again.
 
 ## Examples, three of each kind
 
-- **moved as a whole**
-  - AKONY.ttf, glyph 68 (a): largest difference 1: by (-1, 0), the hmtx left side bearing less the glyf xMin
-  - AKONY.ttf, glyph 69 (b): largest difference 1: by (-1, 0), the hmtx left side bearing less the glyf xMin
-  - AKONY.ttf, glyph 70 (c): largest difference 1: by (-1, 0), the hmtx left side bearing less the glyf xMin
 - **float rounding (at most 0.05)**
   - AROW.otf, glyph 6 (plus): largest difference 3.1e-5
   - AROW.otf, glyph 8 (hyphen): largest difference 3.1e-5
@@ -31,11 +26,11 @@ Of the glyphs moved as a whole, 442 are moved across by exactly their hmtx left 
 
 | Font | Outlines | Glyphs | Equal | Normalised | Different | Largest difference | Kinds |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| AKONY.ttf | truetype | 430 | 5 | 157 | 268 | 1 | moved as a whole 268 |
+| AKONY.ttf | truetype | 430 | 5 | 425 | 0 | 0 |  |
 | Albertus MT Std Regular.otf | cff | 253 | 14 | 239 | 0 | 0 |  |
 | Aldrich-Regular.ttf | truetype | 259 | 5 | 254 | 0 | 0 |  |
 | Arizonia-Regular.ttf | truetype | 652 | 4 | 648 | 0 | 0 |  |
-| Aronder.ttf | truetype | 302 | 82 | 217 | 3 | 1 | moved as a whole 3 |
+| Aronder.ttf | truetype | 302 | 82 | 220 | 0 | 0 |  |
 | AROW.otf | cff | 54 | 6 | 4 | 44 | 3.1e-5 | float rounding (at most 0.05) 44 |
 | Audiowide-Regular.ttf | truetype | 369 | 5 | 364 | 0 | 0 |  |
 | Azonix.otf | cff | 106 | 14 | 92 | 0 | 0 |  |
@@ -100,7 +95,7 @@ Of the glyphs moved as a whole, 442 are moved across by exactly their hmtx left 
 | Boldness Outline.otf | cff | 184 | 5 | 179 | 0 | 0 |  |
 | Boldonse-Regular.ttf | truetype | 429 | 2 | 427 | 0 | 0 |  |
 | BONG GIO.ttf | truetype | 268 | 5 | 263 | 0 | 0 |  |
-| Broadway BT.ttf | truetype | 261 | 4 | 246 | 11 | 1 | moved as a whole 11 |
+| Broadway BT.ttf | truetype | 261 | 4 | 257 | 0 | 0 |  |
 | Broke.otf | cff | 257 | 176 | 81 | 0 | 0 |  |
 | BungeeHairline-Regular.ttf | truetype | 1053 | 41 | 1012 | 0 | 0 |  |
 | BungeeInline-Regular.ttf | truetype | 1053 | 5 | 1048 | 0 | 0 |  |
@@ -112,14 +107,14 @@ Of the glyphs moved as a whole, 442 are moved across by exactly their hmtx left 
 | Codystar-Regular.ttf | truetype | 230 | 3 | 225 | 2 | 3.1e-5 | float rounding (at most 0.05) 2 |
 | comic.ttf | truetype | 1106 | 4 | 1102 | 0 | 0 |  |
 | COSMO.otf | cff | 94 | 6 | 1 | 87 | 6.1e-5 | float rounding (at most 0.05) 87 |
-| Creepster-Regular.ttf | truetype | 230 | 5 | 223 | 2 | 1 | moved as a whole 2 |
-| DASH-Early.ttf | truetype | 34 | 7 | 3 | 24 | 1 | moved as a whole 24 |
+| Creepster-Regular.ttf | truetype | 230 | 5 | 225 | 0 | 0 |  |
+| DASH-Early.ttf | truetype | 34 | 7 | 27 | 0 | 0 |  |
 | DecolmaxRegular-nAZz4.ttf | truetype | 144 | 2 | 142 | 0 | 0 |  |
 | Draco.otf | cff | 58 | 6 | 3 | 49 | 6.1e-5 | float rounding (at most 0.05) 49 |
 | dredd.otf | cff | 105 | 4 | 101 | 0 | 0 |  |
 | Droid.otf | cff | 43 | 6 | 1 | 36 | 6.1e-5 | float rounding (at most 0.05) 36 |
 | Dune_Rise.otf | cff | 98 | 25 | 65 | 8 | 3.1e-5 | float rounding (at most 0.05) 8 |
-| edusong-big5.ttf | truetype | 14077 | 429 | 13647 | 1 | 113 | moved as a whole 1 |
+| edusong-big5.ttf | truetype | 14077 | 429 | 13648 | 0 | 0 |  |
 | Elianto.ttf | truetype | 201 | 4 | 197 | 0 | 0 |  |
 | Elite Hacker (Corroded).ttf | truetype | 236 | 100 | 136 | 0 | 0 |  |
 | En Garde.ttf | truetype | 146 | 4 | 142 | 0 | 0 |  |
@@ -192,7 +187,7 @@ Of the glyphs moved as a whole, 442 are moved across by exactly their hmtx left 
 | PinyonScript-Regular.ttf | truetype | 834 | 18 | 816 | 0 | 0 |  |
 | Piraka Theory GF.ttf | truetype | 71 | 3 | 68 | 0 | 0 |  |
 | Piraka.ttf | truetype | 95 | 4 | 91 | 0 | 0 |  |
-| Plaster-Regular.ttf | truetype | 423 | 24 | 396 | 3 | 5 | moved as a whole 3 |
+| Plaster-Regular.ttf | truetype | 423 | 24 | 399 | 0 | 0 |  |
 | PlayfairDisplaySC-Black.ttf | truetype | 1076 | 6 | 1070 | 0 | 0 |  |
 | PlayfairDisplaySC-BlackItalic.ttf | truetype | 1074 | 6 | 1068 | 0 | 0 |  |
 | PlayfairDisplaySC-Bold.ttf | truetype | 1076 | 6 | 1070 | 0 | 0 |  |
@@ -205,7 +200,7 @@ Of the glyphs moved as a whole, 442 are moved across by exactly their hmtx left 
 | Project Space.ttf | truetype | 241 | 4 | 237 | 0 | 0 |  |
 | Quantum.otf | cff | 69 | 5 | 0 | 64 | 3.1e-5 | float rounding (at most 0.05) 64 |
 | RacingSansOne-Regular.ttf | truetype | 474 | 5 | 469 | 0 | 0 |  |
-| Rahkshi Font.ttf | truetype | 247 | 177 | 1 | 69 | 2823 | moved as a whole 69 |
+| Rahkshi Font.ttf | truetype | 247 | 177 | 70 | 0 | 0 |  |
 | RalewayDots-Regular.ttf | truetype | 460 | 5 | 455 | 0 | 0 |  |
 | Righteous-Regular.ttf | truetype | 372 | 5 | 367 | 0 | 0 |  |
 | RubikVinyl-Regular.ttf | truetype | 774 | 2 | 772 | 0 | 0 |  |
@@ -213,8 +208,8 @@ Of the glyphs moved as a whole, 442 are moved across by exactly their hmtx left 
 | SantaClausRegular-2OlLW.ttf | truetype | 57 | 5 | 52 | 0 | 0 |  |
 | SantaClausStandardRegular-vm5aZ.ttf | truetype | 57 | 5 | 52 | 0 | 0 |  |
 | Sapphiresativa-0vJ9.ttf | truetype | 217 | 3 | 214 | 0 | 0 |  |
-| Sarina-Regular.ttf | truetype | 411 | 24 | 354 | 33 | 75 | moved as a whole 33 |
-| SedgwickAveDisplay-Regular.ttf | truetype | 622 | 5 | 590 | 27 | 4 | moved as a whole 27 |
+| Sarina-Regular.ttf | truetype | 411 | 24 | 387 | 0 | 0 |  |
+| SedgwickAveDisplay-Regular.ttf | truetype | 622 | 5 | 617 | 0 | 0 |  |
 | SHADOW60.otf | cff | 48 | 15 | 33 | 0 | 0 |  |
 | Shape.otf | cff | 76 | 6 | 2 | 68 | 3.1e-5 | float rounding (at most 0.05) 68 |
 | Showtime-R9Ke.ttf | truetype | 100 | 5 | 95 | 0 | 0 |  |
@@ -232,7 +227,7 @@ Of the glyphs moved as a whole, 442 are moved across by exactly their hmtx left 
 | Ticketing.otf | cff | 278 | 4 | 274 | 0 | 0 |  |
 | TrickShot.ttf | truetype | 72 | 3 | 69 | 0 | 0 |  |
 | vector line.ttf | truetype | 236 | 113 | 123 | 0 | 0 |  |
-| VlaShu.ttf | truetype | 301 | 85 | 215 | 1 | 117 | moved as a whole 1 |
+| VlaShu.ttf | truetype | 301 | 85 | 216 | 0 | 0 |  |
 | Voya Nui.ttf | truetype | 73 | 4 | 69 | 0 | 0 |  |
 | Warnes-Regular.ttf | truetype | 467 | 3 | 464 | 0 | 0 |  |
 | WAVY.otf | cff | 59 | 6 | 1 | 52 | 3.1e-5 | float rounding (at most 0.05) 52 |

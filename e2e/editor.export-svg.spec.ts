@@ -484,6 +484,57 @@ test.describe('SVG export', () => {
     }
   });
 
+  // A TrueType glyph's left side bearing (hmtx) can differ from where its glyf
+  // coordinates start (xMin). Browsers draw it by the bearing; the export, which
+  // takes the outlines from opentype.js, drew it by the coordinates: Rahkshi
+  // Font's B 125 px left of the canvas at 200 px, Sarina's Y 7 px.
+  test('places TrueType glyphs by their left side bearing, as the canvas does', async ({ page }) => {
+    await openFreshEditor(page);
+    await waitForBundledFonts(page);
+
+    const layers = [
+      { id: 'rahkshi-b', text: 'B', fontFamily: 'Rahkshi Font', y: 40 },
+      { id: 'sarina-y', text: 'Y', fontFamily: 'Sarina', y: 340 },
+    ].map((layer) => ({ ...layer, x: 300, width: 500, height: 280 }));
+    const doc = {
+      ...createProjectDocument(
+        layers.map((layer) => createTextFixture({ ...layer, name: layer.id, fontSize: 200, fill: '#000000' })),
+      ),
+      canvas: { width: 1000, height: 660 },
+      fonts: [
+        { family: 'Rahkshi Font', sourceName: 'Rahkshi Font.ttf', kind: 'bundled' },
+        { family: 'Sarina', sourceName: 'Sarina-Regular.ttf', kind: 'bundled' },
+      ],
+    };
+    await uploadProject(page, doc, 'side-bearings.json');
+
+    const svg = await readDownloadedSvg(
+      await captureDownload(page, async () => {
+        await clickToolbarPopoverItem(page, 'Export', 'SVG');
+      }),
+    );
+    const pngDownload = await captureDownload(page, async () => {
+      await clickToolbarPopoverItem(page, 'Export', 'PNG');
+    });
+    const png = readFileSync(await pngDownload.path()).toString('base64');
+
+    // Compared across the whole width: the glyph drawn the other way lands
+    // outside its box.
+    const rows = layers.map((layer) => ({ x: 0, y: layer.y, width: doc.canvas.width, height: layer.height }));
+    const compared = await compareInkWithCanvas(page, svg, png, doc.canvas.width, rows);
+    for (const [index, layer] of compared.entries()) {
+      const { id } = layers[index];
+      expect.soft(layer.canvas.pixels, `${id}: the canvas draws the glyph`).toBeGreaterThan(2_000);
+      expect
+        .soft(layer.exported.left - layer.canvas.left, `${id}: the export's left edge, less the canvas's`)
+        .toBeLessThanOrEqual(1);
+      expect
+        .soft(layer.canvas.left - layer.exported.left, `${id}: the canvas's left edge, less the export's`)
+        .toBeLessThanOrEqual(1);
+      expect.soft(Math.abs(layer.exported.right - layer.canvas.right), `${id}: right edges apart`).toBeLessThanOrEqual(1);
+    }
+  });
+
   // A family with a single regular file has no bold or italic of its own, so the
   // browser fakes them on the canvas: it leans the glyphs, and grows their
   // outlines. The export outlines the regular file and has to fake the same.
