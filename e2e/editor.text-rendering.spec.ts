@@ -116,7 +116,6 @@ function buildDocument() {
         createTextFixture({
           id: `text-case-${index}`,
           name: entry.id,
-          zIndex: index + 1,
           text: entry.text,
           fontFamily: entry.fontFamily,
           fontStyle: entry.fontStyle,
@@ -440,7 +439,6 @@ function buildShadowDocument() {
         createTextFixture({
           id: `shadow-case-${index}`,
           name: entry.id,
-          zIndex: index + 1,
           text: SHADOW_TEXT.text,
           fontFamily: SHADOW_TEXT.fontFamily,
           fontSize: SHADOW_TEXT.fontSize,
@@ -646,7 +644,6 @@ function buildCentredDocument() {
         createTextFixture({
           id: `centred-${index}`,
           name: entry.fontFamily,
-          zIndex: index + 1,
           text: CENTRED_TEXT.text,
           fontFamily: entry.fontFamily,
           fontSize: CENTRED_TEXT.fontSize,

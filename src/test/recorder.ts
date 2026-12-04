@@ -30,7 +30,8 @@ export function createRecorder<T extends object>(base: T = {} as T): Recorder<T>
   const proxy: T = new Proxy(base, {
     get(object, key) {
       const value = Reflect.get(object, key, object) as unknown;
-      if (typeof key === 'symbol') return value;
+      // `then` is never recorded: a thenable recorder would never settle when awaited.
+      if (typeof key === 'symbol' || key === 'then') return value;
       if (value !== undefined && typeof value !== 'function') return value;
       let method = methods.get(key);
       if (!method) {

@@ -9,7 +9,11 @@
  * as it is at the moment of asking (`drawnFontFile`), so a file registered
  * later is used from then on. A file's contours never change, so what has
  * been read is kept by the file's source, never thrown away: a file that could
- * not be read is kept as that too, and is not fetched again.
+ * not be parsed is kept as that too, and is not parsed again. A file that
+ * could not be fetched is kept as that only until the next export, which
+ * fetches it again (`loadRunOutline`): the failure may have been the network's.
+ * The canvas, which asks on every redraw (`requestRunOutline`), does not, or
+ * it would fetch in a loop while the network is down.
  *
  * Reading is one step for a text, own font then fallback (`loadRunOutline`):
  * whether the fallback is needed is known only once the own font has been
@@ -78,18 +82,41 @@ async function fetchBytes(url: string): Promise<ArrayBuffer | null> {
   }
 }
 
-/** Read and parse `file`, unless it has been or is being read. Never rejects. */
-function readFile(file: UploadedFont): Promise<void> {
+/**
+ * Parse `bytes`, or null where they cannot be. The substitutions and the slant
+ * are worked out from the file as it is parsed, outside opentype.js's own
+ * parse, on whatever file was uploaded: whatever they throw makes the file
+ * unreadable too.
+ */
+function parseFile(file: UploadedFont, bytes: ArrayBuffer): OutlineFont | null {
+  try {
+    return parseOutlineFont(bytes);
+  } catch (error) {
+    console.warn(`The font file ${file.sourceName} could not be read for its outlines.`, error);
+    return null;
+  }
+}
+
+/**
+ * Read and parse `file`, unless it has been or is being read; `refetch` fetches
+ * a file again whose fetch failed (`loadRunOutline`). Never rejects.
+ */
+function readFile(file: UploadedFont, refetch = false): Promise<void> {
   const source = fontSourceOf(file);
-  if (!source || read.has(source)) return Promise.resolve();
+  if (!source) return Promise.resolve();
+  const kept = read.get(source);
+  if (kept && !(refetch && !kept.ok && kept.reason === 'no-bytes')) return Promise.resolve();
   const underWay = reading.get(source);
   if (underWay) return underWay;
   const done = (async () => {
-    const bytes = 'bytes' in source ? source.bytes : await fetchBytes(source.url);
-    const font = bytes ? parseOutlineFont(bytes) : null;
-    read.set(source, font ? { ok: true, font } : { ok: false, reason: bytes ? 'parse-failed' : 'no-bytes' });
-    reading.delete(source);
-    changed();
+    try {
+      const bytes = 'bytes' in source ? source.bytes : await fetchBytes(source.url);
+      const font = bytes ? parseFile(file, bytes) : null;
+      read.set(source, font ? { ok: true, font } : { ok: false, reason: bytes ? 'parse-failed' : 'no-bytes' });
+    } finally {
+      reading.delete(source);
+      changed();
+    }
   })();
   reading.set(source, done);
   return done;
@@ -152,15 +179,18 @@ export function peekRunOutline(run: TextCanvasItem, fonts = registeredFonts()): 
   };
 }
 
-/** Read what `run` is drawn with: its own font, then the fallback where its text turns out to need it. */
-async function readRun(run: TextCanvasItem): Promise<RunOutline> {
+/**
+ * Read what `run` is drawn with: its own font, then the fallback where its text
+ * turns out to need it. `refetch` as for `readFile`.
+ */
+async function readRun(run: TextCanvasItem, refetch = false): Promise<RunOutline> {
   const fonts = registeredFonts();
   const own = drawnFontFile(run, 'own', fonts);
   if (own) {
-    await readFile(own.file);
+    await readFile(own.file, refetch);
     const ownRead = peekFile(own.file);
     const fallback = drawnFontFile(run, 'fallback', fonts);
-    if (ownRead?.ok && fallback && needsFallback(ownRead.font, run)) await readFile(fallback.file);
+    if (ownRead?.ok && fallback && needsFallback(ownRead.font, run)) await readFile(fallback.file, refetch);
   }
   // Everything it needs has been read by now, and is kept.
   return peekRunOutline(run, fonts) ?? { outline: { ok: false, reason: 'no-bytes' }, fallbackUnavailable: false };
@@ -177,10 +207,12 @@ function track(load: Promise<unknown>): void {
 /**
  * The outlines `run` is drawn with, once every file of them has been read.
  * The read is one step, own font then fallback, that `fontOutlinesSettled`
- * waits for. Never rejects.
+ * waits for. A file whose fetch failed is fetched again: this is for an
+ * export, which the user may try again once the network is back. Never
+ * rejects.
  */
 export function loadRunOutline(run: TextCanvasItem): Promise<RunOutline> {
-  const load = readRun(run);
+  const load = readRun(run, true);
   track(load);
   return load;
 }

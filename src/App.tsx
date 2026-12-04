@@ -11,6 +11,7 @@ import { useKeyHeld } from './editor/input/useKeyHeld';
 import { useStatusToast } from './app/useStatusToast';
 import { removeBootShell } from './bootstrapShell';
 import { CanvasStage } from './editor/rendering/CanvasStage';
+import { toggleNodeHidden, toggleNodeLocked } from './editor/state/commands';
 import { getGoogleFontsApiKey } from './editor/fonts/googleFonts/googleFontsApi';
 import { AlertBanner } from './editor/ui/AlertBanner';
 import { AutosaveStatus } from './editor/ui/AutosaveStatus';
@@ -31,8 +32,6 @@ import {
   canReorderNodes,
   canUngroupNode,
   collectLeafItems,
-  getNodeById,
-  isGroupNode,
   resolveActionNodeIds,
 } from './editor/document/sceneGraph';
 
@@ -397,27 +396,9 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
                 onSelectionLockedChange={setSelectionLocked}
                 onSelectNode={selectSingleNode}
                 onToggleNode={toggleSelectedNode}
-                onToggleNodeLocked={(nodeId) => {
-                  const node = getNodeById(document.nodes, nodeId);
-                  if (!node) return;
-                  // The selection is left alone: a locked node may stay selected,
-                  // and the canvas draws it without transform handles.
-                  if (isGroupNode(node)) {
-                    dispatch({ type: 'update_group', groupId: nodeId, changes: { locked: !node.locked } });
-                  } else {
-                    dispatch({ type: 'update_node', itemId: nodeId, changes: { locked: !node.locked } });
-                  }
-                }}
-                onToggleNodeHidden={(nodeId) => {
-                  const node = getNodeById(document.nodes, nodeId);
-                  if (!node) return;
-                  if (isGroupNode(node)) {
-                    dispatch({ type: 'update_group', groupId: nodeId, changes: { hidden: !node.hidden } });
-                  } else {
-                    dispatch({ type: 'update_node', itemId: nodeId, changes: { hidden: !node.hidden } });
-                  }
-                }}
-                onReorder={(mode, nodeId) => dispatch({ type: 'reorder_node', nodeId, mode })}
+                onToggleNodeLocked={toggleNodeLocked}
+                onToggleNodeHidden={toggleNodeHidden}
+                onReorder={(mode, nodeId) => dispatch({ type: 'reorder_nodes', nodeIds: [nodeId], mode })}
                 favorites={favorites}
               />
             }
@@ -471,8 +452,8 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
                 onImageUpload={() => imageInputRef.current?.click()}
                 onAddGenerator={(generatorType) => {
                   dispatch({
-                    type: 'add_node',
-                    item: createGeneratorItem(generatorType, document.canvas.width, document.canvas.height),
+                    type: 'insert_nodes',
+                    nodes: [createGeneratorItem(generatorType, document.canvas.width, document.canvas.height)],
                   });
                 }}
               />

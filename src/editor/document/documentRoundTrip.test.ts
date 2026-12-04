@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { DEFAULT_IMAGE_PARAMS, everyItemKindDocument } from '../../test/everyItemKind';
 import { getAllGenerators } from '../generators';
@@ -15,8 +15,31 @@ import {
 } from './documentDefaults';
 import { createGroupNode } from './sceneGraph';
 import { normalizeProjectDocument } from './documentNormalizer';
-import { parseProjectDocument, serializeProjectDocument } from './documentSchema';
-import type { CanvasItem, GroupNode } from './documentTypes';
+import {
+  parseProjectDocument,
+  serializeProjectDocument,
+  type FileDocument,
+  type FileEllipseItem,
+  type FileGeneratorItem,
+  type FileGroupNode,
+  type FileImageItem,
+  type FileNgonItem,
+  type FilePolygonItem,
+  type FileRectangleItem,
+  type FileTextItem,
+} from './documentSchema';
+import type {
+  CanvasItem,
+  EllipseCanvasItem,
+  GeneratorCanvasItem,
+  GroupNode,
+  ImageCanvasItem,
+  NgonCanvasItem,
+  PolygonCanvasItem,
+  ProjectDocument,
+  RectangleCanvasItem,
+  TextCanvasItem,
+} from './documentTypes';
 import { isLineItem } from './polygonVertices';
 
 // Save and load must keep every field of every item kind. The schema strips a
@@ -44,7 +67,6 @@ function leaves(value: unknown, path = ''): Map<string, unknown> {
 const SAME_AS_DEFAULT = {
   item: {
     kind: 'what the item is',
-    zIndex: 'derived from the order of the document; never saved',
   },
   polygon: {
     x: 'the bounds of the vertices',
@@ -148,9 +170,32 @@ describe('the every-item-kind fixture', () => {
   });
 });
 
+/** The keys of `T` that a file of type `F` does not hold. */
+type KeysNotInFile<T, F> = Exclude<keyof T, keyof F>;
+
 describe('save and load', () => {
   it('keeps every field of every item kind', () => {
     expect(parseProjectDocument(JSON.parse(serializeProjectDocument(document)))).toEqual(document);
+  });
+
+  // A document is saved as it is (see serializeProjectDocument). A key it held
+  // that a file does not, as zIndex was, would be written to every file and
+  // dropped again by every load. The types say there is none; the file says
+  // the same of the fixture, which sets every field.
+  it('saves no key a file does not hold', () => {
+    expectTypeOf<KeysNotInFile<ProjectDocument, FileDocument>>().toEqualTypeOf<never>();
+    expectTypeOf<KeysNotInFile<ProjectDocument['canvas'], FileDocument['canvas']>>().toEqualTypeOf<never>();
+    expectTypeOf<KeysNotInFile<GroupNode, FileGroupNode>>().toEqualTypeOf<never>();
+    expectTypeOf<KeysNotInFile<TextCanvasItem, FileTextItem>>().toEqualTypeOf<never>();
+    expectTypeOf<KeysNotInFile<ImageCanvasItem, FileImageItem>>().toEqualTypeOf<never>();
+    expectTypeOf<KeysNotInFile<RectangleCanvasItem, FileRectangleItem>>().toEqualTypeOf<never>();
+    expectTypeOf<KeysNotInFile<EllipseCanvasItem, FileEllipseItem>>().toEqualTypeOf<never>();
+    expectTypeOf<KeysNotInFile<NgonCanvasItem, FileNgonItem>>().toEqualTypeOf<never>();
+    expectTypeOf<KeysNotInFile<PolygonCanvasItem, FilePolygonItem>>().toEqualTypeOf<never>();
+    expectTypeOf<KeysNotInFile<GeneratorCanvasItem, FileGeneratorItem>>().toEqualTypeOf<never>();
+
+    const saved = serializeProjectDocument(document);
+    expect(serializeProjectDocument(parseProjectDocument(JSON.parse(saved)))).toBe(saved);
   });
 
   it('normalizing a normalized document changes nothing', () => {

@@ -1,10 +1,12 @@
 import type { CanvasItem } from '../../document/documentTypes';
 import { isStraightLine } from '../../document/polygonVertices';
 import {
+  handlePointsForBox,
   RESIZE_HANDLE_NAMES,
   type ResizeHandle,
-} from '../interactionGeometry';
-import { localToStage, rotateVector, stageToLocal, type Point } from '../../geometry/transform2d';
+  type TransformBox,
+} from '../../geometry/handles';
+import { rotateVector, stageToLocal, type Point } from '../../geometry/transform2d';
 import { getRenderBox } from '../../geometry/renderBox';
 
 const BASE_HANDLE_RADIUS = 8;
@@ -32,7 +34,8 @@ function normalizeZoom(zoom: number) {
   return zoom > 0 ? zoom : 1;
 }
 
-function scaleOverlayValue(value: number, zoom: number) {
+/** An on-screen size in canvas units at this zoom. */
+export function scaleOverlayValue(value: number, zoom: number) {
   return value / normalizeZoom(zoom);
 }
 
@@ -78,38 +81,44 @@ export function hasTransformBox(item: CanvasItem): boolean {
   return !isStraightLine(item);
 }
 
+/**
+ * The transform box drawn around a selected item: its render box, turned
+ * about its top-left corner. A polygon's is pushed outward so its resize and
+ * rotate handles clear the on-shape vertex handles (see
+ * BASE_POLYGON_SELECTION_OUTSET).
+ */
+export function getShapeTransformBox(item: CanvasItem, zoom: number): TransformBox {
+  const renderBox = getRenderBox(item);
+  const outset =
+    item.kind === 'polygon' ? scaleOverlayValue(BASE_POLYGON_SELECTION_OUTSET, zoom) : 0;
+  return {
+    local: { x: 0, y: 0, width: renderBox.width + outset * 2, height: renderBox.height + outset * 2 },
+    pivot: { x: renderBox.x - outset, y: renderBox.y - outset },
+    rotation: item.rotation,
+  };
+}
+
+/** The transform box of a group selection frame, turned about its centre. */
+export function getGroupTransformBox(frame: {
+  bounds: { x: number; y: number; width: number; height: number };
+  rotation: number;
+}): TransformBox {
+  const { bounds } = frame;
+  return {
+    local: { x: -bounds.width / 2, y: -bounds.height / 2, width: bounds.width, height: bounds.height },
+    pivot: { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 },
+    rotation: frame.rotation,
+  };
+}
+
 export function getShapeOverlayHandlePoints(
   item: CanvasItem,
   zoom: number,
 ) {
-  const renderBox = getRenderBox(item);
-  // Polygons get their box pushed outward so its resize/rotate handles clear
-  // the on-shape vertex handles (see BASE_POLYGON_SELECTION_OUTSET).
-  const outset =
-    item.kind === 'polygon' ? scaleOverlayValue(BASE_POLYGON_SELECTION_OUTSET, zoom) : 0;
-  const origin = { x: renderBox.x - outset, y: renderBox.y - outset };
-  const width = renderBox.width + outset * 2;
-  const height = renderBox.height + outset * 2;
-  const { rotateHandleOffset } = getCanvasOverlayMetrics(zoom);
-
-  const localPoints: Record<ResizeHandle | 'rotater', Point> = {
-    'top-left': { x: 0, y: 0 },
-    'top-center': { x: width / 2, y: 0 },
-    'top-right': { x: width, y: 0 },
-    'middle-left': { x: 0, y: height / 2 },
-    'middle-right': { x: width, y: height / 2 },
-    'bottom-left': { x: 0, y: height },
-    'bottom-center': { x: width / 2, y: height },
-    'bottom-right': { x: width, y: height },
-    rotater: { x: width / 2, y: -rotateHandleOffset },
-  };
-
-  return Object.fromEntries(
-    Object.entries(localPoints).map(([name, point]) => [
-      name,
-      localToStage(point, origin, item.rotation),
-    ]),
-  ) as Record<ResizeHandle | 'rotater', Point>;
+  return handlePointsForBox(
+    getShapeTransformBox(item, zoom),
+    getCanvasOverlayMetrics(zoom).rotateHandleOffset,
+  );
 }
 
 export function getViewportHandleRect(point: Point) {

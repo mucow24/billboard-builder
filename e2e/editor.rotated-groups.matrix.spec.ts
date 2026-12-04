@@ -29,7 +29,7 @@ const fixtureFactories: Array<{ name: string; build: FixtureFactory; dragStart: 
   {
     name: 'rectangles',
     build: () => [
-      createRectangleFixture({ id: 'first', x: 120, y: 140, width: 120, height: 64, zIndex: 0 }),
+      createRectangleFixture({ id: 'first', x: 120, y: 140, width: 120, height: 64 }),
       createRectangleFixture({
         id: 'second',
         x: 320,
@@ -38,7 +38,6 @@ const fixtureFactories: Array<{ name: string; build: FixtureFactory; dragStart: 
         height: 58,
         fill: '#0ea5e9',
         stroke: '#0369a1ff',
-        zIndex: 1,
       }),
     ],
     dragStart: { x: 90, y: 110 },
@@ -47,7 +46,7 @@ const fixtureFactories: Array<{ name: string; build: FixtureFactory; dragStart: 
   {
     name: 'mixed',
     build: () => [
-      createRectangleFixture({ id: 'rect-a', x: 100, y: 120, width: 100, height: 50, zIndex: 0 }),
+      createRectangleFixture({ id: 'rect-a', x: 100, y: 120, width: 100, height: 50 }),
       createLineFixture({
         id: 'line-b',
         startX: 250,
@@ -58,7 +57,6 @@ const fixtureFactories: Array<{ name: string; build: FixtureFactory; dragStart: 
         y: 120,
         width: 110,
         height: 90,
-        zIndex: 1,
       }),
       createRectangleFixture({
         id: 'rect-c',
@@ -68,7 +66,6 @@ const fixtureFactories: Array<{ name: string; build: FixtureFactory; dragStart: 
         height: 70,
         fill: '#facc15',
         stroke: '#ca8a04ff',
-        zIndex: 2,
       }),
     ],
     dragStart: { x: 70, y: 90 },

@@ -38,7 +38,7 @@ describe('clipboard helpers', () => {
 
   it('reads a valid multi-item selection payload', () => {
     const firstItem = createRectangleItem({ id: 'item-1' });
-    const secondItem = createRectangleItem({ id: 'item-2', x: 320, y: 240, zIndex: 1 });
+    const secondItem = createRectangleItem({ id: 'item-2', x: 320, y: 240 });
     const clipboardData = clipboardWith({
       [APP_CLIPBOARD_MIME_TYPE]: JSON.stringify({
         version: 2,

@@ -19,8 +19,8 @@ import type { ProjectDocument, UploadedFont } from '../editor/document/documentT
 import { getErrorMessage } from './errorUtils';
 
 interface UseFavoritesControllerParams {
-  applyTransaction: EditorStoreState['applyTransaction'];
   availableFonts: UploadedFont[];
+  dispatch: EditorStoreState['dispatch'];
   document: ProjectDocument;
   registerAvailableFont: (font: UploadedFont) => void;
   selectedNodeIds: string[];
@@ -28,8 +28,8 @@ interface UseFavoritesControllerParams {
 }
 
 export function useFavoritesController({
-  applyTransaction,
   availableFonts,
+  dispatch,
   document,
   registerAvailableFont,
   selectedNodeIds,
@@ -204,25 +204,16 @@ export function useFavoritesController({
     const insertedNodes = instantiateFavoriteNodes(favorite.nodes, nextInsertCount);
 
     const availableFamilies = new Set(availableFonts.map((f) => f.family));
-    applyTransaction([
-      {
-        family: 'document' as const,
-        command: { type: 'insert_nodes' as const, nodes: insertedNodes },
-      },
-      ...favorite.fonts
-        .filter((font) => availableFamilies.has(font.family) || restoredFamilies.has(font.family))
-        .map((font) => ({
-          family: 'document' as const,
-          command: { type: 'register_font' as const, font },
-        })),
-      {
-        family: 'selection' as const,
-        command: {
-          type: 'select_nodes' as const,
-          nodeIds: insertedNodes.map((node) => node.id),
-        },
-      },
-    ]);
+    dispatch({
+      type: 'transaction',
+      actions: [
+        { type: 'insert_nodes', nodes: insertedNodes },
+        ...favorite.fonts
+          .filter((font) => availableFamilies.has(font.family) || restoredFamilies.has(font.family))
+          .map((font) => ({ type: 'register_font' as const, font })),
+        { type: 'select_nodes', nodeIds: insertedNodes.map((node) => node.id) },
+      ],
+    });
     setErrorMessage(
       fontsRestored ? null : 'The imported fonts of this favorite could not be loaded.',
     );

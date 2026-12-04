@@ -31,10 +31,9 @@ describe('editor store history', () => {
   });
 
   it('normalizes loaded documents through the same invariant gate as command updates', () => {
-    const liveItem = createRectangleItem({ zIndex: 0 });
+    const liveItem = createRectangleItem();
     const orphanedSelection = createRectangleItem({
       id: 'loaded-1',
-      zIndex: 5,
       opacity: 4,
       shadow: {
         color: '#000000',
@@ -46,7 +45,6 @@ describe('editor store history', () => {
     });
     const secondItem = createTextItem({
       id: 'loaded-2',
-      zIndex: 2,
       shadow: undefined as never,
     });
     const loadedDocument = {
@@ -54,14 +52,13 @@ describe('editor store history', () => {
       nodes: [orphanedSelection, secondItem],
     };
 
-    useEditorStore.getState().dispatch({ type: 'add_node', item: liveItem });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [liveItem] });
     useEditorStore.getState().loadDocument(loadedDocument);
 
     const document = getEditorState().document;
     const items = document.nodes.flatMap(collectLeafItems);
 
     expect(items.map((item) => item.id)).toEqual(['loaded-1', 'loaded-2']);
-    expect(items.map((item) => item.zIndex)).toEqual([0, 1]);
     expect(getEditorState().session.selectedNodeIds).toEqual([]);
     expect(items[1].shadow).toEqual({
       color: '#000000',
@@ -78,7 +75,7 @@ describe('editor store history', () => {
   it('records undo and redo history for document mutations', () => {
     const item = createRectangleItem();
 
-    useEditorStore.getState().dispatch({ type: 'add_node', item });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [item] });
     expect(getEditorState().document.nodes.flatMap(collectLeafItems)).toHaveLength(1);
 
     useEditorStore.getState().undo();
@@ -90,7 +87,7 @@ describe('editor store history', () => {
 
   it('updates only the selected item through the convenience action', () => {
     const item = createRectangleItem();
-    useEditorStore.getState().dispatch({ type: 'add_node', item });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [item] });
 
     useEditorStore.getState().updateSelectionItems({ width: 512, height: 256 });
 
@@ -115,11 +112,11 @@ describe('editor store history', () => {
   });
 
   it('supports convenience actions for selection, reorder and missing fonts', () => {
-    const firstItem = createTextItem({ zIndex: 0 });
-    const secondItem = createRectangleItem({ zIndex: 1 });
+    const firstItem = createTextItem();
+    const secondItem = createRectangleItem();
 
-    useEditorStore.getState().dispatch({ type: 'add_node', item: firstItem });
-    useEditorStore.getState().dispatch({ type: 'add_node', item: secondItem });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [firstItem] });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [secondItem] });
 
     useEditorStore.getState().selectSingleNode(firstItem.id);
     useEditorStore.getState().reorderSelectedNode('front');
@@ -155,7 +152,7 @@ describe('editor store history', () => {
   });
 
   it('deletes the current selection', () => {
-    useEditorStore.getState().dispatch({ type: 'add_node', item: createPolygonItem({ x: 10, y: 20 }) });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [createPolygonItem({ x: 10, y: 20 })] });
     useEditorStore.getState().deleteSelectedNodes();
 
     expect(getEditorState().document.nodes.flatMap(collectLeafItems)).toHaveLength(0);
@@ -675,11 +672,11 @@ describe('editor store history', () => {
   });
 
   it('deletes a specific item by id while preserving unrelated selection and undo history', () => {
-    const firstItem = createRectangleItem({ zIndex: 0 });
-    const secondItem = createTextItem({ zIndex: 1 });
+    const firstItem = createRectangleItem();
+    const secondItem = createTextItem();
 
-    useEditorStore.getState().dispatch({ type: 'add_node', item: firstItem });
-    useEditorStore.getState().dispatch({ type: 'add_node', item: secondItem });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [firstItem] });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [secondItem] });
     useEditorStore.getState().selectSingleNode(secondItem.id);
 
     useEditorStore.getState().deleteNode(firstItem.id);
@@ -711,11 +708,11 @@ describe('editor store history', () => {
       fontFamily: 'Poster Sans',
     });
 
-    useEditorStore.getState().dispatch({ type: 'add_node', item: firstItem });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [firstItem] });
     useEditorStore.getState().undo();
     expect(selectCanRedo(useEditorStore.getState().editor.history)).toBe(true);
 
-    useEditorStore.getState().dispatch({ type: 'add_node', item: secondItem });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [secondItem] });
     expect(selectCanRedo(useEditorStore.getState().editor.history)).toBe(false);
 
     useEditorStore.getState().dispatch({
@@ -755,7 +752,7 @@ describe('polygon vertex sub-selection', () => {
 
   function addSelectedPolygon(overrides: Parameters<typeof createPolygonItem>[0] = {}) {
     const item = createPolygonItem({ vertices: squareVertices, ...overrides });
-    useEditorStore.getState().dispatch({ type: 'add_node', item });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [item] });
     return item;
   }
 
@@ -867,7 +864,7 @@ describe('polygon vertex sub-selection', () => {
     it(`drops the sub-selection when ${widen} widens the selection, so arrows and Delete act on every item (#35)`, () => {
       const item = addSelectedPolygon();
       const rect = createRectangleItem({ id: 'rect', x: 400, y: 400 });
-      useEditorStore.getState().dispatch({ type: 'add_node', item: rect });
+      useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [rect] });
       useEditorStore.getState().selectSingleNode(item.id);
       useEditorStore.getState().setSelectedPolygonVertex({ itemId: item.id, vertexIndex: 0 });
 
@@ -934,5 +931,59 @@ describe('polygon vertex sub-selection', () => {
 
     expect(getPolygon(item.id).vertices).toHaveLength(4);
     expect(getEditorState().session.selectedPolygonVertex).toBeNull();
+  });
+});
+
+describe('editor store', () => {
+  beforeEach(() => {
+    resetEditorStore();
+    useEditorStore.getState().setCanvasGestureActive(false);
+  });
+
+  it('says whether a canvas gesture is under way, notifying only when that changes', () => {
+    let notifications = 0;
+    const unsubscribe = useEditorStore.subscribe(() => {
+      notifications += 1;
+    });
+
+    useEditorStore.getState().setCanvasGestureActive(true);
+    useEditorStore.getState().setCanvasGestureActive(true);
+    expect(useEditorStore.getState().canvasGestureActive).toBe(true);
+    useEditorStore.getState().setCanvasGestureActive(false);
+    unsubscribe();
+
+    expect(useEditorStore.getState().canvasGestureActive).toBe(false);
+    expect(notifications).toBe(2);
+  });
+
+  it('moves a node into a group, as the layers panel drags one', () => {
+    const loose = createRectangleItem({ id: 'loose' });
+    const group = { ...createGroupNode([createRectangleItem({ id: 'a' }), createRectangleItem({ id: 'b' })]), id: 'group' };
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [loose, group] });
+
+    useEditorStore.getState().moveNode('loose', 'group', 1);
+
+    const moved = getNodeById(getEditorState().document.nodes, 'group');
+    expect(moved?.kind === 'group' ? moved.children.map(({ id }) => id) : []).toEqual(['a', 'loose', 'b']);
+  });
+
+  it('sets the tool, updates items by id, a selected group\'s opacity and the selected text\'s style', () => {
+    const store = useEditorStore.getState();
+    const text = createTextItem({ id: 'text' });
+    const group = { ...createGroupNode([createRectangleItem({ id: 'a' }), createRectangleItem({ id: 'b' })]), id: 'group' };
+    store.dispatch({ type: 'insert_nodes', nodes: [text, group] });
+
+    store.setActiveTool('pan');
+    store.updateSelectedItems([{ itemId: 'a', changes: { x: 7 } }]);
+    store.selectSingleNode('group');
+    store.updateSelectedGroup(0.25);
+    store.selectSingleNode('text');
+    store.toggleSelectionTextStyle('underline');
+
+    const { document, session } = getEditorState();
+    expect(session.activeTool).toBe('pan');
+    expect(getNodeById(document.nodes, 'a')).toMatchObject({ x: 7 });
+    expect(getNodeById(document.nodes, 'group')).toMatchObject({ opacity: 0.25 });
+    expect(getNodeById(document.nodes, 'text')).toMatchObject({ underline: true });
   });
 });

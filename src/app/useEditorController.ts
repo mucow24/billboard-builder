@@ -15,7 +15,7 @@ import { useFontController } from './useFontController';
 import { useMissingGoogleFonts } from './useMissingGoogleFonts';
 import { useSetAside } from './useSetAside';
 import { useUploadedFontPersistence } from './useUploadedFontPersistence';
-import { failedFonts, findMissingFonts } from '../editor/fonts/fontRegistry';
+import { findMissingFonts } from '../editor/fonts/fontRegistry';
 import {
   selectCanRedo,
   selectCanUndo,
@@ -100,7 +100,6 @@ export function useEditorController({
 
   const {
     editor,
-    applyTransaction,
     addImageItem,
     deleteNode,
     deleteSelectedNodes,
@@ -164,8 +163,8 @@ export function useEditorController({
     reorderFavorite,
     saveSelectionAsFavorite,
   } = useFavoritesController({
-    applyTransaction,
     availableFonts,
+    dispatch,
     document,
     registerAvailableFont,
     selectedNodeIds,
@@ -243,7 +242,7 @@ export function useEditorController({
     if (!fontsReady) {
       return;
     }
-    setMissingFontFamilies(findMissingFonts(document.fonts, availableFonts, failedFonts()));
+    setMissingFontFamilies(findMissingFonts(document.fonts, availableFonts));
   }, [availableFonts, document.fonts, fontsReady, setMissingFontFamilies]);
   useMissingGoogleFonts({
     missingFontFamilies,
@@ -272,8 +271,8 @@ export function useEditorController({
   });
 
   useEditorShortcuts({
-    applyTransaction,
     deleteSelectedNodes,
+    dispatch,
     duplicateSelectedNodes: wrappedDuplicateSelectedNodes,
     groupSelectedNodes,
     nudgeSelectedNodes,
@@ -293,7 +292,6 @@ export function useEditorController({
 
   return {
     actions: {
-      applyTransaction,
       deleteFavorite,
       deleteNode,
       renameFavorite,

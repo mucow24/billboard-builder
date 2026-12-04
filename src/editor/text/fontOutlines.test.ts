@@ -193,27 +193,55 @@ describe('the outlines of a text', () => {
     expect(peekRunOutline(run)?.outline).toMatchObject({ ok: true, fallback: {} });
   });
 
-  it('keep a file that could not be fetched or parsed as that, and never read it again', async () => {
-    registerTestFont('Thin', {}, { url: '/fonts/thin.ttf' });
+  it('keep a file that could not be parsed as that, and never parse it again', async () => {
     registerTestFont('Broken', {}, { bytes: new ArrayBuffer(2) });
 
-    requestRunOutline(text({}));
-    await answerFetch('/fonts/thin.ttf', null);
-    expect(await loadRunOutline(text({}))).toEqual({
-      outline: { ok: false, reason: 'no-bytes', fontFamily: 'Thin' },
-      fallbackUnavailable: false,
-    });
     expect((await loadRunOutline(text({ fontFamily: 'Broken' }))).outline).toEqual({
       ok: false,
       reason: 'parse-failed',
       fontFamily: 'Broken',
     });
 
-    requestRunOutline(text({}));
     requestRunOutline(text({ fontFamily: 'Broken' }));
+    await loadRunOutline(text({ fontFamily: 'Broken' }));
+    await fontOutlinesSettled();
+    expect(parseOutlineFont).toHaveBeenCalledTimes(1);
+  });
+
+  // A failed fetch may be a blip of the network: the next export fetches the
+  // file again. The canvas, which asks on every redraw, does not, or it
+  // would fetch in a loop while the network is down.
+  it('fetch a file whose fetch failed again at the next export, and not for the canvas', async () => {
+    registerTestFont('Thin', {}, { url: '/fonts/thin.ttf' });
+
+    const failed = loadRunOutline(text({}));
+    await answerFetch('/fonts/thin.ttf', null);
+    expect(await failed).toEqual({
+      outline: { ok: false, reason: 'no-bytes', fontFamily: 'Thin' },
+      fallbackUnavailable: false,
+    });
+
+    requestRunOutline(text({}));
     await fontOutlinesSettled();
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(parseOutlineFont).toHaveBeenCalledTimes(1);
+    expect(peekRunOutline(text({}))?.outline).toMatchObject({ ok: false, reason: 'no-bytes' });
+
+    fetches.clear();
+    const again = loadRunOutline(text({}));
+    await answerFetch('/fonts/thin.ttf', bytesOf(fakeOutlineFont));
+    expect((await again).outline).toEqual({ ok: true, font: fakeOutlineFont });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(peekRunOutline(text({}))?.outline).toEqual({ ok: true, font: fakeOutlineFont });
+  });
+
+  it('fetch a file again at the next export where the fetch threw', async () => {
+    registerTestFont('Thin', {}, { url: '/fonts/thin.ttf' });
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    expect((await loadRunOutline(text({}))).outline).toMatchObject({ ok: false, reason: 'no-bytes' });
+    const again = loadRunOutline(text({}));
+    await answerFetch('/fonts/thin.ttf', bytesOf(fakeOutlineFont));
+    expect((await again).outline).toEqual({ ok: true, font: fakeOutlineFont });
   });
 
   it('come from a file registered later from then on, keeping what was read of the earlier one', async () => {

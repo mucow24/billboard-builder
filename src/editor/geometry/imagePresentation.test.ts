@@ -33,7 +33,7 @@ function pictureToFrame(st: ImageSourceTransform, mirror: boolean, point: Pt): P
 }
 
 /** The picture's footprint in the frame, unmirrored: turned about its own top-left (st.x, st.y). */
-function pictureBounds(st: ImageSourceTransform, mirror = false) {
+function pictureBounds(st: ImageSourceTransform, mirror: boolean) {
   const corners = [
     { x: 0, y: 0 },
     { x: st.width, y: 0 },
@@ -58,7 +58,7 @@ describe('getImageNodePresentation', () => {
     'mirrors a picture turned %s degrees in place, about its own vertical axis',
     (rotation) => {
       const st: ImageSourceTransform = { x: 100, y: 10, width: 200, height: 100, rotation };
-      expect(pictureBounds(st, true)).toEqual(pictureBounds(st));
+      expect(pictureBounds(st, true)).toEqual(pictureBounds(st, false));
       // Each point of the mirrored picture is where the unmirrored picture has
       // the point across its own width.
       for (const point of [
@@ -97,7 +97,7 @@ describe('scaleImageSourceTransform', () => {
     { rotation: 180, st: { x: 200, y: 100, width: 200, height: 100 }, frame: { w: 200, h: 100 } },
   ])('keeps a picture turned $rotation degrees filling its frame', ({ rotation, st, frame }) => {
     const before: ImageSourceTransform = { ...st, rotation };
-    expect(pictureBounds(before)).toEqual({ left: 0, top: 0, right: frame.w, bottom: frame.h });
+    expect(pictureBounds(before, false)).toEqual({ left: 0, top: 0, right: frame.w, bottom: frame.h });
 
     for (const [ratioX, ratioY] of [
       [2, 1],
@@ -106,7 +106,7 @@ describe('scaleImageSourceTransform', () => {
     ]) {
       const after = scaleImageSourceTransform(before, ratioX, ratioY);
       expect(after.rotation).toBe(rotation);
-      expect(pictureBounds(after)).toEqual({
+      expect(pictureBounds(after, false)).toEqual({
         left: 0,
         top: 0,
         right: round(frame.w * ratioX),

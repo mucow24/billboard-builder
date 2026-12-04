@@ -16,11 +16,14 @@ describe('formatSvgExportWarnings', () => {
     );
   });
 
-  it('says a font file could not be loaded', () => {
+  it('says a font file could not be loaded, and that the next export tries again', () => {
     expect(formatSvgExportWarnings([warning('Headline', 'Acme', 'no-bytes')])).toBe(
       "Can't export to SVG. The font file of “Headline” (Acme) could not be loaded: " +
-        'upload the font again, or switch to another. You can still export as PNG.',
+        'export again to try once more, or switch to another font. You can still export as PNG.',
     );
+    expect(
+      formatSvgExportWarnings([warning('Headline', 'Acme', 'no-bytes'), warning('Price', 'Bolt', 'no-bytes')]),
+    ).toContain('could not be loaded: export again to try once more, or switch to other fonts.');
   });
 
   it('says a font file could not be read', () => {
@@ -64,6 +67,31 @@ describe('formatSvgExportWarnings', () => {
       "Can't export to SVG. “Headline” (Arial) and “Tagline” (Impact) use system fonts, which cannot be put " +
         'into an SVG: switch them to bundled or uploaded fonts. The font file of “Price” (Acme) could not be ' +
         'read: switch it to another font. You can still export as PNG.',
+    );
+  });
+
+  // Decision 13 of the plan to A: an SVG export that refuses a text says that
+  // PNG export still works, whatever the reason. A reason added to the type
+  // fails to compile here until it is listed.
+  it('says for every reason, alone or with others, that PNG export still works', () => {
+    const reasons = Object.keys({
+      'system-font': true,
+      'no-bytes': true,
+      'parse-failed': true,
+      'font-missing': true,
+      'fallback-unavailable': true,
+    } satisfies Record<OutlineUnavailableReason, true>) as OutlineUnavailableReason[];
+
+    for (const reason of reasons) {
+      expect(formatSvgExportWarnings([warning('Headline', 'Acme', reason)])).toMatch(
+        /^Can't export to SVG\. .+ You can still export as PNG\.$/,
+      );
+      expect(
+        formatSvgExportWarnings([warning('Headline', 'Acme', reason), warning('Price', 'Bolt', reason)]),
+      ).toMatch(/ You can still export as PNG\.$/);
+    }
+    expect(formatSvgExportWarnings(reasons.map((reason) => warning(reason, 'Acme', reason)))).toMatch(
+      /[^.]\. You can still export as PNG\.$/,
     );
   });
 

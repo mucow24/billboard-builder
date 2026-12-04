@@ -252,28 +252,30 @@ export function isVariantMissing(
 
 /**
  * The families a document references that the session has no font for, or not
- * every font it needs. A reference is to a font of its own kind, with one
+ * every font it references. A reference is to a font of its own kind, with one
  * exception: a bundled font that is no longer shipped is supplied by an
- * imported font of its family. A family also counts as missing where the file
- * a reference names, by its weight and style, is not available although
- * another file of the family is, and where a bundled file of it failed to load
- * (`failed`, the registry's `failedFonts`) and no other file has its weight and
- * style (see `isVariantMissing`).
+ * imported font of its family. A family also counts as missing where the
+ * variant a reference names, by its file's weight and style, is missing
+ * (`isVariantMissing`) although another file of the family is available.
+ *
+ * Only the variants the document references count. A bundled file of another
+ * variant that failed to load does not: the list feeds the import of missing
+ * fonts from Google Fonts (`useMissingGoogleFonts`), which would download the
+ * family's referenced files, register them over the bundled faces that loaded
+ * and store them. SVG export still checks each variant it draws
+ * (`isVariantMissing` with `failedFonts`).
  */
 export function findMissingFonts(
   fonts: DocumentFontReference[],
   availableFonts: UploadedFont[],
-  failed: readonly UploadedFont[] = [],
 ): string[] {
-  const ownFileMissing = (reference: DocumentFontReference) => {
+  const referencedVariantMissing = (reference: DocumentFontReference) => {
     if (availableFonts.some((font) => font.family === reference.family && font.sourceName === reference.sourceName)) {
       return false;
     }
     const referenced = referencedVariant(reference);
-    return referenced !== null && !availableFonts.some((font) => isVariant(font, referenced));
+    return referenced !== null && isVariantMissing(referenced, [reference], availableFonts, []);
   };
-  const failedFileMissing = (reference: DocumentFontReference) =>
-    failed.some((font) => font.family === reference.family && isVariantMissing(font, [], availableFonts, failed));
   return fonts
     .filter((font) => font.kind !== 'system')
     .filter(
@@ -283,8 +285,7 @@ export function findMissingFonts(
             availableFont.family === font.family &&
             (availableFont.kind === font.kind || font.kind === 'bundled')
         ) ||
-        ownFileMissing(font) ||
-        failedFileMissing(font)
+        referencedVariantMissing(font)
     )
     .map((font) => font.family)
     .filter((family, index, list) => list.indexOf(family) === index);

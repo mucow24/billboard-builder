@@ -284,8 +284,8 @@ test.describe('editor smoke flows', () => {
     const groupedDocument = createGroupedProjectDocument([
       createGroupNodeFixture(
         [
-          createRectangleFixture({ id: 'infra-rect', name: 'Infra Rect', x: 160, y: 180, width: 180, height: 120, zIndex: 0 }),
-          createTextFixture({ id: 'infra-text', name: 'Infra Text', x: 220, y: 210, width: 220, height: 80, text: 'Infrastructure text', zIndex: 1 }),
+          createRectangleFixture({ id: 'infra-rect', name: 'Infra Rect', x: 160, y: 180, width: 180, height: 120 }),
+          createTextFixture({ id: 'infra-text', name: 'Infra Text', x: 220, y: 210, width: 220, height: 80, text: 'Infrastructure text' }),
         ],
         { id: 'infra-group', name: 'Infrastructure Group' },
       ),

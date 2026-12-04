@@ -39,8 +39,8 @@ async function readLeafPositions(page: Page) {
   return positions;
 }
 
-function rectangle(id: string, x: number, zIndex: number) {
-  return createRectangleFixture({ id, name: id, x, y: 200, width: 120, height: 100, zIndex });
+function rectangle(id: string, x: number) {
+  return createRectangleFixture({ id, name: id, x, y: 200, width: 120, height: 100 });
 }
 
 test.describe('canvas selection and drag gestures', () => {
@@ -48,12 +48,12 @@ test.describe('canvas selection and drag gestures', () => {
     page,
   }) => {
     const document = createGroupedProjectDocument([
-      createGroupNodeFixture([rectangle('locked-a', 160, 0), rectangle('locked-b', 340, 1)], {
+      createGroupNodeFixture([rectangle('locked-a', 160), rectangle('locked-b', 340)], {
         id: 'locked-group',
         name: 'Locked Group',
       }),
-      rectangle('loose-c', 560, 2),
-      rectangle('loose-d', 740, 3),
+      rectangle('loose-c', 560),
+      rectangle('loose-d', 740),
     ]);
 
     await openFreshEditor(page);
@@ -98,11 +98,11 @@ test.describe('canvas selection and drag gestures', () => {
     const document = createGroupedProjectDocument([
       createGroupNodeFixture(
         [
-          createGroupNodeFixture([rectangle('inner-b1', 160, 0), rectangle('inner-b2', 340, 1)], {
+          createGroupNodeFixture([rectangle('inner-b1', 160), rectangle('inner-b2', 340)], {
             id: 'inner-group',
             name: 'Inner',
           }),
-          rectangle('outer-c', 560, 2),
+          rectangle('outer-c', 560),
         ],
         { id: 'outer-group', name: 'Outer' },
       ),
@@ -183,7 +183,7 @@ test.describe('canvas selection and drag gestures', () => {
     page,
   }) => {
     const document = createGroupedProjectDocument([
-      createGroupNodeFixture([rectangle('drilled-a', 160, 0), rectangle('drilled-b', 400, 1)], {
+      createGroupNodeFixture([rectangle('drilled-a', 160), rectangle('drilled-b', 400)], {
         id: 'drilled-group',
         name: 'Drilled Group',
       }),
@@ -274,7 +274,7 @@ test.describe('canvas selection and drag gestures', () => {
   }) => {
     const document = createGroupedProjectDocument([
       createGroupNodeFixture(
-        [rectangle('sibling-x', 160, 0), rectangle('sibling-y', 340, 1), rectangle('sibling-w', 520, 2)],
+        [rectangle('sibling-x', 160), rectangle('sibling-y', 340), rectangle('sibling-w', 520)],
         { id: 'sibling-group', name: 'Sibling Group' },
       ),
     ]);
@@ -321,7 +321,7 @@ test.describe('canvas selection and drag gestures', () => {
   });
 
   test('ST-23 a drag or resize whose release is lost is cancelled', async ({ page }) => {
-    const project = createGroupedProjectDocument([rectangle('lost-release', 300, 0)]);
+    const project = createGroupedProjectDocument([rectangle('lost-release', 300)]);
     // The rectangle spans (300,200)-(420,300).
     const center = { x: 360, y: 250 };
 

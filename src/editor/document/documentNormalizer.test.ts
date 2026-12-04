@@ -16,8 +16,9 @@ import { createGroupNode } from './sceneGraph';
 import {
   normalizeProjectDocument,
 } from './documentNormalizer';
-import type { BandsGeneratorParams, GeneratorCanvasItem, ImageCanvasItem } from './documentTypes';
+import type { GeneratorCanvasItem, ImageCanvasItem } from './documentTypes';
 import { getAllGenerators } from '../generators';
+import type { BandsGeneratorParams } from '../generators/bandsGenerator';
 import { rgba } from '../color/colorUtils';
 
 describe('document normalizer', () => {
@@ -233,7 +234,6 @@ describe('document normalizer', () => {
       originalWidth: 40,
       originalHeight: 20,
     });
-    imageItem.zIndex = 3;
     imageItem.adjustments = {
       brightness: 250,
       contrast: -10,
@@ -249,14 +249,13 @@ describe('document normalizer', () => {
     imageItem.mirrorHorizontal = true;
 
     const textItem = createTextItem({
-      zIndex: 1,
       fontFamily: 'System Sans',
     });
     textItem.padding = { top: -4, right: Number.POSITIVE_INFINITY, bottom: 12, left: -2 };
 
     const group = createGroupNode([
       textItem,
-      createLineItem({ zIndex: 2 }),
+      createLineItem(),
     ]);
     group.opacity = 3;
 
@@ -264,7 +263,7 @@ describe('document normalizer', () => {
       version: 2,
       nodes: [
         {
-          ...createRectangleItem({ zIndex: 4 }),
+          ...createRectangleItem(),
           shadow: { color: '#000000ff' } as never,
         },
         imageItem,
@@ -301,7 +300,6 @@ describe('document normalizer', () => {
         tintStrength: 100,
       },
       mirrorHorizontal: true,
-      zIndex: 1,
     });
     expect(normalized.nodes[2]).toMatchObject({
       kind: 'group',
@@ -313,12 +311,10 @@ describe('document normalizer', () => {
     expect(normalized.nodes[2].children[0]).toMatchObject({
       kind: 'text',
       padding: { top: -4, right: 0, bottom: 12, left: -2 },
-      zIndex: 2,
     });
     expect(normalized.nodes[2].children[1]).toMatchObject({
       kind: 'polygon',
       closed: false,
-      zIndex: 3,
     });
     expect(normalized.fonts).toEqual([
       { family: 'System Sans', sourceName: 'system', kind: 'system' },
@@ -567,7 +563,6 @@ describe('document normalizer', () => {
       rotation: 0,
       scaleX: 1,
       scaleY: 1,
-      zIndex: 0,
       locked: true,
       lockAspectRatio: false,
       hidden: false,
@@ -817,12 +812,18 @@ describe('document normalizer', () => {
     expect((normalized.nodes[1] as GeneratorCanvasItem).generatorParams).toBe(shapes.generatorParams);
   });
 
-  // Every number setting of every generator, set to a decimal: the ones the
-  // inspector marks as whole numbers come back rounded, the others untouched.
+  // Every number setting of every generator, set to a decimal its box accepts:
+  // the ones the inspector marks as whole numbers come back rounded, the
+  // others untouched.
   const numberFields = getAllGenerators().flatMap((spec) =>
     spec.fields
       .filter((field) => field.type === 'range')
-      .map((field) => ({ generatorType: spec.type, key: field.key, integer: Boolean(field.integer) })),
+      .map((field) => ({
+        generatorType: spec.type,
+        key: field.key,
+        integer: Boolean(field.integer),
+        decimal: Math.max(field.textMin ?? 0, 0) + 0.25,
+      })),
   );
 
   it.each(numberFields.filter((field) => field.integer))(
@@ -846,9 +847,9 @@ describe('document normalizer', () => {
 
   it.each(numberFields.filter((field) => !field.integer))(
     'leaves a decimal in the setting $key of a $generatorType layer',
-    ({ generatorType, key }) => {
+    ({ generatorType, key, decimal }) => {
       const layer = createGeneratorItem(generatorType, 1024, 1024);
-      const decimalParams = { ...layer.generatorParams, [key]: 0.25 };
+      const decimalParams = { ...layer.generatorParams, [key]: decimal };
 
       const normalized = normalizeProjectDocument({
         version: 2,
@@ -856,7 +857,7 @@ describe('document normalizer', () => {
         fonts: [],
       });
 
-      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({ [key]: 0.25 });
+      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({ [key]: decimal });
     },
   );
 
@@ -929,6 +930,44 @@ describe('document normalizer', () => {
       'zigzags.count',
     ]);
   });
+
+  // The normalizer builds a layer's settings from the keys of its defaults,
+  // each from its field: a field whose key the defaults lack would be dropped,
+  // and a default with no field is kept only by type.
+  it.each(getAllGenerators().map((spec) => ({ spec, type: spec.type })))(
+    'has a field for every setting of a $type layer, and only those',
+    ({ spec }) => {
+      const defaultKeys = Object.keys(spec.createDefaultParams());
+      const fieldKeys = spec.fields.map((field) => field.key);
+
+      expect(fieldKeys.filter((key) => !defaultKeys.includes(key))).toEqual([]);
+      expect(defaultKeys.filter((key) => !fieldKeys.includes(key))).toEqual(
+        spec.type === 'bands' ? ['generatorType', 'stripeCentered'] : ['generatorType'],
+      );
+    },
+  );
+
+  const rangeFields = getAllGenerators().flatMap((spec) =>
+    spec.fields
+      .filter((field) => field.type === 'range')
+      .map((field) => ({ generatorType: spec.type, key: field.key })),
+  );
+
+  it.each(rangeFields.flatMap((field) => [NaN, Infinity].map((value) => ({ ...field, value }))))(
+    'gives the setting $key of a $generatorType layer its default for $value',
+    ({ generatorType, key, value }) => {
+      const layer = createGeneratorItem(generatorType, 1024, 1024);
+      const params = { ...layer.generatorParams, [key]: value };
+
+      const normalized = normalizeProjectDocument({
+        version: 2,
+        nodes: [{ ...layer, generatorParams: params } as GeneratorCanvasItem],
+        fonts: [],
+      });
+
+      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toEqual(layer.generatorParams);
+    },
+  );
 
   it('keeps the locked and hidden state of a group', () => {
     const group = { ...createGroupNode([createRectangleItem()]), locked: true, hidden: true };

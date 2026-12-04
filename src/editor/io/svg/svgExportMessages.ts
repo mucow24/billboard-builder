@@ -32,8 +32,8 @@ function reasonSentence(reason: OutlineUnavailableReason, warnings: readonly Svg
         : `${layers} use system fonts, which cannot be put into an SVG: switch them to bundled or uploaded fonts.`;
     case 'no-bytes':
       return one
-        ? `The font file of ${layers} could not be loaded: upload the font again, or switch to another.`
-        : `The font files of ${layers} could not be loaded: upload the fonts again, or switch to others.`;
+        ? `The font file of ${layers} could not be loaded: export again to try once more, or switch to another font.`
+        : `The font files of ${layers} could not be loaded: export again to try once more, or switch to other fonts.`;
     case 'parse-failed':
       return one
         ? `The font file of ${layers} could not be read: switch it to another font.`
