@@ -76,7 +76,10 @@ describe('IndexedDbDocumentLibraryStore', () => {
 
     await expect(library.readEntries()).resolves.toEqual([entry('a', 'First')]);
     await expect(library.readPreviews()).resolves.toHaveLength(1);
-    await expect(workingCopy.read()).resolves.toBe('{"working":true}');
+    await expect(workingCopy.readWorkingCopy((raw) => raw)).resolves.toEqual({
+      kind: 'ok',
+      value: '{"working":true}',
+    });
     await expect(workingCopy.readDocumentId()).resolves.toBe('a');
   });
 });

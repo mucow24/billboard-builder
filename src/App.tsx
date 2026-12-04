@@ -12,6 +12,7 @@ import { CanvasStage } from './editor/rendering/CanvasStage';
 import { getGoogleFontsApiKey } from './editor/fonts/googleFonts/googleFontsApi';
 import { DocumentLibraryDialog } from './editor/ui/DocumentLibraryDialog';
 import { GoogleFontImportDialog } from './editor/ui/GoogleFontImportDialog';
+import { SetAsideBanner } from './editor/ui/SetAsideBanner';
 import { UnsavedChangesDialog } from './editor/ui/UnsavedChangesDialog';
 import { ToolPalette } from './editor/ui/ToolPalette';
 import { Toolbar } from './editor/ui/Toolbar';
@@ -93,6 +94,8 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
       deleteFavorite,
       deleteNode,
       deleteSelectedNodes,
+      discardSetAside,
+      downloadSetAside,
       renameFavorite,
       recolorFavorite,
       reorderFavorite,
@@ -153,6 +156,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
       selectedNode,
       selectedNodeIds,
       favorites,
+      setAsideRecords,
     },
   } = useEditorController({
     dialogOpen: googleFontDialogOpen && googleFontsApiKey !== null,
@@ -386,6 +390,16 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
                 {errorMessage}
               </div>
             ) : null}
+
+            <SetAsideBanner
+              records={setAsideRecords}
+              onDownload={(id) => {
+                void downloadSetAside(id);
+              }}
+              onDiscard={(id) => {
+                void discardSetAside(id);
+              }}
+            />
 
             <div ref={toolPaletteRef} className="overlay-tools">
               <ToolPalette

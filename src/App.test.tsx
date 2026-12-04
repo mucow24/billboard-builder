@@ -15,6 +15,7 @@ import {
 import { collectLeafItems, DUPLICATE_ITEM_OFFSET } from './editor/document/sceneGraph';
 import type { PersistedUploadedFont } from './editor/fonts';
 import { useEditorStore } from './editor/state/store';
+import { resetAppStatus } from './app/appStatus';
 import { clearDocumentLibrary } from './test/documentLibrary';
 import { resetEditorStore } from './test/editorStore';
 import { settleRender } from './test/settleRender';
@@ -29,15 +30,14 @@ const {
   mockCanvasPersistenceService: {
     load: vi.fn().mockResolvedValue(null),
     save: vi.fn().mockResolvedValue(undefined),
-    clear: vi.fn().mockResolvedValue(undefined),
     loadDocumentId: vi.fn().mockResolvedValue(null),
   },
   mockImportImageFile: vi.fn(),
   mockRegisterUploadedFontBytes: vi.fn(),
   mockFavoriteLibraryService: {
-    load: vi.fn(() => []),
+    load: vi.fn(() => ({ favorites: [], unreadable: null })),
     save: vi.fn(),
-    clear: vi.fn(),
+    setAside: vi.fn().mockResolvedValue(undefined),
   },
   mockUploadedFontPersistenceService: {
     clear: vi.fn().mockResolvedValue(undefined),
@@ -147,11 +147,10 @@ describe('App shell', () => {
     await clearDocumentLibrary();
     mockCanvasPersistenceService.load.mockResolvedValue(null);
     mockCanvasPersistenceService.save.mockResolvedValue(undefined);
-    mockCanvasPersistenceService.clear.mockResolvedValue(undefined);
     mockImportImageFile.mockReset();
     mockRegisterUploadedFontBytes.mockReset();
-    mockFavoriteLibraryService.clear.mockReset();
-    mockFavoriteLibraryService.load.mockReturnValue([]);
+    mockFavoriteLibraryService.load.mockReturnValue({ favorites: [], unreadable: null });
+    resetAppStatus();
     mockFavoriteLibraryService.save.mockReset();
     mockUploadedFontPersistenceService.clear.mockReset();
     mockUploadedFontPersistenceService.loadByReferences.mockResolvedValue([]);

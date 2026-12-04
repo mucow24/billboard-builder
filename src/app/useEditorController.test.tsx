@@ -12,6 +12,7 @@ import {
 import { collectLeafItems } from '../editor/document/sceneGraph';
 import { parseFontSourceName, type PersistedUploadedFont } from '../editor/fonts';
 import { useEditorStore } from '../editor/state/store';
+import { resetAppStatus } from './appStatus';
 import { loadDocumentLibrarySession } from './documentLibrarySession';
 import { defaultDocumentLibraryService } from '../editor/persistence/documentLibraryService';
 import { clearDocumentLibrary } from '../test/documentLibrary';
@@ -32,7 +33,6 @@ const {
   mockCanvasPersistenceService: {
     load: vi.fn().mockResolvedValue(null),
     save: vi.fn().mockResolvedValue(undefined),
-    clear: vi.fn().mockResolvedValue(undefined),
     loadDocumentId: vi.fn().mockResolvedValue(null),
   },
   mockDownloadProject: vi.fn(),
@@ -43,9 +43,9 @@ const {
   mockRegisterFontFile: vi.fn(),
   mockRegisterUploadedFontBytes: vi.fn(),
   mockFavoriteLibraryService: {
-    load: vi.fn(() => []),
+    load: vi.fn(() => ({ favorites: [] as unknown[], unreadable: null as unknown })),
     save: vi.fn(),
-    clear: vi.fn(),
+    setAside: vi.fn().mockResolvedValue(undefined),
   },
   mockUploadedFontPersistenceService: {
     clear: vi.fn().mockResolvedValue(undefined),
@@ -163,8 +163,9 @@ describe('useEditorController', () => {
     mockReadProjectFile.mockReset();
     mockRegisterFontFile.mockReset();
     mockRegisterUploadedFontBytes.mockReset();
-    mockFavoriteLibraryService.clear.mockReset();
-    mockFavoriteLibraryService.load.mockReturnValue([]);
+    mockFavoriteLibraryService.load.mockReturnValue({ favorites: [], unreadable: null });
+    // As startup leaves it when everything stored could be read.
+    resetAppStatus({ setAside: [] });
     mockFavoriteLibraryService.save.mockReset();
     mockUploadedFontPersistenceService.clear.mockReset();
     mockUploadedFontPersistenceService.loadByReferences.mockReset();
@@ -652,7 +653,7 @@ describe('useEditorController', () => {
         updatedAt: '2025-01-01T00:00:00.000Z',
       },
     ];
-    mockFavoriteLibraryService.load.mockReturnValue(persistedFavorites as never);
+    mockFavoriteLibraryService.load.mockReturnValue({ favorites: persistedFavorites, unreadable: null } as never);
     mockUploadedFontPersistenceService.loadByReferences.mockResolvedValue([
       {
         family: 'Poster Sans',
@@ -738,7 +739,7 @@ describe('useEditorController', () => {
         updatedAt: '2025-01-01T00:00:00.000Z',
       },
     ];
-    mockFavoriteLibraryService.load.mockReturnValue(retainedFavorites as never);
+    mockFavoriteLibraryService.load.mockReturnValue({ favorites: retainedFavorites, unreadable: null } as never);
     const libraryFont = {
       family: 'Library Font',
       sourceName: 'LibraryFont-Regular.ttf',
@@ -960,7 +961,7 @@ describe('useEditorController', () => {
         createdAt: '2026-01-01T00:00:00.000Z',
         updatedAt: '2026-01-01T00:00:00.000Z',
       };
-      mockFavoriteLibraryService.load.mockReturnValue([savedBeforeTheBoldUpload] as never);
+      mockFavoriteLibraryService.load.mockReturnValue({ favorites: [savedBeforeTheBoldUpload], unreadable: null } as never);
       mockUploadedFontPersistenceService.loadByReferences.mockResolvedValue([storedFonts[1]]);
 
       const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
@@ -1003,7 +1004,7 @@ describe('useEditorController', () => {
       createdAt: '2026-03-02T00:00:00.000Z',
       updatedAt: '2026-03-02T00:00:00.000Z',
     };
-    mockFavoriteLibraryService.load.mockReturnValue([favA, favB] as never);
+    mockFavoriteLibraryService.load.mockReturnValue({ favorites: [favA, favB], unreadable: null } as never);
 
     const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
 
@@ -1033,7 +1034,7 @@ describe('useEditorController', () => {
       createdAt: '2026-03-01T00:00:00.000Z',
       updatedAt: '2026-03-01T00:00:00.000Z',
     };
-    mockFavoriteLibraryService.load.mockReturnValue([favA] as never);
+    mockFavoriteLibraryService.load.mockReturnValue({ favorites: [favA], unreadable: null } as never);
 
     const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
 

@@ -12,6 +12,7 @@ import { useFavoritesController } from './useFavoritesController';
 import { useFileIOController } from './useFileIOController';
 import { useFontController } from './useFontController';
 import { useMissingGoogleFonts } from './useMissingGoogleFonts';
+import { useSetAside } from './useSetAside';
 import { useUploadedFontPersistence } from './useUploadedFontPersistence';
 import { findMissingFonts } from '../editor/fonts';
 import {
@@ -54,7 +55,7 @@ interface UseEditorControllerArgs {
  * The editor's state and actions. Mount it only once startup has put the saved
  * canvas in the store and read the library (`useEditorStartup`): from its first
  * render the document is autosaved, and stored fonts that nothing references
- * are deleted.
+ * are deleted, unless something stored could not be read (`appStatus`).
  */
 export function useEditorController({
   dialogOpen = false,
@@ -151,6 +152,7 @@ export function useEditorController({
 
   const {
     favorites,
+    favoritesComplete,
     favoritesReady,
     deleteFavorite,
     insertFavorite,
@@ -167,11 +169,12 @@ export function useEditorController({
     setErrorMessage,
   });
 
-  const { favoriteFontFiles, favoriteFontNames, toggleFavoriteFont } = useFavoriteFontsController({
-    availableFonts,
-    registerAvailableFont,
-    setErrorMessage,
-  });
+  const { favoriteFontFiles, favoriteFontNames, favoriteFontsComplete, toggleFavoriteFont } =
+    useFavoriteFontsController({
+      availableFonts,
+      registerAvailableFont,
+      setErrorMessage,
+    });
 
   const { handleFontUpload, handleGoogleFontImport } = useFontController({
     registerAvailableFont,
@@ -239,7 +242,12 @@ export function useEditorController({
     importGoogleFont: (request) => handleGoogleFontImport(request, { clearError: false }),
   });
 
-  useCanvasPersistence({ document, documentId: libraryState.documentId });
+  const setAside = useSetAside(setErrorMessage);
+  useCanvasPersistence({
+    document,
+    documentId: libraryState.documentId,
+    enabled: setAside.autosaveEnabled,
+  });
   useUploadedFontPersistence({
     documentFonts: document.fonts,
     favoriteFontFiles,
@@ -247,6 +255,7 @@ export function useEditorController({
     favoritesReady,
     libraryFonts,
     libraryReady: libraryState.entriesKnown,
+    storageRead: setAside.allStorageRead && favoritesComplete && favoriteFontsComplete,
   });
 
   useEditorShortcuts({
@@ -278,7 +287,9 @@ export function useEditorController({
       recolorFavorite,
       reorderFavorite,
       deleteSelectedNodes,
+      discardSetAside: setAside.discard,
       dispatch,
+      downloadSetAside: setAside.download,
       clearPendingCollapsedGroupIds,
       duplicateSelectedNodes: wrappedDuplicateSelectedNodes,
       groupSelectedNodes,
@@ -349,6 +360,7 @@ export function useEditorController({
       selectedNode,
       selectedNodeIds,
       favorites,
+      setAsideRecords: setAside.records,
     },
   };
 }

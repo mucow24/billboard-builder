@@ -111,6 +111,12 @@ button {
   color: #fee2e2;
 }
 
+.app-status-warning {
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(120, 53, 15, 0.82);
+  color: #fef3c7;
+}
+
 .app-status-success {
   border: 1px solid rgba(74, 222, 128, 0.36);
   background: rgba(20, 83, 45, 0.42);

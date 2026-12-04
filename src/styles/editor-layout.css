@@ -60,6 +60,51 @@
   max-width: min(32rem, calc(100vw - 1.5rem));
 }
 
+/* Kept clear of the tools at the top left and of the inspector at the right. */
+.set-aside-banner {
+  position: absolute;
+  bottom: var(--overlay-edge);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 21;
+  width: max-content;
+  max-width: min(36rem, calc(100vw - 1.5rem));
+  pointer-events: auto;
+}
+
+.set-aside-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.set-aside-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.set-aside-item + .set-aside-item {
+  margin-top: 0.5rem;
+}
+
+.set-aside-message,
+.set-aside-note {
+  margin: 0;
+}
+
+.set-aside-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.4rem;
+}
+
+.set-aside-note {
+  margin-top: 0.5rem;
+  font-size: 0.85em;
+  opacity: 0.85;
+}
+
 .overlay-tools {
   position: absolute;
   top: 0;

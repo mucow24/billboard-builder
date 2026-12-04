@@ -7,6 +7,11 @@ interface UseCanvasPersistenceArgs {
   document: ProjectDocument;
   /** The id of the library document `document` is the working copy of. */
   documentId: string;
+  /**
+   * False while autosave is off (`selectAutosaveEnabled`): nothing is
+   * stored, not even when the page goes away.
+   */
+  enabled?: boolean;
 }
 
 /**
@@ -18,8 +23,15 @@ interface UseCanvasPersistenceArgs {
  * The library version of the document is a separate thing, written only by
  * `useDocumentLibraryController`.
  */
-export function useCanvasPersistence({ document, documentId }: UseCanvasPersistenceArgs) {
+export function useCanvasPersistence({
+  document,
+  documentId,
+  enabled = true,
+}: UseCanvasPersistenceArgs) {
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
     let pending = true;
     const save = () => {
       if (!pending) {
@@ -47,5 +59,5 @@ export function useCanvasPersistence({ document, documentId }: UseCanvasPersiste
       window.removeEventListener('pagehide', save);
       window.document.removeEventListener('visibilitychange', saveWhenHidden);
     };
-  }, [document, documentId]);
+  }, [document, documentId, enabled]);
 }

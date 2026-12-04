@@ -5,8 +5,11 @@ import type { UploadedFont } from '../editor/document/documentTypes';
 import {
   FAVORITE_FONTS_STORAGE_KEY,
   loadFavoriteFonts,
+  readFavoriteFonts,
   saveFavoriteFonts,
 } from '../editor/persistence/favoriteFontsService';
+import { listSetAside, readSetAside } from '../editor/persistence/setAsideStore';
+import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
 import { useEditorStore } from '../editor/state/store';
 import * as uploadedFontPersistence from './uploadedFontPersistence';
 import {
@@ -77,13 +80,51 @@ describe('favorite fonts', () => {
     expect(addImportedFontFiles(next, AVAILABLE_FONTS)).toBe(next);
   });
 
-  it('reads stored favorites, and treats storage it cannot read as none', () => {
+  it('reads stored favorites, and keeps a payload it cannot read, saving nothing over it', () => {
     saveFavoriteFonts([{ name: 'Arial', files: [] }]);
     expect(loadFavoriteFonts()).toEqual([{ name: 'Arial', files: [] }]);
 
     window.localStorage.setItem(FAVORITE_FONTS_STORAGE_KEY, '{"version":7}');
     expect(loadFavoriteFonts()).toEqual([]);
-    expect(window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY)).toBe('{"version":7}');
+    expect(readFavoriteFonts()).toEqual({
+      fonts: [],
+      complete: false,
+      unreadable: { raw: '{"version":7}', reason: expect.any(String) },
+    });
+
+    expect(() => saveFavoriteFonts([{ name: 'Arial', files: [] }])).toThrow('could not be read');
+    expect(window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY)).toBe('{"version":7}');
+  });
+
+  describe('a stored payload that cannot be read', () => {
+    freshIndexedDbPerTest();
+
+    it('is set aside when the editor appears, and fonts can be starred again after', async () => {
+      window.localStorage.setItem(FAVORITE_FONTS_STORAGE_KEY, '{oops');
+      const setErrorMessage = vi.fn();
+      const { result } = renderHook(() =>
+        useFavoriteFontsController({
+          availableFonts: [],
+          registerAvailableFont: vi.fn(),
+          setErrorMessage,
+        }),
+      );
+      expect(result.current.favoriteFontsComplete).toBe(false);
+
+      await waitFor(() =>
+        expect(window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY)).toBeNull(),
+      );
+      const [record] = await listSetAside();
+      await expect(readSetAside(record!.id)).resolves.toMatchObject({
+        source: 'favorite-fonts',
+        raw: '{oops',
+      });
+
+      act(() => result.current.toggleFavoriteFont('Arial'));
+      expect(loadFavoriteFonts()).toEqual([{ name: 'Arial', files: [] }]);
+      expect(setErrorMessage).not.toHaveBeenCalledWith(expect.any(String));
+    });
   });
 
   it('keeps the favorites in the browser, with the imported files of each', () => {

@@ -12,18 +12,20 @@ export class CanvasPersistenceService {
     this.store = store;
   }
 
+  /**
+   * The saved canvas; null when there is none, or when it could not be read.
+   * A saved canvas that cannot be read is set aside, never deleted: it stays
+   * stored until the user discards it (`setAsideStore`). Rejects only when
+   * storage itself fails.
+   */
   async load(): Promise<ProjectDocument | null> {
-    const serializedDocument = await this.store.read();
-    if (!serializedDocument) {
-      return null;
+    const result = await this.store.readWorkingCopy((serializedDocument) =>
+      parseProjectDocument(JSON.parse(serializedDocument)),
+    );
+    if (result.kind === 'unreadable') {
+      console.warn('The saved canvas could not be read and was set aside.', result.setAside.reason);
     }
-
-    try {
-      return parseProjectDocument(JSON.parse(serializedDocument));
-    } catch {
-      await this.store.clear();
-      return null;
-    }
+    return result.kind === 'ok' ? result.value : null;
   }
 
   /** The id of the library document the saved canvas is a working copy of, if recorded. */
@@ -34,10 +36,6 @@ export class CanvasPersistenceService {
   /** Stores `document` as the saved canvas: the working copy of the library document `documentId`. */
   async save(document: ProjectDocument, documentId: string): Promise<void> {
     await this.store.write(serializeProjectDocument(document), documentId);
-  }
-
-  async clear(): Promise<void> {
-    await this.store.clear();
   }
 }
 
