@@ -20,19 +20,33 @@ const EDITOR_DATABASE_VERSION = 3;
  * The other bundled fonts may still be loading: see `waitForBundledFonts`.
  */
 export async function waitForEditor(page: Page) {
-  await expect(page.getByTestId('canvas-stage-root')).toBeVisible();
-  await expect(page.getByRole('toolbar', { name: 'Tools' })).toBeVisible();
-  // Wait for the test harness (its chunk loads after the editor) and for the
-  // Pixi <Application> to finish initializing: until the canvas is attached,
-  // any clickItem/dragItem call would throw. Generous timeout: under
+  // Each wait is a step of its own, so the report shows where a slow start
+  // spent its time (stage, harness chunk, or renderer).
+  await test.step('stage visible', async () => {
+    await expect(page.getByTestId('canvas-stage-root')).toBeVisible();
+    await expect(page.getByRole('toolbar', { name: 'Tools' })).toBeVisible();
+  });
+  // The test harness's chunk loads after the editor. Generous timeouts: under
   // workers=8 load, Pixi init has been observed to take well past 10s on a
-  // contended box; the poll exits the moment the harness reports ready.
-  await expect
-    .poll(() => isEditorReady(page), {
-      message: 'waiting for the test harness and the Pixi renderer',
-      timeout: 30_000,
-    })
-    .toBe(true);
+  // contended box; each poll exits the moment its condition holds.
+  await test.step('harness chunk', async () => {
+    await expect
+      .poll(() => page.evaluate(() => typeof window.__BB_TEST__?.state === 'function'), {
+        message: 'waiting for the test harness chunk',
+        timeout: 30_000,
+      })
+      .toBe(true);
+  });
+  // The Pixi <Application> must finish initializing: until the canvas is
+  // attached, any clickItem/dragItem call would throw.
+  await test.step('renderer ready', async () => {
+    await expect
+      .poll(() => isEditorReady(page), {
+        message: 'waiting for the Pixi renderer',
+        timeout: 30_000,
+      })
+      .toBe(true);
+  });
 }
 
 const STORAGE_PAGE_PATH = '/__bb-e2e-storage__';
@@ -63,7 +77,7 @@ export async function openFreshEditor(page: Page) {
   await test.step('open editor', async () => {
     await gotoStoragePage(page);
     await clearPersistence(page);
-    await page.goto(EDITOR_TEST_URL);
+    await test.step('page load', () => page.goto(EDITOR_TEST_URL));
     await waitForEditor(page);
   });
 }
@@ -76,7 +90,7 @@ export async function openEditorWithSavedCanvas(page: Page, payload: string | Re
   await test.step('open editor', async () => {
     await gotoStoragePage(page);
     await writeSavedCanvas(page, payload);
-    await page.goto(EDITOR_TEST_URL);
+    await test.step('page load', () => page.goto(EDITOR_TEST_URL));
     await waitForEditor(page);
   });
 }
