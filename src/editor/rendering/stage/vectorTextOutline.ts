@@ -12,7 +12,7 @@
  *
  * The browser does not hand out the edge of the bold shape, and working it
  * out as a path would take path offsetting. Drawing it takes neither: the SVG
- * export already has the glyphs' contours (`io/svg/svgText`), and the same two
+ * export already has the glyphs' contours (`text/outlineText`), and the same two
  * steps that make the outline there make it here, on a 2D canvas, with the
  * canvas's own path drawing:
  *
@@ -48,7 +48,6 @@ import { syntheticStyle } from '../../text/documentFontBytes';
 import { textItemsOf } from '../../io/svg/exportToSvg';
 import { fontVariantKey, resolveOutline } from '../../text/fontOutlineProvider';
 import { toSvgPaint } from '../../io/svg/svgColor';
-import type { SvgExportWarning } from '../../io/svg/svgExportTypes';
 import type {
   FontBytes,
   FontOutlineProvider,
@@ -58,7 +57,9 @@ import type {
   SyntheticFontStyle,
   TextOutlineShape,
 } from '../../text/types';
-import { textSvg } from '../../io/svg/svgText';
+import { layoutText } from '../../text/layoutText';
+import { outlineShapes } from '../../text/outlineText';
+import { getRenderBox } from '../../geometry/renderBox';
 import { emojiFallbackOutline, hasGlyphsFor } from '../../text/svgTextGlyphs';
 import { clampRasterResolution, getMaxTextureSize } from '../../geometry/rasterCaps';
 
@@ -296,23 +297,9 @@ export function _resetFontOutlines(): void {
  * contours to be had (a system font).
  */
 export function textOutlineShapes(item: TextCanvasItem, fontOutlines: FontOutlineProvider): TextOutlineShape[] | null {
-  const shapes: TextOutlineShape[] = [];
-  const warnings: SvgExportWarning[] = [];
-  textSvg(
-    item,
-    1,
-    {
-      fontOutlines,
-      measurer: canvasTextMeasure(),
-      // Text has nothing to rasterise.
-      rasterizer: { rasterizeGenerator: () => '' },
-      onTextOutline: (shape) => shapes.push(shape),
-    },
-    [],
-    warnings,
-  );
-  if (warnings.length > 0 || !shapes.some((shape) => shape.bold)) return null;
-  return shapes;
+  const measure = canvasTextMeasure();
+  const shapes = outlineShapes(item, layoutText(item, getRenderBox(item), measure), fontOutlines, measure);
+  return shapes?.some((shape) => shape.bold) ? shapes : null;
 }
 
 // ---------------------------------------------------------------------------

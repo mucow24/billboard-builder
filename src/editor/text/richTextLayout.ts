@@ -34,6 +34,8 @@ export interface RichTextFragment {
   x: number;
   /** Advance width of the fragment, letter spacing between its characters included. */
   width: number;
+  /** Measured advance width of `text`: kerning included, letter spacing left out. */
+  advance: number;
 }
 
 export interface RichTextLine {
@@ -147,8 +149,9 @@ export function layoutRichText(
     const fragments: RichTextFragment[] = [];
     let x = 0;
     for (const { text, run } of merged) {
-      const width = measure(text, run).advance + Math.max(graphemes(text).length - 1, 0) * letterSpacing;
-      fragments.push({ text, run, x, width });
+      const advance = measure(text, run).advance;
+      const width = advance + Math.max(graphemes(text).length - 1, 0) * letterSpacing;
+      fragments.push({ text, run, x, width, advance });
       x += width + letterSpacing;
     }
     return { fragments, width: fragments.length > 0 ? x - letterSpacing : 0 };

@@ -55,8 +55,6 @@ export const layerDebt = {
     'io/svg/browserSvgExport.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
     'io/svg/exportToSvg.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
     'io/svg/svgColor.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
-    'io/svg/svgExportTypes.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
-    'io/svg/svgText.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
   ],
 };
 

@@ -5,6 +5,9 @@ import type { TextCanvasItem } from '../../document/documentTypes';
 import { exportTextSvg } from '../../../test/exportTextSvg';
 import { fakeMeasurer, fakeOutlineFont, makeSvgDeps } from '../../../test/svgExportFakes';
 import { documentToSvg } from './documentToSvg';
+import { getRenderBox } from '../../geometry/renderBox';
+import { layoutText } from '../../text/layoutText';
+import { outlineShapes } from '../../text/outlineText';
 import type { GlyphPathStyle, SyntheticFontStyle, TextMeasure, TextOutlineShape } from '../../text/types';
 
 /**
@@ -160,19 +163,9 @@ describe('text with an outline', () => {
       synthetic?: SyntheticFontStyle,
       measurer: TextMeasure = fakeMeasurer,
     ): TextOutlineShape[] => {
-      const shapes: TextOutlineShape[] = [];
       const item = createTextItem({ id: 'layer', text: 'AB', fontSize: 64, ...overrides });
-      documentToSvg(
-        { ...createDefaultProjectDocument(), nodes: [item] },
-        {
-          ...makeSvgDeps({
-            fontOutlines: { getOutlineFont: () => ({ ok: true, font: fakeOutlineFont, synthetic }) },
-            measurer,
-          }),
-          onTextOutline: (shape) => shapes.push(shape),
-        },
-      );
-      return shapes;
+      const fonts = { getOutlineFont: () => ({ ok: true as const, font: fakeOutlineFont, synthetic }) };
+      return outlineShapes(item, layoutText(item, getRenderBox(item), measurer), fonts, measurer) ?? [];
     };
 
     it('tells nothing for a text without an outline', () => {

@@ -1,5 +1,5 @@
 import type { GeneratorCanvasItem } from '../../document/documentTypes';
-import type { FontOutlineProvider, OutlineUnavailableReason, TextMeasure, TextOutlineShape } from '../../text/types';
+import type { FontOutlineProvider, OutlineUnavailableReason, TextMeasure } from '../../text/types';
 
 export interface NodeRasterizer {
   /** Rasterize a full-canvas generator to a PNG data URL. */
@@ -10,12 +10,6 @@ export interface SvgExportDeps {
   fontOutlines: FontOutlineProvider;
   measurer: TextMeasure;
   rasterizer: NodeRasterizer;
-  /**
-   * Told every piece of a text item's outline as it is written (see
-   * `TextOutlineShape`). The canvas draws the outline of faked bold from these
-   * (`rendering/stage/vectorTextOutline`).
-   */
-  onTextOutline?: (shape: TextOutlineShape) => void;
 }
 
 /**
