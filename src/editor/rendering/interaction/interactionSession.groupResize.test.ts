@@ -20,8 +20,8 @@ import {
   type GroupRotateSession,
   type OwnedSelectionFrame,
   type SelectionFrame,
-  type SessionWithModifiers,
 } from './interactionSession';
+import { NO_MODIFIERS, type Modifiers } from './modifiers';
 import { buildSnapCandidates } from '../../geometry/snapping';
 import { getItemAABB, getItemSelectionPoints, getSelectionRenderBounds } from './selectionGeometry';
 import { localToStage, rotatePoint, stageToLocal } from '../../geometry/transform2d';
@@ -54,8 +54,8 @@ function startResize(handle: ResizeHandle, press: Point, frame: SelectionFrame, 
   return { session, selected };
 }
 
-function commitAt(session: SessionWithModifiers, pointer: Point, selected: CanvasItem[]) {
-  const resolved = resolveInteractionSession(session, pointer, { zoom: 1 });
+function commitAt(session: GroupResizeSession, modifiers: Modifiers, pointer: Point, selected: CanvasItem[]) {
+  const resolved = resolveInteractionSession(session, pointer, modifiers, { zoom: 1 });
   const commit = buildInteractionCommit(resolved, { nodes: selected, pointer, canvasBounds });
   if (commit.kind !== 'group' || !commit.selectionFrame) throw new Error('Expected a group commit.');
   return { resolved, commit, frame: commit.selectionFrame };
@@ -67,7 +67,7 @@ describe('group resize keeps the offset between the press and the handle', () =>
   it('moves the corner by the pointer travel, not onto the pointer', () => {
     // The bottom-right handle is at (300,140); the press lands 8 px past it.
     const { session, selected } = startResize('bottom-right', { x: 308, y: 148 }, upright);
-    const { frame, commit } = commitAt(session, { x: 309, y: 148 }, selected);
+    const { frame, commit } = commitAt(session, NO_MODIFIERS, { x: 309, y: 148 }, selected);
 
     expect(frame.bounds.x).toBeCloseTo(100, 6);
     expect(frame.bounds.y).toBeCloseTo(100, 6);
@@ -84,7 +84,7 @@ describe('group resize keeps the offset between the press and the handle', () =>
     // Before any move the frame drawn for the session is the frame grabbed.
     expect(session.currentPointer).toEqual({ x: 300, y: 140 });
 
-    const { frame, commit } = commitAt(session, { x: 308, y: 148 }, selected);
+    const { frame, commit } = commitAt(session, NO_MODIFIERS, { x: 308, y: 148 }, selected);
     expect(frame).toEqual(upright);
     commit.updates.forEach((update, index) => {
       expect(update.changes).toMatchObject({
@@ -99,7 +99,7 @@ describe('group resize keeps the offset between the press and the handle', () =>
   it('keeps the offset on a side handle and ignores travel across it', () => {
     // middle-right is at (300,120); the press is 3 px past it and 15 px above.
     const { session, selected } = startResize('middle-right', { x: 303, y: 105 }, upright);
-    const { frame } = commitAt(session, { x: 313, y: 90 }, selected);
+    const { frame } = commitAt(session, NO_MODIFIERS, { x: 313, y: 90 }, selected);
 
     expect(frame.bounds).toMatchObject({ x: 100, y: 100, height: 40 });
     expect(frame.bounds.width).toBeCloseTo(210, 6);
@@ -120,6 +120,7 @@ describe('group resize keeps the offset between the press and the handle', () =>
     const { session, selected } = startResize('middle-right', press, rotated, turned);
     const { frame, commit } = commitAt(
       session,
+      NO_MODIFIERS,
       { x: press.x + outward.x, y: press.y + outward.y },
       selected,
     );
@@ -137,7 +138,7 @@ describe('group resize keeps the offset between the press and the handle', () =>
     // The pointer travels (+50,+10) from the press, which puts the handle on
     // (350,150): exactly on the 5:1 diagonal from the fixed corner (100,100).
     const { session, selected } = startResize('bottom-right', { x: 308, y: 148 }, upright);
-    const { frame } = commitAt({ ...session, shiftConstrain: true }, { x: 358, y: 158 }, selected);
+    const { frame } = commitAt(session, { ...NO_MODIFIERS, shift: true }, { x: 358, y: 158 }, selected);
 
     expect(frame.bounds.width).toBeCloseTo(250, 6);
     expect(frame.bounds.height).toBeCloseTo(50, 6);
@@ -254,12 +255,13 @@ function selectAll(initialItems: CanvasItem[]) {
   function move(to: Point) {
     if (!session) throw new Error('Expected a gesture in progress.');
     pointer = to;
-    session = resolveInteractionSession(session, to, { zoom: ZOOM }) as GroupSession;
+    session = resolveInteractionSession(session, to, NO_MODIFIERS, { zoom: ZOOM }) as GroupSession;
   }
 
   function release() {
     if (!session || !pointer) throw new Error('Expected a gesture in progress.');
-    const resolved = resolveInteractionSession(session, pointer, { zoom: ZOOM });
+    // A release resolves with the keys of the last move.
+    const resolved = resolveInteractionSession(session, pointer, session.modifiers, { zoom: ZOOM });
     const commit = buildInteractionCommit(resolved, { nodes: items, pointer, canvasBounds: STAGE, zoom: ZOOM });
     session = null;
     if (commit.kind !== 'group') throw new Error(`Expected a group commit, not ${commit.kind}.`);

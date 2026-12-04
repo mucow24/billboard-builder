@@ -43,6 +43,7 @@ import {
   createGroupDragSession,
   createGroupResizeSession,
   createGroupRotateSession,
+  createMarqueeSession,
   createPolygonEdgeInsertSession,
   createPolygonVertexSession,
   createResizeSession,
@@ -51,9 +52,9 @@ import {
   type InteractionCommit,
   type InteractionSession,
   type SelectionFrame,
-  type SessionWithModifiers,
   type ShapeItem,
 } from './interactionSession';
+import { NO_MODIFIERS } from './modifiers';
 import { getItemAABB, getSelectionRenderBounds } from './selectionGeometry';
 import { buildSnapCandidates, SNAP_THRESHOLD, type SnapCandidates } from '../../geometry/snapping';
 
@@ -293,25 +294,15 @@ function path(press: Point, x: number, y: number): Point[] {
 // ---------------------------------------------------------------------------
 // The harness: what the interaction hook does with a session
 
-const SNAP_KINDS = new Set(['create', 'drag', 'resize', 'polygon-vertex', 'group-drag', 'group-resize']);
-
 function runSession(start: InteractionSession, moves: Point[], { zoom, keys }: Variant) {
   const context = { zoom };
   let session = start;
   for (const pointer of moves) {
-    session = resolveInteractionSession(
-      {
-        ...session,
-        snapDisabled: SNAP_KINDS.has(session.kind) ? keys.ctrl : session.snapDisabled,
-        shiftConstrain: keys.shift,
-        scaleContents: keys.alt,
-      } as SessionWithModifiers,
-      pointer,
-      context,
-    );
+    session = resolveInteractionSession(session, pointer, keys, context);
   }
   const release = moves[moves.length - 1];
-  const resolved = resolveInteractionSession(session, release, context);
+  // A release resolves with the keys of the last move, which the session stored.
+  const resolved = resolveInteractionSession(session, release, session.modifiers, context);
   const commit = buildInteractionCommit(resolved, { nodes: NODES, pointer: release, canvasBounds: STAGE, zoom });
   return { resolved, commit };
 }
@@ -469,8 +460,7 @@ function recordCreateAndMarquee(golden: Golden) {
     [{ x: 900, y: 700 }, { x: 440, y: 330 }],
   ];
   for (const [start, end] of marquees) {
-    const session: InteractionSession = { kind: 'marquee', pointerStart: start, currentPointer: start, guides: [] };
-    const resolved = resolveInteractionSession(session, end, { zoom: 1 });
+    const resolved = resolveInteractionSession(createMarqueeSession(start), end, NO_MODIFIERS, { zoom: 1 });
     const commit = buildInteractionCommit(resolved, { nodes, pointer: end, canvasBounds: STAGE, zoom: 1 });
     golden.add(`marquee | ${start.x},${start.y} to ${end.x},${end.y}`, { commit: serializeCommit(commit) });
   }
@@ -594,11 +584,8 @@ function runCropFull(preview: ImageCanvasItem, start: InteractionSession, moves:
   let guides: unknown = [];
   let nextPreview = preview;
   for (const pointer of moves) {
-    const resolved = resolveInteractionSession(
-      { ...start, snapDisabled: variant.keys.ctrl, shiftConstrain: variant.keys.shift } as SessionWithModifiers,
-      pointer,
-      { zoom: variant.zoom },
-    );
+    // useCropSession masks Alt: crop reads Ctrl and Shift only.
+    const resolved = resolveInteractionSession(start, pointer, { ...variant.keys, alt: false }, { zoom: variant.zoom });
     if (!('previewItem' in resolved) || resolved.previewItem?.kind !== 'image') continue;
     guides = start.kind === 'rotate' ? [] : resolved.guides;
     full = resolved.previewItem;

@@ -7,8 +7,8 @@ import {
   createResizeSession,
   createRotateSession,
   type InteractionSession,
-  type SessionWithModifiers,
 } from './interactionSession';
+import { snapOff, type Modifiers } from './modifiers';
 import {
   buildCropPanSnapCandidates,
   buildCropResizeSnapCandidates,
@@ -70,7 +70,7 @@ interface UseCropSessionParams {
   zoom: number;
   onUpdateItem: (itemId: string, changes: Partial<CanvasItem>) => void;
   updateGuides: (guides: GuideLine[]) => void;
-  resolveSession: (current: InteractionSession, pointer: Point) => InteractionSession;
+  resolveSession: (current: InteractionSession, pointer: Point, modifiers: Modifiers) => InteractionSession;
 }
 
 /** Everything about an image that crop mode can change. */
@@ -327,15 +327,18 @@ export function useCropSession({
 
   const advanceCropInteractionAtPointer = useCallback((
     pointer: Point | null,
-    modifiers: { ctrlKey: boolean; shiftKey: boolean },
+    modifiers: Modifiers,
   ) => {
     const current = cropSessionRef.current;
     if (!current?.activeInteraction || !pointer) {
       return;
     }
-    // Ctrl turns snapping off; the threshold is screen pixels at this move's zoom.
+    // The threshold is screen pixels at this move's zoom.
     const snapTo = (candidates: SnapCandidates) =>
-      modifiers.ctrlKey ? null : { candidates, threshold: SNAP_THRESHOLD / zoom };
+      snapOff(modifiers) ? null : { candidates, threshold: SNAP_THRESHOLD / zoom };
+    // Crop reads Ctrl and Shift only: Alt would make a corner drag of the full
+    // image proportional and scaling.
+    const cropModifiers: Modifiers = { ...modifiers, alt: false };
 
     switch (current.activeInteraction.kind) {
       case 'crop-resize': {
@@ -372,11 +375,7 @@ export function useCropSession({
         return;
       }
       case 'full-resize': {
-        const resolved = resolveSession({
-          ...current.activeInteraction.resizeSession,
-          snapDisabled: modifiers.ctrlKey,
-          shiftConstrain: modifiers.shiftKey,
-        } as SessionWithModifiers, pointer);
+        const resolved = resolveSession(current.activeInteraction.resizeSession, pointer, cropModifiers);
         const nextFullImageItem = 'previewItem' in resolved ? resolved.previewItem : null;
         if (!nextFullImageItem || nextFullImageItem.kind !== 'image') {
           return;
@@ -399,11 +398,7 @@ export function useCropSession({
         return;
       }
       case 'full-rotate': {
-        const resolved = resolveSession({
-          ...current.activeInteraction.rotateSession,
-          snapDisabled: modifiers.ctrlKey,
-          shiftConstrain: modifiers.shiftKey,
-        } as SessionWithModifiers, pointer);
+        const resolved = resolveSession(current.activeInteraction.rotateSession, pointer, cropModifiers);
         const nextFullImageItem = 'previewItem' in resolved ? resolved.previewItem : null;
         if (!nextFullImageItem || nextFullImageItem.kind !== 'image') {
           return;

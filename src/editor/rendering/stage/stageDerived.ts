@@ -2,6 +2,7 @@ import type { CanvasItem } from '../../document/documentTypes';
 import { handlePointsForBox, RESIZE_HANDLE_NAMES, type ResizeHandle } from '../../geometry/handles';
 import { rotateGroupPointerDelta } from '../interaction/interactionSession';
 import { getGroupResizeFrame } from '../interaction/groupTransforms';
+import { constrain, type Modifiers } from '../interaction/modifiers';
 import { getSelectionFrameForRotation } from '../interaction/selectionGeometry';
 import {
   getCanvasOverlayMetrics,
@@ -15,6 +16,7 @@ interface RotationSession {
   frameRotation: number;
   pointerStart: { x: number; y: number };
   previewItems: CanvasItem[];
+  modifiers: Modifiers;
 }
 
 interface GroupResizeSession extends RotationSession {
@@ -41,7 +43,7 @@ function getGroupOverlayFrame(params: {
     lockRatio?: boolean;
     pointerStart?: { x: number; y: number };
     previewItems?: CanvasItem[];
-    shiftConstrain?: boolean;
+    modifiers?: Modifiers;
   } | null;
 }) {
   const baseGroupFrame =
@@ -66,7 +68,7 @@ function getGroupOverlayFrame(params: {
           rotationSession.bounds,
           rotationSession.pointerStart,
           rotationSession.currentPointer,
-          Boolean(params.session?.shiftConstrain),
+          constrain(rotationSession.modifiers),
         ),
     );
   }

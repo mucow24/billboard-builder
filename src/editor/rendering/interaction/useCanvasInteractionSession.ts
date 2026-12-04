@@ -15,6 +15,7 @@ import {
   createGroupDragSession,
   createGroupResizeSession,
   createGroupRotateSession,
+  createMarqueeSession,
   createPolygonEdgeInsertSession,
   createPolygonVertexSession,
   createResizeSession,
@@ -27,9 +28,9 @@ import {
   selectionFrameFor,
   type InteractionSession,
   type OwnedSelectionFrame,
-  type SessionWithModifiers,
   type ShapeItem,
 } from './interactionSession';
+import { modifiersOf, type Modifiers } from './modifiers';
 import { useCropSession } from './useCropSession';
 import { useInteractionDerivedState, useSubgroupOutlineFrames } from './useInteractionDerivedState';
 import {
@@ -206,8 +207,8 @@ export function useCanvasInteractionSession({
   }, [onGuidesChange]);
 
   const resolveSession = useCallback(
-    (current: InteractionSession, pointer: Point): InteractionSession =>
-      resolveInteractionSession(current as SessionWithModifiers, pointer, { zoom: viewport.zoom }),
+    (current: InteractionSession, pointer: Point, modifiers: Modifiers): InteractionSession =>
+      resolveInteractionSession(current, pointer, modifiers, { zoom: viewport.zoom }),
     [viewport.zoom]
   );
 
@@ -575,7 +576,8 @@ export function useCanvasInteractionSession({
   }, [clearPendingItemGesture, clearPendingMarquee, startCropSession, updateGuides, updateSession]);
 
   const finishSession = useCallback((current: InteractionSession, pointer: Point) => {
-    const resolved = resolveSession(current, pointer);
+    // A session resolves its release with the keys of its last move.
+    const resolved = resolveSession(current, pointer, current.modifiers);
     updateGuides([]);
     const commit = buildInteractionCommit(resolved, {
       nodes: document.nodes,
@@ -642,7 +644,7 @@ export function useCanvasInteractionSession({
   }, [clearPendingItemGesture, finishSession, updateGuides, updateSession]);
 
   const advanceSessionAtPointer = useCallback(
-    (pointer: Point | null, modifiers: { altKey: boolean; ctrlKey: boolean; shiftKey: boolean }) => {
+    (pointer: Point | null, modifiers: Modifiers) => {
       if (!pointer) {
         return;
       }
@@ -664,31 +666,13 @@ export function useCanvasInteractionSession({
         }
       }
       if (!current && pendingMarqueeRef.current) {
-        current = {
-          kind: 'marquee',
-          pointerStart: pendingMarqueeRef.current.pointerStart,
-          currentPointer: pointer,
-          guides: [],
-        };
+        current = createMarqueeSession(pendingMarqueeRef.current.pointerStart);
       }
       if (!current) {
         return;
       }
 
-      const next = resolveSession({
-        ...current,
-        snapDisabled:
-          current.kind === 'create' ||
-          current.kind === 'drag' ||
-          current.kind === 'resize' ||
-          current.kind === 'polygon-vertex' ||
-          current.kind === 'group-drag' ||
-          current.kind === 'group-resize'
-            ? modifiers.ctrlKey
-            : current.snapDisabled,
-        shiftConstrain: modifiers.shiftKey,
-        scaleContents: modifiers.altKey,
-      } as SessionWithModifiers, pointer);
+      const next = resolveSession(current, pointer, modifiers);
       clearPendingMarquee();
       updateGuides(next.guides);
       updateSession(next);
@@ -743,11 +727,7 @@ export function useCanvasInteractionSession({
     if (event.buttons === 0 && cancelLostGesture()) {
       return;
     }
-    const modifiers = {
-      altKey: event.altKey,
-      ctrlKey: event.ctrlKey,
-      shiftKey: event.shiftKey,
-    };
+    const modifiers = modifiersOf(event);
     // Inside the stage, Pixi hands every move to handleStagePointerMove (its
     // event system listens on the whole document, so DOM overlays don't hide
     // moves from it), which advances sessions and pending item gestures at
@@ -828,10 +808,8 @@ export function useCanvasInteractionSession({
   );
 
   const handleWindowMouseUp = useEffectEvent((event: MouseEvent) => {
-    const modifiers = {
-      ctrlKey: event.ctrlKey,
-      shiftKey: event.shiftKey,
-    };
+    // A crop drag resolves its release with the release's own keys.
+    const modifiers = modifiersOf(event);
     if (cropSessionRef.current?.activeInteraction) {
       const pointer = getCanvasPointerFromClient(event.clientX, event.clientY);
       advanceCropInteractionAtPointer(pointer, modifiers);
@@ -1400,11 +1378,7 @@ export function useCanvasInteractionSession({
         return;
       }
       const pointer = getCanvasPointerFromStageEvent(event);
-      advanceSessionAtPointer(pointer, {
-        altKey: nativeEvent.altKey,
-        ctrlKey: nativeEvent.ctrlKey,
-        shiftKey: nativeEvent.shiftKey,
-      });
+      advanceSessionAtPointer(pointer, modifiersOf(nativeEvent));
     },
     [advanceSessionAtPointer, cancelLostGesture, getCanvasPointerFromStageEvent],
   );
