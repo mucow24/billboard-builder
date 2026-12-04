@@ -1,0 +1,53 @@
+# Selection: generator-zigzags
+[generator] "Zigzags"
+  gen_accentColor "Accent Color" color
+    shows {"disabled":false,"mixed":false,"value":"#ff2d95"}
+    settings {"tooltip":"Color of every other zigzag line."}
+    commit "#123456" to generator-zigzags: {"generatorParams":{"accentColor":"#123456","bandColorA":"#8d1fff","count":9,"generatorType":"zigzags","opacity":0.85,"seedOverride":null,"thickness":8,"zigzagAmplitude":48}}
+    commit "#abcdef80" to generator-zigzags: {"generatorParams":{"accentColor":"#abcdef80","bandColorA":"#8d1fff","count":9,"generatorType":"zigzags","opacity":0.85,"seedOverride":null,"thickness":8,"zigzagAmplitude":48}}
+  gen_bandColorA "Secondary Color" color
+    shows {"disabled":false,"mixed":false,"value":"#8d1fff"}
+    settings {"tooltip":"Color of the lines in between."}
+    commit "#123456" to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#123456","count":9,"generatorType":"zigzags","opacity":0.85,"seedOverride":null,"thickness":8,"zigzagAmplitude":48}}
+    commit "#abcdef80" to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#abcdef80","count":9,"generatorType":"zigzags","opacity":0.85,"seedOverride":null,"thickness":8,"zigzagAmplitude":48}}
+  gen_count "Count" number
+    shows {"disabled":false,"mixed":false,"value":9}
+    settings {"digits":0,"integer":true,"max":48,"min":1,"slider":true,"step":1,"textMax":1000000,"textMin":1,"tooltip":"Number of zigzag lines, stacked top to bottom."}
+    commit 1 to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","count":1,"generatorType":"zigzags","opacity":0.85,"seedOverride":null,"thickness":8,"zigzagAmplitude":48}}
+    commit 25 to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","count":25,"generatorType":"zigzags","opacity":0.85,"seedOverride":null,"thickness":8,"zigzagAmplitude":48}}
+    commit 48 to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","count":48,"generatorType":"zigzags","opacity":0.85,"seedOverride":null,"thickness":8,"zigzagAmplitude":48}}
+    commit 96 to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","count":96,"generatorType":"zigzags","opacity":0.85,"seedOverride":null,"thickness":8,"zigzagAmplitude":48}}
+  gen_zigzagAmplitude "Amplitude" number
+    shows {"disabled":false,"mixed":false,"value":48}
+    settings {"digits":0,"max":160,"min":0,"slider":true,"step":1,"textMax":"Infinity","textMin":0,"tooltip":"Height of each zigzag's peaks, in pixels."}
+    commit 0 to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","count":9,"generatorType":"zigzags","opacity":0.85,"seedOverride":null,"thickness":8,"zigzagAmplitude":0}}
+    commit 80 to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","count":9,"generatorType":"zigzags","opacity":0.85,"seedOverride":null,"thickness":8,"zigzagAmplitude":80}}
+    commit 160 to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","count":9,"generatorType":"zigzags","opacity":0.85,"seedOverride":null,"thickness":8,"zigzagAmplitude":160}}
+    commit 320 to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","count":9,"generatorType":"zigzags","opacity":0.85,"seedOverride":null,"thickness":8,"zigzagAmplitude":320}}
+  gen_thickness "Thickness" number
+    shows {"disabled":false,"mixed":false,"value":8}
+    settings {"digits":0,"max":64,"min":1,"slider":true,"step":1,"textMax":"Infinity","textMin":1,"tooltip":"Width of the lines, in pixels."}
+    commit 1 to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","count":9,"generatorType":"zigzags","opacity":0.85,"seedOverride":null,"thickness":1,"zigzagAmplitude":48}}
+    commit 32.5 to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","count":9,"generatorType":"zigzags","opacity":0.85,"seedOverride":null,"thickness":32.5,"zigzagAmplitude":48}}
+    commit 64 to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","count":9,"generatorType":"zigzags","opacity":0.85,"seedOverride":null,"thickness":64,"zigzagAmplitude":48}}
+    commit 128 to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","count":9,"generatorType":"zigzags","opacity":0.85,"seedOverride":null,"thickness":128,"zigzagAmplitude":48}}
+  gen_opacity "Opacity" number
+    shows {"disabled":false,"mixed":false,"value":0.85}
+    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"textMax":1,"textMin":0,"tooltip":"Transparency of the lines, from 0 (invisible) to 1 (solid)."}
+    commit 0 to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","count":9,"generatorType":"zigzags","opacity":0,"seedOverride":null,"thickness":8,"zigzagAmplitude":48}}
+    commit 0.5 to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","count":9,"generatorType":"zigzags","opacity":0.5,"seedOverride":null,"thickness":8,"zigzagAmplitude":48}}
+    commit 1 to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","count":9,"generatorType":"zigzags","opacity":1,"seedOverride":null,"thickness":8,"zigzagAmplitude":48}}
+  gen_seedOverride "Seed Override" number
+    shows {"disabled":false,"mixed":false,"value":0}
+    settings {"digits":1,"min":0,"slider":false,"tooltip":"Fix the random pattern to a number of your choice. Leave at 0 to use the item's own random pattern."}
+    commit 0 to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","count":9,"generatorType":"zigzags","opacity":0.85,"seedOverride":null,"thickness":8,"zigzagAmplitude":48}}
+    commit 37.5 to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","count":9,"generatorType":"zigzags","opacity":0.85,"seedOverride":37.5,"thickness":8,"zigzagAmplitude":48}}
+    commit 250 to generator-zigzags: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","count":9,"generatorType":"zigzags","opacity":0.85,"seedOverride":250,"thickness":8,"zigzagAmplitude":48}}
+[blur] "Blur"
+  blurRadius "Radius" number
+    shows {"disabled":false,"mixed":false,"value":4}
+    settings {"digits":0,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How much the item is blurred, in pixels. 0 is sharp."}
+    commit 0 to generator-zigzags: {"blurRadius":0}
+    commit 50 to generator-zigzags: {"blurRadius":50}
+    commit 100 to generator-zigzags: {"blurRadius":100}
+    commit 200 to generator-zigzags: {"blurRadius":200}

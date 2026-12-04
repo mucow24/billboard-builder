@@ -2,50 +2,6 @@ import type { ReactNode } from 'react';
 
 import { FieldShell } from './FieldShell';
 
-interface SelectInputProps {
-  disabled?: boolean;
-  label: string;
-  mixed?: boolean;
-  onChange: (value: string) => void;
-  options: Array<{ label: string; value: string }>;
-  tooltip?: string;
-  value: string | null;
-}
-
-export function SelectInput({
-  disabled = false,
-  label,
-  mixed = false,
-  onChange,
-  options,
-  tooltip,
-  value,
-}: SelectInputProps) {
-  return (
-    <FieldShell hint={mixed ? 'Mixed' : undefined} label={label} tooltip={tooltip}>
-      <select
-        aria-label={label}
-        className="inspector-field-control"
-        disabled={disabled}
-        value={value ?? ''}
-        onChange={(event) => {
-          if (event.target.value === '') {
-            return;
-          }
-          onChange(event.target.value);
-        }}
-      >
-        {mixed ? <option value="">Mixed</option> : null}
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </FieldShell>
-  );
-}
-
 interface SegmentedOption {
   ariaLabel: string;
   icon: ReactNode;

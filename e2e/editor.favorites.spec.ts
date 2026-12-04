@@ -196,12 +196,14 @@ test.describe('editor favorite library flows', () => {
     await expect(toolbar).toBeVisible();
 
     const search = page.getByRole('searchbox', { name: /Filter favorites by name/ });
-    const sortTrigger = page.getByRole('button', { name: 'Manual sort' });
+    const sortSelect = page.getByRole('combobox', { name: 'Sort favorites' });
     const insertButtons = page.getByRole('button', { name: /^Insert Rectangle favorite/ });
     const grips = page.getByRole('button', { name: /^Reorder Rectangle favorite/ });
 
     await expect(insertButtons).toHaveCount(3);
-    await expect(sortTrigger).toBeVisible();
+    await expect(sortSelect).toHaveValue('manual');
+    // Manual order has no direction, so no order button.
+    await expect(toolbar.getByTitle('Reverse the order')).toHaveCount(0);
 
     // Filter: type "(3)" to isolate the third favorite
     await search.fill('(3)');
@@ -219,46 +221,38 @@ test.describe('editor favorite library flows', () => {
     await expect(search).toBeFocused();
     await expect(search).toHaveValue('');
 
-    // Switch to Name sort → trigger label updates, grips become inert
-    await sortTrigger.click();
-    await page.getByRole('group', { name: 'Sort favorites' }).getByRole('button', { name: 'Name' }).click();
-    await expect(page.getByRole('button', { name: 'Name (Asc)' })).toBeVisible();
+    // Switch to Name sort → the order button appears, grips become inert
+    await sortSelect.selectOption('name');
+    await expect(toolbar.getByRole('button', { name: 'A to Z' })).toBeVisible();
     const namesAscending = await insertButtons.allInnerTexts();
     expect(namesAscending).toEqual([...namesAscending].sort());
     for (let i = 0; i < 3; i += 1) {
       await expect(grips.nth(i)).toHaveAttribute('aria-disabled', 'true');
     }
 
-    // Change direction → order reverses
-    await page.getByRole('button', { name: 'Name (Asc)' }).click();
-    await page
-      .getByRole('group', { name: 'Sort favorites' })
-      .getByRole('button', { name: 'Descending' })
-      .click();
-    await expect(page.getByRole('button', { name: 'Name (Desc)' })).toBeVisible();
+    // Reverse the order → order reverses
+    await toolbar.getByRole('button', { name: 'A to Z' }).click();
+    await expect(toolbar.getByRole('button', { name: 'Z to A' })).toBeVisible();
     const namesDescending = await insertButtons.allInnerTexts();
     expect(namesDescending).toEqual([...namesAscending].reverse());
 
-    // Switch back to Manual → trigger label resets, grips re-enabled
-    await page.getByRole('button', { name: 'Name (Desc)' }).click();
-    await page
-      .getByRole('group', { name: 'Sort favorites' })
-      .getByRole('button', { name: 'Manual sort' })
-      .click();
-    await expect(page.getByRole('button', { name: 'Manual sort' })).toBeVisible();
+    // Switch back to Manual → the order button goes, grips re-enabled
+    await sortSelect.selectOption('manual');
+    await expect(sortSelect).toHaveValue('manual');
+    await expect(toolbar.getByTitle('Reverse the order')).toHaveCount(0);
     for (let i = 0; i < 3; i += 1) {
       await expect(grips.nth(i)).not.toHaveAttribute('aria-disabled', 'true');
     }
 
-    // Sort selection persists across reload; search resets
-    await page.getByRole('button', { name: 'Manual sort' }).click();
-    await page.getByRole('group', { name: 'Sort favorites' }).getByRole('button', { name: 'Name' }).click();
-    await expect(page.getByRole('button', { name: 'Name (Desc)' })).toBeVisible();
+    // Sort selection persists across reload (the direction was kept through Manual); search resets
+    await sortSelect.selectOption('name');
+    await expect(toolbar.getByRole('button', { name: 'Z to A' })).toBeVisible();
     await search.fill('favorite');
     await page.reload();
     await waitForEditor(page);
     await openFavoritesTab(page);
-    await expect(page.getByRole('button', { name: 'Name (Desc)' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Sort favorites' })).toHaveValue('name');
+    await expect(page.getByRole('button', { name: 'Z to A' })).toBeVisible();
     await expect(page.getByRole('searchbox', { name: /Filter favorites by name/ })).toHaveValue('');
   });
 

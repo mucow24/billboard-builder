@@ -10,16 +10,18 @@ import {
   createRectangleItem,
   createTextItem,
 } from '../../document/documentDefaults';
+import { normalizeCanvasItem } from '../../document/documentNormalizer';
 import type { CanvasItem } from '../../document/documentTypes';
 import { MAX_GENERATOR_COUNT } from '../../generators/generatorLimits';
 import { rotateVector } from '../../geometry/transform2d';
 
+// The model is read through the same adapter as inspectorPinned.test.ts, so
+// that a rewrite of the inspector's fields changes the adapter, not this file.
 import {
-  buildInspectorEnvironment,
-  buildSelectionInspectorSections,
+  inspectSelection,
   type DimensionAction,
-  type NumberFieldDescriptor,
-} from './selectionInspectorModel';
+  type InspectorFieldView,
+} from '../../../test/inspectorAdapter';
 
 describe('selectionInspectorModel', () => {
   it('intersects fields by exact section, property, and type across selections', () => {
@@ -27,19 +29,12 @@ describe('selectionInspectorModel', () => {
     const text = createTextItem({ fill: '#00ff00' });
     const line = createLineItem();
 
-    const environment = buildInspectorEnvironment([], []);
-    const rectangleAndTextSections = buildSelectionInspectorSections(
-      [rectangle, text],
-      environment
-    );
-    const rectangleAndLineSections = buildSelectionInspectorSections(
-      [rectangle, line],
-      environment
-    );
+    const rectangleAndTextSections = inspectSelection([rectangle, text]);
+    const rectangleAndLineSections = inspectSelection([rectangle, line]);
 
     expect(
       rectangleAndTextSections.flatMap((section) =>
-        section.fields.map((field) => `${section.key}:${field.descriptor.propertyKey}`)
+        section.fields.map((field) => `${section.key}:${field.key}`)
       )
     ).toEqual(
       expect.arrayContaining([
@@ -51,12 +46,12 @@ describe('selectionInspectorModel', () => {
     );
     expect(
       rectangleAndLineSections.flatMap((section) =>
-        section.fields.map((field) => `${section.key}:${field.descriptor.propertyKey}`)
+        section.fields.map((field) => `${section.key}:${field.key}`)
       )
     ).not.toContain('geometry:x');
     expect(
       rectangleAndLineSections.flatMap((section) =>
-        section.fields.map((field) => `${section.key}:${field.descriptor.propertyKey}`)
+        section.fields.map((field) => `${section.key}:${field.key}`)
       )
     ).toContain('stroke:stroke');
   });
@@ -84,28 +79,22 @@ describe('selectionInspectorModel', () => {
         opacity: 0.6,
       },
     });
-    const environment = buildInspectorEnvironment([], []);
-    const sections = buildSelectionInspectorSections([first, second], environment);
+    const sections = inspectSelection([first, second]);
     const gradientFillField = sections
       .find((section) => section.key === 'fill')
-      ?.fields.find((field) => field.descriptor.propertyKey === 'gradientFill');
+      ?.fields.find((field) => field.key === 'gradientFill');
     const shadowBlurField = sections
       .find((section) => section.key === 'shadow')
-      ?.fields.find((field) => field.descriptor.propertyKey === 'blur');
+      ?.fields.find((field) => field.key === 'blur');
 
-    expect(gradientFillField?.state.isMixed).toBe(true);
-    expect(gradientFillField?.state.value).toBeNull();
-    expect(gradientFillField?.selectorStates.secondaryFill?.isMixed).toBe(false);
-    expect(gradientFillField?.selectorStates.secondaryFill?.value).toBe(first.secondaryFill);
-    expect(gradientFillField?.selectorStates.gradientEnabled?.isMixed).toBe(false);
-    expect(gradientFillField?.selectorStates.gradientEnabled?.value).toBe(false);
-    expect(shadowBlurField?.state.isMixed).toBe(true);
-    expect(
-      shadowBlurField?.descriptor.buildChange(
-        { item: second },
-        12 as never
-      )
-    ).toEqual({
+    expect(gradientFillField?.mixed).toBe(true);
+    expect(gradientFillField?.value).toBeNull();
+    expect(gradientFillField?.parts.secondaryFill?.mixed).toBe(false);
+    expect(gradientFillField?.parts.secondaryFill?.value).toBe(first.secondaryFill);
+    expect(gradientFillField?.parts.gradientEnabled?.mixed).toBe(false);
+    expect(gradientFillField?.parts.gradientEnabled?.value).toBe(false);
+    expect(shadowBlurField?.mixed).toBe(true);
+    expect(shadowBlurField?.commit(second, 12)).toEqual({
       shadow: {
         ...second.shadow,
         blur: 12,
@@ -114,20 +103,16 @@ describe('selectionInspectorModel', () => {
   });
 
   it('dimensions buildChange computes correct patches for all DimensionAction kinds', () => {
-    const environment = buildInspectorEnvironment([], []);
     const rect400x200 = createRectangleItem({ x: 0, y: 0, width: 400, height: 200 });
-    const sections = buildSelectionInspectorSections([rect400x200], environment);
+    const sections = inspectSelection([rect400x200]);
     const dimensionsField = sections
       .find((s) => s.key === 'geometry')
-      ?.fields.find((f) => f.descriptor.propertyKey === 'dimensions');
+      ?.fields.find((f) => f.key === 'dimensions');
 
     if (!dimensionsField) throw new Error('dimensions field not found');
     // A typed size follows the item's own chain lock, `lockAspectRatio`.
     const bc = (action: DimensionAction, locked = false) =>
-      dimensionsField.descriptor.buildChange(
-        { item: { ...rect400x200, lockAspectRatio: locked } },
-        action as never
-      );
+      dimensionsField.commit({ ...rect400x200, lockAspectRatio: locked }, action);
 
     // Unlocked absolute
     // A typed size goes into the box and puts that axis' scale back to 1.
@@ -149,22 +134,18 @@ describe('selectionInspectorModel', () => {
 
     // Lock toggle
     const unlockedRect = createRectangleItem({ lockAspectRatio: false });
-    const sectionsUnlocked = buildSelectionInspectorSections([unlockedRect], environment);
+    const sectionsUnlocked = inspectSelection([unlockedRect]);
     const dimUnlocked = sectionsUnlocked
       .find((s) => s.key === 'geometry')
-      ?.fields.find((f) => f.descriptor.propertyKey === 'dimensions');
-    expect(
-      dimUnlocked?.descriptor.buildChange({ item: unlockedRect }, { kind: 'setLock', value: true } as never)
-    ).toEqual({ lockAspectRatio: true });
+      ?.fields.find((f) => f.key === 'dimensions');
+    expect(dimUnlocked?.commit(unlockedRect, { kind: 'setLock', value: true })).toEqual({ lockAspectRatio: true });
 
     const lockedRect = createRectangleItem({ lockAspectRatio: true });
-    const sectionsLocked = buildSelectionInspectorSections([lockedRect], environment);
+    const sectionsLocked = inspectSelection([lockedRect]);
     const dimLocked = sectionsLocked
       .find((s) => s.key === 'geometry')
-      ?.fields.find((f) => f.descriptor.propertyKey === 'dimensions');
-    expect(
-      dimLocked?.descriptor.buildChange({ item: lockedRect }, { kind: 'setLock', value: false } as never)
-    ).toEqual({ lockAspectRatio: false });
+      ?.fields.find((f) => f.key === 'dimensions');
+    expect(dimLocked?.commit(lockedRect, { kind: 'setLock', value: false })).toEqual({ lockAspectRatio: false });
 
     // Reset original — image
     const image = createImageItem({
@@ -175,13 +156,11 @@ describe('selectionInspectorModel', () => {
       originalWidth: 800,
       originalHeight: 600,
     });
-    const imageSections = buildSelectionInspectorSections([image], environment);
+    const imageSections = inspectSelection([image]);
     const dimImage = imageSections
       .find((s) => s.key === 'geometry')
-      ?.fields.find((f) => f.descriptor.propertyKey === 'dimensions');
-    expect(
-      dimImage?.descriptor.buildChange({ item: image }, { kind: 'resetOriginal' } as never)
-    ).toEqual({
+      ?.fields.find((f) => f.key === 'dimensions');
+    expect(dimImage?.commit(image, { kind: 'resetOriginal' })).toEqual({
       width: 800,
       height: 600,
       scaleX: 1,
@@ -195,10 +174,7 @@ describe('selectionInspectorModel', () => {
     // Image dimension actions scale sourceTransform. An image's lock is its
     // "Preserve aspect ratio" setting (see the describes below).
     const bcImg = (action: DimensionAction, locked = false) =>
-      dimImage?.descriptor.buildChange(
-        { item: { ...image, preserveAspectRatio: locked } },
-        action as never
-      );
+      dimImage?.commit({ ...image, preserveAspectRatio: locked }, action);
 
     // absWidth unlocked — scales sourceTransform.width proportionally, normalizes scaleX to 1
     expect(bcImg({ kind: 'absWidth', value: 200 })).toEqual({
@@ -262,7 +238,6 @@ describe('selectionInspectorModel', () => {
   describe('typed size of an image whose "Preserve aspect ratio" box is ticked', () => {
     // `lockAspectRatio` is false in every case here (the default), so only
     // the checkbox can be what keeps the proportions.
-    const environment = buildInspectorEnvironment([], []);
     const typedSize = (preserveAspectRatio: boolean, action: DimensionAction) => {
       const image = {
         ...createImageItem({
@@ -275,11 +250,11 @@ describe('selectionInspectorModel', () => {
         }),
         preserveAspectRatio,
       };
-      const field = buildSelectionInspectorSections([image], environment)
+      const field = inspectSelection([image])
         .find((s) => s.key === 'geometry')
-        ?.fields.find((f) => f.descriptor.propertyKey === 'dimensions');
+        ?.fields.find((f) => f.key === 'dimensions');
       if (!field) throw new Error('dimensions field not found');
-      const patch = field.descriptor.buildChange({ item: image }, action as never);
+      const patch = field.commit(image, action);
       const after = { ...image, ...patch };
       return { width: after.width * after.scaleX, height: after.height * after.scaleY };
     };
@@ -304,7 +279,6 @@ describe('selectionInspectorModel', () => {
   describe('typed size with several items selected', () => {
     // Each item follows its own lock. (The widget once sent the first item's
     // lock for all of them: see also SelectionInspector.test.tsx.)
-    const environment = buildInspectorEnvironment([], []);
     const tickedImage = createImageItem({
       src: 'data:image/png;base64,abc',
       mimeType: 'image/png',
@@ -316,11 +290,11 @@ describe('selectionInspectorModel', () => {
     const unlockedRect = createRectangleItem({ width: 200, height: 100, lockAspectRatio: false });
     const lockedRect = createRectangleItem({ width: 200, height: 100, lockAspectRatio: true });
     const typeWidth = (selection: CanvasItem[], item: CanvasItem) => {
-      const field = buildSelectionInspectorSections(selection, environment)
+      const field = inspectSelection(selection)
         .find((s) => s.key === 'geometry')
-        ?.fields.find((f) => f.descriptor.propertyKey === 'dimensions');
+        ?.fields.find((f) => f.key === 'dimensions');
       if (!field) throw new Error('dimensions field not found');
-      return field.descriptor.buildChange({ item }, { kind: 'absWidth', value: 800 } as never);
+      return field.commit(item, { kind: 'absWidth', value: 800 });
     };
 
     it('a ticked image selected first does not lock an unlocked rectangle', () => {
@@ -343,7 +317,6 @@ describe('selectionInspectorModel', () => {
   });
 
   describe('the chain lock of an image is its "Preserve aspect ratio" setting', () => {
-    const environment = buildInspectorEnvironment([], []);
     const dimensionsOf = (preserveAspectRatio: boolean, lockAspectRatio: boolean) => {
       const image = {
         ...createImageItem({
@@ -355,53 +328,48 @@ describe('selectionInspectorModel', () => {
         preserveAspectRatio,
         lockAspectRatio,
       };
-      const field = buildSelectionInspectorSections([image], environment)
+      const field = inspectSelection([image])
         .find((s) => s.key === 'geometry')
-        ?.fields.find((f) => f.descriptor.propertyKey === 'dimensions');
-      if (!field || field.descriptor.controlKind !== 'custom') throw new Error('dimensions field not found');
+        ?.fields.find((f) => f.key === 'dimensions');
+      if (!field || field.control !== 'custom') throw new Error('dimensions field not found');
       return { field, image };
     };
 
     it('shows locked for a ticked image and unlocked for an unticked one, whatever lockAspectRatio holds', () => {
-      expect(dimensionsOf(true, false).field.selectorStates.lockAspectRatio.value).toBe(true);
-      expect(dimensionsOf(false, true).field.selectorStates.lockAspectRatio.value).toBe(false);
+      expect(dimensionsOf(true, false).field.parts.lockAspectRatio.value).toBe(true);
+      expect(dimensionsOf(false, true).field.parts.lockAspectRatio.value).toBe(false);
     });
 
     it('toggles preserveAspectRatio, not lockAspectRatio', () => {
       const { field, image } = dimensionsOf(true, false);
-      expect(
-        field.descriptor.buildChange({ item: image }, { kind: 'setLock', value: false } as never)
-      ).toEqual({ preserveAspectRatio: false });
-      expect(
-        field.descriptor.buildChange({ item: image }, { kind: 'setLock', value: true } as never)
-      ).toEqual({ preserveAspectRatio: true });
+      expect(field.commit(image, { kind: 'setLock', value: false })).toEqual({ preserveAspectRatio: false });
+      expect(field.commit(image, { kind: 'setLock', value: true })).toEqual({ preserveAspectRatio: true });
     });
 
     it('shows mixed for a ticked image selected with an unlocked rectangle', () => {
       const { image } = dimensionsOf(true, false);
       const rect = createRectangleItem({ lockAspectRatio: false });
-      const field = buildSelectionInspectorSections([image, rect], environment)
+      const field = inspectSelection([image, rect])
         .find((s) => s.key === 'geometry')
-        ?.fields.find((f) => f.descriptor.propertyKey === 'dimensions');
-      if (!field || field.descriptor.controlKind !== 'custom') throw new Error('dimensions field not found');
-      expect(field.selectorStates.lockAspectRatio.isMixed).toBe(true);
+        ?.fields.find((f) => f.key === 'dimensions');
+      if (!field || field.control !== 'custom') throw new Error('dimensions field not found');
+      expect(field.parts.lockAspectRatio.mixed).toBe(true);
     });
   });
 
   it('shows W and H as the drawn size and sizes a scaled item by it', () => {
-    const environment = buildInspectorEnvironment([], []);
     const scaled = createRectangleItem({ x: 0, y: 0, width: 400, height: 200, scaleX: 0.5, scaleY: 2 });
-    const field = buildSelectionInspectorSections([scaled], environment)
+    const field = inspectSelection([scaled])
       .find((s) => s.key === 'geometry')
-      ?.fields.find((f) => f.descriptor.propertyKey === 'dimensions');
-    if (!field || field.descriptor.controlKind !== 'custom') throw new Error('dimensions field not found');
+      ?.fields.find((f) => f.key === 'dimensions');
+    if (!field || field.control !== 'custom') throw new Error('dimensions field not found');
 
     // Drawn 200 by 400.
-    expect(field.state.value).toBe(200);
-    expect(field.selectorStates.height.value).toBe(400);
+    expect(field.value).toBe(200);
+    expect(field.parts.height.value).toBe(400);
 
     const bc = (action: DimensionAction, locked = false) =>
-      field.descriptor.buildChange({ item: { ...scaled, lockAspectRatio: locked } }, action as never);
+      field.commit({ ...scaled, lockAspectRatio: locked }, action);
     expect(bc({ kind: 'absWidth', value: 300 })).toEqual({ width: 300, scaleX: 1 });
     // Locked: the other side follows in drawn units, 300 / 200 * 400.
     expect(bc({ kind: 'absWidth', value: 300 }, true)).toEqual({
@@ -420,8 +388,8 @@ describe('selectionInspectorModel', () => {
 
   it('filters unsupported mismatched descriptors and resolves select options', () => {
     const text = createTextItem({ fontFamily: 'Verdana' });
-    const environment = buildInspectorEnvironment(
-      [
+    const sections = inspectSelection([text], {
+      availableFonts: [
         {
           family: 'Alpha Sans',
           sourceName: 'AlphaSans.ttf',
@@ -430,12 +398,10 @@ describe('selectionInspectorModel', () => {
           kind: 'uploaded',
         },
       ],
-      []
-    );
-    const sections = buildSelectionInspectorSections([text], environment);
+    });
     const fontField = sections
       .find((section) => section.key === 'text')
-      ?.fields.find((field) => field.descriptor.propertyKey === 'fontFamily');
+      ?.fields.find((field) => field.key === 'fontFamily');
 
     expect(fontField?.options.map((option) => option.label)).toEqual(
       expect.arrayContaining(['Alpha Sans', 'Arial', 'Verdana'])
@@ -445,11 +411,9 @@ describe('selectionInspectorModel', () => {
   it('includes Sides field for ngon items and omits it for mixed ngon+rectangle selection', () => {
     const ngon = createNgonItem({ sides: 8 });
     const rectangle = createRectangleItem();
-    const environment = buildInspectorEnvironment([], []);
-
-    const ngonSections = buildSelectionInspectorSections([ngon], environment);
+    const ngonSections = inspectSelection([ngon]);
     const ngonFieldKeys = ngonSections.flatMap((section) =>
-      section.fields.map((field) => `${section.key}:${field.descriptor.propertyKey}`)
+      section.fields.map((field) => `${section.key}:${field.key}`)
     );
     expect(ngonFieldKeys).toContain('ngon:sides');
     expect(ngonFieldKeys).not.toContain('geometry:sides');
@@ -457,40 +421,50 @@ describe('selectionInspectorModel', () => {
     expect(ngonFieldKeys).toContain('stroke:stroke');
     expect(ngonFieldKeys).not.toContain('geometry:cornerRadius');
 
-    const mixedSections = buildSelectionInspectorSections([ngon, rectangle], environment);
+    const mixedSections = inspectSelection([ngon, rectangle]);
     const mixedFieldKeys = mixedSections.flatMap((section) =>
-      section.fields.map((field) => `${section.key}:${field.descriptor.propertyKey}`)
+      section.fields.map((field) => `${section.key}:${field.key}`)
     );
     expect(mixedFieldKeys).not.toContain('ngon:sides');
     expect(mixedFieldKeys).not.toContain('geometry:cornerRadius');
     expect(mixedFieldKeys).toContain('stroke:stroke');
   });
 
+  it('keeps a typed side count past the slider, and the document makes it whole and at least 3', () => {
+    const ngon = createNgonItem({ sides: 8 });
+    const sidesField = inspectSelection([ngon])
+      .flatMap((section) => section.fields)
+      .find((field) => field.key === 'sides');
+    const sidesAfter = (typed: number) =>
+      normalizeCanvasItem({ ...ngon, ...sidesField?.commit(ngon, typed) } as CanvasItem);
+
+    expect(sidesField).toMatchObject({ max: 12, min: 3, textMax: Infinity });
+    expect(sidesAfter(40)).toMatchObject({ sides: 40 });
+    expect(sidesAfter(4.7)).toMatchObject({ sides: 4 });
+    expect(sidesAfter(1)).toMatchObject({ sides: 3 });
+  });
+
   it('gives Sides a section of its own, placed right after Stroke', () => {
-    const sections = buildSelectionInspectorSections(
-      [createNgonItem({ sides: 8 })],
-      buildInspectorEnvironment([], []),
-    );
+    const sections = inspectSelection([createNgonItem({ sides: 8 })]);
     const sectionKeys = sections.map((section) => section.key);
     const ngonSection = sections.find((section) => section.key === 'ngon');
 
     expect(sectionKeys.indexOf('ngon')).toBe(sectionKeys.indexOf('stroke') + 1);
     expect(ngonSection?.label).toBe('N-gon');
-    expect(ngonSection?.fields.map((field) => field.descriptor.label)).toEqual(['Sides']);
+    expect(ngonSection?.fields.map((field) => field.label)).toEqual(['Sides']);
   });
 
   it('orders the Image and Shadow fields as the panel shows them', () => {
-    const sections = buildSelectionInspectorSections(
+    const sections = inspectSelection(
       [createImageItem({
         src: 'data:image/png;base64,AAA',
         mimeType: 'image/png',
         originalWidth: 160,
         originalHeight: 90,
       })],
-      buildInspectorEnvironment([], []),
     );
     const labelsOf = (key: string) =>
-      sections.find((section) => section.key === key)?.fields.map((field) => field.descriptor.label);
+      sections.find((section) => section.key === key)?.fields.map((field) => field.label);
 
     expect(labelsOf('image')).toEqual([
       'Mirror',
@@ -518,9 +492,9 @@ describe('selectionInspectorModel', () => {
       sourceTransform: { x: 0, y: 0, width: 160, height: 90, rotation: 0 },
     });
     const resetCropField = (items: ReturnType<typeof createImage>[]) =>
-      buildSelectionInspectorSections(items, buildInspectorEnvironment([], []))
+      inspectSelection(items)
         .flatMap((section) => section.fields)
-        .find((field) => field.descriptor.propertyKey === 'resetCrop');
+        .find((field) => field.key === 'resetCrop');
 
     it('is disabled while the image fills its box exactly', () => {
       expect(resetCropField([createImage()])?.disabled).toBe(true);
@@ -543,7 +517,7 @@ describe('selectionInspectorModel', () => {
       const field = resetCropField([cropped]);
 
       expect(field?.disabled).toBe(false);
-      expect(field?.descriptor.buildChange({ item: cropped }, true as never)).toEqual({
+      expect(field?.commit(cropped, true)).toEqual({
         crop: { x: 0, y: 0, width: 160, height: 90 },
         sourceTransform: { x: 0, y: 0, width: 80, height: 90, rotation: 0 },
       });
@@ -566,7 +540,7 @@ describe('selectionInspectorModel', () => {
       for (const item of [panned, zoomed, shrunk]) {
         const field = resetCropField([item]);
         expect(field?.disabled).toBe(false);
-        expect(field?.descriptor.buildChange({ item }, true as never)).toEqual({
+        expect(field?.commit(item, true)).toEqual({
           crop: { x: 0, y: 0, width: 160, height: 90 },
           sourceTransform: { x: 0, y: 0, width: 160, height: 90, rotation: 0 },
         });
@@ -577,7 +551,7 @@ describe('selectionInspectorModel', () => {
       const scaled = { ...createImage(), scaleX: 0.5, scaleY: 2 };
       scaled.sourceTransform = { x: -10, y: 0, width: 100, height: 180, rotation: 0 };
 
-      expect(resetCropField([scaled])?.descriptor.buildChange({ item: scaled }, true as never)).toEqual({
+      expect(resetCropField([scaled])?.commit(scaled, true)).toEqual({
         crop: { x: 0, y: 0, width: 160, height: 90 },
         sourceTransform: { x: 0, y: 0, width: 80, height: 180, rotation: 0 },
       });
@@ -589,12 +563,11 @@ describe('selectionInspectorModel', () => {
       const field = resetCropField([uncropped, cropped]);
 
       expect(field?.disabled).toBe(false);
-      expect(field?.descriptor.buildChange({ item: uncropped }, true as never)).toEqual({});
+      expect(field?.commit(uncropped, true)).toEqual({});
     });
   });
 
   it('gives every property a tooltip, for every kind of item', () => {
-    const environment = buildInspectorEnvironment([], []);
     const generators = [
       'bands', 'burst', 'zigzags', 'flatGrid', 'perspectiveGrid', 'scanlines', 'noise', 'vignette', 'shapes',
     ].map((type) => createGeneratorItem(type, 1024, 1024));
@@ -615,29 +588,29 @@ describe('selectionInspectorModel', () => {
     ];
 
     for (const item of items) {
-      const fields = buildSelectionInspectorSections([item], environment).flatMap(
+      const fields = inspectSelection([item]).flatMap(
         (section) => section.fields,
       );
       // Fill and Dimensions are widgets with no label of their own; their
       // controls carry the tooltips instead.
       const missing = fields
-        .filter((field) => !['gradientFill', 'dimensions'].includes(field.descriptor.propertyKey))
-        .filter((field) => !field.descriptor.tooltip)
-        .map((field) => `${item.kind}: ${field.descriptor.label}`);
+        .filter((field) => !['gradientFill', 'dimensions'].includes(field.key))
+        .filter((field) => !field.tooltip)
+        .map((field) => `${item.kind}: ${field.label}`);
       expect(missing).toEqual([]);
     }
   });
 
   it('sizes the Burst Rays offset sliders to three quarters of the canvas either way', () => {
     const burst = createGeneratorItem('burst', 2048, 1024);
-    const sections = buildSelectionInspectorSections(
+    const sections = inspectSelection(
       [burst],
-      buildInspectorEnvironment([], [], { width: 2048, height: 1024 }),
+      { canvasSize: { width: 2048, height: 1024 } },
     );
     const find = (propertyKey: string) =>
       sections
         .find((section) => section.key === 'generator')
-        ?.fields.find((field) => field.descriptor.propertyKey === propertyKey)?.descriptor;
+        ?.fields.find((field) => field.key === propertyKey);
 
     expect(find('gen_offsetX')).toMatchObject({ min: -1536, max: 1536 });
     expect(find('gen_offsetY')).toMatchObject({ min: -768, max: 768 });
@@ -645,13 +618,13 @@ describe('selectionInspectorModel', () => {
 
   it('follows the canvas size, not the size of the layer box, for the Burst Rays offsets', () => {
     const burst = { ...createGeneratorItem('burst', 400, 300), width: 400, height: 300 };
-    const sections = buildSelectionInspectorSections(
+    const sections = inspectSelection(
       [burst],
-      buildInspectorEnvironment([], [], { width: 1000, height: 500 }),
+      { canvasSize: { width: 1000, height: 500 } },
     );
     const offsetX = sections
       .find((section) => section.key === 'generator')
-      ?.fields.find((field) => field.descriptor.propertyKey === 'gen_offsetX')?.descriptor;
+      ?.fields.find((field) => field.key === 'gen_offsetX');
 
     expect(offsetX).toMatchObject({ min: -750, max: 750 });
   });
@@ -659,11 +632,11 @@ describe('selectionInspectorModel', () => {
   it('limits the Flat Grid offset sliders to one grid spacing', () => {
     const grid = createGeneratorItem('flatGrid', 1024, 1024);
     grid.generatorParams = { ...grid.generatorParams, gridSpacingX: 10, gridSpacingY: 25 } as typeof grid.generatorParams;
-    const sections = buildSelectionInspectorSections([grid], buildInspectorEnvironment([], []));
+    const sections = inspectSelection([grid]);
     const find = (propertyKey: string) =>
       sections
         .find((section) => section.key === 'generator')
-        ?.fields.find((field) => field.descriptor.propertyKey === propertyKey)?.descriptor;
+        ?.fields.find((field) => field.key === propertyKey);
 
     expect(find('gen_offsetX')).toMatchObject({ min: 0, max: 10, textMin: -Infinity, textMax: Infinity });
     expect(find('gen_offsetY')).toMatchObject({ min: 0, max: 25 });
@@ -672,15 +645,14 @@ describe('selectionInspectorModel', () => {
   it('produces generator section descriptors with correct textMin/textMax bounds', () => {
     const generator = createGeneratorItem('bands', 1024, 1024);
 
-    const environment = buildInspectorEnvironment([], []);
-    const sections = buildSelectionInspectorSections([generator], environment);
+    const sections = inspectSelection([generator]);
     const generatorSection = sections.find((s) => s.key === 'generator');
     expect(generatorSection).toBeDefined();
 
     function findField(propertyKey: string) {
       return generatorSection?.fields.find(
-        (f) => f.descriptor.propertyKey === propertyKey,
-      )?.descriptor as NumberFieldDescriptor | undefined;
+        (f) => f.key === propertyKey,
+      );
     }
 
     // stripeCount: slider 2-64, text allows 1 to MAX_GENERATOR_COUNT
@@ -706,25 +678,21 @@ describe('selectionInspectorModel', () => {
   });
 
   it('surfaces the requested generator slider bounds and text input step metadata', () => {
-    const environment = buildInspectorEnvironment([], []);
-
     function findNumberField(
       generatorType: Parameters<typeof createGeneratorItem>[0],
       propertyKey: string,
-    ): NumberFieldDescriptor | undefined {
+    ): InspectorFieldView | undefined {
       const generator = createGeneratorItem(generatorType, 1024, 1024);
-      const sections = buildSelectionInspectorSections([generator], environment);
+      const sections = inspectSelection([generator]);
       return sections
         .find((section) => section.key === 'generator')
-        ?.fields.find((field) => field.descriptor.propertyKey === propertyKey)
-        ?.descriptor as NumberFieldDescriptor | undefined;
+        ?.fields.find((field) => field.key === propertyKey);
     }
 
-    const textSections = buildSelectionInspectorSections([createTextItem()], environment);
+    const textSections = inspectSelection([createTextItem()]);
     const textSizeField = textSections
       .find((section) => section.key === 'text')
-      ?.fields.find((field) => field.descriptor.propertyKey === 'fontSize')
-      ?.descriptor as NumberFieldDescriptor | undefined;
+      ?.fields.find((field) => field.key === 'fontSize');
 
     expect(findNumberField('bands', 'gen_stripeSpacingJitter')).toMatchObject({
       min: 0,
@@ -809,15 +777,14 @@ describe('selectionInspectorModel', () => {
 
   it('generator buildChange produces correct generatorParams patch', () => {
     const generator = createGeneratorItem('bands', 1024, 1024);
-    const environment = buildInspectorEnvironment([], []);
-    const sections = buildSelectionInspectorSections([generator], environment);
+    const sections = inspectSelection([generator]);
     const generatorSection = sections.find((s) => s.key === 'generator');
     const countField = generatorSection?.fields.find(
-      (f) => f.descriptor.propertyKey === 'gen_stripeCount',
+      (f) => f.key === 'gen_stripeCount',
     );
 
     expect(countField).toBeDefined();
-    const patch = countField!.descriptor.buildChange({ item: generator }, 100 as never);
+    const patch = countField!.commit(generator, 100);
     expect(patch).toEqual({
       generatorParams: { ...generator.generatorParams, stripeCount: 100 },
     });
@@ -826,15 +793,14 @@ describe('selectionInspectorModel', () => {
   it('rotation buildChange preserves the visual center', () => {
     const item = createRectangleItem({ x: 200, y: 120, width: 240, height: 120 });
     const originalCenter = { x: 200 + 120, y: 120 + 60 };
-    const environment = buildInspectorEnvironment([], []);
-    const sections = buildSelectionInspectorSections([item], environment);
+    const sections = inspectSelection([item]);
     const rotationField = sections
       .find((s) => s.key === 'geometry')
-      ?.fields.find((f) => f.descriptor.propertyKey === 'rotation');
+      ?.fields.find((f) => f.key === 'rotation');
 
     expect(rotationField).toBeDefined();
 
-    const change = rotationField!.descriptor.buildChange({ item }, 90 as never);
+    const change = rotationField!.commit(item, 90);
     const newX = (change as { x: number }).x;
     const newY = (change as { y: number }).y;
     const half = rotateVector({ x: 120, y: 60 }, 90);
@@ -846,25 +812,24 @@ describe('selectionInspectorModel', () => {
 
   it('produces scanlines descriptors with color, opacity, height, and gap-size spacing bounds', () => {
     const generator = createGeneratorItem('scanlines', 1024, 1024);
-    const environment = buildInspectorEnvironment([], []);
-    const sections = buildSelectionInspectorSections([generator], environment);
+    const sections = inspectSelection([generator]);
     const generatorSection = sections.find((section) => section.key === 'generator');
 
-    expect(generatorSection?.fields.map((field) => field.descriptor.propertyKey)).toEqual(
+    expect(generatorSection?.fields.map((field) => field.key)).toEqual(
       expect.arrayContaining([
         'gen_scanlineColor',
         'gen_scanlineHeight',
         'gen_scanlineSpacing',
       ]),
     );
-    expect(generatorSection?.fields.map((field) => field.descriptor.label).slice(0, 2)).toEqual([
+    expect(generatorSection?.fields.map((field) => field.label).slice(0, 2)).toEqual([
       'Scanline Color',
       'Opacity',
     ]);
 
     const heightField = generatorSection?.fields.find(
-      (field) => field.descriptor.propertyKey === 'gen_scanlineHeight',
-    )?.descriptor as NumberFieldDescriptor | undefined;
+      (field) => field.key === 'gen_scanlineHeight',
+    );
     expect(heightField?.label).toBe('Height');
     expect(heightField?.min).toBe(1);
     expect(heightField?.max).toBe(20);
@@ -872,8 +837,8 @@ describe('selectionInspectorModel', () => {
     expect(heightField?.textMax).toBe(Infinity);
 
     const spacingField = generatorSection?.fields.find(
-      (field) => field.descriptor.propertyKey === 'gen_scanlineSpacing',
-    )?.descriptor as NumberFieldDescriptor | undefined;
+      (field) => field.key === 'gen_scanlineSpacing',
+    );
     expect(spacingField?.label).toBe('Spacing');
     expect(spacingField?.min).toBe(1);
     expect(spacingField?.max).toBe(20);
@@ -883,11 +848,9 @@ describe('selectionInspectorModel', () => {
 });
 
 describe('polygon descriptors', () => {
-  const environment = buildInspectorEnvironment([], []);
-
   function fieldKeys(item: ReturnType<typeof createPolygonItem>) {
-    return buildSelectionInspectorSections([item], environment).flatMap((section) =>
-      section.fields.map((field) => field.descriptor.propertyKey)
+    return inspectSelection([item]).flatMap((section) =>
+      section.fields.map((field) => field.key)
     );
   }
 
@@ -906,23 +869,26 @@ describe('polygon descriptors', () => {
 
   it('maps the Curve radius slider onto the model field', () => {
     const polygon = createPolygonItem({ curveRadius: 12 });
-    const sections = buildSelectionInspectorSections([polygon], environment);
+    const sections = inspectSelection([polygon]);
     const fields = sections.flatMap((section) => section.fields);
 
-    const radiusField = fields.find((field) => field.descriptor.propertyKey === 'curveRadius');
-    expect(radiusField?.state.value).toBe(12);
-    expect(radiusField?.descriptor.buildChange({ item: polygon }, -5 as never)).toEqual({ curveRadius: 0 });
+    const radiusField = fields.find((field) => field.key === 'curveRadius');
+    expect(radiusField?.value).toBe(12);
+    // The commit passes the number on; the document keeps the radius at 0 or more.
+    const change = radiusField?.commit(polygon, -5);
+    expect(change).toEqual({ curveRadius: -5 });
+    expect(normalizeCanvasItem({ ...polygon, ...change } as CanvasItem)).toMatchObject({ curveRadius: 0 });
   });
 
   it('gives Curve radius and Mirror a Polygon section of their own, placed right after Stroke', () => {
-    const sections = buildSelectionInspectorSections([createPolygonItem()], environment);
+    const sections = inspectSelection([createPolygonItem()]);
     const sectionKeys = sections.map((section) => section.key);
     const polygonSection = sections.find((section) => section.key === 'polygon');
     const geometrySection = sections.find((section) => section.key === 'geometry');
 
     expect(sectionKeys.indexOf('polygon')).toBe(sectionKeys.indexOf('stroke') + 1);
     expect(polygonSection?.label).toBe('Polygon');
-    expect(polygonSection?.fields.map((field) => field.descriptor.label)).toEqual([
+    expect(polygonSection?.fields.map((field) => field.label)).toEqual([
       'Curve radius',
       'Mirror',
     ]);
@@ -934,10 +900,10 @@ describe('polygon descriptors', () => {
   it('gives a line Stroke, Line and Geometry sections, with no Fill and no Polygon section', () => {
     // Any open polygon is a line, whichever tool made it.
     for (const line of [createLineItem(), createPolygonItem({ closed: false })]) {
-      const sections = buildSelectionInspectorSections([line], environment);
+      const sections = inspectSelection([line]);
       const sectionKeys = sections.map((section) => section.key);
       const labelsOf = (key: string) =>
-        sections.find((section) => section.key === key)?.fields.map((field) => field.descriptor.label);
+        sections.find((section) => section.key === key)?.fields.map((field) => field.label);
 
       expect(sectionKeys).toEqual(['stroke', 'line', 'geometry', 'blur', 'shadow']);
       expect(sections.find((section) => section.key === 'line')?.label).toBe('Line');
@@ -951,31 +917,32 @@ describe('polygon descriptors', () => {
 
   it("gives a line's Curve radius the same range and mapping as a polygon's", () => {
     const line = createLineItem({ curveRadius: 12 });
-    const radiusField = buildSelectionInspectorSections([line], environment)
+    const radiusField = inspectSelection([line])
       .flatMap((section) => section.fields)
-      .find((field) => field.descriptor.propertyKey === 'curveRadius');
+      .find((field) => field.key === 'curveRadius');
 
-    expect(radiusField?.state.value).toBe(12);
-    expect(radiusField?.descriptor).toMatchObject({
-      controlKind: 'number',
+    expect(radiusField?.value).toBe(12);
+    expect(radiusField).toMatchObject({
+      control: 'number',
       label: 'Curve radius',
-      sectionKey: 'line',
+      section: 'line',
       min: 0,
       max: 500,
       slider: true,
       textMax: Infinity,
     });
-    expect(radiusField?.descriptor).not.toHaveProperty('textMin');
-    expect(radiusField?.descriptor.buildChange({ item: line }, 320 as never)).toEqual({ curveRadius: 320 });
-    expect(radiusField?.descriptor.buildChange({ item: line }, 100000 as never)).toEqual({ curveRadius: 100000 });
-    expect(radiusField?.descriptor.buildChange({ item: line }, -5 as never)).toEqual({ curveRadius: 0 });
+    expect(radiusField).not.toHaveProperty('textMin');
+    expect(radiusField?.commit(line, 320)).toEqual({ curveRadius: 320 });
+    expect(radiusField?.commit(line, 100000)).toEqual({ curveRadius: 100000 });
+    const negative = radiusField?.commit(line, -5);
+    expect(normalizeCanvasItem({ ...line, ...negative } as CanvasItem)).toMatchObject({ curveRadius: 0 });
   });
 
   it("keeps a line's stroke at least 1 pixel wide on the slider", () => {
     const widthOf = (item: ReturnType<typeof createPolygonItem>) =>
-      buildSelectionInspectorSections([item], environment)
+      inspectSelection([item])
         .flatMap((section) => section.fields)
-        .find((field) => field.descriptor.propertyKey === 'strokeWidth')?.descriptor;
+        .find((field) => field.key === 'strokeWidth');
 
     expect(widthOf(createLineItem())).toMatchObject({ min: 1, max: 50 });
     expect(widthOf(createPolygonItem())).toMatchObject({ min: 0, max: 50 });
@@ -989,47 +956,48 @@ describe('polygon descriptors', () => {
         { x: 110, y: 40 },
       ],
     });
-    const fields = buildSelectionInspectorSections([line], environment).flatMap((section) => section.fields);
-    const field = (key: string) => fields.find((entry) => entry.descriptor.propertyKey === key);
+    const fields = inspectSelection([line]).flatMap((section) => section.fields);
+    const field = (key: string) => fields.find((entry) => entry.key === key);
 
-    expect(field('startX')?.state.value).toBe(10);
-    expect(field('startY')?.state.value).toBe(20);
-    expect(field('endX')?.state.value).toBe(110);
-    expect(field('endY')?.state.value).toBe(40);
+    expect(field('startX')?.value).toBe(10);
+    expect(field('startY')?.value).toBe(20);
+    expect(field('endX')?.value).toBe(110);
+    expect(field('endY')?.value).toBe(40);
 
-    expect(field('startX')?.descriptor.buildChange({ item: line }, 5 as never)).toEqual({
+    expect(field('startX')?.commit(line, 5)).toEqual({
       vertices: [{ x: 5, y: 20 }, { x: 60, y: 90 }, { x: 110, y: 40 }],
     });
-    expect(field('startY')?.descriptor.buildChange({ item: line }, 25 as never)).toEqual({
+    expect(field('startY')?.commit(line, 25)).toEqual({
       vertices: [{ x: 10, y: 25 }, { x: 60, y: 90 }, { x: 110, y: 40 }],
     });
-    expect(field('endX')?.descriptor.buildChange({ item: line }, 200 as never)).toEqual({
+    expect(field('endX')?.commit(line, 200)).toEqual({
       vertices: [{ x: 10, y: 20 }, { x: 60, y: 90 }, { x: 200, y: 40 }],
     });
-    expect(field('endY')?.descriptor.buildChange({ item: line }, 0 as never)).toEqual({
+    expect(field('endY')?.commit(line, 0)).toEqual({
       vertices: [{ x: 10, y: 20 }, { x: 60, y: 90 }, { x: 110, y: 0 }],
     });
   });
 
   it('runs the Curve radius slider from 0 to 500 and takes any typed radius of 0 or more', () => {
     const polygon = createPolygonItem();
-    const radiusField = buildSelectionInspectorSections([polygon], environment)
+    const field = inspectSelection([polygon])
       .flatMap((section) => section.fields)
-      .find((field) => field.descriptor.propertyKey === 'curveRadius');
-    const descriptor = radiusField?.descriptor;
+      .find((entry) => entry.key === 'curveRadius');
 
-    expect(descriptor).toMatchObject({
-      controlKind: 'number',
+    expect(field).toMatchObject({
+      control: 'number',
       min: 0,
       max: 500,
       slider: true,
       textMax: Infinity,
     });
-    // A radius cannot be negative, so the typed value stops at 0.
-    expect(descriptor).not.toHaveProperty('textMin');
-    expect(descriptor?.buildChange({ item: polygon }, 100000 as never)).toEqual({ curveRadius: 100000 });
-    expect(descriptor?.buildChange({ item: polygon }, 320 as never)).toEqual({ curveRadius: 320 });
-    expect(descriptor?.buildChange({ item: polygon }, -5 as never)).toEqual({ curveRadius: 0 });
+    // A radius cannot be negative: the box stops a typed value at min (0), and
+    // the document keeps whatever is committed at 0 or more.
+    expect(field).not.toHaveProperty('textMin');
+    expect(field?.commit(polygon, 100000)).toEqual({ curveRadius: 100000 });
+    expect(field?.commit(polygon, 320)).toEqual({ curveRadius: 320 });
+    const negative = field?.commit(polygon, -5);
+    expect(normalizeCanvasItem({ ...polygon, ...negative } as CanvasItem)).toMatchObject({ curveRadius: 0 });
   });
 
   it('mirrors the polygon and its gradient on every click, and a second click flips them back', () => {
@@ -1044,13 +1012,13 @@ describe('polygon descriptors', () => {
       { x: 120, y: 110 },
     ];
     const polygon = createPolygonItem({ vertices, gradientAngle: 90 });
-    const mirrorField = buildSelectionInspectorSections([polygon], environment)
+    const mirrorField = inspectSelection([polygon])
       .flatMap((section) => section.fields)
-      .find((field) => field.descriptor.propertyKey === 'mirror');
+      .find((field) => field.key === 'mirror');
     const mirror = (item: typeof polygon) =>
-      mirrorField?.descriptor.buildChange({ item }, true as never);
+      mirrorField?.commit(item, true);
 
-    expect(mirrorField?.descriptor.controlKind).toBe('custom');
+    expect(mirrorField?.control).toBe('custom');
     const once = mirror(polygon);
     // 90 runs left to right, so the mirror image runs right to left.
     expect(once).toEqual({ vertices: flipped, gradientAngle: -90 });
@@ -1066,13 +1034,13 @@ describe('polygon descriptors', () => {
         { x: 0, y: 80 },
       ],
     });
-    const mirrorField = buildSelectionInspectorSections([first, second], environment)
+    const mirrorField = inspectSelection([first, second])
       .flatMap((section) => section.fields)
-      .find((field) => field.descriptor.propertyKey === 'mirror');
+      .find((field) => field.key === 'mirror');
 
-    expect(mirrorField?.state.isMixed).toBe(false);
+    expect(mirrorField?.mixed).toBe(false);
     // Each selected polygon flips across the middle of its own box.
-    expect(mirrorField?.descriptor.buildChange({ item: second }, true as never)).toMatchObject({
+    expect(mirrorField?.commit(second, true)).toMatchObject({
       vertices: [
         { x: 50, y: 0 },
         { x: 0, y: 0 },

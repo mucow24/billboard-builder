@@ -1,0 +1,61 @@
+# Selection: generator-burst
+[generator] "Burst Rays"
+  gen_accentColor "Accent Color" color
+    shows {"disabled":false,"mixed":false,"value":"#ff2d95"}
+    settings {"tooltip":"Color of every other ray."}
+    commit "#123456" to generator-burst: {"generatorParams":{"accentColor":"#123456","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":0}}
+    commit "#abcdef80" to generator-burst: {"generatorParams":{"accentColor":"#abcdef80","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":0}}
+  gen_bandColorB "Secondary Color" color
+    shows {"disabled":false,"mixed":false,"value":"#30f2ff"}
+    settings {"tooltip":"Color of the rays in between."}
+    commit "#123456" to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#123456","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":0}}
+    commit "#abcdef80" to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#abcdef80","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":0}}
+  gen_burstRays "Ray Count" number
+    shows {"disabled":false,"mixed":false,"value":20}
+    settings {"digits":0,"integer":true,"max":48,"min":1,"slider":true,"step":1,"textMax":1000000,"textMin":1,"tooltip":"Number of rays around the center."}
+    commit 1 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":1,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":0}}
+    commit 25 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":25,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":0}}
+    commit 48 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":48,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":0}}
+    commit 96 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":96,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":0}}
+  gen_burstScale "Scale" number
+    shows {"disabled":false,"mixed":false,"value":0.9}
+    settings {"digits":2,"max":2,"min":0.1,"slider":true,"step":0.01,"textMax":"Infinity","textMin":0,"tooltip":"Length of the rays relative to the size of the canvas."}
+    commit 0.1 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.1,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":0}}
+    commit 1.05 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":1.05,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":0}}
+    commit 2 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":2,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":0}}
+    commit 4 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":4,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":0}}
+  gen_opacity "Opacity" number
+    shows {"disabled":false,"mixed":false,"value":0.18}
+    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"textMax":1,"textMin":0,"tooltip":"Transparency of the rays, from 0 (invisible) to 1 (solid)."}
+    commit 0 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0,"rotation":0}}
+    commit 0.5 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.5,"rotation":0}}
+    commit 1 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":1,"rotation":0}}
+  gen_offsetX "Offset X" number
+    shows {"disabled":false,"mixed":false,"value":0}
+    settings {"digits":0,"max":1200,"min":-1200,"slider":true,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"Move the center of the burst left or right, in pixels."}
+    commit -1200 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":-1200,"offsetY":0,"opacity":0.18,"rotation":0}}
+    commit 0 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":0}}
+    commit 1200 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":1200,"offsetY":0,"opacity":0.18,"rotation":0}}
+    commit 2400 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":2400,"offsetY":0,"opacity":0.18,"rotation":0}}
+  gen_offsetY "Offset Y" number
+    shows {"disabled":false,"mixed":false,"value":0}
+    settings {"digits":0,"max":675,"min":-675,"slider":true,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"Move the center of the burst up or down, in pixels."}
+    commit -675 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":-675,"opacity":0.18,"rotation":0}}
+    commit 0 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":0}}
+    commit 675 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":675,"opacity":0.18,"rotation":0}}
+    commit 1350 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":1350,"opacity":0.18,"rotation":0}}
+  gen_rotation "Rotation" number
+    shows {"disabled":false,"mixed":false,"value":0}
+    settings {"digits":0,"max":180,"min":-180,"slider":true,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"Turn the burst around its center, in degrees."}
+    commit -180 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":-180}}
+    commit 0 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":0}}
+    commit 180 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":180}}
+    commit 360 to generator-burst: {"generatorParams":{"accentColor":"#ff2d95","bandColorB":"#30f2ff","burstRays":20,"burstScale":0.9,"generatorType":"burst","offsetX":0,"offsetY":0,"opacity":0.18,"rotation":360}}
+[blur] "Blur"
+  blurRadius "Radius" number
+    shows {"disabled":false,"mixed":false,"value":4}
+    settings {"digits":0,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How much the item is blurred, in pixels. 0 is sharp."}
+    commit 0 to generator-burst: {"blurRadius":0}
+    commit 50 to generator-burst: {"blurRadius":50}
+    commit 100 to generator-burst: {"blurRadius":100}
+    commit 200 to generator-burst: {"blurRadius":200}

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createRectangleItem } from '../../document/documentDefaults';
 import type { StoredFavorite } from '../../persistence/favoriteLibraryService';
+import { findNestedInteractive } from '../../../test/nestedInteractive';
 
 import { FavoriteRow } from './FavoriteRow';
 
@@ -71,16 +72,46 @@ describe('FavoriteRow rename', () => {
     expect(document.querySelector('.favorite-name-input')).toBeNull();
   });
 
-  it('commits the name and inserts nothing when the row body ends the rename', async () => {
+  it('recolours from the keyboard: Shift+Tab to the swatch keeps the rename, Enter there opens the colour field', async () => {
     const onInsert = vi.fn();
     const onCommitRename = vi.fn();
     render(<Host onInsert={onInsert} onCommitRename={onCommitRename} />);
     const input = startRename();
+    const swatch = screen.getByLabelText('Swatch color for Alpha');
+    const colorField = screen.getByLabelText('Color of Alpha') as HTMLInputElement;
+    const openColorField = vi.spyOn(colorField, 'click').mockImplementation(() => {});
 
-    await press(screen.getByLabelText('Insert Alpha'), input);
+    // Shift+Tab: the focus moves from the name field to the swatch, with no press.
+    fireEvent.blur(input, { relatedTarget: swatch });
+    swatch.focus();
+    await wait(50);
+    expect(document.querySelector('.favorite-name-input')).not.toBeNull();
 
+    // Enter on the button is a click of detail 0.
+    fireEvent.click(swatch, { detail: 0 });
+    expect(openColorField).toHaveBeenCalledTimes(1);
     expect(onInsert).not.toHaveBeenCalled();
+
+    // Tab on from the swatch back to the name field keeps the rename; elsewhere ends it.
+    fireEvent.blur(swatch, { relatedTarget: input });
+    await wait(50);
+    expect(document.querySelector('.favorite-name-input')).not.toBeNull();
+    fireEvent.blur(swatch, { relatedTarget: screen.getByLabelText('Rename Alpha') });
+    await wait(50);
     expect(onCommitRename).toHaveBeenCalledWith('Renamed');
+    expect(document.querySelector('.favorite-name-input')).toBeNull();
+  });
+
+  it('puts the name field in the place of the insert button while renaming, and holds no control inside another', () => {
+    render(<Host onInsert={() => {}} onCommitRename={() => {}} />);
+    const row = document.querySelector('.favorite-row') as HTMLElement;
+    expect(findNestedInteractive(row)).toEqual([]);
+
+    const input = startRename();
+
+    expect(screen.queryByLabelText('Insert Alpha')).toBeNull();
+    expect(input).toHaveAccessibleName('Name of Alpha');
+    expect(findNestedInteractive(row)).toEqual([]);
   });
 
   it('commits the name and does not re-open editing when the pencil ends the rename', async () => {

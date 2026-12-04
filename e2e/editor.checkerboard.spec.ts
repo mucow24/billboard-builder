@@ -46,8 +46,12 @@ async function setCanvasSize(page: Page, width: number, height: number) {
   await page.getByLabel('Canvas width').fill(String(width));
   await page.getByLabel('Canvas height').fill(String(height));
   await expect(page.getByTestId('canvas-size')).toHaveText(`${width} x ${height}`);
+  // Focus is in the Size flyout, so Escape closes the flyout alone and the
+  // next one the Canvas menu (docs/design/d4-popover-table.md, table 2, Escape).
   await page.keyboard.press('Escape');
   await expect(page.getByLabel('Canvas width')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('group', { name: 'Canvas actions' })).toHaveCount(0);
 }
 
 async function fitCanvas(page: Page) {

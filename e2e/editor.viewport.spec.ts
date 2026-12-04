@@ -182,10 +182,10 @@ test.describe('viewport tools over selection handles', () => {
       ]),
     );
     await openLayersTab(page);
-    await page.getByTestId('layers-row-r1').click();
-    await page.getByTestId('layers-row-r2').click({ modifiers: ['Shift'] });
-    await page.getByTestId('layers-row-r3').click({ modifiers: ['Shift'] });
-    await expect(page.getByTestId('layers-row-r3')).toBeFocused();
+    await page.getByTestId('layers-row-select-r1').click();
+    await page.getByTestId('layers-row-select-r2').click({ modifiers: ['Shift'] });
+    await page.getByTestId('layers-row-select-r3').click({ modifiers: ['Shift'] });
+    await expect(page.getByTestId('layers-row-select-r3')).toBeFocused();
     const selectedIds = async () =>
       ((await readState(page)).selectedItems ?? []).map((item) => item.id).sort();
     expect(await selectedIds()).toEqual(['r1', 'r2', 'r3']);
@@ -198,10 +198,10 @@ test.describe('viewport tools over selection handles', () => {
     expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
     expect(await selectedIds()).toEqual(['r1', 'r2', 'r3']);
 
-    // Once the keyboard brings focus back to the row, Space is the row's again.
+    // Once the keyboard brings focus back to the row's select button, Space is the button's again.
     await page.keyboard.press('Tab');
     await page.keyboard.press('Shift+Tab');
-    await expect(page.getByTestId('layers-row-r3')).toBeFocused();
+    await expect(page.getByTestId('layers-row-select-r3')).toBeFocused();
     await page.keyboard.press('Space');
     await expect.poll(selectedIds).toEqual(['r3']);
   });

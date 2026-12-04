@@ -1,0 +1,176 @@
+# Selection: text
+[fill] "Fill"
+  gradientFill "Fill" custom
+    shows {"disabled":false,"mixed":false,"parts":{"gradientEnabled":{"mixed":false,"value":true},"secondaryFill":{"mixed":false,"value":"#336699"}},"value":"#fafafa"}
+    settings {}
+    commit {"kind":"primaryColor","value":"#123456"} to text: {"fill":"#123456"}
+    commit {"kind":"secondaryColor","value":"#654321"} to text: {"secondaryFill":"#654321"}
+    commit {"kind":"swap"} to text: {"fill":"#336699","secondaryFill":"#fafafa"}
+    commit {"kind":"toggleGradient","value":true} to text: {"gradientEnabled":true}
+    commit {"kind":"toggleGradient","value":false} to text: {"gradientEnabled":false}
+  gradientAngle "Gradient angle" number
+    shows {"disabled":false,"mixed":false,"value":45}
+    settings {"digits":0,"max":180,"min":-180,"slider":true,"sliderDetentThreshold":5,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"Direction of the gradient in degrees. 0 runs top to bottom and 90 left to right. Only available while the gradient is on."}
+    commit -180 to text: {"gradientAngle":-180}
+    commit 0 to text: {"gradientAngle":0}
+    commit 180 to text: {"gradientAngle":180}
+    commit 360 to text: {"gradientAngle":360}
+[stroke] "Stroke"
+  stroke "Color" color
+    shows {"disabled":false,"mixed":false,"value":"#aa0000ff"}
+    settings {"tooltip":"Color of the outline around the letters."}
+    commit "#123456" to text: {"stroke":"#123456"}
+    commit "#abcdef80" to text: {"stroke":"#abcdef80"}
+  strokeWidth "Width" number
+    shows {"disabled":false,"mixed":false,"value":2}
+    settings {"digits":1,"max":50,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"Thickness of the outline around the letters, in pixels. Half of it lies outside each letter and half behind it. 0 removes it."}
+    commit 0 to text: {"strokeWidth":0}
+    commit 25 to text: {"strokeWidth":25}
+    commit 50 to text: {"strokeWidth":50}
+    commit 100 to text: {"strokeWidth":100}
+[text] "Text"
+  text "Text content" text
+    shows {"disabled":false,"mixed":false,"value":"Pinned\nsample"}
+    settings {"multiline":true,"tooltip":"The words shown in this text box. Press Enter to start a new line. Tags style part of the text: <b>bold</b>, <i>italic</i>, <u>underline</u>, <s>strikethrough</s>, <color=red>colour</color>, <gradient start=red end=blue angle=90>gradient</gradient>. Text inside <noparse> and </noparse> is shown as typed."}
+    commit "Pinned" to text: {"text":"Pinned"}
+    commit "Two\nlines" to text: {"text":"Two\nlines"}
+  fontFamily "Font" custom
+    shows {"disabled":false,"mixed":false,"options":[{"kind":"system","label":"Arial","sourceName":"Arial","value":"Arial"},{"kind":"system","label":"Georgia","sourceName":"Georgia","value":"Georgia"},{"kind":"system","label":"Helvetica","sourceName":"Helvetica","value":"Helvetica"},{"kind":"system","label":"Impact","sourceName":"Impact","value":"Impact"},{"kind":"system","label":"Tahoma","sourceName":"Tahoma","value":"Tahoma"},{"kind":"system","label":"Times New Roman","sourceName":"Times New Roman","value":"Times New Roman"},{"kind":"system","label":"Trebuchet MS","sourceName":"Trebuchet MS","value":"Trebuchet MS"},{"kind":"system","label":"Verdana","sourceName":"Verdana","value":"Verdana"}],"value":"Georgia"}
+    settings {"tooltip":"Typeface used for the text."}
+    commit "Verdana" to text: {"fontFamily":"Verdana"}
+    commit "Pinned Sans" to text: {"fontFamily":"Pinned Sans"}
+  fontSize "Size" number
+    shows {"disabled":false,"mixed":false,"value":48}
+    settings {"digits":2,"max":500,"min":1,"slider":true,"step":1,"textMax":"Infinity","tooltip":"Font size in pixels."}
+    commit 1 to text: {"fontSize":1}
+    commit 250.5 to text: {"fontSize":250.5}
+    commit 500 to text: {"fontSize":500}
+    commit 1000 to text: {"fontSize":1000}
+  formatting "Formatting" custom
+    shows {"disabled":false,"mixed":false,"parts":{"bold":{"mixed":false,"value":true},"italic":{"mixed":false,"value":false},"strikethrough":{"mixed":false,"value":false},"underline":{"mixed":false,"value":true}},"value":null}
+    settings {"tooltip":"Make the text bold, italic, underlined or struck through."}
+    commit {"style":"bold","value":true} to text: {"fontWeight":"bold"}
+    commit {"style":"italic","value":true} to text: {"fontStyle":"italic"}
+    commit {"style":"underline","value":true} to text: {"underline":true}
+    commit {"style":"strikethrough","value":true} to text: {"strikethrough":true}
+    commit {"style":"bold","value":false} to text: {"fontWeight":"normal"}
+  align "Align" custom
+    shows {"disabled":false,"mixed":false,"options":[{"label":"Left","value":"left"},{"label":"Center","value":"center"},{"label":"Right","value":"right"}],"value":"center"}
+    settings {"tooltip":"Line the text up with the left, center or right of its box."}
+    commit "left" to text: {"align":"left"}
+    commit "right" to text: {"align":"right"}
+  verticalAlign "V. Align" custom
+    shows {"disabled":false,"mixed":false,"options":[{"label":"Top","value":"top"},{"label":"Middle","value":"middle"},{"label":"Bottom","value":"bottom"}],"value":"middle"}
+    settings {"tooltip":"Place the text at the top, middle or bottom of its box."}
+    commit "top" to text: {"verticalAlign":"top"}
+    commit "bottom" to text: {"verticalAlign":"bottom"}
+[geometry] "Geometry"
+  x "X" number
+    shows {"disabled":false,"mixed":false,"value":100}
+    settings {"digits":1,"step":0.1,"tooltip":"Horizontal position of the item's top-left corner, in pixels from the left edge of the canvas."}
+    commit 0 to text: {"x":0}
+    commit 37.5 to text: {"x":37.5}
+    commit 250 to text: {"x":250}
+  y "Y" number
+    shows {"disabled":false,"mixed":false,"value":80}
+    settings {"digits":1,"step":0.1,"tooltip":"Vertical position of the item's top-left corner, in pixels from the top edge of the canvas."}
+    commit 0 to text: {"y":0}
+    commit 37.5 to text: {"y":37.5}
+    commit 250 to text: {"y":250}
+  dimensions "Dimensions" custom
+    shows {"disabled":false,"mixed":false,"parts":{"height":{"mixed":false,"value":120},"isImage":{"mixed":false,"value":false},"lockAspectRatio":{"mixed":false,"value":false},"originalHeight":{"mixed":false,"value":null},"originalWidth":{"mixed":false,"value":null},"scaleX":{"mixed":false,"value":1},"scaleY":{"mixed":false,"value":1}},"value":400}
+    settings {}
+    commit {"kind":"absWidth","value":300} to text: {"scaleX":1,"width":300}
+    commit {"kind":"absHeight","value":150} to text: {"height":150,"scaleY":1}
+    commit {"kind":"pctWidth","value":50} to text: {"scaleX":0.5}
+    commit {"kind":"pctHeight","value":200} to text: {"scaleY":2}
+    commit {"kind":"setLock","value":true} to text: {"lockAspectRatio":true}
+    commit {"kind":"setLock","value":false} to text: {"lockAspectRatio":false}
+    commit {"kind":"resetOriginal"} to text: {}
+  rotation "Rotation" number
+    shows {"disabled":false,"mixed":false,"value":0}
+    settings {"digits":0,"max":180,"min":-180,"slider":true,"sliderDetentThreshold":5,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"Angle of the item in degrees, turning around its center. Positive values turn clockwise."}
+    commit -180 to text: {"rotation":-180,"x":500,"y":200}
+    commit 0 to text: {"rotation":0,"x":100,"y":80}
+    commit 180 to text: {"rotation":180,"x":500,"y":200}
+    commit 360 to text: {"rotation":360,"x":100,"y":80}
+[advancedText] "Advanced text"
+  lineHeight "Line height" number
+    shows {"disabled":false,"mixed":false,"value":1.25}
+    settings {"digits":1,"max":2,"min":0,"slider":true,"step":0.1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"Spacing between lines, as a multiple of the font size. 1 means each line is exactly as tall as the font size. 0 puts every line on the first, and negative values stack the lines upward."}
+    commit 0 to text: {"lineHeight":0}
+    commit 1 to text: {"lineHeight":1}
+    commit 2 to text: {"lineHeight":2}
+    commit 4 to text: {"lineHeight":4}
+  letterSpacing "Character spacing" number
+    shows {"disabled":false,"mixed":false,"value":1.5}
+    settings {"digits":1,"max":50,"min":-50,"slider":true,"sliderDetentThreshold":1.5,"sliderDetentValue":0,"step":0.1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"Extra space between letters, in pixels. Negative values pull letters closer together."}
+    commit -50 to text: {"letterSpacing":-50}
+    commit 0 to text: {"letterSpacing":0}
+    commit 50 to text: {"letterSpacing":50}
+    commit 100 to text: {"letterSpacing":100}
+  paddingTop "Padding top" number
+    shows {"disabled":false,"mixed":false,"value":4}
+    settings {"digits":1,"tooltip":"Space between the top of the box and the text, in pixels."}
+    commit 0 to text: {"padding":{"bottom":8,"left":10,"right":6,"top":0}}
+    commit 37.5 to text: {"padding":{"bottom":8,"left":10,"right":6,"top":37.5}}
+    commit 250 to text: {"padding":{"bottom":8,"left":10,"right":6,"top":250}}
+  paddingRight "Padding right" number
+    shows {"disabled":false,"mixed":false,"value":6}
+    settings {"digits":1,"tooltip":"Space between the right edge of the box and the text, in pixels."}
+    commit 0 to text: {"padding":{"bottom":8,"left":10,"right":0,"top":4}}
+    commit 37.5 to text: {"padding":{"bottom":8,"left":10,"right":37.5,"top":4}}
+    commit 250 to text: {"padding":{"bottom":8,"left":10,"right":250,"top":4}}
+  paddingBottom "Padding bottom" number
+    shows {"disabled":false,"mixed":false,"value":8}
+    settings {"digits":1,"tooltip":"Space between the bottom of the box and the text, in pixels."}
+    commit 0 to text: {"padding":{"bottom":0,"left":10,"right":6,"top":4}}
+    commit 37.5 to text: {"padding":{"bottom":37.5,"left":10,"right":6,"top":4}}
+    commit 250 to text: {"padding":{"bottom":250,"left":10,"right":6,"top":4}}
+  paddingLeft "Padding left" number
+    shows {"disabled":false,"mixed":false,"value":10}
+    settings {"digits":1,"tooltip":"Space between the left edge of the box and the text, in pixels."}
+    commit 0 to text: {"padding":{"bottom":8,"left":0,"right":6,"top":4}}
+    commit 37.5 to text: {"padding":{"bottom":8,"left":37.5,"right":6,"top":4}}
+    commit 250 to text: {"padding":{"bottom":8,"left":250,"right":6,"top":4}}
+[blur] "Blur"
+  blurRadius "Radius" number
+    shows {"disabled":false,"mixed":false,"value":2}
+    settings {"digits":0,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How much the item is blurred, in pixels. 0 is sharp."}
+    commit 0 to text: {"blurRadius":0}
+    commit 50 to text: {"blurRadius":50}
+    commit 100 to text: {"blurRadius":100}
+    commit 200 to text: {"blurRadius":200}
+[shadow] "Shadow"
+  opacity "Opacity" number
+    shows {"disabled":false,"mixed":false,"value":0.4}
+    settings {"digits":1,"max":1,"min":0,"slider":true,"step":0.1,"tooltip":"Transparency of the shadow, from 0 (no shadow) to 1 (solid)."}
+    commit 0 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0}}
+    commit 0.5 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.5}}
+    commit 1 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":1}}
+  color "Color" color
+    shows {"disabled":false,"mixed":false,"value":"#102030"}
+    settings {"tooltip":"Color of the drop shadow."}
+    commit "#123456" to text: {"shadow":{"blur":6,"color":"#123456","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit "#abcdef80" to text: {"shadow":{"blur":6,"color":"#abcdef80","offsetX":4,"offsetY":-3,"opacity":0.4}}
+  blur "Blur Radius" number
+    shows {"disabled":false,"mixed":false,"value":6}
+    settings {"digits":1,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How soft the shadow's edge is, in pixels. 0 gives a hard edge."}
+    commit 0 to text: {"shadow":{"blur":0,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 50 to text: {"shadow":{"blur":50,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 100 to text: {"shadow":{"blur":100,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 200 to text: {"shadow":{"blur":200,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+  offsetX "Offset X" number
+    shows {"disabled":false,"mixed":false,"value":4}
+    settings {"digits":1,"max":100,"min":-100,"slider":true,"sliderDetentThreshold":2,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"How far the shadow sits to the right of the item, in pixels. Negative values move it left."}
+    commit -100 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":-100,"offsetY":-3,"opacity":0.4}}
+    commit 0 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":0,"offsetY":-3,"opacity":0.4}}
+    commit 100 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":100,"offsetY":-3,"opacity":0.4}}
+    commit 200 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":200,"offsetY":-3,"opacity":0.4}}
+  offsetY "Offset Y" number
+    shows {"disabled":false,"mixed":false,"value":-3}
+    settings {"digits":1,"max":100,"min":-100,"slider":true,"sliderDetentThreshold":2,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"How far the shadow sits below the item, in pixels. Negative values move it up."}
+    commit -100 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-100,"opacity":0.4}}
+    commit 0 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":0,"opacity":0.4}}
+    commit 100 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":100,"opacity":0.4}}
+    commit 200 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":200,"opacity":0.4}}
