@@ -173,15 +173,25 @@ the PR's description:
   HarfBuzz font, kept with the file for as long as the registry has it.
   Positions between characters stay the canvas's (`kernedOffsets`); inside a
   cluster HarfBuzz places the glyphs, so a mark sits at its anchor.
-- **Cost.** harfbuzzjs (pinned to 1.6.4) is fetched on the first SVG export
-  of a page load, or when the Export menu is reached for: 188.5 KB gzipped,
-  about 21 ms to start in Node. SVG export now needs the network once per
-  page load. A build check keeps it out of the first download.
+- **What loads when.** HarfBuzz is not only for export. harfbuzzjs (pinned
+  to 1.6.4, 188.5 KB gzipped, about 21 ms to start in Node) is kept out of
+  the first download by a build check, and is fetched once per page load,
+  the first time one of these happens:
+  - the Export menu is hovered, focused or opened (`prefetchShaper`);
+  - an SVG export reads a text's font files;
+  - the canvas draws a text whose outline comes from the fonts' contours
+    (an outline, faked bold and a see-through fill): such a text shows the
+    browser's own outline until the shaper is in, and keeps it if the
+    shaper cannot load; the canvas does not try again.
+
+  SVG export therefore needs the network once per page load. If the shaper
+  cannot be fetched, the export is refused with a message to check the
+  connection and export again; if its JavaScript did not import, which the
+  browser does not retry, the message says to reload the page.
 - **Newly refused** (decision 13), with "You can still export as PNG.": text
   with right-to-left characters, which came out mirrored, and characters
   that neither the text's font nor the emoji fallback has a glyph for, which
   came out as the missing-glyph box. Both exports completed wrongly before.
-  A failed load of the shaper refuses the export with a message to try again.
 - **Drawn differently, on purpose.** Accents typed as a separate combining
   mark are composed into the font's precomposed letter where it has one. In
   six bundled fonts (Aronder, Broke, OverglowFont-Demo, Rahkshi Font, VlaShu,

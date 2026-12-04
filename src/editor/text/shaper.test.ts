@@ -6,6 +6,7 @@ import {
   FETCH_ATTEMPTS,
   type HarfBuzz,
   loadShaper,
+  SHAPER_LOAD_MEASURE,
   ShaperReloadNeeded,
   type ShaperSource,
   withWasmServed,
@@ -33,6 +34,16 @@ describe('createShaperLoader', () => {
     expect(source.fetchWasm).toHaveBeenCalledTimes(1);
     expect(source.importHarfBuzz).toHaveBeenCalledTimes(1);
     expect(source.importHarfBuzz).toHaveBeenCalledWith(expect.any(ArrayBuffer));
+  });
+
+  it('leaves a performance measure of a load that succeeded, and none of one that failed', async () => {
+    performance.clearMeasures(SHAPER_LOAD_MEASURE);
+    await expect(
+      createShaperLoader(fakeSource({ fetchWasm: vi.fn(async () => Promise.reject(new Error('offline'))) })).load(),
+    ).rejects.toThrow('offline');
+    expect(performance.getEntriesByName(SHAPER_LOAD_MEASURE)).toHaveLength(0);
+    await createShaperLoader(fakeSource()).load();
+    expect(performance.getEntriesByName(SHAPER_LOAD_MEASURE)).toHaveLength(1);
   });
 
   it('tries the fetch again before it gives up, and never imports without the bytes', async () => {

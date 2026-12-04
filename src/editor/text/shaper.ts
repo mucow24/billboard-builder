@@ -1,9 +1,13 @@
 /**
- * Loading HarfBuzz (harfbuzzjs), the text shaper the SVG export takes its
- * glyphs from (see `shape`). It is a WebAssembly file of about 180 KB
- * gzipped, so it is loaded lazily: when the export menu opens
- * (`prefetchShaper`), and at the latest when a font is read for its outlines
- * (`loadShaper`).
+ * Loading HarfBuzz (harfbuzzjs), the text shaper that glyph outlines are
+ * taken from (see `shape`). It is a WebAssembly file of about 180 KB
+ * gzipped, so it is loaded lazily: as soon as the Export menu is reached for,
+ * hovered, focused or opened (`prefetchShaper`, called by the App), and at
+ * the latest when a font file is read for its outlines (`loadShaper`, in
+ * text/fontOutlines). That happens for an SVG export, and on the canvas for
+ * a text that draws its outline from the fonts' contours (an outline, faked
+ * bold and a see-through fill, see `wantsVectorOutline`): such a text keeps
+ * the browser's own outline until the shaper is in, or if it cannot load.
  *
  * harfbuzzjs fetches its WASM file in a top-level await, and a browser keeps
  * a module whose evaluation failed as failed for the rest of the page: a
@@ -44,6 +48,12 @@ export interface ShaperLoader {
 /** Tries of the WASM fetch per load. */
 export const FETCH_ATTEMPTS = 3;
 
+/**
+ * The performance measure a successful load leaves, from its start (the
+ * fetch) to HarfBuzz ready: what the e2e gate reports as the shaper's load.
+ */
+export const SHAPER_LOAD_MEASURE = 'text shaper loaded';
+
 /** HarfBuzz's JavaScript did not import, which the browser does not try again before a reload. */
 export class ShaperReloadNeeded extends Error {
   constructor(cause: unknown) {
@@ -75,6 +85,7 @@ export function createShaperLoader(source: ShaperSource): ShaperLoader {
     load() {
       if (loaded) return Promise.resolve(loaded);
       loading ??= (async () => {
+        const started = performance.now();
         try {
           const wasm = await fetchWithRetries();
           try {
@@ -82,6 +93,8 @@ export function createShaperLoader(source: ShaperSource): ShaperLoader {
           } catch (error) {
             throw new ShaperReloadNeeded(error);
           }
+          // For the e2e gate's summary (e2e/editor.export-svg.spec.ts reads it).
+          performance.measure(SHAPER_LOAD_MEASURE, { start: started });
           return loaded;
         } finally {
           loading = undefined;
