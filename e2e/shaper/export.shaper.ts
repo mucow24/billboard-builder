@@ -1,14 +1,8 @@
 import { expect, test } from '../support/test';
-import {
-  captureDownload,
-  clickToolbarPopoverItem,
-  createProjectDocument,
-  createTextFixture,
-  openFreshEditor,
-  readDownloadedSvg,
-  uploadProject,
-  waitForBundledFonts,
-} from '../support/editor';
+import { captureDownload, readDownloadedSvg, uploadProject } from '../support/files';
+import { createProjectDocument, createTextFixture } from '../support/fixtures';
+import { clickToolbarPopoverItem } from '../support/panels';
+import { openFreshEditor, waitForBundledFonts } from '../support/startup';
 
 // Run by playwright.shaper.config.ts in Chromium, Firefox and WebKit.
 test('loads the text shaper and exports text as SVG', async ({ page }) => {

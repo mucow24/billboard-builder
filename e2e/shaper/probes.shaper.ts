@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 
 import { expect, test } from '../support/test';
-import { openFreshEditor, waitForBundledFonts } from '../support/editor';
+import { openFreshEditor, waitForBundledFonts } from '../support/startup';
 
 // Two questions of the planning session, answered in each installed browser
 // (playwright.shaper.config.ts). Each test writes what it found to
