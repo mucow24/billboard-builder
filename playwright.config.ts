@@ -47,7 +47,12 @@ export default defineConfig({
   fullyParallel: true,
   workers,
   retries: 1,
-  reporter: 'list',
+  // The JSON report is what the gate reads to print the run's wall time, its
+  // slowest tests and the tests that passed only on retry (see
+  // scripts/preflight.mjs, which names the same file). test-results/ is
+  // git-ignored, and Playwright empties it at the start of every run.
+  reporter: [['list'], ['json', { outputFile: 'test-results/e2e-report.json' }]],
+  reportSlowTests: { max: 10, threshold: 20_000 },
   timeout: 60_000,
   expect: {
     timeout: 10_000,

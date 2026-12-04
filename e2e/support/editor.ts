@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { expect, type Download, type FileChooser, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Download, type FileChooser, type Locator, type Page } from '@playwright/test';
 
 import type { ResizeHandle } from '../../src/editor/rendering/interactionGeometry';
 import type { StageDebugInfo } from '../../src/editor/rendering/stage/useCanvasDebugSnapshot';
@@ -571,10 +571,13 @@ async function gotoStoragePage(page: Page) {
 
 /** Opens the editor with nothing stored: no saved canvas, favorites or uploaded fonts. */
 export async function openFreshEditor(page: Page) {
-  await gotoStoragePage(page);
-  await clearPersistence(page);
-  await page.goto(EDITOR_TEST_URL);
-  await waitForEditor(page);
+  // A step of its own, so the report shows how much of each test is startup.
+  await test.step('open editor', async () => {
+    await gotoStoragePage(page);
+    await clearPersistence(page);
+    await page.goto(EDITOR_TEST_URL);
+    await waitForEditor(page);
+  });
 }
 
 /**
@@ -582,10 +585,12 @@ export async function openFreshEditor(page: Page) {
  * raw string to store something the app cannot parse. Other stored data is kept.
  */
 export async function openEditorWithSavedCanvas(page: Page, payload: string | Record<string, unknown>) {
-  await gotoStoragePage(page);
-  await writeSavedCanvas(page, payload);
-  await page.goto(EDITOR_TEST_URL);
-  await waitForEditor(page);
+  await test.step('open editor', async () => {
+    await gotoStoragePage(page);
+    await writeSavedCanvas(page, payload);
+    await page.goto(EDITOR_TEST_URL);
+    await waitForEditor(page);
+  });
 }
 
 /**

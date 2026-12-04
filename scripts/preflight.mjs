@@ -9,6 +9,10 @@
  * requires before a pull request can merge. Push first; pushing is ungated.
  * A run with either flag posts nothing.
  *
+ * After the e2e step, passed or failed, it prints a summary of the run from
+ * Playwright's JSON report: wall time, slowest tests, tests that passed only
+ * on retry.
+ *
  * Usage:  node scripts/preflight.mjs [flags]
  *
  * Flags:
@@ -17,10 +21,14 @@
  *                        builds the checkout itself)
  */
 import { spawn } from "node:child_process";
+import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(import.meta.dirname, "..");
+
+/** Playwright's JSON report: playwright.config.ts names the same file. */
+const E2E_REPORT = "test-results/e2e-report.json";
 
 /** The commit a full run is reporting on, until its final status is posted. */
 let reporting = null;
@@ -86,7 +94,7 @@ export async function runGate(argv, exec = run) {
       ? { label: "Build", fn: sh("npm run build") }
       : // --forbid-only: a committed test.only fails the gate instead of
         // quietly running one test.
-        { label: "E2e tests", fn: sh("npm run e2e -- --forbid-only") },
+        { label: "E2e tests", fn: sh("npm run e2e -- --forbid-only"), after: printE2eSummary },
   ];
 
   console.log("\n=== Preflight Gate ===\n");
@@ -106,14 +114,16 @@ export async function runGate(argv, exec = run) {
 
   const totalStart = Date.now();
   for (let i = 0; i < steps.length; i++) {
-    const { label, fn } = steps[i];
+    const { label, fn, after } = steps[i];
     process.stdout.write(`[${i + 1}/${steps.length}] ${label}...`);
     const start = Date.now();
     try {
       await fn();
       console.log(`  OK  (${seconds(start)}s)`);
+      after?.(start);
     } catch {
       console.log(`  FAILED  (${seconds(start)}s)`);
+      after?.(start);
       console.log(`\n=== Preflight FAILED at step ${i + 1}: ${label} ===\n`);
       await report("failure", `failed: ${label}`, exec);
       return 1;
@@ -147,6 +157,69 @@ async function checkClean(exec) {
 
 function seconds(start) {
   return ((Date.now() - start) / 1000).toFixed(1);
+}
+
+/**
+ * Prints the summary of the e2e run that started at `since`, from its JSON
+ * report. Never throws: a missing, older or unreadable report is one line.
+ */
+function printE2eSummary(since) {
+  const path = resolve(root, E2E_REPORT);
+  try {
+    if (statSync(path).mtimeMs < since) {
+      console.log(`\nNo e2e report from this run (${E2E_REPORT} is older).`);
+      return;
+    }
+    console.log(`\n${summarizeE2eReport(JSON.parse(readFileSync(path, "utf8"))).join("\n")}\n`);
+  } catch (e) {
+    console.log(`\nNo e2e summary: ${e.code === "ENOENT" ? `${E2E_REPORT} was not written` : e.message}.`);
+  }
+}
+
+/**
+ * Every test in a Playwright JSON report, with its file and describe titles.
+ * The report's top-level suites are files (`describes` is null for those);
+ * the suites below them are describes.
+ */
+function* reportTests(suites, describes) {
+  for (const suite of suites ?? []) {
+    const titles = describes === null ? [] : [...describes, suite.title];
+    for (const spec of suite.specs ?? []) {
+      for (const test of spec.tests ?? []) {
+        yield { title: [...titles, spec.title].join(" › "), file: `${spec.file}:${spec.line}`, test };
+      }
+    }
+    yield* reportTests(suite.suites, titles);
+  }
+}
+
+/**
+ * The gate's summary of a Playwright JSON report, as lines: wall time and
+ * outcome counts, the `slowest` slowest tests (every attempt counted), and the
+ * tests that passed only on retry.
+ */
+export function summarizeE2eReport(report, { slowest = 10 } = {}) {
+  const { stats = {} } = report;
+  const tests = [...reportTests(report.suites, null)].map((t) => ({
+    ...t,
+    attempts: t.test.results?.length ?? 0,
+    duration: (t.test.results ?? []).reduce((sum, r) => sum + (r.duration ?? 0), 0),
+  }));
+  const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
+  const lines = [
+    "E2e summary",
+    `  Wall time ${secs(stats.duration ?? 0)}: ${stats.expected ?? 0} passed, ${stats.flaky ?? 0} flaky, ` +
+      `${stats.unexpected ?? 0} failed, ${stats.skipped ?? 0} skipped.`,
+    `  Slowest ${Math.min(slowest, tests.length)} tests:`,
+    ...tests
+      .sort((a, b) => b.duration - a.duration)
+      .slice(0, slowest)
+      .map((t) => `    ${secs(t.duration).padStart(7)}  ${t.title}  (${t.file}${t.attempts > 1 ? `, ${t.attempts} attempts` : ""})`),
+  ];
+  const flaky = tests.filter((t) => t.test.status === "flaky");
+  lines.push(flaky.length ? `  Passed only on retry (${flaky.length}):` : "  Passed only on retry: none.");
+  lines.push(...flaky.map((t) => `    ${t.title}  (${t.file})`));
+  return lines;
 }
 
 /** Ctrl+C, Ctrl+Break or a polite kill: post failure, best effort, then exit. */

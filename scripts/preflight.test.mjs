@@ -4,7 +4,7 @@
  * runner: no step, git or gh command is really run.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { commitOnGitHub, postStatus, runGate, treeUnchanged } from "./preflight.mjs";
+import { commitOnGitHub, postStatus, runGate, summarizeE2eReport, treeUnchanged } from "./preflight.mjs";
 
 const SHA = "6c1d49c0000000000000000000000000000000aa";
 
@@ -127,5 +127,66 @@ describe("runGate", () => {
     });
     await expect(runGate([], exec)).rejects.toThrow("HTTP 403");
     expect(exec.mock.calls.some(([cmd]) => cmd.startsWith("npm"))).toBe(false);
+  });
+});
+
+/** A Playwright JSON report, cut down to the fields the summary reads. */
+function result(status, duration, retry = 0) {
+  return { status, duration, retry, annotations: [] };
+}
+const REPORT = {
+  stats: { startTime: "2026-12-03T10:00:00.000Z", duration: 312_400, expected: 2, flaky: 1, unexpected: 1, skipped: 1 },
+  suites: [
+    {
+      title: "editor.smoke.spec.ts",
+      file: "editor.smoke.spec.ts",
+      specs: [
+        { title: "opens", file: "editor.smoke.spec.ts", line: 5, tests: [{ status: "expected", results: [result("passed", 4_000)] }] },
+        { title: "skipped one", file: "editor.smoke.spec.ts", line: 9, tests: [{ status: "skipped", results: [result("skipped", 0)] }] },
+      ],
+      suites: [
+        {
+          title: "groups",
+          file: "editor.smoke.spec.ts",
+          specs: [
+            {
+              title: "resizes",
+              file: "editor.smoke.spec.ts",
+              line: 20,
+              tests: [{ status: "flaky", results: [result("failed", 30_000), result("passed", 12_500, 1)] }],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      title: "editor.groups.spec.ts",
+      file: "editor.groups.spec.ts",
+      specs: [
+        { title: "fails", file: "editor.groups.spec.ts", line: 3, tests: [{ status: "unexpected", results: [result("failed", 60_000), result("failed", 61_000, 1)] }] },
+        { title: "quick", file: "editor.groups.spec.ts", line: 40, tests: [{ status: "expected", results: [result("passed", 900)] }] },
+      ],
+    },
+  ],
+};
+
+describe("summarizeE2eReport", () => {
+  it("prints wall time, the slowest tests with every attempt counted, and the flaky tests", () => {
+    expect(summarizeE2eReport(REPORT, { slowest: 3 })).toEqual([
+      "E2e summary",
+      "  Wall time 312.4s: 2 passed, 1 flaky, 1 failed, 1 skipped.",
+      "  Slowest 3 tests:",
+      "     121.0s  fails  (editor.groups.spec.ts:3, 2 attempts)",
+      "      42.5s  groups › resizes  (editor.smoke.spec.ts:20, 2 attempts)",
+      "       4.0s  opens  (editor.smoke.spec.ts:5)",
+      "  Passed only on retry (1):",
+      "    groups › resizes  (editor.smoke.spec.ts:20)",
+    ]);
+  });
+
+  it("lists ten slowest by default and says when nothing was flaky", () => {
+    const lines = summarizeE2eReport({ ...REPORT, suites: [REPORT.suites[1]] });
+    expect(lines).toContain("  Slowest 2 tests:");
+    expect(lines.at(-1)).toBe("  Passed only on retry: none.");
   });
 });
