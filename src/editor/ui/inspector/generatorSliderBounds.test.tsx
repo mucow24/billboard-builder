@@ -1,11 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
+import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { createGeneratorItem } from '../../document/documentDefaults';
-import type { CanvasItem, GeneratorCanvasItem, SelectionItemChange } from '../../document/documentTypes';
-
-import { SelectionInspector } from './SelectionInspector';
+import { renderSelectionInspector } from '../../../test/renderInspector';
 
 // The slider and text box bounds each generator's settings show, as the
 // inspector renders them on the default 2048 x 2048 canvas. This table was a
@@ -13,23 +10,12 @@ import { SelectionInspector } from './SelectionInspector';
 
 const CANVAS = { width: 2048, height: 2048 };
 
-/** The inspector for one generator layer, applying its own changes as the editor does. */
-function GeneratorInspector({ generatorType }: { generatorType: string }) {
-  const [item, setItem] = useState<CanvasItem>(() => createGeneratorItem(generatorType, CANVAS.width, CANVAS.height));
-  const applyChange = (change: SelectionItemChange) =>
-    setItem((current) => ({ ...current, ...(typeof change === 'function' ? change(current) : change) }) as CanvasItem);
-  return (
-    <SelectionInspector
-      availableFonts={[]}
-      canvasSize={CANVAS}
-      fonts={[]}
-      onGroupOpacityChange={() => {}}
-      onItemChange={applyChange}
-      selectedItem={item}
-      selectedItems={[item as GeneratorCanvasItem]}
-      selectedNodeCount={1}
-    />
-  );
+/** The inspector for one generator layer, over the editor store, which applies its changes. */
+function renderGeneratorInspector(generatorType: string) {
+  renderSelectionInspector({
+    canvasSize: CANVAS,
+    selectedItem: createGeneratorItem(generatorType, CANVAS.width, CANVAS.height),
+  });
 }
 
 /**
@@ -59,13 +45,13 @@ function expectRangeFieldBounds(
 
 describe('generator slider bounds in the inspector', () => {
   it('Diagonal Bands', () => {
-    render(<GeneratorInspector generatorType="bands" />);
+    renderGeneratorInspector('bands');
     expectRangeFieldBounds('Band Width Jitter', { min: '0', max: '5', step: '0.01' }, { max: null });
     expectRangeFieldBounds('Skew Intensity', { min: '0', max: '3', step: '0.01' }, { max: null });
   });
 
   it('Burst Rays', () => {
-    render(<GeneratorInspector generatorType="burst" />);
+    renderGeneratorInspector('burst');
     expectRangeFieldBounds('Ray Count', { min: '1', max: '48', step: '1' }, { max: '1000000' });
     // The sliders reach three quarters of the 2048 x 2048 default canvas, either way.
     expectRangeFieldBounds('Offset X', { min: '-1536', max: '1536', step: '1' }, { min: null, max: null });
@@ -73,13 +59,13 @@ describe('generator slider bounds in the inspector', () => {
   });
 
   it('Zigzags', () => {
-    render(<GeneratorInspector generatorType="zigzags" />);
+    renderGeneratorInspector('zigzags');
     expectRangeFieldBounds('Count', { min: '1', max: '48', step: '1' }, { max: '1000000' });
     expectRangeFieldBounds('Thickness', { min: '1', max: '64', step: '1' }, { max: null });
   });
 
   it('Flat Grid, whose offset sliders span one grid spacing and follow it', () => {
-    render(<GeneratorInspector generatorType="flatGrid" />);
+    renderGeneratorInspector('flatGrid');
     expectRangeFieldBounds('Thickness', { min: '1', max: '64', step: '1' }, { max: null });
     const offsetXSlider = screen.getByRole('slider', { name: 'Offset X' });
     expect(offsetXSlider).toHaveAttribute('min', '0');
@@ -93,12 +79,12 @@ describe('generator slider bounds in the inspector', () => {
   });
 
   it('Noise', () => {
-    render(<GeneratorInspector generatorType="noise" />);
+    renderGeneratorInspector('noise');
     expectRangeFieldBounds('Intensity', { min: '0', max: '1', step: '0.001' });
   });
 
   it('Shapes', () => {
-    render(<GeneratorInspector generatorType="shapes" />);
+    renderGeneratorInspector('shapes');
     expectRangeFieldBounds('Count', { min: '1', max: '256', step: '1' }, { max: '1000000' });
     expectRangeFieldBounds('Min Size', { min: '1', max: '384', step: '1' }, { max: null });
     expectRangeFieldBounds('Max Size', { min: '1', max: '384', step: '1' }, { max: null });

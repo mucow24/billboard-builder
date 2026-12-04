@@ -22,6 +22,8 @@ interface LintConfig {
   pixiTextNames: string[];
   documentListenerDebt: string[];
   documentListenerSelectors: string[];
+  windowCaptureListenerDebt: string[];
+  windowCaptureListenerSelectors: string[];
   layerZones(options: { debt: Record<string, string[]>; appExceptions: string[] }): unknown[];
   sizeDebt: string[];
   sizeLimitConfigs(options: { exemptions: string[] }): Linter.Config[];
@@ -138,6 +140,33 @@ describe('lint guards', { timeout: 60_000 }, () => {
     );
   });
 
+  it('reports a capture-phase window listener outside the popover folder and the listed files, and only there', async () => {
+    const code = [
+      "window.addEventListener('pointerup', () => {}, true);",
+      "window.addEventListener('resize', () => {});",
+      "window.addEventListener('scroll', () => {}, { passive: true });",
+      "window.addEventListener('keydown', () => {}, { capture: true, passive: true });",
+      "window.addEventListener('keyup', () => {}, { capture });",
+      "window.addEventListener('focus', () => {}, { capture: false });",
+      '',
+    ].join('\n');
+    const count = async (filePath: string) =>
+      (await ruleIdsFor(code, filePath)).filter((ruleId) => ruleId === 'no-restricted-syntax').length;
+    expect(await count('src/editor/ui/ToolPalette.tsx')).toBe(3);
+    expect(await count('src/app/editorStartup.ts')).toBe(3);
+    expect(await count('src/editor/geometry/handles.ts')).toBe(3);
+    expect(await count('src/editor/ui/popover/PopoverPortal.tsx')).toBe(0);
+    expect(await count('src/editor/input/pointerFocus.ts')).toBe(0);
+    expect(await count('src/editor/ui/Toolbar.test.tsx')).toBe(0);
+    // A file allowed document listeners is still held to this ban, and the other way round.
+    expect(await count('src/app/editorShortcuts.ts')).toBe(3);
+    expect(
+      (await ruleIdsFor("document.addEventListener('keydown', () => {});\n", 'src/editor/input/pointerFocus.ts')).filter(
+        (ruleId) => ruleId === 'no-restricted-syntax',
+      ),
+    ).toHaveLength(1);
+  });
+
   it('reports Pixi imported outside the stage', async () => {
     expect(await ruleIdsFor("import 'pixi.js';\n", 'src/editor/document/documentNormalizer.ts')).toContain('no-restricted-imports');
   });
@@ -200,6 +229,14 @@ describe('lint guards', { timeout: 60_000 }, () => {
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name);
     expect(directories.filter((directory) => !(directory in layerTable))).toEqual([]);
+  });
+
+  it('lets actions import io, never io import actions nor actions import rendering, and ui import actions', async () => {
+    const { layerTable } = await loadLintConfig();
+    expect(layerTable.actions).toContain('io');
+    expect(layerTable.io).not.toContain('actions');
+    expect(layerTable.actions).not.toContain('rendering');
+    expect(layerTable.ui).toContain('actions');
   });
 
   // The allowances may only shrink: one that no longer excuses an import must
@@ -285,6 +322,23 @@ describe('lint guards', { timeout: 60_000 }, () => {
     });
     const results = await listenerBan.lintFiles(documentListenerDebt);
     expect(results).toHaveLength(documentListenerDebt.length);
+    const stale = results.filter((result) => result.messages.length === 0);
+    expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
+  });
+
+  it('lists only window capture-listener allowances that still listen on the window in the capture phase', async () => {
+    const { windowCaptureListenerDebt, windowCaptureListenerSelectors } = await loadLintConfig();
+    expect(windowCaptureListenerDebt.filter((path) => !existsSync(join(repoRoot, path)))).toEqual([]);
+    const listenerBan = new ESLint({
+      cwd: repoRoot,
+      overrideConfig: {
+        files: ['src/**/*.{ts,tsx}'],
+        rules: { 'no-restricted-syntax': ['error', ...windowCaptureListenerSelectors] },
+      },
+      ruleFilter: ({ ruleId }) => ruleId === 'no-restricted-syntax',
+    });
+    const results = await listenerBan.lintFiles(windowCaptureListenerDebt);
+    expect(results).toHaveLength(windowCaptureListenerDebt.length);
     const stale = results.filter((result) => result.messages.length === 0);
     expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
   });

@@ -18,6 +18,7 @@ import type {
   UploadedFont,
 } from '../document/documentTypes';
 import { cloneCanvasNode, collectLeafItems, createGroupNode } from '../document/sceneGraph';
+import { fontEntriesForFile } from '../document/fontEntries';
 import { createDefaultEditorState, type EditorState } from './editorState';
 import { reduceEditorState } from './editorReducer';
 import type { EditorAction } from './editorActions';
@@ -628,12 +629,21 @@ describe('font references of the families text is set in', () => {
   const bold = fontFile('PosterSans-Bold.ttf', { weight: '700' });
   const italic = fontFile('PosterSans-Italic.ttf', { style: 'italic' });
 
+  /**
+   * Lists each of `fonts` in turn, as the font registry does (`listAvailableFont`:
+   * every entry of the file, an entry already listed not again), and hands the
+   * list to the reducer after each, as the session's subscription does.
+   */
   function makeAvailable(state: EditorState, ...fonts: UploadedFont[]): EditorState {
-    return fonts.reduce(
-      (current, font) =>
-        reduceEditorState(current, { type: 'register_available_font', font }),
-      state,
-    );
+    return fonts.reduce((current, font) => {
+      const listed = current.session.availableFonts;
+      const added = fontEntriesForFile(font).filter(
+        (entry) => !listed.some((known) => known.family === entry.family && known.sourceName === entry.sourceName),
+      );
+      return added.length === 0
+        ? current
+        : reduceEditorState(current, { type: 'set_available_fonts', fonts: [...listed, ...added] });
+    }, state);
   }
 
   function registerFont(state: EditorState, font: UploadedFont): EditorState {
@@ -692,11 +702,13 @@ describe('font references of the families text is set in', () => {
     ]);
   });
 
-  it('lists a Bold file as its family\'s bold face and as "<Family> Bold", once however often it is registered', () => {
-    const state = makeAvailable(createDefaultEditorState(), bold, regular, bold);
-    const boldEntry = { ...bold, family: 'Poster Sans Bold', weight: '400' as const };
+  // How a file is listed (a Bold file twice, once each) is fontRegistry.test.ts's.
+  it('takes the font list as given, and keeps the state when it is the same list', () => {
+    const fonts = [regular];
+    const state = reduceEditorState(createDefaultEditorState(), { type: 'set_available_fonts', fonts });
 
-    expect(state.session.availableFonts).toEqual([bold, boldEntry, regular]);
+    expect(state.session.availableFonts).toBe(fonts);
+    expect(reduceEditorState(state, { type: 'set_available_fonts', fonts })).toBe(state);
   });
 
   it('references a Bold file by its "<Family> Bold" entry for text set in that entry alone', () => {

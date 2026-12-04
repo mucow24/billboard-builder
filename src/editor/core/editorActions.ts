@@ -48,6 +48,6 @@ export type TransactionStep =
   /** An empty list clears the selection. */
   | { type: 'select_nodes'; nodeIds: string[] }
   | { type: 'set_active_tool'; tool: CanvasTool }
-  | { type: 'register_available_font'; font: UploadedFont }
+  | { type: 'set_available_fonts'; fonts: UploadedFont[] }
   | { type: 'set_missing_font_families'; families: string[] }
   | { type: 'set_selected_polygon_vertex'; selection: PolygonVertexSelection | null };

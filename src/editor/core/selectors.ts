@@ -5,15 +5,20 @@ import {
   isGroupNode,
 } from '../document/sceneGraph';
 import type { CanvasItem, CanvasNode, GroupNode, ProjectDocument } from '../document/documentTypes';
-import type { EditorState, HistoryState } from './editorState';
+import type { HistoryState, SessionState } from './editorState';
 
-export function selectPrimarySelectedNodeId(state: EditorState): string | undefined {
+/** What the selection selectors read of the editor state: an `EditorState` will do. */
+export interface SelectionSource {
+  session: Pick<SessionState, 'selectedNodeIds'>;
+}
+
+export function selectPrimarySelectedNodeId(state: SelectionSource): string | undefined {
   return state.session.selectedNodeIds[0];
 }
 
 export function selectSelectedNodes(
   document: ProjectDocument,
-  state: EditorState
+  state: SelectionSource
 ): CanvasNode[] {
   return state.session.selectedNodeIds
     .map((nodeId) => getNodeById(document.nodes, nodeId))
@@ -22,7 +27,7 @@ export function selectSelectedNodes(
 
 export function selectSelectedNode(
   document: ProjectDocument,
-  state: EditorState
+  state: SelectionSource
 ): CanvasNode | undefined {
   const selectedId = selectPrimarySelectedNodeId(state);
   return selectedId ? getNodeById(document.nodes, selectedId) : undefined;
@@ -30,7 +35,7 @@ export function selectSelectedNode(
 
 export function selectSelectedGroup(
   document: ProjectDocument,
-  state: EditorState
+  state: SelectionSource
 ): GroupNode | undefined {
   const selectedNode = selectSelectedNode(document, state);
   return selectedNode && isGroupNode(selectedNode) ? selectedNode : undefined;
@@ -38,7 +43,7 @@ export function selectSelectedGroup(
 
 export function selectSelectedItem(
   document: ProjectDocument,
-  state: EditorState
+  state: SelectionSource
 ): CanvasItem | undefined {
   const selectedNode = selectSelectedNode(document, state);
   return selectedNode && isCanvasItemNode(selectedNode) ? selectedNode : undefined;
@@ -46,7 +51,7 @@ export function selectSelectedItem(
 
 export function selectSelectedItems(
   document: ProjectDocument,
-  state: EditorState
+  state: SelectionSource
 ): CanvasItem[] {
   return selectSelectedNodes(document, state).flatMap((node) =>
     isCanvasItemNode(node) ? [node] : collectLeafItems(node)

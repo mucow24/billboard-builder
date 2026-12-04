@@ -3,28 +3,16 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDefaultEditorState } from '../../../core/editorState';
-import { selectSelectedItem, selectSelectedItems } from '../../../core/selectors';
 import { createTextItem } from '../../../document/documentDefaults';
 import { useEditorStore } from '../../../state/store';
 import { SelectionInspector } from '../SelectionInspector';
 import { TextInput } from './TextControls';
 
+/** The inspector reads and writes the store, as in the app. */
 function WiredInspector() {
-  const editor = useEditorStore((s) => s.editor);
-  const updateSelectionItems = useEditorStore((s) => s.updateSelectionItems);
-  const items = selectSelectedItems(editor.document, editor);
-  const item = selectSelectedItem(editor.document, editor);
   return (
     <>
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={updateSelectionItems}
-        selectedItem={item ?? undefined}
-        selectedNodeCount={items.length}
-        selectedItems={items}
-      />
+      <SelectionInspector />
       <button type="button">elsewhere</button>
     </>
   );

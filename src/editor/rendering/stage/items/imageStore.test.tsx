@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IMAGE_IDLE_MS, IMAGE_LOAD_DEADLINE_MS, imageTextureOf, useLoadedImage } from './imageStore';
+import { isImageBroken } from '../../../state/imageLoadStatus';
 import { imagesSettled } from './pendingImages';
 
 // Real <img> elements, which jsdom never loads: each test fires load or error itself.
@@ -98,6 +99,29 @@ describe('useLoadedImage', () => {
 
     fire(created[0], 'load');
     expect(result.current.status).toBe('ready');
+  });
+
+  it('records a broken image for the exports, until it loads late or is dropped', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const src = fresh();
+    const { unmount } = renderHook(() => useLoadedImage(src));
+    expect(isImageBroken(src)).toBe(false);
+    act(() => {
+      vi.advanceTimersByTime(IMAGE_LOAD_DEADLINE_MS);
+    });
+    expect(isImageBroken(src)).toBe(true);
+    fire(created[0], 'load');
+    expect(isImageBroken(src)).toBe(false);
+
+    const failed = fresh();
+    renderHook(() => useLoadedImage(failed)).unmount();
+    fire(created[1], 'error');
+    expect(isImageBroken(failed)).toBe(true);
+    act(() => {
+      vi.advanceTimersByTime(IMAGE_IDLE_MS);
+    });
+    expect(isImageBroken(failed)).toBe(false);
+    unmount();
   });
 
   it('counts an empty source as broken, and loads nothing', () => {

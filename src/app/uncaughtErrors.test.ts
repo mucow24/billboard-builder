@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { resetAppStatus, useAppStatus } from './appStatus';
+import { resetAppStatus, useAppStatus } from '../editor/actions/appStatus';
 import { listenForUncaughtErrors } from './uncaughtErrors';
 
 function rejection(reason: unknown): Event {

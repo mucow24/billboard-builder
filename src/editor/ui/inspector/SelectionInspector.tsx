@@ -2,6 +2,9 @@ import { useMemo } from 'react';
 
 import type { SelectionLockState } from '../../core/selectionLock';
 import { DEFAULT_GROUP_NAME } from '../../document/sceneGraph';
+import { selectGroupChildren } from '../../state/commands';
+import { useEditorStore } from '../../state/store';
+import { useSelection } from '../editorHooks';
 import { FieldRenderer } from './FieldRenderer';
 import { LockIcon } from './icons';
 import { resolveSections } from './fields/resolveSections';
@@ -11,7 +14,6 @@ import {
   getItemGlyph,
   getLayerPrimaryLabel,
 } from './inspectorModel';
-import type { SelectionInspectorProps } from './types';
 import { NumberInput } from './controls/NumberControls';
 import { SectionBlock } from './controls/SectionBlock';
 
@@ -57,7 +59,7 @@ function SelectionHeading({
 }: {
   kind: string;
   lockState?: SelectionLockState | null;
-  onLockedChange?: (locked: boolean) => void;
+  onLockedChange: (locked: boolean) => void;
   subtitle?: string | null;
   title: string;
 }) {
@@ -70,27 +72,29 @@ function SelectionHeading({
         <h2>{title}</h2>
         {subtitle ? <span className="slim-item-subtitle">{subtitle}</span> : null}
       </div>
-      {lockState && onLockedChange ? (
+      {lockState ? (
         <SelectionLockButton state={lockState} onLockedChange={onLockedChange} />
       ) : null}
     </div>
   );
 }
 
-export function SelectionInspector({
-  availableFonts,
-  canvasSize,
-  fonts,
-  onGroupOpacityChange,
-  onItemChange,
-  onSelectGroupChildren,
-  onSelectionLockedChange,
-  selectedGroup,
-  selectedItem,
-  selectionLockState,
-  selectedNodeCount,
-  selectedItems,
-}: SelectionInspectorProps) {
+/** The Properties tab: what is selected, and its fields. It reads the editor store. */
+export function SelectionInspector() {
+  const availableFonts = useEditorStore((state) => state.editor.session.availableFonts);
+  const canvasSize = useEditorStore((state) => state.editor.document.canvas);
+  const fonts = useEditorStore((state) => state.editor.document.fonts);
+  const onGroupOpacityChange = useEditorStore((state) => state.updateSelectedGroup);
+  const onItemChange = useEditorStore((state) => state.updateSelectionItems);
+  const onSelectionLockedChange = useEditorStore((state) => state.setSelectionLocked);
+  const {
+    group: selectedGroup,
+    item: selectedItem,
+    items: selectedItems,
+    lockState: selectionLockState,
+    selectedNodeIds,
+  } = useSelection();
+  const selectedNodeCount = selectedNodeIds.length;
   const isMultiNodeSelection = selectedNodeCount > 1;
   // A couple of hundred fonts, read on every frame of a drag: built only when they change.
   const fontOptions = useMemo(() => buildFontOptions(availableFonts, fonts), [availableFonts, fonts]);
@@ -119,16 +123,14 @@ export function SelectionInspector({
             value={selectedGroup.opacity}
             onChange={onGroupOpacityChange}
           />
-          {onSelectGroupChildren ? (
-            <button
-              type="button"
-              className="inspector-action-button"
-              title="Select the items inside this group instead of the group itself."
-              onClick={onSelectGroupChildren}
-            >
-              Select children
-            </button>
-          ) : null}
+          <button
+            type="button"
+            className="inspector-action-button"
+            title="Select the items inside this group instead of the group itself."
+            onClick={selectGroupChildren}
+          >
+            Select children
+          </button>
         </SectionBlock>
       </div>
     );
