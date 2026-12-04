@@ -33,10 +33,12 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   resolutions (1, 1.25, 1.5, 1.875, 2, 2.5, 3, 3.75, 4, 6), and both
   documents whole at pixel ratio 0.25 (below 1:1, where text is drawn from
   smaller mip levels). It also captures the screen: the whole stage as it
-  stands, drawn into a texture of the screen's size (without the screen's
-  multisampling), in the views of `SCREEN_VIEWS` (`e2e/proof/proofSupport.ts`),
-  the text matrix at zoom fit, 25% and 50% and the render reference at 200%
-  (below 1:1 its screen changes from frame to frame), with a selection in
+  stands, drawn into a texture of the screen's size (multisampled like the
+  screen: Pixi's extract takes the canvas's antialiasing), in the views of
+  `SCREEN_VIEWS` (`e2e/proof/proofSupport.ts`), the text matrix at zoom fit,
+  25% and 50% and the render reference at 200% (below 1:1 its screen changes
+  from frame to frame on the NVIDIA card the kit forces; see
+  `docs/reviews/b6-shimmer-measurement.md`), with a selection in
   some. The screen holds what Export never draws: the filters' on-screen
   branches (clipped to the viewport, blur and shadow downsampled for the
   zoom) and the editing overlays. All of it goes into the git-ignored

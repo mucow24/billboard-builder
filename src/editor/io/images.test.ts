@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { makeClipboardData, makeClipboardItem } from '../../test/clipboard';
-import { getFirstImageFileFromClipboardData, importImageFile } from './images';
+import { getFirstImageFileFromClipboardData, IMPORT_IMAGE_LOAD_DEADLINE_MS, importImageFile } from './images';
 
 class MockFileReader {
   onerror: null | (() => void) = null;
@@ -14,8 +14,9 @@ class MockFileReader {
       return;
     }
 
-    this.result = file.name === 'broken-preview.png'
-      ? 'broken-preview'
+    // The named cases reach MockImage through the source, which carries the name.
+    this.result = ['broken-preview.png', 'never-loads.png', 'slow-load.png', 'slow-error.png'].includes(file.name)
+      ? file.name
       : `data:${file.type || 'image/png'};base64,AAA`;
     this.onload?.();
   }
@@ -30,6 +31,17 @@ class MockImage {
   set src(value: string) {
     if (value.includes('broken-preview')) {
       this.onerror?.();
+      return;
+    }
+    if (value.includes('never-loads')) {
+      return;
+    }
+    if (value.includes('slow-load')) {
+      setTimeout(() => this.onload?.(), IMPORT_IMAGE_LOAD_DEADLINE_MS - 1);
+      return;
+    }
+    if (value.includes('slow-error')) {
+      setTimeout(() => this.onerror?.(), IMPORT_IMAGE_LOAD_DEADLINE_MS - 1);
       return;
     }
 
@@ -116,6 +128,64 @@ describe('image IO helpers', () => {
     const imageFile = new File(['image'], 'broken-preview.png', { type: 'image/png' });
 
     await expect(importImageFile(imageFile)).rejects.toThrow('“broken-preview.png” is not an image the browser can open.');
+  });
+
+  describe('load deadline', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('rejects at the deadline an image that fires neither load nor error', async () => {
+      const result = importImageFile(new File(['image'], 'never-loads.png', { type: 'image/png' }));
+      let settled = false;
+      result.then(() => (settled = true), () => (settled = true));
+
+      await vi.advanceTimersByTimeAsync(IMPORT_IMAGE_LOAD_DEADLINE_MS - 1);
+      expect(settled).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(result).rejects.toThrow(
+        `“never-loads.png” did not finish loading within ${IMPORT_IMAGE_LOAD_DEADLINE_MS / 1000} s.`,
+      );
+    });
+
+    it('rejects at the deadline an SVG whose load check never finishes', async () => {
+      const file = new File(['<svg/>'], 'never-loads.svg', { type: 'image/svg+xml' });
+      Object.defineProperty(file, 'text', {
+        configurable: true,
+        value: () => Promise.resolve('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>'),
+      });
+      const neverFires = { onload: null, onerror: null, naturalWidth: 0, naturalHeight: 0, src: '' };
+      vi.stubGlobal('Image', function NeverFiringImage() {
+        return neverFires;
+      });
+
+      const result = importImageFile(file);
+      const assertion = expect(result).rejects.toThrow('“never-loads.svg” did not finish loading within');
+      await vi.advanceTimersByTimeAsync(IMPORT_IMAGE_LOAD_DEADLINE_MS);
+      await assertion;
+    });
+
+    it('accepts a slow image that loads before the deadline, and clears the deadline', async () => {
+      const result = importImageFile(new File(['image'], 'slow-load.png', { type: 'image/png' }));
+
+      await vi.advanceTimersByTimeAsync(IMPORT_IMAGE_LOAD_DEADLINE_MS - 1);
+      await expect(result).resolves.toMatchObject({ width: 640, height: 320, sourceName: 'slow-load.png' });
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('reports the load error of an image that fails before the deadline, and clears the deadline', async () => {
+      const result = importImageFile(new File(['image'], 'slow-error.png', { type: 'image/png' }));
+      const assertion = expect(result).rejects.toThrow('“slow-error.png” is not an image the browser can open.');
+
+      await vi.advanceTimersByTimeAsync(IMPORT_IMAGE_LOAD_DEADLINE_MS - 1);
+      await assertion;
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 
   // SVG imports parse the file's text, read with File.text() rather than the
