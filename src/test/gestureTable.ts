@@ -6,6 +6,7 @@ import type { CanvasItem, CanvasNode, CanvasTool, ProjectDocument } from '../edi
 import { buildSnapCandidates } from '../editor/geometry/snapping';
 import type { Point } from '../editor/geometry/transform2d';
 import { step } from '../editor/rendering/interaction/gesture';
+import { renderedItemsOf, selectionFramesOf } from '../editor/rendering/interaction/gestureDrags';
 import type { GestureContext, GestureEvent, GestureState, PressTarget, StepResult } from '../editor/rendering/interaction/gestureTypes';
 import { NO_MODIFIERS, type Modifiers } from '../editor/rendering/interaction/modifiers';
 import { getItemAABB } from '../editor/rendering/interaction/selectionGeometry';
@@ -145,6 +146,25 @@ export function playPure(ctx: GestureContext, script: Script, from: GestureState
 }
 
 export const effectsOf = (results: StepResult[]) => results.map((result) => result.effects);
+
+/** What the hook draws of the selection for a state in a context: the frame, the group bounds, the selected items. */
+export const drawnOf = (state: GestureState, ctx: GestureContext) => selectionFramesOf(ctx.scene, state.frame, renderedItemsOf(state, ctx));
+
+/** The document with an update-items or update-item effect applied, as the store would. */
+export function documentAfter(document: ProjectDocument, effects: StepResult['effects']): ProjectDocument {
+  const changesOf = new Map<string, Partial<CanvasItem>>();
+  for (const effect of effects) {
+    if (effect.kind === 'update-item') changesOf.set(effect.itemId, effect.changes);
+    if (effect.kind === 'update-items') effect.updates.forEach(({ itemId, changes }) => changesOf.set(itemId, changes));
+  }
+  const apply = (nodes: CanvasNode[]): CanvasNode[] =>
+    nodes.map((node) => {
+      if (node.kind === 'group') return { ...node, children: apply(node.children) };
+      const changes = changesOf.get(node.id);
+      return changes ? ({ ...node, ...changes } as CanvasNode) : node;
+    });
+  return { ...document, nodes: apply(document.nodes) };
+}
 export const last = (results: StepResult[]) => results[results.length - 1];
 
 /** The lines a gesture on `ids` snaps to: every other item's and the canvas's. */
