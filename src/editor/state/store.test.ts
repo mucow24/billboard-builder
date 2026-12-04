@@ -933,3 +933,57 @@ describe('polygon vertex sub-selection', () => {
     expect(getEditorState().session.selectedPolygonVertex).toBeNull();
   });
 });
+
+describe('editor store', () => {
+  beforeEach(() => {
+    resetEditorStore();
+    useEditorStore.getState().setCanvasGestureActive(false);
+  });
+
+  it('says whether a canvas gesture is under way, notifying only when that changes', () => {
+    let notifications = 0;
+    const unsubscribe = useEditorStore.subscribe(() => {
+      notifications += 1;
+    });
+
+    useEditorStore.getState().setCanvasGestureActive(true);
+    useEditorStore.getState().setCanvasGestureActive(true);
+    expect(useEditorStore.getState().canvasGestureActive).toBe(true);
+    useEditorStore.getState().setCanvasGestureActive(false);
+    unsubscribe();
+
+    expect(useEditorStore.getState().canvasGestureActive).toBe(false);
+    expect(notifications).toBe(2);
+  });
+
+  it('moves a node into a group, as the layers panel drags one', () => {
+    const loose = createRectangleItem({ id: 'loose' });
+    const group = { ...createGroupNode([createRectangleItem({ id: 'a' }), createRectangleItem({ id: 'b' })]), id: 'group' };
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [loose, group] });
+
+    useEditorStore.getState().moveNode('loose', 'group', 1);
+
+    const moved = getNodeById(getEditorState().document.nodes, 'group');
+    expect(moved?.kind === 'group' ? moved.children.map(({ id }) => id) : []).toEqual(['a', 'loose', 'b']);
+  });
+
+  it('sets the tool, updates items by id, a selected group\'s opacity and the selected text\'s style', () => {
+    const store = useEditorStore.getState();
+    const text = createTextItem({ id: 'text' });
+    const group = { ...createGroupNode([createRectangleItem({ id: 'a' }), createRectangleItem({ id: 'b' })]), id: 'group' };
+    store.dispatch({ type: 'insert_nodes', nodes: [text, group] });
+
+    store.setActiveTool('pan');
+    store.updateSelectedItems([{ itemId: 'a', changes: { x: 7 } }]);
+    store.selectSingleNode('group');
+    store.updateSelectedGroup(0.25);
+    store.selectSingleNode('text');
+    store.toggleSelectionTextStyle('underline');
+
+    const { document, session } = getEditorState();
+    expect(session.activeTool).toBe('pan');
+    expect(getNodeById(document.nodes, 'a')).toMatchObject({ x: 7 });
+    expect(getNodeById(document.nodes, 'group')).toMatchObject({ opacity: 0.25 });
+    expect(getNodeById(document.nodes, 'text')).toMatchObject({ underline: true });
+  });
+});
