@@ -1,0 +1,42 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+
+import { createTextItem } from '../document/documentDefaults';
+import { getRenderBox } from '../geometry/renderBox';
+import { loadBundledFontBytes } from '../../test/bundledFonts';
+import { fakeMeasurer } from '../../test/svgExportFakes';
+import { parsePathData } from '../../test/svgPathData';
+import { parseOutlineFont } from './glyphOutline';
+import { layoutText } from './layoutText';
+import { outlineShapes } from './outlineText';
+import type { FontOutlineProvider } from './types';
+
+const ZWJ = String.fromCodePoint(0x200d);
+const SOFT_HYPHEN = String.fromCodePoint(0xad);
+
+/**
+ * The contours of the outline the canvas draws for faked-bold `text` in `file`
+ * (`outlineShapes`, which `drawContourOutline` strokes), as for an outlined
+ * bold text in a family without a bold file.
+ */
+function fakedBoldOutlineContours(file: string, text: string): number {
+  const font = parseOutlineFont(loadBundledFontBytes(file))!;
+  const fonts: FontOutlineProvider = {
+    getOutlineFont: () => ({ ok: true, font, synthetic: { bold: true, italic: false } }),
+  };
+  const item = createTextItem({ text, fontSize: 100, fontWeight: 'bold', stroke: '#2563ebff', strokeWidth: 4, width: 2000 });
+  const shapes = outlineShapes(item, layoutText(item, getRenderBox(item), fakeMeasurer), fonts, fakeMeasurer) ?? [];
+  return shapes.reduce((total, shape) => total + parsePathData(shape.d).filter((command) => command.type === 'M').length, 0);
+}
+
+describe("the canvas's faked-bold outline", () => {
+  it.each(['Albertus MT Std Regular.otf', 'AROW.otf', 'Barlow-Regular.ttf'])(
+    'outlines nothing for a joiner or a soft hyphen in %s',
+    (file) => {
+      const plain = fakedBoldOutlineContours(file, 'xy');
+      expect(plain).toBeGreaterThan(0);
+      expect(fakedBoldOutlineContours(file, `x${ZWJ}y`)).toBe(plain);
+      expect(fakedBoldOutlineContours(file, `x${SOFT_HYPHEN}y`)).toBe(plain);
+    },
+  );
+});

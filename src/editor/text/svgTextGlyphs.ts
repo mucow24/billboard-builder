@@ -36,9 +36,29 @@ export function lineSubstitutions(font: OutlineFont, line: string, letterSpacing
  */
 const NOT_DRAWN = /[\p{Default_Ignorable_Code_Point}\p{Cc}]/u;
 
-/** Whether `font` has a glyph for every character of `text` that is drawn at all. */
+/** Characters that never draw anything: every default ignorable (joiners, marks of direction, the soft hyphen, U+034F, variation selectors). */
+const DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
+
+/** A space or a tab, which draws nothing where the font has no glyph for it. */
+const SPACE_OR_TAB = /[\p{Zs}\t]/u;
+
+/**
+ * Whether the canvas draws nothing for the character `ch` in `font`: a default
+ * ignorable always (the soft hyphen too: the canvas never shows a hyphen for one,
+ * even where a line breaks after it), and a space or a tab the font has no glyph
+ * for. A space the font has a glyph for is drawn, whatever the glyph is.
+ */
+export function drawsNothing(font: OutlineFont, ch: string): boolean {
+  return DEFAULT_IGNORABLE.test(ch) || (SPACE_OR_TAB.test(ch) && !font.hasGlyph(ch));
+}
+
+/**
+ * Whether `font` has a glyph for every character of `text` that is drawn at
+ * all. A space or a tab it has no glyph for draws nothing (`drawsNothing`), so
+ * it needs none, and no fallback font.
+ */
 export function hasGlyphsFor(font: OutlineFont, text: string): boolean {
-  return [...text].every((ch) => NOT_DRAWN.test(ch) || font.hasGlyph(ch));
+  return [...text].every((ch) => NOT_DRAWN.test(ch) || SPACE_OR_TAB.test(ch) || font.hasGlyph(ch));
 }
 
 /**
@@ -114,7 +134,7 @@ export function lineGlyphs(
  * SVG path data for what is drawn at one character of a line: the character's own
  * glyph, or the glyphs substituted for it, the first at the pen position and each
  * further one moved on by the advance of the one before. Null when nothing is
- * drawn there. `style` applies to every glyph (see `GlyphPathStyle`).
+ * drawn there, as for a character that draws nothing (`drawsNothing`). `style` applies to every glyph (see `GlyphPathStyle`).
  */
 export function glyphsPath(
   font: OutlineFont,
@@ -124,7 +144,9 @@ export function glyphsPath(
   baselineY: number,
   style?: GlyphPathStyle,
 ): string | null {
-  if (typeof drawn === 'string') return font.glyphPath(drawn, fontSizePx, penX, baselineY, style);
+  if (typeof drawn === 'string') {
+    return drawsNothing(font, drawn) ? null : font.glyphPath(drawn, fontSizePx, penX, baselineY, style);
+  }
   const paths: string[] = [];
   let x = penX;
   for (const { glyph, advance } of drawn) {
