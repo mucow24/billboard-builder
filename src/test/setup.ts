@@ -1,6 +1,8 @@
 import '@testing-library/jest-dom';
 import { vi } from 'vitest';
 
+import { FakeLockManager } from './fakeWebLocks';
+
 class TestFontFace {
   family: string;
   source: string | ArrayBuffer;
@@ -27,6 +29,11 @@ if (typeof document !== 'undefined') {
 }
 
 vi.stubGlobal('FontFace', TestFontFace);
+
+// jsdom has no Web Locks API, which the app takes its one-tab lock from.
+if (typeof navigator !== 'undefined' && !('locks' in navigator)) {
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: new FakeLockManager() });
+}
 
 if (typeof HTMLElement !== 'undefined') {
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {

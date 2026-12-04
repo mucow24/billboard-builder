@@ -1,10 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import type { SetAsideSummary } from '../editor/persistence/setAsideStore';
 import {
+  CANVAS_STORE_NAME,
+  EDITOR_DATABASE_NAME,
+  runTransaction,
+} from '../editor/persistence/indexedDbEditorDatabase';
+import type { SetAsideSummary } from '../editor/persistence/setAsideStore';
+import { createDatabase, freshIndexedDbPerTest } from '../test/fakeIndexedDb';
+import {
+  resetAppStatus,
   selectAllStorageRead,
   selectAutosaveEnabled,
   setAsideFileName,
+  useAppStatus,
   type AppStatusState,
 } from './appStatus';
 
@@ -13,7 +21,7 @@ function record(source: SetAsideSummary['source']): SetAsideSummary {
 }
 
 function status(state: Partial<AppStatusState>): AppStatusState {
-  return { setAside: [], workingCopyReadFailed: false, ...state };
+  return { setAside: [], workingCopyReadFailed: false, databaseUpgradeBlocked: false, ...state };
 }
 
 describe('appStatus', () => {
@@ -39,5 +47,26 @@ describe('appStatus', () => {
     expect(setAsideFileName(record('legacy-favorites'), '{oops')).toBe(
       'unreadable-favorites-2026-12-03T10-05-09.txt',
     );
+  });
+});
+
+describe('databaseUpgradeBlocked', () => {
+  // Real timers: fake-indexeddb completes requests on macrotasks.
+  freshIndexedDbPerTest();
+
+  it('is set while a tab of an older build blocks the upgrade, and cleared once it closes', async () => {
+    resetAppStatus();
+    await createDatabase(EDITOR_DATABASE_NAME, 2, [CANVAS_STORE_NAME]);
+    const olderTab = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open(EDITOR_DATABASE_NAME, 2);
+      request.onsuccess = () => resolve(request.result);
+    });
+
+    const read = runTransaction(CANVAS_STORE_NAME, 'readonly', (store) => store.get('current'));
+    await vi.waitFor(() => expect(useAppStatus.getState().databaseUpgradeBlocked).toBe(true));
+
+    olderTab.close();
+    await read;
+    expect(useAppStatus.getState().databaseUpgradeBlocked).toBe(false);
   });
 });
