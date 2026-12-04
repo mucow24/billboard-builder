@@ -16,9 +16,9 @@
     commit "#123456" to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#123456","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
     commit "#abcdef80" to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#abcdef80","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}}
   gen_shapeTypes "Shape Types" custom
-    shows {"disabled":false,"mixed":false,"value":{"bar":true,"circle":true,"diamond":true,"rect":true,"triangle":true}}
+    shows {"disabled":false,"mixed":false,"parts":{"bar":{"mixed":false,"value":true},"circle":{"mixed":false,"value":true},"diamond":{"mixed":false,"value":true},"rect":{"mixed":false,"value":true},"triangle":{"mixed":false,"value":true}},"value":null}
     settings {"tooltip":"Which kinds of shape are scattered. Turn at least one on."}
-    commit {"bar":true,"circle":true,"diamond":true,"rect":false,"triangle":true} to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":false,"triangle":true}}}
+    commit {"key":"rect","value":false} to generator-shapes: {"generatorParams":{"accentColor":"#ff2d95","bandColorA":"#8d1fff","bandColorB":"#30f2ff","count":12,"generatorType":"shapes","opacity":0.85,"rotation":0.5,"seedOverride":null,"shapeMaxSize":180,"shapeMinSize":40,"shapeMix":0.7,"shapeOutline":6,"shapeTypes":{"bar":true,"circle":true,"diamond":true,"rect":false,"triangle":true}}}
   gen_count "Count" number
     shows {"disabled":false,"mixed":false,"value":12}
     settings {"digits":0,"integer":true,"max":256,"min":1,"slider":true,"step":1,"textMax":1000000,"textMin":1,"tooltip":"Number of shapes drawn."}

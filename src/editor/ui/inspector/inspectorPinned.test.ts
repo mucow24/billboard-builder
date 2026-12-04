@@ -182,11 +182,11 @@ function samplesFor(field: InspectorFieldView): unknown[] {
     default: {
       const samples = CUSTOM_SAMPLES[field.key];
       if (samples) return samples;
-      // A generator's toggle group commits its whole map with one toggle flipped.
-      const value = (field.value ?? field.firstValue) as Record<string, boolean> | null;
-      if (field.key.startsWith('gen_') && value && typeof value === 'object') {
-        const [first] = Object.keys(value);
-        return [{ ...value, [first]: !value[first] }];
+      // A generator's toggle group commits one option and what it turns to:
+      // its first option, flipped from what the first item shows.
+      const [first] = Object.keys(field.parts);
+      if (field.key.startsWith('gen_') && first !== undefined) {
+        return [{ key: first, value: field.parts[first].value !== true }];
       }
       throw new Error(`No sample values for the custom field ${field.key}: add some to CUSTOM_SAMPLES.`);
     }

@@ -33,7 +33,7 @@
     commit "#abcdef80" to polygon: {"stroke":"#abcdef80"}
     commit "#abcdef80" to text: {"stroke":"#abcdef80"}
   strokeWidth "Width" number
-    shows {"disabled":false,"firstValue":2,"mixed":true,"value":null}
+    shows {"disabled":false,"mixed":false,"value":2}
     settings {"digits":1,"max":50,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"Thickness of the outline around the letters, in pixels. Half of it lies outside each letter and half behind it. 0 removes it."}
     commit 0 to polygon: {"strokeWidth":0}
     commit 0 to text: {"strokeWidth":0}
