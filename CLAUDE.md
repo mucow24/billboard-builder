@@ -2,37 +2,68 @@
 
 ## Preflight Gate
 
-Every push is gated by a local pre-push hook that runs the full quality
-suite. Nothing reaches the remote unless all checks pass.
+Nothing reaches `main` unless the full quality suite passed on the pull
+request's head commit, up to date with `main`. Pushing is ungated and instant; the gate runs after
+the push, on the pushed commit:
 
 ```
+git push
 npm run preflight
 ```
 
 This runs, in order: clean-tree check, lint, typecheck, unit/integration
-tests with coverage, and e2e tests. The git pre-push hook calls this
-automatically. `scripts/preflight.mjs` is the only list of these steps:
+tests with coverage, and e2e tests. `scripts/preflight.mjs` is the only list of these steps:
 GitHub CI runs the same script with `--skip-e2e` (see "Why e2e does not run
 in GitHub CI" below). The e2e step passes `--forbid-only` to Playwright, so a
 committed `test.only` fails the gate; a focused run through `npm run e2e`
 still works.
 
+### The `preflight` status
+
+A full run (no flags) reports on HEAD as the commit status `preflight`:
+`pending` while it runs, then `success`, or `failure` with the failed
+step's name in the description. Before any step it checks that GitHub has
+the commit; if not, it stops at once with "push first". At the end it
+checks that the tree is still clean and HEAD has not moved, and posts
+`failure` ("tree changed during the run") if either changed. A run that
+cannot post its status fails.
+
+- `main` requires two checks on a pull request's head, `quality` (GitHub
+  CI) and `preflight`, and requires the branch to be up to date with
+  `main`. A merge of `main` into the branch is a new head, which needs the
+  gate again.
+- Only the script posts `preflight`. Never post it by hand, and never merge
+  around it with `gh pr merge --admin`.
+- A run with `--skip-e2e` or `--skip-clean-check` posts nothing, and says
+  so before its first step.
+- Ctrl+C or Ctrl+Break (and SIGTERM, where the system sends one) posts
+  `failure` ("interrupted") before the run exits, best effort. A run
+  killed harder (a forced kill, which is what stopping a process on Windows
+  usually is, a crash, a closed terminal) leaves `pending`, which blocks the
+  merge until the gate is run again on that head.
+- The status vouches for whatever is installed in `node_modules`. The
+  `post-merge` and `post-checkout` hooks reinstall when the lock file
+  changes (see "Hooks" below), and CI's `npm ci` runs lint, typecheck and
+  unit tests on a clean install, but nothing runs e2e on one. After
+  changing `package-lock.json` yourself, run `npm install` before the gate.
+
 The e2e step builds and serves the checkout it runs in, on a port of its
-own (see "E2E Tests" below), so gates in several checkouts or worktrees can
-run at the same time without waiting for each other.
+own (see "E2E Tests" below). Browser runs still go one at a time on this
+machine (see "One run at a time"), so gates in several checkouts or
+worktrees wait for each other at the e2e step.
 
 | Flag | Effect |
 |---|---|
-| `--skip-clean-check` | Skip the dirty-tree check |
-| `--skip-e2e` | Run `npm run build` in place of the e2e tests (CI uses it; also a convenience during local dev) |
+| `--skip-clean-check` | Skip the dirty-tree check; posts no status |
+| `--skip-e2e` | Run `npm run build` in place of the e2e tests (CI uses it; also a convenience during local dev); posts no status |
 
-**Escape hatch:** `git push --no-verify` bypasses the pre-push hook.
-Use sparingly — the gate exists to prevent broken code from reaching the remote.
-
-### Hook setup
+### Hooks
 
 Hooks activate automatically on `npm install` (via the `prepare` script).
 If hooks aren't firing, run: `git config core.hooksPath .githooks`
+
+Pushing runs no checks: the `pre-push` hook only does Git LFS's part of the
+push, like the other hooks' Git LFS lines.
 
 The `post-merge` and `post-checkout` hooks run `npm install` when a merge or
 a branch checkout changes `package-lock.json`, and print one line when they
