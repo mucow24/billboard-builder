@@ -10,6 +10,9 @@ Base: PR 11's head 1a19300b (squashed onto main as 4d25c2e; main's tree equals 1
 | Merge of main | 0bffbbc | `git diff --quiet origin/main 1a19300b`: equal. | Records main; no file changes. |
 | Proof document | 34c56d4 | `node scripts/proof-documents.mjs`; only render-reference.json kept. | `image-broken` (48 x 48, source `data:image/png;base64,AAAA`) in the free bottom-left corner of group-opacity's region at (288, 1200). No region, canvas size or other item moves; the region list is unchanged. Moves expected: group-opacity's region in every whole render-reference capture, and the zoom2 screen view, which shows that corner. **Found:** the script no longer reproduces the committed text-matrix.json (it writes no `zIndex`; the file has `zIndex` on 25 items); text-matrix.json was left as committed. |
 | e2e spec | a3f41c1 | tsc -p e2e; eslint. Not run (browser held). | `e2e/editor.broken-images.spec.ts`: Enter cancels and selects; Remove and export downloads a PNG with no red pixels; one undo brings it back. |
+| Clipboard toast after the dialog | b6e1c25 | The new fileActions test failed first (resolved false); then tsc, eslint, the actions, ui, useEditorServices tests (950 passed in 42 files with the proof scripts). | 11b's own bug: the toolbar's "Copied to clipboard" needs the copy to resolve true, and with a broken image it resolved false as the dialog opened. Now `askToRemoveBrokenImages` waits for the answer and the export resolves with what it did (false on cancel, the export's own result on remove, false if that throws). |
+| Proof documents drift | 2fd6e22 | `scripts/proofDocuments.test.mjs` failed first (text-matrix.json differs), passes after. | The 25 newest text-matrix items carried `zIndex` (added in b84d18ca, before d745da04 stopped the script writing it; the merge kept them). Loading drops `zIndex`, so the file is regenerated rather than the script made to write it again. The test runs the script into a temporary folder (`PROOF_DOCUMENTS_DIR`) and requires all four files equal to the committed ones, line endings aside. `image-broken` reached render-reference.json by running the script after adding it, then restoring the files that drifted. proof:compare will note text-matrix.json as a different document; it opens the same. |
+| Marker at full strength (asked, not built) | none | Read Pixi 8's alpha code and @pixi/react 8.0.5's exports. | Not possible inside PixiImageContent: the blur, shadow and adjustment filters sit on the item's container in PixiItemView, which wraps PixiImageContent, and no child escapes its parent's filters (@pixi/react has no portal). Opacity alone could be undone there (Pixi multiplies alpha per container and clamps, so alpha 1/opacity gives full strength above 0; at 0 Pixi skips the container). What it takes: in PixiItemView, a broken image's container gets alpha 1 and no filters (`useLoadedImage` there, with a form for items that are not images). About 10 to 12 production lines, no new layer or node; position, size, rotation and crop bounds stay the container's, and hidden items are still never drawn. Tests about 40 lines. Waiting for the planning session. |
 | Browser runs | pending "run" | | (a) today's box vs. the marker at fit, 100%, 25%; (b) the spec; (c) full checks; (d) proof:capture of 1a19300b and of this branch, proof:compare. |
 
 ## PR description draft
@@ -25,7 +28,8 @@ When the canvas cannot load an image, it draws a faint red crossed box that is e
 - **Remove and export.** Removes the named images in one step that undo takes back (the existing `delete_nodes` action), then runs the export the user asked for. Cancel selects the broken images.
 - **Retry.** Before the dialog opens, each broken image is tried once more.
 - **Diagnostics.** The console line for a broken image now says whether the browser fired an error or nothing within 10 s, and whether the source is a data URL, of what type and how many bytes.
-- **Proof kit.** The render reference gains a broken image (`image-broken`) in a free corner of an existing region.
+- **Proof kit.** The render reference gains a broken image (`image-broken`) in a free corner of an existing region. The reference documents are the script's output again (text-matrix.json had kept 25 `zIndex` keys that loading drops), and a test keeps them so.
+- **Copy through the dialog.** "Copied to clipboard" shows after a copy made by "Remove and export": the export resolves with what the dialog's answer did.
 
 ## Declared visible changes
 
@@ -51,4 +55,8 @@ Yes. Adding an image from the image picker or by pasting goes through `importIma
 
 ## Size
 
+(Before the clipboard and proof-document fixes, below.) 
+
 Production (src, scripts, CSS, ARCHITECTURE.md): +435 / -79 lines (src alone +427 / -78, net +349, much of it comments). Tests: +403 / -44 (unit) and +63 (e2e).
+
+Clipboard toast fix: production +45 / -27 (brokenImages.ts, fileActions.ts), tests +70 / -23. Proof documents: script +2 / -1, test +25, text-matrix.json -25.
