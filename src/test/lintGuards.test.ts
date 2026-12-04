@@ -125,6 +125,7 @@ describe('lint guards', { timeout: 60_000 }, () => {
     const count = async (filePath: string) =>
       (await ruleIdsFor(code, filePath)).filter((ruleId) => ruleId === 'no-restricted-syntax').length;
     expect(await count('src/editor/geometry/transform2d.ts')).toBe(6);
+    expect(await count('src/editor/rendering/stage/overlays/TransformBoxOverlay.tsx')).toBe(6);
     expect(await count('src/editor/document/documentNormalizer.ts')).toBe(0);
   });
 

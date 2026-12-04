@@ -29,6 +29,7 @@ import {
   type Point,
 } from '../../geometry/transform2d';
 import {
+  handlePointsForBox,
   handleSides,
   isCornerResizeHandle,
   moveEdgesForHandle,
@@ -107,28 +108,14 @@ export function getShapeHandlePoints(
   item: CanvasItem
 ) {
   const renderBox = getRenderBox(item);
-  const origin = { x: renderBox.x, y: renderBox.y };
-  const width = renderBox.width;
-  const height = renderBox.height;
-
-  const localPoints: Record<ResizeHandle | 'rotater', Point> = {
-    'top-left': { x: 0, y: 0 },
-    'top-center': { x: width / 2, y: 0 },
-    'top-right': { x: width, y: 0 },
-    'middle-left': { x: 0, y: height / 2 },
-    'middle-right': { x: width, y: height / 2 },
-    'bottom-left': { x: 0, y: height },
-    'bottom-center': { x: width / 2, y: height },
-    'bottom-right': { x: width, y: height },
-    rotater: { x: width / 2, y: -ROTATE_HANDLE_OFFSET },
-  };
-
-  return Object.fromEntries(
-    Object.entries(localPoints).map(([name, point]) => [
-      name,
-      localToStage(point, origin, item.rotation),
-    ])
-  ) as Record<ResizeHandle | 'rotater', Point>;
+  return handlePointsForBox(
+    {
+      local: { x: 0, y: 0, width: renderBox.width, height: renderBox.height },
+      pivot: { x: renderBox.x, y: renderBox.y },
+      rotation: item.rotation,
+    },
+    ROTATE_HANDLE_OFFSET
+  );
 }
 
 /** One HANDLE_SIZE rect per vertex, centered on it (vertex-editing handles). */
