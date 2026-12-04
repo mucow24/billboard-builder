@@ -65,10 +65,7 @@ export function ColorPickerControl({
     lastSliderColor?.hex === storedValue ? lastSliderColor.hsla : hexColorToHsla(storedValue);
   // The menu item opens on hover, as one of its menu's hover group; the others on a click.
   const opensOnHover = variant === 'menu-item';
-  const hoverItem = useHoverItem(label, panelRef);
-  const [isOpenByClick, setIsOpenByClick] = useState(false);
-  const isOpen = opensOnHover ? hoverItem.isOpen : isOpenByClick;
-  const close = opensOnHover ? hoverItem.close : () => setIsOpenByClick(false);
+  const { isOpen, open, close, hoverProps } = useHoverItem(label, panelRef);
   const [draftHex, setDraftHex] = useState(storedValue);
   // Whether the hex box was typed in since it was last committed. A mixed
   // picker shows the first item's colour, so typing that same hex is still a
@@ -164,11 +161,15 @@ export function ColorPickerControl({
         return;
       }
       focusHexOnOpenRef.current = byKeyboard;
-      hoverItem.open();
+      open();
       return;
     }
     focusHexOnOpenRef.current = byKeyboard && !isOpen;
-    setIsOpenByClick(!isOpen);
+    if (isOpen) {
+      close();
+    } else {
+      open();
+    }
   }
 
   return (
@@ -182,7 +183,7 @@ export function ColorPickerControl({
       ]
         .filter(Boolean)
         .join(' ')}
-      {...(opensOnHover ? hoverItem.hoverProps : {})}
+      {...hoverProps}
     >
       <button
         ref={triggerRef}

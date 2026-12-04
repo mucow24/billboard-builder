@@ -108,13 +108,32 @@ export function useHoverGroup(): HoverGroup {
 export const HoverGroupContext = createContext<HoverGroup | null>(null);
 
 /**
- * One sibling of the hover group around it (a group of its own outside one).
- * A click only opens it; the pointer opens and closes it through the group.
+ * One sibling of the hover group around it. A click only opens it; the
+ * pointer opens and closes it through the group. Outside a group (the
+ * inspector's colour pickers) it is a plain popover, with no hover.
  */
 export function useHoverItem(key: string, panelRef: RefObject<HTMLElement | null>) {
-  const ownGroup = useHoverGroup();
-  const group = useContext(HoverGroupContext) ?? ownGroup;
-  group.panels.set(key, panelRef);
+  const group = useContext(HoverGroupContext);
+  const [isOpenAlone, setIsOpenAlone] = useState(false);
+  // The group's map lasts as long as the group.
+  const panels = group?.panels;
+  useLayoutEffect(() => {
+    if (!panels) {
+      return;
+    }
+    panels.set(key, panelRef);
+    return () => {
+      panels.delete(key);
+    };
+  }, [panels, key, panelRef]);
+  if (!group) {
+    return {
+      isOpen: isOpenAlone,
+      open: () => setIsOpenAlone(true),
+      close: () => setIsOpenAlone(false),
+      hoverProps: {},
+    };
+  }
   return {
     isOpen: group.openKey === key,
     open: () => {
