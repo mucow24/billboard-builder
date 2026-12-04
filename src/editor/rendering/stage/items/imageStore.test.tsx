@@ -313,13 +313,21 @@ describe('retryImages', () => {
   });
 
   it('loads an image no item shows once, to know whether it is broken, and drops it later', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const src = fresh();
     const retried = retryImages([src, src]);
     expect(created).toHaveLength(1);
     fire(created[0], 'error');
     expect(await hasSettled(retried)).toBe(true);
     expect(isImageBroken(src)).toBe(true);
+    // Nothing draws it: the console says it was only checked.
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      `An image of a hidden layer, loaded only to check it before an export, could not be loaded (the browser fired an error). Its source is a URL of ${src.length} characters: ${src}`,
+    );
+    // Shown later, it is drawn as a broken image, and says so.
+    renderHook(() => useLoadedImage(src)).unmount();
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(String(warn.mock.calls[1][0])).toContain('so it is drawn as a broken image');
     act(() => {
       vi.advanceTimersByTime(IMAGE_IDLE_MS);
     });

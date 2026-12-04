@@ -49,7 +49,11 @@ interface Entry {
   idle: ReturnType<typeof setTimeout> | null;
   /** Why the last load failed: the browser fired an error, or nothing came within the deadline. */
   failure: 'error' | 'timeout' | null;
+  /** Whether the console has said why the image is broken: drawn, or (`checkWarned`) only checked. */
   warned: boolean;
+  checkWarned: boolean;
+  /** How many of its users are `retryImages` checking it, not items showing it. */
+  checks: number;
 }
 
 const entries = new Map<string, Entry>();
@@ -120,15 +124,28 @@ function publish(entry: Entry, snapshot: LoadedImage): void {
  */
 function fail(entry: Entry, failure: 'error' | 'timeout'): void {
   entry.failure = failure;
-  if (!entry.warned) {
-    entry.warned = true;
-    const reason =
-      failure === 'error'
-        ? 'could not be loaded (the browser fired an error)'
-        : `did not load within ${IMAGE_LOAD_DEADLINE_MS / 1000} s (the browser fired neither load nor error)`;
-    console.warn(`An image ${reason}, so it is drawn as a broken image. Its source is ${describeSource(entry.src)}`);
-  }
+  warnBroken(entry);
   publish(entry, ERROR);
+}
+
+/**
+ * Says once why a broken image is broken: drawn as one when an item shows
+ * it, else loaded only to check it (a hidden layer's, before an export). An
+ * image checked first says so again once an item shows it.
+ */
+function warnBroken(entry: Entry): void {
+  const shown = entry.users > entry.checks;
+  if (shown ? entry.warned : entry.checkWarned) return;
+  if (shown) entry.warned = true;
+  else entry.checkWarned = true;
+  const reason =
+    entry.failure === 'timeout'
+      ? `did not load within ${IMAGE_LOAD_DEADLINE_MS / 1000} s (the browser fired neither load nor error)`
+      : 'could not be loaded (the browser fired an error)';
+  const what = shown
+    ? `An image ${reason}, so it is drawn as a broken image.`
+    : `An image of a hidden layer, loaded only to check it before an export, ${reason}.`;
+  console.warn(`${what} Its source is ${describeSource(entry.src)}`);
 }
 
 function clearDeadline(entry: Entry): void {
@@ -178,6 +195,8 @@ function createEntry(src: string): Entry {
     idle: null,
     failure: null,
     warned: false,
+    checkWarned: false,
+    checks: 0,
   };
   entries.set(src, entry);
   startLoad(entry, element);
@@ -211,13 +230,17 @@ function release(entry: Entry): void {
   entry.idle = setTimeout(() => drop(entry), IMAGE_IDLE_MS);
 }
 
-function subscribe(src: string, listener: () => void): () => void {
+/** `check`: the caller is `retryImages`, which shows nothing. */
+function subscribe(src: string, listener: () => void, check = false): () => void {
   if (!src) return () => {};
   const entry = entries.get(src) ?? createEntry(src);
   entry.listeners.add(listener);
+  if (check) entry.checks += 1;
   acquire(entry);
+  if (entry.snapshot.status === 'error') warnBroken(entry);
   return () => {
     entry.listeners.delete(listener);
+    if (check) entry.checks -= 1;
     release(entry);
   };
 }
@@ -276,10 +299,14 @@ function retryImages(sources: readonly string[]): Promise<void> {
           return;
         }
         // A user while it waits: the entry is not dropped in between.
-        const unsubscribe = subscribe(src, () => {
-          unsubscribe();
-          resolve();
-        });
+        const unsubscribe = subscribe(
+          src,
+          () => {
+            unsubscribe();
+            resolve();
+          },
+          true,
+        );
         const entry = entries.get(src);
         // An entry with a deadline running is being tried already.
         if (entry?.snapshot.status !== 'error' || entry.deadline) return;
