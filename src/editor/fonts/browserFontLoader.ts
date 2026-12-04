@@ -27,21 +27,47 @@ function toCssUrl(url: string): string {
 }
 
 /**
+ * How long a bundled file whose request failed waits before each new try: two
+ * more tries, the second after a longer wait.
+ */
+const FONT_RETRY_DELAYS_MS = [250, 1000];
+
+/**
+ * Whether `error`, a rejected `FontFace.load`, may be a dropped request rather
+ * than a file the browser cannot use. Browsers report both as a NetworkError.
+ */
+const mayBeTransient = (error: unknown) => error instanceof DOMException && error.name === 'NetworkError';
+
+/**
  * Create the `FontFace` for a font source and wait for it to load. The browser cannot render with it yet.
  * A face of the emoji fallback's family, bundled or uploaded, is used only for the characters the
  * fallback is meant for (`EMOJI_FALLBACK_UNICODE_RANGE`).
+ *
+ * A request for a bundled file can fail once and succeed the next time (a reset connection). Left
+ * out, the file would be missing for the rest of the page, and the browser would draw its variant
+ * with the family's nearest other face (regular text in the Bold file's 700). So a load of a served
+ * file that fails with a NetworkError is tried again with a new `FontFace`, a face being loaded once.
  */
 async function loadFontFace(
   metadata: ParsedFontMetadata,
   source: ArrayBuffer | string
 ): Promise<FontFace> {
-  const fontFace = new FontFace(metadata.family, typeof source === 'string' ? toCssUrl(source) : source, {
+  const descriptors = {
     weight: metadata.weight,
     style: metadata.style,
     ...(isEmojiFallbackFamily(metadata.family) ? { unicodeRange: EMOJI_FALLBACK_UNICODE_RANGE } : {}),
-  });
-  await fontFace.load();
-  return fontFace;
+  };
+  for (let attempt = 0; ; attempt += 1) {
+    const fontFace = new FontFace(metadata.family, typeof source === 'string' ? toCssUrl(source) : source, descriptors);
+    try {
+      await fontFace.load();
+      return fontFace;
+    } catch (error) {
+      const delay = FONT_RETRY_DELAYS_MS[attempt];
+      if (typeof source !== 'string' || delay === undefined || !mayBeTransient(error)) throw error;
+      await new Promise((retry) => setTimeout(retry, delay));
+    }
+  }
 }
 
 /**

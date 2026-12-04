@@ -17,6 +17,12 @@ function loadFontEntries(fontEntries: Array<[string, string]>) {
 /** Font loads a test wants to finish or fail by hand, keyed by source URL. */
 const pendingLoads = new Map<string, { finish: () => void; fail: (reason: Error) => void }>();
 
+/** Source URLs whose next load fails as a dropped request does, and whose loads after that succeed. */
+const failingOnce = new Set<string>();
+
+/** Source URLs whose every load fails as a dropped request does, with how many loads were tried. */
+const failingAlways = new Map<string, number>();
+
 class MockFontFace {
   family: string;
   source: string | ArrayBuffer;
@@ -31,6 +37,16 @@ class MockFontFace {
   async load() {
     if (this.family.includes('Broken')) {
       throw new Error('Failed to load font');
+    }
+    const always = [...failingAlways.keys()].find((url) => typeof this.source === 'string' && this.source.includes(url));
+    if (always) {
+      failingAlways.set(always, (failingAlways.get(always) ?? 0) + 1);
+      throw new DOMException('A network error occurred.', 'NetworkError');
+    }
+    const failing = [...failingOnce].find((url) => typeof this.source === 'string' && this.source.includes(url));
+    if (failing) {
+      failingOnce.delete(failing);
+      throw new DOMException('A network error occurred.', 'NetworkError');
     }
     if (typeof this.source === 'string' && this.source.includes('/deferred/')) {
       const source = this.source;
@@ -431,6 +447,48 @@ describe('browser font loader', () => {
         expect((await loading.all).map((font) => font.sourceName)).toEqual(['Quick-One.ttf']);
         expect(warnSpy).toHaveBeenCalledWith('A listener for loaded fonts failed.', expect.any(Error));
       } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    // Seen in a proof capture: one request for Barlow-Regular.ttf failed, the
+    // file was skipped for the rest of the page, and the browser drew regular
+    // Barlow text with the Bold file's 700 face, the nearest weight it had.
+    it('retries a bundled file whose request failed once, so that its face is not left out for the page', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        failingOnce.add('/fonts/barlow-regular.ttf');
+        await loadFontEntriesInStages(
+          [
+            ['src/assets/fonts/Barlow-Bold.ttf', '/fonts/barlow-bold.ttf'],
+            ['src/assets/fonts/Barlow-Regular.ttf', '/fonts/barlow-regular.ttf'],
+          ],
+          { first: ['Barlow'] },
+        ).first;
+
+        expect(registeredFonts()).toContainEqual(
+          expect.objectContaining({ family: 'Barlow', sourceName: 'Barlow-Regular.ttf', weight: '400', style: 'normal' }),
+        );
+      } finally {
+        failingOnce.clear();
+        warnSpy.mockRestore();
+      }
+    });
+
+    it('gives a bundled file whose requests keep failing up after two more tries', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      vi.useFakeTimers();
+      try {
+        failingAlways.set('/fonts/gone.ttf', 0);
+        const loading = loadFontEntriesInStages([['src/assets/fonts/Gone.ttf', '/fonts/gone.ttf']]).all;
+        await vi.advanceTimersByTimeAsync(2000);
+
+        expect(await loading).toEqual([]);
+        expect(failingAlways.get('/fonts/gone.ttf')).toBe(3);
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+        failingAlways.clear();
         warnSpy.mockRestore();
       }
     });
