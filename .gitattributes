@@ -10,3 +10,7 @@ src/assets/fonts/**/*.otf filter=lfs diff=lfs merge=lfs -text
 # Git hooks are shell scripts: keep them LF in every checkout, so no shell
 # reads a carriage return at the end of a line.
 .githooks/* text eol=lf
+
+# Node scripts start with a #! line, which Vitest cannot parse when it ends in
+# a carriage return: keep them LF in every checkout.
+scripts/*.mjs text eol=lf

@@ -43,7 +43,10 @@ async function ruleIdsFor(code: string, filePath: string): Promise<(string | nul
   return result.messages.map((message) => message.ruleId);
 }
 
-describe('lint guards', () => {
+// ESLint loads its config, the import plugin and the TypeScript parser on the
+// first lint, which alone can take over 15 s when the machine is busy (the
+// gate runs beside other work). Every test here gets a minute.
+describe('lint guards', { timeout: 60_000 }, () => {
   it('reports an import cycle in TypeScript', async () => {
     // cycleEnd.ts imports cycleStart.ts, so this import closes the cycle.
     const code = "import { cycleEnd } from './cycleEnd';\n\nexport const cycleStart = cycleEnd;\n";
