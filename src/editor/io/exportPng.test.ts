@@ -18,12 +18,12 @@ describe('downloadCanvasAsPng', () => {
       exportToDataURL: vi.fn(async () => 'data:image/png;base64,abc123'),
     };
 
-    await downloadCanvasAsPng(handle, 1024, 512, 2, 'bb-export.png');
+    await downloadCanvasAsPng(handle, 1024, 512, 'bb-export.png');
 
     expect(handle.exportToDataURL).toHaveBeenCalledWith({
       contentWidth: 1024,
       contentHeight: 512,
-      pixelRatio: 2,
+      pixelRatio: 1,
       mimeType: 'image/png',
     });
     expect(anchor.href).toBe('data:image/png;base64,abc123');
@@ -74,7 +74,7 @@ describe('copyCanvasToClipboard', () => {
       exportToDataURL: vi.fn(async () => 'data:image/png;base64,abc123'),
     };
 
-    await copyCanvasToClipboard(handle, 800, 600, 1);
+    await copyCanvasToClipboard(handle, 800, 600);
 
     expect(handle.exportToDataURL).toHaveBeenCalledWith({
       contentWidth: 800,

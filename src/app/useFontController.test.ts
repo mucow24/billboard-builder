@@ -5,9 +5,14 @@ import type { UploadedFont } from '../editor/document/documentTypes';
 import { parseGoogleFontVariant } from '../editor/fonts/googleFonts/googleFontVariants';
 import { useFontController } from './useFontController';
 
-const { mockDownload, mockSave } = vi.hoisted(() => ({
+const { mockDownload, mockRegisterFontFile, mockSave } = vi.hoisted(() => ({
   mockDownload: vi.fn(),
+  mockRegisterFontFile: vi.fn(),
   mockSave: vi.fn(),
+}));
+
+vi.mock('../editor/fonts', () => ({
+  registerFontFile: mockRegisterFontFile,
 }));
 
 vi.mock('../editor/fonts/googleFonts/googleFontImport', () => ({
@@ -41,6 +46,7 @@ const REQUEST = { apiKey: 'test-key', family: 'Roboto', variants: [variant('regu
 
 beforeEach(() => {
   mockDownload.mockReset();
+  mockRegisterFontFile.mockReset();
   mockSave.mockReset();
   mockSave.mockResolvedValue(undefined);
 });
@@ -119,5 +125,36 @@ describe('useFontController: Google fonts', () => {
     expect(registerAvailableFont).not.toHaveBeenCalled();
     expect(mockSave).not.toHaveBeenCalled();
     expect(setErrorMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('useFontController: font files', () => {
+  function fontFiles(file: File) {
+    return { 0: file, length: 1, item: () => file } as unknown as FileList;
+  }
+
+  it('adds a font file to the font list and stores it', async () => {
+    const font: UploadedFont = { family: 'Acme', sourceName: 'Acme.ttf', weight: '400', style: 'normal', kind: 'uploaded' };
+    mockRegisterFontFile.mockResolvedValue(font);
+    const file = new File(['font'], 'Acme.ttf');
+    Object.defineProperty(file, 'arrayBuffer', { configurable: true, value: async () => new ArrayBuffer(4) });
+    const { handleFontUpload, registerAvailableFont, setErrorMessage } = createController();
+
+    await handleFontUpload(fontFiles(file));
+
+    expect(registerAvailableFont).toHaveBeenCalledWith(font);
+    expect(mockSave).toHaveBeenCalledOnce();
+    expect(setErrorMessage).toHaveBeenCalledWith(null);
+  });
+
+  it('names a file the browser cannot use as a font, instead of passing on its bare error', async () => {
+    mockRegisterFontFile.mockRejectedValue(new DOMException('A network error occurred.', 'NetworkError'));
+    const { handleFontUpload, registerAvailableFont, setErrorMessage } = createController();
+
+    await handleFontUpload(fontFiles(new File(['not a font'], 'notes.ttf')));
+
+    expect(registerAvailableFont).not.toHaveBeenCalled();
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(setErrorMessage).toHaveBeenCalledWith('Failed to add font: “notes.ttf” is not a font the browser can use.');
   });
 });
