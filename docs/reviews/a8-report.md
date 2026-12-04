@@ -1,11 +1,13 @@
 # A8: proof report (PR 6b)
 
+> **Superseded.** This report describes the rasteriser's step A8 (PR 265), decision 10 included, which went with it. The text switch was reverted by R1 (`docs/reviews/revert-text-switch-steps.md`, ledger `docs/reviews/progress/revert-r1.md`): Pixi's text draws text again, as at `807fe44d^`. This record is kept as it was written; the code it names is gone.
+
 Step A8 of `docs/reviews/plan-to-a-2026-12-03.md` on `claude/plan-a-06b`: decision 10 (the
 baseline remainder), two bounded looks the planning session asked for, and the no-ink fix's
 capture. Every capture here was made with `npm run proof:capture` on one machine (Chrome
 145.0.7632.6, NVIDIA RTX 5090 Laptop GPU, D3D11) and compared with `npm run proof:compare`.
 Strips are before on top, after below, split by a magenta line, scaled nearest-neighbour; they
-are in `docs/spikes/a8-strips/`.
+are in `docs/reviews/a8-strips/`.
 
 ## Decision 10: the baseline remainder (`caf6442`)
 

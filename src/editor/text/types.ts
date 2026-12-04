@@ -157,17 +157,6 @@ export interface TextMeasure {
    */
   measureInkWidth(item: TextCanvasItem, text: string): number;
   /**
-   * How far the ink of `text` reaches from its pen position, in px, as canvas
-   * `measureText` reports it (`actualBoundingBoxLeft`, `Right`, `Ascent` and
-   * `Descent`; a bound the browser does not report counts as 0). Left and
-   * descent count positive away from the pen, so a glyph that starts right of
-   * its pen has a negative `left`. Letter spacing is left out. The text
-   * rasteriser (`textRasterInput`) sizes its canvas from it, and takes from
-   * it the ascent and descent a run's texture places a first line by
-   * (`FONT_METRICS_TEXT`).
-   */
-  measureInk(item: TextCanvasItem, text: string): TextInk;
-  /**
    * How far in px the ink of `text` reaches left of the pen (canvas
    * `actualBoundingBoxLeft`), negative where it starts right of the pen. With
    * `measureInkWidth` it places the ink of a fragment of tagged text on its
@@ -200,14 +189,6 @@ export interface TextMeasure {
    * lines.
    */
   firstBaseline(item: TextCanvasItem): number;
-}
-
-/** The reach of a text's ink from its pen position (see `TextMeasure.measureInk`). */
-export interface TextInk {
-  left: number;
-  right: number;
-  ascent: number;
-  descent: number;
 }
 
 /**

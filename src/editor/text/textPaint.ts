@@ -2,8 +2,8 @@
  * The paint of a piece of text, resolved for drawing: what fills a fragment of
  * a text, or a line under or through one, as a colour or as a gradient along a
  * line in px of the item. The SVG export (`io/svg/svgText`) writes its fills
- * from here; the text rasteriser is to take its paints from here too, so that
- * both lay a gradient along the same line.
+ * from here. The canvas lays its gradients along the same line from the same
+ * box (`buildPixiGradient`, `textGradientFill` in the stage).
  */
 import type { TextCanvasItem } from '../document/documentTypes';
 import type { RichTextPaint } from '../document/richText';

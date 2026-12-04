@@ -36,7 +36,7 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   stands, drawn into a texture of the screen's size (multisampled like the
   screen: Pixi's extract takes the canvas's antialiasing), in the views of
   `SCREEN_VIEWS` (`e2e/proof/proofSupport.ts`), the text matrix at zoom fit,
-  25% and 50% and the render reference at 200% (below 1:1 its screen changes
+  25%, 50% and 100% and the render reference at 200% (below 1:1 its screen changes
   from frame to frame on the NVIDIA card the kit forces; see
   `docs/reviews/b6-shimmer-measurement.md`), with a selection in
   some. The screen holds what Export never draws: the filters' on-screen
@@ -58,10 +58,15 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   drops `--force_high_performance_gpu`), three times: the frame in which a
   zoom to 200% settles, a keystroke, a drag and a resize of a text item, the
   textures and GPU process memory text takes (per item, at the peak of a
-  re-raster, after a drag, each with the 2D canvases the text rasteriser makes
-  itself), the clamp-test headline at 600%, the zoom from 200% to 600% on the
+  re-raster, after a drag, each with the 2D canvases the stage makes itself
+  for text: the shadow of tagged text, the outline of faked bold), the clamp-test headline at 600%, the zoom from 200% to 600% on the
   render reference as well, and the largest
   canvas the GPU shows alone and with two or three more of its size alive. A
+  timed action reports its longest frame (`frameMs`), its longest gap between
+  frames (`gapMs`), the work of all its frames (`workMs`) and the whole wait
+  (`stallMs`: what every gap longer than a frame and a 4 ms margin adds beyond
+  one frame, added up, which counts work done outside Pixi's frames, as React's
+  and the 2D canvas's are; `e2e/proof/frameStalls.ts`). A
   time is the best of its repeats. It fails when a measure spreads more than
   15% across the runs, or 25% for a time under 12 ms (the rule the baseline
   states). `--runs <n>` changes the count of runs, `--repeats <n>` (10 to 60)
@@ -78,7 +83,7 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
 The runs use their own config, `playwright.proof.config.ts`, and their files
 in `e2e/proof/` end in .proof.ts (the performance probe's in .perf.ts), not
 .spec.ts: `npm run e2e` and the gate never run them. That config draws 2D
-canvases (the text rasteriser's, the generators') in software (Chrome's --disable-accelerated-2d-canvas): on the GPU, Chrome's glyphs
+canvases (Pixi's text, the generators') in software (Chrome's --disable-accelerated-2d-canvas): on the GPU, Chrome's glyphs
 of about 180 to 220 px depend on what the page drew before, and two captures
 of one commit differed at glyph edges. WebGL stays on the GPU. In the page the
 capture is `exportCapture.ts` in the stage, offered on `window.__BB_TEST__`

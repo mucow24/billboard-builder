@@ -48,37 +48,11 @@ export const appDebt = [];
 
 // Files outside src/editor/rendering/stage that still import Pixi, relative to
 // the repository root. The list may only shrink, as above.
-export const pixiDebt = [];
+export const pixiDebt = [
+  'src/editor/text/textMeasurement.test.ts', // Stays: compares the line breaker with Pixi's wordWrap, which wraps the canvas's plain text.
+];
 
 export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
-
-// Pixi's text: its text objects, their styles, metrics and layout helpers. Text
-// is drawn by the text rasteriser (src/editor/text/textRaster.ts) and shown as
-// a sprite (stage/items/PixiTextSprite.tsx), so nothing imports these, even where
-// Pixi may be imported. Their JSX elements are banned below as well.
-export const pixiTextNames = [
-  'AbstractBitmapFont',
-  'AbstractSplitText',
-  'AbstractText',
-  'BitmapFont',
-  'BitmapFontManager',
-  'BitmapText',
-  'CanvasTextGenerator',
-  'CanvasTextMetrics',
-  'DynamicBitmapFont',
-  'HTMLText',
-  'HTMLTextStyle',
-  'SplitBitmapText',
-  'SplitText',
-  'Text',
-  'TextStyle',
-  'fontStringFromTextStyle',
-  'measureHtmlText',
-  'measureTaggedText',
-  'parseTaggedText',
-  'textStyleToCSS',
-  'wordWrap',
-];
 
 // A listener on the document belongs to the popover hooks in
 // src/editor/ui/popover (step D4): one capture-phase pointerdown and focusin
@@ -144,15 +118,6 @@ const testHygieneSyntax = [
     selector:
       "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.value=/^\\./]",
     message: "Mock a relative module as vi.mock(import('./path')), so a stale path fails the type-check.",
-  },
-];
-
-// Pixi's text elements in JSX (see pixiTextNames): banned beside the test
-// hygiene rules, in every block that spreads them.
-const pixiTextSyntax = [
-  {
-    selector: 'JSXOpeningElement[name.name=/^pixi(Text|BitmapText|HTMLText|SplitText|SplitBitmapText)$/]',
-    message: 'Text is drawn by the text rasteriser and shown by PixiTextSprite, never by a Pixi text.',
   },
 ];
 
@@ -267,6 +232,8 @@ export default tseslint.config(
       'tmp',
       // Spike records, frozen as they were measured: in no tsconfig, not checked.
       'docs/spikes/**',
+      // The A6 proof's plug-in, kept with its superseded record (the text rasteriser is gone).
+      'docs/reviews/a6-proof/**',
     ],
   },
   {
@@ -296,8 +263,8 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      // useCanvasTexture takes a callback and its deps as useMemo does.
-      'react-hooks/exhaustive-deps': ['warn', { additionalHooks: '^useCanvasTexture$' }],
+      // useCanvasTexture and useCanvasImage take a callback and its deps as useMemo does.
+      'react-hooks/exhaustive-deps': ['warn', { additionalHooks: '^(useCanvasTexture|useCanvasImage)$' }],
       'react-refresh/only-export-components': [
         'warn',
         { allowConstantExport: true },
@@ -332,7 +299,7 @@ export default tseslint.config(
   {
     files: ['src/**/*.{ts,tsx}', 'e2e/**/*.ts', 'scripts/**/*.test.mjs'],
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax],
     },
   },
   {
@@ -342,20 +309,20 @@ export default tseslint.config(
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/**/*.test.{ts,tsx}', 'src/editor/ui/popover/**', ...documentListenerDebt, ...windowCaptureListenerDebt],
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...documentListenerBan, ...windowCaptureListenerBan],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...documentListenerBan, ...windowCaptureListenerBan],
     },
   },
   {
     // A file allowed one kind of listener is still held to the other ban.
     files: documentListenerDebt.filter((path) => !windowCaptureListenerDebt.includes(path)),
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...windowCaptureListenerBan],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...windowCaptureListenerBan],
     },
   },
   {
     files: windowCaptureListenerDebt.filter((path) => !documentListenerDebt.includes(path)),
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...documentListenerBan],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...documentListenerBan],
     },
   },
   {
@@ -371,7 +338,6 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         ...testHygieneSyntax,
-        ...pixiTextSyntax,
         ...documentListenerBan,
         ...windowCaptureListenerBan,
         ...requiredParameterGuards,
@@ -382,7 +348,7 @@ export default tseslint.config(
     // The tests in those directories: an inner list of globs means all of them.
     files: requiredParameterDirectories.map((directory) => [directory, 'src/**/*.test.{ts,tsx}']),
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...requiredParameterGuards],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...requiredParameterGuards],
     },
   },
   {
@@ -464,24 +430,6 @@ export default tseslint.config(
             name,
             message: 'Only src/editor/rendering/stage may import Pixi.',
           })),
-        },
-      ],
-    },
-  },
-  {
-    // Where Pixi may be imported, its text may not (see pixiTextNames).
-    files: ['src/editor/rendering/stage/**', ...pixiDebt],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          paths: [
-            {
-              name: 'pixi.js',
-              importNames: pixiTextNames,
-              message: 'Text is drawn by the text rasteriser (text/textRaster.ts) and shown by PixiTextSprite, never by Pixi.',
-            },
-          ],
         },
       ],
     },

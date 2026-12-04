@@ -1,0 +1,396 @@
+import { memo, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { CanvasTextMetrics } from 'pixi.js';
+import type { FillGradient, Graphics, Sprite, Texture } from 'pixi.js';
+
+import { usesBold } from '../../../document/boldWeight';
+import type { TextCanvasItem } from '../../../document/documentTypes';
+import { parseRichText } from '../../../document/richText';
+import { getTextFontRegistrationCount } from '../../../fonts/emojiFallback';
+import { subscribeToFonts } from '../../../fonts/fontRegistry';
+import { getRenderBox } from '../../../geometry/renderBox';
+import { fontOutlinesVersion, subscribeToFontOutlines } from '../../../text/fontOutlines';
+import { hasTextDecoration } from '../../../text/textDecoration';
+import type { TextDecorationRect } from '../../../text/textDecoration';
+import { TEXT_STROKE_JOIN, textStrokeOf } from '../../../text/textStroke';
+import type { TextStrokePaint } from '../../../text/textStroke';
+import type { TextOutlineShape } from '../../../text/types';
+import {
+  peekFontOutlines,
+  requestFontOutlines,
+  textOutlineShapes,
+  wantsVectorOutline,
+} from '../../../text/vectorTextOutline';
+import { buildRichTextFragments, buildTextLayers } from './pixiTextLayers';
+import type { PixiTextLayer } from './pixiTextLayers';
+import { rasteriseRichTextShadow } from './richTextShadow';
+import type { RichTextShadowInput } from './richTextShadow';
+import { canvasTexture } from './canvasTexture';
+import { buildPixiGradient, drawGradientStrip, gradientMaskTransform, isSeeThroughGradient, seeThroughColours } from './textGradient';
+import type { SeeThroughGradient } from './textGradient';
+import { useCanvasImage } from './useCanvasTexture';
+import { rasteriseVectorOutline } from './vectorOutlineImage';
+
+// ---------------------------------------------------------------------------
+// Underline and strikethrough
+// ---------------------------------------------------------------------------
+
+/**
+ * The underlines and strikethroughs of a text item: their rectangles (see
+ * `textDecoration`), filled with the paint of the text they belong to, or
+ * with `stroke` given, their outline alone: a stroke around each, half of it
+ * outside, as the outline of the glyphs is.
+ */
+function TextDecorations({
+  item,
+  rects,
+  stroke,
+}: {
+  item: TextCanvasItem;
+  rects: TextDecorationRect[];
+  stroke?: TextStrokePaint;
+}) {
+  if (rects.length === 0) return null;
+
+  const fillOf = ({ paint, paintBox }: TextDecorationRect): FillGradient | string => {
+    if (paint?.kind === 'color') return paint.color;
+    if (paint?.kind === 'gradient') {
+      // Across the box of the fragment the line starts in, as that fragment's own gradient runs.
+      return (
+        buildPixiGradient(
+          { fill: paint.start, secondaryFill: paint.end, gradientEnabled: true, gradientAngle: paint.angle },
+          paintBox.width,
+          paintBox.height,
+          { x: paintBox.x, y: paintBox.y },
+        ) ?? paint.start
+      );
+    }
+    const renderBox = getRenderBox(item);
+    return buildPixiGradient(item, renderBox.width, renderBox.height) ?? item.fill;
+  };
+
+  const draw = (g: Graphics) => {
+    g.clear();
+    for (const rect of rects) {
+      g.rect(rect.x, rect.y, rect.width, rect.height);
+      if (stroke) g.stroke({ color: stroke.color, width: stroke.width, join: TEXT_STROKE_JOIN });
+      else g.fill(fillOf(rect));
+    }
+  };
+  return <pixiGraphics draw={draw} alpha={stroke?.alpha ?? 1} eventMode="none" />;
+}
+
+// ---------------------------------------------------------------------------
+// Rich text: the one shadow of all fragments
+// ---------------------------------------------------------------------------
+
+/**
+ * The drop shadow of a text item with tags: one sprite under all of its
+ * fragments, see-through as a whole.
+ *
+ * `fontsKey` changes when a font the item is drawn with arrives: the image is
+ * drawn anew then, as the fragments are. The image's texture is made and
+ * freed by `useCanvasImage`, never in render.
+ */
+function RichTextShadow({
+  input,
+  alpha,
+  fontsKey,
+}: {
+  input: RichTextShadowInput;
+  alpha: number;
+  fontsKey: string;
+}) {
+  // `input` is built anew on every render; its JSON says whether it changed.
+  const inputKey = JSON.stringify(input);
+  const shadow = useCanvasImage(
+    () => rasteriseRichTextShadow(JSON.parse(inputKey) as RichTextShadowInput),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fontsKey: the same input draws differently once its font is in.
+    [inputKey, fontsKey],
+  );
+
+  if (!shadow) return null;
+  // Keyed by texture: a sprite takes its size from its texture only when it
+  // is given one, and each image has a size of its own. As large in px as the
+  // image is, at its resolution.
+  return (
+    <pixiSprite
+      key={shadow.texture.uid}
+      texture={shadow.texture}
+      x={shadow.image.x}
+      y={shadow.image.y}
+      scale={1 / shadow.image.resolution}
+      alpha={alpha}
+      eventMode="none"
+    />
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The outline of faked bold, from the glyphs' contours
+// ---------------------------------------------------------------------------
+
+/** Whether a layer of a text item is one of its outline's Pixi texts (`buildTextLayers`, `buildRichTextFragments`). */
+const isStrokeLayer = (layer: PixiTextLayer) => layer.key === 'stroke' || layer.key.startsWith('stroke:');
+
+/**
+ * The pieces of `item`'s outline where it is drawn from the glyphs' contours
+ * (`wantsVectorOutline`). Null everywhere else, and until the contours of its
+ * fonts have been read; the outline is then the browser's stroke.
+ */
+function useVectorOutlineShapes(item: TextCanvasItem, fontRegistrations: number): TextOutlineShape[] | null {
+  const wanted = wantsVectorOutline(item);
+  // What has been read of the fonts' contours: nothing to an item that wants none.
+  const read = useSyncExternalStore(subscribeToFontOutlines, () => (wanted ? fontOutlinesVersion() : 0));
+  useEffect(() => {
+    if (wanted) requestFontOutlines(item);
+  });
+  // Where the item is plays no part in its outline: a move lays nothing out anew.
+  const itemKey = wanted ? JSON.stringify({ ...item, x: 0, y: 0, rotation: 0 }) : null;
+  return useMemo(() => {
+    if (itemKey === null) return null;
+    const fontOutlines = peekFontOutlines(item);
+    return fontOutlines ? textOutlineShapes(item, fontOutlines) : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- itemKey stands for item; read and fontRegistrations: the same item is laid out differently once its fonts are in.
+  }, [itemKey, read, fontRegistrations]);
+}
+
+/**
+ * The outline of a text item drawn from its glyphs' contours: one sprite, in
+ * place of the outline's Pixi texts. The image is white and tinted with the
+ * outline's colour, and see-through as a whole. Its texture is made and freed
+ * by `useCanvasImage`, never in render.
+ */
+function VectorTextOutline({
+  shapes,
+  stroke,
+  resolution,
+}: {
+  shapes: TextOutlineShape[];
+  stroke: TextStrokePaint;
+  resolution: number;
+}) {
+  const image = useCanvasImage(
+    () => rasteriseVectorOutline(shapes, stroke.width, resolution),
+    [shapes, stroke.width, resolution],
+  );
+
+  if (!image) return null;
+  // Keyed by texture: a sprite takes its size from its texture only when it is given one.
+  return (
+    <pixiSprite
+      key={image.texture.uid}
+      texture={image.texture}
+      x={image.image.x}
+      y={image.image.y}
+      scale={1 / image.image.resolution}
+      tint={stroke.color}
+      alpha={stroke.alpha}
+      eventMode="none"
+    />
+  );
+}
+
+// ---------------------------------------------------------------------------
+// See-through gradients: the strips their masks are drawn from
+// ---------------------------------------------------------------------------
+
+/**
+ * The strips of the see-through gradients among `layers`' fills
+ * (`SeeThroughGradient`), by the JSON of the gradient; null until they are
+ * made. One map for all of an item's texts: made in a layout effect when the
+ * gradients change and destroyed, with their canvases' memory, by its
+ * cleanup, as `useCanvasTexture` does. A text destroyed by @pixi/react
+ * leaves its mask's texture alone.
+ */
+function useGradientStrips(layers: PixiTextLayer[]): Map<string, Texture> | null {
+  const key = JSON.stringify(layers.flatMap((layer) => (isSeeThroughGradient(layer.style.fill) ? [layer.style.fill] : [])));
+  const [made, setMade] = useState<{ key: string; strips: Map<string, Texture> } | null>(null);
+  useLayoutEffect(() => {
+    const gradients = JSON.parse(key) as SeeThroughGradient[];
+    // Most texts have none: setting no state renders nothing anew.
+    if (gradients.length === 0) return;
+    const strips = new Map<string, Texture>();
+    for (const gradient of gradients) {
+      const id = JSON.stringify(gradient);
+      const canvas = strips.has(id) ? null : drawGradientStrip(gradient);
+      if (canvas) strips.set(id, canvasTexture(canvas));
+    }
+    setMade({ key, strips });
+    return () => {
+      for (const strip of strips.values()) {
+        const canvas = strip.source.resource as HTMLCanvasElement;
+        // Unloaded, not destroyed: Pixi's pooled mask filter keeps listening to
+        // the last mask texture it drew with, and a destroyed one breaks it for
+        // every mask after.
+        strip.source.unload();
+        strip.destroy(false);
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    };
+  }, [key]);
+  if (key === '[]') return NO_STRIPS;
+  return made?.key === key ? made.strips : null;
+}
+
+const NO_STRIPS = new Map<string, Texture>();
+
+/** One Pixi text of a text layer, with `style` and, where it is faded by one, its alpha `mask`. */
+function PixiTextOf({ layer, style, mask }: { layer: PixiTextLayer; style: Record<string, unknown>; mask: Sprite | null }) {
+  return (
+    <pixiText
+      text={layer.text}
+      style={style}
+      x={layer.x}
+      y={layer.y}
+      alpha={layer.alpha}
+      resolution={layer.resolution}
+      mask={mask}
+      eventMode="none"
+    />
+  );
+}
+
+/**
+ * A text filled with a see-through gradient: its colours opaque, faded by an
+ * alpha mask of `strip` laid along the gradient's line (`textGradient`). Only
+ * the fill is masked: a drop shadow the layer casts goes into a text of its
+ * own, unmasked, as do the outline and the lines, which are other layers.
+ */
+function MaskedGradientText({ layer, gradient, strip }: { layer: PixiTextLayer; gradient: SeeThroughGradient; strip: Texture }) {
+  const [mask, setMask] = useState<Sprite | null>(null);
+  const { dropShadow, ...style } = layer.style;
+  const padding = Number(layer.style.padding ?? 0);
+  const place = gradientMaskTransform(gradient);
+  return (
+    <>
+      {dropShadow ? <PixiTextOf layer={layer} style={{ ...layer.style, fill: NO_TEXT_PAINT }} mask={null} /> : null}
+      <pixiSprite
+        ref={setMask}
+        texture={strip}
+        x={layer.x - padding + place.x}
+        y={layer.y - padding + place.y}
+        rotation={place.rotation}
+        scale={{ x: place.scaleX, y: place.scaleY }}
+        eventMode="none"
+      />
+      <PixiTextOf layer={layer} style={{ ...style, fill: seeThroughColours(gradient) }} mask={mask} />
+    </>
+  );
+}
+
+/** A paint that shows nothing: a text drawn for its shadow alone. */
+const NO_TEXT_PAINT = '#00000000';
+
+// ---------------------------------------------------------------------------
+// Text content component (redraws when the text's font arrives)
+// ---------------------------------------------------------------------------
+
+// Pixi measures the ascent and descent of a font declaration once and keeps the
+// answer. Measured before the declaration's font was registered, it describes a
+// fallback font, so it is dropped whenever a font is registered. This runs
+// before React re-renders the text layers that follow the registration.
+subscribeToFonts(() => CanvasTextMetrics.clearMetrics());
+
+// Memoised: every render gives each Pixi text a new style object, which Pixi
+// takes as a new style and rasterises the text for again. So this renders only
+// for a change to the item, to the zoom it is rasterised for or to the device
+// pixel ratio, not whenever the item view does (a pointer handler changing
+// during a drag of another item, the space bar, a zoom step that leaves `zoom`
+// here as it was).
+export const PixiTextContent = memo(function PixiTextContent({
+  item,
+  zoom,
+  devicePixelRatio,
+}: {
+  item: TextCanvasItem;
+  /** The zoom the text is rasterised for (see `useSettledZoom`). */
+  zoom: number;
+  /** The window's current device pixel ratio (see `useDevicePixelRatio`). */
+  devicePixelRatio: number;
+}) {
+  // The text is rasterised with whatever the browser has for its family at that
+  // moment: a fallback font, if the family's file has not been registered yet
+  // (bundled fonts still loading at startup, an uploaded font restored after
+  // the saved canvas is shown, a missing font imported later). Nothing about
+  // the item changes when the file arrives, so follow the family instead: a
+  // registration re-renders this layer, and every render measures, lays out
+  // and rasterises the text anew. Layers in other typefaces are left alone.
+  // For an item with bold text every weight of its typeface counts as its
+  // family, since the bold is drawn in a heavier one (see `boldWeight`). The
+  // emoji fallback counts for every item: the text may have characters only it
+  // can draw.
+  const hasBold = usesBold(item);
+  const fontRegistrations = useSyncExternalStore(subscribeToFonts, () =>
+    getTextFontRegistrationCount(item.fontFamily, hasBold),
+  );
+
+  // Pixi rasterizes Text to a texture at `resolution * devicePixelRatio`.
+  // When zoom > 1 the texture is magnified and turns blurry, so scale
+  // resolution with zoom to keep glyphs sharp on zoom-in. The ratio is a prop,
+  // not read from the window, so that a browser zoom or a move to another
+  // monitor rasterises the text anew.
+  const requestedResolution = Math.max(1, zoom) * devicePixelRatio;
+
+  // Text with tags is drawn fragment by fragment, and so is text with an
+  // underline or a strikethrough, whose lines are placed by its fragments;
+  // other text is untouched by them.
+  const rich = parseRichText(item.text);
+  const fragments =
+    rich.hasMarkup || hasTextDecoration(item)
+      ? buildRichTextFragments(item, rich.runs, requestedResolution)
+      : null;
+  const layers = fragments?.texts ?? buildTextLayers(item, requestedResolution);
+
+  // Where the browser fakes bold, its stroke runs inside the glyphs too, which
+  // a see-through fill shows: the outline is then drawn from the glyphs'
+  // contours instead, in the place of the outline's Pixi texts (above the
+  // shadow, under every fill).
+  const stroke = textStrokeOf(item);
+  const outlineShapes = useVectorOutlineShapes(item, fontRegistrations);
+  const vectorOutline =
+    stroke && outlineShapes ? (
+      <VectorTextOutline key="vector-outline" shapes={outlineShapes} stroke={stroke} resolution={requestedResolution} />
+    ) : null;
+  const firstStroke = layers.findIndex(isStrokeLayer);
+  const shown = vectorOutline ? layers.filter((layer) => !isStrokeLayer(layer)) : layers;
+  // How many of the layers shown are under the outline: with the outline in
+  // Pixi texts of its own, those texts and whatever is under them.
+  const under = vectorOutline
+    ? Math.max(0, firstStroke)
+    : shown.reduce((count, layer, index) => (isStrokeLayer(layer) ? index + 1 : count), 0);
+  const decorations = fragments?.decorations ?? [];
+
+  // A see-through gradient is faded by a mask of its own strip; a text whose
+  // strip is not made yet (the render before the layout effect, never
+  // painted) is left out.
+  const strips = useGradientStrips(layers);
+  const pixiTextOf = (layer: PixiTextLayer) => {
+    const { fill } = layer.style;
+    if (isSeeThroughGradient(fill)) {
+      const strip = strips?.get(JSON.stringify(fill));
+      // Keyed by the strip: Pixi's mask keeps the texture its sprite had when
+      // the mask was set, so a new strip needs a new sprite and a new mask.
+      return strip ? (
+        <MaskedGradientText key={`${layer.key}:${strip.uid}`} layer={layer} gradient={fill} strip={strip} />
+      ) : null;
+    }
+    return <PixiTextOf key={layer.key} layer={layer} style={layer.style} mask={null} />;
+  };
+  return (
+    <>
+      {fragments?.shadow ? (
+        <RichTextShadow
+          input={fragments.shadow.input}
+          alpha={fragments.shadow.alpha}
+          fontsKey={`${fontRegistrations}:${document.fonts?.size ?? 0}`}
+        />
+      ) : null}
+      {shown.slice(0, under).map(pixiTextOf)}
+      {vectorOutline}
+      {stroke ? <TextDecorations item={item} rects={decorations} stroke={stroke} /> : null}
+      {shown.slice(under).map(pixiTextOf)}
+      <TextDecorations item={item} rects={decorations} />
+    </>
+  );
+});

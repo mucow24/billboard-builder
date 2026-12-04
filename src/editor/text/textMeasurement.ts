@@ -1,8 +1,11 @@
 import { drawnText } from '../fonts/emojiFallback';
 import { graphemes } from './graphemes';
+import { getRenderableCanvasFontDeclaration } from '../fonts/fontStyles';
 import type { TextCanvasItem } from '../document/documentTypes';
 import { parseRichText } from '../document/richText';
 import type { RichTextRun } from '../document/richText';
+import { layoutRichText } from './richTextLayout';
+import type { RichTextLine, RichTextWidths } from './richTextLayout';
 import { breakLines, tokenKind, tokenWidth, tokenize, withBlankLastParagraph } from './textLineBreaking';
 import type { TextWidths, Wrap } from './textLineBreaking';
 
@@ -27,6 +30,12 @@ export function inkWidthOf(
  */
 export function inkLeftOf(metrics: Pick<TextMetrics, 'actualBoundingBoxLeft'>): number {
   return Number.isFinite(metrics.actualBoundingBoxLeft) ? metrics.actualBoundingBoxLeft : 0;
+}
+
+/** The widths of a text that lines are broken and aligned by, from a 2D canvas set to its font. */
+function canvasTextWidths(context: CanvasRenderingContext2D, text: string): RichTextWidths {
+  const metrics = context.measureText(text);
+  return { advance: metrics.width, ink: inkWidthOf(metrics), inkLeft: inkLeftOf(metrics) };
 }
 
 /**
@@ -109,5 +118,28 @@ export function drawnRichTextRuns(runs: RichTextRun[]): RichTextRun[] {
       return text === run.text ? run : { ...run, text };
     })
     .filter((run) => run.text.length > 0);
+}
+
+/**
+ * Lay out the rich text `runs` of `item`, as they are drawn (`drawnRichTextRuns`),
+ * in a box `contentWidth` wide, measuring with `context`: the 2D canvas the text
+ * is rasterised with.
+ */
+export function layoutRichTextRuns(
+  item: TextCanvasItem,
+  runs: RichTextRun[],
+  contentWidth: number,
+  context: CanvasRenderingContext2D,
+): RichTextLine[] {
+  const fonts = new Map<RichTextRun, string>();
+  return layoutRichText(drawnRichTextRuns(runs), contentWidth, item.letterSpacing, (text, run) => {
+    let font = fonts.get(run);
+    if (font === undefined) {
+      font = getRenderableCanvasFontDeclaration(richTextRunItem(item, run));
+      fonts.set(run, font);
+    }
+    context.font = font;
+    return canvasTextWidths(context, text);
+  });
 }
 
