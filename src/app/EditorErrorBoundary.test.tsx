@@ -12,7 +12,7 @@ import { resetEditorStore } from '../test/editorStore';
 
 const { mockDownloadBlob } = vi.hoisted(() => ({ mockDownloadBlob: vi.fn() }));
 
-vi.mock('../editor/io/download', () => ({ downloadBlob: mockDownloadBlob }));
+vi.mock(import('../editor/io/download'), () => ({ downloadBlob: mockDownloadBlob }));
 
 // Real timers throughout: fake-indexeddb completes requests on macrotasks.
 freshIndexedDbPerTest();
