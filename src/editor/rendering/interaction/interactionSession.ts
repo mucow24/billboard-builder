@@ -873,7 +873,7 @@ export function resolveInteractionSession(
       const shouldSquare = Boolean(currentWithModifiers.shiftConstrain) && current.tool !== 'line';
       if (current.snapDisabled) {
         const resolved = shouldSquare ? constrainToSquare(current.pointerStart, pointer) : pointer;
-        return { ...current, previewItem: getCreatePreview(current.tool, current.pointerStart, resolved) };
+        return { ...current, previewItem: getCreatePreview(current.tool, current.pointerStart, resolved), guides: [] };
       }
       const snapped = getSnappedRect(
         { x: pointer.x, y: pointer.y, width: 0, height: 0 },
