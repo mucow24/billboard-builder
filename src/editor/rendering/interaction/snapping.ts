@@ -1,4 +1,4 @@
-import type { CanvasItem, GuideLine, SnapRect } from '../document/documentTypes';
+import type { CanvasItem, GuideLine, SnapRect } from '../../document/documentTypes';
 import { getItemAABB } from './selectionGeometry';
 
 export const SNAP_THRESHOLD = 8;

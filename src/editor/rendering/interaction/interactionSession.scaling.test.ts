@@ -8,8 +8,8 @@ import {
   type SelectionFrame,
   type SessionWithModifiers,
 } from './interactionSession';
-import { createRectangleItem, createTextItem } from '../document/documentDefaults';
-import type { CanvasItem, TextCanvasItem } from '../document/documentTypes';
+import { createRectangleItem, createTextItem } from '../../document/documentDefaults';
+import type { CanvasItem, TextCanvasItem } from '../../document/documentTypes';
 
 const canvasBounds = { x: 0, y: 0, width: 4000, height: 4000 };
 

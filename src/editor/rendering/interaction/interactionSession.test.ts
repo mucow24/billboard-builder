@@ -28,12 +28,12 @@ import {
   createLineItem,
   createPolygonItem,
   createRectangleItem,
-} from '../document/documentDefaults';
-import { createGroupNode } from '../document/sceneGraph';
+} from '../../document/documentDefaults';
+import { createGroupNode } from '../../document/sceneGraph';
 import { buildRenderableCanvasItems } from './renderAdapter';
 import { getSelectionRenderBounds, rotatePoint } from './selectionGeometry';
 import { buildGroupRotatePreviews } from './groupTransforms';
-import type { CanvasItem, ProjectDocument } from '../document/documentTypes';
+import type { CanvasItem, ProjectDocument } from '../../document/documentTypes';
 
 function createDocument(nodes: ProjectDocument['nodes']): ProjectDocument {
   return {

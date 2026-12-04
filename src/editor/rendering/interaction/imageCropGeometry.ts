@@ -1,13 +1,13 @@
-import { createFullImageCropRect } from '../document/documentDefaults';
-import { bakeItemScale } from '../document/itemScale';
+import { createFullImageCropRect } from '../../document/documentDefaults';
+import { bakeItemScale } from '../../document/itemScale';
 import type {
   CanvasItem,
   GuideLine,
   ImageCanvasItem,
   ImageSourceTransform,
   SnapRect,
-} from '../document/documentTypes';
-import { buildVisibleImageCropFromSourceTransform } from '../geometry/imagePresentation';
+} from '../../document/documentTypes';
+import { buildVisibleImageCropFromSourceTransform } from '../../geometry/imagePresentation';
 import { getCommitChanges } from './interactionSession';
 import { getItemAABB } from './selectionGeometry';
 import {
@@ -19,7 +19,7 @@ import {
 import {
   type ResizeHandle,
 } from './interactionGeometry';
-import { localToStage, stageToLocal, type Point } from '../geometry/transform2d';
+import { localToStage, stageToLocal, type Point } from '../../geometry/transform2d';
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));

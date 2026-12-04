@@ -1,11 +1,11 @@
-import type { CanvasItem, PolygonCanvasItem } from '../document/documentTypes';
-import { scaleItemStyle } from '../document/itemStyleScale';
-import { polygonBounds } from '../document/polygonVertices';
+import type { CanvasItem, PolygonCanvasItem } from '../../document/documentTypes';
+import { scaleItemStyle } from '../../document/itemStyleScale';
+import { polygonBounds } from '../../document/polygonVertices';
 
-import { scaleImageSourceTransform } from '../geometry/imagePresentation';
+import { scaleImageSourceTransform } from '../../geometry/imagePresentation';
 import { getItemSelectionPoints, rotatePoint } from './selectionGeometry';
-import { measureWordWrappedTextHeight } from './textMeasurement';
-import { getRenderBox, type Point, type RenderBox } from '../geometry/renderBox';
+import { measureWordWrappedTextHeight } from '../textMeasurement';
+import { getRenderBox, type Point, type RenderBox } from '../../geometry/renderBox';
 
 interface ResizeFrameAxes {
   origin: Point;

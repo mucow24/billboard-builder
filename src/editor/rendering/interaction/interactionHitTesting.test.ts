@@ -9,15 +9,15 @@ import {
   resolveCoveredSelectionPress,
 } from './interactionHitTesting';
 import { buildRenderableCanvasItems } from './renderAdapter';
-import { getRenderBox } from '../geometry/renderBox';
+import { getRenderBox } from '../../geometry/renderBox';
 import {
   createDefaultProjectDocument,
   createGeneratorItem,
   createLineItem,
   createRectangleItem,
-} from '../document/documentDefaults';
-import { createGroupNode } from '../document/sceneGraph';
-import type { CanvasNode, ProjectDocument } from '../document/documentTypes';
+} from '../../document/documentDefaults';
+import { createGroupNode } from '../../document/sceneGraph';
+import type { CanvasNode, ProjectDocument } from '../../document/documentTypes';
 
 function rect(id: string, x: number, y: number, size = 100, extra: Record<string, unknown> = {}) {
   return createRectangleItem({ id, x, y, width: size, height: size, ...extra });

@@ -5,7 +5,7 @@ import type {
   GuideLine,
 } from '../document/documentTypes';
 import type { CanvasRendererHandle } from './renderer/canvasRendererTypes';
-import { useCanvasInteractionSession } from './useCanvasInteractionSession';
+import { useCanvasInteractionSession } from './interaction/useCanvasInteractionSession';
 import { PixiCanvasScene } from './stage/PixiCanvasScene';
 import { CanvasTestHooks } from './stage/CanvasTestHooks';
 import { CanvasViewportHud } from './stage/CanvasViewportHud';

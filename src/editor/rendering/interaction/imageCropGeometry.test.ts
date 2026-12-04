@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { createImageItem, createRectangleItem } from '../document/documentDefaults';
-import { bakeItemScale } from '../document/itemScale';
+import { createImageItem, createRectangleItem } from '../../document/documentDefaults';
+import { bakeItemScale } from '../../document/itemScale';
 import {
   buildCroppedImagePreviewItem,
   buildFullImageTransformItem,
@@ -9,9 +9,9 @@ import {
   panImageUnderCrop,
   resizeImageCrop,
 } from './imageCropGeometry';
-import { localToStage, stageToLocal } from '../geometry/transform2d';
+import { localToStage, stageToLocal } from '../../geometry/transform2d';
 import { getItemAABB } from './selectionGeometry';
-import { getRenderBox } from '../geometry/renderBox';
+import { getRenderBox } from '../../geometry/renderBox';
 
 describe('image crop geometry', () => {
   it('derives the full image transform item from a cropped visible image', () => {

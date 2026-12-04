@@ -4,7 +4,7 @@ import {
   getShapeHandlePoints,
   type ResizeHandle,
 } from './interactionGeometry';
-import { type Point } from '../geometry/transform2d';
+import { type Point } from '../../geometry/transform2d';
 import {
   createResizeSession,
   createRotateSession,
@@ -20,14 +20,14 @@ import {
   resizeImageCrop,
 } from './imageCropGeometry';
 import { SNAP_THRESHOLD } from './snapping';
-import { isEditableTarget } from '../input/domUtils';
+import { isEditableTarget } from '../../input/domUtils';
 import type {
   CanvasItem,
   GuideLine,
   ImageCanvasItem,
   ImageCropRect,
-} from '../document/documentTypes';
-import { bakeItemScale } from '../document/itemScale';
+} from '../../document/documentTypes';
+import { bakeItemScale } from '../../document/itemScale';
 
 type CropInteraction =
   | {

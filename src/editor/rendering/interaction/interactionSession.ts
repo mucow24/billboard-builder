@@ -12,14 +12,14 @@ import {
   withPolygonGeometry,
   type ResizeHandle,
 } from './interactionGeometry';
-import { type Point } from '../geometry/transform2d';
+import { type Point } from '../../geometry/transform2d';
 import {
   buildGroupDragPreviews,
   buildGroupResizePreviews,
   buildGroupRotatePreviews,
   getGroupResizeFrame,
 } from './groupTransforms';
-import type { RenderBox } from '../geometry/renderBox';
+import type { RenderBox } from '../../geometry/renderBox';
 import {
   getItemSelectionPoints,
   getRigidTurn,
@@ -37,10 +37,10 @@ import type {
   GeneratorCanvasItem,
   GuideLine,
   PolygonCanvasItem,
-} from '../document/documentTypes';
-import { getScalableStyle } from '../document/itemStyleScale';
-import { insertPolygonVertex, isLineItem } from '../document/polygonVertices';
-import { flattenVisibleLeafNodes } from '../document/sceneGraph';
+} from '../../document/documentTypes';
+import { getScalableStyle } from '../../document/itemStyleScale';
+import { insertPolygonVertex, isLineItem } from '../../document/polygonVertices';
+import { flattenVisibleLeafNodes } from '../../document/sceneGraph';
 
 export type ShapeItem = Exclude<CanvasItem, GeneratorCanvasItem>;
 

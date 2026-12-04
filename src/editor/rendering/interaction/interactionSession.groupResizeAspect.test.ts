@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { createImageItem, createRectangleItem } from '../document/documentDefaults';
-import type { CanvasItem, ImageCanvasItem } from '../document/documentTypes';
+import { createImageItem, createRectangleItem } from '../../document/documentDefaults';
+import type { CanvasItem, ImageCanvasItem } from '../../document/documentTypes';
 
 import type { ResizeHandle } from './interactionGeometry';
 import {
@@ -12,7 +12,7 @@ import {
   type SessionWithModifiers,
 } from './interactionSession';
 import { getItemSelectionPoints, rotatePoint } from './selectionGeometry';
-import type { Point } from '../geometry/renderBox';
+import type { Point } from '../../geometry/renderBox';
 
 const canvasBounds = { x: 0, y: 0, width: 4000, height: 4000 };
 

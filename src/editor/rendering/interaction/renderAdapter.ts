@@ -3,8 +3,8 @@ import {
   getNodeEntry,
   isCanvasItemNode,
   isGroupNode,
-} from '../document/sceneGraph';
-import type { CanvasItem, ProjectDocument } from '../document/documentTypes';
+} from '../../document/sceneGraph';
+import type { CanvasItem, ProjectDocument } from '../../document/documentTypes';
 
 export type RenderableCanvasItem = CanvasItem & {
   groupPath: string[];

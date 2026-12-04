@@ -7,7 +7,7 @@ import type { Download, FileChooser, Locator, Page } from '@playwright/test';
 import { isDefaultFontRequest } from './fonts';
 import { expect, test } from './test';
 
-import type { ResizeHandle } from '../../src/editor/rendering/interactionGeometry';
+import type { ResizeHandle } from '../../src/editor/rendering/interaction/interactionGeometry';
 import type { StageDebugInfo } from '../../src/editor/rendering/stage/useCanvasDebugSnapshot';
 
 export type { StageDebugInfo };
