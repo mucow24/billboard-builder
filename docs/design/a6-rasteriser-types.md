@@ -312,7 +312,12 @@ Mipmaps on canvases that are not powers of two assume WebGL2 (`TextureSource.def
    registration function to the stats tracker (rendererStats.ts in the stage); the main canvas and every `TextRasterEnv.scratch`
    canvas must call it so that A7's memory measures see them. Not on this base yet: wire it when
    PR 2's change is on the lane (in A7's env, which creates the canvases).
-4. **Two results go back to the planning session before A7** (`docs/spikes/a6-proof.md`): the
-   blurred shadow class is over its limit (57/255 against 18 on `shadow-up-left`, 24 against 23
-   on `shadow-see-through-24`), and Export > PNG with the frame set to `todayQuad` is within 2/255
-   on rotated text and 7/255 minified, against the rule's 1 and 3.
+4. **Two results with the planning session** (`docs/spikes/a6-proof.md`). The blurred shadow
+   is over its limit on `shadow-up-left` (57/255 against 18; see-through 24, its limit now 24):
+   inherent to one cast from an image, since Chrome blurs an image's shadow differently from
+   text's, and cast from the glyphs every shadow cell is within 6/255. Export with the frame set
+   to `todayQuad` is within 2/255 rotated and 7/255 minified (limits 1 and 3), with or without
+   the texels outside the quad cleared; with our quad, which ships, up to 73/255 at quad edges
+   and 51 minified.
+5. **The area cap is per canvas**, confirmed by the planning session: no working canvas is larger
+   than the canvas it serves, which a unit test checks.

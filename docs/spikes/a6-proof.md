@@ -8,17 +8,21 @@ session set them after step 0.11.
 
 **Every class is within its limit except blurred shadows.** Two cells of that
 class are over: `shadow-up-left-24` and `-48` (blur 2, opacity 1, offset
--6, -6) differ by up to 57/255 against a limit of 18, and
-`shadow-see-through-24` by 24/255 at resolution 1 against 23. Per the rule,
-the limits are not loosened: this goes back to the planning session before A7.
-The rest of the blurred class is within 18/255, unblurred shadows are
-identical, and fill-only text, gradients, outlines, outline with shadow and
-tagged text are within their limits.
+-6, -6) differ by up to 57/255 against a limit of 18. `shadow-see-through-24`
+differs by 24/255 at resolution 1, within the see-through limit as the
+planning session has since set it (24; it was 23). The rest of the blurred
+class is within 18/255, unblurred shadows are identical, and fill-only text,
+gradients, outlines, outline with shadow and tagged text are within their
+limits. The blurred shadow's difference is not a defect: it is inherent to
+casting one shadow from an image (see "Shadow", the diagnostic). Its limit is
+the planning session's to set.
 
-**Export > PNG with today's quad: not within the rule's limits either.** With
-the sprite's frame set to Pixi's quad, rotated text differs by up to 2/255
-(limit 1) and minified text by up to 7/255 (limit 3), down from step 0.11's
-68 and 52 with the larger quad. Also back to the planning session.
+**Export > PNG.** With the sprite's frame set to today's quad, rotated text
+differs by up to 2/255 (limit 1) and minified text by up to 7/255 (limit 3),
+down from 68 and 51 with our quad. Clearing every texel outside today's quad
+changes nothing, so what remains is not the texels beyond the frame; its
+cause stays unproven. What ships (our quad) is in "Export > PNG with our
+quad".
 
 ## Method
 
@@ -59,7 +63,7 @@ every Pixi texture.
 | Gradient (0) | 14 | 140 | 140 | 0 | 0 | 0 | yes |
 | Outline (1 at 1 and 1.25, 7 elsewhere) | 11 | 110 | 95 | 1 in the fill's texture; 180 cut ink | 1 | 1 (255) | yes |
 | Shadow, blurred (18) | 8 | 80 | 0 | **57** | **57** | 0 | **no** |
-| Shadow, blurred, see-through (23) | 2 | 20 | 0 | **24** | **24** | 0 | **no** |
+| Shadow, blurred, see-through (24, was 23) | 2 | 20 | 0 | 24 | 24 | 0 | yes (at the limit) |
 | Shadow, unblurred (measure) | 2 | 20 | 20 | 0 | 0 | 0 | measured: 0 |
 | Outline with shadow (32) | 2 | 20 | 0 | 30 | 25 | 0 | yes |
 | Tagged and decorated (60 at glyph edges) | 14 | 140 | 112 | 60 | 50 | 0 | yes |
@@ -106,15 +110,45 @@ at 4 has cut ink outside every texture.
 | shadow-offset-24 (unblurred) | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | shadow-offset-48 (unblurred) | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
-The cells over the limit have the smallest blur in the matrix with an opaque
-or nearly opaque shadow (`shadow-up-left`: blur 2, opacity 1;
-`shadow-see-through`: blur 2, opacity 0.4 of red): the one cast from a
-silhouette image is not Pixi's per-line cast from the glyphs, and a sharp,
-dark shadow shows the difference most. Step 0.11's table has the same route
-at 57/255 at resolutions 1 and 1.25, while its text gives "up to 18/255" for
-blurred shadows, the figure the limit was taken from. Pixi's own route (each line drawn off the canvas and its
-shadow cast back) brought blurred shadows to at most 6/255 in step 0.11.
-Unblurred shadows, drawn as the ink again at the offset, are identical.
+**Cause (diagnostic run, 2026-12-04).** Chrome blurs the shadow of a drawn
+image, our silhouette, differently from the shadow of drawn text, which is
+what Pixi casts from, and the difference is largest where the blur is a few
+texels and the shadow opaque: blur 2 at resolutions 1 to 1.875, opacity 1
+(`shadow-up-left`), or 0.4 (`shadow-see-through`, where it is 0.4 of it).
+With the shadow cast from the glyphs themselves instead (a scratch build:
+the fills drawn off the canvas with the shadow set, one cast per `fillText`
+as Pixi does), every shadow cell is within 6/255 and `shadow-up-left-24` and
+`-48` within 1/255, so the difference is inherent to one cast from an image,
+not to the offset's sign.
+
+The three candidates the planning session named are ruled out by the
+numbers: the offset is not rounded on either side (both pass -6 x r texels,
+-7.5 at 1.25, to the canvas unrounded); the canvas does not grow in these
+cells (our canvas starts on Pixi's texture, anchor (0, 0), at both
+resolutions); and no shadow texel is cut (every differing texel is inside
+Pixi's texture). Casting from the glyphs is not a drop-in fix: separate casts
+(lines, letter-spaced graphemes, tagged fragments, decorations, the outline)
+overlap and darken a see-through shadow where they meet, which is why the
+design casts once.
+
+| Cell, cast from the glyphs (diagnostic) | 1 | 1.25 | 1.5 | 1.875 | 2 | 2.5 | 3 | 3.75 | 4 | 6 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| shadow-up-left-24 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 1 |
+| shadow-up-left-48 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| shadow-see-through-24 | 0 | 0 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
+| shadow-blur-14 | 4 | 0 | 0 | 5 | 6 | 5 | 0 | 5 | 5 | 0 |
+| every other shadow cell | at most 4 | | | | | | | | | |
+
+Crops, four times, today's against ours and their difference times 8, in the
+proof worktree's `tmp`: a6-shadow-up-left-24-r1-x4.png (resolution 1),
+a6-shadow-up-left-48-r1_25-x4.png (1.25) and
+a6-shadow-up-left-24-r1-glyphcast-x4.png (the diagnostic). Ours is softer
+and lighter than today's.
+
+Step 0.11's table has the same route at 57/255 at resolutions 1 and 1.25,
+while its text gives "up to 18/255" for blurred shadows, the figure the limit
+was taken from (see "Erratum" below). Unblurred shadows, drawn as the ink
+again at the offset, are identical.
 
 ### Outline with shadow, tagged
 
@@ -177,12 +211,60 @@ compared; the cell captures were all written.
 | The whole matrix at pixel ratio 0.25 (dpr 1, 1.25) | 2 | 2 | 15, 19 | (not set) |
 | All other captures shown texel for texel, decision 9 and clamp cells apart | 910 | 12 | 64 (`wrap-100` at 6, the large-canvas case); else 1 (`item-blur-24`, `-48` at 1.25 to 3.75, `wrap-9`, `wrap-14` and `bold-faked-14` at 4 and 6) | |
 
-Against step 0.11's numbers with the larger quad (68, 73 and 52), the frame
-set to today's quad brings the rotated and fractional captures to 2/255 and
-the minified ones to 7/255: the larger quad was the cause of nearly all of
-it. The rule's limits are still passed, by the rotated cells (2 against 1)
-and the minified set (7 against 3), so this goes back to the planning session
-with the numbers; A7 does not start on it. What remains is likely what the
-texture holds beyond the frame: today's pooled power-of-two canvas is empty
-there, ours holds ink and a canvas of other size, which bilinear sampling at
-the frame edge and the mip levels (minified) read. Not proven.
+Against the larger quad (68, 73 and 51 below), the frame set to today's
+quad brings the rotated and fractional captures to 2/255 and the minified
+ones to 7/255: the larger quad was the cause of nearly all of it. The rule's
+limits are still passed, by the rotated cells (2 against 1) and the minified
+set (7 against 3).
+
+**Second capture: the texels outside today's quad cleared.** The same, with
+every texel of the canvas outside `todayQuad` cleared to transparent before
+the texture is made. Every number is the same as above, capture for capture
+(rotated 2, `fractional-24` 1, minified 7 with the same histogram, the whole
+matrix 15 and 19). So the remainder is not what the texture holds beyond the
+frame. Its cause stays unproven; what still differs is the texture itself
+(its size, block-16 against Pixi's pooled power of two, and so the texture
+coordinates of the frame and the mip chain the GPU builds).
+
+## Export > PNG with our quad (what ships)
+
+A third capture with the sprite showing the whole canvas (all ink, nothing
+cut at today's texture edge), placed at the geometry's origin: the stage as
+A7 would ship it, against today's.
+
+| Captures | Compared | Differ | Largest |
+| --- | --- | --- | --- |
+| Fill-only, shown texel for texel, decision 9 and clamp cells apart | 910 | 46 | 255 only in the 27 cut-ink captures (ink today's texture cuts off, now shown); else 64 (`wrap-100` at 6), 29 and 19 (`item-blur-48`, `-24` at 1.875: the blur filter's area follows the larger sprite), at most 2 elsewhere |
+| Rotated (`rotation-15-48`, `rotation--30-48`) | 22 | 22 | 68 at resolution 1 (64 for -30), 4 and 5 at 1.25 exported at pixel ratio 1, at most 3 elsewhere |
+| `rotation-90-48` | 11 | 1 | 3 |
+| `fractional-24` | 11 | 8 | 73 at 1, 42 at 2, 67 at 2.5, 6 at 1.25 exported at 1, 1 elsewhere |
+| Minified (text at 1.25 exported at pixel ratio 1) | 95 | 69 | 51 (`font-arial-220`, `font-barlow-100`, `gradient-45-100`), 50 (`font-arial-9`, `font-poiret-100`), 47, 31, 29, 28, 21, 19; 3 to 10 in 39 more |
+| The whole matrix at pixel ratio 0.25 (dpr 1, 1.25) | 2 | 2 | 72, 77 |
+
+All three captures and the before capture are in the proof worktree's
+`tmp/proof` (`before`, `after` with today's quad, `cleared`, `ours`), with
+the comparisons in tmp/export.json, tmp/export-cleared.json and
+tmp/export-ours.json. The screen part of the `after` capture failed once
+(the render reference's 200% view at device pixel ratio 1 did not settle its
+raster zoom in 10 s); the `cleared` and `ours` captures passed it.
+
+## Erratum: step 0.11's report
+
+Step 0.11's report (docs/spikes/0.11-text-spike.md, on PR 2's lane, not on
+this one) says in two places that a blurred shadow cast once from a
+silhouette differs by "up to 18/255 (up to 23 for a see-through one)". Its
+own table gives 57/255 at resolutions 1 and 1.25 for that route. The two
+sentences should read, in "Why the failing classes fail":
+
+> **shadow.** The design's one cast from a silhouette image is not Pixi's
+> per-line cast from the glyphs: a blurred shadow differs by up to 57/255
+> where the blur is small and the shadow opaque (`shadow-up-left`, blur 2,
+> at resolutions 1 to 1.875; 24 for the see-through one), and by at most
+> 18/255 elsewhere, because Chrome blurs the shadow of a drawn image
+> differently from the shadow of drawn text (step A6's diagnostic); ...
+
+and in "Numbers for decisions 8 to 11": "Shadowed, design route (one cast):
+up to 57/255 blurred at blur 2 (18 at larger blurs), 24 see-through, ...".
+The file is not on this branch, so the correction waits for PR 2's lane: on
+this lane the docs test would fail on the proof kit's paths and scripts the
+report names.

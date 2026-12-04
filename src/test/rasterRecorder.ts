@@ -28,6 +28,8 @@ export interface RasterRecording {
   peakScratch(): number;
   /** Working canvases not yet freed. */
   liveScratch(): number;
+  /** The size each working canvas was asked for at, in order. */
+  scratchSizes: { width: number; height: number }[];
 }
 
 /** A canvas object that records the sizes it is given. */
@@ -85,6 +87,7 @@ function recordedContext(index: number, width: number, height: number, events: R
 export function createRasterRecording(width = 300, height = 150): RasterRecording {
   const events: RasterEvent[] = [];
   const scratches: TextRasterContext[] = [];
+  const scratchSizes: { width: number; height: number }[] = [];
   let peak = 0;
   const live = () => scratches.filter((context) => context.canvas.width > 0 || context.canvas.height > 0).length;
   return {
@@ -93,6 +96,7 @@ export function createRasterRecording(width = 300, height = 150): RasterRecordin
       scratch(w, h) {
         const context = recordedContext(scratches.length + 1, w, h, events);
         scratches.push(context);
+        scratchSizes.push({ width: w, height: h });
         peak = Math.max(peak, live());
         return context;
       },
@@ -101,6 +105,7 @@ export function createRasterRecording(width = 300, height = 150): RasterRecordin
     events,
     peakScratch: () => peak,
     liveScratch: live,
+    scratchSizes,
   };
 }
 

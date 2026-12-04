@@ -218,6 +218,22 @@ describe('rasteriseText', () => {
     expect(eventsNamed(main, 'shadowBlur').every((event) => event.args[0] === 0)).toBe(true);
   });
 
+  it.each(FIXTURES)('never asks for a working canvas larger than the canvas it serves, which the area cap bounds: $name', ({ content, resolution }) => {
+    // The cap is per canvas (TEXT_RASTER_MAX_TEXELS, no factor for the canvases alive at once): it holds
+    // for every working canvas only because none is larger than the main one.
+    const recording = createRasterRecording();
+    const tight = { requestedResolution: resolution * 40, maxSide: 16384, maxTexels: 2_000_000 };
+    const geometry = rasteriseText(content, tight, recording.context, recording.env);
+    expect(geometry?.capped).not.toBeNull();
+    expect(recording.scratchSizes.length).toBeGreaterThanOrEqual(content.stroke || content.shadow ? 1 : 0);
+    for (const size of recording.scratchSizes) {
+      expect(size.width).toBeLessThanOrEqual(geometry?.width ?? 0);
+      expect(size.height).toBeLessThanOrEqual(geometry?.height ?? 0);
+      expect(size.width * size.height).toBeLessThanOrEqual(tight.maxTexels);
+    }
+    expect((geometry?.width ?? 0) * (geometry?.height ?? 0)).toBeLessThanOrEqual(tight.maxTexels);
+  });
+
   it('draws the contour outline with its own two working canvases, at most three alive, all given back', () => {
     const { content, resolution } = FIXTURES[6];
     const recording = createRasterRecording();
