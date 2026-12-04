@@ -39,8 +39,9 @@ export interface ExportCaptureApi {
    * (clipped to the viewport, blur and shadow downsampled for the zoom) and
    * the editing overlays, none of which an export draws. Drawn into a texture
    * with the canvas's own multisampling (Pixi's extract takes the view's
-   * antialiasing), so it shows what the screen shows, including the diagonal
-   * noise of docs/reviews/b6-shimmer-measurement.md on the NVIDIA card.
+   * antialiasing). On the NVIDIA card it therefore flickers along quad
+   * diagonals on its own, by amounts that differ from the screen's
+   * (docs/reviews/b6-shimmer-measurement.md).
    */
   screen(): Promise<string>;
   /** The largest texture side the GPU takes. */

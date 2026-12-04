@@ -57,7 +57,7 @@ Already in PR 13b from earlier today: Escape in crop mode closes an open menu fi
 | --- | --- | --- | --- |
 | B15 | An old-format line under 1 px opens at 1 px | Not a bug, closed with Mike 12-04. Lines under 1 px work today: the number box accepts down to 0.1 and the canvas, PNG and SVG all draw it. "Old-format" means the line type the app stopped writing on 2026-11-14; lines under 1 px became possible on 2026-11-21, so no document the app saved can hold one. A second reader is still checking this; it reopens only if that reader disagrees. | closed: not a bug |
 | B19 | An exported PNG may carry the shimmer's noise on the NVIDIA card | Not a bug, closed 12-04. Measured without a window on both graphics cards: 16 exports of one document are byte-identical on each. The flicker (B6) is on screen only. Noted in passing: the same document exported on the NVIDIA and on the Intel card differs slightly (up to 23 levels of 255), which is ordinary for drawing on different graphics cards. | closed: not a bug |
-| B16 | Playwright's WebKit draws no stage in about 3 runs of 5 on this machine | Whether real Safari does it too. Needs one look on a Mac or iPhone. | parked: Mike has no real Safari for a while |
+| B16 | Playwright's WebKit draws no stage in about 3 runs of 5 on this machine | Whether real Safari does it too. Needs one look on a Mac or iPhone. | parked: no real Safari to test on |
 
 ## The revert of the text switch (two pull requests)
 
