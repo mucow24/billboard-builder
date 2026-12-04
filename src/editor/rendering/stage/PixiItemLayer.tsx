@@ -69,6 +69,7 @@ import { getRenderBox } from '../../geometry/renderBox';
 import { useImageElement } from '../useImageElement';
 import { useSvgImageCanvas } from '../useSvgImageCanvas';
 import { computeSvgPixelScale } from './svgRasterScale';
+import { drawnCanvasTexture } from './drawnCanvasTexture';
 import { rasteriseRichTextShadow } from './richTextShadow';
 import { shadowPaintOf } from '../../color/shadowPaint';
 import { shadowScreenOffset } from './shadowPaint';
@@ -642,9 +643,8 @@ function RichTextShadow({
   const shadow = useMemo(() => {
     const image = rasteriseRichTextShadow(JSON.parse(inputKey) as RichTextShadowInput);
     if (!image) return null;
-    // The source's resolution makes the texture as large in px as the image is.
-    const source = new CanvasSource({ resource: image.canvas, resolution: image.resolution });
-    return { texture: new Texture({ source }), x: image.x, y: image.y };
+    // As large in px as the image is, at its resolution.
+    return { texture: drawnCanvasTexture(image.canvas, image.resolution), x: image.x, y: image.y };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fontsKey: the same input draws differently once its font is in.
   }, [inputKey, fontsKey]);
   useDestroyedWhenUnused(shadow?.texture ?? null);
@@ -710,9 +710,8 @@ function VectorTextOutline({
   const image = useMemo(() => {
     const drawn = rasteriseVectorOutline(shapes, stroke.width, resolution);
     if (!drawn) return null;
-    // The source's resolution makes the texture as large in px as the image is.
-    const source = new CanvasSource({ resource: drawn.canvas, resolution: drawn.resolution });
-    return { texture: new Texture({ source }), x: drawn.x, y: drawn.y };
+    // As large in px as the image is, at its resolution.
+    return { texture: drawnCanvasTexture(drawn.canvas, drawn.resolution), x: drawn.x, y: drawn.y };
   }, [shapes, stroke.width, resolution]);
   useDestroyedWhenUnused(image?.texture ?? null);
 
