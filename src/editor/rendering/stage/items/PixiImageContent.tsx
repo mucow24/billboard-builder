@@ -1,5 +1,5 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { CanvasSource, Graphics, Texture } from 'pixi.js';
+import { memo, useCallback, useMemo, useState } from 'react';
+import { Graphics, Texture } from 'pixi.js';
 
 import { getMaxTextureSize } from '../../../geometry/rasterCaps';
 import type { ImageCanvasItem } from '../../../document/documentTypes';
@@ -7,7 +7,8 @@ import { getImageNodePresentation } from '../../../geometry/imagePresentation';
 import { getRenderBox } from '../../../geometry/renderBox';
 import { buildImageAdjustmentFilters } from './imageAdjustmentFilters';
 import { useImageElement } from './useImageElement';
-import { useSvgImageCanvas } from './useSvgImageCanvas';
+import { rasteriseSvgImage } from './svgRaster';
+import { useCanvasTexture } from './useCanvasTexture';
 import { computeSvgPixelScale } from './svgRasterScale';
 
 // ---------------------------------------------------------------------------
@@ -67,29 +68,19 @@ export const PixiImageContent = memo(function PixiImageContent({
         : 0,
     [isSvgSource, item.originalWidth, item.originalHeight, presentation.width, presentation.height, zoom, devicePixelRatio],
   );
-  const svgCanvas = useSvgImageCanvas(
-    isSvgSource ? imageElement : null,
-    item.originalWidth * svgPixelScale,
-    item.originalHeight * svgPixelScale,
+  // Each raster is a new canvas, with a texture of its own (`useCanvasTexture`).
+  const svgPixelWidth = item.originalWidth * svgPixelScale;
+  const svgPixelHeight = item.originalHeight * svgPixelScale;
+  const svgTexture = useCanvasTexture(
+    () => (isSvgSource && imageElement ? rasteriseSvgImage(imageElement, svgPixelWidth, svgPixelHeight) : null),
+    [isSvgSource, imageElement, svgPixelWidth, svgPixelHeight],
   );
 
-  const texture = useMemo(() => {
-    // Each SVG raster is a fresh private canvas, so build its texture
-    // directly instead of going through Texture.from's global cache.
-    if (svgCanvas) return new Texture({ source: new CanvasSource({ resource: svgCanvas }) });
-    return imageElement ? Texture.from(imageElement) : Texture.EMPTY;
-  }, [svgCanvas, imageElement]);
-
-  // SVG raster textures are replaced wholesale on every scale change —
-  // destroy the superseded ones or their GPU memory accumulates. (The
-  // imageElement fallback textures come from Texture.from's shared cache and
-  // must NOT be destroyed here.)
-  useEffect(() => {
-    if (!svgCanvas || texture === Texture.EMPTY) return;
-    return () => {
-      texture.destroy(true);
-    };
-  }, [texture, svgCanvas]);
+  // A raster image is shown from Texture.from's shared cache, which owns it.
+  const texture = useMemo(
+    () => svgTexture ?? (imageElement ? Texture.from(imageElement) : Texture.EMPTY),
+    [svgTexture, imageElement],
+  );
 
   const adjustmentFilters = useMemo(() => {
     if (adjustmentsOnItem) return undefined;

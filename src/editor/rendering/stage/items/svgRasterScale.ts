@@ -34,3 +34,14 @@ export function computeSvgPixelScale(params: SvgPixelScaleParams): number {
     params.maxTextureSize,
   );
 }
+
+/**
+ * The pixel scale a generator is drawn at for `zoom`: powers of two, so a run
+ * of zoom steps draws nothing anew, up to 4 to bound memory (a 2048 px square
+ * canvas at 4 is 8192 px square, about 256 MB at RGBA8).
+ */
+export function quantizeGeneratorPixelScale(zoom: number): number {
+  if (zoom <= 1) return 1;
+  if (zoom <= 2) return 2;
+  return 4;
+}

@@ -1,22 +1,12 @@
-import { memo, useEffect, useMemo } from 'react';
-import { CanvasSource, Texture } from 'pixi.js';
+import { memo, useLayoutEffect } from 'react';
+import type { CanvasSource } from 'pixi.js';
 
 import type { GeneratorCanvasItem } from '../../../document/documentTypes';
-import { useGeneratorCanvas } from './useGeneratorCanvas';
+import { getGenerator } from '../../../generators';
+import { quantizeGeneratorPixelScale } from './svgRasterScale';
+import { useCanvasTexture } from './useCanvasTexture';
 
-// ---------------------------------------------------------------------------
-// Generator content component (renders full-canvas pattern via Canvas2D texture)
-// ---------------------------------------------------------------------------
-
-// Quantize the zoom-driven pixel scale to powers of two so we don't
-// re-rasterize the generator on every zoom tick. Caps at 4× to bound
-// memory (a 2048² canvas at 4× is 8192² — ~256 MB at RGBA8).
-function quantizeGeneratorPixelScale(zoom: number): number {
-  if (zoom <= 1) return 1;
-  if (zoom <= 2) return 2;
-  return 4;
-}
-
+/** A generator's pattern, drawn over the whole canvas from its top left corner. */
 export const PixiGeneratorContent = memo(function PixiGeneratorContent({
   item,
   canvasWidth,
@@ -30,47 +20,41 @@ export const PixiGeneratorContent = memo(function PixiGeneratorContent({
   zoom: number;
 }) {
   const pixelScale = quantizeGeneratorPixelScale(zoom);
-  const generatorCanvas = useGeneratorCanvas(item, canvasWidth, canvasHeight, pixelScale);
+  // Drawn at a higher physical resolution so the bitmap stays sharp when the
+  // editor zooms past 100%.
+  const pixelWidth = Math.max(1, Math.round(canvasWidth * pixelScale));
+  const pixelHeight = Math.max(1, Math.round(canvasHeight * pixelScale));
+  const hasGenerator = Boolean(getGenerator(item.generatorParams.generatorType));
 
-  // useGeneratorCanvas hands back a new canvas whenever its pixel size
-  // changes, so the texture changes with it and the sprite below re-derives
-  // its scale. Each canvas is private, so build its texture directly instead
-  // of going through Texture.from's global cache.
-  const texture = useMemo(
-    () =>
-      generatorCanvas
-        ? new Texture({ source: new CanvasSource({ resource: generatorCanvas }) })
-        : Texture.EMPTY,
-    [generatorCanvas],
-  );
+  // One canvas, and one texture, per pixel size: the pattern is drawn again
+  // into the same canvas below.
+  const texture = useCanvasTexture(() => {
+    if (!hasGenerator) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+    return canvas;
+  }, [hasGenerator, pixelWidth, pixelHeight]);
 
-  // Destroy superseded textures or their GPU memory accumulates.
-  useEffect(() => {
-    if (texture === Texture.EMPTY) return;
-    return () => {
-      texture.destroy(true);
-    };
-  }, [texture]);
+  // Draws the pattern and has Pixi upload it again. In the commit that makes
+  // a new texture this still sees the one just destroyed, and skips it; the
+  // render the new texture sets draws into its canvas.
+  useLayoutEffect(() => {
+    if (!texture || texture.destroyed) return;
+    const spec = getGenerator(item.generatorParams.generatorType);
+    const context = ((texture.source as CanvasSource).resource as HTMLCanvasElement).getContext('2d');
+    if (!spec || !context) return;
+    // Generators draw in logical units (canvas width by height); the
+    // transform lifts that into physical pixels.
+    context.setTransform(pixelScale, 0, 0, pixelScale, 0, 0);
+    context.clearRect(0, 0, canvasWidth, canvasHeight);
+    spec.draw(context, canvasWidth, canvasHeight, item.generatorParams, item.seed);
+    texture.source.update();
+  }, [texture, item.generatorParams, item.seed, canvasWidth, canvasHeight, pixelScale]);
 
-  // Between size changes the canvas element is reused — tell PixiJS to
-  // re-upload its pixels when the pattern changes.
-  useEffect(() => {
-    if (texture !== Texture.EMPTY) {
-      texture.source.update();
-    }
-  }, [texture, item.generatorParams, item.seed]);
-
-  if (!generatorCanvas) return null;
+  if (!texture) return null;
 
   // Keyed by texture: a sprite that outlives its texture would keep the scale
   // it derived from the old one for a frame.
-  return (
-    <pixiSprite
-      key={texture.uid}
-      texture={texture}
-      width={canvasWidth}
-      height={canvasHeight}
-      eventMode="none"
-    />
-  );
+  return <pixiSprite key={texture.uid} texture={texture} width={canvasWidth} height={canvasHeight} eventMode="none" />;
 });
