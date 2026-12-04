@@ -1,0 +1,82 @@
+# Selection: rectangle, line
+[stroke] "Stroke"
+  stroke "Color" color
+    shows {"disabled":false,"firstValue":"#778899ff","mixed":true,"value":null}
+    settings {"tooltip":"Color of the outline, or of the line itself."}
+    commit "#123456" to line: {"stroke":"#123456"}
+    commit "#123456" to rectangle: {"stroke":"#123456"}
+    commit "#abcdef80" to line: {"stroke":"#abcdef80"}
+    commit "#abcdef80" to rectangle: {"stroke":"#abcdef80"}
+  strokeWidth "Width" number
+    shows {"disabled":false,"firstValue":3,"mixed":true,"value":null}
+    settings {"digits":1,"max":50,"min":1,"slider":true,"step":1,"textMax":"Infinity","textMin":0.1,"tooltip":"Thickness of the outline, or of the line itself, in pixels."}
+    commit 1 to line: {"strokeWidth":1}
+    commit 1 to rectangle: {"strokeWidth":1}
+    commit 25.5 to line: {"strokeWidth":25.5}
+    commit 25.5 to rectangle: {"strokeWidth":25.5}
+    commit 50 to line: {"strokeWidth":50}
+    commit 50 to rectangle: {"strokeWidth":50}
+    commit 100 to line: {"strokeWidth":100}
+    commit 100 to rectangle: {"strokeWidth":100}
+[blur] "Blur"
+  blurRadius "Radius" number
+    shows {"disabled":false,"mixed":false,"value":1}
+    settings {"digits":0,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How much the item is blurred, in pixels. 0 is sharp."}
+    commit 0 to line: {"blurRadius":0}
+    commit 0 to rectangle: {"blurRadius":0}
+    commit 50 to line: {"blurRadius":50}
+    commit 50 to rectangle: {"blurRadius":50}
+    commit 100 to line: {"blurRadius":100}
+    commit 100 to rectangle: {"blurRadius":100}
+    commit 200 to line: {"blurRadius":200}
+    commit 200 to rectangle: {"blurRadius":200}
+[shadow] "Shadow"
+  opacity "Opacity" number
+    shows {"disabled":false,"mixed":false,"value":0.4}
+    settings {"digits":1,"max":1,"min":0,"slider":true,"step":0.1,"tooltip":"Transparency of the shadow, from 0 (no shadow) to 1 (solid)."}
+    commit 0 to line: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0}}
+    commit 0 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0}}
+    commit 0.5 to line: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.5}}
+    commit 0.5 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.5}}
+    commit 1 to line: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":1}}
+    commit 1 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":1}}
+  color "Color" color
+    shows {"disabled":false,"mixed":false,"value":"#102030"}
+    settings {"tooltip":"Color of the drop shadow."}
+    commit "#123456" to line: {"shadow":{"blur":6,"color":"#123456","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit "#123456" to rectangle: {"shadow":{"blur":6,"color":"#123456","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit "#abcdef80" to line: {"shadow":{"blur":6,"color":"#abcdef80","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit "#abcdef80" to rectangle: {"shadow":{"blur":6,"color":"#abcdef80","offsetX":4,"offsetY":-3,"opacity":0.4}}
+  blur "Blur Radius" number
+    shows {"disabled":false,"mixed":false,"value":6}
+    settings {"digits":1,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How soft the shadow's edge is, in pixels. 0 gives a hard edge."}
+    commit 0 to line: {"shadow":{"blur":0,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 0 to rectangle: {"shadow":{"blur":0,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 50 to line: {"shadow":{"blur":50,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 50 to rectangle: {"shadow":{"blur":50,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 100 to line: {"shadow":{"blur":100,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 100 to rectangle: {"shadow":{"blur":100,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 200 to line: {"shadow":{"blur":200,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 200 to rectangle: {"shadow":{"blur":200,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+  offsetX "Offset X" number
+    shows {"disabled":false,"mixed":false,"value":4}
+    settings {"digits":1,"max":100,"min":-100,"slider":true,"sliderDetentThreshold":2,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"How far the shadow sits to the right of the item, in pixels. Negative values move it left."}
+    commit -100 to line: {"shadow":{"blur":6,"color":"#102030","offsetX":-100,"offsetY":-3,"opacity":0.4}}
+    commit -100 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":-100,"offsetY":-3,"opacity":0.4}}
+    commit 0 to line: {"shadow":{"blur":6,"color":"#102030","offsetX":0,"offsetY":-3,"opacity":0.4}}
+    commit 0 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":0,"offsetY":-3,"opacity":0.4}}
+    commit 100 to line: {"shadow":{"blur":6,"color":"#102030","offsetX":100,"offsetY":-3,"opacity":0.4}}
+    commit 100 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":100,"offsetY":-3,"opacity":0.4}}
+    commit 200 to line: {"shadow":{"blur":6,"color":"#102030","offsetX":200,"offsetY":-3,"opacity":0.4}}
+    commit 200 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":200,"offsetY":-3,"opacity":0.4}}
+  offsetY "Offset Y" number
+    shows {"disabled":false,"mixed":false,"value":-3}
+    settings {"digits":1,"max":100,"min":-100,"slider":true,"sliderDetentThreshold":2,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"How far the shadow sits below the item, in pixels. Negative values move it up."}
+    commit -100 to line: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-100,"opacity":0.4}}
+    commit -100 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-100,"opacity":0.4}}
+    commit 0 to line: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":0,"opacity":0.4}}
+    commit 0 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":0,"opacity":0.4}}
+    commit 100 to line: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":100,"opacity":0.4}}
+    commit 100 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":100,"opacity":0.4}}
+    commit 200 to line: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":200,"opacity":0.4}}
+    commit 200 to rectangle: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":200,"opacity":0.4}}

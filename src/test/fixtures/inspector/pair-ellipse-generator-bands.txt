@@ -1,0 +1,13 @@
+# Selection: ellipse, generator-bands
+[blur] "Blur"
+  blurRadius "Radius" number
+    shows {"disabled":false,"firstValue":1,"mixed":true,"value":null}
+    settings {"digits":0,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How much the item is blurred, in pixels. 0 is sharp."}
+    commit 0 to ellipse: {"blurRadius":0}
+    commit 0 to generator-bands: {"blurRadius":0}
+    commit 50 to ellipse: {"blurRadius":50}
+    commit 50 to generator-bands: {"blurRadius":50}
+    commit 100 to ellipse: {"blurRadius":100}
+    commit 100 to generator-bands: {"blurRadius":100}
+    commit 200 to ellipse: {"blurRadius":200}
+    commit 200 to generator-bands: {"blurRadius":200}

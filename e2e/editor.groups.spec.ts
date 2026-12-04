@@ -633,7 +633,7 @@ test.describe('editor groups', () => {
 
       await doubleClickRightOfLine(page, 5);
 
-      await expect(page.getByTestId('layers-row-pad-line')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('layers-row-select-pad-line')).toHaveAttribute('aria-pressed', 'true');
       expect((await readStageDebug(page)).hasLineHandles).toBe(true);
     });
 
@@ -650,7 +650,7 @@ test.describe('editor groups', () => {
       await clickLayerRow(page, 'Pad Group');
       await expectActiveLayerLabel(page, 'Pad Group');
       await doubleClickRightOfLine(page, 5);
-      await expect(page.getByTestId('layers-row-pad-line')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('layers-row-select-pad-line')).toHaveAttribute('aria-pressed', 'true');
       expect((await readStageDebug(page)).hasLineHandles).toBe(true);
     });
   });

@@ -1,0 +1,35 @@
+# Selection: generator-scanlines
+[generator] "Scanlines"
+  gen_scanlineColor "Scanline Color" color
+    shows {"disabled":false,"mixed":false,"value":"#000000"}
+    settings {"tooltip":"Color of the lines."}
+    commit "#123456" to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#123456","scanlineHeight":5,"scanlineSpacing":5}}
+    commit "#abcdef80" to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#abcdef80","scanlineHeight":5,"scanlineSpacing":5}}
+  gen_opacity "Opacity" number
+    shows {"disabled":false,"mixed":false,"value":1}
+    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"textMax":1,"textMin":0,"tooltip":"Transparency of the lines, from 0 (invisible) to 1 (solid)."}
+    commit 0 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":0,"scanlineColor":"#000000","scanlineHeight":5,"scanlineSpacing":5}}
+    commit 0.5 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":0.5,"scanlineColor":"#000000","scanlineHeight":5,"scanlineSpacing":5}}
+    commit 1 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineHeight":5,"scanlineSpacing":5}}
+  gen_scanlineHeight "Height" number
+    shows {"disabled":false,"mixed":false,"value":5}
+    settings {"digits":0,"integer":true,"max":20,"min":1,"slider":true,"step":1,"textMax":"Infinity","textMin":1,"tooltip":"Thickness of each line, in pixels."}
+    commit 1 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineHeight":1,"scanlineSpacing":5}}
+    commit 11 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineHeight":11,"scanlineSpacing":5}}
+    commit 20 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineHeight":20,"scanlineSpacing":5}}
+    commit 40 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineHeight":40,"scanlineSpacing":5}}
+  gen_scanlineSpacing "Spacing" number
+    shows {"disabled":false,"mixed":false,"value":5}
+    settings {"digits":0,"integer":true,"max":20,"min":1,"slider":true,"step":1,"textMax":"Infinity","textMin":0,"tooltip":"Gap between lines, in pixels."}
+    commit 1 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineHeight":5,"scanlineSpacing":1}}
+    commit 11 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineHeight":5,"scanlineSpacing":11}}
+    commit 20 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineHeight":5,"scanlineSpacing":20}}
+    commit 40 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#000000","scanlineHeight":5,"scanlineSpacing":40}}
+[blur] "Blur"
+  blurRadius "Radius" number
+    shows {"disabled":false,"mixed":false,"value":4}
+    settings {"digits":0,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How much the item is blurred, in pixels. 0 is sharp."}
+    commit 0 to generator-scanlines: {"blurRadius":0}
+    commit 50 to generator-scanlines: {"blurRadius":50}
+    commit 100 to generator-scanlines: {"blurRadius":100}
+    commit 200 to generator-scanlines: {"blurRadius":200}

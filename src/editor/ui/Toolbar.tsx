@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -121,140 +121,16 @@ export function Toolbar({
   inspectorPanel,
   inspectorPanelRef,
 }: ToolbarProps) {
-  const rootRef = useRef<HTMLElement | null>(null);
-  const canvasPopoverRef = useRef<HTMLDivElement | null>(null);
-  const canvasTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const exportPopoverRef = useRef<HTMLDivElement | null>(null);
-  const exportTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const [openMenu, setOpenMenu] = useState<'canvas' | 'export' | null>(null);
-  const [isExportHovered, setIsExportHovered] = useState(false);
-  const [isExportFocused, setIsExportFocused] = useState(false);
-  const canvasMenuId = useId();
-  const exportMenuId = useId();
-  const exportMenuOpen = openMenu === 'export';
-
-  useEffect(() => {
-    onExportIntentChange?.(isExportHovered || isExportFocused || exportMenuOpen);
-  }, [exportMenuOpen, isExportFocused, isExportHovered, onExportIntentChange]);
-
-  useEffect(() => () => onExportIntentChange?.(false), [onExportIntentChange]);
-
-  useEffect(() => {
-    if (!openMenu) {
-      return;
-    }
-
-    function handlePointerDown(event: PointerEvent) {
-      if (!(event.target instanceof Node) || rootRef.current?.contains(event.target)) {
-        return;
-      }
-      setOpenMenu(null);
-    }
-
-    document.addEventListener('pointerdown', handlePointerDown, true);
-    return () => document.removeEventListener('pointerdown', handlePointerDown, true);
-  }, [openMenu]);
-
-  useEffect(() => {
-    if (!openMenu) {
-      return;
-    }
-
-    const openPopoverRef = openMenu === 'export' ? exportPopoverRef : canvasPopoverRef;
-    const openTriggerRef = openMenu === 'export' ? exportTriggerRef : canvasTriggerRef;
-
-    // The menu's own controls, not the trigger button that opens it.
-    function isInsideOpenMenu(node: EventTarget | null) {
-      return (
-        node instanceof Node &&
-        node !== openTriggerRef.current &&
-        Boolean(openPopoverRef.current?.contains(node))
-      );
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setOpenMenu(null);
-        window.requestAnimationFrame(() => openTriggerRef.current?.focus());
-        return;
-      }
-
-      // Tab from a control inside the menu (canvas size fields, color picker)
-      // moves focus as usual; handleKeyUp closes the menu once focus has left it.
-      if (event.key === 'Tab' && !isInsideOpenMenu(event.target)) {
-        setOpenMenu(null);
-      }
-    }
-
-    function handleKeyUp(event: KeyboardEvent) {
-      if (event.key === 'Tab' && !isInsideOpenMenu(document.activeElement)) {
-        setOpenMenu(null);
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown, true);
-    document.addEventListener('keyup', handleKeyUp, true);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown, true);
-      document.removeEventListener('keyup', handleKeyUp, true);
-    };
-  }, [openMenu]);
-
-  function toggleMenu(menu: 'canvas' | 'export') {
-    setOpenMenu((current) => (current === menu ? null : menu));
-  }
-
-  function closeMenu() {
-    setOpenMenu(null);
-  }
-
-  function createMenuActionHandler(action: () => void) {
-    return () => {
-      closeMenu();
-      action();
-    };
-  }
-
   return (
-    <header ref={rootRef} className="top-toolbar">
+    <header className="top-toolbar">
       <div className="top-toolbar-row" role="toolbar" aria-label="Project toolbar">
         <div className="top-toolbar-status-anchor">
-          <div ref={exportPopoverRef} className={joinClassNames('top-toolbar-popover', exportMenuOpen && 'open')}>
-            <button
-              ref={exportTriggerRef}
-              type="button"
-              className="top-toolbar-button top-toolbar-control top-toolbar-button-export"
-              aria-controls={exportMenuId}
-              aria-expanded={exportMenuOpen}
-              aria-haspopup="true"
-              onClick={() => {
-                // Closing via click is the user signaling "I'm done." Drop the
-                // browser-default focus the click leaves behind so a subsequent
-                // mouse-leave actually clears the export-bounds cue.
-                if (exportMenuOpen) {
-                  exportTriggerRef.current?.blur();
-                }
-                toggleMenu('export');
-              }}
-              onMouseEnter={() => setIsExportHovered(true)}
-              onMouseLeave={() => setIsExportHovered(false)}
-              onFocus={() => setIsExportFocused(true)}
-              onBlur={() => setIsExportFocused(false)}
-            >
-              <span>Export</span>
-              <span className="top-toolbar-menu-caret" aria-hidden="true">▼</span>
-            </button>
-            {exportMenuOpen ? (
-              <ExportMenu
-                menuId={exportMenuId}
-                onExportPng={onExport}
-                onExportSvg={onExportSvg}
-                onExportToClipboard={onExportToClipboard}
-                createMenuActionHandler={createMenuActionHandler}
-              />
-            ) : null}
-          </div>
+          <ExportMenu
+            onExportPng={onExport}
+            onExportSvg={onExportSvg}
+            onExportToClipboard={onExportToClipboard}
+            onExportIntentChange={onExportIntentChange}
+          />
           {clipboardStatusMessage ? (
             <div
               className={
@@ -269,39 +145,21 @@ export function Toolbar({
           ) : null}
         </div>
 
-        <div ref={canvasPopoverRef} className={openMenu === 'canvas' ? 'top-toolbar-popover open' : 'top-toolbar-popover'}>
-          <button
-            ref={canvasTriggerRef}
-            type="button"
-            className="top-toolbar-button top-toolbar-control top-toolbar-menu-trigger"
-            aria-controls={canvasMenuId}
-            aria-expanded={openMenu === 'canvas'}
-            aria-haspopup="true"
-            onClick={() => toggleMenu('canvas')}
-          >
-            <span>Canvas</span>
-            <span className="top-toolbar-menu-caret" aria-hidden="true">▼</span>
-          </button>
-          {openMenu === 'canvas' ? (
-            <CanvasMenu
-              background={background}
-              canvas={canvas}
-              canRevert={canRevert}
-              canSave={hasUnsavedChanges}
-              menuId={canvasMenuId}
-              onBackgroundChange={onBackgroundChange}
-              onCanvasSizeChange={onCanvasSizeChange}
-              onLoadFromJson={onLoadFromJson}
-              onLoadFromLibrary={onLoadFromLibrary}
-              onMakeCopy={onMakeCopy}
-              onRevert={onRevert}
-              onSave={onSave}
-              onSaveToJson={onSaveToJson}
-              onNewProject={onNewProject}
-              createMenuActionHandler={createMenuActionHandler}
-            />
-          ) : null}
-        </div>
+        <CanvasMenu
+          background={background}
+          canvas={canvas}
+          canRevert={canRevert}
+          hasUnsavedChanges={hasUnsavedChanges}
+          onBackgroundChange={onBackgroundChange}
+          onCanvasSizeChange={onCanvasSizeChange}
+          onLoadFromJson={onLoadFromJson}
+          onLoadFromLibrary={onLoadFromLibrary}
+          onMakeCopy={onMakeCopy}
+          onRevert={onRevert}
+          onSave={onSave}
+          onSaveToJson={onSaveToJson}
+          onNewProject={onNewProject}
+        />
 
         <CanvasNameField name={canvasName} onChange={onCanvasNameChange} />
         {hasUnsavedChanges ? (

@@ -1,6 +1,6 @@
 import { ColorPickerControl } from '../ColorPickerControl';
 
-import type { GradientFillAction } from './inspectorFieldHelpers';
+import type { GradientFillAction } from './fields/fieldTypes';
 
 interface GradientFillWidgetProps {
   disabled: boolean;
