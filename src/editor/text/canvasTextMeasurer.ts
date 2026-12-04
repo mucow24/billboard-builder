@@ -3,9 +3,7 @@ import { perFontsVersion } from '../fonts/fontRegistry';
 import { getRenderableCanvasFontDeclaration } from '../fonts/fontStyles';
 import { measureFirstBaseline } from './textBaseline';
 import { inkLeftOf, inkWidthOf } from './textMeasurement';
-import type { TextInk, TextMeasure } from './types';
-
-const finiteOrZero = (value: number): number => (Number.isFinite(value) ? value : 0);
+import type { TextMeasure } from './types';
 
 /**
  * The size `drawsBoldAsRegular` draws its sample at, and the side of the canvas
@@ -36,7 +34,7 @@ const drawn = (font: string, sample: string): Uint8ClampedArray | null => {
 };
 
 /**
- * Canvas-2D backed measurer — the SAME engine the text rasteriser draws with, so widths
+ * Canvas-2D backed measurer — the SAME engine Pixi rasterizes text with, so widths
  * (kerning included) match what's on screen by construction, and the baseline
  * comes from the function the canvas places its text by. Throws where there is
  * no 2D context to measure with. The app measures with one of these,
@@ -54,16 +52,6 @@ export function createCanvasTextMeasurer(): TextMeasure {
     measureInkWidth(item: TextCanvasItem, text: string): number {
       ctx.font = getRenderableCanvasFontDeclaration(item);
       return inkWidthOf(ctx.measureText(text));
-    },
-    measureInk(item: TextCanvasItem, text: string): TextInk {
-      ctx.font = getRenderableCanvasFontDeclaration(item);
-      const metrics = ctx.measureText(text);
-      return {
-        left: finiteOrZero(metrics.actualBoundingBoxLeft),
-        right: finiteOrZero(metrics.actualBoundingBoxRight),
-        ascent: finiteOrZero(metrics.actualBoundingBoxAscent),
-        descent: finiteOrZero(metrics.actualBoundingBoxDescent),
-      };
     },
     measureInkLeft(item: TextCanvasItem, text: string): number {
       ctx.font = getRenderableCanvasFontDeclaration(item);

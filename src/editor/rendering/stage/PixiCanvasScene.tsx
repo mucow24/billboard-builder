@@ -39,7 +39,7 @@ extend({ Container, Graphics, Sprite, Text, TilingSprite });
 
 const CHECKERBOARD_TILE_SCALE_POINT = { x: CHECKERBOARD_TILE_SCALE, y: CHECKERBOARD_TILE_SCALE };
 
-// Enable mipmaps for all textures (text rasters, images, generators).
+// Enable mipmaps for all textures (text, images, generators).
 // Without mipmaps, zooming out causes heavy minification artifacts because the
 // GPU skips most texels.  Mipmaps provide pre-averaged versions at every
 // power-of-two size so minification filtering stays smooth.

@@ -58,7 +58,7 @@ describe('a text on the canvas that wants its outline from the contours, while t
 
     const fonts = peekFontOutlines(item);
     expect(fonts?.getOutlineFont(item)).toEqual({ ok: false, reason: 'shaper-unavailable', fontFamily: 'Barlow' });
-    // No contours: the text is drawn with the browser's outline (textRasterTexture's BROWSER_OUTLINE).
+    // No contours: the text is drawn with the browser's outline (the stroke of its Pixi texts).
     expect(textOutlineShapes(item, fonts!)).toBeNull();
 
     // Every redraw asks again; the canvas never loads the shaper again, so nothing loops.

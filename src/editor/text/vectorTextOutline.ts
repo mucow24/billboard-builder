@@ -19,8 +19,8 @@
  * 2. Take away the inside of the bold shape, made smaller by half the
  *    outline's width.
  *
- * The text rasteriser draws it so in its outline layer (`drawContourOutline`
- * in `contourOutline.ts`); this module says which text wants it and reads
+ * The canvas draws it so in an image of its own (`drawContourOutline` in
+ * `contourOutline.ts`, shown in place of the outline's Pixi texts); this module says which text wants it and reads
  * the contours. The contours come from the font's file, which is read and parsed once per
  * font (see "The fonts' contours" below): until that is done the text keeps
  * the browser's stroke.

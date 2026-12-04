@@ -1,5 +1,5 @@
-// Filter render targets and the rasters of SVG images are drawn at a resolution
-// that scales with zoom (text has caps of its own, `textRasterGeometry`). Without an upper bound, the allocated texture can exceed
+// Pixi rasterizes Text textures and filter render targets at a resolution that
+// scales with zoom. Without an upper bound, the allocated texture can exceed
 // the GPU's MAX_TEXTURE_SIZE, at which point Pixi composites a black/garbage
 // rect over the affected region — visible as rectangular "holes" punched
 // through high-z items at extreme zoom.
