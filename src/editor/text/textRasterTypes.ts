@@ -94,19 +94,18 @@ export interface TextRasterGlyphRun {
   top: number;
   /**
    * The layout's first baseline minus the texture's (`textureFirstBaseline`),
-   * px. The texture is moved down by it in whole texels, so the baselines are
-   * drawn the remainder lower than the layout's (decision 10 removes the
-   * remainder in A8).
+   * px. The texture is moved down by it in whole texels, which keeps the canvas
+   * on the texel grid it has always had; the pens then make up the rest, so the
+   * glyphs stand on the layout's baselines exactly (decision 10).
    */
   baselineShift: number;
   /** The padding the run's texture gets, in px before it is put on blocks of texels. */
   room: number;
   /** The same for the texture of the run's outline; null without an outline. */
   strokeRoom: number | null;
-  /** The ascent of the run's font (the ink of "|ÉqÅM"), its line height, and the shift that centres the font in a taller line. */
-  ascent: number;
+  /** The layout's first baseline, px below `top` (`capCentredBaseline`), and the line height. */
+  baseline: number;
   lineHeight: number;
-  lineShift: number;
   lines: readonly TextRasterLine[];
   /**
    * The measured ink of its draws, grown by half the outline where the browser
@@ -183,8 +182,6 @@ export interface TextRasterGeometry {
   capped: null | 'side' | 'area';
   /** The texel where the first run's texture starts: whole blocks of 16 from (0, 0). */
   anchor: { x: number; y: number };
-  /** snap(shift) - shift of the first run, px: how much lower its glyphs are drawn than the layout's baselines. */
-  glyphBaselineOffset: number;
   /** `content.ink` grown by the shadow's reach. */
   inkBounds: TextRasterBox;
   /** The texture of plain text in this canvas's texels (`TextRasterContent.texture`); null for tagged text. */

@@ -262,9 +262,10 @@ export function textRasterInput(
     fillShadow: boolean,
   ): { width: number; height: number } => {
     const { font } = text;
+    const baseline = capCentredBaseline(lineHeight, capHeight);
+    const baselineShift = baseline - textureFirstBaseline(font.ascent, font.descent, lineHeight);
+    // The texture's first baseline, which the ink below is measured from.
     const lineShift = lineHeight - font.fontSize < 0 ? 0 : (lineHeight - font.fontSize) / 2;
-    const baselineShift =
-      capCentredBaseline(lineHeight, capHeight) - textureFirstBaseline(font.ascent, font.descent, lineHeight);
     const fill = runTexture(
       text,
       0,
@@ -279,13 +280,13 @@ export function textRasterInput(
     let runInk: TextRasterBox | null = null;
     for (const line of lines) {
       let x = line.offset;
-      const baseline = line.index * lineHeight + font.ascent + lineShift;
+      const lineBaseline = line.index * lineHeight + font.ascent + lineShift;
       for (const draw of line.draws) {
         const reach = measure.measureInk(runItem, draw.text);
         if (reach.left + reach.right > 0 || reach.ascent + reach.descent > 0) {
           const drawn = {
             x: x - reach.left,
-            y: baseline - reach.ascent,
+            y: lineBaseline - reach.ascent,
             width: reach.left + reach.right,
             height: reach.ascent + reach.descent,
           };
@@ -306,9 +307,8 @@ export function textRasterInput(
       baselineShift,
       room: fill.room,
       strokeRoom,
-      ascent: font.ascent,
+      baseline,
       lineHeight,
-      lineShift,
       lines,
       ink: runInk,
       paint,

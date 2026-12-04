@@ -54,12 +54,17 @@ const EDGE_TEXELS = 2;
  */
 const SLACK_TEXELS = 100;
 
-/** Where a run's texture starts, in px of the item, and the padding and half stroke its pens are placed with. */
+/**
+ * Where a run's texture starts, in px of the item, and the padding and half
+ * stroke its pens are placed with; `shift` is how far the texture was moved down
+ * from the run's top, the baseline shift in whole texels.
+ */
 export interface TextRunFrame {
   x: number;
   y: number;
   padding: number;
   halfStroke: number;
+  shift: number;
 }
 
 /**
@@ -71,26 +76,28 @@ export interface TextRunFrame {
  */
 export function textRunFrame(run: TextRasterGlyphRun, resolution: number, strokeWidth: number | null): TextRunFrame {
   const left = run.snapLeft ? snapOffsetToTexels(run.left, resolution) : run.left;
-  const top = run.top + snapOffsetToTexels(run.baselineShift, resolution);
+  const shift = snapOffsetToTexels(run.baselineShift, resolution);
+  const top = run.top + shift;
   if (strokeWidth === null) {
     const padding = snapPaddingToTexels(run.room, resolution);
-    return { x: left - padding, y: top - padding, padding, halfStroke: 0 };
+    return { x: left - padding, y: top - padding, padding, halfStroke: 0, shift };
   }
   const placement = strokedTextPlacement(run.strokeRoom ?? 0, strokeWidth, resolution);
   const x = left + placement.offset;
   const y = top + placement.offset;
-  return { x: x - placement.padding, y: y - placement.padding, padding: placement.padding, halfStroke: strokeWidth / 2 };
+  return { x: x - placement.padding, y: y - placement.padding, padding: placement.padding, halfStroke: strokeWidth / 2, shift };
 }
 
 /**
- * The pen of `line` in px of its run's texture (`frame`), worked out in a
- * fixed order of operations, so that it is the same number to the last bit as
- * the pens step 0.11 recorded.
+ * The pen of `line` in px of its run's texture (`frame`): across, worked out
+ * in a fixed order of operations, so that it is the same number to the last bit
+ * as the pens step 0.11 recorded; down, on the layout's baseline, the texture's
+ * whole-texel shift taken back off.
  */
 export function textLinePen(run: TextRasterGlyphRun, line: TextRasterLine, frame: TextRunFrame): { x: number; y: number } {
   let x = frame.halfStroke;
   x += line.offset;
-  const y = frame.halfStroke + line.index * run.lineHeight + run.ascent + run.lineShift;
+  const y = frame.halfStroke + line.index * run.lineHeight + (run.baseline - frame.shift);
   return { x: x + frame.padding, y: y + frame.padding };
 }
 
@@ -227,7 +234,6 @@ function geometryAt(
     resolution,
     capped,
     anchor,
-    glyphBaselineOffset: snapOffsetToTexels(run.baselineShift, resolution) - run.baselineShift,
     inkBounds,
     textureQuad,
   };

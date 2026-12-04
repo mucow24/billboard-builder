@@ -28,7 +28,10 @@ const box = { x: 0, y: 0, width: 400, height: 200 };
  * A7, in the unit tests' canvas (`fakeCanvasContext`), on 2026-12-04. Per
  * text (a run here): where its texture
  * starts in texels of the item, its padding in px, and the pen of each line in
- * px of the texture. The rasteriser must reproduce them to the last bit.
+ * px of the texture. The rasteriser must reproduce the textures and the pens
+ * across to the last bit. Down, the pens have moved since by the remainder of
+ * the texture's whole-texel baseline shift (decision 10), onto the layout's
+ * baselines.
  */
 const PROTOTYPE: Array<{
   name: string;
@@ -95,7 +98,7 @@ const PROTOTYPE: Array<{
 ];
 
 describe('textRasterInput', () => {
-  describe("places every run's texture and pens as step 0.11's prototype does", () => {
+  describe("places every run's texture and pens as step 0.11's prototype does, less the baseline remainder", () => {
     for (const { name, item: overrides, resolution, pieces } of PROTOTYPE) {
       it(name, () => {
         const item = createTextItem(overrides);
@@ -105,7 +108,7 @@ describe('textRasterInput', () => {
           ...(strokeWidth === null ? [] : content.runs.map((run) => ({ run, frame: textRunFrame(run, resolution, strokeWidth), role: 'stroke' }))),
           ...content.runs.map((run) => ({ run, frame: textRunFrame(run, resolution, null), role: 'fill' })),
         ];
-        expect(ours.map(({ run, frame, role }) => ({
+        const placed = ours.map(({ run, frame, role }) => ({
           role,
           left: frame.x * resolution,
           top: frame.y * resolution,
@@ -114,7 +117,15 @@ describe('textRasterInput', () => {
             const pen = textLinePen(run, line, frame);
             return [pen.x, pen.y];
           }),
-        }))).toEqual(pieces);
+        }));
+        expect(placed.map((piece) => ({ ...piece, pens: piece.pens.map(([x]) => x) }))).toEqual(
+          pieces.map((piece) => ({ ...piece, pens: piece.pens.map(([x]) => x) })),
+        );
+        placed.forEach((piece, index) => {
+          const { run, frame } = ours[index];
+          const remainder = frame.shift - run.baselineShift;
+          piece.pens.forEach(([, y], line) => expect(y).toBeCloseTo(pieces[index].pens[line][1] - remainder, 9));
+        });
       });
     }
   });
@@ -218,7 +229,7 @@ describe('textRasterInput', () => {
     const item = createTextItem({ ...box, text: 'ab', fontSize: 50, lineHeight: 1, padding: { top: 0, right: 0, bottom: 0, left: 0 } });
     const content = contentOf(item);
     const [run] = content.runs;
-    const baseline = run.top + run.baselineShift + run.ascent + run.lineShift;
+    const baseline = run.top + run.baseline;
     const margin = 3 + 0.02 * 50;
     expect(content.ink).toEqual({ x: -margin, y: baseline - 8 - margin, width: 20 + 2 * margin, height: 10 + 2 * margin });
 
@@ -238,9 +249,8 @@ describe('textRasterInput', () => {
     const item = createTextItem({ ...box, text: 'H', fontSize: 50, lineHeight: 1.2 });
     const [run] = contentOf(item, measure).runs;
     // Line 60: cap 30 centred at (60 + 30) / 2 = 45; the texture's at 40 + (60 - 52) / 2 = 44.
+    expect(run.baseline).toBe(45);
     expect(run.baselineShift).toBe(1);
-    expect(run.ascent).toBe(40);
-    expect(run.lineShift).toBe(4);
     expect(asked).toContain(FONT_METRICS_TEXT);
     expect(asked).toContain('H');
   });

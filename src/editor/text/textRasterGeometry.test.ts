@@ -5,7 +5,7 @@ import type { TextCanvasItem } from '../document/documentTypes';
 import { getRenderBox } from '../geometry/renderBox';
 import { fakeMeasurer } from '../../test/svgExportFakes';
 import { layoutText } from './layoutText';
-import { TEXT_RASTER_MAX_TEXELS, textRasterGeometry, textRunFrame } from './textRasterGeometry';
+import { TEXT_RASTER_MAX_TEXELS, textLinePen, textRasterGeometry, textRunFrame } from './textRasterGeometry';
 import { textRasterInput } from './textRasterInput';
 import type { TextRasterContent, TextRasterGlyphRun, TextRasterSettings } from './textRasterTypes';
 
@@ -26,9 +26,8 @@ function runOf(width: number, height: number, overrides: Partial<TextRasterGlyph
     baselineShift: 0,
     room: 0,
     strokeRoom: null,
-    ascent: 8,
+    baseline: 8,
     lineHeight: 10,
-    lineShift: 0,
     lines: [{ index: 0, offset: 0, draws: [{ text: 'x', advance: 0 }] }],
     ink: { x: 0, y: 0, width, height },
     paint: { kind: 'solid', color: { rgb: '#000000', alpha: 1 } },
@@ -121,7 +120,21 @@ describe('textRasterGeometry', () => {
     const run = content.runs[0];
     const texels = ((geometry?.origin.y ?? 0) - run.top) * r - Math.round(run.baselineShift * r);
     expect(Math.abs(texels - Math.round(texels))).toBeLessThan(1e-6);
-    expect(geometry?.glyphBaselineOffset).toBeCloseTo(Math.round(run.baselineShift * r) / r - run.baselineShift, 12);
+  });
+
+  it("puts the glyphs on the layout's baseline, not the texture's whole-texel one (decision 10)", () => {
+    const content = bare(200, 40, { top: 3.3, baselineShift: 1.37, baseline: 30.5 });
+    const run = content.runs[0];
+    for (const resolution of [1, 1.25, 1.875, 2.5, 6]) {
+      for (const strokeWidth of [null, 6]) {
+        const frame = textRunFrame(run, resolution, strokeWidth);
+        const pen = textLinePen(run, run.lines[0], frame);
+        // The texture moved by whole texels; the pen takes the rest back.
+        expect(frame.shift * resolution).toBeCloseTo(Math.round(run.baselineShift * resolution), 9);
+        // An outline's texture starts half the outline back, and its pen half the outline in.
+        expect(frame.y + pen.y).toBeCloseTo(run.top + run.baseline, 9);
+      }
+    }
   });
 
   it("names the cap that lowered the resolution: the side's or the area's", () => {

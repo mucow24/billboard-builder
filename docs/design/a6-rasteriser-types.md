@@ -80,7 +80,7 @@ export interface TextRasterGlyphRun {
   baselineShift: number;   // our first baseline minus Pixi's (what measureTextBaselineShift returns)
   room: number;            // the padding today's texture gets, px before it is put on blocks
   strokeRoom: number | null;  // the same for the run's outline text
-  ascent: number; lineHeight: number; lineShift: number;   // Pixi's placement of its lines
+  baseline: number; lineHeight: number;   // the layout's first baseline below top (A8; was Pixi's ascent and lineShift)
   lines: readonly { index: number; offset: number; draws: readonly { text: string; advance: number }[] }[];
   ink: TextRasterBox | null;  // measured ink of its draws, px from where it is placed
   paint: TextRasterPaint;
@@ -133,7 +133,6 @@ export interface TextRasterGeometry {
   resolution: number;
   capped: null | 'side' | 'area';
   anchor: { x: number; y: number };            // texel where the first run's texture starts
-  glyphBaselineOffset: number;                 // snap(shift) - shift of the first run, px
   inkBounds: TextRasterBox;                    // content.ink grown by the shadow's reach
   textureQuad: TexelRect | null;               // the texture of plain text, in this canvas's texels
 }
@@ -304,7 +303,7 @@ Mipmaps on canvases that are not powers of two assume WebGL2 (`TextureSource.def
     pooled canvas is wider than 4096 texels.
 - **9, block height.** Not in these types: the content takes `lines[].top` from `layoutText`,
   which uses the exact block height, as the SVG export does (the planning session's decision).
-- **10, baseline remainder.** `TextRasterGlyphRun.baselineShift`; A8 removes the remainder.
+- **10, baseline remainder.** Removed in A8: the texture still moves by `TextRasterGlyphRun.baselineShift` in whole texels (`TextRunFrame.shift`), and `textLinePen` takes that back off, so every line's glyphs stand on the layout's baseline (`TextRasterGlyphRun.baseline`).
 - **11, area cap.** `TEXT_RASTER_MAX_TEXELS`, per canvas (above).
 - **14, gradient alpha.** `TEXT_GRADIENT_STOP_ALPHA`, off.
 
