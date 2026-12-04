@@ -118,8 +118,13 @@ export type GestureEvent =
   | { type: 'release'; at: PointerSample | null; mods: Modifiers }
   /** Blur, pointercancel, a no-button move with no canvas element. */
   | { type: 'cancel' }
-  /** Escape, from a listener that knows whether a text field has the focus. */
-  | { type: 'key'; key: 'Escape'; inEditableField: boolean }
+  /**
+   * Escape, from a listener that knows whether a text field has the focus,
+   * and whether a popover, a menu or a dialog takes it (`heldElsewhere`:
+   * something was on the Escape stack when the key went down, or its
+   * handler has already taken the event).
+   */
+  | { type: 'key'; key: 'Escape'; inEditableField: boolean; heldElsewhere: boolean }
   /** The tool, the document, the selection or the viewport changed (dispatched from one layout effect). */
   | { type: 'context-changed' }
   // TRANSITIONAL, until E9: the press handlers still build their gesture.

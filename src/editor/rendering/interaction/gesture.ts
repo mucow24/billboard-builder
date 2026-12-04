@@ -208,7 +208,7 @@ export function step(state: GestureState, event: GestureEvent, ctx: GestureConte
     case 'cancel':
       return dropGesture(state, ctx);
     case 'key':
-      return escapeCrop(state, event.inEditableField, ctx);
+      return escapeCrop(state, event.inEditableField, event.heldElsewhere, ctx);
     case 'context-changed': {
       const followed = contextChanged(state, ctx);
       return followed === state ? unchanged(state) : next(followed, []);

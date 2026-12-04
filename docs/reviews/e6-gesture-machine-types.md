@@ -108,7 +108,7 @@ export type GestureEvent =
   | { type: 'move'; at: PointerSample; buttons: number; mods: Modifiers }
   | { type: 'release'; at: PointerSample | null; mods: Modifiers }  // null: no container (E8 only)
   | { type: 'cancel' }                       // blur, pointercancel, a no-button move with no container
-  | { type: 'key'; key: 'Escape'; inEditableField: boolean }       // E8b
+  | { type: 'key'; key: 'Escape'; inEditableField: boolean; heldElsewhere: boolean } // E8b; heldElsewhere after E8c
   | { type: 'context-changed' }              // E8b: dispatched as section 2 says
   // Transitional, each deleted when its source moves into step:
   | { type: 'begin'; gesture: InteractionSession | PendingClick | PendingMarquee | CropDrag } // E8a to E9
@@ -272,7 +272,7 @@ Rows:
 
 **Ending crop mode (E8b).** Three events end it, and each sets the gesture to idle without
 resolving a running crop drag:
-- Escape (`key`, crop not null, not `inEditableField`): when the document's item is an image other
+- Escape (`key`, crop not null, not `inEditableField`, not `heldElsewhere`): when the document's item is an image other
   than `originalItem` and its crop geometry differs from `originalItem`'s, field by field,
   `update-item(itemId, cropGeometry(originalItem))`; `consumed: true`; crop null
   (useCropSession.ts:201-216, 223-237).
@@ -282,6 +282,11 @@ resolving a running crop drag:
 - Image gone: context-changed rule 4.
 
 One row each, with a crop drag running. Outside crop mode `step` ignores Escape (`consumed: false`).
+It also ignores an Escape that a popover, a menu or a dialog takes (`heldElsewhere`, decided by Mike
+on 2026-12-04, built straight after E8c): the listener sets it when something was on the Escape stack
+as the key went down (`input/escapeStackOpen.ts`, written from the stack's effects) or the event is
+already `defaultPrevented`, so the menu closes first whichever listener runs first, and a second
+Escape leaves crop mode.
 The app's own Escape (editorShortcuts.ts:172-182) then selects the parent node, or clears the
 selection and sets the tool to select, which ends a create session through rule 1 (row above).
 

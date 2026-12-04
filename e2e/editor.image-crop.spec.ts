@@ -846,6 +846,38 @@ test.describe('editor image crop', () => {
     await expect.poll(async () => (await readState(page)).cropSession ?? null).toBeNull();
   });
 
+  test('IC-26 Escape with a menu open in crop mode closes the menu, and a second Escape leaves crop mode', async ({
+    page,
+  }) => {
+    const image = createImageFixture({
+      id: 'crop-escape-menu-image',
+      name: 'Escape Menu Image',
+      x: 520,
+      y: 320,
+    });
+
+    await openFreshEditor(page);
+    await uploadProject(page, createGroupedProjectDocument([image]), 'crop-escape-menu.json');
+
+    await doubleClickItem(page, 'crop-escape-menu-image');
+    await expectCropMode(page);
+
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    const exportMenu = page.getByRole('group', { name: 'Export actions' });
+    await expect(exportMenu).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(exportMenu).toBeHidden();
+    // Give a stray cancel a frame to land before checking it didn't.
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    );
+    await expectCropMode(page);
+
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await readState(page)).cropSession ?? null).toBeNull();
+  });
+
   test('IC-10 keeps the crop frame fixed while crop-mode rotation commits a source-only transform', async ({
     page,
   }) => {

@@ -55,11 +55,13 @@ export function dropCropDrag(state: GestureState, crop: CropMode, drag: CropDrag
 /**
  * Escape in crop mode leaves it with the image as it was on the way in, and is
  * consumed. A running crop drag is not resolved. In a text field, or outside
- * crop mode, Escape is not crop's.
+ * crop mode, Escape is not crop's; nor while a popover, a menu or a dialog
+ * takes it, which closes first (decided by Mike, 2026-12-04): a second Escape
+ * then leaves crop mode.
  */
-export function escapeCrop(state: GestureState, inEditableField: boolean, ctx: GestureContext): StepResult {
+export function escapeCrop(state: GestureState, inEditableField: boolean, heldElsewhere: boolean, ctx: GestureContext): StepResult {
   const { crop } = state;
-  if (!crop || inEditableField) {
+  if (!crop || inEditableField || heldElsewhere) {
     return result(state, [], false);
   }
   const changes = cropEscapeChanges(crop, documentItemOf(crop, ctx));

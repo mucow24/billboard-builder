@@ -127,7 +127,7 @@ describe('step: crop mode ends', () => {
     // The document already holds a crop written by an earlier drag.
     const earlier = { ...picture, crop: { ...picture.crop, width: picture.crop.width - 20 } };
     const edited = ctxOf(docOf([earlier, sibling]), ['picture'], 1, 'select');
-    const results = playPure(edited, [begin(drag), move(edited, { x: press.x + 16, y: press.y }, NO_MODIFIERS, 1), escape(false)], from);
+    const results = playPure(edited, [begin(drag), move(edited, { x: press.x + 16, y: press.y }, NO_MODIFIERS, 1), escape(false, false)], from);
     const result = last(results);
     expect(result.consumed).toBe(true);
     expect(result.state.crop).toBeNull();
@@ -138,11 +138,20 @@ describe('step: crop mode ends', () => {
   });
 
   it('not on an Escape in a text field, and an Escape outside crop mode is not crop\'s', () => {
-    const [inField] = play(ctx, [escape(true)], inCrop());
+    const [inField] = play(ctx, [escape(true, false)], inCrop());
     expect(inField.consumed).toBe(false);
     expect(inField.state.crop).not.toBeNull();
-    const [outside] = play(ctx, [escape(false)], IDLE_STATE);
+    const [outside] = play(ctx, [escape(false, false)], IDLE_STATE);
     expect(outside).toEqual({ state: IDLE_STATE, effects: [], consumed: false });
+  });
+
+  it('not on an Escape a popover, a menu or a dialog takes, with a crop drag running; the next Escape ends it (decided by Mike, 2026-12-04)', () => {
+    const from = inCrop();
+    const { drag, press } = frameDrag(from);
+    const results = playPure(ctx, [begin(drag), move(ctx, { x: press.x + 16, y: press.y }, NO_MODIFIERS, 1), escape(false, true), escape(false, false)], from);
+    expect(results[2]).toEqual({ state: results[1].state, effects: [], consumed: false });
+    expect(last(results).consumed).toBe(true);
+    expect(last(results).state.crop).toBeNull();
   });
 
   it('on the overlay\'s double-press, with a crop drag running: the preview written as the last move left it', () => {
@@ -175,7 +184,7 @@ describe('step: crop mode entered by an image\'s double-click', () => {
     // The scene drew the image before a nudge; the document already holds it nudged.
     const nudged = { ...picture, x: picture.x + 10 };
     const nudgedCtx: GestureContext = ctxOf(docOf([nudged, sibling]), ['picture'], 1, 'select');
-    const results = playPure(nudgedCtx, [itemDoublePress('picture'), escape(false)], IDLE_STATE);
+    const results = playPure(nudgedCtx, [itemDoublePress('picture'), escape(false, false)], IDLE_STATE);
     expect(results[0].state.crop?.originalItem.x).toBe(nudged.x);
     expect(last(results).consumed).toBe(true);
     expect(last(results).effects).toEqual([]);

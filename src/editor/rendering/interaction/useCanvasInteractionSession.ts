@@ -25,6 +25,7 @@ import {
 import { modifiersOf, NO_MODIFIERS } from './modifiers';
 import { toLegacyCropSession } from './cropDrag';
 import { isEditableTarget } from '../../input/domUtils';
+import { escapeStackOpen } from '../../input/escapeStackOpen';
 import { useInteractionDerivedState, useSubgroupOutlineFrames } from './useInteractionDerivedState';
 import {
   hasLockedAncestor,
@@ -558,14 +559,18 @@ export function useCanvasInteractionSession({
   }, [cancelLostGesture, gestureUnderWay]);
 
   // Escape: one listener for the hook's life, so it hears Escape in the task
-  // that entered crop mode, and before any popover's. step decides whether it
-  // is crop's (consumed); a text field keeps its own Escape.
+  // that entered crop mode. step decides whether it is crop's (consumed); a
+  // text field keeps its own Escape, and an open popover, menu or dialog
+  // takes it first, whichever listener runs first: the stack was not empty
+  // when the key went down (the flag changes only after the render that
+  // closes a popover), or its handler has already taken the event.
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key !== 'Escape') {
         return;
       }
-      if (dispatch({ type: 'key', key: 'Escape', inEditableField: isEditableTarget(event.target) })) {
+      const heldElsewhere = event.defaultPrevented || escapeStackOpen();
+      if (dispatch({ type: 'key', key: 'Escape', inEditableField: isEditableTarget(event.target), heldElsewhere })) {
         event.preventDefault();
         event.stopPropagation();
       }
