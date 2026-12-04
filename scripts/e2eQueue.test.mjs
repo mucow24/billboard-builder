@@ -72,6 +72,19 @@ function tickets() {
   }
 }
 
+/** The state of each ticket in the queue folder ("waiting", "running"), sorted; a ticket being written reads as "unreadable". */
+function ticketStates() {
+  return tickets()
+    .map((name) => {
+      try {
+        return JSON.parse(readFileSync(join(dir, name), "utf-8")).state;
+      } catch {
+        return "unreadable";
+      }
+    })
+    .sort();
+}
+
 // Ceilings, not delays: each wait returns as soon as its condition holds. They
 // are generous because every test run starts PowerShell process queries, which
 // take many seconds when the machine is busy (a gate beside eight test runs).
@@ -131,12 +144,17 @@ describe("e2e queue", () => {
     const releaseB = join(work, "release-b");
     const a = start("run", "a", `until:${releaseA}`);
     const b = start("run", "b", `until:${releaseB}`);
-    // The waiting run may first say the holder has "not started yet" (its
-    // ticket is there but not marked running), then, once it runs, who holds
-    // the turn: wait for the latter, which both runs holding makes sure of.
+    // Wait on the queue itself: one ticket running and the other waiting. The
+    // waiting run's first line may say the holder has "not started yet" (its
+    // ticket was there but not yet marked running), so its output is read
+    // only once the holder runs: it then says who holds the turn.
+    await until(
+      () => ticketStates().join() === "running,waiting",
+      "one run to hold the turn while the other waits",
+    );
     await until(
       () => /waiting at position 2 of 2; turn held by/.test(a.output() + b.output()),
-      "one run to queue behind the other while it holds the turn",
+      "the waiting run to name the run holding the turn",
     );
     writeFileSync(releaseA, "");
     writeFileSync(releaseB, "");
