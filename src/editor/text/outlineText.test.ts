@@ -23,8 +23,8 @@ const SOFT_HYPHEN = String.fromCodePoint(0xad);
  */
 function fakedBoldOutlineContours(file: string, text: string): number {
   const bytes = loadBundledFontBytes(file);
-  // Glyphs from HarfBuzz, as the app reads its fonts, or from the GSUB port until A11 deletes it.
-  const font = (hb ? parseOutlineFont(bytes, () => createShapingFont(hb!, bytes)) : parseOutlineFont(bytes))!;
+  // Glyphs from HarfBuzz, as the app reads its fonts.
+  const font = parseOutlineFont(bytes, () => createShapingFont(hb, bytes))!;
   const fonts: FontOutlineProvider = {
     getOutlineFont: () => ({ ok: true, font, synthetic: { bold: true, italic: false } }),
   };
@@ -33,15 +33,11 @@ function fakedBoldOutlineContours(file: string, text: string): number {
   return shapes.reduce((total, shape) => total + parsePathData(shape.d).filter((command) => command.type === 'M').length, 0);
 }
 
-/** The shaper the fonts are read with; undefined for the port. */
-let hb: HarfBuzz | undefined;
+let hb: HarfBuzz;
 
-describe.each([
-  ['with HarfBuzz', true],
-  ['with the GSUB port', false],
-])("the canvas's faked-bold outline, %s", (_, shaped) => {
+describe("the canvas's faked-bold outline", () => {
   beforeAll(async () => {
-    hb = shaped ? await loadShaper() : undefined;
+    hb = await loadShaper();
   });
 
   it.each(['Albertus MT Std Regular.otf', 'AROW.otf', 'Barlow-Regular.ttf'])(

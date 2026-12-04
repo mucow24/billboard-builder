@@ -17,6 +17,10 @@ devDependency used only by the test.
   production builds (for the size tables), so it falls under the rule for
   builds: while a gate (preflight) or a perf run holds the e2e queue
   (`npm run e2e:status`), wait.
+- **Since A11** the port is deleted, and with it the test, its snapshot and
+  `npm run harfbuzz:diff`, which cannot run without it. The second half of
+  this file is their last run, with both shapers present (PR 12, after the
+  safety net's last run); it stays as the record.
 
 ## How the two are compared
 
@@ -271,9 +275,16 @@ the PR's description:
   forms whatever the browser's language, measured in Chromium, Firefox and
   WebKit, so the export now does too, on purpose.
 - **The safety net.** `npm run harfbuzz:safety-net` exported the whole corpus
-  through the port and through HarfBuzz before the port is deleted; its
-  table, `src/editor/text/__snapshots__/harfbuzzSafetyNet.md`, stays as the
-  record.
+  through the port and through HarfBuzz before the port was deleted; every
+  difference fell in a declared class. Its table stays as the record,
+  docs/reviews/a10-harfbuzz-safety-net.md; the harness, its classifier and
+  the font-table readers it judged with went with the port (A11), as none
+  can run without it.
+- **The port deleted (A11).** glyphSubstitution.ts and its test, and
+  glyphOutline.ts's branch that used it: a font read without the shaper now
+  has no substitutions (each character its own glyph), for the tests that
+  need only contours. Tests that read substitutions read them through
+  HarfBuzz (`shapedBundledFont`).
 - **Third-party notices** (a declared addition, Mike's scope).
   `public/THIRD-PARTY-NOTICES.txt` ships in the build and covers every npm
   package of the production dependency tree (54 packages: 51 MIT, 2

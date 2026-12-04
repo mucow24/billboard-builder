@@ -3,19 +3,20 @@ import * as opentype from 'opentype.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { loadBundledFontBytes } from '../../test/bundledFonts';
+import { shapedBundledFont } from '../../test/shapedBundledFont';
 import { parseOutlineFont } from './glyphOutline';
 
 const ALBERTUS = 'Albertus MT Std Regular.otf';
 /** U+FB01, the fi ligature as a character of its own: Albertus maps it to its f_i glyph. */
 const FI_CHARACTER = String.fromCodePoint(0xfb01);
 
-describe('parseOutlineFont: substituted glyphs', () => {
+describe('parseOutlineFont: substituted glyphs, from HarfBuzz', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it('reports the fi ligature of a line, at its character, and null for untouched characters', () => {
-    const font = parseOutlineFont(loadBundledFontBytes(ALBERTUS))!;
+  it('reports the fi ligature of a line, at its character, and null for untouched characters', async () => {
+    const font = await shapedBundledFont(ALBERTUS);
     const reference = opentype.parse(loadBundledFontBytes(ALBERTUS));
     const ligature = reference.charToGlyph(FI_CHARACTER);
 
@@ -27,8 +28,8 @@ describe('parseOutlineFont: substituted glyphs', () => {
     expect(shaped![2]![0]).toMatchObject({ x: 0, y: 0 });
   });
 
-  it('leaves a soft hyphen or a joiner inside a ligature out of its glyphs', () => {
-    const font = parseOutlineFont(loadBundledFontBytes(ALBERTUS))!;
+  it('leaves a soft hyphen or a joiner inside a ligature out of its glyphs', async () => {
+    const font = await shapedBundledFont(ALBERTUS);
     const reference = opentype.parse(loadBundledFontBytes(ALBERTUS));
     const ligature = reference.charToGlyph(FI_CHARACTER).index;
     const softHyphen = reference.charToGlyphIndex(String.fromCodePoint(0xad));
@@ -40,20 +41,20 @@ describe('parseOutlineFont: substituted glyphs', () => {
     }
   });
 
-  it('returns null for text without a substitution', () => {
-    const font = parseOutlineFont(loadBundledFontBytes(ALBERTUS))!;
+  it('returns null for text without a substitution', async () => {
+    const font = await shapedBundledFont(ALBERTUS);
     expect(font.substitutions('Hamburg')).toBeNull();
     expect(font.substitutions('f')).toBeNull();
     expect(font.substitutions('i')).toBeNull();
   });
 
-  it('returns null for every text in a font without substitution rules', () => {
-    const font = parseOutlineFont(loadBundledFontBytes('Azonix.otf'))!;
+  it('returns null for every text in a font without substitution rules', async () => {
+    const font = await shapedBundledFont('Azonix.otf');
     expect(font.substitutions('office fluff')).toBeNull();
   });
 
-  it('outlines a substituted glyph by its index, a different shape from the letters it replaces', () => {
-    const font = parseOutlineFont(loadBundledFontBytes(ALBERTUS))!;
+  it('outlines a substituted glyph by its index, a different shape from the letters it replaces', async () => {
+    const font = await shapedBundledFont(ALBERTUS);
     const ligature = font.substitutions('fi')![0]![0].glyph;
 
     const outline = font.glyphPath(ligature, 100, 12, 80);
@@ -63,27 +64,27 @@ describe('parseOutlineFont: substituted glyphs', () => {
     expect(outline).toBe(font.glyphPath(FI_CHARACTER, 100, 12, 80));
   });
 
-  it('returns null for a glyph index the font does not have', () => {
-    const font = parseOutlineFont(loadBundledFontBytes(ALBERTUS))!;
+  it('returns null for a glyph index the font does not have', async () => {
+    const font = await shapedBundledFont(ALBERTUS);
     expect(font.glyphPath(60000, 100, 0, 80)).toBeNull();
   });
 
-  it('still outlines a character as before', () => {
-    const font = parseOutlineFont(loadBundledFontBytes(ALBERTUS))!;
+  it('still outlines a character as before', async () => {
+    const font = await shapedBundledFont(ALBERTUS);
     const reference = opentype.parse(loadBundledFontBytes(ALBERTUS));
     expect(font.glyphPath('f', 100, 12, 80)).toBe(font.glyphPath(reference.charToGlyphIndex('f'), 100, 12, 80));
   });
 
-  it('uses the rules the font has for the language of the browser', () => {
-    // Barlow keeps f and i apart in Turkish; the canvas takes the language from the browser.
+  it("does not use the rules the font has for the browser's language, as the canvas does not", async () => {
+    // Barlow keeps f and i apart in Turkish; the canvas draws in no language.
     vi.stubGlobal('navigator', { language: 'tr-TR' });
-    const turkish = parseOutlineFont(loadBundledFontBytes('Barlow-Regular.ttf'))!;
-    const shaped = turkish.substitutions('fi');
-    // The i becomes the Turkish i (one glyph for one character); no ligature.
-    expect(shaped!.map((entry) => entry?.length ?? null)).toEqual([null, 1]);
+    const font = await shapedBundledFont('Barlow-Regular.ttf');
+    expect(font.substitutions('fi')!.map((entry) => entry?.length ?? null)).toEqual([1, 0]);
+  });
 
-    vi.stubGlobal('navigator', { language: 'en-US' });
-    const english = parseOutlineFont(loadBundledFontBytes('Barlow-Regular.ttf'))!;
-    expect(english.substitutions('fi')!.map((entry) => entry?.length ?? null)).toEqual([1, 0]);
+  it('substitutes nothing in a font read without the shaper, for its contours only', () => {
+    const font = parseOutlineFont(loadBundledFontBytes(ALBERTUS))!;
+    expect(font.substitutions('office')).toBeNull();
+    expect(font.glyphPath('f', 100, 12, 80)).toBeTruthy();
   });
 });

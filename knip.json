@@ -19,10 +19,7 @@
     "src/test/lintGuardFixtures/*.ts",
     // Run by hand (`node scripts/proof-documents.mjs`) to write the proof
     // kit's reference documents; nothing imports it.
-    "scripts/proof-documents.mjs",
-    // Loaded by path through Vite's SSR loader by scripts/harfbuzz-diff.mjs
-    // (`npm run harfbuzz:diff`), which writes docs/spikes/a10-harfbuzz-diff.md.
-    "src/test/harfbuzzDiffReport.ts"
+    "scripts/proof-documents.mjs"
   ],
   "project": ["src/**/*.{ts,tsx}!", "!src/**/*.test.{ts,tsx}!", "!src/test/**!", "e2e/**/*.ts", "scripts/*.mjs"],
   "ignoreExportsUsedInFile": true,

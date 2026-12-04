@@ -28,8 +28,6 @@
     "proof:compare": "node scripts/proof.mjs compare",
     "proof:perf": "node scripts/proof.mjs perf",
     "prepare": "node scripts/install-hooks.mjs",
-    "harfbuzz:diff": "node scripts/harfbuzz-diff.mjs",
-    "harfbuzz:safety-net": "node scripts/harfbuzz-safety-net.mjs",
     "notices": "node scripts/third-party-notices.mjs"
   },
   "dependencies": {

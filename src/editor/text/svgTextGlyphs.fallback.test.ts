@@ -1,23 +1,19 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
-import { loadBundledFontBytes } from '../../test/bundledFonts';
+import { shapedBundledFont } from '../../test/shapedBundledFont';
 import { drawnText } from '../fonts/emojiFallback';
-import { parseOutlineFont } from './glyphOutline';
-import type { OutlineFont } from './types';
 import { emojiFallbackOutline, hasGlyphsFor, lineGlyphs } from './svgTextGlyphs';
 
-function loadFont(file: string): OutlineFont {
-  const font = parseOutlineFont(loadBundledFontBytes(file));
-  if (!font) throw new Error(`could not parse ${file}`);
-  return font;
-}
+const loadFont = shapedBundledFont;
 
 const chars = (...codePoints: number[]) => String.fromCodePoint(...codePoints);
 
-const barlow = loadFont('Barlow-Regular.ttf');
+const barlow = await loadFont('Barlow-Regular.ttf');
+const noto = await loadFont('NotoEmoji-Regular.ttf');
 // The fallback as the export uses it: for nothing below U+80.
-const notoEmoji = emojiFallbackOutline(loadFont('NotoEmoji-Regular.ttf'));
+const notoEmoji = emojiFallbackOutline(noto);
+const dashEarly = await loadFont('DASH-Early.ttf');
 
 /**
  * What `lineGlyphs` draws for `text` (as the canvas is given it), grapheme by
@@ -51,7 +47,6 @@ describe('lineGlyphs with Barlow and Noto Emoji', () => {
   });
 
   it('has Noto Emoji draw no ASCII, although it has the space, the digits, "#" and "*"', () => {
-    const noto = loadFont('NotoEmoji-Regular.ttf');
     expect(hasGlyphsFor(noto, ' 0123456789#*')).toBe(true);
     for (const ch of '0123456789#*') expect(hasGlyphsFor(notoEmoji, ch), JSON.stringify(ch)).toBe(false);
     // A space it may not draw draws nothing, and so needs no glyph of it.
@@ -60,7 +55,6 @@ describe('lineGlyphs with Barlow and Noto Emoji', () => {
   });
 
   it('leaves the digits, "#" and "*" of a font that lacks them to the system, as the canvas does', () => {
-    const dashEarly = loadFont('DASH-Early.ttf');
     expect(hasGlyphsFor(dashEarly, '5')).toBe(false);
 
     expect(drawnPerGrapheme(`50# ${chars(0x1f600)}`, 0, dashEarly)).toEqual([
@@ -105,7 +99,6 @@ describe('lineGlyphs with Barlow and Noto Emoji', () => {
   });
 
   it('keeps the digits a font lacks out of Noto Emoji in text with a keycap too', () => {
-    const dashEarly = loadFont('DASH-Early.ttf');
     expect(drawnPerGrapheme(`5 1${chars(0xfe0f, 0x20e3)}`, 0, dashEarly)).toEqual(['own:1', 'own:1', 'emoji:1']);
   });
 

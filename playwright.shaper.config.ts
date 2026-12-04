@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 import e2eConfig from './playwright.config';
 
 // The text shaper's check in every browser (condition I of decision 12,
-// docs/spikes/a10-harfbuzz-diff.md): HarfBuzz's WASM file loads and an SVG
+// docs/reviews/a10-harfbuzz-diff.md): HarfBuzz's WASM file loads and an SVG
 // export completes in Chromium, Firefox and WebKit. Run through the e2e queue,
 // with the browser builds Playwright has installed:
 //
