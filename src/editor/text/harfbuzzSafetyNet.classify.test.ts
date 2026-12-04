@@ -54,14 +54,20 @@ describe('the safety net classifier', () => {
     expect(classifyExport(planted(glyphs, 9, () => null))).toBe('UNDECLARED');
   });
 
-  // Since PR 6b the port draws no hyphen and no box for these either; the
-  // tests put them back on its side, as it drew them before.
+  // The soft hyphen's hyphen is put back on the port's side by hand: since PR
+  // 6b the port no longer draws it, so without it the two exports would not
+  // differ, and this test could no longer show that a planted move in a
+  // no-ink case comes out UNDECLARED.
   it('does not take a moved glyph in f, soft hyphen, i for no ink', () => {
     const glyphs = withOwnGlyph(exportGlyphsFor(hb, 'Albertus MT Std Regular.otf', `f${SOFT_HYPHEN}i`), 1);
     expect(classifyExport(glyphs)).toBe('no ink');
     expect(classifyExport(planted(glyphs, 0, (glyph) => ({ ...glyph, x: glyph.x + 0.1 })))).toBe('UNDECLARED');
   });
 
+  // The missing-glyph box for the thin space is put back on the port's side by
+  // hand: since PR 6b the port no longer draws it, so without it the two
+  // exports would not differ, and this test could no longer show that a
+  // planted move in a no-ink case comes out UNDECLARED.
   it('does not take a 0.3 em vertical move in a, thin space, b for no ink', () => {
     const glyphs = withOwnGlyph(exportGlyphsFor(hb, 'AROW.otf', `a${THIN_SPACE}b`), 1);
     expect(classifyExport(glyphs)).toBe('no ink');

@@ -207,6 +207,37 @@ the PR's description:
   The safety net's model of what each path draws now follows `glyphsPath`
   (nothing where `drawsNothing`, a tab as the space), and the corpus gains
   "a, tab, b"; a tab differs between the paths nowhere.
+
+  What the 6b merge changed in the A10 differential test's snapshot
+  (`src/editor/text/__snapshots__/glyphSubstitution.harfbuzz.txt`),
+  disagreements per class, before `e5fd604e` and after; the corpus also
+  gained "a, tab, b", which agrees in all 209 fonts ("no ink" 704 of 3,135
+  agree before, 913 of 3,344 after):
+
+  | Class | Before | After |
+  | --- | ---: | ---: |
+  | same glyphs, other grouping | 14 | 14 |
+  | unshaped script | 25 | 25 |
+  | no ink, port draws ink | 1,731 | 1,387 |
+  | no ink, neither draws ink | 588 | 549 |
+  | no ink, HarfBuzz draws ink | 14 | 14 |
+  | normalization | 727 | 727 |
+  | fewer glyphs from HarfBuzz | 94 | 94 |
+  | more glyphs from HarfBuzz | 10 | 393 |
+  | other glyphs | 2 | 2 |
+
+  "More glyphs from HarfBuzz" grew because 6b's port no longer keeps an
+  ignorable's glyph inside a ligature, while that test compares with
+  HarfBuzz's raw output, which keeps the ignorable as a hidden glyph: 95
+  fonts for each of f + ZWJ, soft hyphen, word joiner or LRM + i, and the
+  three emoji and keycap rows of Noto Emoji. The export draws none of those
+  hidden glyphs: it shapes with default ignorables removed and gives them no
+  glyph. Checked over all 393 rows (no glyph at any ignorable, the rest the
+  same glyphs as the text without it, Noto Emoji's flag aside, whose
+  joiner the ligature needs), and pinned by `shape.test.ts` ("draws nothing
+  for default ignorables, also inside a ligature") and `svgText.test.ts`
+  ("outlines the fi ligature alone where a soft hyphen or a joiner sits
+  inside it").
 - **Newly refused** (decision 13), with "You can still export as PNG.": text
   with right-to-left characters, which came out mirrored, and characters
   that neither the text's font nor the emoji fallback has a glyph for, which
