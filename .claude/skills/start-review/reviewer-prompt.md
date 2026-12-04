@@ -120,7 +120,7 @@ PR says how the change was checked. Flag a missing test only when a
 practical one clearly exists, and say which test you mean.
 
 **Documentation** (blocking). Are comments, `ARCHITECTURE.md`, `CLAUDE.md`,
-`docs/` and the README still true after this change?
+`AGENTS.md`, `docs/` and the README still true after this change?
 
 **Performance** (blocking if you expect a significant regression). Think
 through what the change costs under normal use: per frame, per pointer

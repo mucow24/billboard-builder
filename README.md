@@ -1,14 +1,14 @@
 # Billboard Builder
 
-A canvas-based design editor for creating billboards, digital signage, and graphic layouts. Built with React, Konva, and TypeScript.
+A canvas-based design editor for creating billboards, digital signage, and graphic layouts. Built with React, Pixi.js, and TypeScript.
 
 ## Features
 
-**Canvas tools** — Select, pan, zoom, and draw with rectangle, ellipse, line, and text tools. Multi-select with Shift/Ctrl, alignment guides, and snap-to-grid.
+**Canvas tools** — Select, pan, zoom, and draw with rectangle, ellipse, n-gon, polygon, line, and text tools. Multi-select with Shift-click or a marquee, alignment guides, and snapping to the edges and centres of other items and of the canvas (hold Ctrl while dragging to turn it off).
 
-**Text editing** — Full typography controls: font family, size, weight, style, alignment, line height, letter spacing, padding, color, gradients, and shadows. Upload custom fonts (TTF, OTF, WOFF, WOFF2).
+**Text editing** — Full typography controls: font family, size, weight, style, alignment, line height, letter spacing, padding, color, gradients, outline, underline, strikethrough, and shadows. Upload custom fonts (TTF, OTF, WOFF, WOFF2).
 
-**Shapes and images** — Rectangles, ellipses, and lines with fill, stroke, gradients, corner radius, and shadow effects. Images support cropping, brightness/contrast, tint, and mirroring.
+**Shapes and images** — Rectangles, ellipses, n-gons, polygons, and lines with fill, stroke, gradients, corner radius, and shadow effects. Images support cropping, brightness/contrast, tint, and mirroring.
 
 **Procedural generators** — Nine built-in pattern generators (bands, burst, zigzags, flat grid, perspective grid, scanlines, noise, vignette, scattered shapes) with configurable parameters for creating dynamic backgrounds and textures.
 
@@ -20,16 +20,17 @@ A canvas-based design editor for creating billboards, digital signage, and graph
 
 **Library** — Canvases are kept in a local library in the browser, each with a preview. Canvas > Save stores the open canvas. Canvas > Make a copy saves the open canvas as a new one named "<name> Copy" and switches to it. Starting or loading another canvas over unsaved changes asks first whether to save or discard them. A dot beside the name marks unsaved changes, and Canvas > Revert goes back to the last saved version. Rename, delete, or export any saved canvas from Canvas > Load > From library.
 
-**File I/O** — Export to PNG with configurable resolution, to SVG, or to a JSON project file, and open JSON project files. Upload images and custom fonts.
+**File I/O** — Export to PNG at the canvas's own size, to SVG, or to a JSON project file, and open JSON project files. Upload images and custom fonts.
 
-**Persistence** — Auto-saves the canvas being edited, the library, favorites, and uploaded fonts to local storage.
+**Persistence** — Auto-saves the canvas being edited, the library, favorites, and uploaded fonts in the browser: favorites in localStorage, the rest in IndexedDB.
 
 ## Tech Stack
 
 | Layer | Technology |
 |---|---|
 | UI framework | React 19 |
-| Canvas rendering | Konva + react-konva |
+| Canvas rendering | `pixi.js` 8 with `@pixi/react` and `pixi-filters` |
+| Font parsing | `opentype.js` (glyph outlines for SVG export) |
 | State management | Zustand |
 | Validation | Zod |
 | Build tool | Vite |
@@ -39,7 +40,7 @@ A canvas-based design editor for creating billboards, digital signage, and graph
 
 ## Getting Started
 
-**Prerequisites:** Node.js 24 (`engines.node` in `package.json`)
+**Prerequisites:** Node.js 24 (`engines.node` in `package.json`) and Git LFS: the bundled fonts in `src/assets/fonts/` are LFS objects (`.gitattributes`), and the `pre-push` hook stops a push without `git-lfs`.
 
 ```bash
 npm install
@@ -62,6 +63,10 @@ The dev server starts at `http://localhost:5173` with hot module replacement.
 | `npm run test:watch` | Run unit tests in watch mode |
 | `npm run e2e` | Run E2E tests |
 | `npm run e2e:headed` | Run E2E tests with visible browser |
+| `npm run e2e:status` | Show the e2e queue: the run holding it, the runs waiting, and whether it is paused |
+| `npm run e2e:pause` | Stop new e2e runs from starting (the one in progress finishes) |
+| `npm run e2e:resume` | Let e2e runs start again |
+| `npm run preflight` | Run the full gate (clean tree, lint, typecheck, unit tests, e2e) on the pushed HEAD and post its `preflight` status (see `CLAUDE.md`) |
 
 ## Adding Fonts
 
@@ -127,22 +132,11 @@ npm run e2e:headed    # run with visible browser
 
 E2E tests use Playwright against a production build served locally. Each run builds the checkout it is started from and serves it on a free port chosen by the operating system, so runs in several checkouts never share a server. Browser runs still go one at a time on a machine, through the queue in `scripts/e2eQueue.mjs` (see `CLAUDE.md`).
 
+GitHub CI does not run them: its runners have no usable GPU for the WebGL canvas, so e2e runs only in the local gate, `npm run preflight` (see "Why e2e does not run in GitHub CI" in `CLAUDE.md`).
+
 ## Architecture
 
-The editor follows a strict layered architecture with enforced dependency boundaries (via ESLint restricted-imports rules):
-
-```
-document  -->  core  -->  state  -->  rendering  -->  ui  -->  app
-```
-
-- **document** — Pure data types, schema validation, normalization, and defaults. No UI or rendering imports.
-- **core** — Reducer, actions, transactions, selection logic, and selectors. Depends only on document.
-- **state** — Zustand store hosting and wiring. Depends on core and document.
-- **rendering** — Konva integration, geometry, snapping, and interaction orchestration. Depends on document and core.
-- **ui** — React components for toolbar, inspector, and layer panel. May depend on all lower layers.
-- **app** — Top-level composition, bootstrap, persistence, and keyboard shortcuts.
-
-See [ARCHITECTURE.md](ARCHITECTURE.md) for invariant rules and refactor guidelines.
+Each directory of `src/editor` is a layer, and which may import which is one table, `layerTable` in `eslint.config.js`, which lint enforces. See [ARCHITECTURE.md](ARCHITECTURE.md) for the layers in order, the invariant rules and refactor guidelines.
 
 ## Project Structure
 
@@ -152,20 +146,21 @@ src/
   editor/
     core/               # Reducer, actions, selectors
     document/           # Types, schema, normalization, defaults
-    rendering/          # Konva canvas, geometry, snapping
+    rendering/          # Pixi canvas, geometry, snapping
     ui/                 # Toolbar, inspector, layer panel
+    input/              # Keyboard and pointer-focus helpers
     generators/         # 9 procedural pattern generators
     fonts/              # Font loading and management
     color/              # Color utilities
     io/                 # PNG/SVG/JSON export, project file reading
     persistence/        # LocalStorage/IndexedDB services
     state/              # Zustand store setup
-  styles/               # CSS modules
+  styles/               # Global stylesheets
   assets/fonts/         # Bundled font files
   test/                 # Test utilities and setup
 e2e/                    # Playwright E2E tests
 scripts/                # Helper scripts (preflight gate, E2E runner)
-docs/                   # Interaction test coverage matrix
+docs/                   # Interaction test coverage matrix; dated reviews in reviews/
 ```
 
 ## Keyboard Shortcuts
@@ -175,14 +170,18 @@ docs/                   # Interaction test coverage matrix
 | Key | Tool |
 |---|---|
 | V | Select |
-| H | Pan |
+| H | Hand (pan) |
 | Z | Zoom |
 | T | Text |
 | R | Rectangle |
 | O | Ellipse |
+| G | N-gon |
+| P | Polygon |
 | L | Line |
 
 ### Editing
+
+On macOS, Cmd works wherever Ctrl is listed for a key.
 
 | Shortcut | Action |
 |---|---|
@@ -202,7 +201,11 @@ docs/                   # Interaction test coverage matrix
 | Ctrl+G | Group |
 | Ctrl+Shift+G | Ungroup |
 | Delete / Backspace | Delete selected |
-| Escape | Select parent / deselect |
+| Escape | Select the parent group; with nothing above, deselect and switch to the Select tool |
 | Arrow keys | Nudge (1px) |
-| Shift+Arrow keys | Nudge (10px) |
-| Ctrl+Arrow keys | Reorder z-index |
+| Shift+Arrow keys | Nudge (5px) |
+| Ctrl+Up / Ctrl+Down | Bring forward / send backward |
+| Ctrl+Shift+Up / Ctrl+Shift+Down | Bring to front / send to back |
+| 1 / 2 / 3 | Open the Properties / Layers / Favorites tab, or collapse it when it is already open |
+| Hold Space | Pan by dragging, with any tool |
+| Hold F | Dim everything outside the canvas, to show what an export covers |

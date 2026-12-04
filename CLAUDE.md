@@ -77,7 +77,7 @@ runners have no usable GPU. The suite is pinned to a real GPU through
 Chromium's D3D11 backend (`--use-angle=d3d11` in `playwright.config.ts`), so
 it runs only on a developer machine, in the local gate.
 
-History: while the canvas was Konva on Canvas2D, CI ran e2e in four shards.
+History: while the canvas was drawn with Canvas2D, before Pixi.js, CI ran e2e in four shards.
 The Pixi.js migration (commit 12c22dc, PR #82) deleted that job in the same
 pull request that added the local gate. The gate is the deliberate
 substitute, not a gap to fill: GitHub CI runs `node scripts/preflight.mjs

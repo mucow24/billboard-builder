@@ -26,17 +26,11 @@ For any interaction-heavy patch, use this matrix to decide what must be tested, 
   - visible handles, borders, and outlines
   - no stolen focus or browser text selection where relevant
 - Use debug or render snapshots only to disambiguate geometry or affordance presence.
-- For browser-mediated interactions, keep a small cross-browser semantic subset whenever practical.
+- Browser tests run in Chromium only: `playwright.config.ts` defines one project. A Scope that names another browser is not run today.
 - At the end of each interaction-focused patch, list:
   - user flows proven
   - user flows still unproven
   - indirect tests that exist but do not count as UI proof
-
-## Execution Lanes
-
-- `Lane A: Critical canvas semantics`
-- `Lane B: Remaining user entrypoints`
-- `Lane C: UI regression and stabilization`
 
 ## Must-Pass Core Pack
 
@@ -51,13 +45,6 @@ For any interaction-heavy patch, use this matrix to decide what must be tested, 
 - blank-canvas clear
 - no text selection or focus theft
 - nested-group child manipulation without outer-group movement
-
-## Failure Triage
-
-- `semantic interaction failure`
-- `rendering affordance failure`
-- `geometry precision failure`
-- `browser-specific event/focus failure`
 
 ## Matrix Columns
 
@@ -462,62 +449,6 @@ These are state snapshots and affordance checks, not just behavior checks.
 | LIB-12 | Library | Two canvases in the library, one open | Duplicate one from its card; open the copy; duplicate the copy | Copy listed first as "<name> Copy", then "<name> Copy 2", with the original's preview; the open canvas stays open | Copy is a library document of its own, made from the saved version | user-flow | Chromium | Covered in [e2e/editor.library.spec.ts](../e2e/editor.library.spec.ts) |
 | LIB-13 | Toolbar + Browser reload | Two canvases in the library, one open | Canvas > Make a copy; reload; edit; Canvas > Make a copy and answer "Copy only" | Canvas is renamed "<name> Copy", then "<name> Copy 2", with no dot; the copy is still open after a reload; with unsaved changes the question says the copy includes them and offers "Save original too" or "Copy only" | Copy is saved to the library as the canvas is in the editor and becomes the open document; "Copy only" leaves the original at its saved version | user-flow | Chromium | Covered in [e2e/editor.library.spec.ts](../e2e/editor.library.spec.ts) |
 | LIB-14 | Library + Browser reload | Two canvases in the library | Open one from the library; type in the search box, clear it with its button and with Escape; pick each sort field and reverse it; reload | Last opened first by default, so the canvas just opened moves to the top; cards narrow to names containing the search, ignoring case and accents, with "n of m canvases"; Escape clears the search before it closes the library; a newly picked field starts A to Z or newest first, and the order button reverses it; cards show the date sorted by ("Opened", "Saved", "Created"), the last save for a canvas never opened | A canvas counts as opened when opened from the library, first saved, or made by Make a copy, and that date is stored in its library entry; one with no such date sorts by its last save; sort field and order are remembered in local storage, the search is not | user-flow | Chromium | Covered in [e2e/editor.library.spec.ts](../e2e/editor.library.spec.ts) |
-
-## Assertion Quality Audit
-
-Each covered scenario's test assertions are classified as:
-
-- **A (Real UI proof)**: Asserts visible DOM — properties panel headings, layer row labels, toolbar button states, element bounding boxes, CSS values, screenshots
-- **B (Debug hook)**: Reads `[data-testid="stage-debug"]` JSON — `hasShapeHandles`, `hasGroupOverlay`, `sessionKind`, `selectedItems`, `groupFrame`, etc.
-- **C (Saved-state only)**: Checks geometry in `saveAndReadProject()` JSON — never checks visual state during or after interaction
-
-A scenario only counts as fully proven if it has at least one A-class assertion matching its "Visible Result" column.
-
-### Scenarios with A-class assertions (fully proven)
-
-CS-01 through CS-18, GD-01 through GD-15, NI-01, NI-04, NI-05, NI-11, NI-12, ST-01 through ST-12, ST-13, ST-14, ST-15, ST-16, IC-01 through IC-13, GT-04 through GT-11, GT-09, all LY/PI/TL/KB/CB/FL entries, all UI entries except UI-01 to UI-04, UI-06 and UI-07. Those six are not fully proven: their tests check the Layers row and Properties panel (A-class), but the handles, overlays and outlines their Visible Result column requires are drawn on the canvas with no DOM, so they are checked through the stage debug state only (B-class, see section 14).
-
-### Scenarios with A-class assertions added during audit
-
-| ID | Assertion added | File |
-| --- | --- | --- |
-| CS-08 | `heading '2 items selected'` visible in properties panel | editor.entrypoints.spec.ts |
-| CS-09 | `heading '2 items selected'` visible in properties panel | editor.entrypoints.spec.ts |
-| GT-10 | `Group Opacity` slider visible in properties panel | editor.groups.spec.ts |
-| GT-11 | `Group Opacity` slider visible in properties panel after drag | editor.groups.spec.ts |
-| NI-02 | `Fill` label visible, `Group Opacity` absent in properties panel after transforms | editor.groups.spec.ts |
-| NI-03 | Same as NI-02 (shared test) | editor.groups.spec.ts |
-| NI-06 | `Group Opacity` slider visible in properties panel after transforms | editor.groups.spec.ts |
-| NI-07 | Same as NI-06 (shared test) | editor.groups.spec.ts |
-| NI-08 | Same as NI-06 (shared test) | editor.groups.spec.ts |
-| ST-01 | Properties panel heading check after drag | editor.transforms.spec.ts |
-| ST-02 | Properties panel heading check after resize | editor.transforms.spec.ts |
-| ST-03 | Properties panel heading check after rotate | editor.transforms.spec.ts |
-| ST-04/05/06 | Properties panel heading checks per transform | editor.transforms.spec.ts |
-| ST-07/08/09 | Properties panel heading checks per transform | editor.transforms.spec.ts |
-| ST-10/11/12 | Properties panel heading checks per transform | editor.transforms.spec.ts |
-
-### Reclassified scenarios
-
-| ID | Old class | New class | Reason |
-| --- | --- | --- | --- |
-| (rotated group resizing alignment) | user-flow | geometry/precision | Test reads debug state, computes handle positions, drags hooks, and runs `mapPointBetweenFrames` geometric proof. Tests math, not user flow. Renamed with `geometry:` prefix. |
-
-### Flakes fixed during audit
-
-| Issue | Root cause | Fix |
-| --- | --- | --- |
-| `expectActiveLayerLabel` failing across GT-10, GT-11, NI-06/07/08 and others | `.layer-row-select` class was removed from the DOM in commit `679dca4` but the test selector was never updated (other test files were fixed in `33592ace` but `editor.groups.spec.ts` was missed) | Changed selector from `.layer-row.active .layer-row-select` to `.layer-row.active` |
-| VP-01 mouse wheel zoom assertion failing cross-browser | `readStageDebug` ran before the wheel event was processed by the app | Changed to `expect.poll()` to wait for zoom state to update |
-| GT-04/05/06/07/08 group rotation step producing 0 rotation | `groupRotaterPoint` helper computed canvas-space coordinates with a viewport-pixel offset (-50), breaking when zoom != 1 | Replaced with `stageDebug.groupRotaterViewportPoint` and direct `page.mouse` calls |
-
-## Current Critical Gaps
-
-No current critical matrix gaps remain in the planned rollout.
-
-Non-critical deferred scenarios can still exist elsewhere in the matrix when the browser entrypoint conflicts with current product semantics, such as `CS-10`.
-
-Non-critical gaps: `HO-05` and `HO-09` (hover outline during a gesture, and around a generator) have unit coverage only.
 
 ## Patch Closeout Template
 
