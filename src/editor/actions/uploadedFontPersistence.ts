@@ -1,14 +1,14 @@
-import { registerUploadedFontBytes } from '../editor/fonts/browserFontLoader';
-import { fontEntriesForFile } from '../editor/document/fontEntries';
+import { registerUploadedFontBytes } from '../fonts/browserFontLoader';
+import { fontEntriesForFile } from '../document/fontEntries';
 import type {
   DocumentFontReference,
   UploadedFont,
-} from '../editor/document/documentTypes';
-import type { StoredFavorite } from '../editor/persistence/favoriteLibraryService';
+} from '../document/documentTypes';
+import type { StoredFavorite } from '../persistence/favoriteLibraryService';
 import {
   defaultUploadedFontPersistenceService,
   toUploadedFontPersistenceKey,
-} from '../editor/persistence/uploadedFontPersistenceService';
+} from '../persistence/uploadedFontPersistenceService';
 
 function isUploadedFontReference(
   reference: DocumentFontReference,

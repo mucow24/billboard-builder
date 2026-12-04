@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { refreshSetAside, reportError } from './appStatus';
+import { refreshSetAside, reportError } from '../editor/actions/appStatus';
 import {
   buildDefaultFavoriteName,
   instantiateFavoriteNodes,
   uniquifyFavoriteName,
 } from './favoriteLibrary';
-import { restoreUploadedFontsForReferences } from './uploadedFontPersistence';
+import { restoreUploadedFontsForReferences } from '../editor/actions/uploadedFontPersistence';
 import { buildFavoriteSelectionPayload, summarizeFavoriteNodes } from '../editor/document/favoriteLibrary';
 import {
   defaultFavoriteLibraryService,
@@ -16,7 +16,7 @@ import {
 import type { EditorStoreState } from '../editor/state/store';
 import type { ProjectDocument, UploadedFont } from '../editor/document/documentTypes';
 
-import { getErrorMessage } from './errorUtils';
+import { getErrorMessage } from '../editor/actions/errorUtils';
 
 interface UseFavoritesControllerParams {
   availableFonts: UploadedFont[];

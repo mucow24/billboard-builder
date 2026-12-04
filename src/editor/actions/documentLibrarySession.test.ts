@@ -6,15 +6,15 @@ import {
   upsertLibraryEntry,
   useDocumentLibrarySession,
 } from './documentLibrarySession';
-import { createDefaultProjectDocument, createRectangleItem } from '../editor/document/documentDefaults';
-import { normalizeProjectDocument } from '../editor/document/documentNormalizer';
-import type { CanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
+import { createDefaultProjectDocument, createRectangleItem } from '../document/documentDefaults';
+import { normalizeProjectDocument } from '../document/documentNormalizer';
+import type { CanvasPersistenceService } from '../persistence/canvasPersistenceService';
 import {
   DocumentLibraryService,
   type DocumentLibraryEntry,
-} from '../editor/persistence/documentLibraryService';
-import { IndexedDbDocumentLibraryStore } from '../editor/persistence/documentLibraryStore';
-import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
+} from '../persistence/documentLibraryService';
+import { IndexedDbDocumentLibraryStore } from '../persistence/documentLibraryStore';
+import { freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
 
 function createEntry(overrides: Partial<DocumentLibraryEntry> = {}): DocumentLibraryEntry {
   return { id: 'doc-1', name: 'Poster', createdAt: 100, updatedAt: 100, fonts: [], ...overrides };

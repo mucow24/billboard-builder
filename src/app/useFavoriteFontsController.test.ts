@@ -14,8 +14,8 @@ import { CANVAS_STORE_NAME, runTransaction } from '../editor/persistence/indexed
 import { listSetAside, readSetAside } from '../editor/persistence/setAsideStore';
 import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
 import { useEditorStore } from '../editor/state/store';
-import { resetAppStatus, selectAllStorageRead, useAppStatus } from './appStatus';
-import * as uploadedFontPersistence from './uploadedFontPersistence';
+import { resetAppStatus, selectAllStorageRead, useAppStatus } from '../editor/actions/appStatus';
+import * as uploadedFontPersistence from '../editor/actions/uploadedFontPersistence';
 import {
   addImportedFontFiles,
   collectImportedFontFiles,

@@ -1,5 +1,5 @@
-import { reportError, useAppStatus } from './appStatus';
-import { getErrorMessage } from './errorUtils';
+import { reportError, useAppStatus } from '../editor/actions/appStatus';
+import { getErrorMessage } from '../editor/actions/errorUtils';
 
 /**
  * Error events that are not errors: browsers report a ResizeObserver whose

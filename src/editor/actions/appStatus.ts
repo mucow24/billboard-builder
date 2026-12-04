@@ -1,15 +1,15 @@
 import { create } from 'zustand';
 
-import { downloadBlob } from '../editor/io/download';
-import { onUpgradeBlockedChange } from '../editor/persistence/indexedDbEditorDatabase';
-import { onUploadedFontSetAside } from '../editor/persistence/uploadedFontPersistenceService';
+import { downloadBlob } from '../io/download';
+import { onUpgradeBlockedChange } from '../persistence/indexedDbEditorDatabase';
+import { onUploadedFontSetAside } from '../persistence/uploadedFontPersistenceService';
 import {
   discardSetAside,
   listSetAside,
   readSetAside,
   type SetAsideRecord,
   type SetAsideSummary,
-} from '../editor/persistence/setAsideStore';
+} from '../persistence/setAsideStore';
 import { getErrorMessage } from './errorUtils';
 
 /**
@@ -48,7 +48,7 @@ export interface AppStatusState {
    * editor is not one the user chose. Later sessions autosave as usual.
    */
   workingCopySetAsideThisSession: string | null;
-  /** How the last autosave went (`src/app/autosave.ts`). */
+  /** How the last autosave went (`autosave.ts`). */
   autosave: AutosaveStatus;
   /**
    * What the app's error surface shows (the alert at the top of the canvas):

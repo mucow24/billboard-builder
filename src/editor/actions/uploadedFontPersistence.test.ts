@@ -4,20 +4,20 @@ import {
   collectRetainedUploadedFontReferences,
   restoreUploadedFontsForReferences,
 } from './uploadedFontPersistence';
-import type { DocumentFontReference, UploadedFont } from '../editor/document/documentTypes';
-import type { PersistedUploadedFont } from '../editor/fonts/fontModel';
-import type { StoredFavorite } from '../editor/persistence/favoriteLibraryService';
-import type { UploadedFontPersistenceService } from '../editor/persistence/uploadedFontPersistenceService';
+import type { DocumentFontReference, UploadedFont } from '../document/documentTypes';
+import type { PersistedUploadedFont } from '../fonts/fontModel';
+import type { StoredFavorite } from '../persistence/favoriteLibraryService';
+import type { UploadedFontPersistenceService } from '../persistence/uploadedFontPersistenceService';
 
 const { mockLoadByReferences, mockRegisterUploadedFontBytes } = vi.hoisted(() => ({
   mockLoadByReferences: vi.fn(),
   mockRegisterUploadedFontBytes: vi.fn(),
 }));
 
-vi.mock(import('../editor/persistence/uploadedFontPersistenceService'), async () => {
+vi.mock(import('../persistence/uploadedFontPersistenceService'), async () => {
   const actual =
-    await vi.importActual<typeof import('../editor/persistence/uploadedFontPersistenceService')>(
-      '../editor/persistence/uploadedFontPersistenceService',
+    await vi.importActual<typeof import('../persistence/uploadedFontPersistenceService')>(
+      '../persistence/uploadedFontPersistenceService',
     );
   return {
     ...actual,
@@ -27,8 +27,8 @@ vi.mock(import('../editor/persistence/uploadedFontPersistenceService'), async ()
   };
 });
 
-vi.mock(import('../editor/fonts/browserFontLoader'), async () => {
-  const actual = await vi.importActual<typeof import('../editor/fonts/browserFontLoader')>('../editor/fonts/browserFontLoader');
+vi.mock(import('../fonts/browserFontLoader'), async () => {
+  const actual = await vi.importActual<typeof import('../fonts/browserFontLoader')>('../fonts/browserFontLoader');
   return {
     ...actual,
     registerUploadedFontBytes: mockRegisterUploadedFontBytes,

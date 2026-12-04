@@ -7,7 +7,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import App from './App';
-import { useAppStatus } from './app/appStatus';
+import { useAppStatus } from './editor/actions/appStatus';
 import { EDITOR_TAB_LOCK_NAME } from './app/editorTabLock';
 import { BOOT_SHELL_ID } from './bootstrapShell';
 import {

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { UploadedFont } from '../editor/document/documentTypes';
-import type { UploadedFontPersistenceService } from '../editor/persistence/uploadedFontPersistenceService';
-import { parseGoogleFontVariant } from '../editor/fonts/googleFonts/googleFontVariants';
-import { useEditorStore } from '../editor/state/store';
+import type { UploadedFont } from '../document/documentTypes';
+import type { UploadedFontPersistenceService } from '../persistence/uploadedFontPersistenceService';
+import { parseGoogleFontVariant } from '../fonts/googleFonts/googleFontVariants';
+import { useEditorStore } from '../state/store';
 import { reportError, resetAppStatus, useAppStatus } from './appStatus';
 import { importGoogleFont, uploadFont } from './fontActions';
 
@@ -13,14 +13,14 @@ const { mockDownload, mockRegisterFontFile, mockSave } = vi.hoisted(() => ({
   mockSave: vi.fn(),
 }));
 
-vi.mock(import('../editor/fonts/browserFontLoader'), () => ({
+vi.mock(import('../fonts/browserFontLoader'), () => ({
   registerFontFile: mockRegisterFontFile,
 }));
 
-vi.mock(import('../editor/fonts/googleFonts/googleFontImport'), () => ({
+vi.mock(import('../fonts/googleFonts/googleFontImport'), () => ({
   downloadGoogleFontVariants: mockDownload,
 }));
-vi.mock(import('../editor/persistence/uploadedFontPersistenceService'), async (importOriginal) => ({
+vi.mock(import('../persistence/uploadedFontPersistenceService'), async (importOriginal) => ({
   ...(await importOriginal()),
   defaultUploadedFontPersistenceService: { save: mockSave } as unknown as UploadedFontPersistenceService,
 }));

@@ -6,7 +6,7 @@ import { createDefaultProjectDocument, createRectangleItem } from '../editor/doc
 import { defaultFavoriteLibraryService } from '../editor/persistence/favoriteLibraryService';
 import { CANVAS_STORE_NAME, runTransaction } from '../editor/persistence/indexedDbEditorDatabase';
 import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
-import { clearError, resetAppStatus, selectAllStorageRead, useAppStatus } from './appStatus';
+import { clearError, resetAppStatus, selectAllStorageRead, useAppStatus } from '../editor/actions/appStatus';
 import { useFavoritesController } from './useFavoritesController';
 
 const rectangle = createRectangleItem({ id: 'favorite-rectangle', x: 180, y: 240 });

@@ -5,7 +5,7 @@ import { downloadBlob } from '../editor/io/download';
 import { CANVAS_STORE_NAME, runTransaction } from '../editor/persistence/indexedDbEditorDatabase';
 import { discardSetAside, listSetAside, putSetAsideRecord } from '../editor/persistence/setAsideStore';
 import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
-import { resetAppStatus, useAppStatus } from './appStatus';
+import { resetAppStatus, useAppStatus } from '../editor/actions/appStatus';
 import { useSetAside } from './useSetAside';
 
 vi.mock(import('../editor/io/download'), () => ({ downloadBlob: vi.fn(), downloadUrl: vi.fn() }));

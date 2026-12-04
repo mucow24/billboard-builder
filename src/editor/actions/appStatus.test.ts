@@ -5,10 +5,10 @@ import {
   EDITOR_DATABASE_NAME,
   UPLOADED_FONT_STORE_NAME,
   runTransaction,
-} from '../editor/persistence/indexedDbEditorDatabase';
-import type { SetAsideSummary } from '../editor/persistence/setAsideStore';
-import { defaultUploadedFontPersistenceService } from '../editor/persistence/uploadedFontPersistenceService';
-import { createDatabase, freshIndexedDbPerTest } from '../test/fakeIndexedDb';
+} from '../persistence/indexedDbEditorDatabase';
+import type { SetAsideSummary } from '../persistence/setAsideStore';
+import { defaultUploadedFontPersistenceService } from '../persistence/uploadedFontPersistenceService';
+import { createDatabase, freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
 import {
   resetAppStatus,
   selectAllStorageRead,

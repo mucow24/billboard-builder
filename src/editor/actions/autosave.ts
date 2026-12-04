@@ -1,5 +1,5 @@
-import type { ProjectDocument } from '../editor/document/documentTypes';
-import { defaultCanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
+import type { ProjectDocument } from '../document/documentTypes';
+import { defaultCanvasPersistenceService } from '../persistence/canvasPersistenceService';
 import { useAppStatus } from './appStatus';
 import { getErrorMessage } from './errorUtils';
 

@@ -1,12 +1,12 @@
-import { registerFontFile } from '../editor/fonts/browserFontLoader';
+import { registerFontFile } from '../fonts/browserFontLoader';
 import {
   downloadGoogleFontVariants,
   type GoogleFontDownloadRequest,
-} from '../editor/fonts/googleFonts/googleFontImport';
-import { describeGoogleFontVariant } from '../editor/fonts/googleFonts/googleFontVariants';
-import { defaultUploadedFontPersistenceService } from '../editor/persistence/uploadedFontPersistenceService';
-import type { UploadedFont } from '../editor/document/documentTypes';
-import { useEditorStore } from '../editor/state/store';
+} from '../fonts/googleFonts/googleFontImport';
+import { describeGoogleFontVariant } from '../fonts/googleFonts/googleFontVariants';
+import { defaultUploadedFontPersistenceService } from '../persistence/uploadedFontPersistenceService';
+import type { UploadedFont } from '../document/documentTypes';
+import { useEditorStore } from '../state/store';
 import { clearError, reportError } from './appStatus';
 import { getErrorMessage } from './errorUtils';
 

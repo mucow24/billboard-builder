@@ -1,19 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createDefaultProjectDocument } from '../editor/document/documentDefaults';
-import type { ProjectDocument } from '../editor/document/documentTypes';
-import type { CanvasRendererHandle } from '../editor/rendering/renderer/canvasRendererTypes';
-import type { SvgExportWarning } from '../editor/io/svg/svgExportTypes';
-import { runSvgExport } from '../editor/io/svg/browserSvgExport';
-import { downloadBlob, downloadUrl } from '../editor/io/download';
-import { downloadProject } from '../editor/io/projectFile';
-import { useEditorStore } from '../editor/state/store';
+import { createDefaultProjectDocument } from '../document/documentDefaults';
+import type { ProjectDocument } from '../document/documentTypes';
+import type { downloadCanvasAsPng } from '../io/exportPng';
+import type { SvgExportWarning } from '../io/svg/svgExportTypes';
+import { runSvgExport } from '../io/svg/browserSvgExport';
+import { downloadBlob, downloadUrl } from '../io/download';
+import { downloadProject } from '../io/projectFile';
+import { useEditorStore } from '../state/store';
 import { reportError, resetAppStatus, useAppStatus } from './appStatus';
 import { exportPng, exportSvg, saveToJson } from './fileActions';
 
-vi.mock(import('../editor/io/svg/browserSvgExport'), () => ({ runSvgExport: vi.fn() }));
-vi.mock(import('../editor/io/download'), () => ({ downloadBlob: vi.fn(), downloadUrl: vi.fn() }));
-vi.mock(import('../editor/io/projectFile'), () => ({ downloadProject: vi.fn() }));
+vi.mock(import('../io/svg/browserSvgExport'), () => ({ runSvgExport: vi.fn() }));
+vi.mock(import('../io/download'), () => ({ downloadBlob: vi.fn(), downloadUrl: vi.fn() }));
+vi.mock(import('../io/projectFile'), () => ({ downloadProject: vi.fn() }));
 
 const runSvgExportMock = vi.mocked(runSvgExport);
 const downloadBlobMock = vi.mocked(downloadBlob);
@@ -25,6 +25,9 @@ function openInEditor(document: ProjectDocument) {
   useEditorStore.getState().loadDocument(document);
   reportError('An earlier failure.');
 }
+
+/** The renderer showing the canvas, as the PNG export reads it. */
+type CanvasRendererHandle = Parameters<typeof downloadCanvasAsPng>[0];
 
 function errorMessage() {
   return useAppStatus.getState().errorMessage;

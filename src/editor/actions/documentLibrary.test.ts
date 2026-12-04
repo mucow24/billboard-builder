@@ -5,27 +5,27 @@ import { resetAppStatus, useAppStatus } from './appStatus';
 import * as library from './documentLibrary';
 import { answerLeaveRequest, nameForCopy, startDocumentLibrary } from './documentLibrary';
 import { useDocumentLibrarySession, type LeaveChoice, type LeaveRequest } from './documentLibrarySession';
-import { hasUnsavedChanges } from '../editor/document/documentComparison';
+import { hasUnsavedChanges } from '../document/documentComparison';
 import {
   createDefaultProjectDocument,
   createRectangleItem,
   DEFAULT_CANVAS_NAME,
-} from '../editor/document/documentDefaults';
-import { selectCanUndo } from '../editor/core/selectors';
-import { collectLeafItems } from '../editor/document/sceneGraph';
-import { defaultCanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
-import { defaultDocumentLibraryService } from '../editor/persistence/documentLibraryService';
-import { useEditorStore } from '../editor/state/store';
-import { makeFileList } from '../test/clipboard';
-import { clearDocumentLibrary } from '../test/documentLibrary';
-import { resetEditorStore } from '../test/editorStore';
+} from '../document/documentDefaults';
+import { selectCanUndo } from '../core/selectors';
+import { collectLeafItems } from '../document/sceneGraph';
+import { defaultCanvasPersistenceService } from '../persistence/canvasPersistenceService';
+import { defaultDocumentLibraryService } from '../persistence/documentLibraryService';
+import { useEditorStore } from '../state/store';
+import { makeFileList } from '../../test/clipboard';
+import { clearDocumentLibrary } from '../../test/documentLibrary';
+import { resetEditorStore } from '../../test/editorStore';
 
 const { mockDownloadProject, mockReadProjectFile } = vi.hoisted(() => ({
   mockDownloadProject: vi.fn(),
   mockReadProjectFile: vi.fn(),
 }));
 
-vi.mock(import('../editor/io/projectFile'), () => ({
+vi.mock(import('../io/projectFile'), () => ({
   downloadProject: (...args: unknown[]) => mockDownloadProject(...args),
   readProjectFile: (...args: unknown[]) => mockReadProjectFile(...args),
 }));

@@ -8,7 +8,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { useAppStatus } from './app/appStatus';
+import { useAppStatus } from './editor/actions/appStatus';
 import { APP_CLIPBOARD_MIME_TYPE } from './app/clipboard';
 import { createRectangleItem, createTextItem } from './editor/document/documentDefaults';
 import { parseProjectDocument, serializeProjectDocument } from './editor/document/documentSchema';

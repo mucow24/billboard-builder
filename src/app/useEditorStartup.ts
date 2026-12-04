@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 
-import { refreshSetAside, reportFailure, useAppStatus } from './appStatus';
-import { getErrorMessage } from './errorUtils';
-import { loadDocumentLibrarySession } from './documentLibrarySession';
+import { refreshSetAside, reportFailure, useAppStatus } from '../editor/actions/appStatus';
+import { getErrorMessage } from '../editor/actions/errorUtils';
+import { loadDocumentLibrarySession } from '../editor/actions/documentLibrarySession';
 import { runEditorStartup } from './editorStartup';
 import { holdEditorTabLock, OTHER_TAB_NOTICE_DELAY_MS } from './editorTabLock';
-import { restoreUploadedFontsForReferences } from './uploadedFontPersistence';
+import { restoreUploadedFontsForReferences } from '../editor/actions/uploadedFontPersistence';
 import type { UploadedFont } from '../editor/document/documentTypes';
 import { loadBundledFonts } from '../editor/fonts/browserFontLoader';
 import { defaultCanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';

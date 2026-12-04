@@ -1,8 +1,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { refreshSetAside, resetAppStatus, useAppStatus } from './appStatus';
-import { loadDocumentLibrarySession } from './documentLibrarySession';
+import { refreshSetAside, resetAppStatus, useAppStatus } from '../editor/actions/appStatus';
+import { loadDocumentLibrarySession } from '../editor/actions/documentLibrarySession';
 import { useEditorController } from './useEditorController';
 import { useEditorStartup } from './useEditorStartup';
 import { createTextItem } from '../editor/document/documentDefaults';

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { refreshSetAside, reportError, reportFailure } from './appStatus';
-import { restoreUploadedFontsForReferences } from './uploadedFontPersistence';
+import { refreshSetAside, reportError, reportFailure } from '../editor/actions/appStatus';
+import { restoreUploadedFontsForReferences } from '../editor/actions/uploadedFontPersistence';
 import type { DocumentFontReference, UploadedFont } from '../editor/document/documentTypes';
 import { splitFontFamilyVariant } from '../editor/document/fontFamilyVariant';
 import { toFontReference } from '../editor/fonts/fontModel';
@@ -14,7 +14,7 @@ import {
   type FavoriteFont,
 } from '../editor/persistence/favoriteFontsService';
 import { useEditorStore } from '../editor/state/store';
-import { getErrorMessage } from './errorUtils';
+import { getErrorMessage } from '../editor/actions/errorUtils';
 
 /**
  * The imported font files behind the menu row called `name`: the files of the

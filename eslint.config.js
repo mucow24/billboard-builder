@@ -251,7 +251,7 @@ export default tseslint.config(
     // src and the configs, e2e/tsconfig.json for e2e). A promise is awaited,
     // returned, or caught; `void` does not drop one (ignoreVoid: false), since
     // a rejection dropped that way reaches no one. A caught failure belongs on
-    // the app's error surface (`reportFailure` in src/app/appStatus.ts), not in
+    // the app's error surface (`reportFailure` in src/editor/actions/appStatus.ts), not in
     // an empty catch: lint cannot check that, review does.
     files: ['**/*.{ts,tsx}'],
     languageOptions: {

@@ -6,8 +6,8 @@ import {
   selectAutosaveEnabled,
   selectAutosaveHeldBy,
   useAppStatus,
-} from './appStatus';
-import { getErrorMessage } from './errorUtils';
+} from '../editor/actions/appStatus';
+import { getErrorMessage } from '../editor/actions/errorUtils';
 
 async function download(id: string) {
   try {

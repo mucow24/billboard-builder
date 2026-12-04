@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { CanvasRendererHandle } from './editor/rendering/renderer/canvasRendererTypes';
 
-import { clearError, reportFailure, useAppStatus } from './app/appStatus';
+import { clearError, reportFailure, useAppStatus } from './editor/actions/appStatus';
 import {
   answerLeaveRequest,
   copyDocument,
@@ -16,12 +16,12 @@ import {
   renameLibraryDocument,
   revertDocument,
   saveDocument,
-} from './app/documentLibrary';
-import { useDocumentLibrarySession } from './app/documentLibrarySession';
+} from './editor/actions/documentLibrary';
+import { useDocumentLibrarySession } from './editor/actions/documentLibrarySession';
 import { EditorErrorBoundary } from './app/EditorErrorBoundary';
 import { readEditorRuntimeFlags } from './app/editorRuntimeFlags';
-import { copyPngToClipboard, exportPng, exportSvg, importImageFiles, saveToJson } from './app/fileActions';
-import { importGoogleFont, uploadFont } from './app/fontActions';
+import { copyPngToClipboard, exportPng, exportSvg, importImageFiles, saveToJson } from './editor/actions/fileActions';
+import { importGoogleFont, uploadFont } from './editor/actions/fontActions';
 import { useEditorController } from './app/useEditorController';
 import { useEditorStartup } from './app/useEditorStartup';
 import { useKeyHeld } from './editor/input/useKeyHeld';

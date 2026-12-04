@@ -1,17 +1,17 @@
 import { create } from 'zustand';
 
-import type { ProjectDocument } from '../editor/document/documentTypes';
+import type { ProjectDocument } from '../document/documentTypes';
 import {
   defaultCanvasPersistenceService,
   type CanvasPersistenceService,
-} from '../editor/persistence/canvasPersistenceService';
+} from '../persistence/canvasPersistenceService';
 import {
   defaultDocumentLibraryService,
   sortLibraryEntries,
   type DocumentLibraryEntry,
   type DocumentLibraryPreviews,
   type DocumentLibraryService,
-} from '../editor/persistence/documentLibraryService';
+} from '../persistence/documentLibraryService';
 
 /** What is about to be left behind, for the question put to the user. */
 export interface LeaveRequest {

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { reportFailure, useAppStatus, type AutosaveStatus } from './appStatus';
+import { reportFailure, useAppStatus, type AutosaveStatus } from '../editor/actions/appStatus';
 import { useCanvasPersistence } from './useCanvasPersistence';
-import { saveDocument, startDocumentLibrary } from './documentLibrary';
-import { useDocumentLibrarySession } from './documentLibrarySession';
+import { saveDocument, startDocumentLibrary } from '../editor/actions/documentLibrary';
+import { useDocumentLibrarySession } from '../editor/actions/documentLibrarySession';
 import { installEditorShortcuts } from './editorShortcuts';
-import { importImage } from './fileActions';
-import { importGoogleFont } from './fontActions';
+import { importImage } from '../editor/actions/fileActions';
+import { importGoogleFont } from '../editor/actions/fontActions';
 import { useFavoriteFontsController } from './useFavoriteFontsController';
 import { useFavoritesController } from './useFavoritesController';
 import { useMissingGoogleFonts } from './useMissingGoogleFonts';

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 
-import { reportFailure } from './appStatus';
+import { reportFailure } from '../editor/actions/appStatus';
 import type { DocumentFontReference } from '../editor/document/documentTypes';
 import type { GoogleFontDownloadRequest } from '../editor/fonts/googleFonts/googleFontImport';
 import {

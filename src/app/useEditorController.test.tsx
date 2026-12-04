@@ -1,10 +1,10 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { copyPngToClipboard, exportPng, importImageFiles, saveToJson } from './fileActions';
-import { uploadFont } from './fontActions';
-import { answerLeaveRequest, importProjectFile, newDocument } from './documentLibrary';
-import { useDocumentLibrarySession } from './documentLibrarySession';
+import { copyPngToClipboard, exportPng, importImageFiles, saveToJson } from '../editor/actions/fileActions';
+import { uploadFont } from '../editor/actions/fontActions';
+import { answerLeaveRequest, importProjectFile, newDocument } from '../editor/actions/documentLibrary';
+import { useDocumentLibrarySession } from '../editor/actions/documentLibrarySession';
 import { useEditorController } from './useEditorController';
 import { useEditorStartup } from './useEditorStartup';
 import type { CanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
@@ -18,8 +18,8 @@ import {
 import { collectLeafItems } from '../editor/document/sceneGraph';
 import { parseFontSourceName, type PersistedUploadedFont } from '../editor/fonts/fontModel';
 import { useEditorStore } from '../editor/state/store';
-import { resetAppStatus } from './appStatus';
-import { loadDocumentLibrarySession } from './documentLibrarySession';
+import { resetAppStatus } from '../editor/actions/appStatus';
+import { loadDocumentLibrarySession } from '../editor/actions/documentLibrarySession';
 import { defaultDocumentLibraryService } from '../editor/persistence/documentLibraryService';
 import { makeFileList } from '../test/clipboard';
 import { clearDocumentLibrary } from '../test/documentLibrary';

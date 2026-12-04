@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
-import { reportFailure } from './appStatus';
-import { autosaveWorkingCopy, markAutosavePending } from './autosave';
+import { reportFailure } from '../editor/actions/appStatus';
+import { autosaveWorkingCopy, markAutosavePending } from '../editor/actions/autosave';
 import type { ProjectDocument } from '../editor/document/documentTypes';
 
 interface UseCanvasPersistenceArgs {

@@ -1,4 +1,4 @@
-import { reportFailure } from './appStatus';
+import { reportFailure } from '../editor/actions/appStatus';
 import {
   APP_CLIPBOARD_MIME_TYPE,
   readSelectionFromClipboardData,

@@ -1,7 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { resetAppStatus } from './appStatus';
+import { resetAppStatus } from '../editor/actions/appStatus';
 import { useEditorController } from './useEditorController';
 import { createDefaultProjectDocument, createTextItem } from '../editor/document/documentDefaults';
 import type { DocumentFontReference, UploadedFont } from '../editor/document/documentTypes';

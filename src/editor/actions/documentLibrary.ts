@@ -8,19 +8,19 @@ import {
 } from './documentLibrarySession';
 import { getErrorMessage } from './errorUtils';
 import { restoreUploadedFontsForReferences } from './uploadedFontPersistence';
-import { hasUnsavedChanges } from '../editor/document/documentComparison';
+import { hasUnsavedChanges } from '../document/documentComparison';
 import {
   createDefaultProjectDocument,
   DEFAULT_CANVAS_NAME,
-} from '../editor/document/documentDefaults';
-import type { DocumentFontReference, ProjectDocument } from '../editor/document/documentTypes';
-import { sanitizeBasename } from '../editor/io/filename';
-import { downloadProject, readProjectFile } from '../editor/io/projectFile';
+} from '../document/documentDefaults';
+import type { DocumentFontReference, ProjectDocument } from '../document/documentTypes';
+import { sanitizeBasename } from '../io/filename';
+import { downloadProject, readProjectFile } from '../io/projectFile';
 import {
   defaultDocumentLibraryService,
   type DocumentLibraryEntry,
-} from '../editor/persistence/documentLibraryService';
-import { useEditorStore } from '../editor/state/store';
+} from '../persistence/documentLibraryService';
+import { useEditorStore } from '../state/store';
 
 /*
  * The document library, as the editor uses it: saving the document in the

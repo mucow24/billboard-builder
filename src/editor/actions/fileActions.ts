@@ -1,16 +1,17 @@
-import type { CanvasRendererHandle } from '../editor/rendering/renderer/canvasRendererTypes';
-
-import { copyCanvasToClipboard, downloadCanvasAsPng } from '../editor/io/exportPng';
-import { downloadBlob } from '../editor/io/download';
-import { runSvgExport } from '../editor/io/svg/browserSvgExport';
-import { formatSvgExportWarnings } from '../editor/io/svg/svgExportMessages';
-import { sanitizeBasename } from '../editor/io/filename';
-import { importImageFile } from '../editor/io/images';
-import { downloadProject } from '../editor/io/projectFile';
-import { createImageItem, DEFAULT_CANVAS_NAME } from '../editor/document/documentDefaults';
-import { useEditorStore } from '../editor/state/store';
+import { copyCanvasToClipboard, downloadCanvasAsPng } from '../io/exportPng';
+import { downloadBlob } from '../io/download';
+import { runSvgExport } from '../io/svg/browserSvgExport';
+import { formatSvgExportWarnings } from '../io/svg/svgExportMessages';
+import { sanitizeBasename } from '../io/filename';
+import { importImageFile } from '../io/images';
+import { downloadProject } from '../io/projectFile';
+import { createImageItem, DEFAULT_CANVAS_NAME } from '../document/documentDefaults';
+import { useEditorStore } from '../state/store';
 import { clearError, reportError } from './appStatus';
 import { getErrorMessage } from './errorUtils';
+
+/** The renderer showing the canvas, as the PNG export reads it. */
+type CanvasRendererHandle = Parameters<typeof downloadCanvasAsPng>[0];
 
 /*
  * Bringing images in and getting the canvas out as a file: each works on the

@@ -3,8 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, vi } from 'vitest';
 
 import App from '../App';
-import { resetAppStatus } from '../app/appStatus';
-import { resetDocumentLibrarySession } from '../app/documentLibrarySession';
+import { resetAppStatus } from '../editor/actions/appStatus';
+import { resetDocumentLibrarySession } from '../editor/actions/documentLibrarySession';
 import { createDefaultProjectDocument } from '../editor/document/documentDefaults';
 import type { CanvasNode, ProjectDocument } from '../editor/document/documentTypes';
 import { collectLeafItems } from '../editor/document/sceneGraph';
