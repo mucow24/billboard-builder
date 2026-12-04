@@ -17,6 +17,10 @@ export { expect };
  *   is recorded on it as a `console-error` annotation, which the gate's e2e
  *   summary counts, so a full run shows which tests produce them before
  *   deciding whether they should fail too.
+ * - A request to the test server that failed, other than one its page
+ *   cancelled (ERR_ABORTED), is recorded as a `request-failed` annotation,
+ *   `<UTC time> <error> <path>`, which the gate's summary groups by error and
+ *   worker (B30 in docs/reviews/bug-followups.md).
  */
 interface ErrorCheckFixtures {
   /** Lets uncaught page errors whose `Name: message` matches `pattern` pass. */
@@ -44,10 +48,16 @@ interface PageError {
 // lint would take for a React hook.
 export const test = base.extend<ErrorCheckFixtures>({
   pageErrorCheck: [
-    async ({ context }, run, testInfo) => {
+    async ({ context, baseURL }, run, testInfo) => {
       const allowed: RegExp[] = [];
       const pageErrors: PageError[] = [];
       const consoleErrors = new Set<string>();
+      const failedRequests: string[] = [];
+      context.on('requestfailed', (request) => {
+        const error = request.failure()?.errorText ?? 'unknown';
+        if (error === 'net::ERR_ABORTED' || !baseURL || !request.url().startsWith(baseURL)) return;
+        failedRequests.push(`${new Date().toISOString()} ${error} ${request.url().slice(baseURL.length)}`);
+      });
       context.on('weberror', (webError) => {
         const error = webError.error();
         const summary = `${error.name}: ${error.message}`;
@@ -63,6 +73,9 @@ export const test = base.extend<ErrorCheckFixtures>({
 
       for (const description of [...consoleErrors].slice(0, MAX_CONSOLE_ERRORS)) {
         testInfo.annotations.push({ type: 'console-error', description });
+      }
+      for (const description of failedRequests.slice(0, MAX_CONSOLE_ERRORS)) {
+        testInfo.annotations.push({ type: 'request-failed', description: description.slice(0, MAX_MESSAGE_LENGTH) });
       }
       const unexpected = pageErrors.filter(({ summary }) => !allowed.some((pattern) => summary.search(pattern) >= 0));
       if (unexpected.length > 0) {

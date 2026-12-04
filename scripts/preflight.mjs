@@ -207,8 +207,9 @@ function* reportTests(suites, describes) {
  * The gate's summary of a Playwright JSON report, as lines: wall time and
  * outcome counts, the `slowest` slowest tests (every attempt counted), the
  * tests that passed only on retry, how many tests logged console errors,
- * with the `consoleMessages` most frequent messages, and how long the text
- * shaper took to load where a test recorded it.
+ * with the `consoleMessages` most frequent messages, the failed requests to
+ * the test server by error, and how long the text shaper took to load where a
+ * test recorded it.
  */
 export function summarizeE2eReport(report, { slowest = 10, consoleMessages = 10 } = {}) {
   const { stats = {} } = report;
@@ -252,6 +253,32 @@ export function summarizeE2eReport(report, { slowest = 10, consoleMessages = 10 
         .sort((a, b) => b[1] - a[1])
         .slice(0, consoleMessages)
         .map(([message, count]) => `    ${String(count).padStart(4)} tests  ${message}`),
+    );
+  }
+
+  // e2e/support/test.ts records each failed request to the test server as a
+  // `request-failed` annotation of its attempt, "<UTC time> <error> <path>".
+  // One error in several workers at one moment is an event on the machine,
+  // not in one test (B30). test-results/e2e-server.log has the server's side.
+  const failures = new Map();
+  for (const { test } of tests) {
+    for (const result of test.results ?? []) {
+      for (const { description } of (result.annotations ?? []).filter((a) => a.type === "request-failed")) {
+        const [time, error] = description.split(" ");
+        const entry = failures.get(error) ?? { tests: new Set(), workers: new Set(), times: [] };
+        entry.tests.add(test);
+        entry.workers.add(result.workerIndex);
+        entry.times.push(time);
+        failures.set(error, entry);
+      }
+    }
+  }
+  lines.push(`  Failed requests to the test server${failures.size ? " (UTC; see test-results/e2e-server.log):" : ": none."}`);
+  for (const [error, { tests: inTests, workers, times }] of failures) {
+    times.sort();
+    const span = times.length > 1 ? `${times[0].slice(11, 23)} to ${times.at(-1).slice(11, 23)}` : times[0].slice(11, 23);
+    lines.push(
+      `    ${error}: ${times.length} in ${inTests.size} tests, workers ${[...workers].sort((a, b) => a - b).join(", ")}, ${span}`,
     );
   }
 

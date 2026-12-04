@@ -216,6 +216,34 @@ describe("summarizeE2eReport", () => {
       "  Console errors in 3 tests, 3 distinct; most frequent 2:",
       "       2 tests  404 /a.png",
       "       1 tests  WebGL lost",
+      "  Failed requests to the test server: none.",
+    ]);
+  });
+
+  it("groups failed requests to the test server by error, with their tests, workers and times", () => {
+    const failed = (workerIndex, ...descriptions) => ({
+      ...result("passed", 1_000),
+      workerIndex,
+      annotations: descriptions.map((description) => ({ type: "request-failed", description })),
+    });
+    const spec = (line, ...results) => ({ title: `t${line}`, file: "a.spec.ts", line, tests: [{ status: "expected", results }] });
+    const lines = summarizeE2eReport({
+      ...REPORT,
+      suites: [
+        {
+          title: "a.spec.ts",
+          file: "a.spec.ts",
+          specs: [
+            spec(1, failed(6, "2026-12-04T21:46:19.402Z net::ERR_NETWORK_CHANGED /assets/B.ttf", "2026-12-04T21:46:19.390Z net::ERR_NETWORK_CHANGED /assets/A.ttf")),
+            spec(2, failed(0, "2026-12-04T21:46:19.395Z net::ERR_NETWORK_CHANGED /assets/C.ttf"), failed(3, "2026-12-04T21:50:01.000Z net::ERR_CONNECTION_FAILED /?bb-test=1")),
+          ],
+        },
+      ],
+    });
+    expect(lines.slice(-3)).toEqual([
+      "  Failed requests to the test server (UTC; see test-results/e2e-server.log):",
+      "    net::ERR_NETWORK_CHANGED: 3 in 2 tests, workers 0, 6, 21:46:19.390 to 21:46:19.402",
+      "    net::ERR_CONNECTION_FAILED: 1 in 1 tests, workers 3, 21:50:01.000",
     ]);
   });
 
@@ -234,6 +262,10 @@ describe("summarizeE2eReport", () => {
     const quiet = { title: "quiet", file: "a.spec.ts", line: 1, tests: [{ status: "expected", results: [result("passed", 1_000)] }] };
     const lines = summarizeE2eReport({ ...REPORT, suites: [{ title: "a.spec.ts", file: "a.spec.ts", specs: [quiet, quiet] }] });
     expect(lines).toContain("  Slowest 2 tests:");
-    expect(lines.slice(-2)).toEqual(["  Passed only on retry: none.", "  Console errors: none."]);
+    expect(lines.slice(-3)).toEqual([
+      "  Passed only on retry: none.",
+      "  Console errors: none.",
+      "  Failed requests to the test server: none.",
+    ]);
   });
 });
