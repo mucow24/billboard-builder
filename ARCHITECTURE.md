@@ -91,6 +91,8 @@ The favorites (`billboard-builder:favorites:v1`, and `billboard-builder:template
 
 The library shares the store with the working copy on purpose. A store of its own would need a new database version, and a build that still opens the old version cannot open the database at all.
 
+The database is at version 3. Every upgrade only creates the stores that are missing and never deletes or rewrites a record; version 3 exists to repair version-2 databases that lacked `uploaded-fonts`. Each connection closes when a newer version asks for the database. Builds from before version 3 do not, so while a tab of one is open the upgrade waits: the app then shows a notice asking to close its other tabs, and goes on by itself once they are closed (`onUpgradeBlockedChange`).
+
 Every read and write goes through `runTransaction` (`src/editor/persistence/indexedDbEditorDatabase.ts`): one transaction on one store, resolved only once it has committed, with the database closed whether it commits, fails or aborts. Unit tests run it on `fake-indexeddb` with real timers (`src/test/fakeIndexedDb.ts`).
 
 ### Invariants

@@ -2,14 +2,53 @@ export const EDITOR_DATABASE_NAME = 'billboard-builder';
 export const CANVAS_STORE_NAME = 'canvas';
 export const UPLOADED_FONT_STORE_NAME = 'uploaded-fonts';
 const OBJECT_STORE_NAMES = [CANVAS_STORE_NAME, UPLOADED_FONT_STORE_NAME] as const;
-const EDITOR_DATABASE_VERSION = 2;
+/**
+ * Every upgrade creates the stores that are missing and touches nothing else.
+ * Version 3 exists only to run that again: a version-2 database could lack a
+ * store, and nothing upgraded it.
+ */
+const EDITOR_DATABASE_VERSION = 3;
 
 export type EditorObjectStoreName = (typeof OBJECT_STORE_NAMES)[number];
+
+/** Opens that wait for a connection to an older version to close. */
+const blockedOpens = new Set<IDBOpenDBRequest>();
+const upgradeBlockedListeners = new Set<(blocked: boolean) => void>();
+
+function setOpenBlocked(request: IDBOpenDBRequest, blocked: boolean) {
+  const wasBlocked = blockedOpens.size > 0;
+  if (blocked) {
+    blockedOpens.add(request);
+  } else {
+    blockedOpens.delete(request);
+  }
+  const isBlocked = blockedOpens.size > 0;
+  if (isBlocked !== wasBlocked) {
+    for (const listener of upgradeBlockedListeners) {
+      listener(isBlocked);
+    }
+  }
+}
+
+/**
+ * Calls `listener` with true when opening the database has to wait because
+ * another tab holds a connection to an older version and does not close it
+ * (a build from before version 3, which did not listen for that), and with
+ * false once no open waits any more: the open then goes on by itself.
+ * Returns a function that stops the calls.
+ */
+export function onUpgradeBlockedChange(listener: (blocked: boolean) => void): () => void {
+  upgradeBlockedListeners.add(listener);
+  return () => {
+    upgradeBlockedListeners.delete(listener);
+  };
+}
 
 export function hasIndexedDb(): boolean {
   return typeof indexedDB !== 'undefined';
 }
 
+/** Creates the stores the database lacks. Never deletes or rewrites a record. */
 function ensureObjectStores(database: IDBDatabase) {
   for (const storeName of OBJECT_STORE_NAMES) {
     if (!database.objectStoreNames.contains(storeName)) {
@@ -26,14 +65,25 @@ function openEditorDatabase(): Promise<IDBDatabase> {
     }
 
     const request = indexedDB.open(EDITOR_DATABASE_NAME, EDITOR_DATABASE_VERSION);
+    request.onblocked = () => {
+      setOpenBlocked(request, true);
+    };
     request.onerror = () => {
+      setOpenBlocked(request, false);
       reject(request.error ?? new Error('Failed to open IndexedDB database.'));
     };
     request.onupgradeneeded = () => {
       ensureObjectStores(request.result);
     };
     request.onsuccess = () => {
-      resolve(request.result);
+      setOpenBlocked(request, false);
+      const database = request.result;
+      // A newer build is upgrading the database: close, so that it is not kept
+      // waiting. A transaction under way still finishes first.
+      database.onversionchange = () => {
+        database.close();
+      };
+      resolve(database);
     };
   });
 }
