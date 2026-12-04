@@ -338,6 +338,41 @@ describe('useEditorShortcuts', () => {
     });
   });
 
+  it('pastes copies of locked items unlocked, down to the items inside a group', () => {
+    const lockedRectangle = createRectangleItem({ id: 'locked-rectangle', locked: true });
+    const lockedChild = createTextItem({ id: 'locked-child', locked: true });
+    const unlockedChild = createRectangleItem({ id: 'unlocked-child' });
+    const lockedGroup = { ...createGroupNode([lockedChild, unlockedChild]), id: 'locked-group', locked: true };
+    resetEditorStore({
+      document: { ...createDefaultProjectDocument(), nodes: [lockedRectangle, lockedGroup] },
+      session: { selectedNodeIds: [lockedRectangle.id, lockedGroup.id] },
+    });
+    const { applyTransaction, deleteSelectedNodes } = useEditorStore.getState();
+    renderHook(() =>
+      useEditorShortcuts({ ...createShortcutHarness().args, applyTransaction, deleteSelectedNodes }),
+    );
+    const clipboardData = makeClipboardData();
+
+    dispatchCopy(document.body, clipboardData);
+    dispatchPaste(document.body, clipboardData);
+
+    const { editor } = useEditorStore.getState();
+    const [rectangle, group, pastedRectangle, pastedGroup] = editor.document.nodes;
+    expect([rectangle!.locked, group!.locked]).toEqual([true, true]);
+    expect(editor.session.selectedNodeIds).toEqual([pastedRectangle!.id, pastedGroup!.id]);
+    expect(pastedRectangle).toMatchObject({ kind: 'rectangle', locked: false });
+    expect(pastedGroup).toMatchObject({
+      kind: 'group',
+      locked: false,
+      children: [
+        expect.objectContaining({ kind: 'text', locked: false }),
+        expect.objectContaining({ kind: 'rectangle', locked: false }),
+      ],
+    });
+    // The originals inside the copied group keep their locks.
+    expect(getNodeById(editor.document.nodes, lockedChild.id)?.locked).toBe(true);
+  });
+
   describe('pasting text into the real store', () => {
     const posterSans: UploadedFont = {
       family: 'Poster Sans',

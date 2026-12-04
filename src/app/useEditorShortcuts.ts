@@ -8,7 +8,7 @@ import {
 import { getShortcutKey } from './shortcutKey';
 import { isEditableTarget, isTextEntryTarget } from '../editor/rendering/domUtils';
 import { getFirstImageFileFromClipboardData } from '../editor/io/images';
-import { cloneCanvasNode, getNodeIds } from '../editor/document/sceneGraph';
+import { cloneCanvasNode, getNodeIds, unlockCanvasNode } from '../editor/document/sceneGraph';
 import type { CanvasTool } from '../editor/document/documentTypes';
 import { useEditorStore, type EditorStoreState } from '../editor/state/store';
 import { selectSelectedNodes } from '../editor/core/selectors';
@@ -264,7 +264,9 @@ export function useEditorShortcuts({
         const nextPasteCount = pasteStateRef.current?.payload === payload ? pasteStateRef.current.count + 1 : 1;
         pasteStateRef.current = { payload, count: nextPasteCount };
         event.preventDefault();
-        const clones = pastedNodes.map((node) => cloneCanvasNode(node, 24 * nextPasteCount));
+        const clones = pastedNodes.map((node) =>
+          unlockCanvasNode(cloneCanvasNode(node, 24 * nextPasteCount))
+        );
         applyTransaction([
           {
             family: 'document' as const,

@@ -516,6 +516,34 @@ describe('editor store history', () => {
     expect(result).toEqual([]);
   });
 
+  it('duplicates locked items unlocked, down to the items inside a group', () => {
+    const lockedRectangle = createRectangleItem({ id: 'locked-rectangle', locked: true });
+    const lockedChild = createTextItem({ id: 'locked-child', locked: true });
+    const unlockedChild = createRectangleItem({ id: 'unlocked-child' });
+    const lockedGroup = { ...createGroupNode([lockedChild, unlockedChild]), id: 'locked-group', locked: true };
+    resetEditorStore({
+      document: { ...createDefaultProjectDocument(), nodes: [lockedRectangle, lockedGroup] },
+      session: { selectedNodeIds: [lockedRectangle.id, lockedGroup.id] },
+    });
+
+    useEditorStore.getState().duplicateSelectedNodes();
+
+    const [rectangle, group, copiedRectangle, copiedGroup] = getEditorState().document.nodes;
+    expect([rectangle!.locked, group!.locked]).toEqual([true, true]);
+    expect(getEditorState().session.selectedNodeIds).toEqual([copiedRectangle!.id, copiedGroup!.id]);
+    expect(copiedRectangle).toMatchObject({ kind: 'rectangle', locked: false });
+    expect(copiedGroup).toMatchObject({
+      kind: 'group',
+      locked: false,
+      children: [
+        expect.objectContaining({ kind: 'text', locked: false }),
+        expect.objectContaining({ kind: 'rectangle', locked: false }),
+      ],
+    });
+    // The originals inside the duplicated group keep their locks.
+    expect(getNodeById(getEditorState().document.nodes, lockedChild.id)?.locked).toBe(true);
+  });
+
   it('nudges selected group descendants while leaving locked items in place', () => {
     const movable = createRectangleItem({ id: 'movable', x: 20, y: 30 });
     const locked = createRectangleItem({ id: 'locked', x: 80, y: 90, locked: true });

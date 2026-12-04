@@ -28,6 +28,7 @@ import {
   hasLockedAncestor,
   isGroupNode,
   resolveActionNodeIds,
+  unlockCanvasNode,
   type NodeEntry,
 } from '../document/sceneGraph';
 import type {
@@ -316,7 +317,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       const clones: CanvasNode[] = [];
       const insertActions = [...entriesByParent].map(([parentId, entries]) => {
         const sortedEntries = entries.slice().sort((left, right) => left.index - right.index);
-        const parentClones = sortedEntries.map(({ node }) => cloneCanvasNode(node));
+        const parentClones = sortedEntries.map(({ node }) => unlockCanvasNode(cloneCanvasNode(node)));
         clones.push(...parentClones);
         return {
           family: 'document' as const,
