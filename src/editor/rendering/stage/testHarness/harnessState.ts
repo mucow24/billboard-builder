@@ -3,7 +3,7 @@ import { getItemDisplayKind, isLineItem } from '../../../document/polygonVertice
 import { getRenderBox } from '../../../geometry/renderBox';
 import { localToStage, type Point } from '../../../geometry/transform2d';
 import type { InteractionSession } from '../../interaction/interactionSession';
-import type { ImageCropSessionState } from '../../interaction/useCropSession';
+import type { CropMode } from '../../interaction/cropDrag';
 import { getShapeOverlayHandlePoints } from '../overlays/overlayGeometry';
 import type { BBTestBox, BBTestSelectedItem, BBTestState, BBTestTurnedBox } from './types';
 
@@ -19,7 +19,7 @@ export interface HarnessInputs {
   viewportSize: { width: number; height: number };
   session: InteractionSession | null;
   previewItem: CanvasItem | null;
-  cropSession: ImageCropSessionState | null;
+  cropMode: CropMode | null;
   selectedNodeIds: string[];
   renderedItems: CanvasItem[];
   renderedSelectedItems: CanvasItem[];
@@ -79,12 +79,12 @@ function sessionHandle(session: InteractionSession | null): string | null {
 }
 
 export function buildHarnessState(inputs: HarnessInputs, scene: SceneFacts): BBTestState {
-  const { cropSession, groupOverlayFrame, session } = inputs;
+  const { cropMode, groupOverlayFrame, session } = inputs;
   return {
     ready: inputs.rendererReady && scene.canvasPresent,
     viewport: { zoom: inputs.zoom, rasterZoom: inputs.rasterZoom, panX: inputs.pan.x, panY: inputs.pan.y },
     stageSize: { width: inputs.viewportSize.width, height: inputs.viewportSize.height },
-    sessionKind: cropSession ? 'image-crop' : (session?.kind ?? null),
+    sessionKind: cropMode ? 'image-crop' : (session?.kind ?? null),
     sessionHandle: sessionHandle(session),
     selectedNodeIds: [...inputs.selectedNodeIds],
     renderedItemCount: inputs.renderedItems.length,
@@ -104,13 +104,13 @@ export function buildHarnessState(inputs: HarnessInputs, scene: SceneFacts): BBT
     groupHandleViewportPoints: inputs.groupHandleViewportPoints,
     groupRotaterViewportPoint: inputs.groupRotaterViewportPoint,
     subgroupOutlineFrames: inputs.subgroupOutlineFrames.map((frame) => ({ ...frame.bounds })),
-    cropSession: cropSession
+    cropSession: cropMode
       ? {
-          crop: cropSession.crop,
-          previewItem: turnedBox(cropSession.previewItem),
-          fullImageItem: turnedBox(cropSession.fullImageItem),
-          cropHandlePoints: getShapeOverlayHandlePoints(cropSession.previewItem, inputs.zoom),
-          fullImageHandlePoints: getShapeOverlayHandlePoints(cropSession.fullImageItem, inputs.zoom),
+          crop: cropMode.previewItem.crop,
+          previewItem: turnedBox(cropMode.previewItem),
+          fullImageItem: turnedBox(cropMode.fullImageItem),
+          cropHandlePoints: getShapeOverlayHandlePoints(cropMode.previewItem, inputs.zoom),
+          fullImageHandlePoints: getShapeOverlayHandlePoints(cropMode.fullImageItem, inputs.zoom),
           cropHandleViewportPoints: inputs.cropHandleViewportPoints,
           fullImageHandleViewportPoints: inputs.cropFullImageHandleViewportPoints,
           fullImageRotaterViewportPoint: inputs.cropFullImageRotaterViewportPoint,

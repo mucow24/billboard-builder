@@ -26,7 +26,6 @@ import type { Point } from '../../geometry/transform2d';
 import {
   buildCropPanSnapCandidates,
   buildCropResizeSnapCandidates,
-  buildCroppedImagePreviewItem,
   buildFullImageTransformItem,
   buildImageCropCommitChanges,
   buildImagePreviewItem,
@@ -589,7 +588,7 @@ function runCropFull(preview: ImageCanvasItem, start: InteractionSession, moves:
     if (!('previewItem' in resolved) || resolved.previewItem?.kind !== 'image') continue;
     guides = start.kind === 'rotate' ? [] : resolved.guides;
     full = resolved.previewItem;
-    nextPreview = buildCroppedImagePreviewItem(preview, buildSourceTransformFromFullImageItem(preview, full));
+    nextPreview = buildImagePreviewItem(preview, buildSourceTransformFromFullImageItem(preview, full));
   }
   return { guides, previewItem: nextPreview, fullImageItem: full };
 }

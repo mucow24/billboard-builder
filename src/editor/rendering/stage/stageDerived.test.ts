@@ -26,7 +26,7 @@ describe('stageDerived', () => {
       renderedSelectedItems: [first, second],
       renderedSelectionFrame: groupFrame,
       selectedRenderedItem: first,
-      cropSession: null,
+      cropMode: null,
       session: null,
       zoom: 1,
       viewport,

@@ -6,9 +6,9 @@ import type { CanvasItem, ImageCanvasItem, SnapRect } from '../../document/docum
 import {
   buildCropPanSnapCandidates,
   buildCropResizeSnapCandidates,
-  buildCroppedImagePreviewItem,
   buildFullImageTransformItem,
   buildImageCropCommitChanges,
+  buildImagePreviewItem,
   panImageUnderCrop,
   resizeImageCrop,
 } from './imageCropGeometry';
@@ -94,7 +94,7 @@ describe('image crop geometry', () => {
     };
 
     expect(
-      buildCroppedImagePreviewItem(item, item.sourceTransform),
+      buildImagePreviewItem(item, item.sourceTransform),
     ).toMatchObject({
       x: item.x,
       y: item.y,
@@ -129,7 +129,7 @@ describe('image crop geometry', () => {
       rotation: 0,
     };
 
-    expect(buildCroppedImagePreviewItem(item, item.sourceTransform)).toMatchObject({
+    expect(buildImagePreviewItem(item, item.sourceTransform)).toMatchObject({
       crop: {
         x: 20,
         y: 10,
@@ -792,7 +792,7 @@ describe('image crop geometry', () => {
     });
 
     it('resizes the whole picture without changing the drawn box', () => {
-      const preview = buildCroppedImagePreviewItem(createScaledItem(), {
+      const preview = buildImagePreviewItem(createScaledItem(), {
         x: -80,
         y: -40,
         width: 480,

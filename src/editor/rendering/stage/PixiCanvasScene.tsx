@@ -15,7 +15,7 @@ import { localToStage, type Point } from '../../geometry/transform2d';
 import type { InteractionSession } from '../interaction/interactionSession';
 import type { RenderableCanvasItem } from '../interaction/renderAdapter';
 import type { StagePointerEvent, StageHandle } from '../interaction/stageTypes';
-import type { ImageCropSessionState } from '../interaction/useCropSession';
+import type { CropMode } from '../interaction/cropDrag';
 import { normalizePixiEvent } from './normalizePixiEvent';
 import { createStageHandle } from './stageHandle';
 
@@ -76,7 +76,7 @@ interface PixiCanvasSceneProps {
     pointer: Point,
   ) => void;
   commitCropSession: () => boolean;
-  cropSession: ImageCropSessionState | null;
+  cropMode: CropMode | null;
   document: ProjectDocument;
   groupOverlayFrame: {
     bounds: { x: number; y: number; width: number; height: number };
@@ -145,7 +145,7 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
       beginResize,
       beginRotate,
       commitCropSession,
-      cropSession,
+      cropMode,
       document: doc,
       groupOverlayFrame,
       guides,
@@ -243,8 +243,8 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
     );
 
     // --- Filter cropped item out of normal rendering -----------------------
-    const sceneItems = cropSession
-      ? renderedItems.filter((item) => item.id !== cropSession.itemId)
+    const sceneItems = cropMode
+      ? renderedItems.filter((item) => item.id !== cropMode.itemId)
       : renderedItems;
     useExportCapture({
       enabled: exposeExportCapture,
@@ -478,10 +478,10 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
                 />
               </pixiContainer>
               {/* The image being cropped is content too; its controls are not. */}
-              {cropSession ? (
+              {cropMode ? (
                 <PixiImageCropContent
-                  fullImageItem={cropSession.fullImageItem}
-                  previewItem={cropSession.previewItem}
+                  fullImageItem={cropMode.fullImageItem}
+                  previewItem={cropMode.previewItem}
                   rasterZoom={rasterZoom}
                   devicePixelRatio={devicePixelRatio}
                 />
@@ -505,17 +505,17 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
             {/* Hover outline (below the selection and its handles) */}
             {hoverOutline ? <PixiHoverOutline outline={hoverOutline} zoom={zoom} /> : null}
             {/* Crop overlay (replaces selection overlay when active) */}
-            {cropSession ? (
+            {cropMode ? (
               <PixiImageCropOverlay
                 beginCropFullResize={beginCropFullResize}
                 beginCropFullRotate={beginCropFullRotate}
                 beginCropPan={beginCropPan}
                 beginCropResize={beginCropResize}
                 commitCropSession={commitCropSession}
-                fullImageItem={cropSession.fullImageItem}
+                fullImageItem={cropMode.fullImageItem}
                 lastClickRef={lastClickRef}
                 pressSerialRef={pressSerialRef}
-                previewItem={cropSession.previewItem}
+                previewItem={cropMode.previewItem}
                 toCanvasPointer={toCanvasPointer}
                 zoom={zoom}
               />

@@ -4,7 +4,7 @@ import { rotateGroupPointerDelta, type InteractionSession } from '../interaction
 import { getGroupResizeFrame } from '../interaction/groupTransforms';
 import { constrain } from '../interaction/modifiers';
 import { getSelectionFrameForRotation } from '../interaction/selectionGeometry';
-import type { ImageCropSessionState } from '../interaction/useCropSession';
+import type { CropMode } from '../interaction/cropDrag';
 import {
   getCanvasOverlayMetrics,
   getGroupTransformBox,
@@ -68,12 +68,12 @@ export function buildStageDerivedState(params: {
    * or group, or a marquee is still selecting it.
    */
   hideTransformHandles?: boolean;
-  cropSession: ImageCropSessionState | null;
+  cropMode: CropMode | null;
   session: InteractionSession | null;
   zoom: number;
   viewport: StageViewportAdapter;
 }) {
-  const { cropSession } = params;
+  const { cropMode } = params;
   const overlayMetrics = getCanvasOverlayMetrics(params.zoom);
   const groupOverlayFrame = getGroupOverlayFrame({
     renderedGroupBounds: params.renderedGroupBounds,
@@ -95,36 +95,36 @@ export function buildStageDerivedState(params: {
   const groupRotaterViewportPoint = groupHandlePoints
     ? params.viewport.toViewportPoint(groupHandlePoints.rotater)
     : null;
-  const cropHandleViewportPoints = cropSession
+  const cropHandleViewportPoints = cropMode
     ? Object.fromEntries(
         RESIZE_HANDLE_NAMES.map((handle) => [
           handle,
           params.viewport.toViewportPoint(
             getShapeOverlayHandlePoints(
-              cropSession.previewItem,
+              cropMode.previewItem,
               params.zoom,
             )[handle],
           ),
         ]),
       )
     : null;
-  const cropFullImageHandleViewportPoints = cropSession
+  const cropFullImageHandleViewportPoints = cropMode
     ? Object.fromEntries(
         RESIZE_HANDLE_NAMES.map((handle) => [
           handle,
           params.viewport.toViewportPoint(
             getShapeOverlayHandlePoints(
-              cropSession.fullImageItem,
+              cropMode.fullImageItem,
               params.zoom,
             )[handle],
           ),
         ]),
       )
     : null;
-  const cropFullImageRotaterViewportPoint = cropSession
+  const cropFullImageRotaterViewportPoint = cropMode
     ? params.viewport.toViewportPoint(
         getShapeOverlayHandlePoints(
-          cropSession.fullImageItem,
+          cropMode.fullImageItem,
           params.zoom,
         ).rotater,
       )

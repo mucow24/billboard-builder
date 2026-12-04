@@ -215,7 +215,7 @@ function selectAll(initialItems: CanvasItem[]) {
       renderedSelectedItems: rendered(),
       renderedSelectionFrame: selectionFrame(),
       selectedRenderedItem: null,
-      cropSession: null,
+      cropMode: null,
       session,
       zoom: ZOOM,
       viewport,
