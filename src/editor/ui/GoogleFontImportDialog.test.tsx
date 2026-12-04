@@ -4,11 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GoogleFontFamily } from '../fonts/googleFonts/googleFontsApi';
 import { parseGoogleFontVariant } from '../fonts/googleFonts/googleFontVariants';
-import {
-  GoogleFontImportDialog,
-  type GoogleFontImportRequest,
-  type GoogleFontImportResult,
-} from './GoogleFontImportDialog';
+import { GoogleFontImportDialog } from './GoogleFontImportDialog';
+import type { GoogleFontImportRequest, GoogleFontImportResult } from './useGoogleFontDownload';
 import { findNestedInteractive } from '../../test/nestedInteractive';
 
 const { mockLoadCatalog, mockLoadPreview, mockReleasePreviews } = vi.hoisted(() => ({
