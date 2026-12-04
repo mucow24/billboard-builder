@@ -21,6 +21,9 @@ export default defineConfig(({ mode }) => ({
     globals: true,
     setupFiles: './src/test/setup.ts',
     exclude: ['**/e2e/**', '.claude/**', 'node_modules/**'],
+    // @pixi/react imports `react-reconciler/constants` without an extension,
+    // which Node's own loader cannot resolve; Vite's can.
+    server: { deps: { inline: ['@pixi/react'] } },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],

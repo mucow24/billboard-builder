@@ -1,6 +1,6 @@
 import { MIN_LINE_STROKE_WIDTH } from '../../document/documentDefaults';
 import { mirrorPolygonVerticesHorizontally } from '../../document/polygonVertices';
-import { mirrorGradientAngleHorizontally } from '../../rendering/geometry/gradientGeometry';
+import { mirrorGradientAngleHorizontally } from '../../geometry/gradientGeometry';
 import {
   createCustomField,
   createGeometryField,

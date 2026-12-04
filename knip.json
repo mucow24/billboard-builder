@@ -1,0 +1,43 @@
+{
+  // The dead-code check (step 2.5 of docs/reviews/plan-to-a-2026-12-03.md).
+  // The gate runs `knip` (tests and e2e count as users) and
+  // `knip --production` (they do not). The one exemption in source is a JSDoc
+  // @internal tag on a seam a test truly needs; the entries and ignores below
+  // are only for what knip cannot follow, each with its reason.
+  //
+  // Knip cannot see the members of a Zustand store (they are properties of
+  // the object literal `create` returns) or the members of an action union
+  // and their reducer cases. Those are checked by hand: see "Dead code" in
+  // ARCHITECTURE.md.
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    // Started by path, not imported: playwright.config.ts's webServer command.
+    "scripts/e2e-server.mjs",
+    // Started by path, not imported: the child process e2eQueue.test.mjs spawns.
+    "scripts/e2eQueue.testChild.mjs",
+    // Linted by path in lintGuards.test.ts; nothing imports them, on purpose.
+    "src/test/lintGuardFixtures/*.ts",
+    // Run by hand (`node scripts/proof-documents.mjs`) to write the proof
+    // kit's reference documents; nothing imports it.
+    "scripts/proof-documents.mjs",
+    // Dead until A7 (2026-12-04): registerRasteriserCanvas, which the text
+    // rasteriser calls once A7 wires it (docs/spikes/0.12-text-perf-baseline.md).
+    // A7 removes this entry.
+    "src/editor/rendering/stage/rendererStats.ts"
+  ],
+  "project": ["src/**/*.{ts,tsx}!", "!src/**/*.test.{ts,tsx}!", "!src/test/**!", "e2e/**/*.ts", "scripts/*.mjs"],
+  "ignoreExportsUsedInFile": true,
+  // `npm start` runs the Vite dev server. Production mode counts the start
+  // script as production, but nothing runs in production: the site is the
+  // static files `vite build` writes, so vite is rightly a dev dependency.
+  // The trailing ! limits this ignore to the production run.
+  "ignoreBinaries": ["vite!"],
+  // playwright.config.ts throws unless the e2e queue started it (it refuses a
+  // bare `npx playwright test`), so knip cannot load it. Name its specs here,
+  // the style dump that playwright.css-dump.config.ts runs, and the proof
+  // kit's runs (playwright.proof.config.ts and playwright.perf.config.ts).
+  "playwright": {
+    "config": [],
+    "entry": ["e2e/**/*.spec.ts", "e2e/**/*.dump.ts", "e2e/**/*.proof.ts", "e2e/**/*.perf.ts"]
+  }
+}

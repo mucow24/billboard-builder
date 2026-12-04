@@ -9,8 +9,8 @@ import { normalizeProjectDocument } from '../document/documentNormalizer';
 import { serializeProjectDocument } from '../document/documentSchema';
 import { freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
 import { CanvasPersistenceService } from './canvasPersistenceService';
-import { CANVAS_STORE_NAME, IndexedDbCanvasStore, type RawCanvasStore } from './indexedDbCanvasStore';
-import { runTransaction } from './indexedDbEditorDatabase';
+import { IndexedDbCanvasStore, type RawCanvasStore } from './indexedDbCanvasStore';
+import { CANVAS_STORE_NAME, runTransaction } from './indexedDbEditorDatabase';
 
 /**
  * A store whose working copy is what `read` returns. It sets nothing aside:

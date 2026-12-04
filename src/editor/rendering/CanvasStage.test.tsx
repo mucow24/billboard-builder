@@ -1,4 +1,4 @@
-// This file intentionally mocks Konva and the interaction session; it covers stage wiring without a real canvas.
+// This file intentionally mocks the interaction session; Pixi is real, under the test setup's stub Application (src/test/pixiReactStub.tsx). It covers stage wiring without a renderer.
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React, { createRef } from 'react';
@@ -24,66 +24,16 @@ const { mockInteractionSession } = vi.hoisted(() => ({
     handleStageMouseDown: vi.fn(),
     handleStagePointerMove: vi.fn(),
     handleStageMouseUp: vi.fn(),
-    nodeClientRect: null,
-    registerShapeRef: vi.fn(),
     renderedGroupBounds: null,
     renderedSelectionFrame: null,
     renderedItems: [],
     renderedSelectedItems: [],
     selectedDocumentItem: null,
-    selectedNode: null,
     selectedRenderedItem: null,
-    selectedItemId: undefined,
     session: null,
     subgroupOutlineFrames: [],
   },
 }));
-
-vi.mock('pixi-filters', () => ({
-  DropShadowFilter: class { constructor() {} },
-}));
-
-vi.mock('pixi.js', () => ({
-  AlphaFilter: class { constructor() {} },
-  BlurFilter: class { constructor() {} },
-  BufferImageSource: class { constructor() {} },
-  ColorMatrixFilter: class { matrix = new Float32Array(20); constructor() { this.matrix[0] = 1; this.matrix[6] = 1; this.matrix[12] = 1; this.matrix[18] = 1; } },
-  Container: class {},
-  FillGradient: class { constructor() {} },
-  Filter: class { constructor() {} },
-  GlProgram: { from: () => ({}) },
-  GpuProgram: { from: () => ({}) },
-  Graphics: class {},
-  Polygon: class { constructor() {} },
-  Rectangle: class {
-    constructor(public x = 0, public y = 0, public width = 0, public height = 0) {}
-  },
-  Sprite: class {},
-  Text: class {},
-  Texture: { from: () => ({}), EMPTY: {} },
-  TextureSource: { defaultOptions: {} },
-  TexturePool: { getSameSizeTexture: () => ({}), returnTexture: () => {} },
-  TilingSprite: class {},
-}));
-
-vi.mock('@pixi/react', () => {
-  type MockProps = React.PropsWithChildren<Record<string, unknown>>;
-  const Application = React.forwardRef<unknown, MockProps>(({ children }, ref) => {
-    const canvasRef = React.useRef<HTMLCanvasElement>(null);
-    React.useImperativeHandle(ref, () => ({
-      getCanvas: () => canvasRef.current,
-      getApplication: () => ({ canvas: canvasRef.current }),
-    }));
-    return React.createElement('div', { 'data-pixi': 'application' },
-      React.createElement('canvas', { ref: canvasRef }),
-      children as React.ReactNode,
-    );
-  });
-  return {
-    Application,
-    extend: () => {},
-  };
-});
 
 import { CanvasStage as ActualCanvasStage } from './CanvasStage';
 import {
@@ -94,12 +44,14 @@ import type { ProjectDocument } from '../document/documentTypes';
 import { resetEditorStore } from '../../test/editorStore';
 import { getGroupResizeFrame } from './groupTransforms';
 import { getSelectionFrameForRotation } from './selectionGeometry';
+import type { useCanvasInteractionSession } from './useCanvasInteractionSession';
 
-vi.mock('./useCanvasInteractionSession', () => ({
-  useCanvasInteractionSession: () => mockInteractionSession,
+vi.mock(import('./useCanvasInteractionSession'), () => ({
+  useCanvasInteractionSession: () =>
+    mockInteractionSession as unknown as ReturnType<typeof useCanvasInteractionSession>,
 }));
 
-vi.mock('./useImageElement', () => ({
+vi.mock(import('./useImageElement'), () => ({
   useImageElement: () => null,
 }));
 
@@ -179,16 +131,12 @@ describe('CanvasStage viewport controls', () => {
       handleStageMouseDown: vi.fn(),
       handleStagePointerMove: vi.fn(),
       handleStageMouseUp: vi.fn(),
-      nodeClientRect: null,
-      registerShapeRef: vi.fn(),
       renderedGroupBounds: null,
       renderedSelectionFrame: null,
       renderedItems: [],
       renderedSelectedItems: [],
       selectedDocumentItem: null,
-      selectedNode: null,
       selectedRenderedItem: null,
-      selectedItemId: undefined,
       session: null,
       subgroupOutlineFrames: [],
     });
@@ -244,7 +192,6 @@ describe('CanvasStage viewport controls', () => {
     );
 
     expect(screen.queryByTestId('stage-debug')).toBeNull();
-    expect(screen.queryByTestId('selected-item-debug')).toBeNull();
     expect(screen.queryByTestId('canvas-test-hooks')).toBeNull();
     expect(window.__BB_TEST__?.captureRenderSnapshot).toBeUndefined();
   });
@@ -296,7 +243,6 @@ describe('CanvasStage viewport controls', () => {
       renderedSelectedItems: [first, second],
       renderedGroupBounds: { x: 20, y: 30, width: 180, height: 80 },
       renderedSelectionFrame: { bounds: { x: 20, y: 30, width: 180, height: 80 }, rotation: 0 },
-      selectedItemId: first.id,
     });
 
     const { container } = renderStage({
@@ -331,7 +277,6 @@ describe('CanvasStage viewport controls', () => {
       renderedSelectedItems: [first, second],
       renderedGroupBounds: { x: 20, y: 30, width: 180, height: 80 },
       renderedSelectionFrame: { bounds: { x: 20, y: 30, width: 180, height: 80 }, rotation: 0 },
-      selectedItemId: first.id,
     });
 
     renderStage({
@@ -359,7 +304,6 @@ describe('CanvasStage viewport controls', () => {
     Object.assign(mockInteractionSession, {
       renderedItems: [rectangle],
       renderedSelectedItems: [rectangle],
-      selectedItemId: rectangle.id,
       selectedRenderedItem: {
         ...rectangle,
         selectableNodeId: rectangle.id,
@@ -391,7 +335,6 @@ describe('CanvasStage viewport controls', () => {
     Object.assign(mockInteractionSession, {
       renderedItems: [rectangle],
       renderedSelectedItems: [rectangle],
-      selectedItemId: rectangle.id,
       selectedRenderedItem: {
         ...rectangle,
         selectableNodeId: rectangle.id,
@@ -427,7 +370,6 @@ describe('CanvasStage viewport controls', () => {
     Object.assign(mockInteractionSession, {
       renderedItems: [rectangle],
       renderedSelectedItems: [rectangle],
-      selectedItemId: rectangle.id,
       selectedRenderedItem: {
         ...rectangle,
         selectableNodeId: rectangle.id,
@@ -455,7 +397,6 @@ describe('CanvasStage viewport controls', () => {
       expect.any(Object),
       true,
       expect.anything(),
-      'overlay',
     );
   });
 
@@ -467,7 +408,6 @@ describe('CanvasStage viewport controls', () => {
     Object.assign(mockInteractionSession, {
       renderedItems: [rectangle],
       renderedSelectedItems: [rectangle],
-      selectedItemId: rectangle.id,
       selectedRenderedItem: rectangle,
     });
 

@@ -13,10 +13,12 @@ import {
   createRectangleItem,
   DEFAULT_CANVAS_NAME,
 } from '../editor/document/documentDefaults';
+import { selectCanUndo } from '../editor/core/selectors';
 import { collectLeafItems } from '../editor/document/sceneGraph';
 import { defaultCanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
 import { defaultDocumentLibraryService } from '../editor/persistence/documentLibraryService';
 import { useEditorStore } from '../editor/state/store';
+import { makeFileList } from '../test/clipboard';
 import { clearDocumentLibrary } from '../test/documentLibrary';
 import { resetEditorStore } from '../test/editorStore';
 
@@ -25,7 +27,7 @@ const { mockDownloadProject, mockReadProjectFile } = vi.hoisted(() => ({
   mockReadProjectFile: vi.fn(),
 }));
 
-vi.mock('../editor/io/projectFile', () => ({
+vi.mock(import('../editor/io/projectFile'), () => ({
   downloadProject: (...args: unknown[]) => mockDownloadProject(...args),
   readProjectFile: (...args: unknown[]) => mockReadProjectFile(...args),
 }));
@@ -62,9 +64,6 @@ function renameCanvas(name: string) {
   });
 }
 
-function makeFileList(file: File): FileList {
-  return { 0: file, length: 1, item: () => file } as unknown as FileList;
-}
 
 type Controller = ReturnType<typeof renderController>['result'];
 
@@ -373,7 +372,7 @@ describe('useDocumentLibraryController', () => {
       expect(result.current.state.documentId).not.toBe(posterId);
       expect(result.current.state.hasUnsavedChanges).toBe(false);
       expect(result.current.state.entries.map((entry) => entry.id)).toEqual([posterId]);
-      expect(useEditorStore.getState().canUndo()).toBe(false);
+      expect(selectCanUndo(useEditorStore.getState().editor.history)).toBe(false);
     });
 
     // The autosave waits a moment after a change. A reload within that moment
@@ -651,7 +650,7 @@ describe('useDocumentLibraryController', () => {
       expect(editorDocument().name).toBe('First');
       expect(result.current.state.documentId).toBe(firstId);
       expect(result.current.state.hasUnsavedChanges).toBe(false);
-      expect(useEditorStore.getState().canUndo()).toBe(false);
+      expect(selectCanUndo(useEditorStore.getState().editor.history)).toBe(false);
       expect(result.current.state.entries.map((entry) => entry.id).sort()).toEqual(
         [firstId, secondId].sort(),
       );

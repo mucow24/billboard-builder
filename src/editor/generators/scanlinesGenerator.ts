@@ -1,6 +1,6 @@
 import type { ScanlinesGeneratorParams } from '../document/documentTypes';
 
-import { rgba } from './colorUtils';
+import { rgba } from '../color/colorUtils';
 import type { GeneratorSpec } from './index';
 
 export const scanlinesGeneratorSpec: GeneratorSpec<ScanlinesGeneratorParams> = {

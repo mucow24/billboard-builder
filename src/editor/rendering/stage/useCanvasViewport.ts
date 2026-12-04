@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 
 import { useKeyHeld } from '../../input/useKeyHeld';
 import type { CanvasTool } from '../../document/documentTypes';
-import type { Point } from '../interactionGeometry';
+import type { Point } from '../../geometry/transform2d';
 import { useModifierKeys } from '../../input/useModifierKeys';
 
 import {

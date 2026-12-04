@@ -3,12 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createDatabase, deleteDatabase, freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
 import {
-  CANVAS_STORE_NAME,
   IndexedDbCanvasStore,
   readStoredWorkingCopy,
   setAsideWorkingCopy,
 } from './indexedDbCanvasStore';
-import { EDITOR_DATABASE_NAME } from './indexedDbEditorDatabase';
+import { CANVAS_STORE_NAME, EDITOR_DATABASE_NAME } from './indexedDbEditorDatabase';
 import { listSetAside, readSetAside } from './setAsideStore';
 
 // Real timers throughout: fake-indexeddb completes requests on macrotasks.

@@ -10,8 +10,8 @@ import type {
   GuideLine,
   ProjectDocument,
 } from '../../document/documentTypes';
-import { localToStage, type Point, type ResizeHandle } from '../interactionGeometry';
-import type { PointerGestureSource } from '../interactionSession';
+import { type ResizeHandle } from '../interactionGeometry';
+import { localToStage, type Point } from '../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../renderAdapter';
 import type { CanvasPointerEvent, CanvasRendererHandle } from '../renderer/canvasRendererTypes';
 import { normalizePixiEvent } from '../renderer/normalizePixiEvent';
@@ -47,35 +47,31 @@ interface PixiCanvasSceneProps {
   activeTool: CanvasTool;
   /** Optional callback fired once Pixi `<Application>` has finished init. */
   onRendererReady?: () => void;
-  beginCropFullResize: (handle: ResizeHandle, pointer: Point, source?: PointerGestureSource) => void;
-  beginCropFullRotate: (pointer: Point, source?: PointerGestureSource) => void;
-  beginCropPan: (pointer: Point, source?: PointerGestureSource) => void;
-  beginCropResize: (handle: ResizeHandle, pointer: Point, source?: PointerGestureSource) => void;
-  beginGroupResize: (handle: ResizeHandle, pointer: Point, source?: PointerGestureSource) => void;
-  beginGroupRotate: (pointer: Point, source?: PointerGestureSource) => void;
+  beginCropFullResize: (handle: ResizeHandle, pointer: Point) => void;
+  beginCropFullRotate: (pointer: Point) => void;
+  beginCropPan: (pointer: Point) => void;
+  beginCropResize: (handle: ResizeHandle, pointer: Point) => void;
+  beginGroupResize: (handle: ResizeHandle, pointer: Point) => void;
+  beginGroupRotate: (pointer: Point) => void;
   beginPolygonVertexHandle: (
     item: Extract<CanvasItem, { kind: 'polygon' }>,
     vertexIndex: number,
     pointer: Point,
-    source?: PointerGestureSource,
   ) => void;
   beginPolygonEdgeInsert: (
     item: Extract<CanvasItem, { kind: 'polygon' }>,
     edgeIndex: number,
     pointer: Point,
-    source?: PointerGestureSource,
   ) => void;
   selectedPolygonVertexIndex: number | null;
   beginResize: (
     item: Exclude<CanvasItem, GeneratorCanvasItem>,
     handle: ResizeHandle,
     pointer: Point,
-    source?: PointerGestureSource,
   ) => void;
   beginRotate: (
     item: Exclude<CanvasItem, GeneratorCanvasItem>,
     pointer: Point,
-    source?: PointerGestureSource,
   ) => void;
   commitCropSession: () => boolean;
   cropSession: {

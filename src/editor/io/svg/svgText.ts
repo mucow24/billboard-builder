@@ -1,13 +1,13 @@
 import type { TextCanvasItem } from '../../document/documentTypes';
 import { parseRichText } from '../../document/richText';
 import type { RichTextRun } from '../../document/richText';
-import { computeGradientEndpoints } from '../../rendering/geometry/gradientGeometry';
+import { computeGradientEndpoints } from '../../geometry/gradientGeometry';
 import { layoutRichText } from '../../rendering/richTextLayout';
 import { alignedLineLeft, textBlockTop, withoutTrailingSpaces } from '../../rendering/textLineBreaking';
 import { hasTextDecoration, textDecorationRects } from '../../rendering/textDecoration';
 import type { TextDecorationBox } from '../../rendering/textDecoration';
 import type { RichTextPaint } from '../../document/richText';
-import { getRenderBox } from '../../rendering/transformGeometry';
+import { getRenderBox } from '../../geometry/renderBox';
 import { graphemeIndexOfCodePoints, graphemes } from '../../rendering/graphemes';
 import { drawnRichTextRuns, layoutWrappedText, richTextRunItem } from '../../rendering/textMeasurement';
 import { TEXT_STROKE_JOIN, textStrokeOf } from '../../rendering/textStroke';

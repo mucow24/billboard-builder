@@ -7,17 +7,20 @@ import App from './App';
 import { APP_CLIPBOARD_MIME_TYPE } from './app/clipboard';
 import {
   createDefaultProjectDocument,
-  createGroupNode,
   createImageItem,
   createRectangleItem,
   createTextItem,
 } from './editor/document/documentDefaults';
-import { collectLeafItems, DUPLICATE_ITEM_OFFSET } from './editor/document/sceneGraph';
-import type { PersistedUploadedFont } from './editor/fonts';
+import { collectLeafItems, createGroupNode, DUPLICATE_ITEM_OFFSET } from './editor/document/sceneGraph';
+import type { PersistedUploadedFont } from './editor/fonts/fontModel';
+import type { CanvasPersistenceService } from './editor/persistence/canvasPersistenceService';
+import type { defaultFavoriteLibraryService } from './editor/persistence/favoriteLibraryService';
+import type { UploadedFontPersistenceService } from './editor/persistence/uploadedFontPersistenceService';
 import { useEditorStore } from './editor/state/store';
 import { resetAppStatus, useAppStatus } from './app/appStatus';
 import { EDITOR_TAB_LOCK_NAME } from './app/editorTabLock';
 import { BOOT_SHELL_ID } from './bootstrapShell';
+import { makeClipboardData, makeClipboardItem } from './test/clipboard';
 import { FakeLockManager } from './test/fakeWebLocks';
 import { clearDocumentLibrary } from './test/documentLibrary';
 import { resetEditorStore } from './test/editorStore';
@@ -50,10 +53,10 @@ const {
   },
 }));
 
-vi.mock('./editor/fonts', async () => {
+vi.mock(import('./editor/fonts/browserFontLoader'), async () => {
   const actual =
-    await vi.importActual<typeof import('./editor/fonts')>(
-      './editor/fonts',
+    await vi.importActual<typeof import('./editor/fonts/browserFontLoader')>(
+      './editor/fonts/browserFontLoader',
     );
   return {
     ...actual,
@@ -63,32 +66,32 @@ vi.mock('./editor/fonts', async () => {
 });
 
 
-vi.mock('./editor/persistence/canvasPersistenceService', () => ({
-  defaultCanvasPersistenceService: mockCanvasPersistenceService,
+vi.mock(import('./editor/persistence/canvasPersistenceService'), () => ({
+  defaultCanvasPersistenceService: mockCanvasPersistenceService as unknown as CanvasPersistenceService,
 }));
 
-vi.mock('./editor/persistence/favoriteLibraryService', () => ({
-  defaultFavoriteLibraryService: mockFavoriteLibraryService,
+vi.mock(import('./editor/persistence/favoriteLibraryService'), () => ({
+  defaultFavoriteLibraryService: mockFavoriteLibraryService as unknown as typeof defaultFavoriteLibraryService,
 }));
 
 // No IndexedDB here: no font is starred.
-vi.mock('./editor/persistence/favoriteFontsService', async (importActual) => ({
-  ...(await importActual<typeof import('./editor/persistence/favoriteFontsService')>()),
+vi.mock(import('./editor/persistence/favoriteFontsService'), async (importOriginal) => ({
+  ...(await importOriginal()),
   loadFavoriteFonts: async () => ({ fonts: [], complete: true, skipped: 0, unreadable: null }),
 }));
 
-vi.mock('./editor/persistence/uploadedFontPersistenceService', async () => {
+vi.mock(import('./editor/persistence/uploadedFontPersistenceService'), async () => {
   const actual =
     await vi.importActual<typeof import('./editor/persistence/uploadedFontPersistenceService')>(
       './editor/persistence/uploadedFontPersistenceService',
     );
   return {
     ...actual,
-    defaultUploadedFontPersistenceService: mockUploadedFontPersistenceService,
+    defaultUploadedFontPersistenceService: mockUploadedFontPersistenceService as unknown as UploadedFontPersistenceService,
   };
 });
 
-vi.mock('./editor/io/images', async () => {
+vi.mock(import('./editor/io/images'), async () => {
   const actual =
     await vi.importActual<typeof import('./editor/io/images')>(
       './editor/io/images',
@@ -99,7 +102,7 @@ vi.mock('./editor/io/images', async () => {
   };
 });
 
-vi.mock('./editor/rendering/CanvasStage', () => ({
+vi.mock(import('./editor/rendering/CanvasStage'), () => ({
   CanvasStage: () => {
     const activeTool = useEditorStore((s) => s.editor.session.activeTool);
     const document = useEditorStore((s) => s.editor.document);
@@ -112,35 +115,6 @@ vi.mock('./editor/rendering/CanvasStage', () => ({
     );
   },
 }));
-
-function makeClipboardItem(file: File | null, type = file?.type ?? 'image/png'): DataTransferItem {
-  return {
-    kind: file ? 'file' : 'string',
-    type,
-    getAsFile: () => file,
-  } as DataTransferItem;
-}
-
-function makeClipboardData({
-  initialData = {},
-  items = [],
-  files = [],
-}: {
-  initialData?: Record<string, string>;
-  items?: DataTransferItem[];
-  files?: File[];
-} = {}): DataTransfer {
-  const data = new Map(Object.entries(initialData));
-
-  return {
-    items,
-    files,
-    getData: (type: string) => data.get(type) ?? '',
-    setData: (type: string, value: string) => {
-      data.set(type, value);
-    },
-  } as unknown as DataTransfer;
-}
 
 async function renderApp() {
   const ui = <App />;

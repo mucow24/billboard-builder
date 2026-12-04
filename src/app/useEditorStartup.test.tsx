@@ -14,7 +14,7 @@ const { runEditorStartup } = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock('./editorStartup', () => ({ runEditorStartup }));
+vi.mock(import('./editorStartup'), () => ({ runEditorStartup }));
 
 let locks: FakeLockManager;
 

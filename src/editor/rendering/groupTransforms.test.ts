@@ -13,7 +13,6 @@ import {
   buildGroupDragPreviews,
   buildGroupResizePreviews,
   buildGroupRotatePreviews,
-  getGroupResizeBounds,
   getGroupResizeFrame,
   getResizedBoundsFromHandle,
 } from './groupTransforms';
@@ -24,7 +23,7 @@ import {
   rotatePoint,
 } from './selectionGeometry';
 import { measureWordWrappedTextHeight } from './textMeasurement';
-import type { Point, RenderBox } from './transformGeometry';
+import type { Point, RenderBox } from '../geometry/renderBox';
 
 function centerOf(bounds: RenderBox): Point {
   return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
@@ -535,12 +534,12 @@ describe('group transform helpers', () => {
     const center = { x: 200, y: 120 };
 
     expect(
-      getGroupResizeBounds(
+      getGroupResizeFrame(
         bounds,
         'middle-right',
         { x: center.x, y: center.y + bounds.width / 2 + 80 },
         90
-      )
+      ).bounds
     ).toEqual({
       x: 60,
       y: 140,

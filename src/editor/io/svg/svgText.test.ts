@@ -1,18 +1,11 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import { describe, expect, it } from 'vitest';
 
 import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
+import { loadBundledFontBytes } from '../../../test/bundledFonts';
 import { fakeMeasurer, fakeRasterizer } from '../../../test/svgExportFakes';
 import { parsePathData } from '../../../test/svgPathData';
 import { exportToSvg } from './exportToSvg';
-
-function loadFont(file: string): ArrayBuffer {
-  const buf = readFileSync(resolve('src/assets/fonts', file));
-  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-}
 
 /** `!` to `~`: every printable ASCII character that draws something. */
 const PRINTABLE_ASCII = Array.from({ length: 94 }, (_, index) =>
@@ -30,7 +23,7 @@ describe('text layers exported as glyph outlines', () => {
     { file: 'Barlow-Regular.ttf', fontSize: 100 },
     { file: 'Modernia.otf', fontSize: 42 },
   ])('writes a path that reads to its end for $file at $fontSize px', async ({ file, fontSize }) => {
-    const bytes = loadFont(file);
+    const bytes = loadBundledFontBytes(file);
     const layer = createTextItem({ text: PRINTABLE_ASCII, fontFamily: 'Bundled', fontSize });
 
     const { svg, warnings } = await exportToSvg(

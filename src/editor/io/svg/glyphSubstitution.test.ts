@@ -1,10 +1,8 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import * as opentype from 'opentype.js';
 import { describe, expect, it } from 'vitest';
 
+import { loadBundledFontBytes } from '../../../test/bundledFonts';
 import { createGlyphSubstituter, createTextSubstitutions } from './glyphSubstitution';
 
 // Characters that are invisible, combine with their neighbour or read right to left,
@@ -1087,8 +1085,7 @@ describe('text substitutions for the exporter', () => {
 // ---------------------------------------------------------------------------
 
 function loadFont(file: string): opentype.Font {
-  const buf = readFileSync(resolve('src/assets/fonts', file));
-  return opentype.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  return opentype.parse(loadBundledFontBytes(file));
 }
 
 /** Glyph names at each character, `-` for a character an earlier glyph covers; null when nothing is substituted. */

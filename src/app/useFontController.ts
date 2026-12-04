@@ -1,4 +1,4 @@
-import { registerFontFile } from '../editor/fonts';
+import { registerFontFile } from '../editor/fonts/browserFontLoader';
 import {
   downloadGoogleFontVariants,
   type GoogleFontDownloadRequest,

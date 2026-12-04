@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { deleteDatabase, freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
-import type { PersistedUploadedFont } from '../fonts';
+import type { PersistedUploadedFont } from '../fonts/fontModel';
 import { EDITOR_DATABASE_NAME, UPLOADED_FONT_STORE_NAME, runTransaction } from './indexedDbEditorDatabase';
 import { listSetAside, readSetAside } from './setAsideStore';
 import {

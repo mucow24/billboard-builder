@@ -1,10 +1,8 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import * as opentype from 'opentype.js';
 import { describe, expect, it, vi } from 'vitest';
 
+import { loadBundledFontBytes } from '../../../test/bundledFonts';
 import { parsePathData } from '../../../test/svgPathData';
 import { outlinePathData, parseOutlineFont } from './glyphOutline';
 
@@ -26,11 +24,6 @@ vi.mock('opentype.js', async (importOriginal) => {
 });
 
 type OutlineCommand = opentype.PathCommand;
-
-function loadFont(file: string): ArrayBuffer {
-  const buf = readFileSync(resolve('src/assets/fonts', file));
-  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-}
 
 /** The commands of a path drawn through opentype's own path API. */
 function drawn(draw: (path: opentype.Path) => void): OutlineCommand[] {
@@ -91,7 +84,7 @@ function expectPathToDraw(d: string, outline: OutlineCommand[]): void {
 
 describe('parseOutlineFont', () => {
   it('extracts a non-empty glyph contour from a TrueType font', () => {
-    const font = parseOutlineFont(loadFont('Audiowide-Regular.ttf'));
+    const font = parseOutlineFont(loadBundledFontBytes('Audiowide-Regular.ttf'));
     expect(font).not.toBeNull();
     const d = font!.glyphPath('A', 100, 0, 100);
     expect(d).toBeTruthy();
@@ -99,13 +92,13 @@ describe('parseOutlineFont', () => {
   });
 
   it('parses an OTF/CFF font and outlines a glyph', () => {
-    const font = parseOutlineFont(loadFont('Azonix.otf'));
+    const font = parseOutlineFont(loadBundledFontBytes('Azonix.otf'));
     expect(font).not.toBeNull();
     expect(font!.glyphPath('A', 100, 0, 100)).toBeTruthy();
   });
 
   it('returns a stable golden contour for a known glyph (catches shape regressions)', () => {
-    const font = parseOutlineFont(loadFont('Audiowide-Regular.ttf'));
+    const font = parseOutlineFont(loadBundledFontBytes('Audiowide-Regular.ttf'));
     expect(font!.glyphPath('A', 100, 0, 100)).toMatchSnapshot();
   });
 
@@ -114,7 +107,7 @@ describe('parseOutlineFont', () => {
   });
 
   it('reports a positive unitsPerEm', () => {
-    const font = parseOutlineFont(loadFont('Audiowide-Regular.ttf'));
+    const font = parseOutlineFont(loadBundledFontBytes('Audiowide-Regular.ttf'));
     expect(font!.unitsPerEm).toBeGreaterThan(0);
   });
 
@@ -128,7 +121,7 @@ describe('parseOutlineFont', () => {
     { file: 'Barlow-Italic.ttf', chars: 'a', fontSize: 144 },
     { file: 'Barlow-Regular.ttf', chars: '$OQmn', fontSize: 100 },
   ])('writes every number of $file "$chars" at $fontSize px', ({ file, chars, fontSize }) => {
-    const bytes = loadFont(file);
+    const bytes = loadBundledFontBytes(file);
     const font = parseOutlineFont(bytes)!;
     const reference = opentype.parse(bytes);
 
@@ -142,7 +135,7 @@ describe('parseOutlineFont', () => {
   });
 
   it('gives no outline, rather than unreadable path data, for a glyph it cannot place', () => {
-    const font = parseOutlineFont(loadFont('Audiowide-Regular.ttf'))!;
+    const font = parseOutlineFont(loadBundledFontBytes('Audiowide-Regular.ttf'))!;
     expect(font.glyphPath('A', Number.NaN, 0, 100)).toBeNull();
     expect(font.glyphPath('A', 100, Number.POSITIVE_INFINITY, 100)).toBeNull();
   });
@@ -154,12 +147,12 @@ describe('parseOutlineFont', () => {
     { file: 'Albertus MT Std Regular.otf', skew: 0.000158384, leans: 'right' },
     { file: 'Albertus MT Std Regular.otf', skew: -0.0002, leans: 'left' },
   ])('slants $file to the $leans by the skew in its font matrix', ({ file, skew }) => {
-    const obliqueBytes = loadFont(file);
+    const obliqueBytes = loadBundledFontBytes(file);
     fontMatrixOverrides.set(obliqueBytes, [0.001, 0, skew, 0.001, 0, 0]);
     expect(opentype.parse(obliqueBytes).tables.cff.topDict.fontMatrix).toEqual([0.001, 0, skew, 0.001, 0, 0]);
     const slant = skew / 0.001;
 
-    const uprightFont = parseOutlineFont(loadFont(file))!;
+    const uprightFont = parseOutlineFont(loadBundledFontBytes(file))!;
     const obliqueFont = parseOutlineFont(obliqueBytes)!;
     const baselineY = 80;
 
@@ -185,7 +178,7 @@ describe('parseOutlineFont', () => {
     { file: 'Barlow-Regular.ttf', outlines: 'TrueType' },
     { file: 'Albertus MT Std Regular.otf', outlines: 'CFF' },
   ])('leans $outlines outlines by the slant it is asked for', ({ file }) => {
-    const font = parseOutlineFont(loadFont(file))!;
+    const font = parseOutlineFont(loadBundledFontBytes(file))!;
     const baselineY = 80;
 
     for (const ch of 'Hgo') {
@@ -203,10 +196,10 @@ describe('parseOutlineFont', () => {
   });
 
   it('adds the slant it is asked for to the one in the font matrix', () => {
-    const bytes = loadFont('Albertus MT Std Regular.otf');
+    const bytes = loadBundledFontBytes('Albertus MT Std Regular.otf');
     fontMatrixOverrides.set(bytes, [0.001, 0, 0.0002, 0.001, 0, 0]);
     const font = parseOutlineFont(bytes)!;
-    const upright = parseOutlineFont(loadFont('Albertus MT Std Regular.otf'))!;
+    const upright = parseOutlineFont(loadBundledFontBytes('Albertus MT Std Regular.otf'))!;
 
     const uprightPoints = points(upright.glyphPath('H', 100, 12, 80)!);
     points(font.glyphPath('H', 100, 12, 80, { slant: 0.25 })!).forEach(([x, y], index) => {
@@ -217,7 +210,7 @@ describe('parseOutlineFont', () => {
   });
 
   it('leaves the outlines of a font with a plain font matrix as they are', () => {
-    const bytes = loadFont('Albertus MT Std Regular.otf');
+    const bytes = loadBundledFontBytes('Albertus MT Std Regular.otf');
     const reference = opentype.parse(bytes);
     expect(reference.tables.cff.topDict.fontMatrix).toEqual([0.001, 0, 0, 0.001, 0, 0]);
 
@@ -360,7 +353,7 @@ describe('outlinePathData', () => {
     });
 
     it('closes every contour of a real glyph without moving a point', () => {
-      const font = parseOutlineFont(loadFont('Barlow-Regular.ttf'))!;
+      const font = parseOutlineFont(loadBundledFontBytes('Barlow-Regular.ttf'))!;
       const count = (d: string, letter: string) => d.split(letter).length - 1;
 
       for (const ch of 'DBi8') {

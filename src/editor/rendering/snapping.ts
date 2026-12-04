@@ -108,15 +108,6 @@ function getResizeSnapKeys(activeAnchor: string | null | undefined): {
   }
 }
 
-export function getItemRect(item: CanvasItem): SnapRect {
-  return {
-    x: item.x,
-    y: item.y,
-    width: item.width * item.scaleX,
-    height: item.height * item.scaleY,
-  };
-}
-
 function getStageCandidates(stageRect: SnapRect): SnapLineCandidate[] {
   return [
     { orientation: 'vertical', position: 0 },

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   createEllipseItem,
   createGeneratorItem,
-  createGroupNode,
   createImageItem,
   createLineItem,
   createNgonItem,
@@ -13,12 +12,13 @@ import {
   MAX_CANVAS_DIMENSION,
   MIN_LINE_STROKE_WIDTH,
 } from './documentDefaults';
+import { createGroupNode } from './sceneGraph';
 import {
   normalizeProjectDocument,
 } from './documentNormalizer';
 import type { BandsGeneratorParams, GeneratorCanvasItem, ImageCanvasItem } from './documentTypes';
 import { getAllGenerators } from '../generators';
-import { rgba } from '../generators/colorUtils';
+import { rgba } from '../color/colorUtils';
 
 describe('document normalizer', () => {
   describe('item scale', () => {

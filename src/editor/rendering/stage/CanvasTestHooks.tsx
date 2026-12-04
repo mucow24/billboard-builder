@@ -2,47 +2,40 @@ import type { CanvasItem, GeneratorCanvasItem, PolygonCanvasItem } from '../../d
 import { isLineItem } from '../../document/polygonVertices';
 
 type ShapeItem = Exclude<CanvasItem, GeneratorCanvasItem>;
-import { type Point, type ResizeHandle } from '../interactionGeometry';
-import type { PointerGestureSource } from '../interactionSession';
+import { type ResizeHandle } from '../interactionGeometry';
+import { type Point } from '../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../renderAdapter';
 
 import { toOverlayStyle } from './viewportMath';
-
-const OVERLAY_POINTER_SOURCE = 'overlay' as const;
 
 interface CanvasTestHooksProps {
   beginCropFullResize?: (
     handle: ResizeHandle,
     pointer: Point,
-    source?: PointerGestureSource,
   ) => void;
-  beginCropFullRotate?: (pointer: Point, source?: PointerGestureSource) => void;
-  beginCropPan?: (pointer: Point, source?: PointerGestureSource) => void;
-  beginCropResize?: (handle: ResizeHandle, pointer: Point, source?: PointerGestureSource) => void;
-  beginGroupDrag: (pointer: Point, source?: PointerGestureSource) => void;
+  beginCropFullRotate?: (pointer: Point) => void;
+  beginCropPan?: (pointer: Point) => void;
+  beginCropResize?: (handle: ResizeHandle, pointer: Point) => void;
+  beginGroupDrag: (pointer: Point) => void;
   beginGroupResize: (
     handle: ResizeHandle,
     pointer: Point,
-    source?: PointerGestureSource,
   ) => void;
-  beginGroupRotate: (pointer: Point, source?: PointerGestureSource) => void;
+  beginGroupRotate: (pointer: Point) => void;
   // Drives the line handle hooks: a line's ends are its first and last vertex.
   beginPolygonVertexHandle: (
     item: PolygonCanvasItem,
     vertexIndex: number,
     pointer: Point,
-    source?: PointerGestureSource,
   ) => void;
   beginResize: (
     item: ShapeItem,
     handle: ResizeHandle,
     pointer: { x: number; y: number },
-    source?: PointerGestureSource,
   ) => void;
   beginRotate: (
     item: ShapeItem,
     pointer: { x: number; y: number },
-    source?: PointerGestureSource,
   ) => void;
   cropFullImageHandleViewportPoints?: Record<string, { x: number; y: number }> | null;
   cropFullImageRotaterViewportPoint?: { x: number; y: number } | null;
@@ -62,7 +55,6 @@ interface CanvasTestHooksProps {
     pointer: { x: number; y: number },
     shiftKey: boolean,
     nativeEvent?: MouseEvent,
-    source?: PointerGestureSource,
   ) => void;
   marqueeViewportRect: { left: number; top: number; width: number; height: number } | null;
   onTestEvent: (eventName: string) => void;
@@ -183,7 +175,7 @@ export function CanvasTestHooks({
                 if (!pointer || event.button !== 0) {
                   return;
                 }
-                beginCropPan(toCanvasPointer(pointer), OVERLAY_POINTER_SOURCE);
+                beginCropPan(toCanvasPointer(pointer));
               }}
               style={{
                 position: 'absolute',
@@ -211,7 +203,7 @@ export function CanvasTestHooks({
                       if (!pointer || event.button !== 0) {
                         return;
                       }
-                      beginCropResize(handle as ResizeHandle, toCanvasPointer(pointer), OVERLAY_POINTER_SOURCE);
+                      beginCropResize(handle as ResizeHandle, toCanvasPointer(pointer));
                     }}
                     style={{
                       position: 'absolute',
@@ -235,7 +227,7 @@ export function CanvasTestHooks({
                       if (!pointer || event.button !== 0) {
                         return;
                       }
-                      beginCropFullResize(handle as ResizeHandle, toCanvasPointer(pointer), OVERLAY_POINTER_SOURCE);
+                      beginCropFullResize(handle as ResizeHandle, toCanvasPointer(pointer));
                     }}
                     style={{
                       position: 'absolute',
@@ -257,7 +249,7 @@ export function CanvasTestHooks({
                   if (!pointer || event.button !== 0) {
                     return;
                   }
-                  beginCropFullRotate(toCanvasPointer(pointer), OVERLAY_POINTER_SOURCE);
+                  beginCropFullRotate(toCanvasPointer(pointer));
                 }}
                 style={{
                   position: 'absolute',
@@ -294,7 +286,6 @@ export function CanvasTestHooks({
                 toCanvasPointer(pointer),
                 event.shiftKey,
                 event.nativeEvent,
-                OVERLAY_POINTER_SOURCE,
               );
             }}
             style={{
@@ -330,14 +321,13 @@ export function CanvasTestHooks({
                   }
                   if (selectedRenderedItem.kind === 'generator') return;
                   if (handle === 'rotater') {
-                    beginRotate(selectedRenderedItem, toCanvasPointer(pointer), OVERLAY_POINTER_SOURCE);
+                    beginRotate(selectedRenderedItem, toCanvasPointer(pointer));
                     return;
                   }
                   beginResize(
                     selectedRenderedItem,
                     handle as ResizeHandle,
                     toCanvasPointer(pointer),
-                    OVERLAY_POINTER_SOURCE,
                   );
                 }}
                 style={{
@@ -374,7 +364,6 @@ export function CanvasTestHooks({
                     selectedRenderedItem,
                     handle === 'start' ? 0 : selectedRenderedItem.vertices.length - 1,
                     toCanvasPointer(pointer),
-                    OVERLAY_POINTER_SOURCE,
                   );
                 }}
                 style={{
@@ -402,7 +391,7 @@ export function CanvasTestHooks({
               if (!pointer) {
                 return;
               }
-              beginGroupDrag(toCanvasPointer(pointer), OVERLAY_POINTER_SOURCE);
+              beginGroupDrag(toCanvasPointer(pointer));
             }}
             style={{
               position: 'absolute',
@@ -432,7 +421,7 @@ export function CanvasTestHooks({
                   if (!pointer) {
                     return;
                   }
-                  beginGroupResize(handle as ResizeHandle, toCanvasPointer(pointer), OVERLAY_POINTER_SOURCE);
+                  beginGroupResize(handle as ResizeHandle, toCanvasPointer(pointer));
                 }}
                 style={{
                   position: 'absolute',
@@ -462,7 +451,7 @@ export function CanvasTestHooks({
               if (!pointer) {
                 return;
               }
-              beginGroupRotate(toCanvasPointer(pointer), OVERLAY_POINTER_SOURCE);
+              beginGroupRotate(toCanvasPointer(pointer));
             }}
             style={{
               position: 'absolute',

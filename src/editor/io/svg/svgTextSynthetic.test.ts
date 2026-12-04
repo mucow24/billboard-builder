@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
 import type { TextCanvasItem } from '../../document/documentTypes';
-import { fakeMeasurer, fakeOutlineFont, makeSvgDeps } from '../../../test/svgExportFakes';
-import { documentToSvg } from './documentToSvg';
+import { exportTextSvg } from '../../../test/exportTextSvg';
+import { fakeMeasurer, fakeOutlineFont } from '../../../test/svgExportFakes';
 import type { GlyphPathStyle, OutlineFont, SyntheticFontStyle, TextMeasurer } from './svgExportTypes';
 
 /**
@@ -17,16 +16,7 @@ function exportText(
   synthetic: SyntheticFontStyle | undefined,
   options: { font?: OutlineFont; measurer?: TextMeasurer } = {},
 ): string {
-  const item = createTextItem({ id: 'layer', text: 'AB', fontSize: 64, ...overrides });
-  return documentToSvg(
-    { ...createDefaultProjectDocument(), nodes: [item] },
-    makeSvgDeps({
-      fontOutlines: {
-        getOutlineFont: () => ({ ok: true, font: options.font ?? fakeOutlineFont, synthetic }),
-      },
-      measurer: options.measurer ?? fakeMeasurer,
-    }),
-  ).svg;
+  return exportTextSvg({ id: 'layer', text: 'AB', fontSize: 64, ...overrides }, { ...options, synthetic });
 }
 
 /** The attributes of the one `<path>` that holds the text's glyphs. */

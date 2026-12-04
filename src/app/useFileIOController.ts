@@ -11,13 +11,6 @@ import { createImageItem, DEFAULT_CANVAS_NAME } from '../editor/document/documen
 import type { ProjectDocument } from '../editor/document/documentTypes';
 import { getErrorMessage } from './errorUtils';
 
-function getPointerCenteredPosition(x: number, y: number) {
-  return {
-    x: Math.max(16, x - 120),
-    y: Math.max(16, y - 60),
-  };
-}
-
 interface UseFileIOControllerParams {
   document: ProjectDocument;
   addImageItem: (item: ReturnType<typeof createImageItem>) => void;
@@ -44,7 +37,8 @@ export function useFileIOController({
         originalWidth: image.width,
         originalHeight: image.height,
         name: image.sourceName,
-        ...getPointerCenteredPosition(180, 180),
+        x: 60,
+        y: 120,
       });
       addImageItem(imageItem);
       setActiveTool('select');

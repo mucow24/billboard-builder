@@ -9,14 +9,12 @@ import type {
 } from '../../document/documentTypes';
 import { polygonEdgeCount, polygonEdgeMidpoint } from '../../document/polygonVertices';
 import {
-  localToStage,
   RESIZE_HANDLE_NAMES,
-  type Point,
   type ResizeHandle,
 } from '../interactionGeometry';
-import type { PointerGestureSource } from '../interactionSession';
+import { localToStage, type Point } from '../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../renderAdapter';
-import { getRenderBox } from '../transformGeometry';
+import { getRenderBox } from '../../geometry/renderBox';
 import type { HoverOutline } from './hoverOutline';
 import {
   BASE_POLYGON_SELECTION_OUTSET,
@@ -66,8 +64,6 @@ function getZoomScaledDimensions(zoom: number) {
 // Resize handles take theirs from the way they drag (getResizeHandleCursor).
 const HANDLE_CURSORS: Record<string, string> = {
   rotater: 'crosshair',
-  start: 'move',
-  end: 'move',
   'polygon-vertex': 'move',
   'polygon-edge-add': 'crosshair',
 };
@@ -195,26 +191,22 @@ export interface PixiSelectionOverlayProps {
     item: Exclude<CanvasItem, GeneratorCanvasItem>,
     handle: ResizeHandle,
     pointer: Point,
-    source?: PointerGestureSource,
   ) => void;
   beginRotate: (
     item: Exclude<CanvasItem, GeneratorCanvasItem>,
     pointer: Point,
-    source?: PointerGestureSource,
   ) => void;
-  beginGroupResize: (handle: ResizeHandle, pointer: Point, source?: PointerGestureSource) => void;
-  beginGroupRotate: (pointer: Point, source?: PointerGestureSource) => void;
+  beginGroupResize: (handle: ResizeHandle, pointer: Point) => void;
+  beginGroupRotate: (pointer: Point) => void;
   beginPolygonVertexHandle: (
     item: PolygonCanvasItem,
     vertexIndex: number,
     pointer: Point,
-    source?: PointerGestureSource,
   ) => void;
   beginPolygonEdgeInsert: (
     item: PolygonCanvasItem,
     edgeIndex: number,
     pointer: Point,
-    source?: PointerGestureSource,
   ) => void;
   selectedPolygonVertexIndex: number | null;
   toCanvasPointer: (pointer: Point) => Point;

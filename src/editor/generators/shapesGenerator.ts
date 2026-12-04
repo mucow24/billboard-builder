@@ -1,6 +1,6 @@
 import type { ShapesGeneratorParams, ShapeTypeKey } from '../document/documentTypes';
 
-import { mulberry32 } from './colorUtils';
+import { mulberry32 } from './random';
 import { MAX_GENERATOR_COUNT } from './generatorLimits';
 import type { GeneratorSpec } from './index';
 

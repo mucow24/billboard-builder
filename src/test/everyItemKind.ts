@@ -2,7 +2,6 @@ import {
   createDefaultProjectDocument,
   createEllipseItem,
   createGeneratorItem,
-  createGroupNode,
   createImageItem,
   createLineItem,
   createNgonItem,
@@ -10,6 +9,7 @@ import {
   createRectangleItem,
   createTextItem,
 } from '../editor/document/documentDefaults';
+import { createGroupNode } from '../editor/document/sceneGraph';
 import type {
   CanvasItem,
   CanvasShadow,

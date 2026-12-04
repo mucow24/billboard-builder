@@ -4,8 +4,6 @@ import type {
   CanvasItem,
   GuideLine,
 } from '../document/documentTypes';
-import {
-} from './interactionGeometry';
 import type { CanvasRendererHandle } from './renderer/canvasRendererTypes';
 import { useCanvasInteractionSession } from './useCanvasInteractionSession';
 import { PixiCanvasScene } from './stage/PixiCanvasScene';
@@ -22,7 +20,8 @@ import { useSettledZoom } from './stage/useSettledZoom';
 import { toOverlayStyle } from './stage/viewportMath';
 import { useEditorStore } from '../state/store';
 
-import { NOOP } from './noop';
+/** A stable do-nothing callback for when debug mode is off. */
+const NOOP = () => {};
 
 export interface CanvasStageProps {
   debugMode?: boolean;
@@ -146,7 +145,6 @@ export function CanvasStage({
     handleStageMouseDown,
     handleStagePointerMove,
     handleStageMouseUp,
-    nodeClientRect,
     renderedGroupBounds,
     renderedSelectionFrame,
     renderedItems,
@@ -154,7 +152,6 @@ export function CanvasStage({
     selectedDocumentItem,
     lastDrilldownSource,
     marqueeInProgress = false,
-    selectedNode,
     selectedRenderedItem,
     selectionHasGenerator = false,
     selectionLocked = false,
@@ -383,7 +380,6 @@ export function CanvasStage({
           lastTestHookEvent={lastTestHookEvent}
           lastDrilldownSource={lastDrilldownSource}
           marqueeViewportRect={marqueeViewportRect}
-          nodeClientRect={nodeClientRect}
           pan={viewport.pan}
           previewItem={previewItem}
           rasterZoom={rasterZoom}
@@ -393,7 +389,6 @@ export function CanvasStage({
           selectedNodeIds={selectedNodeIds}
           selectedItemViewportRect={selectedItemViewportRect}
           selectedLineHandleRects={selectedLineHandleRects}
-          selectedNode={selectedNode as Parameters<typeof useCanvasDebugSnapshot>[0]['selectedNode']}
           selectedRenderedItem={selectedRenderedItem}
           selectedShapeHandleRects={selectedShapeHandleRects}
           session={session as never}
@@ -462,7 +457,6 @@ function CanvasStageDebug({
   lastTestHookEvent,
   lastDrilldownSource,
   marqueeViewportRect,
-  nodeClientRect,
   pan,
   previewItem,
   rasterZoom,
@@ -472,7 +466,6 @@ function CanvasStageDebug({
   selectedNodeIds,
   selectedItemViewportRect,
   selectedLineHandleRects,
-  selectedNode,
   rendererReady,
   selectedRenderedItem,
   selectedShapeHandleRects,
@@ -500,7 +493,6 @@ function CanvasStageDebug({
     groupRotaterViewportPoint,
     lastTestHookEvent,
     marqueeViewportRect,
-    nodeClientRect,
     pan,
     previewItem,
     rasterZoom,
@@ -512,7 +504,6 @@ function CanvasStageDebug({
     selectedNodeIds,
     selectedItemViewportRect,
     selectedLineHandleRects,
-    selectedNode,
     selectedRenderedItem,
     selectedShapeHandleRects,
     session,
@@ -528,7 +519,6 @@ function CanvasStageDebug({
   return (
     <div className="canvas-debug" aria-hidden="true">
       <pre data-testid="stage-debug">{JSON.stringify(debugInfo)}</pre>
-      <pre data-testid="selected-item-debug">{JSON.stringify(debugInfo)}</pre>
       <pre data-testid="guide-count">{guideCount}</pre>
     </div>
   );

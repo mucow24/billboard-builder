@@ -4,7 +4,6 @@ import {
   createDefaultProjectDocument,
   createEllipseItem,
   createGeneratorItem,
-  createGroupNode,
   createImageItem,
   createLineItem,
   createNgonItem,
@@ -12,6 +11,7 @@ import {
   createRectangleItem,
   createTextItem,
 } from '../../document/documentDefaults';
+import { createGroupNode } from '../../document/sceneGraph';
 import { normalizeProjectDocument } from '../../document/documentNormalizer';
 import type { CanvasNode, ImageCanvasItem, ProjectDocument, TextCanvasItem } from '../../document/documentTypes';
 import { fakeOutlineFont, makeSvgDeps, nullOutlineProvider } from '../../../test/svgExportFakes';

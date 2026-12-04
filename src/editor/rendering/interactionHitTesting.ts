@@ -1,10 +1,10 @@
-import { stageToLocal, type Point } from './interactionGeometry';
+import { stageToLocal, type Point } from '../geometry/transform2d';
 import {
   distanceToPolygonEdges,
   pointInPolygonVertices,
-} from './geometry/polygonGeometry';
+} from '../geometry/polygonGeometry';
 import { isLineItem, isStraightLine } from '../document/polygonVertices';
-import { getRenderBox } from './transformGeometry';
+import { getRenderBox } from '../geometry/renderBox';
 import type { RenderableCanvasItem } from './renderAdapter';
 
 /**

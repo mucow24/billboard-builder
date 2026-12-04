@@ -19,7 +19,6 @@ export interface LayerRow {
   immediateChildCount: number;
   depth: number;
   hasChildren: boolean;
-  isSelectable: boolean;
   node: CanvasNode;
   selectableNodeId: string;
 }
@@ -92,10 +91,6 @@ export function getNodeEntry(nodes: CanvasNode[], nodeId: string): NodeEntry | n
 
 export function getNodeById(nodes: CanvasNode[], nodeId: string): CanvasNode | undefined {
   return getNodeEntry(nodes, nodeId)?.node;
-}
-
-export function getParentNodeId(nodes: CanvasNode[], nodeId: string): string | null {
-  return getNodeEntry(nodes, nodeId)?.parent?.id ?? null;
 }
 
 /**
@@ -171,7 +166,6 @@ export function flattenLayerRows(
       immediateChildCount: isGroupNode(node) ? node.children.length : 0,
       depth,
       hasChildren: isGroupNode(node) && node.children.length > 0,
-      isSelectable: true,
       node,
       selectableNodeId: node.id,
     });
@@ -670,10 +664,6 @@ export function moveNode(
   result = insertNodesAt(result, [entry.node], targetParentId, targetIndex);
 
   return result;
-}
-
-export function collectSelectableNodeIds(nodes: CanvasNode[]): string[] {
-  return nodes.filter((node) => isGroupNode(node) || !node.hidden).map((node) => node.id);
 }
 
 export function getNextDrilldownNodeId(

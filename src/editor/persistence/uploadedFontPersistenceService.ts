@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { DocumentFontReference, UploadedFont } from '../document/documentTypes';
-import type { PersistedUploadedFont } from '../fonts';
+import type { PersistedUploadedFont } from '../fonts/fontModel';
 import {
   CANVAS_STORE_NAME,
   UPLOADED_FONT_STORE_NAME,

@@ -15,7 +15,7 @@ import { useFontController } from './useFontController';
 import { useMissingGoogleFonts } from './useMissingGoogleFonts';
 import { useSetAside } from './useSetAside';
 import { useUploadedFontPersistence } from './useUploadedFontPersistence';
-import { findMissingFonts } from '../editor/fonts';
+import { findMissingFonts } from '../editor/fonts/fontRegistry';
 import {
   selectCanRedo,
   selectCanUndo,

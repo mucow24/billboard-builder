@@ -12,7 +12,7 @@ import {
 } from '../../document/documentDefaults';
 import type { CanvasItem } from '../../document/documentTypes';
 import { MAX_GENERATOR_COUNT } from '../../generators/generatorLimits';
-import { rotateVector } from '../../rendering/interactionGeometry';
+import { rotateVector } from '../../geometry/transform2d';
 
 import {
   buildInspectorEnvironment,

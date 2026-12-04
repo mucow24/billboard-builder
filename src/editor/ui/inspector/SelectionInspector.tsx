@@ -13,14 +13,12 @@ import {
   type ResolvedInspectorField,
 } from './selectionInspectorModel';
 import type { SelectionInspectorProps } from './types';
-import {
-  CheckboxInput,
-  FieldShell,
-  NumberInput,
-  SectionBlock,
-  SelectInput,
-  TextInput,
-} from './inspectorControls';
+import { FieldShell } from './controls/FieldShell';
+import { NumberInput } from './controls/NumberControls';
+import { SectionBlock } from './controls/SectionBlock';
+import { SelectInput } from './controls/SelectControls';
+import { TextInput } from './controls/TextControls';
+import { CheckboxInput } from './controls/ToggleControls';
 
 const LOCK_BUTTON_TITLES: Record<SelectionLockState, string> = {
   locked: 'Unlock',

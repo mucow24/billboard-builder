@@ -23,7 +23,6 @@ import {
   polygonBounds,
   rectanglePolygonVertices,
 } from './polygonVertices';
-import { createGroupNode } from './sceneGraph';
 
 /**
  * The family new text is set in: a bundled font (`Barlow-Regular.ttf` and its
@@ -309,6 +308,4 @@ export function createGeneratorItem(
     generatorParams: spec.createDefaultParams(),
   };
 }
-
-export { createGroupNode };
 

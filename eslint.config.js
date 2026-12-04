@@ -51,13 +51,6 @@ export const layerDebt = {
   ],
   io: [
     'rendering/renderer/canvasRendererTypes.ts', // TEMPORARY until 4.4: exportPng.ts, documentPreview.ts and exportPng.test.ts.
-    'rendering/geometry/colorAdjustmentMatrix.ts', // TEMPORARY until 3.0: svg/svgPrimitives.ts.
-    'rendering/geometry/gradientGeometry.ts', // TEMPORARY until 3.0: svg/svgPrimitives.ts and svg/svgText.ts.
-    'rendering/geometry/ngonGeometry.ts', // TEMPORARY until 3.0: svg/svgPrimitives.ts.
-    'rendering/geometry/polygonGeometry.ts', // TEMPORARY until 3.0: svg/svgPrimitives.ts.
-    'rendering/imageAdjustments.ts', // TEMPORARY until 3.0: svg/svgPrimitives.ts.
-    'rendering/imagePresentation.ts', // TEMPORARY until 3.0: svg/svgPrimitives.ts.
-    'rendering/transformGeometry.ts', // TEMPORARY until 3.0: svg/svgText.ts.
     'rendering/graphemes.ts', // TEMPORARY until A3: svg/svgText.ts, svg/svgTextGlyphs.ts and svg/syntheticFontStyle.ts.
     'rendering/richTextLayout.ts', // TEMPORARY until A3: svg/svgText.ts.
     'rendering/textBaseline.ts', // TEMPORARY until A3: svg/canvasTextMeasurer.ts.
@@ -76,12 +69,6 @@ export const layerDebt = {
     'io/svg/svgColor.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
     'io/svg/svgExportTypes.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts, its test and stage/PixiItemLayer.tsx.
     'io/svg/svgText.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
-  ],
-  ui: [
-    'rendering/geometry/gradientGeometry.ts', // TEMPORARY until 3.0: inspector/shapeInspectorDescriptors.ts.
-    'rendering/imagePresentation.ts', // TEMPORARY until 3.0: inspector/dimensionsField.ts and inspector/imageInspectorDescriptors.ts.
-    'rendering/interactionGeometry.ts', // TEMPORARY until 3.0: inspector/inspectorFieldHelpers.ts and inspector/selectionInspectorModel.test.ts.
-    'rendering/transformGeometry.ts', // TEMPORARY until 3.0: inspector/inspectorFieldHelpers.ts.
   ],
 };
 
@@ -123,12 +110,11 @@ export const sizeDebt = [
   'src/editor/ui/ToolbarMenus.tsx', // 381 of 300. TEMPORARY until D4.
   'src/editor/ui/inspector/inspectorFieldHelpers.ts', // 364 of 300. TEMPORARY until D3.
   'src/editor/ui/ColorPickerControl.tsx', // 351 of 300. TEMPORARY until D4.
-  'src/editor/ui/inspector/SelectionInspector.tsx', // 302 of 300. TEMPORARY until D3.
-  'src/editor/rendering/stage/PixiItemLayer.tsx', // 1,185 of 500. TEMPORARY until 4.2.
+  'src/editor/rendering/stage/PixiItemLayer.tsx', // 1,170 of 500. TEMPORARY until 4.2.
   'src/editor/rendering/stage/PixiSelectionOverlay.tsx', // 711 of 500. TEMPORARY until 5.3.
   'src/editor/rendering/stage/canvasTestApi.ts', // 534 of 500. TEMPORARY until C5.
   'src/editor/rendering/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.
-  'src/editor/rendering/interactionGeometry.test.ts', // 1,255 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
+  'src/editor/rendering/interactionGeometry.test.ts', // 1,241 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
 ];
 
 export function sizeLimitConfigs({ exemptions = sizeDebt } = {}) {
@@ -250,6 +236,9 @@ export default tseslint.config(
   {
     // A committed .only would silently skip every other test: Vitest's it.only
     // and describe.only, Playwright's test.only and test.describe.only alike.
+    // A relative module mocked by a path string is not checked by anything, so
+    // a stale path silently mocks nothing; written as import('./path'), the
+    // path is type-checked. Packages may stay strings.
     files: ['src/**/*.{ts,tsx}', 'e2e/**/*.ts', 'scripts/**/*.test.mjs'],
     rules: {
       'no-restricted-syntax': [
@@ -257,6 +246,11 @@ export default tseslint.config(
         {
           selector: "CallExpression[callee.property.name='only']",
           message: 'Remove .only before committing: it skips every other test.',
+        },
+        {
+          selector:
+            "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.value=/^\\./]",
+          message: "Mock a relative module as vi.mock(import('./path')), so a stale path fails the type-check.",
         },
       ],
     },

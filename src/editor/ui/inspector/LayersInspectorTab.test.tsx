@@ -3,13 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  createGroupNode,
   createImageItem,
   createRectangleItem,
   createTextItem,
 } from '../../document/documentDefaults';
 import type { CanvasNode } from '../../document/documentTypes';
-import { flattenLayerRows } from '../../document/sceneGraph';
+import { createGroupNode, flattenLayerRows } from '../../document/sceneGraph';
 
 import { LayersInspectorTab } from './LayersInspectorTab';
 

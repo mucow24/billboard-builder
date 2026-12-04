@@ -1,6 +1,6 @@
 import type { NoiseGeneratorParams } from '../document/documentTypes';
 
-import { mulberry32 } from './colorUtils';
+import { mulberry32 } from './random';
 import type { GeneratorSpec } from './index';
 
 let noiseCanvas: HTMLCanvasElement | null = null;

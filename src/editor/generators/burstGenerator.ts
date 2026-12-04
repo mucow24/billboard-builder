@@ -1,6 +1,6 @@
 import type { BurstGeneratorParams } from '../document/documentTypes';
 
-import { rgba } from './colorUtils';
+import { rgba } from '../color/colorUtils';
 import { MAX_GENERATOR_COUNT } from './generatorLimits';
 import type { GeneratorFieldBoundsContext, GeneratorSpec } from './index';
 

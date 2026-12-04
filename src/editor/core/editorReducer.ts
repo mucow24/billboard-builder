@@ -1,12 +1,3 @@
-import {
-  createDefaultProjectDocument,
-  createEllipseItem,
-  createLineItem,
-  createNgonItem,
-  createPolygonItem,
-  createRectangleItem,
-  createTextItem,
-} from '../document/documentDefaults';
 import { normalizeCanvasDimension, normalizeProjectDocument } from '../document/documentNormalizer';
 import { drawnFontFamiliesOf } from '../fonts/boldWeight';
 import { fontEntriesForFile } from '../fonts/fontModel';
@@ -27,15 +18,11 @@ import {
   updateItemNode,
 } from '../document/sceneGraph';
 import type {
-  CanvasItem,
-  CanvasLeafKind,
   DocumentFontReference,
-  EditorCommand,
   ProjectDocument,
   UploadedFont,
 } from '../document/documentTypes';
 import {
-  createDefaultEditorState,
   createDefaultHistoryState,
   createDefaultSessionState,
   type EditorState,
@@ -43,7 +30,6 @@ import {
 } from './editorState';
 import { normalizeSelectionForNodes } from './selectionOps';
 import {
-  toEditorAction,
   type DocumentAction,
   type DocumentCommand,
   type EditorAction,
@@ -85,13 +71,6 @@ function isFontReferenced(
       entry.sourceName === font.sourceName &&
       entry.kind === font.kind
   );
-}
-
-export function applyDocumentCommand(
-  document: ProjectDocument,
-  command: DocumentCommand
-): ProjectDocument {
-  return applyDocumentCommandWithEffects(document, command).nextDocument;
 }
 
 function applyDocumentCommandWithEffects(
@@ -378,11 +357,6 @@ function reduceSessionAction(state: EditorState, action: SessionAction): EditorS
         ...state,
         session: { ...state.session, missingFontFamilies: action.families },
       };
-    case 'set_export_scale':
-      return {
-        ...state,
-        session: { ...state.session, exportScale: action.scale },
-      };
     case 'set_selected_polygon_vertex':
       return {
         ...state,
@@ -402,19 +376,6 @@ function reduceTransactionAction(state: EditorState, action: TransactionAction):
         return reduceSessionAction(currentState, currentAction);
     }
   }, state);
-
-  const historyMode = action.historyMode ?? 'single';
-  if (historyMode === 'none') {
-    return nextState;
-  }
-
-  if (historyMode === 'reset') {
-    return {
-      ...nextState,
-      history: createDefaultHistoryState(),
-      interactionSnapshot: null,
-    };
-  }
 
   if (state.interactionSnapshot !== null) {
     return nextState;
@@ -461,24 +422,6 @@ function reduceInteractionAction(state: EditorState, action: InteractionAction):
           past: [...state.history.past, snapshot],
           future: [],
         },
-      };
-    }
-    case 'cancel': {
-      const snapshot = state.interactionSnapshot;
-      if (snapshot === null) {
-        return state;
-      }
-      return {
-        ...state,
-        document: snapshot,
-        session: {
-          ...state.session,
-          selectedNodeIds: normalizeSelectionForDocument(
-            state.session.selectedNodeIds,
-            snapshot
-          ),
-        },
-        interactionSnapshot: null,
       };
     }
   }
@@ -683,43 +626,7 @@ function reduceEditorStateForAction(state: EditorState, action: EditorAction): E
             },
           };
         }
-        case 'reset_editor':
-          return createDefaultEditorState(createDefaultProjectDocument());
       }
   }
-}
-
-export function createItemForKind(
-  // 'line' is not a kind of its own: it creates an open polygon.
-  kind: Exclude<CanvasLeafKind, 'image' | 'generator'> | 'line',
-  x: number,
-  y: number
-): CanvasItem {
-  const position = { x, y };
-  switch (kind) {
-    case 'text':
-      return createTextItem(position);
-    case 'rectangle':
-      return createRectangleItem(position);
-    case 'ellipse':
-      return createEllipseItem(position);
-    case 'ngon':
-      return createNgonItem(position);
-    case 'polygon':
-      return createPolygonItem(position);
-    case 'line':
-      return createLineItem(position);
-  }
-}
-
-export function ensureFontRegistered(
-  document: ProjectDocument,
-  font: DocumentFontReference
-): ProjectDocument {
-  return applyDocumentCommand(document, { type: 'register_font', font });
-}
-
-export function applyEditorCommand(document: ProjectDocument, command: EditorCommand): ProjectDocument {
-  return reduceEditorState(createDefaultEditorState(document), toEditorAction(command)).document;
 }
 

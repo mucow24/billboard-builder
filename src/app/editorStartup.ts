@@ -5,7 +5,7 @@ import type {
   ProjectDocument,
   UploadedFont,
 } from '../editor/document/documentTypes';
-import type { FontLoad, FontLoadOptions } from '../editor/fonts';
+import type { FontLoad, FontLoadOptions } from '../editor/fonts/browserFontLoader';
 import { EMOJI_FALLBACK_FAMILY, hasEmojiCharacter } from '../editor/fonts/emojiFallback';
 
 export interface EditorStartupDeps {

@@ -117,12 +117,6 @@ button {
   color: #fef3c7;
 }
 
-.app-status-success {
-  border: 1px solid rgba(74, 222, 128, 0.36);
-  background: rgba(20, 83, 45, 0.42);
-  color: #dcfce7;
-}
-
 /* In place of the editor while it waits for another tab (StartupNotice). */
 .startup-notice {
   display: grid;

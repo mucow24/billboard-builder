@@ -1,5 +1,5 @@
 import { getGenerator } from '../generators';
-import { splitColorAlpha } from '../generators/colorUtils';
+import { splitColorAlpha } from '../color/colorUtils';
 import { fontFamilyUseOf } from '../fonts/boldWeight';
 import { clampFinite } from './clampFinite';
 import {

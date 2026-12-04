@@ -1,17 +1,14 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import { describe, expect, it } from 'vitest';
 
+import { loadBundledFontBytes } from '../../../test/bundledFonts';
 import { drawnText } from '../../fonts/emojiFallback';
 import { parseOutlineFont } from './glyphOutline';
 import type { OutlineFont } from './svgExportTypes';
 import { emojiFallbackOutline, hasGlyphsFor, lineGlyphs } from './svgTextGlyphs';
 
 function loadFont(file: string): OutlineFont {
-  const buf = readFileSync(resolve('src/assets/fonts', file));
-  const font = parseOutlineFont(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  const font = parseOutlineFont(loadBundledFontBytes(file));
   if (!font) throw new Error(`could not parse ${file}`);
   return font;
 }

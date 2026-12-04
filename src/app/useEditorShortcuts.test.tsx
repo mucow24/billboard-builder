@@ -15,36 +15,8 @@ import type { CanvasItem, UploadedFont } from '../editor/document/documentTypes'
 import { createGroupNode, DUPLICATE_ITEM_OFFSET, getNodeById } from '../editor/document/sceneGraph';
 import { useEditorStore } from '../editor/state/store';
 import { useEditorShortcuts } from './useEditorShortcuts';
+import { makeClipboardData, makeClipboardItem } from '../test/clipboard';
 import { resetEditorStore } from '../test/editorStore';
-
-function makeClipboardItem(file: File | null, type = file?.type ?? 'image/png'): DataTransferItem {
-  return {
-    kind: file ? 'file' : 'string',
-    type,
-    getAsFile: () => file,
-  } as DataTransferItem;
-}
-
-function makeClipboardData({
-  initialData = {},
-  items = [],
-  files = [],
-}: {
-  initialData?: Record<string, string>;
-  items?: DataTransferItem[];
-  files?: File[];
-} = {}): DataTransfer {
-  const data = new Map(Object.entries(initialData));
-
-  return {
-    items,
-    files,
-    getData: (type: string) => data.get(type) ?? '',
-    setData: (type: string, value: string) => {
-      data.set(type, value);
-    },
-  } as unknown as DataTransfer;
-}
 
 function dispatchPaste(target: HTMLElement, clipboardData: DataTransfer) {
   const event = createEvent.paste(target, { clipboardData });

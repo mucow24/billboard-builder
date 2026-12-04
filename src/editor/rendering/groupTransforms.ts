@@ -2,10 +2,10 @@ import type { CanvasItem, PolygonCanvasItem } from '../document/documentTypes';
 import { scaleItemStyle } from '../document/itemStyleScale';
 import { polygonBounds } from '../document/polygonVertices';
 
-import { scaleImageSourceTransform } from './imagePresentation';
+import { scaleImageSourceTransform } from '../geometry/imagePresentation';
 import { getItemSelectionPoints, rotatePoint } from './selectionGeometry';
 import { measureWordWrappedTextHeight } from './textMeasurement';
-import { getRenderBox, type Point, type RenderBox } from './transformGeometry';
+import { getRenderBox, type Point, type RenderBox } from '../geometry/renderBox';
 
 interface ResizeFrameAxes {
   origin: Point;
@@ -346,16 +346,6 @@ export function getResizedBoundsFromHandle(
     return { ...rect, x: bounds.x + bounds.width / 2 - width / 2, width };
   }
   return rect;
-}
-
-export function getGroupResizeBounds(
-  bounds: RenderBox,
-  handle: string,
-  currentPointer: Point,
-  frameRotation = 0,
-  proportionalSides = false
-): RenderBox {
-  return getGroupResizeFrame(bounds, handle, currentPointer, frameRotation, proportionalSides).bounds;
 }
 
 export function getGroupResizeFrame(

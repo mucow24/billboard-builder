@@ -1,6 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import React, { type PropsWithChildren } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { CanvasPersistenceService } from './editor/persistence/canvasPersistenceService';
+import type { defaultFavoriteLibraryService } from './editor/persistence/favoriteLibraryService';
+import type { UploadedFontPersistenceService } from './editor/persistence/uploadedFontPersistenceService';
 
 const {
   mockDownloadProject,
@@ -36,91 +39,45 @@ const {
   mockUploadedFontPersistenceSave: vi.fn(),
 }));
 
-vi.mock('pixi-filters', () => ({
-  DropShadowFilter: class { constructor() {} },
-}));
-
-vi.mock('pixi.js', () => ({
-  AlphaFilter: class { constructor() {} },
-  BlurFilter: class { constructor() {} },
-  BufferImageSource: class { constructor() {} },
-  ColorMatrixFilter: class { matrix = new Float32Array(20); constructor() { this.matrix[0] = 1; this.matrix[6] = 1; this.matrix[12] = 1; this.matrix[18] = 1; } },
-  Container: class {},
-  FillGradient: class { constructor() {} },
-  Filter: class { constructor() {} },
-  GlProgram: { from: () => ({}) },
-  GpuProgram: { from: () => ({}) },
-  Graphics: class {},
-  Polygon: class { constructor() {} },
-  Rectangle: class {
-    constructor(public x = 0, public y = 0, public width = 0, public height = 0) {}
-  },
-  Sprite: class {},
-  Text: class {},
-  Texture: { from: () => ({}), EMPTY: {} },
-  TextureSource: { defaultOptions: {} },
-  TexturePool: { getSameSizeTexture: () => ({}), returnTexture: () => {} },
-  TilingSprite: class {},
-}));
-
-vi.mock('@pixi/react', () => {
-  type MockProps = PropsWithChildren<Record<string, unknown>>;
-  const Application = React.forwardRef<unknown, MockProps>(({ children }, ref) => {
-    const canvasRef = React.useRef<HTMLCanvasElement>(null);
-    React.useImperativeHandle(ref, () => ({
-      getCanvas: () => canvasRef.current,
-      getApplication: () => ({ canvas: canvasRef.current }),
-    }));
-    return React.createElement('div', { 'data-pixi': 'application' },
-      React.createElement('canvas', { ref: canvasRef }),
-      children as React.ReactNode,
-    );
-  });
-  return {
-    Application,
-    extend: () => {},
-  };
-});
-
-vi.mock('./editor/rendering/useImageElement', () => ({
+vi.mock(import('./editor/rendering/useImageElement'), () => ({
   useImageElement: () => null,
 }));
 
-vi.mock('./editor/io/exportPng', () => ({
+vi.mock(import('./editor/io/exportPng'), () => ({
   downloadCanvasAsPng: (...args: unknown[]) => mockDownloadCanvasAsPng(...args),
 }));
 
-vi.mock('./editor/io/images', () => ({
+vi.mock(import('./editor/io/images'), () => ({
   importImageFile: (...args: unknown[]) => mockImportImageFile(...args),
 }));
 
-vi.mock('./editor/io/projectFile', () => ({
+vi.mock(import('./editor/io/projectFile'), () => ({
   downloadProject: (...args: unknown[]) => mockDownloadProject(...args),
   readProjectFile: (...args: unknown[]) => mockReadProjectFile(...args),
 }));
 
-vi.mock('./editor/persistence/canvasPersistenceService', () => ({
+vi.mock(import('./editor/persistence/canvasPersistenceService'), () => ({
   defaultCanvasPersistenceService: {
     load: (...args: unknown[]) => mockPersistenceLoad(...args),
     loadDocumentId: async () => null,
     save: (...args: unknown[]) => mockPersistenceSave(...args),
-  },
+  } as unknown as CanvasPersistenceService,
 }));
 
-vi.mock('./editor/persistence/favoriteLibraryService', () => ({
+vi.mock(import('./editor/persistence/favoriteLibraryService'), () => ({
   defaultFavoriteLibraryService: {
     load: (...args: unknown[]) => mockFavoriteLibraryLoad(...args),
     save: (...args: unknown[]) => mockFavoriteLibrarySave(...args),
-  },
+  } as unknown as typeof defaultFavoriteLibraryService,
 }));
 
 // No IndexedDB here: no font is starred.
-vi.mock('./editor/persistence/favoriteFontsService', async (importActual) => ({
-  ...(await importActual<typeof import('./editor/persistence/favoriteFontsService')>()),
+vi.mock(import('./editor/persistence/favoriteFontsService'), async (importOriginal) => ({
+  ...(await importOriginal()),
   loadFavoriteFonts: async () => ({ fonts: [], complete: true, skipped: 0, unreadable: null }),
 }));
 
-vi.mock('./editor/persistence/uploadedFontPersistenceService', async () => {
+vi.mock(import('./editor/persistence/uploadedFontPersistenceService'), async () => {
   const actual =
     await vi.importActual<typeof import('./editor/persistence/uploadedFontPersistenceService')>(
       './editor/persistence/uploadedFontPersistenceService',
@@ -132,15 +89,22 @@ vi.mock('./editor/persistence/uploadedFontPersistenceService', async () => {
       loadByReferences: (...args: unknown[]) => mockUploadedFontPersistenceLoadByReferences(...args),
       pruneUnreferenced: (...args: unknown[]) => mockUploadedFontPersistencePruneUnreferenced(...args),
       save: (...args: unknown[]) => mockUploadedFontPersistenceSave(...args),
-    },
+    } as unknown as UploadedFontPersistenceService,
   };
 });
 
-vi.mock('./editor/fonts', async () => {
-  const actual = await vi.importActual<typeof import('./editor/fonts')>('./editor/fonts');
+vi.mock(import('./editor/fonts/fontRegistry'), async () => {
+  const actual = await vi.importActual<typeof import('./editor/fonts/fontRegistry')>('./editor/fonts/fontRegistry');
   return {
     ...actual,
     findMissingFonts: vi.fn(() => []),
+  };
+});
+
+vi.mock(import('./editor/fonts/browserFontLoader'), async () => {
+  const actual = await vi.importActual<typeof import('./editor/fonts/browserFontLoader')>('./editor/fonts/browserFontLoader');
+  return {
+    ...actual,
     loadBundledFonts: (...args: unknown[]) => mockLoadBundledFonts(...args),
     registerFontFile: (...args: unknown[]) => mockRegisterFontFile(...args),
     registerUploadedFontBytes: (...args: unknown[]) => mockRegisterUploadedFontBytes(...args),

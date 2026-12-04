@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  createGroupNode,
   createLineItem,
   createPolygonItem,
   createRectangleItem,
   createTextItem,
 } from '../editor/document/documentDefaults';
+import { createGroupNode } from '../editor/document/sceneGraph';
 
 import {
   buildDefaultFavoriteName,

@@ -3,10 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   createDefaultProjectDocument,
   createGeneratorItem,
-  createGroupNode,
   createLineItem,
   createRectangleItem,
   createTextItem,
+  MAX_CANVAS_DIMENSION,
+  MIN_LINE_STROKE_WIDTH,
 } from '../document/documentDefaults';
 import { parseProjectDocument, serializeProjectDocument } from '../document/documentSchema';
 import type {
@@ -14,12 +15,18 @@ import type {
   DocumentFontReference,
   EditorCommand,
   GeneratorCanvasItem,
+  ProjectDocument,
   UploadedFont,
 } from '../document/documentTypes';
-import { cloneCanvasNode, collectLeafItems } from '../document/sceneGraph';
+import { cloneCanvasNode, collectLeafItems, createGroupNode } from '../document/sceneGraph';
 import { createDefaultEditorState, type EditorState } from './editorState';
-import { applyEditorCommand, createItemForKind, reduceEditorState } from './editorReducer';
+import { reduceEditorState } from './editorReducer';
 import { createTransactionAction, toEditorAction } from './editorActions';
+
+/** The document after one command, from a fresh editor holding `document`. */
+function applyCommand(document: ProjectDocument, command: EditorCommand): ProjectDocument {
+  return reduceEditorState(createDefaultEditorState(document), toEditorAction(command)).document;
+}
 
 describe('editor reducer', () => {
   it('adds an item and selects it immediately', () => {
@@ -157,7 +164,7 @@ describe('editor reducer', () => {
       nodes: [rectangleItem],
     };
 
-    const nextDocument = applyEditorCommand(baseDocument, {
+    const nextDocument = applyCommand(baseDocument, {
       type: 'update_node',
       itemId: rectangleItem.id,
       changes: {
@@ -183,20 +190,6 @@ describe('editor reducer', () => {
     ).not.toThrow();
   });
 
-  it('creates a line as an open two-vertex polygon', () => {
-    const item = createItemForKind('line', 10, 20);
-
-    expect(item).toMatchObject({
-      kind: 'polygon',
-      name: 'Line',
-      closed: false,
-      vertices: [
-        { x: 10, y: 20 },
-        { x: 250, y: 44 },
-      ],
-    });
-  });
-
   it('recomputes line geometry from endpoint updates', () => {
     const item = createLineItem({ vertices: [{ x: 10, y: 20 }, { x: 110, y: 60 }] });
     const document = {
@@ -204,7 +197,7 @@ describe('editor reducer', () => {
       nodes: [item],
     };
 
-    const nextDocument = applyEditorCommand(document, {
+    const nextDocument = applyCommand(document, {
       type: 'update_node',
       itemId: item.id,
       changes: { vertices: [item.vertices[0], { x: 160, y: 90 }] },
@@ -229,7 +222,7 @@ describe('editor reducer', () => {
     const grouped = createGeneratorItem('scanlines', 1024, 512);
     const group = createGroupNode([grouped]);
 
-    const nextDocument = applyEditorCommand(document, {
+    const nextDocument = applyCommand(document, {
       type: 'insert_nodes',
       nodes: [loose, group],
     });
@@ -248,7 +241,7 @@ describe('editor reducer', () => {
       nodes: [bands],
     };
 
-    const nextDocument = applyEditorCommand(document, {
+    const nextDocument = applyCommand(document, {
       type: 'update_node',
       itemId: bands.id,
       changes: {
@@ -259,6 +252,168 @@ describe('editor reducer', () => {
 
     // Any other setting keeps its decimals.
     expect(nextItem.generatorParams).toMatchObject({ stripeCount: 6, stripeThickness: 5.5 });
+  });
+
+  it('reorders items and renormalizes z-indices', () => {
+    const firstItem = createTextItem({ zIndex: 0 });
+    const secondItem = createRectangleItem({ zIndex: 1 });
+    const document = {
+      ...createDefaultProjectDocument(),
+      nodes: [firstItem, secondItem],
+    };
+
+    const nextDocument = applyCommand(document, {
+      type: 'reorder_node',
+      nodeId: firstItem.id,
+      mode: 'front',
+    });
+
+    const items = nextDocument.nodes.flatMap(collectLeafItems);
+    expect(items.map((item) => item.id)).toEqual([
+      secondItem.id,
+      firstItem.id,
+    ]);
+    expect(items.map((item) => item.zIndex)).toEqual([0, 1]);
+  });
+
+  it('updates canvas settings and registered fonts', () => {
+    const item = createTextItem({
+      fontFamily: 'Test Sans',
+    });
+    const documentWithItem = applyCommand(createDefaultProjectDocument(), {
+      type: 'add_node',
+      item,
+    });
+    const resizedDocument = applyCommand(documentWithItem, {
+      type: 'set_canvas_size',
+      canvas: { width: 640, height: 480, presetId: 'custom' },
+    });
+    const recoloredDocument = applyCommand(resizedDocument, {
+      type: 'set_background',
+      background: '#101010',
+    });
+    const fontDocument = applyCommand(recoloredDocument, {
+      type: 'register_font',
+      font: {
+        family: 'Test Sans',
+        sourceName: 'TestSans.ttf',
+        kind: 'uploaded',
+      },
+    });
+
+    expect(fontDocument.canvas).toEqual({
+      width: 640,
+      height: 480,
+      presetId: 'custom',
+    });
+    expect(fontDocument.background).toBe('#101010');
+    expect(fontDocument.fonts).toHaveLength(1);
+  });
+
+  it('sizes the canvas and its generators to the rounded, capped size', () => {
+    const generator = createGeneratorItem('bands', 1920, 1080);
+    const doc = { ...createDefaultProjectDocument(), nodes: [generator] };
+
+    const resized = applyCommand(doc, {
+      type: 'set_canvas_size',
+      canvas: { width: 640.5, height: 1e6 },
+    });
+
+    expect(resized.canvas).toMatchObject({ width: 641, height: MAX_CANVAS_DIMENSION });
+    const gen = resized.nodes.flatMap(collectLeafItems).find((i) => i.kind === 'generator')!;
+    expect(gen.width).toBe(641);
+    expect(gen.height).toBe(MAX_CANVAS_DIMENSION);
+  });
+
+  it('updates generator item dimensions when canvas is resized', () => {
+    const generator = createGeneratorItem('bands', 1920, 1080);
+    const rect = createRectangleItem();
+    const doc = { ...createDefaultProjectDocument(), nodes: [generator, rect] };
+
+    const resized = applyCommand(doc, {
+      type: 'set_canvas_size',
+      canvas: { width: 640, height: 480 },
+    });
+
+    const items = resized.nodes.flatMap(collectLeafItems);
+    const gen = items.find((i) => i.kind === 'generator')!;
+    const r = items.find((i) => i.kind === 'rectangle')!;
+
+    expect(gen.width).toBe(640);
+    expect(gen.height).toBe(480);
+    expect(r.width).toBe(rect.width);
+    expect(r.height).toBe(rect.height);
+  });
+
+  it('updates generator dimensions inside groups when canvas is resized', () => {
+    const generator = createGeneratorItem('bands', 1920, 1080);
+    const rect = createRectangleItem();
+    const group = createGroupNode([generator, rect]);
+    const doc = { ...createDefaultProjectDocument(), nodes: [group] };
+
+    const resized = applyCommand(doc, {
+      type: 'set_canvas_size',
+      canvas: { width: 800, height: 600 },
+    });
+
+    const items = resized.nodes.flatMap(collectLeafItems);
+    const gen = items.find((i) => i.kind === 'generator')!;
+
+    expect(gen.width).toBe(800);
+    expect(gen.height).toBe(600);
+  });
+
+  it('deletes selected items and can replace the whole document', () => {
+    const firstItem = createTextItem();
+    const secondItem = createRectangleItem();
+    const seededDocument = {
+      ...createDefaultProjectDocument(),
+      nodes: [firstItem, secondItem],
+    };
+    const prunedDocument = applyCommand(seededDocument, {
+      type: 'delete_nodes',
+      nodeIds: [firstItem.id],
+    });
+    const loadedDocument = applyCommand(prunedDocument, {
+      type: 'load_document',
+      document: createDefaultProjectDocument(),
+    });
+
+    expect(prunedDocument.nodes.flatMap(collectLeafItems)).toHaveLength(1);
+    expect(loadedDocument.nodes.flatMap(collectLeafItems)).toHaveLength(0);
+  });
+
+  it('keeps line stroke width positive and derives line bounds from its vertices', () => {
+    const lineItem = createLineItem({
+      vertices: [{ x: 40, y: 50 }, { x: 20, y: 10 }],
+      strokeWidth: 6,
+    });
+    const document = {
+      ...createDefaultProjectDocument(),
+      nodes: [lineItem],
+    };
+
+    const nextDocument = applyCommand(document, {
+      type: 'update_node',
+      itemId: lineItem.id,
+      changes: {
+        vertices: [lineItem.vertices[0], { x: 5, y: 0 }],
+        strokeWidth: -3,
+      },
+    });
+    const nextLine = nextDocument.nodes.flatMap(collectLeafItems)[0];
+
+    // A line is an open polygon.
+    if (nextLine.kind !== 'polygon') {
+      throw new Error('Expected normalized line item.');
+    }
+    expect(nextLine.closed).toBe(false);
+    // A line is only its stroke, so its width never drops below 1.
+    expect(nextLine.strokeWidth).toBe(MIN_LINE_STROKE_WIDTH);
+    expect(nextLine.x).toBe(5);
+    expect(nextLine.y).toBe(0);
+    expect(nextLine.width).toBe(35);
+    expect(nextLine.height).toBe(50);
   });
 
   describe('interaction sessions', () => {
@@ -314,20 +469,6 @@ describe('editor reducer', () => {
       expect(afterFirst.history.past).toEqual(seeded.history.past);
       // Snapshot holds the pre-begin document.
       expect(afterFirst.interactionSnapshot).toBe(seeded.document);
-    });
-
-    it('cancel restores document to the pre-begin snapshot and leaves history untouched', () => {
-      const { seeded, item } = seedWithRectangle(100);
-
-      const begun = reduceEditorState(seeded, { family: 'interaction', type: 'begin' });
-      const dragged = reduceEditorState(begun, {
-        ...toEditorAction({ type: 'update_node', itemId: item.id, changes: { width: 200 } }),
-      });
-      const cancelled = reduceEditorState(dragged, { family: 'interaction', type: 'cancel' });
-
-      expect(cancelled.document).toBe(seeded.document);
-      expect(cancelled.history).toEqual(seeded.history);
-      expect(cancelled.interactionSnapshot).toBeNull();
     });
 
     it('commit with no mutating actions does not push a history entry', () => {
@@ -397,7 +538,7 @@ describe('editor reducer', () => {
       nodes: [group],
     };
 
-    const nextDocument = applyEditorCommand(document, {
+    const nextDocument = applyCommand(document, {
       type: 'delete_nodes',
       nodeIds: [first.id],
     });
@@ -548,7 +689,7 @@ describe('font references of the families text is set in', () => {
     const barlow = fontFile('Barlow-Regular.ttf', { family: 'Barlow', kind: 'bundled' });
     const state = reduceEditorState(
       makeAvailable(createDefaultEditorState(), barlow),
-      toEditorAction({ type: 'add_node', item: createItemForKind('text', 0, 0) }),
+      toEditorAction({ type: 'add_node', item: createTextItem({ x: 0, y: 0 }) }),
     );
 
     expect(state.document.fonts).toEqual([reference(barlow)]);

@@ -2,6 +2,8 @@ import { renderHook } from '@testing-library/react';
 import React, { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { FocusVeilFilter } from './focusVeilFilter';
+
 const { MockFilter, createdFilters } = vi.hoisted(() => {
   const createdFilters: Array<{ progress: number; hole: unknown; destroyed: boolean }> = [];
   class MockFilter {
@@ -32,7 +34,7 @@ vi.mock('pixi.js', () => ({
   },
 }));
 
-vi.mock('./focusVeilFilter', () => ({ FocusVeilFilter: MockFilter }));
+vi.mock(import('./focusVeilFilter'), () => ({ FocusVeilFilter: MockFilter as unknown as typeof FocusVeilFilter }));
 
 import { Container } from 'pixi.js';
 

@@ -5,7 +5,7 @@ import {
   isGroupNode,
 } from '../document/sceneGraph';
 import type { CanvasItem, CanvasNode, GroupNode, ProjectDocument } from '../document/documentTypes';
-import type { EditorState, HistoryState, SessionState } from './editorState';
+import type { EditorState, HistoryState } from './editorState';
 
 export function selectPrimarySelectedNodeId(state: EditorState): string | undefined {
   return state.session.selectedNodeIds[0];
@@ -59,12 +59,4 @@ export function selectCanUndo(history: HistoryState): boolean {
 
 export function selectCanRedo(history: HistoryState): boolean {
   return history.future.length > 0;
-}
-
-export function selectAvailableFonts(session: SessionState) {
-  return session.availableFonts;
-}
-
-export function selectMissingFontFamilies(session: SessionState): string[] {
-  return session.missingFontFamilies;
 }

@@ -6,7 +6,6 @@ import {
   createDefaultProjectDocument,
   createEllipseItem,
   createGeneratorItem,
-  createGroupNode,
   createImageItem,
   createLineItem,
   createNgonItem,
@@ -14,6 +13,7 @@ import {
   createRectangleItem,
   createTextItem,
 } from './documentDefaults';
+import { createGroupNode } from './sceneGraph';
 import { normalizeProjectDocument } from './documentNormalizer';
 import { parseProjectDocument, serializeProjectDocument } from './documentSchema';
 import type { CanvasItem, GroupNode } from './documentTypes';

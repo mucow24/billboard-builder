@@ -7,10 +7,10 @@ import {
 } from './selectionOps';
 import {
   createEllipseItem,
-  createGroupNode,
   createRectangleItem,
   createTextItem,
 } from '../document/documentDefaults';
+import { createGroupNode } from '../document/sceneGraph';
 
 describe('selectionOps', () => {
   it('toggles a single node in and out of the selection', () => {

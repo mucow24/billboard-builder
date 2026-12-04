@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  commitHexColorInput,
-  hexColorToHsva,
-  hsvaToStoredHexColor,
-  parseHexColor,
-  toHexColorWithAlpha,
-  toStoredHexColor,
-} from './colors';
+import { parseHexColor, toHexColorWithAlpha, toStoredHexColor } from '../color/hexColor';
+import { commitHexColorInput, hexColorToHsva, hsvaToStoredHexColor } from './colors';
 
 describe('color helpers', () => {
   it('parses 8-digit hex colors with alpha', () => {

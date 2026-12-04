@@ -11,7 +11,7 @@ import {
   createTextItem,
 } from '../editor/document/documentDefaults';
 import type { ProjectDocument, UploadedFont } from '../editor/document/documentTypes';
-import type { FontLoadOptions } from '../editor/fonts';
+import type { FontLoadOptions } from '../editor/fonts/browserFontLoader';
 import { parseFontSourceName } from '../editor/fonts/fontModel';
 
 function deferred<T>() {

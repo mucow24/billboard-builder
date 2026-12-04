@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
 import type { TextCanvasItem } from '../../document/documentTypes';
-import { fakeMeasurer, makeSvgDeps } from '../../../test/svgExportFakes';
-import { documentToSvg } from './documentToSvg';
+import { exportTextSvg } from '../../../test/exportTextSvg';
+import { fakeMeasurer } from '../../../test/svgExportFakes';
 import type {
   FallbackOutline,
   GlyphPathStyle,
@@ -86,25 +85,13 @@ function fallbackFont(calls: GlyphCall[] = [], asked: string[] = []): OutlineFon
 function exportText(
   overrides: Partial<TextCanvasItem>,
   fonts: { own?: OutlineFont; synthetic?: SyntheticFontStyle; fallback?: FallbackOutline | null } = {},
-  measurer: TextMeasurer = fakeMeasurer,
+  measurer?: TextMeasurer,
 ): string {
-  const doc = { ...createDefaultProjectDocument(), nodes: [createTextItem({ id: 'text', ...overrides })] };
-  const font = fonts.own ?? ownFont();
   const fallback = fonts.fallback === undefined ? { font: fallbackFont() } : fonts.fallback;
-  return documentToSvg(
-    doc,
-    makeSvgDeps({
-      measurer,
-      fontOutlines: {
-        getOutlineFont: () => ({
-          ok: true,
-          font,
-          ...(fonts.synthetic ? { synthetic: fonts.synthetic } : {}),
-          ...(fallback ? { fallback } : {}),
-        }),
-      },
-    }),
-  ).svg;
+  return exportTextSvg(
+    { id: 'text', ...overrides },
+    { font: fonts.own ?? ownFont(), synthetic: fonts.synthetic, fallback: fallback ?? undefined, measurer },
+  );
 }
 
 /** The `<path>` elements of the export, each with its glyph boxes as [penX, width]. */

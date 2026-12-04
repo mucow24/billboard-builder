@@ -62,7 +62,7 @@ import type {
 import { createSvgIds } from '../../io/svg/svgExportTypes';
 import { textSvg } from '../../io/svg/svgText';
 import { emojiFallbackOutline, hasGlyphsFor } from '../../io/svg/svgTextGlyphs';
-import { clampRasterResolution, getMaxTextureSize } from './rasterCaps';
+import { clampRasterResolution, getMaxTextureSize } from '../../geometry/rasterCaps';
 
 /** Whether the emoji fallback may draw any of `text` (see `fonts/emojiFallback`). */
 const mayUseFallback = (text: string) => [...drawnText(text)].some(isInEmojiFallbackRange);
@@ -276,7 +276,10 @@ export async function fontOutlinesSettled(): Promise<boolean> {
   return waited;
 }
 
-/** Visible for tests: forget everything read. */
+/**
+ * Visible for tests: forget everything read.
+ * @internal
+ */
 export function _resetFontOutlines(): void {
   fonts.clear();
   reading.clear();

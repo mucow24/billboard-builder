@@ -15,25 +15,20 @@ export type SessionAction =
   | { family: 'session'; type: 'set_active_tool'; tool: CanvasTool }
   | { family: 'session'; type: 'register_available_font'; font: UploadedFont }
   | { family: 'session'; type: 'set_missing_font_families'; families: string[] }
-  | { family: 'session'; type: 'set_export_scale'; scale: number }
   | { family: 'session'; type: 'set_selected_polygon_vertex'; selection: PolygonVertexSelection | null };
 
 export type HistoryAction =
   | { family: 'history'; type: 'undo' }
-  | { family: 'history'; type: 'redo' }
-  | { family: 'history'; type: 'reset_editor' };
+  | { family: 'history'; type: 'redo' };
 
 export type InteractionAction =
   | { family: 'interaction'; type: 'begin' }
-  | { family: 'interaction'; type: 'commit' }
-  | { family: 'interaction'; type: 'cancel' };
+  | { family: 'interaction'; type: 'commit' };
 
-export type TransactionHistoryMode = 'single' | 'reset' | 'none';
-
+/** Several actions applied as one, recorded as a single undo step. */
 export type TransactionAction = {
   family: 'transaction';
   actions: Array<DocumentAction | SelectionAction | SessionAction>;
-  historyMode?: TransactionHistoryMode;
 };
 
 export type EditorAction =
@@ -55,12 +50,10 @@ export function toEditorAction(command: EditorCommand): DocumentAction | Selecti
 }
 
 export function createTransactionAction(
-  actions: Array<DocumentAction | SelectionAction | SessionAction>,
-  historyMode: TransactionHistoryMode = 'single'
+  actions: Array<DocumentAction | SelectionAction | SessionAction>
 ): TransactionAction {
   return {
     family: 'transaction',
     actions,
-    historyMode,
   };
 }

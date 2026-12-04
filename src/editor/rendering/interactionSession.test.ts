@@ -24,12 +24,12 @@ import {
 } from './interactionSession';
 import {
   createGeneratorItem,
-  createGroupNode,
   createImageItem,
   createLineItem,
   createPolygonItem,
   createRectangleItem,
 } from '../document/documentDefaults';
+import { createGroupNode } from '../document/sceneGraph';
 import { buildRenderableCanvasItems } from './renderAdapter';
 import { getSelectionRenderBounds, rotatePoint } from './selectionGeometry';
 import { buildGroupRotatePreviews } from './groupTransforms';
@@ -69,7 +69,6 @@ describe('interactionSession', () => {
       previewItem: preview,
       siblingItems: [first],
       pointerStart: { x: 0, y: 0 },
-      pointerSource: 'stage',
       guides: [],
       snapDisabled: false,
       axisLock: undefined,
@@ -104,7 +103,6 @@ describe('interactionSession', () => {
       kind: 'create',
       tool: 'rectangle',
       pointerStart: { x: 10, y: 20 },
-      pointerSource: 'stage',
       previewItem: createPreview,
       siblingItems: [],
       guides: [],
@@ -380,7 +378,6 @@ describe('interactionSession', () => {
       {
         kind: 'marquee',
         pointerStart: { x: 90, y: 90 },
-        pointerSource: 'stage',
         currentPointer: { x: 180, y: 160 },
         guides: [],
       },
@@ -404,7 +401,6 @@ describe('interactionSession', () => {
       {
         kind: 'marquee',
         pointerStart: { x: 90, y: 90 },
-        pointerSource: 'stage',
         currentPointer: { x: 200, y: 170 },
         guides: [],
       },
@@ -434,7 +430,6 @@ describe('interactionSession', () => {
       {
         kind: 'marquee',
         pointerStart: { x: -260, y: 80 },
-        pointerSource: 'stage',
         currentPointer: { x: -40, y: 280 },
         guides: [],
       },
@@ -471,7 +466,6 @@ describe('interactionSession', () => {
       {
         kind: 'marquee',
         pointerStart: { x: -300, y: 100 },
-        pointerSource: 'stage',
         currentPointer: { x: 90, y: 300 },
         guides: [],
       },
@@ -497,7 +491,6 @@ describe('interactionSession', () => {
     const marquee = {
       kind: 'marquee' as const,
       pointerStart: { x: 90, y: 90 },
-      pointerSource: 'stage' as const,
       currentPointer: { x: 270, y: 210 },
       guides: [],
     };
@@ -514,7 +507,6 @@ describe('interactionSession', () => {
     const marquee = {
       kind: 'marquee' as const,
       pointerStart: { x: 90, y: 90 },
-      pointerSource: 'stage' as const,
       currentPointer: { x: 270, y: 210 },
       guides: [],
     };

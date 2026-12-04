@@ -83,7 +83,11 @@ export const useAppStatus = create<AppStatusState>(createInitialState);
 
 onUpgradeBlockedChange((blocked) => useAppStatus.setState({ databaseUpgradeBlocked: blocked }));
 
-/** Forgets the status, as if the app had just started; `state` overrides it. For tests. */
+/**
+ * For tests: forgets the status, as if the app had just started; `state`
+ * overrides it. Only this module knows the initial state.
+ * @internal
+ */
 export function resetAppStatus(state: Partial<AppStatusState> = {}) {
   useAppStatus.setState({ ...createInitialState(), ...state });
 }

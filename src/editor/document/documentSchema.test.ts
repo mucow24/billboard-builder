@@ -4,7 +4,6 @@ import {
   createDefaultProjectDocument,
   createLineItem,
   createGeneratorItem,
-  createGroupNode,
   createImageItem,
   createNgonItem,
   createPolygonItem,
@@ -12,12 +11,13 @@ import {
   createTextItem,
 } from './documentDefaults';
 import { normalizeProjectDocument } from './documentNormalizer';
+import { createGroupNode } from './sceneGraph';
 import { parseCanvasNodes, parseProjectDocument, serializeProjectDocument } from './documentSchema';
 
 // Passes through to the real normalizer; a test can skip it once to see what
 // the schema alone makes of a file.
-vi.mock('./documentNormalizer', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./documentNormalizer')>();
+vi.mock(import('./documentNormalizer'), async (importOriginal) => {
+  const actual = await importOriginal();
   return { ...actual, normalizeProjectDocument: vi.fn(actual.normalizeProjectDocument) };
 });
 

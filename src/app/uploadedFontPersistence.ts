@@ -1,4 +1,4 @@
-import { registerUploadedFontBytes } from '../editor/fonts';
+import { registerUploadedFontBytes } from '../editor/fonts/browserFontLoader';
 import { fontEntriesForFile } from '../editor/fonts/fontModel';
 import type {
   DocumentFontReference,

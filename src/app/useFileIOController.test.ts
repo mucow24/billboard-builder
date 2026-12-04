@@ -9,9 +9,9 @@ import { downloadBlob, downloadUrl } from '../editor/io/download';
 import { downloadProject } from '../editor/io/projectFile';
 import { useFileIOController } from './useFileIOController';
 
-vi.mock('../editor/io/svg/browserSvgExport', () => ({ runSvgExport: vi.fn() }));
-vi.mock('../editor/io/download', () => ({ downloadBlob: vi.fn(), downloadUrl: vi.fn() }));
-vi.mock('../editor/io/projectFile', () => ({ downloadProject: vi.fn() }));
+vi.mock(import('../editor/io/svg/browserSvgExport'), () => ({ runSvgExport: vi.fn() }));
+vi.mock(import('../editor/io/download'), () => ({ downloadBlob: vi.fn(), downloadUrl: vi.fn() }));
+vi.mock(import('../editor/io/projectFile'), () => ({ downloadProject: vi.fn() }));
 
 const runSvgExportMock = vi.mocked(runSvgExport);
 const downloadBlobMock = vi.mocked(downloadBlob);

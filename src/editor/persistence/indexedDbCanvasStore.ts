@@ -1,8 +1,4 @@
-import {
-  CANVAS_STORE_NAME,
-  UPLOADED_FONT_STORE_NAME,
-  runTransaction,
-} from './indexedDbEditorDatabase';
+import { CANVAS_STORE_NAME, runTransaction } from './indexedDbEditorDatabase';
 import { describeUnreadable, putSetAsideRecord, type SetAsideSummary } from './setAsideStore';
 
 /** What reading the working copy found. */
@@ -32,8 +28,6 @@ export interface RawCanvasStore {
 
 const CURRENT_DOCUMENT_KEY = 'current';
 const CURRENT_DOCUMENT_ID_KEY = 'current-library-id';
-
-export { CANVAS_STORE_NAME, UPLOADED_FONT_STORE_NAME };
 
 /**
  * Queues, in `store`, the move of the working copy `raw` and the id of its

@@ -21,8 +21,7 @@ import { useEffect, useRef } from 'react';
 import type { CanvasItem } from '../../document/documentTypes';
 import { isLineItem } from '../../document/polygonVertices';
 import type { ResizeHandle } from '../interactionGeometry';
-import type { PointerGestureSource } from '../interactionSession';
-import type { Point } from '../transformGeometry';
+import type { Point } from '../../geometry/renderBox';
 import { getItemAABB } from '../selectionGeometry';
 import type { CanvasRendererHandle } from '../renderer/canvasRendererTypes';
 import { toViewportPoint } from './viewportMath';
@@ -157,13 +156,12 @@ interface UseCanvasTestApiParams {
    * present at a specific screen coord — eliminating the under-load
    * race where React hasn't finished rendering the handles yet.
    */
-  beginGroupDrag: (pointer: Point, source?: PointerGestureSource) => void;
+  beginGroupDrag: (pointer: Point) => void;
   beginGroupResize: (
     handle: ResizeHandle,
     pointer: Point,
-    source?: PointerGestureSource,
   ) => void;
-  beginGroupRotate: (pointer: Point, source?: PointerGestureSource) => void;
+  beginGroupRotate: (pointer: Point) => void;
   /** Pan the viewport (used for middle-button-drag-on-group gestures). */
   startPanDrag: (pointer: Point) => void;
 }
@@ -632,18 +630,17 @@ export function useCanvasTestApi({
         return;
       }
 
-      // Call the editor's begin* function directly with source 'overlay',
-      // bypassing the canvas event system.  Same path the test-hook DOM divs
-      // take — no Pixi hit-testing, no DOM stale-position race.
-      const source: PointerGestureSource = 'overlay';
+      // Call the editor's begin* function directly, bypassing the canvas
+      // event system.  Same path the test-hook DOM divs take — no Pixi
+      // hit-testing, no DOM stale-position race.
       // The gesture's moves report the button as held, as a real press's do.
       pressedButton = merged.button ?? 0;
       if (handle === 'rotater') {
-        beginGroupRotateRef.current(canvasPointer, source);
+        beginGroupRotateRef.current(canvasPointer);
       } else if (handle === 'overlay') {
-        beginGroupDragRef.current(canvasPointer, source);
+        beginGroupDragRef.current(canvasPointer);
       } else {
-        beginGroupResizeRef.current(handle as ResizeHandle, canvasPointer, source);
+        beginGroupResizeRef.current(handle as ResizeHandle, canvasPointer);
       }
       // Subsequent movePointerCanvas / releaseDrag dispatch on the canvas;
       // the editor's window mousemove / mouseup listeners pick those up and

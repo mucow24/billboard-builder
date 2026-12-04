@@ -1,89 +1,59 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export interface ModifierKeyState {
   altKey: boolean;
-  ctrlKey: boolean;
-  metaKey: boolean;
-  shiftKey: boolean;
 }
 
 const DEFAULT_MODIFIER_KEYS: ModifierKeyState = {
   altKey: false,
-  ctrlKey: false,
-  metaKey: false,
-  shiftKey: false,
 };
 
 interface UseModifierKeysOptions {
-  capture?: boolean;
+  /** Called when the window loses focus, after the keys are reset. */
   onBlur?: () => void;
 }
 
-function updateModifierKey(
-  current: ModifierKeyState,
-  event: KeyboardEvent,
-  pressed: boolean,
-): ModifierKeyState {
-  switch (event.key) {
-    case 'Alt':
-      return current.altKey === pressed ? current : { ...current, altKey: pressed };
-    case 'Control':
-      return current.ctrlKey === pressed ? current : { ...current, ctrlKey: pressed };
-    case 'Meta':
-      return current.metaKey === pressed ? current : { ...current, metaKey: pressed };
-    case 'Shift':
-      return current.shiftKey === pressed ? current : { ...current, shiftKey: pressed };
-    default:
-      return current;
-  }
-}
-
+/**
+ * Whether Alt is held, from the window's key events, for the viewport's
+ * cursor. Losing the window's focus releases it: the key-up goes elsewhere.
+ * Pointer gestures read their modifiers from the pointer event itself.
+ */
 export function useModifierKeys(options: UseModifierKeysOptions = {}) {
-  const { capture = false, onBlur } = options;
   const [modifierKeys, setModifierKeys] = useState(DEFAULT_MODIFIER_KEYS);
-  const modifierKeysRef = useRef(modifierKeys);
+  const onBlurRef = useRef(options.onBlur);
+  useEffect(() => {
+    onBlurRef.current = options.onBlur;
+  });
 
   useEffect(() => {
-    modifierKeysRef.current = modifierKeys;
-  }, [modifierKeys]);
+    function trackAlt(event: KeyboardEvent, pressed: boolean) {
+      if (event.key === 'Alt') {
+        setModifierKeys((current) => (current.altKey === pressed ? current : { altKey: pressed }));
+      }
+    }
 
-  useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      setModifierKeys((current) => updateModifierKey(current, event, true));
+      trackAlt(event, true);
     }
 
     function handleKeyUp(event: KeyboardEvent) {
-      setModifierKeys((current) => updateModifierKey(current, event, false));
+      trackAlt(event, false);
     }
 
     function handleWindowBlur() {
-      modifierKeysRef.current = DEFAULT_MODIFIER_KEYS;
       setModifierKeys(DEFAULT_MODIFIER_KEYS);
-      onBlur?.();
+      onBlurRef.current?.();
     }
 
-    window.addEventListener('keydown', handleKeyDown, capture);
-    window.addEventListener('keyup', handleKeyUp, capture);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', handleWindowBlur);
     return () => {
-      window.removeEventListener('keydown', handleKeyDown, capture);
-      window.removeEventListener('keyup', handleKeyUp, capture);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleWindowBlur);
     };
-  }, [capture, onBlur]);
+  }, []);
 
-  const resolveModifierKeys = useCallback(
-    (overrides: Partial<ModifierKeyState>) => ({
-      altKey: overrides.altKey ?? modifierKeysRef.current.altKey,
-      ctrlKey: overrides.ctrlKey ?? modifierKeysRef.current.ctrlKey,
-      metaKey: overrides.metaKey ?? modifierKeysRef.current.metaKey,
-      shiftKey: overrides.shiftKey ?? modifierKeysRef.current.shiftKey,
-    }),
-    [],
-  );
-
-  return {
-    modifierKeys,
-    resolveModifierKeys,
-  };
+  return { modifierKeys };
 }

@@ -1,6 +1,6 @@
 import type { CanvasItem } from '../../document/documentTypes';
 import { getDrawnSize } from '../../document/itemScale';
-import { scaleImageSourceTransform } from '../../rendering/imagePresentation';
+import { scaleImageSourceTransform } from '../../geometry/imagePresentation';
 import { renderDimensionsField } from './selectionInspectorRenderers';
 import { createCustomField, SECTION_ORDER } from './inspectorFieldHelpers';
 import type { CustomFieldDescriptor } from './selectionInspectorModel';

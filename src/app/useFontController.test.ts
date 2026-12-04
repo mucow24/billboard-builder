@@ -2,6 +2,7 @@ import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { UploadedFont } from '../editor/document/documentTypes';
+import type { UploadedFontPersistenceService } from '../editor/persistence/uploadedFontPersistenceService';
 import { parseGoogleFontVariant } from '../editor/fonts/googleFonts/googleFontVariants';
 import { useFontController } from './useFontController';
 
@@ -11,15 +12,15 @@ const { mockDownload, mockRegisterFontFile, mockSave } = vi.hoisted(() => ({
   mockSave: vi.fn(),
 }));
 
-vi.mock('../editor/fonts', () => ({
+vi.mock(import('../editor/fonts/browserFontLoader'), () => ({
   registerFontFile: mockRegisterFontFile,
 }));
 
-vi.mock('../editor/fonts/googleFonts/googleFontImport', () => ({
+vi.mock(import('../editor/fonts/googleFonts/googleFontImport'), () => ({
   downloadGoogleFontVariants: mockDownload,
 }));
-vi.mock('../editor/persistence/uploadedFontPersistenceService', () => ({
-  defaultUploadedFontPersistenceService: { save: mockSave },
+vi.mock(import('../editor/persistence/uploadedFontPersistenceService'), () => ({
+  defaultUploadedFontPersistenceService: { save: mockSave } as unknown as UploadedFontPersistenceService,
 }));
 
 function variant(key: string) {

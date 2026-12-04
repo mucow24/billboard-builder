@@ -15,13 +15,12 @@ describe('editor action families', () => {
     expect(toEditorAction(addCommand)).toEqual({ family: 'document', command: addCommand });
   });
 
-  it('can create grouped transaction actions with a single history mode', () => {
+  it('can create grouped transaction actions', () => {
     const addCommand: EditorCommand = { type: 'add_node', item: createRectangleItem() };
 
-    expect(createTransactionAction([toEditorAction(addCommand)], 'single')).toEqual({
+    expect(createTransactionAction([toEditorAction(addCommand)])).toEqual({
       family: 'transaction',
       actions: [{ family: 'document', command: addCommand }],
-      historyMode: 'single',
     });
   });
 });

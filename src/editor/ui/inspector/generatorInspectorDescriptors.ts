@@ -6,7 +6,7 @@ import {
   type GeneratorFieldBounds,
   type GeneratorFieldSpec,
 } from '../../generators';
-import { ToggleGroupInput } from './inspectorControls';
+import { ToggleGroupInput } from './controls/ToggleControls';
 import {
   SECTION_ORDER,
 } from './inspectorFieldHelpers';

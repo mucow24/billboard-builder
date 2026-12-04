@@ -6,11 +6,10 @@ import type { ImageCanvasItem } from '../../document/documentTypes';
 import {
   getSelectionOutlinePoints,
   RESIZE_HANDLE_NAMES,
-  type Point,
   type ResizeHandle,
 } from '../interactionGeometry';
-import type { PointerGestureSource } from '../interactionSession';
-import { getRenderBox } from '../transformGeometry';
+import { type Point } from '../../geometry/transform2d';
+import { getRenderBox } from '../../geometry/renderBox';
 
 import { pairPress, type ItemPress } from './itemDoubleClick';
 import {
@@ -28,10 +27,10 @@ const CROP_OUTLINE_UNDERLAY = 0xffffff;
 // ── Types ──────────────────────────────────────────────────────────────────
 
 interface PixiImageCropOverlayProps {
-  beginCropFullResize: (handle: ResizeHandle, pointer: Point, source?: PointerGestureSource) => void;
-  beginCropFullRotate: (pointer: Point, source?: PointerGestureSource) => void;
-  beginCropPan: (pointer: Point, source?: PointerGestureSource) => void;
-  beginCropResize: (handle: ResizeHandle, pointer: Point, source?: PointerGestureSource) => void;
+  beginCropFullResize: (handle: ResizeHandle, pointer: Point) => void;
+  beginCropFullRotate: (pointer: Point) => void;
+  beginCropPan: (pointer: Point) => void;
+  beginCropResize: (handle: ResizeHandle, pointer: Point) => void;
   commitCropSession: () => boolean;
   fullImageItem: ImageCanvasItem;
   /** Shared with the item layer; see PixiCanvasScene. */
@@ -189,7 +188,7 @@ export function PixiImageCropOverlay({
         return;
       }
 
-      beginCropPan(toCanvasPointer({ x: e.global.x, y: e.global.y }), 'overlay');
+      beginCropPan(toCanvasPointer({ x: e.global.x, y: e.global.y }));
     },
     [beginCropPan, commitCropSession, fullImageItem.id, lastClickRef, pressSerialRef, toCanvasPointer],
   );
@@ -236,7 +235,7 @@ export function PixiImageCropOverlay({
         (e: FederatedPointerEvent) => {
           if ((e.nativeEvent as MouseEvent).button !== 0) return;
           e.stopPropagation();
-          beginCropFullResize(handle, toCanvasPointer({ x: e.global.x, y: e.global.y }), 'overlay');
+          beginCropFullResize(handle, toCanvasPointer({ x: e.global.x, y: e.global.y }));
         },
       ]),
     ) as Record<ResizeHandle, (e: FederatedPointerEvent) => void>,
@@ -268,7 +267,7 @@ export function PixiImageCropOverlay({
     (e: FederatedPointerEvent) => {
       if ((e.nativeEvent as MouseEvent).button !== 0) return;
       e.stopPropagation();
-      beginCropFullRotate(toCanvasPointer({ x: e.global.x, y: e.global.y }), 'overlay');
+      beginCropFullRotate(toCanvasPointer({ x: e.global.x, y: e.global.y }));
     },
     [beginCropFullRotate, toCanvasPointer],
   );
@@ -309,7 +308,7 @@ export function PixiImageCropOverlay({
         (e: FederatedPointerEvent) => {
           if ((e.nativeEvent as MouseEvent).button !== 0) return;
           e.stopPropagation();
-          beginCropResize(handle, toCanvasPointer({ x: e.global.x, y: e.global.y }), 'overlay');
+          beginCropResize(handle, toCanvasPointer({ x: e.global.x, y: e.global.y }));
         },
       ]),
     ) as Record<ResizeHandle, (e: FederatedPointerEvent) => void>,
@@ -330,7 +329,7 @@ export function PixiImageCropOverlay({
         <pixiGraphics draw={drawPanArea} eventMode="none" />
       </pixiContainer>
 
-      {/* Full image outline (blue dashed) */}
+      {/* Full image outline (solid blue) */}
       <pixiGraphics draw={drawFullOutline} eventMode="none" />
 
       {/* Full image handles (visual) */}

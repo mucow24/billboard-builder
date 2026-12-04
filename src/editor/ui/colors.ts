@@ -6,13 +6,7 @@ import {
   type HslaColor,
   type HsvaColor,
 } from '@uiw/react-color';
-import {
-  clampAlpha,
-  parseHexColor,
-  toHexColorWithAlpha,
-  toStoredHexColor,
-  type ParsedColor,
-} from '../color/hexColor';
+import { clampAlpha, toHexColorWithAlpha, toStoredHexColor } from '../color/hexColor';
 
 export function commitHexColorInput(
   value: string,
@@ -53,5 +47,3 @@ export function hslaToStoredHexColor(value: HslaColor): string {
     }),
   );
 }
-
-export { clampAlpha, parseHexColor, toHexColorWithAlpha, toStoredHexColor, type ParsedColor };

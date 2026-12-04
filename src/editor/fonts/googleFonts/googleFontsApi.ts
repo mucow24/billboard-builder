@@ -113,7 +113,10 @@ export function loadGoogleFontCatalog(apiKey: string): Promise<GoogleFontFamily[
   return request.families;
 }
 
-/** For tests: forget the list `loadGoogleFontCatalog` has. */
+/**
+ * For tests: forget the list `loadGoogleFontCatalog` has.
+ * @internal
+ */
 export function resetGoogleFontCatalog(): void {
   catalogRequest = null;
 }

@@ -33,11 +33,6 @@ export function getMaxTextureSize(): number {
   return cachedMaxTextureSize;
 }
 
-// Visible for tests.
-export function _resetMaxTextureSizeCache(value: number | null = null): void {
-  cachedMaxTextureSize = value;
-}
-
 export function clampRasterResolution(
   requested: number,
   itemDimensionPx: number,

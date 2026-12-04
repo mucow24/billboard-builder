@@ -2,8 +2,8 @@ import type {
   CanvasItem,
   GradientFillItem,
 } from '../../document/documentTypes';
-import { localToStage, rotateVector } from '../../rendering/interactionGeometry';
-import { getRenderBox } from '../../rendering/transformGeometry';
+import { localToStage, rotateVector } from '../../geometry/transform2d';
+import { getRenderBox } from '../../geometry/renderBox';
 import {
   renderGradientFillField,
 } from './selectionInspectorRenderers';
@@ -13,7 +13,6 @@ import type {
   CustomFieldDescriptor,
   InspectorFieldDescriptor,
   NumberFieldDescriptor,
-  SelectFieldDescriptor,
   SelectionFieldChangeContext,
   SelectOption,
   TextFieldDescriptor,
@@ -79,15 +78,6 @@ export function createColorField(
 ): ColorFieldDescriptor {
   return {
     controlKind: 'color',
-    ...descriptor,
-  };
-}
-
-export function createSelectField(
-  descriptor: Omit<SelectFieldDescriptor, 'controlKind'>
-): SelectFieldDescriptor {
-  return {
-    controlKind: 'select',
     ...descriptor,
   };
 }

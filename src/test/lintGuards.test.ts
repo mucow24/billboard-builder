@@ -79,6 +79,19 @@ describe('lint guards', { timeout: 60_000 }, () => {
     expect(ruleIds.filter((ruleId) => ruleId === 'no-restricted-syntax')).toHaveLength(2);
   });
 
+  it('reports a relative vi.mock written as a string, and only that one', async () => {
+    const code = [
+      "import { vi } from 'vitest';",
+      '',
+      "vi.mock('./editorStore', () => ({}));",
+      "vi.mock(import('./documentLibrary'), () => ({}));",
+      "vi.mock('pixi.js', () => ({}));",
+      '',
+    ].join('\n');
+    const ruleIds = await ruleIdsFor(code, 'src/test/settleRender.test.tsx');
+    expect(ruleIds.filter((ruleId) => ruleId === 'no-restricted-syntax')).toHaveLength(1);
+  });
+
   it('reports an import that breaks the layer table', async () => {
     const code = "import '../rendering/snapping';\n";
     expect(await ruleIdsFor(code, 'src/editor/document/documentNormalizer.ts')).toContain('import/no-restricted-paths');

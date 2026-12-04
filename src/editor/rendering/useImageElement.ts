@@ -34,6 +34,10 @@ function isSvgDataUrl(src: string): boolean {
   return src.startsWith('data:image/svg+xml');
 }
 
+/**
+ * For tests: forget every image loaded so far.
+ * @internal
+ */
 export function resetImageElementCacheForTests() {
   loadedImageCache.clear();
 }

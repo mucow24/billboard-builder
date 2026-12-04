@@ -117,6 +117,17 @@ There is no fallback for a browser without IndexedDB: every read and write rejec
 - Startup reads the library, and lists what is set aside, before the editor is shown (`runEditorStartup`), because the editor autosaves and prunes fonts from its first render.
 - An editor that throws while rendering is replaced by an error screen (`EditorErrorBoundary` in `src/app`) with Reload, Download working copy and Start blank. Start blank sets the working copy aside, never deletes it, and reloads; the editor, and with it autosave, is unmounted by then, so nothing writes the canvas back. Errors thrown outside rendering, such as from the canvas's drawing loop, which stops after one, and unhandled rejections are shown by `listenForUncaughtErrors`.
 
+## Dead code
+
+The gate runs knip twice with `knip.json`: `npx knip` counts tests and e2e as users of an export, and `npx knip --production` does not, so an export that only a test calls fails the gate. The one exemption is a JSDoc `@internal` tag on a seam a test truly needs: a reset of module-level state between tests, or a type the e2e suite reads from the page (`StageDebugInfo`). Otherwise delete the export, or stop exporting it.
+
+Knip cannot see these, so they stay unguarded and are checked by hand whenever one is added or its last caller goes:
+
+- The members of the two Zustand stores, `EditorStoreState` in `src/editor/state/store.ts` and `DocumentLibrarySessionState` in `src/app/documentLibrarySession.ts`: each needs a caller outside tests.
+- The editor's actions, `EditorCommand` in `src/editor/document/documentTypes.ts` and the session, history and interaction actions in `src/editor/core/editorActions.ts`, with their cases in `editorReducer.ts`: each needs something outside tests that dispatches it.
+
+Every member and action on both lists had a production caller when the check was added (step 2.5 of the plan to A, December 2026).
+
 ## Shell rules
 
 - App, stage, and inspector shells should orchestrate rather than own large amounts of behavior.

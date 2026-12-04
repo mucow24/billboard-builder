@@ -9,8 +9,8 @@ const { mockFetchGoogleFontFiles, mockRegisterUploadedFontBytes } = vi.hoisted((
   mockRegisterUploadedFontBytes: vi.fn(),
 }));
 
-vi.mock('./googleFontsApi', () => ({ fetchGoogleFontFiles: mockFetchGoogleFontFiles }));
-vi.mock('../browserFontLoader', () => ({
+vi.mock(import('./googleFontsApi'), () => ({ fetchGoogleFontFiles: mockFetchGoogleFontFiles }));
+vi.mock(import('../browserFontLoader'), () => ({
   registerUploadedFontBytes: mockRegisterUploadedFontBytes,
 }));
 

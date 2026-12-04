@@ -3,18 +3,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useEditorController } from './useEditorController';
 import { useEditorStartup } from './useEditorStartup';
-import type { StoredFavorite } from '../editor/persistence/favoriteLibraryService';
+import type { CanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
+import type { defaultFavoriteLibraryService, StoredFavorite } from '../editor/persistence/favoriteLibraryService';
+import type { UploadedFontPersistenceService } from '../editor/persistence/uploadedFontPersistenceService';
 import {
   createDefaultProjectDocument,
   createRectangleItem,
   createTextItem,
 } from '../editor/document/documentDefaults';
 import { collectLeafItems } from '../editor/document/sceneGraph';
-import { parseFontSourceName, type PersistedUploadedFont } from '../editor/fonts';
+import { parseFontSourceName, type PersistedUploadedFont } from '../editor/fonts/fontModel';
 import { useEditorStore } from '../editor/state/store';
 import { resetAppStatus } from './appStatus';
 import { loadDocumentLibrarySession } from './documentLibrarySession';
 import { defaultDocumentLibraryService } from '../editor/persistence/documentLibraryService';
+import { makeFileList } from '../test/clipboard';
 import { clearDocumentLibrary } from '../test/documentLibrary';
 import { resetEditorStore } from '../test/editorStore';
 import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
@@ -56,31 +59,31 @@ const {
   },
 }));
 
-vi.mock('../editor/persistence/canvasPersistenceService', () => ({
-  defaultCanvasPersistenceService: mockCanvasPersistenceService,
+vi.mock(import('../editor/persistence/canvasPersistenceService'), () => ({
+  defaultCanvasPersistenceService: mockCanvasPersistenceService as unknown as CanvasPersistenceService,
 }));
 
-vi.mock('../editor/persistence/favoriteLibraryService', () => ({
-  defaultFavoriteLibraryService: mockFavoriteLibraryService,
+vi.mock(import('../editor/persistence/favoriteLibraryService'), () => ({
+  defaultFavoriteLibraryService: mockFavoriteLibraryService as unknown as typeof defaultFavoriteLibraryService,
 }));
 
-vi.mock('../editor/persistence/uploadedFontPersistenceService', async () => {
+vi.mock(import('../editor/persistence/uploadedFontPersistenceService'), async () => {
   const actual =
     await vi.importActual<typeof import('../editor/persistence/uploadedFontPersistenceService')>(
       '../editor/persistence/uploadedFontPersistenceService',
     );
   return {
     ...actual,
-    defaultUploadedFontPersistenceService: mockUploadedFontPersistenceService,
+    defaultUploadedFontPersistenceService: mockUploadedFontPersistenceService as unknown as UploadedFontPersistenceService,
   };
 });
 
-vi.mock('../editor/io/exportPng', () => ({
+vi.mock(import('../editor/io/exportPng'), () => ({
   downloadCanvasAsPng: mockDownloadCanvasAsPng,
   copyCanvasToClipboard: mockCopyCanvasToClipboard,
 }));
 
-vi.mock('../editor/io/images', async () => {
+vi.mock(import('../editor/io/images'), async () => {
   const actual =
     await vi.importActual<typeof import('../editor/io/images')>('../editor/io/images');
   return {
@@ -89,7 +92,7 @@ vi.mock('../editor/io/images', async () => {
   };
 });
 
-vi.mock('../editor/io/projectFile', async () => {
+vi.mock(import('../editor/io/projectFile'), async () => {
   const actual =
     await vi.importActual<typeof import('../editor/io/projectFile')>('../editor/io/projectFile');
   return {
@@ -99,9 +102,9 @@ vi.mock('../editor/io/projectFile', async () => {
   };
 });
 
-vi.mock('../editor/fonts', async () => {
+vi.mock(import('../editor/fonts/browserFontLoader'), async () => {
   const actual =
-    await vi.importActual<typeof import('../editor/fonts')>('../editor/fonts');
+    await vi.importActual<typeof import('../editor/fonts/browserFontLoader')>('../editor/fonts/browserFontLoader');
   return {
     ...actual,
     loadBundledFonts: vi.fn(() => ({ first: Promise.resolve(), all: Promise.resolve([]) })),
@@ -110,19 +113,6 @@ vi.mock('../editor/fonts', async () => {
   };
 });
 
-function makeFileList(...files: File[]): FileList {
-  const fileList: Record<number, File> & {
-    item: (index: number) => File | null;
-    length: number;
-  } = {
-    length: files.length,
-    item: (index: number) => files[index] ?? null,
-  };
-  files.forEach((file, index) => {
-    fileList[index] = file;
-  });
-  return fileList as unknown as FileList;
-}
 
 /** No renderer in these tests: canvases are saved to the library without a preview. */
 const getRendererHandle = () => null;

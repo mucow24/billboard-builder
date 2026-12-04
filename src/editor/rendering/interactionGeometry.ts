@@ -16,16 +16,12 @@ import type {
 } from '../document/documentTypes';
 import { scaleItemStyle } from '../document/itemStyleScale';
 import { polygonBounds, translatePolygonVertices } from '../document/polygonVertices';
-import { scaleImageSourceTransform } from './imagePresentation';
+import { scaleImageSourceTransform } from '../geometry/imagePresentation';
 import { getItemAABB } from './selectionGeometry';
-import { getRenderBox } from './transformGeometry';
+import { getRenderBox } from '../geometry/renderBox';
+import { localToStage, rotateVector, stageToLocal, toRadians, type Point } from '../geometry/transform2d';
 import { getSnappedRect, isMultipleOf90, SNAP_THRESHOLD, type SnapCandidateCache } from './snapping';
 import { measureWordWrappedTextHeight } from './textMeasurement';
-
-export interface Point {
-  x: number;
-  y: number;
-}
 
 export type ResizeHandle =
   | 'top-left'
@@ -36,8 +32,6 @@ export type ResizeHandle =
   | 'bottom-left'
   | 'bottom-center'
   | 'bottom-right';
-
-export type InteractionHandle = ResizeHandle | 'rotater' | 'start' | 'end';
 
 export interface InteractionItemPreview {
   item: CanvasItem;
@@ -61,10 +55,6 @@ export const RESIZE_HANDLE_NAMES: ResizeHandle[] = [
   'bottom-center',
   'bottom-right',
 ];
-
-function toRadians(rotation: number) {
-  return (rotation * Math.PI) / 180;
-}
 
 /**
  * For a local edge at 90-degree-multiple rotations, returns the stage-space
@@ -90,43 +80,6 @@ function getStageEdgeInfo(
     return { stageValue: origin.y + localEdgeValue * cos, orientation: 'horizontal', derivative: cos };
   }
   return { stageValue: origin.x - localEdgeValue * sin, orientation: 'vertical', derivative: -sin };
-}
-
-export function rotateVector(point: Point, rotation: number): Point {
-  const angle = toRadians(rotation);
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-
-  return {
-    x: point.x * cos - point.y * sin,
-    y: point.x * sin + point.y * cos,
-  };
-}
-
-export function stageToLocal(
-  point: Point,
-  origin: Point,
-  rotation: number
-): Point {
-  return rotateVector(
-    {
-      x: point.x - origin.x,
-      y: point.y - origin.y,
-    },
-    -rotation
-  );
-}
-
-export function localToStage(
-  point: Point,
-  origin: Point,
-  rotation: number
-): Point {
-  const rotated = rotateVector(point, rotation);
-  return {
-    x: origin.x + rotated.x,
-    y: origin.y + rotated.y,
-  };
 }
 
 function normalizeBounds(
@@ -183,23 +136,6 @@ export function getShapeHandlePoints(
       localToStage(point, origin, item.rotation),
     ])
   ) as Record<ResizeHandle | 'rotater', Point>;
-}
-
-export function getShapeHandleRects(
-  item: CanvasItem
-) {
-  const points = getShapeHandlePoints(item);
-  return Object.fromEntries(
-    Object.entries(points).map(([name, point]) => [
-      name,
-      {
-        x: point.x - HANDLE_SIZE / 2,
-        y: point.y - HANDLE_SIZE / 2,
-        width: HANDLE_SIZE,
-        height: HANDLE_SIZE,
-      },
-    ])
-  ) as Record<ResizeHandle | 'rotater', SnapRect>;
 }
 
 /** One HANDLE_SIZE rect per vertex, centered on it (vertex-editing handles). */

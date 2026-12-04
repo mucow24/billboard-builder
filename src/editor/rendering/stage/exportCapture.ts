@@ -18,8 +18,8 @@ import type { CanvasItem, TextCanvasItem } from '../../document/documentTypes';
 import { parseFontSourceName } from '../../fonts/fontModel';
 import { createPixiRendererHandle } from '../renderer/pixiRendererHandle';
 import { extractStraightAlphaCanvas } from '../renderer/straightAlphaExtract';
+import { getMaxTextureSize } from '../../geometry/rasterCaps';
 import type { BBTestApi } from './canvasTestApi';
-import { getMaxTextureSize } from './rasterCaps';
 import { fontOutlinesSettled } from './vectorTextOutline';
 import { pairOnOneGrid, pixiGeneratorRasteriser, type TextCellPair, type TextCellInput } from './textCellRaster';
 

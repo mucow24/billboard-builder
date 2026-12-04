@@ -6,7 +6,6 @@ import { useCanvasInteractionSession } from './useCanvasInteractionSession';
 import { getShapeHandlePoints } from './interactionGeometry';
 import { getSelectionFrameForRotation } from './selectionGeometry';
 import {
-  createGroupNode,
   createDefaultProjectDocument,
   createGeneratorItem,
   createImageItem,
@@ -14,6 +13,7 @@ import {
   createPolygonItem,
   createRectangleItem,
 } from '../document/documentDefaults';
+import { createGroupNode } from '../document/sceneGraph';
 import type {
   CanvasItem,
   CanvasNode,
@@ -1472,59 +1472,6 @@ describe('useCanvasInteractionSession', () => {
     });
   });
 
-  it('prefers explicit pointer-move modifier state over previously tracked keyboard state', () => {
-    const item = createRectangleItem({
-      x: 200,
-      y: 120,
-      width: 120,
-      height: 80,
-    });
-    const params = createHookParams({
-      document: createDocument([item]),
-    });
-    const { result } = renderHook(() => useCanvasInteractionSession(params));
-
-    act(() => {
-      window.dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'Shift',
-          shiftKey: true,
-        }),
-      );
-    });
-    act(() => {
-      result.current.beginDrag(item, { x: 220, y: 140 });
-    });
-    act(() => {
-      window.dispatchEvent(
-        new MouseEvent('mousemove', {
-          buttons: 1,
-          clientX: 320,
-          clientY: 200,
-          shiftKey: false,
-        }),
-      );
-    });
-
-    expect(result.current.session?.kind).toBe('drag');
-    if (result.current.session?.kind !== 'drag') {
-      throw new Error('Expected drag session.');
-    }
-    expect(result.current.session.axisLock).toBeUndefined();
-    expect(result.current.session.previewItem).toMatchObject({
-      x: 300,
-      y: 180,
-    });
-
-    act(() => {
-      window.dispatchEvent(
-        new KeyboardEvent('keyup', {
-          key: 'Shift',
-        }),
-      );
-    });
-  });
-
   it('applies each move of an overlay-owned drag once, from the stage, while it stays inside the stage', () => {
     const stageRef = makeStageRef();
     stageRef.setBounds({ right: 1000, bottom: 1000, width: 1000, height: 1000 });
@@ -1547,7 +1494,7 @@ describe('useCanvasInteractionSession', () => {
     };
 
     act(() => {
-      result.current.beginDrag(item, { x: 220, y: 140 }, 'overlay');
+      result.current.beginDrag(item, { x: 220, y: 140 });
     });
     // A browser follows each pointer move with a mouse move at whole-pixel
     // coordinates. Only the stage's precise move may count.
@@ -1592,7 +1539,7 @@ describe('useCanvasInteractionSession', () => {
     };
 
     act(() => {
-      result.current.beginResize(item, 'middle-right', handlePoint, 'overlay');
+      result.current.beginResize(item, 'middle-right', handlePoint);
     });
     act(() => {
       window.dispatchEvent(
@@ -2702,6 +2649,41 @@ describe('useCanvasInteractionSession', () => {
     expect(result.current.cropSession?.previewItem.width).toBeCloseTo(106, 10);
   });
 
+  // The crop overlay starts every crop gesture, and the stage hands it no
+  // moves: the window's moves advance it inside the stage as well as outside.
+  it('advances a crop gesture from window moves inside the stage', () => {
+    const image = createImageItem({
+      src: 'data:image/png;base64,AAA',
+      mimeType: 'image/png',
+      originalWidth: 160,
+      originalHeight: 50,
+      x: 20,
+      y: 10,
+      width: 100,
+      height: 50,
+    });
+    image.id = 'crop-image';
+    image.crop = { x: 20, y: 0, width: 100, height: 50 };
+    const params = createHookParams({
+      document: createDocument([image]),
+      selectedNodeIds: [image.id],
+    });
+    const { result } = renderHook(() => useCanvasInteractionSession(params));
+
+    act(() => {
+      result.current.handleItemDoubleClick(image);
+    });
+    act(() => {
+      result.current.beginCropResize('middle-right', { x: 120, y: 35 });
+    });
+    // The fixture's stage spans 0 to 100 on both axes.
+    act(() => {
+      window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 90, clientY: 35, ctrlKey: true }));
+    });
+
+    expect(result.current.cropSession?.previewItem.width).toBeCloseTo(70, 10);
+  });
+
   it('writes each crop gesture to the document as it ends, follows the document, and puts the image back on Escape', () => {
     const image = createImageItem({
       src: 'data:image/png;base64,AAA',
@@ -2946,7 +2928,7 @@ describe('useCanvasInteractionSession', () => {
       const handlePoint = getShapeHandlePoints(item)['middle-right'];
 
       act(() => {
-        result.current.beginResize(item, 'middle-right', handlePoint, 'overlay');
+        result.current.beginResize(item, 'middle-right', handlePoint);
       });
       act(() => {
         window.dispatchEvent(
@@ -3542,7 +3524,7 @@ describe('useCanvasInteractionSession', () => {
       });
       const before = result.current.cropSession?.previewItem;
       act(() => {
-        result.current.beginCropPan({ x: 200, y: 150 }, 'overlay');
+        result.current.beginCropPan({ x: 200, y: 150 });
       });
       act(() => {
         window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 260, clientY: 170, ctrlKey: true }));

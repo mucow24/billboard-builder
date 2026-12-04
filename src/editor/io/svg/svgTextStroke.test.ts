@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
 import type { TextCanvasItem } from '../../document/documentTypes';
+import { exportTextSvg } from '../../../test/exportTextSvg';
 import { fakeMeasurer, fakeOutlineFont, makeSvgDeps } from '../../../test/svgExportFakes';
 import { documentToSvg } from './documentToSvg';
 import type { GlyphPathStyle, SyntheticFontStyle, TextMeasurer, TextOutlineShape } from './svgExportTypes';
@@ -12,19 +13,8 @@ import type { GlyphPathStyle, SyntheticFontStyle, TextMeasurer, TextOutlineShape
  * tests pin down what is written, and in which order.
  */
 
-function exportText(
-  overrides: Partial<TextCanvasItem>,
-  synthetic?: SyntheticFontStyle,
-  measurer: TextMeasurer = fakeMeasurer,
-): string {
-  const item = createTextItem({ id: 'layer', text: 'AB', fontSize: 64, ...overrides });
-  return documentToSvg(
-    { ...createDefaultProjectDocument(), nodes: [item] },
-    makeSvgDeps({
-      fontOutlines: { getOutlineFont: () => ({ ok: true, font: fakeOutlineFont, synthetic }) },
-      measurer,
-    }),
-  ).svg;
+function exportText(overrides: Partial<TextCanvasItem>, synthetic?: SyntheticFontStyle, measurer?: TextMeasurer): string {
+  return exportTextSvg({ id: 'layer', text: 'AB', fontSize: 64, ...overrides }, { synthetic, measurer });
 }
 
 const pathTags = (svg: string): string[] => svg.match(/<path [^>]*>/g) ?? [];

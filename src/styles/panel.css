@@ -1,20 +1,3 @@
-/* ── Panel action button ─────────────────────────────────────────────────── */
-
-.panel-action-button {
-  width: 100%;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid rgba(96, 165, 250, 0.26);
-  border-radius: var(--radius-lg);
-  background: linear-gradient(135deg, rgba(34, 197, 94, 0.18), rgba(6, 182, 212, 0.18));
-  color: var(--text-primary);
-  font-weight: 700;
-}
-
-.panel-action-button:hover {
-  border-color: rgba(96, 165, 250, 0.42);
-  background: linear-gradient(135deg, rgba(34, 197, 94, 0.24), rgba(6, 182, 212, 0.24));
-}
-
 /* ── Properties panel shell ──────────────────────────────────────────────── */
 
 .properties-panel {
@@ -49,32 +32,8 @@
   color: #b6c7e2;
 }
 
-.panel-section-hero {
-  background: linear-gradient(135deg, rgba(79, 70, 229, 0.18), rgba(12, 18, 32, 0.88));
-}
-
 .panel-section-banner {
   flex: 0 0 auto;
-}
-
-.panel-section-layers,
-.panel-section-details {
-  min-height: 0;
-}
-
-.panel-section-layers {
-  display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  max-height: min(42%, 20rem);
-  overflow: hidden;
-  /* Compact rail mode — tighter max height */
-  max-height: min(28%, 11rem);
-}
-
-.panel-section-details {
-  flex: 1 1 auto;
-  overflow: auto;
 }
 
 .warning {
@@ -99,10 +58,6 @@
   margin: 0;
 }
 
-.panel-heading-row-collapsible {
-  margin-bottom: 0;
-}
-
 .compact-heading-row {
   min-height: 1.15rem;
   margin-bottom: 0.26rem;
@@ -116,50 +71,7 @@
   font-size: 0.92rem;
 }
 
-/* ── Panel badge ─────────────────────────────────────────────────────────── */
-
-.panel-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.6rem;
-  height: 1.6rem;
-  padding: 0 0.38rem;
-  border-radius: var(--radius-full);
-  background: rgba(99, 102, 241, 0.16);
-  color: #bfd3ff;
-  font-size: 0.73rem;
-  font-weight: 700;
-}
-
-/* ── Section toggle ──────────────────────────────────────────────────────── */
-
-.section-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  width: 100%;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  color: inherit;
-  text-align: left;
-}
-
-.section-toggle .panel-badge {
-  margin-left: auto;
-}
-
-.section-toggle-icon {
-  color: #8fa2c4;
-  font-size: 0.9rem;
-}
-
 /* ── Empty panel ─────────────────────────────────────────────────────────── */
-
-.empty-panel {
-  min-height: 10rem;
-}
 
 .empty-panel-inner {
   display: grid;
@@ -205,17 +117,6 @@
   box-shadow: none;
 }
 
-.panel-section-tabbed-rail .panel-badge {
-  min-width: 14px;
-  height: 14px;
-  padding: 0 4px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: var(--radius-base);
-  background: #273754;
-  color: var(--text-primary);
-  font-size: 10px;
-}
-
 /* Rail tab strip styles removed — tabs now live in the Toolbar */
 
 .rail-tab-body {
@@ -242,8 +143,4 @@
 .rail-tab-body-favorites {
   padding-left: 5px;
   padding-right: 5px;
-}
-
-.panel-action-row {
-  margin-bottom: 0.75rem;
 }

@@ -2,9 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import type { UploadedFont } from '../document/documentTypes';
 import {
-  familySupportsStyle,
-  familySupportsVariant,
-  familySupportsWeight,
   findFontForVariant,
   findMissingFonts,
 } from './fontRegistry';
@@ -101,13 +98,6 @@ describe('font registry', () => {
       kind: 'uploaded' as const,
     },
   ];
-
-  it('detects supported weights, styles, and variants', () => {
-    expect(familySupportsWeight(availableFonts, 'Poster Sans', '400')).toBe(true);
-    expect(familySupportsStyle(availableFonts, 'Session Sans', 'italic')).toBe(true);
-    expect(familySupportsVariant(availableFonts, 'Poster Sans', '700', 'italic')).toBe(true);
-    expect(familySupportsVariant(availableFonts, 'Poster Sans', '700', 'normal')).toBe(false);
-  });
 
   it('finds missing non-system fonts by family and provenance', () => {
     expect(

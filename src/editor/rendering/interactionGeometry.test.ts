@@ -5,17 +5,14 @@ import {
   getCreatePreview,
   getPolygonVertexHandleRects,
   getSelectionOutlinePoints,
-  getShapeHandleRects,
   getShapeHandlePoints,
   isCreateTool,
-  localToStage,
-  rotateVector,
   solveDragSession,
   solvePolygonVertexSession,
   solveResizeSession,
   solveRotateSession,
-  stageToLocal,
 } from './interactionGeometry';
+import { localToStage, rotateVector } from '../geometry/transform2d';
 import {
   createImageItem,
   createLineItem,
@@ -232,9 +229,8 @@ describe('interaction geometry', () => {
 
     /** A text item whose box is exactly as tall as its text. */
     function fittedText(text: string, overrides: Partial<TextCanvasItem> = {}) {
-      // Height 1 to start with: the estimate that stands in for a canvas
-      // measurement under jsdom never returns less than the item's own height.
-      const base = createTextItem({ x: 200, y: 120, width: 320, height: 1, text, ...overrides });
+      // Measured on the test setup's canvas, whatever height the box had.
+      const base = createTextItem({ x: 200, y: 120, width: 320, text, ...overrides });
       return { ...base, height: measureWordWrappedTextHeight(base, base.width) };
     }
 
@@ -442,19 +438,7 @@ describe('interaction geometry', () => {
     );
   });
 
-  it('converts between stage and local coordinates for rotated items', () => {
-    const origin = { x: 120, y: 80 };
-    const local = { x: 40, y: -20 };
-    const stagePoint = localToStage(local, origin, 90);
-
-    expect(stagePoint).toEqual({ x: 140, y: 120 });
-    const roundTripped = stageToLocal(stagePoint, origin, 90);
-
-    expect(roundTripped.x).toBeCloseTo(local.x, 5);
-    expect(roundTripped.y).toBeCloseTo(local.y, 5);
-  });
-
-  it('builds handle rects and outlines for rotated shapes and line endpoints', () => {
+  it('builds outlines for rotated shapes and handle rects for line endpoints', () => {
     const rectangle = createRectangleItem({
       x: 100,
       y: 120,
@@ -466,12 +450,10 @@ describe('interaction geometry', () => {
       vertices: [{ x: 20, y: 30 }, { x: 120, y: 90 }],
     });
 
-    const rects = getShapeHandleRects(rectangle);
     const outline = getSelectionOutlinePoints(rectangle);
     // A line's endpoint handles are the vertex handles of its open polygon.
     const lineRects = getPolygonVertexHandleRects(line);
 
-    expect(rects['top-left']).toMatchObject({ width: 16, height: 16 });
     expect(outline).toHaveLength(8);
     expect(lineRects).toHaveLength(2);
     expect(lineRects[0]).toMatchObject({ x: 12, y: 22, width: 16, height: 16 });

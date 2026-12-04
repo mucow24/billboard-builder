@@ -1,7 +1,7 @@
 import type { CanvasTool } from '../../document/documentTypes';
 import type { RenderableCanvasItem } from '../renderAdapter';
 import { getSelectionRenderBounds } from '../selectionGeometry';
-import type { RenderBox } from '../transformGeometry';
+import type { RenderBox } from '../../geometry/renderBox';
 
 /**
  * What the hover outline is drawn around: what a click at the pointer would

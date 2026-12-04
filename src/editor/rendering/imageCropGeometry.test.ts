@@ -9,9 +9,9 @@ import {
   panImageUnderCrop,
   resizeImageCrop,
 } from './imageCropGeometry';
-import { localToStage, stageToLocal } from './interactionGeometry';
+import { localToStage, stageToLocal } from '../geometry/transform2d';
 import { getItemAABB } from './selectionGeometry';
-import { getRenderBox } from './transformGeometry';
+import { getRenderBox } from '../geometry/renderBox';
 
 describe('image crop geometry', () => {
   it('derives the full image transform item from a cropped visible image', () => {

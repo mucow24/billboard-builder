@@ -13,7 +13,6 @@ describe('editor state', () => {
       activeTool: 'select',
       availableFonts: [],
       missingFontFamilies: [],
-      exportScale: 1,
       selectedNodeIds: [],
       selectedPolygonVertex: null,
     });
@@ -33,7 +32,6 @@ describe('editor state', () => {
         activeTool: 'select',
         availableFonts: [],
         missingFontFamilies: [],
-        exportScale: 1,
         selectedNodeIds: [],
         selectedPolygonVertex: null,
       },

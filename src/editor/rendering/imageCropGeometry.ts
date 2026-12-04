@@ -7,7 +7,7 @@ import type {
   ImageSourceTransform,
   SnapRect,
 } from '../document/documentTypes';
-import { buildVisibleImageCropFromSourceTransform } from './imagePresentation';
+import { buildVisibleImageCropFromSourceTransform } from '../geometry/imagePresentation';
 import { getCommitChanges } from './interactionSession';
 import { getItemAABB } from './selectionGeometry';
 import {
@@ -17,11 +17,9 @@ import {
   isMultipleOf90,
 } from './snapping';
 import {
-  localToStage,
-  stageToLocal,
-  type Point,
   type ResizeHandle,
 } from './interactionGeometry';
+import { localToStage, stageToLocal, type Point } from '../geometry/transform2d';
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));

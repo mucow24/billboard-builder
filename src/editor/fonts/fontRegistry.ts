@@ -1,32 +1,5 @@
 import type { DocumentFontReference, UploadedFont } from '../document/documentTypes';
 
-export function familySupportsWeight(
-  fonts: UploadedFont[],
-  family: string,
-  weight: UploadedFont['weight']
-): boolean {
-  return fonts.some((font) => font.family === family && font.weight === weight);
-}
-
-export function familySupportsStyle(
-  fonts: UploadedFont[],
-  family: string,
-  style: UploadedFont['style']
-): boolean {
-  return fonts.some((font) => font.family === family && font.style === style);
-}
-
-export function familySupportsVariant(
-  fonts: UploadedFont[],
-  family: string,
-  weight: UploadedFont['weight'],
-  style: UploadedFont['style']
-): boolean {
-  return fonts.some(
-    (font) => font.family === family && font.weight === weight && font.style === style
-  );
-}
-
 /**
  * The font file a family renders with at the given weight and style — the choice
  * the browser's CSS font matching makes among the family's registered faces, so

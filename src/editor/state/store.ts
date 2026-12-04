@@ -2,8 +2,6 @@ import { create } from 'zustand';
 
 import { createDefaultEditorState } from '../core/editorState';
 import {
-  selectCanRedo,
-  selectCanUndo,
   selectPrimarySelectedNodeId,
   selectSelectedGroup,
   selectSelectedItems,
@@ -11,10 +9,7 @@ import {
 } from '../core/selectors';
 import { buildSelectionLockCommands } from '../core/selectionLock';
 import { buildTextStyleToggleCommands, type TextStyleToggle } from '../core/textStyleToggle';
-import {
-  createItemForKind,
-  reduceEditorState,
-} from '../core/editorReducer';
+import { reduceEditorState } from '../core/editorReducer';
 import { createTransactionAction, toEditorAction, type EditorAction } from '../core/editorActions';
 import {
   selectAllNodes as selectAllNodeIds,
@@ -31,7 +26,6 @@ import {
 } from '../document/sceneGraph';
 import type {
   CanvasItem,
-  CanvasLeafKind,
   CanvasNode,
   CanvasSize,
   CanvasTool,
@@ -47,8 +41,6 @@ import type {
 } from '../core/editorState';
 import { removePolygonVertex } from '../document/polygonVertices';
 
-export { applyEditorCommand, ensureFontRegistered } from '../core/editorReducer';
-
 export interface EditorStoreState {
   editor: CoreEditorState;
   /**
@@ -60,8 +52,6 @@ export interface EditorStoreState {
   dispatch: (command: EditorCommand) => void;
   applyTransaction: (actions: Parameters<typeof createTransactionAction>[0]) => void;
   setActiveTool: (tool: CanvasTool) => void;
-  // 'line' is not a kind of its own: it creates an open polygon.
-  createItemAt: (kind: Exclude<CanvasLeafKind, 'image' | 'generator'> | 'line', x: number, y: number) => void;
   updateSelectedItems: (changesById: Array<{ itemId: string; changes: Partial<CanvasItem> }>) => void;
   updateSelectionItems: (changes: SelectionItemChange) => void;
   updateSelectedGroup: (opacity: number) => void;
@@ -84,17 +74,13 @@ export interface EditorStoreState {
   deleteSelectedPolygonVertex: () => boolean;
   undo: () => void;
   redo: () => void;
-  canUndo: () => boolean;
-  canRedo: () => boolean;
   beginInteraction: () => void;
   commitInteraction: () => void;
-  cancelInteraction: () => void;
   registerAvailableFont: (font: UploadedFont) => void;
   setMissingFontFamilies: (families: string[]) => void;
   loadDocument: (document: ProjectDocument) => void;
   addImageItem: (item: CanvasItem) => void;
   setCanvasSize: (canvas: CanvasSize) => void;
-  setExportScale: (scale: number) => void;
 }
 
 /**
@@ -134,11 +120,6 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     dispatch: (command) => set((state) => applyStoreAction(state, toEditorAction(command))),
     applyTransaction: (actions) => set((state) => applyStoreAction(state, createTransactionAction(actions))),
     setActiveTool: (tool) => set((state) => applyStoreAction(state, { family: 'session', type: 'set_active_tool', tool })),
-    createItemAt: (kind, x, y) => {
-      const item = createItemForKind(kind, x, y);
-      get().dispatch({ type: 'add_node', item });
-      get().setActiveTool('select');
-    },
     updateSelectedItems: (changesById) => {
       if (changesById.length === 0) {
         return;
@@ -397,16 +378,12 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     },
     undo: () => set((state) => applyStoreAction(state, { family: 'history', type: 'undo' })),
     redo: () => set((state) => applyStoreAction(state, { family: 'history', type: 'redo' })),
-    canUndo: () => selectCanUndo(get().editor.history),
-    canRedo: () => selectCanRedo(get().editor.history),
     beginInteraction: () => set((state) => applyStoreAction(state, { family: 'interaction', type: 'begin' })),
     commitInteraction: () => set((state) => applyStoreAction(state, { family: 'interaction', type: 'commit' })),
-    cancelInteraction: () => set((state) => applyStoreAction(state, { family: 'interaction', type: 'cancel' })),
     registerAvailableFont: (font) => set((state) => applyStoreAction(state, { family: 'session', type: 'register_available_font', font })),
     setMissingFontFamilies: (families) => set((state) => applyStoreAction(state, { family: 'session', type: 'set_missing_font_families', families })),
     loadDocument: (document) => get().dispatch({ type: 'load_document', document }),
     addImageItem: (item) => get().dispatch({ type: 'add_node', item }),
     setCanvasSize: (canvas) => get().dispatch({ type: 'set_canvas_size', canvas }),
-    setExportScale: (scale) => set((state) => applyStoreAction(state, { family: 'session', type: 'set_export_scale', scale })),
   };
 });

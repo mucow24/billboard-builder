@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createLineItem, createRectangleItem } from '../document/documentDefaults';
 import { getItemAABB } from './selectionGeometry';
-import { buildCandidateCache, getItemRect, getResizeSnappedRect, getSnappedRect, isMultipleOf90 } from './snapping';
+import { buildCandidateCache, getResizeSnappedRect, getSnappedRect, isMultipleOf90 } from './snapping';
 
 describe('snapping geometry', () => {
   it('snaps to the stage center when the moving item is close enough', () => {
@@ -53,19 +53,6 @@ describe('snapping geometry', () => {
     expect(result.guides).toContainEqual({
       orientation: 'vertical',
       position: 420,
-    });
-  });
-
-  it('derives line bounds from endpoint geometry', () => {
-    const line = createLineItem({
-      vertices: [{ x: 400, y: 200 }, { x: 100, y: 80 }],
-    });
-
-    expect(getItemRect(line)).toEqual({
-      x: 100,
-      y: 80,
-      width: 300,
-      height: 120,
     });
   });
 
@@ -236,7 +223,7 @@ describe('getItemAABB', () => {
   it('returns line bounds unchanged (lines have no rotation)', () => {
     const line = createLineItem({ vertices: [{ x: 100, y: 50 }, { x: 300, y: 200 }] });
     const aabb = getItemAABB(line);
-    expect(aabb).toEqual(getItemRect(line));
+    expect(aabb).toEqual({ x: 100, y: 50, width: 200, height: 150 });
   });
 });
 
