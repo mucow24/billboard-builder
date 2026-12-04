@@ -1,7 +1,7 @@
 /**
  * The text rasteriser: draws a text item's content (`textRasterInput`) into a
- * 2D canvas, on the geometry `textRasterGeometry` works out, where Pixi's texts
- * drew it before step A7. See `docs/design/a6-rasteriser-types.md`.
+ * 2D canvas, on the geometry `textRasterGeometry` works out. See
+ * `docs/design/a6-rasteriser-types.md`.
  *
  * Layers, bottom to top:
  *
@@ -11,8 +11,8 @@
  *    underline and strikethrough.
  * 2. The shadow, when there is one, on a working canvas of its own, faded
  *    once by the shadow colour's alpha. A blurred shadow of plain text
- *    (`shadowCast` 'glyphs') is cast from the glyphs as Pixi casts it, one
- *    cast per `strokeText` and `fillText` (per grapheme where letter-spaced),
+ *    (`shadowCast` 'glyphs') is cast from the glyphs, one cast per
+ *    `strokeText` and `fillText` (per grapheme where letter-spaced),
  *    the outline cast from the browser's stroke even where it is drawn from
  *    contours; the casts are opaque, so where they overlap they merge before
  *    the fade. A blurred shadow of tagged or decorated text ('silhouette') is
@@ -24,7 +24,7 @@
  * 4. The fills of the glyphs, then of the underlines and strikethroughs.
  *
  * It never measures text: everything it needs is in the content. The stage
- * shows what it draws as one sprite per text item (`PixiTextSprite`).
+ * shows what it draws as one sprite per text item (`rendering/stage`).
  */
 import { drawContourOutline } from './contourOutline';
 import { textLinePen, textRasterGeometry, textRunFrame } from './textRasterGeometry';
@@ -42,7 +42,7 @@ import type {
 } from './textRasterTypes';
 import { TEXT_STROKE_JOIN } from './textStroke';
 
-/** The miter limit Pixi strokes text with (its default stroke style). Joins are round, so it shows nowhere. */
+/** The miter limit text is stroked with. Joins are round, so it shows nowhere. */
 const STROKE_MITER_LIMIT = 10;
 
 /** What the silhouette and the shadow's ink are drawn in: only their coverage counts. */
@@ -51,26 +51,24 @@ const SOLID = '#000000';
 const HEX_RGB = /^#[0-9a-f]{6}$/i;
 
 /**
- * A colour as the canvas is given it, as Pixi writes it today. A solid paint
- * keeps its alpha, `#rrggbbaa` (Pixi's `toHexa`). A gradient stop is
- * `#rrggbb` where it is opaque (Pixi's `toHex`, which every glyph gradient
- * stop is while `TEXT_GRADIENT_STOP_ALPHA` is off) and `#rrggbbaa` where it is
- * not (a decoration's). A colour stored in another form is given as it is.
+ * A colour as the canvas is given it, for a paint or a gradient stop alike:
+ * `#rrggbb` where it is opaque and `#rrggbbaa`, see-through, where it is not. A
+ * colour stored in another form is given as it is.
  */
-export function rasterCss(color: TextRasterColor, use: 'solid' | 'stop'): string {
+export function rasterCss(color: TextRasterColor): string {
   if (!HEX_RGB.test(color.rgb)) return color.rgb;
   const rgb = color.rgb.toLowerCase();
-  if (use === 'stop' && color.alpha >= 1) return rgb;
+  if (color.alpha >= 1) return rgb;
   const alpha = Math.round(Math.min(1, Math.max(0, color.alpha)) * 255);
   return `${rgb}${alpha.toString(16).padStart(2, '0')}`;
 }
 
 /** The canvas paint of `paint`, whose px of the item are `(x, y)` in the space it is drawn in. */
 function canvasPaint(context: TextRasterContext, paint: TextRasterPaint, x: number, y: number): string | CanvasGradient {
-  if (paint.kind === 'solid') return rasterCss(paint.color, 'solid');
+  if (paint.kind === 'solid') return rasterCss(paint.color);
   const gradient = context.createLinearGradient(paint.from.x - x, paint.from.y - y, paint.to.x - x, paint.to.y - y);
-  gradient.addColorStop(0, rasterCss(paint.start, 'stop'));
-  gradient.addColorStop(1, rasterCss(paint.end, 'stop'));
+  gradient.addColorStop(0, rasterCss(paint.start));
+  gradient.addColorStop(1, rasterCss(paint.end));
   return gradient;
 }
 
@@ -117,7 +115,7 @@ class Placement {
     context.setTransform(r, 0, 0, r, this.geometry.anchor.x - this.anchorX + dx, this.geometry.anchor.y - this.anchorY + dy);
   }
 
-  /** The texel a texture at `frame` starts on: whole texels from the first run's, as the proof kit lays Pixi's textures. */
+  /** The texel a texture at `frame` starts on: whole texels from the first run's. */
   private texel(frame: TextRunFrame): { x: number; y: number } {
     const r = this.geometry.resolution;
     return {
@@ -214,7 +212,7 @@ function drawStrokeLayer(
   const { width, height } = placement.geometry;
   const layer = env.scratch(width, height);
   ready(layer);
-  const color = rasterCss({ rgb: stroke.rgb, alpha: 1 }, 'solid');
+  const color = rasterCss({ rgb: stroke.rgb, alpha: 1 });
   if (stroke.outline.kind === 'contours') {
     const piece = env.scratch(width, height);
     const inside = env.scratch(width, height);
@@ -295,15 +293,15 @@ function drawShadow(
   ready(layer);
   const offsetX = shadow.offsetX * resolution;
   const offsetY = shadow.offsetY * resolution;
-  const color = rasterCss({ rgb: shadow.color.rgb, alpha: 1 }, 'solid');
+  const color = rasterCss({ rgb: shadow.color.rgb, alpha: 1 });
 
   // The ink is drawn this far off the canvas, so that only its shadow shows.
   const away = width * 2 + 64;
   if (shadow.blur > 0 && content.shadowCast === 'glyphs') {
-    // Cast from the glyphs, one cast per draw as Pixi casts it, opaque on the
-    // shadow's own canvas: casts that overlap merge there before the one fade.
-    // The outline casts from the browser's stroke, as Pixi's outlined text
-    // does, also where the outline itself is drawn from the glyphs' contours.
+    // Cast from the glyphs, one cast per draw, opaque on the shadow's own
+    // canvas: casts that overlap merge there before the one fade. The outline
+    // casts from the browser's stroke, also where the outline itself is drawn
+    // from the glyphs' contours.
     layer.shadowColor = color;
     layer.shadowBlur = shadow.blur * resolution;
     layer.shadowOffsetX = offsetX + away;
@@ -354,8 +352,7 @@ function drawShadow(
 
 /**
  * Draw `content` at `raster` into `context`, only the layers `layers` asks
- * for: for the proof kit, which compares each with Pixi's. The shadow is
- * always cast from all of the ink. Returns the geometry drawn on, or null
+ * for. The shadow is always cast from all of the ink. Returns the geometry drawn on, or null
  * where there is nothing to draw. The canvas is sized to the geometry (only
  * where its size differs) and cleared.
  */

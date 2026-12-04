@@ -30,8 +30,8 @@ function layout(overrides: Partial<RasterTextLayout> = {}): RasterTextLayout {
     width: maxLineWidth,
     height: 100 + (lines.length - 1) * lineHeight,
     align: 'left',
-    wordWrap: true,
-    wordWrapWidth: 300,
+    wraps: true,
+    wrapWidth: 300,
     letterSpacing: 0,
     ...overrides,
   };
@@ -64,7 +64,7 @@ describe('measureInkOverhang', () => {
     });
   });
 
-  it('measures against the texture as Pixi rounds it up', () => {
+  it('measures against the texture as it is rounded up', () => {
     // A 59.2 px line gets a 60 px texture, which takes the first 0.8 px of the lean.
     const narrow = layout({ lineWidths: [59.2], width: 59.2 });
 
@@ -96,7 +96,7 @@ describe('measureInkOverhang', () => {
   });
 
   it('aligns to the longest line when a line is wider than the wrap width', () => {
-    // Pixi widens the texture to the longest line; the short line is still set right in it.
+    // The texture widens to the longest line; the short line is still set right in it.
     const overflowing = layout({
       lines: ['long', 'H'],
       lineWidths: [340, 60],
@@ -168,7 +168,7 @@ describe('measureInkOverhang', () => {
   });
 
   describe('with letter spacing', () => {
-    // Pixi then draws one glyph at a time, advancing each by what it adds to the
+    // A line is then drawn one glyph at a time, advancing each by what it adds to the
     // width of the rest of the line, plus the spacing.
     const spaced = (overrides: Partial<RasterTextLayout> = {}) =>
       layout({ lines: ['ab'], lineWidths: [130], width: 130, letterSpacing: 10, ...overrides });
@@ -278,8 +278,8 @@ describe('measureInkOverhang with a shadow', () => {
     expect(shadowed({ offsetX: 0, offsetY: 0, blur: 12 })).toEqual({ left: 14, right: 14, top: 9, bottom: 0 });
   });
 
-  it('measures against the texture Pixi widened by the length of the offset', () => {
-    // Pixi adds the 10 px distance to width and height: 70 x 110.
+  it('measures against the texture widened by the length of the offset', () => {
+    // The 10 px distance is added to width and height: 70 x 110.
     expect(shadowed({ offsetX: 10, offsetY: 0, blur: 0 }, { width: 70, height: 110 })).toEqual(NONE);
     // left: 10 + 1 - 5
     expect(shadowed({ offsetX: -10, offsetY: 0, blur: 0 }, { width: 70, height: 110 })).toEqual({ ...NONE, left: 6 });
@@ -313,7 +313,7 @@ describe('measureInkOverhang with a shadow', () => {
 });
 
 describe('measureInkOverhang with a stroke', () => {
-  // Pixi's measurement of a 20 px stroke: the texture is wider by the stroke,
+  // The measurement with a 20 px stroke: the texture is wider by the stroke,
   // and at least as tall as the font plus the stroke.
   const stroked = (overrides: Partial<RasterTextLayout> = {}) => {
     const base = layout(overrides);
@@ -325,7 +325,7 @@ describe('measureInkOverhang with a stroke', () => {
     });
   };
 
-  it('reports nothing while the stroke stays inside the texture Pixi grew for it', () => {
+  it('reports nothing while the stroke stays inside the texture grown for it', () => {
     expect(measureInkOverhang(stroked(), measureWith({ H: UPRIGHT }), splitCharacters)).toEqual(NONE);
   });
 
@@ -340,7 +340,7 @@ describe('measureInkOverhang with a stroke', () => {
     expect(measureInkOverhang(stroked({ align: 'right', width: 320 }), lean, splitCharacters).right).toBe(10);
   });
 
-  // A line box of 130 is taller than font plus stroke, so Pixi adds nothing
+  // A line box of 130 is taller than font plus stroke, so nothing is added
   // below: the baseline is at 10 + 15 + 80, and the stroke ends 10 under a
   // descender of 20.
   it('reports the stroke under the last line where the line box leaves no room for it', () => {

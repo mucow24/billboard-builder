@@ -17,14 +17,6 @@
  *       capture to tmp/proof/compare-<before>-<after>/. Refuses captures from
  *       different Chrome builds or GPUs. Exits 1 on any difference.
  *
- *   npm run proof:text-cells [-- --ours <module>] [--cells <regex>]
- *       Draws each text-matrix cell with Pixi's text generator and with the
- *       rasteriser `<module>` exports as `rasteriseTextCell` (see
- *       src/editor/rendering/stage/testHarness/textCellRaster.ts), and compares them.
- *       The module is built into the page, so it shares the page's modules.
- *       Without --ours both sides are Pixi's. Writes to tmp/proof/text-cells/.
- *       Exits 1 on any difference.
- *
  *   npm run proof:perf [-- --runs <n>] [--repeats <n>]
  *       Runs the performance probe (e2e/proof/textPerf.perf.ts, under
  *       playwright.perf.config.ts: the integrated GPU) n times, 3 unless
@@ -62,7 +54,7 @@ const root = resolve(import.meta.dirname, "..");
 const proofRoot = join(root, "tmp", "proof");
 const cli = resolve(root, "node_modules", "@playwright", "test", "cli.js");
 const LABEL = /^[\w.-]+$/;
-const RESERVED = /^(?:text-cells|test-results|perf|perf-results|compare-.*)$/;
+const RESERVED = /^(?:test-results|perf|perf-results|compare-.*)$/;
 
 function fail(message, code = 2) {
   console.error(`proof: ${message}`);
@@ -146,7 +138,6 @@ function sourceInfo() {
 }
 
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
-const resolutionOf = ({ dpr, zoom }) => Math.max(1, zoom) * dpr;
 
 // ---------------------------------------------------------------------------
 // capture
@@ -168,7 +159,6 @@ async function capture(args) {
   });
   if (code !== 0) fail(`the capture failed (exit ${code})`, code);
   const joined = readParts(dir);
-  delete joined.cells;
   const manifest = { label, kind: "capture", cellFilter: cells, ...source, createdAt: new Date().toISOString(), ...joined };
   writeFileSync(join(dir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 
@@ -294,68 +284,6 @@ function compare(args) {
 }
 
 // ---------------------------------------------------------------------------
-// text-cells
-// ---------------------------------------------------------------------------
-
-async function textCells(args) {
-  const ours = takeOption(args, "--ours");
-  const cells = takeOption(args, "--cells");
-  if (args.length > 0) fail("usage: npm run proof:text-cells [-- --ours <module>] [--cells <regex>]");
-  // The plug-in is built into the page under test (`proofPlugIn` in
-  // vite.config.ts), so that it shares the page's modules: the run's build
-  // reads its path from BB_PROOF_OURS_MODULE.
-  const plugIn = ours ? resolve(root, ours) : null;
-  if (plugIn && !existsSync(plugIn)) fail(`no plug-in module ${plugIn}`);
-  const dir = join(proofRoot, "text-cells");
-  freshDir(dir);
-  const started = Date.now();
-  const code = await runSpec("e2e/proof/textCells.proof.ts", "proof:text-cells", {
-    BB_PROOF_OUT: dir,
-    ...(plugIn ? { BB_PROOF_OURS_MODULE: plugIn } : {}),
-    ...(cells ? { BB_PROOF_CELLS: cells } : {}),
-  });
-  if (code !== 0) fail(`the run failed (exit ${code})`, code);
-  const joined = readParts(dir);
-
-  const rows = joined.cells.map((cell) => {
-    const name = `${cell.cell} at resolution ${resolutionOf(cell)} (dpr ${cell.dpr}, zoom ${cell.zoom})`;
-    if (cell.problems.length > 0) return { ...cell, name, missing: cell.problems.join("; ") };
-    if (!cell.pixiFile) return { ...cell, name, differing: 0, maxDelta: 0 };
-    const pixiBytes = readFileSync(join(dir, cell.pixiFile));
-    const oursBytes = readFileSync(join(dir, cell.oursFile));
-    if (sameBytes(pixiBytes, oursBytes)) return { ...cell, name, differing: 0, maxDelta: 0 };
-    const pixi = PNG.sync.read(pixiBytes);
-    const theirs = PNG.sync.read(oursBytes);
-    const result = comparePictures(pixi, theirs);
-    const row = { ...cell, name, ...result };
-    if (result.differing) {
-      row.diffFile = join(dir, cell.pixiFile.replace(/\.pixi\.png$/, ".diff.png"));
-      writeFileSync(row.diffFile, PNG.sync.write(differenceImage(pixi, theirs)));
-    }
-    return row;
-  });
-
-  const oursNames = [...new Set(rows.map((row) => row.oursName))];
-  console.log(`\nproof: Pixi's generator against ${oursNames.join(", ")}, ${joined.chrome}, ${joined.gpu}`);
-  const byResolution = new Map();
-  for (const row of rows) {
-    const key = resolutionOf(row);
-    const group = byResolution.get(key) ?? { cells: 0, differing: 0, clamped: 0 };
-    group.cells += 1;
-    if (row.differing || row.missing) group.differing += 1;
-    if (row.textResolutions.some((value) => value < row.requestedResolution)) group.clamped += 1;
-    byResolution.set(key, group);
-  }
-  for (const [resolution, group] of [...byResolution].sort(([a], [b]) => a - b)) {
-    console.log(`  resolution ${resolution}: ${group.cells} cells, ${group.differing} differ${group.clamped ? ` (${group.clamped} at the clamp)` : ""}`);
-  }
-  const differing = printDifferences(rows);
-  writeFileSync(join(dir, "report.json"), `${JSON.stringify({ ours: oursNames, rows }, null, 2)}\n`);
-  console.log(`\nproof: ${rows.length} cells drawn in ${seconds(Date.now() - started)}, ${differing} differ. Report: ${join(dir, "report.json")}`);
-  process.exit(differing > 0 ? 1 : 0);
-}
-
-// ---------------------------------------------------------------------------
 // perf
 // ---------------------------------------------------------------------------
 
@@ -411,6 +339,5 @@ async function perf(args) {
 const [command, ...args] = process.argv.slice(2);
 if (command === "capture") await capture(args);
 else if (command === "compare") compare(args);
-else if (command === "text-cells") await textCells(args);
 else if (command === "perf") await perf(args);
-else fail("usage: node scripts/proof.mjs capture <label> | compare <before> <after> | text-cells [--ours <module>] | perf [--runs <n>]");
+else fail("usage: node scripts/proof.mjs capture <label> | compare <before> <after> | perf [--runs <n>]");

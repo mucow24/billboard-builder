@@ -186,7 +186,6 @@ export function joinParts(parts) {
     regions: Object.assign({}, ...parts.map((part) => part.regions ?? {})),
     settleMs: parts.map((part) => part.settleMs).filter(Boolean),
     captures: parts.flatMap((part) => part.captures ?? []),
-    cells: parts.flatMap((part) => part.cells ?? []),
   };
 }
 

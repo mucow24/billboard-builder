@@ -248,7 +248,7 @@ function placeGlyphs(
   groups: GlyphGroups,
   width: (text: string) => number,
 ): void {
-  // Pixi adds letter spacing once per grapheme, so every code point of one
+  // Letter spacing is added once per grapheme, so every code point of one
   // gets as much of it as the grapheme's first.
   const spacingsBefore = graphemeIndexOfCodePoints(shaped.text);
   // Ligatures and other glyphs the fonts put in place of characters; see svgTextGlyphs.
@@ -274,8 +274,8 @@ function hasGlyphPaths(groups: GlyphGroups): boolean {
  * leaving letter spacing aside: the width of the line minus the width of the text
  * from that character on.
  *
- * This is where the canvas puts it. Pixi (`CanvasTextGenerator._drawLetterSpacing`)
- * draws a line with letterSpacing 0 in one `fillText` call, so the browser kerns
+ * This is where the canvas puts it. The canvas draws a line with letterSpacing 0
+ * in one `fillText` call, so the browser kerns
  * neighbouring glyphs; with any other letterSpacing it draws character by
  * character and moves the pen by how much narrower the remaining text measures
  * once the character is taken off. Both come to the rule above. Adding up

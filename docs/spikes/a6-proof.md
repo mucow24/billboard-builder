@@ -259,7 +259,7 @@ with `PixiTextSprite`) showed every fill-only
 item (no tags, decorations, outline or shadow) as one sprite of the
 rasteriser's canvas instead of its Pixi text: drawn by `rasteriseText` at the
 stage's resolution, the canvas source at resolution 1 and the sprite scaled
-by 1 / resolution, and the texture's frame set to `todayQuad`, placed where
+by 1 / resolution, and the texture's frame set to `textureQuad` (then named todayQuad), placed where
 today's texture starts. The proof kit's capture before (the scratch build
 without the swap) and after, the text matrix's 100 fill-only cells (fill,
 gradient, effect, emoji, empty, clamp), both device pixel ratios and all ten
@@ -286,7 +286,7 @@ limits are still passed, by the rotated cells (2 against 1) and the minified
 set (7 against 3).
 
 **Second capture: the texels outside today's quad cleared.** The same, with
-every texel of the canvas outside `todayQuad` cleared to transparent before
+every texel of the canvas outside `textureQuad` cleared to transparent before
 the texture is made. Every number is the same as above, capture for capture
 (rotated 2, `fractional-24` 1, minified 7 with the same histogram, the whole
 matrix 15 and 19). So the remainder is not what the texture holds beyond the

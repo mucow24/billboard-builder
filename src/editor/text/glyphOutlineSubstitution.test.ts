@@ -27,6 +27,19 @@ describe('parseOutlineFont: substituted glyphs', () => {
     expect(shaped![2]![0].advance).toBeCloseTo(ligature.advanceWidth! / reference.unitsPerEm, 6);
   });
 
+  it('leaves a soft hyphen or a joiner inside a ligature out of its glyphs', () => {
+    const font = parseOutlineFont(loadBundledFontBytes(ALBERTUS))!;
+    const reference = opentype.parse(loadBundledFontBytes(ALBERTUS));
+    const ligature = reference.charToGlyph(FI_CHARACTER).index;
+    const softHyphen = reference.charToGlyphIndex(String.fromCodePoint(0xad));
+    // The font's soft hyphen has ink: the ligature used to carry it along ([f_i, uni00AD]).
+    expect(font.glyphPath(softHyphen, 100, 0, 80)).toMatch(/M/);
+    for (const between of [0xad, 0x200d]) {
+      const shaped = font.substitutions(`f${String.fromCodePoint(between)}i`);
+      expect(shaped!.map((entry) => entry?.map(({ glyph }) => glyph) ?? null)).toEqual([[ligature], [], []]);
+    }
+  });
+
   it('returns null for text without a substitution', () => {
     const font = parseOutlineFont(loadBundledFontBytes(ALBERTUS))!;
     expect(font.substitutions('Hamburg')).toBeNull();
