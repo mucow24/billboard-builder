@@ -34,6 +34,8 @@ interface ToolbarProps {
   hasUnsavedChanges: boolean;
   canvasName: string;
   onCanvasNameChange: (name: string) => void;
+  /** Shown after the canvas name, such as whether the canvas is stored in this browser. */
+  canvasStatus?: ReactNode;
   canvasFocusActive: boolean;
   onCanvasFocusToggle: () => void;
   favoriteStatusFading?: boolean;
@@ -84,6 +86,7 @@ export function Toolbar({
   hasUnsavedChanges,
   canvasName,
   onCanvasNameChange,
+  canvasStatus = null,
   canvasFocusActive,
   onCanvasFocusToggle,
   favoriteStatusFading = false,
@@ -310,6 +313,7 @@ export function Toolbar({
             title="Unsaved changes"
           />
         ) : null}
+        {canvasStatus}
 
         <div className="top-toolbar-section-divider" aria-hidden="true" />
 

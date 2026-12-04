@@ -59,6 +59,7 @@ import type {
   TextMeasurer,
   TextOutlineShape,
 } from '../../io/svg/svgExportTypes';
+import { createSvgIds } from '../../io/svg/svgExportTypes';
 import { textSvg } from '../../io/svg/svgText';
 import { emojiFallbackOutline, hasGlyphsFor } from '../../io/svg/svgTextGlyphs';
 import { clampRasterResolution, getMaxTextureSize } from './rasterCaps';
@@ -310,6 +311,7 @@ export function textOutlineShapes(item: TextCanvasItem, fontOutlines: FontOutlin
       onTextOutline: (shape) => shapes.push(shape),
     },
     [],
+    createSvgIds(),
     warnings,
   );
   if (warnings.length > 0 || !shapes.some((shape) => shape.bold)) return null;

@@ -1,5 +1,12 @@
 import '@testing-library/jest-dom';
+// The editor keeps everything in IndexedDB, and has no fallback without it:
+// every test file gets an in-memory one (`fake-indexeddb`), shared by its
+// tests. For an empty one per test, use `freshIndexedDbPerTest`. Requests
+// complete on macrotasks, so code that reaches it runs on real timers.
+import 'fake-indexeddb/auto';
 import { vi } from 'vitest';
+
+import { FakeLockManager } from './fakeWebLocks';
 
 class TestFontFace {
   family: string;
@@ -27,6 +34,11 @@ if (typeof document !== 'undefined') {
 }
 
 vi.stubGlobal('FontFace', TestFontFace);
+
+// jsdom has no Web Locks API, which the app takes its one-tab lock from.
+if (typeof navigator !== 'undefined' && !('locks' in navigator)) {
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: new FakeLockManager() });
+}
 
 if (typeof HTMLElement !== 'undefined') {
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {

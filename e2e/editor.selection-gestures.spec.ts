@@ -8,6 +8,7 @@ import {
   collectLeafNodes,
   createGroupNodeFixture,
   createGroupedProjectDocument,
+  createImageFixture,
   createRectangleFixture,
   doubleClickItem,
   dragItemTo,
@@ -388,5 +389,61 @@ test.describe('canvas selection and drag gestures', () => {
     expect(moved.x).toBeGreaterThan(330);
     await page.keyboard.press('ControlOrMeta+z');
     await expectUnchanged();
+  });
+
+  test('ST-30 a drag released over a disabled control (Reset crop) is committed', async ({ page }) => {
+    // Chromium sends a disabled button the pointerup of a release over it but
+    // no mouseup, the stage hears no release off the canvas, and the next move
+    // has no button held. An uncropped image, so Reset crop is disabled. It
+    // spans (280,320)-(760,590).
+    const id = 'release-over-disabled';
+    const image = createImageFixture({
+      id,
+      name: id,
+      x: 280,
+      y: 320,
+      width: 480,
+      height: 270,
+      originalWidth: 480,
+      originalHeight: 270,
+      crop: { x: 0, y: 0, width: 480, height: 270 },
+    });
+
+    await openFreshEditor(page);
+    await uploadProject(page, createGroupedProjectDocument([image]), 'release-over-disabled.json');
+    await setCanvasTestHooksEnabled(page, false);
+    await clickItem(page, id);
+    await openPropertiesTab(page);
+    const resetCrop = page.getByRole('button', { name: 'Reset crop' });
+    await resetCrop.scrollIntoViewIfNeeded();
+    await expect(resetCrop).toBeDisabled();
+    const before = (await readLeafPositions(page))[id];
+    const button = await resetCrop.boundingBox();
+    if (!button) {
+      throw new Error('Expected Reset crop on screen.');
+    }
+    // Fractional, as real input is at most device pixel ratios.
+    const over = { x: button.x + button.width / 2 + 0.37, y: button.y + button.height / 2 + 0.61 };
+    const press = await canvasPointToPage(page, { x: 520, y: 455 });
+
+    // The click above landed on the image: wait out the editor's 400ms
+    // double-click window, or the press below would enter crop mode.
+    await page.waitForTimeout(410);
+    await page.mouse.move(Math.round(press.x), Math.round(press.y));
+    await page.mouse.down();
+    await page.mouse.move(Math.round(press.x) + 30, Math.round(press.y), { steps: 4 });
+    await page.mouse.move(over.x, over.y, { steps: 12 });
+    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBe('drag');
+    await expect(resetCrop).toBeDisabled();
+    await page.mouse.up();
+    // The first move after the release has no button held.
+    await page.mouse.move(Math.round(press.x), Math.round(press.y), { steps: 4 });
+    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBeNull();
+
+    // The drag was written, as one undo step.
+    const after = (await readLeafPositions(page))[id];
+    expect(after.x).toBeGreaterThan(before.x + 100);
+    await page.keyboard.press('ControlOrMeta+z');
+    expect((await readLeafPositions(page))[id]).toEqual(before);
   });
 });

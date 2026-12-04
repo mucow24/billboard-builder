@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { reportFailure, setErrorMessage, useAppStatus, type AutosaveStatus } from './appStatus';
 import { useCanvasPersistence } from './useCanvasPersistence';
 import {
   useDocumentLibraryController,
@@ -12,6 +13,7 @@ import { useFavoritesController } from './useFavoritesController';
 import { useFileIOController } from './useFileIOController';
 import { useFontController } from './useFontController';
 import { useMissingGoogleFonts } from './useMissingGoogleFonts';
+import { useSetAside } from './useSetAside';
 import { useUploadedFontPersistence } from './useUploadedFontPersistence';
 import { findMissingFonts } from '../editor/fonts';
 import {
@@ -54,14 +56,16 @@ interface UseEditorControllerArgs {
  * The editor's state and actions. Mount it only once startup has put the saved
  * canvas in the store and read the library (`useEditorStartup`): from its first
  * render the document is autosaved, and stored fonts that nothing references
- * are deleted.
+ * are deleted, unless something stored could not be read (`appStatus`).
  */
 export function useEditorController({
   dialogOpen = false,
   fontsReady,
   getRendererHandle,
 }: UseEditorControllerArgs) {
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // The app's error surface, which the window's uncaught-error listeners share.
+  const errorMessage = useAppStatus((status) => status.errorMessage);
+  const autosave = useAppStatus((status) => status.autosave);
   const [libraryOpen, setLibraryOpen] = useState(false);
   // The question put to the user before a document with unsaved changes is
   // replaced, while it waits for an answer.
@@ -151,6 +155,7 @@ export function useEditorController({
 
   const {
     favorites,
+    favoritesComplete,
     favoritesReady,
     deleteFavorite,
     insertFavorite,
@@ -167,7 +172,13 @@ export function useEditorController({
     setErrorMessage,
   });
 
-  const { favoriteFontFiles, favoriteFontNames, toggleFavoriteFont } = useFavoriteFontsController({
+  const {
+    favoriteFontFiles,
+    favoriteFontNames,
+    favoriteFontsComplete,
+    favoriteFontsReady,
+    toggleFavoriteFont,
+  } = useFavoriteFontsController({
     availableFonts,
     registerAvailableFont,
     setErrorMessage,
@@ -208,21 +219,23 @@ export function useEditorController({
     [libraryState.entries],
   );
 
+  // Each of these shows its own failures; a rejection would be a bug, and is
+  // shown on the error surface all the same.
   const handleSave = useCallback(() => {
-    void library.saveDocument();
+    library.saveDocument().catch(reportFailure('Failed to save the canvas'));
   }, [library]);
   const handleRevert = useCallback(() => {
-    void library.revertDocument();
+    library.revertDocument().catch(reportFailure('Failed to revert the canvas'));
   }, [library]);
   const handleNewProject = useCallback(async () => {
     await library.newDocument();
   }, [library]);
   const handleMakeCopy = useCallback(() => {
-    void library.copyDocument();
+    library.copyDocument().catch(reportFailure('Failed to make a copy of the canvas'));
   }, [library]);
   const openLibrary = useCallback(() => {
     setLibraryOpen(true);
-    void library.loadLibraryPreviews();
+    library.loadLibraryPreviews().catch(reportFailure('Failed to read the library previews'));
   }, [library]);
   const closeLibrary = useCallback(() => setLibraryOpen(false), []);
 
@@ -239,14 +252,23 @@ export function useEditorController({
     importGoogleFont: (request) => handleGoogleFontImport(request, { clearError: false }),
   });
 
-  useCanvasPersistence({ document, documentId: libraryState.documentId });
+  const setAside = useSetAside(setErrorMessage);
+  // What the top bar says beside the canvas name.
+  const autosaveState: AutosaveStatus['state'] | 'off' = setAside.autosaveEnabled ? autosave.state : 'off';
+  useCanvasPersistence({
+    document,
+    documentId: libraryState.documentId,
+    enabled: setAside.autosaveEnabled,
+  });
   useUploadedFontPersistence({
     documentFonts: document.fonts,
     favoriteFontFiles,
     favorites,
-    favoritesReady,
+    // Both kinds of favorite keep fonts: nothing is pruned before both are read.
+    favoritesReady: favoritesReady && favoriteFontsReady,
     libraryFonts,
     libraryReady: libraryState.entriesKnown,
+    storageRead: setAside.allStorageRead && favoritesComplete && favoriteFontsComplete,
   });
 
   useEditorShortcuts({
@@ -278,7 +300,9 @@ export function useEditorController({
       recolorFavorite,
       reorderFavorite,
       deleteSelectedNodes,
+      discardSetAside: setAside.discard,
       dispatch,
+      downloadSetAside: setAside.download,
       clearPendingCollapsedGroupIds,
       duplicateSelectedNodes: wrappedDuplicateSelectedNodes,
       groupSelectedNodes,
@@ -328,6 +352,9 @@ export function useEditorController({
       canRedo,
       canRevert: libraryState.canRevert,
       canUndo,
+      autosave: autosaveState,
+      autosaveFailure: setAside.autosaveEnabled && autosave.state === 'failed' ? autosave.reason : null,
+      autosaveHeldBy: setAside.autosaveHeldBy,
       document,
       documentId: libraryState.documentId,
       errorMessage,
@@ -349,6 +376,7 @@ export function useEditorController({
       selectedNode,
       selectedNodeIds,
       favorites,
+      setAsideRecords: setAside.records,
     },
   };
 }

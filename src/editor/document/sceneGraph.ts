@@ -220,6 +220,10 @@ export function cloneCanvasNode(node: CanvasNode, offset = DUPLICATE_ITEM_OFFSET
   }
 
   const nextId = crypto.randomUUID();
+  if (node.kind === 'generator') {
+    // A generator covers the canvas from the origin, so a copy stays there.
+    return { ...node, id: nextId };
+  }
   if (node.kind === 'polygon') {
     return {
       ...node,
@@ -344,11 +348,37 @@ function promoteOutOfGroup(group: GroupNode, child: CanvasNode): CanvasNode {
   };
 }
 
+/**
+ * The group, given its rebuilt children, or what takes its place. A group that
+ * lost children is dissolved when fewer than two are left: removed when empty,
+ * its child promoted when one is left. A group that lost none is kept, even
+ * with one child (a file can hold one): a nested group rebuilt or promoted in
+ * place is not a lost child. Returns null when the group is removed.
+ */
+function rebuildGroup(group: GroupNode, nextChildren: CanvasNode[]): CanvasNode | null {
+  if (nextChildren.length >= 2 || nextChildren.length === group.children.length) {
+    return { ...group, children: nextChildren };
+  }
+  if (nextChildren.length === 0) {
+    return null;
+  }
+  return promoteOutOfGroup(group, nextChildren[0]);
+}
+
+/**
+ * The nodes without those in `nodeIds`, at any depth. A group that loses
+ * children is dissolved when fewer than two are left: removed when empty, its
+ * child promoted when one is left. A group that loses none is kept, even with
+ * one child (a file can hold one). Returns `nodes` itself when nothing was
+ * removed.
+ */
 export function removeNodesByIds(nodes: CanvasNode[], nodeIds: Set<string>): CanvasNode[] {
   const nextNodes: CanvasNode[] = [];
+  let changed = false;
 
   for (const node of nodes) {
     if (nodeIds.has(node.id)) {
+      changed = true;
       continue;
     }
 
@@ -358,56 +388,64 @@ export function removeNodesByIds(nodes: CanvasNode[], nodeIds: Set<string>): Can
     }
 
     const nextChildren = removeNodesByIds(node.children, nodeIds);
-    if (nextChildren.length === 0) {
+    if (nextChildren === node.children) {
+      nextNodes.push(node);
       continue;
     }
-    if (nextChildren.length === 1) {
-      nextNodes.push(promoteOutOfGroup(node, nextChildren[0]));
-      continue;
+    changed = true;
+    const rebuilt = rebuildGroup(node, nextChildren);
+    if (rebuilt) {
+      nextNodes.push(rebuilt);
     }
-
-    nextNodes.push({
-      ...node,
-      children: nextChildren,
-    });
   }
 
-  return nextNodes;
+  return changed ? nextNodes : nodes;
 }
 
 /**
- * Find a specific group by ID and dissolve it if it has fewer than 2 children.
- * 0 children → remove the group. 1 child → promote the child in place.
- * Cascades upward: if dissolving the group leaves its own parent deficient,
- * that parent is dissolved too.
+ * Find a specific group by ID, one that has just lost a child, and dissolve it
+ * if it has fewer than 2 children. 0 children → remove the group. 1 child →
+ * promote the child in place. Cascades upward: if the group is removed, its
+ * parent has lost a child and is dissolved the same way when fewer than 2 are
+ * left; a parent whose child was only promoted in place has lost none and is
+ * kept. Groups that do not hold the target are left as they are, even with one
+ * child (a file can hold one). `keepId` names a group that is about to receive
+ * a node, so it is kept whatever it is left with. Returns `nodes` itself when
+ * nothing changed.
  */
-function dissolveGroupIfDeficient(nodes: CanvasNode[], groupId: string): CanvasNode[] {
+function dissolveGroupIfDeficient(nodes: CanvasNode[], groupId: string, keepId: string | null): CanvasNode[] {
   const result: CanvasNode[] = [];
+  let changed = false;
   for (const node of nodes) {
     if (!isGroupNode(node)) {
       result.push(node);
       continue;
     }
     if (node.id === groupId) {
-      if (node.children.length === 0) continue; // remove empty group
-      if (node.children.length === 1) {
-        result.push(promoteOutOfGroup(node, node.children[0])); // promote sole child
+      if (node.children.length >= 2) {
+        result.push(node); // group is fine
         continue;
       }
-      result.push(node); // group is fine
+      changed = true;
+      if (node.children.length === 0) continue; // remove empty group
+      result.push(promoteOutOfGroup(node, node.children[0])); // promote sole child
       continue;
     }
     // Recurse into other groups to find the target
-    const nextChildren = dissolveGroupIfDeficient(node.children, groupId);
-    // After dissolving the target inside this group, check if THIS group is now deficient
-    if (nextChildren.length === 0) continue;
-    if (nextChildren.length === 1) {
-      result.push(promoteOutOfGroup(node, nextChildren[0]));
+    const nextChildren = dissolveGroupIfDeficient(node.children, groupId, keepId);
+    if (nextChildren === node.children) {
+      result.push(node); // the target is not in here
       continue;
     }
-    result.push({ ...node, children: nextChildren });
+    changed = true;
+    // After dissolving the target inside this group, check if THIS group has
+    // lost a child and is now deficient
+    const rebuilt = node.id === keepId ? { ...node, children: nextChildren } : rebuildGroup(node, nextChildren);
+    if (rebuilt) {
+      result.push(rebuilt);
+    }
   }
-  return result;
+  return changed ? result : nodes;
 }
 
 export function getSelectionParentInfo(nodes: CanvasNode[], nodeIds: string[]) {
@@ -615,9 +653,17 @@ export function moveNode(
     children.filter((c) => c.id !== nodeId),
   );
 
-  // Dissolve source group if it now has fewer than 2 children
+  // Dissolve source group if it now has fewer than 2 children. The cascade
+  // stops at the target, which may be a group around the source: it is about
+  // to receive the node, so it is not left deficient.
   if (sourceParentId !== null) {
-    result = dissolveGroupIfDeficient(result, sourceParentId);
+    result = dissolveGroupIfDeficient(result, sourceParentId, targetParentId);
+  }
+
+  // A target that is not in the document has nowhere to put the node, and the
+  // move changes nothing rather than lose it.
+  if (targetParentId !== null && !getNodeEntry(result, targetParentId)) {
+    return nodes;
   }
 
   // Insert at target parent

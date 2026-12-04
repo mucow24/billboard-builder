@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  createGeneratorItem,
   createGroupNode,
   createRectangleItem,
   createTextItem,
@@ -166,6 +167,15 @@ describe('scene graph helpers', () => {
       throw new Error('Expected cloned group.');
     }
     expect(clone.children[0]?.id).not.toBe(child.id);
+  });
+
+  it('offsets a copy of an item but leaves a copy of a generator at the origin', () => {
+    const rectangle = createRectangleItem({ x: 10, y: 20 });
+    const generator = createGeneratorItem('noise', 512, 512);
+
+    expect(cloneCanvasNode(rectangle)).toMatchObject({ x: 34, y: 44 });
+    expect(cloneCanvasNode(generator)).toMatchObject({ x: 0, y: 0, rotation: 0 });
+    expect(cloneCanvasNode(generator).id).not.toBe(generator.id);
   });
 
   it('normalizes derived leaf z-indices in traversal order', () => {
@@ -341,13 +351,14 @@ describe('scene graph helpers', () => {
 
   it('cascades group collapse upward after nested child deletion', () => {
     const leaf = createRectangleItem({ id: 'leaf' });
+    const sibling = createRectangleItem({ id: 'sibling' });
     const cousin = createTextItem({ id: 'cousin' });
-    const nestedGroup = createGroupNode([leaf], 'Nested Group');
+    const nestedGroup = createGroupNode([leaf, sibling], 'Nested Group');
     nestedGroup.id = 'nested-group';
     const outerGroup = createGroupNode([nestedGroup, cousin], 'Outer Group');
     outerGroup.id = 'outer-group';
 
-    const nextNodes = removeNodesByIds([outerGroup], new Set([cousin.id]));
+    const nextNodes = removeNodesByIds([outerGroup], new Set([sibling.id, cousin.id]));
 
     expect(nextNodes.map((node) => node.id)).toEqual([leaf.id]);
     expect(nextNodes[0]?.kind).toBe('rectangle');
@@ -371,6 +382,110 @@ describe('scene graph helpers', () => {
       throw new Error('Expected surviving group.');
     }
     expect(nextNodes[0].children.map((node) => node.id)).toEqual([first.id, second.id]);
+  });
+
+  // A group with one child cannot be made in the editor, but a file, a paste
+  // or a favourite can hold one. Only a group whose children changed is
+  // dissolved; one elsewhere in the document is left as it is.
+  describe('a single-child group from a file', () => {
+    function singleChildGroup(id: string, childId: string) {
+      const group = createGroupNode([createRectangleItem({ id: childId })], id);
+      group.id = id;
+      return group;
+    }
+
+    function shape(nodes: ReturnType<typeof moveNode>): unknown {
+      return nodes.map((node) => (node.kind === 'group' ? { [node.id]: shape(node.children) } : node.id));
+    }
+
+    it('keeps the node moved into it', () => {
+      const target = singleChildGroup('G1', 'a');
+      const source = createGroupNode([createRectangleItem({ id: 'x' }), createRectangleItem({ id: 'y' })]);
+      source.id = 'G2';
+
+      const result = moveNode([target, source], 'x', 'G1', 1);
+
+      expect(shape(result)).toEqual([{ G1: ['a', 'x'] }, 'y']);
+    });
+
+    it('is left alone when a node moves between other groups', () => {
+      const bystander = singleChildGroup('G0', 'b');
+      const source = createGroupNode([createRectangleItem({ id: 'x' }), createRectangleItem({ id: 'y' })]);
+      source.id = 'G2';
+      const target = createGroupNode([createRectangleItem({ id: 'p' }), createRectangleItem({ id: 'q' })]);
+      target.id = 'G3';
+
+      const result = moveNode([bystander, source, target], 'x', 'G3', 0);
+
+      expect(shape(result)).toEqual([{ G0: ['b'] }, 'y', { G3: ['x', 'p', 'q'] }]);
+    });
+
+    it('is left alone when something else is deleted', () => {
+      const bystander = singleChildGroup('G0', 'b');
+
+      const result = removeNodesByIds([bystander, createRectangleItem({ id: 'c' })], new Set(['c']));
+
+      expect(shape(result)).toEqual([{ G0: ['b'] }]);
+    });
+
+    it('takes in a node moved out of a single-child group inside it', () => {
+      // Moving x out of G2 empties it, and G1 is left with one child for a
+      // moment, but G1 is where x goes, so it is kept.
+      const inner = singleChildGroup('G2', 'x');
+      const target = createGroupNode([createRectangleItem({ id: 'a' }), inner]);
+      target.id = 'G1';
+
+      expect(shape(moveNode([target], 'x', 'G1', 0))).toEqual([{ G1: ['x', 'a'] }]);
+    });
+
+    it('takes in the only node of the single-child group that is its only child', () => {
+      const inner = singleChildGroup('G2', 'x');
+      const target = createGroupNode([inner]);
+      target.id = 'G1';
+
+      expect(shape(moveNode([target], 'x', 'G1', 0))).toEqual([{ G1: ['x'] }]);
+    });
+
+    it('is kept, with its name and state, when a delete inside it rebuilds a nested group', () => {
+      const nested = createGroupNode(['a', 'b', 'c'].map((id) => createRectangleItem({ id })), 'Nested');
+      nested.id = 'H';
+      const outer = { ...singleChildGroup('G', 'unused'), children: [nested], opacity: 0.5, hidden: true, locked: true };
+
+      const result = removeNodesByIds([outer], new Set(['c']));
+
+      expect(shape(result)).toEqual([{ G: [{ H: ['a', 'b'] }] }]);
+      expect(result[0]).toMatchObject({ name: 'G', opacity: 0.5, hidden: true, locked: true });
+      expect(result[0].kind === 'group' && result[0].children[0]).toMatchObject({
+        name: 'Nested',
+        opacity: 1,
+        hidden: false,
+        locked: false,
+      });
+    });
+
+    it('is kept when a delete dissolves the nested group that is its only child', () => {
+      const nested = createGroupNode(['a', 'b'].map((id) => createRectangleItem({ id })));
+      nested.id = 'H';
+      const outer = { ...singleChildGroup('G', 'unused'), children: [nested] };
+
+      expect(shape(removeNodesByIds([outer], new Set(['b'])))).toEqual([{ G: ['a'] }]);
+    });
+
+    it('is kept when a move out dissolves the nested group that is its only child', () => {
+      const nested = createGroupNode(['a', 'b'].map((id) => createRectangleItem({ id })));
+      nested.id = 'H';
+      const outer = { ...singleChildGroup('G', 'unused'), children: [nested] };
+
+      expect(shape(moveNode([outer], 'a', null, 1))).toEqual([{ G: ['b'] }, 'a']);
+    });
+
+    it('is kept when a move out rebuilds a nested group that stays', () => {
+      const nested = createGroupNode(['a', 'b', 'c'].map((id) => createRectangleItem({ id })));
+      nested.id = 'H';
+      const outer = { ...singleChildGroup('G', 'unused'), children: [nested] };
+
+      expect(shape(moveNode([outer], 'a', null, 1))).toEqual([{ G: [{ H: ['b', 'c'] }] }, 'a']);
+    });
   });
 
   it('moves a root node to a different position among root siblings', () => {
@@ -474,16 +589,17 @@ describe('scene graph helpers', () => {
     expect(result[0]!.children.map((n) => n.id)).toEqual(['b', 'c']);
   });
 
-  it('cascades dissolution when inner dissolve leaves outer with 1 child', () => {
-    // outer(inner(a, b)) — outer has only 1 child (inner)
+  it('cascades dissolution when the inner group goes and leaves outer with 1 child', () => {
+    // outer(inner(a), b): inner has only 1 child, a
     const a = createRectangleItem({ id: 'a' });
     const b = createRectangleItem({ id: 'b' });
-    const inner = createGroupNode([a, b], 'Inner');
+    const inner = createGroupNode([a], 'Inner');
     inner.id = 'inner';
-    const outer = createGroupNode([inner], 'Outer');
+    const outer = createGroupNode([inner, b], 'Outer');
     outer.id = 'outer';
 
-    // Move 'a' to root — inner left with 1 child → dissolves → outer left with 1 child → dissolves
+    // Move 'a' to root: inner is left empty and goes, outer loses it and is
+    // left with 1 child, so it dissolves too
     const result = moveNode([outer], 'a', null, 1);
     expect(result.map((n) => n.id)).toEqual(['b', 'a']);
   });

@@ -121,37 +121,50 @@ export function ToggleButtonInput({
   );
 }
 
+export interface ToggleGroupOption extends ToggleOption {
+  /** Whether the option is on; null where the selection is mixed: only part of it has the option on. */
+  active: boolean | null;
+}
+
 interface ToggleGroupInputProps {
   disabled?: boolean;
   label: string;
-  onChange: (value: Record<string, boolean>) => void;
-  options: ToggleOption[];
+  /** `value` is what the option `key` turns to: on, where it was off or mixed. */
+  onToggle: (key: string, value: boolean) => void;
+  options: readonly ToggleGroupOption[];
   tooltip?: string;
-  value: Record<string, boolean>;
 }
 
+/**
+ * Independent on/off options in a grid under one label, each with an icon.
+ * Each option commits only its own key, so items of a multi-selection keep
+ * the rest of their own sets.
+ */
 export function ToggleGroupInput({
   disabled = false,
   label,
-  onChange,
+  onToggle,
   options,
   tooltip,
-  value,
 }: ToggleGroupInputProps) {
+  const anyMixed = options.some((option) => option.active === null);
   return (
-    <FieldShell label={label} layout="stacked" tooltip={tooltip}>
+    <FieldShell hint={anyMixed ? 'Mixed' : undefined} label={label} layout="stacked" tooltip={tooltip}>
       <div className="toggle-group-grid" role="group" aria-label={label}>
         {options.map((option) => {
-          const active = Boolean(value[option.key]);
+          const mixed = option.active === null;
+          const on = option.active === true;
           return (
             <button
               key={option.key}
               type="button"
-              className={active ? 'toggle-group-btn active' : 'toggle-group-btn'}
+              className={['toggle-group-btn', on ? 'active' : '', mixed ? 'mixed' : '']
+                .filter(Boolean)
+                .join(' ')}
               aria-label={option.label}
-              aria-pressed={active}
+              aria-pressed={on}
               disabled={disabled}
-              onClick={() => onChange({ ...value, [option.key]: !active })}
+              onClick={() => onToggle(option.key, !on)}
             >
               {option.icon ? (
                 <span className="toggle-group-icon" aria-hidden="true">{option.icon}</span>

@@ -39,24 +39,31 @@ export function useFontController({
     if (!file) {
       return;
     }
+    let uploadedFont: UploadedFont;
     try {
-      const uploadedFont = await registerFontFile(file);
-      registerAvailableFont(uploadedFont);
-      try {
-        await defaultUploadedFontPersistenceService.save(
-          uploadedFont,
-          await readBlobArrayBuffer(file),
-        );
-      } catch (error) {
-        setErrorMessage(
-          `Uploaded font is ready for this session, but failed to persist it: ${getErrorMessage(error, 'Unknown error.')}`,
-        );
-        return;
-      }
-      setErrorMessage(null);
+      uploadedFont = await registerFontFile(file);
     } catch (error) {
-      setErrorMessage(`Failed to register font: ${getErrorMessage(error, 'Unknown error.')}`);
+      // The browser rejects a file it cannot use as a font with a bare
+      // DOMException ("A network error occurred."), which says nothing useful
+      // to the user. It is logged all the same: the failure may be another,
+      // such as a file that could not be read.
+      console.warn(`The font file “${file.name}” could not be added.`, error);
+      setErrorMessage(`Failed to add font: “${file.name}” is not a font the browser can use.`);
+      return;
     }
+    registerAvailableFont(uploadedFont);
+    try {
+      await defaultUploadedFontPersistenceService.save(
+        uploadedFont,
+        await readBlobArrayBuffer(file),
+      );
+    } catch (error) {
+      setErrorMessage(
+        `Uploaded font is ready for this session, but failed to persist it: ${getErrorMessage(error, 'Unknown error.')}`,
+      );
+      return;
+    }
+    setErrorMessage(null);
   }
 
   /**

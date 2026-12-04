@@ -12,10 +12,12 @@ import {
 import { collectLeafItems } from '../editor/document/sceneGraph';
 import { parseFontSourceName, type PersistedUploadedFont } from '../editor/fonts';
 import { useEditorStore } from '../editor/state/store';
+import { resetAppStatus } from './appStatus';
 import { loadDocumentLibrarySession } from './documentLibrarySession';
 import { defaultDocumentLibraryService } from '../editor/persistence/documentLibraryService';
 import { clearDocumentLibrary } from '../test/documentLibrary';
 import { resetEditorStore } from '../test/editorStore';
+import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
 
 const {
   mockCanvasPersistenceService,
@@ -32,7 +34,6 @@ const {
   mockCanvasPersistenceService: {
     load: vi.fn().mockResolvedValue(null),
     save: vi.fn().mockResolvedValue(undefined),
-    clear: vi.fn().mockResolvedValue(undefined),
     loadDocumentId: vi.fn().mockResolvedValue(null),
   },
   mockDownloadProject: vi.fn(),
@@ -43,9 +44,9 @@ const {
   mockRegisterFontFile: vi.fn(),
   mockRegisterUploadedFontBytes: vi.fn(),
   mockFavoriteLibraryService: {
-    load: vi.fn(() => []),
-    save: vi.fn(),
-    clear: vi.fn(),
+    load: vi.fn(async () => ({ favorites: [] as unknown[], skipped: 0, unreadable: [] as unknown[] })),
+    save: vi.fn().mockResolvedValue(undefined),
+    setAside: vi.fn().mockResolvedValue(undefined),
   },
   mockUploadedFontPersistenceService: {
     clear: vi.fn().mockResolvedValue(undefined),
@@ -143,16 +144,28 @@ async function startNewCanvasDiscardingChanges(result: {
   });
 }
 
+/** Renders the controller, and waits for it to have read the favorites, which it does in the background. */
+async function renderController() {
+  const rendered = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+  await waitFor(() => {
+    expect(rendered.result.current.state.favoriteFontNames).not.toBeNull();
+  });
+  return rendered;
+}
+
 /** The controller as the app mounts it: after startup has loaded the saved canvas. */
 async function renderControllerAfterStartup() {
   const startup = renderHook(() => useEditorStartup());
   await waitFor(() => {
     expect(startup.result.current.fontsReady).toBe(true);
   });
-  return renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+  return renderController();
 }
 
 describe('useEditorController', () => {
+  // The favorite fonts are read from it.
+  freshIndexedDbPerTest();
+
   beforeEach(async () => {
     await clearDocumentLibrary();
     mockCanvasPersistenceService.load.mockResolvedValue(null);
@@ -163,9 +176,10 @@ describe('useEditorController', () => {
     mockReadProjectFile.mockReset();
     mockRegisterFontFile.mockReset();
     mockRegisterUploadedFontBytes.mockReset();
-    mockFavoriteLibraryService.clear.mockReset();
-    mockFavoriteLibraryService.load.mockReturnValue([]);
-    mockFavoriteLibraryService.save.mockReset();
+    mockFavoriteLibraryService.load.mockResolvedValue({ favorites: [], skipped: 0, unreadable: [] });
+    // As startup leaves it when everything stored could be read.
+    resetAppStatus({ setAside: [] });
+    mockFavoriteLibraryService.save.mockReset().mockResolvedValue(undefined);
     mockUploadedFontPersistenceService.clear.mockReset();
     mockUploadedFontPersistenceService.loadByReferences.mockReset();
     mockUploadedFontPersistenceService.loadByReferences.mockResolvedValue([]);
@@ -191,7 +205,7 @@ describe('useEditorController', () => {
       },
     });
 
-    const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+    const { result } = await renderController();
 
 
     expect(result.current.state.selectedItem?.id).toBe(rectangleItem.id);
@@ -209,7 +223,7 @@ describe('useEditorController', () => {
       sourceName: 'poster.png',
     });
 
-    const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+    const { result } = await renderController();
 
     await act(async () => {
       await result.current.actions.handleImageUpload(makeFileList(file));
@@ -238,7 +252,7 @@ describe('useEditorController', () => {
     mockRegisterFontFile.mockRejectedValue(new Error('font nope'));
     mockReadProjectFile.mockRejectedValue(new Error('project nope'));
 
-    const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+    const { result } = await renderController();
 
 
     await act(async () => {
@@ -252,7 +266,7 @@ describe('useEditorController', () => {
       await result.current.actions.handleFontUpload(makeFileList(fontFile));
     });
     await waitFor(() => {
-      expect(result.current.state.errorMessage).toBe('Failed to register font: font nope');
+      expect(result.current.state.errorMessage).toBe('Failed to add font: “broken.ttf” is not a font the browser can use.');
     });
 
     await act(async () => {
@@ -295,7 +309,7 @@ describe('useEditorController', () => {
       },
     });
 
-    const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+    const { result } = await renderController();
 
 
     await act(async () => {
@@ -354,8 +368,8 @@ describe('useEditorController', () => {
     let clipboardOk: boolean | undefined;
     let clipboardNoHandle: boolean | undefined;
     await act(async () => {
-      result.current.actions.handleExport(null);
-      result.current.actions.handleExport(stage);
+      await result.current.actions.handleExport(null);
+      await result.current.actions.handleExport(stage);
       result.current.actions.handleExportJson();
       clipboardNoHandle = await result.current.actions.handleExportToClipboard(null);
       clipboardOk = await result.current.actions.handleExportToClipboard(stage);
@@ -363,7 +377,7 @@ describe('useEditorController', () => {
     expect(clipboardNoHandle).toBe(false);
     expect(clipboardOk).toBe(true);
     expect(mockCopyCanvasToClipboard).toHaveBeenCalledOnce();
-    expect(mockCopyCanvasToClipboard).toHaveBeenCalledWith(stage, 2048, 2048, 1);
+    expect(mockCopyCanvasToClipboard).toHaveBeenCalledWith(stage, 2048, 2048);
 
     mockCopyCanvasToClipboard.mockRejectedValueOnce(new Error('clipboard nope'));
     let clipboardFailed: boolean | undefined;
@@ -387,7 +401,7 @@ describe('useEditorController', () => {
       kind: 'uploaded',
     });
     expect(mockDownloadCanvasAsPng).toHaveBeenCalledOnce();
-    expect(mockDownloadCanvasAsPng).toHaveBeenCalledWith(stage, 2048, 2048, 1, 'Untitled canvas.png');
+    expect(mockDownloadCanvasAsPng).toHaveBeenCalledWith(stage, 2048, 2048, 'Untitled canvas.png');
     expect(mockDownloadProject).toHaveBeenCalledOnce();
   });
 
@@ -411,7 +425,7 @@ describe('useEditorController', () => {
       },
     });
 
-    const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+    const { result } = await renderController();
 
 
     expect(result.current.state.document.fonts).toEqual([]);
@@ -518,16 +532,20 @@ describe('useEditorController', () => {
       },
     });
 
-    const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+    const { result } = await renderController();
 
 
     let wasSaved = false;
-    act(() => {
-      wasSaved = result.current.actions.saveSelectionAsFavorite();
+    await act(async () => {
+      wasSaved = await result.current.actions.saveSelectionAsFavorite();
     });
 
     expect(wasSaved).toBe(true);
-    expect(mockFavoriteLibraryService.save).toHaveBeenCalledOnce();
+    // The new favorite only: the others are not written again.
+    expect(mockFavoriteLibraryService.save).toHaveBeenCalledExactlyOnceWith({
+      put: [result.current.state.favorites[0]],
+      order: [result.current.state.favorites[0]!.id],
+    });
     expect(result.current.state.favorites).toHaveLength(1);
     expect(result.current.state.favorites[0]).toMatchObject({
       name: 'Rectangle favorite',
@@ -566,7 +584,7 @@ describe('useEditorController', () => {
       },
     });
 
-    const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+    const { result } = await renderController();
 
 
     act(() => {
@@ -589,8 +607,8 @@ describe('useEditorController', () => {
       useEditorStore.getState().selectSingleNode('favorite-text');
     });
 
-    act(() => {
-      result.current.actions.saveSelectionAsFavorite();
+    await act(async () => {
+      await result.current.actions.saveSelectionAsFavorite();
     });
     await startNewCanvasDiscardingChanges(result);
 
@@ -652,7 +670,7 @@ describe('useEditorController', () => {
         updatedAt: '2025-01-01T00:00:00.000Z',
       },
     ];
-    mockFavoriteLibraryService.load.mockReturnValue(persistedFavorites as never);
+    mockFavoriteLibraryService.load.mockResolvedValue({ favorites: persistedFavorites, skipped: 0, unreadable: [] } as never);
     mockUploadedFontPersistenceService.loadByReferences.mockResolvedValue([
       {
         family: 'Poster Sans',
@@ -671,7 +689,7 @@ describe('useEditorController', () => {
       kind: 'uploaded',
     });
 
-    const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+    const { result } = await renderController();
 
     await waitFor(() => {
       expect(result.current.state.favorites).toHaveLength(1);
@@ -738,7 +756,7 @@ describe('useEditorController', () => {
         updatedAt: '2025-01-01T00:00:00.000Z',
       },
     ];
-    mockFavoriteLibraryService.load.mockReturnValue(retainedFavorites as never);
+    mockFavoriteLibraryService.load.mockResolvedValue({ favorites: retainedFavorites, skipped: 0, unreadable: [] } as never);
     const libraryFont = {
       family: 'Library Font',
       sourceName: 'LibraryFont-Regular.ttf',
@@ -758,7 +776,7 @@ describe('useEditorController', () => {
     // Startup reads the library before the editor mounts.
     await loadDocumentLibrarySession({ hasWorkingCopy: false });
 
-    renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+    await renderController();
 
     await waitFor(() => {
       expect(mockUploadedFontPersistenceService.pruneUnreferenced).toHaveBeenCalled();
@@ -783,7 +801,7 @@ describe('useEditorController', () => {
 
   it('prunes no uploaded fonts while it is unknown what the library holds', async () => {
     // No startup has read the library: a font only a library document uses must not be deleted.
-    renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+    await renderController();
 
     await waitFor(() => {
       expect(mockFavoriteLibraryService.load).toHaveBeenCalled();
@@ -837,7 +855,7 @@ describe('useEditorController', () => {
         document: { ...createDefaultProjectDocument(), nodes: [textItem] },
         session: { selectedNodeIds: [textItem.id] },
       });
-      const rendered = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+      const rendered = await renderController();
       return rendered;
     }
 
@@ -928,10 +946,10 @@ describe('useEditorController', () => {
         document: documentSetInPersistProbe(),
         session: { selectedNodeIds: ['probe-text'] },
       });
-      const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+      const { result } = await renderController();
 
-      act(() => {
-        result.current.actions.saveSelectionAsFavorite();
+      await act(async () => {
+        await result.current.actions.saveSelectionAsFavorite();
       });
       await startNewCanvasDiscardingChanges(result);
       const favorite = result.current.state.favorites[0]!;
@@ -960,10 +978,10 @@ describe('useEditorController', () => {
         createdAt: '2026-01-01T00:00:00.000Z',
         updatedAt: '2026-01-01T00:00:00.000Z',
       };
-      mockFavoriteLibraryService.load.mockReturnValue([savedBeforeTheBoldUpload] as never);
+      mockFavoriteLibraryService.load.mockResolvedValue({ favorites: [savedBeforeTheBoldUpload], skipped: 0, unreadable: [] } as never);
       mockUploadedFontPersistenceService.loadByReferences.mockResolvedValue([storedFonts[1]]);
 
-      const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+      const { result } = await renderController();
       await waitFor(() => {
         expect(result.current.state.favorites).toHaveLength(1);
       });
@@ -979,10 +997,10 @@ describe('useEditorController', () => {
   });
 
   it('returns false when no nodes are selected', async () => {
-    const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+    const { result } = await renderController();
 
 
-    expect(result.current.actions.saveSelectionAsFavorite()).toBe(false);
+    await expect(result.current.actions.saveSelectionAsFavorite()).resolves.toBe(false);
     expect(mockFavoriteLibraryService.save).not.toHaveBeenCalled();
   });
 
@@ -1003,28 +1021,74 @@ describe('useEditorController', () => {
       createdAt: '2026-03-02T00:00:00.000Z',
       updatedAt: '2026-03-02T00:00:00.000Z',
     };
-    mockFavoriteLibraryService.load.mockReturnValue([favA, favB] as never);
+    mockFavoriteLibraryService.load.mockResolvedValue({ favorites: [favA, favB], skipped: 0, unreadable: [] } as never);
 
-    const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+    const { result } = await renderController();
 
     await waitFor(() => {
       expect(result.current.state.favorites).toHaveLength(2);
     });
 
-    act(() => {
-      result.current.actions.reorderFavorite(1, 0);
+    await act(async () => {
+      await result.current.actions.reorderFavorite('fav-b', 'fav-a');
     });
 
     expect(result.current.state.favorites.map((f) => f.id)).toEqual(['fav-b', 'fav-a']);
-    expect(mockFavoriteLibraryService.save).toHaveBeenCalledWith(
-      expect.arrayContaining([
-        expect.objectContaining({ id: 'fav-b' }),
-        expect.objectContaining({ id: 'fav-a' }),
-      ]),
-    );
+    // The order only: no favorite is written again.
+    expect(mockFavoriteLibraryService.save).toHaveBeenCalledExactlyOnceWith({
+      order: ['fav-b', 'fav-a'],
+    });
   });
 
-  it('does not persist when reordering to the same position', async () => {
+  it('moves the favorite the user moved when a reorder starts before the one before it is shown', async () => {
+    const favorite = (id: string): StoredFavorite => ({
+      id,
+      name: id,
+      nodes: [],
+      fonts: [],
+      createdAt: '2026-03-01T00:00:00.000Z',
+      updatedAt: '2026-03-01T00:00:00.000Z',
+    });
+    mockFavoriteLibraryService.load.mockResolvedValue({
+      favorites: [favorite('fav-a'), favorite('fav-b'), favorite('fav-c')],
+      skipped: 0,
+      unreadable: [],
+    } as never);
+    const { result } = await renderController();
+    await waitFor(() => {
+      expect(result.current.state.favorites).toHaveLength(3);
+    });
+    let finishFirstWrite = () => {};
+    mockFavoriteLibraryService.save.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finishFirstWrite = resolve)),
+    );
+
+    // Both gestures are made on the list as shown, a, b, c: c to the top,
+    // then, before that is stored and shown, a to the end.
+    let reorders: Promise<boolean[]> = Promise.resolve([]);
+    act(() => {
+      reorders = Promise.all([
+        result.current.actions.reorderFavorite('fav-c', 'fav-a'),
+        result.current.actions.reorderFavorite('fav-a', null),
+      ]);
+    });
+    await waitFor(() => {
+      expect(mockFavoriteLibraryService.save).toHaveBeenCalledTimes(1);
+    });
+    expect(result.current.state.favorites.map((f) => f.id)).toEqual(['fav-a', 'fav-b', 'fav-c']);
+    await act(async () => {
+      finishFirstWrite();
+      await reorders;
+    });
+
+    expect(result.current.state.favorites.map((f) => f.id)).toEqual(['fav-c', 'fav-b', 'fav-a']);
+    expect(mockFavoriteLibraryService.save.mock.calls).toEqual([
+      [{ order: ['fav-c', 'fav-a', 'fav-b'] }],
+      [{ order: ['fav-c', 'fav-b', 'fav-a'] }],
+    ]);
+  });
+
+  it('does not persist a reorder that leaves the order as it is', async () => {
     const favA: StoredFavorite = {
       id: 'fav-a',
       name: 'Alpha',
@@ -1033,9 +1097,9 @@ describe('useEditorController', () => {
       createdAt: '2026-03-01T00:00:00.000Z',
       updatedAt: '2026-03-01T00:00:00.000Z',
     };
-    mockFavoriteLibraryService.load.mockReturnValue([favA] as never);
+    mockFavoriteLibraryService.load.mockResolvedValue({ favorites: [favA], skipped: 0, unreadable: [] } as never);
 
-    const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+    const { result } = await renderController();
 
     await waitFor(() => {
       expect(result.current.state.favorites).toHaveLength(1);
@@ -1043,8 +1107,9 @@ describe('useEditorController', () => {
 
     mockFavoriteLibraryService.save.mockClear();
 
-    act(() => {
-      result.current.actions.reorderFavorite(0, 0);
+    await act(async () => {
+      await result.current.actions.reorderFavorite('fav-a', 'fav-a');
+      await result.current.actions.reorderFavorite('fav-a', null);
     });
 
     expect(mockFavoriteLibraryService.save).not.toHaveBeenCalled();
@@ -1061,19 +1126,18 @@ describe('useEditorController', () => {
         selectedNodeIds: [rectangle.id],
       },
     });
-    mockFavoriteLibraryService.save.mockImplementation(() => {
-      throw new Error('quota nope');
-    });
+    mockFavoriteLibraryService.save.mockRejectedValue(new Error('quota nope'));
 
-    const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+    const { result } = await renderController();
 
 
     let wasSaved = true;
-    act(() => {
-      wasSaved = result.current.actions.saveSelectionAsFavorite();
+    await act(async () => {
+      wasSaved = await result.current.actions.saveSelectionAsFavorite();
     });
 
     expect(wasSaved).toBe(false);
+    expect(result.current.state.favorites).toEqual([]);
     expect(result.current.state.errorMessage).toBe(
       'Failed to save favorite: quota nope',
     );
@@ -1085,10 +1149,13 @@ describe('useEditorController', () => {
       document: { ...createDefaultProjectDocument(), nodes: [rectangleItem] },
       session: { selectedNodeIds: [rectangleItem.id] },
     });
-    const { rerender } = renderHook(
+    const { rerender, result } = renderHook(
       ({ dialogOpen }) => useEditorController({ dialogOpen, fontsReady: true, getRendererHandle }),
       { initialProps: { dialogOpen: true } },
     );
+    await waitFor(() => {
+      expect(result.current.state.favoriteFontNames).not.toBeNull();
+    });
     const dialogButton = document.createElement('button');
     document.body.appendChild(dialogButton);
     const pressDelete = () =>

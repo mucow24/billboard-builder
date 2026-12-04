@@ -7,13 +7,11 @@ const {
   mockDownloadCanvasAsPng,
   mockImportImageFile,
   mockLoadBundledFonts,
-  mockPersistenceClear,
   mockPersistenceLoad,
   mockPersistenceSave,
   mockReadProjectFile,
   mockRegisterFontFile,
   mockRegisterUploadedFontBytes,
-  mockFavoriteLibraryClear,
   mockFavoriteLibraryLoad,
   mockFavoriteLibrarySave,
   mockUploadedFontPersistenceClear,
@@ -25,13 +23,11 @@ const {
   mockDownloadCanvasAsPng: vi.fn(),
   mockImportImageFile: vi.fn(),
   mockLoadBundledFonts: vi.fn(),
-  mockPersistenceClear: vi.fn(),
   mockPersistenceLoad: vi.fn(),
   mockPersistenceSave: vi.fn(),
   mockReadProjectFile: vi.fn(),
   mockRegisterFontFile: vi.fn(),
   mockRegisterUploadedFontBytes: vi.fn(),
-  mockFavoriteLibraryClear: vi.fn(),
   mockFavoriteLibraryLoad: vi.fn(),
   mockFavoriteLibrarySave: vi.fn(),
   mockUploadedFontPersistenceClear: vi.fn(),
@@ -105,7 +101,6 @@ vi.mock('./editor/io/projectFile', () => ({
 
 vi.mock('./editor/persistence/canvasPersistenceService', () => ({
   defaultCanvasPersistenceService: {
-    clear: (...args: unknown[]) => mockPersistenceClear(...args),
     load: (...args: unknown[]) => mockPersistenceLoad(...args),
     loadDocumentId: async () => null,
     save: (...args: unknown[]) => mockPersistenceSave(...args),
@@ -114,10 +109,15 @@ vi.mock('./editor/persistence/canvasPersistenceService', () => ({
 
 vi.mock('./editor/persistence/favoriteLibraryService', () => ({
   defaultFavoriteLibraryService: {
-    clear: (...args: unknown[]) => mockFavoriteLibraryClear(...args),
     load: (...args: unknown[]) => mockFavoriteLibraryLoad(...args),
     save: (...args: unknown[]) => mockFavoriteLibrarySave(...args),
   },
+}));
+
+// No IndexedDB here: no font is starred.
+vi.mock('./editor/persistence/favoriteFontsService', async (importActual) => ({
+  ...(await importActual<typeof import('./editor/persistence/favoriteFontsService')>()),
+  loadFavoriteFonts: async () => ({ fonts: [], complete: true, skipped: 0, unreadable: null }),
 }));
 
 vi.mock('./editor/persistence/uploadedFontPersistenceService', async () => {
@@ -186,13 +186,11 @@ describe('App integration', () => {
     await clearDocumentLibrary();
     resetEditorStore();
     mockLoadBundledFonts.mockReturnValue(({ first: Promise.resolve(), all: Promise.resolve([]) }));
-    mockPersistenceClear.mockResolvedValue(undefined);
     mockPersistenceLoad.mockResolvedValue(null);
     mockPersistenceSave.mockResolvedValue(undefined);
     mockRegisterUploadedFontBytes.mockReset();
-    mockFavoriteLibraryClear.mockReset();
-    mockFavoriteLibraryLoad.mockReturnValue([]);
-    mockFavoriteLibrarySave.mockReset();
+    mockFavoriteLibraryLoad.mockResolvedValue({ favorites: [], skipped: 0, unreadable: [] });
+    mockFavoriteLibrarySave.mockReset().mockResolvedValue(undefined);
     mockUploadedFontPersistenceClear.mockReset();
     mockUploadedFontPersistenceLoadByReferences.mockResolvedValue([]);
     mockUploadedFontPersistencePruneUnreferenced.mockResolvedValue(undefined);
@@ -303,7 +301,7 @@ describe('App integration', () => {
     clickToolbarPopoverItem('Export', 'PNG');
 
     expect(mockDownloadProject).toHaveBeenCalledOnce();
-    expect(mockDownloadCanvasAsPng).toHaveBeenCalledWith(expect.anything(), 2048, 2048, 1, 'Untitled canvas.png');
+    expect(mockDownloadCanvasAsPng).toHaveBeenCalledWith(expect.anything(), 2048, 2048, 'Untitled canvas.png');
 
     clickLoadFromJson();
     fireEvent.change(screen.getByTestId('project-open-input'), {
@@ -418,7 +416,7 @@ describe('App integration', () => {
       },
     });
     await screen.findByRole('alert');
-    expect(screen.getByRole('alert')).toHaveTextContent('Failed to register font: Broken font');
+    expect(screen.getByRole('alert')).toHaveTextContent('Failed to add font: “broken.ttf” is not a font the browser can use.');
 
     fireEvent.change(screen.getByTestId('font-upload-input'), {
       target: {
@@ -439,7 +437,8 @@ describe('App integration', () => {
     );
     const ui = <App />;
     const view = render(ui);
-    expect(mockPersistenceLoad).toHaveBeenCalledOnce();
+    // Startup reads once this tab holds the editor's lock, a few microtasks on.
+    await waitFor(() => expect(mockPersistenceLoad).toHaveBeenCalledOnce());
 
     // Longer than the autosave debounce.
     await act(async () => {

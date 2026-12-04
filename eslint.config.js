@@ -123,7 +123,6 @@ export const sizeDebt = [
   'src/editor/ui/ToolbarMenus.tsx', // 381 of 300. TEMPORARY until D4.
   'src/editor/ui/inspector/inspectorFieldHelpers.ts', // 364 of 300. TEMPORARY until D3.
   'src/editor/ui/ColorPickerControl.tsx', // 351 of 300. TEMPORARY until D4.
-  'src/editor/ui/inspector/textInspectorDescriptors.ts', // 303 of 300. TEMPORARY until D3.
   'src/editor/ui/inspector/SelectionInspector.tsx', // 302 of 300. TEMPORARY until D3.
   'src/editor/rendering/stage/PixiItemLayer.tsx', // 1,185 of 500. TEMPORARY until 4.2.
   'src/editor/rendering/stage/PixiSelectionOverlay.tsx', // 711 of 500. TEMPORARY until 5.3.
@@ -224,6 +223,25 @@ export default tseslint.config(
     files: ['src/**/*.{ts,tsx}'],
     rules: {
       'import/no-cycle': 'error',
+    },
+  },
+  {
+    // Typed rules: every TypeScript file is in a tsconfig (tsconfig.json for
+    // src and the configs, e2e/tsconfig.json for e2e). A promise is awaited,
+    // returned, or caught; `void` does not drop one (ignoreVoid: false), since
+    // a rejection dropped that way reaches no one. A caught failure belongs on
+    // the app's error surface (`reportFailure` in src/app/appStatus.ts), not in
+    // an empty catch: lint cannot check that, review does.
+    files: ['**/*.{ts,tsx}'],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-floating-promises': ['error', { ignoreVoid: false }],
+      '@typescript-eslint/no-misused-promises': 'error',
     },
   },
   {

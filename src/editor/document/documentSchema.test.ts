@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   createDefaultProjectDocument,
@@ -11,7 +11,15 @@ import {
   createRectangleItem,
   createTextItem,
 } from './documentDefaults';
+import { normalizeProjectDocument } from './documentNormalizer';
 import { parseCanvasNodes, parseProjectDocument, serializeProjectDocument } from './documentSchema';
+
+// Passes through to the real normalizer; a test can skip it once to see what
+// the schema alone makes of a file.
+vi.mock('./documentNormalizer', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./documentNormalizer')>();
+  return { ...actual, normalizeProjectDocument: vi.fn(actual.normalizeProjectDocument) };
+});
 
 describe('document schema', () => {
   it('round-trips a valid recursive project document and preserves node order', () => {
@@ -175,6 +183,21 @@ describe('document schema', () => {
       gradientEnabled: false,
       secondaryFill: legacyTextItem.fill,
     });
+  });
+
+  it('opens text saved without a vertical alignment aligned to the top', () => {
+    const { verticalAlign: ignoredVerticalAlign, ...legacyPayload } = createTextItem();
+    void ignoredVerticalAlign;
+
+    const parsed = parseProjectDocument({
+      version: 2,
+      canvas: { width: 1024, height: 1024 },
+      background: '#ffffff00',
+      fonts: [],
+      nodes: [legacyPayload],
+    });
+
+    expect(parsed.nodes[0]).toHaveProperty('verticalAlign', 'top');
   });
 
   it('does not serialize selection into saved project files', () => {
@@ -514,6 +537,40 @@ describe('document schema', () => {
     }
 
     expect(node.generatorParams).toMatchObject({ generatorType, [key]: 6 });
+  });
+
+  // A Shape Types toggle on two selected Shapes layers used to save only the
+  // type it turned on as the whole set.
+  it('opens a file whose Shapes layer was saved with only some Shape Types, the rest off', () => {
+    const document = createDefaultProjectDocument();
+    document.nodes = [createGeneratorItem('shapes', 1024, 1024)];
+    const file = JSON.parse(serializeProjectDocument(document));
+    file.nodes[0].generatorParams.shapeTypes = { circle: true };
+
+    const parsed = parseProjectDocument(file);
+    const node = parsed.nodes[0];
+    if (node?.kind !== 'generator') {
+      throw new Error('Expected generator node.');
+    }
+
+    expect(node.generatorParams).toMatchObject({
+      generatorType: 'shapes',
+      shapeTypes: { rect: false, diamond: false, triangle: false, circle: true, bar: false },
+    });
+  });
+
+  // The schema validates and the normalizer fills defaults (ARCHITECTURE.md).
+  it('accepts only some Shape Types as saved, leaving the rest to the normalizer', () => {
+    const layer = createGeneratorItem('shapes', 1024, 1024);
+    const saved = JSON.parse(
+      JSON.stringify([{ ...layer, generatorParams: { ...layer.generatorParams, shapeTypes: { circle: true } } }]),
+    );
+    vi.mocked(normalizeProjectDocument).mockImplementationOnce((document) => document as never);
+
+    const [validated] = parseCanvasNodes(saved);
+
+    expect(validated).toMatchObject({ generatorParams: { shapeTypes: { circle: true } } });
+    expect(validated?.kind === 'generator' && validated.generatorParams).not.toHaveProperty('shapeTypes.rect');
   });
 
   it('pastes a generator layer that was copied with a decimal count, rounded', () => {

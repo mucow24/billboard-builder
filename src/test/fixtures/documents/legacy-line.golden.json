@@ -1,0 +1,99 @@
+{
+  "version": 2,
+  "name": "Legacy lines",
+  "canvas": {
+    "width": 1024,
+    "height": 1024,
+    "presetId": "square-sm"
+  },
+  "background": "#ffffff00",
+  "nodes": [
+    {
+      "id": "line-with-endpoints",
+      "kind": "polygon",
+      "name": "Line",
+      "x": 100,
+      "y": 200,
+      "width": 300,
+      "height": 40,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "hidden": false,
+      "opacity": 0.8,
+      "stroke": "#ff0000ff",
+      "strokeWidth": 4,
+      "zIndex": 0,
+      "fill": "#f97316",
+      "secondaryFill": "#0840e9",
+      "gradientEnabled": false,
+      "gradientAngle": 0,
+      "lockAspectRatio": false,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0,
+      "vertices": [
+        {
+          "x": 100,
+          "y": 240
+        },
+        {
+          "x": 400,
+          "y": 200
+        }
+      ],
+      "closed": false,
+      "curveRadius": 0
+    },
+    {
+      "id": "line-from-box",
+      "kind": "polygon",
+      "name": "Thin line",
+      "x": 50,
+      "y": 60,
+      "width": 200,
+      "height": 10,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": true,
+      "hidden": false,
+      "opacity": 1,
+      "stroke": "#00ff00",
+      "strokeWidth": 1,
+      "zIndex": 1,
+      "fill": "#f97316",
+      "secondaryFill": "#0840e9",
+      "gradientEnabled": false,
+      "gradientAngle": 0,
+      "lockAspectRatio": false,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0,
+      "vertices": [
+        {
+          "x": 50,
+          "y": 60
+        },
+        {
+          "x": 250,
+          "y": 70
+        }
+      ],
+      "closed": false,
+      "curveRadius": 0
+    }
+  ],
+  "fonts": []
+}

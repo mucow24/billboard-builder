@@ -599,7 +599,10 @@ export function GoogleFontImportDialog({
             className="library-button library-button-primary"
             disabled={!picked || checkedVariants.length === 0 || importing}
             onClick={() => {
-              void handleAdd();
+              // It shows its own failures; a rejection is shown in the same place.
+              handleAdd().catch((error: unknown) => {
+                setImportState({ status: 'failed', message: errorMessage(error, 'The font could not be added.') });
+              });
             }}
           >
             {checkedVariants.length > 1 ? `Add ${checkedVariants.length} fonts` : 'Add font'}
