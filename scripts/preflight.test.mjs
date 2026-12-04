@@ -220,14 +220,14 @@ describe("summarizeE2eReport", () => {
     ]);
   });
 
-  it("groups failed requests to the test server by error, with their tests, workers and times", () => {
+  describe("failed requests to the test server", () => {
     const failed = (workerIndex, ...descriptions) => ({
       ...result("passed", 1_000),
       workerIndex,
       annotations: descriptions.map((description) => ({ type: "request-failed", description })),
     });
     const spec = (line, ...results) => ({ title: `t${line}`, file: "a.spec.ts", line, tests: [{ status: "expected", results }] });
-    const lines = summarizeE2eReport({
+    const report = {
       ...REPORT,
       suites: [
         {
@@ -239,12 +239,28 @@ describe("summarizeE2eReport", () => {
           ],
         },
       ],
+    };
+
+    it("are grouped by error, with their workers, times, paths and tests", () => {
+      expect(summarizeE2eReport(report).slice(-7)).toEqual([
+        "  Failed requests to the test server (UTC; see test-results/e2e-server.log):",
+        "    net::ERR_NETWORK_CHANGED: 3 in 2 tests, workers 0, 6, 21:46:19.390 to 21:46:19.402",
+        "      /assets/A.ttf  t1  (a.spec.ts:1)",
+        "      /assets/C.ttf  t2  (a.spec.ts:2)",
+        "      /assets/B.ttf  t1  (a.spec.ts:1)",
+        "    net::ERR_CONNECTION_FAILED: 1 in 1 tests, workers 3, 21:50:01.000",
+        "      /?bb-test=1  t2  (a.spec.ts:2)",
+      ]);
     });
-    expect(lines.slice(-3)).toEqual([
-      "  Failed requests to the test server (UTC; see test-results/e2e-server.log):",
-      "    net::ERR_NETWORK_CHANGED: 3 in 2 tests, workers 0, 6, 21:46:19.390 to 21:46:19.402",
-      "    net::ERR_CONNECTION_FAILED: 1 in 1 tests, workers 3, 21:50:01.000",
-    ]);
+
+    it("list the first few paths and tests of each error, and how many more", () => {
+      expect(summarizeE2eReport(report, { failedRequests: 2 }).slice(-6, -2)).toEqual([
+        "    net::ERR_NETWORK_CHANGED: 3 in 2 tests, workers 0, 6, 21:46:19.390 to 21:46:19.402",
+        "      /assets/A.ttf  t1  (a.spec.ts:1)",
+        "      /assets/C.ttf  t2  (a.spec.ts:2)",
+        "      and 1 more",
+      ]);
+    });
   });
 
   it("reports the text shaper's load time where a test recorded it", () => {

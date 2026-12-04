@@ -208,10 +208,10 @@ function* reportTests(suites, describes) {
  * outcome counts, the `slowest` slowest tests (every attempt counted), the
  * tests that passed only on retry, how many tests logged console errors,
  * with the `consoleMessages` most frequent messages, the failed requests to
- * the test server by error, and how long the text shaper took to load where a
- * test recorded it.
+ * the test server by error with the first `failedRequests` paths and tests of
+ * each, and how long the text shaper took to load where a test recorded it.
  */
-export function summarizeE2eReport(report, { slowest = 10, consoleMessages = 10 } = {}) {
+export function summarizeE2eReport(report, { slowest = 10, consoleMessages = 10, failedRequests = 5 } = {}) {
   const { stats = {} } = report;
   const tests = [...reportTests(report.suites, null)].map((t) => ({
     ...t,
@@ -260,26 +260,32 @@ export function summarizeE2eReport(report, { slowest = 10, consoleMessages = 10 
   // `request-failed` annotation of its attempt, "<UTC time> <error> <path>".
   // One error in several workers at one moment is an event on the machine,
   // not in one test (B30). test-results/e2e-server.log has the server's side.
+  // A test that passed on retry is named nowhere else, and the next run clears
+  // test-results/, so each error lists its first `failedRequests` paths and tests.
   const failures = new Map();
-  for (const { test } of tests) {
+  for (const { test, title, file } of tests) {
     for (const result of test.results ?? []) {
       for (const { description } of (result.annotations ?? []).filter((a) => a.type === "request-failed")) {
-        const [time, error] = description.split(" ");
-        const entry = failures.get(error) ?? { tests: new Set(), workers: new Set(), times: [] };
+        const [time, error, path = ""] = description.split(" ");
+        const entry = failures.get(error) ?? { tests: new Set(), workers: new Set(), requests: [] };
         entry.tests.add(test);
         entry.workers.add(result.workerIndex);
-        entry.times.push(time);
+        entry.requests.push({ time, where: `${path}  ${title}  (${file})` });
         failures.set(error, entry);
       }
     }
   }
   lines.push(`  Failed requests to the test server${failures.size ? " (UTC; see test-results/e2e-server.log):" : ": none."}`);
-  for (const [error, { tests: inTests, workers, times }] of failures) {
-    times.sort();
-    const span = times.length > 1 ? `${times[0].slice(11, 23)} to ${times.at(-1).slice(11, 23)}` : times[0].slice(11, 23);
+  for (const [error, { tests: inTests, workers, requests }] of failures) {
+    requests.sort((a, b) => a.time.localeCompare(b.time));
+    const [first, last] = [requests[0].time.slice(11, 23), requests.at(-1).time.slice(11, 23)];
+    const span = requests.length > 1 ? `${first} to ${last}` : first;
     lines.push(
-      `    ${error}: ${times.length} in ${inTests.size} tests, workers ${[...workers].sort((a, b) => a - b).join(", ")}, ${span}`,
+      `    ${error}: ${requests.length} in ${inTests.size} tests, workers ${[...workers].sort((a, b) => a - b).join(", ")}, ${span}`,
     );
+    const places = [...new Set(requests.map((r) => r.where))];
+    lines.push(...places.slice(0, failedRequests).map((where) => `      ${where}`));
+    if (places.length > failedRequests) lines.push(`      and ${places.length - failedRequests} more`);
   }
 
   // e2e/editor.export-svg.spec.ts records how long the text shaper (HarfBuzz)
