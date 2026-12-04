@@ -14,6 +14,7 @@ import {
 
 import { getAllGenerators } from '../generators';
 import type { CanvasTool } from '../document/documentTypes';
+import { TOOL_HOTKEYS } from '../core/toolHotkeys';
 import { GENERATOR_ICONS } from './ToolbarMenus';
 
 type IconComponent = ComponentType<{ width?: number | string; height?: number | string }>;
@@ -46,16 +47,16 @@ function PolygonIcon({ width = 15, height = 15 }: { width?: number | string; hei
   );
 }
 
-const TOOLS: Array<{ id: CanvasTool; label: string; hotkey: string; Icon: IconComponent }> = [
-  { id: 'select', label: 'Select', hotkey: 'V', Icon: CursorArrowIcon },
-  { id: 'pan', label: 'Hand', hotkey: 'H', Icon: HandIcon },
-  { id: 'zoom', label: 'Zoom', hotkey: 'Z', Icon: MagnifyingGlassIcon },
-  { id: 'text', label: 'Text', hotkey: 'T', Icon: TextIcon },
-  { id: 'rectangle', label: 'Rect', hotkey: 'R', Icon: SquareIcon },
-  { id: 'ellipse', label: 'Ellipse', hotkey: 'O', Icon: CircleIcon },
-  { id: 'ngon', label: 'N-gon', hotkey: 'G', Icon: VercelLogoIcon },
-  { id: 'polygon', label: 'Polygon', hotkey: 'P', Icon: PolygonIcon },
-  { id: 'line', label: 'Line', hotkey: 'L', Icon: SlashIcon },
+const TOOLS: Array<{ id: CanvasTool; label: string; Icon: IconComponent }> = [
+  { id: 'select', label: 'Select', Icon: CursorArrowIcon },
+  { id: 'pan', label: 'Hand', Icon: HandIcon },
+  { id: 'zoom', label: 'Zoom', Icon: MagnifyingGlassIcon },
+  { id: 'text', label: 'Text', Icon: TextIcon },
+  { id: 'rectangle', label: 'Rect', Icon: SquareIcon },
+  { id: 'ellipse', label: 'Ellipse', Icon: CircleIcon },
+  { id: 'ngon', label: 'N-gon', Icon: VercelLogoIcon },
+  { id: 'polygon', label: 'Polygon', Icon: PolygonIcon },
+  { id: 'line', label: 'Line', Icon: SlashIcon },
 ];
 
 interface ToolPaletteProps {
@@ -104,8 +105,8 @@ export function ToolPalette({ activeTool, onChange, onImageUpload, onAddGenerato
           onClick={() => {
             onChange(tool.id);
           }}
-          aria-label={`${tool.label} (${tool.hotkey})`}
-          title={`${tool.label} (${tool.hotkey})`}
+          aria-label={`${tool.label} (${TOOL_HOTKEYS[tool.id].toUpperCase()})`}
+          title={`${tool.label} (${TOOL_HOTKEYS[tool.id].toUpperCase()})`}
           aria-pressed={tool.id === activeTool}
         >
           <span className="tool-button-icon tool-button-radix-icon" aria-hidden="true">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { reportFailure, useAppStatus, type AutosaveStatus } from './appStatus';
 import { useCanvasPersistence } from './useCanvasPersistence';
@@ -7,7 +7,7 @@ import {
   type LeaveChoice,
   type LeaveRequest,
 } from './useDocumentLibraryController';
-import { useEditorShortcuts } from './useEditorShortcuts';
+import { installEditorShortcuts } from './editorShortcuts';
 import { importImage } from './fileActions';
 import { importGoogleFont } from './fontActions';
 import { useFavoriteFontsController } from './useFavoriteFontsController';
@@ -119,7 +119,6 @@ export function useEditorController({
     setMissingFontFamilies,
     setSelectionLocked,
     toggleSelectedNode,
-    toggleSelectionTextStyle,
     undo,
     ungroupSelectedNode,
     updateSelectedGroup,
@@ -248,25 +247,23 @@ export function useEditorController({
     storageRead: setAside.allStorageRead && favoritesComplete && favoriteFontsComplete,
   });
 
-  useEditorShortcuts({
-    applyTransaction,
-    deleteSelectedNodes,
-    duplicateSelectedNodes: wrappedDuplicateSelectedNodes,
-    groupSelectedNodes,
-    nudgeSelectedNodes,
-    onPasteImageFile: importImage,
-    onSave: handleSave,
-    suspended: libraryOpen || libraryState.busy || dialogOpen,
-    redo,
-    reorderSelectedNode,
-    selectParentNode,
-    selectAllNodes,
-    setActiveTool,
-    toggleInspectorTab,
-    toggleSelectionTextStyle,
-    undo,
-    ungroupSelectedNode,
-  });
+  // Read at each key: the shortcuts are installed once, when the editor mounts.
+  const shortcutsSuspended = libraryOpen || libraryState.busy || dialogOpen;
+  const shortcutsSuspendedRef = useRef(shortcutsSuspended);
+  useLayoutEffect(() => {
+    shortcutsSuspendedRef.current = shortcutsSuspended;
+  }, [shortcutsSuspended]);
+  useEffect(
+    () =>
+      installEditorShortcuts({
+        isSuspended: () => shortcutsSuspendedRef.current,
+        onDuplicate: wrappedDuplicateSelectedNodes,
+        onPasteImageFile: importImage,
+        onSave: handleSave,
+        toggleInspectorTab,
+      }),
+    [handleSave, toggleInspectorTab, wrappedDuplicateSelectedNodes],
+  );
 
   return {
     actions: {

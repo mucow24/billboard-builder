@@ -1086,6 +1086,34 @@ describe('useEditorController', () => {
     );
   });
 
+  it('adds the shortcut listeners once, however often it renders, and again after a remount', async () => {
+    const added = vi.spyOn(document, 'addEventListener');
+    const removed = vi.spyOn(document, 'removeEventListener');
+    const pasteListeners = (spy: typeof added) => spy.mock.calls.filter(([type]) => type === 'paste').length;
+    const first = renderHook(
+      ({ dialogOpen }) => useEditorController({ dialogOpen, fontsReady: true, getRendererHandle }),
+      { initialProps: { dialogOpen: false } },
+    );
+    await waitFor(() => {
+      expect(first.result.current.state.favoriteFontNames).not.toBeNull();
+    });
+
+    // A change to the canvas, and a dialog opening and closing, each render it again.
+    for (let index = 0; index < 10; index++) {
+      act(() => {
+        useEditorStore.getState().dispatch({ type: 'add_node', item: createRectangleItem() });
+      });
+      first.rerender({ dialogOpen: index % 2 === 0 });
+    }
+    expect(pasteListeners(added)).toBe(1);
+    expect(pasteListeners(removed)).toBe(0);
+
+    first.unmount();
+    expect(pasteListeners(removed)).toBe(1);
+    await renderController();
+    expect(pasteListeners(added)).toBe(2);
+  });
+
   it('suspends the shortcuts while a dialog of the app is open (#56)', async () => {
     const rectangleItem = createRectangleItem();
     resetEditorStore({

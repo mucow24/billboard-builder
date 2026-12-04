@@ -1,5 +1,5 @@
-import { createEvent, fireEvent, renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { createEvent, fireEvent } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   APP_CLIPBOARD_MIME_TYPE,
@@ -14,7 +14,8 @@ import {
 import type { CanvasItem, UploadedFont } from '../editor/document/documentTypes';
 import { createGroupNode, DUPLICATE_ITEM_OFFSET, getNodeById } from '../editor/document/sceneGraph';
 import { useEditorStore } from '../editor/state/store';
-import { useEditorShortcuts } from './useEditorShortcuts';
+import { installEditorShortcuts, type EditorShortcutOptions } from './editorShortcuts';
+import { TOOL_HOTKEYS } from '../editor/core/toolHotkeys';
 import { makeClipboardData, makeClipboardItem } from '../test/clipboard';
 import { resetEditorStore } from '../test/editorStore';
 
@@ -50,73 +51,71 @@ function selectItemsInStore(items: CanvasItem[]) {
   });
 }
 
-function createShortcutHarness() {
-  const applyTransaction = vi.fn();
-  const deleteSelectedNodes = vi.fn();
-  const duplicateSelectedNodes = vi.fn();
-  const groupSelectedNodes = vi.fn();
-  const nudgeSelectedNodes = vi.fn();
-  const onPasteImageFile = vi.fn();
-  const onSave = vi.fn();
-  const redo = vi.fn();
-  const reorderSelectedNode = vi.fn();
-  const selectAllNodes = vi.fn();
-  const selectParentNode = vi.fn().mockReturnValue(false);
-  const setActiveTool = vi.fn();
-  const toggleInspectorTab = vi.fn();
-  const toggleSelectionTextStyle = vi.fn();
-  const undo = vi.fn();
-  const ungroupSelectedNode = vi.fn();
+/** The store as the app starts it, to undo the stand-ins `createShortcutHarness` puts in it. */
+const initialStore = useEditorStore.getState();
+const uninstalls: Array<() => void> = [];
 
-  const args: Parameters<typeof useEditorShortcuts>[0] = {
-    applyTransaction,
-    deleteSelectedNodes,
-    duplicateSelectedNodes,
-    groupSelectedNodes,
-    nudgeSelectedNodes,
-    onPasteImageFile,
-    onSave,
-    suspended: false,
-    redo,
-    reorderSelectedNode,
-    selectAllNodes,
-    selectParentNode,
-    setActiveTool,
-    toggleInspectorTab,
-    toggleSelectionTextStyle,
-    undo,
-    ungroupSelectedNode,
-  };
+afterEach(() => {
+  uninstalls.splice(0).forEach((uninstall) => uninstall());
+  useEditorStore.setState(initialStore, true);
+});
 
+/** Installs the shortcuts, as the editor does when it mounts; they are removed after the test. */
+function install(options: EditorShortcutOptions) {
+  uninstalls.push(installEditorShortcuts(options));
+}
+
+/** What the editor hands the shortcuts, as stand-ins, with nothing suspending them. */
+function createShortcutArgs(): EditorShortcutOptions {
   return {
-    applyTransaction,
-    args,
-    deleteSelectedNodes,
-    duplicateSelectedNodes,
-    groupSelectedNodes,
-    nudgeSelectedNodes,
-    onPasteImageFile,
-    onSave,
-    suspended: false,
-    redo,
-    reorderSelectedNode,
-    selectAllNodes,
-    selectParentNode,
-    setActiveTool,
-    toggleInspectorTab,
-    undo,
-    ungroupSelectedNode,
+    isSuspended: () => false,
+    onDuplicate: vi.fn(),
+    onPasteImageFile: vi.fn(),
+    onSave: vi.fn(),
+    toggleInspectorTab: vi.fn(),
   };
 }
 
-describe('useEditorShortcuts', () => {
+/**
+ * Stand-ins for the shortcuts' arguments and for the store actions they call,
+ * which are put in the store until the end of the test.
+ */
+function createShortcutHarness() {
+  const actions = {
+    applyTransaction: vi.fn(),
+    deleteSelectedNodes: vi.fn(),
+    groupSelectedNodes: vi.fn(),
+    nudgeSelectedNodes: vi.fn(),
+    redo: vi.fn(),
+    reorderSelectedNode: vi.fn(),
+    selectAllNodes: vi.fn(),
+    selectParentNode: vi.fn().mockReturnValue(false),
+    setActiveTool: vi.fn(),
+    toggleSelectionTextStyle: vi.fn(),
+    undo: vi.fn(),
+    ungroupSelectedNode: vi.fn(),
+  };
+  useEditorStore.setState(actions);
+  const args = createShortcutArgs();
+
+  return {
+    ...actions,
+    args,
+    duplicateSelectedNodes: args.onDuplicate,
+    onPasteImageFile: args.onPasteImageFile,
+    onSave: args.onSave,
+    toggleInspectorTab: args.toggleInspectorTab,
+  };
+}
+
+describe('installEditorShortcuts', () => {
   it('writes the selected item to the clipboard on copy and prevents default', () => {
     const selectedItem = createRectangleItem({ x: 40, y: 60 });
     const harness = createShortcutHarness();
     const clipboardData = makeClipboardData();
     selectItemsInStore([selectedItem]);
 
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
 
     const wasUnhandled = dispatchCopy(document.body, clipboardData);
 
@@ -132,7 +131,7 @@ describe('useEditorShortcuts', () => {
     const clipboardData = makeClipboardData();
     selectItemsInStore([selectedItem]);
 
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
 
     const wasUnhandled = dispatchCut(document.body, clipboardData);
 
@@ -145,7 +144,7 @@ describe('useEditorShortcuts', () => {
     const harness = createShortcutHarness();
     selectItemsInStore([createRectangleItem({ x: 40, y: 60 })]);
 
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
 
     const wasUnhandled = dispatchCut(document.body);
 
@@ -165,7 +164,7 @@ describe('useEditorShortcuts', () => {
       },
     } as unknown as DataTransfer;
 
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
 
     const wasUnhandled = dispatchCut(document.body, clipboardData);
 
@@ -177,7 +176,7 @@ describe('useEditorShortcuts', () => {
     const harness = createShortcutHarness();
     const imageFile = new File(['image'], 'clipboard.png', { type: 'image/png' });
 
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
 
     const wasUnhandled = dispatchPaste(
       document.body,
@@ -199,7 +198,7 @@ describe('useEditorShortcuts', () => {
 
     writeSelectionToClipboardData(clipboardData, [copiedItem]);
 
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
 
     const wasUnhandled = dispatchPaste(document.body, clipboardData);
 
@@ -238,7 +237,7 @@ describe('useEditorShortcuts', () => {
 
     writeSelectionToClipboardData(clipboardData, [firstItem, secondItem]);
 
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
 
     const wasUnhandled = dispatchPaste(document.body, clipboardData);
 
@@ -285,10 +284,7 @@ describe('useEditorShortcuts', () => {
       // Click the text, then Shift-click the rectangle under it.
       useEditorStore.getState().selectSingleNode('top');
       useEditorStore.getState().toggleSelectedNode('bottom');
-      const { applyTransaction, deleteSelectedNodes } = useEditorStore.getState();
-      renderHook(() =>
-        useEditorShortcuts({ ...createShortcutHarness().args, applyTransaction, deleteSelectedNodes }),
-      );
+      install(createShortcutArgs());
     }
     const kinds = () => useEditorStore.getState().editor.document.nodes.map((node) => node.kind);
 
@@ -325,10 +321,7 @@ describe('useEditorShortcuts', () => {
 
     /** The shortcuts wired to the store for cut and paste, as in the app. */
     function renderShortcutsOnStore() {
-      const { applyTransaction, deleteSelectedNodes } = useEditorStore.getState();
-      renderHook(() =>
-        useEditorShortcuts({ ...createShortcutHarness().args, applyTransaction, deleteSelectedNodes }),
-      );
+      install(createShortcutArgs());
     }
 
     function currentDocument() {
@@ -390,11 +383,8 @@ describe('useEditorShortcuts', () => {
 
   describe('toggling bold and italic on the real store', () => {
     /** The shortcuts wired to the store's text-style toggle, as in the app. */
-    function renderShortcutsOnStore(overrides: Partial<Parameters<typeof useEditorShortcuts>[0]> = {}) {
-      const { toggleSelectionTextStyle } = useEditorStore.getState();
-      renderHook(() =>
-        useEditorShortcuts({ ...createShortcutHarness().args, toggleSelectionTextStyle, ...overrides }),
-      );
+    function renderShortcutsOnStore(overrides: Partial<EditorShortcutOptions> = {}) {
+      install({ ...createShortcutArgs(), ...overrides });
     }
 
     function currentNode(id: string) {
@@ -499,7 +489,7 @@ describe('useEditorShortcuts', () => {
     it('does nothing while suspended', () => {
       const headline = createTextItem({ id: 'headline', fontWeight: 'normal', fontStyle: 'normal' });
       selectTextItem(headline);
-      renderShortcutsOnStore({ suspended: true });
+      renderShortcutsOnStore({ isSuspended: () => true });
 
       dispatchKeyDown(document.body, { key: 'b', ctrlKey: true });
       dispatchKeyDown(document.body, { key: 'i', ctrlKey: true });
@@ -515,7 +505,7 @@ describe('useEditorShortcuts', () => {
 
     writeSelectionToClipboardData(clipboardData, [copiedItem]);
 
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
 
     dispatchPaste(document.body, clipboardData);
     dispatchPaste(document.body, clipboardData);
@@ -555,7 +545,7 @@ describe('useEditorShortcuts', () => {
     });
     writeSelectionToClipboardData(clipboardData, [createRectangleItem({ x: 10, y: 20 })]);
 
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
 
     const input = document.createElement('input');
     document.body.appendChild(input);
@@ -572,7 +562,7 @@ describe('useEditorShortcuts', () => {
   it('leaves unsupported paste content alone', () => {
     const harness = createShortcutHarness();
 
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
 
     const wasUnhandled = dispatchPaste(
       document.body,
@@ -587,7 +577,7 @@ describe('useEditorShortcuts', () => {
   it('handles keyboard shortcuts for history, selection, reordering, tools, and escape', () => {
     const harness = createShortcutHarness();
 
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
 
     dispatchKeyDown(document.body, { key: 'z', ctrlKey: true });
     dispatchKeyDown(document.body, { key: 'z', ctrlKey: true, shiftKey: true });
@@ -614,7 +604,7 @@ describe('useEditorShortcuts', () => {
     const harness = createShortcutHarness();
     selectItemsInStore([createLineItem(), createRectangleItem()]);
 
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
 
     dispatchKeyDown(document.body, { key: 'ArrowRight' });
     dispatchKeyDown(document.body, { key: 'ArrowUp', shiftKey: true });
@@ -626,7 +616,7 @@ describe('useEditorShortcuts', () => {
   it('ignores keyboard shortcuts from editable targets', () => {
     const harness = createShortcutHarness();
 
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
 
     const input = document.createElement('input');
     document.body.appendChild(input);
@@ -647,7 +637,7 @@ describe('useEditorShortcuts', () => {
     harness.selectParentNode.mockReturnValue(true);
     selectItemsInStore([createRectangleItem({ id: 'child' })]);
 
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
 
     dispatchKeyDown(document.body, { key: 'Escape' });
 
@@ -659,7 +649,7 @@ describe('useEditorShortcuts', () => {
   it('toggles the inspector tabs with the 1, 2, and 3 digit keys', () => {
     const harness = createShortcutHarness();
 
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
 
     dispatchKeyDown(document.body, { key: '1' });
     dispatchKeyDown(document.body, { key: '2' });
@@ -674,7 +664,7 @@ describe('useEditorShortcuts', () => {
   it('does not toggle inspector tabs when a modifier key is held', () => {
     const harness = createShortcutHarness();
 
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
 
     dispatchKeyDown(document.body, { key: '1', ctrlKey: true });
     dispatchKeyDown(document.body, { key: '2', metaKey: true });
@@ -685,7 +675,7 @@ describe('useEditorShortcuts', () => {
   it('does not toggle inspector tabs when typing in an editable target', () => {
     const harness = createShortcutHarness();
 
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
 
     const input = document.createElement('input');
     document.body.appendChild(input);
@@ -701,7 +691,7 @@ describe('useEditorShortcuts', () => {
 
   it('saves on Ctrl+S and Cmd+S, also from a text field, and keeps the browser from saving the page', () => {
     const harness = createShortcutHarness();
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
     const input = document.createElement('input');
     document.body.appendChild(input);
 
@@ -718,7 +708,7 @@ describe('useEditorShortcuts', () => {
 
   it('saves once while Ctrl+S is held down', () => {
     const harness = createShortcutHarness();
-    renderHook(() => useEditorShortcuts(harness.args));
+    install(harness.args);
 
     dispatchKeyDown(document.body, { key: 's', ctrlKey: true });
     dispatchKeyDown(document.body, { key: 's', ctrlKey: true, repeat: true });
@@ -731,7 +721,7 @@ describe('useEditorShortcuts', () => {
     const harness = createShortcutHarness();
     const clipboardData = makeClipboardData();
     selectItemsInStore([selectedItem]);
-    renderHook(() => useEditorShortcuts({ ...harness.args, suspended: true }));
+    install({ ...harness.args, isSuspended: () => true });
 
     const saveUnhandled = dispatchKeyDown(document.body, { key: 's', ctrlKey: true });
     dispatchKeyDown(document.body, { key: 'z', ctrlKey: true });
@@ -752,10 +742,52 @@ describe('useEditorShortcuts', () => {
     expect(clipboardData.getData(APP_CLIPBOARD_MIME_TYPE)).toBe('');
   });
 
+  it('asks whether it is suspended at each key, not once when installed', () => {
+    const harness = createShortcutHarness();
+    let suspended = true;
+    install({ ...harness.args, isSuspended: () => suspended });
+
+    dispatchKeyDown(document.body, { key: 'z', ctrlKey: true });
+    suspended = false;
+    dispatchKeyDown(document.body, { key: 'z', ctrlKey: true });
+
+    expect(harness.undo).toHaveBeenCalledOnce();
+  });
+
+  it('picks each tool of the hotkey table with its key', () => {
+    const harness = createShortcutHarness();
+    install(harness.args);
+
+    for (const [tool, key] of Object.entries(TOOL_HOTKEYS)) {
+      harness.setActiveTool.mockClear();
+      dispatchKeyDown(document.body, { key });
+      expect(harness.setActiveTool.mock.calls).toEqual([[tool]]);
+    }
+  });
+
+  it('takes away every listener it added, and works again when installed again, as on a remount', () => {
+    const harness = createShortcutHarness();
+    const clipboardData = makeClipboardData();
+    selectItemsInStore([createRectangleItem()]);
+
+    installEditorShortcuts(harness.args)();
+    dispatchKeyDown(document.body, { key: 'Delete' });
+    dispatchKeyDown(document.body, { key: 's', ctrlKey: true });
+    const copyUnhandled = dispatchCopy(document.body, clipboardData);
+    const pasteUnhandled = dispatchPaste(document.body, clipboardData);
+    expect(harness.deleteSelectedNodes).not.toHaveBeenCalled();
+    expect(harness.onSave).not.toHaveBeenCalled();
+    expect([copyUnhandled, pasteUnhandled]).toEqual([true, true]);
+
+    install(harness.args);
+    dispatchKeyDown(document.body, { key: 'Delete' });
+    expect(harness.deleteSelectedNodes).toHaveBeenCalledOnce();
+  });
+
   describe('keys meant for a field, a menu or a dialog', () => {
     it('#53 leaves undo and redo in a text or number field to the field', () => {
       const harness = createShortcutHarness();
-      renderHook(() => useEditorShortcuts(harness.args));
+      install(harness.args);
       const targets = [
         Object.assign(document.createElement('input'), { type: 'text' }),
         Object.assign(document.createElement('input'), { type: 'number' }),
@@ -776,7 +808,7 @@ describe('useEditorShortcuts', () => {
 
     it('#53 still undoes the canvas from a focused slider or button', () => {
       const harness = createShortcutHarness();
-      renderHook(() => useEditorShortcuts(harness.args));
+      install(harness.args);
       const slider = Object.assign(document.createElement('input'), { type: 'range' });
       const button = document.createElement('button');
       document.body.append(slider, button);
@@ -793,7 +825,7 @@ describe('useEditorShortcuts', () => {
     it('#54 leaves a key that a menu or dialog already took alone', () => {
       const harness = createShortcutHarness();
       selectItemsInStore([createRectangleItem({ x: 40, y: 60 })]);
-      renderHook(() => useEditorShortcuts(harness.args));
+      install(harness.args);
       // As the toolbar menus and the Favorites sort menu do on Escape.
       const takeKey = (event: KeyboardEvent) => event.preventDefault();
       document.addEventListener('keydown', takeKey, true);
@@ -818,7 +850,7 @@ describe('useEditorShortcuts', () => {
 
     it('#93 ignores undo and redo while a canvas gesture is under way, and keeps the browser from taking them', () => {
       const harness = createShortcutHarness();
-      renderHook(() => useEditorShortcuts(harness.args));
+      install(harness.args);
       useEditorStore.getState().setCanvasGestureActive(true);
 
       try {
@@ -839,7 +871,7 @@ describe('useEditorShortcuts', () => {
   describe('#104 letter shortcuts on other keyboard layouts', () => {
     it('finds a letter by its key on a non-Latin layout', () => {
       const harness = createShortcutHarness();
-      renderHook(() => useEditorShortcuts(harness.args));
+      install(harness.args);
 
       // Russian layout: the keys of S, Z, Y, A and R type these letters.
       const saveUnhandled = dispatchKeyDown(document.body, {
@@ -863,7 +895,7 @@ describe('useEditorShortcuts', () => {
 
     it('follows the letters of a Latin layout wherever its keys are', () => {
       const harness = createShortcutHarness();
-      renderHook(() => useEditorShortcuts(harness.args));
+      install(harness.args);
 
       // AZERTY: Z is on the key of W, A on the key of Q.
       dispatchKeyDown(document.body, { key: 'z', code: 'KeyW', ctrlKey: true, cancelable: true });
@@ -876,7 +908,7 @@ describe('useEditorShortcuts', () => {
 
     it('leaves a letter typed with AltGr alone', () => {
       const harness = createShortcutHarness();
-      renderHook(() => useEditorShortcuts(harness.args));
+      install(harness.args);
 
       // Polish: AltGr+Z types z with a dot above; Windows reports AltGr as Ctrl+Alt.
       const unhandled = dispatchKeyDown(document.body, {
