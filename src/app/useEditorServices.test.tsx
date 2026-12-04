@@ -30,8 +30,8 @@ import { resetFavorites } from '../editor/actions/favorites';
 const {
   mockCanvasPersistenceService,
   mockDownloadProject,
-  mockDownloadCanvasAsPng,
-  mockCopyCanvasToClipboard,
+  mockDownloadPng,
+  mockCopyPngToClipboard,
   mockImportImageFile,
   mockReadProjectFile,
   mockRegisterFontFile,
@@ -45,8 +45,8 @@ const {
     loadDocumentId: vi.fn().mockResolvedValue(null),
   },
   mockDownloadProject: vi.fn(),
-  mockDownloadCanvasAsPng: vi.fn(),
-  mockCopyCanvasToClipboard: vi.fn(),
+  mockDownloadPng: vi.fn(),
+  mockCopyPngToClipboard: vi.fn(),
   mockImportImageFile: vi.fn(),
   mockReadProjectFile: vi.fn(),
   mockRegisterFontFile: vi.fn(),
@@ -84,8 +84,8 @@ vi.mock(import('../editor/persistence/uploadedFontPersistenceService'), async ()
 });
 
 vi.mock(import('../editor/io/exportPng'), () => ({
-  downloadCanvasAsPng: mockDownloadCanvasAsPng,
-  copyCanvasToClipboard: mockCopyCanvasToClipboard,
+  downloadPng: mockDownloadPng,
+  copyPngToClipboard: mockCopyPngToClipboard,
 }));
 
 vi.mock(import('../editor/io/images'), async () => {
@@ -165,7 +165,7 @@ describe('useEditorServices', () => {
     mockCanvasPersistenceService.load.mockResolvedValue(null);
     mockCanvasPersistenceService.save.mockResolvedValue(undefined);
     mockDownloadProject.mockReset();
-    mockDownloadCanvasAsPng.mockReset();
+    mockDownloadPng.mockReset();
     mockImportImageFile.mockReset();
     mockReadProjectFile.mockReset();
     mockRegisterFontFile.mockReset();
@@ -282,7 +282,8 @@ describe('useEditorServices', () => {
       ...createDefaultProjectDocument(),
       background: '#112233',
     };
-    const stage = { tag: 'stage' } as never;
+    const stageExport = vi.fn(async () => 'data:image/png;base64,stage');
+    const stage = { getSceneRoot: () => null, pickSceneNode: () => null, getCanvasElement: () => null, exportToDataURL: stageExport };
     mockRegisterFontFile.mockResolvedValue({
       family: 'Poster Sans',
       sourceName: 'PosterSans.ttf',
@@ -357,7 +358,7 @@ describe('useEditorServices', () => {
       await opened;
     });
     expect(useDocumentLibrarySession.getState().leaveRequest).toBeNull();
-    mockCopyCanvasToClipboard.mockResolvedValue(undefined);
+    mockCopyPngToClipboard.mockResolvedValue(undefined);
     let clipboardOk: boolean | undefined;
     let clipboardNoHandle: boolean | undefined;
     await act(async () => {
@@ -369,10 +370,10 @@ describe('useEditorServices', () => {
     });
     expect(clipboardNoHandle).toBe(false);
     expect(clipboardOk).toBe(true);
-    expect(mockCopyCanvasToClipboard).toHaveBeenCalledOnce();
-    expect(mockCopyCanvasToClipboard).toHaveBeenCalledWith(stage, 2048, 2048);
+    expect(mockCopyPngToClipboard).toHaveBeenCalledOnce();
+    expect(mockCopyPngToClipboard).toHaveBeenCalledWith('data:image/png;base64,stage');
 
-    mockCopyCanvasToClipboard.mockRejectedValueOnce(new Error('clipboard nope'));
+    mockCopyPngToClipboard.mockRejectedValueOnce(new Error('clipboard nope'));
     let clipboardFailed: boolean | undefined;
     await act(async () => {
       clipboardFailed = await copyPngToClipboard(stage);
@@ -393,8 +394,9 @@ describe('useEditorServices', () => {
       style: 'normal',
       kind: 'uploaded',
     });
-    expect(mockDownloadCanvasAsPng).toHaveBeenCalledOnce();
-    expect(mockDownloadCanvasAsPng).toHaveBeenCalledWith(stage, 2048, 2048, 'Untitled canvas.png');
+    expect(mockDownloadPng).toHaveBeenCalledOnce();
+    expect(mockDownloadPng).toHaveBeenCalledWith('data:image/png;base64,stage', 'Untitled canvas.png');
+    expect(stageExport).toHaveBeenCalledWith({ contentWidth: 2048, contentHeight: 2048, pixelRatio: 1, mimeType: 'image/png' });
     expect(mockDownloadProject).toHaveBeenCalledOnce();
   });
 

@@ -1,19 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createDefaultProjectDocument } from '../document/documentDefaults';
+import { createDefaultProjectDocument, createImageItem } from '../document/documentDefaults';
 import type { ProjectDocument } from '../document/documentTypes';
-import type { downloadCanvasAsPng } from '../io/exportPng';
 import type { SvgExportWarning } from '../io/svg/svgExportTypes';
 import { runSvgExport } from '../io/svg/browserSvgExport';
 import { downloadBlob, downloadUrl } from '../io/download';
 import { downloadProject } from '../io/projectFile';
 import { useEditorStore } from '../state/store';
 import { reportError, resetAppStatus, useAppStatus } from './appStatus';
-import { exportPng, exportSvg, saveToJson } from './fileActions';
+import { copyPngToClipboard, exportPng, exportSvg, saveToJson } from './fileActions';
 
 vi.mock(import('../io/svg/browserSvgExport'), () => ({ runSvgExport: vi.fn() }));
 vi.mock(import('../io/download'), () => ({ downloadBlob: vi.fn(), downloadUrl: vi.fn() }));
 vi.mock(import('../io/projectFile'), () => ({ downloadProject: vi.fn() }));
+vi.mock(import('../state/imageLoadStatus'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  isImageBroken: vi.fn((src: string) => src === '/broken.png'),
+}));
 
 const runSvgExportMock = vi.mocked(runSvgExport);
 const downloadBlobMock = vi.mocked(downloadBlob);
@@ -26,21 +29,15 @@ function openInEditor(document: ProjectDocument) {
   reportError('An earlier failure.');
 }
 
-/** The renderer showing the canvas, as the PNG export reads it. */
-type CanvasRendererHandle = Parameters<typeof downloadCanvasAsPng>[0];
+/** The stage showing the canvas, as the PNG export reads it. */
+type CanvasPngSource = NonNullable<Parameters<typeof exportPng>[0]>;
 
 function errorMessage() {
   return useAppStatus.getState().errorMessage;
 }
 
-function rendererHandle(exportToDataURL: CanvasRendererHandle['exportToDataURL']): CanvasRendererHandle {
-  return {
-    getSceneRoot: () => null,
-    pickSceneNode: () => null,
-    getContainerElement: () => null,
-    getPointerPosition: () => null,
-    exportToDataURL,
-  };
+function rendererHandle(exportToDataURL: CanvasPngSource['exportToDataURL']): CanvasPngSource {
+  return { exportToDataURL };
 }
 
 const warning: SvgExportWarning = {
@@ -156,5 +153,33 @@ describe('saveToJson', () => {
     saveToJson();
 
     expect(errorMessage()).toBe('Failed to save to JSON: Out of memory.');
+  });
+});
+
+describe('a document showing an image that could not be loaded', () => {
+  const document = {
+    ...createDefaultProjectDocument(),
+    nodes: [createImageItem({ src: '/broken.png', mimeType: 'image/png', originalWidth: 10, originalHeight: 10, name: 'Logo' })],
+  };
+  const reason = 'An image could not be loaded: “Logo”. Replace or delete it, then export again.';
+
+  it('is not exported as a PNG, or copied: the user is told which and what to do', async () => {
+    openInEditor(document);
+    const handle = rendererHandle(async () => 'data:image/png;base64,abc');
+
+    expect(await exportPng(handle)).toBe(false);
+    expect(errorMessage()).toBe(`Failed to export PNG: ${reason}`);
+    expect(await copyPngToClipboard(handle)).toBe(false);
+    expect(errorMessage()).toBe(`Failed to copy to clipboard: ${reason}`);
+    expect(downloadUrlMock).not.toHaveBeenCalled();
+  });
+
+  it('is not exported as an SVG', async () => {
+    runSvgExportMock.mockResolvedValue({ svg: '<svg/>', warnings: [] });
+    openInEditor(document);
+
+    expect(await exportSvg()).toBe(false);
+    expect(downloadBlobMock).not.toHaveBeenCalled();
+    expect(errorMessage()).toBe(`Failed to export SVG: ${reason}`);
   });
 });

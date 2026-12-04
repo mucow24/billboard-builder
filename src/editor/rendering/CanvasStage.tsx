@@ -4,23 +4,23 @@ import type {
   CanvasItem,
   GuideLine,
 } from '../document/documentTypes';
-import type { CanvasRendererHandle } from './renderer/canvasRendererTypes';
+import type { StageHandle } from './interaction/stageTypes';
 import { useCanvasInteractionSession } from './interaction/useCanvasInteractionSession';
 import { PixiCanvasScene } from './stage/PixiCanvasScene';
-import { CanvasViewportHud } from './stage/CanvasViewportHud';
+import { CanvasViewportHud } from './stage/viewport/CanvasViewportHud';
 import { buildStageDerivedState } from './stage/stageDerived';
 import { buildStageSceneHandlers } from './stage/stageHandlers';
-import { resolveHoverOutline } from './stage/hoverOutline';
+import { resolveHoverOutline } from './stage/overlays/hoverOutline';
 import { useLatestCallbacks } from './stage/useLatestCallbacks';
-import type { ItemPressMode } from './stage/PixiItemLayer';
-import { useCanvasViewport, type FitObstructionRefs } from './stage/useCanvasViewport';
-import { useSettledZoom } from './stage/useSettledZoom';
-import { toOverlayStyle } from './stage/viewportMath';
+import type { ItemPressMode } from './stage/items/PixiItemLayer';
+import { useCanvasViewport, type FitObstructionRefs } from './stage/viewport/useCanvasViewport';
+import { useSettledZoom } from './stage/viewport/useSettledZoom';
+import { toOverlayStyle } from './stage/viewport/viewportMath';
 import { useEditorStore } from '../state/store';
 
 // The read-only e2e test harness, in a chunk of its own that only a build with
 // the switch on has (see `__BB_TEST_HARNESS__` in vite.config.ts).
-const TestHarness = __BB_TEST_HARNESS__ ? lazy(() => import('./testHarness/TestHarness')) : null;
+const TestHarness = __BB_TEST_HARNESS__ ? lazy(() => import('./stage/testHarness/TestHarness')) : null;
 
 export interface CanvasStageProps {
   // Offers the proof kit's capture on `window.__BB_TEST__` (docs/proof-kit.md).
@@ -31,7 +31,7 @@ export interface CanvasStageProps {
   // The toolbar, tool palette and inspector panel floating over the stage's
   // edges; Fit keeps the canvas clear of them.
   fitObstructionRefs?: FitObstructionRefs;
-  stageRef: React.RefObject<CanvasRendererHandle | null>;
+  stageRef: React.RefObject<StageHandle | null>;
 }
 
 /**
@@ -107,7 +107,7 @@ export function CanvasStage({
       // beneath them as hovered though no click there would reach it. Only a
       // pointer over the canvas itself hovers an item; from anywhere else the
       // report counts as leaving it.
-      const overCanvas = pointerTarget != null && pointerTarget === stageRef.current?.getContainerElement();
+      const overCanvas = pointerTarget != null && pointerTarget === stageRef.current?.getCanvasElement();
       const hoveringItem = hovering && overCanvas;
       // An item's "out" must not undo the "over" of the item the pointer went to.
       setHoveredItemId((current) => (hoveringItem ? itemId : current === itemId ? null : current));

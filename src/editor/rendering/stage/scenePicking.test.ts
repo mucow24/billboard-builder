@@ -7,7 +7,7 @@ import { Container, EventBoundary, Rectangle } from 'pixi.js';
 import 'pixi.js/events';
 import { describe, expect, it } from 'vitest';
 
-import { createPixiRendererHandle } from '../renderer/pixiRendererHandle';
+import { createStageHandle } from './stageHandle';
 
 /**
  * An application whose stage holds one pressable square at (10,10)-(30,30).
@@ -28,7 +28,7 @@ function freshApplication() {
 describe('pickSceneNode', () => {
   it('picks the node under a point before Pixi has handled its first pointer event', () => {
     const { appRef, square } = freshApplication();
-    const handle = createPixiRendererHandle(appRef, { current: null });
+    const handle = createStageHandle(appRef, { current: null });
 
     expect(handle.pickSceneNode({ x: 20, y: 20 })).toBe(square);
     expect(handle.pickSceneNode({ x: 50, y: 50 })).toBeNull();
@@ -36,7 +36,7 @@ describe('pickSceneNode', () => {
 
   it("leaves the event system's own boundary as it was", () => {
     const { appRef, rootBoundary } = freshApplication();
-    createPixiRendererHandle(appRef, { current: null }).pickSceneNode({ x: 20, y: 20 });
+    createStageHandle(appRef, { current: null }).pickSceneNode({ x: 20, y: 20 });
 
     expect(rootBoundary.rootTarget).toBeUndefined();
   });

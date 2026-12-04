@@ -50,8 +50,9 @@ vi.mock(import('./interaction/useCanvasInteractionSession'), () => ({
     mockInteractionSession as unknown as ReturnType<typeof useCanvasInteractionSession>,
 }));
 
-vi.mock(import('./useImageElement'), () => ({
-  useImageElement: () => null,
+vi.mock(import('./stage/items/imageStore'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useLoadedImage: () => ({ status: 'loading' }),
 }));
 
 /** The e2e test harness's state. Its chunk loads lazily, so the first read waits for it. */

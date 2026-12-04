@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
-const proofPlugInStub = normalizePath(resolve(root, 'src/editor/rendering/stage/proofPlugIn.ts'));
+const proofPlugInStub = normalizePath(resolve(root, 'src/editor/rendering/stage/testHarness/proofPlugIn.ts'));
 
 /**
  * The proof kit's text-cells plug-in (docs/proof-kit.md), built into the page:
@@ -40,7 +40,7 @@ export default defineConfig(({ mode }) => ({
   // 'production' for both `vite build` and `vite preview`), so the Playwright e2e
   // suite, which drives the preview server at '/', is unaffected.
   base: mode === 'production' ? './' : '/',
-  // The e2e test harness (src/editor/rendering/testHarness) is compiled in only
+  // The e2e test harness (src/editor/rendering/stage/testHarness) is compiled in only
   // on the dev server, in Vitest, and in a build made with VITE_BB_TEST=1, as
   // `npm run e2e` makes it (playwright.config.ts). A literal, so any other
   // build drops the harness's chunk; scripts/check-bundle.mjs proves it.

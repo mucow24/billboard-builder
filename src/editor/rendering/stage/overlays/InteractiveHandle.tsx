@@ -7,7 +7,7 @@ import {
   handleTakesPress,
   isResizeHandle,
   type HandleFreeCore,
-} from '../overlayGeometry';
+} from './overlayGeometry';
 import { HANDLE_REACH_IN_RADII } from './overlayStyle';
 
 const HANDLE_FILL_ALPHA = 0.95;

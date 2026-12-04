@@ -1,14 +1,14 @@
 /**
  * `npm run proof:text-cells` (docs/proof-kit.md): draws every cell of the
  * text matrix with Pixi's text generator and with the plug-in rasteriser
- * (src/editor/rendering/stage/textCellRaster.ts), at every text resolution in
+ * (src/editor/rendering/stage/testHarness/textCellRaster.ts), at every text resolution in
  * TEXT_RESOLUTIONS, and writes both as PNGs on one texel grid for
  * scripts/proof.mjs to compare. Without a plug-in, both sides are Pixi's.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 
-import type { TextCellCapture } from '../../src/editor/rendering/stage/exportCapture';
+import type { TextCellCapture } from '../../src/editor/rendering/stage/testHarness/exportCapture';
 import { test } from '../support/test';
 import {
   TEXT_RESOLUTIONS,

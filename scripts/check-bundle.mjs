@@ -4,8 +4,8 @@
  * build `npm run e2e` makes (VITE_BB_TEST=1) must hold it, and every other
  * build, the deployed one among them, must hold none of it.
  *
- * The harness (src/editor/rendering/testHarness) and the synthetic dispatcher
- * it mounts (src/editor/rendering/stage/canvasTestApi.ts) each carry a text
+ * The harness (src/editor/rendering/stage/testHarness) and the synthetic dispatcher
+ * it mounts (src/editor/rendering/stage/testHarness/canvasTestApi.ts) each carry a text
  * that survives minifying; this looks for those texts in the built scripts.
  * `npm run build` runs it after `vite build`, so GitHub CI (the gate's build
  * step) and the Pages deploy run it too.
@@ -20,8 +20,8 @@ const root = resolve(import.meta.dirname, "..");
 
 /** A text of each harness module that a build keeps, with the file it is in. */
 export const MARKERS = [
-  { text: "BB test harness", source: "src/editor/rendering/testHarness/TestHarness.tsx" },
-  { text: "__BB_TEST__: no rendered item", source: "src/editor/rendering/stage/canvasTestApi.ts" },
+  { text: "BB test harness", source: "src/editor/rendering/stage/testHarness/TestHarness.tsx" },
+  { text: "__BB_TEST__: no rendered item", source: "src/editor/rendering/stage/testHarness/canvasTestApi.ts" },
 ];
 
 function scriptsUnder(dir) {

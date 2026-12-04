@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CanvasPointerEvent, CanvasRendererHandle } from '../renderer/canvasRendererTypes';
+import type { StagePointerEvent, StageHandle } from './stageTypes';
 import { useCanvasInteractionSession } from './useCanvasInteractionSession';
 import { getShapeHandlePoints } from './interactionGeometry';
 import { getSelectionFrameForRotation } from './selectionGeometry';
@@ -62,17 +62,13 @@ function makeStageRef() {
     y: 0,
     toJSON: () => ({}),
   } satisfies DOMRect;
-  const handle: CanvasRendererHandle = {
+  const handle: StageHandle = {
     getSceneRoot: () => null,
     pickSceneNode: () => null,
-    getContainerElement() {
+    getCanvasElement() {
       return {
         getBoundingClientRect: () => bounds,
-      } as unknown as HTMLElement;
-    },
-    getPointerPosition(event?: MouseEvent) {
-      if (!event) return null;
-      return { x: event.clientX, y: event.clientY };
+      } as unknown as HTMLCanvasElement;
     },
     async exportToDataURL() {
       return '';
@@ -82,7 +78,7 @@ function makeStageRef() {
   return {
     ref: {
       current: handle,
-    } as React.RefObject<CanvasRendererHandle | null>,
+    } as React.RefObject<StageHandle | null>,
     setBounds(nextBounds: Partial<DOMRect>) {
       bounds = {
         ...bounds,
@@ -96,7 +92,7 @@ function makeStageEvent(
   pointer: { x: number; y: number } | null,
   name = 'canvas-background',
   evtOverrides: Partial<MouseEvent> = {},
-): CanvasPointerEvent {
+): StagePointerEvent {
   const isCanvasSurface =
     name === 'canvas-background' ||
     name === 'canvas-surface' ||
