@@ -86,6 +86,44 @@ export const pixiDebt = [
 
 export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
 
+// A listener on the document belongs to the popover hooks in
+// src/editor/ui/popover (step D4): one capture-phase pointerdown and focusin
+// close popovers from outside, one capture-phase keydown is the Escape stack.
+// The files below, relative to the repository root, still add their own. The
+// list may only shrink, as above: lintGuards.test.ts fails when a listed file
+// adds no document listener any more.
+export const documentListenerDebt = [
+  'src/app/useCanvasPersistence.ts', // Stays: visibilitychange is fired only at the document.
+  'src/app/useEditorShortcuts.ts', // Stays: the canvas shortcuts' own listener, which B6 makes one module listener.
+  'src/editor/rendering/useCropSession.ts', // TEMPORARY until E8: useCropSession goes into the interaction machine.
+  'src/editor/ui/ColorPickerControl.tsx', // TEMPORARY until D4 moves the colour panel onto the popover hooks.
+  'src/editor/ui/inspector/useListReorder.ts', // Stays: Escape cancels a row drag, which is no popover.
+  'src/editor/ui/useFontMenuPlacement.ts', // TEMPORARY until D4 moves the font menu onto the popover hooks.
+  'src/editor/ui/useModalDialog.ts', // Stays: a modal dialog's Escape and focus, from outside the dialog too.
+];
+
+export const documentListenerSelectors = [
+  "CallExpression[callee.property.name='addEventListener'][callee.object.name='document']",
+  "CallExpression[callee.property.name='addEventListener'][callee.object.property.name='document']",
+];
+
+// A committed .only would silently skip every other test: Vitest's it.only
+// and describe.only, Playwright's test.only and test.describe.only alike.
+// A relative module mocked by a path string is not checked by anything, so
+// a stale path silently mocks nothing; written as import('./path'), the
+// path is type-checked. Packages may stay strings.
+const testHygieneSyntax = [
+  {
+    selector: "CallExpression[callee.property.name='only']",
+    message: 'Remove .only before committing: it skips every other test.',
+  },
+  {
+    selector:
+      "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.value=/^\\./]",
+    message: "Mock a relative module as vi.mock(import('./path')), so a stale path fails the type-check.",
+  },
+];
+
 // File size limits in lines of code, blank lines and comments not counted.
 // Test files have their own limit wherever they are. e2e specs and their
 // support files are not test files in this sense and have no limit.
@@ -104,9 +142,7 @@ export const sizeLimits = [
 export const sizeDebt = [
   'src/editor/ui/GoogleFontImportDialog.tsx', // 520 of 300. TEMPORARY until 5.3: D6 moves three components out, about 380 lines stay.
   'src/editor/ui/inspector/LayersInspectorTab.tsx', // 426 of 300. TEMPORARY until D6.
-  'src/editor/ui/Toolbar.tsx', // 416 of 300. TEMPORARY until D4.
   'src/editor/ui/DocumentLibraryDialog.tsx', // 406 of 300. TEMPORARY until D6.
-  'src/editor/ui/ToolbarMenus.tsx', // 381 of 300. TEMPORARY until D4.
   'src/editor/ui/ColorPickerControl.tsx', // 351 of 300. TEMPORARY until D4.
   'src/editor/rendering/stage/PixiItemLayer.tsx', // 1,170 of 500. TEMPORARY until 4.2.
   'src/editor/rendering/stage/PixiSelectionOverlay.tsx', // 711 of 500. TEMPORARY until 5.3.
@@ -229,24 +265,25 @@ export default tseslint.config(
     },
   },
   {
-    // A committed .only would silently skip every other test: Vitest's it.only
-    // and describe.only, Playwright's test.only and test.describe.only alike.
-    // A relative module mocked by a path string is not checked by anything, so
-    // a stale path silently mocks nothing; written as import('./path'), the
-    // path is type-checked. Packages may stay strings.
     files: ['src/**/*.{ts,tsx}', 'e2e/**/*.ts', 'scripts/**/*.test.mjs'],
+    rules: {
+      'no-restricted-syntax': ['error', ...testHygieneSyntax],
+    },
+  },
+  {
+    // A later block replaces a rule's options rather than adding to them, so
+    // this one repeats the test hygiene above. Tests may listen on the
+    // document, to see what reached it.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/**/*.test.{ts,tsx}', 'src/editor/ui/popover/**', ...documentListenerDebt],
     rules: {
       'no-restricted-syntax': [
         'error',
-        {
-          selector: "CallExpression[callee.property.name='only']",
-          message: 'Remove .only before committing: it skips every other test.',
-        },
-        {
-          selector:
-            "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.value=/^\\./]",
-          message: "Mock a relative module as vi.mock(import('./path')), so a stale path fails the type-check.",
-        },
+        ...testHygieneSyntax,
+        ...documentListenerSelectors.map((selector) => ({
+          selector,
+          message: 'Listen on the document only through the popover hooks in src/editor/ui/popover.',
+        })),
       ],
     },
   },

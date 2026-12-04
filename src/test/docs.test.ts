@@ -15,6 +15,7 @@ const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 
 /** Backticked strings that look like repository paths but are not meant to be one. */
 const NOT_PATHS = new Map<string, string>([
+  ['@uiw/react-drag-event-interactive/esm/index.js', "the colour wheel's library in node_modules, which the D4 popover table cites"],
   ['NotoEmoji[wght].ttf', "Google's upstream font file, the input of scripts/patch-noto-emoji-keycaps.py"],
   ['test-results/e2e-report.json', 'written by every e2e run, git-ignored'],
 ]);

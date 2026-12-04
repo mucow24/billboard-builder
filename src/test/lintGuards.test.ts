@@ -18,6 +18,8 @@ interface LintConfig {
   appDebt: string[];
   pixiDebt: string[];
   pixiPackages: string[];
+  documentListenerDebt: string[];
+  documentListenerSelectors: string[];
   layerZones(options: { debt: Record<string, string[]>; appExceptions: string[] }): unknown[];
   sizeDebt: string[];
   sizeLimitConfigs(options: { exemptions: string[] }): Linter.Config[];
@@ -109,6 +111,24 @@ describe('lint guards', { timeout: 60_000 }, () => {
     expect(await ruleIdsFor("import './settleRender';\n", 'src/test/editorStore.ts')).not.toContain('import/no-restricted-paths');
   });
 
+  it('reports a document listener outside the popover hooks, and only there', async () => {
+    const code = [
+      "document.addEventListener('keydown', () => {}, true);",
+      "window.document.addEventListener('pointerdown', () => {});",
+      '',
+    ].join('\n');
+    const count = async (filePath: string) =>
+      (await ruleIdsFor(code, filePath)).filter((ruleId) => ruleId === 'no-restricted-syntax').length;
+    expect(await count('src/editor/ui/ToolPalette.tsx')).toBe(2);
+    expect(await count('src/app/editorStartup.ts')).toBe(2);
+    expect(await count('src/editor/ui/popover/useEscapeStack.ts')).toBe(0);
+    expect(await count('src/editor/ui/Toolbar.test.tsx')).toBe(0);
+    // The block that bans them keeps the test hygiene of the one before it.
+    expect(await ruleIdsFor("describe.only('a suite', () => {});\n", 'src/editor/ui/ToolPalette.tsx')).toContain(
+      'no-restricted-syntax',
+    );
+  });
+
   it('reports Pixi imported outside the stage', async () => {
     expect(await ruleIdsFor("import 'pixi.js';\n", 'src/editor/document/documentNormalizer.ts')).toContain('no-restricted-imports');
   });
@@ -185,6 +205,23 @@ describe('lint guards', { timeout: 60_000 }, () => {
     });
     const results = await pixiBan.lintFiles(pixiDebt);
     expect(results).toHaveLength(pixiDebt.length);
+    const stale = results.filter((result) => result.messages.length === 0);
+    expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
+  });
+
+  it('lists only document listener allowances that still listen on the document', async () => {
+    const { documentListenerDebt, documentListenerSelectors } = await loadLintConfig();
+    expect(documentListenerDebt.filter((path) => !existsSync(join(repoRoot, path)))).toEqual([]);
+    const listenerBan = new ESLint({
+      cwd: repoRoot,
+      overrideConfig: {
+        files: ['src/**/*.{ts,tsx}'],
+        rules: { 'no-restricted-syntax': ['error', ...documentListenerSelectors] },
+      },
+      ruleFilter: ({ ruleId }) => ruleId === 'no-restricted-syntax',
+    });
+    const results = await listenerBan.lintFiles(documentListenerDebt);
+    expect(results).toHaveLength(documentListenerDebt.length);
     const stale = results.filter((result) => result.messages.length === 0);
     expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
   });
