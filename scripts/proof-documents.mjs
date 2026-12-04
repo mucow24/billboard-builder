@@ -41,7 +41,6 @@ function baseItem(kind, id, overrides = {}) {
     rotation: 0,
     scaleX: 1,
     scaleY: 1,
-    zIndex: 0,
     locked: false,
     lockAspectRatio: false,
     hidden: false,
@@ -285,7 +284,7 @@ write("text-matrix.json", {
   canvas: { width: MATRIX_WIDTH, height: matrix.height },
   background: "#ffffff00",
   fonts: Object.values(FONTS).filter((font) => usedFamilies.has(font.family)),
-  nodes: matrix.nodes.map((node, index) => ({ ...node, zIndex: index })),
+  nodes: matrix.nodes,
 });
 write("text-matrix.cells.json", { document: "text-matrix.json", cells: matrix.listed });
 
@@ -477,16 +476,13 @@ regionMakers.forEach(([id, make], index) => {
   nodes.push(...make(x, y));
 });
 
-let zIndex = 0;
-const numbered = (node) =>
-  node.kind === "group" ? { ...node, children: node.children.map(numbered) } : { ...node, zIndex: zIndex++ };
 write("render-reference.json", {
   version: 2,
   name: "Proof kit: render reference",
   canvas: { width: REFERENCE_SIZE, height: REFERENCE_SIZE },
   background: "#ffffff00",
   fonts: [FONTS.barlow, FONTS.albertus],
-  nodes: nodes.map(numbered),
+  nodes,
 });
 write("render-reference.cells.json", { document: "render-reference.json", cells: regions });
 
