@@ -104,7 +104,18 @@ const windowCaptureListenerBan = windowCaptureListenerSelectors.map((selector) =
 // and describe.only, Playwright's test.only and test.describe.only alike.
 // A relative module mocked by a path string is not checked by anything, so
 // a stale path silently mocks nothing; written as import('./path'), the
-// path is type-checked. Packages may stay strings.
+// path is type-checked. Packages may stay strings. Pixi and the persistence
+// modules are not mocked, outside the files listed below.
+const viMockCall = "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock)$/]";
+const mockedModule = (pattern) => `${viMockCall}:matches([arguments.0.value=${pattern}], [arguments.0.source.value=${pattern}])`;
+const pixiMockBan = {
+  selector: mockedModule('/^(pixi\\.js|pixi-filters|@pixi\\/react)$/'),
+  message: 'Do not mock Pixi: a test of a mock proves nothing about the stage. See pixiMockFiles in eslint.config.js.',
+};
+const persistenceMockBan = {
+  selector: mockedModule('/(^|\\/)persistence\\//'),
+  message: 'Do not mock the persistence modules: test storage on fake-indexeddb (src/test/fakeIndexedDb.ts).',
+};
 const testHygieneSyntax = [
   {
     selector: "CallExpression[callee.property.name='only']",
@@ -115,6 +126,31 @@ const testHygieneSyntax = [
       "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.value=/^\\./]",
     message: "Mock a relative module as vi.mock(import('./path')), so a stale path fails the type-check.",
   },
+  pixiMockBan,
+  persistenceMockBan,
+];
+
+// The files that may mock Pixi, relative to the repository root, each faking
+// one collaborator that needs WebGL. The list may only shrink:
+// lintGuards.test.ts fails when a listed file mocks Pixi no more.
+export const pixiMockFiles = [
+  'src/editor/rendering/stage/filters/downsampledDropShadowFilter.test.ts', // Stays: fakes the texture pool and the stock drop shadow, to count the passes the filter borrows.
+  'src/editor/rendering/stage/filters/useFocusVeil.test.tsx', // Stays: fakes Container and Rectangle, to follow the veil's hole and fade.
+  'src/test/setup.ts', // Stays: every test file gets the real @pixi/react with a stub Application.
+];
+const testFilePattern = /\.test\.tsx?$/;
+
+// A known limit, not a plan (the planning session, PR 13c): these 6 test
+// files still mock persistence modules, 12 vi.mock calls in all, where the
+// rest of the suite tests storage on fake-indexeddb. The ban holds every other
+// file. The list may only shrink, as above.
+export const persistenceMockDebt = [
+  'src/app/useEditorServices.test.tsx', // 3 mocks: the canvas, favourites and uploaded-font services.
+  'src/app/useEditorServices.missingFonts.test.tsx', // 3 mocks, as above.
+  'src/app/useEditorServices.unreadable.test.tsx', // 3 mocks, as above.
+  'src/app/useSetAside.test.ts', // 1 mock: setAsideStore.
+  'src/editor/actions/fontActions.test.ts', // 1 mock: uploadedFontPersistenceService.
+  'src/editor/actions/uploadedFontPersistence.test.ts', // 1 mock: uploadedFontPersistenceService.
 ];
 
 // File size limits in lines of code, blank lines and comments not counted.
@@ -344,6 +380,32 @@ export default tseslint.config(
     files: requiredParameterDirectories.map((directory) => [directory, 'src/**/*.test.{ts,tsx}']),
     rules: {
       'no-restricted-syntax': ['error', ...testHygieneSyntax, ...requiredParameterGuards],
+    },
+  },
+  {
+    // The files that may mock Pixi, or still mock persistence, keep the rest
+    // of the test hygiene. None of them is in a directory of the
+    // required-parameter rule; the one that is not a test keeps the listener bans.
+    files: pixiMockFiles,
+    rules: {
+      'no-restricted-syntax': ['error', ...testHygieneSyntax.filter((rule) => rule !== pixiMockBan)],
+    },
+  },
+  {
+    files: pixiMockFiles.filter((path) => !testFilePattern.test(path)),
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...testHygieneSyntax.filter((rule) => rule !== pixiMockBan),
+        ...documentListenerBan,
+        ...windowCaptureListenerBan,
+      ],
+    },
+  },
+  {
+    files: persistenceMockDebt,
+    rules: {
+      'no-restricted-syntax': ['error', ...testHygieneSyntax.filter((rule) => rule !== persistenceMockBan)],
     },
   },
   {
