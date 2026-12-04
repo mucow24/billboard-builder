@@ -16,11 +16,14 @@ describe('formatSvgExportWarnings', () => {
     );
   });
 
-  it('says a font file could not be loaded', () => {
+  it('says a font file could not be loaded, and that the next export tries again', () => {
     expect(formatSvgExportWarnings([warning('Headline', 'Acme', 'no-bytes')])).toBe(
       "Can't export to SVG. The font file of “Headline” (Acme) could not be loaded: " +
-        'upload the font again, or switch to another. You can still export as PNG.',
+        'export again to try once more, or switch to another font. You can still export as PNG.',
     );
+    expect(
+      formatSvgExportWarnings([warning('Headline', 'Acme', 'no-bytes'), warning('Price', 'Bolt', 'no-bytes')]),
+    ).toContain('could not be loaded: export again to try once more, or switch to other fonts.');
   });
 
   it('says a font file could not be read', () => {
