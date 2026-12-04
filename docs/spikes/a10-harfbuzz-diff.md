@@ -210,6 +210,16 @@ the PR's description:
   through the port and through HarfBuzz before the port is deleted; its
   table, `src/editor/text/__snapshots__/harfbuzzSafetyNet.md`, stays as the
   record.
+- **Third-party notices** (a declared addition, Mike's scope).
+  `public/THIRD-PARTY-NOTICES.txt` ships in the build and covers every npm
+  package of the production dependency tree (54 packages: 51 MIT, 2
+  BSD-3-Clause, 1 ISC), each with its own licence file, or, for the 23 that
+  ship none, the standard MIT text with the holder their package.json names;
+  and HarfBuzz 15.0.0's COPYING. `npm run notices` writes the packages part
+  from `package-lock.json`, and a test fails when a production dependency is
+  added, removed or at another version until it is run. It does not cover
+  the bundled fonts, whose licences are audited separately, nor the tools
+  used only to develop and build, which do not ship.
 
 <!-- written by npm run harfbuzz:diff; do not edit below -->
 
