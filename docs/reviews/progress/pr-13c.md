@@ -52,4 +52,5 @@ Branch `plan-to-a-pr-13c`, cut from main at `a6459c80` (PR 272 merged). The part
 
 | Item | Commit | Checks | Open |
 | --- | --- | --- | --- |
-| Step 1: this list | this commit | none run: the e2e queue was held (R2's proof capture) and this checkout has no `node_modules` yet | The coordinator's check against 4.5's file list. |
+| Step 1: this list | `880f2185` | none run: the e2e queue was held (R2's proof capture) and this checkout has no `node_modules` yet | Checked by the coordinator against 4.5's file list: no collision. |
+| D2: shortcut tables checked | (this commit) | `docs.test.ts` passes: README's Tools, Editing and Font menu tables equal `TOOL_HOTKEYS` with `README_TOOL_NAMES` and the plain lists in `src/test/keyboardShortcuts.ts`. README needed no change. | None. |

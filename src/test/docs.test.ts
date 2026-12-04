@@ -6,6 +6,10 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { TOOL_HOTKEYS } from '../editor/core/toolHotkeys';
+import type { CanvasTool } from '../editor/document/documentTypes';
+import { EDITING_SHORTCUTS, FONT_MENU_SHORTCUTS, README_TOOL_NAMES, type ShortcutRow } from './keyboardShortcuts';
+
 // Keeps the living documents true about the names they mention: repository
 // paths, identifiers, npm scripts, script flags and packages. Prose (what a
 // feature does, what CI runs) is not checked here; the reviewer reads that.
@@ -359,6 +363,29 @@ describe('living documents', () => {
     );
     const missing = Object.keys(packageJson.scripts).filter((script) => !LIFECYCLE_SCRIPTS.has(script) && !listed.has(script));
     expect(missing).toEqual([]);
+  });
+
+  it("show README's keyboard tables exactly as the shortcut lists have them", () => {
+    const readme = docs.find((doc) => doc.path === 'README.md')!.lines;
+    const tableRows = (heading: string) => {
+      const start = readme.indexOf(heading);
+      expect(start, `README has no "${heading}"`).toBeGreaterThanOrEqual(0);
+      const end = readme.findIndex((text, index) => index > start && text.startsWith('#'));
+      // The rows below the header and its separator.
+      return readme
+        .slice(start, end === -1 ? undefined : end)
+        .filter((text) => text.startsWith('|'))
+        .slice(2);
+    };
+    const row = (keys: string, does: string) => `| ${keys} | ${does} |`;
+    const tools = (Object.keys(TOOL_HOTKEYS) as CanvasTool[]).map((tool) =>
+      row(TOOL_HOTKEYS[tool].toUpperCase(), README_TOOL_NAMES[tool]),
+    );
+    const expected = (rows: readonly ShortcutRow[]) => rows.map(({ keys, does }) => row(keys, does));
+    // On a difference the message is the block README should hold.
+    expect(tableRows('### Tools'), report(tools)).toEqual(tools);
+    expect(tableRows('### Editing'), report(expected(EDITING_SHORTCUTS))).toEqual(expected(EDITING_SHORTCUTS));
+    expect(tableRows('### Font menu'), report(expected(FONT_MENU_SHORTCUTS))).toEqual(expected(FONT_MENU_SHORTCUTS));
   });
 
   it("name only installed packages in README's Tech Stack table", () => {
