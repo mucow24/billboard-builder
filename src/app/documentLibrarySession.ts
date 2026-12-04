@@ -13,6 +13,21 @@ import {
   type DocumentLibraryService,
 } from '../editor/persistence/documentLibraryService';
 
+/** What is about to be left behind, for the question put to the user. */
+export interface LeaveRequest {
+  documentName: string;
+  /** The document is not in the library at all, so discarding it loses all of it. */
+  neverSaved: boolean;
+  /**
+   * Asked by Canvas > Make a copy: the copy holds the unsaved changes either
+   * way, so the question is only whether the original gets them too.
+   */
+  forCopy: boolean;
+}
+
+/** What to do with unsaved changes before another document takes their place. */
+export type LeaveChoice = 'save' | 'discard' | 'cancel';
+
 /**
  * How the document in the editor relates to the library.
  *
@@ -43,6 +58,16 @@ export interface DocumentLibrarySessionState {
    * document in the editor and `currentId` may not belong together.
    */
   switching: boolean;
+  /**
+   * A library operation is under way (`documentLibrary`): the others do
+   * nothing meanwhile, and the editor should take no input.
+   */
+  busy: boolean;
+  /**
+   * The question put to the user before a document with unsaved changes is
+   * replaced, while it waits for an answer; null when there is none.
+   */
+  leaveRequest: LeaveRequest | null;
 }
 
 function createInitialState(): DocumentLibrarySessionState {
@@ -53,6 +78,8 @@ function createInitialState(): DocumentLibrarySessionState {
     entriesKnown: false,
     previews: {},
     switching: false,
+    busy: false,
+    leaveRequest: null,
   };
 }
 

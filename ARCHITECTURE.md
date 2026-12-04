@@ -4,7 +4,7 @@ This editor is organized around a small set of ownership boundaries.
 
 ## Layer ownership
 
-Which directory of `src/editor` may import which is one table, `layerTable` in `eslint.config.js`, and lint holds every file under `src` to it, tests included. Read as an order: `color`, `generators`, `document`, `geometry`, `core`, `state`, `fonts`, `persistence`, `text` and `actions`; then `io`, `rendering` and `ui` side by side, never importing each other; then `src/app`, which may import everything. `input` is a leaf that only `rendering`, `ui` and `src/app` use. Imports that break the table today are listed beside it as TEMPORARY allowances, which may only shrink.
+Which directory of `src/editor` may import which is one table, `layerTable` in `eslint.config.js`, and lint holds every file under `src` to it, tests included. Read as an order: `color`, `generators`, `document`, `geometry`, `core`, `state`, `fonts`, `persistence` and `text`; then `io`; then `actions`, which may import `io` (export, import, library previews) and which `io` never imports; then `rendering` and `ui` side by side, never importing each other, `ui` importing `actions`; then `src/app`, which may import everything. `actions` never imports `rendering`: a rendering handle an action needs, such as the stage the PNG export draws from, is passed to it as an argument. `input` is a leaf that only `rendering`, `ui` and `src/app` use. Imports that break the table today are listed beside it as TEMPORARY allowances, which may only shrink.
 
 ## Invariant rules
 
@@ -82,8 +82,10 @@ The editor edits one document at a time; the library holds the others.
   - `currentId`: the id of the document in the editor. The library has an entry for it only once it was saved.
   - `savedDocument`: the saved version of that document, or `null` if it was never saved. A never-saved document has unsaved changes as soon as it is not blank.
   - `entries`, `entriesKnown`, `previews`: what the library lists, whether that list is complete, and the preview images read so far.
+  - `busy`, `leaveRequest`: a library operation is under way, and the question it waits on before a document with unsaved changes is replaced.
+  - `switching`: another document is being put in the editor. The editor store holds it before `currentId` names it, so the entry that follows the open document's name (`startDocumentLibrary`) is left alone meanwhile.
 - **Make a copy.** Canvas > Make a copy saves the working copy, unsaved changes included, as a new library document and switches `currentId` to it. The original is left like any other document: its unsaved changes are asked about first.
-- **`useDocumentLibraryController`** (`src/app`) is the only writer of the library and of that store after startup. The editor store knows nothing about the library.
+- **`documentLibrary`** (`src/app/documentLibrary.ts`) is the only writer of the library and of that store after startup: plain functions, one per operation. The editor store knows nothing about the library.
 
 ### Storage layout
 

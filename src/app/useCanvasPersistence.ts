@@ -25,7 +25,7 @@ interface UseCanvasPersistenceArgs {
  *
  * This is the working copy, which survives a reload with its unsaved changes.
  * The library version of the document is a separate thing, written only by
- * `useDocumentLibraryController`.
+ * `documentLibrary`.
  */
 export function useCanvasPersistence({
   document,

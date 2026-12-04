@@ -7,7 +7,9 @@ import type { SvgExportWarning } from '../editor/io/svg/svgExportTypes';
 import { runSvgExport } from '../editor/io/svg/browserSvgExport';
 import { downloadBlob, downloadUrl } from '../editor/io/download';
 import { downloadProject } from '../editor/io/projectFile';
-import { useFileIOController } from './useFileIOController';
+import { useEditorStore } from '../editor/state/store';
+import { reportError, resetAppStatus, useAppStatus } from './appStatus';
+import { exportPng, exportSvg, saveToJson } from './fileActions';
 
 vi.mock(import('../editor/io/svg/browserSvgExport'), () => ({ runSvgExport: vi.fn() }));
 vi.mock(import('../editor/io/download'), () => ({ downloadBlob: vi.fn(), downloadUrl: vi.fn() }));
@@ -18,18 +20,14 @@ const downloadBlobMock = vi.mocked(downloadBlob);
 const downloadUrlMock = vi.mocked(downloadUrl);
 const downloadProjectMock = vi.mocked(downloadProject);
 
-// useFileIOController is a plain factory (no React hooks), so it can be called directly.
-function makeController(document: ProjectDocument) {
-  const setErrorMessage = vi.fn();
-  // useFileIOController is a plain factory despite its name — it calls no React hooks.
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  const controller = useFileIOController({
-    document,
-    addImageItem: vi.fn(),
-    setActiveTool: vi.fn(),
-    setErrorMessage,
-  });
-  return { controller, setErrorMessage };
+/** Puts `document` in the editor, with an earlier failure on the error surface. */
+function openInEditor(document: ProjectDocument) {
+  useEditorStore.getState().loadDocument(document);
+  reportError('An earlier failure.');
+}
+
+function errorMessage() {
+  return useAppStatus.getState().errorMessage;
 }
 
 function rendererHandle(exportToDataURL: CanvasRendererHandle['exportToDataURL']): CanvasRendererHandle {
@@ -50,51 +48,44 @@ const warning: SvgExportWarning = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetAppStatus();
 });
 
-describe('handleExport', () => {
-  it('downloads a .png named from the document', async () => {
-    const { controller, setErrorMessage } = makeController({
-      ...createDefaultProjectDocument(),
-      name: 'banner',
-    });
+describe('exportPng', () => {
+  it('downloads a .png named from the document, clearing an earlier message', async () => {
+    openInEditor({ ...createDefaultProjectDocument(), name: 'banner' });
 
-    const ok = await controller.handleExport(rendererHandle(async () => 'data:image/png;base64,abc'));
+    const ok = await exportPng(rendererHandle(async () => 'data:image/png;base64,abc'));
 
     expect(ok).toBe(true);
     expect(downloadUrlMock).toHaveBeenCalledWith('data:image/png;base64,abc', 'banner.png');
-    expect(setErrorMessage).toHaveBeenCalledWith(null);
+    expect(errorMessage()).toBeNull();
   });
 
   it('says why when the renderer cannot draw the canvas', async () => {
-    const { controller, setErrorMessage } = makeController(createDefaultProjectDocument());
+    openInEditor(createDefaultProjectDocument());
 
-    const ok = await controller.handleExport(
-      rendererHandle(() => Promise.reject(new Error('The canvas is not ready.'))),
-    );
+    const ok = await exportPng(rendererHandle(() => Promise.reject(new Error('The canvas is not ready.'))));
 
     expect(ok).toBe(false);
     expect(downloadUrlMock).not.toHaveBeenCalled();
-    expect(setErrorMessage).toHaveBeenCalledWith('Failed to export PNG: The canvas is not ready.');
+    expect(errorMessage()).toBe('Failed to export PNG: The canvas is not ready.');
   });
 
   it('does nothing without a renderer', async () => {
-    const { controller, setErrorMessage } = makeController(createDefaultProjectDocument());
+    openInEditor(createDefaultProjectDocument());
 
-    await expect(controller.handleExport(null)).resolves.toBe(false);
-    expect(setErrorMessage).not.toHaveBeenCalled();
+    await expect(exportPng(null)).resolves.toBe(false);
+    expect(errorMessage()).toBe('An earlier failure.');
   });
 });
 
-describe('handleExportSvg', () => {
+describe('exportSvg', () => {
   it('downloads a .svg named from the document when there are no warnings', async () => {
     runSvgExportMock.mockResolvedValue({ svg: '<svg/>', warnings: [] });
-    const { controller, setErrorMessage } = makeController({
-      ...createDefaultProjectDocument(),
-      name: 'banner',
-    });
+    openInEditor({ ...createDefaultProjectDocument(), name: 'banner' });
 
-    const ok = await controller.handleExportSvg();
+    const ok = await exportSvg();
 
     expect(ok).toBe(true);
     expect(downloadBlobMock).toHaveBeenCalledOnce();
@@ -102,18 +93,18 @@ describe('handleExportSvg', () => {
     expect(fileName).toBe('banner.svg');
     expect(blob.type).toBe('image/svg+xml');
     expect(blob.size).toBe('<svg/>'.length);
-    expect(setErrorMessage).toHaveBeenCalledWith(null);
+    expect(errorMessage()).toBeNull();
   });
 
   it('blocks the download and says why, naming the layers', async () => {
     runSvgExportMock.mockResolvedValue({ svg: '<svg/>', warnings: [warning] });
-    const { controller, setErrorMessage } = makeController(createDefaultProjectDocument());
+    openInEditor(createDefaultProjectDocument());
 
-    const ok = await controller.handleExportSvg();
+    const ok = await exportSvg();
 
     expect(ok).toBe(false);
     expect(downloadBlobMock).not.toHaveBeenCalled();
-    expect(setErrorMessage).toHaveBeenCalledWith(
+    expect(errorMessage()).toBe(
       "Can't export to SVG. “Headline” (Arial) uses a system font, which cannot be put into an SVG: " +
         'switch it to a bundled or uploaded font. You can still export as PNG.',
     );
@@ -121,10 +112,10 @@ describe('handleExportSvg', () => {
 
   it('leaves the PNG export working while the SVG export is blocked', async () => {
     runSvgExportMock.mockResolvedValue({ svg: '<svg/>', warnings: [warning] });
-    const { controller } = makeController(createDefaultProjectDocument());
+    openInEditor(createDefaultProjectDocument());
 
-    await controller.handleExportSvg();
-    const ok = await controller.handleExport(rendererHandle(async () => 'data:image/png;base64,abc'));
+    await exportSvg();
+    const ok = await exportPng(rendererHandle(async () => 'data:image/png;base64,abc'));
 
     expect(ok).toBe(true);
     expect(downloadUrlMock).toHaveBeenCalledOnce();
@@ -132,34 +123,33 @@ describe('handleExportSvg', () => {
 
   it('reports an error when export throws', async () => {
     runSvgExportMock.mockRejectedValue(new Error('boom'));
-    const { controller, setErrorMessage } = makeController(createDefaultProjectDocument());
+    openInEditor(createDefaultProjectDocument());
 
-    const ok = await controller.handleExportSvg();
+    const ok = await exportSvg();
 
     expect(ok).toBe(false);
-    expect(setErrorMessage).toHaveBeenCalledWith('Failed to export SVG: boom');
+    expect(errorMessage()).toBe('Failed to export SVG: boom');
   });
 });
 
-describe('handleExportJson', () => {
+describe('saveToJson', () => {
   it('downloads the document as a .json named from it', () => {
-    const document = { ...createDefaultProjectDocument(), name: 'banner' };
-    const { controller, setErrorMessage } = makeController(document);
+    openInEditor({ ...createDefaultProjectDocument(), name: 'banner' });
 
-    controller.handleExportJson();
+    saveToJson();
 
-    expect(downloadProjectMock).toHaveBeenCalledWith(document, 'banner.json');
-    expect(setErrorMessage).toHaveBeenCalledWith(null);
+    expect(downloadProjectMock).toHaveBeenCalledWith(useEditorStore.getState().editor.document, 'banner.json');
+    expect(errorMessage()).toBeNull();
   });
 
   it('says why when the file cannot be made', () => {
     downloadProjectMock.mockImplementationOnce(() => {
       throw new Error('Out of memory.');
     });
-    const { controller, setErrorMessage } = makeController(createDefaultProjectDocument());
+    openInEditor(createDefaultProjectDocument());
 
-    controller.handleExportJson();
+    saveToJson();
 
-    expect(setErrorMessage).toHaveBeenCalledWith('Failed to save to JSON: Out of memory.');
+    expect(errorMessage()).toBe('Failed to save to JSON: Out of memory.');
   });
 });

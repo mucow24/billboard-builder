@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { refreshSetAside, reportFailure } from './appStatus';
+import { refreshSetAside, reportError, reportFailure } from './appStatus';
 import { restoreUploadedFontsForReferences } from './uploadedFontPersistence';
 import type { DocumentFontReference, UploadedFont } from '../editor/document/documentTypes';
 import { splitFontFamilyVariant } from '../editor/document/fontFamilyVariant';
@@ -78,7 +78,6 @@ export function addImportedFontFiles(
 interface UseFavoriteFontsControllerParams {
   availableFonts: readonly UploadedFont[];
   registerAvailableFont: (font: UploadedFont) => void;
-  setErrorMessage: (message: string | null) => void;
 }
 
 /**
@@ -99,7 +98,6 @@ interface UseFavoriteFontsControllerParams {
 export function useFavoriteFontsController({
   availableFonts,
   registerAvailableFont,
-  setErrorMessage,
 }: UseFavoriteFontsControllerParams) {
   // Null until the stored favorites have been read, and when they could not be.
   const [favoriteFonts, setFavoriteFonts] = useState<readonly FavoriteFont[] | null>(null);
@@ -142,7 +140,7 @@ export function useFavoriteFontsController({
           setAsideFavoriteFonts(read.unreadable).then(refreshSetAside, (error: unknown) => {
             // Kept where it was, and still not copied over.
             console.warn('The favorite fonts that could not be read could not be set aside.', error);
-            setErrorMessage(
+            reportError(
               `Favorite fonts that could not be read could not be set aside: ${getErrorMessage(error, 'Unknown error.')}`,
             );
           });
@@ -154,14 +152,14 @@ export function useFavoriteFontsController({
         }
         // The menu shows no stars, and none can be clicked.
         console.warn('The favorite fonts could not be read.', error);
-        setErrorMessage(`Failed to load favorite fonts: ${getErrorMessage(error, 'Unknown error.')}`);
+        reportError(`Failed to load favorite fonts: ${getErrorMessage(error, 'Unknown error.')}`);
         setFavoriteFontsReady(true);
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [setErrorMessage, show]);
+  }, [show]);
 
   /**
    * Stores a change, after the ones before it. Once none is left to store,
@@ -176,7 +174,7 @@ export function useFavoriteFontsController({
           await write();
         } catch (error) {
           console.warn('The favorite fonts could not be stored.', error);
-          setErrorMessage('The favorite fonts could not be saved in this browser.');
+          reportError('The favorite fonts could not be saved in this browser.');
         }
         pendingWritesRef.current -= 1;
         try {
@@ -194,7 +192,7 @@ export function useFavoriteFontsController({
         }
       });
     },
-    [setErrorMessage, show],
+    [show],
   );
 
   // An imported font that only a favorite refers to is not loaded with any

@@ -1,6 +1,10 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { copyPngToClipboard, exportPng, importImageFiles, saveToJson } from './fileActions';
+import { uploadFont } from './fontActions';
+import { answerLeaveRequest, importProjectFile, newDocument } from './documentLibrary';
+import { useDocumentLibrarySession } from './documentLibrarySession';
 import { useEditorController } from './useEditorController';
 import { useEditorStartup } from './useEditorStartup';
 import type { CanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
@@ -118,18 +122,16 @@ vi.mock(import('../editor/fonts/browserFontLoader'), async () => {
 const getRendererHandle = () => null;
 
 /** Canvas > New on a canvas with unsaved changes, answering the question with Discard. */
-async function startNewCanvasDiscardingChanges(result: {
-  current: ReturnType<typeof useEditorController>;
-}) {
-  let started: Promise<void> = Promise.resolve();
+async function startNewCanvasDiscardingChanges() {
+  let started: Promise<boolean> = Promise.resolve(false);
   act(() => {
-    started = result.current.actions.handleNewProject();
+    started = newDocument();
   });
   await waitFor(() => {
-    expect(result.current.state.leavePrompt).not.toBeNull();
+    expect(useDocumentLibrarySession.getState().leaveRequest).not.toBeNull();
   });
   await act(async () => {
-    result.current.actions.answerLeavePrompt('discard');
+    answerLeaveRequest('discard');
     await started;
   });
 }
@@ -200,7 +202,6 @@ describe('useEditorController', () => {
 
     expect(result.current.state.selectedItem?.id).toBe(rectangleItem.id);
     expect(result.current.state.canUndo).toBe(true);
-    expect(typeof result.current.actions.handleNewProject).toBe('function');
   });
 
   it('imports uploaded images and clears any prior error state', async () => {
@@ -216,7 +217,7 @@ describe('useEditorController', () => {
     const { result } = await renderController();
 
     await act(async () => {
-      await result.current.actions.handleImageUpload(makeFileList(file));
+      await importImageFiles(makeFileList(file));
     });
 
     await waitFor(() => {
@@ -246,21 +247,21 @@ describe('useEditorController', () => {
 
 
     await act(async () => {
-      await result.current.actions.handleImageUpload(makeFileList(imageFile));
+      await importImageFiles(makeFileList(imageFile));
     });
     await waitFor(() => {
       expect(result.current.state.errorMessage).toBe('Failed to import image: image nope');
     });
 
     await act(async () => {
-      await result.current.actions.handleFontUpload(makeFileList(fontFile));
+      await uploadFont(makeFileList(fontFile));
     });
     await waitFor(() => {
       expect(result.current.state.errorMessage).toBe('Failed to add font: “broken.ttf” is not a font the browser can use.');
     });
 
     await act(async () => {
-      await result.current.actions.handleOpenProject(makeFileList(projectFile));
+      await importProjectFile(makeFileList(projectFile));
     });
     await waitFor(() => {
       expect(result.current.state.errorMessage).toBe('Failed to open project: project nope');
@@ -303,7 +304,7 @@ describe('useEditorController', () => {
 
 
     await act(async () => {
-      await result.current.actions.handleFontUpload(makeFileList(fontFile));
+      await uploadFont(makeFileList(fontFile));
     });
     await waitFor(() => {
       expect(result.current.state.availableFonts).toContainEqual({
@@ -340,29 +341,29 @@ describe('useEditorController', () => {
     // The canvas has unsaved changes by now: opening a file over it asks first.
     let opened: Promise<boolean> = Promise.resolve(false);
     act(() => {
-      opened = result.current.actions.handleOpenProject(makeFileList(new File(['{}'], 'project.json')));
+      opened = importProjectFile(makeFileList(new File(['{}'], 'project.json')));
     });
     await waitFor(() => {
-      expect(result.current.state.leavePrompt).toEqual({
+      expect(useDocumentLibrarySession.getState().leaveRequest).toEqual({
         documentName: 'Untitled canvas',
         neverSaved: true,
         forCopy: false,
       });
     });
     await act(async () => {
-      result.current.actions.answerLeavePrompt('discard');
+      answerLeaveRequest('discard');
       await opened;
     });
-    expect(result.current.state.leavePrompt).toBeNull();
+    expect(useDocumentLibrarySession.getState().leaveRequest).toBeNull();
     mockCopyCanvasToClipboard.mockResolvedValue(undefined);
     let clipboardOk: boolean | undefined;
     let clipboardNoHandle: boolean | undefined;
     await act(async () => {
-      await result.current.actions.handleExport(null);
-      await result.current.actions.handleExport(stage);
-      result.current.actions.handleExportJson();
-      clipboardNoHandle = await result.current.actions.handleExportToClipboard(null);
-      clipboardOk = await result.current.actions.handleExportToClipboard(stage);
+      await exportPng(null);
+      await exportPng(stage);
+      saveToJson();
+      clipboardNoHandle = await copyPngToClipboard(null);
+      clipboardOk = await copyPngToClipboard(stage);
     });
     expect(clipboardNoHandle).toBe(false);
     expect(clipboardOk).toBe(true);
@@ -372,7 +373,7 @@ describe('useEditorController', () => {
     mockCopyCanvasToClipboard.mockRejectedValueOnce(new Error('clipboard nope'));
     let clipboardFailed: boolean | undefined;
     await act(async () => {
-      clipboardFailed = await result.current.actions.handleExportToClipboard(stage);
+      clipboardFailed = await copyPngToClipboard(stage);
     });
     expect(clipboardFailed).toBe(false);
     await waitFor(() => {
@@ -600,7 +601,7 @@ describe('useEditorController', () => {
     await act(async () => {
       await result.current.actions.saveSelectionAsFavorite();
     });
-    await startNewCanvasDiscardingChanges(result);
+    await startNewCanvasDiscardingChanges();
 
     const savedFavoriteId = result.current.state.favorites[0]!.id;
 
@@ -870,10 +871,10 @@ describe('useEditorController', () => {
       const { result } = await renderWithSelectedText();
 
       await act(async () => {
-        await result.current.actions.handleFontUpload(fontUpload('PersistProbe-Bold.otf'));
+        await uploadFont(fontUpload('PersistProbe-Bold.otf'));
       });
       await act(async () => {
-        await result.current.actions.handleFontUpload(fontUpload('PersistProbe-Regular.otf'));
+        await uploadFont(fontUpload('PersistProbe-Regular.otf'));
       });
       expect(result.current.state.availableFonts).toEqual([boldFont, boldEntry, regularFont]);
       // Uploading alone does not put a font in the document.
@@ -890,7 +891,7 @@ describe('useEditorController', () => {
       const { result } = await renderWithSelectedText();
 
       await act(async () => {
-        await result.current.actions.handleFontUpload(fontUpload('PersistProbe-Bold.otf'));
+        await uploadFont(fontUpload('PersistProbe-Bold.otf'));
       });
       act(() => {
         result.current.actions.updateSelectionItems({ fontFamily: 'Persist Probe' });
@@ -898,7 +899,7 @@ describe('useEditorController', () => {
       expect(result.current.state.document.fonts).toEqual([boldReference]);
 
       await act(async () => {
-        await result.current.actions.handleFontUpload(fontUpload('PersistProbe-Regular.otf'));
+        await uploadFont(fontUpload('PersistProbe-Regular.otf'));
       });
 
       expect(result.current.state.document.fonts).toEqual([boldReference, regularReference]);
@@ -941,7 +942,7 @@ describe('useEditorController', () => {
       await act(async () => {
         await result.current.actions.saveSelectionAsFavorite();
       });
-      await startNewCanvasDiscardingChanges(result);
+      await startNewCanvasDiscardingChanges();
       const favorite = result.current.state.favorites[0]!;
       expect(favorite.fonts).toEqual([boldReference, regularReference]);
       expect(result.current.state.document.fonts).toEqual([]);
@@ -976,7 +977,7 @@ describe('useEditorController', () => {
         expect(result.current.state.favorites).toHaveLength(1);
       });
       await act(async () => {
-        await result.current.actions.handleFontUpload(fontUpload('PersistProbe-Bold.otf'));
+        await uploadFont(fontUpload('PersistProbe-Bold.otf'));
       });
       await act(async () => {
         await result.current.actions.insertFavorite('regular-only-favorite');
@@ -1131,6 +1132,34 @@ describe('useEditorController', () => {
     expect(result.current.state.errorMessage).toBe(
       'Failed to save favorite: quota nope',
     );
+  });
+
+  it('adds the shortcut listeners once, however often it renders, and again after a remount', async () => {
+    const added = vi.spyOn(document, 'addEventListener');
+    const removed = vi.spyOn(document, 'removeEventListener');
+    const pasteListeners = (spy: typeof added) => spy.mock.calls.filter(([type]) => type === 'paste').length;
+    const first = renderHook(
+      ({ dialogOpen }) => useEditorController({ dialogOpen, fontsReady: true, getRendererHandle }),
+      { initialProps: { dialogOpen: false } },
+    );
+    await waitFor(() => {
+      expect(first.result.current.state.favoriteFontNames).not.toBeNull();
+    });
+
+    // A change to the canvas, and a dialog opening and closing, each render it again.
+    for (let index = 0; index < 10; index++) {
+      act(() => {
+        useEditorStore.getState().dispatch({ type: 'add_node', item: createRectangleItem() });
+      });
+      first.rerender({ dialogOpen: index % 2 === 0 });
+    }
+    expect(pasteListeners(added)).toBe(1);
+    expect(pasteListeners(removed)).toBe(0);
+
+    first.unmount();
+    expect(pasteListeners(removed)).toBe(1);
+    await renderController();
+    expect(pasteListeners(added)).toBe(2);
   });
 
   it('suspends the shortcuts while a dialog of the app is open (#56)', async () => {

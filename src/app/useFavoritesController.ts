@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { refreshSetAside } from './appStatus';
+import { refreshSetAside, reportError } from './appStatus';
 import {
   buildDefaultFavoriteName,
   instantiateFavoriteNodes,
@@ -24,7 +24,6 @@ interface UseFavoritesControllerParams {
   document: ProjectDocument;
   registerAvailableFont: (font: UploadedFont) => void;
   selectedNodeIds: string[];
-  setErrorMessage: (message: string | null) => void;
 }
 
 export function useFavoritesController({
@@ -33,7 +32,6 @@ export function useFavoritesController({
   document,
   registerAvailableFont,
   selectedNodeIds,
-  setErrorMessage,
 }: UseFavoritesControllerParams) {
   const [favorites, setFavorites] = useState<StoredFavorite[]>([]);
   const [favoritesReady, setFavoritesReady] = useState(false);
@@ -78,7 +76,7 @@ export function useFavoritesController({
           defaultFavoriteLibraryService.setAside(payload).then(refreshSetAside, (error: unknown) => {
             // Kept where it was, and still not copied over.
             console.warn('The favorites that could not be read could not be set aside.', error);
-            setErrorMessage(
+            reportError(
               `Favorites that could not be read could not be set aside: ${getErrorMessage(error, 'Unknown error.')}`,
             );
           });
@@ -89,14 +87,14 @@ export function useFavoritesController({
           return;
         }
         loadErrorRef.current = `Failed to load favorites library: ${getErrorMessage(error, 'Unknown error.')}`;
-        setErrorMessage(loadErrorRef.current);
+        reportError(loadErrorRef.current);
         setFavoritesReady(true);
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [setErrorMessage]);
+  }, []);
 
   /**
    * Runs `change`, once the changes before it are done, on the favorites as
@@ -112,7 +110,9 @@ export function useFavoritesController({
     const run = queueRef.current.then(async () => {
       const stored = storedRef.current;
       if (stored === null) {
-        setErrorMessage(loadErrorRef.current);
+        if (loadErrorRef.current !== null) {
+          reportError(loadErrorRef.current);
+        }
         return false;
       }
       let planned: ReturnType<typeof change>;
@@ -123,12 +123,11 @@ export function useFavoritesController({
         }
         await defaultFavoriteLibraryService.save(planned.stored);
       } catch (error) {
-        setErrorMessage(`${failure}: ${getErrorMessage(error, 'Unknown error.')}`);
+        reportError(`${failure}: ${getErrorMessage(error, 'Unknown error.')}`);
         return false;
       }
       storedRef.current = planned.next;
       setFavorites(planned.next);
-      setErrorMessage(null);
       return true;
     });
     queueRef.current = run;
@@ -214,9 +213,9 @@ export function useFavoritesController({
         { type: 'select_nodes', nodeIds: insertedNodes.map((node) => node.id) },
       ],
     });
-    setErrorMessage(
-      fontsRestored ? null : 'The imported fonts of this favorite could not be loaded.',
-    );
+    if (!fontsRestored) {
+      reportError('The imported fonts of this favorite could not be loaded.');
+    }
   }
 
   function deleteFavorite(favoriteId: string): Promise<boolean> {

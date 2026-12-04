@@ -65,6 +65,7 @@ export default defineConfig(({ mode }) => ({
         'src/editor/state/**': { statements: 95, branches: 96, functions: 93, lines: 95 },
         'src/editor/persistence/**': { statements: 84, branches: 89, functions: 69, lines: 84 },
         'src/editor/generators/**': { statements: 100, branches: 95, functions: 100, lines: 100 },
+        'src/app/**': { statements: 93, branches: 93, functions: 94, lines: 93 },
       },
     },
   },

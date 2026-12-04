@@ -173,6 +173,14 @@ describe('lint guards', { timeout: 60_000 }, () => {
     expect(directories.filter((directory) => !(directory in layerTable))).toEqual([]);
   });
 
+  it('lets actions import io, never io import actions nor actions import rendering, and ui import actions', async () => {
+    const { layerTable } = await loadLintConfig();
+    expect(layerTable.actions).toContain('io');
+    expect(layerTable.io).not.toContain('actions');
+    expect(layerTable.actions).not.toContain('rendering');
+    expect(layerTable.ui).toContain('actions');
+  });
+
   // The allowances may only shrink: one that no longer excuses an import must
   // be deleted, or a later import could hide behind it.
   it('lists only layer allowances that still excuse an import', { timeout: 60_000 }, async () => {
