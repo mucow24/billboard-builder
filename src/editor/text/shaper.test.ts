@@ -6,6 +6,7 @@ import {
   FETCH_ATTEMPTS,
   type HarfBuzz,
   loadShaper,
+  ShaperReloadNeeded,
   type ShaperSource,
   withWasmServed,
 } from './shaper';
@@ -70,7 +71,7 @@ describe('createShaperLoader', () => {
     expect(source.fetchWasm).toHaveBeenCalledTimes(FETCH_ATTEMPTS + 1);
   });
 
-  it('keeps nothing of an import that failed either', async () => {
+  it('reports an import that failed as needing a reload, and keeps nothing of it', async () => {
     let fails = true;
     const source = fakeSource({
       importHarfBuzz: vi.fn(async () => {
@@ -79,7 +80,8 @@ describe('createShaperLoader', () => {
       }),
     });
     const loader = createShaperLoader(source);
-    await expect(loader.load()).rejects.toThrow('bad module');
+    // The browser will not import it again before a reload: the failure says so.
+    await expect(loader.load()).rejects.toBeInstanceOf(ShaperReloadNeeded);
     fails = false;
     await expect(loader.load()).resolves.toBe(FAKE_HARFBUZZ);
   });

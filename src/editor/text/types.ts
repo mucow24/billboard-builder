@@ -76,7 +76,8 @@ export type TextSubstitutions = readonly (readonly SubstituteGlyph[] | null)[];
  * register in this session (`font-missing`); or the text has characters only
  * the emoji fallback draws, and the fallback has no outlines
  * (`fallback-unavailable`); or the text shaper the export takes its glyphs
- * from (`shaper`) could not be loaded (`shaper-unavailable`); or the text runs
+ * from (`shaper`) could not be loaded (`shaper-unavailable`), or its JavaScript
+ * did not import, which only a reload tries again (`shaper-needs-reload`); or the text runs
  * right to left, which the export would lay out mirrored (`right-to-left`), or
  * has a character no font of it has a glyph for, which the export would draw
  * as the missing-glyph box (`missing-glyphs`).
@@ -88,6 +89,7 @@ export type OutlineUnavailableReason =
   | 'font-missing'
   | 'fallback-unavailable'
   | 'shaper-unavailable'
+  | 'shaper-needs-reload'
   | 'right-to-left'
   | 'missing-glyphs';
 

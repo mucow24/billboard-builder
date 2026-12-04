@@ -12,6 +12,12 @@
  * when the module is imported. The module is only imported once the bytes are
  * in, and a load that fails is not kept: the next export tries again.
  *
+ * What cannot be retried is the import of harfbuzzjs's JavaScript itself:
+ * Chromium, Firefox and WebKit keep a dynamic import that failed as failed,
+ * and import it again only under another address (measured,
+ * e2e/shaper/probes.shaper.ts). The bundled chunk's address is fixed, so such
+ * a failure is a `ShaperReloadNeeded`: the page has to be reloaded.
+ *
  * In Node (the unit tests, and the scripts), harfbuzzjs reads its file from
  * the disk itself.
  */
@@ -38,6 +44,14 @@ export interface ShaperLoader {
 /** Tries of the WASM fetch per load. */
 export const FETCH_ATTEMPTS = 3;
 
+/** HarfBuzz's JavaScript did not import, which the browser does not try again before a reload. */
+export class ShaperReloadNeeded extends Error {
+  constructor(cause: unknown) {
+    super('The text shaper could not be loaded; the page has to be reloaded.', { cause });
+    this.name = 'ShaperReloadNeeded';
+  }
+}
+
 /**
  * A loader over `source`. Loads that overlap share one; a load that failed
  * leaves nothing behind, so the next one starts again from the fetch.
@@ -62,7 +76,12 @@ export function createShaperLoader(source: ShaperSource): ShaperLoader {
       if (loaded) return Promise.resolve(loaded);
       loading ??= (async () => {
         try {
-          loaded = await source.importHarfBuzz(await fetchWithRetries());
+          const wasm = await fetchWithRetries();
+          try {
+            loaded = await source.importHarfBuzz(wasm);
+          } catch (error) {
+            throw new ShaperReloadNeeded(error);
+          }
           return loaded;
         } finally {
           loading = undefined;

@@ -4,8 +4,9 @@ import { createTextItem } from '../document/documentDefaults';
 import { loadBundledFontBytes } from '../../test/bundledFonts';
 import { registerTestFont } from '../../test/registerTestFont';
 
-// The text shaper's load, which fails while `online` is false.
-const shaper = vi.hoisted(() => ({ online: true, loads: 0 }));
+// The text shaper's load, which fails while `online` is false, and for good
+// (until a reload) while `importFails` is true.
+const shaper = vi.hoisted(() => ({ online: true, loads: 0, importFails: false }));
 vi.mock(import('./shaper'), async (importOriginal) => {
   const original = await importOriginal<typeof import('./shaper')>();
   return {
@@ -13,6 +14,7 @@ vi.mock(import('./shaper'), async (importOriginal) => {
     loadShaper: async () => {
       shaper.loads += 1;
       if (!shaper.online) throw new Error('offline');
+      if (shaper.importFails) throw new original.ShaperReloadNeeded(new Error('chunk'));
       return original.loadShaper();
     },
   };
@@ -37,6 +39,7 @@ beforeEach(() => {
   _resetFontOutlines();
   shaper.online = true;
   shaper.loads = 0;
+  shaper.importFails = false;
   madeFonts.count = 0;
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   registerTestFont('Barlow', { sourceName: 'Barlow-Regular.ttf' }, { bytes: loadBundledFontBytes('Barlow-Regular.ttf') });
@@ -58,6 +61,14 @@ describe('the outlines of a text while the text shaper cannot be loaded', () => 
     await expect(loadRunOutline(run)).resolves.toEqual(unavailable);
     await expect(fontOutlinesSettled()).resolves.toBe(false);
     expect(peekRunOutline(run)).toEqual(unavailable);
+  });
+
+  it('are refused as needing a reload when the shaper itself did not import', async () => {
+    shaper.importFails = true;
+    await expect(loadRunOutline(run)).resolves.toEqual({
+      outline: { ok: false, reason: 'shaper-needs-reload', fontFamily: 'Barlow' },
+      fallbackUnavailable: false,
+    });
   });
 
   it('are read once the shaper loads on the next export, without reloading the page', async () => {

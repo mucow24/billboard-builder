@@ -30,7 +30,7 @@ import { fontSourceOf, registeredFonts, type FontSource } from '../fonts/fontReg
 import { drawnFontFile } from './drawnFontFile';
 import { parseOutlineFont } from './glyphOutline';
 import { createShapingFont } from './shape';
-import { type HarfBuzz, loadShaper } from './shaper';
+import { type HarfBuzz, loadShaper, ShaperReloadNeeded } from './shaper';
 import { emojiFallbackOutline, hasGlyphsFor } from './svgTextGlyphs';
 import type { FontOutlineProvider, OutlineFont, OutlineResult } from './types';
 import { isWoff, woffToSfnt } from './woff';
@@ -38,7 +38,7 @@ import { isWoff, woffToSfnt } from './woff';
 /** One font file as read: its contours, or why there are none. */
 type FileOutline =
   | { ok: true; font: OutlineFont }
-  | { ok: false; reason: 'no-bytes' | 'parse-failed' | 'shaper-unavailable' };
+  | { ok: false; reason: 'no-bytes' | 'parse-failed' | 'shaper-unavailable' | 'shaper-needs-reload' };
 
 /** What a text (a plain item, or one run of a tagged one) is drawn with, as far as its outlines go. */
 export interface RunOutline {
@@ -111,7 +111,8 @@ async function parseFile(file: UploadedFont, bytes: ArrayBuffer, hb: HarfBuzz): 
 }
 
 /** What has gone wrong for good, and what an export tries again: a fetch, or the shaper's load. */
-const triedAgain = (kept: FileOutline) => !kept.ok && (kept.reason === 'no-bytes' || kept.reason === 'shaper-unavailable');
+const triedAgain = (kept: FileOutline) =>
+  !kept.ok && (kept.reason === 'no-bytes' || kept.reason === 'shaper-unavailable' || kept.reason === 'shaper-needs-reload');
 
 /**
  * Read and parse `file`, unless it has been or is being read; `refetch` fetches
@@ -137,7 +138,7 @@ function readFile(file: UploadedFont, refetch = false): Promise<void> {
         hb = await loadShaper();
       } catch (error) {
         console.warn('The text shaper could not be loaded.', error);
-        read.set(source, { ok: false, reason: 'shaper-unavailable' });
+        read.set(source, { ok: false, reason: error instanceof ShaperReloadNeeded ? 'shaper-needs-reload' : 'shaper-unavailable' });
         return;
       }
       const font = await parseFile(file, bytes, hb);

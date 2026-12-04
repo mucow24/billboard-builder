@@ -57,6 +57,8 @@ function reasonSentence(reason: OutlineUnavailableReason, warnings: readonly Svg
     // It is one download for every text, so the layers are not named.
     case 'shaper-unavailable':
       return 'The text shaper SVG export needs could not be loaded: check your connection and export again.';
+    case 'shaper-needs-reload':
+      return 'The text shaper SVG export needs could not be loaded: check your connection and reload the page.';
     default: {
       const unhandled: never = reason;
       return unhandled;
