@@ -59,6 +59,34 @@ export const pixiDebt = [
 
 export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
 
+// Pixi's text: its text objects, their styles, metrics and layout helpers. Text
+// is drawn by the text rasteriser (src/editor/text/textRaster.ts) and shown as
+// a sprite (stage/PixiTextSprite.tsx), so nothing imports these, even where
+// Pixi may be imported. Their JSX elements are banned below as well.
+export const pixiTextNames = [
+  'AbstractBitmapFont',
+  'AbstractSplitText',
+  'AbstractText',
+  'BitmapFont',
+  'BitmapFontManager',
+  'BitmapText',
+  'CanvasTextGenerator',
+  'CanvasTextMetrics',
+  'DynamicBitmapFont',
+  'HTMLText',
+  'HTMLTextStyle',
+  'SplitBitmapText',
+  'SplitText',
+  'Text',
+  'TextStyle',
+  'fontStringFromTextStyle',
+  'measureHtmlText',
+  'measureTaggedText',
+  'parseTaggedText',
+  'textStyleToCSS',
+  'wordWrap',
+];
+
 // File size limits in lines of code, blank lines and comments not counted.
 // Test files have their own limit wherever they are. e2e specs and their
 // support files are not test files in this sense and have no limit.
@@ -225,6 +253,10 @@ export default tseslint.config(
             "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.value=/^\\./]",
           message: "Mock a relative module as vi.mock(import('./path')), so a stale path fails the type-check.",
         },
+        {
+          selector: 'JSXOpeningElement[name.name=/^pixi(Text|BitmapText|HTMLText|SplitText|SplitBitmapText)$/]',
+          message: 'Text is drawn by the text rasteriser and shown by PixiTextSprite, never by a Pixi text.',
+        },
       ],
     },
   },
@@ -292,6 +324,24 @@ export default tseslint.config(
             name,
             message: 'Only src/editor/rendering/stage may import Pixi.',
           })),
+        },
+      ],
+    },
+  },
+  {
+    // Where Pixi may be imported, its text may not (see pixiTextNames).
+    files: ['src/editor/rendering/stage/**', ...pixiDebt],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'pixi.js',
+              importNames: pixiTextNames,
+              message: 'Text is drawn by the text rasteriser (text/textRaster.ts) and shown by PixiTextSprite, never by Pixi.',
+            },
+          ],
         },
       ],
     },

@@ -113,6 +113,26 @@ describe('lint guards', { timeout: 60_000 }, () => {
     expect(await ruleIdsFor("import 'pixi.js';\n", 'src/editor/document/documentNormalizer.ts')).toContain('no-restricted-imports');
   });
 
+  it("reports Pixi's text imported where Pixi may be, tests and types included, and nothing else of Pixi", async () => {
+    const stage = 'src/editor/rendering/stage/PixiItemLayer.tsx';
+    for (const [code, filePath] of [
+      ["import { Text } from 'pixi.js';\n", stage],
+      ["import { CanvasTextMetrics, Sprite } from 'pixi.js';\n", 'src/editor/rendering/stage/zoomScaledFilters.test.ts'],
+      ["import type { TextStyle } from 'pixi.js';\n", 'src/editor/rendering/renderer/pixiRendererHandle.ts'],
+    ]) {
+      expect(await ruleIdsFor(code, filePath), `${code} in ${filePath}`).toContain('no-restricted-imports');
+    }
+    expect(await ruleIdsFor("import { Sprite, Texture } from 'pixi.js';\n", stage)).not.toContain('no-restricted-imports');
+  });
+
+  it("reports Pixi's text elements in JSX", async () => {
+    const code = (element: string) => `export const view = <${element} eventMode="none" />;\n`;
+    const stage = 'src/editor/rendering/stage/PixiTextSprite.tsx';
+    expect(await ruleIdsFor(code('pixiText'), stage)).toContain('no-restricted-syntax');
+    expect(await ruleIdsFor(code('pixiBitmapText'), stage)).toContain('no-restricted-syntax');
+    expect(await ruleIdsFor(code('pixiSprite'), stage)).not.toContain('no-restricted-syntax');
+  });
+
   // Blank lines and comments do not count, so a file of exactly the limit
   // passes with one of each added, and one more line of code fails.
   it.each([
