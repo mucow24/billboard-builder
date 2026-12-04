@@ -1,9 +1,12 @@
 /**
  * The modifier keys of one input event, as raw keys. Ctrl, Shift and Alt each
- * mean different things per gesture kind and per phase (Alt cycles the
- * selection on a press and scales contents on a corner resize), so sessions
- * carry the keys and the functions below give them their meaning, here and
- * nowhere else. Meta is not read: Ctrl is the key on every platform.
+ * mean different things per gesture kind, so sessions carry the keys, and the
+ * functions below give them their meaning for a gesture's moves and its
+ * release. Meta is not read there: Ctrl is the key on every platform.
+ *
+ * A press still reads its keys raw: Alt-cycling (isSelectionCycleClick in
+ * useCanvasInteractionSession.ts, and PixiItemView.tsx) and the Shift toggle
+ * (handleItemPointerDown). Those reads move here in step E8c of the plan to A.
  */
 export interface Modifiers {
   readonly shift: boolean;

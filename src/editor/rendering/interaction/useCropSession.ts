@@ -13,6 +13,7 @@ import {
   toLegacyCropSession,
   type CropDrag,
   type CropMode,
+  type CropPressTarget,
 } from './cropDrag';
 import type { Modifiers } from './modifiers';
 import { getItemAABB } from './selectionGeometry';
@@ -153,7 +154,7 @@ export function useCropSession({
 
   // A press starts a drag. The lines it snaps to (the stage's, and those of
   // every item but the image) are built once, here.
-  const beginDrag = useCallback((target: Parameters<typeof beginCropDrag>[1], pointer: Point) => {
+  const beginDrag = useCallback((target: CropPressTarget, pointer: Point) => {
     const current = cropRef.current;
     if (!current) {
       return;

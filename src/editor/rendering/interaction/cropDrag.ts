@@ -60,7 +60,7 @@ export type CropDrag =
   | { kind: 'crop-image'; base: ImageCanvasItem; session: ResizeSession | RotateSession; guides: GuideLine[] };
 
 /** What a press in crop mode lands on: a handle of the frame, a handle of the picture, or the picture. */
-type CropPressTarget =
+export type CropPressTarget =
   | { kind: 'crop-frame-handle'; handle: ResizeHandle }
   | { kind: 'crop-image-handle'; handle: TransformBoxHandle }
   | { kind: 'crop-image' };
