@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  createGroupNode,
   createRectangleItem,
   createTextItem,
 } from '../../document/documentDefaults';
-import { flattenLayerRows } from '../../document/sceneGraph';
+import { createGroupNode, flattenLayerRows } from '../../document/sceneGraph';
 
 import {
   computeLayerMoveTarget,

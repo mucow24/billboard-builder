@@ -24,12 +24,12 @@ import {
 } from './interactionSession';
 import {
   createGeneratorItem,
-  createGroupNode,
   createImageItem,
   createLineItem,
   createPolygonItem,
   createRectangleItem,
 } from '../document/documentDefaults';
+import { createGroupNode } from '../document/sceneGraph';
 import { buildRenderableCanvasItems } from './renderAdapter';
 import { getSelectionRenderBounds, rotatePoint } from './selectionGeometry';
 import { buildGroupRotatePreviews } from './groupTransforms';

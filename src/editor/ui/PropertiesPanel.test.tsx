@@ -4,11 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { PropertiesPanel } from './PropertiesPanel';
 import {
-  createGroupNode,
   createRectangleItem,
   createTextItem,
 } from '../document/documentDefaults';
-import { flattenLayerRows } from '../document/sceneGraph';
+import { createGroupNode, flattenLayerRows } from '../document/sceneGraph';
 
 const baseProps = {
   availableFonts: [] as [],

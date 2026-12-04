@@ -129,18 +129,6 @@ export function fontEntriesForFile<T extends ParsedFontMetadata>(metadata: T): T
   return [metadata, { ...metadata, family: `${metadata.family} Bold`, weight: '400' }];
 }
 
-export function fontFamilyFromSourceName(fileName: string): string {
-  return parseFontSourceName(fileName).family;
-}
-
-export function createBundledFont(metadata: ParsedFontMetadata): UploadedFont {
-  return { ...metadata, kind: 'bundled' };
-}
-
-export function createUploadedFont(metadata: ParsedFontMetadata): UploadedFont {
-  return { ...metadata, kind: 'uploaded' };
-}
-
 export function toFontReference(font: UploadedFont): DocumentFontReference {
   return {
     family: font.family,

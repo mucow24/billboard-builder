@@ -4,13 +4,13 @@ import {
   createDefaultProjectDocument,
   createLineItem,
   createGeneratorItem,
-  createGroupNode,
   createImageItem,
   createNgonItem,
   createPolygonItem,
   createRectangleItem,
   createTextItem,
 } from './documentDefaults';
+import { createGroupNode } from './sceneGraph';
 import { parseCanvasNodes, parseProjectDocument, serializeProjectDocument } from './documentSchema';
 
 describe('document schema', () => {

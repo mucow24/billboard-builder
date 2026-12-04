@@ -48,7 +48,7 @@ const REMINDER_MS = 120_000;
 const MAX_ANCESTORS = 8;
 
 /** The env var that tells playwright.config.ts the queue started it. */
-export const TICKET_ENV = "BB_E2E_QUEUE_TICKET";
+const TICKET_ENV = "BB_E2E_QUEUE_TICKET";
 
 /** Thrown when a waiting run gives up because a process that started it is gone. */
 export class E2eQueueParentGone extends Error {

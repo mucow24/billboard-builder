@@ -5,14 +5,13 @@ import {
   createDefaultProjectDocument,
   createEllipseItem,
   createGeneratorItem,
-  createGroupNode,
   createImageItem,
   createLineItem,
   createPolygonItem,
   createRectangleItem,
   createTextItem,
 } from './documentDefaults';
-import { cloneCanvasNode, DUPLICATE_ITEM_OFFSET } from './sceneGraph';
+import { cloneCanvasNode, createGroupNode, DUPLICATE_ITEM_OFFSET } from './sceneGraph';
 
 describe('document defaults', () => {
   it('creates an empty default project document', () => {

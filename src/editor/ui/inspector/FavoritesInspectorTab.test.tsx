@@ -3,10 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  createGroupNode,
   createRectangleItem,
   createTextItem,
 } from '../../document/documentDefaults';
+import { createGroupNode } from '../../document/sceneGraph';
 
 import type { StoredFavorite } from '../../persistence/favoriteLibraryService';
 import { FavoritesInspectorTab } from './FavoritesInspectorTab';

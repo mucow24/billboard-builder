@@ -6,7 +6,6 @@ import { useCanvasInteractionSession } from './useCanvasInteractionSession';
 import { getShapeHandlePoints } from './interactionGeometry';
 import { getSelectionFrameForRotation } from './selectionGeometry';
 import {
-  createGroupNode,
   createDefaultProjectDocument,
   createGeneratorItem,
   createImageItem,
@@ -14,6 +13,7 @@ import {
   createPolygonItem,
   createRectangleItem,
 } from '../document/documentDefaults';
+import { createGroupNode } from '../document/sceneGraph';
 import type {
   CanvasItem,
   CanvasNode,

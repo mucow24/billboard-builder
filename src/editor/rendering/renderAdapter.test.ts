@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  createGroupNode,
   createRectangleItem,
 } from '../document/documentDefaults';
+import { createGroupNode } from '../document/sceneGraph';
 import type { ProjectDocument } from '../document/documentTypes';
 
 import { buildRenderableCanvasItems } from './renderAdapter';

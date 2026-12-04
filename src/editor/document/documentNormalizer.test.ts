@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   createEllipseItem,
   createGeneratorItem,
-  createGroupNode,
   createImageItem,
   createLineItem,
   createNgonItem,
@@ -13,6 +12,7 @@ import {
   MAX_CANVAS_DIMENSION,
   MIN_LINE_STROKE_WIDTH,
 } from './documentDefaults';
+import { createGroupNode } from './sceneGraph';
 import {
   normalizeProjectDocument,
 } from './documentNormalizer';

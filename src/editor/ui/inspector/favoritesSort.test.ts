@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { createGroupNode, createRectangleItem } from '../../document/documentDefaults';
+import { createRectangleItem } from '../../document/documentDefaults';
+import { createGroupNode } from '../../document/sceneGraph';
 import type { StoredFavorite } from '../../persistence/favoriteLibraryService';
 
 import {

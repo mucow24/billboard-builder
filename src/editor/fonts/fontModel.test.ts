@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  createBundledFont,
-  createUploadedFont,
   fontEntriesForFile,
-  fontFamilyFromSourceName,
   parseFontSourceName,
   toFontReference,
 } from './fontModel';
@@ -39,7 +36,7 @@ describe('font model', () => {
   });
 
   it('derives a readable font family from a source file name', () => {
-    expect(fontFamilyFromSourceName('Acme-Sans_Bold.otf')).toBe('Acme Sans');
+    expect(parseFontSourceName('Acme-Sans_Bold.otf').family).toBe('Acme Sans');
   });
 
   it('parses font family, weight, and style from source names', () => {
@@ -131,25 +128,6 @@ describe('font model', () => {
     });
   });
 
-  it('creates bundled and uploaded runtime fonts with explicit provenance', () => {
-    const metadata = parseFontSourceName('PosterSans-Bold.ttf');
-
-    expect(createBundledFont(metadata)).toEqual({
-      family: 'Poster Sans',
-      sourceName: 'PosterSans-Bold.ttf',
-      weight: '700',
-      style: 'normal',
-      kind: 'bundled',
-    });
-    expect(createUploadedFont(metadata)).toEqual({
-      family: 'Poster Sans',
-      sourceName: 'PosterSans-Bold.ttf',
-      weight: '700',
-      style: 'normal',
-      kind: 'uploaded',
-    });
-  });
-
   it('creates document font references that preserve runtime provenance', () => {
     expect(
       toFontReference({
@@ -218,7 +196,7 @@ describe('parseFontSourceName family names', () => {
     const second = parseFontSourceName('楷体.otf');
     expect(first.family).not.toBe(second.family);
 
-    const uploaded = buildFontOptions([createUploadedFont(first), createUploadedFont(second)], []).filter(
+    const uploaded = buildFontOptions([{ ...first, kind: 'uploaded' }, { ...second, kind: 'uploaded' }], []).filter(
       (option) => option.kind === 'uploaded',
     );
     expect(uploaded.map((option) => option.family).sort()).toEqual([first.family, second.family].sort());

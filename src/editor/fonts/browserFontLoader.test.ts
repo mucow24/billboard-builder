@@ -5,11 +5,15 @@ import { getFontRegistrationCount, subscribeToFontRegistrations } from './fontRe
 import {
   listRegisteredFonts,
   loadBundledFonts,
-  loadFontEntries,
   loadFontEntriesInStages,
   registerFontFile,
   registerUploadedFontBytes,
 } from './browserFontLoader';
+
+/** Loads the entries in one go: the fonts that loaded, in entry order. */
+function loadFontEntries(fontEntries: Array<[string, string]>) {
+  return loadFontEntriesInStages(fontEntries).all;
+}
 
 /** Font loads a test wants to finish or fail by hand, keyed by source URL. */
 const pendingLoads = new Map<string, { finish: () => void; fail: (reason: Error) => void }>();

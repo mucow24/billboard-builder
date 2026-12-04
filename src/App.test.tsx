@@ -7,12 +7,11 @@ import App from './App';
 import { APP_CLIPBOARD_MIME_TYPE } from './app/clipboard';
 import {
   createDefaultProjectDocument,
-  createGroupNode,
   createImageItem,
   createRectangleItem,
   createTextItem,
 } from './editor/document/documentDefaults';
-import { collectLeafItems, DUPLICATE_ITEM_OFFSET } from './editor/document/sceneGraph';
+import { collectLeafItems, createGroupNode, DUPLICATE_ITEM_OFFSET } from './editor/document/sceneGraph';
 import type { PersistedUploadedFont } from './editor/fonts/fontModel';
 import type { CanvasPersistenceService } from './editor/persistence/canvasPersistenceService';
 import type { FavoriteLibraryService } from './editor/persistence/favoriteLibraryService';

@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   createGeneratorItem,
-  createGroupNode,
   createDefaultProjectDocument,
   createLineItem,
   createPolygonItem,
@@ -13,6 +12,7 @@ import {
   canGroupNodes,
   canReorderNodes,
   collectLeafItems,
+  createGroupNode,
   getNodeById,
   resolveActionNodeIds,
 } from '../document/sceneGraph';

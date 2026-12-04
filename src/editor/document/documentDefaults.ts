@@ -23,7 +23,6 @@ import {
   polygonBounds,
   rectanglePolygonVertices,
 } from './polygonVertices';
-import { createGroupNode } from './sceneGraph';
 
 export const DEFAULT_FONT_FAMILY = 'Arial';
 
@@ -303,6 +302,4 @@ export function createGeneratorItem(
     generatorParams: spec.createDefaultParams(),
   };
 }
-
-export { createGroupNode };
 

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  createGroupNode,
   createRectangleItem,
   createTextItem,
 } from './documentDefaults';
@@ -10,6 +9,7 @@ import {
   canUngroupNode,
   cloneCanvasNode,
   collectLeafItems,
+  createGroupNode,
   flattenLayerRows,
   flattenVisibleLeafNodes,
   getNodeEntry,

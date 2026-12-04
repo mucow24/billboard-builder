@@ -3,13 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  createGroupNode,
   createImageItem,
   createLineItem,
   createPolygonItem,
   createRectangleItem,
   createTextItem,
 } from '../../document/documentDefaults';
+import { createGroupNode } from '../../document/sceneGraph';
 import type { CanvasItem } from '../../document/documentTypes';
 
 import { SelectionInspector } from './SelectionInspector';

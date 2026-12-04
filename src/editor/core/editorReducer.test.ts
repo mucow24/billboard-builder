@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   createDefaultProjectDocument,
   createGeneratorItem,
-  createGroupNode,
   createLineItem,
   createRectangleItem,
   createTextItem,
@@ -19,7 +18,7 @@ import type {
   ProjectDocument,
   UploadedFont,
 } from '../document/documentTypes';
-import { cloneCanvasNode, collectLeafItems } from '../document/sceneGraph';
+import { cloneCanvasNode, collectLeafItems, createGroupNode } from '../document/sceneGraph';
 import { createDefaultEditorState, type EditorState } from './editorState';
 import { reduceEditorState } from './editorReducer';
 import { createTransactionAction, toEditorAction } from './editorActions';

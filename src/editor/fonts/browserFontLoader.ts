@@ -248,10 +248,6 @@ export function loadFontEntriesInStages(
   };
 }
 
-export function loadFontEntries(fontEntries: Array<[string, string]>): Promise<UploadedFont[]> {
-  return loadFontEntriesInStages(fontEntries).all;
-}
-
 export function loadBundledFonts(options?: FontLoadOptions): FontLoad {
   // Vite emits the glob's files sorted by path, so entry order is filename order:
   // of several files for one family, weight and style, the last by name is used.

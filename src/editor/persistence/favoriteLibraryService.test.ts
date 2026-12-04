@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  createGroupNode,
   createRectangleItem,
   createTextItem,
 } from '../document/documentDefaults';
+import { createGroupNode } from '../document/sceneGraph';
 import {
   FavoriteLibraryService,
   type RawFavoriteLibraryStore,
