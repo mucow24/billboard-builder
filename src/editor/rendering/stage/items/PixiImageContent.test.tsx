@@ -62,7 +62,7 @@ describe('PixiImageContent', () => {
     expect(placeholders()).toEqual(['loading']);
   });
 
-  it('shows the red crossed box once the image has failed', () => {
+  it('shows the broken-image marker once the image has failed', () => {
     const { container } = show({ status: 'error' });
     expect(container.querySelectorAll('pixisprite')).toHaveLength(0);
     runDraw(container);
