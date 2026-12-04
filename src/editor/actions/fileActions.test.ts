@@ -6,22 +6,28 @@ import type { SvgExportWarning } from '../io/svg/svgExportTypes';
 import { runSvgExport } from '../io/svg/browserSvgExport';
 import { downloadBlob, downloadUrl } from '../io/download';
 import { downloadProject } from '../io/projectFile';
+import { isImageBroken, retryImages } from '../state/imageLoadStatus';
 import { useEditorStore } from '../state/store';
+import { copyPngToClipboard as writePngToClipboard } from '../io/exportPng';
 import { reportError, resetAppStatus, useAppStatus } from './appStatus';
+import { answerBrokenImages, useBrokenImagesRequest } from './brokenImages';
 import { copyPngToClipboard, exportPng, exportSvg, saveToJson } from './fileActions';
 
 vi.mock(import('../io/svg/browserSvgExport'), () => ({ runSvgExport: vi.fn() }));
 vi.mock(import('../io/download'), () => ({ downloadBlob: vi.fn(), downloadUrl: vi.fn() }));
 vi.mock(import('../io/projectFile'), () => ({ downloadProject: vi.fn() }));
+vi.mock(import('../io/exportPng'), async (importOriginal) => ({ ...(await importOriginal()), copyPngToClipboard: vi.fn() }));
 vi.mock(import('../state/imageLoadStatus'), async (importOriginal) => ({
   ...(await importOriginal()),
   isImageBroken: vi.fn((src: string) => src === '/broken.png'),
+  retryImages: vi.fn(async () => {}),
 }));
 
 const runSvgExportMock = vi.mocked(runSvgExport);
 const downloadBlobMock = vi.mocked(downloadBlob);
 const downloadUrlMock = vi.mocked(downloadUrl);
 const downloadProjectMock = vi.mocked(downloadProject);
+const writePngToClipboardMock = vi.mocked(writePngToClipboard);
 
 /** Puts `document` in the editor, with an earlier failure on the error surface. */
 function openInEditor(document: ProjectDocument) {
@@ -159,27 +165,111 @@ describe('saveToJson', () => {
 describe('a document showing an image that could not be loaded', () => {
   const document = {
     ...createDefaultProjectDocument(),
-    nodes: [createImageItem({ src: '/broken.png', mimeType: 'image/png', originalWidth: 10, originalHeight: 10, name: 'Logo' })],
+    name: 'banner',
+    nodes: [
+      createImageItem({ src: '/broken.png', mimeType: 'image/png', originalWidth: 10, originalHeight: 10, name: 'Logo' }),
+      createImageItem({ src: '/fine.png', mimeType: 'image/png', originalWidth: 10, originalHeight: 10, name: 'Photo' }),
+    ],
   };
-  const reason = 'An image could not be loaded: “Logo”. Replace or delete it, then export again.';
+  const request = () => useBrokenImagesRequest.getState().request;
+  const layerNames = () => useEditorStore.getState().editor.document.nodes.map((node) => node.name);
 
-  it('is not exported as a PNG, or copied: the user is told which and what to do', async () => {
+  beforeEach(() => {
+    useBrokenImagesRequest.setState({ request: null });
+  });
+
+  /** Starts `run`, waits for the broken images dialog, answers it, and resolves with what `run` resolved with. */
+  async function answered(run: () => Promise<boolean>, answer: 'remove' | 'cancel') {
+    const result = run();
+    await vi.waitFor(() => expect(request()).not.toBeNull());
+    await answerBrokenImages(answer);
+    return result;
+  }
+
+  it('is not exported as a PNG or copied: the broken images dialog asks instead, with no banner', async () => {
     openInEditor(document);
-    const handle = rendererHandle(async () => 'data:image/png;base64,abc');
+    const handle = rendererHandle(vi.fn(async () => 'data:image/png;base64,abc'));
 
-    expect(await exportPng(handle)).toBe(false);
-    expect(errorMessage()).toBe(`Failed to export PNG: ${reason}`);
-    expect(await copyPngToClipboard(handle)).toBe(false);
-    expect(errorMessage()).toBe(`Failed to copy to clipboard: ${reason}`);
+    const exported = exportPng(handle);
+    await vi.waitFor(() => expect(request()?.images.map((image) => image.name)).toEqual(['Logo']));
+    expect(errorMessage()).toBeNull();
+    await answerBrokenImages('cancel');
+    expect(await exported).toBe(false);
+    expect(await answered(() => copyPngToClipboard(handle), 'cancel')).toBe(false);
+    expect(writePngToClipboardMock).not.toHaveBeenCalled();
     expect(downloadUrlMock).not.toHaveBeenCalled();
   });
 
-  it('is not exported as an SVG', async () => {
+  it('removing the broken images exports the PNG after the canvas has drawn the change', async () => {
+    openInEditor(document);
+    const exportToDataURL = vi.fn(async () => 'data:image/png;base64,abc');
+
+    expect(await answered(() => exportPng(rendererHandle(exportToDataURL)), 'remove')).toBe(true);
+    expect(layerNames()).toEqual(['Photo']);
+    expect(exportToDataURL).toHaveBeenLastCalledWith(expect.objectContaining({ afterChange: true }));
+    expect(downloadUrlMock).toHaveBeenCalledExactlyOnceWith('data:image/png;base64,abc', 'banner.png');
+  });
+
+  it('removing the broken images copies to the clipboard when that was asked for', async () => {
+    openInEditor(document);
+
+    expect(await answered(() => copyPngToClipboard(rendererHandle(async () => 'data:image/png;base64,abc')), 'remove')).toBe(true);
+    expect(writePngToClipboardMock).toHaveBeenCalledWith('data:image/png;base64,abc');
+    expect(downloadUrlMock).not.toHaveBeenCalled();
+  });
+  it('tries the shown broken image and loads the hidden one together, so the dialog opens within one 10 s deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(isImageBroken).mockImplementation((src) => src === '/broken.png' || src === '/hidden.png');
+      // Both fire nothing: each settles at the image store's 10 s deadline.
+      vi.mocked(retryImages).mockImplementation(() => new Promise((resolve) => setTimeout(resolve, 10_000)));
+      const withHidden = {
+        ...document,
+        nodes: [
+          ...document.nodes,
+          { ...createImageItem({ src: '/hidden.png', mimeType: 'image/png', originalWidth: 10, originalHeight: 10, name: 'Old' }), hidden: true },
+        ],
+      };
+      openInEditor(withHidden);
+      const exported = exportPng(rendererHandle(async () => 'data:image/png;base64,abc'));
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(request()).toMatchObject({ images: [{ name: 'Logo' }], hiddenCount: 1 });
+      expect(retryImages).toHaveBeenCalledExactlyOnceWith(['/broken.png', '/hidden.png']);
+      await answerBrokenImages('cancel');
+      expect(await exported).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      vi.mocked(isImageBroken).mockImplementation((src) => src === '/broken.png');
+      vi.mocked(retryImages).mockImplementation(async () => {});
+    }
+  });
+  it('resolves the copy with what the answer to the dialog did, so the toolbar can say it was copied', async () => {
+    openInEditor(document);
+    const handle = rendererHandle(async () => 'data:image/png;base64,abc');
+
+    const cancelled = copyPngToClipboard(handle);
+    await vi.waitFor(() => expect(request()).not.toBeNull());
+    await answerBrokenImages('cancel');
+    expect(await cancelled).toBe(false);
+
+    const copied = copyPngToClipboard(handle);
+    await vi.waitFor(() => expect(request()).not.toBeNull());
+    await answerBrokenImages('remove');
+    expect(await copied).toBe(true);
+  });
+  it('is not exported as an SVG until the broken images are removed', async () => {
     runSvgExportMock.mockResolvedValue({ svg: '<svg/>', warnings: [] });
     openInEditor(document);
 
-    expect(await exportSvg()).toBe(false);
-    expect(downloadBlobMock).not.toHaveBeenCalled();
-    expect(errorMessage()).toBe(`Failed to export SVG: ${reason}`);
+    const exported = exportSvg();
+    await vi.waitFor(() => expect(request()).not.toBeNull());
+    expect(runSvgExportMock).not.toHaveBeenCalled();
+    expect(errorMessage()).toBeNull();
+
+    expect(await answerBrokenImages('remove')).toBe(true);
+    expect(await exported).toBe(true);
+    expect(runSvgExportMock).toHaveBeenCalledWith(expect.objectContaining({ nodes: [expect.objectContaining({ name: 'Photo' })] }));
+    expect(downloadBlobMock).toHaveBeenCalledTimes(1);
   });
 });

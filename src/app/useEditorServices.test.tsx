@@ -396,7 +396,13 @@ describe('useEditorServices', () => {
     });
     expect(mockDownloadPng).toHaveBeenCalledOnce();
     expect(mockDownloadPng).toHaveBeenCalledWith('data:image/png;base64,stage', 'Untitled canvas.png');
-    expect(stageExport).toHaveBeenCalledWith({ contentWidth: 2048, contentHeight: 2048, pixelRatio: 1, mimeType: 'image/png' });
+    expect(stageExport).toHaveBeenCalledWith({
+      contentWidth: 2048,
+      contentHeight: 2048,
+      pixelRatio: 1,
+      mimeType: 'image/png',
+      afterChange: false,
+    });
     expect(mockDownloadProject).toHaveBeenCalledOnce();
   });
 

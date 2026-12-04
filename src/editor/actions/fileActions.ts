@@ -8,12 +8,18 @@ import { downloadProject } from '../io/projectFile';
 import { createImageItem, DEFAULT_CANVAS_NAME } from '../document/documentDefaults';
 import { useEditorStore } from '../state/store';
 import { clearError, reportError } from './appStatus';
-import { refuseBrokenImages } from './brokenImages';
+import { askToRemoveBrokenImages, retryBrokenImages } from './brokenImages';
 import { getErrorMessage } from './errorUtils';
 
 /** The stage showing the canvas, as the PNG export reads it (`StageHandle`). */
 interface CanvasPngSource {
-  exportToDataURL(options: { contentWidth: number; contentHeight: number; pixelRatio: number; mimeType: string }): Promise<string>;
+  exportToDataURL(options: {
+    contentWidth: number;
+    contentHeight: number;
+    pixelRatio: number;
+    mimeType: string;
+    afterChange: boolean;
+  }): Promise<string>;
 }
 
 /*
@@ -63,30 +69,44 @@ export async function importImageFiles(files: FileList | null) {
 }
 
 /**
- * The canvas as a PNG data URL, one image pixel per canvas pixel. Refuses,
- * saying which, when an image the canvas shows could not be loaded: checked
- * after the export, which waits for the images still loading to settle.
+ * The canvas as a PNG data URL, one image pixel per canvas pixel. When the
+ * canvas shows an image that could not be loaded, the broken images dialog
+ * asks instead whether to remove them and run `exportAgain`, and this
+ * resolves with what the answer did (`askToRemoveBrokenImages`). Each such
+ * image is tried once more first; the check comes after the export, which
+ * waits for the images still loading to settle. `afterChange`: the document
+ * has just changed (the images were removed).
  */
-async function canvasPng(handle: CanvasPngSource): Promise<string> {
+async function canvasPng(
+  handle: CanvasPngSource,
+  afterChange: boolean,
+  exportAgain: () => Promise<boolean>,
+): Promise<string | boolean> {
+  const retried = await retryBrokenImages(currentDocument());
   const document = currentDocument();
   const dataUrl = await handle.exportToDataURL({
     contentWidth: document.canvas.width,
     contentHeight: document.canvas.height,
     pixelRatio: 1,
     mimeType: 'image/png',
+    afterChange: afterChange || retried,
   });
-  refuseBrokenImages(document);
-  return dataUrl;
+  return (await askToRemoveBrokenImages(currentDocument(), exportAgain)) ?? dataUrl;
 }
 
-/** Export > PNG: downloads what `handle` draws. False when there is no renderer or it failed. */
-export async function exportPng(handle: CanvasPngSource | null): Promise<boolean> {
+/**
+ * Export > PNG: downloads what `handle` draws. False when there is no
+ * renderer or it failed; with a broken image, what the dialog's answer did.
+ */
+export async function exportPng(handle: CanvasPngSource | null, afterChange = false): Promise<boolean> {
   if (!handle) {
     return false;
   }
   clearError();
   try {
-    downloadPng(await canvasPng(handle), `${documentBasename()}.png`);
+    const png = await canvasPng(handle, afterChange, () => exportPng(handle, true));
+    if (typeof png === 'boolean') return png;
+    downloadPng(png, `${documentBasename()}.png`);
     return true;
   } catch (error) {
     reportError(`Failed to export PNG: ${getErrorMessage(error, 'Unknown error.')}`);
@@ -94,14 +114,19 @@ export async function exportPng(handle: CanvasPngSource | null): Promise<boolean
   }
 }
 
-/** Export > Copy to clipboard. False when there is no renderer or it failed. */
-export async function copyPngToClipboard(handle: CanvasPngSource | null): Promise<boolean> {
+/**
+ * Export > Copy to clipboard: true once it is copied, also after the broken
+ * images dialog's "Remove and export", so the toolbar can say so.
+ */
+export async function copyPngToClipboard(handle: CanvasPngSource | null, afterChange = false): Promise<boolean> {
   if (!handle) {
     return false;
   }
   clearError();
   try {
-    await writePngToClipboard(await canvasPng(handle));
+    const png = await canvasPng(handle, afterChange, () => copyPngToClipboard(handle, true));
+    if (typeof png === 'boolean') return png;
+    await writePngToClipboard(png);
     return true;
   } catch (error) {
     reportError(`Failed to copy to clipboard: ${getErrorMessage(error, 'Unknown error.')}`);
@@ -112,13 +137,16 @@ export async function copyPngToClipboard(handle: CanvasPngSource | null): Promis
 /**
  * Export > SVG, from the document model (not the renderer). If any text layer
  * cannot be vectorized the export is blocked and the layers are named, rather
- * than shipping a degraded file; so it is when an image could not be loaded.
+ * than shipping a degraded file. When it shows an image that could not be
+ * loaded (tried once more first), the broken images dialog opens instead.
  */
 export async function exportSvg(): Promise<boolean> {
   clearError();
   try {
+    await retryBrokenImages(currentDocument());
+    const answered = await askToRemoveBrokenImages(currentDocument(), exportSvg);
+    if (answered !== null) return answered;
     const document = currentDocument();
-    refuseBrokenImages(document);
     const { svg, warnings } = await runSvgExport(document);
     if (warnings.length > 0) {
       reportError(formatSvgExportWarnings(warnings));

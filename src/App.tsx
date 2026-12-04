@@ -14,6 +14,7 @@ import {
   renameLibraryDocument,
 } from './editor/actions/documentLibrary';
 import { useDocumentLibrarySession } from './editor/actions/documentLibrarySession';
+import { answerBrokenImages, useBrokenImagesRequest } from './editor/actions/brokenImages';
 import { EditorErrorBoundary } from './app/EditorErrorBoundary';
 import { readEditorRuntimeFlags } from './app/editorRuntimeFlags';
 import { copyPngToClipboard, exportPng, importImageFiles, saveToJson } from './editor/actions/fileActions';
@@ -28,6 +29,7 @@ import { removeBootShell } from './bootstrapShell';
 import { CanvasStage } from './editor/rendering/CanvasStage';
 import { getGoogleFontsApiKey } from './editor/fonts/googleFonts/googleFontsApi';
 import { AlertBanner } from './editor/ui/AlertBanner';
+import { BrokenImagesDialog } from './editor/ui/BrokenImagesDialog';
 import { DocumentLibraryDialog } from './editor/ui/DocumentLibraryDialog';
 import { GoogleFontImportDialog } from './editor/ui/GoogleFontImportDialog';
 import { SetAsideBanner } from './editor/ui/SetAsideBanner';
@@ -114,9 +116,10 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
   const libraryPreviews = useDocumentLibrarySession((session) => session.previews);
   const libraryBusy = useDocumentLibrarySession((session) => session.busy);
   const leaveRequest = useDocumentLibrarySession((session) => session.leaveRequest);
+  const brokenImagesRequest = useBrokenImagesRequest((state) => state.request);
 
   useEditorServices({
-    dialogOpen: libraryOpen || (googleFontDialogOpen && googleFontsApiKey !== null),
+    dialogOpen: libraryOpen || (googleFontDialogOpen && googleFontsApiKey !== null) || brokenImagesRequest !== null,
     fontsReady,
     getRendererHandle,
   });
@@ -341,6 +344,14 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
           neverSaved={leaveRequest.neverSaved}
           forCopy={leaveRequest.forCopy}
           onAnswer={answerLeaveRequest}
+        />
+      ) : null}
+      {brokenImagesRequest ? (
+        <BrokenImagesDialog
+          request={brokenImagesRequest}
+          onAnswer={(answer) => {
+            answerBrokenImages(answer).catch(reportFailure('Failed to remove the broken images'));
+          }}
         />
       ) : null}
 
