@@ -74,9 +74,9 @@ export interface TextRasterLine {
 }
 
 /**
- * One text as Pixi lays it out and draws it today: all of plain text, or one
- * fragment of tagged text. The drawing puts each such text on the texel grid
- * where today's Pixi texture for it starts, and computes its pens in that
+ * One text as Pixi laid it out and drew it before step A7: all of plain text,
+ * or one fragment of tagged text. The drawing puts each such text on the texel
+ * grid where Pixi's texture for it started, and computes its pens in that
  * texture's own px in Pixi's order of operations (step 0.11: glyphs drawn from
  * item coordinates under one transform, or anywhere else on the grid, land on
  * other fractions of a texel).
@@ -89,13 +89,13 @@ export interface TextRasterGlyphRun {
   font: string;
   /** Where the text is placed across, px of the item: the item's left padding, or the fragment's start. */
   left: number;
-  /** Whether `left` is put on whole texels first, as a tagged fragment's is today. */
+  /** Whether `left` is put on whole texels first, as a tagged fragment's was in Pixi's texts. */
   snapLeft: boolean;
   /** The top of the run's first line box. */
   top: number;
   /**
-   * Our first baseline minus Pixi's, px: what `measureTextBaselineShift`
-   * returns today. The text is moved down by it in whole texels, as today, so
+   * Our first baseline minus Pixi's (`capCentredBaseline` less
+   * `pixiFirstBaseline`), px. The text is moved down by it in whole texels, so
    * the baselines are drawn the remainder lower than the layout's (decision 10
    * removes the remainder in A8).
    */

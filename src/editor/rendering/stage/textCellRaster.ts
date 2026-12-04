@@ -28,9 +28,10 @@ export interface PixiTextInput {
 }
 
 /**
- * An image the stage draws for a text item beside its Pixi texts, which is
- * part of the text today: the shadow of tagged text (`richTextShadow`), a
- * sprite under all of its fragments.
+ * An image the stage drew for a text item beside its Pixi texts before step
+ * A7, as part of the text: the shadow of tagged text (the stage's
+ * `richTextShadow`), a sprite under all of its fragments. Since A7 there is
+ * none.
  */
 export interface PixiImageInput {
   canvas: HTMLCanvasElement;
