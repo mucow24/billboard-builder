@@ -131,3 +131,51 @@ own strokes); at pixel ratio 0.25 in about 100 px (up to 140). Every other captu
 unchanged.
 
 - At 1.5 (top: before the fix, bottom: after): [faked-bold-outline-joiner-48-res1_5.png](a8-strips/faked-bold-outline-joiner-48-res1_5.png)
+
+## Decision 14: gradient alpha on text (`1af42cf`)
+
+**What a user sees change.** Text whose gradient fades to transparent, or runs between
+see-through colours, now fades on screen and in a PNG export, as it already did in an SVG export
+and as a shape with the same gradient always did. Text whose gradient colours are opaque looks
+exactly as before. Nothing in saved documents changes: stored colours are read as they are. The
+way back is reverting that one commit.
+
+**The reproduction** (by the A7 author, on main and on PR 6, which drew identically): a text
+gradient from opaque red to transparent blue, and a rectangle with the same gradient. The text
+was opaque on the canvas and in Export > PNG and see-through in Export > SVG; the rectangle was
+see-through everywhere. Text against rectangle, largest difference: PNG alpha 175, canvas 139,
+SVG 0. Crops, the same on main and PR 6 (canvas, PNG, SVG; text, then rectangle):
+
+| | Canvas | PNG | SVG |
+| --- | --- | --- | --- |
+| Text, main | [canvas-text-a](a8-strips/decision14/main/canvas-text-a.png) | [png-text-a](a8-strips/decision14/main/png-text-a.png) | [svg-text-a](a8-strips/decision14/main/svg-text-a.png) |
+| Rectangle, main | [canvas-rect-a](a8-strips/decision14/main/canvas-rect-a.png) | [png-rect-a](a8-strips/decision14/main/png-rect-a.png) | [svg-rect-a](a8-strips/decision14/main/svg-rect-a.png) |
+| Text, PR 6 | [canvas-text-a](a8-strips/decision14/pr6/canvas-text-a.png) | [png-text-a](a8-strips/decision14/pr6/png-text-a.png) | [svg-text-a](a8-strips/decision14/pr6/svg-text-a.png) |
+| Rectangle, PR 6 | [canvas-rect-a](a8-strips/decision14/pr6/canvas-rect-a.png) | [png-rect-a](a8-strips/decision14/pr6/png-rect-a.png) | [svg-rect-a](a8-strips/decision14/pr6/svg-rect-a.png) |
+
+**Proof.** `proof:capture` of `3d71c34` (the parent, which adds the cell
+`tag-gradient-see-through-48`, a tagged gradient from opaque blue to transparent amber) and of
+`1af42cf`, then `proof:compare`: at every resolution exactly five text-cell captures differ, the
+cells with a see-through stop (`gradient-see-through-45-24`, `-45-48`, `-135-24`, `-135-48` and
+`tag-gradient-see-through-48`). Every cell whose gradient stops are all opaque, and the whole
+render reference, differs by 0. The screen views and the exports at 0.25 differ only in those
+five cells' regions.
+
+**Agreement of canvas, PNG and SVG** (a scratch run in the proof kit's browser, not committed:
+the cells alone on a white canvas, the screen at zoom 1, Export > PNG and Export > SVG at pixel
+ratio 1, compared on the pixels inside the glyphs, those whose eight neighbours are ink in both
+pictures; glyph edges differ between the canvas's text and the SVG's outlines whatever the
+paint):
+
+| Cell | Canvas vs PNG | PNG vs SVG before | PNG vs SVG after |
+| --- | --- | --- | --- |
+| tag-gradient-see-through-48 | 0 (after) | mean 33.6, max 178 | mean 2.6, max 151 * |
+| gradient-see-through-45-48 | 0 (before and after) | mean 105.3, max 152 | mean 0.8, max 2 |
+| gradient-see-through-135-48 | 0 (before and after) | mean 83.9, max 108 | mean 1.0, max 16 |
+| gradient-45-48 (opaque, unchanged) | 0 | mean 1.3, max 51 | mean 1.3, max 51 |
+
+The canvas and Export > PNG are the same pixels. Before decision 14 the SVG disagreed with both
+on every see-through gradient; after it, the see-through cells agree with the SVG as closely as
+the opaque control does. \* The 31 pixels over 16 in the tagged cell are in its untagged dark
+words ("A", "tag"), at the edges of thin stems, as in the control; none is in the gradient. The
+tagged cell's canvas was not measured before (the scratch run's screen view missed it then).
