@@ -6,8 +6,9 @@
  * - `caseFormReader`: the variant of a combining mark that the font's ccmp
  *   feature puts after a base (a capital's cedilla), read from its GSUB as
  *   opentype.js parses it;
- * - `markOffsetReader`: where the font's GPOS attaches a mark to a base
- *   (MarkBasePos), read from the table's bytes, which opentype.js does not
+ * - `markOffsetReader` and `markLigatureOffsetReader`: where the font's GPOS
+ *   attaches a mark to a base (MarkBasePos) or to a component of a ligature
+ *   (MarkLigPos), read from the table's bytes, which opentype.js does not
  *   parse.
  */
 
@@ -170,6 +171,72 @@ function coverageIndexAt(view: DataView, at: number, glyph: number): number {
 const anchorAt = (view: DataView, at: number) => ({ x: view.getInt16(at + 2), y: view.getInt16(at + 4) });
 
 /**
+ * The format 1 subtables of lookup type `type` (also inside an Extension) in
+ * the lookups of GPOS's 'mark' feature, in lookup order.
+ */
+function markFeatureSubtables(gpos: DataView | undefined, type: number): number[] {
+  if (!gpos) return [];
+  const lookupIndexes = new Set<number>();
+  const featureList = gpos.getUint16(6);
+  for (let index = 0; index < gpos.getUint16(featureList); index += 1) {
+    const record = featureList + 2 + index * 6;
+    const tag = String.fromCharCode(...[0, 1, 2, 3].map((offset) => gpos.getUint8(record + offset)));
+    if (tag !== 'mark') continue;
+    const feature = featureList + gpos.getUint16(record + 4);
+    for (let lookup = 0; lookup < gpos.getUint16(feature + 2); lookup += 1) {
+      lookupIndexes.add(gpos.getUint16(feature + 4 + lookup * 2));
+    }
+  }
+  const subtables: number[] = [];
+  const lookupList = gpos.getUint16(8);
+  for (const lookupIndex of [...lookupIndexes].sort((a, b) => a - b)) {
+    const lookup = lookupList + gpos.getUint16(lookupList + 2 + lookupIndex * 2);
+    const lookupType = gpos.getUint16(lookup);
+    for (let index = 0; index < gpos.getUint16(lookup + 4); index += 1) {
+      let subtable = lookup + gpos.getUint16(lookup + 6 + index * 2);
+      if (lookupType === 9) {
+        if (gpos.getUint16(subtable + 2) !== type) continue;
+        subtable += gpos.getUint32(subtable + 4);
+      } else if (lookupType !== type) {
+        continue;
+      }
+      if (gpos.getUint16(subtable) === 1) subtables.push(subtable);
+    }
+  }
+  return subtables;
+}
+
+/**
+ * Where the first of `subtables` (MarkBasePos or MarkLigPos, format 1) that
+ * covers `mark` and `base` attaches the mark, in em from the base's origin:
+ * the anchor `anchorOf` picks for the base, less the mark's.
+ */
+function attachment(
+  gpos: DataView | undefined,
+  subtables: number[],
+  unitsPerEm: number,
+  base: number,
+  mark: number,
+  anchorOf: (array: number, baseIndex: number, classCount: number, markClass: number) => number | undefined,
+): { x: number; y: number } | undefined {
+  if (!gpos) return undefined;
+  for (const subtable of subtables) {
+    const markIndex = coverageIndexAt(gpos, subtable + gpos.getUint16(subtable + 2), mark);
+    const baseIndex = coverageIndexAt(gpos, subtable + gpos.getUint16(subtable + 4), base);
+    if (markIndex < 0 || baseIndex < 0) continue;
+    const classCount = gpos.getUint16(subtable + 6);
+    const markArray = subtable + gpos.getUint16(subtable + 8);
+    const markRecord = markArray + 2 + markIndex * 4;
+    const baseAnchor = anchorOf(subtable + gpos.getUint16(subtable + 10), baseIndex, classCount, gpos.getUint16(markRecord));
+    if (baseAnchor === undefined) continue;
+    const markAnchor = anchorAt(gpos, markArray + gpos.getUint16(markRecord + 2));
+    const { x, y } = anchorAt(gpos, baseAnchor);
+    return { x: (x - markAnchor.x) / unitsPerEm, y: (y - markAnchor.y) / unitsPerEm };
+  }
+  return undefined;
+}
+
+/**
  * Where the font's GPOS attaches mark `mark` to base `base`, in em from the
  * base's origin: the base's anchor less the mark's, from the first MarkBasePos
  * subtable (lookup type 4, also inside an Extension) of a lookup of the
@@ -177,54 +244,28 @@ const anchorAt = (view: DataView, at: number) => ({ x: view.getInt16(at + 2), y:
  */
 export function markOffsetReader(sfnt: ArrayBuffer, unitsPerEm: number) {
   const gpos = sfntTable(sfnt, 'GPOS');
-  const lookupIndexes = new Set<number>();
-  if (gpos) {
-    const featureList = gpos.getUint16(6);
-    for (let index = 0; index < gpos.getUint16(featureList); index += 1) {
-      const record = featureList + 2 + index * 6;
-      const tag = String.fromCharCode(...[0, 1, 2, 3].map((offset) => gpos.getUint8(record + offset)));
-      if (tag !== 'mark') continue;
-      const feature = featureList + gpos.getUint16(record + 4);
-      for (let lookup = 0; lookup < gpos.getUint16(feature + 2); lookup += 1) {
-        lookupIndexes.add(gpos.getUint16(feature + 4 + lookup * 2));
-      }
-    }
-  }
-  const subtables: number[] = [];
-  if (gpos) {
-    const lookupList = gpos.getUint16(8);
-    for (const lookupIndex of [...lookupIndexes].sort((a, b) => a - b)) {
-      const lookup = lookupList + gpos.getUint16(lookupList + 2 + lookupIndex * 2);
-      const type = gpos.getUint16(lookup);
-      for (let index = 0; index < gpos.getUint16(lookup + 4); index += 1) {
-        let subtable = lookup + gpos.getUint16(lookup + 6 + index * 2);
-        if (type === 9) {
-          if (gpos.getUint16(subtable + 2) !== 4) continue;
-          subtable += gpos.getUint32(subtable + 4);
-        } else if (type !== 4) {
-          continue;
-        }
-        if (gpos.getUint16(subtable) === 1) subtables.push(subtable);
-      }
-    }
-  }
-  return (base: number, mark: number): { x: number; y: number } | undefined => {
-    if (!gpos) return undefined;
-    for (const subtable of subtables) {
-      const markIndex = coverageIndexAt(gpos, subtable + gpos.getUint16(subtable + 2), mark);
-      const baseIndex = coverageIndexAt(gpos, subtable + gpos.getUint16(subtable + 4), base);
-      if (markIndex < 0 || baseIndex < 0) continue;
-      const classCount = gpos.getUint16(subtable + 6);
-      const markArray = subtable + gpos.getUint16(subtable + 8);
-      const baseArray = subtable + gpos.getUint16(subtable + 10);
-      const markRecord = markArray + 2 + markIndex * 4;
-      const markClass = gpos.getUint16(markRecord);
-      const baseAnchorOffset = gpos.getUint16(baseArray + 2 + (baseIndex * classCount + markClass) * 2);
-      if (baseAnchorOffset === 0) continue;
-      const markAnchor = anchorAt(gpos, markArray + gpos.getUint16(markRecord + 2));
-      const baseAnchor = anchorAt(gpos, baseArray + baseAnchorOffset);
-      return { x: (baseAnchor.x - markAnchor.x) / unitsPerEm, y: (baseAnchor.y - markAnchor.y) / unitsPerEm };
-    }
-    return undefined;
-  };
+  const subtables = markFeatureSubtables(gpos, 4);
+  return (base: number, mark: number) =>
+    attachment(gpos, subtables, unitsPerEm, base, mark, (baseArray, baseIndex, classCount, markClass) => {
+      const offset = gpos!.getUint16(baseArray + 2 + (baseIndex * classCount + markClass) * 2);
+      return offset === 0 ? undefined : baseArray + offset;
+    });
+}
+
+/**
+ * Where the font's GPOS attaches mark `mark` to component `component`
+ * (counted from 0) of ligature `ligature`, in em from the ligature's origin:
+ * as `markOffsetReader`, from MarkLigPos (lookup type 5); undefined where no
+ * subtable has an anchor for that component.
+ */
+export function markLigatureOffsetReader(sfnt: ArrayBuffer, unitsPerEm: number) {
+  const gpos = sfntTable(sfnt, 'GPOS');
+  const subtables = markFeatureSubtables(gpos, 5);
+  return (ligature: number, component: number, mark: number) =>
+    attachment(gpos, subtables, unitsPerEm, ligature, mark, (ligatureArray, ligatureIndex, classCount, markClass) => {
+      const attach = ligatureArray + gpos!.getUint16(ligatureArray + 2 + ligatureIndex * 2);
+      if (component >= gpos!.getUint16(attach)) return undefined;
+      const offset = gpos!.getUint16(attach + 2 + (component * classCount + markClass) * 2);
+      return offset === 0 ? undefined : attach + offset;
+    });
 }

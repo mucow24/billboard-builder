@@ -236,3 +236,45 @@ describe('composed accents: the capital cedilla', () => {
     expect(classifyExport(planted(zen, 4, (drawn) => ({ ...drawn, y: drawn.y + 0.1 }), 1))).toBe('UNDECLARED');
   });
 });
+
+describe('marks now at their anchors: the whole export', () => {
+  const ACUTE = cp(0x301);
+  const fAcuteI = (file: string) => exportGlyphsFor(hb, file, `f${ACUTE}i`);
+
+  it('files the acute on the fi ligature at its MarkLigPos anchor on the first component', () => {
+    for (const file of ['InstrumentSerif-Regular.ttf', 'Michroma-Regular.ttf', 'BigShouldersInline-Black.ttf']) {
+      const glyphs = fAcuteI(file);
+      // Both paths draw the ligature and the mark; only the mark moves.
+      expect(glyphs.before.map(({ glyph }) => glyph)).toEqual(glyphs.after.map(({ glyph }) => glyph));
+      expect(glyphs.after[0].glyph).not.toBe(glyphs.ownGlyph('f'));
+      expect(classifyExport(glyphs)).toBe('marks now at their anchors');
+    }
+  });
+
+  it('does not take the acute moved off its ligature anchor, or at the second component', () => {
+    const glyphs = fAcuteI('InstrumentSerif-Regular.ttf');
+    expect(glyphAt(glyphs.after, 0, 1).glyph).toBe(glyphs.ownGlyph(ACUTE));
+    expect(classifyExport(planted(glyphs, 0, (drawn) => ({ ...drawn, x: drawn.x + 0.05 }), 1))).toBe('UNDECLARED');
+    expect(classifyExport(planted(glyphs, 0, (drawn) => ({ ...drawn, y: drawn.y + 0.05 }), 1))).toBe('UNDECLARED');
+    // Component 1's anchor: (358 - 177) / 1000 em.
+    expect(classifyExport(planted(glyphs, 0, (drawn) => ({ ...drawn, x: 0.181 }), 1))).toBe('UNDECLARED');
+  });
+
+  it('files the acute Cal Sans draws after the i at its MarkBasePos anchor on the i, and not elsewhere', () => {
+    const glyphs = fAcuteI('CalSans-Regular.ttf');
+    // Both paths draw f, i, acute: the acute follows the i, not the f.
+    const own = [glyphs.ownGlyph('f'), glyphs.ownGlyph('i'), glyphs.ownGlyph(ACUTE)];
+    expect(glyphs.after.map(({ glyph }) => glyph)).toEqual(own);
+    expect(classifyExport(glyphs)).toBe('marks now at their anchors');
+    expect(classifyExport(planted(glyphs, 0, (drawn) => ({ ...drawn, x: drawn.x + 0.05 }), 2))).toBe('UNDECLARED');
+    // At the f's anchor instead: (0.208, 0.208) em.
+    expect(classifyExport(planted(glyphs, 0, (drawn) => ({ ...drawn, x: 0.208, y: 0.208 }), 2))).toBe('UNDECLARED');
+  });
+
+  it('does not take the capital cedilla of a typed S and U+0327 in Zen Tokyo Zoo off its anchor', () => {
+    const glyphs = exportGlyphsFor(hb, ZEN, `S${CEDILLA}`);
+    const pen = glyphs.pens[0];
+    expect(classifyExport(planted(glyphs, 0, (drawn) => ({ ...drawn, x: pen }), 1))).toBe('UNDECLARED');
+    expect(classifyExport(planted(glyphs, 0, (drawn) => ({ ...drawn, x: pen + 0.211 }), 1))).toBe('UNDECLARED');
+  });
+});

@@ -35,7 +35,13 @@ import { createShapingFont } from '../editor/text/shape';
 import type { HarfBuzz } from '../editor/text/shaper';
 import { drawsNothing, lineSubstitutions } from '../editor/text/svgTextGlyphs';
 import type { OutlineFont } from '../editor/text/types';
-import { type BaseScript, caseFormReader, type GsubTables, markOffsetReader } from './fontTables';
+import {
+  type BaseScript,
+  caseFormReader,
+  type GsubTables,
+  markLigatureOffsetReader,
+  markOffsetReader,
+} from './fontTables';
 import { bundledFontFiles, type Category, corpusOf, showText } from './harfbuzzDiff';
 import { fakeMeasurer } from './svgExportFakes';
 
@@ -57,9 +63,15 @@ import { fakeMeasurer } from './svgExportFakes';
  *   ligature, or the box (glyph 0) of a space the font lacks: the rest of the
  *   export is identical once it is gone. A space glyph the font has may have
  *   ink, so dropping it is never "no ink";
- * - marks now at their anchors: in every changed grapheme the same glyph ids
- *   as before, the base unmoved, only marks moved, each at the base's anchor
- *   where the font's GPOS has one for the pair (as composed accents, below);
+ * - marks now at their anchors: the same glyph ids removed as added, all of
+ *   them marks' own glyphs, so the bases do not move; each moved mark at the
+ *   anchor the font's GPOS gives it on the glyph HarfBuzz draws just before
+ *   it (MarkBasePos, or MarkLigPos at the ligature's component the mark
+ *   follows in the text), where the font has one; where it has none, or that
+ *   glyph is another mark, the mark's place is not proved. Or, grapheme by
+ *   grapheme, the same glyph ids as before, the base unmoved, only marks
+ *   moved, each at the base's anchor where the font's GPOS has one for the
+ *   pair (as composed accents, below);
  * - composed accents: every change is in a grapheme with a combining mark
  *   (in its NFD form), judged against the font, whatever the port drew
  *   there. Where the font has the composed letter, HarfBuzz must draw exactly
@@ -158,6 +170,8 @@ export interface ExportGlyphs {
   caseForm?: (base: number, mark: number, script: BaseScript | undefined) => number | undefined | false;
   /** Where the font's GPOS attaches a mark to a base, in em: see `markOffsetReader`. */
   markOffset?: (base: number, mark: number) => { x: number; y: number } | undefined;
+  /** Where the font's GPOS attaches a mark to a ligature's component, in em: see `markLigatureOffsetReader`. */
+  markLigatureOffset?: (ligature: number, component: number, mark: number) => { x: number; y: number } | undefined;
 }
 
 const LETTER_SPACINGS = [0, 3];
@@ -290,6 +304,36 @@ export function classifyExport(glyphs: ExportGlyphs): DifferenceClass {
     ...(chars.some((ch) => WHITE_SPACE.test(ch) && ownGlyph(ch) === 0) ? [0] : []),
   ]);
   if (added.length === 0 && removed.every(({ glyph }) => noInkGlyphs.has(glyph))) return 'no ink';
+
+  // Marks at their anchors: the same glyphs, only marks moved, each at its
+  // anchor where the font has one for the glyph it is attached to.
+  const markGlyphs = new Set(chars.filter((ch) => MARK.test(ch)).map(ownGlyph));
+  /**
+   * Whether HarfBuzz's mark `mark` sits where the font's GPOS attaches it to
+   * the glyph drawn just before it: MarkBasePos for that glyph, else MarkLigPos
+   * at the ligature's component the mark follows in the text. True where the
+   * font has neither, or the glyph before is a mark: its place is not proved.
+   */
+  const atItsAnchor = (mark: DrawnGlyph) => {
+    const base = after[after.indexOf(mark) - 1];
+    if (!base || markGlyphs.has(base.glyph)) return true;
+    let anchor = glyphs.markOffset?.(base.glyph, mark.glyph);
+    if (!anchor) {
+      const markChar =
+        mark.char > base.char ? mark.char : chars.findIndex((ch, index) => index > base.char && MARK.test(ch));
+      const component = chars.slice(base.char, markChar).filter((ch) => !MARK.test(ch)).length - 1;
+      anchor = glyphs.markLigatureOffset?.(base.glyph, component, mark.glyph);
+    }
+    if (!anchor) return true;
+    return Math.abs(mark.x - (base.x + anchor.x)) < 1e-6 && Math.abs(mark.y - (base.y + anchor.y)) < 1e-6;
+  };
+  if (
+    sameIds(removed, added) &&
+    changed.every(({ glyph }) => markGlyphs.has(glyph) && glyph !== 0) &&
+    added.every(atItsAnchor)
+  ) {
+    return 'marks now at their anchors';
+  }
 
   // The language table, alone: in the default language the port draws exactly what HarfBuzz draws.
   const inDefault = glyphs.beforeInDefaultLanguage;
@@ -470,7 +514,7 @@ function exportGlyphs(
   letterSpacing: number,
   setLanguage: (language: string) => void,
 ): ExportGlyphs {
-  const { before, after, ownGlyph, caseForm, markOffset } = fonts;
+  const { before, after, ownGlyph, caseForm, markOffset, markLigatureOffset } = fonts;
   setLanguage(language);
   const glyphs: ExportGlyphs = {
     text,
@@ -481,6 +525,7 @@ function exportGlyphs(
     ownGlyph,
     caseForm,
     markOffset,
+    markLigatureOffset,
   };
   if (text.includes(TAB)) {
     const tabsAsSpaces: OutlineFont = {
@@ -503,6 +548,7 @@ interface FontsUnderTest {
   ownGlyph: (ch: string) => number;
   caseForm: NonNullable<ExportGlyphs['caseForm']>;
   markOffset: NonNullable<ExportGlyphs['markOffset']>;
+  markLigatureOffset: NonNullable<ExportGlyphs['markLigatureOffset']>;
 }
 
 function fontsOf(hb: HarfBuzz, file: string): FontsUnderTest {
@@ -514,6 +560,7 @@ function fontsOf(hb: HarfBuzz, file: string): FontsUnderTest {
     ownGlyph: (ch: string) => reference.charToGlyphIndex(ch),
     caseForm: caseFormReader(reference.tables.gsub as GsubTables | undefined),
     markOffset: markOffsetReader(bytes, reference.unitsPerEm),
+    markLigatureOffset: markLigatureOffsetReader(bytes, reference.unitsPerEm),
   };
 }
 

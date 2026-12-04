@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { SHAPING_FEATURES } from '../editor/text/shape';
 import { loadBundledFontBytes } from './bundledFonts';
-import { caseFormReader, type GsubTables, markOffsetReader } from './fontTables';
+import { caseFormReader, type GsubTables, markLigatureOffsetReader, markOffsetReader } from './fontTables';
 
 const gsubOf = (file: string) => opentype.parse(loadBundledFontBytes(file)).tables.gsub as GsubTables;
 
@@ -134,5 +134,21 @@ describe('markOffsetReader', () => {
 
   it('gives nothing for a pair the font does not attach', () => {
     expect(markOffsetReader(loadBundledFontBytes('AKONY.ttf'), 1000)(91, 320)).toBeUndefined();
+  });
+});
+
+describe('markLigatureOffsetReader', () => {
+  it("gives the component's anchor less the mark's, from the font's GPOS", () => {
+    const instrument = markLigatureOffsetReader(loadBundledFontBytes('InstrumentSerif-Regular.ttf'), 1000);
+    // f_i (267) and the acute (351): components at (119, 740) and (358, 740), the mark at (177, 510).
+    expect(instrument(267, 0, 351)).toEqual({ x: -0.058, y: 0.23 });
+    expect(instrument(267, 1, 351)).toEqual({ x: 0.181, y: 0.23 });
+    expect(instrument(267, 2, 351)).toBeUndefined();
+    const michroma = markLigatureOffsetReader(loadBundledFontBytes('Michroma-Regular.ttf'), 2048);
+    expect(michroma(349, 0, 471)).toEqual({ x: (713 - 416) / 2048, y: (1468 - 1152) / 2048 });
+  });
+
+  it('gives nothing for a glyph that is not a ligature', () => {
+    expect(markLigatureOffsetReader(loadBundledFontBytes('InstrumentSerif-Regular.ttf'), 1000)(146, 0, 351)).toBeUndefined();
   });
 });
