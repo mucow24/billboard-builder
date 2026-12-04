@@ -17,8 +17,8 @@
  * of a tagged line runs from the leftmost ink of its fragments to the rightmost.
  *
  * Under both, the block of lines is aligned vertically by its exact height,
- * `lines * fontSize * lineHeight`, where the height of a text box is rounded
- * up (`measureWordWrappedTextBlockHeight`).
+ * `lines * fontSize * lineHeight`, on the canvas as well (`measureTextTop`);
+ * only the height of a text box is rounded up (`measureTextBlockHeight`).
  *
  * Everything here is plain data: numbers, strings and the runs of
  * `document/richText`.

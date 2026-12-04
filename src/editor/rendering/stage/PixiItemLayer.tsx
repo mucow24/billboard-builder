@@ -62,7 +62,7 @@ import { snapPaddingToTexels } from '../../text/textInkOverhang';
 import { strokedTextPlacement, TEXT_STROKE_JOIN, textStrokeOf } from '../../text/textStroke';
 import type { TextStrokePaint } from '../../text/textStroke';
 import { layoutRichTextRuns, richTextRunItem } from '../../text/textMeasurement';
-import { measureWordWrappedTextBlockHeight } from '../../text/textHeight';
+import { measureTextTop } from '../../text/textHeight';
 import { useGeneratorCanvas } from '../../generators/useGeneratorCanvas';
 import { bakeItemScale } from '../../document/itemScale';
 import { getRenderBox } from '../../geometry/renderBox';
@@ -246,10 +246,8 @@ function buildTextLayers(item: TextCanvasItem, requestedResolution: number): Pix
   const dropShadow = pixiDropShadowOf(item);
   const stroke = textStrokeOf(item);
 
-  // Vertical alignment offset.
-  const measuredHeight =
-    measureWordWrappedTextBlockHeight(item, renderBox.width) - item.padding.top - item.padding.bottom;
-  let textY = textBlockTop(item, renderBox.height, measuredHeight);
+  // Vertical alignment, by the exact height of the lines, as the SVG export has it.
+  let textY = measureTextTop(item, renderBox);
 
   const baseStyle = {
     ...pixiFontStyleOf(item),
