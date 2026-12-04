@@ -2,15 +2,14 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
+  // The lost-release test needs a press the real mouse cannot make (one whose
+  // release never comes): it keeps the dispatcher's held drag.
   beginCanvasDrag,
-  clickItem,
   collectLeafNodes,
   createGroupedProjectDocument,
   createGroupNodeFixture,
   createImageFixture,
   createRectangleFixture,
-  doubleClickItem,
-  dragItemTo,
   movePointerToCanvasPoint,
   openFreshEditor,
   openLayersTab,
@@ -18,6 +17,7 @@ import {
   saveAndReadProject,
   uploadProject,
 } from './support/editor';
+import { clickItem, doubleClickItem, dragItemTo } from './support/canvas';
 import { canvasPointToPage, hasShapeHandles, readState } from './support/harness';
 
 type SavedNode = { id: string; x?: number; y?: number; children?: SavedNode[] };

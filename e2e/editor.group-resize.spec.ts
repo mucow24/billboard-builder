@@ -6,11 +6,11 @@ import {
   collectLeafNodes,
   createProjectDocument,
   createRectangleFixture,
-  dragEmptyCanvas,
   openFreshEditor,
   saveAndReadProject,
   uploadProject,
 } from './support/editor';
+import { dragEmptyCanvas } from './support/canvas';
 import { readState } from './support/harness';
 import { pointForHandle, requireGroupFrame, rotateGroupTo, rotateVector } from './support/rotatedGroups';
 

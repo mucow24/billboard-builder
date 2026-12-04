@@ -2,13 +2,10 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  clickItem,
   clickLayerRow,
   createLegacyLineFixture,
   createLineFixture,
   createProjectDocument,
-  dragEmptyCanvas,
-  dragHandle,
   exportPngPixels,
   openFreshEditor,
   openLayersTab,
@@ -17,6 +14,7 @@ import {
   selectTool,
   uploadProject,
 } from './support/editor';
+import { clickItem, dragEmptyCanvas, dragHandle } from './support/canvas';
 import { hasLineHandles, hasShapeHandles, readState } from './support/harness';
 
 // A line is an open polygon: two vertices when drawn, more once it is split
@@ -45,6 +43,23 @@ function uploadLineFixture(page: Page, overrides: Record<string, unknown> = {}) 
   );
 }
 
+type Point = { x: number; y: number };
+
+/**
+ * The saved vertices are the canvas points the real mouse reached (to
+ * floating-point error), and each is within a screen pixel of the point the
+ * test aimed at: at the opening zoom of about 0.28 that is under 4 canvas units.
+ */
+function expectVerticesAt(vertices: Point[], reached: Point[], aimed: Point[]) {
+  expect(vertices).toHaveLength(reached.length);
+  vertices.forEach((vertex, index) => {
+    expect(vertex.x).toBeCloseTo(reached[index].x, 6);
+    expect(vertex.y).toBeCloseTo(reached[index].y, 6);
+    expect(Math.abs(vertex.x - aimed[index].x)).toBeLessThan(4);
+    expect(Math.abs(vertex.y - aimed[index].y)).toBeLessThan(4);
+  });
+}
+
 // A bent line is selected from Layers: clickItem clicks the middle of an
 // item's box, which for an open line is usually empty space.
 async function selectLineFromLayers(page: Page) {
@@ -57,7 +72,9 @@ test.describe('line flows', () => {
     await openFreshEditor(page);
 
     await selectTool(page, 'Line');
-    await dragEmptyCanvas(page, { x: 200, y: 300 }, { x: 620, y: 420 });
+    // The real mouse presses and releases on whole screen pixels: the line runs
+    // between the canvas points those reached, a little off (200,300)-(620,420).
+    const drawn = await dragEmptyCanvas(page, { x: 200, y: 300 }, { x: 620, y: 420 });
 
     // Selected like a line always was: two endpoint handles, no transform box.
     const stageDebug = await readState(page);
@@ -76,11 +93,11 @@ test.describe('line flows', () => {
         name: 'Line',
         closed: false,
         curveRadius: 0,
-        vertices: [
-          { x: 200, y: 300 },
-          { x: 620, y: 420 },
-        ],
       }),
+    ]);
+    expectVerticesAt((saved.nodes as Array<{ vertices: Point[] }>)[0].vertices, [drawn.from, drawn.to], [
+      { x: 200, y: 300 },
+      { x: 620, y: 420 },
     ]);
   });
 
@@ -142,7 +159,7 @@ test.describe('line flows', () => {
     await clickItem(page, 'line-item');
     // The "+" sits on the middle of the only segment, (400,300). Dragging it
     // adds a vertex there and moves it in the same gesture.
-    await dragHandle(page, 'line-item', 'polygon-edge-0', 40, 160);
+    const bend = await dragHandle(page, 'line-item', 'polygon-edge-0', 40, 160);
 
     // A bent line gets the transform box as well as its handles.
     const stageDebug = await readState(page);
@@ -154,12 +171,13 @@ test.describe('line flows', () => {
       expect.objectContaining({
         kind: 'polygon',
         closed: false,
-        vertices: [
-          { x: 200, y: 300 },
-          { x: 440, y: 460 },
-          { x: 600, y: 300 },
-        ],
       }),
+    ]);
+    // The new point is where the real mouse took the "+": about (440,460).
+    expectVerticesAt((saved.nodes as Array<{ vertices: Point[] }>)[0].vertices, [{ x: 200, y: 300 }, bend, { x: 600, y: 300 }], [
+      { x: 200, y: 300 },
+      { x: 440, y: 460 },
+      { x: 600, y: 300 },
     ]);
 
     // The line follows the bend and is still open: red on both segments,

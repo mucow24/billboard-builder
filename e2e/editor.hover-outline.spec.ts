@@ -2,18 +2,16 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  clickItem,
   createProjectDocument,
   createRectangleFixture,
   createSimpleGroupFixture,
   createTextFixture,
-  doubleClickItem,
-  movePointerToCanvasPoint,
   openFreshEditor,
   openLayersTab,
   selectTool,
   uploadProject,
 } from './support/editor';
+import { clickItem, doubleClickItem, movePointerToCanvasPoint } from './support/canvas';
 import { canvasPointsToPage, readState } from './support/harness';
 
 interface CanvasBox {

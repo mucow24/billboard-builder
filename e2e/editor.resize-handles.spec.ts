@@ -2,7 +2,6 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  clickItem,
   collectLeafNodes,
   createImageFixture,
   createProjectDocument,
@@ -12,6 +11,7 @@ import {
   saveAndReadProject,
   uploadProject,
 } from './support/editor';
+import { clickItem } from './support/canvas';
 import { canvasPointToPage, hasShapeHandles, pointOf, readState } from './support/harness';
 import type { ResizeHandle as ResizeHandleName } from '../src/editor/geometry/handles';
 
