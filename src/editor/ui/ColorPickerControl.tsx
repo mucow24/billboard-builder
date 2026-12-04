@@ -90,6 +90,8 @@ export function ColorPickerControl({
       draftHexEditedRef.current = false;
       setDraftHex(storedValue);
     },
+    // After a press on the wheel the focus is on the body: Escape leaves it there.
+    focusesTriggerOnlyFromInside: true,
     stops: PANEL_STOPS,
   });
 

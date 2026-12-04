@@ -39,6 +39,8 @@ interface PopoverOptions {
   disabled?: boolean;
   /** Runs before Escape closes the popover: the hex box puts its draft back. */
   beforeEscape?: () => void;
+  /** Escape gives the focus back to the trigger only when it was inside: the colour panel. */
+  focusesTriggerOnlyFromInside?: boolean;
   /** The panel's Tab stops, when not every tabbable element in it: the font menu skips its stars. */
   stops?: string;
 }
@@ -61,6 +63,7 @@ export function usePopover({
   alsoInside,
   disabled = false,
   beforeEscape,
+  focusesTriggerOnlyFromInside,
   stops = FOCUSABLE,
 }: PopoverOptions) {
   const parts = useMemo(
@@ -68,7 +71,13 @@ export function usePopover({
     [anchorRef, triggerRef, panelRef, alsoInside],
   );
   useOutsidePress(parts, isOpen, close);
-  useEscapeStack(isOpen && !disabled, { parts, triggerRef, beforeClose: beforeEscape, close });
+  useEscapeStack(isOpen && !disabled, {
+    parts,
+    triggerRef,
+    focusesTriggerOnlyFromInside,
+    beforeClose: beforeEscape,
+    close,
+  });
 
   /** Tab on the open trigger goes to the panel's first stop. */
   function handleTriggerKeyDown(event: ReactKeyboardEvent<HTMLElement>) {

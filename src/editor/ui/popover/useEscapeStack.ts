@@ -6,8 +6,14 @@ import type { PopoverParts } from './useOutsidePress';
 
 export interface EscapeEntry {
   parts: PopoverParts;
-  /** Where the focus goes back to, when it was inside the popover. */
+  /** Where the focus goes back to. */
   triggerRef: RefObject<HTMLElement | null>;
+  /**
+   * The colour panel gives the focus back only when it was inside: after a
+   * press on the wheel the focus is on the body, and stays there. Every other
+   * popover gives it back wherever it was.
+   */
+  focusesTriggerOnlyFromInside?: boolean;
   /**
    * Whether the keyboard is in the popover, for one whose focus stays
    * elsewhere: the weight submenu, which the font list drives. Without it, the
@@ -56,7 +62,7 @@ function handleKeyDown(event: KeyboardEvent) {
   // Taken, so the canvas shortcuts and the handlers inside the popover leave it alone.
   event.preventDefault();
   entry.beforeClose?.();
-  if (!entry.keepsFocus && focusIsIn(entry, document.activeElement)) {
+  if (!entry.keepsFocus && (!entry.focusesTriggerOnlyFromInside || focusIsIn(entry, document.activeElement))) {
     entry.triggerRef.current?.focus();
   }
   entry.close();
@@ -65,7 +71,8 @@ function handleKeyDown(event: KeyboardEvent) {
 /**
  * Puts a popover on the Escape stack while `active`. One capture-phase
  * keydown serves them all: Escape closes the innermost popover the keyboard
- * is in, and gives the focus back to its trigger when the focus was inside it.
+ * is in, and gives the focus back to its trigger (the colour panel: only when
+ * the focus was inside it).
  */
 export function useEscapeStack(active: boolean, entry: EscapeEntry) {
   const entryRef = useRef(entry);

@@ -167,7 +167,14 @@ describe('1. Toolbar menus (Canvas, Export)', () => {
     await user.keyboard('{Escape}');
     expect(exportMenuIsOpen()).toBe(false);
     expect(button('Export')).toHaveFocus();
-    expect(escapesTaken).toEqual([true, true]);
+
+    // Wherever the focus is: on the body too (a click that does not focus its button, as in Safari).
+    await user.click(button('Canvas'));
+    blurToNowhere();
+    await user.keyboard('{Escape}');
+    expect(canvasMenuIsOpen()).toBe(false);
+    expect(button('Canvas')).toHaveFocus();
+    expect(escapesTaken).toEqual([true, true, true]);
   });
 
   it('Escape with a nested popover open: the innermost the keyboard is in; hover-only nesting closes whole', async () => {
@@ -524,7 +531,14 @@ describe('4. Add generator popup', () => {
     await user.keyboard('{Escape}');
     expect(isOpen()).toBe(false);
     expect(trigger).toHaveFocus();
-    expect(escapesTaken).toEqual([true]);
+
+    // Wherever the focus is: on the body too.
+    await user.click(trigger);
+    blurToNowhere();
+    await user.keyboard('{Escape}');
+    expect(isOpen()).toBe(false);
+    expect(trigger).toHaveFocus();
+    expect(escapesTaken).toEqual([true, true]);
   });
 
   // Escape with a nested popover open: not applicable.
@@ -722,8 +736,14 @@ describe('3. Colour panel', () => {
     await user.keyboard('{Escape}');
     expect(panelIsOpen('Canvas background')).toBe(false);
     expect(canvasMenuIsOpen()).toBe(true);
+    // The panel leaves the focus on the body; the menu's Escape then gives it to the Canvas trigger.
+    expect(document.activeElement).toBe(document.body);
+    await user.keyboard('{Escape}');
+    expect(canvasMenuIsOpen()).toBe(false);
+    expect(button('Canvas')).toHaveFocus();
 
     // Opened only by hover, with the focus elsewhere in the menu: the menu closes whole.
+    await user.click(button('Canvas'));
     focus(button('New'));
     await user.hover(button('Canvas background'));
     expect(panelIsOpen('Canvas background')).toBe(true);
