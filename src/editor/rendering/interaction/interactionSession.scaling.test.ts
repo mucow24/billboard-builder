@@ -8,10 +8,15 @@ import {
   type SelectionFrame,
   type SessionWithModifiers,
 } from './interactionSession';
+import { buildSnapCandidates } from '../../geometry/snapping';
+import { getItemAABB } from './selectionGeometry';
 import { createRectangleItem, createTextItem } from '../../document/documentDefaults';
 import type { CanvasItem, TextCanvasItem } from '../../document/documentTypes';
 
 const canvasBounds = { x: 0, y: 0, width: 4000, height: 4000 };
+// The lines a press builds for a gesture among these siblings.
+const snapAmong = (siblings: CanvasItem[], stageRect: typeof canvasBounds) =>
+  buildSnapCandidates(siblings.map(getItemAABB), stageRect);
 
 function logoText(): TextCanvasItem {
   return {
@@ -35,7 +40,7 @@ function groupSession(
 ) {
   const session = createGroupResizeSession(handle, pointerStart, {
     selectedItems: items,
-    siblingItems: [],
+    snap: snapAmong([], canvasBounds),
     activeSelectionFrame: frame,
   });
   if (!session) throw new Error('Expected group resize session.');
@@ -43,7 +48,7 @@ function groupSession(
 }
 
 function commitGroup(session: SessionWithModifiers, pointer: { x: number; y: number }, items: CanvasItem[]) {
-  const resolved = resolveInteractionSession(session, pointer, { stageBounds: canvasBounds });
+  const resolved = resolveInteractionSession(session, pointer, { zoom: 1 });
   const commit = buildInteractionCommit(resolved, { nodes: items, pointer, canvasBounds });
   if (commit.kind !== 'group') throw new Error('Expected group commit.');
   return commit;
@@ -138,12 +143,12 @@ describe('scaling resize (Alt-drag on a corner)', () => {
 
   it('scales a single text box', () => {
     const word = logoText();
-    const session = createResizeSession(word, 'bottom-right', { x: 300, y: 160 }, []);
+    const session = createResizeSession(word, 'bottom-right', { x: 300, y: 160 }, snapAmong([], canvasBounds));
     const pointer = { x: 500, y: 170 };
     const resolved = resolveInteractionSession(
       { ...session, scaleContents: true, snapDisabled: true } as SessionWithModifiers,
       pointer,
-      { stageBounds: canvasBounds },
+      { zoom: 1 },
     );
     const commit = buildInteractionCommit(resolved, { nodes: [word], pointer, canvasBounds });
     if (commit.kind !== 'single-item') throw new Error('Expected single-item commit.');
@@ -159,12 +164,12 @@ describe('scaling resize (Alt-drag on a corner)', () => {
 
   it('leaves a single text box its font size in a plain resize', () => {
     const word = logoText();
-    const session = createResizeSession(word, 'bottom-right', { x: 300, y: 160 }, []);
+    const session = createResizeSession(word, 'bottom-right', { x: 300, y: 160 }, snapAmong([], canvasBounds));
     const pointer = { x: 500, y: 220 };
     const resolved = resolveInteractionSession(
       { ...session, snapDisabled: true } as SessionWithModifiers,
       pointer,
-      { stageBounds: canvasBounds },
+      { zoom: 1 },
     );
     const commit = buildInteractionCommit(resolved, { nodes: [word], pointer, canvasBounds });
     if (commit.kind !== 'single-item') throw new Error('Expected single-item commit.');

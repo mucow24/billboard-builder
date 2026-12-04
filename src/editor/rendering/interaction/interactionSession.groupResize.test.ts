@@ -11,10 +11,15 @@ import {
   type SelectionFrame,
   type SessionWithModifiers,
 } from './interactionSession';
+import { buildSnapCandidates } from '../../geometry/snapping';
+import { getItemAABB } from './selectionGeometry';
 import { rotatePoint } from '../../geometry/transform2d';
 import type { Point } from '../../geometry/renderBox';
 
 const canvasBounds = { x: 0, y: 0, width: 4000, height: 4000 };
+// The lines a press builds for a gesture among these siblings.
+const snapAmong = (siblings: CanvasItem[], stageRect: typeof canvasBounds) =>
+  buildSnapCandidates(siblings.map(getItemAABB), stageRect);
 
 // Two 80x40 boxes in a row: a 200x40 frame at (100,100).
 const frameBounds = { x: 100, y: 100, width: 200, height: 40 };
@@ -30,7 +35,7 @@ function items(): CanvasItem[] {
 function startResize(handle: ResizeHandle, press: Point, frame: SelectionFrame, selected = items()) {
   const session = createGroupResizeSession(handle, press, {
     selectedItems: selected,
-    siblingItems: [],
+    snap: snapAmong([], canvasBounds),
     activeSelectionFrame: frame,
   });
   if (!session) throw new Error('Expected a group resize session.');
@@ -38,7 +43,7 @@ function startResize(handle: ResizeHandle, press: Point, frame: SelectionFrame, 
 }
 
 function commitAt(session: SessionWithModifiers, pointer: Point, selected: CanvasItem[]) {
-  const resolved = resolveInteractionSession(session, pointer, { stageBounds: canvasBounds });
+  const resolved = resolveInteractionSession(session, pointer, { zoom: 1 });
   const commit = buildInteractionCommit(resolved, { nodes: selected, pointer, canvasBounds });
   if (commit.kind !== 'group' || !commit.selectionFrame) throw new Error('Expected a group commit.');
   return { resolved, commit, frame: commit.selectionFrame };

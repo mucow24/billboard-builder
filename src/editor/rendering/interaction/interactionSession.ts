@@ -31,7 +31,13 @@ import {
   getSelectionRenderBounds,
   itemIntersectsSelectionRect,
 } from './selectionGeometry';
-import { buildCandidateCache, getResizeSnappedRect, getSnappedRect, SNAP_THRESHOLD, type SnapCandidateCache } from './snapping';
+import {
+  getResizeSnappedRect,
+  getSnappedRect,
+  SNAP_THRESHOLD,
+  type Snap,
+  type SnapCandidates,
+} from '../../geometry/snapping';
 import type { RenderableCanvasItem } from './renderAdapter';
 import type {
   CanvasItem,
@@ -66,14 +72,20 @@ interface InteractionSessionBase {
   pointerStart: Point;
   guides: GuideLine[];
   snapDisabled?: boolean;
-  snapCache?: SnapCandidateCache;
 }
 
-export interface CreateSession extends InteractionSessionBase {
+/**
+ * A session of a kind that snaps carries the lines it snaps to, built once at
+ * the press (buildSnapCandidates). Rotations and the marquee never snap.
+ */
+interface SnappingSession {
+  snap: SnapCandidates;
+}
+
+export interface CreateSession extends InteractionSessionBase, SnappingSession {
   kind: 'create';
   tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>;
   previewItem: CanvasItem | null;
-  siblingItems: CanvasItem[];
 }
 
 interface ItemSession extends InteractionSessionBase {
@@ -81,17 +93,16 @@ interface ItemSession extends InteractionSessionBase {
   itemId: string;
   originalItem: CanvasItem;
   previewItem: CanvasItem;
-  siblingItems: CanvasItem[];
 }
 
-export interface DragSession extends ItemSession {
+export interface DragSession extends ItemSession, SnappingSession {
   kind: 'drag';
   axisLock?: 'x' | 'y';
   /** Set once the pointer has left the click slop; see `withinClickSlop`. */
   leftClickSlop?: boolean;
 }
 
-export interface ResizeSession extends ItemSession {
+export interface ResizeSession extends ItemSession, SnappingSession {
   kind: 'resize';
   handle: ResizeHandle;
   pointerOffset: Point;
@@ -102,7 +113,7 @@ export interface RotateSession extends ItemSession {
   handle: 'rotater';
 }
 
-export interface PolygonVertexSession extends ItemSession {
+export interface PolygonVertexSession extends ItemSession, SnappingSession {
   kind: 'polygon-vertex';
   vertexIndex: number;
   pointerOffset: Point;
@@ -122,12 +133,11 @@ interface GroupSessionBase extends InteractionSessionBase {
   itemIds: string[];
   originalItems: CanvasItem[];
   previewItems: CanvasItem[];
-  siblingItems: CanvasItem[];
   bounds: RenderBox;
   frameRotation: number;
 }
 
-export interface GroupDragSession extends GroupSessionBase {
+export interface GroupDragSession extends GroupSessionBase, SnappingSession {
   kind: 'group-drag';
   currentPointer: Point;
   /** Set once the pointer has left the click slop; see `withinClickSlop`. */
@@ -135,7 +145,7 @@ export interface GroupDragSession extends GroupSessionBase {
   axisLock?: 'x' | 'y';
 }
 
-export interface GroupResizeSession extends GroupSessionBase {
+export interface GroupResizeSession extends GroupSessionBase, SnappingSession {
   kind: 'group-resize';
   handle: ResizeHandle;
   // The press point less the centre of the pressed handle. A press rarely
@@ -586,14 +596,14 @@ function constrainSnappedRectToRatio(
 export function createCreateSession(
   tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>,
   pointer: Point,
-  siblingItems: CanvasItem[] = [],
+  snap: SnapCandidates,
 ): CreateSession {
   return {
     kind: 'create',
     tool,
     pointerStart: pointer,
     previewItem: null,
-    siblingItems,
+    snap,
     guides: [],
     snapDisabled: false,
   };
@@ -602,14 +612,14 @@ export function createCreateSession(
 export function createDragSession(
   item: CanvasItem,
   pointer: Point,
-  siblingItems: CanvasItem[],
+  snap: SnapCandidates,
 ): DragSession {
   return {
     kind: 'drag',
     itemId: item.id,
     originalItem: item,
     previewItem: item,
-    siblingItems,
+    snap,
     pointerStart: pointer,
     guides: [],
     snapDisabled: false,
@@ -621,7 +631,7 @@ export function createResizeSession(
   item: ShapeItem,
   handle: ResizeHandle,
   pointer: Point,
-  siblingItems: CanvasItem[],
+  snap: SnapCandidates,
 ): ResizeSession {
   const handlePoint = getShapeHandlePoints(item)[handle];
   return {
@@ -629,7 +639,7 @@ export function createResizeSession(
     itemId: item.id,
     originalItem: item,
     previewItem: item,
-    siblingItems,
+    snap,
     pointerStart: pointer,
     pointerOffset: { x: pointer.x - handlePoint.x, y: pointer.y - handlePoint.y },
     handle,
@@ -641,14 +651,12 @@ export function createResizeSession(
 export function createRotateSession(
   item: ShapeItem,
   pointer: Point,
-  siblingItems: CanvasItem[],
 ): RotateSession {
   return {
     kind: 'rotate',
     itemId: item.id,
     originalItem: item,
     previewItem: item,
-    siblingItems,
     pointerStart: pointer,
     handle: 'rotater',
     guides: [],
@@ -660,7 +668,7 @@ export function createPolygonVertexSession(
   item: PolygonCanvasItem,
   vertexIndex: number,
   pointer: Point,
-  siblingItems: CanvasItem[],
+  snap: SnapCandidates,
 ): PolygonVertexSession | null {
   const vertex = item.vertices[vertexIndex];
   if (!vertex) return null;
@@ -669,7 +677,7 @@ export function createPolygonVertexSession(
     itemId: item.id,
     originalItem: item,
     previewItem: item,
-    siblingItems,
+    snap,
     pointerStart: pointer,
     pointerOffset: { x: pointer.x - vertex.x, y: pointer.y - vertex.y },
     vertexIndex,
@@ -689,7 +697,7 @@ export function createPolygonEdgeInsertSession(
   item: PolygonCanvasItem,
   edgeIndex: number,
   pointer: Point,
-  siblingItems: CanvasItem[],
+  snap: SnapCandidates,
 ): PolygonVertexSession | null {
   const vertices = insertPolygonVertex(item.vertices, edgeIndex);
   if (vertices === item.vertices) return null;
@@ -701,7 +709,7 @@ export function createPolygonEdgeInsertSession(
     itemId: item.id,
     originalItem: inserted,
     previewItem: inserted,
-    siblingItems,
+    snap,
     pointerStart: pointer,
     pointerOffset: { x: pointer.x - vertex.x, y: pointer.y - vertex.y },
     vertexIndex,
@@ -713,15 +721,18 @@ export function createPolygonEdgeInsertSession(
 
 interface GroupSessionArgs {
   selectedItems: CanvasItem[];
-  siblingItems: CanvasItem[];
   activeSelectionFrame: SelectionFrame | null;
+}
+
+interface SnappingGroupSessionArgs extends GroupSessionArgs {
+  snap: SnapCandidates;
 }
 
 export function createGroupDragSession(
   pointer: Point,
-  args: GroupSessionArgs,
+  args: SnappingGroupSessionArgs,
 ): GroupDragSession | null {
-  const { activeSelectionFrame, selectedItems, siblingItems } = args;
+  const { activeSelectionFrame, selectedItems, snap } = args;
   if (!activeSelectionFrame || selectedItems.length <= 1) {
     return null;
   }
@@ -730,7 +741,7 @@ export function createGroupDragSession(
     itemIds: selectedItems.map((item) => item.id),
     originalItems: selectedItems,
     previewItems: selectedItems,
-    siblingItems,
+    snap,
     bounds: activeSelectionFrame.bounds,
     frameRotation: activeSelectionFrame.rotation,
     pointerStart: pointer,
@@ -743,9 +754,9 @@ export function createGroupDragSession(
 export function createGroupResizeSession(
   handle: ResizeHandle,
   pointer: Point,
-  args: GroupSessionArgs,
+  args: SnappingGroupSessionArgs,
 ): GroupResizeSession | null {
-  const { activeSelectionFrame, selectedItems, siblingItems } = args;
+  const { activeSelectionFrame, selectedItems, snap } = args;
   if (!activeSelectionFrame || selectedItems.length <= 1) {
     return null;
   }
@@ -760,7 +771,7 @@ export function createGroupResizeSession(
     itemIds: selectedItems.map((item) => item.id),
     originalItems: selectedItems,
     previewItems: selectedItems,
-    siblingItems,
+    snap,
     bounds,
     frameRotation: rotation,
     pointerStart: pointer,
@@ -779,7 +790,7 @@ export function createGroupRotateSession(
   pointer: Point,
   args: GroupSessionArgs,
 ): GroupRotateSession | null {
-  const { activeSelectionFrame, selectedItems, siblingItems } = args;
+  const { activeSelectionFrame, selectedItems } = args;
   if (!activeSelectionFrame || selectedItems.length <= 1) {
     return null;
   }
@@ -788,7 +799,6 @@ export function createGroupRotateSession(
     itemIds: selectedItems.map((item) => item.id),
     originalItems: selectedItems,
     previewItems: selectedItems,
-    siblingItems,
     bounds: activeSelectionFrame.bounds,
     frameRotation: activeSelectionFrame.rotation,
     pointerStart: pointer,
@@ -796,20 +806,6 @@ export function createGroupRotateSession(
     handle: 'rotater',
     guides: [],
   };
-}
-
-function getOrBuildCache(
-  session: InteractionSession,
-  stageBounds: RenderBox
-): SnapCandidateCache | undefined {
-  if (session.snapCache) {
-    return session.snapCache;
-  }
-  const siblingItems = 'siblingItems' in session ? session.siblingItems : undefined;
-  if (!siblingItems) {
-    return undefined;
-  }
-  return buildCandidateCache(siblingItems, stageBounds);
 }
 
 function constrainToSquare(start: Point, current: Point): Point {
@@ -862,12 +858,15 @@ function withinClickSlop(session: DragSession | GroupDragSession, pointer: Point
 export function resolveInteractionSession(
   current: InteractionSession,
   pointer: Point,
-  context: { stageBounds: RenderBox; zoom?: number }
+  context: { zoom: number }
 ): InteractionSession {
-  const { stageBounds, zoom = 1 } = context;
+  const { zoom } = context;
+  // The snap threshold is in screen pixels, so in canvas units it follows the
+  // zoom of each move. Ctrl (snapDisabled) turns snapping off.
   const threshold = SNAP_THRESHOLD / zoom;
+  const snapTo = (candidates: SnapCandidates): Snap | null =>
+    current.snapDisabled ? null : { candidates, threshold };
   const currentWithModifiers = current as SessionWithModifiers;
-  const cache = getOrBuildCache(current, stageBounds);
 
   switch (current.kind) {
     case 'create': {
@@ -878,13 +877,12 @@ export function resolveInteractionSession(
       }
       const snapped = getSnappedRect(
         { x: pointer.x, y: pointer.y, width: 0, height: 0 },
-        current.siblingItems, stageBounds, threshold, cache
+        current.snap, threshold
       );
       const snappedPointer = { x: snapped.rect.x, y: snapped.rect.y };
       const resolved = shouldSquare ? constrainToSquare(current.pointerStart, snappedPointer) : snappedPointer;
       return {
         ...current,
-        snapCache: cache,
         previewItem: getCreatePreview(current.tool, current.pointerStart, resolved),
         guides: snapped.guides,
       };
@@ -908,40 +906,31 @@ export function resolveInteractionSession(
           resolvedPointer = { ...pointer, x: current.pointerStart.x };
         }
       }
-      const next = solveDragSession(
-        current.originalItem,
-        current.pointerStart,
-        resolvedPointer,
-        current.siblingItems,
-        stageBounds,
-        !current.snapDisabled,
-        threshold,
-        cache
-      );
+      const next = solveDragSession({
+        item: current.originalItem,
+        pointerStart: current.pointerStart,
+        pointer: resolvedPointer,
+        snap: snapTo(current.snap),
+      });
       return {
         ...current,
         leftClickSlop: true,
-        snapCache: cache,
         axisLock,
         previewItem: next.item,
         guides: next.guides,
       };
     }
     case 'resize': {
-      const next = solveResizeSession(
-        current.originalItem as ShapeItem,
-        current.handle,
+      const next = solveResizeSession({
+        item: current.originalItem as ShapeItem,
+        handle: current.handle,
         pointer,
-        current.pointerOffset,
-        current.siblingItems,
-        stageBounds,
-        !current.snapDisabled,
-        threshold,
-        cache,
-        Boolean(currentWithModifiers.shiftConstrain),
-        Boolean(currentWithModifiers.scaleContents)
-      );
-      return { ...current, snapCache: cache, previewItem: next.item, guides: next.guides };
+        pointerOffset: current.pointerOffset,
+        snap: snapTo(current.snap),
+        shiftConstrain: Boolean(currentWithModifiers.shiftConstrain),
+        scaleContents: Boolean(currentWithModifiers.scaleContents),
+      });
+      return { ...current, previewItem: next.item, guides: next.guides };
     }
     case 'rotate': {
       const next = solveRotateSession(
@@ -953,18 +942,14 @@ export function resolveInteractionSession(
       return { ...current, previewItem: next.item, guides: [] };
     }
     case 'polygon-vertex': {
-      const next = solvePolygonVertexSession(
-        current.originalItem as PolygonCanvasItem,
-        current.vertexIndex,
+      const next = solvePolygonVertexSession({
+        item: current.originalItem as PolygonCanvasItem,
+        vertexIndex: current.vertexIndex,
         pointer,
-        current.pointerOffset,
-        current.siblingItems,
-        stageBounds,
-        !current.snapDisabled,
-        threshold,
-        cache
-      );
-      return { ...current, snapCache: cache, previewItem: next.item, guides: next.guides };
+        pointerOffset: current.pointerOffset,
+        snap: snapTo(current.snap),
+      });
+      return { ...current, previewItem: next.item, guides: next.guides };
     }
     case 'marquee':
       return { ...current, currentPointer: pointer };
@@ -1001,7 +986,7 @@ export function resolveInteractionSession(
       };
       const snapped = current.snapDisabled
         ? { rect: rawSnapRect, guides: [] }
-        : getSnappedRect(rawSnapRect, current.siblingItems, stageBounds, threshold, cache);
+        : getSnappedRect(rawSnapRect, current.snap, threshold);
       const snapDeltaX = snapped.rect.x - rawSnapRect.x;
       const snapDeltaY = snapped.rect.y - rawSnapRect.y;
       const totalDeltaX = dragDeltaX + snapDeltaX;
@@ -1009,7 +994,6 @@ export function resolveInteractionSession(
       return {
         ...current,
         leftClickSlop: true,
-        snapCache: cache,
         axisLock,
         currentPointer: {
           x: current.pointerStart.x + totalDeltaX,
@@ -1088,14 +1072,7 @@ export function resolveInteractionSession(
         };
       }
       const rawRect = getGroupResizeRect(current.bounds, current.handle, constrainGroupPointer(handlePointer));
-      const snapped = getResizeSnappedRect(
-        rawRect,
-        current.siblingItems,
-        stageBounds,
-        current.handle,
-        threshold,
-        cache
-      );
+      const snapped = getResizeSnappedRect(rawRect, current.snap, current.handle, threshold);
       // When the aspect ratio is locked, snapping edges independently would
       // stretch the selection across the snap band, so re-lock it proportionally.
       const resolved = groupRatioAnchor
@@ -1108,7 +1085,6 @@ export function resolveInteractionSession(
       );
       return {
         ...current,
-        snapCache: cache,
         currentPointer: resolvedPointer,
         guides: resolved.guides,
         previewItems: buildPreviews(resolvedPointer),

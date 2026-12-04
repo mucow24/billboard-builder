@@ -35,7 +35,7 @@ import {
   moveEdgesForHandle,
   type ResizeHandle,
 } from '../../geometry/handles';
-import { getSnappedRect, isMultipleOf90, SNAP_THRESHOLD, type SnapCandidateCache } from './snapping';
+import { getSnappedRect, isMultipleOf90, snapValue, type Snap } from '../../geometry/snapping';
 import { measureWordWrappedTextHeight } from '../textMeasurement';
 
 export interface InteractionItemPreview {
@@ -158,60 +158,6 @@ function getCenter(item: CanvasItem) {
   );
 }
 
-function buildSnapCandidates(
-  siblingItems: CanvasItem[],
-  stageRect: SnapRect
-) {
-  const vertical = [0, stageRect.width / 2, stageRect.width];
-  const horizontal = [0, stageRect.height / 2, stageRect.height];
-
-  for (const sibling of siblingItems) {
-    const rect = getItemAABB(sibling);
-    vertical.push(rect.x, rect.x + rect.width / 2, rect.x + rect.width);
-    horizontal.push(rect.y, rect.y + rect.height / 2, rect.y + rect.height);
-  }
-
-  return { vertical, horizontal };
-}
-
-function snapValue(
-  value: number,
-  orientation: 'vertical' | 'horizontal',
-  siblingItems: CanvasItem[],
-  stageRect: SnapRect,
-  threshold = SNAP_THRESHOLD,
-  cache?: SnapCandidateCache
-) {
-  const candidates = cache
-    ? cache[orientation]
-    : buildSnapCandidates(siblingItems, stageRect)[orientation];
-  let bestDelta: number | null = null;
-  let bestPosition: number | null = null;
-
-  for (const candidate of candidates) {
-    const delta = candidate - value;
-    if (Math.abs(delta) > threshold) {
-      continue;
-    }
-    if (bestDelta === null || Math.abs(delta) < Math.abs(bestDelta)) {
-      bestDelta = delta;
-      bestPosition = candidate;
-    }
-  }
-
-  if (bestDelta === null || bestPosition === null) {
-    return null;
-  }
-
-  return {
-    value: value + bestDelta,
-    guide: {
-      orientation,
-      position: bestPosition,
-    } as GuideLine,
-  };
-}
-
 function applyShapeFrame<T extends CanvasItem>(
   item: T,
   localRect: SnapRect
@@ -276,24 +222,26 @@ export function withPolygonGeometry(
   };
 }
 
-export function solveDragSession(
-  item: CanvasItem,
-  startPointer: Point,
-  currentPointer: Point,
-  siblingItems: CanvasItem[],
-  stageRect: SnapRect,
-  snapEnabled = true,
-  threshold?: number,
-  cache?: SnapCandidateCache
-): InteractionItemPreview {
-  const deltaX = currentPointer.x - startPointer.x;
-  const deltaY = currentPointer.y - startPointer.y;
+export function solveDragSession({
+  item,
+  pointerStart,
+  pointer,
+  snap,
+}: {
+  item: CanvasItem;
+  pointerStart: Point;
+  pointer: Point;
+  /** Null when snapping is off (Ctrl). */
+  snap: Snap | null;
+}): InteractionItemPreview {
+  const deltaX = pointer.x - pointerStart.x;
+  const deltaY = pointer.y - pointerStart.y;
 
   if (item.kind === 'polygon') {
     const moved = translateItem(item, deltaX, deltaY);
     const rawAABB = polygonBounds(moved.vertices);
-    const snapped = snapEnabled
-      ? getSnappedRect(rawAABB, siblingItems, stageRect, threshold, cache)
+    const snapped = snap
+      ? getSnappedRect(rawAABB, snap.candidates, snap.threshold)
       : { rect: rawAABB, guides: [] };
     const placed = translateItem(moved, snapped.rect.x - rawAABB.x, snapped.rect.y - rawAABB.y);
 
@@ -310,7 +258,7 @@ export function solveDragSession(
     width: aabb.width,
     height: aabb.height,
   };
-  const snapped = snapEnabled ? getSnappedRect(rawAABB, siblingItems, stageRect, threshold, cache) : { rect: rawAABB, guides: [] };
+  const snapped = snap ? getSnappedRect(rawAABB, snap.candidates, snap.threshold) : { rect: rawAABB, guides: [] };
   const snapDeltaX = snapped.rect.x - rawAABB.x;
   const snapDeltaY = snapped.rect.y - rawAABB.y;
 
@@ -390,20 +338,10 @@ function snapResizeEdge(
   axis: 'x' | 'y',
   origin: Point,
   rotation: number,
-  siblingItems: CanvasItem[],
-  stageRect: SnapRect,
-  threshold: number | undefined,
-  cache: SnapCandidateCache | undefined
+  snap: Snap
 ): { deltaLocal: number; guide: GuideLine } | null {
   const info = getStageEdgeInfo(localEdge, axis, origin, rotation);
-  const snapped = snapValue(
-    info.stageValue,
-    info.orientation,
-    siblingItems,
-    stageRect,
-    threshold,
-    cache
-  );
+  const snapped = snapValue(info.stageValue, info.orientation, snap.candidates, snap.threshold);
   if (!snapped) {
     return null;
   }
@@ -413,21 +351,26 @@ function snapResizeEdge(
   };
 }
 
-export function solveResizeSession(
-  item: CanvasItem,
-  handle: ResizeHandle,
-  pointer: Point,
-  pointerOffset: Point,
-  siblingItems: CanvasItem[],
-  stageRect: SnapRect,
-  snapEnabled = true,
-  threshold?: number,
-  cache?: SnapCandidateCache,
-  shiftConstrain = false,
+export function solveResizeSession({
+  item,
+  handle,
+  pointer,
+  pointerOffset,
+  snap,
+  shiftConstrain,
+  scaleContents,
+}: {
+  item: CanvasItem;
+  handle: ResizeHandle;
+  pointer: Point;
+  pointerOffset: Point;
+  /** Null when snapping is off (Ctrl). */
+  snap: Snap | null;
+  shiftConstrain: boolean;
   // Alt on a corner handle: the resize is proportional and the item's
   // pixel-sized settings (font size, outline, shadow...) scale with the box.
-  scaleContents = false
-): InteractionItemPreview {
+  scaleContents: boolean;
+}): InteractionItemPreview {
   const renderBox = getRenderBox(item);
   const scalesContents = scaleContents && isCornerResizeHandle(handle);
   const adjustedPointer = {
@@ -455,7 +398,7 @@ export function solveResizeSession(
   const guides: GuideLine[] = [];
   // The guides that came from snapping the top or bottom edge.
   const topBottomGuides: GuideLine[] = [];
-  if (snapEnabled && isMultipleOf90(item.rotation)) {
+  if (snap && isMultipleOf90(item.rotation)) {
     const origin = { x: renderBox.x, y: renderBox.y };
 
     if (shouldConstrain && isCornerResizeHandle(handle)) {
@@ -474,11 +417,11 @@ export function solveResizeSession(
 
       const snapX =
         Math.abs(spanX) > 1e-6
-          ? snapResizeEdge(ratioEdges[movingXEdge], 'x', origin, item.rotation, siblingItems, stageRect, threshold, cache)
+          ? snapResizeEdge(ratioEdges[movingXEdge], 'x', origin, item.rotation, snap)
           : null;
       const snapY =
         Math.abs(spanY) > 1e-6
-          ? snapResizeEdge(ratioEdges[movingYEdge], 'y', origin, item.rotation, siblingItems, stageRect, threshold, cache)
+          ? snapResizeEdge(ratioEdges[movingYEdge], 'y', origin, item.rotation, snap)
           : null;
 
       const options: { scale: number; guide: GuideLine }[] = [];
@@ -506,21 +449,21 @@ export function solveResizeSession(
       }
     } else {
       if (sides.left) {
-        const snapped = snapResizeEdge(ratioEdges.left, 'x', origin, item.rotation, siblingItems, stageRect, threshold, cache);
+        const snapped = snapResizeEdge(ratioEdges.left, 'x', origin, item.rotation, snap);
         if (snapped) {
           ratioEdges.left += snapped.deltaLocal;
           guides.push(snapped.guide);
         }
       }
       if (sides.right) {
-        const snapped = snapResizeEdge(ratioEdges.right, 'x', origin, item.rotation, siblingItems, stageRect, threshold, cache);
+        const snapped = snapResizeEdge(ratioEdges.right, 'x', origin, item.rotation, snap);
         if (snapped) {
           ratioEdges.right += snapped.deltaLocal;
           guides.push(snapped.guide);
         }
       }
       if (sides.top) {
-        const snapped = snapResizeEdge(ratioEdges.top, 'y', origin, item.rotation, siblingItems, stageRect, threshold, cache);
+        const snapped = snapResizeEdge(ratioEdges.top, 'y', origin, item.rotation, snap);
         if (snapped) {
           ratioEdges.top += snapped.deltaLocal;
           guides.push(snapped.guide);
@@ -528,7 +471,7 @@ export function solveResizeSession(
         }
       }
       if (sides.bottom) {
-        const snapped = snapResizeEdge(ratioEdges.bottom, 'y', origin, item.rotation, siblingItems, stageRect, threshold, cache);
+        const snapped = snapResizeEdge(ratioEdges.bottom, 'y', origin, item.rotation, snap);
         if (snapped) {
           ratioEdges.bottom += snapped.deltaLocal;
           guides.push(snapped.guide);
@@ -656,17 +599,20 @@ export function solveRotateSession(
  * chain) has one neighbor, so a two-vertex line's endpoint aligns to its
  * opposite end.
  */
-export function solvePolygonVertexSession(
-  item: PolygonCanvasItem,
-  vertexIndex: number,
-  pointer: Point,
-  pointerOffset: Point,
-  siblingItems: CanvasItem[],
-  stageRect: SnapRect,
-  snapEnabled = true,
-  threshold = SNAP_THRESHOLD,
-  cache?: SnapCandidateCache
-): InteractionItemPreview {
+export function solvePolygonVertexSession({
+  item,
+  vertexIndex,
+  pointer,
+  pointerOffset,
+  snap,
+}: {
+  item: PolygonCanvasItem;
+  vertexIndex: number;
+  pointer: Point;
+  pointerOffset: Point;
+  /** Null when snapping is off (Ctrl). */
+  snap: Snap | null;
+}): InteractionItemPreview {
   const vertexCount = item.vertices.length;
   if (vertexIndex < 0 || vertexIndex >= vertexCount) {
     return { item, guides: [] };
@@ -677,13 +623,11 @@ export function solvePolygonVertexSession(
   };
   // A point, not a small box around it: a box's outer edges snap too, and
   // would land the vertex beside the guide it shows.
-  const snapped = snapEnabled
+  const snapped = snap
     ? getSnappedRect(
         { x: adjustedPointer.x, y: adjustedPointer.y, width: 0, height: 0 },
-        siblingItems,
-        stageRect,
-        threshold,
-        cache
+        snap.candidates,
+        snap.threshold
       )
     : { rect: { x: adjustedPointer.x, y: adjustedPointer.y, width: 0, height: 0 }, guides: [] };
   const nextPoint = {
@@ -691,21 +635,21 @@ export function solvePolygonVertexSession(
     y: snapped.rect.y,
   };
   const guides = [...snapped.guides];
-  if (snapEnabled) {
+  if (snap) {
     // A closed ring wraps around; an open chain's ends do not.
     const neighborIndices = item.closed
       ? [(vertexIndex + vertexCount - 1) % vertexCount, (vertexIndex + 1) % vertexCount]
       : [vertexIndex - 1, vertexIndex + 1].filter((index) => index >= 0 && index < vertexCount);
     const neighbors = neighborIndices.map((index) => item.vertices[index]);
     for (const anchor of neighbors) {
-      if (Math.abs(nextPoint.y - anchor.y) <= threshold) {
+      if (Math.abs(nextPoint.y - anchor.y) <= snap.threshold) {
         nextPoint.y = anchor.y;
         guides.push({ orientation: 'horizontal', position: anchor.y });
         break;
       }
     }
     for (const anchor of neighbors) {
-      if (Math.abs(nextPoint.x - anchor.x) <= threshold) {
+      if (Math.abs(nextPoint.x - anchor.x) <= snap.threshold) {
         nextPoint.x = anchor.x;
         guides.push({ orientation: 'vertical', position: anchor.x });
         break;

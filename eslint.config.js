@@ -102,7 +102,7 @@ export const sizeDebt = [
   'src/editor/rendering/stage/PixiItemLayer.tsx', // 1,170 of 500. TEMPORARY until 4.2.
   'src/editor/rendering/stage/canvasTestApi.ts', // 534 of 500. TEMPORARY until C5.
   'src/editor/rendering/interaction/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.
-  'src/editor/rendering/interaction/interactionGeometry.test.ts', // 1,241 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
+  'src/editor/rendering/interaction/interactionGeometry.test.ts', // 1,213 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
 ];
 
 // Syntax no file may contain: see the block that uses it below.
@@ -120,10 +120,13 @@ const testSyntaxGuards = [
 
 // The directories where no parameter, destructured field or member is
 // optional or defaulted, each from the step of the plan to A that created or
-// rewrote it: geometry and the stage's overlays from E4.
+// rewrote it: geometry and the stage's overlays from E4; crop mode's geometry
+// from E5, which moved snapping into geometry and rewrote crop's snapping, until
+// the rule covers the whole of interaction/.
 export const requiredParameterDirectories = [
   'src/editor/geometry/**/*.{ts,tsx}',
   'src/editor/rendering/stage/overlays/**/*.{ts,tsx}',
+  'src/editor/rendering/interaction/imageCropGeometry.ts',
 ];
 
 const requiredParameterMessage =

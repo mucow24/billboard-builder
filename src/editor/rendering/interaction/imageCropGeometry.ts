@@ -1,7 +1,6 @@
 import { createFullImageCropRect } from '../../document/documentDefaults';
 import { bakeItemScale } from '../../document/itemScale';
 import type {
-  CanvasItem,
   GuideLine,
   ImageCanvasItem,
   ImageSourceTransform,
@@ -11,11 +10,13 @@ import { buildVisibleImageCropFromSourceTransform } from '../../geometry/imagePr
 import { getCommitChanges } from './interactionSession';
 import { getItemAABB } from './selectionGeometry';
 import {
-  buildCandidateCache,
+  buildSnapCandidates,
   getResizeSnappedRect,
   getSnappedRect,
   isMultipleOf90,
-} from './snapping';
+  type Snap,
+  type SnapCandidates,
+} from '../../geometry/snapping';
 import { handleSides, moveEdgesForHandle, type ResizeHandle } from '../../geometry/handles';
 import { localToStage, stageToLocal, type Point } from '../../geometry/transform2d';
 
@@ -92,14 +93,12 @@ export function buildCroppedImagePreviewItem(
 
 /**
  * The full image's four edges as snap lines in the crop frame's own axes.
- * Empty when the image is turned inside the frame by anything other than a
+ * None when the image is turned inside the frame by anything other than a
  * quarter turn: its edges are then not parallel to the frame's.
  */
-function getImageEdgeLines(
-  sourceTransform: ImageSourceTransform,
-): { orientation: 'vertical' | 'horizontal'; position: number }[] {
+function getImageEdgeLines(sourceTransform: ImageSourceTransform): SnapCandidates {
   if (!isMultipleOf90(sourceTransform.rotation)) {
-    return [];
+    return { vertical: [], horizontal: [] };
   }
   const origin = { x: sourceTransform.x, y: sourceTransform.y };
   const opposite = localToStage(
@@ -107,33 +106,71 @@ function getImageEdgeLines(
     origin,
     sourceTransform.rotation,
   );
-  return [
-    { orientation: 'vertical', position: origin.x },
-    { orientation: 'vertical', position: opposite.x },
-    { orientation: 'horizontal', position: origin.y },
-    { orientation: 'horizontal', position: opposite.y },
-  ];
+  return { vertical: [origin.x, opposite.x], horizontal: [origin.y, opposite.y] };
+}
+
+function isUpright(item: ImageCanvasItem): boolean {
+  return Math.abs(item.rotation) < 0.001;
+}
+
+/**
+ * The lines a crop resize snaps to, built once at the press. Snapping runs in
+ * the crop frame's own axes (origin at the frame's top-left corner, turned
+ * with the item), where the frame's edges are axis-aligned whatever the
+ * item's rotation. The stage's and the siblings' lines are axis-aligned on
+ * the stage, so they only line up with the edges of an upright frame: they
+ * are moved into its axes by subtracting its corner, which resizeImageCrop
+ * adds back to the guides. The image's own edges come last, so that a stage
+ * or sibling line wins a tie with one.
+ */
+export function buildCropResizeSnapCandidates(
+  baseItem: ImageCanvasItem,
+  siblingBoxes: SnapRect[],
+  stageRect: SnapRect,
+): SnapCandidates {
+  const frame = bakeItemScale(baseItem);
+  const imageEdges = getImageEdgeLines(frame.sourceTransform);
+  if (!isUpright(frame)) {
+    return imageEdges;
+  }
+  const stageLines = buildSnapCandidates(siblingBoxes, stageRect);
+  return {
+    vertical: [...stageLines.vertical.map((position) => position - frame.x), ...imageEdges.vertical],
+    horizontal: [...stageLines.horizontal.map((position) => position - frame.y), ...imageEdges.horizontal],
+  };
+}
+
+/**
+ * The lines a pan under the crop snaps to, built once at the press: the
+ * stage's and the other items', as an ordinary move has, then the crop
+ * frame's, which stays put while the picture slides under it. Not the
+ * frame's when the item is rotated: its bounding box then lines up with none
+ * of its real edges, so a snap to it would show a guide without making
+ * anything flush.
+ */
+export function buildCropPanSnapCandidates(
+  baseItem: ImageCanvasItem,
+  siblingBoxes: SnapRect[],
+  stageRect: SnapRect,
+): SnapCandidates {
+  const candidates = buildSnapCandidates(siblingBoxes, stageRect);
+  if (isUpright(baseItem)) {
+    const frame = getItemAABB(baseItem);
+    candidates.vertical.push(frame.x, frame.x + frame.width / 2, frame.x + frame.width);
+    candidates.horizontal.push(frame.y, frame.y + frame.height / 2, frame.y + frame.height);
+  }
+  return candidates;
 }
 
 export function resizeImageCrop(params: {
   baseItem: ImageCanvasItem;
   handle: ResizeHandle;
   pointer: Point;
-  pointerOffset?: Point;
-  siblingItems: CanvasItem[];
-  snapEnabled?: boolean;
-  stageRect: SnapRect;
-  threshold?: number;
+  pointerOffset: Point;
+  /** buildCropResizeSnapCandidates' lines, or null when snapping is off (Ctrl). */
+  snap: Snap | null;
 }) {
-  const {
-    handle,
-    pointer,
-    pointerOffset = { x: 0, y: 0 },
-    siblingItems,
-    snapEnabled = true,
-    stageRect,
-    threshold,
-  } = params;
+  const { handle, pointer, pointerOffset, snap } = params;
   // The edges that stay put are where the box is drawn.
   const baseItem = bakeItemScale(params.baseItem);
   const adjustedPointer = {
@@ -168,32 +205,14 @@ export function resizeImageCrop(params: {
   }
 
   let guides: GuideLine[] = [];
-  if (snapEnabled) {
-    // Snapping runs in the crop frame's own axes (origin at the frame's
-    // top-left corner, turned with the item), where the frame's edges are
-    // axis-aligned whatever the item's rotation.
-    const frameIsUpright = Math.abs(baseItem.rotation) < 0.001;
-    const lines: ReturnType<typeof getImageEdgeLines> = [];
-    if (frameIsUpright) {
-      // The stage's and the siblings' guides are axis-aligned on the stage,
-      // so they only line up with the edges of an upright frame.
-      for (const line of buildCandidateCache(siblingItems, stageRect).lines) {
-        lines.push({
-          orientation: line.orientation,
-          position:
-            line.position - (line.orientation === 'vertical' ? baseItem.x : baseItem.y),
-        });
-      }
-    }
-    // Last, so that a stage or sibling guide wins a tie with an image edge.
-    lines.push(...getImageEdgeLines(baseItem.sourceTransform));
+  if (snap) {
+    // In the crop frame's own axes: see buildCropResizeSnapCandidates.
+    const frameIsUpright = isUpright(baseItem);
     const snapped = getResizeSnappedRect(
       { x: left, y: top, width: right - left, height: bottom - top },
-      siblingItems,
-      stageRect,
+      snap.candidates,
       handle,
-      threshold,
-      { lines, vertical: [], horizontal: [] },
+      snap.threshold,
     );
     left = snapped.rect.x;
     top = snapped.rect.y;
@@ -251,20 +270,10 @@ export function panImageUnderCrop(params: {
   baseItem: ImageCanvasItem;
   pointerStart: Point;
   pointer: Point;
-  siblingItems: CanvasItem[];
-  snapEnabled?: boolean;
-  stageRect: SnapRect;
-  threshold?: number;
+  /** buildCropPanSnapCandidates' lines, or null when snapping is off (Ctrl). */
+  snap: Snap | null;
 }) {
-  const {
-    baseItem,
-    pointer,
-    pointerStart,
-    siblingItems,
-    snapEnabled = true,
-    stageRect,
-    threshold,
-  } = params;
+  const { baseItem, pointer, pointerStart, snap } = params;
   const panBy = (stageDelta: Point) => {
     const deltaLocal = stageToLocal(stageDelta, { x: 0, y: 0 }, baseItem.rotation);
     return buildImagePreviewItem(baseItem, {
@@ -280,29 +289,10 @@ export function panImageUnderCrop(params: {
   let previewItem = panBy(stageDelta);
   let guides: GuideLine[] = [];
 
-  if (snapEnabled) {
-    // Snap the whole picture's bounding box, as an ordinary move does, to
-    // the stage and the other items. The cache is built fresh on every move
-    // (as in resizeImageCrop), so adding lines to it below is safe; if it is
-    // ever built once per gesture, the additions must move with it.
-    const cache = buildCandidateCache(siblingItems, stageRect);
-    // Also snap to the crop frame, which stays put while the picture slides
-    // under it. Not when the item is rotated: the frame's bounding box then
-    // lines up with none of its real edges, so a snap to it would show a
-    // guide without making anything flush.
-    if (Math.abs(baseItem.rotation) < 0.001) {
-      const frame = getItemAABB(baseItem);
-      cache.lines.push(
-        { orientation: 'vertical', position: frame.x },
-        { orientation: 'vertical', position: frame.x + frame.width / 2 },
-        { orientation: 'vertical', position: frame.x + frame.width },
-        { orientation: 'horizontal', position: frame.y },
-        { orientation: 'horizontal', position: frame.y + frame.height / 2 },
-        { orientation: 'horizontal', position: frame.y + frame.height },
-      );
-    }
+  if (snap) {
+    // Snap the whole picture's bounding box, as an ordinary move does.
     const rawRect = getItemAABB(buildFullImageTransformItem(previewItem));
-    const snapped = getSnappedRect(rawRect, siblingItems, stageRect, threshold, cache);
+    const snapped = getSnappedRect(rawRect, snap.candidates, snap.threshold);
     guides = snapped.guides;
     if (guides.length > 0) {
       previewItem = panBy({

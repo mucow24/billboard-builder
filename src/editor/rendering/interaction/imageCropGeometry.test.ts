@@ -2,16 +2,30 @@ import { describe, expect, it } from 'vitest';
 
 import { createImageItem, createRectangleItem } from '../../document/documentDefaults';
 import { bakeItemScale } from '../../document/itemScale';
+import type { CanvasItem, ImageCanvasItem, SnapRect } from '../../document/documentTypes';
 import {
+  buildCropPanSnapCandidates,
+  buildCropResizeSnapCandidates,
   buildCroppedImagePreviewItem,
   buildFullImageTransformItem,
   buildImageCropCommitChanges,
   panImageUnderCrop,
   resizeImageCrop,
 } from './imageCropGeometry';
+import { SNAP_THRESHOLD, type Snap } from '../../geometry/snapping';
 import { localToStage, stageToLocal } from '../../geometry/transform2d';
 import { getItemAABB } from './selectionGeometry';
 import { getRenderBox } from '../../geometry/renderBox';
+
+// Snapping for a crop gesture, with its lines built as useCropSession builds
+// them at the press.
+function resizeSnap(baseItem: ImageCanvasItem, siblings: CanvasItem[], stageRect: SnapRect, threshold = SNAP_THRESHOLD): Snap {
+  return { candidates: buildCropResizeSnapCandidates(baseItem, siblings.map(getItemAABB), stageRect), threshold };
+}
+
+function panSnap(baseItem: ImageCanvasItem, siblings: CanvasItem[], stageRect: SnapRect, threshold = SNAP_THRESHOLD): Snap {
+  return { candidates: buildCropPanSnapCandidates(baseItem, siblings.map(getItemAABB), stageRect), threshold };
+}
 
 describe('image crop geometry', () => {
   it('derives the full image transform item from a cropped visible image', () => {
@@ -155,9 +169,8 @@ describe('image crop geometry', () => {
       baseItem: item,
       handle: 'middle-right',
       pointer: { x: 150, y: 30 },
-      siblingItems: [],
-      snapEnabled: false,
-      stageRect: { x: 0, y: 0, width: 300, height: 200 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: null,
     });
 
     expect(resized.crop).toMatchObject({
@@ -217,8 +230,8 @@ describe('image crop geometry', () => {
       baseItem: item,
       handle: 'middle-right',
       pointer: { x: 126, y: 35 },
-      siblingItems: [sibling],
-      stageRect: { x: 0, y: 0, width: 300, height: 200 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: resizeSnap(item, [sibling], { x: 0, y: 0, width: 300, height: 200 }),
     });
 
     expect(snapped.crop.width).toBeCloseTo(112, 10);
@@ -231,9 +244,8 @@ describe('image crop geometry', () => {
       baseItem: item,
       handle: 'middle-right',
       pointer: { x: 126, y: 35 },
-      siblingItems: [sibling],
-      snapEnabled: false,
-      stageRect: { x: 0, y: 0, width: 300, height: 200 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: null,
     });
 
     expect(unsnapped.crop.width).toBeCloseTo(106, 10);
@@ -276,8 +288,7 @@ describe('image crop geometry', () => {
       handle: 'middle-right',
       pointer: { x: 123, y: 35 },
       pointerOffset: { x: -5, y: 0 },
-      siblingItems: [sibling],
-      stageRect: { x: 0, y: 0, width: 300, height: 200 },
+      snap: resizeSnap(item, [sibling], { x: 0, y: 0, width: 300, height: 200 }),
     });
 
     expect(snapped.crop.width).toBeCloseTo(112, 10);
@@ -319,8 +330,8 @@ describe('image crop geometry', () => {
         baseItem: item,
         handle: 'middle-right',
         pointer: framePoint(item, 144, 25),
-        siblingItems: [],
-        stageRect,
+        pointerOffset: { x: 0, y: 0 },
+        snap: resizeSnap(item, [], stageRect),
       });
 
       expect(snapped.crop.x).toBeCloseTo(20, 10);
@@ -345,8 +356,8 @@ describe('image crop geometry', () => {
           baseItem: item,
           handle: 'top-left',
           pointer: framePoint(item, localX, 3),
-          siblingItems: [],
-          stageRect,
+          pointerOffset: { x: 0, y: 0 },
+          snap: resizeSnap(item, [], stageRect),
         });
 
         expect(snapped.crop.x).toBeCloseTo(0, 10);
@@ -366,8 +377,8 @@ describe('image crop geometry', () => {
         baseItem: item,
         handle: 'middle-right',
         pointer: framePoint(item, 152, 25),
-        siblingItems: [],
-        stageRect,
+        pointerOffset: { x: 0, y: 0 },
+        snap: resizeSnap(item, [], stageRect),
       });
       expect(far.previewItem.width).toBeCloseTo(152, 10);
       expect(far.guides).toEqual([]);
@@ -376,9 +387,8 @@ describe('image crop geometry', () => {
         baseItem: item,
         handle: 'middle-right',
         pointer: framePoint(item, 144, 25),
-        siblingItems: [],
-        snapEnabled: false,
-        stageRect,
+        pointerOffset: { x: 0, y: 0 },
+        snap: null,
       });
       expect(off.previewItem.width).toBeCloseTo(144, 10);
       expect(off.guides).toEqual([]);
@@ -395,8 +405,8 @@ describe('image crop geometry', () => {
         baseItem: item,
         handle: 'middle-right',
         pointer: { x: 151, y: 150 },
-        siblingItems: [sibling],
-        stageRect,
+        pointerOffset: { x: 0, y: 0 },
+        snap: resizeSnap(item, [sibling], stageRect),
       });
 
       const expected = stageToLocal({ x: 151, y: 150 }, { x: item.x, y: item.y }, item.rotation);
@@ -415,8 +425,8 @@ describe('image crop geometry', () => {
         baseItem: item,
         handle: 'bottom-right',
         pointer: framePoint(item, 63, 156),
-        siblingItems: [],
-        stageRect,
+        pointerOffset: { x: 0, y: 0 },
+        snap: resizeSnap(item, [], stageRect),
       });
 
       expect(snapped.previewItem.width).toBeCloseTo(60, 10);
@@ -432,8 +442,8 @@ describe('image crop geometry', () => {
           baseItem: item,
           handle: 'middle-right',
           pointer: framePoint(item, 144, 25),
-          siblingItems: [],
-          stageRect,
+          pointerOffset: { x: 0, y: 0 },
+          snap: resizeSnap(item, [], stageRect),
         });
 
         expect(resized.previewItem.width).toBeCloseTo(144, 10);
@@ -471,9 +481,7 @@ describe('image crop geometry', () => {
       baseItem: item,
       pointerStart: { x: 40, y: 30 },
       pointer: { x: 50, y: 40 },
-      siblingItems: [],
-      snapEnabled: false,
-      stageRect: { x: 0, y: 0, width: 300, height: 200 },
+      snap: null,
     });
 
     expect(panned.crop).toMatchObject({
@@ -533,9 +541,7 @@ describe('image crop geometry', () => {
       baseItem: item,
       pointerStart: { x: 40, y: 30 },
       pointer: { x: 50, y: 40 },
-      siblingItems: [],
-      snapEnabled: false,
-      stageRect: { x: 0, y: 0, width: 300, height: 200 },
+      snap: null,
     });
 
     expect(panned.crop).toMatchObject({
@@ -585,8 +591,7 @@ describe('image crop geometry', () => {
         baseItem: createCroppedItem(),
         pointerStart: { x: 40, y: 30 },
         pointer: { x: 167, y: 30 },
-        siblingItems: [sibling],
-        stageRect,
+        snap: panSnap(createCroppedItem(), [sibling], stageRect),
       });
 
       expect(panned.guides).toEqual([{ orientation: 'vertical', position: 300 }]);
@@ -603,8 +608,7 @@ describe('image crop geometry', () => {
         baseItem: createCroppedItem(),
         pointerStart: { x: 40, y: 30 },
         pointer: { x: 57, y: 34 },
-        siblingItems: [],
-        stageRect,
+        snap: panSnap(createCroppedItem(), [], stageRect),
       });
 
       expect(panned.guides.map((guide) => guide.orientation)).toEqual(['vertical', 'horizontal']);
@@ -619,8 +623,7 @@ describe('image crop geometry', () => {
         baseItem: createCroppedItem(),
         pointerStart: { x: 40, y: 30 },
         pointer: { x: 265, y: 30 },
-        siblingItems: [],
-        stageRect,
+        snap: panSnap(createCroppedItem(), [], stageRect),
       });
 
       expect(panned.guides).toEqual([{ orientation: 'vertical', position: 400 }]);
@@ -628,15 +631,11 @@ describe('image crop geometry', () => {
     });
 
     it('leaves the pan alone when snapping is off', () => {
-      const sibling = createRectangleItem({ x: 300, y: 200, width: 50, height: 50 });
-
       const panned = panImageUnderCrop({
         baseItem: createCroppedItem(),
         pointerStart: { x: 40, y: 30 },
         pointer: { x: 167, y: 30 },
-        siblingItems: [sibling],
-        snapEnabled: false,
-        stageRect,
+        snap: null,
       });
 
       expect(panned.guides).toEqual([]);
@@ -650,9 +649,7 @@ describe('image crop geometry', () => {
         baseItem: createCroppedItem(),
         pointerStart: { x: 40, y: 30 },
         pointer: { x: 167, y: 30 },
-        siblingItems: [sibling],
-        stageRect,
-        threshold: 2,
+        snap: panSnap(createCroppedItem(), [sibling], stageRect, 2),
       });
 
       expect(panned.guides).toEqual([]);
@@ -667,9 +664,7 @@ describe('image crop geometry', () => {
         panImageUnderCrop({
           baseItem: item,
           ...pan,
-          siblingItems: [],
-          snapEnabled: false,
-          stageRect: largeStageRect,
+          snap: null,
         }).fullImageItem,
       );
       const guideX = unsnapped.x + unsnapped.width + 2;
@@ -678,9 +673,7 @@ describe('image crop geometry', () => {
       const panned = panImageUnderCrop({
         baseItem: item,
         ...pan,
-        siblingItems: [sibling],
-        stageRect: largeStageRect,
-        threshold: 3,
+        snap: panSnap(item, [sibling], largeStageRect, 3),
       });
 
       const snapped = getItemAABB(panned.fullImageItem);
@@ -700,10 +693,7 @@ describe('image crop geometry', () => {
           baseItem: item,
           pointerStart,
           pointer,
-          siblingItems: [],
-          snapEnabled,
-          stageRect: largeStageRect,
-          threshold: 3,
+          snap: snapEnabled ? panSnap(item, [], largeStageRect, 3) : null,
         });
       // Pan so the picture's bounding box ends 2 px from the frame's
       // bounding box, well inside the threshold.
@@ -724,8 +714,6 @@ describe('image crop geometry', () => {
   // width and height alone. The box is drawn at width * scaleX by
   // height * scaleY, and sourceTransform is in those drawn units.
   describe('an image scaled with Width % and Height %', () => {
-    const stageRect = { x: 0, y: 0, width: 400, height: 300 };
-
     // An 80x45 box at 200%, drawn 160x90 at (30,20). The whole picture
     // (160x90 pixels) is drawn 320x180 from (-10,0), so the box shows
     // pixels (20,10) to (100,55).
@@ -774,9 +762,7 @@ describe('image crop geometry', () => {
         baseItem: createScaledItem(),
         pointerStart: { x: 100, y: 60 },
         pointer: { x: 110, y: 64 },
-        siblingItems: [],
-        snapEnabled: false,
-        stageRect,
+        snap: null,
       });
 
       expect(getRenderBox(panned.previewItem)).toEqual({ x: 30, y: 20, width: 160, height: 90 });
@@ -795,9 +781,8 @@ describe('image crop geometry', () => {
         baseItem: createScaledItem(),
         handle: 'top-left',
         pointer: { x: 50, y: 30 },
-        siblingItems: [],
-        snapEnabled: false,
-        stageRect,
+        pointerOffset: { x: 0, y: 0 },
+        snap: null,
       });
 
       // The right edge stays at x=190 and the bottom at y=110.
@@ -826,9 +811,7 @@ describe('image crop geometry', () => {
         baseItem: bakeItemScale(item),
         pointerStart: { x: 100, y: 60 },
         pointer: { x: 110, y: 64 },
-        siblingItems: [],
-        snapEnabled: false,
-        stageRect,
+        snap: null,
       });
 
       expect(buildImageCropCommitChanges(item, panned.previewItem)).toEqual({
@@ -850,9 +833,8 @@ describe('image crop geometry', () => {
         baseItem: bakeItemScale(item),
         handle: 'top-left',
         pointer: { x: 50, y: 30 },
-        siblingItems: [],
-        snapEnabled: false,
-        stageRect,
+        pointerOffset: { x: 0, y: 0 },
+        snap: null,
       });
 
       const changes = buildImageCropCommitChanges(item, resized.previewItem);

@@ -4,7 +4,8 @@ import type { CanvasPointerEvent, CanvasRendererHandle } from '../renderer/canva
 import { isCreateTool } from './interactionGeometry';
 import type { ResizeHandle } from '../../geometry/handles';
 import { type Point } from '../../geometry/transform2d';
-import { getSelectionRenderBounds } from './selectionGeometry';
+import { buildSnapCandidates } from '../../geometry/snapping';
+import { getItemAABB, getSelectionRenderBounds } from './selectionGeometry';
 import {
   buildInteractionCommit,
   PICKUP_DRAG_THRESHOLD,
@@ -206,8 +207,15 @@ export function useCanvasInteractionSession({
 
   const resolveSession = useCallback(
     (current: InteractionSession, pointer: Point): InteractionSession =>
-      resolveInteractionSession(current as SessionWithModifiers, pointer, { stageBounds, zoom: viewport.zoom }),
-    [stageBounds, viewport.zoom]
+      resolveInteractionSession(current as SessionWithModifiers, pointer, { zoom: viewport.zoom }),
+    [viewport.zoom]
+  );
+
+  // The lines a gesture snaps to: the stage's, and those of the items it does
+  // not move. Built once, at the press, and carried in the session.
+  const snapCandidatesFor = useCallback(
+    (siblings: CanvasItem[]) => buildSnapCandidates(siblings.map(getItemAABB), stageBounds),
+    [stageBounds]
   );
 
   const {
@@ -457,10 +465,10 @@ export function useCanvasInteractionSession({
 
     return createGroupDragSession(pointer, {
       selectedItems: groupItems,
-      siblingItems: orderedItems.filter((entry) => !groupLeafIds.has(entry.id)),
+      snap: snapCandidatesFor(orderedItems.filter((entry) => !groupLeafIds.has(entry.id))),
       activeSelectionFrame: groupRenderBounds ? { bounds: groupRenderBounds, rotation: 0 } : null,
     });
-  }, [document.nodes, orderedItems, renderedItems]);
+  }, [document.nodes, orderedItems, renderedItems, snapCandidatesFor]);
 
   const createSelectedDragSession = useCallback((
     item: CanvasItem,
@@ -482,14 +490,14 @@ export function useCanvasInteractionSession({
       if (selectedItems.length > 1) {
         return createGroupDragSession(pointer, {
           selectedItems,
-          siblingItems: orderedItems.filter((entry) => !selectedLeafIdSet.has(entry.id)),
+          snap: snapCandidatesFor(orderedItems.filter((entry) => !selectedLeafIdSet.has(entry.id))),
           activeSelectionFrame,
         });
       }
       return createDragSession(
         item,
         pointer,
-        orderedItems.filter((entry) => entry.id !== item.id),
+        snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id)),
       );
     }
 
@@ -500,7 +508,7 @@ export function useCanvasInteractionSession({
     if (selectedItems.length > 1) {
       return createGroupDragSession(pointer, {
         selectedItems,
-        siblingItems: orderedItems.filter((entry) => !selectedLeafIdSet.has(entry.id)),
+        snap: snapCandidatesFor(orderedItems.filter((entry) => !selectedLeafIdSet.has(entry.id))),
         activeSelectionFrame,
       });
     }
@@ -509,7 +517,7 @@ export function useCanvasInteractionSession({
       return createDragSession(
         item,
         pointer,
-        orderedItems.filter((entry) => entry.id !== item.id),
+        snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id)),
       );
     }
 
@@ -525,6 +533,7 @@ export function useCanvasInteractionSession({
     selectedItems,
     selectedLeafIdSet,
     selectionFixed,
+    snapCandidatesFor,
   ]);
 
   // A pickup drag selects `selectionNodeId` and moves it in one gesture, so it
@@ -550,12 +559,12 @@ export function useCanvasInteractionSession({
       return createDragSession(
         item,
         pointer,
-        orderedItems.filter((entry) => entry.id !== item.id),
+        snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id)),
       );
     }
 
     return createGroupDragSessionForNode(selectionNodeId, pointer);
-  }, [createGroupDragSessionForNode, document.nodes, orderedItems]);
+  }, [createGroupDragSessionForNode, document.nodes, orderedItems, snapCandidatesFor]);
 
   const createPendingItemSession = useCallback((pending: PendingItemGesture) => (
     pending.kind === 'shift-toggle' || pending.kind === 'covered-selection'
@@ -927,25 +936,25 @@ export function useCanvasInteractionSession({
   }, [cancelLostGesture, hasActiveSession, hasCropInteraction, handleWindowMouseMove, handleWindowMouseUp, handleWindowPointerUp, hasPendingItemGesture, hasPendingMarquee]);
 
   const beginCreate = useCallback((tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>, pointer: Point) => {
-    updateSession(createCreateSession(tool, pointer, orderedItems));
-  }, [orderedItems, updateSession]);
+    updateSession(createCreateSession(tool, pointer, snapCandidatesFor(orderedItems)));
+  }, [orderedItems, snapCandidatesFor, updateSession]);
 
   const beginDrag = useCallback((item: CanvasItem, pointer: Point) => {
     if (item.kind === 'generator' || isItemLocked(item)) return;
-    updateSession(createDragSession(item, pointer, orderedItems.filter((entry) => entry.id !== item.id)));
-  }, [isItemLocked, orderedItems, updateSession]);
+    updateSession(createDragSession(item, pointer, snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id))));
+  }, [isItemLocked, orderedItems, snapCandidatesFor, updateSession]);
 
   const beginGroupDrag = useCallback((pointer: Point) => {
     if (selectionFixed) return;
     const nextSession = createGroupDragSession(pointer, {
       selectedItems,
-      siblingItems: orderedItems.filter((entry) => !selectedLeafIdSet.has(entry.id)),
+      snap: snapCandidatesFor(orderedItems.filter((entry) => !selectedLeafIdSet.has(entry.id))),
       activeSelectionFrame,
     });
     if (nextSession) {
       updateSession(nextSession);
     }
-  }, [activeSelectionFrame, orderedItems, selectedItems, selectedLeafIdSet, selectionFixed, updateSession]);
+  }, [activeSelectionFrame, orderedItems, snapCandidatesFor, selectedItems, selectedLeafIdSet, selectionFixed, updateSession]);
 
   // The handles are drawn by the Pixi scene, which commits after the DOM tree
   // (see useLatestCallbacks): a press on one right after a nudge or an undo
@@ -965,9 +974,9 @@ export function useCanvasInteractionSession({
     const item = currentRenderedItem(pressedItem);
     if (!item || isItemLocked(item) || (item as CanvasItem).kind === 'generator') return;
     updateSession(
-      createResizeSession(item, handle, pointer, orderedItems.filter((entry) => entry.id !== item.id))
+      createResizeSession(item, handle, pointer, snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id)))
     );
-  }, [currentRenderedItem, isItemLocked, orderedItems, updateSession]);
+  }, [currentRenderedItem, isItemLocked, orderedItems, snapCandidatesFor, updateSession]);
 
   const beginGroupResize = useCallback((
     handle: ResizeHandle,
@@ -976,31 +985,30 @@ export function useCanvasInteractionSession({
     if (selectionFixed) return;
     const nextSession = createGroupResizeSession(handle, pointer, {
       selectedItems,
-      siblingItems: orderedItems.filter((entry) => !selectedLeafIdSet.has(entry.id)),
+      snap: snapCandidatesFor(orderedItems.filter((entry) => !selectedLeafIdSet.has(entry.id))),
       activeSelectionFrame,
     });
     if (nextSession) {
       updateSession(nextSession);
     }
-  }, [activeSelectionFrame, orderedItems, selectedItems, selectedLeafIdSet, selectionFixed, updateSession]);
+  }, [activeSelectionFrame, orderedItems, snapCandidatesFor, selectedItems, selectedLeafIdSet, selectionFixed, updateSession]);
 
   const beginRotate = useCallback((pressedItem: ShapeItem, pointer: Point) => {
     const item = currentRenderedItem(pressedItem);
     if (!item || isItemLocked(item) || (item as CanvasItem).kind === 'generator') return;
-    updateSession(createRotateSession(item, pointer, orderedItems.filter((entry) => entry.id !== item.id)));
-  }, [currentRenderedItem, isItemLocked, orderedItems, updateSession]);
+    updateSession(createRotateSession(item, pointer));
+  }, [currentRenderedItem, isItemLocked, updateSession]);
 
   const beginGroupRotate = useCallback((pointer: Point) => {
     if (selectionFixed) return;
     const nextSession = createGroupRotateSession(pointer, {
       selectedItems,
-      siblingItems: orderedItems.filter((entry) => !selectedLeafIdSet.has(entry.id)),
       activeSelectionFrame,
     });
     if (nextSession) {
       updateSession(nextSession);
     }
-  }, [activeSelectionFrame, orderedItems, selectedItems, selectedLeafIdSet, selectionFixed, updateSession]);
+  }, [activeSelectionFrame, selectedItems, selectionFixed, updateSession]);
 
   const beginPolygonVertexHandle = useCallback((
     pressedItem: PolygonCanvasItem,
@@ -1013,12 +1021,12 @@ export function useCanvasInteractionSession({
       item,
       vertexIndex,
       pointer,
-      orderedItems.filter((entry) => entry.id !== item.id),
+      snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id)),
     );
     if (nextSession) {
       updateSession(nextSession);
     }
-  }, [currentRenderedItem, isItemLocked, orderedItems, updateSession]);
+  }, [currentRenderedItem, isItemLocked, orderedItems, snapCandidatesFor, updateSession]);
 
   const beginPolygonEdgeInsert = useCallback((
     pressedItem: PolygonCanvasItem,
@@ -1031,12 +1039,12 @@ export function useCanvasInteractionSession({
       item,
       edgeIndex,
       pointer,
-      orderedItems.filter((entry) => entry.id !== item.id),
+      snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id)),
     );
     if (nextSession) {
       updateSession(nextSession);
     }
-  }, [currentRenderedItem, isItemLocked, orderedItems, updateSession]);
+  }, [currentRenderedItem, isItemLocked, orderedItems, snapCandidatesFor, updateSession]);
 
   // Alt-click: select through the stack of items under the pointer, including
   // locked and covered ones. Purely a selection gesture: it never starts a
