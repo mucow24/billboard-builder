@@ -62,8 +62,9 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   canvas the GPU shows alone and with two or three more of its size alive. A
   timed action reports its longest frame (`frameMs`), its longest gap between
   frames (`gapMs`), the work of all its frames (`workMs`) and the whole wait
-  (`stallMs`: every gap longer than one vsync added up, which counts work done
-  outside Pixi's frames, as React's and the 2D canvas's are). A
+  (`stallMs`: what every gap longer than a frame and a 4 ms margin adds beyond
+  one frame, added up, which counts work done outside Pixi's frames, as React's
+  and the 2D canvas's are; `e2e/proof/frameStalls.ts`). A
   time is the best of its repeats. It fails when a measure spreads more than
   15% across the runs, or 25% for a time under 12 ms (the rule the baseline
   states). `--runs <n>` changes the count of runs, `--repeats <n>` (10 to 60)

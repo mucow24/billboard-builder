@@ -37,6 +37,7 @@ import type { CanvasLimitResult, MemoryPeak, TextureStats } from '../../src/edit
 import { beginCanvasDrag, clickItem, movePointerToCanvasPoint, releasePointer } from '../support/canvas';
 import { readState } from '../support/harness';
 import { expect, test } from '../support/test';
+import { stallMs } from './frameStalls';
 import {
   centreOn,
   fitCanvas,
@@ -123,17 +124,13 @@ interface Sample {
   stallMs: number;
 }
 
-/** One frame at 60 Hz, in ms. */
-const VSYNC_MS = 1000 / 60;
-
 /**
  * Runs `action` with every frame recorded from two frames before it to ten
  * after it. Returns the longest frame (tick start to readPixels); the longest
  * time between two frames' ends, which also holds the work React did between
  * them; the work of all the frames together, for work that one frame
- * starts and the next finishes; and the whole wait: every gap longer than one
- * vsync (`VSYNC_MS`) added up, which counts work done outside Pixi's frames
- * and spread over several of them.
+ * starts and the next finishes; and the whole wait (`stallMs`): what every gap
+ * longer than a frame, past a margin, adds beyond one frame.
  */
 async function measure(page: Page, action: () => Promise<void>): Promise<Sample> {
   await page.evaluate(() => window.__BB_TEST__!.rendererStats!.startFrames());
@@ -148,7 +145,7 @@ async function measure(page: Page, action: () => Promise<void>): Promise<Sample>
     frameMs: Math.max(...work),
     gapMs: Math.max(...gaps),
     workMs: work.reduce((sum, ms) => sum + ms, 0),
-    stallMs: gaps.filter((ms) => ms > VSYNC_MS).reduce((sum, ms) => sum + ms, 0),
+    stallMs: stallMs(gaps),
   };
 }
 
