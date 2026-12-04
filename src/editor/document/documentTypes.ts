@@ -1,3 +1,5 @@
+import type { GeneratorParams } from '../generators';
+
 export type CanvasTool =
   | 'select'
   | 'pan'
@@ -201,121 +203,6 @@ export interface LegacyLineCanvasItem extends Omit<BaseCanvasItem, 'kind'> {
   endX: number;
   endY: number;
 }
-
-export interface BandsGeneratorParams {
-  generatorType: 'bands';
-  bandColorA: string;
-  bandColorB: string;
-  shadowColor: string;
-  stripeCount: number;
-  stripeAngle: number;
-  stripeThickness: number;
-  stripeSpacingJitter: number;
-  stripeOffset: number;
-  stripeSkew: number;
-  stripeContrast: number;
-  stripeGlow: number;
-  seedOverride: number | null;
-  /**
-   * False only for layers saved before the bands were centered on the item.
-   * Those keep their old layout, so they look the same. Not a setting.
-   */
-  stripeCentered: boolean;
-}
-
-export interface BurstGeneratorParams {
-  generatorType: 'burst';
-  accentColor: string;
-  bandColorB: string;
-  burstRays: number;
-  burstScale: number;
-  opacity: number;
-  offsetX: number;
-  offsetY: number;
-  rotation: number;
-}
-
-export interface ZigzagsGeneratorParams {
-  generatorType: 'zigzags';
-  accentColor: string;
-  bandColorA: string;
-  count: number;
-  zigzagAmplitude: number;
-  thickness: number;
-  opacity: number;
-  seedOverride: number | null;
-}
-
-export interface FlatGridGeneratorParams {
-  generatorType: 'flatGrid';
-  accentColor: string;
-  gridSpacingX: number;
-  gridSpacingY: number;
-  thickness: number;
-  offsetX: number;
-  offsetY: number;
-  rotation: number;
-}
-
-export interface PerspectiveGridGeneratorParams {
-  generatorType: 'perspectiveGrid';
-  bandColorB: string;
-  perspectiveHorizon: number;
-  perspectiveDepth: number;
-  perspectiveNear: number;
-  perspectiveExtent: number;
-  thickness: number;
-  perspectiveThicknessFalloff: number;
-  perspectiveRows: number;
-}
-
-export interface ScanlinesGeneratorParams {
-  generatorType: 'scanlines';
-  scanlineColor: string;
-  opacity: number;
-  scanlineHeight: number;
-  scanlineSpacing: number;
-}
-
-export interface NoiseGeneratorParams {
-  generatorType: 'noise';
-  intensity: number;
-  seedOverride: number | null;
-}
-
-export interface VignetteGeneratorParams {
-  generatorType: 'vignette';
-  intensity: number;
-}
-
-export type ShapeTypeKey = 'rect' | 'diamond' | 'triangle' | 'circle' | 'bar';
-
-export interface ShapesGeneratorParams {
-  generatorType: 'shapes';
-  accentColor: string;
-  bandColorA: string;
-  bandColorB: string;
-  shapeTypes: Record<ShapeTypeKey, boolean>;
-  count: number;
-  shapeMinSize: number;
-  shapeMaxSize: number;
-  rotation: number;
-  opacity: number;
-  shapeOutline: number;
-  shapeMix: number;
-  seedOverride: number | null;
-}
-
-export type GeneratorParams =
-  | BandsGeneratorParams
-  | BurstGeneratorParams
-  | ZigzagsGeneratorParams
-  | FlatGridGeneratorParams
-  | PerspectiveGridGeneratorParams
-  | ScanlinesGeneratorParams
-  | NoiseGeneratorParams
-  | VignetteGeneratorParams
-  | ShapesGeneratorParams;
 
 export interface GeneratorCanvasItem extends BaseCanvasItem {
   kind: 'generator';

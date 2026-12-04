@@ -1,6 +1,15 @@
-import type { FlatGridGeneratorParams } from '../document/documentTypes';
-
 import type { GeneratorFieldBoundsContext, GeneratorSpec } from './index';
+
+export interface FlatGridGeneratorParams {
+  generatorType: 'flatGrid';
+  accentColor: string;
+  gridSpacingX: number;
+  gridSpacingY: number;
+  thickness: number;
+  offsetX: number;
+  offsetY: number;
+  rotation: number;
+}
 
 // The grid repeats every `spacing` pixels, so one spacing of offset reaches
 // every position it can take.

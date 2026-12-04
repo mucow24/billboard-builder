@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { BandsGeneratorParams } from '../document/documentTypes';
-
-import { bandsGeneratorSpec } from './bandsGenerator';
+import { bandsGeneratorSpec, type BandsGeneratorParams } from './bandsGenerator';
 import { mixColor, rgba } from '../color/colorUtils';
 import { mulberry32 } from './random';
 import { createFakeContext2D } from '../../test/fakeCanvasContext';

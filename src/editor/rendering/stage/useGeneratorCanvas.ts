@@ -1,8 +1,8 @@
 import { useEffect, useReducer, useRef } from 'react';
 
-import type { GeneratorCanvasItem } from '../document/documentTypes';
+import type { GeneratorCanvasItem } from '../../document/documentTypes';
 
-import { getGenerator } from './index';
+import { getGenerator } from '../../generators';
 
 /**
  * Rasterizes a generator into an offscreen canvas and keeps it up to date.

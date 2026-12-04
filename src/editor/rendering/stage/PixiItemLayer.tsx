@@ -66,7 +66,7 @@ import {
   measureWordWrappedTextBlockHeight,
   richTextRunItem,
 } from '../textMeasurement';
-import { useGeneratorCanvas } from '../../generators/useGeneratorCanvas';
+import { useGeneratorCanvas } from './useGeneratorCanvas';
 import { bakeItemScale } from '../../document/itemScale';
 import { getRenderBox } from '../../geometry/renderBox';
 import { useImageElement } from '../useImageElement';

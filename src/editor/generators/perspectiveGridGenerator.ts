@@ -1,7 +1,17 @@
-import type { PerspectiveGridGeneratorParams } from '../document/documentTypes';
-
 import { MAX_GENERATOR_COUNT } from './generatorLimits';
 import type { GeneratorSpec } from './index';
+
+export interface PerspectiveGridGeneratorParams {
+  generatorType: 'perspectiveGrid';
+  bandColorB: string;
+  perspectiveHorizon: number;
+  perspectiveDepth: number;
+  perspectiveNear: number;
+  perspectiveExtent: number;
+  thickness: number;
+  perspectiveThicknessFalloff: number;
+  perspectiveRows: number;
+}
 
 function computePerspectiveNearY(horizonY: number, h: number, nearControl: number): number {
   if (nearControl <= 0) {

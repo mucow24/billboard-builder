@@ -1,8 +1,8 @@
 import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createGeneratorItem } from '../document/documentDefaults';
-import type { GeneratorCanvasItem } from '../document/documentTypes';
+import { createGeneratorItem } from '../../document/documentDefaults';
+import type { GeneratorCanvasItem } from '../../document/documentTypes';
 
 import { useGeneratorCanvas } from './useGeneratorCanvas';
 
