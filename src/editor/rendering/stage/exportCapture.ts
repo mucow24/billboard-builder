@@ -1,7 +1,8 @@
 /**
  * The proof kit's capture (CLAUDE.md "Proof kit"): exports any rectangle of
  * the canvas at any pixel ratio through the export path Export > PNG takes
- * (`CanvasRendererHandle.exportToDataURL`), without the download, and draws a
+ * (`CanvasRendererHandle.exportToDataURL`), without the download; reads the
+ * stage canvas as the screen shows it, overlays and all; and draws a
  * text item's Pixi texts with Pixi's generator for the third command
  * (`textCellRaster`).
  *
@@ -11,12 +12,14 @@
  */
 import { useEffect, useRef } from 'react';
 import type { ApplicationRef } from '@pixi/react';
-import { CanvasTextGenerator, Graphics, Sprite, Text, type Container } from 'pixi.js';
+import { CanvasTextGenerator, Graphics, Rectangle, Sprite, Text, type Container } from 'pixi.js';
 
 import type { CanvasItem, TextCanvasItem } from '../../document/documentTypes';
 import { createPixiRendererHandle } from '../renderer/pixiRendererHandle';
+import { extractStraightAlphaCanvas } from '../renderer/straightAlphaExtract';
 import type { BBTestApi } from './canvasTestApi';
 import { getMaxTextureSize } from './rasterCaps';
+import { fontOutlinesSettled } from './vectorTextOutline';
 import { pairOnOneGrid, pixiGeneratorRasteriser, type TextCellPair, type TextCellInput } from './textCellRaster';
 
 /** An area of the canvas, in canvas px. */
@@ -44,6 +47,14 @@ export interface ExportCaptureApi {
    * writes for that area of the canvas. Refuses an area the GPU cannot hold.
    */
   capture(options: { rect: CaptureRect; pixelRatio: number }): Promise<string>;
+  /**
+   * What the screen shows, as a PNG data URL of the whole stage at the device
+   * pixel ratio: the viewport's pan and zoom, the filters' on-screen branches
+   * (clipped to the viewport, blur and shadow downsampled for the zoom) and
+   * the editing overlays, none of which an export draws. Drawn into a texture
+   * without multisampling, so edges the screen antialiases are hard here.
+   */
+  screen(): Promise<string>;
   /** The largest texture side the GPU takes. */
   maxTextureSize(): number;
   /** The text item `itemId` drawn by both rasterisers (see `textCellRaster`). */
@@ -137,6 +148,22 @@ export function useExportCapture({
         });
         if (!dataUrl) throw new Error('proof kit: the renderer is not ready');
         return dataUrl;
+      },
+      async screen() {
+        // As an export does: faked bold's outlines read from the font first.
+        await fontOutlinesSettled();
+        const app = appRef.current?.getApplication();
+        if (!app?.renderer) throw new Error('proof kit: the renderer is not ready');
+        // The whole stage, as it stands on the screen, into a texture of the
+        // screen's size. Not the canvas itself: its drawing buffer is
+        // multisampled, and there a filtered item's quad loses a few pixels
+        // along its diagonal on some frames and not on others.
+        const { width, height } = app.screen;
+        return extractStraightAlphaCanvas(app.renderer, {
+          target: app.stage,
+          frame: new Rectangle(0, 0, width, height),
+          resolution: app.renderer.resolution,
+        }).toDataURL('image/png');
       },
       maxTextureSize: getMaxTextureSize,
       async textCell(itemId) {

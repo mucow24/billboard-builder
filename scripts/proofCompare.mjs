@@ -99,7 +99,27 @@ export function differenceImage(before, after) {
 
 /** The key that pairs a capture of one run with the same capture of another. */
 export function captureKey(capture) {
-  return [capture.document, `dpr${capture.dpr}`, `zoom${capture.zoom}`, `pr${capture.pixelRatio}`, capture.cell ?? "*"].join("|");
+  const key = [capture.document, `dpr${capture.dpr}`, `zoom${capture.zoom}`, `pr${capture.pixelRatio}`, capture.cell ?? "*"];
+  if (capture.view) key.push(`screen ${capture.view}`);
+  return key.join("|");
+}
+
+/**
+ * The regions of a whole capture, each as a rectangle of its pixels: those of
+ * `regions` (canvas rectangles) that the capture shows at least in part. A
+ * capture of the screen shows `scale` pixels per canvas px; an export,
+ * `pixelRatio`.
+ */
+export function regionsInCapture(capture, regions) {
+  if (capture.cell) return [];
+  const scale = capture.scale ?? capture.pixelRatio;
+  return regions
+    .map((region) => ({ id: region.id, rect: rectInCapture(region.rect, capture.rect, scale) }))
+    .filter(({ rect }) => {
+      const width = Math.min(rect.x + rect.width, capture.rect.width * scale) - Math.max(rect.x, 0);
+      const height = Math.min(rect.y + rect.height, capture.rect.height * scale) - Math.max(rect.y, 0);
+      return width > 0 && height > 0;
+    });
 }
 
 /**
@@ -128,4 +148,39 @@ export function checkManifests(before, after) {
 /** Whether two PNG files are the same bytes: then no pixel can differ. */
 export function sameBytes(a, b) {
   return a.length === b.length && a.equals(b);
+}
+
+/**
+ * Every number in `measures`, by its path ("drag.frameMs"); arrays (the raw
+ * samples behind a median) are left out.
+ */
+export function numericLeaves(measures, prefix = "") {
+  const leaves = {};
+  for (const [key, value] of Object.entries(measures ?? {})) {
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (typeof value === "number") leaves[path] = value;
+    else if (value && typeof value === "object" && !Array.isArray(value)) Object.assign(leaves, numericLeaves(value, path));
+  }
+  return leaves;
+}
+
+/**
+ * Whether several runs of the performance probe agree: for each measure, its
+ * values, and their spread (largest less smallest) as a fraction of their
+ * median. A measure agrees when its spread is at most `tolerance` and every
+ * run has it.
+ */
+export function perfAgreement(runs, tolerance) {
+  const leaves = runs.map((measures) => numericLeaves(measures));
+  const paths = [...new Set(leaves.flatMap((run) => Object.keys(run)))];
+  return paths.map((path) => {
+    const values = leaves.map((run) => (path in run ? run[path] : null));
+    const present = values.filter((value) => value !== null);
+    if (present.length < values.length) return { path, values, spread: null, agrees: false };
+    const sorted = [...present].sort((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)];
+    const range = sorted[sorted.length - 1] - sorted[0];
+    const spread = range === 0 ? 0 : median === 0 ? Infinity : range / Math.abs(median);
+    return { path, values, spread, agrees: spread <= tolerance };
+  });
 }

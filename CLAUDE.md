@@ -185,12 +185,21 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
 
 - `npm run proof:capture -- <label>` exports the render reference whole and
   each text cell on its own, at device pixel ratios 1 and 1.25 and ten text
-  resolutions (1, 1.25, 1.5, 1.875, 2, 2.5, 3, 3.75, 4, 6), into the
-  git-ignored `tmp/proof/<label>/`, with a manifest (commit, Chrome, GPU,
-  fonts loaded, time per capture). About two minutes.
-- `npm run proof:compare -- <before> <after>` reports, per document, cell and
-  resolution, the pixels that differ and the largest difference in a
-  premultiplied channel, writes a difference image for each capture that
+  resolutions (1, 1.25, 1.5, 1.875, 2, 2.5, 3, 3.75, 4, 6), and both
+  documents whole at pixel ratio 0.25 (below 1:1, where text is drawn from
+  smaller mip levels). It also captures the screen: the whole stage as it
+  stands, drawn into a texture of the screen's size (without the screen's
+  multisampling), in the views of `SCREEN_VIEWS` (`e2e/proof/proofSupport.ts`),
+  the text matrix at zoom fit, 25% and 50% and the render reference at 200%
+  (below 1:1 its screen changes from frame to frame), with a selection in
+  some. The screen holds what Export never draws: the filters' on-screen
+  branches (clipped to the viewport, blur and shadow downsampled for the
+  zoom) and the editing overlays. All of it
+  goes into the git-ignored `tmp/proof/<label>/`, with a manifest (commit,
+  Chrome, GPU, fonts loaded, time per capture). About two minutes.
+- `npm run proof:compare -- <before> <after>` reports, per document, cell (or
+  screen view) and resolution, the pixels that differ and the largest
+  difference in a premultiplied channel, writes a difference image for each capture that
   differs, and exits 1 on any difference. It refuses captures made with
   another Chrome build or GPU. Each side is a label or the path of a capture
   folder.
@@ -200,11 +209,24 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   `TextCellRasteriser` (`src/editor/rendering/stage/textCellRaster.ts`),
   given as `npm run proof:text-cells -- --ours <module>`. Without one it is
   Pixi's generator again, which must show no difference.
+- `npm run proof:perf` measures today's text path on the integrated GPU
+  (Chromium's own choice of GPU: its config, `playwright.perf.config.ts`,
+  drops `--force_high_performance_gpu`), three times, and fails when a measure
+  (a time is the best of its repeats) spreads more than 15% across the runs:
+  the frame in which a zoom to 200%
+  settles, a keystroke, a drag and a resize of a text item, the textures and
+  GPU process memory text takes, the clamp-test headline at 600%, and the
+  largest canvas the GPU shows. `--runs <n>` changes the count. It writes a
+  summary.json into the git-ignored tmp/proof/perf folder; the baseline is
+  `docs/spikes/0.12-text-perf-baseline.md`. The page side is
+  `rendererStats.ts` in the stage, offered as `window.__BB_TEST__.rendererStats`
+  with `?bb-test=1`. About ten minutes.
 
 `--cells <regex>` limits a capture or text-cells run to matching cell ids.
 The runs use their own config, `playwright.proof.config.ts`, and their files
-in `e2e/proof/` end in .proof.ts, not .spec.ts: `npm run e2e` and the gate
-never run them. That config draws 2D canvases (Pixi's text, the generators)
+in `e2e/proof/` end in .proof.ts (the performance probe's in .perf.ts), not
+.spec.ts: `npm run e2e` and the gate never run them. That config draws 2D
+canvases (Pixi's text, the generators)
 in software (Chrome's --disable-accelerated-2d-canvas): on the GPU, Chrome's glyphs
 of about 180 to 220 px depend on what the page drew before, and two captures
 of one commit differed at glyph edges. WebGL stays on the GPU. In the page the

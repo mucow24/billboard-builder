@@ -4,9 +4,10 @@
  * compared pixel by pixel on this machine.
  *
  *   npm run proof:capture -- <label> [--cells <regex>]
- *       Exports the reference documents in e2e/proof/documents/ into
- *       tmp/proof/<label>/ (git-ignored), with manifest.json: commit, Chrome,
- *       GPU, fonts loaded, and every capture with how long it took.
+ *       Exports the reference documents in e2e/proof/documents/, and captures
+ *       them on the screen in a few views, into tmp/proof/<label>/
+ *       (git-ignored), with manifest.json: commit, Chrome, GPU, fonts loaded,
+ *       and every capture with how long it took.
  *
  *   npm run proof:compare -- <before> <after>
  *       Compares two captures, each a label of this checkout or the path of a
@@ -22,6 +23,13 @@
  *       src/editor/rendering/stage/textCellRaster.ts), and compares them.
  *       Without --ours both sides are Pixi's. Writes to tmp/proof/text-cells/.
  *       Exits 1 on any difference.
+ *
+ *   npm run proof:perf [-- --runs <n>]
+ *       Runs the performance probe (e2e/proof/textPerf.perf.ts, under
+ *       playwright.perf.config.ts: the integrated GPU) n times, 3 unless
+ *       given, and reports each measure across the runs. Writes
+ *       tmp/proof/perf/summary.json. Exits 1 when a measure spreads more than
+ *       15% of its median.
  *
  * `--cells` keeps only the cells whose id matches, for a quick look; a
  * capture made with it compares only with another made with the same.
@@ -40,7 +48,8 @@ import {
   checkManifests,
   comparePictures,
   differenceImage,
-  rectInCapture,
+  perfAgreement,
+  regionsInCapture,
   sameBytes,
 } from "./proofCompare.mjs";
 
@@ -48,7 +57,7 @@ const root = resolve(import.meta.dirname, "..");
 const proofRoot = join(root, "tmp", "proof");
 const cli = resolve(root, "node_modules", "@playwright", "test", "cli.js");
 const LABEL = /^[\w.-]+$/;
-const RESERVED = /^(?:text-cells|test-results|compare-.*)$/;
+const RESERVED = /^(?:text-cells|test-results|perf|perf-results|compare-.*)$/;
 
 function fail(message, code = 2) {
   console.error(`proof: ${message}`);
@@ -69,27 +78,39 @@ function git(...args) {
   return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 }
 
-/** Runs one proof spec under playwright.proof.config.ts, in the e2e queue. */
-async function runSpec(spec, label, extraEnv) {
+/**
+ * Runs one proof spec under `config` (playwright.proof.config.ts unless
+ * given), in one turn of the e2e queue: once for each environment in
+ * `extraEnvs` (one object, or an array of them), stopping at the first run
+ * that fails. Returns the exit code.
+ */
+async function runSpec(spec, label, extraEnvs, config = "playwright.proof.config.ts") {
   try {
     setPriority(constants.priority.PRIORITY_BELOW_NORMAL);
   } catch {
     // Not allowed here; run at the inherited priority.
   }
+  const runOnce = (env, track, extraEnv) =>
+    new Promise((resolveExit, reject) => {
+      const child = spawn(process.execPath, [cli, "test", "--config", config, spec], {
+        stdio: "inherit",
+        cwd: root,
+        env: { ...env, ...extraEnv },
+      });
+      track(child);
+      child.on("error", reject);
+      child.on("exit", (status) => resolveExit(status ?? 1));
+    });
   try {
     return await withE2eTurn(
       label,
-      ({ env, track }) =>
-        new Promise((resolveExit, reject) => {
-          const child = spawn(process.execPath, [cli, "test", "--config", "playwright.proof.config.ts", spec], {
-            stdio: "inherit",
-            cwd: root,
-            env: { ...env, ...extraEnv },
-          });
-          track(child);
-          child.on("error", reject);
-          child.on("exit", (status) => resolveExit(status ?? 1));
-        }),
+      async ({ env, track }) => {
+        for (const extraEnv of [extraEnvs].flat()) {
+          const code = await runOnce(env, track, extraEnv);
+          if (code !== 0) return code;
+        }
+        return 0;
+      },
       { checkout: root },
     );
   } catch (error) {
@@ -192,22 +213,23 @@ function readManifest(dir) {
  * pixel differs.
  */
 function comparePair(before, after, beforeDir, afterDir, regions, diffDir) {
-  const name = `${before.document} ${before.cell ?? "(whole)"} at dpr ${before.dpr}, zoom ${before.zoom}, pixel ratio ${before.pixelRatio}`;
-  const base = { document: before.document, cell: before.cell, class: before.class, dpr: before.dpr, zoom: before.zoom, pixelRatio: before.pixelRatio };
+  const where = before.view ? `on the screen (${before.view})` : before.cell ?? "(whole)";
+  const name = `${before.document} ${where} at dpr ${before.dpr}, zoom ${before.zoom}, pixel ratio ${before.pixelRatio}`;
+  const base = { document: before.document, cell: before.cell, class: before.class, view: before.view, dpr: before.dpr, zoom: before.zoom, pixelRatio: before.pixelRatio };
+  const regionName = (id) => `${before.document} ${id}${before.view ? ` on the screen (${before.view})` : ""}`;
   if (before.skipped || after.skipped) return [{ ...base, name, skipped: before.skipped ?? after.skipped }];
   const bytesA = readFileSync(join(beforeDir, before.file));
   const bytesB = readFileSync(join(afterDir, after.file));
-  const parts = before.cell ? [] : regions;
+  const parts = regionsInCapture(before, regions);
   if (sameBytes(bytesA, bytesB)) {
-    return [{ ...base, name, differing: 0, maxDelta: 0 }, ...parts.map((region) => ({ ...base, cell: region.id, name: `${before.document} ${region.id}`, differing: 0, maxDelta: 0 }))];
+    return [{ ...base, name, differing: 0, maxDelta: 0 }, ...parts.map((region) => ({ ...base, cell: region.id, name: regionName(region.id), differing: 0, maxDelta: 0 }))];
   }
   const a = PNG.sync.read(bytesA);
   const b = PNG.sync.read(bytesB);
   const whole = comparePictures(a, b);
   const rows = [{ ...base, name, ...whole }];
   for (const region of parts) {
-    const rect = rectInCapture(region.rect, before.rect, before.pixelRatio);
-    rows.push({ ...base, cell: region.id, name: `${before.document} ${region.id}`, ...comparePictures(a, b, rect) });
+    rows.push({ ...base, cell: region.id, name: regionName(region.id), ...comparePictures(a, b, region.rect) });
   }
   if (whole.differing) {
     const file = join(diffDir, before.file.replace(/\.png$/, ".diff.png"));
@@ -260,7 +282,7 @@ function compare(args) {
   // One line per document, device pixel ratio, zoom and pixel ratio.
   const groups = new Map();
   for (const row of rows) {
-    const key = `${row.document}  dpr ${row.dpr}  zoom ${row.zoom}  pixel ratio ${row.pixelRatio}`;
+    const key = `${row.document}${row.view ? `  screen ${row.view}` : ""}  dpr ${row.dpr}  zoom ${row.zoom}  pixel ratio ${row.pixelRatio}`;
     const group = groups.get(key) ?? { compared: 0, differing: 0, skipped: 0, maxDelta: 0 };
     if (row.skipped) group.skipped += 1;
     else group.compared += 1;
@@ -360,9 +382,63 @@ async function textCells(args) {
 }
 
 // ---------------------------------------------------------------------------
+// perf
+// ---------------------------------------------------------------------------
+
+/** Runs of the performance probe agree when each measure's spread is at most this share of its median. */
+const PERF_TOLERANCE = 0.15;
+
+function formatMeasure(value) {
+  if (value === null) return "-";
+  const magnitude = Math.abs(value);
+  if (magnitude >= 1e6) return `${(value / 1e6).toFixed(2)}M`;
+  if (magnitude >= 1e4) return `${(value / 1e3).toFixed(1)}k`;
+  return String(Math.round(value * 100) / 100);
+}
+
+async function perf(args) {
+  const runsOption = takeOption(args, "--runs");
+  const runs = runsOption === null ? 3 : Number(runsOption);
+  if (args.length > 0 || !Number.isInteger(runs) || runs < 1) fail("usage: npm run proof:perf [-- --runs <n>]");
+  const dir = join(proofRoot, "perf");
+  freshDir(dir);
+  const runDirs = Array.from({ length: runs }, (_, index) => join(dir, `run-${index + 1}`));
+  for (const runDir of runDirs) mkdirSync(runDir, { recursive: true });
+  const source = sourceInfo();
+  const started = Date.now();
+  const code = await runSpec(
+    "e2e/proof/textPerf.perf.ts",
+    "proof:perf",
+    runDirs.map((runDir) => ({ BB_PROOF_OUT: runDir })),
+    "playwright.perf.config.ts",
+  );
+  if (code !== 0) fail(`the probe failed (exit ${code})`, code);
+  const results = runDirs.map((runDir) => JSON.parse(readFileSync(join(runDir, "part-perf.json"), "utf8")));
+  const [{ environment }] = results;
+  const rows = perfAgreement(
+    results.map((result) => result.measures),
+    PERF_TOLERANCE,
+  );
+
+  console.log(`\nproof: ${runs} runs of the performance probe on commit ${source.commit.slice(0, 10)}${source.dirty ? " (uncommitted changes)" : ""} in ${seconds(Date.now() - started)}`);
+  console.log(`proof: ${environment.chrome}, ${environment.gpu}, device pixel ratio ${environment.devicePixelRatio}, ${environment.viewport?.width}x${environment.viewport?.height}`);
+  const width = Math.max(...rows.map((row) => row.path.length));
+  for (const row of rows) {
+    const spread = row.spread === null ? "missing in a run" : `${(row.spread * 100).toFixed(1)}%`;
+    console.log(`  ${row.agrees ? "  " : "!!"} ${row.path.padEnd(width)}  ${row.values.map(formatMeasure).join("  ")}  (spread ${spread})`);
+  }
+  const disagreeing = rows.filter((row) => !row.agrees);
+  const summary = { ...source, createdAt: new Date().toISOString(), environment, tolerance: PERF_TOLERANCE, rows, runs: results };
+  writeFileSync(join(dir, "summary.json"), `${JSON.stringify(summary, null, 2)}\n`);
+  console.log(`\nproof: ${rows.length} measures, ${disagreeing.length} spread more than ${PERF_TOLERANCE * 100}% across the runs. Summary: ${join(dir, "summary.json")}`);
+  process.exit(disagreeing.length > 0 ? 1 : 0);
+}
+
+// ---------------------------------------------------------------------------
 
 const [command, ...args] = process.argv.slice(2);
 if (command === "capture") await capture(args);
 else if (command === "compare") compare(args);
 else if (command === "text-cells") await textCells(args);
-else fail("usage: node scripts/proof.mjs capture <label> | compare <before> <after> | text-cells [--ours <module>]");
+else if (command === "perf") await perf(args);
+else fail("usage: node scripts/proof.mjs capture <label> | compare <before> <after> | text-cells [--ours <module>] | perf [--runs <n>]");

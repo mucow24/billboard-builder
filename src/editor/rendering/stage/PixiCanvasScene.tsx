@@ -22,6 +22,7 @@ import { PixiItemLayer } from './PixiItemLayer';
 import type { ItemPressMode } from './PixiItemLayer';
 import { CHECKERBOARD_ALPHA, CHECKERBOARD_TILE_SCALE, getCheckerboardTile } from './checkerboardTile';
 import { useExportCapture } from './exportCapture';
+import { useRendererStats } from './rendererStats';
 import { PixiHoverOutline, PixiSelectionOverlay } from './PixiSelectionOverlay';
 import type { HoverOutline } from './hoverOutline';
 import { BACKDROP_SIZE, CANVAS_SURFACE_FILL } from './renderConstants';
@@ -287,6 +288,7 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
       rasterZoom,
       devicePixelRatio,
     });
+    useRendererStats({ enabled: exposeExportCapture, appRef, rendererReady });
 
     // --- Drawing callbacks ------------------------------------------------
     const canvasWidth = doc.canvas.width;

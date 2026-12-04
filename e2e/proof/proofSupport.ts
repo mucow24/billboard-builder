@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 
 import type { CaptureRect } from '../../src/editor/rendering/stage/exportCapture';
-import { openEditorWithSavedCanvas, readStageDebug, waitForBundledFonts } from '../support/editor';
+import { clickItem, dragEmptyCanvas, openEditorWithSavedCanvas, readStageDebug, waitForBundledFonts } from '../support/editor';
 import { expect } from '../support/test';
 
 export const DOCUMENTS_DIR = fileURLToPath(new URL('./documents/', import.meta.url));
@@ -38,7 +38,8 @@ export function cellFilter(): (id: string) => boolean {
  * The device pixel ratios, and at each the zooms, that the text matrix is
  * drawn at. Text is rasterised at max(1, zoom) x device pixel ratio, so these
  * are ten distinct text resolutions: 1, 1.5, 2, 3, 4 and 6, then 1.25, 1.875,
- * 2.5 and 3.75. Captures below 1:1 and of the screen are step 0.2b's.
+ * 2.5 and 3.75. Below 1:1 the text matrix is captured whole at pixel ratio
+ * `BELOW_ONE_PIXEL_RATIO`, and on the screen (`SCREEN_VIEWS`).
  */
 export const TEXT_RESOLUTIONS: ReadonlyArray<{ dpr: number; zooms: readonly number[] }> = [
   { dpr: 1, zooms: [1, 1.5, 2, 3, 4, 6] },
@@ -47,6 +48,55 @@ export const TEXT_RESOLUTIONS: ReadonlyArray<{ dpr: number; zooms: readonly numb
 
 /** The device pixel ratios the render reference is drawn at, always at zoom 1. */
 export const RENDER_DPRS: readonly number[] = [1, 1.25];
+
+/**
+ * An export below 1:1, as the screen is at zoom fit: Pixi samples the text
+ * textures' smaller mip levels, which no capture at or above 1 reaches.
+ */
+export const BELOW_ONE_PIXEL_RATIO = 0.25;
+
+/** A canvas point. */
+export interface CanvasPoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * A view of a document on the screen: what Export never draws. The filters'
+ * on-screen branches (clipped to the viewport, blur and shadow downsampled for
+ * the zoom), the editing overlays, and text sampled below 1:1.
+ */
+export interface ScreenView {
+  /** Names the capture, and its file. */
+  name: string;
+  /** `fit`, or a zoom typed into the HUD after fitting. */
+  zoom: 'fit' | number;
+  /** The canvas point dragged (with the middle button) to the middle of the screen at zoom fit, before the zoom. */
+  centre?: CanvasPoint;
+  /** Items selected, the first by a click and the rest by Shift-clicks, so that the selection overlay is drawn. */
+  select?: readonly string[];
+}
+
+/** The window the screen is captured in: the e2e config's, which the project's device would otherwise replace. */
+export const SCREEN_VIEWPORT = { width: 1600, height: 1200 };
+
+export const SCREEN_VIEWS: Readonly<Record<'render-reference' | 'text-matrix', readonly ScreenView[]>> = {
+  'render-reference': [
+    // Not below 1:1: at zoom fit and at 25% the stage itself is not the same
+    // from one frame to the next (a few pixels along the diagonal of a quad,
+    // by a level or by dozens), so no two captures would agree. The export at
+    // BELOW_ONE_PIXEL_RATIO and the text matrix's views cover below 1:1.
+    //
+    // Blur and shadow at 200%, some of them cut by the screen's edge, and a
+    // selection of two items with its group frame.
+    { name: 'zoom2', zoom: 2, centre: { x: 448, y: 1088 }, select: ['shadow-ellipse-see-through', 'blur-rotation'] },
+  ],
+  'text-matrix': [
+    { name: 'fit', zoom: 'fit' },
+    { name: 'zoom0_25', zoom: 0.25, centre: { x: 1408, y: 1400 } },
+    { name: 'zoom0_5', zoom: 0.5, centre: { x: 1408, y: 3600 }, select: ['wrap-48'] },
+  ],
+};
 
 export interface ReferenceCell {
   id: string;
@@ -141,6 +191,87 @@ export async function waitForStableExport(page: Page, rect: CaptureRect, pixelRa
     if (same < 2) await page.waitForTimeout(200);
   }
   return Date.now() - started;
+}
+
+/** Fits the canvas to the screen (the HUD's Fit) and waits until the stage rasterises for it. */
+export async function fitCanvas(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Fit canvas to viewport' }).click();
+  await expect
+    .poll(async () => {
+      const { viewport } = await readStageDebug(page);
+      return viewport.rasterZoom === viewport.zoom;
+    }, { timeout: 10_000 })
+    .toBe(true);
+}
+
+/** The canvas point in the middle of the stage, and the canvas area the stage shows. */
+async function visibleArea(page: Page) {
+  const { viewport, stageSize } = await readStageDebug(page);
+  const rect = {
+    x: -viewport.panX / viewport.zoom,
+    y: -viewport.panY / viewport.zoom,
+    width: stageSize.width / viewport.zoom,
+    height: stageSize.height / viewport.zoom,
+  };
+  return { viewport, rect, middle: { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 } };
+}
+
+/** Drags the canvas point `centre`, which must be in view, to the middle of the stage with the middle button. */
+export async function centreOn(page: Page, centre: CanvasPoint): Promise<void> {
+  const before = await visibleArea(page);
+  await dragEmptyCanvas(page, centre, before.middle, { button: 1 });
+  await expect
+    .poll(async () => {
+      const { viewport } = await readStageDebug(page);
+      return viewport.panX !== before.viewport.panX || viewport.panY !== before.viewport.panY;
+    }, { timeout: 10_000 })
+    .toBe(true);
+}
+
+/**
+ * Shows `view` on a freshly opened document: fits the canvas, drags `centre`
+ * to the middle with the middle button, zooms, and selects. Returns the zoom
+ * and the canvas area the screen then shows.
+ */
+export async function showScreenView(page: Page, view: ScreenView) {
+  await fitCanvas(page);
+  if (view.centre) await centreOn(page, view.centre);
+  if (view.zoom !== 'fit') await setZoom(page, view.zoom);
+  for (const [index, id] of (view.select ?? []).entries()) {
+    await clickItem(page, id, index === 0 ? {} : { shiftKey: true });
+  }
+  const { viewport, rect } = await visibleArea(page);
+  return { zoom: viewport.zoom, pan: { x: viewport.panX, y: viewport.panY }, rect };
+}
+
+/**
+ * The screen as a PNG, once it comes out the same three times in a row (as
+ * `waitForStableExport`). If it never does, the last two pictures are written
+ * as `unsettled-<name>-a.png` and `-b.png` beside the capture.
+ */
+export async function stableScreen(page: Page, name: string): Promise<{ png: Buffer; settleMs: number; ms: number }> {
+  const started = Date.now();
+  let previous = '';
+  let same = 0;
+  let ms = 0;
+  while (same < 2) {
+    if (Date.now() - started > 60_000) {
+      const last = await page.evaluate(() => window.__BB_TEST__!.proof!.screen());
+      writeFileSync(join(outputDir(), `unsettled-${name}-a.png`), pngBytes(previous));
+      writeFileSync(join(outputDir(), `unsettled-${name}-b.png`), pngBytes(last));
+      throw new Error(`proof kit: the screen (${name}) did not settle within 60 s`);
+    }
+    const current = await page.evaluate(async () => {
+      const began = performance.now();
+      const url = await window.__BB_TEST__!.proof!.screen();
+      return { url, ms: performance.now() - began };
+    });
+    same = current.url === previous ? same + 1 : 0;
+    previous = current.url;
+    ms = current.ms;
+    if (same < 2) await page.waitForTimeout(200);
+  }
+  return { png: pngBytes(previous), settleMs: Date.now() - started, ms };
 }
 
 /** A capture of each rect at `pixelRatio`, as PNG bytes, with how long each took. */

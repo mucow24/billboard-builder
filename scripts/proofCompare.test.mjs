@@ -7,8 +7,11 @@ import {
   clampRect,
   comparePictures,
   differenceImage,
+  numericLeaves,
+  perfAgreement,
   premultiply,
   rectInCapture,
+  regionsInCapture,
   sameBytes,
 } from "./proofCompare.mjs";
 
@@ -108,6 +111,41 @@ describe("captureKey", () => {
     expect(captureKey(capture)).toBe("text-matrix|dpr1.25|zoom1.5|pr1.875|wrap-24");
     expect(captureKey({ ...capture, cell: undefined })).toBe("text-matrix|dpr1.25|zoom1.5|pr1.875|*");
   });
+
+  it("tells a capture of the screen from an export by its view", () => {
+    const capture = { document: "render-reference", dpr: 1, zoom: 2, pixelRatio: 1, cell: null, view: "zoom2" };
+    expect(captureKey(capture)).toBe("render-reference|dpr1|zoom2|pr1|*|screen zoom2");
+  });
+});
+
+describe("regionsInCapture", () => {
+  const regions = [
+    { id: "inside", rect: { x: 0, y: 0, width: 256, height: 256 } },
+    { id: "cut", rect: { x: 256, y: 0, width: 256, height: 256 } },
+    { id: "outside", rect: { x: 1024, y: 0, width: 256, height: 256 } },
+  ];
+
+  it("places the regions of a whole export at its pixel ratio", () => {
+    const capture = { cell: null, pixelRatio: 0.25, rect: { x: 0, y: 0, width: 1536, height: 1536 } };
+    expect(regionsInCapture(capture, regions).map(({ id, rect }) => [id, rect.x, rect.width])).toEqual([
+      ["inside", 0, 64],
+      ["cut", 64, 64],
+      ["outside", 256, 64],
+    ]);
+  });
+
+  it("places them on the screen by zoom and pan, and leaves out those off it", () => {
+    // Zoom 2 at device pixel ratio 1.25, the canvas point (128, -64) at the top left.
+    const capture = { cell: null, pixelRatio: 1.25, scale: 2.5, rect: { x: 128, y: -64, width: 300, height: 200 } };
+    expect(regionsInCapture(capture, regions)).toEqual([
+      { id: "inside", rect: { x: -320, y: 160, width: 640, height: 640 } },
+      { id: "cut", rect: { x: 320, y: 160, width: 640, height: 640 } },
+    ]);
+  });
+
+  it("gives a capture of one cell no regions", () => {
+    expect(regionsInCapture({ cell: "inside", pixelRatio: 1, rect: regions[0].rect }, regions)).toEqual([]);
+  });
 });
 
 describe("checkManifests", () => {
@@ -155,5 +193,30 @@ describe("sameBytes", () => {
   it("tells equal files from different ones", () => {
     expect(sameBytes(Buffer.from([1, 2]), Buffer.from([1, 2]))).toBe(true);
     expect(sameBytes(Buffer.from([1, 2]), Buffer.from([1, 3]))).toBe(false);
+  });
+});
+
+describe("perfAgreement", () => {
+  it("lists every number by its path and leaves out the samples", () => {
+    expect(numericLeaves({ drag: { frameMs: 3, samples: [1, 2] }, largest: null, shows: true, count: 0 })).toEqual({
+      "drag.frameMs": 3,
+      count: 0,
+    });
+  });
+
+  it("measures the spread of each against its median", () => {
+    const rows = perfAgreement([{ a: 100, b: 0 }, { a: 110, b: 0 }, { a: 120, b: 0 }], 0.15);
+    expect(rows).toEqual([
+      { path: "a", values: [100, 110, 120], spread: 20 / 110, agrees: false },
+      { path: "b", values: [0, 0, 0], spread: 0, agrees: true },
+    ]);
+    expect(perfAgreement([{ a: 100 }, { a: 110 }], 0.15)[0].agrees).toBe(true);
+  });
+
+  it("fails a measure that a run lacks, or that moves about zero", () => {
+    expect(perfAgreement([{ a: 1, b: 0 }, { b: 0 }, { b: 1 }], 0.15)).toEqual([
+      { path: "a", values: [1, null, null], spread: null, agrees: false },
+      { path: "b", values: [0, 0, 1], spread: Infinity, agrees: false },
+    ]);
   });
 });
