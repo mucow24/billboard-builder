@@ -58,7 +58,7 @@ export function FavoriteRow({
   const [editName, setEditName] = useState(favorite.name);
   const colorInputRef = useRef<HTMLInputElement>(null);
   const blurRafRef = useRef<number | null>(null);
-  // Pressing the swatch, the row or the pencil blurs the name field, and the
+  // Pressing the swatch or the pencil blurs the name field, and the
   // blur commit ends editing before the click lands. Remember that the press
   // began during a rename so the click is treated as the one that finished it.
   const pressedWhileEditingRef = useRef(false);
@@ -76,11 +76,8 @@ export function FavoriteRow({
     onCancelEdit();
   }
 
-  function notePress(e: React.MouseEvent) {
-    // A press inside the name field is not one that leaves it, and its click
-    // never reaches the row, so nothing would clear the note.
-    const insideNameField = e.target instanceof Element && e.target.closest('.favorite-name-input') !== null;
-    pressedWhileEditingRef.current = isEditing && !insideNameField;
+  function notePress() {
+    pressedWhileEditingRef.current = isEditing;
   }
 
   function clearPress() {
@@ -156,50 +153,37 @@ export function FavoriteRow({
             onInsert();
           }
         }}
-      >
-        <input
-          ref={colorInputRef}
-          type="color"
-          className="favorite-color-input-hidden"
-          value={swatchColor}
-          tabIndex={-1}
-          onChange={(e) => onRecolor(e.target.value)}
-          onClick={(e) => e.stopPropagation()}
-        />
-      </button>
+      />
+      {/* The swatch's colour field, beside it, not in it: hidden, opened by the swatch while renaming. */}
+      <input
+        ref={colorInputRef}
+        type="color"
+        className="favorite-color-input-hidden"
+        value={swatchColor}
+        tabIndex={-1}
+        aria-label={`Color of ${favorite.name}`}
+        onChange={(e) => onRecolor(e.target.value)}
+      />
 
-      <button
-        type="button"
-        className="favorite-row-body"
-        aria-label={`Insert ${favorite.name}`}
-        onMouseDown={notePress}
-        onMouseLeave={clearPress}
-        onClick={(e) => {
-          if (!consumeEditingPress() && !isEditing) {
-            onInsert();
-          }
-          e.stopPropagation();
-        }}
-      >
-        {isEditing ? (
-          <input
-            className="favorite-name-input"
-            value={editName}
-            autoFocus
-            onChange={(e) => setEditName(e.target.value)}
-            onKeyDown={handleKeyDown}
-            onBlur={handleBlur}
-            onClick={(e) => e.stopPropagation()}
-          />
-        ) : (
-          <>
-            <strong className="favorite-row-name" title={favorite.name}>{favorite.name}</strong>
-            <small className="favorite-row-count">
-              {itemCount} item{itemCount === 1 ? '' : 's'}
-            </small>
-          </>
-        )}
-      </button>
+      {/* While renaming, the name field takes the place of the button that inserts the favorite. */}
+      {isEditing ? (
+        <input
+          className="favorite-name-input"
+          aria-label={`Name of ${favorite.name}`}
+          value={editName}
+          autoFocus
+          onChange={(e) => setEditName(e.target.value)}
+          onKeyDown={handleKeyDown}
+          onBlur={handleBlur}
+        />
+      ) : (
+        <button type="button" className="favorite-row-body" aria-label={`Insert ${favorite.name}`} onClick={onInsert}>
+          <strong className="favorite-row-name" title={favorite.name}>{favorite.name}</strong>
+          <small className="favorite-row-count">
+            {itemCount} item{itemCount === 1 ? '' : 's'}
+          </small>
+        </button>
+      )}
 
       <div className="list-actions">
         <button

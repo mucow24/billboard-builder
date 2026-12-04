@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createRectangleItem } from '../../document/documentDefaults';
 import type { StoredFavorite } from '../../persistence/favoriteLibraryService';
+import { findNestedInteractive } from '../../../test/nestedInteractive';
 
 import { FavoriteRow } from './FavoriteRow';
 
@@ -71,16 +72,16 @@ describe('FavoriteRow rename', () => {
     expect(document.querySelector('.favorite-name-input')).toBeNull();
   });
 
-  it('commits the name and inserts nothing when the row body ends the rename', async () => {
-    const onInsert = vi.fn();
-    const onCommitRename = vi.fn();
-    render(<Host onInsert={onInsert} onCommitRename={onCommitRename} />);
+  it('puts the name field in the place of the insert button while renaming, and holds no control inside another', () => {
+    render(<Host onInsert={() => {}} onCommitRename={() => {}} />);
+    const row = document.querySelector('.favorite-row') as HTMLElement;
+    expect(findNestedInteractive(row)).toEqual([]);
+
     const input = startRename();
 
-    await press(screen.getByLabelText('Insert Alpha'), input);
-
-    expect(onInsert).not.toHaveBeenCalled();
-    expect(onCommitRename).toHaveBeenCalledWith('Renamed');
+    expect(screen.queryByLabelText('Insert Alpha')).toBeNull();
+    expect(input).toHaveAccessibleName('Name of Alpha');
+    expect(findNestedInteractive(row)).toEqual([]);
   });
 
   it('commits the name and does not re-open editing when the pencil ends the rename', async () => {

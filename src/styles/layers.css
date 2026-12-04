@@ -439,6 +439,7 @@
 }
 
 .favorite-row {
+  position: relative;
   display: grid;
   grid-template-columns: 12px 17px minmax(0, 1fr) auto;
   align-items: center;
@@ -480,6 +481,9 @@
 
 .favorite-color-input-hidden {
   position: absolute;
+  /* Out of the grid's flow, at the swatch's corner, where the picker opens. */
+  grid-column: 2;
+  grid-row: 1;
   width: 0;
   height: 0;
   opacity: 0;
