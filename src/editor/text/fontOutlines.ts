@@ -83,6 +83,21 @@ async function fetchBytes(url: string): Promise<ArrayBuffer | null> {
 }
 
 /**
+ * Parse `bytes`, or null where they cannot be. The substitutions and the slant
+ * are worked out from the file as it is parsed, outside opentype.js's own
+ * parse, on whatever file was uploaded: whatever they throw makes the file
+ * unreadable too.
+ */
+function parseFile(file: UploadedFont, bytes: ArrayBuffer): OutlineFont | null {
+  try {
+    return parseOutlineFont(bytes);
+  } catch (error) {
+    console.warn(`The font file ${file.sourceName} could not be read for its outlines.`, error);
+    return null;
+  }
+}
+
+/**
  * Read and parse `file`, unless it has been or is being read; `refetch` fetches
  * a file again whose fetch failed (`loadRunOutline`). Never rejects.
  */
@@ -94,11 +109,14 @@ function readFile(file: UploadedFont, refetch = false): Promise<void> {
   const underWay = reading.get(source);
   if (underWay) return underWay;
   const done = (async () => {
-    const bytes = 'bytes' in source ? source.bytes : await fetchBytes(source.url);
-    const font = bytes ? parseOutlineFont(bytes) : null;
-    read.set(source, font ? { ok: true, font } : { ok: false, reason: bytes ? 'parse-failed' : 'no-bytes' });
-    reading.delete(source);
-    changed();
+    try {
+      const bytes = 'bytes' in source ? source.bytes : await fetchBytes(source.url);
+      const font = bytes ? parseFile(file, bytes) : null;
+      read.set(source, font ? { ok: true, font } : { ok: false, reason: bytes ? 'parse-failed' : 'no-bytes' });
+    } finally {
+      reading.delete(source);
+      changed();
+    }
   })();
   reading.set(source, done);
   return done;
