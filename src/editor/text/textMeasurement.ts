@@ -4,7 +4,7 @@ import { getRenderableCanvasFontDeclaration } from '../fonts/fontStyles';
 import type { TextCanvasItem } from '../document/documentTypes';
 import type { RichTextRun } from '../document/richText';
 import { layoutRichText } from './richTextLayout';
-import type { RichTextLine } from './richTextLayout';
+import type { RichTextLine, RichTextWidths } from './richTextLayout';
 import {
   breakLinesLikePixi,
   pixiTokenKind,
@@ -24,15 +24,24 @@ import type { PixiWrap, TextWidths } from './textLineBreaking';
 export function inkWidthOf(
   metrics: Pick<TextMetrics, 'actualBoundingBoxLeft' | 'actualBoundingBoxRight'>,
 ): number {
-  const left = Number.isFinite(metrics.actualBoundingBoxLeft) ? metrics.actualBoundingBoxLeft : 0;
+  const left = inkLeftOf(metrics);
   const right = Number.isFinite(metrics.actualBoundingBoxRight) ? metrics.actualBoundingBoxRight : 0;
   return left + right;
 }
 
-/** Both widths of a text that Pixi wraps it by, from a 2D canvas set to its font. */
-function canvasTextWidths(context: CanvasRenderingContext2D, text: string): TextWidths {
+/**
+ * How far the ink of a measured text reaches left of the pen
+ * (`actualBoundingBoxLeft`), negative when it starts right of it; 0 where the
+ * browser does not report it, as in `inkWidthOf`.
+ */
+export function inkLeftOf(metrics: Pick<TextMetrics, 'actualBoundingBoxLeft'>): number {
+  return Number.isFinite(metrics.actualBoundingBoxLeft) ? metrics.actualBoundingBoxLeft : 0;
+}
+
+/** The widths of a text that lines are broken and aligned by, from a 2D canvas set to its font. */
+function canvasTextWidths(context: CanvasRenderingContext2D, text: string): RichTextWidths {
   const metrics = context.measureText(text);
-  return { advance: metrics.width, ink: inkWidthOf(metrics) };
+  return { advance: metrics.width, ink: inkWidthOf(metrics), inkLeft: inkLeftOf(metrics) };
 }
 
 /**

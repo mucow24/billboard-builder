@@ -146,6 +146,13 @@ export interface TextMeasure {
    */
   measureInkWidth(item: TextCanvasItem, text: string): number;
   /**
+   * How far in px the ink of `text` reaches left of the pen (canvas
+   * `actualBoundingBoxLeft`), negative where it starts right of the pen. With
+   * `measureInkWidth` it places the ink of a fragment of tagged text on its
+   * line, which a tagged line is aligned by as Pixi aligns a line without tags.
+   */
+  measureInkLeft(item: TextCanvasItem, text: string): number;
+  /**
    * How much wider the browser draws `sample` (one character) in the item's bold
    * than in the same font at regular weight, in px; 0 when it is no wider. Only
    * meaningful for an item whose bold is faked: both weights then come from one

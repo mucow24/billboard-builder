@@ -703,7 +703,7 @@ test.describe('rich text on the canvas', () => {
       });
       // Two lines of capitals at least.
       expect.soft(inkRows, `${align}: pixel rows with ink`).toBeGreaterThan(40);
-      expect.soft(furthest, `${align}: furthest a line end is from where it is without tags, in px`).toBeLessThanOrEqual(2);
+      expect.soft(furthest, `${align}: furthest a line end is from where it is without tags, in px`).toBeLessThanOrEqual(1);
     }
   });
 });

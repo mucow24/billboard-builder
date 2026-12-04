@@ -15,6 +15,7 @@ import type { FontOutlineProvider, OutlineFont, TextMeasure } from '../editor/te
 export const fakeMeasurer: TextMeasure = {
   measureWidth: (_item, text) => text.length * 10,
   measureInkWidth: () => 0,
+  measureInkLeft: () => 0,
   syntheticBoldAdvance: () => 0,
   drawsBoldAsRegular: () => false,
   firstBaseline: () => 8,

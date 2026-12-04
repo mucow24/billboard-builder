@@ -2,7 +2,7 @@ import type { TextCanvasItem } from '../document/documentTypes';
 import { perFontsVersion } from '../fonts/fontRegistry';
 import { getRenderableCanvasFontDeclaration } from '../fonts/fontStyles';
 import { measureFirstBaseline } from './textBaseline';
-import { inkWidthOf } from './textMeasurement';
+import { inkLeftOf, inkWidthOf } from './textMeasurement';
 import type { TextMeasure } from './types';
 
 /**
@@ -52,6 +52,10 @@ export function createCanvasTextMeasurer(): TextMeasure {
     measureInkWidth(item: TextCanvasItem, text: string): number {
       ctx.font = getRenderableCanvasFontDeclaration(item);
       return inkWidthOf(ctx.measureText(text));
+    },
+    measureInkLeft(item: TextCanvasItem, text: string): number {
+      ctx.font = getRenderableCanvasFontDeclaration(item);
+      return inkLeftOf(ctx.measureText(text));
     },
     syntheticBoldAdvance(item: TextCanvasItem, sample: string): number {
       ctx.font = getRenderableCanvasFontDeclaration(item);
