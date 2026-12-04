@@ -105,6 +105,11 @@ its own (`open editor`). After its e2e step the gate prints a summary read from
 it: wall time and outcome counts, the ten slowest tests, the tests that
 passed only on retry, and the console errors tests logged.
 
+Baseline, 2026-12-03, on the owner's machine with 8 workers: 388 tests in
+162 s of Playwright wall time (about 3 minutes with the build), none passing
+only on retry; the slowest single test took 8.4 s. Compare a new number with
+this one only on the same machine and worker count.
+
 Specs take `test` and `expect` from `e2e/support/test.ts` (lint enforces it).
 Its `test` fails a test in which a page threw an uncaught error, unless the
 test called `allowPageErrors(pattern)` for input meant to make the app throw.
