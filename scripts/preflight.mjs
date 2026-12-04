@@ -11,7 +11,7 @@
  *
  * After the e2e step, passed or failed, it prints a summary of the run from
  * Playwright's JSON report: wall time, slowest tests, tests that passed only
- * on retry.
+ * on retry, console errors.
  *
  * Usage:  node scripts/preflight.mjs [flags]
  *
@@ -195,10 +195,11 @@ function* reportTests(suites, describes) {
 
 /**
  * The gate's summary of a Playwright JSON report, as lines: wall time and
- * outcome counts, the `slowest` slowest tests (every attempt counted), and the
- * tests that passed only on retry.
+ * outcome counts, the `slowest` slowest tests (every attempt counted), the
+ * tests that passed only on retry, and how many tests logged console errors,
+ * with the `consoleMessages` most frequent messages.
  */
-export function summarizeE2eReport(report, { slowest = 10 } = {}) {
+export function summarizeE2eReport(report, { slowest = 10, consoleMessages = 10 } = {}) {
   const { stats = {} } = report;
   const tests = [...reportTests(report.suites, null)].map((t) => ({
     ...t,
@@ -219,6 +220,29 @@ export function summarizeE2eReport(report, { slowest = 10 } = {}) {
   const flaky = tests.filter((t) => t.test.status === "flaky");
   lines.push(flaky.length ? `  Passed only on retry (${flaky.length}):` : "  Passed only on retry: none.");
   lines.push(...flaky.map((t) => `    ${t.title}  (${t.file})`));
+
+  // e2e/support/test.ts records each distinct console error of a test as a
+  // `console-error` annotation of its attempt; they do not fail the test.
+  const testsByMessage = new Map();
+  let testsWithConsoleErrors = 0;
+  for (const { test } of tests) {
+    const annotations = [test.annotations ?? [], ...(test.results ?? []).map((r) => r.annotations ?? [])].flat();
+    const messages = new Set(annotations.filter((a) => a.type === "console-error").map((a) => a.description));
+    if (messages.size > 0) testsWithConsoleErrors++;
+    for (const message of messages) testsByMessage.set(message, (testsByMessage.get(message) ?? 0) + 1);
+  }
+  if (testsByMessage.size === 0) {
+    lines.push("  Console errors: none.");
+  } else {
+    const shown = Math.min(consoleMessages, testsByMessage.size);
+    lines.push(`  Console errors in ${testsWithConsoleErrors} tests, ${testsByMessage.size} distinct; most frequent ${shown}:`);
+    lines.push(
+      ...[...testsByMessage]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, consoleMessages)
+        .map(([message, count]) => `    ${String(count).padStart(4)} tests  ${message}`),
+    );
+  }
   return lines;
 }
 

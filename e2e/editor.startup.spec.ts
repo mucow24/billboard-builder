@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
 import {
   BUNDLED_FONT_REQUEST,

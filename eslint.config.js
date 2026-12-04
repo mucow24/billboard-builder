@@ -170,6 +170,13 @@ export function layerZones({ debt = layerDebt, appExceptions = appDebt } = {}) {
   ];
 }
 
+// e2e may import types from src, and no values (see the e2e blocks below).
+const e2eSrcImports = {
+  group: ['**/src/**'],
+  allowTypeImports: true,
+  message: 'e2e may import only types from src: use `import type`.',
+};
+
 export default tseslint.config(
   {
     ignores: [
@@ -248,16 +255,28 @@ export default tseslint.config(
     // app's React and Pixi modules into the runner. Types are free.
     files: ['e2e/**/*.ts'],
     rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', { patterns: [e2eSrcImports] }],
+    },
+  },
+  {
+    // Specs take test and expect from e2e/support/test.ts, whose test fails on
+    // uncaught page errors. Types such as Page still come from Playwright. A
+    // later block replaces a rule's options rather than adding to them, so
+    // this one repeats the src restriction above.
+    files: ['e2e/**/*.spec.ts'],
+    rules: {
       '@typescript-eslint/no-restricted-imports': [
         'error',
         {
-          patterns: [
+          paths: [
             {
-              group: ['**/src/**'],
+              name: '@playwright/test',
+              importNames: ['test', 'expect'],
               allowTypeImports: true,
-              message: 'e2e may import only types from src: use `import type`.',
+              message: "Import test and expect from './support/test': its test fails on uncaught page errors.",
             },
           ],
+          patterns: [e2eSrcImports],
         },
       ],
     },

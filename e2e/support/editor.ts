@@ -2,7 +2,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { expect, test, type Download, type FileChooser, type Locator, type Page } from '@playwright/test';
+import type { Download, FileChooser, Locator, Page } from '@playwright/test';
+
+import { expect, test } from './test';
 
 import type { ResizeHandle } from '../../src/editor/rendering/interactionGeometry';
 import type { StageDebugInfo } from '../../src/editor/rendering/stage/useCanvasDebugSnapshot';

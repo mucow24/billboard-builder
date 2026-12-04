@@ -130,9 +130,12 @@ describe("runGate", () => {
   });
 });
 
-/** A Playwright JSON report, cut down to the fields the summary reads. */
-function result(status, duration, retry = 0) {
-  return { status, duration, retry, annotations: [] };
+/**
+ * One attempt of a test in a Playwright JSON report, cut down to the fields
+ * the summary reads, with the console errors e2e/support/test.ts recorded.
+ */
+function result(status, duration, retry = 0, consoleErrors = []) {
+  return { status, duration, retry, annotations: consoleErrors.map((description) => ({ type: "console-error", description })) };
 }
 const REPORT = {
   stats: { startTime: "2026-12-03T10:00:00.000Z", duration: 312_400, expected: 2, flaky: 1, unexpected: 1, skipped: 1 },
@@ -141,7 +144,7 @@ const REPORT = {
       title: "editor.smoke.spec.ts",
       file: "editor.smoke.spec.ts",
       specs: [
-        { title: "opens", file: "editor.smoke.spec.ts", line: 5, tests: [{ status: "expected", results: [result("passed", 4_000)] }] },
+        { title: "opens", file: "editor.smoke.spec.ts", line: 5, tests: [{ status: "expected", results: [result("passed", 4_000, 0, ["404 /a.png", "WebGL lost"])] }] },
         { title: "skipped one", file: "editor.smoke.spec.ts", line: 9, tests: [{ status: "skipped", results: [result("skipped", 0)] }] },
       ],
       suites: [
@@ -153,7 +156,7 @@ const REPORT = {
               title: "resizes",
               file: "editor.smoke.spec.ts",
               line: 20,
-              tests: [{ status: "flaky", results: [result("failed", 30_000), result("passed", 12_500, 1)] }],
+              tests: [{ status: "flaky", results: [result("failed", 30_000, 0, ["404 /a.png"]), result("passed", 12_500, 1, ["404 /a.png"])] }],
             },
           ],
         },
@@ -164,15 +167,15 @@ const REPORT = {
       file: "editor.groups.spec.ts",
       specs: [
         { title: "fails", file: "editor.groups.spec.ts", line: 3, tests: [{ status: "unexpected", results: [result("failed", 60_000), result("failed", 61_000, 1)] }] },
-        { title: "quick", file: "editor.groups.spec.ts", line: 40, tests: [{ status: "expected", results: [result("passed", 900)] }] },
+        { title: "quick", file: "editor.groups.spec.ts", line: 40, tests: [{ status: "expected", annotations: [{ type: "issue", description: "#12" }], results: [result("passed", 900, 0, ["late font"])] }] },
       ],
     },
   ],
 };
 
 describe("summarizeE2eReport", () => {
-  it("prints wall time, the slowest tests with every attempt counted, and the flaky tests", () => {
-    expect(summarizeE2eReport(REPORT, { slowest: 3 })).toEqual([
+  it("prints wall time, the slowest tests with every attempt counted, the flaky tests and console errors", () => {
+    expect(summarizeE2eReport(REPORT, { slowest: 3, consoleMessages: 2 })).toEqual([
       "E2e summary",
       "  Wall time 312.4s: 2 passed, 1 flaky, 1 failed, 1 skipped.",
       "  Slowest 3 tests:",
@@ -181,12 +184,17 @@ describe("summarizeE2eReport", () => {
       "       4.0s  opens  (editor.smoke.spec.ts:5)",
       "  Passed only on retry (1):",
       "    groups › resizes  (editor.smoke.spec.ts:20)",
+      // A message counts once per test, however many attempts logged it.
+      "  Console errors in 3 tests, 3 distinct; most frequent 2:",
+      "       2 tests  404 /a.png",
+      "       1 tests  WebGL lost",
     ]);
   });
 
-  it("lists ten slowest by default and says when nothing was flaky", () => {
-    const lines = summarizeE2eReport({ ...REPORT, suites: [REPORT.suites[1]] });
+  it("lists ten slowest by default and says when nothing was flaky or logged a console error", () => {
+    const quiet = { title: "quiet", file: "a.spec.ts", line: 1, tests: [{ status: "expected", results: [result("passed", 1_000)] }] };
+    const lines = summarizeE2eReport({ ...REPORT, suites: [{ title: "a.spec.ts", file: "a.spec.ts", specs: [quiet, quiet] }] });
     expect(lines).toContain("  Slowest 2 tests:");
-    expect(lines.at(-1)).toBe("  Passed only on retry: none.");
+    expect(lines.slice(-2)).toEqual(["  Passed only on retry: none.", "  Console errors: none."]);
   });
 });

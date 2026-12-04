@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
 import {
   captureDownload,

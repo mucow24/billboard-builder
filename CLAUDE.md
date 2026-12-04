@@ -102,8 +102,14 @@ use `npm run e2e:headed`) to watch the browser drive itself.
 Every run writes Playwright's JSON report to `test-results/e2e-report.json`
 (git-ignored, replaced by the next run), where opening the editor is a step of
 its own (`open editor`). After its e2e step the gate prints a summary read from
-it: wall time and outcome counts, the ten slowest tests, and the tests that
-passed only on retry.
+it: wall time and outcome counts, the ten slowest tests, the tests that
+passed only on retry, and the console errors tests logged.
+
+Specs take `test` and `expect` from `e2e/support/test.ts` (lint enforces it).
+Its `test` fails a test in which a page threw an uncaught error, unless the
+test called `allowPageErrors(pattern)` for input meant to make the app throw.
+Console errors do not fail a test yet: each is recorded on it as a
+`console-error` annotation.
 
 ### One run at a time
 

@@ -1,6 +1,8 @@
 import path from 'node:path';
 
-import { expect, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
+import { expect } from './test';
 
 /** The path of a bundled font file in the repository. */
 export function bundledFontPath(fontFile: string): string {
