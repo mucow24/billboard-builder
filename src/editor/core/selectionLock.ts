@@ -13,6 +13,15 @@ function combineLockStates(states: SelectionLockState[]): SelectionLockState {
 }
 
 /**
+ * Whether `node` is pinned where it is: locked itself, or inside a locked
+ * group at any depth (`rootNodes` is the layer tree it comes from). Nudging,
+ * moving a vertex and deleting a vertex all leave a pinned node alone.
+ */
+export function isNodePinned(rootNodes: CanvasNode[], node: CanvasNode): boolean {
+  return node.locked || hasLockedAncestor(rootNodes, node.id);
+}
+
+/**
  * Lock state of one node as the user experiences it. A group counts as locked
  * through its own flag or because everything inside it is locked, and as
  * mixed when only part of its contents is locked: the canvas refuses to move

@@ -1,8 +1,10 @@
 import type { CanvasItem, PolygonCanvasItem } from '../document/documentTypes';
 import { scaleItemStyle } from '../document/itemStyleScale';
 import { polygonBounds } from '../document/polygonVertices';
+import { translateItem } from '../document/translateItem';
 
 import { scaleImageSourceTransform } from '../geometry/imagePresentation';
+import { withPolygonGeometry } from './interactionGeometry';
 import { getItemSelectionPoints, rotatePoint } from './selectionGeometry';
 import { measureWordWrappedTextHeight } from './textMeasurement';
 import { getRenderBox, type Point, type RenderBox } from '../geometry/renderBox';
@@ -294,13 +296,10 @@ function rebuildShapeItemFromCorners<T extends CanvasItem>(
 }
 
 export function buildGroupDragPreviews(items: CanvasItem[], deltaX: number, deltaY: number): CanvasItem[] {
-  return items.map((item) => item.kind === 'polygon'
-    ? mapPolygonItem(item, (point) => ({ x: point.x + deltaX, y: point.y + deltaY }))
-    : {
-        ...item,
-        x: item.x + deltaX,
-        y: item.y + deltaY,
-      });
+  return items.map((item) => {
+    const moved = translateItem(item, deltaX, deltaY);
+    return moved.kind === 'polygon' ? withPolygonGeometry(moved, moved.vertices) : moved;
+  });
 }
 
 /**

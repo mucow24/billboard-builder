@@ -92,7 +92,7 @@ describe('editor store history', () => {
     const item = createRectangleItem();
     useEditorStore.getState().dispatch({ type: 'add_node', item });
 
-    useEditorStore.getState().updateSelectedItem({ width: 512, height: 256 });
+    useEditorStore.getState().updateSelectionItems({ width: 512, height: 256 });
 
     const updatedItem = getEditorState().document.nodes.flatMap(collectLeafItems)[0];
     expect(updatedItem.width).toBe(512);
@@ -669,7 +669,7 @@ describe('editor store history', () => {
   it('treats empty undo, redo, and selection convenience actions as no-ops', () => {
     useEditorStore.getState().undo();
     useEditorStore.getState().redo();
-    useEditorStore.getState().updateSelectedItem({ width: 320 });
+    useEditorStore.getState().updateSelectionItems({ width: 320 });
     useEditorStore.getState().deleteSelectedNodes();
     useEditorStore.getState().reorderSelectedNode('front');
 

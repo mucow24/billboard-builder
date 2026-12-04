@@ -16,6 +16,7 @@ import type {
 } from '../document/documentTypes';
 import { scaleItemStyle } from '../document/itemStyleScale';
 import { polygonBounds, translatePolygonVertices } from '../document/polygonVertices';
+import { translateItem } from '../document/translateItem';
 import { scaleImageSourceTransform } from '../geometry/imagePresentation';
 import { getItemAABB } from './selectionGeometry';
 import { getRenderBox } from '../geometry/renderBox';
@@ -324,17 +325,15 @@ export function solveDragSession(
   const deltaY = currentPointer.y - startPointer.y;
 
   if (item.kind === 'polygon') {
-    const rawVertices = translatePolygonVertices(item.vertices, deltaX, deltaY);
-    const rawAABB = polygonBounds(rawVertices);
+    const moved = translateItem(item, deltaX, deltaY);
+    const rawAABB = polygonBounds(moved.vertices);
     const snapped = snapEnabled
       ? getSnappedRect(rawAABB, siblingItems, stageRect, threshold, cache)
       : { rect: rawAABB, guides: [] };
+    const placed = translateItem(moved, snapped.rect.x - rawAABB.x, snapped.rect.y - rawAABB.y);
 
     return {
-      item: withPolygonGeometry(
-        item,
-        translatePolygonVertices(rawVertices, snapped.rect.x - rawAABB.x, snapped.rect.y - rawAABB.y),
-      ),
+      item: withPolygonGeometry(placed, placed.vertices),
       guides: snapped.guides,
     };
   }
@@ -353,11 +352,7 @@ export function solveDragSession(
   // A drag only moves the item. Its scale stays: an item is drawn
   // width * scaleX wide, so dropping the scale here would resize it.
   return {
-    item: {
-      ...item,
-      x: item.x + deltaX + snapDeltaX,
-      y: item.y + deltaY + snapDeltaY,
-    },
+    item: translateItem(translateItem(item, deltaX, deltaY), snapDeltaX, snapDeltaY),
     guides: snapped.guides,
   };
 }
