@@ -113,12 +113,6 @@ function loadFontFaces(
 }
 
 /**
- * Register the faces `loadFontFaces` loaded for a file from `source`, and
- * return the file's own entry. The others need no return of their own: the
- * font list derives them from it, as this does. Every entry is registered with
- * one source object, so the file is read for its outlines once.
- */
-/**
  * The file's own entry, if every entry the file from `source` stands for is
  * registered already: it need not be loaded again.
  */
@@ -132,6 +126,12 @@ function registeredFile(
   return entries.every((entry) => entry !== undefined) ? entries[0] : undefined;
 }
 
+/**
+ * Register the faces `loadFontFaces` loaded for a file from `source`, and
+ * return the file's own entry. The others need no return of their own: the
+ * font list derives them from it, as this does. Every entry is registered with
+ * one source object, so the file is read for its outlines once.
+ */
 function registerFontFaces(
   fontFaces: readonly FontFace[],
   metadata: ParsedFontMetadata,

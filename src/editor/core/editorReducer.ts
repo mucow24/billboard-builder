@@ -218,11 +218,6 @@ function applyDocumentCommandWithEffects(
   };
 }
 
-/**
- * Adds a registered font file to the font list, as every entry the font loader
- * registered it as: a Bold file is also its family's "<Family> Bold" entry
- * (`fontEntriesForFile`).
- */
 function applyDocumentSelectionEffects(
   session: SessionState,
   commandResult: DocumentCommandResult
