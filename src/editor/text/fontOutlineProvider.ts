@@ -1,6 +1,6 @@
-import type { TextCanvasItem } from '../../document/documentTypes';
+import type { TextCanvasItem } from '../document/documentTypes';
 import { parseOutlineFont } from './glyphOutline';
-import type { OutlineResult } from './svgExportTypes';
+import type { OutlineResult } from './types';
 
 export type FontKind = 'system' | 'bundled' | 'uploaded';
 

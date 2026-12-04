@@ -22,7 +22,7 @@ import {
   getSelectionRenderBounds,
   rotatePoint,
 } from './selectionGeometry';
-import { measureWordWrappedTextHeight } from './textMeasurement';
+import { measureWordWrappedTextHeight } from '../text/textMeasurement';
 import type { Point, RenderBox } from '../geometry/renderBox';
 
 function centerOf(bounds: RenderBox): Point {

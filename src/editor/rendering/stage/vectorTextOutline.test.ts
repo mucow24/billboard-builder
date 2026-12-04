@@ -4,8 +4,7 @@ import { createTextItem } from '../../document/documentDefaults';
 import type { TextCanvasItem, UploadedFont } from '../../document/documentTypes';
 import { EMOJI_FALLBACK_FAMILY } from '../../fonts/emojiFallback';
 import { announceFontRegistration } from '../../fonts/fontRegistrations';
-import type { FontBytes } from '../../io/svg/exportToSvg';
-import type { FontOutlineProvider, OutlineFont, TextOutlineShape } from '../../io/svg/svgExportTypes';
+import type { FontBytes, FontOutlineProvider, OutlineFont, TextOutlineShape } from '../../text/types';
 import { fakeOutlineFont } from '../../../test/svgExportFakes';
 
 // The fonts registered with the browser, as each test has them.
@@ -23,8 +22,8 @@ vi.mock(import('../../io/svg/browserSvgExport'), () => ({
 
 // Parsing: a file's bytes stand for the font they were made for.
 const fontOfBytes = new Map<ArrayBuffer, OutlineFont>();
-vi.mock(import('../../io/svg/fontOutlineProvider'), async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../io/svg/fontOutlineProvider')>()),
+vi.mock(import('../../text/fontOutlineProvider'), async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../text/fontOutlineProvider')>()),
   resolveOutline: (kind: string, bytes: ArrayBuffer | null) => {
     const font = bytes ? fontOfBytes.get(bytes) : undefined;
     return font ? { ok: true, font } : { ok: false, reason: kind === 'system' ? 'system-font' : 'no-bytes' };
@@ -35,7 +34,7 @@ vi.mock(import('../../io/svg/fontOutlineProvider'), async (importOriginal) => ({
 // is drawn as regular in the families named here, as Chromium draws a file
 // that is itself heavy.
 const drawnAsRegular = new Set<string>();
-vi.mock(import('../../io/svg/canvasTextMeasurer'), async () => {
+vi.mock(import('../../text/canvasTextMeasurer'), async () => {
   const { fakeMeasurer } = await import('../../../test/svgExportFakes');
   return {
     createCanvasTextMeasurer: () => ({

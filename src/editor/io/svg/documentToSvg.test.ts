@@ -15,7 +15,7 @@ import { createGroupNode } from '../../document/sceneGraph';
 import { normalizeProjectDocument } from '../../document/documentNormalizer';
 import type { CanvasNode, ImageCanvasItem, ProjectDocument, TextCanvasItem } from '../../document/documentTypes';
 import { fakeOutlineFont, makeSvgDeps, nullOutlineProvider } from '../../../test/svgExportFakes';
-import type { FontOutlineProvider, TextMeasurer } from './svgExportTypes';
+import type { FontOutlineProvider, TextMeasurer } from '../../text/types';
 import { documentToSvg } from './documentToSvg';
 
 /** Pull the pen-X start of every glyph out of the emitted `<path d>` (fake glyph encodes it as `M{penX} {baselineY}`). */

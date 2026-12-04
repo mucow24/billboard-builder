@@ -43,24 +43,24 @@ import { subscribeToFontRegistrations } from '../../fonts/fontRegistrations';
 import { drawnFontOf } from '../../fonts/boldWeight';
 import { findFontForVariant } from '../../fonts/fontRegistry';
 import { browserFontDeps } from '../../io/svg/browserSvgExport';
-import { createCanvasTextMeasurer } from '../../io/svg/canvasTextMeasurer';
-import { syntheticStyle } from '../../io/svg/documentFontBytes';
+import { createCanvasTextMeasurer } from '../../text/canvasTextMeasurer';
+import { syntheticStyle } from '../../text/documentFontBytes';
 import { textItemsOf } from '../../io/svg/exportToSvg';
-import type { FontBytes } from '../../io/svg/exportToSvg';
-import { fontVariantKey, resolveOutline } from '../../io/svg/fontOutlineProvider';
+import { fontVariantKey, resolveOutline } from '../../text/fontOutlineProvider';
 import { toSvgPaint } from '../../io/svg/svgColor';
+import type { SvgExportWarning } from '../../io/svg/svgExportTypes';
 import type {
+  FontBytes,
   FontOutlineProvider,
   OutlineFont,
   OutlineResult,
   OutlineUnavailableReason,
-  SvgExportWarning,
   SyntheticFontStyle,
   TextMeasurer,
   TextOutlineShape,
-} from '../../io/svg/svgExportTypes';
+} from '../../text/types';
 import { textSvg } from '../../io/svg/svgText';
-import { emojiFallbackOutline, hasGlyphsFor } from '../../io/svg/svgTextGlyphs';
+import { emojiFallbackOutline, hasGlyphsFor } from '../../text/svgTextGlyphs';
 import { clampRasterResolution, getMaxTextureSize } from '../../geometry/rasterCaps';
 
 /** Whether the emoji fallback may draw any of `text` (see `fonts/emojiFallback`). */
@@ -71,7 +71,7 @@ const mayUseFallback = (text: string) => [...drawnText(text)].some(isInEmojiFall
  * of one of its tagged runs, or of the emoji fallback where the text may use
  * it. Told from the files registered for the families, without reading any or
  * drawing anything, so it is also true for bold in a file that is itself heavy,
- * which Chromium does not fake (see `io/svg/syntheticFontStyle`). That is found
+ * which Chromium does not fake (see `text/syntheticFontStyle`). That is found
  * out when the outline is laid out: `textOutlineShapes` then has no faked bold
  * and leaves the outline to the browser.
  */

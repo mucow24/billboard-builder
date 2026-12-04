@@ -54,18 +54,18 @@ import type { Point } from '../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../renderAdapter';
 import { parseRichText } from '../../document/richText';
 import type { RichTextRun } from '../../document/richText';
-import { measureFirstBaseline, snapOffsetToTexels } from '../textBaseline';
-import { hasTextDecoration, textDecorationRects } from '../textDecoration';
-import type { TextDecorationRect } from '../textDecoration';
-import { alignedLineLeft, textBlockTop } from '../textLineBreaking';
-import { snapPaddingToTexels } from '../textInkOverhang';
-import { strokedTextPlacement, TEXT_STROKE_JOIN, textStrokeOf } from '../textStroke';
-import type { TextStrokePaint } from '../textStroke';
+import { measureFirstBaseline, snapOffsetToTexels } from '../../text/textBaseline';
+import { hasTextDecoration, textDecorationRects } from '../../text/textDecoration';
+import type { TextDecorationRect } from '../../text/textDecoration';
+import { alignedLineLeft, textBlockTop } from '../../text/textLineBreaking';
+import { snapPaddingToTexels } from '../../text/textInkOverhang';
+import { strokedTextPlacement, TEXT_STROKE_JOIN, textStrokeOf } from '../../text/textStroke';
+import type { TextStrokePaint } from '../../text/textStroke';
 import {
   layoutRichTextRuns,
   measureWordWrappedTextBlockHeight,
   richTextRunItem,
-} from '../textMeasurement';
+} from '../../text/textMeasurement';
 import { useGeneratorCanvas } from '../../generators/useGeneratorCanvas';
 import { bakeItemScale } from '../../document/itemScale';
 import { getRenderBox } from '../../geometry/renderBox';
@@ -85,7 +85,7 @@ import {
   textOutlineShapes,
   wantsVectorOutline,
 } from './vectorTextOutline';
-import type { TextOutlineShape } from '../../io/svg/svgExportTypes';
+import type { TextOutlineShape } from '../../text/types';
 import type { RichTextShadowInput, ShadowCaster } from './richTextShadow';
 import { measureTextBaselineShift } from './textBaselineShift';
 import { getTextMeasuringContext, measureTextRasterPadding } from './textRasterPadding';

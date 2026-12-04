@@ -14,3 +14,7 @@ src/assets/fonts/**/*.otf filter=lfs diff=lfs merge=lfs -text
 # Node scripts start with a #! line, which Vitest cannot parse when it ends in
 # a carriage return: keep them LF in every checkout.
 scripts/*.mjs text eol=lf
+
+# The line-breaking corpus is written by its test with LF line endings: keep
+# it LF in the working tree too, or re-recording it shows every line changed.
+src/editor/text/corpus/*.json text eol=lf

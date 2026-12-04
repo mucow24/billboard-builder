@@ -2,7 +2,7 @@
 import * as opentype from 'opentype.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { loadBundledFontBytes } from '../../../test/bundledFonts';
+import { loadBundledFontBytes } from '../../test/bundledFonts';
 import { parseOutlineFont } from './glyphOutline';
 
 const ALBERTUS = 'Albertus MT Std Regular.otf';

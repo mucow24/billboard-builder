@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
+import { createDefaultProjectDocument, createTextItem } from '../document/documentDefaults';
 import type {
   DocumentFontReference,
   ProjectDocument,
   TextCanvasItem,
   UploadedFont,
-} from '../../document/documentTypes';
+} from '../document/documentTypes';
 import { createDocumentFontLoader, createFallbackFontLoader } from './documentFontBytes';
 
 function docWithFonts(fonts: DocumentFontReference[]): ProjectDocument {

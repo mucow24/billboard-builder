@@ -3,8 +3,8 @@ import opentype from 'opentype.js';
 import { describe, expect, it } from 'vitest';
 
 import { loadBundledFontBytes } from '../../test/bundledFonts';
-import { parseOutlineFont } from '../io/svg/glyphOutline';
-import { FIRST_KEYCAP_CODE_POINT, KEYCAP_BASES } from './emojiFallback';
+import { parseOutlineFont } from './glyphOutline';
+import { FIRST_KEYCAP_CODE_POINT, KEYCAP_BASES } from '../fonts/emojiFallback';
 
 /**
  * The bundled Noto Emoji is patched (scripts/patch-noto-emoji-keycaps.py) so

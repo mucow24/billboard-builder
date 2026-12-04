@@ -19,7 +19,7 @@ NotoEmoji[wght].ttf):
 
 The code points must match KEYCAP_BASES and FIRST_KEYCAP_CODE_POINT in
 emojiFallback.ts: U+100000 + the base's index in KEYCAP_BASES. A unit test
-(src/editor/fonts/emojiKeycapFont.test.ts) checks the bundled font against them.
+(src/editor/text/emojiKeycapFont.test.ts) checks the bundled font against them.
 
 Usage, with fontTools installed (pip install fonttools):
 

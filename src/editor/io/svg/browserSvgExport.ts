@@ -1,8 +1,8 @@
 import type { ProjectDocument } from '../../document/documentTypes';
 import { getBundledFontUrl, listRegisteredFonts } from '../../fonts/browserFontLoader';
 import { defaultUploadedFontPersistenceService } from '../../persistence/uploadedFontPersistenceService';
-import { createCanvasTextMeasurer } from './canvasTextMeasurer';
-import { createDocumentFontLoader, createFallbackFontLoader, type FontByteLoaders } from './documentFontBytes';
+import { createCanvasTextMeasurer } from '../../text/canvasTextMeasurer';
+import { createDocumentFontLoader, createFallbackFontLoader, type FontByteLoaders } from '../../text/documentFontBytes';
 import { createGeneratorRasterizer } from './generatorRasterizer';
 import { exportToSvg, type ExportToSvgDeps } from './exportToSvg';
 import type { SvgExportResult } from './svgExportTypes';

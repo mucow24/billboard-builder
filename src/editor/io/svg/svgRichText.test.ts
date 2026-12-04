@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
 import type { TextCanvasItem } from '../../document/documentTypes';
 import { fakeMeasurer, fakeOutlineFont, makeSvgDeps, fakeRasterizer } from '../../../test/svgExportFakes';
-import { textDecorationLine } from '../../rendering/textDecoration';
+import { textDecorationLine } from '../../text/textDecoration';
 import { documentToSvg } from './documentToSvg';
 import { exportToSvg } from './exportToSvg';
-import type { OutlineResult } from './svgExportTypes';
+import type { OutlineResult } from '../../text/types';
 
 /**
  * Text with tags, as `svgText` writes it. That it looks like the canvas is proven

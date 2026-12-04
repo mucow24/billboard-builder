@@ -7,7 +7,8 @@ import {
 import type { ProjectDocument, TextCanvasItem } from '../../document/documentTypes';
 import { loadBundledFontBytes } from '../../../test/bundledFonts';
 import { fakeMeasurer, fakeRasterizer } from '../../../test/svgExportFakes';
-import { exportToSvg, type FontBytes } from './exportToSvg';
+import { exportToSvg } from './exportToSvg';
+import type { FontBytes } from '../../text/types';
 
 function docWith(nodes: ProjectDocument['nodes']): ProjectDocument {
   return { ...createDefaultProjectDocument(), nodes };

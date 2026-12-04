@@ -2,25 +2,12 @@ import type { ProjectDocument, TextCanvasItem } from '../../document/documentTyp
 import { parseRichText } from '../../document/richText';
 import { isCanvasItemNode, visitNodes } from '../../document/sceneGraph';
 import { drawnText, isInEmojiFallbackRange } from '../../fonts/emojiFallback';
-import { richTextRunItem } from '../../rendering/textMeasurement';
+import { richTextRunItem } from '../../text/textMeasurement';
 import { documentToSvg } from './documentToSvg';
-import { emojiFallbackOutline, hasGlyphsFor } from './svgTextGlyphs';
-import { fontVariantKey, resolveOutline, type FontKind } from './fontOutlineProvider';
-import type {
-  FontOutlineProvider,
-  NodeRasterizer,
-  OutlineResult,
-  SvgExportResult,
-  SyntheticFontStyle,
-  TextMeasurer,
-} from './svgExportTypes';
-
-export interface FontBytes {
-  kind: FontKind;
-  bytes: ArrayBuffer | null;
-  /** What the browser fakes when it draws the item with these bytes; nothing when left out. */
-  synthetic?: SyntheticFontStyle;
-}
+import { emojiFallbackOutline, hasGlyphsFor } from '../../text/svgTextGlyphs';
+import { fontVariantKey, resolveOutline } from '../../text/fontOutlineProvider';
+import type { NodeRasterizer, SvgExportResult } from './svgExportTypes';
+import type { FontBytes, FontOutlineProvider, OutlineResult, TextMeasurer } from '../../text/types';
 
 export interface ExportToSvgDeps {
   /** Resolve a text item's font kind and bytes. Async byte loading (fetch/IndexedDB) lives here. */

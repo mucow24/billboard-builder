@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { TextCanvasItem } from '../../document/documentTypes';
 import { exportTextSvg } from '../../../test/exportTextSvg';
 import { fakeMeasurer, fakeOutlineFont } from '../../../test/svgExportFakes';
-import type { GlyphPathStyle, OutlineFont, SyntheticFontStyle, TextMeasurer } from './svgExportTypes';
+import type { GlyphPathStyle, OutlineFont, SyntheticFontStyle, TextMeasurer } from '../../text/types';
 
 /**
  * Bold and italic the browser fakes for want of a font file, as `svgText` writes

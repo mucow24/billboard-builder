@@ -2,7 +2,7 @@ import { CanvasTextMetrics, TextStyle, fontStringFromTextStyle } from 'pixi.js';
 import type { TextStyleOptions } from 'pixi.js';
 
 import type { TextCanvasItem } from '../../document/documentTypes';
-import { capCentredBaseline, measureCapHeight, pixiFirstBaseline } from '../textBaseline';
+import { capCentredBaseline, measureCapHeight, pixiFirstBaseline } from '../../text/textBaseline';
 
 /**
  * How far down, in px, to move the Pixi text of `item` so that its baselines

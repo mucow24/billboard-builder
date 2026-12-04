@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { loadBundledFontBytes } from '../../../test/bundledFonts';
-import { createTextItem } from '../../document/documentDefaults';
+import { loadBundledFontBytes } from '../../test/bundledFonts';
+import { createTextItem } from '../document/documentDefaults';
 import { fontVariantKey, resolveOutline } from './fontOutlineProvider';
 
 describe('resolveOutline', () => {
