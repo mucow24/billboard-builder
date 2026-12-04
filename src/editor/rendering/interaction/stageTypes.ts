@@ -23,6 +23,8 @@ export interface StageExportOptions {
   contentHeight: number;
   pixelRatio: number;
   mimeType?: string;
+  /** The document has just changed: wait for the canvas to draw it before reading it. */
+  afterChange?: boolean;
 }
 
 /**

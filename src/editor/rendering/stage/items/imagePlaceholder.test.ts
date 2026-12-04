@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { createRecorder } from '../../../../test/recorder';
-import { drawImagePlaceholder } from './imagePlaceholder';
+import { BROKEN_IMAGE_LINE_PX, drawImagePlaceholder } from './imagePlaceholder';
 
 describe('drawImagePlaceholder', () => {
   it('draws a faint box while the image loads, as before', () => {
     const { target, calls } = createRecorder();
-    drawImagePlaceholder(target as never, 'loading', 80, 40);
+    drawImagePlaceholder(target as never, 'loading', 80, 40, 1);
     expect(calls).toEqual([
       ['clear'],
       ['rect', 0, 0, 80, 40],
@@ -15,19 +15,41 @@ describe('drawImagePlaceholder', () => {
     ]);
   });
 
-  it('draws a red box crossed from corner to corner once it has failed', () => {
+  it('marks a failed image with a red tint, outline and cross, each line edged in white', () => {
     const { target, calls } = createRecorder();
-    drawImagePlaceholder(target as never, 'error', 80, 40);
+    drawImagePlaceholder(target as never, 'error', 80, 40, 1);
+    // The white edge runs 1 px outside the red outline and 1 px inside it.
+    const lines = (color: number, width: number, alignment: number) => [
+      ['rect', 0, 0, 80, 40],
+      ['stroke', { color, width, alignment }],
+      ['moveTo', 4, 4],
+      ['lineTo', 76, 36],
+      ['moveTo', 76, 4],
+      ['lineTo', 4, 36],
+      ['stroke', { color, width }],
+    ];
     expect(calls).toEqual([
       ['clear'],
       ['rect', 0, 0, 80, 40],
-      ['fill', { color: 0x663333, alpha: 0.3 }],
-      ['stroke', { color: 0xcc5555, alpha: 0.8, width: 1 }],
-      ['moveTo', 0, 0],
-      ['lineTo', 80, 40],
-      ['moveTo', 80, 0],
-      ['lineTo', 0, 40],
-      ['stroke', { color: 0xcc5555, alpha: 0.8, width: 1 }],
+      ['fill', { color: 0xe00000, alpha: 0.3 }],
+      ...lines(0xffffff, 6, 5 / 6),
+      ...lines(0xe00000, 4, 1),
     ]);
+  });
+
+  it('keeps the lines as thick on screen at every zoom', () => {
+    for (const zoom of [0.25, 1, 2]) {
+      const { target, calls } = createRecorder();
+      drawImagePlaceholder(target as never, 'error', 4000, 2000, zoom);
+      const widths = calls.filter(([name]) => name === 'stroke').map(([, style]) => (style as { width: number }).width * zoom);
+      expect(widths).toEqual([6, 6, BROKEN_IMAGE_LINE_PX, BROKEN_IMAGE_LINE_PX]);
+    }
+  });
+
+  it('keeps the cross inside an image thinner than its lines', () => {
+    const { target, calls } = createRecorder();
+    drawImagePlaceholder(target as never, 'error', 6, 40, 1);
+    expect(calls).toContainEqual(['moveTo', 3, 3]);
+    expect(calls).toContainEqual(['lineTo', 3, 37]);
   });
 });

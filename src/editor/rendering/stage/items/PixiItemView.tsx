@@ -24,6 +24,7 @@ import { polygonHitTest } from './itemHitArea';
 import { buildImageAdjustmentFilters } from './imageAdjustmentFilters';
 import { PixiGeneratorContent } from './PixiGeneratorContent';
 import { PixiImageContent } from './PixiImageContent';
+import { useImageBroken } from './imageStore';
 import type { PixiItemLayerProps } from './PixiItemLayer';
 import { PixiShapeContent } from './PixiShapeContent';
 
@@ -162,6 +163,10 @@ export const PixiItemView = memo(function PixiItemView({
   );
 
   const imageAdjustments = item.kind === 'image' ? (item as ImageCanvasItem).adjustments : undefined;
+  // A broken image shows the broken-image marker at full strength: its
+  // container takes neither the item's opacity nor its filters (so no blur
+  // and no shadow), until the image loads after all.
+  const imageBroken = useImageBroken(item.kind === 'image' ? (item as ImageCanvasItem).src : null);
 
   /** The turn, in degrees, the shadow filter's offset is turned by; kept current by the layout effect below. */
   const shadowRotationRef = useRef(0);
@@ -345,8 +350,8 @@ export const PixiItemView = memo(function PixiItemView({
       x={renderBox.x}
       y={renderBox.y}
       rotation={(item.rotation * Math.PI) / 180}
-      alpha={item.opacity}
-      filters={itemFilters}
+      alpha={imageBroken ? 1 : item.opacity}
+      filters={imageBroken ? undefined : itemFilters}
       pivot={ZERO_PIVOT}
       eventMode={eventMode}
       hitArea={polygonHitArea ?? shapeHitArea}
