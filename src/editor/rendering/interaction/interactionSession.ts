@@ -1017,7 +1017,7 @@ export function resolveInteractionSession(
       // work the other axis out (the lockRatio they are passed below).
       const groupRatioAnchor =
         currentWithModifiers.shiftConstrain || scalesContents || current.lockRatio
-          ? getGroupResizeAnchor(current.bounds, current.handle as ResizeHandle)
+          ? getGroupResizeAnchor(current.bounds, current.handle)
           : null;
       const groupRatio = current.bounds.width / current.bounds.height;
       // The ratio is the frame's own, so a rotated frame is constrained in its
@@ -1076,7 +1076,7 @@ export function resolveInteractionSession(
       // When the aspect ratio is locked, snapping edges independently would
       // stretch the selection across the snap band, so re-lock it proportionally.
       const resolved = groupRatioAnchor
-        ? constrainSnappedRectToRatio(rawRect, snapped, current.handle as ResizeHandle)
+        ? constrainSnappedRectToRatio(rawRect, snapped, current.handle)
         : snapped;
       const resolvedPointer = getGroupResizePointer(
         resolved.rect,

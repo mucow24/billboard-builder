@@ -206,7 +206,7 @@ function applyDocumentCommandWithEffects(
       break;
     case 'replace_document':
       result = {
-        nextDocument: normalizeProjectDocument(command.document as ProjectDocument),
+        nextDocument: normalizeProjectDocument(command.document),
         selectionOverride: [],
       };
       break;

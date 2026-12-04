@@ -1,6 +1,5 @@
-import type { CanvasItem, PolygonCanvasItem } from '../../document/documentTypes';
+import type { CanvasItem } from '../../document/documentTypes';
 import { scaleItemStyle } from '../../document/itemStyleScale';
-import { polygonBounds } from '../../document/polygonVertices';
 import { translateItem } from '../../document/translateItem';
 
 import { scaleImageSourceTransform } from '../../geometry/imagePresentation';
@@ -23,16 +22,6 @@ interface ResizeFrameAxes {
 interface SelectionFrame {
   bounds: RenderBox;
   rotation: number;
-}
-
-// Polygons carry their geometry in the vertex list, so every group transform
-// maps the vertices point-by-point and re-derives the AABB.
-function mapPolygonItem(
-  item: PolygonCanvasItem,
-  mapPoint: (point: Point) => Point,
-): PolygonCanvasItem {
-  const vertices = item.vertices.map((vertex) => mapPoint(vertex));
-  return { ...item, vertices, ...polygonBounds(vertices), scaleX: 1, scaleY: 1 };
 }
 
 // An image draws its source through sourceTransform, which lives in the item's
@@ -325,9 +314,11 @@ function buildAxisAlignedGroupResizePreviews(
 ): CanvasItem[] {
   const nextBounds = getResizedBoundsFromHandle(bounds, handle, currentPointer, proportionalSides);
   return items.map((item) => {
+    // Polygons carry their geometry in the vertex list, so every group
+    // transform maps the vertices point by point and re-derives the box.
     if (item.kind === 'polygon') {
       return scaleItemStyle(
-        mapPolygonItem(item, (point) => scaleRectPoint(point, bounds, nextBounds)),
+        withPolygonGeometry(item, item.vertices.map((point) => scaleRectPoint(point, bounds, nextBounds))),
         styleScale
       );
     }
@@ -376,7 +367,7 @@ export function buildGroupResizePreviews(
   return items.map((item) => {
     if (item.kind === 'polygon') {
       return scaleItemStyle(
-        mapPolygonItem(item, (point) => mapPointBetweenResizeFrames(point, fromAxes, toAxes)),
+        withPolygonGeometry(item, item.vertices.map((point) => mapPointBetweenResizeFrames(point, fromAxes, toAxes))),
         styleScale
       );
     }
@@ -398,7 +389,7 @@ export function buildGroupRotatePreviews(items: CanvasItem[], bounds: RenderBox,
   }
   return items.map((item) => {
     if (item.kind === 'polygon') {
-      return mapPolygonItem(item, (point) => rotatePoint(point, center, deltaDegrees));
+      return withPolygonGeometry(item, item.vertices.map((point) => rotatePoint(point, center, deltaDegrees)));
     }
     const origin = rotatePoint({ x: item.x, y: item.y }, center, deltaDegrees);
     return {
