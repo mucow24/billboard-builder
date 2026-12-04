@@ -293,9 +293,26 @@ const NO_TEXT_PAINT = '#00000000';
 
 // Pixi measures the ascent and descent of a font declaration once and keeps the
 // answer. Measured before the declaration's font was registered, it describes a
-// fallback font, so it is dropped whenever a font is registered. This runs
-// before React re-renders the text layers that follow the registration.
-subscribeToFonts(() => CanvasTextMetrics.clearMetrics());
+// fallback font, so it is dropped whenever a font is registered, while any text
+// is shown: one listener for all of them, added by the first text mounted and
+// removed with the last, which drops the metrics too, since fonts may register
+// while no text is shown. Listeners run before React re-renders the text layers
+// that follow the registration.
+let shownTexts = 0;
+let stopClearingMetrics: (() => void) | null = null;
+function useTextMetricsFollowFonts() {
+  useLayoutEffect(() => {
+    shownTexts += 1;
+    stopClearingMetrics ??= subscribeToFonts(() => CanvasTextMetrics.clearMetrics());
+    return () => {
+      shownTexts -= 1;
+      if (shownTexts > 0) return;
+      stopClearingMetrics?.();
+      stopClearingMetrics = null;
+      CanvasTextMetrics.clearMetrics();
+    };
+  }, []);
+}
 
 // Memoised: every render gives each Pixi text a new style object, which Pixi
 // takes as a new style and rasterises the text for again. So this renders only
@@ -325,6 +342,7 @@ export const PixiTextContent = memo(function PixiTextContent({
   // family, since the bold is drawn in a heavier one (see `boldWeight`). The
   // emoji fallback counts for every item: the text may have characters only it
   // can draw.
+  useTextMetricsFollowFonts();
   const hasBold = usesBold(item);
   const fontRegistrations = useSyncExternalStore(subscribeToFonts, () =>
     getTextFontRegistrationCount(item.fontFamily, hasBold),

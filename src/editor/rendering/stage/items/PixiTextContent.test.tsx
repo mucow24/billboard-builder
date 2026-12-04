@@ -2,7 +2,10 @@ import { StrictMode } from 'react';
 import { render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { CanvasTextMetrics } from 'pixi.js';
+
 import { createTextItem } from '../../../document/documentDefaults';
+import { addRegisteredFont } from '../../../fonts/fontRegistry';
 import type { TextCanvasItem } from '../../../document/documentTypes';
 import { PixiTextContent } from './PixiTextContent';
 import { rasteriseRichTextShadow } from './richTextShadow';
@@ -78,6 +81,32 @@ describe('PixiTextContent', () => {
     // With an outline: shadow, outline and fill, only the fill masked.
     const outlined = render(show({ ...fading, stroke: '#00ff00', strokeWidth: 4 })).container;
     expect(propsOf(outlined, 'pixitext').map((props) => Boolean(props.mask))).toEqual([false, false, true]);
+  });
+
+  // Importing the module does nothing: Pixi's text metrics follow the fonts
+  // only while a text is shown, through one listener for all of them.
+  it("drops Pixi's text metrics on a font registration only while texts are mounted", () => {
+    const cleared = vi.spyOn(CanvasTextMetrics, 'clearMetrics');
+    const register = (n: number) =>
+      addRegisteredFont(
+        { family: `Late ${n}`, sourceName: `late-${n}.ttf`, weight: '400', style: 'normal', kind: 'uploaded' },
+        { bytes: new ArrayBuffer(4) },
+      );
+    register(1);
+    expect(cleared).not.toHaveBeenCalled();
+    const first = render(show(item));
+    const second = render(show({ ...item, text: 'Other' }));
+    register(2);
+    expect(cleared).toHaveBeenCalledTimes(1);
+    first.unmount();
+    register(3);
+    expect(cleared).toHaveBeenCalledTimes(2);
+    // The last text dropped them as it went: fonts may register while none is shown.
+    second.unmount();
+    expect(cleared).toHaveBeenCalledTimes(3);
+    register(4);
+    expect(cleared).toHaveBeenCalledTimes(3);
+    cleared.mockRestore();
   });
 
   // B22: the outline of the glyphs and of an underline are faded once, as a
