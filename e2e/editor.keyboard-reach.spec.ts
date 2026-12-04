@@ -1,16 +1,11 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  clickItem,
-  createGroupNodeFixture,
-  createGroupedProjectDocument,
-  createRectangleFixture,
-  openFavoritesTab,
-  openFreshEditor,
-  openLayersTab,
-  uploadProject,
-} from './support/editor';
+import { clickItem } from './support/canvas';
+import { createGroupNodeFixture, createGroupedProjectDocument, createRectangleFixture } from './support/fixtures';
+import { uploadProject } from './support/files';
+import { openFavoritesTab, openLayersTab } from './support/panels';
+import { openFreshEditor } from './support/startup';
 
 /** The name of the focused element: its aria-label, else its text. */
 async function focusedName(page: Page) {
