@@ -5,7 +5,7 @@ import { resetAppStatus } from '../editor/actions/appStatus';
 import { useEditorUnderTest } from '../test/editorView';
 import { createDefaultProjectDocument, createTextItem } from '../editor/document/documentDefaults';
 import type { DocumentFontReference, UploadedFont } from '../editor/document/documentTypes';
-import { addFailedFont, findFontForVariant, registeredFonts } from '../editor/fonts/fontRegistry';
+import { addFailedFont, findFontForVariant, fontList, listAvailableFont, registeredFonts } from '../editor/fonts/fontRegistry';
 import type { GoogleFontDownloadRequest } from '../editor/fonts/googleFonts/googleFontImport';
 import { parseGoogleFontVariant, toImportedFontMetadata } from '../editor/fonts/googleFonts/googleFontVariants';
 import type { CanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
@@ -123,7 +123,7 @@ function downloadAndRegister({ family, variants }: GoogleFontDownloadRequest) {
 /** Opens a canvas with regular Barlow text, in a session that has `registered`, and the controller over it. */
 async function openBarlowCanvas(registered: UploadedFont[]) {
   for (const font of registered) {
-    registerTestFont(font.family, font);
+    listAvailableFont(registerTestFont(font.family, font));
   }
   resetEditorStore({
     document: {
@@ -131,8 +131,9 @@ async function openBarlowCanvas(registered: UploadedFont[]) {
       fonts: [regularReference],
       nodes: [createTextItem({ id: 'barlow-text', fontFamily: 'Barlow' })],
     },
-    session: { availableFonts: registered },
   });
+  // As startup leaves it: the session's font list is the registry's.
+  useEditorStore.getState().setAvailableFonts(fontList());
   const controller = renderHook(() => useEditorUnderTest({ fontsReady: true, getRendererHandle }));
   await waitFor(() => expect(controller.result.current.state.favoriteFontNames).not.toBeNull());
   return controller;

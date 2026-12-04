@@ -60,13 +60,8 @@ export function nameForCopy(name: string, takenNames: Iterable<string>): string 
 
 /** Registers the stored uploaded fonts a document is about to need. Never fails. */
 async function restoreUploadedFonts(references: DocumentFontReference[]) {
-  const { editor, registerAvailableFont } = useEditorStore.getState();
   try {
-    await restoreUploadedFontsForReferences({
-      references,
-      availableFonts: editor.session.availableFonts,
-      registerAvailableFont,
-    });
+    await restoreUploadedFontsForReferences(references);
   } catch (error) {
     console.warn('Uploaded fonts of the document could not be restored.', error);
   }

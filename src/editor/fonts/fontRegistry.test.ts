@@ -7,13 +7,16 @@ import {
   failedFonts,
   findFontForVariant,
   findMissingFonts,
+  fontList,
   isVariantMissing,
+  listAvailableFont,
   getFontRegistrationCount,
   getTypefaceRegistrationCount,
   perFontsVersion,
   registeredFonts,
   resetFontRegistry,
   subscribeToFonts,
+  subscribeToFontList,
 } from './fontRegistry';
 
 describe('the font registry', () => {
@@ -111,6 +114,53 @@ const regular = font('PosterSans-Regular.ttf', '400', 'normal');
 const bold = font('PosterSans-Bold.ttf', '700', 'normal');
 const italic = font('PosterSans-Italic.ttf', '400', 'italic');
 const boldItalic = font('PosterSans-BoldItalic.ttf', '700', 'italic');
+
+describe('the font list', () => {
+  const regularFile: UploadedFont = {
+    family: 'Poster Sans', sourceName: 'PosterSans-Regular.ttf', weight: '400', style: 'normal', kind: 'uploaded',
+  };
+  const boldFile: UploadedFont = { ...regularFile, sourceName: 'PosterSans-Bold.ttf', weight: '700' };
+
+  it('lists a Bold file as the bold face of its family and as "<Family> Bold", once however often it is listed', () => {
+    listAvailableFont(boldFile);
+    listAvailableFont(regularFile);
+    listAvailableFont(boldFile);
+
+    expect(fontList()).toEqual([
+      boldFile,
+      { ...boldFile, family: 'Poster Sans Bold', weight: '400' },
+      regularFile,
+    ]);
+  });
+
+  it('is a new array when a file joins it, the same one otherwise, and tells its subscribers then only', () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeToFontList(listener);
+    listAvailableFont(regularFile);
+    const listed = fontList();
+
+    listAvailableFont(regularFile);
+    expect(fontList()).toBe(listed);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    unsubscribe();
+    listAvailableFont(boldFile);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds only what was listed: a registered file waits until it is', () => {
+    registerTestFont('Waiting Sans');
+
+    expect(fontList()).toEqual([]);
+  });
+
+  it('is emptied by a reset', () => {
+    listAvailableFont(regularFile);
+    resetFontRegistry();
+
+    expect(fontList()).toEqual([]);
+  });
+});
 
 describe('findFontForVariant', () => {
   it('picks the file whose weight and style match, whatever order the files registered in', () => {

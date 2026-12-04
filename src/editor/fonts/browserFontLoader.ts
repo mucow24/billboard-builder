@@ -2,7 +2,7 @@ import type { UploadedFont } from '../document/documentTypes';
 import { isEmojiFallbackFamily } from '../document/emojiFallbackFamily';
 import { fontEntriesForFile, type ParsedFontMetadata } from '../document/fontEntries';
 import { EMOJI_FALLBACK_UNICODE_RANGE } from './emojiFallback';
-import { addFailedFont, addRegisteredFont, type FontSource } from './fontRegistry';
+import { addFailedFont, addRegisteredFont, findRegisteredFile, type FontSource } from './fontRegistry';
 import { parseFontSourceName, type PersistedUploadedFont } from './fontModel';
 
 const bundledFontUrls = import.meta.glob('../../assets/fonts/*.{ttf,otf,woff,woff2}', {
@@ -82,7 +82,6 @@ function registerFontFace(
   kind: UploadedFont['kind'],
   source: FontSource
 ): UploadedFont {
-  document.fonts.add(fontFace);
   const font: UploadedFont = {
     family: metadata.family,
     sourceName: metadata.sourceName,
@@ -90,6 +89,12 @@ function registerFontFace(
     style: metadata.style,
     kind,
   };
+  // Registered already, from the same file: one face and one entry per file.
+  const registered = findRegisteredFile(font, source);
+  if (registered) {
+    return registered;
+  }
+  document.fonts.add(fontFace);
   // Text already on the canvas in this family was drawn without this face.
   addRegisteredFont(font, source);
   return font;
@@ -113,6 +118,20 @@ function loadFontFaces(
  * font list derives them from it, as this does. Every entry is registered with
  * one source object, so the file is read for its outlines once.
  */
+/**
+ * The file's own entry, if every entry the file from `source` stands for is
+ * registered already: it need not be loaded again.
+ */
+function registeredFile(
+  metadata: ParsedFontMetadata,
+  kind: UploadedFont['kind'],
+  source: ArrayBuffer | string
+): UploadedFont | undefined {
+  const fileSource: FontSource = typeof source === 'string' ? { url: source } : { bytes: source };
+  const entries = fontEntriesForFile(metadata).map((entry) => findRegisteredFile({ ...entry, kind }, fileSource));
+  return entries.every((entry) => entry !== undefined) ? entries[0] : undefined;
+}
+
 function registerFontFaces(
   fontFaces: readonly FontFace[],
   metadata: ParsedFontMetadata,
@@ -129,6 +148,10 @@ function registerFontFaces(
 export async function registerFontFile(file: File): Promise<UploadedFont> {
   const metadata = parseFontSourceName(file.name);
   const bytes = await file.arrayBuffer();
+  const registered = registeredFile(metadata, 'uploaded', bytes);
+  if (registered) {
+    return registered;
+  }
   const fontFaces = await loadFontFaces(metadata, bytes);
   return registerFontFaces(fontFaces, metadata, 'uploaded', bytes);
 }
@@ -136,6 +159,10 @@ export async function registerFontFile(file: File): Promise<UploadedFont> {
 export async function registerUploadedFontBytes(
   record: PersistedUploadedFont,
 ): Promise<UploadedFont> {
+  const registered = registeredFile(record, 'uploaded', record.bytes);
+  if (registered) {
+    return registered;
+  }
   return registerFontFaces(await loadFontFaces(record, record.bytes), record, 'uploaded', record.bytes);
 }
 
@@ -193,6 +220,10 @@ export function loadFontEntriesInStages(
       const variant = JSON.stringify([metadata.family, metadata.weight, metadata.style]);
       const earlierRegistrations = registrationsByVariant.get(variant) ?? [];
       const registration = (async () => {
+        const registered = registeredFile(metadata, 'bundled', entry.url);
+        if (registered) {
+          return registered;
+        }
         const fontFaces = await loadFontFaces(metadata, entry.url);
         await Promise.allSettled(earlierRegistrations);
         return registerFontFaces(fontFaces, metadata, 'bundled', entry.url);

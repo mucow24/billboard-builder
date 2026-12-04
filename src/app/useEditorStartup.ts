@@ -8,6 +8,8 @@ import { holdEditorTabLock, OTHER_TAB_NOTICE_DELAY_MS } from './editorTabLock';
 import { restoreUploadedFontsForReferences } from '../editor/actions/uploadedFontPersistence';
 import type { UploadedFont } from '../editor/document/documentTypes';
 import { loadBundledFonts } from '../editor/fonts/browserFontLoader';
+import { listAvailableFont } from '../editor/fonts/fontRegistry';
+import { followFontList } from '../editor/actions/fontActions';
 import { defaultCanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
 import { useEditorStore } from '../editor/state/store';
 
@@ -37,10 +39,12 @@ export function useEditorStartup(): EditorStartupState {
   useEffect(() => {
     let cancelled = false;
     let canvasReady = false;
-    const { loadDocument, registerAvailableFont } = useEditorStore.getState();
-    const registerFont = (font: UploadedFont) => {
+    const { loadDocument } = useEditorStore.getState();
+    // The editor's font list is the registry's: the session follows it.
+    const stopFollowingFontList = followFontList();
+    const listFont = (font: UploadedFont) => {
       if (!cancelled) {
-        registerAvailableFont(font);
+        listAvailableFont(font);
       }
     };
 
@@ -66,13 +70,8 @@ export function useEditorStartup(): EditorStartupState {
             isCancelled: () => cancelled,
           }),
         loadBundledFonts,
-        restoreUploadedFonts: (references) =>
-          restoreUploadedFontsForReferences({
-            references,
-            availableFonts: [],
-            registerAvailableFont: registerFont,
-          }),
-        registerAvailableFont: registerFont,
+        restoreUploadedFonts: restoreUploadedFontsForReferences,
+        listAvailableFont: listFont,
         loadDocument,
         onCanvasReady: () => {
           canvasReady = true;
@@ -117,6 +116,7 @@ export function useEditorStartup(): EditorStartupState {
     return () => {
       cancelled = true;
       clearTimeout(noticeTimer);
+      stopFollowingFontList();
     };
   }, []);
 

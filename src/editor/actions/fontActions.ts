@@ -1,4 +1,6 @@
 import { registerFontFile } from '../fonts/browserFontLoader';
+import { fontList, listAvailableFont, subscribeToFontList } from '../fonts/fontRegistry';
+import { useEditorStore } from '../state/store';
 import {
   downloadGoogleFontVariants,
   type GoogleFontDownloadRequest,
@@ -6,7 +8,6 @@ import {
 import { describeGoogleFontVariant } from '../fonts/googleFonts/googleFontVariants';
 import { defaultUploadedFontPersistenceService } from '../persistence/uploadedFontPersistenceService';
 import type { UploadedFont } from '../document/documentTypes';
-import { useEditorStore } from '../state/store';
 import { clearError, reportError } from './appStatus';
 import { getErrorMessage } from './errorUtils';
 
@@ -18,6 +19,17 @@ export interface GoogleFontImportOutcome {
   failed: string[];
 }
 
+/**
+ * Keeps the session's font list the font registry's (`fontList`), from now
+ * until the returned function is called. Startup follows it from before it
+ * loads anything, so the editor's list is the registry's from the start.
+ */
+export function followFontList(): () => void {
+  const { setAvailableFonts } = useEditorStore.getState();
+  setAvailableFonts(fontList());
+  return subscribeToFontList(() => setAvailableFonts(fontList()));
+}
+
 async function readBlobArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
   if (typeof blob.arrayBuffer === 'function') {
     return blob.arrayBuffer();
@@ -25,9 +37,6 @@ async function readBlobArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
   return new Response(blob).arrayBuffer();
 }
 
-function registerAvailableFont(font: UploadedFont) {
-  useEditorStore.getState().registerAvailableFont(font);
-}
 
 // Choosing a font for text needs nothing here: the reducer references the family
 // of any text in the document (`reconcileFontReferences`).
@@ -54,7 +63,7 @@ export async function uploadFont(files: FileList | null) {
     reportError(`Failed to add font: “${file.name}” is not a font the browser can use.`);
     return;
   }
-  registerAvailableFont(uploadedFont);
+  listAvailableFont(uploadedFont);
   try {
     await defaultUploadedFontPersistenceService.save(
       uploadedFont,
@@ -88,7 +97,7 @@ export async function importGoogleFont(
   const { downloaded, failed } = await downloadGoogleFontVariants(request);
   let persistError: unknown = null;
   for (const { font, bytes } of downloaded) {
-    registerAvailableFont(font);
+    listAvailableFont(font);
     try {
       await defaultUploadedFontPersistenceService.save(font, bytes);
     } catch (error) {

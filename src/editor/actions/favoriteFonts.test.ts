@@ -14,6 +14,7 @@ import { defaultFavoriteLibraryService } from '../persistence/favoriteLibrarySer
 import { CANVAS_STORE_NAME, runTransaction } from '../persistence/indexedDbEditorDatabase';
 import { listSetAside, readSetAside } from '../persistence/setAsideStore';
 import { freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
+import { fontList, listAvailableFont } from '../fonts/fontRegistry';
 import { useEditorStore } from '../state/store';
 import { resetAppStatus, selectAllStorageRead, useAppStatus } from './appStatus';
 import * as uploadedFontPersistence from './uploadedFontPersistence';
@@ -187,8 +188,9 @@ describe('favorite fonts', () => {
 
     it('keeps the favorites in the browser, with the imported files of each', async () => {
       for (const font of AVAILABLE_FONTS) {
-        useEditorStore.getState().registerAvailableFont(font);
+        listAvailableFont(font);
       }
+      useEditorStore.getState().setAvailableFonts(fontList());
       const { result, unmount } = await renderReadController();
       expect(result.current.favoriteFontNames).toEqual([]);
 
@@ -260,13 +262,10 @@ describe('favorite fonts', () => {
       const restore = vi
         .spyOn(uploadedFontPersistence, 'restoreUploadedFontsForReferences')
         .mockResolvedValue(new Set());
-      const registerAvailableFont = vi.fn();
-      useEditorStore.setState({ registerAvailableFont });
-
       await renderReadController();
 
       await waitFor(() => expect(restore).toHaveBeenCalledTimes(1));
-      expect(restore.mock.calls[0][0]).toMatchObject({ references: files, registerAvailableFont });
+      expect(restore.mock.calls[0][0]).toEqual(files);
     });
   });
 });

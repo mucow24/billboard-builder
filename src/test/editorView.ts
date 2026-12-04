@@ -15,6 +15,7 @@ import {
   toggleFavoriteFont,
   useFavorites,
 } from '../editor/actions/favorites';
+import { followFontList } from '../editor/actions/fontActions';
 import { useEditorStore } from '../editor/state/store';
 
 /*
@@ -26,6 +27,8 @@ import { useEditorStore } from '../editor/state/store';
 
 /** The services running, as the editor runs them, and the stores they keep, read on each render. */
 export function useEditorUnderTest(args: Parameters<typeof useEditorServices>[0]) {
+  // Startup (`useEditorStartup`) follows the font list in the app.
+  useEffect(() => followFontList(), []);
   useEditorServices(args);
   const editor = useEditorStore((state) => state.editor);
   const errorMessage = useAppStatus((status) => status.errorMessage);

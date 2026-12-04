@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { UploadedFont } from '../document/documentTypes';
 import type { UploadedFontPersistenceService } from '../persistence/uploadedFontPersistenceService';
 import { parseGoogleFontVariant } from '../fonts/googleFonts/googleFontVariants';
-import { useEditorStore } from '../state/store';
+import { fontList } from '../fonts/fontRegistry';
 import { reportError, resetAppStatus, useAppStatus } from './appStatus';
 import { importGoogleFont, uploadFont } from './fontActions';
 
@@ -38,9 +38,6 @@ function download(family: string, sourceName: string, key: string) {
   return { variant: variant(key), font, bytes: new ArrayBuffer(4) };
 }
 
-const { registerAvailableFont: storeRegisterAvailableFont } = useEditorStore.getState();
-const registerAvailableFont = vi.fn();
-
 function errorMessage() {
   return useAppStatus.getState().errorMessage;
 }
@@ -49,16 +46,10 @@ const REQUEST = { apiKey: 'test-key', family: 'Roboto', variants: [variant('regu
 
 beforeEach(() => {
   resetAppStatus();
-  registerAvailableFont.mockReset();
-  useEditorStore.setState({ registerAvailableFont });
   mockDownload.mockReset();
   mockRegisterFontFile.mockReset();
   mockSave.mockReset();
   mockSave.mockResolvedValue(undefined);
-});
-
-afterEach(() => {
-  useEditorStore.setState({ registerAvailableFont: storeRegisterAvailableFont });
 });
 
 describe('importGoogleFont', () => {
@@ -71,7 +62,7 @@ describe('importGoogleFont', () => {
     const outcome = await importGoogleFont(REQUEST);
 
     expect(mockDownload).toHaveBeenCalledWith(REQUEST);
-    expect(registerAvailableFont.mock.calls).toEqual([[regular.font], [light.font]]);
+    expect(fontList()).toEqual([regular.font, light.font]);
     expect(mockSave.mock.calls).toEqual([
       [regular.font, regular.bytes],
       [light.font, light.bytes],
@@ -87,7 +78,7 @@ describe('importGoogleFont', () => {
 
     await importGoogleFont(REQUEST, { userStarted: false });
 
-    expect(registerAvailableFont).toHaveBeenCalledWith(regular.font);
+    expect(fontList()).toContainEqual(regular.font);
     expect(mockSave).toHaveBeenCalledWith(regular.font, regular.bytes);
     expect(errorMessage()).toBe('An earlier failure.');
 
@@ -116,7 +107,7 @@ describe('importGoogleFont', () => {
 
     const outcome = await importGoogleFont(REQUEST);
 
-    expect(registerAvailableFont).toHaveBeenCalledWith(regular.font);
+    expect(fontList()).toContainEqual(regular.font);
     expect(outcome).toEqual({ added: 1, failed: [] });
     expect(errorMessage()).toBe('Imported fonts are ready for this session, but failed to persist: Quota exceeded');
   });
@@ -125,7 +116,7 @@ describe('importGoogleFont', () => {
     mockDownload.mockRejectedValue(new Error('Google Fonts answered with an error (403).'));
 
     await expect(importGoogleFont(REQUEST)).rejects.toThrow('(403)');
-    expect(registerAvailableFont).not.toHaveBeenCalled();
+    expect(fontList()).toEqual([]);
     expect(mockSave).not.toHaveBeenCalled();
     // The dialog says why: the message here is not its to show.
     expect(errorMessage()).toBeNull();
@@ -146,7 +137,7 @@ describe('uploadFont', () => {
 
     await uploadFont(fontFiles(file));
 
-    expect(registerAvailableFont).toHaveBeenCalledWith(font);
+    expect(fontList()).toContainEqual(font);
     expect(mockSave).toHaveBeenCalledOnce();
     expect(errorMessage()).toBeNull();
   });
@@ -158,7 +149,7 @@ describe('uploadFont', () => {
 
     await uploadFont(fontFiles(new File(['font'], 'Acme.ttf')));
 
-    expect(registerAvailableFont).toHaveBeenCalledWith(font);
+    expect(fontList()).toContainEqual(font);
     expect(errorMessage()).toBe('Uploaded font is ready for this session, but failed to persist it: Quota exceeded');
   });
 
@@ -179,7 +170,7 @@ describe('uploadFont', () => {
 
     await uploadFont(fontFiles(new File(['not a font'], 'notes.ttf')));
 
-    expect(registerAvailableFont).not.toHaveBeenCalled();
+    expect(fontList()).toEqual([]);
     expect(mockSave).not.toHaveBeenCalled();
     expect(errorMessage()).toBe('Failed to add font: “notes.ttf” is not a font the browser can use.');
     // The bare error is still logged: it may be another failure, such as the file not being readable.

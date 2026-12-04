@@ -42,6 +42,9 @@ let version = 0;
 const registrationsByFamily = new Map<string, number>();
 const registrationsByTypeface = new Map<string, number>();
 const listeners = new Set<() => void>();
+/** The font list: see `fontList`. Replaced on each change, never changed. */
+let listedFonts: UploadedFont[] = [];
+const fontListListeners = new Set<() => void>();
 
 /** The browser matches family names without regard to case. */
 function familyKey(family: string): string {
@@ -122,6 +125,81 @@ export function addRegisteredFont(font: UploadedFont, source: FontSource): void 
 }
 
 /**
+ * The registered file `font` stands for, if the loader has already registered
+ * it from `source`: the same entry (family, file, weight, style and kind) from
+ * the same address, or from the same bytes. Registering a file again (startup
+ * runs twice under StrictMode, an imported file is restored again) adds no
+ * second entry and no second face.
+ */
+export function findRegisteredFile(font: UploadedFont, source: FontSource): UploadedFont | undefined {
+  return fonts.find((registered) => {
+    if (
+      registered.family !== font.family ||
+      registered.sourceName !== font.sourceName ||
+      registered.weight !== font.weight ||
+      registered.style !== font.style ||
+      registered.kind !== font.kind
+    ) {
+      return false;
+    }
+    const known = sources.get(registered);
+    if (!known) return false;
+    if ('url' in source) return 'url' in known && known.url === source.url;
+    return 'bytes' in known && sameBytes(known.bytes, source.bytes);
+  });
+}
+
+function sameBytes(left: ArrayBuffer, right: ArrayBuffer): boolean {
+  if (left === right) return true;
+  if (left.byteLength !== right.byteLength) return false;
+  const a = new Uint8Array(left);
+  const b = new Uint8Array(right);
+  return a.every((byte, index) => byte === b[index]);
+}
+
+/**
+ * The font list: the registered files the editor offers and resolves text
+ * against (the store's `session.availableFonts` is this array, kept in step by
+ * `subscribeToFontList`). A file joins it when it is listed
+ * (`listAvailableFont`), which for a bundled file is once every file of its
+ * family has loaded, so a family appears whole, and for an imported file once
+ * it is registered. In the order the files were listed: the first file of a
+ * family here is the one a document's reference to that family names
+ * (`reconcileFontReferences`).
+ */
+export function fontList(): UploadedFont[] {
+  return listedFonts;
+}
+
+/**
+ * Lists `font`, a registered file's own entry, with every entry the file
+ * stands for (`fontEntriesForFile`: a Bold file is its family's
+ * "<Family> Bold" too). An entry already listed (the same family and file)
+ * is not listed again.
+ */
+export function listAvailableFont(font: UploadedFont): void {
+  const added = fontEntriesForFile(font).filter(
+    (entry) =>
+      !listedFonts.some((listed) => listed.family === entry.family && listed.sourceName === entry.sourceName),
+  );
+  if (added.length === 0) {
+    return;
+  }
+  listedFonts = [...listedFonts, ...added];
+  for (const listener of [...fontListListeners]) {
+    listener();
+  }
+}
+
+/** Calls `listener` after every change of the font list. Returns the unsubscribe function. */
+export function subscribeToFontList(listener: () => void): () => void {
+  fontListListeners.add(listener);
+  return () => {
+    fontListListeners.delete(listener);
+  };
+}
+
+/**
  * Every bundled file that failed to load in this session, after its retries,
  * one entry for each font-list entry it would have registered.
  */
@@ -156,6 +234,7 @@ export function resetFontRegistry(): void {
   fonts = [];
   sources = new WeakMap();
   failed = [];
+  listedFonts = [];
   version += 1;
   registrationsByFamily.clear();
   registrationsByTypeface.clear();

@@ -1,4 +1,5 @@
 import { registerUploadedFontBytes } from '../fonts/browserFontLoader';
+import { fontList, listAvailableFont } from '../fonts/fontRegistry';
 import { fontEntriesForFile } from '../document/fontEntries';
 import type {
   DocumentFontReference,
@@ -18,7 +19,7 @@ function isUploadedFontReference(
 
 function hasAvailableUploadedFont(
   reference: Extract<DocumentFontReference, { kind: 'uploaded' }>,
-  availableFonts: UploadedFont[],
+  availableFonts: readonly UploadedFont[],
 ): boolean {
   const referenceKey = toUploadedFontPersistenceKey(reference);
   return availableFonts.some(
@@ -50,18 +51,16 @@ export function collectRetainedUploadedFontReferences(
   ]);
 }
 
-export async function restoreUploadedFontsForReferences({
-  references,
-  availableFonts,
-  registerAvailableFont,
-}: {
-  references: DocumentFontReference[];
-  availableFonts: UploadedFont[];
-  registerAvailableFont: (font: UploadedFont) => void;
-}): Promise<Set<string>> {
+/**
+ * Registers and lists the stored imported files `references` name that the
+ * font list does not have yet. Resolves with the families restored.
+ */
+export async function restoreUploadedFontsForReferences(
+  references: DocumentFontReference[],
+): Promise<Set<string>> {
   const restoredFamilies = new Set<string>();
   const missingReferences = dedupeUploadedFontReferences(references).filter(
-    (reference) => !hasAvailableUploadedFont(reference, availableFonts),
+    (reference) => !hasAvailableUploadedFont(reference, fontList()),
   );
   if (missingReferences.length === 0) {
     return restoredFamilies;
@@ -74,7 +73,7 @@ export async function restoreUploadedFontsForReferences({
   for (const persistedFont of persistedFonts) {
     try {
       const restoredFont = await registerUploadedFontBytes(persistedFont);
-      registerAvailableFont(restoredFont);
+      listAvailableFont(restoredFont);
       // A Bold file is its family's "<Family> Bold" entry too.
       for (const entry of fontEntriesForFile(restoredFont)) {
         restoredFamilies.add(entry.family);

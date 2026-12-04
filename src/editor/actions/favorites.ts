@@ -303,11 +303,7 @@ export async function insertFavorite(favoriteId: string) {
   let restoredFamilies = new Set<string>();
   let fontsRestored = true;
   try {
-    restoredFamilies = await restoreUploadedFontsForReferences({
-      references: favorite.fonts,
-      availableFonts: availableFonts(),
-      registerAvailableFont: useEditorStore.getState().registerAvailableFont,
-    });
+    restoredFamilies = await restoreUploadedFontsForReferences(favorite.fonts);
   } catch (error) {
     fontsRestored = false;
     console.warn('The imported fonts of a favorite could not be restored.', error);
@@ -495,11 +491,7 @@ function restoreFavoriteFontFiles() {
   if (references.length === 0) {
     return;
   }
-  restoreUploadedFontsForReferences({
-    references,
-    availableFonts: availableFonts(),
-    registerAvailableFont: useEditorStore.getState().registerAvailableFont,
-  }).catch((error: unknown) => {
+  restoreUploadedFontsForReferences(references).catch((error: unknown) => {
     console.warn('Imported fonts of the favorite fonts could not be restored.', error);
   });
 }
