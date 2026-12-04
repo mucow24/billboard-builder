@@ -9,7 +9,7 @@ import { graphemePenOffsets } from './graphemes';
 import { layoutText } from './layoutText';
 import { outlineShapes } from './outlineText';
 import { textLinePen, textRunFrame } from './textRasterGeometry';
-import { FONT_METRICS_TEXT, TEXT_GRADIENT_STOP_ALPHA, textRasterColor, textRasterInput } from './textRasterInput';
+import { FONT_METRICS_TEXT, textRasterColor, textRasterInput } from './textRasterInput';
 import type { TextRasterContent, TextRasterOutline } from './textRasterTypes';
 import type { TextMeasure, TextOutlineShape } from './types';
 
@@ -163,8 +163,7 @@ describe('textRasterInput', () => {
     expect(canvasPens).toEqual(svgPens.filter((_, index) => index !== 2));
   });
 
-  it('paints glyph gradients with opaque stops while decision 14 is off, and decoration gradients with their alpha', () => {
-    expect(TEXT_GRADIENT_STOP_ALPHA).toBe(false);
+  it('keeps the alpha of gradient stops, for glyphs and decorations alike (decision 14)', () => {
     const item = createTextItem({
       ...box,
       text: 'Gradient',
@@ -177,9 +176,12 @@ describe('textRasterInput', () => {
     const content = contentOf(item);
     expect(content.runs[0].paint).toMatchObject({
       kind: 'linear',
-      start: { rgb: '#ff0000', alpha: 1 },
-      end: { rgb: '#0000ff', alpha: 1 },
+      start: { rgb: '#ff0000', alpha: 128 / 255 },
+      end: { rgb: '#0000ff', alpha: 64 / 255 },
     });
+    // Opaque stops stay opaque.
+    const opaque = contentOf({ ...item, fill: '#ff0000', secondaryFill: '#0000ffff' });
+    expect(opaque.runs[0].paint).toMatchObject({ start: { rgb: '#ff0000', alpha: 1 }, end: { rgb: '#0000ff', alpha: 1 } });
     expect(content.decorations[0].paint).toMatchObject({
       kind: 'linear',
       start: { rgb: '#ff0000', alpha: 128 / 255 },

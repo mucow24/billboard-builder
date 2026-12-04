@@ -315,7 +315,7 @@ describe('rasteriseText', () => {
     }
   });
 
-  it('writes glyph gradient stops opaque and decoration gradient stops with their alpha', () => {
+  it('writes gradient stops with their alpha, for glyphs and decorations alike (decision 14)', () => {
     const content = contentOf({ text: 'Grad', underline: true, fill: '#ff000080', secondaryFill: '#0000ff40', gradientEnabled: true, gradientAngle: 90 });
     const recording = createRasterRecording();
     rasteriseText(content, raster(1), recording.context, recording.env);
@@ -323,7 +323,7 @@ describe('rasteriseText', () => {
       .map((event) => event.args[0])
       .filter((value): value is FakeCanvasGradient => value instanceof FakeCanvasGradient);
     expect(gradients.map((gradient) => gradient.stops)).toEqual([
-      [[0, '#ff0000'], [1, '#0000ff']],
+      [[0, '#ff000080'], [1, '#0000ff40']],
       [[0, '#ff000080'], [1, '#0000ff40']],
     ]);
   });

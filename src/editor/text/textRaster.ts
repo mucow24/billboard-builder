@@ -51,9 +51,9 @@ const HEX_RGB = /^#[0-9a-f]{6}$/i;
 
 /**
  * A colour as the canvas is given it. A solid paint keeps its alpha,
- * `#rrggbbaa`. A gradient stop is `#rrggbb` where it is opaque (which every
- * glyph gradient stop is while `TEXT_GRADIENT_STOP_ALPHA` is off) and `#rrggbbaa` where it is
- * not (a decoration's). A colour stored in another form is given as it is.
+ * `#rrggbbaa`. A gradient stop is `#rrggbb` where it is opaque and `#rrggbbaa`,
+ * see-through, where it is not. A colour stored in another form is given as it
+ * is.
  */
 export function rasterCss(color: TextRasterColor, use: 'solid' | 'stop'): string {
   if (!HEX_RGB.test(color.rgb)) return color.rgb;

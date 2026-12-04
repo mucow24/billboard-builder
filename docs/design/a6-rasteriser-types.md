@@ -43,10 +43,10 @@ export type TextRasterPaint =
   today: a solid paint as `#rrggbbaa` (alpha `Math.round(alpha * 255)`), a gradient stop as
   `#rrggbb` where it is opaque and `#rrggbbaa` where it is not. The shadow is written `#rrggbbff`
   (its alpha goes to the layer). A table of expected strings pins it (`textRaster.test.ts`).
-- **Gradient alpha is per kind, as today (decision 14 off).** Glyph-run stops are opaque (Pixi's
-  text gradients drop the stops' alpha); decoration stops keep their alpha (Pixi's Graphics keep
-  it). The switch is one constant in `textRasterInput`, `TEXT_GRADIENT_STOP_ALPHA = false`, which
-  is Mike's to flip.
+- **Gradient stops keep their alpha (decision 14, taken in A8).** Built first as today, glyph-run
+  stops opaque (Pixi's text gradients dropped the stops' alpha) and decoration stops with their
+  alpha, behind a switch. A8 took the switch out: glyph and decoration stops alike keep their
+  alpha, as shapes and the SVG export do. Stored colours are read as they are.
 - **Endpoints come from one resolved-paint function in `text/`,** `resolveTextPaint(item, paint, box)`
   (A9's `textPaint.ts`), which the SVG serializer uses too: the item's box, a tagged fragment's
   line box, or a decoration's `paintBox`. Only `textRasterInput` applies the switch above. The
@@ -316,7 +316,7 @@ Mipmaps on canvases that are not powers of two assume WebGL2 (`TextureSource.def
   which uses the exact block height, as the SVG export does (the planning session's decision).
 - **10, baseline remainder.** Removed in A8: the texture still moves by `TextRasterGlyphRun.baselineShift` in whole texels (`TextRunFrame.shift`), and `textLinePen` takes that back off, so every line's glyphs stand on the layout's baseline (`TextRasterGlyphRun.baseline`).
 - **11, area cap.** `TEXT_RASTER_MAX_TEXELS`, per canvas (above).
-- **14, gradient alpha.** `TEXT_GRADIENT_STOP_ALPHA`, off.
+- **14, gradient alpha.** Taken in A8: every gradient stop keeps its alpha (`rasterPaint` in `textRasterInput`).
 
 ## 6. Test kit
 

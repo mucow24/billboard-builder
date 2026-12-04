@@ -48,15 +48,6 @@ import type {
 } from './textRasterTypes';
 import type { TextMeasure } from './types';
 
-/**
- * Decision 14, off: glyph gradients are painted with opaque stops, as they were
- * before the text rasteriser, while the gradients of underlines and
- * strikethroughs keep the stops' alpha. On, glyph stops keep
- * their alpha too. Turning it on changes saved documents with see-through
- * glyph gradients; it is the owner's to flip.
- */
-export const TEXT_GRADIENT_STOP_ALPHA = false;
-
 /** "|ÉqÅM": the text whose ink gives a font's ascent and descent (`textureFirstBaseline`). */
 export const FONT_METRICS_TEXT = String.fromCharCode(0x7c, 0xc9, 0x71, 0xc5, 0x4d);
 
@@ -73,14 +64,20 @@ export function textRasterColor(value: string): TextRasterColor {
   return { rgb: trimmed.slice(0, 7).toLowerCase(), alpha };
 }
 
-/** A resolved paint as the rasteriser paints it; `stopAlpha` false makes a gradient's stops opaque. */
-function rasterPaint(paint: ResolvedTextPaint, stopAlpha: boolean): TextRasterPaint {
+/**
+ * A resolved paint as the rasteriser paints it. A gradient keeps its stops'
+ * alpha, for glyphs and decorations alike, as shapes and the SVG export do
+ * (decision 14).
+ */
+function rasterPaint(paint: ResolvedTextPaint): TextRasterPaint {
   if (paint.kind === 'solid') return { kind: 'solid', color: textRasterColor(paint.color) };
-  const stop = (value: string) => {
-    const color = textRasterColor(value);
-    return stopAlpha ? color : { rgb: color.rgb, alpha: 1 };
+  return {
+    kind: 'linear',
+    from: paint.from,
+    to: paint.to,
+    start: textRasterColor(paint.start),
+    end: textRasterColor(paint.end),
   };
-  return { kind: 'linear', from: paint.from, to: paint.to, start: stop(paint.start), end: stop(paint.end) };
 }
 
 /** The ascent and descent a run's texture places the font's lines by. */
@@ -351,7 +348,7 @@ export function textRasterInput(
         runText,
         { left: item.padding.left, snapLeft: false, top: layout.lines[0].top },
         lines,
-        rasterPaint(resolveTextPaint(item, null, itemBox), TEXT_GRADIENT_STOP_ALPHA),
+        rasterPaint(resolveTextPaint(item, null, itemBox)),
         stroke === null,
       );
     }
@@ -382,7 +379,7 @@ export function textRasterInput(
           },
           { left: line.left + fragment.x, snapLeft: true, top: line.top },
           [{ index: 0, offset: 0, draws: drawsOf(runItem, fragment.text, measure) }],
-          rasterPaint(paint, TEXT_GRADIENT_STOP_ALPHA),
+          rasterPaint(paint),
           false,
         );
       }
@@ -392,8 +389,7 @@ export function textRasterInput(
   const decorations: TextRasterRect[] = layout.decorations.map((rect) => {
     const paint = rect.paint ? resolveTextPaint(item, rect.paint, rect.paintBox) : resolveTextPaint(item, null, itemBox);
     ink.box = union(ink.box, grown(rect, halfStroke));
-    // Decoration gradients keep their stops' alpha.
-    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, paint: rasterPaint(paint, true) };
+    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, paint: rasterPaint(paint) };
   });
 
   if (stroke?.outline.kind === 'contours') {
