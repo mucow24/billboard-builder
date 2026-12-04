@@ -1,8 +1,7 @@
 import {
   CANVAS_STORE_NAME,
   hasIndexedDb,
-  withEditorObjectStore,
-  withEditorStoreTransaction,
+  runTransaction,
 } from './indexedDbEditorDatabase';
 
 /** A stored preview image, with the id of the library document it shows. */
@@ -50,20 +49,20 @@ function keysWithPrefix(prefix: string): IDBKeyRange {
 
 export class IndexedDbDocumentLibraryStore implements RawDocumentLibraryStore {
   async readEntries(): Promise<unknown[]> {
-    return withEditorObjectStore<unknown[]>(CANVAS_STORE_NAME, 'readonly', (store) =>
+    return runTransaction<unknown[]>(CANVAS_STORE_NAME, 'readonly', (store) =>
       store.getAll(keysWithPrefix(ENTRY_KEY_PREFIX)),
     );
   }
 
   async readDocument(id: string): Promise<string | null> {
-    const result = await withEditorObjectStore<unknown>(CANVAS_STORE_NAME, 'readonly', (store) =>
+    const result = await runTransaction<unknown>(CANVAS_STORE_NAME, 'readonly', (store) =>
       store.get(`${DOCUMENT_KEY_PREFIX}${id}`),
     );
     return typeof result === 'string' ? result : null;
   }
 
   async readPreviews(): Promise<unknown[]> {
-    return withEditorObjectStore<unknown[]>(CANVAS_STORE_NAME, 'readonly', (store) =>
+    return runTransaction<unknown[]>(CANVAS_STORE_NAME, 'readonly', (store) =>
       store.getAll(keysWithPrefix(PREVIEW_KEY_PREFIX)),
     );
   }
@@ -74,7 +73,7 @@ export class IndexedDbDocumentLibraryStore implements RawDocumentLibraryStore {
     serializedDocument: string,
     preview: string | null,
   ): Promise<void> {
-    await withEditorStoreTransaction(CANVAS_STORE_NAME, (store) => {
+    await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
       store.put(serializedDocument, `${DOCUMENT_KEY_PREFIX}${id}`);
       store.put(entry, `${ENTRY_KEY_PREFIX}${id}`);
       if (preview !== null) {
@@ -85,13 +84,13 @@ export class IndexedDbDocumentLibraryStore implements RawDocumentLibraryStore {
   }
 
   async writeEntry(id: string, entry: unknown): Promise<void> {
-    await withEditorStoreTransaction(CANVAS_STORE_NAME, (store) => {
+    await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
       store.put(entry, `${ENTRY_KEY_PREFIX}${id}`);
     });
   }
 
   async remove(id: string): Promise<void> {
-    await withEditorStoreTransaction(CANVAS_STORE_NAME, (store) => {
+    await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
       store.delete(`${ENTRY_KEY_PREFIX}${id}`);
       store.delete(`${DOCUMENT_KEY_PREFIX}${id}`);
       store.delete(`${PREVIEW_KEY_PREFIX}${id}`);

@@ -2,8 +2,7 @@ import {
   CANVAS_STORE_NAME,
   hasIndexedDb,
   UPLOADED_FONT_STORE_NAME,
-  withEditorObjectStore,
-  withEditorStoreTransaction,
+  runTransaction,
 } from './indexedDbEditorDatabase';
 
 /**
@@ -26,28 +25,28 @@ export { CANVAS_STORE_NAME, UPLOADED_FONT_STORE_NAME };
 
 export class IndexedDbCanvasStore implements RawCanvasStore {
   async read(): Promise<string | null> {
-    const result = await withEditorObjectStore(CANVAS_STORE_NAME, 'readonly', (store) =>
+    const result = await runTransaction<unknown>(CANVAS_STORE_NAME, 'readonly', (store) =>
       store.get(CURRENT_DOCUMENT_KEY),
     );
     return typeof result === 'string' ? result : null;
   }
 
   async write(serializedDocument: string, documentId: string): Promise<void> {
-    await withEditorStoreTransaction(CANVAS_STORE_NAME, (store) => {
+    await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
       store.put(serializedDocument, CURRENT_DOCUMENT_KEY);
       store.put(documentId, CURRENT_DOCUMENT_ID_KEY);
     });
   }
 
   async readDocumentId(): Promise<string | null> {
-    const result = await withEditorObjectStore(CANVAS_STORE_NAME, 'readonly', (store) =>
+    const result = await runTransaction<unknown>(CANVAS_STORE_NAME, 'readonly', (store) =>
       store.get(CURRENT_DOCUMENT_ID_KEY),
     );
     return typeof result === 'string' && result.length > 0 ? result : null;
   }
 
   async clear(): Promise<void> {
-    await withEditorStoreTransaction(CANVAS_STORE_NAME, (store) => {
+    await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
       store.delete(CURRENT_DOCUMENT_KEY);
       store.delete(CURRENT_DOCUMENT_ID_KEY);
     });
