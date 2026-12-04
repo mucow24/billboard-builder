@@ -22,12 +22,15 @@ let children;
 beforeEach(() => {
   work = mkdtempSync(join(tmpdir(), "e2e-queue-test-"));
   dir = join(work, "queue");
+  // A ticket counts as dead after STALE_MS without a heartbeat. Far above
+  // the heartbeat, so that a run stalled by a busy machine (seconds at a time
+  // under a gate beside eight test runs) is never taken for a dead one.
   env = {
     ...process.env,
     BB_E2E_QUEUE_DIR: dir,
     BB_E2E_QUEUE_POLL_MS: "100",
     BB_E2E_QUEUE_HEARTBEAT_MS: "200",
-    BB_E2E_QUEUE_STALE_MS: "2000",
+    BB_E2E_QUEUE_STALE_MS: "30000",
   };
   children = [];
 });
@@ -39,7 +42,11 @@ afterEach(() => {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Starts a child; resolves `done` with its exit code and output. */
+/**
+ * Starts a child; resolves `done` with its exit code and all of its output.
+ * On `close`, not `exit`: a child's last lines can still be in its pipes when
+ * it has exited.
+ */
 function start(mode, label, workArg, log = join(work, "log.jsonl")) {
   const child = spawn(process.execPath, [childScript, mode, label, log, workArg], {
     env,
@@ -49,7 +56,7 @@ function start(mode, label, workArg, log = join(work, "log.jsonl")) {
   let output = "";
   child.stdout.on("data", (d) => (output += d));
   child.stderr.on("data", (d) => (output += d));
-  const done = new Promise((r) => child.on("exit", (code) => r({ code, output })));
+  const done = new Promise((r) => child.on("close", (code) => r({ code, output })));
   return { child, done, output: () => output };
 }
 
@@ -70,6 +77,17 @@ function tickets() {
   } catch {
     return [];
   }
+}
+
+/** Each ticket in the queue folder that can be read, with its file name; one being written (or gone) is left out. */
+function readableTickets() {
+  return tickets().flatMap((name) => {
+    try {
+      return [{ name, ...JSON.parse(readFileSync(join(dir, name), "utf-8")) }];
+    } catch {
+      return [];
+    }
+  });
 }
 
 /** The state of each ticket in the queue folder ("waiting", "running"), sorted; a ticket being written reads as "unreadable". */
@@ -175,27 +193,39 @@ describe("e2e queue", () => {
   }, 90_000);
 
   it("removes tickets of dead runs instead of waiting for them", async () => {
-    const gone = spawn(process.execPath, ["-e", ""]);
-    await new Promise((r) => gone.on("exit", r));
+    // The id of no running process. Not one of a process that has just
+    // exited: Windows hands such ids out again within moments, and a run that
+    // finds one alive keeps its ticket until STALE_MS. This one is past
+    // Linux's largest process id (2^22) and macOS's, and a multiple of four, as
+    // Windows ids are, far above any a desktop reaches.
+    const gonePid = 4_194_308;
+    expect(isAlive(gonePid)).toBe(false);
     const ticket = (seq, pid, state) =>
       JSON.stringify({ seq, pid, ancestors: [], checkout: "x", branch: "b", label: "l", startedAt: Date.now(), state, runningSince: Date.now() });
     mkdirSync(dir, { recursive: true });
     // A process that has exited, marked as holding the turn.
-    writeFileSync(join(dir, "0000000001.json"), ticket(1, gone.pid, "running"));
+    const dead = join(dir, "0000000001.json");
+    writeFileSync(dead, ticket(1, gonePid, "running"));
     // A process that is alive (this one) but whose heartbeat stopped long ago,
-    // as when Windows has given a dead run's process id to another process.
+    // as when Windows has given a dead run's process id to another process:
+    // ten minutes, far past STALE_MS however slowly the run starts.
     const stale = join(dir, "0000000002.json");
     writeFileSync(stale, ticket(2, process.pid, "running"));
-    const old = new Date(Date.now() - 60_000);
+    const old = new Date(Date.now() - 600_000);
     utimesSync(stale, old, old);
 
     const run = start("run", "c", "50");
+    // The queue's state first: both dead tickets gone, and the run's own,
+    // which it gives back when it is done. Then the run's exit and all of its
+    // output, and only then what it said.
+    await until(() => !existsSync(dead) && !existsSync(stale), "both dead tickets to be removed");
+    await until(() => events().some((e) => e.event === "end"), "the run to finish its work");
     const { code, output } = await run.done;
+    expect(tickets()).toEqual([]);
     expect(code, output).toBe(0);
     expect(output).toMatch(/removed dead ticket #1 .*process not running/);
     expect(output).toMatch(/removed dead ticket #2 .*no heartbeat/);
     expect(events().map((e) => e.event)).toEqual(["start", "end"]);
-    expect(tickets()).toEqual([]);
   }, 90_000);
 
   it("drops a waiting run whose parent process has gone, without running it", async () => {
@@ -204,16 +234,13 @@ describe("e2e queue", () => {
     await until(() => events().some((e) => e.label === "holder" && e.event === "start"), "the holder to start");
 
     const middle = start("spawn", "waiter", "50");
-    await until(() => tickets().length === 2, "the waiter's ticket");
-    const waiterTicket = tickets().find((n) => {
-      const pid = JSON.parse(readFileSync(join(dir, n), "utf-8")).pid;
-      return pid !== holder.child.pid;
-    });
-    const waiterPid = JSON.parse(readFileSync(join(dir, waiterTicket), "utf-8")).pid;
+    // Read once written: a ticket being written has no content yet.
+    await until(() => readableTickets().some((t) => t.label === "waiter"), "the waiter's ticket");
+    const { name: waiterTicket, pid: waiterPid } = readableTickets().find((t) => t.label === "waiter");
 
     middle.child.kill("SIGKILL");
-    await until(() => !tickets().includes(waiterTicket), "the waiter's ticket to go", 15_000);
-    await until(() => !isAlive(waiterPid), "the waiter to exit", 15_000);
+    await until(() => !tickets().includes(waiterTicket), "the waiter's ticket to go");
+    await until(() => !isAlive(waiterPid), "the waiter to exit");
     expect(events().filter((e) => e.pid === waiterPid).map((e) => e.event)).toEqual(["aborted"]);
     expect(events().find((e) => e.event === "aborted").message).toMatch(/parent process gone; not starting a stale run/);
 
@@ -246,14 +273,14 @@ describe("e2e queue", () => {
       stdio: ["ignore", "pipe", "pipe"],
     });
     children.push(shell);
-    await until(() => tickets().length === 2, "the waiter's ticket");
-    const waiterTicket = tickets().find((n) => JSON.parse(readFileSync(join(dir, n), "utf-8")).label === "waiter");
-    const waiter = JSON.parse(readFileSync(join(dir, waiterTicket), "utf-8"));
+    await until(() => readableTickets().some((t) => t.label === "waiter"), "the waiter's ticket");
+    const waiter = readableTickets().find((t) => t.label === "waiter");
+    const waiterTicket = waiter.name;
     expect(waiter.ancestors).toContain(shell.pid);
 
     shell.kill("SIGKILL");
-    await until(() => !tickets().includes(waiterTicket), "the waiter's ticket to go", 15_000);
-    await until(() => !isAlive(waiter.pid), "the waiter to exit", 15_000);
+    await until(() => !tickets().includes(waiterTicket), "the waiter's ticket to go");
+    await until(() => !isAlive(waiter.pid), "the waiter to exit");
     expect(events().filter((e) => e.pid === waiter.pid).map((e) => e.event)).toEqual(["aborted"]);
 
     writeFileSync(release, "");
@@ -271,18 +298,23 @@ describe("e2e queue", () => {
 
     cli("pause");
     const next = start("run", "next", "50");
-    await until(() => tickets().length === 2, "the second run's ticket");
+    // The next run has looked at the queue while the holder held the turn.
+    await until(() => /waiting at position 2 of 2; turn held by/.test(next.output()), "the next run to wait behind the holder");
     writeFileSync(release, "");
     expect((await holder.done).code).toBe(0);
 
-    // The holder finished, but the queue is paused: the next run must not start.
-    await sleep(800);
+    // The holder finished, but the queue is paused: the next run must not
+    // start. Wait until it has looked again with the holder gone, which it
+    // says, rather than for a time.
+    await until(
+      () => /waiting at position 1 of 1; no run holds the turn\. The queue is paused; `npm run e2e:resume` resumes it\./.test(next.output()),
+      "the next run to see the turn free and the queue paused",
+    );
     expect(events().some((e) => e.label === "next" && e.event === "start")).toBe(false);
     const paused = cli("status");
     expect(paused).toContain("Paused: yes");
     expect(paused).toContain("Holder: none");
     expect(paused).toMatch(new RegExp(`#\\d+ pid ${next.child.pid}, .*"next", waiting for`));
-    expect(next.output()).toContain("npm run e2e:resume");
 
     cli("resume");
     const { code, output } = await next.done;

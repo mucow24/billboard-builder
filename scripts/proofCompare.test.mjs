@@ -167,11 +167,11 @@ describe("checkManifests", () => {
   });
 
   it("refuses runs from different Chrome builds, GPUs or kinds of run", () => {
-    const { refusals } = checkManifests(manifest, { ...manifest, chrome: "146.0", gpu: "ANGLE (Intel)", kind: "text-cells" });
+    const { refusals } = checkManifests(manifest, { ...manifest, chrome: "146.0", gpu: "ANGLE (Intel)", kind: "other" });
     expect(refusals).toEqual([
       "Chrome differs: 145.0 vs 146.0",
       "GPU differs: ANGLE (NVIDIA) vs ANGLE (Intel)",
-      "kinds of run differ: capture vs text-cells",
+      "kinds of run differ: capture vs other",
     ]);
   });
 

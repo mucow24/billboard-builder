@@ -5,7 +5,7 @@ before and after it, on this machine, and comparing the pixels. Nothing is
 compared with stored pictures: glyph and filter pixels depend on the GPU, its
 driver and the Chrome build.
 
-- `e2e/proof/documents/text-matrix.json`: 168 text cells (fonts, sizes,
+- `e2e/proof/documents/text-matrix.json`: 170 text cells (fonts, sizes,
   wrapping, alignment, spacing, outlines, shadows, gradients, tags, emoji,
   the resolution clamp), each with a class in `text-matrix.cells.json`.
   Classes that take a limit of their own: centred and right-aligned tagged
@@ -13,7 +13,8 @@ driver and the Chrome build.
   `tagged-align-script`), since how far a tagged line's ink reaches past its
   advance depends on the font; shadows whose blurred casts overlap
   (`shadow-overlap`: neighbouring lines, spaced letters, a script's touching
-  glyphs); and shadows of tagged text (`tagged-shadow`).
+  glyphs); shadows of tagged text (`tagged-shadow`); and a faked-bold outline
+  around a zero-width joiner, which draws nothing (`faked-bold-joiner`).
 - `e2e/proof/documents/render-reference.json`: every shape kind, images,
   all nine generators, blur, shadow, rotation, scale, opacity and groups, in
   36 regions listed in `render-reference.cells.json`.
@@ -46,18 +47,6 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   capture that differs, and exits 1 on any difference. It refuses captures
   made with another Chrome build or GPU, or with other fonts loaded. Each side
   is a label or the path of a capture folder.
-- `npm run proof:text-cells` draws each text cell with Pixi's text generator
-  and with a second rasteriser and compares the two canvases texel for
-  texel. The second is a plug-in: a module exporting `rasteriseTextCell`, a
-  `TextCellRasteriser` (`src/editor/rendering/stage/testHarness/textCellRaster.ts`),
-  given as `npm run proof:text-cells -- --ours <module>`. Without one it is
-  Pixi's generator again, which must show no difference. The run's build
-  takes the module into the page (`proofPlugIn` in `vite.config.ts`), so
-  what it imports from `src/` (Pixi, the font registry, the text layout) is
-  the page's one copy, in the state the page left it. Pixi's side is the
-  item's Pixi texts, so the command compares only on a checkout from before
-  step A7: since A7 the stage draws every text item as one sprite of the text
-  rasteriser's canvas (`PixiTextSprite`) and has no Pixi text to draw.
 - `npm run proof:perf` measures today's text path on the integrated GPU
   (Chromium's own choice of GPU: its config, `playwright.perf.config.ts`,
   drops `--force_high_performance_gpu`), three times: the frame in which a
@@ -79,12 +68,11 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   memory through PowerShell's Get-Counter, and fails unless the GPU Chromium
   chose is Intel's.
 
-`--cells <regex>` limits a capture or text-cells run to matching cell ids.
+`--cells <regex>` limits a capture to matching cell ids.
 The runs use their own config, `playwright.proof.config.ts`, and their files
 in `e2e/proof/` end in .proof.ts (the performance probe's in .perf.ts), not
 .spec.ts: `npm run e2e` and the gate never run them. That config draws 2D
-canvases (Pixi's text, the generators)
-in software (Chrome's --disable-accelerated-2d-canvas): on the GPU, Chrome's glyphs
+canvases (the text rasteriser's, the generators') in software (Chrome's --disable-accelerated-2d-canvas): on the GPU, Chrome's glyphs
 of about 180 to 220 px depend on what the page drew before, and two captures
 of one commit differed at glyph edges. WebGL stays on the GPU. In the page the
 capture is `exportCapture.ts` in the stage, offered on `window.__BB_TEST__`

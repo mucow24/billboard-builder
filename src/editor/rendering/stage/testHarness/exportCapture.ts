@@ -2,27 +2,22 @@
  * The proof kit's capture (docs/proof-kit.md): exports any rectangle of
  * the canvas at any pixel ratio through the export path Export > PNG takes
  * (`StageHandle.exportToDataURL`), without the download; reads the
- * stage canvas as the screen shows it, overlays and all; and draws a
- * text item's Pixi texts with Pixi's generator for the third command
- * (`textCellRaster`).
+ * stage canvas as the screen shows it, overlays and all.
  *
  * The page offers it as `window.__BB_TEST__.proof`, in the test harness only
  * (`?bb-test=1`). It is a module of its own, registered by one hook in
  * `PixiCanvasScene`, so that the rest of the harness can change around it.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import type { ApplicationRef } from '@pixi/react';
-import { Graphics, Rectangle, Sprite, Text, type Container } from 'pixi.js';
+import { Rectangle, type Container } from 'pixi.js';
 
-import type { CanvasItem, TextCanvasItem } from '../../../document/documentTypes';
 import { parseFontSourceName } from '../../../fonts/fontModel';
 import { createStageHandle } from '../stageHandle';
 import { extractStraightAlphaCanvas } from '../straightAlphaExtract';
 import { getMaxTextureSize } from '../../../geometry/rasterCaps';
 import type { BBTestApi } from './canvasTestApi';
-import { plugInName, rasteriseTextCell } from './proofPlugIn';
 import { fontOutlinesSettled } from '../../../text/fontOutlines';
-import { pairOnOneGrid, pixiGeneratorRasteriser, type TextCellPair, type TextCellInput } from './textCellRaster';
 
 /** An area of the canvas, in canvas px. */
 export interface CaptureRect {
@@ -30,17 +25,6 @@ export interface CaptureRect {
   y: number;
   width: number;
   height: number;
-}
-
-/** One text item, drawn by Pixi's generator and by the plug-in, ready to compare. */
-export interface TextCellCapture extends TextCellPair {
-  /** Which rasteriser drew `ours`: the plug-in's name, or Pixi's generator. */
-  oursName: string;
-  /** The resolution the stage asked for, and the one each Pixi text has after the clamp. */
-  requestedResolution: number;
-  textResolutions: number[];
-  /** What else the item draws, which neither side has: sprites and graphics. */
-  notCompared: string[];
 }
 
 export interface ExportCaptureApi {
@@ -65,8 +49,6 @@ export interface ExportCaptureApi {
    * for each bundled font a document names.
    */
   fontFaceOf(sourceName: string): string;
-  /** The text item `itemId` drawn by both rasterisers (see `textCellRaster`). */
-  textCell(itemId: string): Promise<TextCellCapture>;
 }
 
 declare module './canvasTestApi' {
@@ -80,57 +62,9 @@ interface UseExportCaptureParams {
   enabled: boolean;
   appRef: React.RefObject<ApplicationRef | null>;
   exportContainerRef: React.RefObject<Container | null>;
-  items: readonly CanvasItem[];
-  /** The zoom text is rasterised for (`useSettledZoom`), and the device pixel ratio. */
-  rasterZoom: number;
-  devicePixelRatio: number;
 }
 
-function textCellInput(
-  container: Container | null,
-  items: readonly CanvasItem[],
-  itemId: string,
-  requestedResolution: number,
-): { input: TextCellInput; notCompared: string[] } {
-  const item = items.find((candidate): candidate is TextCanvasItem => candidate.id === itemId && candidate.kind === 'text');
-  const itemContainer = container?.getChildByLabel(itemId, true);
-  if (!item || !itemContainer) throw new Error(`proof kit: no text item "${itemId}" on the stage`);
-  // Since step A7 the stage draws a text item as one sprite of the text
-  // rasteriser's canvas (`PixiTextSprite`), with no Pixi text and no shadow
-  // sprite: Pixi's side is then empty, and the command compares only on a
-  // checkout from before A7.
-  const texts = itemContainer.children.filter((child): child is Text => child instanceof Text);
-  return {
-    input: {
-      item,
-      requestedResolution,
-      pixiTexts: texts.map((text) => ({
-        text: text.text,
-        style: text.style,
-        x: text.x,
-        y: text.y,
-        alpha: text.alpha,
-        resolution: text.resolution,
-      })),
-      pixiImages: [],
-    },
-    notCompared: itemContainer.children
-      .filter((child) => !(child instanceof Text))
-      .map((child) => (child instanceof Sprite ? 'sprite' : child instanceof Graphics ? 'graphics' : 'container')),
-  };
-}
-
-export function useExportCapture({
-  enabled,
-  appRef,
-  exportContainerRef,
-  items,
-  rasterZoom,
-  devicePixelRatio,
-}: UseExportCaptureParams): void {
-  const latest = useRef({ items, rasterZoom, devicePixelRatio });
-  latest.current = { items, rasterZoom, devicePixelRatio };
-
+export function useExportCapture({ enabled, appRef, exportContainerRef }: UseExportCaptureParams): void {
   useEffect(() => {
     if (!enabled) return undefined;
     const handle = createStageHandle(appRef, exportContainerRef);
@@ -175,20 +109,6 @@ export function useExportCapture({
       fontFaceOf(sourceName) {
         const { family, weight, style } = parseFontSourceName(sourceName);
         return `${family} ${weight} ${style}`;
-      },
-      async textCell(itemId) {
-        const { items: current, rasterZoom: zoom, devicePixelRatio: ratio } = latest.current;
-        const requestedResolution = Math.max(1, zoom) * ratio;
-        const { input, notCompared } = textCellInput(exportContainerRef.current, current, itemId, requestedResolution);
-        const pixi = pixiGeneratorRasteriser(input);
-        const ours = await (rasteriseTextCell ?? pixiGeneratorRasteriser)(input);
-        return {
-          ...pairOnOneGrid(pixi, ours),
-          oursName: rasteriseTextCell ? (plugInName ?? 'plug-in') : 'pixi-generator',
-          requestedResolution,
-          textResolutions: input.pixiTexts.map((text) => text.resolution),
-          notCompared,
-        };
       },
     };
 

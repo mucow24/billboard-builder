@@ -1,22 +1,21 @@
 /**
- * How far a text layer's ink reaches outside the texture Pixi rasterises it into.
+ * How far a glyph run's ink reaches outside its texture.
  *
- * Pixi sizes a text texture from advance metrics: the advance width of the
+ * A run's texture is sized from advance metrics: the advance width of the
  * longest line across (or the wrap width, for centred and right-aligned text),
  * and the font's ascent and descent down. Every line is drawn from its pen
- * position inside that box, and whatever falls outside is cut off. Glyph ink
+ * position inside that box, and whatever falls outside needs room. Glyph ink
  * regularly does fall outside: an italic glyph leans past its advance width, a
  * script "j" swings left of its origin, a cedilla hangs below the font's descent.
- * A drop shadow falls outside too: Pixi widens the texture by the length of the
+ * A drop shadow falls outside too: the texture is widened by the length of the
  * shadow's offset, to the right and downwards only, and not at all for its blur.
  *
- * `measureInkOverhang` repeats Pixi's placement of each line
- * (`CanvasTextGenerator._renderTextToCanvas`) and reports how far the ink, and
- * its shadow when there is one, leave the texture on each side. `rasterPaddingForOverhang` turns that into the room
- * to give the text style as `padding`, and `snapPaddingToTexels` fits it to the
- * resolution the text is rasterised at. Pixi adds the padding around the texture
- * and shifts the quad back by the same amount, so the text gains room without
- * moving.
+ * `measureInkOverhang` places each line in the texture and reports how far the
+ * ink, and its shadow when there is one, leave the texture on each side.
+ * `rasterPaddingForOverhang` turns that into the room to give the texture as
+ * padding, and `snapPaddingToTexels` fits it to the resolution the text is
+ * rasterised at. The padding is added around the texture and its start moved
+ * back by the same amount, so the text gains room without moving.
  *
  * Pure: the measurements come in through `measureRun`, so this is testable
  * without a canvas.
@@ -38,37 +37,36 @@ export interface TextRunMetrics {
   inkDescent: number;
 }
 
-/** What Pixi measured for the text (`CanvasTextMetrics`), plus the style fields that place its lines. */
+/** What was measured for the text, plus the fields that place its lines. */
 export interface RasterTextLayout {
   lines: readonly string[];
-  /** Width Pixi aligns each line by. */
+  /** Width each line is aligned by. */
   lineWidths: readonly number[];
   maxLineWidth: number;
   /** Distance between baselines. */
   lineHeight: number;
-  /** The ascent Pixi places the first baseline by, and ascent plus descent. */
+  /** The ascent the first baseline is placed by, and ascent plus descent. */
   fontAscent: number;
   fontHeight: number;
-  /** Size of the texture without padding, before Pixi rounds it up to whole pixels. */
+  /** Size of the texture without padding, before it is rounded up to whole pixels. */
   width: number;
   height: number;
   align: 'left' | 'center' | 'right' | 'justify';
-  wordWrap: boolean;
-  wordWrapWidth: number;
+  wraps: boolean;
+  wrapWidth: number;
   letterSpacing: number;
   /**
-   * Width of the style's stroke, 0 or absent without one. `width` and `height`
-   * are then Pixi's measurement of the style with its stroke: it draws every
-   * line half the stroke further right and down, and makes the texture wider by
-   * the whole stroke, but taller only where the first line's box is lower than
+   * Width of the stroke, 0 or absent without one. `width` and `height` are
+   * then the measurement with the stroke: every line is drawn half the stroke
+   * further right and down, and the texture is wider by the whole stroke, but taller only where the first line's box is lower than
    * the font plus the stroke.
    */
   strokeWidth?: number;
 }
 
 /**
- * A drop shadow as Pixi draws it under the text (`_setupDropShadow`): the ink
- * again, moved by the offset and blurred. In px of the text.
+ * A drop shadow under the text: the ink again, moved by the offset and blurred.
+ * In px of the text.
  */
 export interface RasterShadow {
   offsetX: number;
@@ -96,8 +94,7 @@ function hasInk(metrics: TextRunMetrics): boolean {
 }
 
 /**
- * With letter spacing Pixi draws a line one grapheme at a time
- * (`_drawLetterSpacing`): each is advanced by what it adds to the width of the
+ * With letter spacing a line is drawn one grapheme at a time: each is advanced by what it adds to the width of the
  * rest of the line, which keeps kerning, plus the spacing.
  */
 function measureSpacedLineInk(
@@ -183,8 +180,8 @@ export function shadowBlurReach(blur: number): number {
 /**
  * How far the ink of `layout`'s lines reaches past each edge of the unpadded
  * texture, in px; 0 for a side the ink stays inside. With a `shadow`, how far
- * the ink or its shadow reaches, whichever is further: `layout` is then Pixi's
- * measurement of the style with its drop shadow, whose width and height
+ * the ink or its shadow reaches, whichever is further: `layout` is then the
+ * measurement with the drop shadow, whose width and height
  * include the length of the offset.
  */
 export function measureInkOverhang(
@@ -197,8 +194,8 @@ export function measureInkOverhang(
   const textureHeight = Math.ceil(Math.max(1, layout.height));
   // Lines are aligned inside the wrap width, or inside the longest line when
   // that is wider.
-  const alignWidth = layout.wordWrap
-    ? Math.max(layout.wordWrapWidth, layout.maxLineWidth)
+  const alignWidth = layout.wraps
+    ? Math.max(layout.wrapWidth, layout.maxLineWidth)
     : layout.maxLineWidth;
   // A line box taller than the font is split evenly above and below the text.
   const lineShift = Math.max(0, (layout.lineHeight - layout.fontHeight) / 2);
@@ -212,8 +209,8 @@ export function measureInkOverhang(
   const shadowBottom = shadow ? Math.max(0, reach + shadow.offsetY) : 0;
 
   // A stroke is centred on the outline, so the ink grows by half of it on
-  // every side (its joins are round: see `textStroke`), and Pixi moves the pen
-  // by as much.
+  // every side (its joins are round: see `textStroke`), and the pen moves by
+  // as much.
   const strokeWidth = layout.strokeWidth ?? 0;
   const halfStroke = Number.isFinite(strokeWidth) && strokeWidth > 0 ? strokeWidth / 2 : 0;
 
@@ -263,9 +260,9 @@ export const INK_MARGIN_PX = 3;
 export const INK_MARGIN_PER_FONT_SIZE = 0.02;
 
 /**
- * The room, in px, a Pixi text style needs as `padding` so that none of
- * `overhang` is cut off, and 0 when the ink already fits. Pixi applies one
- * padding to all four sides, so the furthest side decides.
+ * The room, in px, a texture needs as padding so that none of `overhang` is
+ * cut off, and 0 when the ink already fits. One padding goes on all four
+ * sides, so the furthest side decides.
  */
 export function rasterPaddingForOverhang(overhang: InkOverhang, fontSize: number): number {
   const furthest = Math.max(
@@ -289,8 +286,8 @@ const TEXEL_BLOCK = 16;
  * `padding` rounded up to whole blocks of texels at `resolution`, the number of
  * texels per px the text is rasterised at.
  *
- * Pixi draws the text `padding` px into its texture and moves the quad back by
- * as much, so the text is in the same place whatever the padding. What the
+ * The text is drawn `padding` px into its texture and the texture's start moved
+ * back by as much, so the text is in the same place whatever the padding. What the
  * padding can change is the anti-aliasing. A fraction of a texel puts every
  * glyph between the texels it would land on without padding. A whole number of
  * texels keeps the texture itself the same, but regroups the texels in its

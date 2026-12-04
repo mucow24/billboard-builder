@@ -53,7 +53,9 @@ describe('lineGlyphs with Barlow and Noto Emoji', () => {
   it('has Noto Emoji draw no ASCII, although it has the space, the digits, "#" and "*"', () => {
     const noto = loadFont('NotoEmoji-Regular.ttf');
     expect(hasGlyphsFor(noto, ' 0123456789#*')).toBe(true);
-    for (const ch of ' 0123456789#*') expect(hasGlyphsFor(notoEmoji, ch), JSON.stringify(ch)).toBe(false);
+    for (const ch of '0123456789#*') expect(hasGlyphsFor(notoEmoji, ch), JSON.stringify(ch)).toBe(false);
+    // A space it may not draw draws nothing, and so needs no glyph of it.
+    expect(hasGlyphsFor(notoEmoji, ' ')).toBe(true);
     expect(hasGlyphsFor(notoEmoji, chars(0x1f600, 0x20e3))).toBe(true);
   });
 

@@ -260,14 +260,7 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
     const sceneItems = cropSession
       ? renderedItems.filter((item) => item.id !== cropSession.itemId)
       : renderedItems;
-    useExportCapture({
-      enabled: exposeExportCapture,
-      appRef,
-      exportContainerRef,
-      items: sceneItems,
-      rasterZoom,
-      devicePixelRatio,
-    });
+    useExportCapture({ enabled: exposeExportCapture, appRef, exportContainerRef });
     useRendererStats({ enabled: exposeExportCapture, appRef, rendererReady });
 
     // --- Drawing callbacks ------------------------------------------------

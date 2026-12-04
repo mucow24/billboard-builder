@@ -224,6 +224,14 @@ interface Item {
   props: number;
   mask: number;
   ignorable: number;
+  /**
+   * Whether the glyph stands only for characters that draw nothing (every
+   * default ignorable, the soft hyphen and U+034F included; see
+   * `drawsNothing`). It keeps the flag through substitutions, as the browser
+   * hides such glyphs after shaping. Not `ignorable`, which is about what a
+   * rule may step over and leaves U+034F out on purpose.
+   */
+  hidden: boolean;
 }
 
 type Matcher = (index: number, glyph: number) => boolean;
@@ -761,7 +769,8 @@ class Run {
       if (!joined.has(position)) steppedOver.push({ ...buffer[position], first, last });
     }
 
-    const ligature: Item = { ...buffer[start], glyph: ligGlyph, first, last, ignorable: 0 };
+    const hidden = positions.every((position) => buffer[position].hidden);
+    const ligature: Item = { ...buffer[start], glyph: ligGlyph, first, last, ignorable: 0, hidden };
     this.setGlyphClass(ligature, !isBase && !isMark ? LIGATURE : 0);
     buffer.splice(start, end - start + 1, ligature, ...steppedOver);
     this.idx = start + 1 + steppedOver.length;
@@ -860,6 +869,7 @@ export function createGlyphSubstituter(
                 : BASE,
             mask: GLOBAL,
             ignorable: ignorable[index],
+            hidden: DEFAULT_IGNORABLE.test(chars[index]),
           });
         }
         if (plan.fractions) markFractions(buffer, chars, start);
@@ -893,8 +903,10 @@ export function createGlyphSubstituter(
  * the characters' own `glyphs`.
  *
  * Glyphs that stand for the same characters are drawn together, at the first of
- * those characters. Where they are just those characters' own glyphs again (a
- * ligature that a later lookup took apart), nothing was substituted.
+ * those characters, less the ones that stand only for characters that draw
+ * nothing (a soft hyphen stepped over by a ligature, say). Where they are just
+ * those characters' own glyphs again (a ligature that a later lookup took apart),
+ * nothing was substituted.
  */
 function recordRun(
   buffer: Item[],
@@ -915,7 +927,7 @@ function recordRun(
     if (group.length !== own.length || group.some((glyph, offset) => glyph !== own[offset])) {
       const entries = changed();
       for (let index = first; index <= last; index += 1) entries[index] = [];
-      entries[first] = group;
+      entries[first] = buffer.slice(from, to).filter((item) => !item.hidden).map((item) => item.glyph);
     }
     from = to;
   }
