@@ -3,9 +3,11 @@ import { expect, test } from './support/test';
 import {
   addGenerator,
   clickLayerRow,
+  exportPngPixels,
   openFreshEditor,
   openLayersTab,
   openPropertiesTab,
+  saveAndReadProject,
   waitForEditor,
 } from './support/editor';
 import { readPersistedCanvasDocument } from './support/persistence';
@@ -158,6 +160,45 @@ test.describe('generator layers', () => {
     // Toggle Circle back on
     await page.getByRole('button', { name: 'Circle', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Circle', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('a shape type toggled off is saved off, and the others stay on', async ({ page }) => {
+    await openFreshEditor(page);
+    await addGenerator(page, 'Shapes');
+    await openLayersTab(page);
+    await clickLayerRow(page, 'Shapes');
+    await openPropertiesTab(page);
+
+    await page.getByRole('button', { name: 'Circle', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Circle', exact: true })).toHaveAttribute('aria-pressed', 'false');
+
+    const [shapes] = (await saveAndReadProject(page)).nodes as Array<{ generatorParams?: Record<string, unknown> }>;
+    expect(shapes.generatorParams?.shapeTypes).toEqual({
+      rect: true,
+      diamond: true,
+      triangle: true,
+      circle: false,
+      bar: true,
+    });
+  });
+
+  test('Diagonal Bands draws its bands in the export, from Band Color A to Band Color B', async ({ page }) => {
+    await openFreshEditor(page);
+    await addGenerator(page, 'Diagonal Bands');
+
+    // A row across the middle of the canvas. The bands blend from #8d1fff
+    // (purple: red and blue well above green) to #30f2ff (cyan: green and
+    // blue well above red), so both kinds of pixel lie along it.
+    const { width, height } = (await saveAndReadProject(page)).canvas as { width: number; height: number };
+    const row = Array.from({ length: 128 }, (_, index) => ({
+      x: Math.floor(((index + 0.5) * width) / 128),
+      y: Math.floor(height / 2),
+    }));
+    const pixels = await exportPngPixels(page, row);
+    const purple = pixels.filter((p) => p.a === 255 && p.r > p.g + 60 && p.b > p.g + 60);
+    const cyan = pixels.filter((p) => p.a === 255 && p.g > p.r + 60 && p.b > p.r + 60);
+    expect(purple.length, 'pixels near Band Color A').toBeGreaterThan(0);
+    expect(cyan.length, 'pixels near Band Color B').toBeGreaterThan(0);
   });
 
   test('generator layer row shows G icon with primary and secondary colors', async ({ page }) => {
