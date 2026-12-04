@@ -72,7 +72,8 @@ export function resolveHoverOutline({
     return bounds ? { nodeId, kind: 'bounds', bounds } : null;
   }
 
-  // A generator fills the canvas, whatever its own box says.
+  // A generator fills the canvas: outline the canvas as an upright box, not
+  // the item outline drawn for shapes.
   if (item.kind === 'generator') return { nodeId, kind: 'bounds', bounds: canvasBounds };
 
   return { nodeId, kind: 'item', item };

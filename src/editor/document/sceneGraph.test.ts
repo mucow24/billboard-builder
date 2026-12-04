@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  createGeneratorItem,
   createGroupNode,
   createRectangleItem,
   createTextItem,
@@ -166,6 +167,15 @@ describe('scene graph helpers', () => {
       throw new Error('Expected cloned group.');
     }
     expect(clone.children[0]?.id).not.toBe(child.id);
+  });
+
+  it('offsets a copy of an item but leaves a copy of a generator at the origin', () => {
+    const rectangle = createRectangleItem({ x: 10, y: 20 });
+    const generator = createGeneratorItem('noise', 512, 512);
+
+    expect(cloneCanvasNode(rectangle)).toMatchObject({ x: 34, y: 44 });
+    expect(cloneCanvasNode(generator)).toMatchObject({ x: 0, y: 0, rotation: 0 });
+    expect(cloneCanvasNode(generator).id).not.toBe(generator.id);
   });
 
   it('normalizes derived leaf z-indices in traversal order', () => {

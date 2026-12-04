@@ -80,15 +80,13 @@ export function getGroupDescendantAtPoint(
 /**
  * Whether `point` lands on the item's own hit region. Unlike
  * `pointHitsRenderableItem`, lines use the same narrow corridor as their Pixi
- * hit area (not their bounding box) and generators cover the whole canvas, so
- * the answer matches what a real click on the item would hit.
+ * hit area (not their bounding box), so the answer matches what a real click
+ * on the item would hit. A generator needs no case of its own: the normalizer
+ * pins its box to the canvas.
  */
 function pointHitsItemHitRegion(item: RenderableCanvasItem, point: Point, zoom: number) {
   if (isLineItem(item)) {
     return pointHitsOpenChainCorridor(item, point, zoom);
-  }
-  if (item.kind === 'generator') {
-    return point.x >= 0 && point.x <= item.width && point.y >= 0 && point.y <= item.height;
   }
   return pointHitsRenderableItem(item, point);
 }

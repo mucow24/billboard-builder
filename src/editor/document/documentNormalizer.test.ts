@@ -741,6 +741,16 @@ describe('document normalizer', () => {
     expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toBe(scanlines.generatorParams);
   });
 
+  it('pins a generator layer to the origin, unturned: it covers the canvas', () => {
+    // Duplicate and favourite inserts used to give a layer an offset, and a
+    // file may hold a position or a turn; the canvas never drew either.
+    const layer = { ...createGeneratorItem('noise', 1024, 1024), x: 24, y: -24, rotation: 10 };
+
+    const normalized = normalizeProjectDocument({ version: 2, nodes: [layer], fonts: [] });
+
+    expect(normalized.nodes[0]).toMatchObject({ x: 0, y: 0, rotation: 0 });
+  });
+
   it('brings a scanlines opacity above 1 down to 1', () => {
     const scanlines = createGeneratorItem('scanlines', 1024, 1024);
     scanlines.generatorParams = { ...scanlines.generatorParams, opacity: 1.5 } as typeof scanlines.generatorParams;

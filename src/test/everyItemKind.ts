@@ -163,8 +163,11 @@ function generatorItem(generatorType: GeneratorParams['generatorType'], index: n
     ...createGeneratorItem(generatorType, CANVAS.width, CANVAS.height),
     ...baseFields(`Layer ${generatorType}`),
     id: `generator-${generatorType}`,
-    // A generator covers the canvas: its box is the canvas's, and it is
-    // never scaled (see the normalizer).
+    // A generator covers the canvas: its box is the canvas's, from the
+    // origin, unturned and unscaled (see the normalizer).
+    x: 0,
+    y: 0,
+    rotation: 0,
     width: CANVAS.width,
     height: CANVAS.height,
     scaleX: 1,

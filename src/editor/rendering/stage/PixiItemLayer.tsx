@@ -1597,9 +1597,9 @@ const PixiItemView = memo(function PixiItemView({
   //
   // The item's turn is read through a ref, not built into the filters, so a
   // rotate gesture reconfigures them instead of building new ones each frame;
-  // the PNG export reconfigures them with the turn the item has then. A
-  // generator is drawn unturned, over the whole canvas.
-  const shadowRotation = item.kind === 'generator' ? 0 : item.rotation;
+  // the PNG export reconfigures them with the turn the item has then. (A
+  // generator's turn is pinned at 0, as it is drawn.)
+  const shadowRotation = item.rotation;
   useLayoutEffect(() => {
     shadowRotationRef.current = shadowRotation;
     if (!itemFilters) return;

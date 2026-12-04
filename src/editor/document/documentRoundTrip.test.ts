@@ -57,6 +57,9 @@ const SAME_AS_DEFAULT = {
     closed: 'what makes it a polygon or a line',
   },
   generator: {
+    x: 'pinned at 0: a generator covers the canvas from the origin',
+    y: 'pinned at 0: a generator covers the canvas from the origin',
+    rotation: 'pinned at 0: a generator covers the canvas unturned',
     width: "a generator's box is the canvas",
     height: "a generator's box is the canvas",
     scaleX: 'pinned at 1: a generator covers the canvas',

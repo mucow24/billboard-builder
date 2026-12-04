@@ -220,6 +220,10 @@ export function cloneCanvasNode(node: CanvasNode, offset = DUPLICATE_ITEM_OFFSET
   }
 
   const nextId = crypto.randomUUID();
+  if (node.kind === 'generator') {
+    // A generator covers the canvas from the origin, so a copy stays there.
+    return { ...node, id: nextId };
+  }
   if (node.kind === 'polygon') {
     return {
       ...node,

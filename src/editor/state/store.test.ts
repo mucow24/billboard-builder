@@ -569,6 +569,19 @@ describe('editor store history', () => {
     });
   });
 
+  it('leaves a nudged generator at the origin, with no undo step', () => {
+    const generator = createGeneratorItem('noise', 2048, 2048);
+    resetEditorStore({
+      document: { ...createDefaultProjectDocument(), nodes: [generator] },
+      session: { selectedNodeIds: [generator.id] },
+    });
+
+    useEditorStore.getState().nudgeSelectedNodes(5, -3);
+
+    expect(getNodeById(getEditorState().document.nodes, generator.id)).toMatchObject({ x: 0, y: 0 });
+    expect(useEditorStore.getState().canUndo()).toBe(false);
+  });
+
   it('nudges a selected group while leaving a locked group nested inside it in place (#39)', () => {
     const b1 = createRectangleItem({ id: 'b1', x: 10, y: 10 });
     const b2 = createRectangleItem({ id: 'b2', x: 60, y: 10 });

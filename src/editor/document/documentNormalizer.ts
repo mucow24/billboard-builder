@@ -495,15 +495,17 @@ export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): Ca
     case 'generator': {
       const normalizedGeneratorItem: GeneratorCanvasItem = {
         ...item,
-        x: clampFinite(item.x, 0),
-        y: clampFinite(item.y, 0),
+        // A generator covers the canvas: it is drawn from the origin,
+        // unturned and unscaled, so its box is pinned there. No control moves,
+        // turns or scales one, but a file, a favourite or an older Duplicate
+        // can hold a position, a turn or a scale, and anything that reads the
+        // box (the SVG export, hit testing) would then disagree with the
+        // canvas. Its size is the canvas's (see `normalizeProjectDocument`).
+        x: 0,
+        y: 0,
         width: clampDimension(item.width),
         height: clampDimension(item.height),
-        rotation: clampFinite(item.rotation, 0),
-        // A generator covers the canvas whatever its box says, so a scale
-        // means nothing for it and pins at 1. No control sets one, and one
-        // kept from a file would resize whatever does read the box (the SVG
-        // export sizes its picture by it).
+        rotation: 0,
         scaleX: 1,
         scaleY: 1,
         zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
