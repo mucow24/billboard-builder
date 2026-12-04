@@ -17,6 +17,8 @@ import type { CanvasTool } from '../document/documentTypes';
 import { GENERATOR_ICONS } from './generatorIcons';
 import { usePopover } from './popover/usePopover';
 import { TOOL_HOTKEYS } from '../core/toolHotkeys';
+import { addGenerator } from '../state/commands';
+import { useEditorStore } from '../state/store';
 
 type IconComponent = ComponentType<{ width?: number | string; height?: number | string }>;
 
@@ -61,13 +63,14 @@ const TOOLS: Array<{ id: CanvasTool; label: string; Icon: IconComponent }> = [
 ];
 
 interface ToolPaletteProps {
-  activeTool: CanvasTool;
-  onChange: (tool: CanvasTool) => void;
+  /** Opens the image file picker, which the app owns. */
   onImageUpload: () => void;
-  onAddGenerator: (generatorType: string) => void;
 }
 
-export function ToolPalette({ activeTool, onChange, onImageUpload, onAddGenerator }: ToolPaletteProps) {
+/** The tools, the image button and the generators. It reads and sets the tool in the editor store. */
+export function ToolPalette({ onImageUpload }: ToolPaletteProps) {
+  const activeTool = useEditorStore((state) => state.editor.session.activeTool);
+  const onChange = useEditorStore((state) => state.setActiveTool);
   const [generatorOpen, setGeneratorOpen] = useState(false);
   const generatorTriggerRef = useRef<HTMLButtonElement | null>(null);
   const generatorPanelRef = useRef<HTMLDivElement | null>(null);
@@ -144,7 +147,7 @@ export function ToolPalette({ activeTool, onChange, onImageUpload, onAddGenerato
                 type="button"
                 className="tool-palette-popup-item"
                 onClick={(event) => {
-                  onAddGenerator(spec.type);
+                  addGenerator(spec.type);
                   // A choice from the keyboard (a click of detail 0) gives the focus back to the trigger.
                   if (event.detail === 0) {
                     popover.closeToTrigger();

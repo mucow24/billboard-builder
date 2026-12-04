@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 
+import { useDocumentLibrarySession } from '../actions/documentLibrarySession';
 import { getSelectionLockState } from '../core/selectionLock';
 import {
   selectSelectedGroup,
@@ -7,7 +8,9 @@ import {
   selectSelectedItems,
   selectSelectedNodes,
 } from '../core/selectors';
-import { flattenLayerRows } from '../document/sceneGraph';
+import { hasUnsavedChanges } from '../document/documentComparison';
+import type { CanvasNode } from '../document/documentTypes';
+import { flattenLayerRows, isGroupNode } from '../document/sceneGraph';
 import { useEditorStore } from '../state/store';
 
 /*
@@ -50,4 +53,26 @@ export function useSelection() {
 export function useLayerRows() {
   const nodes = useEditorStore((state) => state.editor.document.nodes);
   return useMemo(() => flattenLayerRows(nodes), [nodes]);
+}
+
+function countNodes(nodes: readonly CanvasNode[]): number {
+  return nodes.reduce((count, node) => count + 1 + (isGroupNode(node) ? countNodes(node.children) : 0), 0);
+}
+
+/** How many rows the Layers list has: every node, groups and what is in them. */
+export function useLayerCount() {
+  return useEditorStore((state) => countNodes(state.editor.document.nodes));
+}
+
+/**
+ * Whether the document in the editor differs from its saved version in the
+ * library (its name aside), and whether there is a saved version to go back to.
+ */
+export function useUnsavedChanges() {
+  const document = useEditorStore((state) => state.editor.document);
+  const savedDocument = useDocumentLibrarySession((session) => session.savedDocument);
+  return useMemo(() => {
+    const unsaved = hasUnsavedChanges(document, savedDocument);
+    return { hasUnsavedChanges: unsaved, canRevert: unsaved && savedDocument !== null };
+  }, [document, savedDocument]);
 }

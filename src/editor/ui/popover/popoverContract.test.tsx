@@ -1,12 +1,23 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+
+import { newDocument } from '../../actions/documentLibrary';
+import { resetDocumentLibrarySession } from '../../actions/documentLibrarySession';
+import { createRectangleItem } from '../../document/documentDefaults';
+import { useEditorStore } from '../../state/store';
+import { putInEditor } from '../../../test/renderInspector';
 
 import { ColorPickerControl } from '../ColorPickerControl';
 import { FontFamilyPicker } from '../FontFamilyPicker';
 import { Toolbar } from '../Toolbar';
 import { ToolPalette } from '../ToolPalette';
+
+vi.mock(import('../../actions/documentLibrary'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  newDocument: vi.fn(async () => true),
+}));
 
 // The contract of the five popovers: each `it` is a cell of the "Proposed"
 // column of docs/design/d4-popover-table.md, named by its table and row.
@@ -49,56 +60,34 @@ beforeEach(() => {
 afterEach(() => document.removeEventListener('keydown', recordEscape));
 
 function renderToolbar(inspector: ReactNode = null) {
+  putInEditor({ nodes: [], canvasSize: { width: 2048, height: 1024, presetId: 'landscape' } });
+  // A canvas never saved, with a change: Save is on.
+  useEditorStore.setState((state) => ({
+    ...state,
+    setCanvasSize: vi.fn(),
+    editor: { ...state.editor, document: { ...state.editor.document, nodes: [createRectangleItem()] } },
+  }));
+  onTestFinished(() => resetDocumentLibrarySession());
+  vi.mocked(newDocument).mockClear();
   const props: ComponentProps<typeof Toolbar> = {
-    activeInspectorTab: 'properties',
-    background: '#ffffff00',
-    canvas: { width: 2048, height: 1024, presetId: 'landscape' },
-    canDelete: false,
-    canGroup: false,
-    canRedo: false,
-    canReorder: false,
-    canRevert: false,
-    canSaveFavorite: false,
-    canUndo: false,
-    canUngroup: false,
     canvasFocusActive: false,
-    canvasName: 'Untitled canvas',
     favoriteCount: 0,
-    hasUnsavedChanges: true,
-    itemCount: 0,
-    panelCollapsed: false,
     inspectorPanel: inspector ?? (
       <>
         <button type="button">Inspector field</button>
         <ColorPickerControl label="Fill" value="#33669980" onChange={vi.fn()} variant="compact" />
       </>
     ),
-    onBackgroundChange: vi.fn(),
     onCanvasFocusToggle: vi.fn(),
-    onCanvasNameChange: vi.fn(),
-    onCanvasSizeChange: vi.fn(),
-    onDelete: vi.fn(),
-    onExport: vi.fn(),
+    onExportPng: vi.fn(async () => true),
     onExportIntentChange: vi.fn(),
-    onExportSvg: vi.fn(),
-    onExportToClipboard: vi.fn(),
-    onGroup: vi.fn(),
-    onInspectorTabChange: vi.fn(),
+    onExportToClipboard: vi.fn(async () => true),
     onLoadFromJson: vi.fn(),
     onLoadFromLibrary: vi.fn(),
-    onMakeCopy: vi.fn(),
-    onNewProject: vi.fn(),
-    onRedo: vi.fn(),
-    onReorder: vi.fn(),
-    onRevert: vi.fn(),
-    onSave: vi.fn(),
-    onSaveFavorite: vi.fn(),
-    onSaveToJson: vi.fn(),
-    onUndo: vi.fn(),
-    onUngroup: vi.fn(),
+    onSaveFavorite: vi.fn(async () => true),
   };
   render(<Toolbar {...props} />);
-  return props;
+  return { ...props, onCanvasSizeChange: useEditorStore.getState().setCanvasSize };
 }
 
 const canvasMenuIsOpen = () => queryButton('New') !== null;
@@ -294,19 +283,19 @@ describe('1. Toolbar menus (Canvas, Export)', () => {
     await user.click(button('Canvas'));
     await user.click(button('New'));
     expect(canvasMenuIsOpen()).toBe(false);
-    expect(props.onNewProject).toHaveBeenCalledTimes(1);
+    expect(newDocument).toHaveBeenCalledTimes(1);
 
     await user.click(button('Canvas'));
     await user.tab();
     await user.keyboard('{Enter}');
-    expect(props.onNewProject).toHaveBeenCalledTimes(2);
+    expect(newDocument).toHaveBeenCalledTimes(2);
     expect(canvasMenuIsOpen()).toBe(false);
     expect(button('Canvas')).toHaveFocus();
 
     await user.click(button('Export'));
     await user.tab();
     await user.keyboard('{Enter}');
-    expect(props.onExport).toHaveBeenCalledTimes(1);
+    expect(props.onExportPng).toHaveBeenCalledTimes(1);
     expect(exportMenuIsOpen()).toBe(false);
     expect(button('Export')).not.toHaveFocus();
   });
@@ -478,15 +467,18 @@ describe('2. Canvas menu flyouts (Load, Save, Size)', () => {
 
 describe('4. Add generator popup', () => {
   function renderPalette() {
-    const onAddGenerator = vi.fn();
+    putInEditor({ nodes: [] });
     render(
       <div>
-        <ToolPalette activeTool="select" onChange={vi.fn()} onImageUpload={vi.fn()} onAddGenerator={onAddGenerator} />
+        <ToolPalette onImageUpload={vi.fn()} />
         <button type="button">After</button>
       </div>,
     );
-    return { onAddGenerator, trigger: button('Add generator') };
+    return { trigger: button('Add generator') };
   }
+  /** How many generators the palette has added to the canvas. */
+  const generatorsAdded = () =>
+    useEditorStore.getState().editor.document.nodes.filter((node) => node.kind === 'generator').length;
   const generators = () => within(screen.getByRole('group', { name: 'Generator types' })).getAllByRole('button');
   const isOpen = () => screen.queryByRole('group', { name: 'Generator types' }) !== null;
 
@@ -599,16 +591,16 @@ describe('4. Add generator popup', () => {
 
   it('Choosing an item: adds the generator, then closes; from the keyboard, focus back to the trigger', async () => {
     const user = userEvent.setup();
-    const { onAddGenerator, trigger } = renderPalette();
+    const { trigger } = renderPalette();
     await user.click(trigger);
     await user.click(generators()[0]);
-    expect(onAddGenerator).toHaveBeenCalledTimes(1);
+    expect(generatorsAdded()).toBe(1);
     expect(isOpen()).toBe(false);
 
     await user.click(trigger);
     await user.tab();
     await user.keyboard('{Enter}');
-    expect(onAddGenerator).toHaveBeenCalledTimes(2);
+    expect(generatorsAdded()).toBe(2);
     expect(isOpen()).toBe(false);
     expect(trigger).toHaveFocus();
   });

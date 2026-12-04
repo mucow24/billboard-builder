@@ -5,32 +5,26 @@ import type { CanvasRendererHandle } from './editor/rendering/renderer/canvasRen
 import { clearError, reportFailure, useAppStatus } from './editor/actions/appStatus';
 import {
   answerLeaveRequest,
-  copyDocument,
   deleteLibraryDocument,
   duplicateLibraryDocument,
   exportLibraryDocument,
   importProjectFile,
   loadLibraryPreviews,
-  newDocument,
   openLibraryDocument,
   renameLibraryDocument,
-  revertDocument,
-  saveDocument,
 } from './editor/actions/documentLibrary';
 import { useDocumentLibrarySession } from './editor/actions/documentLibrarySession';
 import { EditorErrorBoundary } from './app/EditorErrorBoundary';
 import { readEditorRuntimeFlags } from './app/editorRuntimeFlags';
-import { copyPngToClipboard, exportPng, exportSvg, importImageFiles, saveToJson } from './editor/actions/fileActions';
+import { copyPngToClipboard, exportPng, importImageFiles, saveToJson } from './editor/actions/fileActions';
 import { importGoogleFont, uploadFont } from './editor/actions/fontActions';
 import { useEditorController } from './app/useEditorController';
 import { useEditorStartup } from './app/useEditorStartup';
 import { useKeyHeld } from './editor/input/useKeyHeld';
-import { useStatusToast } from './app/useStatusToast';
 import { removeBootShell } from './bootstrapShell';
 import { CanvasStage } from './editor/rendering/CanvasStage';
 import { getGoogleFontsApiKey } from './editor/fonts/googleFonts/googleFontsApi';
 import { AlertBanner } from './editor/ui/AlertBanner';
-import { AutosaveStatus } from './editor/ui/AutosaveStatus';
 import { DocumentLibraryDialog } from './editor/ui/DocumentLibraryDialog';
 import { GoogleFontImportDialog } from './editor/ui/GoogleFontImportDialog';
 import { SetAsideBanner } from './editor/ui/SetAsideBanner';
@@ -39,18 +33,12 @@ import { UnsavedChangesDialog } from './editor/ui/UnsavedChangesDialog';
 import { ToolPalette } from './editor/ui/ToolPalette';
 import { Toolbar } from './editor/ui/Toolbar';
 import { PropertiesPanel } from './editor/ui/PropertiesPanel';
-import { createGeneratorItem } from './editor/document/documentDefaults';
 import { FontImportProvider } from './editor/ui/FontImportContext';
 import { FontMenuProvider } from './editor/ui/FontMenuContext';
-import { hasUnsavedChanges as differsFromSaved } from './editor/document/documentComparison';
+import { useUnsavedChanges } from './editor/ui/editorHooks';
+import { toggleInspectorTab, useShellStore } from './editor/ui/shellStore';
 import type { GuideLine } from './editor/document/documentTypes';
-import {
-  canGroupNodes,
-  canReorderNodes,
-  canUngroupNode,
-  collectLeafItems,
-  resolveActionNodeIds,
-} from './editor/document/sceneGraph';
+import { collectLeafItems } from './editor/document/sceneGraph';
 
 /**
  * The editor appears once startup has put the saved canvas in place, and the
@@ -95,8 +83,6 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
   const [canvasFocusActive, setCanvasFocusActive] = useState(false);
   const boundsKeyHeld = useKeyHeld('f');
   const showExportBoundsCue = canvasFocusActive || exportButtonHovered || boundsKeyHeld;
-  const favoriteStatus = useStatusToast();
-  const clipboardStatus = useStatusToast();
   const [topbarHeight, setTopbarHeight] = useState(56);
   const topbarRef = useRef<HTMLDivElement | null>(null);
   const inspectorPanelRef = useRef<HTMLDivElement | null>(null);
@@ -120,7 +106,6 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
   }, []);
   const closeLibrary = useCallback(() => setLibraryOpen(false), []);
   const uncaughtError = useAppStatus((status) => status.uncaughtError);
-  const savedDocument = useDocumentLibrarySession((session) => session.savedDocument);
   const libraryEntries = useDocumentLibrarySession((session) => session.entries);
   const libraryEntriesKnown = useDocumentLibrarySession((session) => session.entriesKnown);
   const libraryPreviews = useDocumentLibrarySession((session) => session.previews);
@@ -130,41 +115,23 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
   const {
     actions: {
       deleteFavorite,
-      deleteSelectedNodes,
       discardSetAside,
       downloadSetAside,
       renameFavorite,
       recolorFavorite,
       reorderFavorite,
-      dispatch,
-      groupSelectedNodes,
-      redo,
-      reorderSelectedNode,
       saveSelectionAsFavorite,
-      setActiveTool,
-      setCanvasSize,
       insertFavorite,
       toggleFavoriteFont,
-      toggleInspectorTab,
-      undo,
-      ungroupSelectedNode,
     },
     state: {
-      activeTool,
-      autosave,
       autosaveFailure,
       autosaveHeldBy,
       availableFonts,
-      canRedo,
-      canUndo,
       document,
       documentId,
       errorMessage,
       favoriteFontNames,
-      inspectorPanel: { tab: inspectorTab, collapsed: panelCollapsed },
-      layerRows,
-      selectedNode,
-      selectedNodeIds,
       favorites,
       setAsideRecords,
     },
@@ -174,13 +141,9 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
     getRendererHandle,
   });
 
+  const inspectorTab = useShellStore((state) => state.inspector.tab);
   // The name of the open document is not part of its unsaved changes.
-  const hasUnsavedChanges = useMemo(() => differsFromSaved(document, savedDocument), [document, savedDocument]);
-  const canRevert = hasUnsavedChanges && savedDocument !== null;
-
-  // The selection the store's group and reorder actions work on: the toolbar
-  // enables their buttons from it, so a button and its shortcut agree.
-  const actionNodeIds = resolveActionNodeIds(document.nodes, selectedNodeIds);
+  const { hasUnsavedChanges } = useUnsavedChanges();
 
   const availableFontFamilies = useMemo(
     () => availableFonts.map((font) => font.family),
@@ -275,78 +238,14 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
           style={{ ['--overlay-topbar-height' as string]: `${topbarHeight}px` }}
         >
           <Toolbar
-            background={document.background}
-            canvas={document.canvas}
-            canDelete={selectedNodeIds.length > 0}
-            canGroup={canGroupNodes(document.nodes, actionNodeIds)}
-            canReorder={canReorderNodes(document.nodes, actionNodeIds)}
-            canUngroup={Boolean(selectedNode && selectedNode.kind === 'group' && canUngroupNode(document.nodes, selectedNode.id))}
-            canUndo={canUndo}
-            canRedo={canRedo}
-            canRevert={canRevert}
-            hasUnsavedChanges={hasUnsavedChanges}
-            canSaveFavorite={selectedNodeIds.length > 0}
-            canvasName={document.name}
-            onCanvasNameChange={(name) => dispatch({ type: 'set_canvas_name', name })}
-            canvasStatus={<AutosaveStatus state={autosave} />}
-            favoriteStatusFading={favoriteStatus.fading}
-            favoriteStatusMessage={favoriteStatus.message}
-            clipboardStatusFading={clipboardStatus.fading}
-            clipboardStatusMessage={clipboardStatus.message}
             canvasFocusActive={canvasFocusActive}
             onCanvasFocusToggle={handleCanvasFocusToggle}
-            onBackgroundChange={(background) => dispatch({ type: 'set_background', background })}
-            onCanvasSizeChange={setCanvasSize}
-            onDelete={deleteSelectedNodes}
-            onExport={() => {
-              exportPng(stageRef.current).catch(reportFailure('Failed to export PNG'));
-            }}
-            onSaveToJson={saveToJson}
-            onExportSvg={() => {
-              exportSvg().catch(reportFailure('Failed to export SVG'));
-            }}
-            onExportToClipboard={() => {
-              copyPngToClipboard(stageRef.current)
-                .then((ok) => {
-                  if (ok) {
-                    clipboardStatus.show('Copied to clipboard');
-                  }
-                })
-                .catch(reportFailure('Failed to copy to clipboard'));
-            }}
+            onExportPng={() => exportPng(stageRef.current)}
+            onExportToClipboard={() => copyPngToClipboard(stageRef.current)}
             onExportIntentChange={handleExportIntentChange}
-            onGroup={groupSelectedNodes}
             onLoadFromJson={() => openInputRef.current?.click()}
             onLoadFromLibrary={openLibrary}
-            onMakeCopy={() => {
-              copyDocument().catch(reportFailure('Failed to make a copy of the canvas'));
-            }}
-            onNewProject={() => {
-              newDocument().catch(reportFailure('Failed to start a new canvas'));
-            }}
-            onRedo={redo}
-            onReorder={reorderSelectedNode}
-            onRevert={() => {
-              revertDocument().catch(reportFailure('Failed to revert the canvas'));
-            }}
-            onSave={() => {
-              saveDocument().catch(reportFailure('Failed to save the canvas'));
-            }}
-            onSaveFavorite={() => {
-              saveSelectionAsFavorite()
-                .then((saved) => {
-                  if (saved) {
-                    favoriteStatus.show('Added to favorites');
-                  }
-                })
-                .catch(reportFailure('Failed to save favorite'));
-            }}
-            onUndo={undo}
-            onUngroup={ungroupSelectedNode}
-            activeInspectorTab={inspectorTab}
-            panelCollapsed={panelCollapsed}
-            onInspectorTabChange={toggleInspectorTab}
-            itemCount={layerRows.length}
+            onSaveFavorite={saveSelectionAsFavorite}
             favoriteCount={favorites.length}
             inspectorPanelRef={inspectorPanelRef}
             inspectorPanel={
@@ -418,17 +317,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
             </div>
 
             <div ref={toolPaletteRef} className="overlay-tools">
-              <ToolPalette
-                activeTool={activeTool}
-                onChange={setActiveTool}
-                onImageUpload={() => imageInputRef.current?.click()}
-                onAddGenerator={(generatorType) => {
-                  dispatch({
-                    type: 'insert_nodes',
-                    nodes: [createGeneratorItem(generatorType, document.canvas.width, document.canvas.height)],
-                  });
-                }}
-              />
+              <ToolPalette onImageUpload={() => imageInputRef.current?.click()} />
             </div>
           </div>
         </div>

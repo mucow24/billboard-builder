@@ -160,6 +160,14 @@ export function selectAutosaveEnabled(state: AppStatusState): boolean {
 }
 
 /**
+ * What the top bar says beside the canvas name: `off` in a session that may
+ * not autosave, else how the last write went.
+ */
+export function selectAutosaveIndicator(state: AppStatusState): AutosaveStatus['state'] | 'off' {
+  return selectAutosaveEnabled(state) ? state.autosave.state : 'off';
+}
+
+/**
  * Everything stored was read at startup: the saved canvas could be read, the
  * set-aside list is known, and nothing is set aside. Stored uploaded fonts are
  * pruned only then: what cannot be read may be the only user of a font.

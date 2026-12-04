@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { refreshSetAside, resetAppStatus, useAppStatus } from '../editor/actions/appStatus';
+import { refreshSetAside, resetAppStatus, selectAutosaveIndicator, useAppStatus } from '../editor/actions/appStatus';
 import { loadDocumentLibrarySession } from '../editor/actions/documentLibrarySession';
 import { useEditorController } from './useEditorController';
 import { useEditorStartup } from './useEditorStartup';
@@ -314,7 +314,7 @@ describe('useEditorController with storage that cannot be read', () => {
       await waitPastAutosave();
 
       expect(mockCanvasPersistenceService.save).toHaveBeenCalled();
-      expect(result.current.state.autosave).toBe('stored');
+      expect(selectAutosaveIndicator(useAppStatus.getState())).toBe('stored');
     });
 
     it('autosaves nothing in the session that set it aside until it is discarded, then lists it no more', async () => {
@@ -331,7 +331,7 @@ describe('useEditorController with storage that cannot be read', () => {
       const { result } = await renderControllerAfterStartup();
       expect(result.current.state.setAsideRecords).toEqual([record]);
       expect(result.current.state.autosaveHeldBy).toBe(record!.id);
-      expect(result.current.state.autosave).toBe('off');
+      expect(selectAutosaveIndicator(useAppStatus.getState())).toBe('off');
 
       act(() => result.current.actions.dispatch({ type: 'set_canvas_name', name: 'Edited' }));
       await waitPastAutosave();

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 
-import { reportFailure, useAppStatus, type AutosaveStatus } from '../editor/actions/appStatus';
+import { reportFailure, useAppStatus } from '../editor/actions/appStatus';
 import { useCanvasPersistence } from './useCanvasPersistence';
 import { saveDocument, startDocumentLibrary } from '../editor/actions/documentLibrary';
 import { useDocumentLibrarySession } from '../editor/actions/documentLibrarySession';
@@ -22,13 +22,7 @@ import { flattenLayerRows } from '../editor/document/sceneGraph';
 import { captureDocumentPreview } from '../editor/io/documentPreview';
 import type { CanvasRendererHandle } from '../editor/rendering/renderer/canvasRendererTypes';
 import { useEditorStore } from '../editor/state/store';
-import type { InspectorTab } from '../editor/ui/inspector/types';
-import { collapseGroups } from '../editor/ui/shellStore';
-
-export interface InspectorPanelState {
-  tab: InspectorTab;
-  collapsed: boolean;
-}
+import { collapseGroups, toggleInspectorTab } from '../editor/ui/shellStore';
 
 interface UseEditorControllerArgs {
   /**
@@ -63,18 +57,6 @@ export function useEditorController({
   const documentId = useDocumentLibrarySession((state) => state.currentId);
   const libraryEntries = useDocumentLibrarySession((state) => state.entries);
   const libraryEntriesKnown = useDocumentLibrarySession((state) => state.entriesKnown);
-  const [inspectorPanel, setInspectorPanel] = useState<InspectorPanelState>({
-    tab: 'properties',
-    collapsed: false,
-  });
-
-  const toggleInspectorTab = useCallback((tab: InspectorTab) => {
-    setInspectorPanel((current) =>
-      current.tab === tab
-        ? { tab, collapsed: !current.collapsed }
-        : { tab, collapsed: false },
-    );
-  }, []);
 
   const {
     editor,
@@ -168,7 +150,6 @@ export function useEditorController({
 
   const setAside = useSetAside();
   // What the top bar says beside the canvas name.
-  const autosaveState: AutosaveStatus['state'] | 'off' = setAside.autosaveEnabled ? autosave.state : 'off';
   useCanvasPersistence({
     document,
     documentId,
@@ -203,7 +184,7 @@ export function useEditorController({
         },
         toggleInspectorTab,
       }),
-    [toggleInspectorTab, wrappedDuplicateSelectedNodes],
+    [wrappedDuplicateSelectedNodes],
   );
 
   return {
@@ -227,7 +208,6 @@ export function useEditorController({
       setActiveTool,
       setCanvasSize,
       insertFavorite,
-      toggleInspectorTab,
       toggleFavoriteFont,
       undo,
       ungroupSelectedNode,
@@ -237,14 +217,12 @@ export function useEditorController({
       availableFonts,
       canRedo,
       canUndo,
-      autosave: autosaveState,
       autosaveFailure: setAside.autosaveEnabled && autosave.state === 'failed' ? autosave.reason : null,
       autosaveHeldBy: setAside.autosaveHeldBy,
       document,
       documentId,
       errorMessage,
       favoriteFontNames,
-      inspectorPanel,
       layerRows,
       selectedNode,
       selectedNodeIds,
