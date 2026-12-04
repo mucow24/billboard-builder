@@ -16,7 +16,6 @@ import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
 import { useEditorStore } from '../editor/state/store';
 import { resetAppStatus, selectAllStorageRead, useAppStatus } from './appStatus';
 import * as uploadedFontPersistence from './uploadedFontPersistence';
-import { resetAppStatus, useAppStatus } from './appStatus';
 import {
   addImportedFontFiles,
   collectImportedFontFiles,
@@ -123,7 +122,6 @@ describe('favorite fonts', () => {
           useFavoriteFontsController({
             availableFonts: [],
             registerAvailableFont: vi.fn(),
-            setErrorMessage: vi.fn(),
           }),
         { wrapper: StrictMode },
       );
@@ -141,12 +139,11 @@ describe('favorite fonts', () => {
     it('says so on screen when the favorites cannot be read', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       vi.stubGlobal('indexedDB', undefined);
-      const setErrorMessage = vi.fn();
 
-      const { result } = await renderReadController(vi.fn(), setErrorMessage);
+      const { result } = await renderReadController();
 
       expect(result.current.favoriteFontNames).toBeNull();
-      expect(setErrorMessage).toHaveBeenCalledWith(
+      expect(useAppStatus.getState().errorMessage).toBe(
         'Failed to load favorite fonts: IndexedDB is unavailable.',
       );
     });
@@ -155,12 +152,10 @@ describe('favorite fonts', () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       window.localStorage.setItem(FAVORITE_FONTS_STORAGE_KEY, '{oops');
       vi.spyOn(favoriteFontsService, 'setAsideFavoriteFonts').mockRejectedValue(new Error('Quota exceeded.'));
-      const setErrorMessage = vi.fn();
-
-      await renderReadController(vi.fn(), setErrorMessage);
+      await renderReadController();
 
       await waitFor(() =>
-        expect(setErrorMessage).toHaveBeenCalledWith(
+        expect(useAppStatus.getState().errorMessage).toBe(
           'Favorite fonts that could not be read could not be set aside: Quota exceeded.',
         ),
       );

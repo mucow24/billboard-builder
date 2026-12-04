@@ -1149,7 +1149,7 @@ describe('useEditorController', () => {
     // A change to the canvas, and a dialog opening and closing, each render it again.
     for (let index = 0; index < 10; index++) {
       act(() => {
-        useEditorStore.getState().dispatch({ type: 'add_node', item: createRectangleItem() });
+        useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [createRectangleItem()] });
       });
       first.rerender({ dialogOpen: index % 2 === 0 });
     }

@@ -264,8 +264,8 @@ describe('App autosave', () => {
     image.adjustments = { brightness: 140, contrast: 20, tintColor: '#123456', tintStrength: 60 };
 
     act(() => {
-      useEditorStore.getState().dispatch({ type: 'add_node', item: createRectangleItem({ id: 'first' }) });
-      useEditorStore.getState().dispatch({ type: 'add_node', item: image });
+      useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [createRectangleItem({ id: 'first' })] });
+      useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [image] });
     });
 
     await waitFor(async () => {
@@ -296,7 +296,7 @@ describe('App autosave', () => {
 
     save.mockRestore();
     act(() => {
-      useEditorStore.getState().dispatch({ type: 'add_node', item: createRectangleItem({ id: 'kept' }) });
+      useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [createRectangleItem({ id: 'kept' })] });
     });
 
     await waitFor(() => expect(screen.queryByTestId('autosave-failed-banner')).not.toBeInTheDocument());
@@ -318,7 +318,7 @@ describe('App autosave', () => {
     );
 
     act(() => {
-      useEditorStore.getState().dispatch({ type: 'add_node', item: createRectangleItem({ id: 'not-stored' }) });
+      useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [createRectangleItem({ id: 'not-stored' })] });
     });
     await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
     expect((await readSavedCanvas())?.nodes.map((node) => node.id)).toEqual(['unread']);

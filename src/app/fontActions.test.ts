@@ -20,7 +20,8 @@ vi.mock(import('../editor/fonts/browserFontLoader'), () => ({
 vi.mock(import('../editor/fonts/googleFonts/googleFontImport'), () => ({
   downloadGoogleFontVariants: mockDownload,
 }));
-vi.mock(import('../editor/persistence/uploadedFontPersistenceService'), () => ({
+vi.mock(import('../editor/persistence/uploadedFontPersistenceService'), async (importOriginal) => ({
+  ...(await importOriginal()),
   defaultUploadedFontPersistenceService: { save: mockSave } as unknown as UploadedFontPersistenceService,
 }));
 

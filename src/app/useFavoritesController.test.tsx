@@ -6,12 +6,12 @@ import { createDefaultProjectDocument, createRectangleItem } from '../editor/doc
 import { defaultFavoriteLibraryService } from '../editor/persistence/favoriteLibraryService';
 import { CANVAS_STORE_NAME, runTransaction } from '../editor/persistence/indexedDbEditorDatabase';
 import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
-import { resetAppStatus, selectAllStorageRead, useAppStatus } from './appStatus';
+import { clearError, resetAppStatus, selectAllStorageRead, useAppStatus } from './appStatus';
 import { useFavoritesController } from './useFavoritesController';
 
 const rectangle = createRectangleItem({ id: 'favorite-rectangle', x: 180, y: 240 });
 
-function renderController(setErrorMessage = vi.fn(), options: { strict?: boolean } = {}) {
+function renderController(options: { strict?: boolean } = {}) {
   return renderHook(
     () =>
       useFavoritesController({
@@ -20,7 +20,6 @@ function renderController(setErrorMessage = vi.fn(), options: { strict?: boolean
         document: { ...createDefaultProjectDocument(), nodes: [rectangle] },
         registerAvailableFont: vi.fn(),
         selectedNodeIds: [rectangle.id],
-        setErrorMessage,
       }),
     options.strict ? { wrapper: StrictMode } : undefined,
   );
@@ -42,7 +41,7 @@ describe('useFavoritesController', () => {
     });
     // Startup listed what was set aside before the favorites were read.
     resetAppStatus({ setAside: [] });
-    const { result } = renderController(vi.fn(), { strict: true });
+    const { result } = renderController({ strict: true });
 
     await waitFor(() => expect(result.current.favoritesReady).toBe(true));
 
@@ -57,12 +56,10 @@ describe('useFavoritesController', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     window.localStorage.setItem('billboard-builder:favorites:v1', '{oops');
     vi.spyOn(defaultFavoriteLibraryService, 'setAside').mockRejectedValue(new Error('Quota exceeded.'));
-    const setErrorMessage = vi.fn();
-
-    renderController(setErrorMessage);
+    renderController();
 
     await waitFor(() =>
-      expect(setErrorMessage).toHaveBeenCalledWith(
+      expect(useAppStatus.getState().errorMessage).toBe(
         'Favorites that could not be read could not be set aside: Quota exceeded.',
       ),
     );
@@ -73,11 +70,12 @@ describe('useFavoritesController', () => {
   it('refuses changes after the favorites failed to load, and keeps saying so', async () => {
     vi.spyOn(defaultFavoriteLibraryService, 'load').mockRejectedValue(new Error('Quota exceeded.'));
     const save = vi.spyOn(defaultFavoriteLibraryService, 'save');
-    const setErrorMessage = vi.fn();
-    const { result } = renderController(setErrorMessage);
+    const { result } = renderController();
     await waitFor(() => expect(result.current.favoritesReady).toBe(true));
     const loadError = 'Failed to load favorites library: Quota exceeded.';
-    expect(setErrorMessage).toHaveBeenLastCalledWith(loadError);
+    expect(useAppStatus.getState().errorMessage).toBe(loadError);
+    // Dismissed: the refused change says it again.
+    clearError();
 
     let saved = true;
     await act(async () => {
@@ -87,8 +85,7 @@ describe('useFavoritesController', () => {
     // A one-item order written now would replace the stored one, never read.
     expect(saved).toBe(false);
     expect(save).not.toHaveBeenCalled();
-    expect(setErrorMessage).not.toHaveBeenCalledWith(null);
-    expect(setErrorMessage).toHaveBeenLastCalledWith(loadError);
+    expect(useAppStatus.getState().errorMessage).toBe(loadError);
     expect(result.current.favorites).toEqual([]);
   });
 });
