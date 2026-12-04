@@ -68,6 +68,10 @@ The dev server starts at `http://localhost:5173` with hot module replacement.
 | `npm run e2e:pause` | Stop new e2e runs from starting (the one in progress finishes) |
 | `npm run e2e:resume` | Let e2e runs start again |
 | `npm run css-dump` | Write the computed styles of every element in a fixed list of UI states to a file (`--out <file>`), or compare two such files (`--compare <before> <after>`); see `CLAUDE.md` |
+| `npm run proof:capture -- <label>` | Export the proof kit's reference documents, and capture them on the screen, into `tmp/proof/<label>/` (see `docs/proof-kit.md`) |
+| `npm run proof:compare -- <before> <after>` | Compare two proof kit captures pixel by pixel |
+| `npm run proof:text-cells` | Compare Pixi's text generator with a plug-in rasteriser, text cell by text cell |
+| `npm run proof:perf` | Measure the text path's frame times, textures and memory on the integrated GPU, three times (Windows with an Intel GPU only) |
 | `npm run preflight` | Run the full gate (clean tree, lint, dead code, typecheck, unit tests, e2e) on the pushed HEAD and post its `preflight` status (see `CLAUDE.md`) |
 
 ## Adding Fonts
@@ -165,7 +169,7 @@ src/
   test/                 # Test utilities and setup
 e2e/                    # Playwright E2E tests
 scripts/                # Helper scripts (preflight gate, E2E runner)
-docs/                   # Interaction test coverage matrix; dated reviews in reviews/
+docs/                   # Interaction test coverage matrix, the proof kit, spike reports; dated reviews in reviews/
 ```
 
 ## Keyboard Shortcuts
