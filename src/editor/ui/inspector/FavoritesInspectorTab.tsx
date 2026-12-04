@@ -50,8 +50,12 @@ export function FavoritesInspectorTab({
       // Adjust raw gap index for flat list: when dropping after the dragged item,
       // the visual position is off by one because the item hasn't been removed yet.
       const adjusted = rawGapIndex > fromIndex ? rawGapIndex - 1 : rawGapIndex;
-      if (adjusted !== fromIndex) {
-        onReorderFavorite(fromIndex, adjusted);
+      const moved = visibleFavorites[fromIndex];
+      if (adjusted !== fromIndex && moved) {
+        // By id: the stored order can be a change ahead of the one shown
+        // (each is shown once stored), so positions would move the wrong one.
+        const others = visibleFavorites.filter((favorite) => favorite !== moved);
+        onReorderFavorite(moved.id, others[adjusted]?.id ?? null);
       }
     },
   );

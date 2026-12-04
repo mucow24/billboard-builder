@@ -369,8 +369,8 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
                 onRecolorFavorite={(favoriteId, color) => {
                   recolorFavorite(favoriteId, color).catch(reportFailure('Failed to update favorite color'));
                 }}
-                onReorderFavorite={(fromIndex, toIndex) => {
-                  reorderFavorite(fromIndex, toIndex).catch(reportFailure('Failed to reorder favorites'));
+                onReorderFavorite={(favoriteId, beforeId) => {
+                  reorderFavorite(favoriteId, beforeId).catch(reportFailure('Failed to reorder favorites'));
                 }}
                 selectedGroup={selectedGroup ?? undefined}
                 selectedItem={selectedItem ?? undefined}
