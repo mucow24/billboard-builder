@@ -21,6 +21,7 @@
  *       Draws each text-matrix cell with Pixi's text generator and with the
  *       rasteriser `<module>` exports as `rasteriseTextCell` (see
  *       src/editor/rendering/stage/textCellRaster.ts), and compares them.
+ *       The module is built into the page, so it shares the page's modules.
  *       Without --ours both sides are Pixi's. Writes to tmp/proof/text-cells/.
  *       Exits 1 on any difference.
  *
@@ -296,39 +297,21 @@ function compare(args) {
 // text-cells
 // ---------------------------------------------------------------------------
 
-/** Bundles the plug-in for the page: its Pixi is the page's (`window.__BB_PROOF_PIXI__`). */
-async function bundlePlugIn(modulePath, dir) {
-  const absolute = resolve(root, modulePath);
-  if (!existsSync(absolute)) fail(`no plug-in module ${absolute}`);
-  const entry = join(dir, "ours-entry.ts");
-  writeFileSync(entry, `import { rasteriseTextCell } from ${JSON.stringify(absolute.replace(/\\/g, "/"))};\nwindow.__BB_PROOF_OURS__ = rasteriseTextCell;\n`);
-  const { build } = await import("vite");
-  await build({
-    configFile: false,
-    root,
-    logLevel: "warn",
-    build: {
-      outDir: join(dir, "ours"),
-      emptyOutDir: true,
-      minify: false,
-      lib: { entry, formats: ["iife"], name: "bbProofOurs", fileName: () => "ours.js" },
-      rollupOptions: { external: ["pixi.js"], output: { globals: { "pixi.js": "__BB_PROOF_PIXI__" } } },
-    },
-  });
-  return join(dir, "ours", "ours.js");
-}
-
 async function textCells(args) {
   const ours = takeOption(args, "--ours");
   const cells = takeOption(args, "--cells");
   if (args.length > 0) fail("usage: npm run proof:text-cells [-- --ours <module>] [--cells <regex>]");
+  // The plug-in is built into the page under test (`proofPlugIn` in
+  // vite.config.ts), so that it shares the page's modules: the run's build
+  // reads its path from BB_PROOF_OURS_MODULE.
+  const plugIn = ours ? resolve(root, ours) : null;
+  if (plugIn && !existsSync(plugIn)) fail(`no plug-in module ${plugIn}`);
   const dir = join(proofRoot, "text-cells");
   freshDir(dir);
-  const script = ours ? await bundlePlugIn(ours, dir) : null;
   const started = Date.now();
   const code = await runSpec("e2e/proof/textCells.proof.ts", "proof:text-cells", {
     BB_PROOF_OUT: dir,
-    ...(script ? { BB_PROOF_OURS_SCRIPT: script } : {}),
+    ...(plugIn ? { BB_PROOF_OURS_MODULE: plugIn } : {}),
     ...(cells ? { BB_PROOF_CELLS: cells } : {}),
   });
   if (code !== 0) fail(`the run failed (exit ${code})`, code);

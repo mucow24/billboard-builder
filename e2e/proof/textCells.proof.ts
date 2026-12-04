@@ -34,8 +34,6 @@ for (const { dpr, zooms } of TEXT_RESOLUTIONS) {
       const wanted = cellFilter();
       const cells = reference.cells.filter((cell) => wanted(cell.id));
       await openReferenceDocument(page, reference);
-      const plugIn = process.env.BB_PROOF_OURS_SCRIPT;
-      if (plugIn) await page.addScriptTag({ path: plugIn });
       const whole = { x: 0, y: 0, ...reference.document.canvas };
 
       const records: Array<Record<string, unknown>> = [];

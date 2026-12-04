@@ -12,13 +12,14 @@
  */
 import { useEffect, useRef } from 'react';
 import type { ApplicationRef } from '@pixi/react';
-import { CanvasTextGenerator, Graphics, Rectangle, Sprite, Text, type Container } from 'pixi.js';
+import { Graphics, Rectangle, Sprite, Text, type Container } from 'pixi.js';
 
 import type { CanvasItem, TextCanvasItem } from '../../document/documentTypes';
 import { parseFontSourceName } from '../../fonts/fontModel';
 import { createPixiRendererHandle } from '../renderer/pixiRendererHandle';
 import { extractStraightAlphaCanvas } from '../renderer/straightAlphaExtract';
 import type { BBTestApi } from './canvasTestApi';
+import { plugInName, rasteriseTextCell } from './proofPlugIn';
 import { getMaxTextureSize } from '../../geometry/rasterCaps';
 import { fontOutlinesSettled } from '../../text/fontOutlines';
 import { pairOnOneGrid, pixiGeneratorRasteriser, type TextCellPair, type TextCellInput } from './textCellRaster';
@@ -71,13 +72,6 @@ export interface ExportCaptureApi {
 declare module './canvasTestApi' {
   interface BBTestApi {
     proof?: ExportCaptureApi;
-  }
-}
-
-declare global {
-  interface Window {
-    /** The Pixi names a plug-in rasteriser may use (see `textCellRaster`). */
-    __BB_PROOF_PIXI__?: { CanvasTextGenerator: typeof CanvasTextGenerator };
   }
 }
 
@@ -181,12 +175,11 @@ export function useExportCapture({
         const { items: current, rasterZoom: zoom, devicePixelRatio: ratio } = latest.current;
         const requestedResolution = Math.max(1, zoom) * ratio;
         const { input, notCompared } = textCellInput(exportContainerRef.current, current, itemId, requestedResolution);
-        const plugIn = window.__BB_PROOF_OURS__;
         const pixi = pixiGeneratorRasteriser(input);
-        const ours = await (plugIn ?? pixiGeneratorRasteriser)(input);
+        const ours = await (rasteriseTextCell ?? pixiGeneratorRasteriser)(input);
         return {
           ...pairOnOneGrid(pixi, ours),
-          oursName: plugIn ? plugIn.name || 'plug-in' : 'pixi-generator',
+          oursName: rasteriseTextCell ? (plugInName ?? 'plug-in') : 'pixi-generator',
           requestedResolution,
           textResolutions: input.pixiTexts.map((text) => text.resolution),
           notCompared,
@@ -194,15 +187,8 @@ export function useExportCapture({
       },
     };
 
-    // A getter: Pixi's names are read only when a plug-in asks for them.
-    window.__BB_PROOF_PIXI__ = {
-      get CanvasTextGenerator() {
-        return CanvasTextGenerator;
-      },
-    };
     window.__BB_TEST__ = { ...window.__BB_TEST__, proof: api } satisfies BBTestApi;
     return () => {
-      delete window.__BB_PROOF_PIXI__;
       const current = window.__BB_TEST__;
       if (!current) return;
       delete current.proof;
