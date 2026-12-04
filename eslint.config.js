@@ -99,6 +99,49 @@ export const pixiDebt = [
 
 export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
 
+// File size limits in lines of code, blank lines and comments not counted.
+// Test files have their own limit wherever they are. e2e specs and their
+// support files are not test files in this sense and have no limit.
+const testFiles = ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.mjs'];
+export const sizeLimits = [
+  { files: ['src/editor/ui/**/*.{ts,tsx}'], ignores: testFiles, max: 300 },
+  { files: ['src/editor/rendering/stage/**/*.{ts,tsx}'], ignores: testFiles, max: 500 },
+  { files: testFiles, max: 1200 },
+];
+
+// Files over their limit today, relative to the repository root, each with its
+// counted size and the step of docs/reviews/plan-to-a-2026-12-03.md that
+// splits or deletes it. The list may only shrink: src/test/lintGuards.test.ts
+// fails when a listed file no longer exceeds its limit, so the step that
+// brings a file under removes its entry.
+export const sizeDebt = [
+  'src/editor/ui/FontFamilyPicker.tsx', // 910 of 300. TEMPORARY until D5.
+  'src/editor/ui/GoogleFontImportDialog.tsx', // 520 of 300. TEMPORARY until 5.3: D6 moves three components out, about 380 lines stay.
+  'src/editor/ui/inspector/LayersInspectorTab.tsx', // 426 of 300. TEMPORARY until D6.
+  'src/editor/ui/Toolbar.tsx', // 416 of 300. TEMPORARY until D4.
+  'src/editor/ui/DocumentLibraryDialog.tsx', // 406 of 300. TEMPORARY until D6.
+  'src/editor/ui/ToolbarMenus.tsx', // 381 of 300. TEMPORARY until D4.
+  'src/editor/ui/inspector/inspectorFieldHelpers.ts', // 364 of 300. TEMPORARY until D3.
+  'src/editor/ui/ColorPickerControl.tsx', // 351 of 300. TEMPORARY until D4.
+  'src/editor/ui/inspector/textInspectorDescriptors.ts', // 303 of 300. TEMPORARY until D3.
+  'src/editor/ui/inspector/SelectionInspector.tsx', // 302 of 300. TEMPORARY until D3.
+  'src/editor/rendering/stage/PixiItemLayer.tsx', // 1,185 of 500. TEMPORARY until 4.2.
+  'src/editor/rendering/stage/PixiSelectionOverlay.tsx', // 711 of 500. TEMPORARY until 5.3.
+  'src/editor/rendering/stage/canvasTestApi.ts', // 534 of 500. TEMPORARY until C5.
+  'src/editor/rendering/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.
+  'src/editor/rendering/interactionGeometry.test.ts', // 1,255 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
+];
+
+export function sizeLimitConfigs({ exemptions = sizeDebt } = {}) {
+  return sizeLimits.map(({ files, ignores = [], max }) => ({
+    files,
+    ignores: [...ignores, ...exemptions],
+    rules: {
+      'max-lines': ['error', { max, skipBlankLines: true, skipComments: true }],
+    },
+  }));
+}
+
 export function layerZones({ debt = layerDebt, appExceptions = appDebt } = {}) {
   return [
     ...Object.entries(layerTable).map(([layer, allowed]) => ({
@@ -245,5 +288,6 @@ export default tseslint.config(
         },
       ],
     },
-  }
+  },
+  ...sizeLimitConfigs()
 );

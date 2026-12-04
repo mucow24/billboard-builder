@@ -3,7 +3,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { ESLint } from 'eslint';
+import { ESLint, type Linter } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
 // Lint rules that never fire look the same as rules that pass. These run the
@@ -19,6 +19,8 @@ interface LintConfig {
   pixiDebt: string[];
   pixiPackages: string[];
   layerZones(options: { debt: Record<string, string[]>; appExceptions: string[] }): unknown[];
+  sizeDebt: string[];
+  sizeLimitConfigs(options: { exemptions: string[] }): Linter.Config[];
 }
 
 const loadLintConfig = async (): Promise<LintConfig> =>
@@ -95,6 +97,20 @@ describe('lint guards', () => {
     expect(await ruleIdsFor("import 'pixi.js';\n", 'src/editor/document/documentNormalizer.ts')).toContain('no-restricted-imports');
   });
 
+  // Blank lines and comments do not count, so a file of exactly the limit
+  // passes with one of each added, and one more line of code fails.
+  it.each([
+    ['src/editor/ui/ToolPalette.tsx', 300],
+    ['src/editor/rendering/stage/PixiCanvasScene.tsx', 500],
+    ['src/editor/ui/Toolbar.test.tsx', 1200],
+    ['scripts/preflight.test.mjs', 1200],
+  ])('reports %s over %i lines of code', async (filePath, max) => {
+    const code = (lines: number) =>
+      ['// A comment.', '', ...Array.from({ length: lines }, (_, index) => `export const line${index} = ${index};`), ''].join('\n');
+    expect(await ruleIdsFor(code(max), filePath)).not.toContain('max-lines');
+    expect(await ruleIdsFor(code(max + 1), filePath)).toContain('max-lines');
+  });
+
   it('names every directory of src/editor in the layer table', async () => {
     const { layerTable } = await loadLintConfig();
     const directories = readdirSync(join(repoRoot, 'src/editor'), { withFileTypes: true })
@@ -154,6 +170,20 @@ describe('lint guards', () => {
     const results = await pixiBan.lintFiles(pixiDebt);
     expect(results).toHaveLength(pixiDebt.length);
     const stale = results.filter((result) => result.messages.length === 0);
+    expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
+  });
+
+  it('lists only size exemptions that still exceed their limit', async () => {
+    const { sizeDebt, sizeLimitConfigs } = await loadLintConfig();
+    expect(sizeDebt.filter((path) => !existsSync(join(repoRoot, path)))).toEqual([]);
+    const withoutExemptions = new ESLint({
+      cwd: repoRoot,
+      overrideConfig: sizeLimitConfigs({ exemptions: [] }),
+      ruleFilter: ({ ruleId }) => ruleId === 'max-lines',
+    });
+    const results = await withoutExemptions.lintFiles(sizeDebt);
+    expect(results).toHaveLength(sizeDebt.length);
+    const stale = results.filter((result) => !result.messages.some((message) => message.ruleId === 'max-lines'));
     expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
   });
 });
