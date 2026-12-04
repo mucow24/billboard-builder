@@ -4,7 +4,8 @@ Third-party software in Billboard Builder
 This file is served with the app (dist/THIRD-PARTY-NOTICES.txt). It lists the
 licences of the third-party code the build ships: every npm package of the
 production dependency tree, and HarfBuzz, which harfbuzzjs builds into its
-WebAssembly file. Tools used only to develop and build the app do not ship
+WebAssembly file; and the little code the build tool, Vite, writes into the
+build itself. The other tools used to develop and build the app do not ship
 and are not listed. The bundled fonts are not covered here; their licences
 are audited separately.
 
@@ -787,6 +788,66 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==== end of the npm packages ====
+
+
+Build-tool code that ships (Vite 7.3.3)
+---------------------------------------
+
+Vite, the build tool (a development dependency), writes some code of its own
+into the build: the modulepreload polyfill and the preload helper at the top of
+the app's main script, and an empty stand-in module (__vite-browser-external)
+for the Node module harfbuzzjs asks for outside a browser. With it comes a
+helper of @rollup/plugin-commonjs, which Vite includes, that reads the default
+export of a CommonJS package. Their licences (MIT), as the vite package ships
+them in its LICENSE.md:
+
+Vite 7.3.3:
+
+MIT License
+
+Copyright (c) 2019-present, VoidZero Inc. and Vite contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+@rollup/plugin-commonjs (included in Vite 7.3.3):
+
+The MIT License (MIT)
+
+Copyright (c) 2019 RollupJS Plugin Contributors (https://github.com/rollup/plugins/graphs/contributors)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 
 
 harfbuzzjs 1.6.4

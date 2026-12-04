@@ -21,6 +21,17 @@ describe('third-party notices', () => {
     expect(notices).toContain(licence);
   });
 
+  // The build ships a little of Vite's own code (scripts/third-party-notices.mjs
+  // says what): its licence, from the installed package, under its version.
+  it("carries Vite's own licence as the installed package ships it", () => {
+    const vite = JSON.parse(readFileSync('node_modules/vite/package.json', 'utf8')) as { version: string };
+    const licence = readFileSync('node_modules/vite/LICENSE.md', 'utf8').replace(/\r\n/g, '\n');
+    const own = licence.slice(licence.indexOf('MIT License\n'), licence.indexOf('\n# Licenses of bundled dependencies')).trimEnd();
+    expect(own).toMatch(/^MIT License\n\nCopyright .* Vite contributors/);
+    expect(notices).toContain(`Build-tool code that ships (Vite ${vite.version})\n`);
+    expect(notices).toContain(`Vite ${vite.version}:\n\n${own}\n`);
+  });
+
   // HarfBuzz's COPYING is not in the npm package. It was taken from the tag
   // the WASM file names (its version string is 15.0.0), and is pinned here by
   // its hash, so that an edit to the notices cannot change it unseen.

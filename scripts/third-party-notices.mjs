@@ -12,9 +12,24 @@
  * package.json names. Identical texts are written once and referred to.
  *
  * The part sits between two marker lines; the rest of the file (its header,
- * the harfbuzzjs entry and HarfBuzz's COPYING) is kept as it is, and
- * harfbuzzjs is listed with a pointer to its entry. The bundled fonts are
- * not npm packages and are not covered here.
+ * the build-tool code that ships, the harfbuzzjs entry and HarfBuzz's
+ * COPYING) is kept as it is, and harfbuzzjs is listed with a pointer to its
+ * entry. The bundled fonts are not npm packages and are not covered here.
+ *
+ * Build tools are development dependencies, so none is in this part, but a
+ * build ships some of their code. Checked in a production build of Vite
+ * 7.3.3 (December 2026), by searching every emitted script for the helpers
+ * the tools write: Vite's modulepreload polyfill and preload helper
+ * (`__vite__mapDeps`, `vite:preloadError`), and its empty stand-in for a Node
+ * module (the `__vite-browser-external` chunk, for harfbuzzjs's Node path),
+ * are there; so is @rollup/plugin-commonjs's helper that reads a CommonJS
+ * package's default export (`__esModule` and `"default"`), which Vite
+ * includes. No Rollup namespace or interop helper (`Symbol.toStringTag`
+ * "Module", merged namespaces) and nothing of @vitejs/plugin-react (React
+ * Refresh is development only; JSX compiles to react/jsx-runtime, a
+ * production dependency listed here) is. Vite's licence and the plugin's
+ * stand under their own heading, by hand, and a test keeps Vite's in step
+ * with the installed version.
  *
  * It refuses, naming the package, a licence other than MIT, ISC, BSD or
  * Apache-2.0, a licence file that is not the licence the package declares,
