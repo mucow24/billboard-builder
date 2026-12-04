@@ -163,7 +163,7 @@ failed.
   `.githooks/` or `.claude/`, and none of `CLAUDE.md`, `package.json`,
   `package-lock.json`, `scripts/preflight*`, `scripts/run-e2e.mjs`,
   `scripts/e2eQueue.mjs`, or the gate's config files: `eslint.config.js`,
-  `tsconfig*.json`, `e2e/tsconfig.json`, `playwright.config.ts`,
+  `tsconfig*.json`, `e2e/tsconfig.json`, `knip.json`, `playwright.config.ts`,
   `vite.config.ts` and `.gitattributes`. (The reviewer escalates these
   itself; this is the second check.)
 - `preflight` is green on that SHA (read it as in step 1.3), CI has not

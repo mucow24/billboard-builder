@@ -97,6 +97,17 @@ The library shares the store with the working copy on purpose. A store of its ow
 - Stored uploaded fonts are pruned only when the library is fully known (`entriesKnown`). An entry that cannot be read is left out of the list, but its document may be the only user of a font.
 - Startup reads the library before the editor is shown (`runEditorStartup`), because the editor autosaves and prunes fonts from its first render.
 
+## Dead code
+
+The gate runs knip twice with `knip.json`: `npx knip` counts tests and e2e as users of an export, and `npx knip --production` does not, so an export that only a test calls fails the gate. The one exemption is a JSDoc `@internal` tag on a seam a test truly needs: a reset of module-level state between tests, or a type the e2e suite reads from the page (`StageDebugInfo`). Otherwise delete the export, or stop exporting it.
+
+Knip cannot see these, so they stay unguarded and are checked by hand whenever one is added or its last caller goes:
+
+- The members of the two Zustand stores, `EditorStoreState` in `src/editor/state/store.ts` and `DocumentLibrarySessionState` in `src/app/documentLibrarySession.ts`: each needs a caller outside tests (`updateSelectedItem` has one inside the store, `updateSelectionItems`).
+- The editor's actions, `EditorCommand` in `src/editor/document/documentTypes.ts` and the session, history and interaction actions in `src/editor/core/editorActions.ts`, with their cases in `editorReducer.ts`: each needs something outside tests that dispatches it.
+
+Every member and action on both lists had a production caller when the check was added (step 2.5 of the plan to A, December 2026).
+
 ## Shell rules
 
 - App, stage, and inspector shells should orchestrate rather than own large amounts of behavior.

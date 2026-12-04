@@ -168,7 +168,7 @@ code is. Still do the full review so Mike has it.
 - `.github/` (CI and deployment)
 - `.githooks/`, and the gate's own files: `scripts/preflight*`,
   `scripts/run-e2e.mjs`, `scripts/e2eQueue.mjs`, `eslint.config.js`,
-  `tsconfig*.json`, `e2e/tsconfig.json`, `playwright.config.ts`,
+  `tsconfig*.json`, `e2e/tsconfig.json`, `knip.json`, `playwright.config.ts`,
   `vite.config.ts` and `.gitattributes`
 - `.claude/` and `CLAUDE.md`, which includes this file and `/start-review`
 - dependencies: `package.json` dependency sections and `package-lock.json`

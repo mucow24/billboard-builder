@@ -107,6 +107,26 @@ describe("runGate", () => {
     expect(calls).not.toContain("npm test");
   });
 
+  it("runs both dead-code checks between lint and the type-check, on CI's --skip-e2e run too", async () => {
+    const { exec, calls } = fakeRunner();
+    expect(await runGate(["--skip-e2e"], exec)).toBe(0);
+    expect(calls.filter((c) => /^np[mx] /.test(c))).toEqual([
+      "npm run lint",
+      "npx knip",
+      "npx knip --production",
+      "npm run typecheck",
+      "npm test",
+      "npm run build",
+    ]);
+  });
+
+  it("names the production dead-code check when it fails", async () => {
+    const { exec, posted, calls } = fakeRunner({ failing: "npx knip --production" });
+    expect(await runGate([], exec)).toBe(1);
+    expect(posted().at(-1)).toMatchObject({ state: "failure", description: "failed: Dead code (production)" });
+    expect(calls).not.toContain("npm run typecheck");
+  });
+
   it("fails when the tree changed during the run", async () => {
     const { exec, posted } = fakeRunner({ statusAfter: "?? stray.txt" });
     expect(await runGate([], exec)).toBe(1);

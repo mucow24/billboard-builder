@@ -88,6 +88,10 @@ export async function runGate(argv, exec = run) {
   const steps = [
     ...(!skipClean ? [{ label: "Checking working tree is clean", fn: () => checkClean(exec) }] : []),
     { label: "Lint", fn: sh("npm run lint") },
+    // Dead code (knip.json): first with tests and e2e counted as users, then
+    // without them, so an export only a test calls fails too.
+    { label: "Dead code", fn: sh("npx knip") },
+    { label: "Dead code (production)", fn: sh("npx knip --production") },
     { label: "Typecheck", fn: sh("npm run typecheck") },
     { label: "Unit/integration tests", fn: sh("npm test") },
     skipE2e
