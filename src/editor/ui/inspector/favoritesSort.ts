@@ -43,8 +43,9 @@ export interface FavoritesFilterSortOptions {
 
 const FALLBACK_SWATCH_COLOR = '#334155';
 
-function getFavoriteSwatchColor(favorite: StoredFavorite): string {
-  return favorite.color ?? FALLBACK_SWATCH_COLOR;
+/** The colour a favourite's row shows, and sorts by: its own, else its first preview colour. */
+export function favoriteSwatchColor(favorite: StoredFavorite): string {
+  return favorite.color ?? summarizeFavoriteNodes(favorite.nodes).previewColors[0] ?? FALLBACK_SWATCH_COLOR;
 }
 
 export interface HslColor {
@@ -143,8 +144,8 @@ function compareFavorites(
     }
     case 'color':
       return compareColorKeys(
-        buildColorSortKey(getFavoriteSwatchColor(a)),
-        buildColorSortKey(getFavoriteSwatchColor(b)),
+        buildColorSortKey(favoriteSwatchColor(a)),
+        buildColorSortKey(favoriteSwatchColor(b)),
       );
   }
 }

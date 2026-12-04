@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
 
 import { collectLeafItems } from '../../document/sceneGraph';
-import { summarizeFavoriteNodes } from '../../document/favoriteLibrary';
 import type { StoredFavorite } from '../../persistence/favoriteLibraryService';
+import { favoriteSwatchColor } from './favoritesSort';
 import { DeleteIcon, GripIcon } from './icons';
 import type { DragHandleProps } from './useListReorder';
 
@@ -47,9 +47,8 @@ export function FavoriteRow({
   const pressedWhileEditingRef = useRef(false);
 
   const leafItems = favorite.nodes.flatMap(collectLeafItems);
-  const { previewColors } = summarizeFavoriteNodes(favorite.nodes);
   const itemCount = leafItems.length;
-  const swatchColor = favorite.color ?? previewColors[0] ?? '#334155';
+  const swatchColor = favoriteSwatchColor(favorite);
 
   function commitRename() {
     const trimmed = editName.trim();
