@@ -69,3 +69,6 @@ Every title of `useCanvasInteractionSession.test.tsx` at E9's base (today 115 st
 | Step | Commit | Checks | Open |
 | --- | --- | --- | --- |
 | Decision 14 record | `8278df1` | Cherry-pick of `56070dd0`, docs only. | |
+| Step list | `89f8641` | Docs only. | The planning session checks it against the types document's R1 to R14. |
+| E8a (1) step | `dab5ed7` | Typecheck, lint, every test under `src/editor/rendering` and `src/editor/document` (71 files, 1,466 tests), `gesture.test.ts` (22 rows, each played twice). | Declared difference 6 lands here, not in (2): the create builders take the id (D4), so the hook mints it in this commit. |
+| E8a (2) the hook dispatches | `26a5ebe` | Typecheck, lint, both knip runs, every test under `src/editor/rendering` with `lintGuards` and `docs`; the hook test untouched (121 tests), the golden table unchanged. | Declared differences 1, 2 and 6. Transitional until E8b and E8c: the frame refit effect and the press handlers' drill source write the machine state directly; `ctx.cropPreview` until crop mode is in the state. By the guides rule, a session's start reports its empty guides, and a release with nothing held reports none. e2e not run here (the gate). |
