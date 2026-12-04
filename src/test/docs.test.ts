@@ -53,7 +53,7 @@ const EXTERNAL_FLAGS = new Map<string, string>([]);
 /** npm lifecycle scripts, which README's Scripts table need not list. */
 const LIFECYCLE_SCRIPTS = new Set(['prepare']);
 
-const TOP_LEVEL_DOCS = ['README.md', 'ARCHITECTURE.md', 'CLAUDE.md', 'AGENTS.md'];
+const TOP_LEVEL_DOCS = ['README.md', 'ARCHITECTURE.md', 'CLAUDE.md'];
 // A file name with a known extension (a bare `.ttf` is an extension, not a file).
 const PATH_EXTENSION = /(?:^|\/)[^/]+\.(?:ts|tsx|mts|js|mjs|cjs|json|md|css|html|ya?ml|py|sh|ttf|otf|woff2?|snap|svg|png)$/;
 // A path-shaped string: no spaces, no leading slash, no markup.

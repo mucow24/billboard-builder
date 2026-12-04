@@ -59,8 +59,8 @@ Branch `plan-to-a-pr-13c`, cut from main at `a6459c80` (PR 272 merged). The part
 | --- | --- | --- |
 | `eslint.config.js` | The layer table's header comment (D3); `layerDebt` emptied (R1); `GoogleFontImportDialog.tsx`'s `sizeDebt` line removed (R2); the test hygiene list gains the Pixi and persistence mock bans and bans every string-form `vi.mock` (R5a, R5b), with `pixiMockFiles`, `persistenceMockDebt` and three exemption blocks after the required-parameter blocks | B27; the ratchets of step 5.3 and `UT/T11` |
 | `README.md` | Architecture paragraph and Project Structure (D3); a paragraph on what the unit suite covers (R5e) | The map and B27; `UT/T11` |
-| `CLAUDE.md` | Not yet changed: the Working rules from AGENTS.md (D1) and the unit-suite paragraph (R5e), drafted for Mike | Decision 5; `UT/T11` |
-| `.claude/skills/start-review/reviewer-prompt.md` | Not yet changed: line 123 names AGENTS.md (D1) | Decision 5 |
+| `CLAUDE.md` | A new last section, Working rules, carrying AGENTS.md's five rules (D1); a paragraph on what each suite covers, at the end of "Why e2e does not run in GitHub CI" (R5e). Both texts approved by Mike, word for word | Decision 5; `UT/T11` |
+| `.claude/skills/start-review/reviewer-prompt.md` | Line 123 no longer names AGENTS.md, which is deleted (D1); approved by Mike | Decision 5 |
 | `vite.config.ts` | Four rendering files named one by one in `coverage.exclude`, each with its reason (R5c); coverage floors for color, input, geometry, fonts, text, io, ui and rendering (R5d). Both as the planning session agreed | `UT/T11` |
 
 ### R5(c) and R5(d): measured, agreed by the planning session, set in `vite.config.ts`
@@ -106,7 +106,7 @@ The items, commits and checks are in `docs/reviews/progress/pr-13c.md`. Behaviou
 | `CLAUDE.md` | Working rules from AGENTS.md (decision 5); what each suite covers | Decision 5; `UT/T11` |
 | `.claude/skills/start-review/reviewer-prompt.md` | Line 123 no longer names AGENTS.md | Decision 5 |
 
-The three texts, exactly as they will be merged (pending Mike; not committed yet):
+The three texts, exactly as merged (approved by Mike, 2026-12-04):
 
 1. `CLAUDE.md`, a new last section:
 
@@ -114,7 +114,7 @@ The three texts, exactly as they will be merged (pending Mike; not committed yet
 ## Working rules
 
 - Prefer test-first: start with or extend a test before changing behaviour, where the workflow allows.
-- A change to what the user sees or does in the browser gets a browser test that starts where the user starts: the canvas, Layers, real keyboard input. `docs/canvas-interaction-matrix.md` is the contract ("Contract Rules"): hook tests, mocked wiring and prepared state support a browser test but never replace it, and an interaction change updates the matrix and ends with what it proved and what it left unproven.
+- A change to what the user sees or does in the browser gets a browser test that starts where the user starts: the canvas, Layers, real keyboard input. `docs/canvas-interaction-matrix.md` is the contract ("Contract Rules"): hook tests, mocked wiring and prepared state support a browser test but never replace it, and an interaction change updates the matrix and ends with what it proved and what it left unproven, by matrix ID.
 - Stage new files in the change that creates them.
 - Keep to the layer table (`layerTable` in `eslint.config.js`, mapped in `ARCHITECTURE.md`). `src/editor/document` owns the document's invariants and imports only `color` and `generators`.
 - Keep a canvas gesture's state, resolution and commit math in pure functions under `src/editor/rendering/interaction`, not in React hooks or stage components.
@@ -154,9 +154,10 @@ After (the name removed; renaming it to CLAUDE.md would name CLAUDE.md twice):
 | R4: dead code at zero | `2b3ad1d2` (checked, no change) | `npx knip` and `npx knip --production` both exit 0 with no findings. No store member or editor action was removed, so the hand list is unchanged. | None. |
 | R6: exit-criteria greps | `3bfd5cb5` | Output at `2b3ad1d2`, below. | Two did not pass: `as never`, fixed below; `subscribeToFonts` at import, in the hand-over above. |
 | R5(e), README part | `3bfd5cb5` | One paragraph under Testing, Unit tests: what the unit suite checks as data, and that pixels and real gestures are checked only by e2e in the local gate. `docs.test.ts` passes. | The CLAUDE.md paragraph waits for Mike. |
-| R6, `as never` fixed | (this commit) | `imagePlaceholder.test.ts` records over a real Pixi `Graphics` (`createRecorder(new Graphics())`, as `graphicsRecorder.test.ts` does), so the target is a `Graphics` and the four casts go; the recorded calls are the same. Its 4 tests pass; eslint and `tsc -p .` clean. The grep now finds nothing in `src/editor/rendering`. | None. |
+| R6, `as never` fixed | `a60121bb` | `imagePlaceholder.test.ts` records over a real Pixi `Graphics` (`createRecorder(new Graphics())`, as `graphicsRecorder.test.ts` does), so the target is a `Graphics` and the four casts go; the recorded calls are the same. Its 4 tests pass; eslint and `tsc -p .` clean. The grep now finds nothing in `src/editor/rendering`. | None. |
 | Merge of main | `925c737b` | `origin/main` at `cbdeec03` (PR 273, the B30 diagnostic), a normal merge. `CLAUDE.md` and `bug-followups.md` merged by Git without a conflict, both sides kept (B27's state beside B30, B33 and B34). | None. |
-| R5(c) and R5(d): `vite.config.ts` | (this commit) | The four files above in `coverage.exclude`, each with its reason; floors for eight directories at the measured figures rounded down. Proof, after a queue check before each run: `vitest run src/editor/<dir> --coverage --coverage.include='src/editor/<dir>/**'` passes its floors for each of the eight (color 99.31/94.44/100/99.31, input 90.82/96.66/90.47/90.82, geometry 92.37/94.64/91.11/92.37, fonts 98.69/95.77/98.79/98.69, text 94.58/94.43/95.83/94.58, io 97.11/92.97/100/97.11, ui 97.04/91.34/96.71/97.04, rendering 84.95/89.47/87.76/84.95, as statements, branches, functions, lines). The floors are checked in such a run: with `color` included and its tests not run, the run fails on all four of color's floors. | None. |
+| R5(c) and R5(d): `vite.config.ts` | `152454d1` | The four files above in `coverage.exclude`, each with its reason; floors for eight directories at the measured figures rounded down. Proof, after a queue check before each run: `vitest run src/editor/<dir> --coverage --coverage.include='src/editor/<dir>/**'` passes its floors for each of the eight (color 99.31/94.44/100/99.31, input 90.82/96.66/90.47/90.82, geometry 92.37/94.64/91.11/92.37, fonts 98.69/95.77/98.79/98.69, text 94.58/94.43/95.83/94.58, io 97.11/92.97/100/97.11, ui 97.04/91.34/96.71/97.04, rendering 84.95/89.47/87.76/84.95, as statements, branches, functions, lines). The floors are checked in such a run: with `color` included and its tests not run, the run fails on all four of color's floors. | None. |
+| D1: one agent rules file | (this commit) | AGENTS.md deleted; CLAUDE.md gains "Working rules" (its five rules) and the R5(e) paragraph; line 123 of `reviewer-prompt.md` drops the name; `TOP_LEVEL_DOCS` in `docs.test.ts` drops AGENTS.md. The three texts diffed against the approved drafts above, with Mike's one later change (", by matrix ID" at the end of the second rule): identical. Outside `docs/reviews` (dated records), nothing names AGENTS.md. | None. |
 
 ### R6 output, at `2b3ad1d2`
 
@@ -168,7 +169,7 @@ After (the name removed; renaming it to CLAUDE.md would name CLAUDE.md twice):
 6. `createElement('a')` outside tests: one line, `src/editor/io/download.ts:6`.
 7. `${item.id}` in `src/editor/io/svg`: none.
 8. `^subscribeTo\w+\(` in src: `stage/items/PixiTextContent.tsx:293`. Does not pass (Pixi Text is back since R1).
-9. Files that should be gone (`poc/`, `fonts/index.ts`, `fonts/fontRegistrations.ts`, `io/svg/documentFontBytes.ts`, `io/svg/fontOutlineProvider.ts`, `io/svg/downloadSvg.ts`, `scripts/check-e2e-hook-usage.mjs`, `src/App.test.tsx`, AGENTS.md): all gone but AGENTS.md, which D1 deletes once Mike agrees.
+9. Files that should be gone (`poc/`, `fonts/index.ts`, `fonts/fontRegistrations.ts`, `io/svg/documentFontBytes.ts`, `io/svg/fontOutlineProvider.ts`, `io/svg/downloadSvg.ts`, `scripts/check-e2e-hook-usage.mjs`, `src/App.test.tsx`, AGENTS.md): all gone but AGENTS.md, which D1 then deleted (the row "D1: one agent rules file").
 10. "CI already has" under `.claude`: none.
 11. `grep -c TEMPORARY eslint.config.js`: 4, all PR 13b's (the two listener entries, 4.5; the hook test's `sizeDebt`, E9; `interactionGeometry.test.ts`'s `sizeDebt`, 5.1).
 12. `registerAvailableFont` in src: none.
