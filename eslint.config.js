@@ -229,7 +229,7 @@ export default tseslint.config(
   {
     // A committed .only would silently skip every other test: Vitest's it.only
     // and describe.only, Playwright's test.only and test.describe.only alike.
-    files: ['src/**/*.{ts,tsx}', 'e2e/**/*.ts'],
+    files: ['src/**/*.{ts,tsx}', 'e2e/**/*.ts', 'scripts/**/*.test.mjs'],
     rules: {
       'no-restricted-syntax': [
         'error',
