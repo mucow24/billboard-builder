@@ -1,77 +1,51 @@
 /**
  * Step A6's proof plug-in for `npm run proof:text-cells -- --ours <this file>`
- * (see `docs/spikes/a6-proof.md`). Reference code for the proof run only:
- * nothing imports it.
+ * (see `docs/spikes/a6-proof.md` and `docs/proof-kit.md`). Reference code for
+ * the proof runs only: nothing in the app imports it.
  *
- * It draws one text item of the text matrix with `rasteriseTextLayers`, given
- * the page's own modules (`window.__BB_PROOF_A6__`, which the proof run's
- * scratch hook in `exportCapture` sets). A bundled plug-in has its own copy of
- * whatever it imports, and a copy of the font registry would be empty: fonts
- * drawn in a heavier weight's family would get another declaration.
+ * The run builds it into the page under test (`proofPlugIn` in
+ * `vite.config.ts`), so the modules it imports are the page's own, the font
+ * registry in the state the page left it.
  *
- * It draws what Pixi's side of the comparison has, Pixi's `Text` objects:
- * no underline or strikethrough (Pixi Graphics), no shadow of tagged text and
- * no outline from the glyphs' contours (sprites). Those are left out of the
- * comparison and counted by the unit tests.
- *
- * It rasterises at the resolution Pixi's texts have (clamped where today's
- * clamp binds), so that both are on one texel grid, and reports on
- * `window.__BB_PROOF_A6_LAST__` what the cap gives at the resolution the stage
- * asks for, and the rectangles of Pixi's textures.
+ * It draws one text item of the text matrix with `rasteriseTextLayers`, and
+ * only what Pixi's side of the comparison has: its Pixi texts and the sprite
+ * of tagged text's shadow. Underlines and strikethroughs (Pixi Graphics) and
+ * the outline drawn from contours (a sprite of its own) are left out; the unit
+ * tests cover them. It rasterises at the resolution Pixi's texts have, so that
+ * both are on one texel grid.
  */
+import type { TextCellInput, TextCellRaster } from '../../../src/editor/rendering/stage/textCellRaster';
+import { peekFontOutlines, textOutlineShapes, wantsVectorOutline } from '../../../src/editor/rendering/stage/vectorTextOutline';
+import { getMaxTextureSize } from '../../../src/editor/geometry/rasterCaps';
+import { getRenderBox } from '../../../src/editor/geometry/renderBox';
+import { canvasTextMeasure } from '../../../src/editor/text/canvasTextMeasurer';
+import { layoutText } from '../../../src/editor/text/layoutText';
+import { rasteriseTextLayers } from '../../../src/editor/text/textRaster';
+import { TEXT_RASTER_MAX_TEXELS } from '../../../src/editor/text/textRasterGeometry';
+import { textRasterInput } from '../../../src/editor/text/textRasterInput';
+import type { TextRasterContext, TextRasterOutline } from '../../../src/editor/text/textRasterTypes';
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- the page's modules, typed where the proof run's hook sets them. */
-
-interface PixiTextLike {
-  text: string;
-  style: { padding: number };
-  x: number;
-  y: number;
-  resolution: number;
-}
-
-interface CellInput {
-  item: any;
-  requestedResolution: number;
-  pixiTexts: readonly PixiTextLike[];
-}
-
-declare global {
-  interface Window {
-    __BB_PROOF_A6__?: Record<string, any>;
-    __BB_PROOF_A6_LAST__?: unknown;
-    __BB_PROOF_PIXI__?: { CanvasTextGenerator: any };
-  }
-}
-
-function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+function context2d(canvas: HTMLCanvasElement): TextRasterContext {
   const context = canvas.getContext('2d');
   if (!context) throw new Error('a6 proof: no 2D context');
   return context;
 }
 
-export function rasteriseTextCell({ item, requestedResolution, pixiTexts }: CellInput) {
-  const a6 = window.__BB_PROOF_A6__;
-  if (!a6) throw new Error('a6 proof: window.__BB_PROOF_A6__ is not set (the proof run hook in exportCapture)');
-  window.__BB_PROOF_A6_LAST__ = null;
+export function rasteriseTextCell({ item, pixiTexts }: TextCellInput): TextCellRaster | null {
   if (pixiTexts.length === 0) return null;
   const resolution = pixiTexts[0].resolution;
 
-  const measure = a6.canvasTextMeasure();
-  const layout = a6.layoutText(item, a6.getRenderBox(item), measure);
-  let shapes: unknown[] | null = null;
-  if (a6.wantsVectorOutline(item)) {
-    const fonts = a6.peekFontOutlines(item);
-    shapes = fonts ? a6.textOutlineShapes(item, fonts) : null;
+  const measure = canvasTextMeasure();
+  const layout = layoutText(item, getRenderBox(item), measure);
+  let outline: TextRasterOutline = { kind: 'browser' };
+  if (wantsVectorOutline(item)) {
+    const fonts = peekFontOutlines(item);
+    const shapes = fonts ? textOutlineShapes(item, fonts) : null;
+    if (shapes && shapes.length > 0) outline = { kind: 'contours', shapes: [shapes[0], ...shapes.slice(1)] };
   }
-  const outline = shapes && shapes.length > 0 ? { kind: 'contours', shapes } : { kind: 'browser' };
-  const full = a6.textRasterInput(item, layout, measure, outline);
-  const content = { ...full, decorations: [] };
-  const layers = { shadow: layout.rule === 'plain', stroke: outline.kind === 'browser', fill: true };
+  const content = { ...textRasterInput(item, layout, measure, outline), decorations: [] };
+  const layers = { shadow: true, stroke: outline.kind === 'browser', fill: true };
 
-  const maxSide = a6.getMaxTextureSize();
-  const maxTexels = a6.TEXT_RASTER_MAX_TEXELS;
-  const atStage = a6.textRasterGeometry(full, { requestedResolution, maxSide, maxTexels });
   const canvas = document.createElement('canvas');
   const env = {
     scratch(width: number, height: number) {
@@ -82,46 +56,8 @@ export function rasteriseTextCell({ item, requestedResolution, pixiTexts }: Cell
     },
     path: (d: string) => new Path2D(d),
   };
-  const geometry = a6.rasteriseTextLayers(content, { requestedResolution: resolution, maxSide, maxTexels }, context2d(canvas), env, layers);
-
-  // Pixi's textures, in texels of the item.
-  const generator = window.__BB_PROOF_PIXI__?.CanvasTextGenerator;
-  const pixiRects = pixiTexts.map((text) => {
-    const { canvasAndContext, frame } = generator.getCanvasAndContext({ text: text.text, style: text.style, resolution });
-    generator.returnCanvasAndContext(canvasAndContext);
-    return {
-      left: Math.round((text.x - text.style.padding) * resolution),
-      top: Math.round((text.y - text.style.padding) * resolution),
-      width: frame.width,
-      height: frame.height,
-    };
-  });
-
-  window.__BB_PROOF_A6_LAST__ = {
-    rule: layout.rule,
-    outline: outline.kind,
-    layers,
-    decorationsLeftOut: full.decorations.length,
-    pixiResolution: resolution,
-    requestedResolution,
-    atStage: atStage && {
-      resolution: atStage.resolution,
-      capped: atStage.capped,
-      width: atStage.width,
-      height: atStage.height,
-    },
-    ours: geometry && {
-      resolution: geometry.resolution,
-      capped: geometry.capped,
-      width: geometry.width,
-      height: geometry.height,
-      left: Math.round(geometry.origin.x * geometry.resolution),
-      top: Math.round(geometry.origin.y * geometry.resolution),
-      anchor: geometry.anchor,
-      todayQuad: geometry.todayQuad,
-    },
-    pixiRects,
-  };
+  const raster = { requestedResolution: resolution, maxSide: getMaxTextureSize(), maxTexels: TEXT_RASTER_MAX_TEXELS };
+  const geometry = rasteriseTextLayers(content, raster, context2d(canvas), env, layers);
   if (!geometry) return null;
   return {
     canvas,
