@@ -39,4 +39,12 @@ describe("the canvas's faked-bold outline", () => {
       expect(fakedBoldOutlineContours(file, `x${SOFT_HYPHEN}y`)).toBe(plain);
     },
   );
+
+  it("outlines a tab as the font's space, which the canvas draws there", () => {
+    // Jersey 10 Charted has an inked space and no tab glyph.
+    const FONT = 'Jersey-10-Charted-Regular.ttf';
+    const TAB = String.fromCodePoint(0x09);
+    expect(fakedBoldOutlineContours(FONT, `x${TAB}y`)).toBe(fakedBoldOutlineContours(FONT, 'x y'));
+    expect(fakedBoldOutlineContours(FONT, 'x y')).toBeGreaterThan(fakedBoldOutlineContours(FONT, 'xy'));
+  });
 });

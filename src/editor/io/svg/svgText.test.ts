@@ -123,4 +123,11 @@ describe('characters that draw nothing on the canvas, exported', () => {
     const FONT = 'Jersey-10-Charted-Regular.ttf';
     expect(await contoursOf(FONT, 'x y')).toBeGreaterThan(await contoursOf(FONT, 'xy'));
   });
+
+  it("outlines a tab as the font's space, as the canvas draws it", async () => {
+    // The canvas's fillText turns a tab into U+0020: Jersey 10 Charted, which
+    // has no tab glyph, shows its inked space there.
+    const FONT = 'Jersey-10-Charted-Regular.ttf';
+    expect(await contoursOf(FONT, `x${ch(0x09)}y`)).toBe(await contoursOf(FONT, 'x y'));
+  });
 });

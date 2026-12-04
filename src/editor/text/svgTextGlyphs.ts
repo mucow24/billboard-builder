@@ -42,14 +42,27 @@ const DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
 /** A space or a tab, which draws nothing where the font has no glyph for it. */
 const SPACE_OR_TAB = /[\p{Zs}\t]/u;
 
+const TAB = String.fromCharCode(0x09);
+const SPACE = ' ';
+
+/**
+ * The character the canvas draws for `ch`: a tab as a space (`fillText` turns
+ * ASCII white space into U+0020), every other character as itself.
+ */
+function drawnCharacter(ch: string): string {
+  return ch === TAB ? SPACE : ch;
+}
+
 /**
  * Whether the canvas draws nothing for the character `ch` in `font`: a default
  * ignorable always (the soft hyphen too: the canvas never shows a hyphen for one,
- * even where a line breaks after it), and a space or a tab the font has no glyph
- * for. A space the font has a glyph for is drawn, whatever the glyph is.
+ * even where a line breaks after it), and a space the font has no glyph for (a
+ * tab is drawn as a space). A space the font has a glyph for is drawn, whatever
+ * the glyph is.
  */
 export function drawsNothing(font: OutlineFont, ch: string): boolean {
-  return DEFAULT_IGNORABLE.test(ch) || (SPACE_OR_TAB.test(ch) && !font.hasGlyph(ch));
+  const drawn = drawnCharacter(ch);
+  return DEFAULT_IGNORABLE.test(drawn) || (SPACE_OR_TAB.test(drawn) && !font.hasGlyph(drawn));
 }
 
 /**
@@ -145,7 +158,7 @@ export function glyphsPath(
   style?: GlyphPathStyle,
 ): string | null {
   if (typeof drawn === 'string') {
-    return drawsNothing(font, drawn) ? null : font.glyphPath(drawn, fontSizePx, penX, baselineY, style);
+    return drawsNothing(font, drawn) ? null : font.glyphPath(drawnCharacter(drawn), fontSizePx, penX, baselineY, style);
   }
   const paths: string[] = [];
   let x = penX;
