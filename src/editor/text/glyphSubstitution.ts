@@ -1,4 +1,4 @@
-import type { SubstituteGlyph, TextSubstitutions } from './svgExportTypes';
+import type { SubstituteGlyph, TextSubstitutions } from './types';
 
 /**
  * Glyph substitution: which glyphs a browser draws for a piece of text, when they

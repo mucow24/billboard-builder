@@ -118,7 +118,7 @@ The bundled `NotoEmoji-Regular.ttf` is made from Google's by `scripts/patch-noto
 python scripts/patch-noto-emoji-keycaps.py path/to/NotoEmoji[wght].ttf src/assets/fonts/NotoEmoji-Regular.ttf
 ```
 
-`src/editor/fonts/emojiKeycapFont.test.ts` fails if the bundled file lacks the patch.
+`src/editor/text/emojiKeycapFont.test.ts` fails if the bundled file lacks the patch.
 
 ## Testing
 

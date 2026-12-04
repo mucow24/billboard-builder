@@ -2,10 +2,9 @@ import { drawnText } from '../fonts/emojiFallback';
 import { graphemes } from './graphemes';
 import { getRenderableCanvasFontDeclaration } from '../fonts/fontStyles';
 import type { TextCanvasItem } from '../document/documentTypes';
-import { parseRichText } from '../document/richText';
 import type { RichTextRun } from '../document/richText';
 import { layoutRichText } from './richTextLayout';
-import type { RichTextLine } from './richTextLayout';
+import type { RichTextLine, RichTextWidths } from './richTextLayout';
 import {
   breakLinesLikePixi,
   pixiTokenKind,
@@ -14,10 +13,6 @@ import {
   withBlankLastParagraph,
 } from './textLineBreaking';
 import type { PixiWrap, TextWidths } from './textLineBreaking';
-
-function getTextContentWidth(item: TextCanvasItem, width: number): number {
-  return Math.max(1, width - item.padding.left - item.padding.right);
-}
 
 /**
  * Width of the ink of a measured text, the way Pixi's
@@ -29,15 +24,24 @@ function getTextContentWidth(item: TextCanvasItem, width: number): number {
 export function inkWidthOf(
   metrics: Pick<TextMetrics, 'actualBoundingBoxLeft' | 'actualBoundingBoxRight'>,
 ): number {
-  const left = Number.isFinite(metrics.actualBoundingBoxLeft) ? metrics.actualBoundingBoxLeft : 0;
+  const left = inkLeftOf(metrics);
   const right = Number.isFinite(metrics.actualBoundingBoxRight) ? metrics.actualBoundingBoxRight : 0;
   return left + right;
 }
 
-/** Both widths of a text that Pixi wraps it by, from a 2D canvas set to its font. */
-function canvasTextWidths(context: CanvasRenderingContext2D, text: string): TextWidths {
+/**
+ * How far the ink of a measured text reaches left of the pen
+ * (`actualBoundingBoxLeft`), negative when it starts right of it; 0 where the
+ * browser does not report it, as in `inkWidthOf`.
+ */
+export function inkLeftOf(metrics: Pick<TextMetrics, 'actualBoundingBoxLeft'>): number {
+  return Number.isFinite(metrics.actualBoundingBoxLeft) ? metrics.actualBoundingBoxLeft : 0;
+}
+
+/** The widths of a text that lines are broken and aligned by, from a 2D canvas set to its font. */
+function canvasTextWidths(context: CanvasRenderingContext2D, text: string): RichTextWidths {
   const metrics = context.measureText(text);
-  return { advance: metrics.width, ink: inkWidthOf(metrics) };
+  return { advance: metrics.width, ink: inkWidthOf(metrics), inkLeft: inkLeftOf(metrics) };
 }
 
 /**
@@ -140,51 +144,3 @@ export function layoutRichTextRuns(
   });
 }
 
-/** Height of a box that holds the wrapped text and its padding: at least 1 px. */
-export function measureWordWrappedTextHeight(
-  item: TextCanvasItem,
-  width: number
-) {
-  return Math.max(1, measureWordWrappedTextBlockHeight(item, width));
-}
-
-/**
- * Height of the wrapped lines plus the padding, in whole px. Lines stack by
- * the line height, so this is 0 or less for a line height of 0 or below: the
- * figure the text is vertically aligned by, where a box must not be sized by it.
- */
-export function measureWordWrappedTextBlockHeight(
-  item: TextCanvasItem,
-  width: number
-) {
-  const safeWidth = getTextContentWidth(item, width);
-  const verticalPadding = item.padding.top + item.padding.bottom;
-  const fallbackLineHeight = Math.ceil(item.fontSize * item.lineHeight);
-  const rich = parseRichText(item.text);
-  const context =
-    typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
-
-  if (!context) {
-    // A rough estimate where there is no canvas to measure with: its paragraphs,
-    // split where the canvas starts a new line, at least a line each, the one
-    // after a line break that ends the text included (see `withBlankLastParagraph`).
-    const paragraphs = drawnText(rich.plain).split(/\r\n|\r|\n/);
-    const estimatedCharsPerLine = Math.max(
-      1,
-      Math.floor(safeWidth / (item.fontSize * 0.6))
-    );
-    const estimatedLineCount = paragraphs.reduce((total, paragraph) => {
-      const length = Math.max(paragraph.length, 1);
-      return total + Math.max(1, Math.ceil(length / estimatedCharsPerLine));
-    }, 0);
-    return Math.max(item.height, verticalPadding + estimatedLineCount * fallbackLineHeight);
-  }
-
-  context.font = getRenderableCanvasFontDeclaration(item);
-  const measuringContext = context;
-  const lineCount = rich.hasMarkup
-    ? layoutRichTextRuns(item, rich.runs, safeWidth, measuringContext).length
-    : layoutWrappedText(item, safeWidth, (text) => canvasTextWidths(measuringContext, text)).length;
-
-  return Math.ceil(verticalPadding + lineCount * item.fontSize * item.lineHeight);
-}

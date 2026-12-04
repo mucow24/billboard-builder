@@ -114,7 +114,7 @@ export interface TextCanvasItem extends BaseCanvasItem, GradientFillItem {
   fontSize: number;
   fontStyle: 'normal' | 'italic';
   fontWeight: 'normal' | 'bold';
-  /** A line under all of the text, and one through it (see `rendering/textDecoration`). */
+  /** A line under all of the text, and one through it (see `text/textDecoration`). */
   underline: boolean;
   strikethrough: boolean;
   align: TextAlign;

@@ -22,11 +22,11 @@
 import { CanvasTextGenerator, CanvasTextMetrics, Color, TextStyle } from 'pixi.js';
 import type { TextStyleOptions } from 'pixi.js';
 
-import { snapOffsetToTexels } from '../textBaseline';
-import { shadowBlurReach } from '../textInkOverhang';
-import { shadowCanvasRects } from '../textShadowCanvas';
-import type { TexelRect } from '../textShadowCanvas';
-import { strokedTextPlacement } from '../textStroke';
+import { snapOffsetToTexels } from '../../text/textBaseline';
+import { shadowBlurReach } from '../../text/textInkOverhang';
+import { shadowCanvasRects } from '../../text/textShadowCanvas';
+import type { TexelRect } from '../../text/textShadowCanvas';
+import { strokedTextPlacement } from '../../text/textStroke';
 import { clampRasterResolution, getMaxTextureSize } from '../../geometry/rasterCaps';
 import { measureTextRasterPadding } from './textRasterPadding';
 

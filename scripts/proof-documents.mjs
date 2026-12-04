@@ -232,6 +232,48 @@ cells.at(-1).fractional = { x: 0.37, y: 0.61, width: 0.29, height: 0.53 };
 cell("clamp-headline-220", "clamp", 220, { text: "CLAMP" }, { width: 2696, height: ceil8(220 * 1.1 + 40) });
 cells.at(-1).room = 8;
 
+// Tagged lines centred and right-aligned (step A5's probes): such a line is
+// aligned by the larger of its advance and its ink, and how far the ink
+// reaches past the advance depends on the font, so each family has a class
+// of its own and the diff reports a limit for each. Barlow moves by up to
+// 2 px, Instrument Serif italic by up to about 9 px and the Arizonia script
+// by up to about 37 px at 48 px (docs/spikes/a5-diff-tables.md).
+const alignProbes = [
+  ["tagged-align-barlow-italic", "tagged-align-barlow", { text: `<color=${RED}>fff</color> yfff`, fontStyle: "italic" }],
+  ["tagged-align-barlow-pangram", "tagged-align-barlow", { text: `The <color=${RED}>quick brown</color> fox jumps over the <b>lazy</b> dog` }],
+  ["tagged-align-serif", "tagged-align-serif", { text: "<u>Jeff fjord</u>", fontFamily: FONTS.instrument.family, fontStyle: "italic" }],
+  ["tagged-align-script", "tagged-align-script", { text: `jfy <color=${RED}>Script</color> gyqf`, fontFamily: FONTS.arizonia.family }],
+];
+for (const [name, cellClass, overrides] of alignProbes) {
+  for (const align of ["center", "right"]) {
+    for (const size of [24, 48]) {
+      cell(`${name}-${align}-${size}`, cellClass, size, { ...overrides, align }, wrapBox(size));
+    }
+  }
+}
+
+// Shadows. A blurred cast that overlaps another (neighbouring lines, letters
+// spaced so the casts meet, a script's touching glyphs) is "shadow-overlap",
+// and a shadow of tagged text "tagged-shadow": both may take limits of their
+// own beside the plain blurred shadows.
+const blurShadow = (offset, opacity, color = "#000000") => ({ color, blur: 2, offsetX: offset, offsetY: offset, opacity });
+// Boxed by the words alone: fitBox would count the tags as letters.
+const taggedShadowBox = fitBox("A red and bold word", 48);
+const shadowCells = [
+  ["shadow-blur2-offset6", "shadow", { shadow: blurShadow(6, 1) }],
+  ["shadow-blur2-offset3", "shadow", { shadow: blurShadow(3, 1) }],
+  ["shadow-blur2-see-through-up-left", "shadow", { shadow: blurShadow(-6, 0.4) }],
+  ["shadow-overlap-lines", "shadow-overlap", { text: "Line one\nLine two\nLine three", lineHeight: 0.8, shadow: { color: "#000000", blur: 4, offsetX: 3, offsetY: 6, opacity: 0.5 } }, wrapBox(48)],
+  ["shadow-spaced", "shadow", { letterSpacing: 12, shadow: { color: "#000000", blur: 6, offsetX: 3, offsetY: 3, opacity: 1 } }],
+  ["shadow-overlap-spaced", "shadow-overlap", { letterSpacing: 12, shadow: { color: "#000000", blur: 6, offsetX: 3, offsetY: 3, opacity: 0.5 } }],
+  ["shadow-overlap-script", "shadow-overlap", { text: "jfy Script gyq", fontFamily: FONTS.arizonia.family, shadow: { color: "#000000", blur: 4, offsetX: 3, offsetY: 3, opacity: 0.5 } }],
+  ["tagged-shadow-opaque", "tagged-shadow", { text: `A <color=${RED}>red</color> and <b>bold</b> word`, shadow: { color: "#000000", blur: 4, offsetX: 3, offsetY: 3, opacity: 1 } }, taggedShadowBox],
+  ["tagged-shadow-see-through", "tagged-shadow", { text: `A <color=${RED}>red</color> and <b>bold</b> word`, shadow: { color: "#000000", blur: 4, offsetX: 3, offsetY: 3, opacity: 0.5 } }, taggedShadowBox],
+];
+for (const [name, cellClass, overrides, box] of shadowCells) {
+  cell(`${name}-48`, cellClass, 48, overrides, box ?? null);
+}
+
 function rotatedBounds(width, height, degrees) {
   const angle = (degrees * Math.PI) / 180;
   const cos = Math.cos(angle);

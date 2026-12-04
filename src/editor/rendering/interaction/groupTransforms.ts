@@ -5,7 +5,7 @@ import { translateItem } from '../../document/translateItem';
 import { scaleImageSourceTransform } from '../../geometry/imagePresentation';
 import { withPolygonGeometry } from './interactionGeometry';
 import { getItemSelectionPoints } from './selectionGeometry';
-import { measureWordWrappedTextHeight } from '../textMeasurement';
+import { measureWordWrappedTextHeight } from '../../text/textHeight';
 import { getRenderBox, type Point, type RenderBox } from '../../geometry/renderBox';
 import { handleSides, moveEdgesForHandle, type ResizeHandle } from '../../geometry/handles';
 import { localToStage, rotatePoint, scaleRectPoint, stageToLocal } from '../../geometry/transform2d';

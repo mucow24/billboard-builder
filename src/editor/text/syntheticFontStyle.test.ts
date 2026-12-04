@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createTextItem } from '../../document/documentDefaults';
-import { fakeMeasurer } from '../../../test/svgExportFakes';
+import { createTextItem } from '../document/documentDefaults';
+import { fakeMeasurer } from '../../test/svgExportFakes';
 import { smearOffsets, syntheticBoldFor, syntheticBoldStrokeWidth } from './syntheticFontStyle';
 
 describe('syntheticBoldStrokeWidth', () => {

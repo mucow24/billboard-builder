@@ -11,7 +11,7 @@ import {
   isInEmojiFallbackRange,
   textFontFamilies,
 } from './emojiFallback';
-import { announceFontRegistration } from './fontRegistrations';
+import { registerTestFont } from '../../test/registerTestFont';
 
 const chars = (...codePoints: number[]) => String.fromCodePoint(...codePoints);
 
@@ -34,14 +34,14 @@ describe('emojiFallback', () => {
   it('gives a new registration count when the family or the fallback gets a face, and only then', () => {
     const before = getTextFontRegistrationCount('Emoji Fallback Test Family');
 
-    announceFontRegistration('Some Other Family');
+    registerTestFont('Some Other Family');
     expect(getTextFontRegistrationCount('Emoji Fallback Test Family')).toBe(before);
 
-    announceFontRegistration('Emoji Fallback Test Family');
+    registerTestFont('Emoji Fallback Test Family');
     const afterOwn = getTextFontRegistrationCount('Emoji Fallback Test Family');
     expect(afterOwn).not.toBe(before);
 
-    announceFontRegistration(EMOJI_FALLBACK_FAMILY);
+    registerTestFont(EMOJI_FALLBACK_FAMILY);
     expect(getTextFontRegistrationCount('Emoji Fallback Test Family')).not.toBe(afterOwn);
   });
 
@@ -50,7 +50,7 @@ describe('emojiFallback', () => {
 
     const beforeWithoutBold = getTextFontRegistrationCount('Weight Test Family Light', false);
 
-    announceFontRegistration('Weight Test Family SemiBold');
+    registerTestFont('Weight Test Family SemiBold');
     expect(getTextFontRegistrationCount('Weight Test Family Light')).not.toBe(before);
     // Text without bold is never drawn in another weight, and does not follow them.
     expect(getTextFontRegistrationCount('Weight Test Family Light', false)).toBe(beforeWithoutBold);

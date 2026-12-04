@@ -88,7 +88,7 @@ import { buildSnapCandidates, SNAP_THRESHOLD, type SnapCandidates } from '../../
  * Vitest's own -u does not touch these files.
  */
 
-vi.mock(import('../textMeasurement'), async (importOriginal) => ({
+vi.mock(import('../../text/textHeight'), async (importOriginal) => ({
   ...(await importOriginal()),
   // A fixed estimate: characters at 0.6 em, whole lines, plus the padding.
   measureWordWrappedTextHeight: (item, width) => {

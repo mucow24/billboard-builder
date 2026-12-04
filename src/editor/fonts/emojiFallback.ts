@@ -1,5 +1,5 @@
 import { EMOJI_FALLBACK_FAMILY, isEmojiFallbackFamily } from '../document/emojiFallbackFamily';
-import { getFontRegistrationCount, getTypefaceRegistrationCount } from './fontRegistrations';
+import { getFontRegistrationCount, getTypefaceRegistrationCount } from './fontRegistry';
 
 /**
  * Emoji that a text's own font does not have are drawn from the bundled Noto

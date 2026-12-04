@@ -6,14 +6,11 @@
  *
  * The other rasteriser is a plug-in: a function of type `TextCellRasteriser`
  * that a module exports as `rasteriseTextCell`, given to the command with
- * `--ours <module>`. The command bundles that module and puts the function on
- * `window.__BB_PROOF_OURS__` in the page. Without one, Pixi's generator stands
- * in for it (`pixiGeneratorRasteriser`), so the command compares the generator
- * with itself, which must show no difference.
- *
- * A plug-in bundle has its own copy of whatever it imports. It must not have
- * its own Pixi: its text styles and gradients would not be the page's. Pixi's
- * names reach it from `window.__BB_PROOF_PIXI__` instead (see `exportCapture`).
+ * `--ours <module>`. The command builds that module into the page (see
+ * `proofPlugIn`), so that it imports the page's own modules: Pixi, the font
+ * registry, anything in `src/`. Without one, Pixi's generator stands in for it
+ * (`pixiGeneratorRasteriser`), so the command compares the generator with
+ * itself, which must show no difference.
  */
 import { CanvasTextGenerator, type TextStyle } from 'pixi.js';
 
@@ -55,12 +52,6 @@ export interface TextCellRaster {
 
 /** The plug-in point: draws one text item, or null where it draws nothing. */
 export type TextCellRasteriser = (input: TextCellInput) => TextCellRaster | null | Promise<TextCellRaster | null>;
-
-declare global {
-  interface Window {
-    __BB_PROOF_OURS__?: TextCellRasteriser;
-  }
-}
 
 /** A value closer to a whole number than this is taken as one. */
 const GRID_EPSILON = 1e-6;

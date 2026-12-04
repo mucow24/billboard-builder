@@ -37,7 +37,7 @@ import type {
   TextCanvasItem,
 } from '../../document/documentTypes';
 import { drawnText, getTextFontRegistrationCount, textFontFamilies } from '../../fonts/emojiFallback';
-import { subscribeToFontRegistrations } from '../../fonts/fontRegistrations';
+import { subscribeToFonts } from '../../fonts/fontRegistry';
 import { usesBold } from '../../document/boldWeight';
 import { getDrawnFontItem, getRenderableCombinedFontStyle } from '../../fonts/fontStyles';
 import { getRenderableImageAdjustments } from '../../document/renderableImageAdjustments';
@@ -54,37 +54,34 @@ import type { Point } from '../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../interaction/renderAdapter';
 import { parseRichText } from '../../document/richText';
 import type { RichTextRun } from '../../document/richText';
-import { measureFirstBaseline, snapOffsetToTexels } from '../textBaseline';
-import { hasTextDecoration, textDecorationRects } from '../textDecoration';
-import type { TextDecorationRect } from '../textDecoration';
-import { alignedLineLeft, textBlockTop } from '../textLineBreaking';
-import { snapPaddingToTexels } from '../textInkOverhang';
-import { strokedTextPlacement, TEXT_STROKE_JOIN, textStrokeOf } from '../textStroke';
-import type { TextStrokePaint } from '../textStroke';
-import {
-  layoutRichTextRuns,
-  measureWordWrappedTextBlockHeight,
-  richTextRunItem,
-} from '../textMeasurement';
+import { measureFirstBaseline, snapOffsetToTexels } from '../../text/textBaseline';
+import { hasTextDecoration, textDecorationRects } from '../../text/textDecoration';
+import type { TextDecorationRect } from '../../text/textDecoration';
+import { alignedLineLeft, textBlockTop } from '../../text/textLineBreaking';
+import { snapPaddingToTexels } from '../../text/textInkOverhang';
+import { strokedTextPlacement, TEXT_STROKE_JOIN, textStrokeOf } from '../../text/textStroke';
+import type { TextStrokePaint } from '../../text/textStroke';
+import { layoutRichTextRuns, richTextRunItem } from '../../text/textMeasurement';
+import { measureTextTop } from '../../text/textHeight';
 import { useGeneratorCanvas } from './useGeneratorCanvas';
 import { bakeItemScale } from '../../document/itemScale';
 import { getRenderBox } from '../../geometry/renderBox';
 import { useImageElement } from '../useImageElement';
 import { useSvgImageCanvas } from '../useSvgImageCanvas';
 import { computeSvgPixelScale } from './svgRasterScale';
+import { drawnCanvasTexture } from './drawnCanvasTexture';
 import { rasteriseRichTextShadow } from './richTextShadow';
 import { shadowPaintOf } from '../../color/shadowPaint';
 import { shadowScreenOffset } from './shadowPaint';
 import {
-  fontOutlinesVersion,
   peekFontOutlines,
   rasteriseVectorOutline,
   requestFontOutlines,
-  subscribeToFontOutlines,
   textOutlineShapes,
   wantsVectorOutline,
 } from './vectorTextOutline';
-import type { TextOutlineShape } from '../../io/svg/svgExportTypes';
+import { fontOutlinesVersion, subscribeToFontOutlines } from '../../text/fontOutlines';
+import type { TextOutlineShape } from '../../text/types';
 import type { RichTextShadowInput, ShadowCaster } from './richTextShadow';
 import { measureTextBaselineShift } from './textBaselineShift';
 import { getTextMeasuringContext, measureTextRasterPadding } from './textRasterPadding';
@@ -250,10 +247,8 @@ function buildTextLayers(item: TextCanvasItem, requestedResolution: number): Pix
   const dropShadow = pixiDropShadowOf(item);
   const stroke = textStrokeOf(item);
 
-  // Vertical alignment offset.
-  const measuredHeight =
-    measureWordWrappedTextBlockHeight(item, renderBox.width) - item.padding.top - item.padding.bottom;
-  let textY = textBlockTop(item, renderBox.height, measuredHeight);
+  // Vertical alignment, by the exact height of the lines, as the SVG export has it.
+  let textY = measureTextTop(item, renderBox);
 
   const baseStyle = {
     ...pixiFontStyleOf(item),
@@ -648,9 +643,8 @@ function RichTextShadow({
   const shadow = useMemo(() => {
     const image = rasteriseRichTextShadow(JSON.parse(inputKey) as RichTextShadowInput);
     if (!image) return null;
-    // The source's resolution makes the texture as large in px as the image is.
-    const source = new CanvasSource({ resource: image.canvas, resolution: image.resolution });
-    return { texture: new Texture({ source }), x: image.x, y: image.y };
+    // As large in px as the image is, at its resolution.
+    return { texture: drawnCanvasTexture(image.canvas, image.resolution), x: image.x, y: image.y };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fontsKey: the same input draws differently once its font is in.
   }, [inputKey, fontsKey]);
   useDestroyedWhenUnused(shadow?.texture ?? null);
@@ -716,9 +710,8 @@ function VectorTextOutline({
   const image = useMemo(() => {
     const drawn = rasteriseVectorOutline(shapes, stroke.width, resolution);
     if (!drawn) return null;
-    // The source's resolution makes the texture as large in px as the image is.
-    const source = new CanvasSource({ resource: drawn.canvas, resolution: drawn.resolution });
-    return { texture: new Texture({ source }), x: drawn.x, y: drawn.y };
+    // As large in px as the image is, at its resolution.
+    return { texture: drawnCanvasTexture(drawn.canvas, drawn.resolution), x: drawn.x, y: drawn.y };
   }, [shapes, stroke.width, resolution]);
   useDestroyedWhenUnused(image?.texture ?? null);
 
@@ -745,7 +738,7 @@ function VectorTextOutline({
 // answer. Measured before the declaration's font was registered, it describes a
 // fallback font, so it is dropped whenever a font is registered. This runs
 // before React re-renders the text layers that follow the registration.
-subscribeToFontRegistrations(() => CanvasTextMetrics.clearMetrics());
+subscribeToFonts(() => CanvasTextMetrics.clearMetrics());
 
 // Memoised: every render gives each Pixi text a new style object, which Pixi
 // takes as a new style and rasterises the text for again. So this renders only
@@ -776,7 +769,7 @@ const PixiTextContent = memo(function PixiTextContent({
   // emoji fallback counts for every item: the text may have characters only it
   // can draw.
   const hasBold = usesBold(item);
-  const fontRegistrations = useSyncExternalStore(subscribeToFontRegistrations, () =>
+  const fontRegistrations = useSyncExternalStore(subscribeToFonts, () =>
     getTextFontRegistrationCount(item.fontFamily, hasBold),
   );
 
