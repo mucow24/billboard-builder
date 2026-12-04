@@ -283,14 +283,7 @@ async function compareSvgWithCanvas(page: Page, svg: string, pngBase64: string):
   return page.evaluate(
     async ({ svg, pngBase64, placed, cell }) => {
       const pixelsOf = async (src: string) => {
-        const image = new Image();
-        image.src = src;
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const context = canvas.getContext('2d', { willReadFrequently: true })!;
-        context.drawImage(image, 0, 0);
+        const context = await window.__bbDecodeImage!(src, { willReadFrequently: true });
         return context;
       };
       const fromSvg = await pixelsOf(`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`);

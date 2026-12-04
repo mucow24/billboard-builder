@@ -118,9 +118,7 @@ async function compareShapesWithCanvas(
   return page.evaluate(
     async ({ svg, pngBase64, canvasWidth, boxes, reach }) => {
       const load = async (src: string) => {
-        const image = new Image();
-        image.src = src;
-        await image.decode();
+        const image = await window.__bbLoadImage!(src);
         return image;
       };
       const canvasImage = await load(`data:image/png;base64,${pngBase64}`);
@@ -196,9 +194,7 @@ test.describe('SVG export', () => {
 
     // The exported SVG parses and renders as an image in the browser.
     const naturalWidth = await page.evaluate(async (markup) => {
-      const img = new Image();
-      img.src = `data:image/svg+xml;utf8,${encodeURIComponent(markup)}`;
-      await img.decode();
+      const img = await window.__bbLoadImage!(`data:image/svg+xml;utf8,${encodeURIComponent(markup)}`);
       return img.naturalWidth;
     }, svg);
     expect(naturalWidth).toBeGreaterThan(0);
@@ -1135,9 +1131,7 @@ async function compareInkWithCanvas(
   return page.evaluate(
     async ({ svg, pngBase64, canvasWidth, boxes }) => {
       const load = async (src: string) => {
-        const image = new Image();
-        image.src = src;
-        await image.decode();
+        const image = await window.__bbLoadImage!(src);
         return image;
       };
       const canvasImage = await load(`data:image/png;base64,${pngBase64}`);

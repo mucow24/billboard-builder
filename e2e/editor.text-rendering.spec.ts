@@ -212,14 +212,7 @@ async function compareCanvasWithRoomyRender(page: Page): Promise<CaseReport[]> {
 
   return page.evaluate(
     async ({ pngBase64, placed, cell, boxOffset, boxWidth, lineHeightFactor, gradient, texelsPerPx }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${pngBase64}`;
-      await image.decode();
-      const exported = document.createElement('canvas');
-      exported.width = image.naturalWidth;
-      exported.height = image.naturalHeight;
-      const exportedContext = exported.getContext('2d', { willReadFrequently: true })!;
-      exportedContext.drawImage(image, 0, 0);
+      const exportedContext = await window.__bbDecodeImage!(`data:image/png;base64,${pngBase64}`, { willReadFrequently: true });
 
       const segmenter = new Intl.Segmenter();
       const graphemes = (text: string) => [...segmenter.segment(text)].map((part) => part.segment);
@@ -492,14 +485,7 @@ async function compareShadowsWithRoomyRender(page: Page): Promise<ShadowReport[]
 
   return page.evaluate(
     async ({ pngBase64, placed, cell, boxOffset, text, lineHeightFactor, texelsPerPx }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${pngBase64}`;
-      await image.decode();
-      const exported = document.createElement('canvas');
-      exported.width = image.naturalWidth;
-      exported.height = image.naturalHeight;
-      const exportedContext = exported.getContext('2d', { willReadFrequently: true })!;
-      exportedContext.drawImage(image, 0, 0);
+      const exportedContext = await window.__bbDecodeImage!(`data:image/png;base64,${pngBase64}`, { willReadFrequently: true });
 
       return placed.map((entry) => {
         const roomy = document.createElement('canvas');
@@ -679,14 +665,7 @@ async function measureRoomAroundInk(page: Page): Promise<CentredReport[]> {
 
   return page.evaluate(
     async ({ pngBase64, placed, cell, boxTop, boxHeight }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${pngBase64}`;
-      await image.decode();
-      const exported = document.createElement('canvas');
-      exported.width = image.naturalWidth;
-      exported.height = image.naturalHeight;
-      const context = exported.getContext('2d', { willReadFrequently: true })!;
-      context.drawImage(image, 0, 0);
+      const context = await window.__bbDecodeImage!(`data:image/png;base64,${pngBase64}`, { willReadFrequently: true });
 
       return placed.map((entry) => {
         const pixels = context.getImageData(entry.cell.x, entry.cell.y, cell.width, cell.height).data;

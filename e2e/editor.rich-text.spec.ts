@@ -141,15 +141,9 @@ test.describe('rich text on the canvas', () => {
 
     const inks = await page.evaluate(
       async ({ pngBase64, rows, rowHeight, width, box }) => {
-        const image = new Image();
-        image.src = `data:image/png;base64,${pngBase64}`;
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const context = canvas.getContext('2d', { willReadFrequently: true })!;
-        context.drawImage(image, 0, 0);
-        const scale = image.naturalWidth / width;
+        const context = await window.__bbDecodeImage!(`data:image/png;base64,${pngBase64}`, { willReadFrequently: true });
+        const canvas = context.canvas;
+        const scale = canvas.width / width;
 
         type Kind = 'white' | 'coloured';
         const measure = (row: number, kind: Kind, fromY = 0, toY = rowHeight) => {
@@ -313,14 +307,8 @@ test.describe('rich text on the canvas', () => {
 
     const report = await page.evaluate(
       async ({ pngBase64 }) => {
-        const image = new Image();
-        image.src = `data:image/png;base64,${pngBase64}`;
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const context = canvas.getContext('2d', { willReadFrequently: true })!;
-        context.drawImage(image, 0, 0);
+        const context = await window.__bbDecodeImage!(`data:image/png;base64,${pngBase64}`, { willReadFrequently: true });
+        const canvas = context.canvas;
         const half = canvas.height / 2;
         const withShadow = context.getImageData(0, 0, canvas.width, half).data;
         const without = context.getImageData(0, half, canvas.width, half).data;
@@ -393,15 +381,9 @@ test.describe('rich text on the canvas', () => {
 
     const rows = await page.evaluate(
       async ({ pngBase64, rowHeight, width }) => {
-        const image = new Image();
-        image.src = `data:image/png;base64,${pngBase64}`;
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const context = canvas.getContext('2d', { willReadFrequently: true })!;
-        context.drawImage(image, 0, 0);
-        const scale = image.naturalWidth / width;
+        const context = await window.__bbDecodeImage!(`data:image/png;base64,${pngBase64}`, { willReadFrequently: true });
+        const canvas = context.canvas;
+        const scale = canvas.width / width;
         const height = Math.round(rowHeight * scale);
 
         return [0, 1, 2].map((row) => {
@@ -511,9 +493,7 @@ test.describe('rich text on the canvas', () => {
     const rows = await page.evaluate(
       async ({ svg, pngBase64, rowCount }) => {
         const load = async (src: string) => {
-          const image = new Image();
-          image.src = src;
-          await image.decode();
+          const image = await window.__bbLoadImage!(src);
           return image;
         };
         const canvasImage = await load(`data:image/png;base64,${pngBase64}`);
@@ -653,14 +633,8 @@ test.describe('rich text on the canvas', () => {
     // Per row, the left and right ends of the ink on every pixel row that has any.
     const ends = await page.evaluate(
       async ({ pngBase64, rowCount, width }) => {
-        const image = new Image();
-        image.src = `data:image/png;base64,${pngBase64}`;
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const context = canvas.getContext('2d', { willReadFrequently: true })!;
-        context.drawImage(image, 0, 0);
+        const context = await window.__bbDecodeImage!(`data:image/png;base64,${pngBase64}`, { willReadFrequently: true });
+        const canvas = context.canvas;
         const scale = canvas.width / width;
         const rowHeight = canvas.height / rowCount;
         return Array.from({ length: rowCount }, (_, row) => {

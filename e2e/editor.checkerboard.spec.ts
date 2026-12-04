@@ -130,15 +130,8 @@ async function regionDeviations(page: Page, clip: Rect, regions: PixelRegion[]) 
   });
   return page.evaluate(
     async ({ base64, origin, regions }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${base64}`;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('no 2d context');
-      context.drawImage(image, 0, 0);
+      const context = await window.__bbDecodeImage!(`data:image/png;base64,${base64}`);
+      const canvas = context.canvas;
       const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
       return regions.map((region) => {
         // Whole pixels inside the region.

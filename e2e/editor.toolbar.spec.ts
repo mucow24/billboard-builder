@@ -30,14 +30,8 @@ async function maxChannelDifference(page: Page, a: Buffer, b: Buffer): Promise<n
   return page.evaluate(
     async ([first, second]) => {
       const decode = async (base64: string) => {
-        const img = new Image();
-        img.src = `data:image/png;base64,${base64}`;
-        await img.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = img.naturalWidth;
-        canvas.height = img.naturalHeight;
-        const ctx = canvas.getContext('2d')!;
-        ctx.drawImage(img, 0, 0);
+        const ctx = await window.__bbDecodeImage!(`data:image/png;base64,${base64}`);
+        const canvas = ctx.canvas;
         return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
       };
       const [pixelsA, pixelsB] = await Promise.all([decode(first!), decode(second!)]);

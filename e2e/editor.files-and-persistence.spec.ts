@@ -774,17 +774,8 @@ test.describe('imported SVGs under a dark-mode viewer', () => {
 
     // The exported item pixels must be the light magenta, not the dark black.
     const scan = await page.evaluate(async (url) => {
-      const img = new Image();
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('failed to decode exported png'));
-        img.src = url;
-      });
-      const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
-      const ctx = canvas.getContext('2d')!;
-      ctx.drawImage(img, 0, 0);
+      const ctx = await window.__bbDecodeImage!(url);
+      const canvas = ctx.canvas;
       const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
       let magenta = 0;
       let opaqueBlack = 0;

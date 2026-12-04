@@ -41,15 +41,7 @@ async function darkestIn(page: Page, boxes: Box[]): Promise<number[]> {
   await fs.writeFile(test.info().outputPath('export.png'), png);
   return page.evaluate(
     async ({ base64, regions }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${base64}`;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('no 2d context');
-      context.drawImage(image, 0, 0);
+      const context = await window.__bbDecodeImage!(`data:image/png;base64,${base64}`);
       return regions.map((box) => {
         const { data } = context.getImageData(box.left, box.top, box.right - box.left, box.bottom - box.top);
         let darkest = 255;

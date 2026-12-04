@@ -44,15 +44,7 @@ async function screenPixels(page: Page, points: Array<{ x: number; y: number }>)
   const screenshot = await page.screenshot({ scale: 'css' });
   return page.evaluate(
     async ({ base64, samplePoints }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${base64}`;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('no 2d context');
-      context.drawImage(image, 0, 0);
+      const context = await window.__bbDecodeImage!(`data:image/png;base64,${base64}`);
       return samplePoints.map(({ x, y }) => {
         const [r, g, b] = context.getImageData(Math.round(x), Math.round(y), 1, 1).data;
         return { r, g, b };

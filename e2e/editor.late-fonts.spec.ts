@@ -107,14 +107,7 @@ async function differingPixels(
     async ({ images, cells }) => {
       const [left, right] = await Promise.all(
         images.map(async (base64) => {
-          const image = new Image();
-          image.src = `data:image/png;base64,${base64}`;
-          await image.decode();
-          const canvas = document.createElement('canvas');
-          canvas.width = image.naturalWidth;
-          canvas.height = image.naturalHeight;
-          const context = canvas.getContext('2d', { willReadFrequently: true })!;
-          context.drawImage(image, 0, 0);
+          const context = await window.__bbDecodeImage!(`data:image/png;base64,${base64}`, { willReadFrequently: true });
           return context;
         }),
       );

@@ -434,14 +434,8 @@ test.describe('device pixel ratio', () => {
         const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', clip });
         // The amber of the hover outline (0xfbbf24); the text is black on white.
         const amber = await page.evaluate(async (png) => {
-          const image = new Image();
-          image.src = `data:image/png;base64,${png}`;
-          await image.decode();
-          const canvas = document.createElement('canvas');
-          canvas.width = image.naturalWidth;
-          canvas.height = image.naturalHeight;
-          const context = canvas.getContext('2d', { willReadFrequently: true })!;
-          context.drawImage(image, 0, 0);
+          const context = await window.__bbDecodeImage!(`data:image/png;base64,${png}`, { willReadFrequently: true });
+          const canvas = context.canvas;
           const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
           let count = 0;
           for (let i = 0; i < pixels.length; i += 4) {
@@ -477,14 +471,8 @@ test.describe('device pixel ratio', () => {
     const comparison = await page.evaluate(
       async ({ a, b }) => {
         const pixelsOf = async (png: string) => {
-          const image = new Image();
-          image.src = `data:image/png;base64,${png}`;
-          await image.decode();
-          const canvas = document.createElement('canvas');
-          canvas.width = image.naturalWidth;
-          canvas.height = image.naturalHeight;
-          const context = canvas.getContext('2d', { willReadFrequently: true })!;
-          context.drawImage(image, 0, 0);
+          const context = await window.__bbDecodeImage!(`data:image/png;base64,${png}`, { willReadFrequently: true });
+          const canvas = context.canvas;
           return context.getImageData(0, 0, canvas.width, canvas.height);
         };
         const [first, second] = await Promise.all([pixelsOf(a), pixelsOf(b)]);

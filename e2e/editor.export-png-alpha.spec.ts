@@ -49,17 +49,8 @@ async function exportAndScanColours(page: Page): Promise<AlphaScan> {
 
   return page.evaluate(
     async ({ url, palette }) => {
-      const img = new Image();
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('failed to decode exported png'));
-        img.src = url;
-      });
-      const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
-      const ctx = canvas.getContext('2d')!;
-      ctx.drawImage(img, 0, 0);
+      const ctx = await window.__bbDecodeImage!(url);
+      const canvas = ctx.canvas;
       const { width, height } = canvas;
       const { data } = ctx.getImageData(0, 0, width, height);
 

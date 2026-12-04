@@ -74,17 +74,7 @@ interface CellInk {
 async function inkOfCells(page: Page, src: string): Promise<Record<CaseId, CellInk>> {
   const cells = await page.evaluate(
     async ({ url, cell, count }) => {
-      const img = new Image();
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('failed to decode the exported image'));
-        img.src = url;
-      });
-      const canvas = document.createElement('canvas');
-      canvas.width = cell.width * count;
-      canvas.height = cell.height;
-      const ctx = canvas.getContext('2d')!;
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const ctx = await window.__bbDecodeImage!(url, { width: cell.width * count, height: cell.height });
       const background = ctx.getImageData(0, 0, 1, 1).data;
       return Array.from({ length: count }, (_, index) => {
         const { data } = ctx.getImageData(index * cell.width, 0, cell.width, cell.height);

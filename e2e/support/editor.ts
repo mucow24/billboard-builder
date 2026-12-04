@@ -1309,17 +1309,7 @@ export async function exportPngPixels(
 
   return page.evaluate(
     async ({ url, samplePoints }) => {
-      const img = new Image();
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('failed to decode exported png'));
-        img.src = url;
-      });
-      const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
-      const ctx = canvas.getContext('2d')!;
-      ctx.drawImage(img, 0, 0);
+      const ctx = await window.__bbDecodeImage!(url);
 
       return samplePoints.map(({ x, y }) => {
         const [r, g, b, a] = ctx.getImageData(x, y, 1, 1).data;

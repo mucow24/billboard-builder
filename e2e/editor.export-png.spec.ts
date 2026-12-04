@@ -45,17 +45,8 @@ async function exportAndScan(page: Page): Promise<ExportScan> {
   const dataUrl = `data:image/png;base64,${buffer.toString('base64')}`;
 
   return page.evaluate(async (url) => {
-    const img = new Image();
-    await new Promise<void>((resolve, reject) => {
-      img.onload = () => resolve();
-      img.onerror = () => reject(new Error('failed to decode exported png'));
-      img.src = url;
-    });
-    const canvas = document.createElement('canvas');
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
-    const ctx = canvas.getContext('2d')!;
-    ctx.drawImage(img, 0, 0);
+    const ctx = await window.__bbDecodeImage!(url);
+    const canvas = ctx.canvas;
     const { width, height } = canvas;
     const { data } = ctx.getImageData(0, 0, width, height);
 
@@ -199,17 +190,7 @@ async function exportAndSample(
 
   return page.evaluate(
     async ({ url, samplePoints }) => {
-      const img = new Image();
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('failed to decode exported png'));
-        img.src = url;
-      });
-      const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
-      const ctx = canvas.getContext('2d')!;
-      ctx.drawImage(img, 0, 0);
+      const ctx = await window.__bbDecodeImage!(url);
       return samplePoints.map(({ x, y }) => {
         const [r, g, b, a] = ctx.getImageData(x, y, 1, 1).data;
         return { r, g, b, a };

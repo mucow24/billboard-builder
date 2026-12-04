@@ -143,14 +143,7 @@ async function compareExports(page: Page, plainBase64: string, strokedBase64: st
   return page.evaluate(
     async ({ plainBase64, strokedBase64, placed, cell }) => {
       const pixelsOf = async (base64: string) => {
-        const image = new Image();
-        image.src = `data:image/png;base64,${base64}`;
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const context = canvas.getContext('2d', { willReadFrequently: true })!;
-        context.drawImage(image, 0, 0);
+        const context = await window.__bbDecodeImage!(`data:image/png;base64,${base64}`, { willReadFrequently: true });
         return context;
       };
       const plain = await pixelsOf(plainBase64);
@@ -253,14 +246,7 @@ async function compareSvgWithCanvas(page: Page, svg: string, pngBase64: string):
   return page.evaluate(
     async ({ svg, pngBase64, placed, cell }) => {
       const pixelsOf = async (src: string) => {
-        const image = new Image();
-        image.src = src;
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const context = canvas.getContext('2d', { willReadFrequently: true })!;
-        context.drawImage(image, 0, 0);
+        const context = await window.__bbDecodeImage!(src, { willReadFrequently: true });
         return context;
       };
       const fromSvg = await pixelsOf(`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`);
@@ -428,14 +414,7 @@ test.describe('shadow of text with tags', () => {
 
     const reports = await page.evaluate(
       async ({ base64, count, cell }) => {
-        const image = new Image();
-        image.src = `data:image/png;base64,${base64}`;
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const context = canvas.getContext('2d', { willReadFrequently: true })!;
-        context.drawImage(image, 0, 0);
+        const context = await window.__bbDecodeImage!(`data:image/png;base64,${base64}`, { willReadFrequently: true });
         return Array.from({ length: count }, (_, index) => {
           const data = context.getImageData(index * cell.width, 0, cell.width, cell.height).data;
           // The shadow where it shows alone, in its own colour: its most
@@ -530,14 +509,7 @@ test.describe('outline of faked bold', () => {
     const bandsOf = (src: string) =>
       page.evaluate(
         async ({ source, count, cell }) => {
-          const image = new Image();
-          image.src = source;
-          await image.decode();
-          const canvas = document.createElement('canvas');
-          canvas.width = image.naturalWidth;
-          canvas.height = image.naturalHeight;
-          const context = canvas.getContext('2d', { willReadFrequently: true })!;
-          context.drawImage(image, 0, 0);
+          const context = await window.__bbDecodeImage!(source, { willReadFrequently: true });
           return Array.from({ length: count }, (_, index) => {
             const { data, width, height } = context.getImageData(index * cell.width, 0, cell.width, cell.height);
             const outlineAt = (x: number, y: number) => {

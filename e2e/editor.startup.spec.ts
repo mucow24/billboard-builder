@@ -230,14 +230,8 @@ test.describe('editor startup', () => {
     const png = await fs.readFile(await download.path());
     const widths = await page.evaluate(
       async ({ pngBase64, sample, size }) => {
-        const image = new Image();
-        image.src = `data:image/png;base64,${pngBase64}`;
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const context = canvas.getContext('2d', { willReadFrequently: true })!;
-        context.drawImage(image, 0, 0);
+        const context = await window.__bbDecodeImage!(`data:image/png;base64,${pngBase64}`, { willReadFrequently: true });
+        const canvas = context.canvas;
         const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
         let left = Infinity;
         let right = -Infinity;
