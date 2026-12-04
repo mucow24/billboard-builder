@@ -1,6 +1,6 @@
 /**
  * Step A6's proof plug-in for `npm run proof:text-cells -- --ours <this file>`
- * (see `docs/spikes/a6-proof.md` and `docs/proof-kit.md`). Reference code for
+ * (see `docs/reviews/a6-proof.md` and `docs/proof-kit.md`). Reference code for
  * the proof runs only: nothing in the app imports it.
  *
  * The run builds it into the page under test (`proofPlugIn` in

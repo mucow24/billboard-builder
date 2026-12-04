@@ -19,18 +19,35 @@ import { canvasTexture } from './canvasTexture';
  * behind a texture in use leaves the sprite at the old size.
  */
 export function useCanvasTexture(makeCanvas: () => HTMLCanvasElement | null, deps: DependencyList): Texture | null {
-  const [texture, setTexture] = useState<Texture | null>(null);
-  useLayoutEffect(() => {
+  return useCanvasImage(() => {
     const canvas = makeCanvas();
-    const made = canvas ? canvasTexture(canvas) : null;
-    setTexture(made);
-    if (!canvas || !made) return;
+    return canvas ? { canvas } : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deps are the caller's, which lint checks at each call (additionalHooks).
+  }, deps)?.texture ?? null;
+}
+
+/**
+ * `useCanvasTexture` for a drawing that says more than its canvas: what
+ * `draw` returned, with the texture of its canvas, under the same ownership.
+ * The text's shadow and outline images say where they go and at what
+ * resolution.
+ */
+export function useCanvasImage<Image extends { canvas: HTMLCanvasElement }>(
+  draw: () => Image | null,
+  deps: DependencyList,
+): { image: Image; texture: Texture } | null {
+  const [drawn, setDrawn] = useState<{ image: Image; texture: Texture } | null>(null);
+  useLayoutEffect(() => {
+    const image = draw();
+    const made = image ? { image, texture: canvasTexture(image.canvas) } : null;
+    setDrawn(made);
+    if (!made) return;
     return () => {
-      made.destroy(true);
-      canvas.width = 0;
-      canvas.height = 0;
+      made.texture.destroy(true);
+      made.image.canvas.width = 0;
+      made.image.canvas.height = 0;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deps are the caller's, which lint checks at each call (additionalHooks).
   }, deps);
-  return texture;
+  return drawn;
 }

@@ -104,6 +104,8 @@ export const SCREEN_VIEWS: Readonly<Record<'render-reference' | 'text-matrix', r
     { name: 'fit', zoom: 'fit' },
     { name: 'zoom0_25', zoom: 0.25, centre: { x: 1408, y: 1400 } },
     { name: 'zoom0_5', zoom: 0.5, centre: { x: 1408, y: 3600 }, select: ['wrap-48'] },
+    // At 100%, texel for texel at pixel ratio 1: gradients (opaque and see-through), outlines, shadows and faked bold.
+    { name: 'zoom1', zoom: 1, centre: { x: 1400, y: 4700 } },
   ],
 };
 

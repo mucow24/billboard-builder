@@ -16,7 +16,7 @@ import {
   shadowSettings,
   visibleShadowPaint,
 } from './itemFilterSettings';
-import { PixiTextSprite } from './PixiTextSprite';
+import { PixiTextContent } from './PixiTextContent';
 import { configureZoomScaledFilter, registerZoomScaledFilter } from '../filters/zoomScaledFilters';
 import { pairPress, type ItemPress } from './itemDoubleClick';
 import { openChainHitPad } from '../../interaction/interactionHitTesting';
@@ -329,7 +329,7 @@ export const PixiItemView = memo(function PixiItemView({
     // Text is rasterised the same at every zoom up to 100%: one value for all
     // of them, so that zooming there renders nothing anew.
     children = (
-      <PixiTextSprite item={item} zoom={Math.max(1, rasterZoom)} devicePixelRatio={devicePixelRatio} />
+      <PixiTextContent item={item} zoom={Math.max(1, rasterZoom)} devicePixelRatio={devicePixelRatio} />
     );
   } else if (item.kind === 'image') {
     children = (

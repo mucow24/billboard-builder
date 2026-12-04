@@ -13,8 +13,9 @@
  * 2. Take away the inside of the bold shape, made smaller by half the
  *    outline's width.
  *
- * The text rasteriser (`textRaster`) draws it into its stroke layer with
- * `drawContourOutline`; `vectorTextOutline` decides which text wants it.
+ * The canvas draws it into an image of its own with `drawContourOutline`
+ * (`rendering/stage/items/vectorOutlineImage`); `vectorTextOutline` decides
+ * which text wants it.
  */
 import type { TextOutlineShape } from './types';
 
