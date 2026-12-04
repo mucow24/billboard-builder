@@ -160,7 +160,37 @@ describe('FavoritesInspectorTab', () => {
     grip.focus();
     await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
 
-    expect(onReorderFavorite).toHaveBeenCalledWith(0, 1);
+    // To the end: there is no favorite to put it before.
+    expect(onReorderFavorite).toHaveBeenCalledWith('fav-1', null);
+  });
+
+  it('names the moved favorite, and the one it goes before, by id', async () => {
+    const onReorderFavorite = vi.fn();
+    render(
+      <FavoritesInspectorTab
+        onDeleteFavorite={vi.fn()}
+        onInsertFavorite={vi.fn()}
+        onRenameFavorite={vi.fn()}
+        onRecolorFavorite={vi.fn()}
+        onReorderFavorite={onReorderFavorite}
+        favorites={[
+          makeFavorite({ id: 'fav-1', name: 'Alpha' }),
+          makeFavorite({ id: 'fav-2', name: 'Bravo' }),
+          makeFavorite({ id: 'fav-3', name: 'Charlie' }),
+        ]}
+      />,
+    );
+    const grips = screen.getAllByRole('button', { name: /Reorder/ });
+
+    grips[0].focus();
+    await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    grips[2].focus();
+    await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
+
+    expect(onReorderFavorite.mock.calls).toEqual([
+      ['fav-1', 'fav-3'],
+      ['fav-3', 'fav-2'],
+    ]);
   });
 
   it('does not fire onInsertFavorite when grip is clicked', async () => {

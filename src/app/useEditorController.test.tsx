@@ -1020,7 +1020,7 @@ describe('useEditorController', () => {
     });
 
     await act(async () => {
-      await result.current.actions.reorderFavorite(1, 0);
+      await result.current.actions.reorderFavorite('fav-b', 'fav-a');
     });
 
     expect(result.current.state.favorites.map((f) => f.id)).toEqual(['fav-b', 'fav-a']);
@@ -1030,7 +1030,55 @@ describe('useEditorController', () => {
     });
   });
 
-  it('does not persist when reordering to the same position', async () => {
+  it('moves the favorite the user moved when a reorder starts before the one before it is shown', async () => {
+    const favorite = (id: string): StoredFavorite => ({
+      id,
+      name: id,
+      nodes: [],
+      fonts: [],
+      createdAt: '2026-03-01T00:00:00.000Z',
+      updatedAt: '2026-03-01T00:00:00.000Z',
+    });
+    mockFavoriteLibraryService.load.mockResolvedValue({
+      favorites: [favorite('fav-a'), favorite('fav-b'), favorite('fav-c')],
+      skipped: 0,
+      unreadable: [],
+    } as never);
+    const { result } = await renderController();
+    await waitFor(() => {
+      expect(result.current.state.favorites).toHaveLength(3);
+    });
+    let finishFirstWrite = () => {};
+    mockFavoriteLibraryService.save.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finishFirstWrite = resolve)),
+    );
+
+    // Both gestures are made on the list as shown, a, b, c: c to the top,
+    // then, before that is stored and shown, a to the end.
+    let reorders: Promise<boolean[]> = Promise.resolve([]);
+    act(() => {
+      reorders = Promise.all([
+        result.current.actions.reorderFavorite('fav-c', 'fav-a'),
+        result.current.actions.reorderFavorite('fav-a', null),
+      ]);
+    });
+    await waitFor(() => {
+      expect(mockFavoriteLibraryService.save).toHaveBeenCalledTimes(1);
+    });
+    expect(result.current.state.favorites.map((f) => f.id)).toEqual(['fav-a', 'fav-b', 'fav-c']);
+    await act(async () => {
+      finishFirstWrite();
+      await reorders;
+    });
+
+    expect(result.current.state.favorites.map((f) => f.id)).toEqual(['fav-c', 'fav-b', 'fav-a']);
+    expect(mockFavoriteLibraryService.save.mock.calls).toEqual([
+      [{ order: ['fav-c', 'fav-a', 'fav-b'] }],
+      [{ order: ['fav-c', 'fav-b', 'fav-a'] }],
+    ]);
+  });
+
+  it('does not persist a reorder that leaves the order as it is', async () => {
     const favA: StoredFavorite = {
       id: 'fav-a',
       name: 'Alpha',
@@ -1050,7 +1098,8 @@ describe('useEditorController', () => {
     mockFavoriteLibraryService.save.mockClear();
 
     await act(async () => {
-      await result.current.actions.reorderFavorite(0, 0);
+      await result.current.actions.reorderFavorite('fav-a', 'fav-a');
+      await result.current.actions.reorderFavorite('fav-a', null);
     });
 
     expect(mockFavoriteLibraryService.save).not.toHaveBeenCalled();

@@ -26,7 +26,8 @@ export interface PropertiesPanelProps {
   onDeleteFavorite?: (favoriteId: string) => void;
   onRenameFavorite?: (favoriteId: string, name: string) => void;
   onRecolorFavorite?: (favoriteId: string, color: string) => void;
-  onReorderFavorite?: (fromIndex: number, toIndex: number) => void;
+  /** Moves a favorite to just before `beforeId`, or to the end when that is null. */
+  onReorderFavorite?: (favoriteId: string, beforeId: string | null) => void;
   selectedGroup?: GroupNode;
   selectedItem?: CanvasItem;
   selectedItems?: CanvasItem[];
@@ -90,5 +91,6 @@ export interface FavoritesInspectorTabProps {
   onInsertFavorite: (favoriteId: string) => void;
   onRenameFavorite: (favoriteId: string, name: string) => void;
   onRecolorFavorite: (favoriteId: string, color: string) => void;
-  onReorderFavorite: (fromIndex: number, toIndex: number) => void;
+  /** Moves a favorite to just before `beforeId`, or to the end when that is null. */
+  onReorderFavorite: (favoriteId: string, beforeId: string | null) => void;
 }

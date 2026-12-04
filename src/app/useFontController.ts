@@ -42,9 +42,12 @@ export function useFontController({
     let uploadedFont: UploadedFont;
     try {
       uploadedFont = await registerFontFile(file);
-    } catch {
+    } catch (error) {
       // The browser rejects a file it cannot use as a font with a bare
-      // DOMException ("A network error occurred."), which says nothing useful.
+      // DOMException ("A network error occurred."), which says nothing useful
+      // to the user. It is logged all the same: the failure may be another,
+      // such as a file that could not be read.
+      console.warn(`The font file “${file.name}” could not be added.`, error);
       setErrorMessage(`Failed to add font: “${file.name}” is not a font the browser can use.`);
       return;
     }
