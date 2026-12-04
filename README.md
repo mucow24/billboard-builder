@@ -132,6 +132,8 @@ npm run test:watch    # watch mode
 
 Uses Vitest with jsdom and React Testing Library. Coverage is reported with V8.
 
+The unit suite draws no pixels. It runs with a fake 2D canvas context (`src/test/fakeCanvasContext.ts`) and a stub of `@pixi/react`'s Application (`src/test/pixiReactStub.tsx`), so it checks what is data: the document model, the reducer and stores, storage on fake-indexeddb, text measurement, line breaking and layout, SVG export's output, and what the stage draws as data (shapes, filter settings). Pixels (the Pixi stage, PNG export, the shader filters) and real mouse and keyboard gestures are checked only by the e2e suite, which needs a GPU and so runs only in the local gate, `npm run preflight`.
+
 ### E2E tests
 
 ```bash

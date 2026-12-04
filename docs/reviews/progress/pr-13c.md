@@ -48,6 +48,45 @@ Branch `plan-to-a-pr-13c`, cut from main at `a6459c80` (PR 272 merged). The part
 
 5.1 whole; ARCHITECTURE.md's Interaction section; the listener blocks and `requiredParameterDirectories` of `eslint.config.js` (D6's limits); anything under `src/editor/rendering/interaction`; every file of 4.5's step list, with its dead code; the size exemptions of `PixiCanvasScene.tsx` and `PixiSelectionOverlay.tsx` (neither is on `sizeDebt` today).
 
+### Hand-over: plan items not done
+
+- Persistence tests still mock storage in 6 files (12 `vi.mock` calls; `persistenceMockDebt` in `eslint.config.js`). The planning session's call: a recorded limit, no rewrite.
+- `subscribeToFonts` runs at import in `stage/items/PixiTextContent.tsx:293` (Pixi's text metrics). The IOD exit criterion expected it to go with Pixi Text; R1 brought Pixi Text back, so it stays with it.
+- `as never` in `src/editor/rendering`: 4 casts of a fake Graphics in `stage/items/imagePlaceholder.test.ts`. Not on this PR's list; for the coordinator to place.
+
+### Protected-path changes (for Mike)
+
+| Path | Change | Reason |
+| --- | --- | --- |
+| `eslint.config.js` | The layer table's header comment (D3); `layerDebt` emptied (R1); `GoogleFontImportDialog.tsx`'s `sizeDebt` line removed (R2); the test hygiene list gains the Pixi and persistence mock bans and bans every string-form `vi.mock` (R5a, R5b), with `pixiMockFiles`, `persistenceMockDebt` and three exemption blocks after the required-parameter blocks | B27; the ratchets of step 5.3 and `UT/T11` |
+| `README.md` | Architecture paragraph and Project Structure (D3); a paragraph on what the unit suite covers (R5e) | The map and B27; `UT/T11` |
+| `CLAUDE.md` | Not yet changed: the Working rules from AGENTS.md (D1) and the unit-suite paragraph (R5e), drafted for Mike | Decision 5; `UT/T11` |
+| `.claude/skills/start-review/reviewer-prompt.md` | Not yet changed: line 123 names AGENTS.md (D1) | Decision 5 |
+| `vite.config.ts` | Not yet changed: the named Pixi and GL list in `coverage.exclude` (R5c) and the coverage floors (R5d), proposed below | `UT/T11` |
+
+### R5(c) and R5(d): proposals, measured, nothing set
+
+Measured on this branch at `2b3ad1d2`, each directory with its own tests only (`vitest run src/editor/<dir> --coverage --coverage.include='src/editor/<dir>/**'`), never the full `npm test`. The gate's full run adds the other directories' tests, so it can only measure higher: floors at these numbers, rounded down, cannot fail it.
+
+| Directory | Statements | Branches | Functions | Lines |
+| --- | --- | --- | --- | --- |
+| `color` | 99 | 94 | 100 | 99 |
+| `input` | 90 | 96 | 90 | 90 |
+| `geometry` | 92 | 94 | 91 | 92 |
+| `fonts` | 98 | 95 | 98 | 98 |
+| `text` | 94 | 94 | 95 | 94 |
+| `io` | 97 | 92 | 100 | 97 |
+| `ui` | 97 | 91 | 96 | 97 |
+| `rendering`, with the four files below excluded | 84 | 89 | 87 | 84 |
+
+The named list for `coverage.exclude` (paths, no globs), each needing the GPU for its body:
+- `src/editor/rendering/stage/filters/focusVeilFilter.ts`: a shader filter (25% from its own tests).
+- `src/editor/rendering/stage/straightAlphaExtract.ts`: reads pixels back from the WebGL renderer; its unpremultiply step is tested (37%).
+- `src/editor/rendering/stage/testHarness/rendererStats.ts`: the renderer's texture statistics, for e2e and the proof kit only (12%).
+- `src/editor/rendering/stage/testHarness/exportCapture.ts`: the proof kit's capture through the renderer, e2e only (21%).
+
+Left off, being 4.5's: `PixiImageCropOverlay.tsx` (5%), `PixiSelectionOverlay.tsx` (26%), `canvasTestApi.ts` (27%), `normalizePixiEvent.ts`, `stageHandlers.ts`. The other shader filters and Pixi components are covered by their own tests (`clampingBlurFilter.ts` 98%, `downsampledDropShadowFilter.ts` and the item components 97 to 100%), so they need no exclusion.
+
 ## Ledger
 
 | Item | Commit | Checks | Open |
@@ -59,3 +98,23 @@ Branch `plan-to-a-pr-13c`, cut from main at `a6459c80` (PR 272 merged). The part
 | R2: `GoogleFontImportDialog.tsx` under 300 | (this commit) | The catalog load and the download (progress, failure, abort) moved unchanged into `useGoogleFontCatalog` and `useGoogleFontDownload` (`src/editor/ui/useGoogleFontDownload.ts`), with the request and result types; the dialog is about 288 lines of code by a rough count, and lint passes without its `sizeDebt` entry. `GoogleFontImportDialog.test.tsx` (21 tests) passes with only its type import changed. | The `sizeDebt` line removed sits next to the line PR 13b's E9 removes: a text conflict for whichever merges second, kept by deleting both. |
 | R5(a): lint bans on Pixi and persistence mocks | (this commit) | Two selectors in the test hygiene list, in string and `import()` form: `vi.mock`/`vi.doMock` of `pixi.js`, `pixi-filters` or `@pixi/react` outside `pixiMockFiles` (3 files), and of a `persistence/` module outside `persistenceMockDebt`. The persistence list is the planning session's call, recorded as a limit, not a rewrite: 6 test files, 12 `vi.mock` calls (step 1 said 13: the 13th grep hit was a `browserFontLoader` mock in a file whose name holds "persistence"). Three exemption blocks after the required-parameter blocks give those files the rest of the hygiene (and `setup.ts` the listener bans). `lintGuards.test.ts` (25) passes, with a test of both bans and a shrink-only test of both lists; `eslint --max-warnings 0 .` clean. | The three exemption blocks are new blocks of `eslint.config.js`, outside the test hygiene list the coordinator named: needed because a selector cannot see a file name. |
 | R5(b): mocks typed | (this commit) | The eight package mocks written as strings (pixi.js twice, pixi-filters, opentype.js, `@uiw/react-color` three times, `@pixi/react` in `setup.ts`) are `vi.mock(import('package'))`, so their exports are checked against the package's; the hygiene list now bans the string form for every module. Each fake that is not the real type says so with `as unknown as typeof <the real export>`, which still fails on a misspelt export. The type check found one real mismatch: `pixiReactStub`'s Application takes any props, where `@pixi/react`'s takes the application's (cast in `setup.ts`, with the reason). `tsc -p .` clean, `eslint --max-warnings 0 .` clean; `lintGuards.test.ts` and the seven touched test files plus `PixiItemView.test.tsx` and `App.startup.test.tsx` (203 tests) pass. | A `vi.fn` object handed in as a service has no lint selector that tells typed from untyped: a stated limit. |
+| R4: dead code at zero | `2b3ad1d2` (checked, no change) | `npx knip` and `npx knip --production` both exit 0 with no findings. No store member or editor action was removed, so the hand list is unchanged. | None. |
+| R6: exit-criteria greps | (this commit) | Output at `2b3ad1d2`, below. | Two do not pass, both listed in the hand-over above. |
+| R5(e), README part | (this commit) | One paragraph under Testing, Unit tests: what the unit suite checks as data, and that pixels and real gestures are checked only by e2e in the local gate. `docs.test.ts` passes. | The CLAUDE.md paragraph waits for Mike. |
+
+### R6 output, at `2b3ad1d2`
+
+1. Konva, `git grep -il konva -- . ':!docs/reviews'`: `src/test/docs.test.ts` only (the test that bans the word).
+2. A jsdom sniff in production code (files outside tests that read `userAgent` and name jsdom): none.
+3. `vi.mock` of `pixi.js`: `downsampledDropShadowFilter.test.ts`, `useFocusVeil.test.tsx`; of `@pixi/react`: `src/test/setup.ts`; of persistence modules: 6 files, all in `persistenceMockDebt`.
+4. `as never` with a word boundary in `src/editor/rendering`: 4 lines, all in `stage/items/imagePlaceholder.test.ts` (9, 20, 43, 51). Does not pass.
+5. A test declaring `rotatePoint`: none.
+6. `createElement('a')` outside tests: one line, `src/editor/io/download.ts:6`.
+7. `${item.id}` in `src/editor/io/svg`: none.
+8. `^subscribeTo\w+\(` in src: `stage/items/PixiTextContent.tsx:293`. Does not pass (Pixi Text is back since R1).
+9. Files that should be gone (`poc/`, `fonts/index.ts`, `fonts/fontRegistrations.ts`, `io/svg/documentFontBytes.ts`, `io/svg/fontOutlineProvider.ts`, `io/svg/downloadSvg.ts`, `scripts/check-e2e-hook-usage.mjs`, `src/App.test.tsx`, AGENTS.md): all gone but AGENTS.md, which D1 deletes once Mike agrees.
+10. "CI already has" under `.claude`: none.
+11. `grep -c TEMPORARY eslint.config.js`: 4, all PR 13b's (the two listener entries, 4.5; the hook test's `sizeDebt`, E9; `interactionGeometry.test.ts`'s `sizeDebt`, 5.1).
+12. `registerAvailableFont` in src: none.
+13. `.skip` or `.todo` on a test in src: none.
+14. ARCHITECTURE.md's map against `layerTable`: the D3 test in `docs.test.ts` passes.
