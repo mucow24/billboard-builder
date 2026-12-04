@@ -1,36 +1,42 @@
 import { z } from 'zod';
 
 import { documentToFileDto } from './documentCodec';
-import { normalizeProjectDocument } from './documentNormalizer';
+import { normalizeProjectDocument, type NoteClamped } from './documentNormalizer';
 import type { CanvasNode, ProjectDocument } from './documentTypes';
+
+// The schema checks the shape of a file only: which fields there are and of
+// what type. It holds no ranges. A number outside the range the editor keeps
+// it in is moved into it by the normalizer, and opening the file says so in
+// one console line (decision 16 of the plan to A); the file used to be
+// refused.
 
 const CanvasShadowSchema = z.object({
   color: z.string(),
-  blur: z.number().nonnegative(),
+  blur: z.number(),
   offsetX: z.number(),
   offsetY: z.number(),
-  opacity: z.number().min(0).max(1),
+  opacity: z.number(),
 });
 
 const ImageAdjustmentsSchema = z.object({
-  brightness: z.number().min(0).max(200),
-  contrast: z.number().min(0).max(100),
+  brightness: z.number(),
+  contrast: z.number(),
   tintColor: z.string(),
-  tintStrength: z.number().min(0).max(100),
+  tintStrength: z.number(),
 });
 
 const ImageCropRectSchema = z.object({
-  x: z.number().nonnegative(),
-  y: z.number().nonnegative(),
-  width: z.number().positive(),
-  height: z.number().positive(),
+  x: z.number(),
+  y: z.number(),
+  width: z.number(),
+  height: z.number(),
 });
 
 const ImageSourceTransformSchema = z.object({
   x: z.number(),
   y: z.number(),
-  width: z.number().positive(),
-  height: z.number().positive(),
+  width: z.number(),
+  height: z.number(),
   rotation: z.number(),
 });
 
@@ -41,22 +47,22 @@ const TextPaddingSchema = z.object({
   left: z.number(),
 });
 
-// The whole-number settings (counts, scanline pixels) are not required to be
-// whole here: a decimal typed into one used to be saved as typed, and a canvas
-// holding one must still open. The normalizer rounds them.
+// A decimal in a whole-number setting (counts, scanline pixels) is not an
+// error either: one typed into its box used to be saved as typed. The
+// normalizer rounds it, without a note.
 const BandsGeneratorParamsSchema = z.object({
   generatorType: z.literal('bands'),
   bandColorA: z.string(),
   bandColorB: z.string(),
   shadowColor: z.string(),
-  stripeCount: z.number().min(1),
+  stripeCount: z.number(),
   stripeAngle: z.number(),
-  stripeThickness: z.number().min(1),
-  stripeSpacingJitter: z.number().min(0),
+  stripeThickness: z.number(),
+  stripeSpacingJitter: z.number(),
   stripeOffset: z.number(),
-  stripeSkew: z.number().min(0),
-  stripeContrast: z.number().min(0).max(1),
-  stripeGlow: z.number().min(0).max(1),
+  stripeSkew: z.number(),
+  stripeContrast: z.number(),
+  stripeGlow: z.number(),
   seedOverride: z.number().nullable(),
   // Absent in files saved before the bands were centered; the normalizer then
   // keeps the layer on its old layout.
@@ -67,9 +73,9 @@ const BurstGeneratorParamsSchema = z.object({
   generatorType: z.literal('burst'),
   accentColor: z.string(),
   bandColorB: z.string(),
-  burstRays: z.number().min(1),
-  burstScale: z.number().min(0),
-  opacity: z.number().min(0).max(1),
+  burstRays: z.number(),
+  burstScale: z.number(),
+  opacity: z.number(),
   offsetX: z.number(),
   offsetY: z.number(),
   rotation: z.number(),
@@ -79,19 +85,19 @@ const ZigzagsGeneratorParamsSchema = z.object({
   generatorType: z.literal('zigzags'),
   accentColor: z.string(),
   bandColorA: z.string(),
-  count: z.number().min(0),
-  zigzagAmplitude: z.number().min(0),
-  thickness: z.number().min(0),
-  opacity: z.number().min(0).max(1),
+  count: z.number(),
+  zigzagAmplitude: z.number(),
+  thickness: z.number(),
+  opacity: z.number(),
   seedOverride: z.number().nullable(),
 });
 
 const FlatGridGeneratorParamsSchema = z.object({
   generatorType: z.literal('flatGrid'),
   accentColor: z.string(),
-  gridSpacingX: z.number().min(1),
-  gridSpacingY: z.number().min(1),
-  thickness: z.number().min(0),
+  gridSpacingX: z.number(),
+  gridSpacingY: z.number(),
+  thickness: z.number(),
   offsetX: z.number(),
   offsetY: z.number(),
   rotation: z.number(),
@@ -101,12 +107,12 @@ const PerspectiveGridGeneratorParamsSchema = z.object({
   generatorType: z.literal('perspectiveGrid'),
   bandColorB: z.string(),
   perspectiveHorizon: z.number(),
-  perspectiveDepth: z.number().min(1),
+  perspectiveDepth: z.number(),
   perspectiveNear: z.number(),
   perspectiveExtent: z.number(),
-  thickness: z.number().min(0),
-  perspectiveThicknessFalloff: z.number().min(0),
-  perspectiveRows: z.number().min(0),
+  thickness: z.number(),
+  perspectiveThicknessFalloff: z.number(),
+  perspectiveRows: z.number(),
 });
 
 const ScanlinesGeneratorParamsSchema = z.object({
@@ -114,20 +120,20 @@ const ScanlinesGeneratorParamsSchema = z.object({
   scanlineColor: z.string(),
   // Absent in files saved before opacity had its own setting; the normalizer
   // then takes it from the color's alpha.
-  opacity: z.number().min(0).max(1).optional(),
-  scanlineHeight: z.number().min(1),
-  scanlineSpacing: z.number().min(0),
+  opacity: z.number().optional(),
+  scanlineHeight: z.number(),
+  scanlineSpacing: z.number(),
 });
 
 const NoiseGeneratorParamsSchema = z.object({
   generatorType: z.literal('noise'),
-  intensity: z.number().min(0).max(1),
+  intensity: z.number(),
   seedOverride: z.number().nullable(),
 });
 
 const VignetteGeneratorParamsSchema = z.object({
   generatorType: z.literal('vignette'),
-  intensity: z.number().min(0).max(1),
+  intensity: z.number(),
 });
 
 // A missing type is off. A Shape Types toggle on two selected Shapes layers
@@ -147,13 +153,13 @@ const ShapesGeneratorParamsSchema = z.object({
   bandColorA: z.string(),
   bandColorB: z.string(),
   shapeTypes: ShapeTypesSchema,
-  count: z.number().min(0),
-  shapeMinSize: z.number().min(0),
-  shapeMaxSize: z.number().min(0),
-  rotation: z.number().min(0),
-  opacity: z.number().min(0).max(1),
-  shapeOutline: z.number().min(0),
-  shapeMix: z.number().min(0).max(1),
+  count: z.number(),
+  shapeMinSize: z.number(),
+  shapeMaxSize: z.number(),
+  rotation: z.number(),
+  opacity: z.number(),
+  shapeOutline: z.number(),
+  shapeMix: z.number(),
   seedOverride: z.number().nullable(),
 });
 
@@ -170,29 +176,29 @@ const GeneratorParamsSchema = z.discriminatedUnion('generatorType', [
 ]);
 
 const BaseCanvasItemSchema = z.object({
-  id: z.string().min(1),
+  id: z.string(),
   kind: z.enum(['text', 'image', 'rectangle', 'ellipse', 'ngon', 'polygon', 'line', 'generator']),
-  name: z.string().min(1),
+  name: z.string(),
   x: z.number(),
   y: z.number(),
-  width: z.number().nonnegative(),
-  height: z.number().nonnegative(),
+  width: z.number(),
+  height: z.number(),
   rotation: z.number(),
   scaleX: z.number(),
   scaleY: z.number(),
   locked: z.boolean(),
   lockAspectRatio: z.boolean().optional(),
   hidden: z.boolean(),
-  opacity: z.number().min(0).max(1),
+  opacity: z.number(),
   shadow: CanvasShadowSchema.optional(),
-  blurRadius: z.number().nonnegative().optional(),
+  blurRadius: z.number().optional(),
 });
 
 const TextCanvasItemSchema = BaseCanvasItemSchema.extend({
   kind: z.literal('text'),
   text: z.string(),
   fontFamily: z.string(),
-  fontSize: z.number().positive(),
+  fontSize: z.number(),
   fontStyle: z.enum(['normal', 'italic']),
   fontWeight: z.enum(['normal', 'bold']),
   underline: z.boolean().optional(),
@@ -207,15 +213,15 @@ const TextCanvasItemSchema = BaseCanvasItemSchema.extend({
   letterSpacing: z.number().optional(),
   padding: TextPaddingSchema.optional(),
   stroke: z.string().optional(),
-  strokeWidth: z.number().nonnegative().optional(),
+  strokeWidth: z.number().optional(),
 });
 
 const ImageCanvasItemSchema = BaseCanvasItemSchema.extend({
   kind: z.literal('image'),
   src: z.string(),
   mimeType: z.string(),
-  originalWidth: z.number().positive(),
-  originalHeight: z.number().positive(),
+  originalWidth: z.number(),
+  originalHeight: z.number(),
   crop: ImageCropRectSchema.optional(),
   sourceTransform: ImageSourceTransformSchema.optional(),
   mirrorHorizontal: z.boolean().optional(),
@@ -230,8 +236,8 @@ const RectangleCanvasItemSchema = BaseCanvasItemSchema.extend({
   gradientEnabled: z.boolean().optional(),
   gradientAngle: z.number().optional(),
   stroke: z.string(),
-  strokeWidth: z.number().nonnegative(),
-  cornerRadius: z.number().nonnegative(),
+  strokeWidth: z.number(),
+  cornerRadius: z.number(),
 });
 
 const EllipseCanvasItemSchema = BaseCanvasItemSchema.extend({
@@ -241,7 +247,7 @@ const EllipseCanvasItemSchema = BaseCanvasItemSchema.extend({
   gradientEnabled: z.boolean().optional(),
   gradientAngle: z.number().optional(),
   stroke: z.string(),
-  strokeWidth: z.number().nonnegative(),
+  strokeWidth: z.number(),
 });
 
 const NgonCanvasItemSchema = BaseCanvasItemSchema.extend({
@@ -251,8 +257,8 @@ const NgonCanvasItemSchema = BaseCanvasItemSchema.extend({
   gradientEnabled: z.boolean().optional(),
   gradientAngle: z.number().optional(),
   stroke: z.string(),
-  strokeWidth: z.number().nonnegative(),
-  sides: z.number().int().min(3),
+  strokeWidth: z.number(),
+  sides: z.number(),
 });
 
 const PolygonVertexSchema = z.object({
@@ -267,12 +273,12 @@ const PolygonCanvasItemSchema = BaseCanvasItemSchema.extend({
   gradientEnabled: z.boolean().optional(),
   gradientAngle: z.number().optional(),
   stroke: z.string(),
-  strokeWidth: z.number().nonnegative(),
+  strokeWidth: z.number(),
   // A closed polygon needs 3; an open one (a line) needs 2. The normalizer
-  // rebuilds a closed polygon that arrives with only 2.
-  vertices: z.array(PolygonVertexSchema).min(2),
+  // rebuilds one that arrives with fewer from its box.
+  vertices: z.array(PolygonVertexSchema),
   closed: z.boolean().optional(),
-  curveRadius: z.number().nonnegative().optional(),
+  curveRadius: z.number().optional(),
 });
 
 // The old saved shape of a line. Still accepted; the normalizer turns it into
@@ -280,7 +286,7 @@ const PolygonCanvasItemSchema = BaseCanvasItemSchema.extend({
 const LineCanvasItemSchema = BaseCanvasItemSchema.extend({
   kind: z.literal('line'),
   stroke: z.string(),
-  strokeWidth: z.number().positive(),
+  strokeWidth: z.number(),
   startX: z.number().optional(),
   startY: z.number().optional(),
   endX: z.number().optional(),
@@ -305,13 +311,13 @@ const CanvasItemSchema = z.discriminatedUnion('kind', [
 ]);
 
 const GroupFieldsSchema = z.object({
-  id: z.string().min(1),
+  id: z.string(),
   kind: z.literal('group'),
-  name: z.string().min(1),
+  name: z.string(),
   // The normalizer takes a group saved without them as unlocked and visible.
   locked: z.boolean().optional(),
   hidden: z.boolean().optional(),
-  opacity: z.number().min(0).max(1),
+  opacity: z.number(),
 });
 
 // A group holds nodes, so the node types refer to each other. TypeScript cannot
@@ -337,8 +343,8 @@ const ProjectFileSchema = z.object({
   version: z.literal(2),
   name: z.string().optional(),
   canvas: z.object({
-    width: z.number().positive(),
-    height: z.number().positive(),
+    width: z.number(),
+    height: z.number(),
     presetId: z.string().optional(),
   }),
   background: z.string(),
@@ -370,13 +376,31 @@ export type FileScanlinesParams = z.infer<typeof ScanlinesGeneratorParamsSchema>
 export type FileItem = z.infer<typeof CanvasItemSchema>;
 export type FileDocument = z.infer<typeof ProjectFileSchema>;
 
+/**
+ * Opens a document: a project file, the saved canvas or one in the library.
+ * Throws when it is not one. A value out of range does not stop it; it is
+ * moved into range, and the values that were are listed in one console line.
+ */
 export function parseProjectDocument(input: unknown): ProjectDocument {
-  return normalizeProjectDocument(ProjectFileSchema.parse(input));
+  const file = ProjectFileSchema.parse(input);
+  return reportingClamps((note) => normalizeProjectDocument(file, note));
 }
 
+/** Opens nodes copied to the clipboard or kept as a favourite, as `parseProjectDocument` opens a document. */
 export function parseCanvasNodes(input: unknown): CanvasNode[] {
   const nodes = z.array(CanvasNodeSchema).parse(input);
-  return normalizeProjectDocument({ version: 2, nodes }).nodes;
+  return reportingClamps((note) => normalizeProjectDocument({ version: 2, nodes }, note)).nodes;
+}
+
+function reportingClamps<T>(open: (note: NoteClamped) => T): T {
+  const clamped: string[] = [];
+  const opened = open((field) => clamped.push(field));
+  if (clamped.length > 0) {
+    console.warn(
+      `Opened with ${clamped.length} ${clamped.length === 1 ? 'value' : 'values'} out of range, each moved into range: ${clamped.join('; ')}.`,
+    );
+  }
+  return opened;
 }
 
 export function serializeProjectDocument(document: ProjectDocument): string {

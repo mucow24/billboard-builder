@@ -58,22 +58,64 @@ import {
   rectanglePolygonVertices,
 } from './polygonVertices';
 
-function clampDimension(value: number): number {
-  return clampFinite(value, 1, 1);
+/**
+ * Takes note of a field whose number lay outside the range it is kept in, and
+ * so was moved into it, or of an id or a name that was empty and was replaced.
+ * The schema checks only the shape of a file, so this is where such a value
+ * stops: opening a file lists them in one console line (decision 16 of the
+ * plan to A; see `parseProjectDocument`). The editor's own documents pass
+ * `ignoreClamps`.
+ */
+export type NoteClamped = (field: string) => void;
+
+const ignoreClamps: NoteClamped = () => {};
+
+/** `clampFinite`, noting `field` when a finite value had to move. A missing one takes the fallback unnoted. */
+function clampNoted(
+  note: NoteClamped,
+  field: string,
+  value: number | undefined,
+  fallback: number,
+  min?: number,
+  max?: number,
+): number {
+  const clamped = clampFinite(value, fallback, min, max);
+  if (value !== undefined && Number.isFinite(value) && clamped !== value) note(field);
+  return clamped;
+}
+
+/** Notes each of `keys` whose finite number in `saved` is not the one it became. */
+function noteMoved<K extends string>(
+  note: NoteClamped,
+  prefix: string,
+  saved: Partial<Record<K, unknown>> | undefined,
+  normalized: Record<K, number>,
+  keys: readonly K[],
+): void {
+  for (const key of keys) {
+    const value = saved?.[key];
+    if (typeof value === 'number' && Number.isFinite(value) && value !== normalized[key]) {
+      note(`${prefix}.${key}`);
+    }
+  }
+}
+
+function clampDimension(value: number, note: NoteClamped = ignoreClamps, field = ''): number {
+  return clampNoted(note, field, value, 1, 1);
 }
 
 /**
  * A canvas width or height: whole pixels from 1 to `MAX_CANVAS_DIMENSION`
  * (see there for why it is capped). An infinite size is the largest one.
  */
-export function normalizeCanvasDimension(value: number): number {
+export function normalizeCanvasDimension(value: number, note: NoteClamped = ignoreClamps, field = ''): number {
   if (value === Number.POSITIVE_INFINITY) return MAX_CANVAS_DIMENSION;
-  return Math.round(clampFinite(value, 1, 1, MAX_CANVAS_DIMENSION));
+  return Math.round(clampNoted(note, field, value, 1, 1, MAX_CANVAS_DIMENSION));
 }
 
 /** A line is only its stroke, so it never goes to 0 (see `MIN_LINE_STROKE_WIDTH`). */
-function clampLineStrokeWidth(value: number): number {
-  return clampFinite(value, 1, MIN_LINE_STROKE_WIDTH);
+function clampLineStrokeWidth(value: number, note: NoteClamped): number {
+  return clampNoted(note, 'strokeWidth', value, 1, MIN_LINE_STROKE_WIDTH);
 }
 
 /**
@@ -94,11 +136,11 @@ function normalizeScale(value: number): number {
   return scale > 0 ? scale : 1;
 }
 
-function clampOpacity(value: number, fallback = 1): number {
-  return clampFinite(value, fallback, 0, 1);
+function clampOpacity(value: number, note: NoteClamped, field = 'opacity', fallback = 1): number {
+  return clampNoted(note, field, value, fallback, 0, 1);
 }
 
-function normalizeShadow(shadow: Partial<CanvasShadow> | undefined): CanvasShadow {
+function normalizeShadow(shadow: Partial<CanvasShadow> | undefined, note: NoteClamped): CanvasShadow {
   const nextShadow = {
     ...DEFAULT_ITEM_SHADOW,
     ...(shadow ?? {}),
@@ -106,10 +148,10 @@ function normalizeShadow(shadow: Partial<CanvasShadow> | undefined): CanvasShado
 
   return {
     color: nextShadow.color,
-    blur: clampFinite(nextShadow.blur, DEFAULT_ITEM_SHADOW.blur, 0),
+    blur: clampNoted(note, 'shadow.blur', nextShadow.blur, DEFAULT_ITEM_SHADOW.blur, 0),
     offsetX: clampFinite(nextShadow.offsetX, DEFAULT_ITEM_SHADOW.offsetX),
     offsetY: clampFinite(nextShadow.offsetY, DEFAULT_ITEM_SHADOW.offsetY),
-    opacity: clampOpacity(nextShadow.opacity, DEFAULT_ITEM_SHADOW.opacity),
+    opacity: clampOpacity(nextShadow.opacity, note, 'shadow.opacity', DEFAULT_ITEM_SHADOW.opacity),
   };
 }
 
@@ -193,33 +235,88 @@ function normalizeImageSourceTransform(
   };
 }
 
+type NumberRange = readonly [min: number, max: number];
+
+type NumberKeys<T> = { [K in keyof T]-?: T[K] extends number ? K : never }[keyof T];
+
+/**
+ * The range each generator setting is kept in when a file opens. These are
+ * the bounds the file schema checked until decision 16, when a value outside
+ * them stopped the file from opening; now it opens with the value moved into
+ * them. They are looser than a box's `textMin` where files could hold less: a
+ * Shapes or Zigzags count of 0 draws nothing, and opens as 0. Step B4 of the
+ * plan to A moves them into each generator's field list.
+ */
+const GENERATOR_PARAM_RANGES: {
+  readonly [P in GeneratorParams as P['generatorType']]: { readonly [K in NumberKeys<P>]?: NumberRange };
+} = {
+  bands: {
+    stripeCount: [1, Infinity],
+    stripeThickness: [1, Infinity],
+    stripeSpacingJitter: [0, Infinity],
+    stripeSkew: [0, Infinity],
+    stripeContrast: [0, 1],
+    stripeGlow: [0, 1],
+  },
+  burst: { burstRays: [1, Infinity], burstScale: [0, Infinity], opacity: [0, 1] },
+  zigzags: { count: [0, Infinity], zigzagAmplitude: [0, Infinity], thickness: [0, Infinity], opacity: [0, 1] },
+  flatGrid: { gridSpacingX: [1, Infinity], gridSpacingY: [1, Infinity], thickness: [0, Infinity] },
+  perspectiveGrid: {
+    perspectiveDepth: [1, Infinity],
+    thickness: [0, Infinity],
+    perspectiveThicknessFalloff: [0, Infinity],
+    perspectiveRows: [0, Infinity],
+  },
+  scanlines: { opacity: [0, 1], scanlineHeight: [1, Infinity], scanlineSpacing: [0, Infinity] },
+  noise: { intensity: [0, 1] },
+  vignette: { intensity: [0, 1] },
+  shapes: {
+    count: [0, Infinity],
+    shapeMinSize: [0, Infinity],
+    shapeMaxSize: [0, Infinity],
+    rotation: [0, Infinity],
+    opacity: [0, 1],
+    shapeOutline: [0, Infinity],
+    shapeMix: [0, 1],
+  },
+};
+
 /**
  * Rounds the whole-number settings of a generator layer: the fields its
  * generator marks `integer`. A decimal typed into one used to be stored as
  * typed, so a saved canvas may hold one. A setting above the largest value its
  * box accepts is brought down to it: the counts used to take any number, and
  * a layer saved with a huge one froze the tab while drawing on every reload.
- * Returns the same object when there is nothing to change, so the layer is not
- * drawn again after every edit.
+ * Then every setting is moved into its range (`GENERATOR_PARAM_RANGES`). Both
+ * are noted; the rounding is not. Returns the same object when there is
+ * nothing to change, so the layer is not drawn again after every edit.
  */
-function roundWholeNumberParams<T extends FileGeneratorParams>(params: T): T {
-  let rounded: Record<string, unknown> | null = null;
-  for (const field of getGenerator(params.generatorType)?.fields ?? []) {
-    if (!field.integer) {
-      continue;
-    }
-    const value = (params as unknown as Record<string, unknown>)[field.key];
+function repairNumberParams<T extends FileGeneratorParams>(params: T, note: NoteClamped): T {
+  const saved = params as unknown as Record<string, unknown>;
+  const ranges: { readonly [key: string]: NumberRange | undefined } =
+    GENERATOR_PARAM_RANGES[params.generatorType];
+  const integerMax = new Map(
+    (getGenerator(params.generatorType)?.fields ?? []).flatMap((field): [string, number][] =>
+      field.integer ? [[field.key, field.textMax ?? Infinity]] : [],
+    ),
+  );
+  let repaired: Record<string, unknown> | null = null;
+  for (const key of new Set([...integerMax.keys(), ...Object.keys(ranges)])) {
+    const value = saved[key];
     if (typeof value !== 'number' || !Number.isFinite(value)) {
       continue;
     }
-    const max = field.textMax ?? Infinity;
-    const repaired = Math.min(Math.round(value), max);
-    if (repaired !== value) {
-      rounded ??= { ...params };
-      rounded[field.key] = repaired;
+    const max = integerMax.get(key);
+    const rounded = max === undefined ? value : Math.round(value);
+    const [rangeMin, rangeMax] = ranges[key] ?? [-Infinity, Infinity];
+    const next = Math.max(rangeMin, Math.min(rangeMax, max ?? Infinity, rounded));
+    if (next !== rounded) note(`generatorParams.${key}`);
+    if (next !== value) {
+      repaired ??= { ...params };
+      repaired[key] = next;
     }
   }
-  return rounded ? (rounded as unknown as T) : params;
+  return repaired ? (repaired as unknown as T) : params;
 }
 
 /**
@@ -247,7 +344,7 @@ function fillToggleGroupParams<T extends FileGeneratorParams>(params: T): T {
 }
 
 /**
- * Whole-number settings are rounded (see `roundWholeNumberParams`), and
+ * Numbers are rounded and moved into range (see `repairNumberParams`), and
  * on/off sets made whole (see `fillToggleGroupParams`).
  *
  * Scanlines used to carry their transparency in the color's alpha digits.
@@ -257,26 +354,20 @@ function fillToggleGroupParams<T extends FileGeneratorParams>(params: T): T {
  * Diagonal bands saved before the bands were centered on the item keep their
  * old layout, so they look the same too.
  */
-function normalizeGeneratorParams(savedParams: FileGeneratorParams): GeneratorParams {
-  const params = fillToggleGroupParams(roundWholeNumberParams(savedParams));
+function normalizeGeneratorParams(savedParams: FileGeneratorParams, note: NoteClamped): GeneratorParams {
+  const params = fillToggleGroupParams(repairNumberParams(savedParams, note));
   if (params.generatorType === 'bands') {
     return hasStripeCentered(params) ? params : { ...params, stripeCentered: false };
   }
-  if (params.generatorType !== 'scanlines') {
+  if (params.generatorType !== 'scanlines' || hasFiniteOpacity(params)) {
     return params;
-  }
-  if (hasFiniteOpacity(params)) {
-    const opacity = Math.max(0, Math.min(1, params.opacity));
-    // The same object when nothing changes, so the layer is not drawn again
-    // after every edit (see `roundWholeNumberParams`).
-    return opacity === params.opacity ? params : { ...params, opacity };
   }
   const { alpha, color } = splitColorAlpha(params.scanlineColor);
   return { ...params, scanlineColor: color, opacity: alpha };
 }
 
 // These two say a layer's settings are already whole, so it can be returned
-// as it is (see `roundWholeNumberParams` on why the same object matters).
+// as it is (see `repairNumberParams` on why the same object matters).
 
 function hasStripeCentered(params: FileBandsParams): params is FileBandsParams & { stripeCentered: boolean } {
   return typeof params.stripeCentered === 'boolean';
@@ -291,16 +382,18 @@ function hasFiniteOpacity(params: FileScanlinesParams): params is FileScanlinesP
  * rest field by field from the file, so a field the types add and nothing
  * here fills is a compile error, not a value quietly carried over.
  *
- * A polygon, a line and a generator then pin their box (see there).
+ * A polygon, a line and a generator then pin their box (see there). An empty
+ * id is replaced by a new one, and an empty name by `defaultName`, the name a
+ * new item of the kind gets.
  */
-function normalizeBase(item: FileBaseItem): Omit<BaseCanvasItem, 'kind'> {
+function normalizeBase(item: FileBaseItem, note: NoteClamped, defaultName: string): Omit<BaseCanvasItem, 'kind'> {
   return {
-    id: item.id,
-    name: item.name,
+    id: nonEmpty(item.id, note, 'id') ?? crypto.randomUUID(),
+    name: nonEmpty(item.name, note, 'name') ?? defaultName,
     x: clampFinite(item.x, 0),
     y: clampFinite(item.y, 0),
-    width: clampDimension(item.width),
-    height: clampDimension(item.height),
+    width: clampDimension(item.width, note, 'width'),
+    height: clampDimension(item.height, note, 'height'),
     rotation: clampFinite(item.rotation, 0),
     scaleX: normalizeScale(item.scaleX),
     scaleY: normalizeScale(item.scaleY),
@@ -310,10 +403,17 @@ function normalizeBase(item: FileBaseItem): Omit<BaseCanvasItem, 'kind'> {
     locked: Boolean(item.locked),
     lockAspectRatio: Boolean(item.lockAspectRatio),
     hidden: Boolean(item.hidden),
-    opacity: clampOpacity(item.opacity),
-    shadow: normalizeShadow(item.shadow),
-    blurRadius: clampFinite(item.blurRadius ?? 0, 0, 0),
+    opacity: clampOpacity(item.opacity, note),
+    shadow: normalizeShadow(item.shadow, note),
+    blurRadius: clampNoted(note, 'blurRadius', item.blurRadius, 0, 0),
   };
+}
+
+/** The id or name, or undefined, noted, when it is empty. */
+function nonEmpty(value: string, note: NoteClamped, field: string): string | undefined {
+  if (typeof value === 'string' && value.length > 0) return value;
+  note(field);
+  return undefined;
 }
 
 function normalizeGradientFill(item: {
@@ -330,14 +430,14 @@ function normalizeGradientFill(item: {
   };
 }
 
-function normalizeText(item: FileTextItem): TextCanvasItem {
+function normalizeText(item: FileTextItem, note: NoteClamped): TextCanvasItem {
   return {
-    ...normalizeBase(item),
+    ...normalizeBase(item, note, 'Text'),
     ...normalizeGradientFill(item),
     kind: 'text',
     text: item.text,
     fontFamily: item.fontFamily,
-    fontSize: clampFinite(item.fontSize, 1, 1),
+    fontSize: clampNoted(note, 'fontSize', item.fontSize, 1, 1),
     fontStyle: item.fontStyle,
     fontWeight: item.fontWeight,
     // Text saved before it had these has neither field.
@@ -353,16 +453,29 @@ function normalizeText(item: FileTextItem): TextCanvasItem {
     padding: normalizeTextPadding(item.padding),
     // Text saved before it had an outline has neither field.
     stroke: typeof item.stroke === 'string' ? item.stroke : DEFAULT_TEXT_STROKE,
-    strokeWidth: clampFinite(item.strokeWidth ?? 0, 0, 0),
+    strokeWidth: clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0),
   };
 }
 
-function normalizeImage(item: FileImageItem): ImageCanvasItem {
-  const base = normalizeBase(item);
-  const originalWidth = clampFinite(item.originalWidth, 1, 1);
-  const originalHeight = clampFinite(item.originalHeight, 1, 1);
+function normalizeImage(item: FileImageItem, note: NoteClamped): ImageCanvasItem {
+  const base = normalizeBase(item, note, 'Image');
+  const originalWidth = clampNoted(note, 'originalWidth', item.originalWidth, 1, 1);
+  const originalHeight = clampNoted(note, 'originalHeight', item.originalHeight, 1, 1);
   const crop = normalizeImageCrop(item.crop, originalWidth, originalHeight);
+  noteMoved(note, 'crop', item.crop, crop, ['x', 'y', 'width', 'height']);
   const mirrorHorizontal = Boolean(item.mirrorHorizontal);
+  const sourceTransform = normalizeImageSourceTransform(
+    item.sourceTransform,
+    crop,
+    base.width,
+    base.height,
+    mirrorHorizontal,
+    originalWidth,
+    originalHeight,
+  );
+  noteMoved(note, 'sourceTransform', item.sourceTransform, sourceTransform, ['width', 'height']);
+  const adjustments = normalizeImageAdjustments(item.adjustments);
+  noteMoved(note, 'adjustments', item.adjustments, adjustments, ['brightness', 'contrast', 'tintStrength']);
   return {
     ...base,
     kind: 'image',
@@ -371,50 +484,45 @@ function normalizeImage(item: FileImageItem): ImageCanvasItem {
     originalWidth,
     originalHeight,
     crop,
-    sourceTransform: normalizeImageSourceTransform(
-      item.sourceTransform,
-      crop,
-      base.width,
-      base.height,
-      mirrorHorizontal,
-      originalWidth,
-      originalHeight,
-    ),
+    sourceTransform,
     mirrorHorizontal,
     preserveAspectRatio: Boolean(item.preserveAspectRatio),
-    adjustments: normalizeImageAdjustments(item.adjustments),
+    adjustments,
   };
 }
 
-function normalizeRectangle(item: FileRectangleItem): RectangleCanvasItem {
+function normalizeRectangle(item: FileRectangleItem, note: NoteClamped): RectangleCanvasItem {
   return {
-    ...normalizeBase(item),
+    ...normalizeBase(item, note, 'Rectangle'),
     ...normalizeGradientFill(item),
     kind: 'rectangle',
     stroke: item.stroke,
-    strokeWidth: clampFinite(item.strokeWidth, 0, 0),
-    cornerRadius: clampFinite(item.cornerRadius, 0, 0),
+    strokeWidth: clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0),
+    cornerRadius: clampNoted(note, 'cornerRadius', item.cornerRadius, 0, 0),
   };
 }
 
-function normalizeEllipse(item: FileEllipseItem): EllipseCanvasItem {
+function normalizeEllipse(item: FileEllipseItem, note: NoteClamped): EllipseCanvasItem {
   return {
-    ...normalizeBase(item),
+    ...normalizeBase(item, note, 'Ellipse'),
     ...normalizeGradientFill(item),
     kind: 'ellipse',
     stroke: item.stroke,
-    strokeWidth: clampFinite(item.strokeWidth, 0, 0),
+    strokeWidth: clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0),
   };
 }
 
-function normalizeNgon(item: FileNgonItem): NgonCanvasItem {
+function normalizeNgon(item: FileNgonItem, note: NoteClamped): NgonCanvasItem {
+  // A whole number of sides, at least 3.
+  const sides = Math.max(3, Math.trunc(clampFinite(item.sides, 6, 3)));
+  if (Number.isFinite(item.sides) && sides !== item.sides) note('sides');
   return {
-    ...normalizeBase(item),
+    ...normalizeBase(item, note, 'N-gon'),
     ...normalizeGradientFill(item),
     kind: 'ngon',
     stroke: item.stroke,
-    strokeWidth: clampFinite(item.strokeWidth, 0, 0),
-    sides: Math.max(3, Math.trunc(clampFinite(item.sides, 6, 3))),
+    strokeWidth: clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0),
+    sides,
   };
 }
 
@@ -432,13 +540,13 @@ function polygonBox(
   return { ...polygonBounds(vertices), rotation: 0, scaleX: 1, scaleY: 1 };
 }
 
-function normalizePolygon(item: FilePolygonItem): PolygonCanvasItem {
+function normalizePolygon(item: FilePolygonItem, note: NoteClamped): PolygonCanvasItem {
   // Vertices are the geometry source of truth: clamp them finite, rebuild
   // them from the item's box if the list degenerated below the floor (a
   // rectangle ring when closed, the box's diagonal when open), and
   // re-derive the AABB in x/y/width/height.
-  const base = normalizeBase(item);
   const closed = item.closed !== false;
+  const base = normalizeBase(item, note, closed ? 'Polygon' : 'Line');
   const fallbackVertices = closed
     ? rectanglePolygonVertices(base.x, base.y, base.width, base.height)
     : [
@@ -449,8 +557,9 @@ function normalizePolygon(item: FilePolygonItem): PolygonCanvasItem {
     x: clampFinite(vertex?.x, 0),
     y: clampFinite(vertex?.y, 0),
   }));
-  const vertices =
-    clampedVertices.length >= polygonMinVertices(closed) ? clampedVertices : fallbackVertices;
+  const enoughVertices = clampedVertices.length >= polygonMinVertices(closed);
+  if (!enoughVertices) note('vertices');
+  const vertices = enoughVertices ? clampedVertices : fallbackVertices;
   return {
     ...base,
     ...normalizeGradientFill(item),
@@ -459,21 +568,23 @@ function normalizePolygon(item: FilePolygonItem): PolygonCanvasItem {
     stroke: item.stroke,
     // A line is only its stroke, so it never goes to 0; a closed polygon
     // can drop its outline entirely.
-    strokeWidth: closed ? clampFinite(item.strokeWidth, 0, 0) : clampLineStrokeWidth(item.strokeWidth),
+    strokeWidth: closed
+      ? clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0)
+      : clampLineStrokeWidth(item.strokeWidth, note),
     vertices,
     closed,
-    curveRadius: clampFinite(item.curveRadius ?? 0, 0, 0),
+    curveRadius: clampNoted(note, 'curveRadius', item.curveRadius, 0, 0),
   };
 }
 
 /** A line saved in the old format (start and end point, no fill), as a two-vertex open polygon. */
-function normalizeLegacyLine(item: FileLineItem): PolygonCanvasItem {
+function normalizeLegacyLine(item: FileLineItem, note: NoteClamped): PolygonCanvasItem {
   const vertices = [
     { x: clampFinite(item.startX, item.x), y: clampFinite(item.startY, item.y) },
     { x: clampFinite(item.endX, item.x + item.width), y: clampFinite(item.endY, item.y + item.height) },
   ];
   return {
-    ...normalizeBase(item),
+    ...normalizeBase(item, note, 'Line'),
     ...polygonBox(vertices),
     kind: 'polygon',
     // Part of the polygon model, never painted on an open chain.
@@ -483,16 +594,16 @@ function normalizeLegacyLine(item: FileLineItem): PolygonCanvasItem {
     gradientAngle: 0,
     stroke: item.stroke,
     // A line saved in the old format was never drawn thinner than 1.
-    strokeWidth: clampDimension(item.strokeWidth),
+    strokeWidth: clampDimension(item.strokeWidth, note, 'strokeWidth'),
     vertices,
     closed: false,
     curveRadius: 0,
   };
 }
 
-function normalizeGenerator(item: FileGeneratorItem): GeneratorCanvasItem {
+function normalizeGenerator(item: FileGeneratorItem, note: NoteClamped): GeneratorCanvasItem {
   return {
-    ...normalizeBase(item),
+    ...normalizeBase(item, note, getGenerator(item.generatorParams.generatorType)?.label ?? 'Generator'),
     // A generator covers the canvas: it is drawn from the origin, unturned
     // and unscaled, so its box is pinned there. No control moves, turns or
     // scales one, but a file, a favourite or an older Duplicate can hold a
@@ -506,53 +617,60 @@ function normalizeGenerator(item: FileGeneratorItem): GeneratorCanvasItem {
     scaleY: 1,
     kind: 'generator',
     seed: clampFinite(item.seed, 0),
-    generatorParams: normalizeGeneratorParams(item.generatorParams),
+    generatorParams: normalizeGeneratorParams(item.generatorParams, note),
   };
+}
+
+/** Notes for one node: each field is named after it, as `rectangle "Logo" opacity`. */
+function noteFor(node: { kind: string; name: string }, note: NoteClamped): NoteClamped {
+  return note === ignoreClamps ? ignoreClamps : (field) => note(`${node.kind} ${JSON.stringify(node.name)} ${field}`);
 }
 
 /**
  * Normalize one item. Also the single place a line saved in the old format
  * becomes a two-vertex open polygon.
  */
-export function normalizeCanvasItem(item: FileItem): CanvasItem {
+export function normalizeCanvasItem(item: FileItem, note: NoteClamped = ignoreClamps): CanvasItem {
+  const noteField = noteFor(item, note);
   switch (item.kind) {
     case 'text':
-      return normalizeText(item);
+      return normalizeText(item, noteField);
     case 'image':
-      return normalizeImage(item);
+      return normalizeImage(item, noteField);
     case 'rectangle':
-      return normalizeRectangle(item);
+      return normalizeRectangle(item, noteField);
     case 'ellipse':
-      return normalizeEllipse(item);
+      return normalizeEllipse(item, noteField);
     case 'ngon':
-      return normalizeNgon(item);
+      return normalizeNgon(item, noteField);
     case 'polygon':
-      return normalizePolygon(item);
+      return normalizePolygon(item, noteField);
     case 'line':
-      return normalizeLegacyLine(item);
+      return normalizeLegacyLine(item, noteField);
     case 'generator':
-      return normalizeGenerator(item);
+      return normalizeGenerator(item, noteField);
   }
 }
 
-function normalizeCanvasNode(node: FileNode): CanvasNode {
+function normalizeCanvasNode(node: FileNode, note: NoteClamped): CanvasNode {
   if (node.kind === 'group') {
+    const noteField = noteFor(node, note);
     const normalizedGroupNode: GroupNode = {
-      id: typeof node.id === 'string' && node.id.length > 0 ? node.id : crypto.randomUUID(),
+      id: nonEmpty(node.id, noteField, 'id') ?? crypto.randomUUID(),
       kind: 'group',
-      name: typeof node.name === 'string' && node.name.length > 0 ? node.name : 'Group',
+      name: nonEmpty(node.name, noteField, 'name') ?? 'Group',
       locked: Boolean(node.locked),
       hidden: Boolean(node.hidden),
-      opacity: clampOpacity(node.opacity),
-      children: Array.isArray(node.children) ? node.children.map(normalizeCanvasNode) : [],
+      opacity: clampOpacity(node.opacity, noteField),
+      children: Array.isArray(node.children) ? node.children.map((child) => normalizeCanvasNode(child, note)) : [],
     };
     return normalizedGroupNode;
   }
-  return normalizeCanvasItem(node);
+  return normalizeCanvasItem(node, note);
 }
 
-function normalizeCanvasNodes(nodes: FileNode[]): CanvasNode[] {
-  return normalizeLeafZIndices(nodes.map(normalizeCanvasNode));
+function normalizeCanvasNodes(nodes: FileNode[], note: NoteClamped): CanvasNode[] {
+  return normalizeLeafZIndices(nodes.map((node) => normalizeCanvasNode(node, note)));
 }
 
 function normalizeDocumentFonts(
@@ -572,15 +690,20 @@ function normalizeDocumentFonts(
 // which is one too. Anything left out takes the new document's value.
 type ProjectInput = Partial<FileDocument> | undefined;
 
+/**
+ * The document a file or a command describes, with every value in its range.
+ * `note` hears of each value that was not (see `NoteClamped`).
+ */
 export function normalizeProjectDocument(
-  input: ProjectInput
+  input: ProjectInput,
+  note: NoteClamped = ignoreClamps,
 ): ProjectDocument {
   const baseDocument = createDefaultProjectDocument();
   const projectInput = input ?? {};
   const rawNodes = projectInput.nodes ?? [];
   const canvas = {
-    width: normalizeCanvasDimension(input?.canvas?.width ?? baseDocument.canvas.width),
-    height: normalizeCanvasDimension(input?.canvas?.height ?? baseDocument.canvas.height),
+    width: normalizeCanvasDimension(input?.canvas?.width ?? baseDocument.canvas.width, note, 'canvas width'),
+    height: normalizeCanvasDimension(input?.canvas?.height ?? baseDocument.canvas.height, note, 'canvas height'),
     presetId:
       typeof input?.canvas?.presetId === 'string' ? input.canvas.presetId : undefined,
   };
@@ -589,7 +712,7 @@ export function normalizeProjectDocument(
   // was made on; the canvas would draw it full-size while the SVG export and
   // hit testing read the stale box.
   const normalizedNodes = updateGeneratorItemSizes(
-    normalizeCanvasNodes(rawNodes),
+    normalizeCanvasNodes(rawNodes, note),
     canvas.width,
     canvas.height,
   );

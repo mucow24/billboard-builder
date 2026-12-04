@@ -818,12 +818,18 @@ describe('document normalizer', () => {
     expect((normalized.nodes[1] as GeneratorCanvasItem).generatorParams).toBe(shapes.generatorParams);
   });
 
-  // Every number setting of every generator, set to a decimal: the ones the
-  // inspector marks as whole numbers come back rounded, the others untouched.
+  // Every number setting of every generator, set to a decimal its box accepts:
+  // the ones the inspector marks as whole numbers come back rounded, the
+  // others untouched.
   const numberFields = getAllGenerators().flatMap((spec) =>
     spec.fields
       .filter((field) => field.type === 'range')
-      .map((field) => ({ generatorType: spec.type, key: field.key, integer: Boolean(field.integer) })),
+      .map((field) => ({
+        generatorType: spec.type,
+        key: field.key,
+        integer: Boolean(field.integer),
+        decimal: Math.max(field.textMin ?? 0, 0) + 0.25,
+      })),
   );
 
   it.each(numberFields.filter((field) => field.integer))(
@@ -847,9 +853,9 @@ describe('document normalizer', () => {
 
   it.each(numberFields.filter((field) => !field.integer))(
     'leaves a decimal in the setting $key of a $generatorType layer',
-    ({ generatorType, key }) => {
+    ({ generatorType, key, decimal }) => {
       const layer = createGeneratorItem(generatorType, 1024, 1024);
-      const decimalParams = { ...layer.generatorParams, [key]: 0.25 };
+      const decimalParams = { ...layer.generatorParams, [key]: decimal };
 
       const normalized = normalizeProjectDocument({
         version: 2,
@@ -857,7 +863,7 @@ describe('document normalizer', () => {
         fonts: [],
       });
 
-      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({ [key]: 0.25 });
+      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({ [key]: decimal });
     },
   );
 
