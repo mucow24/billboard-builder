@@ -62,8 +62,11 @@ function browserLanguage(): string | undefined {
  * place. The bundled Linefont is one: its substituted glyphs are the segments of a
  * line chart, which the chaining stacks into a line. Such a font gets no
  * substitutions at all: its characters' own glyphs are closer to the canvas.
+ * With HarfBuzz the table is read by `shape`'s `chainsGlyphs`, which also
+ * finds such lookups inside Extension lookups; opentype.js, which the port
+ * reads it with, does not parse those.
  */
-function chainsGlyphs(font: opentype.Font): boolean {
+function portChainsGlyphs(font: opentype.Font): boolean {
   const lookups = (font.tables.gpos as { lookups?: { lookupType?: number }[] } | undefined)?.lookups;
   return Array.isArray(lookups) && lookups.some((lookup) => lookup?.lookupType === 3);
 }
@@ -73,11 +76,12 @@ function substitutionsOf(
   font: opentype.Font,
   shapingFont: (() => ShapingFont) | undefined,
 ): (text: string) => TextSubstitutions | null {
-  if (chainsGlyphs(font)) return () => null;
   if (shapingFont) {
     const shaping = shapingFont();
+    if (shaping.chainsGlyphs) return () => null;
     return (text) => shapeText(shaping, text, browserLanguage());
   }
+  if (portChainsGlyphs(font)) return () => null;
   const port = createTextSubstitutions(font);
   // The port moves the pen by each glyph's advance, on the baseline.
   return (text) =>

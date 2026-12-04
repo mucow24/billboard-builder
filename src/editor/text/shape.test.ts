@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { loadBundledFontBytes } from '../../test/bundledFonts';
 import { parseOutlineFont } from './glyphOutline';
-import { createShapingFont, SHAPING_FEATURES, scriptsOf, shapeText, type ShapingFont } from './shape';
+import { chainsGlyphs, createShapingFont, SHAPING_FEATURES, scriptsOf, shapeText, type ShapingFont } from './shape';
 import { type HarfBuzz, loadShaper } from './shaper';
 import { lineSubstitutions } from './svgTextGlyphs';
 
@@ -198,6 +198,39 @@ describe('shapeText', () => {
     // sa + virama + ta is one glyph.
     expect(shaped![2]).toHaveLength(1);
     expect(shaped![3]).toEqual([]);
+  });
+});
+
+describe('chainsGlyphs', () => {
+  /** A GPOS table with one lookup of `type`; for an Extension lookup (9), wrapping `wrapped`. */
+  function gposWith(type: number, wrapped = 0): Uint8Array {
+    const words = [
+      // Version 1.0, no scripts or features, the lookup list at 10.
+      1, 0, 0, 0, 10,
+      // The lookup list: one lookup, 4 bytes on.
+      1, 4,
+      // The lookup: its type, no flags, one subtable 8 bytes on.
+      type, 0, 1, 8,
+      // The subtable: format 1, the type an Extension wraps, a 32-bit offset.
+      1, wrapped, 0, 0,
+    ];
+    const bytes = new Uint8Array(words.length * 2);
+    words.forEach((word, index) => new DataView(bytes.buffer).setUint16(index * 2, word));
+    return bytes;
+  }
+
+  it('finds cursive attachment, also inside an Extension lookup', () => {
+    expect(chainsGlyphs(gposWith(3))).toBe(true);
+    expect(chainsGlyphs(gposWith(9, 3))).toBe(true);
+    expect(chainsGlyphs(gposWith(9, 2))).toBe(false);
+    expect(chainsGlyphs(gposWith(4))).toBe(false);
+    expect(chainsGlyphs(undefined)).toBe(false);
+    expect(chainsGlyphs(gposWith(9, 3).slice(0, 20))).toBe(false);
+  });
+
+  it('finds it in Linefont, and not in Barlow', () => {
+    expect(shaping('Linefont-Regular.ttf').chainsGlyphs).toBe(true);
+    expect(shaping('Barlow-Regular.ttf').chainsGlyphs).toBe(false);
   });
 });
 

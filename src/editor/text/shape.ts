@@ -148,6 +148,35 @@ export interface ShapingFont {
   readonly hb: HarfBuzz;
   readonly font: HarfBuzzFont;
   readonly unitsPerEm: number;
+  /** The font chains glyphs with cursive attachment: see `chainsGlyphs`. */
+  readonly chainsGlyphs: boolean;
+}
+
+const CURSIVE_ATTACHMENT = 3;
+const EXTENSION = 9;
+
+/**
+ * Whether a GPOS table has a lookup of cursive attachment (type 3), also
+ * wrapped in an Extension lookup (type 9, whose subtables name the type they
+ * wrap): each glyph is moved, up and down too, to where the one before it
+ * ends. Read from the table's bytes; a table that ends early is read as far
+ * as it goes.
+ */
+export function chainsGlyphs(gpos: Uint8Array | undefined): boolean {
+  if (!gpos || gpos.byteLength < 10) return false;
+  const view = new DataView(gpos.buffer, gpos.byteOffset, gpos.byteLength);
+  const u16 = (at: number) => (at + 2 <= view.byteLength ? view.getUint16(at) : 0);
+  const lookupList = u16(8);
+  for (let index = 0; index < u16(lookupList); index += 1) {
+    const lookup = lookupList + u16(lookupList + 2 + index * 2);
+    const type = u16(lookup);
+    if (type === CURSIVE_ATTACHMENT) return true;
+    if (type !== EXTENSION) continue;
+    for (let subtable = 0; subtable < u16(lookup + 4); subtable += 1) {
+      if (u16(lookup + u16(lookup + 6 + subtable * 2) + 2) === CURSIVE_ATTACHMENT) return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -156,7 +185,12 @@ export interface ShapingFont {
  */
 export function createShapingFont(hb: HarfBuzz, sfnt: ArrayBuffer): ShapingFont {
   const face = new hb.Face(new hb.Blob(sfnt), 0);
-  return { hb, font: new hb.Font(face), unitsPerEm: face.upem };
+  return {
+    hb,
+    font: new hb.Font(face),
+    unitsPerEm: face.upem,
+    chainsGlyphs: chainsGlyphs(face.referenceTable('GPOS')),
+  };
 }
 
 interface ShapedGlyph {
