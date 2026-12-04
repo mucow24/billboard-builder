@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { isEditableTarget } from '../input/domUtils';
 import { ColorPickerControl } from './ColorPickerControl';
 import { computePickerPosition } from './colorPickerPosition';
 import { useEditorStore } from '../state/store';
@@ -66,7 +67,7 @@ describe('ColorPickerControl', () => {
     expect(screen.queryByLabelText('Fill hex')).not.toBeInTheDocument();
   });
 
-  it('reverts invalid hex input on blur', async () => {
+  it('reverts invalid hex input on blur, and a blur that goes nowhere keeps the panel open', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
 
@@ -82,7 +83,51 @@ describe('ColorPickerControl', () => {
     fireEvent.blur(input);
 
     expect(onChange).not.toHaveBeenCalled();
-    expect(screen.queryByLabelText('Fill hex')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Fill hex')).toHaveValue('#33669980');
+  });
+
+  // Fault 2 of step D4: the hex box's blur closed the panel wherever focus
+  // went, so a press on a slider or on the wheel after typing a hex closed it.
+  it.each([
+    ['hue slider', () => screen.getByLabelText('Fill hue')],
+    ['wheel', () => screen.getByRole('button', { name: 'Mock wheel' })],
+  ])(
+    'stays open for a press on the %s after typing in the hex box',
+    async (_name, target) => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      render(<ColorPickerControl label="Fill" value="#33669980" onChange={onChange} />);
+
+      await user.click(screen.getByRole('button', { name: /fill/i }));
+      await user.clear(screen.getByLabelText('Fill hex'));
+      await user.type(screen.getByLabelText('Fill hex'), '#abcdef33');
+      await user.click(target());
+
+      expect(onChange).toHaveBeenCalledWith('#abcdef33');
+      expect(screen.getByLabelText('Fill hex')).toBeInTheDocument();
+    },
+  );
+
+  // Fault 3 of step D4: the portaled panel was not marked as the editor's
+  // own, so a key on the focused wheel reached the canvas shortcuts (Delete
+  // deleted the selection, the arrows nudged it).
+  it('keeps keys on the focused wheel from the canvas shortcuts', async () => {
+    const user = userEvent.setup();
+    const reachedShortcuts: string[] = [];
+    const shortcuts = (event: KeyboardEvent) => {
+      if (!event.defaultPrevented && !isEditableTarget(event.target)) reachedShortcuts.push(event.key);
+    };
+    document.addEventListener('keydown', shortcuts);
+    try {
+      render(<ColorPickerControl label="Fill" value="#33669980" onChange={vi.fn()} />);
+      await user.click(screen.getByRole('button', { name: /fill/i }));
+      screen.getByRole('button', { name: 'Mock wheel' }).focus();
+      await user.keyboard('{Delete}{ArrowLeft}');
+
+      expect(reachedShortcuts).toEqual([]);
+    } finally {
+      document.removeEventListener('keydown', shortcuts);
+    }
   });
 
   it('updates the stored color from the HSL sliders', async () => {

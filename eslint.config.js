@@ -96,7 +96,6 @@ export const documentListenerDebt = [
   'src/app/useCanvasPersistence.ts', // Stays: visibilitychange is fired only at the document.
   'src/app/useEditorShortcuts.ts', // Stays: the canvas shortcuts' own listener, which B6 makes one module listener.
   'src/editor/rendering/useCropSession.ts', // TEMPORARY until E8: useCropSession goes into the interaction machine.
-  'src/editor/ui/ColorPickerControl.tsx', // TEMPORARY until D4 moves the colour panel onto the popover hooks.
   'src/editor/ui/inspector/useListReorder.ts', // Stays: Escape cancels a row drag, which is no popover.
   'src/editor/ui/useFontMenuPlacement.ts', // TEMPORARY until D4 moves the font menu onto the popover hooks.
   'src/editor/ui/useModalDialog.ts', // Stays: a modal dialog's Escape and focus, from outside the dialog too.
@@ -143,7 +142,6 @@ export const sizeDebt = [
   'src/editor/ui/GoogleFontImportDialog.tsx', // 520 of 300. TEMPORARY until 5.3: D6 moves three components out, about 380 lines stay.
   'src/editor/ui/inspector/LayersInspectorTab.tsx', // 426 of 300. TEMPORARY until D6.
   'src/editor/ui/DocumentLibraryDialog.tsx', // 406 of 300. TEMPORARY until D6.
-  'src/editor/ui/ColorPickerControl.tsx', // 351 of 300. TEMPORARY until D4.
   'src/editor/rendering/stage/PixiItemLayer.tsx', // 1,170 of 500. TEMPORARY until 4.2.
   'src/editor/rendering/stage/PixiSelectionOverlay.tsx', // 711 of 500. TEMPORARY until 5.3.
   'src/editor/rendering/stage/canvasTestApi.ts', // 534 of 500. TEMPORARY until C5.

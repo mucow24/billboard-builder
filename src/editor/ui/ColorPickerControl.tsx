@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { MouseEvent } from 'react';
 
-import { Wheel, type ColorResult } from '@uiw/react-color';
+import type { ColorResult } from '@uiw/react-color';
 
+import { ColorPanel } from './ColorPanel';
 import { computeInlinePickerShift, computePickerPosition } from './colorPickerPosition';
 import { useHistoryInteraction } from '../state/useHistoryInteraction';
 import { toStoredHexColor } from '../color/hexColor';
@@ -13,6 +14,9 @@ import {
   hslaToStoredHexColor,
   hsvaToStoredHexColor,
 } from './colors';
+import { PopoverPortal } from './popover/PopoverPortal';
+import { useHoverItem } from './popover/useHoverIntent';
+import { usePopover } from './popover/usePopover';
 
 interface ColorPickerControlProps {
   disabled?: boolean;
@@ -26,9 +30,10 @@ interface ColorPickerControlProps {
   variant?: 'default' | 'compact' | 'menu-item';
 }
 
-function clampSliderValue(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}
+/** The panel's Tab stops: the hex box and the sliders, not the wheel. */
+const PANEL_STOPS = 'input';
+
+const SLIDER_BOUNDS = { h: 360, s: 100, l: 100, a: 1 };
 
 export function ColorPickerControl({
   disabled = false,
@@ -58,119 +63,110 @@ export function ColorPickerControl({
   } | null>(null);
   const hsla =
     lastSliderColor?.hex === storedValue ? lastSliderColor.hsla : hexColorToHsla(storedValue);
-  const [isOpen, setIsOpen] = useState(false);
-  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The menu item opens on hover, as one of its menu's hover group; the others on a click.
+  const opensOnHover = variant === 'menu-item';
+  const hoverItem = useHoverItem(label, panelRef);
+  const [isOpenByClick, setIsOpenByClick] = useState(false);
+  const isOpen = opensOnHover ? hoverItem.isOpen : isOpenByClick;
+  const close = opensOnHover ? hoverItem.close : () => setIsOpenByClick(false);
   const [draftHex, setDraftHex] = useState(storedValue);
   // Whether the hex box was typed in since it was last committed. A mixed
   // picker shows the first item's colour, so typing that same hex is still a
   // change: it gives every selected item that colour.
   const draftHexEditedRef = useRef(false);
-  const [panelStyle, setPanelStyle] = useState<React.CSSProperties>({});
+  // Opened from the keyboard: the hex box takes the focus.
+  const focusHexOnOpenRef = useRef(false);
   const { start: startInteraction } = useHistoryInteraction();
+
+  const popover = usePopover({
+    isOpen,
+    close,
+    triggerRef,
+    anchorRef: rootRef,
+    panelRef,
+    disabled,
+    // Escape puts back what was typed in the hex box; its blur then commits nothing.
+    beforeEscape: () => {
+      draftHexEditedRef.current = false;
+      setDraftHex(storedValue);
+    },
+    stops: PANEL_STOPS,
+  });
 
   useEffect(() => {
     setDraftHex(storedValue);
   }, [storedValue]);
 
-  useEffect(() => {
-    return () => {
-      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isOpen) {
-      // The next opening is measured where CSS puts the panel, not where it was moved to.
-      setPanelStyle((current) => (Object.keys(current).length === 0 ? current : {}));
-      return;
+  useLayoutEffect(() => {
+    if (isOpen && focusHexOnOpenRef.current) {
+      focusHexOnOpenRef.current = false;
+      panelRef.current?.querySelector<HTMLElement>(PANEL_STOPS)?.focus();
     }
+  }, [isOpen]);
 
-    // Compute position when panel opens. An inline panel is placed by CSS, beside
-    // its menu item, and only moved up when a short window would cut it off.
-    const btn = triggerRef.current;
-    const panel = panelRef.current;
-    if (!inline && btn && panel) {
-      setPanelStyle(computePickerPosition(
-        btn.getBoundingClientRect(),
+  /**
+   * A portaled panel opens below its trigger, or beside it in a short window.
+   * An inline panel is placed by CSS, beside its menu item, and only moved up
+   * when a short window would cut it off.
+   */
+  function placePanel(panel: HTMLElement) {
+    const trigger = triggerRef.current;
+    if (inline) {
+      panel.style.transform = '';
+      const shift = computeInlinePickerShift(panel.getBoundingClientRect(), window.innerHeight);
+      panel.style.transform = shift === 0 ? '' : `translateY(${shift}px)`;
+    } else if (trigger) {
+      const { top, right } = computePickerPosition(
+        trigger.getBoundingClientRect(),
         panel.offsetHeight,
         document.documentElement.clientWidth,
         window.innerHeight,
-      ));
-    } else if (inline && panel) {
-      const shift = computeInlinePickerShift(panel.getBoundingClientRect(), window.innerHeight);
-      setPanelStyle(shift === 0 ? {} : { transform: `translateY(${shift}px)` });
+      );
+      panel.style.top = `${top}px`;
+      panel.style.right = `${right}px`;
     }
+  }
 
-    function handlePointerDown(event: PointerEvent) {
-      if (!(event.target instanceof Node)) return;
-      if (rootRef.current?.contains(event.target)) return;
-      if (panelRef.current?.contains(event.target)) return;
-      setIsOpen(false);
-    }
-
-    // Escape closes the picker wherever focus is: on its button, or on the
-    // page body after a click on the wheel, which takes no focus. Taken in the
-    // capture phase with preventDefault, as the toolbar menus do, so the
-    // canvas shortcuts leave it alone. Inside the panel its own handlers
-    // close it (the hex field puts its draft back first).
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return;
-      if (event.target instanceof Node && panelRef.current?.contains(event.target)) return;
-      event.preventDefault();
-      setIsOpen(false);
-    }
-
-    document.addEventListener('pointerdown', handlePointerDown, true);
-    // A disabled picker draws no panel even while it is open, so it takes no
-    // Escape: one it took would close nothing anyone can see. It still closes
-    // on an outside click, so its panel does not come back when it is enabled.
-    if (!disabled) document.addEventListener('keydown', handleKeyDown, true);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown, true);
-      document.removeEventListener('keydown', handleKeyDown, true);
-    };
-  }, [isOpen, disabled, inline]);
-
-  function commitDraftHex(closeAfterCommit = false) {
+  function commitDraftHex() {
     const committedValue = commitHexColorInput(draftHex, hsva.a);
     const edited = draftHexEditedRef.current;
     draftHexEditedRef.current = false;
     if (!committedValue) {
       setDraftHex(storedValue);
-      if (closeAfterCommit) {
-        setIsOpen(false);
-      }
       return;
     }
     setDraftHex(committedValue);
     if (committedValue !== storedValue || (mixed && edited)) {
       onChange(committedValue);
     }
-    if (closeAfterCommit) {
-      setIsOpen(false);
-    }
   }
 
   function handleWheelChange(color: ColorResult) {
-    onChange(
-      color.hsva
-        ? hsvaToStoredHexColor(color.hsva)
-        : toStoredHexColor(color.hexa),
-    );
+    onChange(color.hsva ? hsvaToStoredHexColor(color.hsva) : toStoredHexColor(color.hexa));
   }
 
-  function updateHsla(
-    channel: 'h' | 's' | 'l' | 'a',
-    nextValue: number,
-    bounds: { min: number; max: number },
-  ) {
-    const nextHsla = {
-      ...hsla,
-      [channel]: clampSliderValue(nextValue, bounds.min, bounds.max),
-    };
+  function updateHsla(channel: keyof typeof SLIDER_BOUNDS, nextValue: number) {
+    const nextHsla = { ...hsla, [channel]: Math.max(0, Math.min(SLIDER_BOUNDS[channel], nextValue)) };
     const nextHex = hslaToStoredHexColor(nextHsla);
     setLastSliderColor({ hex: nextHex, hsla: nextHsla });
     onChange(nextHex);
+  }
+
+  function handleTriggerClick(event: MouseEvent<HTMLButtonElement>) {
+    // Enter or Space on the button gives a click of detail 0: the hex box takes the focus.
+    const byKeyboard = event.detail === 0;
+    if (opensOnHover) {
+      // A click only opens the menu item's panel; it never closes it.
+      if (byKeyboard && isOpen) {
+        panelRef.current?.querySelector<HTMLElement>(PANEL_STOPS)?.focus();
+        return;
+      }
+      focusHexOnOpenRef.current = byKeyboard;
+      hoverItem.open();
+      return;
+    }
+    focusHexOnOpenRef.current = byKeyboard && !isOpen;
+    setIsOpenByClick(!isOpen);
   }
 
   return (
@@ -184,13 +180,7 @@ export function ColorPickerControl({
       ]
         .filter(Boolean)
         .join(' ')}
-      onMouseEnter={variant === 'menu-item' ? () => {
-        if (closeTimerRef.current) { clearTimeout(closeTimerRef.current); closeTimerRef.current = null; }
-        setIsOpen(true);
-      } : undefined}
-      onMouseLeave={variant === 'menu-item' ? () => {
-        closeTimerRef.current = setTimeout(() => setIsOpen(false), 250);
-      } : undefined}
+      {...(opensOnHover ? hoverItem.hoverProps : {})}
     >
       <button
         ref={triggerRef}
@@ -207,7 +197,8 @@ export function ColorPickerControl({
         }
         type="button"
         disabled={disabled}
-        onClick={variant === 'menu-item' ? () => setIsOpen(true) : () => setIsOpen((open) => !open)}
+        onClick={handleTriggerClick}
+        onKeyDown={popover.handleTriggerKeyDown}
       >
         <span className={variant === 'menu-item' ? 'color-picker-swatch color-picker-swatch-menu-item' : 'color-picker-swatch'} aria-hidden="true">
           <span
@@ -236,159 +227,47 @@ export function ColorPickerControl({
         )}
       </button>
 
-      {isOpen && !disabled
-        ? (() => {
-            const panelClassName = [
+      {/* A disabled picker draws no panel, even while it is open. */}
+      {isOpen && !disabled ? (
+        <PopoverPortal panelRef={panelRef} place={placePanel} inPlace={inline}>
+          <div
+            ref={panelRef}
+            className={[
               'properties-panel color-picker-panel',
               variant === 'compact' ? 'color-picker-panel-compact' : '',
               inline ? 'color-picker-panel-inline' : '',
-            ].filter(Boolean).join(' ');
-
-            const panelContent = (
-              <div
-                ref={panelRef}
-                className={panelClassName}
-                id={panelId}
-                style={panelStyle}
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape') {
-                    event.preventDefault();
-                    setIsOpen(false);
-                  }
-                }}
-              >
-                <div
-                  className="color-picker-wheel"
-                  onPointerDown={startInteraction}
-                >
-                  <Wheel
-                    color={hsva}
-                    onChange={handleWheelChange}
-                    width={216}
-                    height={216}
-                  />
-                </div>
-
-                <label className="color-picker-field">
-                  <span>{label} hex</span>
-                  <input
-                    aria-label={`${label} hex`}
-                    spellCheck={false}
-                    type="text"
-                    value={draftHex}
-                    onBlur={() => commitDraftHex(true)}
-                    onChange={(event) => {
-                      draftHexEditedRef.current = true;
-                      setDraftHex(event.target.value);
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault();
-                        commitDraftHex(true);
-                      }
-                      if (event.key === 'Escape') {
-                        event.preventDefault();
-                        draftHexEditedRef.current = false;
-                        setDraftHex(storedValue);
-                        setIsOpen(false);
-                      }
-                    }}
-                  />
-                </label>
-
-                <label className="color-picker-field">
-                  <span>{label} hue</span>
-                  <div className="color-picker-slider-row">
-                    <input
-                      aria-label={`${label} hue`}
-                      max={360}
-                      min={0}
-                      step={1}
-                      type="range"
-                      value={Math.round(hsla.h)}
-                      onPointerDown={startInteraction}
-                      onChange={(event) =>
-                        updateHsla('h', Number(event.target.value), {
-                          min: 0,
-                          max: 360,
-                        })
-                      }
-                    />
-                    <output>{Math.round(hsla.h)}deg</output>
-                  </div>
-                </label>
-
-                <label className="color-picker-field">
-                  <span>{label} saturation</span>
-                  <div className="color-picker-slider-row">
-                    <input
-                      aria-label={`${label} saturation`}
-                      max={100}
-                      min={0}
-                      step={1}
-                      type="range"
-                      value={Math.round(hsla.s)}
-                      onPointerDown={startInteraction}
-                      onChange={(event) =>
-                        updateHsla('s', Number(event.target.value), {
-                          min: 0,
-                          max: 100,
-                        })
-                      }
-                    />
-                    <output>{Math.round(hsla.s)}%</output>
-                  </div>
-                </label>
-
-                <label className="color-picker-field">
-                  <span>{label} lightness</span>
-                  <div className="color-picker-slider-row">
-                    <input
-                      aria-label={`${label} lightness`}
-                      max={100}
-                      min={0}
-                      step={1}
-                      type="range"
-                      value={Math.round(hsla.l)}
-                      onPointerDown={startInteraction}
-                      onChange={(event) =>
-                        updateHsla('l', Number(event.target.value), {
-                          min: 0,
-                          max: 100,
-                        })
-                      }
-                    />
-                    <output>{Math.round(hsla.l)}%</output>
-                  </div>
-                </label>
-
-                <label className="color-picker-field">
-                  <span>{label} alpha</span>
-                  <div className="color-picker-slider-row">
-                    <input
-                      aria-label={`${label} alpha`}
-                      max={100}
-                      min={0}
-                      step={1}
-                      type="range"
-                      value={Math.round(hsva.a * 100)}
-                      onPointerDown={startInteraction}
-                      onChange={(event) =>
-                        updateHsla('a', Number(event.target.value) / 100, {
-                          min: 0,
-                          max: 1,
-                        })
-                      }
-                    />
-                    <output>{Math.round(hsva.a * 100)}%</output>
-                  </div>
-                </label>
-              </div>
-            );
-
-            return inline ? panelContent : createPortal(panelContent, document.body);
-          })()
-        : null}
+            ].filter(Boolean).join(' ')}
+            id={panelId}
+            // Keys on the wheel, which takes the focus but no keys, are not the canvas's.
+            data-editor-interactive="true"
+            onKeyDown={popover.handlePanelKeyDown}
+          >
+            <ColorPanel
+              label={label}
+              hsva={hsva}
+              hsla={hsla}
+              draftHex={draftHex}
+              onDraftHexChange={(text) => {
+                draftHexEditedRef.current = true;
+                setDraftHex(text);
+              }}
+              // Leaving the hex box commits what was typed; the panel stays open.
+              onHexBlur={() => {
+                if (draftHexEditedRef.current) {
+                  commitDraftHex();
+                }
+              }}
+              onHexEnter={() => {
+                commitDraftHex();
+                popover.closeToTrigger();
+              }}
+              onWheelChange={handleWheelChange}
+              onSlide={updateHsla}
+              onPressStart={startInteraction}
+            />
+          </div>
+        </PopoverPortal>
+      ) : null}
     </div>
   );
 }

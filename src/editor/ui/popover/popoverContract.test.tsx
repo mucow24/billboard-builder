@@ -598,3 +598,249 @@ describe('4. Add generator popup', () => {
     expect(trigger).toHaveFocus();
   });
 });
+
+describe('3. Colour panel', () => {
+  /** Portaled pickers after another inspector control. */
+  function renderPickers() {
+    const onChange = vi.fn();
+    const view = render(
+      <div>
+        <button type="button">Before</button>
+        <ColorPickerControl label="Fill" value="#33669980" onChange={onChange} variant="compact" />
+        <ColorPickerControl label="Stroke" value="#000000ff" onChange={vi.fn()} variant="compact" />
+      </div>,
+    );
+    return { onChange, rerender: view.rerender, trigger: button('Fill') };
+  }
+  const hex = (label = 'Fill') => screen.queryByLabelText(`${label} hex`);
+  const panelIsOpen = (label = 'Fill') => hex(label) !== null;
+
+  it('Tab on the trigger, panel open: focus goes to the first stop, the hex box', async () => {
+    const user = userEvent.setup();
+    const { trigger } = renderPickers();
+    await user.click(trigger);
+    expect(trigger).toHaveFocus();
+    await user.tab();
+    expect(hex()).toHaveFocus();
+    // Portaled: drawn on the body, and the editor's own, so keys there are not the canvas's.
+    expect(hex()!.closest('[data-editor-interactive="true"]')?.parentElement).toBe(document.body);
+  });
+
+  it('Tab inside the panel: the hex blur commits and does not close; the wheel is skipped; Tab on alpha closes', async () => {
+    const user = userEvent.setup();
+    const { onChange, trigger } = renderPickers();
+    await user.click(trigger);
+    await user.tab();
+    await user.clear(hex()!);
+    await user.type(hex()!, '#abcdef33');
+    for (const channel of ['hue', 'saturation', 'lightness', 'alpha']) {
+      await user.tab();
+      expect(screen.getByLabelText(`Fill ${channel}`)).toHaveFocus();
+    }
+    expect(onChange).toHaveBeenCalledWith('#abcdef33');
+    await user.tab();
+    expect(panelIsOpen()).toBe(false);
+    expect(button('Stroke')).toHaveFocus();
+  });
+
+  it('Tab inside the inline panel: Tab on alpha closes it, focus to Size, the Canvas menu stays', async () => {
+    const user = userEvent.setup();
+    renderToolbar();
+    await user.click(button('Canvas'));
+    await user.click(button('Canvas background'));
+    await user.tab();
+    expect(hex('Canvas background')).toHaveFocus();
+    focus(screen.getByLabelText('Canvas background alpha'));
+    await user.tab();
+    expect(panelIsOpen('Canvas background')).toBe(false);
+    expect(button('Size')).toHaveFocus();
+    expect(canvasMenuIsOpen()).toBe(true);
+  });
+
+  it('Shift+Tab: on the first stop closes and focuses the trigger; on the trigger focus leaves and it closes', async () => {
+    const user = userEvent.setup();
+    const { trigger } = renderPickers();
+    await user.click(trigger);
+    await user.tab();
+    await user.tab({ shift: true });
+    expect(panelIsOpen()).toBe(false);
+    expect(trigger).toHaveFocus();
+
+    await user.click(trigger);
+    await user.tab({ shift: true });
+    expect(button('Before')).toHaveFocus();
+    expect(panelIsOpen()).toBe(false);
+  });
+
+  it('Escape: closes; the hex draft is put back; focus to the trigger only when it was inside', async () => {
+    const user = userEvent.setup();
+    const { onChange, rerender, trigger } = renderPickers();
+    await user.click(trigger);
+    await user.tab();
+    await user.type(hex()!, 'zz');
+    await user.keyboard('{Escape}');
+    expect(panelIsOpen()).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(trigger).toHaveFocus();
+
+    // After a press on the wheel the focus is on the body, and stays there.
+    await user.click(trigger);
+    await user.click(screen.getByTestId('colour-wheel'));
+    await user.keyboard('{Escape}');
+    expect(panelIsOpen()).toBe(false);
+    expect(document.activeElement).toBe(document.body);
+    expect(escapesTaken).toEqual([true, true]);
+
+    // Disabled while open: no Escape is taken.
+    await user.click(trigger);
+    rerender(
+      <div>
+        <ColorPickerControl disabled label="Fill" value="#33669980" onChange={onChange} variant="compact" />
+      </div>,
+    );
+    await user.keyboard('{Escape}');
+    expect(escapesTaken).toEqual([true, true, false]);
+  });
+
+  it('Escape with a nested popover open: in the Canvas menu, the panel the keyboard is in closes alone', async () => {
+    const user = userEvent.setup();
+    renderToolbar();
+    // Focus in the panel: it closes, focus to the Color item, the menu stays.
+    await user.click(button('Canvas'));
+    await user.click(button('Canvas background'));
+    await user.tab();
+    await user.keyboard('{Escape}');
+    expect(panelIsOpen('Canvas background')).toBe(false);
+    expect(button('Canvas background')).toHaveFocus();
+    expect(canvasMenuIsOpen()).toBe(true);
+
+    // A press on the wheel, with the focus on the body: the panel alone.
+    await user.click(button('Canvas background'));
+    await user.click(screen.getByTestId('colour-wheel'));
+    expect(document.activeElement).toBe(document.body);
+    await user.keyboard('{Escape}');
+    expect(panelIsOpen('Canvas background')).toBe(false);
+    expect(canvasMenuIsOpen()).toBe(true);
+
+    // Opened only by hover, with the focus elsewhere in the menu: the menu closes whole.
+    focus(button('New'));
+    await user.hover(button('Canvas background'));
+    expect(panelIsOpen('Canvas background')).toBe(true);
+    await user.keyboard('{Escape}');
+    expect(canvasMenuIsOpen()).toBe(false);
+  });
+
+  it('Click outside: a press outside the control and panel closes, without moving focus, also while disabled', async () => {
+    const user = userEvent.setup();
+    const picker = (disabled: boolean) => (
+      <div>
+        <button type="button">Before</button>
+        <ColorPickerControl disabled={disabled} label="Fill" value="#33669980" onChange={vi.fn()} variant="compact" />
+      </div>
+    );
+    const { rerender } = render(picker(false));
+    await user.click(button('Fill'));
+    fireEvent.pointerDown(button('Before'));
+    expect(panelIsOpen()).toBe(false);
+    expect(button('Fill')).toHaveFocus();
+
+    await user.click(button('Fill'));
+    rerender(picker(true));
+    fireEvent.pointerDown(button('Before'));
+    rerender(picker(false));
+    expect(panelIsOpen()).toBe(false);
+  });
+
+  it('Focus leaving: the hex blur only commits; presses on a slider and the wheel keep it; focus outside closes it', async () => {
+    const user = userEvent.setup();
+    const { onChange, trigger } = renderPickers();
+    await user.click(trigger);
+    await user.tab();
+    await user.clear(hex()!);
+    await user.type(hex()!, '#abcdef33');
+    await user.click(screen.getByLabelText('Fill hue'));
+    expect(onChange).toHaveBeenCalledWith('#abcdef33');
+    await user.click(screen.getByTestId('colour-wheel'));
+    expect(panelIsOpen()).toBe(true);
+    focus(button('Before'));
+    expect(panelIsOpen()).toBe(false);
+  });
+
+  it('Pointer: the inline panel opens on hover and closes 250 ms after, unless focus is inside; portaled ones have no hover', async () => {
+    const user = userEvent.setup();
+    renderToolbar();
+    await user.hover(button('Fill'));
+    expect(panelIsOpen()).toBe(false);
+
+    await user.click(button('Canvas'));
+    await user.hover(button('Canvas background'));
+    expect(panelIsOpen('Canvas background')).toBe(true);
+    await user.hover(nameDisplay());
+    await sleep(350);
+    expect(panelIsOpen('Canvas background')).toBe(false);
+
+    // From an open Size flyout, the switch waits the delay.
+    await user.hover(button('Size'));
+    await user.hover(button('Canvas background'));
+    expect(panelIsOpen('Canvas background')).toBe(false);
+    await sleep(350);
+    expect(panelIsOpen('Canvas background')).toBe(true);
+    expect(screen.queryByLabelText('Canvas width')).toBeNull();
+
+    await user.click(hex('Canvas background')!);
+    await user.hover(nameDisplay());
+    await sleep(350);
+    expect(hex('Canvas background')).toHaveFocus();
+  });
+
+  it('Re-clicking the trigger: portaled toggles; the inline one only opens', async () => {
+    const user = userEvent.setup();
+    renderToolbar();
+    await user.click(button('Fill'));
+    await user.click(button('Fill'));
+    expect(panelIsOpen()).toBe(false);
+
+    await user.click(button('Canvas'));
+    await user.click(button('Canvas background'));
+    await user.click(button('Canvas background'));
+    expect(panelIsOpen('Canvas background')).toBe(true);
+  });
+
+  it('Opening a sibling popover: by press this one closes; by keyboard it closed when focus left it', async () => {
+    const user = userEvent.setup();
+    const { trigger } = renderPickers();
+    await user.click(trigger);
+    await user.click(button('Stroke'));
+    expect(panelIsOpen()).toBe(false);
+    expect(panelIsOpen('Stroke')).toBe(true);
+
+    focus(trigger);
+    expect(panelIsOpen('Stroke')).toBe(false);
+  });
+
+  it('Opening by keyboard: focus goes to the hex box; opening by pointer leaves it on the trigger', async () => {
+    const user = userEvent.setup();
+    const { trigger } = renderPickers();
+    focus(trigger);
+    await user.keyboard('{Enter}');
+    expect(hex()).toHaveFocus();
+    await user.keyboard('{Escape}');
+    await user.click(trigger);
+    expect(trigger).toHaveFocus();
+  });
+
+  it('Choosing: Enter in the hex box commits, closes and focuses the trigger; the wheel applies live', async () => {
+    const user = userEvent.setup();
+    const { onChange, trigger } = renderPickers();
+    await user.click(trigger);
+    await user.click(screen.getByTestId('colour-wheel'));
+    expect(onChange).toHaveBeenLastCalledWith('#12345678');
+    expect(panelIsOpen()).toBe(true);
+
+    await user.clear(hex()!);
+    await user.type(hex()!, '#abcdef33{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith('#abcdef33');
+    expect(panelIsOpen()).toBe(false);
+    expect(trigger).toHaveFocus();
+  });
+});

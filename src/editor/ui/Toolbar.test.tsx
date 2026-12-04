@@ -560,6 +560,7 @@ describe('Toolbar', () => {
   // when the pointer drifted off.
   it.each([
     ['the Size flyout', 'Size', 'Canvas width'],
+    ['the inline colour panel', 'Canvas background', 'Canvas background hex'],
   ])('keeps %s open while focus is in it after the pointer leaves', async (_name, itemName, fieldLabel) => {
     const user = userEvent.setup();
     renderToolbar();
