@@ -43,6 +43,8 @@ const EPSILON = 1e-6;
 /** How close two points are to be one point when contours are rewritten: float32 noise of CFF outlines. */
 const SAME_POINT = 0.05;
 const EXAMPLES = 3;
+/** harfbuzzjs's own version; `hb.versionString()` is the version of the HarfBuzz it wraps. */
+const harfbuzzjsVersion = JSON.parse(readFileSync(join(root, 'node_modules', 'harfbuzzjs', 'package.json'), 'utf8')).version;
 
 // One set of draw functions for the whole run: each set registers its
 // callbacks with the WASM module, which never lets them go.
@@ -254,7 +256,7 @@ const lines = [
   '# A11: contour equality, HarfBuzz against opentype.js',
   '',
   'Written by `node docs/reviews/a11-contour-equality.mjs` (the method is its comment), with harfbuzzjs ' +
-    `${hb.versionString?.() ?? ''} and opentype.js 2.0.0, over ${rows.length} bundled font files, in ${seconds.toFixed(1)} s in Node.`,
+    `${harfbuzzjsVersion} (HarfBuzz ${hb.versionString?.() ?? 'unknown'}) and opentype.js 2.0.0, over ${rows.length} bundled font files, in ${seconds.toFixed(1)} s in Node.`,
   'A measurement only: nothing in the app changed. Coordinates are in font units.',
   '',
   '## Totals',
