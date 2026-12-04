@@ -142,6 +142,17 @@ describe('shapeText', () => {
     expect(shapeText(font, 'fi\tfi\nfi', 'en-US')).toEqual(shapeText(font, 'fi fi fi', 'en-US'));
   });
 
+  it('shapes a line tabulation and a form feed as the space the canvas draws there', () => {
+    // Libre Barcode 128 Text turns every space into its barcode space, so a
+    // character shaped as anything else is told apart from one shaped as a space.
+    const font = shaping('LibreBarcode-128-Text-Regular.ttf');
+    const space = shapeText(font, 'a b');
+    expect(space).not.toBeNull();
+    for (const code of [0x09, 0x0b, 0x0c]) {
+      expect(shapeText(font, `a${cp(code)}b`), code.toString(16)).toEqual(space);
+    }
+  });
+
   it('shapes in the language it is given', () => {
     const font = shaping('PoiretOne-Regular.ttf');
     const english = shapeText(font, `${cp(0x431)}${cp(0x433)}${cp(0x434)}${cp(0x43f)}${cp(0x442)}`, 'en-US');

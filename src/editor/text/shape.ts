@@ -27,6 +27,7 @@
  */
 import type { Feature as HarfBuzzFeature, Font as HarfBuzzFont } from 'harfbuzzjs';
 
+import { asCanvasShapes } from './drawnAsSpace';
 import type { HarfBuzz } from './shaper';
 import type { SubstituteGlyph, TextSubstitutions } from './types';
 
@@ -89,8 +90,6 @@ const NEUTRAL = /[\p{Script=Common}\p{Script=Inherited}]/u;
 const UNKNOWN_SCRIPT = -1;
 const DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
 const WHITE_SPACE = /\p{White_Space}/u;
-/** What `fillText` turns into spaces: ASCII whitespace. */
-const ASCII_WHITESPACE = /[\t\n\f\r]/g;
 
 /**
  * Opening brackets by the closing bracket that pairs with them: ASCII's, the
@@ -238,7 +237,7 @@ function shapeRun(
  * WebKit (e2e/shaper/probes.shaper.ts, Poiret One's Serbian forms).
  */
 export function shapeText(shaping: ShapingFont, text: string, language?: string): TextSubstitutions | null {
-  const chars = Array.from(text.replace(ASCII_WHITESPACE, ' '));
+  const chars = Array.from(asCanvasShapes(text));
   if (chars.length === 0) return null;
   const codePoints = chars.map((ch) => ch.codePointAt(0) ?? 0);
   const own = codePoints.map((code) => shaping.font.nominalGlyph(code) ?? 0);

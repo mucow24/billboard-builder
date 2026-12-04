@@ -134,4 +134,18 @@ describe('characters that draw nothing on the canvas, exported', () => {
     const FONT = 'Jersey-10-Charted-Regular.ttf';
     expect(await contoursOf(FONT, `x${ch(0x09)}y`)).toBe(await contoursOf(FONT, 'x y'));
   });
+
+  it("outlines a line tabulation and a form feed as the font's space, as the canvas draws them", async () => {
+    // Every browser draws both as U+0020 (e2e/shaper/probes.shaper.ts); the
+    // export drew the missing-glyph box there.
+    const FONT = 'Jersey-10-Charted-Regular.ttf';
+    const space = await contoursOf(FONT, 'x y');
+    expect(await contoursOf(FONT, `x${ch(0x0b)}y`)).toBe(space);
+    expect(await contoursOf(FONT, `x${ch(0x0c)}y`)).toBe(space);
+    // A font with no space: nothing is drawn there.
+    const ALBERTUS = 'Albertus MT Std Regular.otf';
+    const plain = await contoursOf(ALBERTUS, 'xy');
+    expect(await contoursOf(ALBERTUS, `x${ch(0x0b)}y`)).toBe(plain);
+    expect(await contoursOf(ALBERTUS, `x${ch(0x0c)}y`)).toBe(plain);
+  });
 });

@@ -87,10 +87,12 @@ test.describe('the language the canvas shapes in, browser locale sr', () => {
   });
 });
 
-// The premise of PR 6b's tab rule and of the safety net's tab class: the
-// canvas turns a tab into a space before it shapes, so in Libre Barcode 128
-// Text, which substitutes every space, a tab draws the barcode space too.
-test('the canvas draws a tab as the shaped space (Libre Barcode 128 Text)', async ({ page, browserName }) => {
+// The premise of PR 6b's tab rule, of the safety net's tab class and of
+// drawnAsSpace.ts: the canvas turns a tab, a line tabulation (U+000B, which
+// the HTML rule does not name) and a form feed into a space before it shapes,
+// so in Libre Barcode 128 Text, which substitutes every space, each draws the
+// barcode space too.
+test('the canvas draws a tab, U+000B and U+000C as the shaped space (Libre Barcode 128 Text)', async ({ page, browserName }) => {
   await openFreshEditor(page);
   await waitForBundledFonts(page);
   const result = await page.evaluate(async () => {
@@ -119,18 +121,21 @@ test('the canvas draws a tab as the shaped space (Libre Barcode 128 Text)', asyn
       }
       return { width: context.measureText(text).width, end: x, alpha, hash };
     };
-    const tab = String.fromCharCode(9);
+    const between = (code: number, perGrapheme: boolean) => drawing(`a${String.fromCharCode(code)}b`, perGrapheme);
     return {
-      whole: { tab: drawing(`a${tab}b`, false), space: drawing('a b', false) },
-      perGrapheme: { tab: drawing(`a${tab}b`, true), space: drawing('a b', true) },
+      whole: { tab: between(9, false), lineTab: between(11, false), formFeed: between(12, false), space: drawing('a b', false) },
+      perGrapheme: { tab: between(9, true), lineTab: between(11, true), formFeed: between(12, true), space: drawing('a b', true) },
     };
   });
   record('tab-as-space', browserName, result);
   expect(result).not.toHaveProperty('error');
   // Drawn in Libre Barcode itself: three glyphs of 330 units at 100 px.
   expect(result.whole?.space.width).toBeCloseTo(99, 0);
-  expect(result.whole?.tab).toEqual(result.whole?.space);
-  expect(result.perGrapheme?.tab).toEqual(result.perGrapheme?.space);
+  // The tab, U+000B and U+000C: the characters drawnAsSpace.ts maps to a space.
+  for (const drawn of ['tab', 'lineTab', 'formFeed'] as const) {
+    expect(result.whole?.[drawn], drawn).toEqual(result.whole?.space);
+    expect(result.perGrapheme?.[drawn], drawn).toEqual(result.perGrapheme?.space);
+  }
 });
 
 test('records whether a dynamic import that failed can be imported again', async ({ page, browserName, baseURL }) => {

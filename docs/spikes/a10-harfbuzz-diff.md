@@ -188,15 +188,24 @@ the PR's description:
   cannot be fetched, the export is refused with a message to check the
   connection and export again; if its JavaScript did not import, which the
   browser does not retry, the message says to reload the page.
-- **PR 6b's two rules hold on the HarfBuzz path**, with no change to
-  `shape.ts` or to the safety net's classes:
-  - *A tab is drawn as the font's space.* `shapeText` gives HarfBuzz ASCII
-    white space as U+0020 (`ASCII_WHITESPACE`), so a tab shapes as a
-    space; where it is left to its own glyph, `glyphsPath` draws it as the
-    font's space (`drawnCharacter`). Pinned on the shaper by
+- **PR 6b's two rules hold on the HarfBuzz path**:
+  - *A tab is drawn as the font's space.* `shapeText` gives HarfBuzz each
+    character the canvas draws as a space as U+0020 (`asCanvasShapes`,
+    `drawnAsSpace.ts`), so a tab shapes as a space; where it is left to its
+    own glyph, `glyphsPath` draws it as the font's space
+    (`drawnCharacter`, the same function). Pinned on the shaper by
     `svgText.test.ts` ("outlines a tab as the font's space", Jersey 10
     Charted, through the export), `outlineText.test.ts` (now run with
     HarfBuzz and with the port) and `shape.test.ts` (ASCII white space).
+  - *Bug found and fixed:* SVG export drew a missing-glyph box where the
+    canvas shows a space, for a line tabulation (U+000B) or a form feed
+    (U+000C) in a text. Both reach a line (only LF and CR break one), and
+    neither the port nor `drawsNothing` treated them as spaces. Chromium,
+    Firefox and WebKit all draw both as U+0020, U+000B included, which the
+    HTML rule does not name (`e2e/shaper/probes.shaper.ts`, measured in
+    Libre Barcode 128 Text, whose space draws a bar). The export now draws
+    them as the font's space, or nothing where the font has none, like a
+    tab. Pinned by `svgText.test.ts` and `shape.test.ts`.
   - *Default ignorables, and a space or tab the font lacks, draw nothing.*
     `shapeText` has HarfBuzz remove default ignorables and gives them no
     glyph, and gives a space the font lacks none either; a character left

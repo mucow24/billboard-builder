@@ -1,4 +1,5 @@
 import { isInEmojiFallbackRange } from '../fonts/emojiFallback';
+import { asCanvasShapes } from './drawnAsSpace';
 import { graphemes } from './graphemes';
 import type { GlyphPathStyle, OutlineFont, SubstituteGlyph, TextSubstitutions } from './types';
 
@@ -42,22 +43,20 @@ const DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
 /** A space or a tab, which draws nothing where the font has no glyph for it. */
 const SPACE_OR_TAB = /[\p{Zs}\t]/u;
 
-const TAB = String.fromCharCode(0x09);
-const SPACE = ' ';
-
 /**
- * The character the canvas draws for `ch`: a tab as a space (`fillText` turns
- * ASCII white space into U+0020), every other character as itself.
+ * The character the canvas draws for `ch`: a tab, a line tabulation or a form
+ * feed as a space (`asCanvasShapes`), every other character as itself.
  */
 function drawnCharacter(ch: string): string {
-  return ch === TAB ? SPACE : ch;
+  return asCanvasShapes(ch);
 }
 
 /**
  * Whether the canvas draws nothing for the character `ch` in `font`: a default
  * ignorable always (the soft hyphen too: the canvas never shows a hyphen for one,
  * even where a line breaks after it), and a space the font has no glyph for (a
- * tab is drawn as a space). A space the font has a glyph for is drawn, whatever
+ * tab, a line tabulation or a form feed is drawn as a space: `drawnCharacter`).
+ * A space the font has a glyph for is drawn, whatever
  * the glyph is.
  */
 export function drawsNothing(font: OutlineFont, ch: string): boolean {
