@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultProjectDocument, createRectangleItem } from '../../document/documentDefaults';
 import type { GuideLine } from '../../document/documentTypes';
 import type { StageHandle } from './stageTypes';
+import { NO_GUIDES } from './gesture';
 import { useCanvasInteractionSession } from './useCanvasInteractionSession';
 
 // When the hook draws the gesture machine's state (E8a): a gesture's start
@@ -152,14 +153,15 @@ describe('guides after a gesture ends', () => {
   });
 });
 // A session's start reports its guides, empty, though none were showing
-// (E8a's guides rule). The app keeps guides as React state, so this measures
-// whether that report makes the state's owner render again.
-describe('the empty guides a session start reports', () => {
-  it('cost the owner of the guides state no render of its own', () => {
+// (E8a's guides rule), and a release reports them empty again. Every empty
+// report passes the one empty list, NO_GUIDES, so an owner that keeps guides
+// as React state from it, as App does, keeps one array and no extra render.
+describe('the empty guides a session reports', () => {
+  it("keep the owner's guides array, across a session's start and its release", () => {
     let ownerRenders = 0;
     let shownGuides: GuideLine[] = [];
     const { result } = renderHook(() => {
-      const [guides, setGuides] = useState<GuideLine[]>([]);
+      const [guides, setGuides] = useState<GuideLine[]>(NO_GUIDES);
       ownerRenders += 1;
       shownGuides = guides;
       return useCanvasInteractionSession({
@@ -175,18 +177,19 @@ describe('the empty guides a session start reports', () => {
         stageRef,
       });
     });
-    const guidesBefore = shownGuides;
     const rendersBefore = ownerRenders;
 
     act(() => {
       result.current.beginDrag(item, { x: 300, y: 180 });
     });
-
-    // The report lands in the render that draws the session: no render more.
+    // The report lands in the render that draws the session.
     expect(ownerRenders - rendersBefore).toBe(1);
-    expect(shownGuides).toEqual([]);
-    // Measured, not wanted: the state now holds another empty array, so
-    // whatever reads it sees a new value in that render.
-    expect(shownGuides).not.toBe(guidesBefore);
+    expect(shownGuides).toBe(NO_GUIDES);
+
+    act(() => {
+      window.dispatchEvent(new MouseEvent('mouseup', { clientX: 1100, clientY: 180 }));
+    });
+    expect(result.current.session).toBeNull();
+    expect(shownGuides).toBe(NO_GUIDES);
   });
 });

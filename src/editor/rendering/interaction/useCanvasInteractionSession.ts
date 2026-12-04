@@ -26,6 +26,7 @@ import {
   guidesOf,
   IDLE_STATE,
   isSession,
+  NO_GUIDES,
   selectionFramesOf,
   step,
   type DragInputs,
@@ -147,7 +148,7 @@ export function useCanvasInteractionSession({
   const machineRef = useRef<GestureState>(IDLE_STATE);
   const machineRafRef = useRef<number | null>(null);
   const [machine, setMachine] = useState<GestureState>(IDLE_STATE);
-  const guidesRef = useRef<GuideLine[]>([]);
+  const guidesRef = useRef<GuideLine[]>(NO_GUIDES);
   const guidesRafRef = useRef<number | null>(null);
   const lastHandledItemPointerEventRef = useRef<HandledItemPointerEvent | null>(null);
   const lastStageDescendantClickRef = useRef<StageDescendantClickSample | null>(null);
@@ -187,13 +188,15 @@ export function useCanvasInteractionSession({
   );
 
   const updateGuides = useCallback((nextGuides: GuideLine[]) => {
-    guidesRef.current = nextGuides;
+    // Every empty report passes the one empty list, NO_GUIDES.
+    const reported = nextGuides.length === 0 ? NO_GUIDES : nextGuides;
+    guidesRef.current = reported;
     if (nextGuides.length === 0) {
       if (guidesRafRef.current !== null) {
         cancelAnimationFrame(guidesRafRef.current);
         guidesRafRef.current = null;
       }
-      onGuidesChange(nextGuides);
+      onGuidesChange(reported);
     } else if (guidesRafRef.current === null) {
       guidesRafRef.current = requestAnimationFrame(() => {
         guidesRafRef.current = null;

@@ -41,6 +41,7 @@ import { FontMenuProvider } from './editor/ui/FontMenuContext';
 import { useUnsavedChanges } from './editor/ui/editorHooks';
 import { toggleInspectorTab, useShellStore } from './editor/ui/shellStore';
 import type { GuideLine } from './editor/document/documentTypes';
+import { NO_GUIDES } from './editor/rendering/interaction/gesture';
 import { collectLeafItems } from './editor/document/sceneGraph';
 
 /**
@@ -81,7 +82,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const fontInputRef = useRef<HTMLInputElement | null>(null);
   const openInputRef = useRef<HTMLInputElement | null>(null);
-  const [guides, setGuides] = useState<GuideLine[]>([]);
+  const [guides, setGuides] = useState<GuideLine[]>(NO_GUIDES);
   const [exportButtonHovered, setExportButtonHovered] = useState(false);
   const [canvasFocusActive, setCanvasFocusActive] = useState(false);
   const boundsKeyHeld = useKeyHeld('f');
@@ -169,7 +170,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
   const [guidesDocumentId, setGuidesDocumentId] = useState(documentId);
   if (guidesDocumentId !== documentId) {
     setGuidesDocumentId(documentId);
-    setGuides([]);
+    setGuides(NO_GUIDES);
   }
 
   useLayoutEffect(() => {

@@ -1,4 +1,4 @@
-import type { CanvasItem, ProjectDocument } from '../../document/documentTypes';
+import type { CanvasItem, GuideLine, ProjectDocument } from '../../document/documentTypes';
 import {
   collectLeafItems,
   getNodeById,
@@ -46,6 +46,12 @@ import { leftSlop, stayedClick, vertexMoved } from './slop';
  */
 
 export const IDLE_STATE: GestureState = { gesture: { kind: 'idle' }, frame: null, drilldownSource: null };
+
+/**
+ * The one empty list of guides: every empty report passes it, so whoever keeps
+ * the guides as React state, starting from it, keeps one array while none show.
+ */
+export const NO_GUIDES: GuideLine[] = [];
 
 const SESSION_KINDS = new Set<Gesture['kind']>([
   'create',
