@@ -53,6 +53,23 @@ describe('useFavoritesController', () => {
     expect(selectAllStorageRead(useAppStatus.getState())).toBe(false);
   });
 
+  it("says so on screen when an older build's payload it cannot read cannot be set aside", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    window.localStorage.setItem('billboard-builder:favorites:v1', '{oops');
+    vi.spyOn(defaultFavoriteLibraryService, 'setAside').mockRejectedValue(new Error('Quota exceeded.'));
+    const setErrorMessage = vi.fn();
+
+    renderController(setErrorMessage);
+
+    await waitFor(() =>
+      expect(setErrorMessage).toHaveBeenCalledWith(
+        'Favorites that could not be read could not be set aside: Quota exceeded.',
+      ),
+    );
+    expect(window.localStorage.getItem('billboard-builder:favorites:v1')).toBe('{oops');
+    window.localStorage.clear();
+  });
+
   it('refuses changes after the favorites failed to load, and keeps saying so', async () => {
     vi.spyOn(defaultFavoriteLibraryService, 'load').mockRejectedValue(new Error('Quota exceeded.'));
     const save = vi.spyOn(defaultFavoriteLibraryService, 'save');

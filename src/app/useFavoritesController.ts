@@ -76,7 +76,11 @@ export function useFavoritesController({
         // Never deleted: set aside, and kept until the user discards it.
         for (const payload of unreadable) {
           defaultFavoriteLibraryService.setAside(payload).then(refreshSetAside, (error: unknown) => {
+            // Kept where it was, and still not copied over.
             console.warn('The favorites that could not be read could not be set aside.', error);
+            setErrorMessage(
+              `Favorites that could not be read could not be set aside: ${getErrorMessage(error, 'Unknown error.')}`,
+            );
           });
         }
       },

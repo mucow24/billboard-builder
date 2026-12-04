@@ -14,6 +14,7 @@ import {
   type FavoriteFont,
 } from '../editor/persistence/favoriteFontsService';
 import { useEditorStore } from '../editor/state/store';
+import { getErrorMessage } from './errorUtils';
 
 /**
  * The imported font files behind the menu row called `name`: the files of the
@@ -139,7 +140,11 @@ export function useFavoriteFontsController({
         setFavoriteFontsReady(true);
         if (read.unreadable) {
           setAsideFavoriteFonts(read.unreadable).then(refreshSetAside, (error: unknown) => {
+            // Kept where it was, and still not copied over.
             console.warn('The favorite fonts that could not be read could not be set aside.', error);
+            setErrorMessage(
+              `Favorite fonts that could not be read could not be set aside: ${getErrorMessage(error, 'Unknown error.')}`,
+            );
           });
         }
       },
@@ -147,14 +152,16 @@ export function useFavoriteFontsController({
         if (cancelled) {
           return;
         }
+        // The menu shows no stars, and none can be clicked.
         console.warn('The favorite fonts could not be read.', error);
+        setErrorMessage(`Failed to load favorite fonts: ${getErrorMessage(error, 'Unknown error.')}`);
         setFavoriteFontsReady(true);
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [show]);
+  }, [setErrorMessage, show]);
 
   /**
    * Stores a change, after the ones before it. Once none is left to store,

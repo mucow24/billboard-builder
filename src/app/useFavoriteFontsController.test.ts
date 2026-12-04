@@ -9,6 +9,7 @@ import {
   removeFavoriteFont,
   saveFavoriteFont,
 } from '../editor/persistence/favoriteFontsService';
+import * as favoriteFontsService from '../editor/persistence/favoriteFontsService';
 import { CANVAS_STORE_NAME, runTransaction } from '../editor/persistence/indexedDbEditorDatabase';
 import { listSetAside, readSetAside } from '../editor/persistence/setAsideStore';
 import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
@@ -134,6 +135,36 @@ describe('favorite fonts', () => {
       ]);
       expect(selectAllStorageRead(useAppStatus.getState())).toBe(false);
       resetAppStatus();
+    });
+
+    it('says so on screen when the favorites cannot be read', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      vi.stubGlobal('indexedDB', undefined);
+      const setErrorMessage = vi.fn();
+
+      const { result } = await renderReadController(vi.fn(), setErrorMessage);
+
+      expect(result.current.favoriteFontNames).toBeNull();
+      expect(setErrorMessage).toHaveBeenCalledWith(
+        'Failed to load favorite fonts: IndexedDB is unavailable.',
+      );
+    });
+
+    it("says so on screen when an older build's payload it cannot read cannot be set aside", async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      window.localStorage.setItem(FAVORITE_FONTS_STORAGE_KEY, '{oops');
+      vi.spyOn(favoriteFontsService, 'setAsideFavoriteFonts').mockRejectedValue(new Error('Quota exceeded.'));
+      const setErrorMessage = vi.fn();
+
+      await renderReadController(vi.fn(), setErrorMessage);
+
+      await waitFor(() =>
+        expect(setErrorMessage).toHaveBeenCalledWith(
+          'Favorite fonts that could not be read could not be set aside: Quota exceeded.',
+        ),
+      );
+      // Kept where it was.
+      expect(window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY)).toBe('{oops');
     });
 
     it('shows no stars until the stored favorites have been read', async () => {
