@@ -10,9 +10,9 @@ import {
   createProjectDocument,
   createRectangleFixture,
   openFreshEditor,
-  readStageDebug,
   uploadProject,
 } from './support/editor';
+import { readState } from './support/harness';
 
 /** The solid colours used in the fixture; every inked pixel must be one of them. */
 const PALETTE = {
@@ -159,7 +159,7 @@ test.describe('PNG export over a transparent background', () => {
     const project = createProjectDocument(items);
     expect(project.background).toBe('#ffffff00');
     await uploadProject(page, project, 'export-alpha.json');
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(4);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(4);
 
     const scan = await exportAndScanColours(page);
 

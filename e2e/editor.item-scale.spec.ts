@@ -2,8 +2,6 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  canvasPointToPage,
-  canvasPointsToPage,
   collectLeafNodes,
   createEllipseFixture,
   createImageFixture,
@@ -16,10 +14,10 @@ import {
   exportPngPixels,
   openFreshEditor,
   openPropertiesTab,
-  readRenderSnapshot,
   saveAndReadProject,
   uploadProject,
 } from './support/editor';
+import { canvasPointsToPage, canvasPointToPage, readState } from './support/harness';
 
 // Width % and Height % in the inspector set an item's scaleX and scaleY. An
 // item is drawn width * scaleX by height * scaleY, whatever its kind, and
@@ -95,12 +93,12 @@ const drawnSize = (item: SavedItem) => ({
 // A click reaches the editor's state a frame or so after the mouse comes up,
 // so what is selected is polled for, never read once.
 async function expectSelection(page: Page, ids: string[]) {
-  await expect.poll(async () => (await readRenderSnapshot(page)).selectedNodeIds).toEqual(ids);
+  await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(ids);
 }
 
 async function selectedFrame(page: Page) {
-  await expect.poll(async () => (await readRenderSnapshot(page)).selectedItems.length).toBe(1);
-  return (await readRenderSnapshot(page)).selectedItems[0].geometry;
+  await expect.poll(async () => (await readState(page)).selectedItems.length).toBe(1);
+  return (await readState(page)).selectedItems[0];
 }
 
 /** Whether the exported PNG has ink at each canvas point. */

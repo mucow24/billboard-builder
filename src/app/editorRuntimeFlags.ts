@@ -1,5 +1,4 @@
 export interface EditorRuntimeFlags {
-  debugMode: boolean;
   enableCanvasTestHooks: boolean;
   useStrictMode: boolean;
 }
@@ -18,11 +17,10 @@ export function resolveEditorRuntimeFlags({
   search,
 }: ResolveEditorRuntimeFlagsArgs): EditorRuntimeFlags {
   const params = new URLSearchParams(normalizeSearch(search));
-  const isTestHarnessMode = mode === 'test' || params.get('bb-test') === '1';
+  const testHooks = mode === 'test' || params.get('bb-test') === '1';
 
   return {
-    debugMode: isTestHarnessMode,
-    enableCanvasTestHooks: isTestHarnessMode,
+    enableCanvasTestHooks: testHooks,
     useStrictMode: mode !== 'optimized',
   };
 }

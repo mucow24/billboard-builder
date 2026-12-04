@@ -63,6 +63,8 @@ function makeStageRef() {
     toJSON: () => ({}),
   } satisfies DOMRect;
   const handle: CanvasRendererHandle = {
+    getSceneRoot: () => null,
+    pickSceneNode: () => null,
     getContainerElement() {
       return {
         getBoundingClientRect: () => bounds,

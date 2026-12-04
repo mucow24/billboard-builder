@@ -9,11 +9,11 @@ import {
   createProjectDocument,
   createTextFixture,
   openFreshEditor,
-  readStageDebug,
   uploadProject,
   waitForBundledFonts,
   wheelAt,
 } from './support/editor';
+import { readState } from './support/harness';
 
 /**
  * The canvas rasterises a text layer into a texture sized from the advance box of
@@ -177,7 +177,7 @@ async function waitForStartupAndFonts(
  * last drawn for, which follows the viewport's once that has held still.
  */
 async function textTexelsPerPx(page: Page): Promise<number> {
-  const { rasterZoom } = (await readStageDebug(page)).viewport;
+  const { rasterZoom } = (await readState(page)).viewport;
   return Math.max(1, rasterZoom) * (await page.evaluate(() => window.devicePixelRatio || 1));
 }
 
@@ -756,7 +756,7 @@ test.describe('text rendering on the canvas', () => {
     await uploadProject(page, buildShadowDocument(), 'text-shadow.json');
 
     // The canvas fits the window below 100%, where text is rasterised at its own size.
-    expect((await readStageDebug(page)).viewport.zoom).toBeLessThanOrEqual(1);
+    expect((await readState(page)).viewport.zoom).toBeLessThanOrEqual(1);
 
     for (const report of await compareShadowsWithRoomyRender(page)) {
       const entry = SHADOW_CASES.find((candidate) => candidate.id === report.id)!;
@@ -789,7 +789,7 @@ test.describe('text rendering on the canvas', () => {
     await uploadProject(page, buildDocument(), 'text-ink.json');
 
     // The canvas fits the window below 100%, where text is rasterised at its own size.
-    expect((await readStageDebug(page)).viewport.zoom).toBeLessThanOrEqual(1);
+    expect((await readState(page)).viewport.zoom).toBeLessThanOrEqual(1);
 
     expectWholeAndInPlace(await compareCanvasWithRoomyRender(page), { pixelForPixel: true });
   });
@@ -801,19 +801,19 @@ test.describe('text rendering on the canvas', () => {
 
     // Past 100% the text is rasterised at the zoom level: a new texture at a
     // fractional scale.
-    expect((await readStageDebug(page)).viewport.rasterZoom).toBeLessThanOrEqual(1);
+    expect((await readState(page)).viewport.rasterZoom).toBeLessThanOrEqual(1);
     for (let attempt = 0; attempt < 12; attempt += 1) {
-      const { zoom } = (await readStageDebug(page)).viewport;
+      const { zoom } = (await readState(page)).viewport;
       if (zoom >= 1.5) break;
       await wheelAt(page, { x: CANVAS.width / 2, y: CANVAS.height / 2 }, -240);
-      await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(zoom);
+      await expect.poll(async () => (await readState(page)).viewport.zoom).toBeGreaterThan(zoom);
     }
-    const { zoom } = (await readStageDebug(page)).viewport;
+    const { zoom } = (await readState(page)).viewport;
     expect(zoom).toBeGreaterThanOrEqual(1.5);
     // The text is drawn for the new zoom once the zoom has held still for a
     // moment. Until then the export would show the texture of the old zoom.
     await expect
-      .poll(async () => (await readStageDebug(page)).viewport.rasterZoom, {
+      .poll(async () => (await readState(page)).viewport.rasterZoom, {
         message: 'waiting for text to be rasterised for the zoom',
       })
       .toBe(zoom);

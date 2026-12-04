@@ -13,11 +13,11 @@ import {
   openFreshEditor,
   openLayersTab,
   openPropertiesTab,
-  readStageDebug,
   saveAndReadProject,
   selectTool,
   uploadProject,
 } from './support/editor';
+import { hasLineHandles, hasShapeHandles, readState } from './support/harness';
 
 // A line is an open polygon: two vertices when drawn, more once it is split
 // with the "+" on a segment. These flows cover what that adds; the line's
@@ -60,9 +60,9 @@ test.describe('line flows', () => {
     await dragEmptyCanvas(page, { x: 200, y: 300 }, { x: 620, y: 420 });
 
     // Selected like a line always was: two endpoint handles, no transform box.
-    const stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasLineHandles).toBe(true);
-    expect(stageDebug.hasShapeHandles).toBe(false);
+    const stageDebug = await readState(page);
+    expect(hasLineHandles(stageDebug)).toBe(true);
+    expect(hasShapeHandles(stageDebug)).toBe(false);
 
     await openLayersTab(page);
     await expect(
@@ -108,9 +108,9 @@ test.describe('line flows', () => {
     );
 
     await clickItem(page, 'old-line');
-    const stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasLineHandles).toBe(true);
-    expect(stageDebug.hasShapeHandles).toBe(false);
+    const stageDebug = await readState(page);
+    expect(hasLineHandles(stageDebug)).toBe(true);
+    expect(hasShapeHandles(stageDebug)).toBe(false);
 
     const saved = await saveAndReadProject(page);
     expect(saved.nodes).toHaveLength(1);
@@ -145,9 +145,9 @@ test.describe('line flows', () => {
     await dragHandle(page, 'line-item', 'polygon-edge-0', 40, 160);
 
     // A bent line gets the transform box as well as its handles.
-    const stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasShapeHandles).toBe(true);
-    expect(stageDebug.hasLineHandles).toBe(true);
+    const stageDebug = await readState(page);
+    expect(hasShapeHandles(stageDebug)).toBe(true);
+    expect(hasLineHandles(stageDebug)).toBe(true);
 
     const saved = await saveAndReadProject(page);
     expect(saved.nodes).toEqual([
@@ -185,9 +185,9 @@ test.describe('line flows', () => {
     await dragHandle(page, 'line-item', 'polygon-edge-0', 0, 0);
 
     // Still a straight line: its two end handles and no transform box.
-    const stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasLineHandles).toBe(true);
-    expect(stageDebug.hasShapeHandles).toBe(false);
+    const stageDebug = await readState(page);
+    expect(hasLineHandles(stageDebug)).toBe(true);
+    expect(hasShapeHandles(stageDebug)).toBe(false);
 
     let saved = await saveAndReadProject(page);
     expect(saved.nodes).toEqual([

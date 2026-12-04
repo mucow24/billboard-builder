@@ -8,9 +8,7 @@ import { isDefaultFontRequest } from './fonts';
 import { expect, test } from './test';
 
 import type { ResizeHandle } from '../../src/editor/geometry/handles';
-import type { StageDebugInfo } from '../../src/editor/rendering/stage/useCanvasDebugSnapshot';
-
-export type { StageDebugInfo };
+import { canvasPointToPage, isEditorReady, readState } from './harness';
 
 export const APP_CLIPBOARD_MIME_TYPE = 'application/x-billboard-builder-selection+json';
 const EDITOR_TEST_URL = '/?bb-test=1';
@@ -20,57 +18,6 @@ const EDITOR_DATABASE_VERSION = 3;
 export interface CanvasPoint {
   x: number;
   y: number;
-}
-
-export interface RenderSnapshotItem {
-  id: string;
-  kind: string;
-  outlinePoints: CanvasPoint[];
-  geometry: {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    rotation: number;
-  };
-}
-
-export interface RenderSnapshot {
-  sessionKind?: string | null;
-  sessionHandle?: string | null;
-  viewport: {
-    zoom: number;
-    panX: number;
-    panY: number;
-  };
-  selectedNodeIds: string[];
-  selectedItems: RenderSnapshotItem[];
-  groupOverlay: {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    center: CanvasPoint;
-    rotation: number;
-    viewportRect: {
-      left: number;
-      top: number;
-      width: number;
-      height: number;
-      center: CanvasPoint;
-    };
-  } | null;
-  groupHandles: Record<string, CanvasPoint>;
-  groupRotater: CanvasPoint | null;
-  subgroupOutlines?: Array<{
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  }> | null;
-  hasGroupOverlay?: boolean;
-  hasShapeHandles?: boolean;
-  hasLineHandles?: boolean;
 }
 
 export interface BrowserClipboardEventResult {
@@ -536,17 +483,14 @@ export function createMixedShapeLineGroupFixture() {
 export async function waitForEditor(page: Page) {
   await expect(page.getByTestId('canvas-stage-root')).toBeVisible();
   await expect(page.getByRole('toolbar', { name: 'Tools' })).toBeVisible();
-  await expect(page.getByTestId('stage-debug')).toBeVisible();
-  // Wait for the Pixi <Application> to finish initializing.  The in-page
-  // test API checks `getCanvas() != null` to know the canvas element is
-  // attached; until then any clickItem/dragItem call would throw.
-  // Generous timeout: under workers=8 load, Pixi init has been observed
-  // to take well past 10s on a contended box; 30s gives slow workers
-  // room without making fast paths any slower (the poll exits the
-  // moment rendererReady flips true).
+  // Wait for the test harness (its chunk loads after the editor) and for the
+  // Pixi <Application> to finish initializing: until the canvas is attached,
+  // any clickItem/dragItem call would throw. Generous timeout: under
+  // workers=8 load, Pixi init has been observed to take well past 10s on a
+  // contended box; the poll exits the moment the harness reports ready.
   await expect
-    .poll(async () => page.evaluate(() => Boolean(window.__BB_TEST__?.rendererReady?.())), {
-      message: 'waiting for Pixi renderer to initialize',
+    .poll(() => isEditorReady(page), {
+      message: 'waiting for the test harness and the Pixi renderer',
       timeout: 30_000,
     })
     .toBe(true);
@@ -652,29 +596,6 @@ export async function gotoEditor(page: Page) {
   await page.goto(EDITOR_TEST_URL);
 }
 
-export async function readStageDebug(page: Page): Promise<StageDebugInfo> {
-  const raw = await page.getByTestId('stage-debug').textContent();
-  return JSON.parse(raw ?? '{}') as StageDebugInfo;
-}
-
-export async function readRenderSnapshot(page: Page): Promise<RenderSnapshot> {
-  return page.evaluate(() => {
-    const snapshot = window.__BB_TEST__?.captureRenderSnapshot?.();
-    if (!snapshot) {
-      throw new Error('Render snapshot helper is unavailable.');
-    }
-    return snapshot as RenderSnapshot;
-  });
-}
-
-async function getStageRootBounds(page: Page) {
-  const bounds = await page.getByTestId('canvas-stage-root').boundingBox();
-  if (!bounds) {
-    throw new Error('Canvas stage root is not visible.');
-  }
-  return bounds;
-}
-
 async function hookCenter(locator: Locator) {
   const bounds = await locator.boundingBox();
   if (!bounds) {
@@ -684,25 +605,6 @@ async function hookCenter(locator: Locator) {
     x: bounds.x + bounds.width / 2,
     y: bounds.y + bounds.height / 2,
   };
-}
-
-export async function canvasPointToPage(page: Page, point: CanvasPoint) {
-  const [target] = await canvasPointsToPage(page, [point]);
-  return target;
-}
-
-/**
- * Convert multiple canvas points using a single viewport+bounds snapshot.
- * Use this for any gesture spanning multiple points (drag start/end) so the
- * points share a reference frame even if the editor's viewport or DOM
- * layout shifts between calls (e.g. auto-fit zoom, inspector layout).
- */
-export async function canvasPointsToPage(page: Page, points: CanvasPoint[]) {
-  const [bounds, debug] = await Promise.all([getStageRootBounds(page), readStageDebug(page)]);
-  return points.map((p) => ({
-    x: bounds.x + debug.viewport.panX + p.x * debug.viewport.zoom,
-    y: bounds.y + debug.viewport.panY + p.y * debug.viewport.zoom,
-  }));
 }
 
 /**
@@ -812,7 +714,7 @@ export async function clickItem(page: Page, id: string, opts: ClickOpts = {}) {
     ({ id, opts }) => {
       const api = window.__BB_TEST__;
       if (!api?.clickItem) {
-        throw new Error('__BB_TEST__.clickItem is not available — is the editor in test mode (?bb-test=1)?');
+        throw new Error('__BB_TEST__.clickItem is not available — is this the e2e build (VITE_BB_TEST=1)?');
       }
       return api.clickItem(id, opts);
     },
@@ -1107,7 +1009,7 @@ export async function releasePointer(page: Page) {
   // when sessionKind is null (no session) or 'image-crop' (crop mode persists
   // across handle drags within the crop session).
   await expect.poll(async () => {
-    const kind = (await readStageDebug(page)).sessionKind;
+    const kind = (await readState(page)).sessionKind;
     return kind === null || kind === undefined || kind === 'image-crop';
   }).toBe(true);
 }
@@ -1281,7 +1183,7 @@ export async function addGenerator(page: Page, generatorName: string) {
   const item = page
     .getByRole('group', { name: 'Generator types' })
     .getByRole('button', { name: generatorName, exact: true });
-  const renderedCount = async () => (await readStageDebug(page)).renderedItemCount ?? 0;
+  const renderedCount = async () => (await readState(page)).renderedItemCount ?? 0;
   const before = await renderedCount();
 
   // Under the full parallel suite (8 workers + software GL) the pick on the
@@ -1365,7 +1267,7 @@ export async function uploadProject(
   );
   if (leafCount > 0) {
     await expect
-      .poll(async () => (await readStageDebug(page)).renderedItemCount, {
+      .poll(async () => (await readState(page)).renderedItemCount, {
         message: `waiting for ${leafCount} rendered leaf items after upload`,
         timeout: 10_000,
       })

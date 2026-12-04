@@ -8,9 +8,9 @@ import {
   exportPngPixels,
   openFreshEditor,
   openPropertiesTab,
-  readStageDebug,
   uploadProject,
 } from './support/editor';
+import { readState } from './support/harness';
 
 type Ink = 'cyan' | 'orange' | 'other';
 
@@ -42,7 +42,7 @@ test.describe('Image mirror', () => {
       { ...createProjectDocument([image]), background: '#ffffffff' },
       'image-mirror.json',
     );
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(1);
 
     // The circle's centre, and the same distance in from the opposite edge,
     // which falls inside the orange block.
@@ -89,7 +89,7 @@ test.describe('Image mirror', () => {
       { ...createProjectDocument([image]), background: '#ffffffff' },
       'image-mirror-cropped.json',
     );
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(1);
 
     // Just left of the circle, and inside it near its right edge.
     const points = [
@@ -132,7 +132,7 @@ test.describe('Image mirror', () => {
       { ...createProjectDocument([image]), background: '#ffffffff' },
       'image-mirror-turned.json',
     );
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(1);
 
     // Inside the circle near the frame's left edge, and the point as far in
     // from its right edge, which is past the circle.

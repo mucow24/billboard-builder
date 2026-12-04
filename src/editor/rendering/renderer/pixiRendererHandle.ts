@@ -37,6 +37,15 @@ export function createPixiRendererHandle(
   exportContainerRef: React.RefObject<Container | null>,
 ): CanvasRendererHandle {
   return {
+    getSceneRoot() {
+      return appRef.current?.getApplication()?.stage ?? null;
+    },
+
+    pickSceneNode({ x, y }) {
+      const app = appRef.current?.getApplication();
+      return app?.renderer ? (app.renderer.events.rootBoundary.hitTest(x, y) ?? null) : null;
+    },
+
     getContainerElement() {
       return appRef.current?.getCanvas() ?? null;
     },

@@ -2,20 +2,17 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  canvasPointToPage,
-  canvasPointsToPage,
   collectLeafNodes,
   createImageFixture,
   createLineFixture,
   createProjectDocument,
   createRectangleFixture,
   openFreshEditor,
-  readRenderSnapshot,
-  readStageDebug,
   saveAndReadProject,
   setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
+import { canvasPointsToPage, canvasPointToPage, readState } from './support/harness';
 
 // Every gesture here is real mouse input on the Pixi canvas. The DOM test
 // hooks sit above a selected item in ?bb-test mode and would take the presses
@@ -32,12 +29,12 @@ async function openWith(page: Page, items: Array<Record<string, unknown>>) {
 /** Wheel-zooms in over `canvasPoint` until the zoom is at least `minZoom`. */
 async function zoomInAt(page: Page, canvasPoint: Point, minZoom: number) {
   for (let step = 0; step < 40; step += 1) {
-    const zoom = (await readStageDebug(page)).viewport.zoom;
+    const zoom = (await readState(page)).viewport.zoom;
     if (zoom >= minZoom) return zoom;
     const at = await canvasPointToPage(page, canvasPoint);
     await page.mouse.move(at.x, at.y);
     await page.mouse.wheel(0, -100);
-    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(zoom);
+    await expect.poll(async () => (await readState(page)).viewport.zoom).toBeGreaterThan(zoom);
   }
   throw new Error(`could not zoom in to ${minZoom}`);
 }
@@ -58,7 +55,7 @@ async function savedPositions(page: Page) {
 }
 
 async function selectedIds(page: Page) {
-  return (await readRenderSnapshot(page)).selectedItems.map((item) => item.id);
+  return (await readState(page)).selectedItems.map((item) => item.id);
 }
 
 /** Press at `from`, move to `to` in ten steps, release. */
@@ -78,7 +75,7 @@ async function realClick(page: Page, at: Point) {
 }
 
 async function liveGeometry(page: Page, id: string) {
-  return (await readRenderSnapshot(page)).selectedItems.find((item) => item.id === id)?.geometry;
+  return (await readState(page)).selectedItems.find((item) => item.id === id);
 }
 
 /**
@@ -194,7 +191,7 @@ test.describe('only a second click in place makes a double-click (#7, #112)', ()
     await realClick(page, p1);
     await page.waitForTimeout(200);
 
-    expect((await readStageDebug(page)).cropSession ?? null).toBeNull();
+    expect((await readState(page)).cropSession ?? null).toBeNull();
   });
 
   test('a click on an image, then at once a drag from elsewhere on it, moves it and opens no crop mode', async ({ page }) => {
@@ -206,7 +203,7 @@ test.describe('only a second click in place makes a double-click (#7, #112)', ()
     await realDrag(page, b, bEnd);
     await page.waitForTimeout(200);
 
-    expect((await readStageDebug(page)).cropSession ?? null).toBeNull();
+    expect((await readState(page)).cropSession ?? null).toBeNull();
     await expect.poll(async () => (await liveGeometry(page, 'img'))?.x).toBeGreaterThan(250);
   });
 
@@ -222,7 +219,7 @@ test.describe('only a second click in place makes a double-click (#7, #112)', ()
     await page.mouse.down();
     await page.mouse.up();
 
-    await expect.poll(async () => (await readStageDebug(page)).cropSession ?? null).not.toBeNull();
+    await expect.poll(async () => (await readState(page)).cropSession ?? null).not.toBeNull();
   });
 
   test('item, blank canvas, item again in quick succession leaves the item selected', async ({ page }) => {
@@ -258,7 +255,7 @@ test.describe('a line takes clicks the same screen distance from its stroke at a
 
   test('at the zoom the editor opens at, a click 8 screen pixels off the line selects the line', async ({ page }) => {
     await openWith(page, [backdrop, line]);
-    const { zoom } = (await readStageDebug(page)).viewport;
+    const { zoom } = (await readState(page)).viewport;
     expect(zoom).toBeLessThan(0.5);
 
     await stillClick(page, { x: 512, y: 512 + 8 / zoom });

@@ -119,6 +119,13 @@ test called `allowPageErrors(pattern)` for input meant to make the app throw.
 Console errors do not fail a test yet: each is recorded on it as a
 `console-error` annotation.
 
+Specs read the editor through its read-only test harness,
+`window.__BB_TEST__.state()` and `.point()`, by `readState` and `pointOf` in
+`e2e/support/harness.ts`. The build under test is made with `VITE_BB_TEST=1`
+(set in `playwright.config.ts`), which compiles the harness in; the dev server
+has it too, and no other build does: `npm run build` ends with
+`scripts/check-bundle.mjs`, which fails a build that holds it unasked for.
+
 ### One run at a time
 
 Only one browser run goes at a time on this machine, across every checkout

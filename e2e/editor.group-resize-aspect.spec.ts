@@ -8,11 +8,11 @@ import {
   createRectangleFixture,
   dragEmptyCanvas,
   openFreshEditor,
-  readStageDebug,
   saveAndReadProject,
   uploadProject,
   type CanvasPoint,
 } from './support/editor';
+import { readState } from './support/harness';
 import { pointForHandle, requireGroupFrame } from './support/rotatedGroups';
 
 // An image with "Preserve aspect ratio" ticked, selected together with a
@@ -35,7 +35,7 @@ const FRAME_RATIO = FRAME.width / FRAME.height;
 async function wholePixelPagePoints(page: Page, canvasPoints: CanvasPoint[]): Promise<CanvasPoint[]> {
   const [bounds, debug] = await Promise.all([
     page.getByTestId('canvas-stage-root').boundingBox(),
-    readStageDebug(page),
+    readState(page),
   ]);
   if (!bounds) {
     throw new Error('Canvas stage root is not visible.');
@@ -58,26 +58,26 @@ async function openImageBesideRectangle(page: Page, imageOverrides: Record<strin
     'group-resize-aspect.json',
   );
   await dragEmptyCanvas(page, { x: 110, y: 110 }, { x: 500, y: 350 });
-  const frame = requireGroupFrame(await readStageDebug(page), 'selected frame');
+  const frame = requireGroupFrame(await readState(page), 'selected frame');
   expect(frame).toMatchObject({ ...FRAME, rotation: 0 });
   return frame;
 }
 
 async function dragGroupHandle(page: Page, handle: string, delta: CanvasPoint) {
-  const frame = requireGroupFrame(await readStageDebug(page), 'frame before the drag');
+  const frame = requireGroupFrame(await readState(page), 'frame before the drag');
   const [press, release] = await wholePixelPagePoints(page, [
     pointForHandle(frame, handle, { x: 0, y: 0 }),
     pointForHandle(frame, handle, delta),
   ]);
   await page.mouse.move(press.x, press.y);
   await page.mouse.down();
-  await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBe('group-resize');
+  await expect.poll(async () => (await readState(page)).sessionKind).toBe('group-resize');
   await page.mouse.move(release.x, release.y, { steps: 10 });
 }
 
 async function releaseAndReadSaved(page: Page) {
   await page.mouse.up();
-  await expect.poll(async () => (await readStageDebug(page)).sessionKind ?? null).toBeNull();
+  await expect.poll(async () => (await readState(page)).sessionKind ?? null).toBeNull();
   const saved = collectLeafNodes((await saveAndReadProject(page)).nodes as Array<Record<string, unknown>>);
   const picture = saved.find((item) => item.id === 'picture');
   const box = saved.find((item) => item.id === 'box');
@@ -94,13 +94,13 @@ test.describe('group resize of a selection that holds an image preserving its as
     // 150 canvas px to the right: the frame goes from 300 to about 450 wide.
     await dragGroupHandle(page, 'middle-right', { x: 150, y: 0 });
     await expect
-      .poll(async () => requireGroupFrame(await readStageDebug(page), 'dragged frame').width)
+      .poll(async () => requireGroupFrame(await readState(page), 'dragged frame').width)
       .toBeGreaterThan(430);
 
     // While the handle is held the frame is already drawn in proportion: it
     // has grown taller too, evenly above and below its middle, and its left
     // edge has stayed put.
-    const dragged = await readStageDebug(page);
+    const dragged = await readState(page);
     const draggedFrame = requireGroupFrame(dragged, 'dragged frame');
     expect(draggedFrame.width / draggedFrame.height).toBeCloseTo(FRAME_RATIO, 2);
     expect(draggedFrame.x).toBeCloseTo(FRAME.x, 1);
@@ -113,7 +113,7 @@ test.describe('group resize of a selection that holds an image preserving its as
     const { picture, box } = await releaseAndReadSaved(page);
 
     // After the release the frame still wraps what was drawn.
-    const settledFrame = requireGroupFrame(await readStageDebug(page), 'frame after the release');
+    const settledFrame = requireGroupFrame(await readState(page), 'frame after the release');
     expect(settledFrame.width).toBeCloseTo(draggedFrame.width, 1);
     expect(settledFrame.height).toBeCloseTo(draggedFrame.height, 1);
 
@@ -138,10 +138,10 @@ test.describe('group resize of a selection that holds an image preserving its as
     // would become 500x190.
     await dragGroupHandle(page, 'bottom-right', { x: 200, y: 40 });
     await expect
-      .poll(async () => requireGroupFrame(await readStageDebug(page), 'dragged frame').width)
+      .poll(async () => requireGroupFrame(await readState(page), 'dragged frame').width)
       .toBeGreaterThan(480);
 
-    const dragged = await readStageDebug(page);
+    const dragged = await readState(page);
     const draggedFrame = requireGroupFrame(dragged, 'dragged frame');
     expect(draggedFrame.width / draggedFrame.height).toBeCloseTo(FRAME_RATIO, 2);
     expect(draggedFrame.x).toBeCloseTo(FRAME.x, 1);
@@ -165,9 +165,9 @@ test.describe('group resize of a selection that holds an image preserving its as
 
     await dragGroupHandle(page, 'middle-right', { x: 150, y: 0 });
     await expect
-      .poll(async () => requireGroupFrame(await readStageDebug(page), 'dragged frame').width)
+      .poll(async () => requireGroupFrame(await readState(page), 'dragged frame').width)
       .toBeGreaterThan(430);
-    expect(requireGroupFrame(await readStageDebug(page), 'dragged frame').height).toBeCloseTo(FRAME.height, 1);
+    expect(requireGroupFrame(await readState(page), 'dragged frame').height).toBeCloseTo(FRAME.height, 1);
 
     const { picture, box } = await releaseAndReadSaved(page);
     const stretch = Number(box.width) / 100;

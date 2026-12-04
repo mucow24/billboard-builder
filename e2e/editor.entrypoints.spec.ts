@@ -22,8 +22,6 @@ import {
   openFreshEditor,
   openLayersTab,
   openPropertiesTab,
-  readRenderSnapshot,
-  readStageDebug,
   releasePointer,
   saveAndReadProject,
   savedLineEnds,
@@ -32,6 +30,7 @@ import {
   uploadProject,
   wheelAt,
 } from './support/editor';
+import { hasGroupOverlay, hasLineHandles, hasShapeHandles, readState } from './support/harness';
 
 const ZOOM_ALIGNMENT_GRID = 64;
 
@@ -43,7 +42,7 @@ function expectAlignedZoom(zoom: number, devicePixelRatio: number) {
 async function expectVisibleAlignedViewportZoom(page: Page) {
   const [devicePixelRatio, stageDebug] = await Promise.all([
     page.evaluate(() => window.devicePixelRatio),
-    readStageDebug(page),
+    readState(page),
   ]);
 
   await expect(page.getByTestId('viewport-zoom')).toContainText(
@@ -135,7 +134,7 @@ test.describe('editor canvas entrypoints', () => {
     await uploadProject(page, createProjectDocument([rectangle]), 'zoom-stable-selection.json');
 
     await clickItem(page, 'zoom-stable-rect');
-    await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+    await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
 
     const handleBefore = await page.getByTestId('canvas-shape-handle-middle-right').boundingBox();
     const rotaterBefore = await page.getByTestId('canvas-shape-handle-rotater').boundingBox();
@@ -259,10 +258,10 @@ test.describe('editor canvas entrypoints', () => {
     await expect(page.getByLabel('Text content')).toBeVisible();
     // UI-07: text gets its own transform box and none of the group overlay.
     // Canvas affordances have no DOM, so the debug state is the check.
-    const textStageDebug = await readStageDebug(page);
-    expect(textStageDebug.hasShapeHandles).toBe(true);
-    expect(textStageDebug.hasGroupOverlay).toBe(false);
-    expect(textStageDebug.hasLineHandles).toBe(false);
+    const textStageDebug = await readState(page);
+    expect(hasShapeHandles(textStageDebug)).toBe(true);
+    expect(hasGroupOverlay(textStageDebug)).toBe(false);
+    expect(hasLineHandles(textStageDebug)).toBe(false);
 
     await clickItem(page, 'entry-image');
     await openPropertiesTab(page);
@@ -272,9 +271,9 @@ test.describe('editor canvas entrypoints', () => {
     await openPropertiesTab(page);
     await expect(page.getByRole('button', { name: /Geometry/ })).toBeVisible();
     // UI-06: a straight line gets its two endpoint handles and no transform box.
-    const lineStageDebug = await readStageDebug(page);
-    expect(lineStageDebug.hasLineHandles).toBe(true);
-    expect(lineStageDebug.hasShapeHandles).toBe(false);
+    const lineStageDebug = await readState(page);
+    expect(hasLineHandles(lineStageDebug)).toBe(true);
+    expect(hasShapeHandles(lineStageDebug)).toBe(false);
 
     // CS-08: Shift-click second item to multi-select
     await clickItem(page, 'entry-rect');
@@ -417,7 +416,7 @@ test.describe('editor canvas entrypoints', () => {
     await clickEmptyCanvas(page, lockedOnly);
     await expectNoActiveSelection(page);
 
-    expect((await readRenderSnapshot(page)).sessionKind ?? null).toBeNull();
+    expect((await readState(page)).sessionKind ?? null).toBeNull();
     expect((await saveAndReadProject(page)).nodes).toEqual(documentBefore.nodes);
   });
 
@@ -592,7 +591,7 @@ test.describe('editor canvas entrypoints', () => {
     await clickEmptyCanvas(page, inside);
     await page.keyboard.up('Alt');
     await expect(layerRow).toHaveClass(/active/);
-    await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(false);
+    await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(false);
     await tryToTransform();
     expect((await saveAndReadProject(page)).nodes).toEqual(documentBefore.nodes);
 
@@ -601,7 +600,7 @@ test.describe('editor canvas entrypoints', () => {
     await expectNoActiveSelection(page);
     await layerRow.click();
     await expect(layerRow).toHaveClass(/active/);
-    await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(false);
+    await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(false);
     await tryToTransform();
     expect((await saveAndReadProject(page)).nodes).toEqual(documentBefore.nodes);
 
@@ -609,7 +608,7 @@ test.describe('editor canvas entrypoints', () => {
     await layerRow.getByRole('button', { name: 'Unlock layer' }).click();
     await clickItem(page, 'lock-rect');
     await expect(layerRow).toHaveClass(/active/);
-    await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+    await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
     await dragHandle(page, 'lock-rect', 'middle-right', 80, 0);
     const resized = ((await saveAndReadProject(page)).nodes as Array<{ width: number; scaleX: number }>)[0];
     expect(resized.width * resized.scaleX).toBeCloseTo(380, 0);
@@ -650,16 +649,16 @@ test.describe('editor canvas entrypoints', () => {
     await clickItem(page, 'outside-click-rect');
     await openPropertiesTab(page);
     await expect(page.getByRole('heading', { name: 'Rectangle' })).toBeVisible();
-    let stageDebug = await readStageDebug(page);
+    let stageDebug = await readState(page);
     expect(stageDebug.selectedItems?.map((item) => item.id)).toEqual(['outside-click-rect']);
-    expect(stageDebug.hasShapeHandles).toBe(true);
+    expect(hasShapeHandles(stageDebug)).toBe(true);
 
     await clickItem(page, 'edge-click-rect');
     await openPropertiesTab(page);
     await expect(page.getByRole('heading', { name: 'Rectangle' })).toBeVisible();
-    stageDebug = await readStageDebug(page);
+    stageDebug = await readState(page);
     expect(stageDebug.selectedItems?.map((item) => item.id)).toEqual(['edge-click-rect']);
-    expect(stageDebug.hasShapeHandles).toBe(true);
+    expect(hasShapeHandles(stageDebug)).toBe(true);
   });
 
   test('CS-07 drags an already-selected item and commits on mouseup', async ({ page }) => {
@@ -685,17 +684,17 @@ test.describe('editor canvas entrypoints', () => {
     await openPropertiesTab(page);
     await expect(page.getByRole('heading', { name: 'Rectangle' })).toBeVisible();
 
-    let stageDebug = await readStageDebug(page);
+    let stageDebug = await readState(page);
     expect(stageDebug.selectedItems?.map((item) => item.id)).toEqual([rectangle.id]);
-    expect(stageDebug.hasShapeHandles).toBe(true);
-    expect(stageDebug.hasGroupOverlay).toBe(false);
+    expect(hasShapeHandles(stageDebug)).toBe(true);
+    expect(hasGroupOverlay(stageDebug)).toBe(false);
 
     await dragItemTo(page, rectangle.id, 340, 300);
 
-    stageDebug = await readStageDebug(page);
+    stageDebug = await readState(page);
     expect(stageDebug.sessionKind).toBeNull();
     expect(stageDebug.selectedItems?.map((item) => item.id)).toEqual([rectangle.id]);
-    expect(stageDebug.hasShapeHandles).toBe(true);
+    expect(hasShapeHandles(stageDebug)).toBe(true);
 
     const savedProject = await saveAndReadProject(page);
     const savedItem = (savedProject.nodes as Array<Record<string, unknown>>).find(
@@ -749,22 +748,22 @@ test.describe('editor canvas entrypoints', () => {
 
     await beginCanvasDrag(page, { x: -300, y: 100 });
     await movePointerToCanvasPoint(page, { x: -80, y: 300 });
-    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBe('marquee');
+    await expect.poll(async () => (await readState(page)).sessionKind).toBe('marquee');
     await releasePointer(page);
 
-    let stageDebug = await readStageDebug(page);
+    let stageDebug = await readState(page);
     expect(stageDebug.selectedItems?.map((item) => item.id)).toEqual(['outside-marquee-rect']);
-    expect(stageDebug.hasShapeHandles).toBe(true);
+    expect(hasShapeHandles(stageDebug)).toBe(true);
 
     await clickEmptyCanvas(page, { x: 920, y: 920 });
     await expectNoActiveSelection(page);
 
     await beginCanvasDrag(page, { x: 120, y: 320 });
     await movePointerToCanvasPoint(page, { x: -180, y: 520 });
-    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBe('marquee');
+    await expect.poll(async () => (await readState(page)).sessionKind).toBe('marquee');
     await releasePointer(page);
 
-    stageDebug = await readStageDebug(page);
+    stageDebug = await readState(page);
     expect(stageDebug.selectedItems?.map((item) => item.id)).toEqual([
       'edge-marquee-partial',
       'edge-marquee-outside',
@@ -808,11 +807,11 @@ test.describe('editor canvas entrypoints', () => {
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([group, loose]), 'live-marquee.json');
     await setCanvasTestHooksEnabled(page, false);
-    const selectedNodeIds = async () => (await readRenderSnapshot(page)).selectedNodeIds;
+    const selectedNodeIds = async () => (await readState(page)).selectedNodeIds;
 
     await beginCanvasDrag(page, { x: 80, y: 80 });
     await movePointerToCanvasPoint(page, { x: 180, y: 160 });
-    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBe('marquee');
+    await expect.poll(async () => (await readState(page)).sessionKind).toBe('marquee');
     await expect.poll(selectedNodeIds).toEqual(['live-group']);
 
     // Touching both children keeps the group selected as a whole: selecting it
@@ -823,7 +822,7 @@ test.describe('editor canvas entrypoints', () => {
     await movePointerToCanvasPoint(page, { x: 380, y: 400 });
     await expect.poll(selectedNodeIds).toEqual(['live-group', 'live-loose']);
     // Until release the selection is outlined, without handles to grab.
-    expect((await readStageDebug(page)).groupHandleViewportPoints).toBeNull();
+    expect((await readState(page)).groupHandleViewportPoints).toBeNull();
 
     await movePointerToCanvasPoint(page, { x: 180, y: 160 });
     await expect.poll(selectedNodeIds).toEqual(['live-group']);
@@ -836,7 +835,7 @@ test.describe('editor canvas entrypoints', () => {
     await releasePointer(page);
 
     expect(await selectedNodeIds()).toEqual(['live-group', 'live-loose']);
-    await expect.poll(async () => (await readStageDebug(page)).groupHandleViewportPoints).not.toBeNull();
+    await expect.poll(async () => (await readState(page)).groupHandleViewportPoints).not.toBeNull();
   });
 
   test('CS-18 starts a one-gesture pickup drag from fully off-canvas content in the unclipped scene', async ({
@@ -859,9 +858,9 @@ test.describe('editor canvas entrypoints', () => {
     // CS-18: pickup drag from off-canvas item; targets the off-canvas rect by id.
     await dragItemTo(page, 'off-canvas-pickup', -120, 280);
 
-    const stageDebug = await readStageDebug(page);
+    const stageDebug = await readState(page);
     expect(stageDebug.selectedItems?.map((item) => item.id)).toEqual(['off-canvas-pickup']);
-    expect(stageDebug.hasShapeHandles).toBe(true);
+    expect(hasShapeHandles(stageDebug)).toBe(true);
 
     const savedProject = await saveAndReadProject(page);
     const savedItem = (savedProject.nodes as Array<Record<string, unknown>>).find(
@@ -914,23 +913,23 @@ test.describe('editor canvas entrypoints', () => {
     const handCursor = await stageSurface.evaluate((node) => getComputedStyle(node).cursor);
     expect(handCursor).toBe('grab');
 
-    const handPanStart = await readStageDebug(page);
+    const handPanStart = await readState(page);
     await dragEmptyCanvas(page, { x: 220, y: 220 }, { x: 320, y: 300 });
-    stageDebug = await readStageDebug(page);
+    stageDebug = await readState(page);
     expect(stageDebug.viewport.panX).not.toBe(handPanStart.viewport.panX);
     expect(stageDebug.viewport.panY).not.toBe(handPanStart.viewport.panY);
 
     await selectTool(page, 'Select');
     await expect(stageSurface).toHaveCSS('cursor', 'default');
-    const middlePanStart = await readStageDebug(page);
+    const middlePanStart = await readState(page);
     await middleDragCanvas(page, { x: 260, y: 260 }, { x: 360, y: 340 });
-    stageDebug = await readStageDebug(page);
+    stageDebug = await readState(page);
     expect(stageDebug.viewport.panX).not.toBe(middlePanStart.viewport.panX);
     expect(stageDebug.viewport.panY).not.toBe(middlePanStart.viewport.panY);
 
     const preWheelZoom = stageDebug.viewport.zoom;
     await wheelAt(page, { x: 300, y: 300 }, -240);
-    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(preWheelZoom);
+    await expect.poll(async () => (await readState(page)).viewport.zoom).toBeGreaterThan(preWheelZoom);
     stageDebug = await expectVisibleAlignedViewportZoom(page);
   });
 
@@ -963,8 +962,8 @@ test.describe('editor canvas entrypoints', () => {
       await setCanvasTestHooksEnabled(page, false);
 
       await clickItem(page, alreadySelected.id);
-      let stageDebug = await readStageDebug(page);
-      expect(stageDebug.hasShapeHandles).toBe(true);
+      let stageDebug = await readState(page);
+      expect(hasShapeHandles(stageDebug)).toBe(true);
       expect(stageDebug.selectedItems?.map((item) => item.id)).toEqual([alreadySelected.id]);
 
       await beginCanvasDrag(page, pickupCase.from);
@@ -978,34 +977,34 @@ test.describe('editor canvas entrypoints', () => {
       const originalY = Number((pickupCase.item.y ?? pickupCase.item.startY) as number);
       await expect
         .poll(async () => {
-          const snap = await readRenderSnapshot(page);
+          const snap = await readState(page);
           if (snap.sessionKind !== 'drag') return false;
           const sel = snap.selectedItems[0];
           if (!sel || sel.id !== pickupCase.id) return false;
-          return sel.geometry.x > originalX && sel.geometry.y > originalY;
+          return sel.x > originalX && sel.y > originalY;
         })
         .toBe(true);
 
-      const previewSnapshot = await readRenderSnapshot(page);
+      const previewSnapshot = await readState(page);
       expect(previewSnapshot.selectedNodeIds).toEqual([pickupCase.id]);
       expect(previewSnapshot.selectedItems).toHaveLength(1);
 
       const previewItem = previewSnapshot.selectedItems[0];
       expect(previewItem.id).toBe(pickupCase.id);
-      expect(previewItem.geometry.x).toBeGreaterThan(originalX);
-      expect(previewItem.geometry.y).toBeGreaterThan(originalY);
+      expect(previewItem.x).toBeGreaterThan(originalX);
+      expect(previewItem.y).toBeGreaterThan(originalY);
 
       await releasePointer(page);
 
-      stageDebug = await readStageDebug(page);
-      expect(stageDebug.hasGroupOverlay).toBe(false);
+      stageDebug = await readState(page);
+      expect(hasGroupOverlay(stageDebug)).toBe(false);
       expect(stageDebug.selectedItems?.map((item) => item.id)).toEqual([pickupCase.id]);
       if (pickupCase.kind === 'line') {
-        expect(stageDebug.hasLineHandles).toBe(true);
-        expect(stageDebug.hasShapeHandles).toBe(false);
+        expect(hasLineHandles(stageDebug)).toBe(true);
+        expect(hasShapeHandles(stageDebug)).toBe(false);
       } else {
-        expect(stageDebug.hasShapeHandles).toBe(true);
-        expect(stageDebug.hasLineHandles).toBe(false);
+        expect(hasShapeHandles(stageDebug)).toBe(true);
+        expect(hasLineHandles(stageDebug)).toBe(false);
       }
 
       const savedProject = await saveAndReadProject(page);

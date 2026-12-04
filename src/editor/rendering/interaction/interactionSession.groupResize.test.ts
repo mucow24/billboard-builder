@@ -175,7 +175,7 @@ interface Frame extends RenderBox {
 type GroupSession = GroupDragSession | GroupResizeSession | GroupRotateSession;
 type GroupHandle = ResizeHandle | 'rotater' | 'overlay';
 
-/** What the stage debug snapshot reported: the frame drawn, its handles, and the selected items as drawn. */
+/** What the browser tests read: the frame drawn, its handles, and the selected items as drawn. */
 interface GroupView {
   frame: Frame;
   items: CanvasItem[];

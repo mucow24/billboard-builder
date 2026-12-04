@@ -2,7 +2,6 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  canvasPointsToPage,
   clickEmptyCanvas,
   clickItem,
   collectLeafNodes,
@@ -16,12 +15,11 @@ import {
   openPropertiesTab,
   openToolbarPopover,
   pasteClipboardPayloadOnActiveElement,
-  readRenderSnapshot,
-  readStageDebug,
   saveAndReadProject,
   uploadProject,
   waitForBundledFonts,
 } from './support/editor';
+import { canvasPointsToPage, readState } from './support/harness';
 import { mockGoogleFonts } from './support/googleFonts';
 
 /**
@@ -30,16 +28,16 @@ import { mockGoogleFonts } from './support/googleFonts';
  */
 
 async function selectedIds(page: Page) {
-  return ((await readStageDebug(page)).selectedItems ?? []).map((item) => item.id);
+  return ((await readState(page)).selectedItems ?? []).map((item) => item.id);
 }
 
 async function geometryOf(page: Page, id: string) {
-  const snapshot = await readRenderSnapshot(page);
+  const snapshot = await readState(page);
   const item = snapshot.selectedItems.find((candidate) => candidate.id === id);
   if (!item) {
     throw new Error(`${id} is not selected.`);
   }
-  const { x, y, width } = item.geometry;
+  const { x, y, width } = item;
   return { x: Math.round(x), y: Math.round(y), width: Math.round(width) };
 }
 

@@ -7,11 +7,11 @@ import {
   createRectangleFixture,
   dragEmptyCanvas,
   openFreshEditor,
-  readStageDebug,
   saveAndReadProject,
   uploadProject,
   type CanvasPoint,
 } from './support/editor';
+import { readState } from './support/harness';
 import { pointForHandle, requireGroupFrame, rotateGroupTo, rotateVector } from './support/rotatedGroups';
 
 // The handles are found from the frame the editor reports, then pressed and
@@ -33,7 +33,7 @@ interface GesturePoint {
 async function wholePixelPoints(page: Page, canvasPoints: CanvasPoint[]): Promise<GesturePoint[]> {
   const [bounds, debug] = await Promise.all([
     page.getByTestId('canvas-stage-root').boundingBox(),
-    readStageDebug(page),
+    readState(page),
   ]);
   if (!bounds) {
     throw new Error('Canvas stage root is not visible.');
@@ -68,7 +68,7 @@ function travelBetween(from: GesturePoint, to: GesturePoint): CanvasPoint {
 
 async function releaseAndSettle(page: Page) {
   await page.mouse.up();
-  await expect.poll(async () => (await readStageDebug(page)).sessionKind ?? null).toBeNull();
+  await expect.poll(async () => (await readState(page)).sessionKind ?? null).toBeNull();
 }
 
 test.describe('group resize through the selection frame', () => {
@@ -83,7 +83,7 @@ test.describe('group resize through the selection frame', () => {
       'group-resize-grab-offset.json',
     );
     await dragEmptyCanvas(page, { x: 110, y: 110 }, { x: 700, y: 450 });
-    const selected = await readStageDebug(page);
+    const selected = await readState(page);
     const frame = requireGroupFrame(selected, 'selected frame');
     expect(frame).toMatchObject({ x: 150, y: 150, width: 500, height: 250, rotation: 0 });
     const zoom = selected.viewport.zoom;
@@ -101,16 +101,16 @@ test.describe('group resize through the selection frame', () => {
 
     await page.mouse.move(press.page.x, press.page.y);
     await page.mouse.down();
-    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBe('group-resize');
+    await expect.poll(async () => (await readState(page)).sessionKind).toBe('group-resize');
     // The press alone leaves the frame where it was.
-    expect(requireGroupFrame(await readStageDebug(page), 'frame after the press')).toMatchObject(frame);
+    expect(requireGroupFrame(await readState(page), 'frame after the press')).toMatchObject(frame);
 
     await page.mouse.move(nudge.page.x, nudge.page.y);
     const nudgeTravel = travelBetween(press, nudge);
     await expect
-      .poll(async () => requireGroupFrame(await readStageDebug(page), 'nudged frame').width)
+      .poll(async () => requireGroupFrame(await readState(page), 'nudged frame').width)
       .toBeCloseTo(frame.width + nudgeTravel.x, 3);
-    const nudged = requireGroupFrame(await readStageDebug(page), 'nudged frame');
+    const nudged = requireGroupFrame(await readState(page), 'nudged frame');
     expect(nudged.x).toBeCloseTo(frame.x, 3);
     expect(nudged.y).toBeCloseTo(frame.y, 3);
     expect(nudged.height).toBeCloseTo(frame.height, 3);
@@ -118,9 +118,9 @@ test.describe('group resize through the selection frame', () => {
     await page.mouse.move(release.page.x, release.page.y, { steps: 10 });
     const travel = travelBetween(press, release);
     await expect
-      .poll(async () => requireGroupFrame(await readStageDebug(page), 'dragged frame').width)
+      .poll(async () => requireGroupFrame(await readState(page), 'dragged frame').width)
       .toBeCloseTo(frame.width + travel.x, 3);
-    const dragged = requireGroupFrame(await readStageDebug(page), 'dragged frame');
+    const dragged = requireGroupFrame(await readState(page), 'dragged frame');
     expect(dragged.x).toBeCloseTo(frame.x, 3);
     expect(dragged.y).toBeCloseTo(frame.y, 3);
     expect(dragged.height).toBeCloseTo(frame.height + travel.y, 3);
@@ -171,9 +171,9 @@ test.describe('group resize through the selection frame', () => {
     // Only the travel along the frame's axis counts for a side handle.
     const alongFrame = rotateVector(travelBetween(press, release), -frame.rotation).x;
     await expect
-      .poll(async () => requireGroupFrame(await readStageDebug(page), 'dragged frame').width)
+      .poll(async () => requireGroupFrame(await readState(page), 'dragged frame').width)
       .toBeCloseTo(frame.width + alongFrame, 3);
-    const dragged = requireGroupFrame(await readStageDebug(page), 'dragged frame');
+    const dragged = requireGroupFrame(await readState(page), 'dragged frame');
     expect(dragged.height).toBeCloseTo(frame.height, 3);
     expect(dragged.rotation).toBeCloseTo(frame.rotation, 3);
 
@@ -218,12 +218,12 @@ test.describe('group resize through the selection frame', () => {
     await page.mouse.down();
     await page.mouse.move(release.page.x, release.page.y, { steps: 12 });
     await expect
-      .poll(async () => requireGroupFrame(await readStageDebug(page), 'flipped frame').width)
+      .poll(async () => requireGroupFrame(await readState(page), 'flipped frame').width)
       .toBeCloseTo(pastLeftEdge, 3);
 
     // The frame keeps its angle and height, and so does everything in it: no
     // quarter turn, no swapped width and height.
-    const preview = await readStageDebug(page);
+    const preview = await readState(page);
     const previewFrame = requireGroupFrame(preview, 'flipped frame');
     expect(previewFrame.rotation).toBeCloseTo(frame.rotation, 3);
     expect(previewFrame.height).toBeCloseTo(frame.height, 3);

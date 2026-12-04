@@ -14,6 +14,13 @@ export default defineConfig(({ mode }) => ({
   // 'production' for both `vite build` and `vite preview`), so the Playwright e2e
   // suite, which drives the preview server at '/', is unaffected.
   base: mode === 'production' ? './' : '/',
+  // The e2e test harness (src/editor/rendering/testHarness) is compiled in only
+  // on the dev server, in Vitest, and in a build made with VITE_BB_TEST=1, as
+  // `npm run e2e` makes it (playwright.config.ts). A literal, so any other
+  // build drops the harness's chunk; scripts/check-bundle.mjs proves it.
+  define: {
+    __BB_TEST_HARNESS__: JSON.stringify(mode !== 'production' || process.env.VITE_BB_TEST === '1'),
+  },
   plugins: [react()],
   test: {
     testTimeout: 15_000,

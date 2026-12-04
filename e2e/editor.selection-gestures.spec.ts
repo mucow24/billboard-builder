@@ -3,7 +3,6 @@ import { expect, test } from './support/test';
 
 import {
   beginCanvasDrag,
-  canvasPointToPage,
   clickItem,
   collectLeafNodes,
   createGroupNodeFixture,
@@ -16,11 +15,11 @@ import {
   openFreshEditor,
   openLayersTab,
   openPropertiesTab,
-  readStageDebug,
   saveAndReadProject,
   setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
+import { canvasPointToPage, hasShapeHandles, readState } from './support/harness';
 
 type SavedNode = { id: string; x?: number; y?: number; children?: SavedNode[] };
 
@@ -119,7 +118,7 @@ test.describe('canvas selection and drag gestures', () => {
     // where its resize handle and rotater are drawn.
     await clickItem(page, 'outer-c');
     await expect(outerRow).toHaveClass(/active/);
-    const unlockedDebug = await readStageDebug(page);
+    const unlockedDebug = await readState(page);
     const resizeHandle = unlockedDebug.groupHandleViewportPoints?.['bottom-right'];
     const rotater = unlockedDebug.groupRotaterViewportPoint;
     if (!resizeHandle || !rotater) {
@@ -133,7 +132,7 @@ test.describe('canvas selection and drag gestures', () => {
     await expect
       .configure({ soft: true })
       .poll(async () => {
-        const debug = await readStageDebug(page);
+        const debug = await readState(page);
         return { handles: debug.groupHandleViewportPoints ?? null, rotater: debug.groupRotaterViewportPoint ?? null };
       })
       .toEqual({ handles: null, rotater: null });
@@ -165,13 +164,13 @@ test.describe('canvas selection and drag gestures', () => {
     const resizeStart = await readLeafPositions(page);
     // Where the handle is now, if it is drawn at all (once the fix is in it
     // is not, and the group is still where its handle was noted).
-    await realDrag((await readStageDebug(page)).groupHandleViewportPoints?.['bottom-right'] ?? resizeHandle, 80, 60);
+    await realDrag((await readState(page)).groupHandleViewportPoints?.['bottom-right'] ?? resizeHandle, 80, 60);
     expect.soft(await readLeafPositions(page), 'group resize').toEqual(resizeStart);
 
     await clickItem(page, 'outer-c');
     await expect(outerRow).toHaveClass(/active/);
     const rotateStart = await readLeafPositions(page);
-    await realDrag((await readStageDebug(page)).groupRotaterViewportPoint ?? rotater, 120, 40);
+    await realDrag((await readState(page)).groupRotaterViewportPoint ?? rotater, 120, 40);
     expect.soft(await readLeafPositions(page), 'group rotate').toEqual(rotateStart);
 
     // The gestures left no undo steps: the first undo takes back the lock.
@@ -215,7 +214,7 @@ test.describe('canvas selection and drag gestures', () => {
     await setCanvasTestHooksEnabled(page, true);
     await expect
       .configure({ soft: true })
-      .poll(async () => (await readStageDebug(page)).hasShapeHandles)
+      .poll(async () => hasShapeHandles(await readState(page)))
       .toBe(false);
     await setCanvasTestHooksEnabled(page, false);
 
@@ -330,7 +329,7 @@ test.describe('canvas selection and drag gestures', () => {
     await setCanvasTestHooksEnabled(page, false);
     const before = await saveAndReadProject(page);
     const expectNoGesture = async () => {
-      await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBeNull();
+      await expect.poll(async () => (await readState(page)).sessionKind).toBeNull();
     };
     const expectUnchanged = async () => {
       expect((await saveAndReadProject(page)).nodes).toEqual(before.nodes);
@@ -341,7 +340,7 @@ test.describe('canvas selection and drag gestures', () => {
     // is up, so its moves carry buttons=0.
     await beginCanvasDrag(page, center);
     await movePointerToCanvasPoint(page, { x: 420, y: 320 });
-    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBe('drag');
+    await expect.poll(async () => (await readState(page)).sessionKind).toBe('drag');
     const elsewhere = await canvasPointToPage(page, { x: 700, y: 600 });
     await page.mouse.move(elsewhere.x, elsewhere.y, { steps: 4 });
     await expectNoGesture();
@@ -358,10 +357,10 @@ test.describe('canvas selection and drag gestures', () => {
     // editor's 400ms double-click window before clicking it again.
     await page.waitForTimeout(410);
     await clickItem(page, 'lost-release');
-    await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+    await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
     await beginCanvasDrag(page, { x: 420, y: 300 });
     await movePointerToCanvasPoint(page, { x: 500, y: 380 });
-    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBe('resize');
+    await expect.poll(async () => (await readState(page)).sessionKind).toBe('resize');
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
     await expectNoGesture();
     await movePointerToCanvasPoint(page, { x: 540, y: 420 });
@@ -372,7 +371,7 @@ test.describe('canvas selection and drag gestures', () => {
     await page.waitForTimeout(410);
     await beginCanvasDrag(page, center);
     await movePointerToCanvasPoint(page, { x: 300, y: 320 });
-    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBe('drag');
+    await expect.poll(async () => (await readState(page)).sessionKind).toBe('drag');
     await page.evaluate(() =>
       document.querySelector('canvas')?.dispatchEvent(
         new PointerEvent('pointercancel', { bubbles: true, pointerId: 1, pointerType: 'mouse' }),
@@ -433,12 +432,12 @@ test.describe('canvas selection and drag gestures', () => {
     await page.mouse.down();
     await page.mouse.move(Math.round(press.x) + 30, Math.round(press.y), { steps: 4 });
     await page.mouse.move(over.x, over.y, { steps: 12 });
-    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBe('drag');
+    await expect.poll(async () => (await readState(page)).sessionKind).toBe('drag');
     await expect(resetCrop).toBeDisabled();
     await page.mouse.up();
     // The first move after the release has no button held.
     await page.mouse.move(Math.round(press.x), Math.round(press.y), { steps: 4 });
-    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBeNull();
+    await expect.poll(async () => (await readState(page)).sessionKind).toBeNull();
 
     // The drag was written, as one undo step.
     const after = (await readLeafPositions(page))[id];

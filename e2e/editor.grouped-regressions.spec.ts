@@ -8,11 +8,10 @@ import {
   movePointerToCanvasPoint,
   movePointerToPagePoint,
   openFreshEditor,
-  readRenderSnapshot,
-  readStageDebug,
   releasePointer,
   uploadProject,
 } from './support/editor';
+import { readState } from './support/harness';
 import {
   assertRenderFrameTightlyWrapsItems,
   assertRenderItemsMatchResizePointer,
@@ -148,13 +147,13 @@ test.describe('grouped manipulation regressions', () => {
     await uploadProject(page, rectangleGroupFixture, 'grouped-middle-pan.json');
     await dragEmptyCanvas(page, { x: 90, y: 110 }, { x: 470, y: 300 });
 
-    const initial = await readStageDebug(page);
+    const initial = await readState(page);
 
     await beginGroupHandleDrag(page, 'overlay', { button: 1 });
     await movePointerToPagePoint(page, { x: 420, y: 320 });
     await releasePointer(page);
 
-    const afterOverlayPan = await readStageDebug(page);
+    const afterOverlayPan = await readState(page);
     expect(afterOverlayPan.viewport.panX).not.toBe(initial.viewport.panX);
     expect(afterOverlayPan.viewport.panY).not.toBe(initial.viewport.panY);
     expect(afterOverlayPan.sessionKind).toBeNull();
@@ -165,7 +164,7 @@ test.describe('grouped manipulation regressions', () => {
     await uploadProject(page, rectangleGroupFixture, 'grouped-snap-regression.json');
     await dragEmptyCanvas(page, { x: 90, y: 110 }, { x: 470, y: 300 });
 
-    let baseline = await readRenderSnapshot(page);
+    let baseline = await readState(page);
     const initialFrame = requireRenderGroupFrame(baseline, 'initial snap baseline');
     const dragDestination = {
       x: initialFrame.center.x + (4 - initialFrame.x),

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   buildCreatedItem,
   getCreatePreview,
-  getPolygonVertexHandleRects,
   getSelectionOutlinePoints,
   getShapeHandlePoints,
   isCreateTool,
@@ -457,7 +456,7 @@ describe('interaction geometry', () => {
     );
   });
 
-  it('builds outlines for rotated shapes and handle rects for line endpoints', () => {
+  it('builds outlines for rotated shapes', () => {
     const rectangle = createRectangleItem({
       x: 100,
       y: 120,
@@ -465,18 +464,9 @@ describe('interaction geometry', () => {
       height: 40,
       rotation: 90,
     });
-    const line = createLineItem({
-      vertices: [{ x: 20, y: 30 }, { x: 120, y: 90 }],
-    });
-
     const outline = getSelectionOutlinePoints(rectangle);
-    // A line's endpoint handles are the vertex handles of its open polygon.
-    const lineRects = getPolygonVertexHandleRects(line);
 
     expect(outline).toHaveLength(8);
-    expect(lineRects).toHaveLength(2);
-    expect(lineRects[0]).toMatchObject({ x: 12, y: 22, width: 16, height: 16 });
-    expect(lineRects[1]).toMatchObject({ x: 112, y: 82, width: 16, height: 16 });
   });
 
   it('disables resize snapping for rotated items even when siblings are close', () => {

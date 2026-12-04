@@ -1,5 +1,5 @@
 // This file intentionally mocks the interaction session; Pixi is real, under the test setup's stub Application (src/test/pixiReactStub.tsx). It covers stage wiring without a renderer.
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React, { createRef } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -55,6 +55,14 @@ vi.mock(import('./useImageElement'), () => ({
   useImageElement: () => null,
 }));
 
+/** The e2e test harness's state. Its chunk loads lazily, so the first read waits for it. */
+async function harnessState() {
+  await waitFor(() => expect(window.__BB_TEST__?.state).toBeTypeOf('function'));
+  const state = window.__BB_TEST__?.state;
+  if (!state) throw new Error('The test harness is not installed.');
+  return state();
+}
+
 type StoreOverrides = {
   activeTool?: 'select' | 'zoom' | 'text' | 'rectangle' | 'ellipse' | 'line';
   document?: ProjectDocument;
@@ -76,7 +84,6 @@ type StageProps = Partial<React.ComponentProps<typeof ActualCanvasStage>> & Stor
 function stageElement(rest: Partial<React.ComponentProps<typeof ActualCanvasStage>>) {
   return (
     <ActualCanvasStage
-      debugMode
       showCanvasTestHooks
       guides={[]}
       onGuidesChange={vi.fn()}
@@ -179,11 +186,10 @@ describe('CanvasStage viewport controls', () => {
     vi.stubGlobal('ResizeObserver', TestResizeObserver);
   });
 
-  it('omits debug snapshot helpers when debug mode is disabled', () => {
+  it('omits the test hooks when they are off', () => {
     setupStore();
     render(
       <ActualCanvasStage
-        debugMode={false}
         showCanvasTestHooks={false}
         guides={[]}
         onGuidesChange={vi.fn()}
@@ -191,9 +197,19 @@ describe('CanvasStage viewport controls', () => {
       />,
     );
 
-    expect(screen.queryByTestId('stage-debug')).toBeNull();
     expect(screen.queryByTestId('canvas-test-hooks')).toBeNull();
-    expect(window.__BB_TEST__?.captureRenderSnapshot).toBeUndefined();
+  });
+
+  it('installs the read-only test harness, and takes it away on unmount', async () => {
+    const { unmount } = renderStage({ selectedNodeIds: [] });
+
+    const state = await harnessState();
+    expect(state).toMatchObject({ ready: false, sessionKind: null, selectedNodeIds: [], mounted: [] });
+    expect(state.viewport.zoom).toBeGreaterThan(0);
+
+    unmount();
+    expect(window.__BB_TEST__?.state).toBeUndefined();
+    expect(window.__BB_TEST__?.point).toBeUndefined();
   });
 
 
@@ -232,7 +248,7 @@ describe('CanvasStage viewport controls', () => {
     expect(screen.getByTestId('viewport-zoom')).toHaveTextContent('Zoom: 1600%');
   });
 
-  it('starts a pan drag instead of group drag when middle-clicking the group overlay hook', () => {
+  it('starts a pan drag instead of group drag when middle-clicking the group overlay hook', async () => {
     const document = createDefaultProjectDocument();
     const first = createRectangleItem({ id: 'first', x: 20, y: 30, width: 80, height: 40 });
     const second = createRectangleItem({ id: 'second', x: 140, y: 60, width: 60, height: 50 });
@@ -251,12 +267,12 @@ describe('CanvasStage viewport controls', () => {
     });
 
     const overlayHook = screen.getByTestId('canvas-group-overlay');
-    const initialDebug = JSON.parse(screen.getByTestId('stage-debug').textContent ?? '{}');
+    const initialDebug = await harnessState();
 
     fireEvent.mouseDown(overlayHook, { button: 1, clientX: 300, clientY: 220 });
     fireEvent.pointerMove(window, { clientX: 360, clientY: 270, buttons: 4 });
 
-    const nextDebug = JSON.parse(screen.getByTestId('stage-debug').textContent ?? '{}');
+    const nextDebug = await harnessState();
     expect(mockInteractionSession.beginGroupDrag).not.toHaveBeenCalled();
     expect(nextDebug.viewport.panX).not.toBe(initialDebug.viewport.panX);
     expect(nextDebug.viewport.panY).not.toBe(initialDebug.viewport.panY);
@@ -266,7 +282,7 @@ describe('CanvasStage viewport controls', () => {
     expect(container.querySelector('[data-testid="canvas-group-overlay"]')).not.toBeNull();
   });
 
-  it('starts a pan drag instead of group resize when middle-clicking a group handle hook', () => {
+  it('starts a pan drag instead of group resize when middle-clicking a group handle hook', async () => {
     const document = createDefaultProjectDocument();
     const first = createRectangleItem({ id: 'first', x: 20, y: 30, width: 80, height: 40 });
     const second = createRectangleItem({ id: 'second', x: 140, y: 60, width: 60, height: 50 });
@@ -285,18 +301,18 @@ describe('CanvasStage viewport controls', () => {
     });
 
     const handleHook = screen.getByTestId('canvas-group-handle-middle-right');
-    const initialDebug = JSON.parse(screen.getByTestId('stage-debug').textContent ?? '{}');
+    const initialDebug = await harnessState();
 
     fireEvent.mouseDown(handleHook, { button: 1, clientX: 360, clientY: 220 });
     fireEvent.pointerMove(window, { clientX: 410, clientY: 260, buttons: 4 });
 
-    const nextDebug = JSON.parse(screen.getByTestId('stage-debug').textContent ?? '{}');
+    const nextDebug = await harnessState();
     expect(mockInteractionSession.beginGroupResize).not.toHaveBeenCalled();
     expect(nextDebug.viewport.panX).not.toBe(initialDebug.viewport.panX);
     expect(nextDebug.viewport.panY).not.toBe(initialDebug.viewport.panY);
   });
 
-  it('starts a pan drag instead of item drag when middle-clicking the selected item overlay hook', () => {
+  it('starts a pan drag instead of item drag when middle-clicking the selected item overlay hook', async () => {
     const document = createDefaultProjectDocument();
     const rectangle = createRectangleItem({ id: 'shape', x: 120, y: 80, width: 160, height: 100 });
     document.nodes = [rectangle];
@@ -316,18 +332,18 @@ describe('CanvasStage viewport controls', () => {
     });
 
     const overlayHook = screen.getByTestId('canvas-selected-item-overlay');
-    const initialDebug = JSON.parse(screen.getByTestId('stage-debug').textContent ?? '{}');
+    const initialDebug = await harnessState();
 
     fireEvent.mouseDown(overlayHook, { button: 1, clientX: 240, clientY: 160 });
     fireEvent.pointerMove(window, { clientX: 300, clientY: 220, buttons: 4 });
 
-    const nextDebug = JSON.parse(screen.getByTestId('stage-debug').textContent ?? '{}');
+    const nextDebug = await harnessState();
     expect(mockInteractionSession.handleItemPointerDown).not.toHaveBeenCalled();
     expect(nextDebug.viewport.panX).not.toBe(initialDebug.viewport.panX);
     expect(nextDebug.viewport.panY).not.toBe(initialDebug.viewport.panY);
   });
 
-  it('starts a pan drag instead of item drag when spacebar-clicking the selected item overlay hook', () => {
+  it('starts a pan drag instead of item drag when spacebar-clicking the selected item overlay hook', async () => {
     const document = createDefaultProjectDocument();
     const rectangle = createRectangleItem({ id: 'shape', x: 120, y: 80, width: 160, height: 100 });
     document.nodes = [rectangle];
@@ -347,13 +363,13 @@ describe('CanvasStage viewport controls', () => {
     });
 
     const overlayHook = screen.getByTestId('canvas-selected-item-overlay');
-    const initialDebug = JSON.parse(screen.getByTestId('stage-debug').textContent ?? '{}');
+    const initialDebug = await harnessState();
 
     fireEvent.keyDown(window, { key: ' ' });
     fireEvent.mouseDown(overlayHook, { button: 0, clientX: 240, clientY: 160 });
     fireEvent.pointerMove(window, { clientX: 300, clientY: 220, buttons: 1 });
 
-    const nextDebug = JSON.parse(screen.getByTestId('stage-debug').textContent ?? '{}');
+    const nextDebug = await harnessState();
     expect(mockInteractionSession.handleItemPointerDown).not.toHaveBeenCalled();
     expect(nextDebug.viewport.panX).not.toBe(initialDebug.viewport.panX);
     expect(nextDebug.viewport.panY).not.toBe(initialDebug.viewport.panY);
@@ -400,7 +416,7 @@ describe('CanvasStage viewport controls', () => {
     );
   });
 
-  it('starts a pan drag instead of item resize when middle-clicking a selected item handle hook', () => {
+  it('starts a pan drag instead of item resize when middle-clicking a selected item handle hook', async () => {
     const document = createDefaultProjectDocument();
     const rectangle = createRectangleItem({ id: 'shape', x: 120, y: 80, width: 160, height: 100 });
     document.nodes = [rectangle];
@@ -417,18 +433,18 @@ describe('CanvasStage viewport controls', () => {
     });
 
     const handleHook = screen.getByTestId('canvas-shape-handle-middle-right');
-    const initialDebug = JSON.parse(screen.getByTestId('stage-debug').textContent ?? '{}');
+    const initialDebug = await harnessState();
 
     fireEvent.mouseDown(handleHook, { button: 1, clientX: 300, clientY: 130 });
     fireEvent.pointerMove(window, { clientX: 350, clientY: 180, buttons: 4 });
 
-    const nextDebug = JSON.parse(screen.getByTestId('stage-debug').textContent ?? '{}');
+    const nextDebug = await harnessState();
     expect(mockInteractionSession.beginResize).not.toHaveBeenCalled();
     expect(nextDebug.viewport.panX).not.toBe(initialDebug.viewport.panX);
     expect(nextDebug.viewport.panY).not.toBe(initialDebug.viewport.panY);
   });
 
-  it('uses preview group bounds during rotated drag and resize sessions', () => {
+  it('uses preview group bounds during rotated drag and resize sessions', async () => {
     const document = createDefaultProjectDocument();
     const first = createRectangleItem({ id: 'first', x: 20, y: 30, width: 80, height: 40 });
     const second = createRectangleItem({ id: 'second', x: 140, y: 60, width: 60, height: 50 });
@@ -461,14 +477,14 @@ describe('CanvasStage viewport controls', () => {
       selectedNodeIds: ['first', 'second'],
     });
 
-    let debugInfo = JSON.parse(screen.getByTestId('stage-debug').textContent ?? '{}');
+    let debugInfo = await harnessState();
     expect(debugInfo.sessionKind).toBe('group-drag');
     const draggedFrame = getSelectionFrameForRotation([draggedFirst, draggedSecond], 30);
-    expect(debugInfo.groupFrame.x).toBeCloseTo(draggedFrame?.bounds.x ?? 0, 10);
-    expect(debugInfo.groupFrame.y).toBeCloseTo(draggedFrame?.bounds.y ?? 0, 10);
-    expect(debugInfo.groupFrame.width).toBeCloseTo(draggedFrame?.bounds.width ?? 0, 10);
-    expect(debugInfo.groupFrame.height).toBeCloseTo(draggedFrame?.bounds.height ?? 0, 10);
-    expect(debugInfo.groupFrame.rotation).toBeCloseTo(30, 10);
+    expect(debugInfo.groupFrame?.x).toBeCloseTo(draggedFrame?.bounds.x ?? 0, 10);
+    expect(debugInfo.groupFrame?.y).toBeCloseTo(draggedFrame?.bounds.y ?? 0, 10);
+    expect(debugInfo.groupFrame?.width).toBeCloseTo(draggedFrame?.bounds.width ?? 0, 10);
+    expect(debugInfo.groupFrame?.height).toBeCloseTo(draggedFrame?.bounds.height ?? 0, 10);
+    expect(debugInfo.groupFrame?.rotation).toBeCloseTo(30, 10);
     expect(debugInfo.selectedItems).toEqual([
       expect.objectContaining({
         id: 'first',
@@ -511,7 +527,7 @@ describe('CanvasStage viewport controls', () => {
       selectedNodeIds: ['first', 'second'],
     });
 
-    debugInfo = JSON.parse(screen.getByTestId('stage-debug').textContent ?? '{}');
+    debugInfo = await harnessState();
     expect(debugInfo.sessionKind).toBe('group-resize');
     const resizedFrame = getGroupResizeFrame(
       { x: 20, y: 30, width: 180, height: 80 },
@@ -519,11 +535,11 @@ describe('CanvasStage viewport controls', () => {
       { x: 240, y: 170 },
       30,
     );
-    expect(debugInfo.groupFrame.x).toBeCloseTo(resizedFrame?.bounds.x ?? 0, 10);
-    expect(debugInfo.groupFrame.y).toBeCloseTo(resizedFrame?.bounds.y ?? 0, 10);
-    expect(debugInfo.groupFrame.width).toBeCloseTo(resizedFrame?.bounds.width ?? 0, 10);
-    expect(debugInfo.groupFrame.height).toBeCloseTo(resizedFrame?.bounds.height ?? 0, 10);
-    expect(debugInfo.groupFrame.rotation).toBeCloseTo(30, 10);
+    expect(debugInfo.groupFrame?.x).toBeCloseTo(resizedFrame?.bounds.x ?? 0, 10);
+    expect(debugInfo.groupFrame?.y).toBeCloseTo(resizedFrame?.bounds.y ?? 0, 10);
+    expect(debugInfo.groupFrame?.width).toBeCloseTo(resizedFrame?.bounds.width ?? 0, 10);
+    expect(debugInfo.groupFrame?.height).toBeCloseTo(resizedFrame?.bounds.height ?? 0, 10);
+    expect(debugInfo.groupFrame?.rotation).toBeCloseTo(30, 10);
     expect(debugInfo.selectedItems).toEqual([
       expect.objectContaining({
         id: 'first',
@@ -544,7 +560,7 @@ describe('CanvasStage viewport controls', () => {
     ]);
   });
 
-  it('derives rotated group debug frames from preview items for drag, resize, and rotate sessions', () => {
+  it('derives rotated group debug frames from preview items for drag, resize, and rotate sessions', async () => {
     const document = createDefaultProjectDocument();
     const first = createRectangleItem({ id: 'first', x: 20, y: 30, width: 80, height: 40 });
     const second = createRectangleItem({ id: 'second', x: 140, y: 60, width: 60, height: 50 });
@@ -611,7 +627,7 @@ describe('CanvasStage viewport controls', () => {
         selectedNodeIds: ['first', 'second'],
       });
 
-      const debugInfo = JSON.parse(screen.getByTestId('stage-debug').textContent ?? '{}');
+      const debugInfo = await harnessState();
       expect(debugInfo.sessionKind).toBe(testCase.kind);
       const previewFrame = testCase.kind === 'group-resize'
         ? getGroupResizeFrame(
@@ -621,11 +637,11 @@ describe('CanvasStage viewport controls', () => {
             30,
           )
         : getSelectionFrameForRotation(testCase.previewItems, 30);
-      expect(debugInfo.groupFrame.x).toBeCloseTo(previewFrame?.bounds.x ?? 0, 10);
-      expect(debugInfo.groupFrame.y).toBeCloseTo(previewFrame?.bounds.y ?? 0, 10);
-      expect(debugInfo.groupFrame.width).toBeCloseTo(previewFrame?.bounds.width ?? 0, 10);
-      expect(debugInfo.groupFrame.height).toBeCloseTo(previewFrame?.bounds.height ?? 0, 10);
-      expect(debugInfo.groupFrame.rotation).toBeCloseTo(30, 10);
+      expect(debugInfo.groupFrame?.x).toBeCloseTo(previewFrame?.bounds.x ?? 0, 10);
+      expect(debugInfo.groupFrame?.y).toBeCloseTo(previewFrame?.bounds.y ?? 0, 10);
+      expect(debugInfo.groupFrame?.width).toBeCloseTo(previewFrame?.bounds.width ?? 0, 10);
+      expect(debugInfo.groupFrame?.height).toBeCloseTo(previewFrame?.bounds.height ?? 0, 10);
+      expect(debugInfo.groupFrame?.rotation).toBeCloseTo(30, 10);
     }
   });
 

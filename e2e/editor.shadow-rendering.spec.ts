@@ -14,10 +14,10 @@ import {
   createTextFixture,
   exportPngPixels,
   openFreshEditor,
-  readStageDebug,
   uploadProject,
   waitForBundledFonts,
 } from './support/editor';
+import { readState } from './support/harness';
 
 /**
  * Drop shadows as the canvas draws them, read back from Export > PNG, the
@@ -101,7 +101,7 @@ test.describe('Drop shadow', () => {
         background: '#ffffffff',
       }),
     );
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(3);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(3);
 
     // Beside each item on its left, and just below it.
     const samples = [

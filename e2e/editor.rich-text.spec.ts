@@ -10,10 +10,10 @@ import {
   createTextFixture,
   dragHandle,
   openFreshEditor,
-  readRenderSnapshot,
   uploadProject,
   waitForBundledFonts,
 } from './support/editor';
+import { readState } from './support/harness';
 
 /**
  * Rich text: tags in the text of a text layer, on the canvas and in the SVG export.
@@ -602,7 +602,7 @@ test.describe('rich text on the canvas', () => {
     for (const id of ['plain', 'tagged']) {
       await clickItem(page, id);
       await dragHandle(page, id, 'middle-right', -420, 0);
-      const { geometry } = (await readRenderSnapshot(page)).selectedItems[0];
+      const geometry = (await readState(page)).selectedItems[0];
       resized[id] = { width: Math.round(geometry.width), height: geometry.height };
     }
 

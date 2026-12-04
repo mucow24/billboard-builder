@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "start": "vite --mode optimized",
-    "build": "vite build",
+    "build": "vite build && node scripts/check-bundle.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -p . && tsc -p e2e",
     "lint": "eslint --max-warnings 0 . && npm run lint:css",

@@ -2,7 +2,6 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  canvasPointsToPage,
   clickItem,
   createProjectDocument,
   createRectangleFixture,
@@ -12,11 +11,11 @@ import {
   movePointerToCanvasPoint,
   openFreshEditor,
   openLayersTab,
-  readStageDebug,
   selectTool,
   setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
+import { canvasPointsToPage, readState } from './support/harness';
 
 interface CanvasBox {
   x: number;
@@ -185,7 +184,7 @@ test.describe('canvas hover outline', () => {
     const zoomInput = page.getByTestId('viewport-zoom-input');
     await zoomInput.fill('300');
     await zoomInput.press('Enter');
-    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBe(3);
+    await expect.poll(async () => (await readState(page)).viewport.zoom).toBe(3);
 
     // The outline as it stands once every event so far has been handled.
     const settledHoverOutline = async () => {
@@ -218,9 +217,9 @@ test.describe('canvas hover outline', () => {
     await openLayersTab(page);
     const row = page.getByTestId('layers-row-fill-rect');
     await row.getByRole('button', { name: 'Hide layer' }).click();
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(0);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(0);
     await row.getByRole('button', { name: 'Show layer' }).click();
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(1);
     const rowCentre = await centreOf(row);
     expectOverRect(rowCentre);
     expect(await settledHoverOutline()).toBeNull();

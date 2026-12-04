@@ -1,7 +1,11 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import { canvasPointsToPage, openFreshEditor, openToolbarPopover, readStageDebug } from './support/editor';
+import {
+  openFreshEditor,
+  openToolbarPopover,
+} from './support/editor';
+import { canvasPointsToPage, readState } from './support/harness';
 
 // The checkerboard behind a transparent canvas: white at alpha 0.025 on every
 // other 20 px cell, the top-left cell lit, partial cells cut at the right and
@@ -88,7 +92,7 @@ function intersect(a: Rect, b: Rect): Rect | null {
  * with the colour it must have: the inside of every cell, lit or not.
  */
 async function checkerboardRegions(page: Page, width: number, height: number, clear: Rect) {
-  const { zoom } = (await readStageDebug(page)).viewport;
+  const { zoom } = (await readState(page)).viewport;
   const canvas = await canvasScreenRect(page, width, height);
   const regions: PixelRegion[] = [];
   const columns = Math.ceil(width / CELL_SIZE);

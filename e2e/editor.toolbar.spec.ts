@@ -4,7 +4,6 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  canvasPointsToPage,
   chooseCanvasPreset,
   clickEmptyCanvas,
   clickItem,
@@ -24,6 +23,7 @@ import {
   startProjectFileChooser,
   uploadProject,
 } from './support/editor';
+import { canvasPointsToPage } from './support/harness';
 
 // The largest difference in any colour channel between two same-sized PNGs.
 async function maxChannelDifference(page: Page, a: Buffer, b: Buffer): Promise<number> {

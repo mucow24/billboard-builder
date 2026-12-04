@@ -12,11 +12,11 @@ import {
   gotoEditor,
   holdBundledFonts,
   openPropertiesTab,
-  readStageDebug,
   uploadProject,
   waitForEditor,
   waitForBundledFonts,
 } from './support/editor';
+import { readState } from './support/harness';
 import { bundledFontPath, fontRequestPattern, hasFontFamily, waitForFontFamily } from './support/fonts';
 import { expectPersistedCanvasFontFiles, uploadNamedFontFromPath } from './support/persistence';
 
@@ -89,7 +89,7 @@ const controlLayer = (index: number) =>
   layer(index, 'Control', { text: CONTROL_TEXT, fontFamily: CONTROL_FAMILY, fontSize: 64 });
 
 async function exportPng(page: Page): Promise<Buffer> {
-  expect((await readStageDebug(page)).viewport.zoom).toBeLessThanOrEqual(1);
+  expect((await readState(page)).viewport.zoom).toBeLessThanOrEqual(1);
   const download = await captureDownload(page, async () => {
     await clickToolbarPopoverItem(page, 'Export', 'PNG');
   });

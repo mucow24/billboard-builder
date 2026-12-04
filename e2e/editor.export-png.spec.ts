@@ -9,9 +9,9 @@ import {
   createProjectDocument,
   createRectangleFixture,
   openFreshEditor,
-  readStageDebug,
   uploadProject,
 } from './support/editor';
+import { readState } from './support/harness';
 
 interface InkBox {
   left: number;
@@ -140,7 +140,7 @@ test.describe('PNG export of filtered items', () => {
       { ...createProjectDocument([blurred, shadowed]), background: '#ffffffff' },
       'export-filters.json',
     );
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(2);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(2);
 
     const blurBox = { left: 520, top: 480, right: 880, bottom: 880 };
     const shadowBodyBox = { left: 120, top: 140, right: 360, bottom: 340 };
@@ -149,7 +149,7 @@ test.describe('PNG export of filtered items', () => {
 
     const scans: Array<{ zoom: number; scan: ExportScan }> = [];
     const record = async () => {
-      const zoom = (await readStageDebug(page)).viewport.zoom;
+      const zoom = (await readState(page)).viewport.zoom;
       scans.push({ zoom, scan: await exportAndScan(page) });
     };
 
@@ -258,7 +258,7 @@ test.describe('PNG export of gradient fills', () => {
       },
       'export-gradient-angles.json',
     );
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(boxes.length);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(boxes.length);
 
     // Near each corner and in the middle, as fractions of the box.
     const spots = [

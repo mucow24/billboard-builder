@@ -2,14 +2,13 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  canvasPointsToPage,
   createImageFixture,
   createProjectDocument,
   exportPngPixels,
   openFreshEditor,
-  readStageDebug,
   uploadProject,
 } from './support/editor';
+import { canvasPointsToPage, readState } from './support/harness';
 
 // An image's colour adjustments (brightness, contrast, tint) are Pixi filters
 // on its sprite, inside the blur and drop-shadow filters of the item around
@@ -87,7 +86,7 @@ test.describe('adjusted images under a blur or a drop shadow', () => {
     // At 100%, pan until the image's left 300 pixels, x 100..400, are past the
     // left edge of the canvas view: the part that casts the shadow at x 625.
     await page.getByRole('button', { name: 'Set zoom to 100%' }).click();
-    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBe(1);
+    await expect.poll(async () => (await readState(page)).viewport.zoom).toBe(1);
     const stage = await page.getByTestId('canvas-stage-root').boundingBox();
     if (!stage) throw new Error('no canvas stage');
     const middle = { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 };

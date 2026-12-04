@@ -268,7 +268,6 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
       >
       <main className="editor-layout editor-layout-overlay">
         <CanvasStage
-          debugMode={runtimeFlags.debugMode}
           showCanvasTestHooks={runtimeFlags.enableCanvasTestHooks}
           showExportBoundsCue={showExportBoundsCue}
           guides={guides}

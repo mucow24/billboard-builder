@@ -18,12 +18,12 @@ import {
   openFreshEditor,
   openLayersTab,
   openPropertiesTab,
-  readStageDebug,
   saveAndReadProject,
   savedLineEnds,
   setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
+import { hasLineHandles, hasShapeHandles, readState } from './support/harness';
 import { mapPointBetweenFrames } from './support/rotatedGroups';
 
 test.describe('editor transforms', () => {
@@ -192,8 +192,8 @@ test.describe('editor transforms', () => {
 
     // ST-10: Select and drag the line body
     await clickItem(page, 'transform-line');
-    const stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasLineHandles).toBe(true);
+    const stageDebug = await readState(page);
+    expect(hasLineHandles(stageDebug)).toBe(true);
 
     // The line is too short on screen here to show the "+" that splits it, so
     // dragging it by its middle still moves it.
@@ -246,7 +246,7 @@ test.describe('editor transforms', () => {
 
     // ST-07: Select and drag
     await clickItem(page, image.id);
-    await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+    await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
     await openPropertiesTab(page);
     await expect(page.getByLabel('Preserve aspect ratio')).toBeVisible();
 
@@ -434,13 +434,13 @@ test.describe('editor transforms', () => {
     await uploadProject(page, createProjectDocument([rectangle]), 'off-canvas-transform-rect.json');
 
     await clickItem(page, 'off-canvas-transform-rect');
-    let stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasShapeHandles).toBe(true);
+    let stageDebug = await readState(page);
+    expect(hasShapeHandles(stageDebug)).toBe(true);
 
     await dragHandle(page, 'off-canvas-transform-rect', 'middle-left', -80, 0);
 
-    stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasShapeHandles).toBe(true);
+    stageDebug = await readState(page);
+    expect(hasShapeHandles(stageDebug)).toBe(true);
 
     const savedProject = await saveAndReadProject(page);
     const savedItem = collectLeafNodes(savedProject.nodes as Array<Record<string, unknown>>).find(
@@ -467,22 +467,22 @@ test.describe('editor transforms', () => {
     await uploadProject(page, createProjectDocument([rectangle]), 'middle-pan-selected-rect.json');
 
     await clickItem(page, 'middle-pan-selected-rect');
-    const initialDebug = await readStageDebug(page);
-    expect(initialDebug.hasShapeHandles).toBe(true);
+    const initialDebug = await readState(page);
+    expect(hasShapeHandles(initialDebug)).toBe(true);
 
     await middleDragCanvas(page, { x: 240, y: 200 }, { x: 320, y: 280 });
-    const afterBodyPan = await readStageDebug(page);
+    const afterBodyPan = await readState(page);
     expect(afterBodyPan.viewport.panX).not.toBe(initialDebug.viewport.panX);
     expect(afterBodyPan.viewport.panY).not.toBe(initialDebug.viewport.panY);
     expect(afterBodyPan.sessionKind).toBeNull();
-    expect(afterBodyPan.hasShapeHandles).toBe(true);
+    expect(hasShapeHandles(afterBodyPan)).toBe(true);
 
     await middleDragCanvas(page, { x: 340, y: 200 }, { x: 420, y: 260 });
-    const afterHandlePan = await readStageDebug(page);
+    const afterHandlePan = await readState(page);
     expect(afterHandlePan.viewport.panX).not.toBe(afterBodyPan.viewport.panX);
     expect(afterHandlePan.viewport.panY).not.toBe(afterBodyPan.viewport.panY);
     expect(afterHandlePan.sessionKind).toBeNull();
-    expect(afterHandlePan.hasShapeHandles).toBe(true);
+    expect(hasShapeHandles(afterHandlePan)).toBe(true);
 
     const savedProject = await saveAndReadProject(page);
     const savedItem = collectLeafNodes(savedProject.nodes as Array<Record<string, unknown>>).find(
@@ -508,12 +508,12 @@ test.describe('editor transforms', () => {
     await uploadProject(page, createProjectDocument([rectangle]), 'shift-toggle-rect.json');
 
     await clickItem(page, rectangle.id);
-    expect((await readStageDebug(page)).hasShapeHandles).toBe(true);
+    expect(hasShapeHandles(await readState(page))).toBe(true);
 
     await clickItem(page, rectangle.id, { shiftKey: true });
 
-    const debug = await readStageDebug(page);
-    expect(debug.hasShapeHandles).toBe(false);
+    const debug = await readState(page);
+    expect(hasShapeHandles(debug)).toBe(false);
     expect(debug.selectedItems ?? []).toHaveLength(0);
     await openLayersTab(page);
     await expect(page.locator('.layer-row.active')).toHaveCount(0);
@@ -554,7 +554,7 @@ test.describe('editor transforms', () => {
     await dragEmptyCanvas(page, { x: 80, y: 80 }, { x: 340, y: 220 });
     await expect(page.getByTestId('canvas-group-rotater')).toBeAttached();
 
-    const rotatedDebug = await readStageDebug(page);
+    const rotatedDebug = await readState(page);
     const initialFrame = rotatedDebug.groupFrame;
     if (!initialFrame) {
       throw new Error('Expected an initial group frame before rotation.');
@@ -566,7 +566,7 @@ test.describe('editor transforms', () => {
       y: initialFrame.y + initialFrame.height / 2,
     });
 
-    const afterRotateDebug = await readStageDebug(page);
+    const afterRotateDebug = await readState(page);
     expect(Math.abs(afterRotateDebug.groupFrame?.rotation ?? 0)).toBeGreaterThan(80);
     expect(Math.abs(afterRotateDebug.groupFrame?.rotation ?? 0)).toBeLessThan(100);
 
@@ -578,7 +578,7 @@ test.describe('editor transforms', () => {
       x: rotatedFrame.x + rotatedFrame.width / 2,
       y: rotatedFrame.y + rotatedFrame.width / 2 + 100,
     });
-    const resizedDebug = await readStageDebug(page);
+    const resizedDebug = await readState(page);
     const resizedFrame = resizedDebug.groupFrame;
     const resizedSelection = resizedDebug.selectedItems;
     const rotatedSelection = afterRotateDebug.selectedItems;

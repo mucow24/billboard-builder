@@ -43,7 +43,6 @@ export interface InteractionItemPreview {
   guides: GuideLine[];
 }
 
-const HANDLE_SIZE = 16;
 const ROTATE_HANDLE_OFFSET = 50;
 // Pointer travel (screen pixels) at or below this is a click, not a drag:
 // create tools drop the default-size item centered on the click instead of a
@@ -116,16 +115,6 @@ export function getShapeHandlePoints(
     },
     ROTATE_HANDLE_OFFSET
   );
-}
-
-/** One HANDLE_SIZE rect per vertex, centered on it (vertex-editing handles). */
-export function getPolygonVertexHandleRects(item: PolygonCanvasItem): SnapRect[] {
-  return item.vertices.map((vertex) => ({
-    x: vertex.x - HANDLE_SIZE / 2,
-    y: vertex.y - HANDLE_SIZE / 2,
-    width: HANDLE_SIZE,
-    height: HANDLE_SIZE,
-  }));
 }
 
 export function getSelectionOutlinePoints(

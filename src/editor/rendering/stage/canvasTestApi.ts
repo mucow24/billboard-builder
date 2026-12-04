@@ -23,6 +23,7 @@ import { isLineItem } from '../../document/polygonVertices';
 import type { ResizeHandle } from '../../geometry/handles';
 import type { Point } from '../../geometry/renderBox';
 import { getItemAABB } from '../interaction/selectionGeometry';
+import type { BBTestHarness } from '../testHarness/types';
 import type { CanvasRendererHandle } from '../renderer/canvasRendererTypes';
 import { toViewportPoint } from './viewportMath';
 import { getShapeOverlayHandlePoints, hasTransformBox } from './overlayGeometry';
@@ -68,8 +69,7 @@ export interface DragOpts extends ClickOpts {
   steps?: number;
 }
 
-export interface BBTestApi {
-  captureRenderSnapshot?: () => unknown;
+export interface BBTestApi extends Partial<BBTestHarness> {
   /** True once the Pixi `<Application>` has initialized and its canvas is in the DOM. */
   rendererReady?: () => boolean;
   /** Click the center of the item with the given id. */

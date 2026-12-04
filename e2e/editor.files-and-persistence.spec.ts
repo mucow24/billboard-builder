@@ -25,7 +25,6 @@ import {
   readDownloadedJson,
   readDownloadedPngSize,
   readDownloadedSvg,
-  readStageDebug,
   saveAndReadProject,
   setCanvasTestHooksEnabled,
   startProjectFileChooser,
@@ -36,6 +35,7 @@ import {
   waitForEditor,
   waitForLibraryIdle,
 } from './support/editor';
+import { readState } from './support/harness';
 import {
   expectPersistedCanvasFontFiles,
   expectPersistedCanvasToReferenceFontFamily,
@@ -202,7 +202,7 @@ test.describe('editor file and persistence flows', () => {
     // viewBox rather than the browser-dependent natural size.
     await expect
       .poll(async () => {
-        const debug = await readStageDebug(page);
+        const debug = await readState(page);
         return (debug.selectedItems ?? []).map((item) => ({
           kind: item.kind,
           width: item.width,
@@ -517,7 +517,7 @@ test.describe('editor file and persistence flows', () => {
     await openFreshEditor(page);
     await openEditorWithSavedCanvas(page, persistedDocument);
     await expect
-      .poll(async () => (await readStageDebug(page)).renderedItemCount, {
+      .poll(async () => (await readState(page)).renderedItemCount, {
         message: 'waiting for persisted item to render after reload',
         timeout: 30_000,
       })
@@ -591,7 +591,7 @@ test.describe('editor file and persistence flows', () => {
       await expect(groupRow.getByRole('button', { name: 'Unlock layer' })).toBeVisible();
       await expect(groupRow.getByRole('button', { name: 'Show layer' })).toBeVisible();
       // A hidden group draws none of its items.
-      await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(0);
+      await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(0);
     };
     await expectGroupLockedAndHidden();
 
@@ -768,7 +768,7 @@ test.describe('imported SVGs under a dark-mode viewer', () => {
         '<rect class="p" width="200" height="200"/></svg>',
     );
     await expect
-      .poll(async () => (await readStageDebug(page)).renderedItemCount)
+      .poll(async () => (await readState(page)).renderedItemCount)
       .toBeGreaterThanOrEqual(1);
 
     const download = await captureDownload(page, async () => {

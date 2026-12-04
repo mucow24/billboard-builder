@@ -12,11 +12,11 @@ import {
   openFreshEditor,
   openLayersTab,
   openPropertiesTab,
-  readStageDebug,
   saveAndReadProject,
   selectTool,
   uploadProject,
 } from './support/editor';
+import { readState } from './support/harness';
 
 // The fixture square: vertices (200,200) (440,200) (440,440) (200,440).
 function uploadPolygonFixture(page: Parameters<typeof uploadProject>[0], overrides: Record<string, unknown> = {}) {
@@ -318,7 +318,7 @@ test.describe('polygon tool flows', () => {
       },
       'polygon-mirror.json',
     );
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(1);
     expect(await exportAndSample(page, points)).toEqual(['orange', 'other']);
 
     await clickItem(page, 'polygon-item');
@@ -375,7 +375,7 @@ test.describe('polygon tool flows', () => {
       },
       'polygon-mirror-gradient.json',
     );
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(1);
     expect(await exportAndSample(page, points)).toEqual(['orange', 'blue']);
 
     await clickItem(page, 'polygon-item');

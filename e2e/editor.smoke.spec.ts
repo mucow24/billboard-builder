@@ -10,13 +10,13 @@ import {
   movePointerToCanvasPoint,
   openFreshEditor,
   openLayersTab,
-  readStageDebug,
   releasePointer,
   selectTool,
   createRectangleFixture,
   createTextFixture,
   uploadProject,
 } from './support/editor';
+import { readState } from './support/harness';
 
 const ZOOM_ALIGNMENT_GRID = 64;
 
@@ -28,7 +28,7 @@ function expectAlignedZoom(zoom: number, devicePixelRatio: number) {
 async function expectVisibleAlignedZoom(page: Page) {
   const [devicePixelRatio, stageDebug] = await Promise.all([
     page.evaluate(() => window.devicePixelRatio),
-    readStageDebug(page),
+    readState(page),
   ]);
 
   await expect(page.getByTestId('viewport-zoom')).toContainText(
@@ -74,12 +74,12 @@ test.describe('editor smoke flows', () => {
     };
 
     await page.getByRole('button', { name: 'Zoom in' }).click();
-    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(initialZoom);
+    await expect.poll(async () => (await readState(page)).viewport.zoom).toBeGreaterThan(initialZoom);
     const zoomedInDebug = await expectVisibleAlignedZoom(page);
 
     await page.getByRole('button', { name: 'Zoom out' }).click();
     await expect
-      .poll(async () => (await readStageDebug(page)).viewport.zoom)
+      .poll(async () => (await readState(page)).viewport.zoom)
       .toBeLessThan(zoomedInDebug.viewport.zoom);
     await expectVisibleAlignedZoom(page);
 
@@ -96,7 +96,7 @@ test.describe('editor smoke flows', () => {
     await dragEmptyCanvas(page, { x: 220, y: 220 }, { x: 320, y: 300 });
     await page.keyboard.up(' ');
 
-    const nextDebug = await readStageDebug(page);
+    const nextDebug = await readState(page);
     expect(nextDebug.viewport.panX).not.toBe(initialPan.x);
     expect(nextDebug.viewport.panY).not.toBe(initialPan.y);
   });
@@ -128,7 +128,7 @@ test.describe('editor smoke flows', () => {
     // How far the fitted canvas's sides are from the edges of the room it was
     // fitted into (up to `areaRight`).
     async function readFitMargins(areaRight: number) {
-      const { viewport } = await readStageDebug(page);
+      const { viewport } = await readState(page);
       return {
         left: viewport.panX - areaLeft,
         right: areaRight - (viewport.panX + canvasWidth * viewport.zoom),
@@ -183,7 +183,7 @@ test.describe('editor smoke flows', () => {
 
     // A click zooms in by two wheel steps (1.2 squared), then the tool goes
     // back to Select.
-    const initialZoom = (await readStageDebug(page)).viewport.zoom;
+    const initialZoom = (await readState(page)).viewport.zoom;
     await selectTool(page, 'Zoom');
     await clickEmptyCanvas(page, { x: canvasWidth / 2, y: canvasHeight / 2 });
     await expect(selectButton).toHaveAttribute('aria-pressed', 'true');
@@ -191,7 +191,7 @@ test.describe('editor smoke flows', () => {
     expect(clicked.viewport.zoom).toBeCloseTo(Math.round(initialZoom * 1.44 * zoomGrid) / zoomGrid, 9);
 
     await page.getByRole('button', { name: 'Fit canvas to viewport' }).click();
-    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBe(initialZoom);
+    await expect.poll(async () => (await readState(page)).viewport.zoom).toBe(initialZoom);
 
     const [stageBox, toolbarBox, paletteBox, panelBox] = await Promise.all([
       page.getByTestId('canvas-stage-root').boundingBox(),
@@ -224,7 +224,7 @@ test.describe('editor smoke flows', () => {
     const zoomBox = page.getByTestId('canvas-zoom-box');
     await expect(zoomBox).toBeVisible();
     await expect(stageSurface).toHaveCSS('cursor', 'zoom-in');
-    const fitted = await readStageDebug(page);
+    const fitted = await readState(page);
     const shownBox = await zoomBox.boundingBox();
     if (!shownBox) {
       throw new Error('The zoom box has no layout box.');
@@ -271,7 +271,7 @@ test.describe('editor smoke flows', () => {
     await input.press('Enter');
 
     await expect(page.getByTestId('viewport-zoom')).toContainText('Zoom: 250%');
-    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBe(2.5);
+    await expect.poll(async () => (await readState(page)).viewport.zoom).toBe(2.5);
     await expectVisibleAlignedZoom(page);
 
     await page.getByTestId('viewport-zoom').click();
