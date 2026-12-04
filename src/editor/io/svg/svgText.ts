@@ -1,23 +1,17 @@
 import type { TextCanvasItem } from '../../document/documentTypes';
 import type { RichTextPaint } from '../../document/richText';
-import { computeGradientEndpoints } from '../../geometry/gradientGeometry';
 import { getRenderBox } from '../../geometry/renderBox';
 import { boxAround, decorationInkArea, layoutText } from '../../text/layoutText';
-import type { TextLayout } from '../../text/layoutText';
 import { outlinedPieceArea, outlineText } from '../../text/outlineText';
-import type { GlyphGroups, OutlinedPiece } from '../../text/outlineText';
+import type { GlyphGroups } from '../../text/outlineText';
 import type { TextDecorationBox } from '../../text/textDecoration';
+import { resolveTextPaint } from '../../text/textPaint';
+import type { ResolvedTextPaint } from '../../text/textPaint';
 import { TEXT_STROKE_JOIN } from '../../text/textStroke';
 import type { TextStrokePaint } from '../../text/textStroke';
 import { paintAttrs, toSvgPaint } from './svgColor';
 import { fmt } from './svgEscape';
-import {
-  TEXT_SHADOW_BLUR_TO_STDDEV,
-  gradientOrSolidFill,
-  itemFilterDef,
-  linearGradientDef,
-  wrapItem,
-} from './svgPrimitives';
+import { TEXT_SHADOW_BLUR_TO_STDDEV, itemFilterDef, linearGradientDef, wrapItem } from './svgPrimitives';
 import type { SvgExportDeps, SvgExportWarning, SvgIds } from './svgExportTypes';
 
 /**
@@ -27,6 +21,16 @@ import type { SvgExportDeps, SvgExportWarning, SvgIds } from './svgExportTypes';
  * `measureText`, the source Pixi renders with); opentype supplies only glyph
  * shapes. When no outline font is available the item is omitted and a warning is
  * recorded (the controller then blocks the export).
+ *
+ * Text is written the same way under both of the layout's rules: each
+ * outlined piece (all of plain text, or one fragment of tagged text) as the
+ * paths of its glyph groups (`glyphGroupElements`), with the fonts of its own
+ * weight and style, filled with its paint (`resolveTextPaint`): a run's colour,
+ * a run's gradient across the fragment's line box, or else the item's fill.
+ * Each underline and strikethrough of tagged text (see `text/textDecoration`)
+ * is a `<rect>`, painted and outlined as the text it belongs to. The outlines
+ * of all of them go under all of the fills, and one filter around everything
+ * casts the shadow, so no piece's shadow falls on another.
  *
  * Bold and italic that the font file lacks, and the browser therefore fakes on
  * the canvas, are faked here the same way (see syntheticFontStyle): italic by
@@ -59,125 +63,50 @@ export function textSvg(
     });
     return '';
   }
-  // Text with tags has a layout of its own, which also places underlines and
-  // strikethroughs; other text is untouched by them.
-  return layout.rule === 'plain'
-    ? plainTextSvg(item, layout, outline.pieces, effectiveOpacity, defs, ids)
-    : taggedTextSvg(item, layout, outline.pieces, effectiveOpacity, defs, ids);
-}
 
-/** Serialize plain text: all of its glyphs in one piece, filled with the item's own fill. */
-function plainTextSvg(
-  item: TextCanvasItem,
-  layout: TextLayout,
-  pieces: OutlinedPiece[],
-  effectiveOpacity: number,
-  defs: string[],
-  ids: SvgIds,
-): string {
-  const [piece] = pieces;
-  if (!piece) return '';
-
-  const fillAttr = gradientOrSolidFill(item, defs, ids, layout.box.width, layout.box.height);
-  // Room around the lines for ink that leaves them, the stroke included.
-  const area = outlinedPieceArea(layout, piece);
-  const pathEls = glyphGroupElements(piece.groups, item, fillAttr, area, defs, ids.next('bold'));
-  // The outline goes under the fill, and the shadow is cast from both.
-  const { stroke } = layout;
-  const strokeEls = stroke
-    ? strokeLayer(strokeElements(piece.groups, stroke, item, area, defs, ids.next('outline')), stroke)
-    : '';
-  const filterAttr = pushTextFilter(item, defs, ids, area);
-  return wrapItem(item, effectiveOpacity, strokeEls + pathEls.join(''), filterAttr);
-}
-
-/**
- * Serialize a text item with tags (see `document/richText`): the glyph outlines
- * of each fragment, a piece of one run on one line, as elements of their own.
- *
- * A fragment is drawn as plain text is (`glyphGroupElements`), with the fonts
- * of its run's own weight and style, and filled with its run's paint: a
- * colour, a gradient across the fragment's own box, or else the item's fill.
- * One filter around them all casts the shadow, so no fragment's shadow falls on
- * another.
- *
- * Text with an underline or a strikethrough is serialized here too, tags or
- * none: each of their rectangles (see `text/textDecoration`) is a
- * `<rect>`, painted and outlined as the text it belongs to.
- */
-function taggedTextSvg(
-  item: TextCanvasItem,
-  layout: TextLayout,
-  pieces: OutlinedPiece[],
-  effectiveOpacity: number,
-  defs: string[],
-  ids: SvgIds,
-): string {
-  // The item's own fill, defined once however many fragments take it.
+  // The item's own fill spans the item's box, and is defined once however
+  // many pieces take it.
+  const itemBox = { x: 0, y: 0, width: layout.box.width, height: layout.box.height };
   let itemFill: string | null = null;
-  const itemFillAttr = () => (itemFill ??= gradientOrSolidFill(item, defs, ids, layout.box.width, layout.box.height));
-
-  const elements: string[] = [];
-  // The outline of every fragment, under the fill of every fragment.
-  const { stroke } = layout;
-  const strokeEls: string[] = [];
-  // The area of every fragment written: together they hold all of the text's ink.
-  const areas: Area[] = [];
   /**
-   * The fill of a fragment, or of a line under or through it, painted by
-   * `paint`: a colour, a gradient across `box` (the fragment's width, and its
-   * line box from top to bottom), or else the item's fill. `colours` are the
-   * colours it paints with; `id` names the gradient, where it defines one.
+   * The fill of a piece, or of a line under or through one, painted by
+   * `paint` (null for the item's own fill) across `box`, and the colours it
+   * paints with. `gradientId` names the gradient a run's paint defines.
    */
-  const fillOf = (
-    paint: RichTextPaint | null,
-    box: TextDecorationBox,
-    id: string,
-  ): { fillAttr: string; colours: { fill: string; secondaryFill: string } } => {
-    const endpoints =
-      paint?.kind === 'gradient'
-        ? computeGradientEndpoints({ gradientEnabled: true, gradientAngle: paint.angle }, box.width, box.height)
-        : null;
-    if (paint?.kind === 'gradient' && endpoints) {
-      defs.push(
-        linearGradientDef(
-          id,
-          {
-            x0: endpoints.x0 + box.x,
-            y0: endpoints.y0 + box.y,
-            x1: endpoints.x1 + box.x,
-            y1: endpoints.y1 + box.y,
-          },
-          paint.start,
-          paint.end,
-        ),
-      );
-      return { fillAttr: `fill="url(#${id})"`, colours: { fill: paint.start, secondaryFill: paint.end } };
+  const fillOf = (paint: RichTextPaint | null, box: TextDecorationBox, gradientId: string): PieceFill => {
+    if (!paint) {
+      itemFill ??= fillAttrOf(resolveTextPaint(item, null, itemBox), () => ids.next('grad'), defs);
+      // The item's second colour counts even where its gradient is off, as on the canvas.
+      return { fillAttr: itemFill, colours: item };
     }
-    if (paint) {
-      const color = paint.kind === 'color' ? paint.color : paint.start;
-      return { fillAttr: paintAttrs('fill', color), colours: { fill: color, secondaryFill: color } };
-    }
-    return { fillAttr: itemFillAttr(), colours: item };
+    const resolved = resolveTextPaint(item, paint, box);
+    return { fillAttr: fillAttrOf(resolved, () => gradientId, defs), colours: paintColours(resolved) };
   };
 
-  pieces.forEach((piece) => {
-    if (!piece.fragment) return;
-    const line = layout.lines[piece.fragment.line];
-    const fragment = line.fragments[piece.fragment.index];
-    const left = line.left + fragment.x;
+  const elements: string[] = [];
+  // The outline of every piece, under the fill of every piece.
+  const { stroke } = layout;
+  const strokeEls: string[] = [];
+  // The area of every piece written: together they hold all of the text's ink.
+  const areas: Area[] = [];
 
-    const { fillAttr, colours } = fillOf(
-      fragment.run.paint,
-      { x: left, y: line.top, width: fragment.width, height: layout.lineHeight },
-      ids.next('grad'),
-    );
+  outline.pieces.forEach((piece) => {
+    let fill: PieceFill;
+    if (piece.fragment) {
+      const line = layout.lines[piece.fragment.line];
+      const fragment = line.fragments[piece.fragment.index];
+      const box = { x: line.left + fragment.x, y: line.top, width: fragment.width, height: layout.lineHeight };
+      // A fragment has an id for a gradient of its own, whether its paint has one or not.
+      fill = fillOf(fragment.run.paint, box, ids.next('grad'));
+    } else {
+      fill = fillOf(null, itemBox, '');
+    }
 
     const area = outlinedPieceArea(layout, piece);
     areas.push(area);
-    elements.push(...glyphGroupElements(piece.groups, colours, fillAttr, area, defs, ids.next('bold')));
+    elements.push(...glyphGroupElements(piece.groups, fill.colours, fill.fillAttr, area, defs, ids.next('bold')));
     if (stroke) {
-      strokeEls.push(...strokeElements(piece.groups, stroke, colours, area, defs, ids.next('outline')));
+      strokeEls.push(...strokeElements(piece.groups, stroke, fill.colours, area, defs, ids.next('outline')));
     }
   });
 
@@ -199,6 +128,31 @@ function taggedTextSvg(
   if (elements.length === 0) return '';
   const inner = (stroke ? strokeLayer(strokeEls, stroke) : '') + elements.join('');
   return wrapItem(item, effectiveOpacity, inner, pushTextFilter(item, defs, ids, boxAround(areas)));
+}
+
+/** The fill attribute of a piece of text, and the colours it paints with, the first and the last. */
+interface PieceFill {
+  fillAttr: string;
+  colours: { fill: string; secondaryFill: string };
+}
+
+/**
+ * The fill attribute that paints `paint`: a colour, or a `<linearGradient>`
+ * pushed into `defs` under the id `gradientId` gives.
+ */
+function fillAttrOf(paint: ResolvedTextPaint, gradientId: () => string, defs: string[]): string {
+  if (paint.kind === 'solid') return paintAttrs('fill', paint.color);
+  const id = gradientId();
+  const endpoints = { x0: paint.from.x, y0: paint.from.y, x1: paint.to.x, y1: paint.to.y };
+  defs.push(linearGradientDef(id, endpoints, paint.start, paint.end));
+  return `fill="url(#${id})"`;
+}
+
+/** The colours `paint` paints with, the first and the last. */
+function paintColours(paint: ResolvedTextPaint): PieceFill['colours'] {
+  return paint.kind === 'solid'
+    ? { fill: paint.color, secondaryFill: paint.color }
+    : { fill: paint.start, secondaryFill: paint.end };
 }
 
 interface Area {
