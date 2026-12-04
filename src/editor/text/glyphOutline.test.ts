@@ -209,6 +209,72 @@ describe('parseOutlineFont', () => {
     });
   });
 
+  // A TrueType glyph is drawn where its left side bearing (hmtx) says, as browsers
+  // and HarfBuzz draw it, not where its glyf coordinates put it. The two differ
+  // in some fonts: by 1,275 units for Rahkshi Font's B, 75 for Sarina's Y.
+  describe('places a TrueType glyph by its left side bearing', () => {
+    const PEN_X = 12;
+    const SIZE = 200;
+    /** The leftmost point of `d`, control points included. */
+    const leftmost = (d: string) => Math.min(...points(d).map(([x]) => x));
+
+    it.each([
+      { file: 'Rahkshi Font.ttf', ch: 'B', moved: 1275 },
+      { file: 'Sarina-Regular.ttf', ch: 'Y', moved: 75 },
+      { file: 'Sarina-Regular.ttf', ch: 'A', moved: 0 },
+    ])('$file "$ch", whose bearing is $moved units right of its xMin', ({ file, ch, moved }) => {
+      const bytes = loadBundledFontBytes(file);
+      const reference = opentype.parse(bytes);
+      const glyph = reference.charToGlyph(ch);
+      glyph.getPath();
+      expect(glyph.leftSideBearing! - glyph.xMin!).toBe(moved);
+      const scale = SIZE / reference.unitsPerEm;
+
+      const font = parseOutlineFont(bytes)!;
+      const d = font.glyphPath(ch, SIZE, PEN_X, 300)!;
+      expect(Math.abs(leftmost(d) - (PEN_X + glyph.leftSideBearing! * scale))).toBeLessThan(0.01);
+      // Moved as a whole, across only.
+      expectPathToDraw(d, glyph.getPath(PEN_X + moved * scale, 300, SIZE).commands);
+    });
+
+    // opentype.js 2.0.0 gives every glyph past the hmtx table's full metrics the
+    // last bearing of those (Linefont: -50 from glyph 260 on). Their own bearings,
+    // read from the table, equal their xMin here: they stay where they are.
+    it.each([
+      { file: 'Linefont-Regular.ttf', glyphIndex: 261, opentypeBearing: -50 },
+      { file: 'Kodchasan-Regular.ttf', glyphIndex: 732, opentypeBearing: -402 },
+    ])('reads the bearing of $file glyph $glyphIndex from the table', ({ file, glyphIndex, opentypeBearing }) => {
+      const bytes = loadBundledFontBytes(file);
+      const reference = opentype.parse(bytes);
+      expect(glyphIndex).toBeGreaterThanOrEqual(reference.tables.hhea.numberOfHMetrics);
+      const glyph = reference.glyphs.get(glyphIndex);
+      expect(glyph.leftSideBearing).toBe(opentypeBearing);
+      expect(glyph.xMin).not.toBe(opentypeBearing);
+
+      const font = parseOutlineFont(bytes)!;
+      expectPathToDraw(font.glyphPath(glyphIndex, SIZE, PEN_X, 300)!, glyph.getPath(PEN_X, 300, SIZE).commands);
+    });
+
+    it('leaves a CFF glyph where its coordinates put it', () => {
+      const bytes = loadBundledFontBytes('Albertus MT Std Regular.otf');
+      const reference = opentype.parse(bytes);
+      const font = parseOutlineFont(bytes)!;
+      for (const ch of 'AHgo') {
+        expectPathToDraw(font.glyphPath(ch, SIZE, PEN_X, 300)!, reference.charToGlyph(ch).getPath(PEN_X, 300, SIZE).commands);
+      }
+    });
+
+    it('leans the glyph about the baseline after moving it', () => {
+      const font = parseOutlineFont(loadBundledFontBytes('Rahkshi Font.ttf'))!;
+      const uprightPoints = points(font.glyphPath('B', SIZE, PEN_X, 300)!);
+      points(font.glyphPath('B', SIZE, PEN_X, 300, { slant: 0.25 })!).forEach(([x, y], index) => {
+        const [uprightX, uprightY] = uprightPoints[index];
+        expect(y).toBe(uprightY);
+        expect(Math.abs(x - (uprightX + 0.25 * (300 - uprightY)))).toBeLessThan(0.02);
+      });
+    });
+  });
+
   it('leaves the outlines of a font with a plain font matrix as they are', () => {
     const bytes = loadBundledFontBytes('Albertus MT Std Regular.otf');
     const reference = opentype.parse(bytes);
