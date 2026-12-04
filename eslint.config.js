@@ -163,6 +163,7 @@ export const requiredParameterDirectories = [
   'src/editor/rendering/interaction/imageCropGeometry.ts',
   // E6 onwards: each new file of the gesture machine, from the commit that creates it.
   'src/editor/rendering/interaction/modifiers.ts',
+  'src/editor/rendering/interaction/cropDrag.ts',
 ];
 
 const requiredParameterMessage =
