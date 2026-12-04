@@ -97,7 +97,8 @@ const documentListenerBan = documentListenerSelectors.map((selector) => ({
 export const windowCaptureListenerDebt = [
   'src/editor/input/pointerFocus.ts', // Stays: whether a pointer press put focus on a control (Space-to-pan); a handler that stops the press must not hide it.
   'src/editor/state/useHistoryInteraction.ts', // Stays: a slider or wheel drag ends its undo step wherever the pointer is let go, even where a handler stops the release.
-  'src/editor/rendering/stage/canvasTestApi.ts', // Stays, test only: mirrors held modifiers and buttons for the in-page test API, which only the test switch (?bb-test=1, or Vitest) mounts.
+  'src/editor/rendering/stage/canvasTestApi.ts', // Stays, test only: mirrors held modifiers and buttons for the in-page test API, which only the test harness mounts (under __BB_TEST_HARNESS__).
+  'src/editor/rendering/testHarness/TestHarness.tsx', // Stays, test only: notes the node a press lands on before the scene handles it; mounted only under __BB_TEST_HARNESS__.
   'src/editor/rendering/interaction/useCanvasInteractionSession.ts', // TEMPORARY until E8 (added 2026-12-04): a canvas gesture's release or lost release outside the canvas, which the gesture machine takes over.
 ];
 
