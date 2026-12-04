@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { usesBold } from '../../document/boldWeight';
 import type { TextCanvasItem } from '../../document/documentTypes';
@@ -6,30 +6,30 @@ import { getTextFontRegistrationCount } from '../../fonts/emojiFallback';
 import { subscribeToFonts } from '../../fonts/fontRegistry';
 import { fontOutlinesVersion, subscribeToFontOutlines } from '../../text/fontOutlines';
 import { textRasterGeometry } from '../../text/textRasterGeometry';
+import type { TextRasterContent } from '../../text/textRasterTypes';
 import { textRasterKey } from './textRasterKey';
-import { drawTextRaster, freeTextRasterCanvas, textRasterContent, textRasterSettings } from './textRasterTexture';
+import { drawTextRaster, freeTextRaster, textRasterContent, textRasterSettings } from './textRasterTexture';
 import type { TextRaster } from './textRasterTexture';
 import { requestFontOutlines, wantsVectorOutline } from '../../text/vectorTextOutline';
 
-// Rasters on their way out. React's strict mode unmounts and remounts a
-// component's effects once in development, with the same memoised raster: a
-// texture destroyed in the cleanup would be shown again right after. So the
-// cleanup only marks it, and it is destroyed once nothing has taken it back.
-const rastersToDestroy = new Set<TextRaster>();
-
-function useDestroyedWhenUnused(raster: TextRaster | null) {
-  useEffect(() => {
-    if (!raster) return;
-    rastersToDestroy.delete(raster);
+/**
+ * The raster of `content` at `requestedResolution`, drawn in a layout effect
+ * and freed by its cleanup, never in render: React's strict mode calls render
+ * functions and memos twice in development and keeps one result, and a raster
+ * made there would leak. It runs effects twice too, and each run frees what it
+ * drew. The new raster is set before the browser paints or Pixi draws a frame.
+ */
+function useTextRaster(content: TextRasterContent, requestedResolution: number, geometryKey: string): TextRaster | null {
+  const [raster, setRaster] = useState<TextRaster | null>(null);
+  useLayoutEffect(() => {
+    const drawn = drawTextRaster(content, textRasterSettings(requestedResolution));
+    setRaster(drawn);
     return () => {
-      rastersToDestroy.add(raster);
-      setTimeout(() => {
-        if (!rastersToDestroy.delete(raster)) return;
-        raster.texture.destroy(true);
-        freeTextRasterCanvas(raster.canvas);
-      }, 0);
+      if (drawn) freeTextRaster(drawn);
     };
-  }, [raster]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- geometryKey: a resolution that gives the same canvas draws nothing anew.
+  }, [content, geometryKey]);
+  return raster;
 }
 
 /**
@@ -83,12 +83,7 @@ export const PixiTextSprite = memo(function PixiTextSprite({
   // Text is rasterised the same at every zoom up to 100%.
   const requestedResolution = Math.max(1, zoom) * devicePixelRatio;
   const geometryKey = JSON.stringify(textRasterGeometry(content, textRasterSettings(requestedResolution)));
-  const raster = useMemo(
-    () => drawTextRaster(content, textRasterSettings(requestedResolution)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- geometryKey: a resolution that gives the same canvas draws nothing anew.
-    [content, geometryKey],
-  );
-  useDestroyedWhenUnused(raster);
+  const raster = useTextRaster(content, requestedResolution, geometryKey);
 
   if (!raster) return null;
   const { geometry } = raster;

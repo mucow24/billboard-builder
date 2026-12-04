@@ -95,15 +95,21 @@ export function drawTextRaster(content: TextRasterContent, raster: TextRasterSet
   const geometry = rasteriseText(content, raster, context, TEXT_RASTER_ENV);
   if (!geometry) {
     source.destroy();
-    freeTextRasterCanvas(canvas);
+    freeCanvas(canvas);
     return null;
   }
   source.update();
   return { texture: new Texture({ source }), canvas, geometry };
 }
 
-/** Give a raster canvas's memory back now, not when it is collected. */
-export function freeTextRasterCanvas(canvas: HTMLCanvasElement): void {
+/** Give a canvas's memory back now, not when it is collected. */
+function freeCanvas(canvas: HTMLCanvasElement): void {
   canvas.width = 0;
   canvas.height = 0;
+}
+
+/** Destroy `raster`'s texture and give its canvas's memory back. */
+export function freeTextRaster(raster: TextRaster): void {
+  raster.texture.destroy(true);
+  freeCanvas(raster.canvas);
 }

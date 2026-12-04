@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { act, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -25,8 +26,8 @@ function show(shown: TextCanvasItem, zoom = 1, devicePixelRatio = 1) {
   return <PixiTextSprite item={shown} zoom={zoom} devicePixelRatio={devicePixelRatio} />;
 }
 
-/** Let the textures of unmounted rasters be destroyed (`useDestroyedWhenUnused` waits a task). */
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+/** Whether `raster`'s texture is destroyed and its canvas's memory given back. */
+const freed = ({ texture, canvas }: TextRaster) => texture.destroyed && canvas.width === 0 && canvas.height === 0;
 
 afterEach(() => {
   drawn.mockClear();
@@ -60,21 +61,36 @@ describe('PixiTextSprite', () => {
     expect(drawn).toHaveBeenCalledTimes(1);
   });
 
-  it('draws once more for each change to its content or resolution, and destroys what it no longer shows', async () => {
+  it('draws once more for each change to its content or resolution, and frees what it no longer shows', () => {
     const { rerender, unmount } = render(show(item));
     rerender(show({ ...item, text: 'Hullo' }));
     rerender(show({ ...item, text: 'Hullo' }, 3));
     expect(drawn).toHaveBeenCalledTimes(3);
-    await settle();
     const [first, second, third] = rasters();
-    expect(first.texture.destroyed).toBe(true);
-    expect(second.texture.destroyed).toBe(true);
-    expect(first.canvas.width).toBe(0);
+    expect(freed(first)).toBe(true);
+    expect(freed(second)).toBe(true);
     expect(third.texture.destroyed).toBe(false);
+    expect(third.canvas.width).toBeGreaterThan(0);
 
     unmount();
-    await settle();
-    expect(third.texture.destroyed).toBe(true);
+    expect(freed(third)).toBe(true);
+  });
+
+  it('frees every raster it drew under strict mode, which runs renders and effects twice', () => {
+    const strict = (shown: TextCanvasItem, zoom = 1) => <StrictMode>{show(shown, zoom)}</StrictMode>;
+    const { container, rerender, unmount } = render(strict(item));
+    rerender(strict({ ...item, text: 'Hullo' }));
+    rerender(strict({ ...item, text: 'Hullo' }, 2));
+    expect(container.querySelectorAll('pixisprite')).toHaveLength(1);
+    const all = rasters();
+    expect(all.length).toBeGreaterThan(3);
+    // Only the raster shown is alive.
+    const alive = all.filter((raster) => !freed(raster));
+    expect(alive).toHaveLength(1);
+    expect(alive[0].geometry.resolution).toBe(2);
+
+    unmount();
+    expect(all.filter((raster) => !freed(raster))).toEqual([]);
   });
 
   it("draws anew when its typeface's file is registered, and not for another typeface's", async () => {
