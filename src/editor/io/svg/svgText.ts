@@ -18,7 +18,7 @@ import type { SvgExportDeps, SvgExportWarning, SvgIds } from './svgExportTypes';
  * Serialize a text item as glyph outlines (`<path>`). The layout — wrap, line
  * and fragment positions, baseline — is `layoutText`'s, and the glyphs are
  * `outlineText`'s, both measured with the injected measurer (canvas
- * `measureText`, the source Pixi renders with); opentype supplies only glyph
+ * `measureText`, the source the text rasteriser draws with); opentype supplies only glyph
  * shapes. When no outline font is available the item is omitted and a warning is
  * recorded (the controller then blocks the export).
  *
@@ -361,7 +361,7 @@ function strokedBoldPath(
 }
 
 /**
- * Text filter combines blurRadius with a text-tuned drop shadow (Pixi renders text shadow via the text style).
+ * Text filter combines blurRadius with a text-tuned drop shadow (the text rasteriser casts text shadow with the 2D canvas's shadow).
  *
  * `inkArea` has to contain all of the text's ink, its outline included. The
  * filter's region is measured from it: the default one is measured from the

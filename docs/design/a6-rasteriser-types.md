@@ -39,14 +39,14 @@ export type TextRasterPaint =
       start: TextRasterColor; end: TextRasterColor };   // the line in px of the item
 ```
 
-- Colours are `{ rgb, alpha }`, not CSS strings. `rasterCss(color, use)` writes what Pixi writes
-  today: a solid paint as `#rrggbbaa` (alpha `Math.round(alpha * 255)`), a gradient stop as
-  `#rrggbb` where it is opaque and `#rrggbbaa` where it is not. The shadow is written `#rrggbbff`
-  (its alpha goes to the layer). A table of expected strings pins it (`textRaster.test.ts`).
-- **Gradient alpha is per kind, as today (decision 14 off).** Glyph-run stops are opaque (Pixi's
-  text gradients drop the stops' alpha); decoration stops keep their alpha (Pixi's Graphics keep
-  it). The switch is one constant in `textRasterInput`, `TEXT_GRADIENT_STOP_ALPHA = false`, which
-  is Mike's to flip.
+- Colours are `{ rgb, alpha }`, not CSS strings. `rasterCss(color)` writes a paint or a gradient
+  stop as `#rrggbb` where it is opaque and `#rrggbbaa` (alpha `Math.round(alpha * 255)`) where it
+  is not (A8; a solid paint was `#rrggbbaa` and the shadow `#rrggbbff` before, the same pixels).
+  The shadow and the stroke layer are written opaque (their alpha goes to the layer). A table of expected strings pins it (`textRaster.test.ts`).
+- **Gradient stops keep their alpha (decision 14, taken in A8).** Built first as today, glyph-run
+  stops opaque (Pixi's text gradients dropped the stops' alpha) and decoration stops with their
+  alpha, behind a switch. A8 took the switch out: glyph and decoration stops alike keep their
+  alpha, as shapes and the SVG export do. Stored colours are read as they are.
 - **Endpoints come from one resolved-paint function in `text/`,** `resolveTextPaint(item, paint, box)`
   (A9's `textPaint.ts`), which the SVG serializer uses too: the item's box, a tagged fragment's
   line box, or a decoration's `paintBox`. Only `textRasterInput` applies the switch above. The
@@ -77,10 +77,10 @@ export interface TextRasterGlyphRun {
   left: number;            // where the text is placed across, px of the item
   snapLeft: boolean;       // a tagged fragment's left is put on whole texels first, as today
   top: number;             // the top of its first line box
-  baselineShift: number;   // our first baseline minus Pixi's (what measureTextBaselineShift returns)
+  baselineShift: number;   // the layout's first baseline minus the texture's (textureFirstBaseline)
   room: number;            // the padding today's texture gets, px before it is put on blocks
   strokeRoom: number | null;  // the same for the run's outline text
-  ascent: number; lineHeight: number; lineShift: number;   // Pixi's placement of its lines
+  baseline: number; lineHeight: number;   // the layout's first baseline below top (A8; was Pixi's ascent and lineShift)
   lines: readonly { index: number; offset: number; draws: readonly { text: string; advance: number }[] }[];
   ink: TextRasterBox | null;  // measured ink of its draws, px from where it is placed
   paint: TextRasterPaint;
@@ -94,6 +94,17 @@ and `textLinePen` the pen of each line in that texture's px, both in Pixi's arit
 bit. A unit test pins them to values recorded from the 0.11 prototype for nine items (plain, wrapped
 and centred, right-aligned and letter-spaced, outlined, shadowed, line height 0.6 with padding,
 negative spacing at resolution 6, line height 0, tagged) at resolutions 1 to 6.
+
+**Decision 10 (A8, a deviation from the approved text).** The design's move `TXF/C1` deleted
+the texture's own first baseline and the measurement of "|ÉqÅM" with the remainder. A8 keeps
+both, `textureFirstBaseline` and `FONT_METRICS_TEXT`: they anchor the canvas's texel grid (the
+first run's texture, moved by the baseline shift in whole texels, `TextRunFrame.shift`), and
+without them every canvas would move by whole texels against its glyphs, which regroups the mip
+texels zoomed out. The remainder comes off in `textLinePen` instead: the pen is the layout's
+baseline (`TextRasterGlyphRun.baseline`) less the texture's whole-texel shift, so every line
+stands on the layout's baseline exactly and only glyphs move, vertically, by one texel or less
+(`docs/spikes/a8-report.md`). The pens across stay pinned to the 0.11 prototype to the last bit;
+down they are pinned less the remainder.
 
 - **Faked bold.** On the fill side the browser fakes bold (and italic) inside `fillText` from the
   font declaration, as today. Faked bold matters only for the outline, through the contour route:
@@ -133,9 +144,8 @@ export interface TextRasterGeometry {
   resolution: number;
   capped: null | 'side' | 'area';
   anchor: { x: number; y: number };            // texel where the first run's texture starts
-  glyphBaselineOffset: number;                 // snap(shift) - shift of the first run, px
   inkBounds: TextRasterBox;                    // content.ink grown by the shadow's reach
-  todayQuad: TexelRect | null;                 // today's texture of plain text, in this canvas's texels
+  textureQuad: TexelRect | null;               // the texture of plain text, in this canvas's texels
 }
 
 export function textRasterInput(item: TextCanvasItem, layout: TextLayout, measure: TextMeasure, outline: TextRasterOutline): TextRasterContent;
@@ -154,7 +164,7 @@ the compiler checks that a real context is one. `null` from geometry and drawing
 
 **Measuring (`TextMeasure`).** It gains one required member, `measureInk(item, text): TextInk`
 (the four actualBoundingBox values of the canvas's `measureText`), implemented in `canvasTextMeasurer` and the fake.
-From it come Pixi's ascent and descent of `PIXI_METRICS_TEXT` (`|ÉqÅM`), the cap height, the ink of
+From it come Pixi's ascent and descent of `FONT_METRICS_TEXT` (`|ÉqÅM`), the cap height, the ink of
 every draw, and the overhangs that give today's padding (`measureInkOverhang`,
 `rasterPaddingForOverhang`). `canvasTextMeasurer` keeps no cache of it, so there is nothing to
 invalidate; the stage's subscription that cleared Pixi's metrics was deleted in A7.
@@ -193,7 +203,7 @@ canvas, the peak already measured; the approved design's peak factor `P` (dividi
 canvases alive) is not applied. No cell of the text matrix is capped at any of its resolutions.
 
 **Draw order and scratch canvases.** `rasteriseTextLayers` draws:
-1. **The stroke layer `S`** (scratch 1), opaque in `#rrggbbff`. On the browser route: every run's
+1. **The stroke layer `S`** (scratch 1), opaque in `#rrggbb`. On the browser route: every run's
    `strokeText` in its own outline texture's px, as Pixi's outline text is placed, then
    `strokeRect` for every decoration. On the contour route: `drawContourOutline` with its own
    `piece` and `inside` (scratches 2 and 3), freed before returning, then the decoration strokes.
@@ -202,7 +212,7 @@ canvases alive) is not applied. No cell of the text matrix is capped at any of i
    blurred shadow is `TextRasterContent.shadowCast`, set from the layout's rule:
    - **Plain (untagged) text, 'glyphs':** cast from the glyphs as Pixi casts it, one cast per
      `strokeText` and `fillText` (per grapheme where letter-spaced), drawn off the canvas onto
-     `B` with `shadowColor` `#rrggbbff` (opaque), `shadowBlur = blur * r` and offsets `* r`.
+     `B` with `shadowColor` `#rrggbb` (opaque), `shadowBlur = blur * r` and offsets `* r`.
      Casts that overlap merge opaque on `B` before the one fade: today's path for outlined plain
      text. The outline casts from the browser's stroke, also where faked bold draws the outline
      itself from contours (as today's shadow text does).
@@ -277,7 +287,7 @@ is drawn after the source is made (or the source is given resolution 1 and the s
 is what A7's `drawTextRaster` does).
 
 **The quad.** The texture can show the whole canvas (all ink, nothing cut at the old texture's
-edge) or, for plain text, exactly today's quad: `todayQuad` is today's texture in the canvas's
+edge) or, for plain text, exactly today's quad: `textureQuad` is today's texture in the canvas's
 texels, a frame for the texture. Which one the stage shows was to be decided by the Export > PNG
 check in `docs/spikes/a6-proof.md`; the planning session chose the whole canvas, and A7 shows it.
 
@@ -304,9 +314,9 @@ Mipmaps on canvases that are not powers of two assume WebGL2 (`TextureSource.def
     pooled canvas is wider than 4096 texels.
 - **9, block height.** Not in these types: the content takes `lines[].top` from `layoutText`,
   which uses the exact block height, as the SVG export does (the planning session's decision).
-- **10, baseline remainder.** `TextRasterGlyphRun.baselineShift`; A8 removes the remainder.
+- **10, baseline remainder.** Removed in A8: the texture still moves by `TextRasterGlyphRun.baselineShift` in whole texels (`TextRunFrame.shift`), and `textLinePen` takes that back off, so every line's glyphs stand on the layout's baseline (`TextRasterGlyphRun.baseline`).
 - **11, area cap.** `TEXT_RASTER_MAX_TEXELS`, per canvas (above).
-- **14, gradient alpha.** `TEXT_GRADIENT_STOP_ALPHA`, off.
+- **14, gradient alpha.** Taken in A8: every gradient stop keeps its alpha (`rasterPaint` in `textRasterInput`).
 
 ## 6. Test kit
 
@@ -333,7 +343,7 @@ Mipmaps on canvases that are not powers of two assume WebGL2 (`TextureSource.def
    Chrome blurs a text shadow differently from an image shadow at a small blur, and the two treat
    a fractional offset differently. Decided: plain text casts from the glyphs (above); the limit
    of 18 stands for the silhouette route. Measured on the new route, every shadow class is within its limit
-   (plain blurred 6, outline with shadow 2, see-through 3, overlap 5, tagged 7 at resolution 6). Export with the frame set to `todayQuad` is within 2/255 rotated and 7/255
+   (plain blurred 6, outline with shadow 2, see-through 3, overlap 5, tagged 7 at resolution 6). Export with the frame set to `textureQuad` is within 2/255 rotated and 7/255
    minified (limits 1 and 3), with or without the texels outside the quad cleared; with our quad,
    which ships, up to 73/255 at quad edges and 51 minified.
 5. **The area cap is per canvas**, confirmed by the planning session: no working canvas is larger

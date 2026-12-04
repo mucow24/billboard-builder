@@ -1,31 +1,6 @@
-import { relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { normalizePath, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-
-const root = fileURLToPath(new URL('.', import.meta.url));
-const proofPlugInStub = normalizePath(resolve(root, 'src/editor/rendering/stage/testHarness/proofPlugIn.ts'));
-
-/**
- * The proof kit's text-cells plug-in (docs/proof-kit.md), built into the page:
- * with `modulePath`, a build loads `proofPlugIn.ts` as a re-export of that
- * module's `rasteriseTextCell`, so the plug-in shares every module it imports
- * with the page (one font registry, one Pixi). Without it, or outside a
- * build, the stub stays and exports nothing.
- */
-export function proofPlugIn(modulePath: string | undefined): Plugin {
-  return {
-    name: 'bb-proof-plug-in',
-    apply: 'build',
-    load(id) {
-      if (!modulePath || normalizePath(id) !== proofPlugInStub) return null;
-      const absolute = normalizePath(resolve(root, modulePath));
-      const name = normalizePath(relative(root, absolute));
-      return `export { rasteriseTextCell } from ${JSON.stringify(absolute)};\nexport const plugInName = ${JSON.stringify(name)};\n`;
-    },
-  };
-}
+import type { Plugin } from 'vite';
 
 /** What `lazyOnly` reads of a chunk of Rollup's output bundle. */
 interface BundleChunk {
@@ -67,8 +42,9 @@ export function eagerlyLoaded(bundle: Record<string, { type: string }>, patterns
 /**
  * A build check: modules matching `patterns` are loaded only with `import()`,
  * never at startup. HarfBuzz is one: about 190 KB gzipped that only SVG export
- * needs (src/editor/text/shaper.ts). A static import of it anywhere would put
- * it into the first download without anything else failing.
+ * and the canvas's contour outlines need (src/editor/text/shaper.ts). A
+ * static import of it anywhere would put it into the first download without
+ * anything else failing.
  */
 export function lazyOnly(patterns: RegExp[]): Plugin {
   return {
@@ -110,8 +86,7 @@ export default defineConfig(({ mode }) => ({
   define: {
     __BB_TEST_HARNESS__: JSON.stringify(mode !== 'production' || process.env.VITE_BB_TEST === '1'),
   },
-  // BB_PROOF_OURS_MODULE is set only by `npm run proof:text-cells -- --ours`.
-  plugins: [react(), proofPlugIn(process.env.BB_PROOF_OURS_MODULE), lazyOnly(LAZY_ONLY_MODULES)],
+  plugins: [react(), lazyOnly(LAZY_ONLY_MODULES)],
   // harfbuzzjs finds its WASM file next to itself (new URL(..., import.meta.url));
   // pre-bundled into node_modules/.vite it would look in the wrong folder.
   optimizeDeps: { exclude: ['harfbuzzjs'] },

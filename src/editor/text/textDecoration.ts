@@ -1,7 +1,7 @@
 /**
  * Underline and strikethrough: where their lines go.
  *
- * Neither the canvas (Pixi draws text through a 2D canvas, which has no text
+ * Neither the canvas (text is drawn through a 2D canvas, which has no text
  * decoration) nor the SVG export (glyph outlines) gets these lines from a font
  * or a browser. Both draw them as rectangles, and both take the rectangles
  * from here, so the two cannot drift apart.

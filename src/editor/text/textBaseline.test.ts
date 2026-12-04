@@ -7,8 +7,8 @@ import {
   capHeightOf,
   measureCapHeight,
   measureFirstBaseline,
-  pixiFirstBaseline,
   snapOffsetToTexels,
+  textureFirstBaseline,
 } from './textBaseline';
 
 describe('capCentredBaseline', () => {
@@ -28,28 +28,27 @@ describe('capCentredBaseline', () => {
 
   it('does not depend on anything but the line box and the cap height', () => {
     // The Modernia case from the bug report at 100px, line height 1.1: capitals
-    // 80px tall. Pixi put this baseline at 121px, below the 110px box.
+    // 80px tall. Placed by the font's ascent, this baseline was at 121px, below the 110px box.
     expect(capCentredBaseline(110, 80)).toBe(95);
   });
 });
 
-// Mirrors Pixi's CanvasTextGenerator: `linePositionY = ascent +
-// linePositionYShift`, where the shift is `(lineHeight - fontProperties.fontSize)
-// / 2`, clamped to 0 when negative. The canvas moves its text by the difference
-// between this and the baseline it wants, so this has to be Pixi's number.
-describe('pixiFirstBaseline', () => {
+// The ascent, plus `(lineHeight - (ascent + descent)) / 2` clamped to 0 when
+// negative. A run's texture is moved by the difference between this and the
+// baseline the text wants.
+describe('textureFirstBaseline', () => {
   it('is the ascent when the line box is shorter than the font ink height', () => {
     // Modernia at 142px: line height 142 < ink height (171 + 30).
-    expect(pixiFirstBaseline(171, 30, 142)).toBe(171);
+    expect(textureFirstBaseline(171, 30, 142)).toBe(171);
   });
 
   it('is the ascent when the line box exactly matches the font ink height', () => {
-    expect(pixiFirstBaseline(80, 20, 100)).toBe(80);
+    expect(textureFirstBaseline(80, 20, 100)).toBe(80);
   });
 
   it('adds half of the extra leading when the line box is taller', () => {
     // ink height 100, line height 160 => 60 of leading, half above the text.
-    expect(pixiFirstBaseline(80, 20, 160)).toBe(110);
+    expect(textureFirstBaseline(80, 20, 160)).toBe(110);
   });
 });
 

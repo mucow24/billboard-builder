@@ -4,12 +4,12 @@
  * pens are on it (`textRunFrame`, `textLinePen`). `rasteriseText` draws on
  * exactly this geometry.
  *
- * The canvas is put on the texel grid of Pixi's texture for the first run
- * before step A7 (for plain text, its fill), so that glyphs land on the same
- * fractions of a texel as they did (step 0.11). It grows from there in whole
- * blocks of 16 texels, up and left as far as the ink (an outline, a shadow,
- * ink Pixi's texture cut off) needs and right and down as far as the ink or
- * that texture reaches. Turning on an outline or a shadow then never regroups the
+ * The canvas is put on the texel grid of the first run's texture (for plain
+ * text, its fill), so that glyphs land on the same fractions of a texel as
+ * they did before the switch (step 0.11). It grows from there in whole blocks
+ * of 16 texels, up and left as far as the ink (an outline, a shadow, ink past
+ * the texture) needs and right and down as far as the ink or the texture
+ * reaches. Turning on an outline or a shadow then never regroups the
  * mip texels under the glyphs.
  */
 import { outlineBox } from './contourOutline';
@@ -35,7 +35,7 @@ export const TEXT_RASTER_MAX_TEXELS = 4096 * 4096;
 /** Canvas sides and growth are whole blocks of this many texels (the mip blocks of `snapPaddingToTexels`). */
 const BLOCK = 16;
 
-/** Today's margin under the GPU's largest texture side (`clampRasterResolution`). */
+/** The margin kept under the GPU's largest texture side (`clampRasterResolution`). */
 const SIDE_MARGIN = 256;
 
 /**
@@ -47,52 +47,58 @@ const EDGE_TEXELS = 2;
 
 /**
  * Texels a side can have beyond its extent in px times the resolution: two
- * partial blocks (under 32), the padding of today's texture rounded to blocks
+ * partial blocks (under 32), the padding of the run's texture rounded to blocks
  * (under 16 a side, 32 in all), its size rounded up twice (under one px and
  * one texel), and the edge texels on both sides. The cap solve below counts
  * this many, so that no canvas passes either cap.
  */
 const SLACK_TEXELS = 100;
 
-/** Where a run's texture starts, in px of the item, and the padding and half stroke its pens are placed with. */
+/**
+ * Where a run's texture starts, in px of the item, and the padding and half
+ * stroke its pens are placed with; `shift` is how far the texture was moved down
+ * from the run's top, the baseline shift in whole texels.
+ */
 export interface TextRunFrame {
   x: number;
   y: number;
   padding: number;
   halfStroke: number;
+  shift: number;
 }
 
 /**
- * The texture the Pixi text of `run` had at `resolution` before step A7: of
- * its fill, or with `strokeWidth` given, of its outline. As the stage built
- * them then (`buildTextLayers`, `buildRichTextFragments`): the text placed at its left
- * (a fragment's put on whole texels) and its top moved down by the baseline
- * shift in whole texels, its padding whole blocks of texels, and an outline's
+ * The texture of `run` at `resolution`: of its fill, or with `strokeWidth`
+ * given, of its outline. The text is placed at its left (a fragment's put on
+ * whole texels) and its top moved down by the baseline shift in whole texels,
+ * its padding whole blocks of texels, and an outline's
  * text moved back by half the outline with a padding that makes up for it
  * (`strokedTextPlacement`).
  */
 export function textRunFrame(run: TextRasterGlyphRun, resolution: number, strokeWidth: number | null): TextRunFrame {
   const left = run.snapLeft ? snapOffsetToTexels(run.left, resolution) : run.left;
-  const top = run.top + snapOffsetToTexels(run.baselineShift, resolution);
+  const shift = snapOffsetToTexels(run.baselineShift, resolution);
+  const top = run.top + shift;
   if (strokeWidth === null) {
     const padding = snapPaddingToTexels(run.room, resolution);
-    return { x: left - padding, y: top - padding, padding, halfStroke: 0 };
+    return { x: left - padding, y: top - padding, padding, halfStroke: 0, shift };
   }
   const placement = strokedTextPlacement(run.strokeRoom ?? 0, strokeWidth, resolution);
   const x = left + placement.offset;
   const y = top + placement.offset;
-  return { x: x - placement.padding, y: y - placement.padding, padding: placement.padding, halfStroke: strokeWidth / 2 };
+  return { x: x - placement.padding, y: y - placement.padding, padding: placement.padding, halfStroke: strokeWidth / 2, shift };
 }
 
 /**
- * The pen of `line` in px of its run's texture (`frame`), worked out in the
- * order Pixi works it out (`CanvasTextGenerator._renderTextToCanvas`), so that
- * it is the same number to the last bit.
+ * The pen of `line` in px of its run's texture (`frame`): across, worked out
+ * in a fixed order of operations, so that it is the same number to the last bit
+ * as the pens step 0.11 recorded; down, on the layout's baseline, the texture's
+ * whole-texel shift taken back off.
  */
 export function textLinePen(run: TextRasterGlyphRun, line: TextRasterLine, frame: TextRunFrame): { x: number; y: number } {
   let x = frame.halfStroke;
   x += line.offset;
-  const y = frame.halfStroke + line.index * run.lineHeight + run.ascent + run.lineShift;
+  const y = frame.halfStroke + line.index * run.lineHeight + (run.baseline - frame.shift);
   return { x: x + frame.padding, y: y + frame.padding };
 }
 
@@ -151,11 +157,14 @@ function inkTexels(content: TextRasterContent, resolution: number, anchorX: numb
     const left = Math.round(frame.x * resolution - anchorX);
     const top = Math.round(frame.y * resolution - anchorY);
     const ink = run.ink;
+    // The texture moved by the shift in whole texels; the pens take the rest
+    // back off (decision 10), so the glyphs are drawn this much off it.
+    const inkY = ink.y + (run.baselineShift - frame.shift);
     boxes.push({
       left: left + Math.floor((frame.padding + ink.x) * resolution) - 1,
-      top: top + Math.floor((frame.padding + ink.y) * resolution) - 1,
+      top: top + Math.floor((frame.padding + inkY) * resolution) - 1,
       right: left + Math.ceil((frame.padding + ink.x + ink.width) * resolution) + 1,
-      bottom: top + Math.ceil((frame.padding + ink.y + ink.height) * resolution) + 1,
+      bottom: top + Math.ceil((frame.padding + inkY + ink.height) * resolution) + 1,
     });
   }
   const halfStroke = (content.stroke?.width ?? 0) / 2;
@@ -197,12 +206,12 @@ function geometryAt(
   const ink = inkTexels(content, resolution, anchorX, anchorY);
 
   // Up and left only as far as the ink needs, in whole blocks: text whose ink
-  // fits today's texture starts exactly where that texture does.
+  // fits its texture starts exactly where that texture does.
   const inkLeft = Math.min(0, ...ink.map((box) => box.left));
   const inkTop = Math.min(0, ...ink.map((box) => box.top));
   const anchor = { x: Math.max(0, Math.ceil(-inkLeft / BLOCK) * BLOCK), y: Math.max(0, Math.ceil(-inkTop / BLOCK) * BLOCK) };
 
-  // Right and down as far as the ink with today's margin, and today's texture.
+  // Right and down as far as the ink with its margin, and the texture.
   let right = Math.max(
     (inkBounds.x + inkBounds.width) * resolution - anchorX + EDGE_TEXELS,
     ...ink.map((box) => box.right),
@@ -212,12 +221,12 @@ function geometryAt(
     ...ink.map((box) => box.bottom),
   );
 
-  let todayQuad: TextRasterGeometry['todayQuad'] = null;
+  let textureQuad: TextRasterGeometry['textureQuad'] = null;
   if (content.texture) {
-    // Pixi's own sizing (`CanvasTextGenerator.getCanvasAndContext`).
+    // The texture's size in texels: its padded size rounded up to px, then to texels.
     const width = Math.ceil(Math.ceil(Math.max(1, content.texture.width) + frame.padding * 2) * resolution);
     const height = Math.ceil(Math.ceil(Math.max(1, content.texture.height) + frame.padding * 2) * resolution);
-    todayQuad = { x: anchor.x, y: anchor.y, width, height };
+    textureQuad = { x: anchor.x, y: anchor.y, width, height };
     right = Math.max(right, width);
     bottom = Math.max(bottom, height);
   }
@@ -229,9 +238,8 @@ function geometryAt(
     resolution,
     capped,
     anchor,
-    glyphBaselineOffset: snapOffsetToTexels(run.baselineShift, resolution) - run.baselineShift,
     inkBounds,
-    todayQuad,
+    textureQuad,
   };
 }
 

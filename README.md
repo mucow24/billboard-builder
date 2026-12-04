@@ -70,7 +70,6 @@ The dev server starts at `http://localhost:5173` with hot module replacement.
 | `npm run css-dump` | Write the computed styles of every element in a fixed list of UI states to a file (`--out <file>`), or compare two such files (`--compare <before> <after>`); see `CLAUDE.md` |
 | `npm run proof:capture -- <label>` | Export the proof kit's reference documents, and capture them on the screen, into `tmp/proof/<label>/` (see `docs/proof-kit.md`) |
 | `npm run proof:compare -- <before> <after>` | Compare two proof kit captures pixel by pixel |
-| `npm run proof:text-cells` | Compare Pixi's text generator with a plug-in rasteriser, text cell by text cell |
 | `npm run proof:perf` | Measure the text path's frame times, textures and memory on the integrated GPU, three times (Windows with an Intel GPU only) |
 | `npm run harfbuzz:diff` | Compare the GSUB port's glyph ids with HarfBuzz's for every bundled font and write the report, `docs/spikes/a10-harfbuzz-diff.md` (no browser) |
 | `npm run harfbuzz:safety-net` | Export every bundled font's corpus through the GSUB port and through HarfBuzz and fail on a difference outside the declared classes; the table is `src/editor/text/__snapshots__/harfbuzzSafetyNet.md` (about a minute, no browser) |

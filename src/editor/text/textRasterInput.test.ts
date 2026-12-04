@@ -9,7 +9,7 @@ import { graphemePenOffsets } from './graphemes';
 import { layoutText } from './layoutText';
 import { outlineShapes } from './outlineText';
 import { textLinePen, textRunFrame } from './textRasterGeometry';
-import { PIXI_METRICS_TEXT, TEXT_GRADIENT_STOP_ALPHA, textRasterColor, textRasterInput } from './textRasterInput';
+import { FONT_METRICS_TEXT, textRasterColor, textRasterInput } from './textRasterInput';
 import type { TextRasterContent, TextRasterOutline } from './textRasterTypes';
 import type { TextMeasure, TextOutlineShape } from './types';
 
@@ -24,11 +24,14 @@ const box = { x: 0, y: 0, width: 400, height: 200 };
 
 /**
  * Recorded from step 0.11's prototype (`docs/spikes/0.11-text-spike/ourTextCellRaster.ts`,
- * `layOutPiece`) run on the Pixi texts the stage built for each item before
- * A7 (`buildTextLayers`, `buildRichTextFragments`), in the unit tests' canvas
- * (`fakeCanvasContext`), on 2026-12-04. Per Pixi text: where its texture
+ * `layOutPiece`) run on the texts the stage built for each item before step
+ * A7, in the unit tests' canvas (`fakeCanvasContext`), on 2026-12-04. Per
+ * text (a run here): where its texture
  * starts in texels of the item, its padding in px, and the pen of each line in
- * px of the texture. The rasteriser must reproduce them to the last bit.
+ * px of the texture. The rasteriser must reproduce the textures and the pens
+ * across to the last bit. Down, the pens have moved since by the remainder of
+ * the texture's whole-texel baseline shift (decision 10), onto the layout's
+ * baselines.
  */
 const PROTOTYPE: Array<{
   name: string;
@@ -95,7 +98,7 @@ const PROTOTYPE: Array<{
 ];
 
 describe('textRasterInput', () => {
-  describe("places every run's texture and pens as step 0.11's prototype does", () => {
+  describe("places every run's texture and pens as step 0.11's prototype does, less the baseline remainder", () => {
     for (const { name, item: overrides, resolution, pieces } of PROTOTYPE) {
       it(name, () => {
         const item = createTextItem(overrides);
@@ -105,7 +108,7 @@ describe('textRasterInput', () => {
           ...(strokeWidth === null ? [] : content.runs.map((run) => ({ run, frame: textRunFrame(run, resolution, strokeWidth), role: 'stroke' }))),
           ...content.runs.map((run) => ({ run, frame: textRunFrame(run, resolution, null), role: 'fill' })),
         ];
-        expect(ours.map(({ run, frame, role }) => ({
+        const placed = ours.map(({ run, frame, role }) => ({
           role,
           left: frame.x * resolution,
           top: frame.y * resolution,
@@ -114,12 +117,20 @@ describe('textRasterInput', () => {
             const pen = textLinePen(run, line, frame);
             return [pen.x, pen.y];
           }),
-        }))).toEqual(pieces);
+        }));
+        expect(placed.map((piece) => ({ ...piece, pens: piece.pens.map(([x]) => x) }))).toEqual(
+          pieces.map((piece) => ({ ...piece, pens: piece.pens.map(([x]) => x) })),
+        );
+        placed.forEach((piece, index) => {
+          const { run, frame } = ours[index];
+          const remainder = frame.shift - run.baselineShift;
+          piece.pens.forEach(([, y], line) => expect(y).toBeCloseTo(pieces[index].pens[line][1] - remainder, 9));
+        });
       });
     }
   });
 
-  it("steps a letter-spaced line one grapheme at a time, as Pixi does, from the rest of the line's width", () => {
+  it("steps a letter-spaced line one grapheme at a time, from the rest of the line's width", () => {
     const kerned: TextMeasure = {
       ...fakeMeasurer,
       // "AV" kerns 3 px tighter.
@@ -152,8 +163,7 @@ describe('textRasterInput', () => {
     expect(canvasPens).toEqual(svgPens.filter((_, index) => index !== 2));
   });
 
-  it('paints glyph gradients with opaque stops while decision 14 is off, and decoration gradients with their alpha', () => {
-    expect(TEXT_GRADIENT_STOP_ALPHA).toBe(false);
+  it('keeps the alpha of gradient stops, for glyphs and decorations alike (decision 14)', () => {
     const item = createTextItem({
       ...box,
       text: 'Gradient',
@@ -166,9 +176,12 @@ describe('textRasterInput', () => {
     const content = contentOf(item);
     expect(content.runs[0].paint).toMatchObject({
       kind: 'linear',
-      start: { rgb: '#ff0000', alpha: 1 },
-      end: { rgb: '#0000ff', alpha: 1 },
+      start: { rgb: '#ff0000', alpha: 128 / 255 },
+      end: { rgb: '#0000ff', alpha: 64 / 255 },
     });
+    // Opaque stops stay opaque.
+    const opaque = contentOf({ ...item, fill: '#ff0000', secondaryFill: '#0000ffff' });
+    expect(opaque.runs[0].paint).toMatchObject({ start: { rgb: '#ff0000', alpha: 1 }, end: { rgb: '#0000ff', alpha: 1 } });
     expect(content.decorations[0].paint).toMatchObject({
       kind: 'linear',
       start: { rgb: '#ff0000', alpha: 128 / 255 },
@@ -193,7 +206,7 @@ describe('textRasterInput', () => {
     expect(textRasterColor('red')).toEqual({ rgb: 'red', alpha: 1 });
   });
 
-  it("takes the shadow's colour opaque with one alpha, and has none where today's text has none", () => {
+  it("takes the shadow's colour opaque with one alpha, and has none where the text has none", () => {
     const shadow = { color: '#11223380', opacity: 0.5, blur: 4, offsetX: 3, offsetY: -2 };
     expect(contentOf(createTextItem({ ...box, text: 'S', shadow })).shadow).toEqual({
       color: { rgb: '#112233', alpha: (128 / 255) * 0.5 },
@@ -213,12 +226,12 @@ describe('textRasterInput', () => {
     expect(contentOf({ ...item, strokeWidth: 0 }, fakeMeasurer, outline).stroke).toBeNull();
   });
 
-  it("holds all of the ink: every draw's measured ink, half the browser's outline, decorations, and today's margin", () => {
+  it("holds all of the ink: every draw's measured ink, half the browser's outline, decorations, and the ink margin", () => {
     // fakeMeasurer: ink from the pen to the advance, 8 px up and 2 px down; first baseline 8.
     const item = createTextItem({ ...box, text: 'ab', fontSize: 50, lineHeight: 1, padding: { top: 0, right: 0, bottom: 0, left: 0 } });
     const content = contentOf(item);
     const [run] = content.runs;
-    const baseline = run.top + run.baselineShift + run.ascent + run.lineShift;
+    const baseline = run.top + run.baseline;
     const margin = 3 + 0.02 * 50;
     expect(content.ink).toEqual({ x: -margin, y: baseline - 8 - margin, width: 20 + 2 * margin, height: 10 + 2 * margin });
 
@@ -226,31 +239,30 @@ describe('textRasterInput', () => {
     expect(outlined.ink).toEqual({ x: -margin - 2, y: baseline - 8 - margin - 2, width: 24 + 2 * margin, height: 14 + 2 * margin });
   });
 
-  it('measures the first baseline as today: our cap-centred one, less the one Pixi takes from the ink of "|ÉqÅM"', () => {
+  it('measures the baseline shift: the cap-centred first baseline, less the texture baseline from the ink of "|ÉqÅM"', () => {
     const asked: string[] = [];
     const measure: TextMeasure = {
       ...fakeMeasurer,
       measureInk: (item, text) => {
         asked.push(text);
-        return text === PIXI_METRICS_TEXT ? { left: 0, right: 50, ascent: 40, descent: 12 } : { left: 0, right: 10, ascent: 30, descent: 0 };
+        return text === FONT_METRICS_TEXT ? { left: 0, right: 50, ascent: 40, descent: 12 } : { left: 0, right: 10, ascent: 30, descent: 0 };
       },
     };
     const item = createTextItem({ ...box, text: 'H', fontSize: 50, lineHeight: 1.2 });
     const [run] = contentOf(item, measure).runs;
-    // Line 60: cap 30 centred at (60 + 30) / 2 = 45; Pixi's at 40 + (60 - 52) / 2 = 44.
+    // Line 60: cap 30 centred at (60 + 30) / 2 = 45; the texture's at 40 + (60 - 52) / 2 = 44.
+    expect(run.baseline).toBe(45);
     expect(run.baselineShift).toBe(1);
-    expect(run.ascent).toBe(40);
-    expect(run.lineShift).toBe(4);
-    expect(asked).toContain(PIXI_METRICS_TEXT);
+    expect(asked).toContain(FONT_METRICS_TEXT);
     expect(asked).toContain('H');
   });
 
-  it("keeps today's texture of plain text in the content, and none for tagged text", () => {
+  it("keeps the texture of plain text in the content, and none for tagged text", () => {
     expect(contentOf(createTextItem({ ...box, text: 'ab' })).texture).not.toBeNull();
     expect(contentOf(createTextItem({ ...box, text: 'a<b>b</b>' })).texture).toBeNull();
   });
 
-  it("leaves out a blank last paragraph, which Pixi draws no line for, from today's texture", () => {
+  it("leaves out a blank last paragraph, which no line is drawn for, from the texture", () => {
     const one = contentOf(createTextItem({ ...box, text: 'ab' }));
     const withBreak = contentOf(createTextItem({ ...box, text: 'ab\n' }));
     expect(withBreak.texture).toEqual(one.texture);

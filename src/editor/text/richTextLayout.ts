@@ -4,26 +4,19 @@
  *
  * A piece of one run on one line is a fragment. The canvas, auto-height and the
  * SVG export all place fragments by the numbers worked out here. Text without
- * tags is not laid out here: Pixi wraps it.
+ * tags is not laid out here: `layoutWrappedText` wraps it.
  *
  * Lines break where they would if the text had no tags, so that tagging a text
- * does not re-wrap it: the text of all the runs together is cut into Pixi's
- * tokens (`tokenizeLikePixi`) and broken into lines by the same port of Pixi's
- * `wordWrap` that breaks plain text (`breakLinesLikePixi`), with the same blank
+ * does not re-wrap it: the text of all the runs together is cut into tokens
+ * (`tokenize`) and broken into lines by the same rule that breaks plain text
+ * (`breakLines`), with the same blank
  * line after a line break that ends the text (`withBlankLastParagraph`). A token
  * that spans runs, such as a word that changes style part-way
  * ("un<b>believable</b>"), stays in one piece, as the word would.
  */
 import type { RichTextRun } from '../document/richText';
 import { graphemes } from './graphemes';
-import {
-  breakLinesLikePixi,
-  pixiTokenKind,
-  pixiTokenWidth,
-  tokenizeLikePixi,
-  withBlankLastParagraph,
-  withoutTrailingSpaces,
-} from './textLineBreaking';
+import { breakLines, tokenKind, tokenWidth, tokenize, withBlankLastParagraph, withoutTrailingSpaces } from './textLineBreaking';
 import type { TextWidths } from './textLineBreaking';
 
 export interface RichTextFragment {
@@ -41,8 +34,8 @@ export interface RichTextFragment {
 export interface RichTextLine {
   fragments: RichTextFragment[];
   /**
-   * The width the line is aligned by, worked out as Pixi works out the width of
-   * a line without tags (`CanvasTextMetrics._measureText`): the larger of its
+   * The width the line is aligned by, worked out as the width of a line without
+   * tags is: the larger of its
    * advance, from the start of the first fragment to the end of the last, and
    * its ink, from the leftmost ink of any fragment to the rightmost, both
    * without letter spacing; plus the letter spacing between its graphemes.
@@ -68,7 +61,7 @@ export type TaggedLineAlignment = 'ink' | 'advance';
 /**
  * What a tagged line is aligned by, the one switch for it (step A5).
  *
- * `'ink'`: as Pixi aligns a line without tags, by the larger of its advance and
+ * `'ink'`: as a line without tags is aligned, by the larger of its advance and
  * its ink, so a tagged line sits where the same text without tags does.
  * `'advance'`: by its advances alone, the rule before A5, under which centred
  * and right-aligned italic and script text sat up to 37.5 px (Arizonia at 48 px)
@@ -89,14 +82,14 @@ interface Piece {
   run: RichTextRun;
 }
 
-/** One of Pixi's tokens, cut where the runs it spans meet. */
+/** One token (`tokenize`), cut where the runs it spans meet. */
 interface Token {
   text: string;
   pieces: Piece[];
 }
 
 /**
- * The text of `runs`, cut into the tokens Pixi would cut it into if it had no
+ * The text of `runs`, cut into the tokens it would be cut into if it had no
  * tags: the tokens of the whole text, each split into the pieces of the runs it
  * spans.
  */
@@ -104,7 +97,7 @@ function tokenizeRuns(runs: RichTextRun[]): Token[] {
   const tokens: Token[] = [];
   let runIndex = 0;
   let offsetInRun = 0;
-  for (const text of tokenizeLikePixi(runs.map((run) => run.text).join(''))) {
+  for (const text of tokenize(runs.map((run) => run.text).join(''))) {
     const pieces: Piece[] = [];
     let rest = text.length;
     while (rest > 0) {
@@ -149,10 +142,10 @@ export function layoutRichText(
   measure: RichTextMeasure,
 ): RichTextLine[] {
   // How much of a line a token takes up. A token in one font is measured as a
-  // whole, exactly as Pixi measures it in text without tags, so tags that change
+  // whole, exactly as it is measured in text without tags, so tags that change
   // only the colour move no line break. One that changes font part-way is drawn
   // as several texts: each but the last takes up its advance, letter spacing
-  // after each grapheme included, and the last what Pixi gives a token.
+  // after each grapheme included, and the last what any token takes up.
   const widthOf = (token: Token): number => {
     const parts = joinPieces(token.pieces, sameFont);
     return parts.reduce((total, { text, run }, index) => {
@@ -161,7 +154,7 @@ export function layoutRichText(
       return (
         total +
         (index === parts.length - 1
-          ? pixiTokenWidth(widths, count, letterSpacing)
+          ? tokenWidth(widths, count, letterSpacing)
           : widths.advance + count * letterSpacing)
       );
     }, 0);
@@ -211,12 +204,6 @@ export function layoutRichText(
     };
   };
 
-  const wrap = breakLinesLikePixi(
-    tokenizeRuns(runs),
-    contentWidth,
-    letterSpacing,
-    (token) => pixiTokenKind(token.text),
-    widthOf,
-  );
+  const wrap = breakLines(tokenizeRuns(runs), contentWidth, letterSpacing, (token) => tokenKind(token.text), widthOf);
   return withBlankLastParagraph(wrap).map(toLine);
 }

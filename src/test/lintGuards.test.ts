@@ -18,8 +18,6 @@ interface LintConfig {
   appDebt: string[];
   pixiDebt: string[];
   pixiPackages: string[];
-  pixiTextDebt: string[];
-  pixiTextNames: string[];
   documentListenerDebt: string[];
   documentListenerSelectors: string[];
   windowCaptureListenerDebt: string[];
@@ -289,22 +287,6 @@ describe('lint guards', { timeout: 60_000 }, () => {
     });
     const results = pixiDebt.length === 0 ? [] : await pixiBan.lintFiles(pixiDebt);
     expect(results).toHaveLength(pixiDebt.length);
-    const stale = results.filter((result) => result.messages.length === 0);
-    expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
-  });
-
-  it("lists only Pixi text allowances that still import Pixi's text", async () => {
-    const { pixiTextDebt, pixiTextNames } = await loadLintConfig();
-    const textBan = new ESLint({
-      cwd: repoRoot,
-      overrideConfig: {
-        files: ['**/*.{ts,tsx}'],
-        rules: { 'no-restricted-imports': ['error', { paths: [{ name: 'pixi.js', importNames: pixiTextNames }] }] },
-      },
-      ruleFilter: ({ ruleId }) => ruleId === 'no-restricted-imports',
-    });
-    const results = await textBan.lintFiles(pixiTextDebt);
-    expect(results).toHaveLength(pixiTextDebt.length);
     const stale = results.filter((result) => result.messages.length === 0);
     expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
   });

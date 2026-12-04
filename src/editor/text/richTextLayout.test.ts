@@ -80,7 +80,7 @@ describe('layoutRichText', () => {
   });
 
   // Tags that change no widths must not move a line break: the wrap rule is
-  // Pixi's whether a line is one run or several.
+  // the same whether a line is one run or several.
   it.each([0, 3, -1])('breaks lines the same with and without colour tags at letter spacing %d', (letterSpacing) => {
     const words = 'aaaa bb cccccc d eee-ffff gg  hhh iiiiiiiii jj';
     const tagged =
@@ -104,8 +104,8 @@ describe('layoutRichText', () => {
     ]);
   });
 
-  // Each case below is one where the layout used to differ from Pixi's, and so
-  // tagging a text re-wrapped it.
+  // Each case below is one where the layout of tagged text used to differ from
+  // that of text without tags, and so tagging a text re-wrapped it.
 
   it('does not break at a no-break space', () => {
     expect(lineTexts(`<color=#f00>alpha</color>${NO_BREAK_SPACE}beta gamma`, 80)).toEqual([
@@ -119,7 +119,7 @@ describe('layoutRichText', () => {
     expect(lineTexts('alpha<color=#f00>\r</color>\nbeta', 1000)).toEqual(['alpha', 'beta']);
   });
 
-  it('starts an empty line at a line break after a word wider than the box, as Pixi does', () => {
+  it('starts an empty line at a line break after a word wider than the box, as text without tags does', () => {
     expect(lineTexts('<color=#f00>aaaaaaa</color>\nbb', 40)).toEqual(['aaaaaaa', '', 'bb']);
   });
 
@@ -146,13 +146,13 @@ describe('layoutRichText', () => {
     expect(lineTexts('x aa<b>f</b>', 57, leaningMeasure)).toEqual(['x', 'aaf']);
   });
 
-  it('gives a line the width Pixi aligns it by: the larger of its advance and its ink', () => {
+  it('gives a line the width a line without tags is aligned by: the larger of its advance and its ink', () => {
     const widthOf = (text: string, letterSpacing = 0) =>
       layoutRichText(parseRichText(text).runs, 1000, letterSpacing, leaningMeasure)[0].width;
 
     // "aa" and "f" advance 30; the "f" leans 6px past its advance.
     expect(widthOf('aa<color=#f00>f</color>')).toBe(36);
-    // Letter spacing between the three graphemes, as Pixi adds it to both widths.
+    // Letter spacing between the three graphemes, added to both widths.
     expect(widthOf('aa<color=#f00>f</color>', 5)).toBe(46);
     // A bold "f" advances 12 and leans as far.
     expect(widthOf('x <b>f</b>')).toBe(38);
@@ -187,7 +187,7 @@ describe('layoutRichText', () => {
 // Tagging a text must not re-wrap it. Lay out random texts with colour tags at
 // random places, which change no widths, and expect the lines of the same text
 // without tags: the lines `layoutWrappedText` gives, which a test in
-// `textMeasurement.test.ts` checks against Pixi's own `wordWrap`.
+// `textMeasurement.test.ts` checks.
 describe('layoutRichText against the same text without tags', () => {
   // The fake font of that test: advances by character, 10px for any other.
   const advances = new Map([

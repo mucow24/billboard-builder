@@ -8,7 +8,7 @@ import type { TextCanvasItem } from '../document/documentTypes';
  *
  * opentype is a SHAPE provider only: `OutlineFont.glyphPath` returns a glyph
  * contour; it never reports advances. All positioning comes from the
- * `TextMeasure` (canvas `measureText`, the source Pixi lays text out with).
+ * `TextMeasure` (canvas `measureText`, the source the canvas lays text out with).
  * Measuring does not by itself get kerning right: the widths of single
  * characters leave it out. `svgText` therefore places each glyph from the
  * measured width of the rest of its line, which is the rule the canvas follows.
@@ -151,7 +151,7 @@ export interface TextMeasure {
    * point (canvas `actualBoundingBoxLeft + actualBoundingBoxRight`), EXCLUDING
    * letterSpacing. Usually a little narrower than `measureWidth`; wider where a
    * glyph at either end of the text reaches past its advance, as slanted and
-   * swashed glyphs do. Pixi aligns a line by the larger of the two widths, so
+   * swashed glyphs do. A line is aligned by the larger of the two widths, so
    * `svgText` needs both to put centred and right-aligned lines where the canvas
    * does.
    */
@@ -163,14 +163,15 @@ export interface TextMeasure {
    * descent count positive away from the pen, so a glyph that starts right of
    * its pen has a negative `left`. Letter spacing is left out. The text
    * rasteriser (`textRasterInput`) sizes its canvas from it, and takes from
-   * it the ascent and descent Pixi places a first line by (`PIXI_METRICS_TEXT`).
+   * it the ascent and descent a run's texture places a first line by
+   * (`FONT_METRICS_TEXT`).
    */
   measureInk(item: TextCanvasItem, text: string): TextInk;
   /**
    * How far in px the ink of `text` reaches left of the pen (canvas
    * `actualBoundingBoxLeft`), negative where it starts right of the pen. With
    * `measureInkWidth` it places the ink of a fragment of tagged text on its
-   * line, which a tagged line is aligned by as Pixi aligns a line without tags.
+   * line, which a tagged line is aligned by as a line without tags is.
    */
   measureInkLeft(item: TextCanvasItem, text: string): number;
   /**
