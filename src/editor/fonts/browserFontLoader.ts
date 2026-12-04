@@ -205,7 +205,7 @@ export function loadFontEntriesInStages(
         (reason) => {
           console.warn('Skipping bundled font that failed to load.', reason);
           // Text in its weight and style is drawn with another face of the family
-          // now: the missing-font warning and the SVG export are told.
+          // now: the SVG export is told (`isVariantMissing`).
           for (const font of fontEntriesForFile(metadata)) addFailedFont({ ...font, kind: 'bundled' });
         }
       );
