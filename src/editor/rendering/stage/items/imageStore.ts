@@ -185,6 +185,15 @@ function snapshotOf(src: string): LoadedImage {
   return entries.get(src)?.snapshot ?? LOADING;
 }
 
+/**
+ * Whether the image at `src` is broken: it failed to load, fired nothing
+ * within `IMAGE_LOAD_DEADLINE_MS`, or has no source. The canvas draws such an
+ * image as a red crossed box, and the exports refuse to write one
+ * (`brokenImageNames` in src/app). An image no item has shown yet is not.
+ */
+export function isImageBroken(src: string): boolean {
+  return snapshotOf(src).status === 'error';
+}
 /** The image at `src`, loading, ready or in error; its caller counts as a user of it while mounted. */
 export function useLoadedImage(src: string): LoadedImage {
   const subscribeToSource = useCallback((listener: () => void) => subscribe(src, listener), [src]);

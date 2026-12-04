@@ -1,6 +1,7 @@
 import type { StageHandle } from '../editor/rendering/interaction/stageTypes';
 
 import { copyPngToClipboard, downloadPng } from '../editor/io/exportPng';
+import { refuseBrokenImages } from './brokenImages';
 import { downloadBlob } from '../editor/io/download';
 import { runSvgExport } from '../editor/io/svg/browserSvgExport';
 import { formatSvgExportWarnings } from '../editor/io/svg/svgExportMessages';
@@ -56,16 +57,21 @@ export function useFileIOController({
     await handleImageFile(file);
   }
 
-  /** The canvas as a PNG data URL, one image pixel per canvas pixel. */
-  function canvasPng(handle: StageHandle): Promise<string> {
-    return handle.exportToDataURL({
+  /**
+   * The canvas as a PNG data URL, one image pixel per canvas pixel. Refuses,
+   * saying which, when an image the canvas shows could not be loaded.
+   */
+  async function canvasPng(handle: StageHandle): Promise<string> {
+    const dataUrl = await handle.exportToDataURL({
       contentWidth: document.canvas.width,
       contentHeight: document.canvas.height,
       pixelRatio: 1,
       mimeType: 'image/png',
     });
+    // After the export, which waits for the images still loading to settle.
+    refuseBrokenImages(document);
+    return dataUrl;
   }
-
   async function handleExport(handle: StageHandle | null): Promise<boolean> {
     if (!handle) {
       return false;
@@ -100,6 +106,7 @@ export function useFileIOController({
   // rather than ship a degraded file.
   async function handleExportSvg(): Promise<boolean> {
     try {
+      refuseBrokenImages(document);
       const { svg, warnings } = await runSvgExport(document);
       if (warnings.length > 0) {
         setErrorMessage(formatSvgExportWarnings(warnings));

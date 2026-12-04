@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createDefaultProjectDocument } from '../editor/document/documentDefaults';
+import { createDefaultProjectDocument, createImageItem } from '../editor/document/documentDefaults';
 import type { ProjectDocument } from '../editor/document/documentTypes';
 import type { StageHandle } from '../editor/rendering/interaction/stageTypes';
 import type { SvgExportWarning } from '../editor/io/svg/svgExportTypes';
@@ -12,6 +12,10 @@ import { useFileIOController } from './useFileIOController';
 vi.mock(import('../editor/io/svg/browserSvgExport'), () => ({ runSvgExport: vi.fn() }));
 vi.mock(import('../editor/io/download'), () => ({ downloadBlob: vi.fn(), downloadUrl: vi.fn() }));
 vi.mock(import('../editor/io/projectFile'), () => ({ downloadProject: vi.fn() }));
+vi.mock(import('../editor/rendering/stage/items/imageStore'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  isImageBroken: vi.fn((src: string) => src === '/broken.png'),
+}));
 
 const runSvgExportMock = vi.mocked(runSvgExport);
 const downloadBlobMock = vi.mocked(downloadBlob);
@@ -160,5 +164,33 @@ describe('handleExportJson', () => {
     controller.handleExportJson();
 
     expect(setErrorMessage).toHaveBeenCalledWith('Failed to save to JSON: Out of memory.');
+  });
+});
+
+describe('a document showing an image that could not be loaded', () => {
+  const document = {
+    ...createDefaultProjectDocument(),
+    nodes: [createImageItem({ src: '/broken.png', mimeType: 'image/png', originalWidth: 10, originalHeight: 10, name: 'Logo' })],
+  };
+  const reason = 'An image could not be loaded: “Logo”. Replace or delete it, then export again.';
+
+  it('is not exported as a PNG, or copied: the user is told which and what to do', async () => {
+    const { controller, setErrorMessage } = makeController(document);
+    const handle = rendererHandle(async () => 'data:image/png;base64,abc');
+
+    expect(await controller.handleExport(handle)).toBe(false);
+    expect(await controller.handleExportToClipboard(handle)).toBe(false);
+    expect(downloadUrlMock).not.toHaveBeenCalled();
+    expect(setErrorMessage).toHaveBeenCalledWith(`Failed to export PNG: ${reason}`);
+    expect(setErrorMessage).toHaveBeenCalledWith(`Failed to copy to clipboard: ${reason}`);
+  });
+
+  it('is not exported as an SVG', async () => {
+    runSvgExportMock.mockResolvedValue({ svg: '<svg/>', warnings: [] });
+    const { controller, setErrorMessage } = makeController(document);
+
+    expect(await controller.handleExportSvg()).toBe(false);
+    expect(downloadBlobMock).not.toHaveBeenCalled();
+    expect(setErrorMessage).toHaveBeenCalledWith(`Failed to export SVG: ${reason}`);
   });
 });
