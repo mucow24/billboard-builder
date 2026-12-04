@@ -137,6 +137,29 @@ describe('rasteriseText', () => {
     }
   });
 
+  it("puts each tagged line on the texel its exact layout top rounds to, never stepping from a rounded line", () => {
+    // A line height of 34.72 px is 43.4 texels at 1.25: stepping a rounded
+    // 43 texels a line from the first would be a texel off by the fourth.
+    const content = contentOf({ text: '<b>one</b>\n<b>two</b>\n<b>three</b>\n<b>four</b>', fontSize: 31, lineHeight: 1.12, height: 200 });
+    const resolution = 1.25;
+    const recording = createRasterRecording();
+    const geometry = rasteriseText(content, raster(resolution), recording.context, recording.env);
+    const texts = eventsNamed(on(recording.events, 0), 'fillText');
+    expect(texts).toHaveLength(4);
+    const step = content.runs[1].top - content.runs[0].top;
+    expect(step * resolution).toBeCloseTo(43.4, 9);
+    const first = textRunFrame(content.runs[0], resolution, null).y * resolution;
+    const tops = texts.map((event) => event.transform[5] - (geometry?.anchor.y ?? 0));
+    content.runs.forEach((run, index) => {
+      expect(run.top - content.runs[0].top).toBeCloseTo(index * step, 9);
+      // From the exact top of its own line.
+      expect(tops[index]).toBe(Math.round(textRunFrame(run, resolution, null).y * resolution - first));
+    });
+    // Its exact top is 130.2 texels below the first's; rounded steps would give 3 x 43 = 129.
+    expect(tops[3]).toBe(130);
+    expect(tops[3]).not.toBe(3 * Math.round(step * resolution));
+  });
+
   it('draws decorations and contours in px of the item, without the baseline shift, and glyphs in their texture', () => {
     for (const { content, resolution } of [FIXTURES[5], FIXTURES[6]]) {
       const recording = createRasterRecording();
