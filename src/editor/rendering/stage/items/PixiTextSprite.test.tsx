@@ -55,9 +55,8 @@ describe('PixiTextSprite', () => {
     ]) {
       rerender(show(moved));
     }
-    // Up to 100% text is drawn at 1 texel per px.
-    rerender(show(item, 0.25));
-    rerender(show(item, 1));
+    // The same resolution from another zoom and pixel ratio: 2 x 0.5.
+    rerender(show(item, 2, 0.5));
     expect(drawn).toHaveBeenCalledTimes(1);
   });
 

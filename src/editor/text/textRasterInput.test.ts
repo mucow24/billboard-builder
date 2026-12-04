@@ -24,8 +24,8 @@ const box = { x: 0, y: 0, width: 400, height: 200 };
 
 /**
  * Recorded from step 0.11's prototype (`docs/spikes/0.11-text-spike/ourTextCellRaster.ts`,
- * `layOutPiece`) run on the Pixi texts today's stage builds for each item
- * (`buildTextLayers`, `buildRichTextFragments`), in the unit tests' canvas
+ * `layOutPiece`) run on the Pixi texts the stage built for each item before
+ * A7 (`buildTextLayers`, `buildRichTextFragments`), in the unit tests' canvas
  * (`fakeCanvasContext`), on 2026-12-04. Per Pixi text: where its texture
  * starts in texels of the item, its padding in px, and the pen of each line in
  * px of the texture. The rasteriser must reproduce them to the last bit.

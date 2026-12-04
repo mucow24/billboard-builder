@@ -52,7 +52,7 @@ export const PixiTextSprite = memo(function PixiTextSprite({
   devicePixelRatio,
 }: {
   item: TextCanvasItem;
-  /** The zoom the text is rasterised for (see `useSettledZoom`). */
+  /** The zoom the text is rasterised for: the settled zoom (see `useSettledZoom`), at least 1, as the item layer passes it. */
   zoom: number;
   /** The window's current device pixel ratio (see `useDevicePixelRatio`). */
   devicePixelRatio: number;
@@ -76,9 +76,12 @@ export const PixiTextSprite = memo(function PixiTextSprite({
   // eslint-disable-next-line react-hooks/exhaustive-deps -- contentKey stands for everything of item the content is made from, the fonts included.
   const content = useMemo(() => textRasterContent(item), [contentKey]);
 
-  // Text is rasterised the same at every zoom up to 100%.
-  const requestedResolution = Math.max(1, zoom) * devicePixelRatio;
-  const geometryKey = JSON.stringify(textRasterGeometry(content, textRasterSettings(requestedResolution)));
+  const requestedResolution = zoom * devicePixelRatio;
+  // Worked out once per content and resolution, not on every render (a drag renders the item each move).
+  const geometryKey = useMemo(
+    () => JSON.stringify(textRasterGeometry(content, textRasterSettings(requestedResolution))),
+    [content, requestedResolution],
+  );
   const raster = useTextRaster(content, requestedResolution, geometryKey);
 
   if (!raster) return null;

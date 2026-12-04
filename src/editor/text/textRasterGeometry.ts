@@ -4,12 +4,12 @@
  * pens are on it (`textRunFrame`, `textLinePen`). `rasteriseText` draws on
  * exactly this geometry.
  *
- * The canvas is put on the texel grid of today's Pixi texture for the first
- * run (for plain text, its fill), so that glyphs land on the same fractions of
- * a texel as today (step 0.11). It grows from there in whole blocks of 16
- * texels, up and left as far as the ink (an outline, a shadow, ink Pixi's
- * texture cuts off) needs and right and down as far as the ink or today's
- * texture reaches. Turning on an outline or a shadow then never regroups the
+ * The canvas is put on the texel grid of Pixi's texture for the first run
+ * before step A7 (for plain text, its fill), so that glyphs land on the same
+ * fractions of a texel as they did (step 0.11). It grows from there in whole
+ * blocks of 16 texels, up and left as far as the ink (an outline, a shadow,
+ * ink Pixi's texture cut off) needs and right and down as far as the ink or
+ * that texture reaches. Turning on an outline or a shadow then never regroups the
  * mip texels under the glyphs.
  */
 import { outlineBox } from './contourOutline';
@@ -63,9 +63,9 @@ export interface TextRunFrame {
 }
 
 /**
- * The texture today's Pixi text of `run` has at `resolution`: of its fill, or
- * with `strokeWidth` given, of its outline. As the stage builds them
- * (`buildTextLayers`, `buildRichTextFragments`): the text placed at its left
+ * The texture the Pixi text of `run` had at `resolution` before step A7: of
+ * its fill, or with `strokeWidth` given, of its outline. As the stage built
+ * them then (`buildTextLayers`, `buildRichTextFragments`): the text placed at its left
  * (a fragment's put on whole texels) and its top moved down by the baseline
  * shift in whole texels, its padding whole blocks of texels, and an outline's
  * text moved back by half the outline with a padding that makes up for it
