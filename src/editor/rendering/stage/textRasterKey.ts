@@ -17,7 +17,7 @@ import type { TextCanvasItem } from '../../document/documentTypes';
 import { getTextFontRegistrationCount } from '../../fonts/emojiFallback';
 import { getRenderBox } from '../../geometry/renderBox';
 import { fontOutlinesVersion } from '../../text/fontOutlines';
-import { wantsVectorOutline } from './vectorTextOutline';
+import { wantsVectorOutline } from '../../text/vectorTextOutline';
 
 export function textRasterKey(item: TextCanvasItem): string {
   const box = getRenderBox(item);

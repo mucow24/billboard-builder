@@ -1,10 +1,8 @@
 import { drawnText } from '../fonts/emojiFallback';
 import { graphemes } from './graphemes';
-import { getRenderableCanvasFontDeclaration } from '../fonts/fontStyles';
 import type { TextCanvasItem } from '../document/documentTypes';
+import { parseRichText } from '../document/richText';
 import type { RichTextRun } from '../document/richText';
-import { layoutRichText } from './richTextLayout';
-import type { RichTextLine } from './richTextLayout';
 import {
   breakLinesLikePixi,
   pixiTokenKind,
@@ -27,12 +25,6 @@ export function inkWidthOf(
   const left = Number.isFinite(metrics.actualBoundingBoxLeft) ? metrics.actualBoundingBoxLeft : 0;
   const right = Number.isFinite(metrics.actualBoundingBoxRight) ? metrics.actualBoundingBoxRight : 0;
   return left + right;
-}
-
-/** Both widths of a text that Pixi wraps it by, from a 2D canvas set to its font. */
-function canvasTextWidths(context: CanvasRenderingContext2D, text: string): TextWidths {
-  const metrics = context.measureText(text);
-  return { advance: metrics.width, ink: inkWidthOf(metrics) };
 }
 
 /**
@@ -99,6 +91,18 @@ export function richTextRunItem(item: TextCanvasItem, run: RichTextRun): TextCan
 }
 
 /**
+ * A text item as its fonts are resolved for: itself, or for one with tags (see
+ * `document/richText`) the item in the style of each of its runs, with that
+ * run's text. A bold run needs the family's bold file, and the emoji fallback
+ * where its own text calls for it.
+ */
+export function textItemsOf(item: TextCanvasItem): TextCanvasItem[] {
+  const rich = parseRichText(item.text);
+  if (!rich.hasMarkup) return [item];
+  return rich.runs.map((run) => ({ ...richTextRunItem(item, run), text: run.text }));
+}
+
+/**
  * Rich text runs with their text as the canvas is given it (`drawnText`), as
  * plain text is: everything that lays out, measures or draws the runs takes
  * them from here. A run left with no text is dropped.
@@ -110,28 +114,5 @@ export function drawnRichTextRuns(runs: RichTextRun[]): RichTextRun[] {
       return text === run.text ? run : { ...run, text };
     })
     .filter((run) => run.text.length > 0);
-}
-
-/**
- * Lay out the rich text `runs` of `item`, as they are drawn (`drawnRichTextRuns`),
- * in a box `contentWidth` wide, measuring with `context`: the 2D canvas the text
- * is rasterised with.
- */
-export function layoutRichTextRuns(
-  item: TextCanvasItem,
-  runs: RichTextRun[],
-  contentWidth: number,
-  context: CanvasRenderingContext2D,
-): RichTextLine[] {
-  const fonts = new Map<RichTextRun, string>();
-  return layoutRichText(drawnRichTextRuns(runs), contentWidth, item.letterSpacing, (text, run) => {
-    let font = fonts.get(run);
-    if (font === undefined) {
-      font = getRenderableCanvasFontDeclaration(richTextRunItem(item, run));
-      fonts.set(run, font);
-    }
-    context.font = font;
-    return canvasTextWidths(context, text);
-  });
 }
 

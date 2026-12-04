@@ -2,10 +2,9 @@
  * The outline of a text whose bold the browser fakes, drawn from the glyphs'
  * own contours.
  *
- * Everywhere else the outline of a text is the stroke of a Pixi text, which is
- * the 2D canvas's `strokeText` (see `textStroke`). Where a family has no bold
- * file the browser fakes one, and what it then strokes is not the edge of the
- * bold shape. Chromium and WebKit grow the glyphs, and the path they stroke
+ * Everywhere else the outline of a text is the 2D canvas's `strokeText` (see
+ * `textStroke`). Where a family has no bold file the browser fakes one, and
+ * what it then strokes is not the edge of the bold shape. Chromium and WebKit grow the glyphs, and the path they stroke
  * holds the regular outline and both edges of the growth: rings inside every
  * stem. Firefox smears the glyph sideways and strokes every copy. Either shows
  * wherever the fill is see-through.
@@ -20,7 +19,9 @@
  * 2. Take away the inside of the bold shape, made smaller by half the
  *    outline's width.
  *
- * The contours come from the font's file, which is read and parsed once per
+ * The text rasteriser draws it so in its outline layer (`drawContourOutline`
+ * in `contourOutline.ts`); this module says which text wants it and reads
+ * the contours. The contours come from the font's file, which is read and parsed once per
  * font (see "The fonts' contours" below): until that is done the text keeps
  * the browser's stroke.
  *
@@ -29,22 +30,20 @@
  * Under an opaque fill the rings do not show, and the outline stays the
  * browser's, as the SVG export leaves its stroke unmasked there.
  */
-import { drawnFontOf } from '../../document/boldWeight';
-import type { TextCanvasItem } from '../../document/documentTypes';
-import { parseRichText } from '../../document/richText';
-import { drawnText, isInEmojiFallbackRange } from '../../fonts/emojiFallback';
-import { registeredFonts } from '../../fonts/fontRegistry';
-import { textItemsOf } from '../../io/svg/exportToSvg';
-import { toSvgPaint } from '../../io/svg/svgColor';
-import { canvasTextMeasure } from '../../text/canvasTextMeasurer';
-import { drawnFontFile } from '../../text/drawnFontFile';
-import { fontOutlineProvider, peekRunOutline, requestRunOutline } from '../../text/fontOutlines';
-import type { FontOutlineProvider, OutlineResult, TextOutlineShape } from '../../text/types';
-import { layoutText } from '../../text/layoutText';
-import { outlineShapes } from '../../text/outlineText';
-import { drawContourOutline, outlineBox } from '../../text/contourOutline';
-import { getRenderBox } from '../../geometry/renderBox';
-import { clampRasterResolution, getMaxTextureSize } from '../../geometry/rasterCaps';
+import { parseHexColor } from '../color/hexColor';
+import { drawnFontOf } from '../document/boldWeight';
+import type { TextCanvasItem } from '../document/documentTypes';
+import { parseRichText } from '../document/richText';
+import { drawnText, isInEmojiFallbackRange } from '../fonts/emojiFallback';
+import { registeredFonts } from '../fonts/fontRegistry';
+import { getRenderBox } from '../geometry/renderBox';
+import { canvasTextMeasure } from './canvasTextMeasurer';
+import { drawnFontFile } from './drawnFontFile';
+import { fontOutlineProvider, peekRunOutline, requestRunOutline } from './fontOutlines';
+import type { FontOutlineProvider, OutlineResult, TextOutlineShape } from './types';
+import { layoutText } from './layoutText';
+import { outlineShapes } from './outlineText';
+import { textItemsOf } from './textMeasurement';
 
 /** Whether the emoji fallback may draw any of `text` (see `fonts/emojiFallback`). */
 const mayUseFallback = (text: string) => [...drawnText(text)].some(isInEmojiFallbackRange);
@@ -74,7 +73,7 @@ export function hasFakedBold(item: TextCanvasItem): boolean {
  * by (`strokeElements` in `svgText`), for the item as a whole.
  */
 export function hasSeeThroughFill(item: TextCanvasItem): boolean {
-  const seeThrough = (color: string) => toSvgPaint(color).alpha < 1;
+  const seeThrough = (color: string) => parseHexColor(color).alpha < 1;
   if (seeThrough(item.fill) || seeThrough(item.secondaryFill)) return true;
   return parseRichText(item.text).runs.some(({ paint }) => {
     if (!paint) return false;
@@ -88,7 +87,7 @@ export function hasSeeThroughFill(item: TextCanvasItem): boolean {
  * browser would stroke inside the glyphs would show through its fill.
  */
 export function wantsVectorOutline(item: TextCanvasItem): boolean {
-  if (!(item.strokeWidth > 0) || !item.stroke || toSvgPaint(item.stroke).alpha <= 0) return false;
+  if (!(item.strokeWidth > 0) || !item.stroke || parseHexColor(item.stroke).alpha <= 0) return false;
   return hasSeeThroughFill(item) && hasFakedBold(item);
 }
 
@@ -139,76 +138,4 @@ export function textOutlineShapes(item: TextCanvasItem, fontOutlines: FontOutlin
   const measure = canvasTextMeasure();
   const shapes = outlineShapes(item, layoutText(item, getRenderBox(item), measure), fontOutlines, measure);
   return shapes?.some((shape) => shape.bold) ? shapes : null;
-}
-
-// ---------------------------------------------------------------------------
-// The outline's image
-// ---------------------------------------------------------------------------
-
-export interface VectorOutlineImage {
-  /** The outline in white: whoever shows it tints it. */
-  canvas: HTMLCanvasElement;
-  /** Where the canvas goes, in px of the item. */
-  x: number;
-  y: number;
-  /** Texels per px. */
-  resolution: number;
-}
-
-/**
- * The image is no larger than this, in texels. Drawing it takes two more
- * canvases of its size for a moment; past this it is drawn smaller and shown
- * scaled up. (An image of 16 million texels did not show at all: Chromium on
- * Windows, November 2026.)
- */
-const MAX_TEXELS = 8_000_000;
-
-const OPAQUE = '#ffffff';
-
-/**
- * Draw the outline of `shapes`, `strokeWidth` px wide, at `requestedResolution`
- * texels per px or as near as the image may be large. Null where there is
- * nothing to draw with.
- */
-export function rasteriseVectorOutline(
-  shapes: TextOutlineShape[],
-  strokeWidth: number,
-  requestedResolution: number,
-): VectorOutlineImage | null {
-  if (typeof document === 'undefined' || typeof Path2D === 'undefined' || shapes.length === 0) return null;
-
-  const boxes = shapes.map((shape) => outlineBox(shape, strokeWidth));
-  const left = Math.floor(Math.min(...boxes.map((box) => box.left)));
-  const top = Math.floor(Math.min(...boxes.map((box) => box.top)));
-  const width = Math.max(1, Math.ceil(Math.max(...boxes.map((box) => box.right))) - left);
-  const height = Math.max(1, Math.ceil(Math.max(...boxes.map((box) => box.bottom))) - top);
-  const resolution = Math.min(
-    clampRasterResolution(requestedResolution, Math.max(width, height, 1), getMaxTextureSize()),
-    Math.sqrt(MAX_TEXELS / Math.max(1, width * height)),
-  );
-
-  const makeCanvas = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.ceil(width * resolution));
-    canvas.height = Math.max(1, Math.ceil(height * resolution));
-    const context = canvas.getContext('2d');
-    return context ? { canvas, context } : null;
-  };
-  const image = makeCanvas();
-  const piece = makeCanvas();
-  const inside = makeCanvas();
-  if (!image || !piece || !inside) return null;
-
-  drawContourOutline(image.context, piece.context, inside.context, shapes, strokeWidth, {
-    resolution,
-    x: left * resolution,
-    y: top * resolution,
-  }, OPAQUE, (d) => new Path2D(d));
-
-  // Give the working canvases' memory back now, not when they are collected.
-  for (const { canvas } of [piece, inside]) {
-    canvas.width = 0;
-    canvas.height = 0;
-  }
-  return { canvas: image.canvas, x: left, y: top, resolution };
 }

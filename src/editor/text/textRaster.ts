@@ -17,9 +17,8 @@
  * 3. The stroke layer, faded once by the outline colour's alpha.
  * 4. The fills of the glyphs, then of the underlines and strikethroughs.
  *
- * It never measures text: everything it needs is in the content.
- *
- * Nothing in the app calls it until step A7 switches the stage to it.
+ * It never measures text: everything it needs is in the content. The stage
+ * shows what it draws as one sprite per text item (`PixiTextSprite`).
  */
 import { drawContourOutline } from './contourOutline';
 import { textLinePen, textRasterGeometry, textRunFrame } from './textRasterGeometry';

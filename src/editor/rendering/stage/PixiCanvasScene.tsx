@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Application, extend, type ApplicationRef } from '@pixi/react';
-import { Container, Graphics, Rectangle, Sprite, Text, TextureSource, TilingSprite } from 'pixi.js';
+import { Container, Graphics, Rectangle, Sprite, TextureSource, TilingSprite } from 'pixi.js';
 import type { Container as PixiContainer, FederatedPointerEvent, FederatedWheelEvent } from 'pixi.js';
 
 import type {
@@ -30,11 +30,11 @@ import { useDevicePixelRatio } from './useDevicePixelRatio';
 import { useFocusVeil } from './useFocusVeil';
 
 // Register PixiJS components for @pixi/react's JSX.
-extend({ Container, Graphics, Sprite, Text, TilingSprite });
+extend({ Container, Graphics, Sprite, TilingSprite });
 
 const CHECKERBOARD_TILE_SCALE_POINT = { x: CHECKERBOARD_TILE_SCALE, y: CHECKERBOARD_TILE_SCALE };
 
-// Enable mipmaps for all textures (text, images, generators).
+// Enable mipmaps for all textures (text rasters, images, generators).
 // Without mipmaps, zooming out causes heavy minification artifacts because the
 // GPU skips most texels.  Mipmaps provide pre-averaged versions at every
 // power-of-two size so minification filtering stays smooth.

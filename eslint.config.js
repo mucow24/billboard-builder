@@ -44,10 +44,6 @@ export const layerDebt = {
   io: [
     'rendering/renderer/canvasRendererTypes.ts', // TEMPORARY until 4.4: exportPng.ts, documentPreview.ts and exportPng.test.ts.
   ],
-  rendering: [
-    'io/svg/exportToSvg.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
-    'io/svg/svgColor.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
-  ],
 };
 
 // The same for imports of src/app from src/editor, relative to src/app.
@@ -88,7 +84,7 @@ export const sizeDebt = [
   'src/editor/ui/ToolbarMenus.tsx', // 381 of 300. TEMPORARY until D4.
   'src/editor/ui/inspector/inspectorFieldHelpers.ts', // 364 of 300. TEMPORARY until D3.
   'src/editor/ui/ColorPickerControl.tsx', // 351 of 300. TEMPORARY until D4.
-  'src/editor/rendering/stage/PixiItemLayer.tsx', // 1,170 of 500. TEMPORARY until 4.2.
+  'src/editor/rendering/stage/PixiItemLayer.tsx', // 682 of 500. TEMPORARY until 4.2.
   'src/editor/rendering/stage/PixiSelectionOverlay.tsx', // 711 of 500. TEMPORARY until 5.3.
   'src/editor/rendering/stage/canvasTestApi.ts', // 534 of 500. TEMPORARY until C5.
   'src/editor/rendering/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.

@@ -2,7 +2,7 @@
  * Text layout as data: where every line and every fragment of a text item
  * goes, what paints it, its underlines and strikethroughs, and the box its ink
  * stays inside. The SVG export (`io/svg/svgText`), the outline of faked bold
- * (`rendering/stage/vectorTextOutline`) and the measured height of a text box
+ * (`text/vectorTextOutline`) and the measured height of a text box
  * all take their layout from `layoutText`; the glyphs come from `outlineText`.
  *
  * The layout follows one of two rules, today's two:

@@ -2,9 +2,8 @@ import type { ProjectDocument, TextCanvasItem } from '../../document/documentTyp
 import { drawnFontOf } from '../../document/boldWeight';
 import { EMOJI_FALLBACK_FAMILY } from '../../document/emojiFallbackFamily';
 import { isVariantMissing, registeredFonts } from '../../fonts/fontRegistry';
-import { parseRichText } from '../../document/richText';
 import { isCanvasItemNode, visitNodes } from '../../document/sceneGraph';
-import { richTextRunItem } from '../../text/textMeasurement';
+import { textItemsOf } from '../../text/textMeasurement';
 import { documentToSvg } from './documentToSvg';
 import { fontOutlineProvider, loadRunOutline, type RunOutline } from '../../text/fontOutlines';
 import type { NodeRasterizer, SvgExportResult } from './svgExportTypes';
@@ -74,16 +73,4 @@ function collectTextItems(doc: ProjectDocument): TextCanvasItem[] {
     if (isCanvasItemNode(node) && node.kind === 'text') items.push(...textItemsOf(node));
   });
   return items;
-}
-
-/**
- * A text item as its fonts are resolved for: itself, or for one with tags (see
- * `document/richText`) the item in the style of each of its runs, with that
- * run's text. A bold run needs the family's bold file, and the emoji fallback
- * where its own text calls for it.
- */
-export function textItemsOf(item: TextCanvasItem): TextCanvasItem[] {
-  const rich = parseRichText(item.text);
-  if (!rich.hasMarkup) return [item];
-  return rich.runs.map((run) => ({ ...richTextRunItem(item, run), text: run.text }));
 }

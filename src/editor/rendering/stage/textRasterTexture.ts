@@ -22,7 +22,7 @@ import type {
   TextRasterOutline,
   TextRasterSettings,
 } from '../../text/textRasterTypes';
-import { peekFontOutlines, textOutlineShapes, wantsVectorOutline } from './vectorTextOutline';
+import { peekFontOutlines, textOutlineShapes, wantsVectorOutline } from '../../text/vectorTextOutline';
 
 const BROWSER_OUTLINE: TextRasterOutline = { kind: 'browser' };
 

@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createTextItem } from '../../document/documentDefaults';
-import type { TextCanvasItem, UploadedFont } from '../../document/documentTypes';
-import { EMOJI_FALLBACK_FAMILY } from '../../document/emojiFallbackFamily';
-import { addRegisteredFont } from '../../fonts/fontRegistry';
-import type { FontOutlineProvider, OutlineFont } from '../../text/types';
-import { fakeOutlineFont } from '../../../test/svgExportFakes';
+import { createTextItem } from '../document/documentDefaults';
+import type { TextCanvasItem, UploadedFont } from '../document/documentTypes';
+import { EMOJI_FALLBACK_FAMILY } from '../document/emojiFallbackFamily';
+import { addRegisteredFont } from '../fonts/fontRegistry';
+import type { FontOutlineProvider, OutlineFont } from './types';
+import { fakeOutlineFont } from '../../test/svgExportFakes';
 
 // Parsing: a file's bytes stand for the font they were made for.
 const fontOfBytes = new Map<ArrayBuffer, OutlineFont>();
-vi.mock(import('../../text/glyphOutline'), async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../text/glyphOutline')>()),
+vi.mock(import('./glyphOutline'), async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./glyphOutline')>()),
   parseOutlineFont: (bytes: ArrayBuffer) => fontOfBytes.get(bytes) ?? null,
 }));
 
@@ -18,8 +18,8 @@ vi.mock(import('../../text/glyphOutline'), async (importOriginal) => ({
 // is drawn as regular in the families named here, as Chromium draws a file
 // that is itself heavy.
 const drawnAsRegular = new Set<string>();
-vi.mock(import('../../text/canvasTextMeasurer'), async () => {
-  const { fakeMeasurer } = await import('../../../test/svgExportFakes');
+vi.mock(import('./canvasTextMeasurer'), async () => {
+  const { fakeMeasurer } = await import('../../test/svgExportFakes');
   return {
     canvasTextMeasure: () => ({
       ...fakeMeasurer,
@@ -28,7 +28,7 @@ vi.mock(import('../../text/canvasTextMeasurer'), async () => {
   };
 });
 
-import { _resetFontOutlines, fontOutlinesSettled } from '../../text/fontOutlines';
+import { _resetFontOutlines, fontOutlinesSettled } from './fontOutlines';
 import {
   hasFakedBold,
   hasSeeThroughFill,

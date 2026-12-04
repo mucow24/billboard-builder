@@ -9,7 +9,7 @@ import { textRasterGeometry } from '../../text/textRasterGeometry';
 import { textRasterKey } from './textRasterKey';
 import { drawTextRaster, freeTextRasterCanvas, textRasterContent, textRasterSettings } from './textRasterTexture';
 import type { TextRaster } from './textRasterTexture';
-import { requestFontOutlines, wantsVectorOutline } from './vectorTextOutline';
+import { requestFontOutlines, wantsVectorOutline } from '../../text/vectorTextOutline';
 
 // Rasters on their way out. React's strict mode unmounts and remounts a
 // component's effects once in development, with the same memoised raster: a
@@ -45,6 +45,10 @@ function useDestroyedWhenUnused(raster: TextRaster | null) {
  * Memoised: it renders only for a change to the item, to the zoom it is
  * rasterised for or to the device pixel ratio, not whenever the item view
  * does.
+ *
+ * It replaced `PixiTextContent` in step A7, which drew a text as Pixi texts
+ * (up to three, or two per fragment of tagged text) and sprites for the
+ * shadow of tagged text and the outline of faked bold.
  */
 export const PixiTextSprite = memo(function PixiTextSprite({
   item,
