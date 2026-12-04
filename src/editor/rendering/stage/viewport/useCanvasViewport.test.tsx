@@ -363,6 +363,50 @@ describe('useCanvasViewport', () => {
     expect(result.current.handleStagePointerUp()).toBe(false);
   });
 
+  // Today's chord rule for pan (pinned before 4.5, D5 as call 10 revised it):
+  // a left press and release during a middle-button pan, and the middle
+  // button's own mouseup while left is held, are moves; only the pointerup,
+  // the last button up, ends it.
+  it('pans on through a press and release of another button, until the pointerup', () => {
+    const { result } = renderHook(() =>
+      useCanvasViewport({
+        activeTool: 'select',
+        canvasHeight: 1024,
+        canvasWidth: 1024,
+      }),
+    );
+    const viewportElement = document.createElement('div');
+    viewportElement.getBoundingClientRect = () => domRect(0, 0, 1280, 720);
+    act(() => {
+      result.current.viewportRef.current = viewportElement;
+    });
+    const start = result.current.pan;
+
+    act(() => {
+      result.current.startPanDrag({ x: 100, y: 100 });
+    });
+    act(() => {
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 110, clientY: 100, buttons: 5 }));
+      window.dispatchEvent(new MouseEvent('mouseup', { clientX: 110, clientY: 100, button: 0, buttons: 4 }));
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 120, clientY: 100, buttons: 4 }));
+    });
+    expect(result.current.pan).toEqual({ x: start.x + 20, y: start.y });
+
+    // The middle button comes up first, the left still held.
+    act(() => {
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 130, clientY: 100, buttons: 5 }));
+      window.dispatchEvent(new MouseEvent('mouseup', { clientX: 130, clientY: 100, button: 1, buttons: 1 }));
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 140, clientY: 100, buttons: 1 }));
+    });
+    expect(result.current.pan).toEqual({ x: start.x + 40, y: start.y });
+
+    act(() => {
+      window.dispatchEvent(new PointerEvent('pointerup', { clientX: 140, clientY: 100, buttons: 0 }));
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 160, clientY: 100, buttons: 1 }));
+    });
+    expect(result.current.pan).toEqual({ x: start.x + 40, y: start.y });
+  });
+
   describe('zoom tool', () => {
     function element(rect: DOMRect) {
       const node = document.createElement('div');
@@ -567,6 +611,30 @@ describe('useCanvasViewport', () => {
       expect(result.current.zoom).toBe(0.625);
       expect(result.current.pan).toEqual({ x: 320, y: 40 });
       expect(onZoomToolGestureEnd).not.toHaveBeenCalled();
+    });
+
+    // Today's chord rule for the zoom box (pinned before 4.5, D5 as call 10
+    // revised it): another button's press and release are moves; only the
+    // pointerup, the last button up, ends the box.
+    it('keeps the box through the mouseup of another button, and ends it on the pointerup', () => {
+      const { result, onZoomToolGestureEnd } = renderZoomTool();
+
+      act(() => {
+        result.current.startZoomToolGesture({ x: 600, y: 240 }, false);
+      });
+      pointer('pointermove', 500, 200);
+      act(() => {
+        window.dispatchEvent(new PointerEvent('pointermove', { clientX: 450, clientY: 170, buttons: 3 }));
+        window.dispatchEvent(new MouseEvent('mouseup', { clientX: 450, clientY: 170, button: 2, buttons: 1 }));
+        window.dispatchEvent(new PointerEvent('pointermove', { clientX: 400, clientY: 140, buttons: 1 }));
+      });
+      expect(result.current.zoomBox).toEqual({ left: 400, top: 140, width: 200, height: 100 });
+      expect(onZoomToolGestureEnd).not.toHaveBeenCalled();
+
+      pointer('pointerup', 400, 140);
+      expect(result.current.zoomBox).toBeNull();
+      expect(result.current.zoom).toBe(2.828125);
+      expect(onZoomToolGestureEnd).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -652,4 +652,40 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
     });
   });
+
+  // Today's chord rule (pinned before 4.5, call 11): a second button's release
+  // inside the stage reaches the hook as the stage's pointermove, with that
+  // event's keys, then the window's mouseup at whole pixels. The drag stores
+  // the move's keys and resolves its release with them.
+  it('ends a drag at a chord release inside the stage: a move with its keys, then a floored release with the stored keys', () => {
+    const stageRef = makeStageRef();
+    stageRef.setBounds({ right: 1000, bottom: 1000, width: 1000, height: 1000 });
+    const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
+    const params = createHookParams({
+      document: createDocument([rect]),
+      selectedNodeIds: [rect.id],
+      stageRef: stageRef.ref,
+    });
+    const { result } = renderHook(() => useCanvasInteractionSession(params));
+    act(() => {
+      result.current.handleItemPointerDown(rect, rect.id, { x: 220, y: 140 }, false);
+    });
+    // The right button goes down: a move, no Shift.
+    act(() => {
+      result.current.handleStagePointerMove(makeStageEvent({ x: 240.4, y: 145.2 }, 'item', { buttons: 3 }));
+    });
+    // Shift goes down, then the right button comes up: the chord's move carries
+    // Shift, and the window's mouseup follows at whole pixels.
+    act(() => {
+      result.current.handleStagePointerMove(makeStageEvent({ x: 260.6, y: 150.7 }, 'item', { buttons: 1, shiftKey: true }));
+    });
+    act(() => {
+      window.dispatchEvent(new MouseEvent('mouseup', { clientX: 260, clientY: 150, button: 2, buttons: 1, shiftKey: true }));
+    });
+
+    // Floored (260, 150) with Shift's axis lock: x moves by 40, y stays.
+    expect(result.current.session).toBeNull();
+    expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
+    expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 240, y: 120 }));
+  });
 });
