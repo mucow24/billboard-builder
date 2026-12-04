@@ -38,12 +38,15 @@ export function drawImagePlaceholder(
     g.moveTo(inset, inset).lineTo(width - inset, height - inset);
     g.moveTo(width - inset, inset).lineTo(inset, height - inset);
   };
-  for (const [color, lineWidth] of [
-    [0xffffff, halo],
-    [BROKEN_IMAGE_RED, line],
+  // The outline is inside the bounds; its white edge reaches 1 px past it on
+  // each side, so its alignment (the share drawn inside) is 5/6 at 4 px.
+  const haloAlignment = (BROKEN_IMAGE_LINE_PX + BROKEN_IMAGE_HALO_PX) / (BROKEN_IMAGE_LINE_PX + 2 * BROKEN_IMAGE_HALO_PX);
+  for (const [color, lineWidth, alignment] of [
+    [0xffffff, halo, haloAlignment],
+    [BROKEN_IMAGE_RED, line, 1],
   ] as const) {
     g.rect(0, 0, width, height);
-    g.stroke({ color, width: lineWidth, alignment: 1 });
+    g.stroke({ color, width: lineWidth, alignment });
     cross();
     g.stroke({ color, width: lineWidth });
   }

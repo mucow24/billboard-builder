@@ -18,9 +18,10 @@ describe('drawImagePlaceholder', () => {
   it('marks a failed image with a red tint, outline and cross, each line edged in white', () => {
     const { target, calls } = createRecorder();
     drawImagePlaceholder(target as never, 'error', 80, 40, 1);
-    const lines = (color: number, width: number) => [
+    // The white edge runs 1 px outside the red outline and 1 px inside it.
+    const lines = (color: number, width: number, alignment: number) => [
       ['rect', 0, 0, 80, 40],
-      ['stroke', { color, width, alignment: 1 }],
+      ['stroke', { color, width, alignment }],
       ['moveTo', 4, 4],
       ['lineTo', 76, 36],
       ['moveTo', 76, 4],
@@ -31,8 +32,8 @@ describe('drawImagePlaceholder', () => {
       ['clear'],
       ['rect', 0, 0, 80, 40],
       ['fill', { color: 0xe00000, alpha: 0.3 }],
-      ...lines(0xffffff, 6),
-      ...lines(0xe00000, 4),
+      ...lines(0xffffff, 6, 5 / 6),
+      ...lines(0xe00000, 4, 1),
     ]);
   });
 
