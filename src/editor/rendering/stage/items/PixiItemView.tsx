@@ -2,17 +2,21 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from '
 import { Rectangle } from 'pixi.js';
 import type { FederatedPointerEvent, Filter } from 'pixi.js';
 
-import { gaussianBlurResolution } from '../filters/blurDownsampling';
 import { ClampingBlurFilter } from '../filters/clampingBlurFilter';
 import { DownsampledDropShadowFilter } from '../filters/downsampledDropShadowFilter';
-import { clampRasterResolution, getMaxTextureSize } from '../../../geometry/rasterCaps';
+import { getMaxTextureSize } from '../../../geometry/rasterCaps';
 import type { GeneratorCanvasItem, ImageCanvasItem } from '../../../document/documentTypes';
 import { distanceToPolygonEdges, pointInPolygonVertices } from '../../../geometry/polygonGeometry';
 import type { Point } from '../../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../../interaction/renderAdapter';
 import { getRenderBox } from '../../../geometry/renderBox';
-import { shadowPaintOf } from '../../../color/shadowPaint';
-import { shadowScreenOffset } from './shadowPaint';
+import {
+  applyBlurSettings,
+  applyShadowSettings,
+  blurSettings,
+  shadowSettings,
+  visibleShadowPaint,
+} from './itemFilterSettings';
 import { PixiTextSprite } from './PixiTextSprite';
 import { configureZoomScaledFilter, registerZoomScaledFilter } from '../filters/zoomScaledFilters';
 import { pairPress, type ItemPress } from './itemDoubleClick';
@@ -193,65 +197,35 @@ export const PixiItemView = memo(function PixiItemView({
       // bright values into the result. Clamping eliminates that read.
       const blurFilter = new ClampingBlurFilter({ strength: blurRadius });
       filters.push(
-        registerZoomScaledFilter(blurFilter, (filterZoom, baseResolution, target) => {
-          const strength = blurRadius * filterZoom;
-          blurFilter.strength = strength;
-          // With clamping in place, padding determines where the visible blur
-          // halo ends. Pixi's auto-padding (strength*2) cuts the Gaussian tail
-          // off mid-falloff; the optimized 4-pass kernel reaches ~5× strength,
-          // so pad to 6× for a smooth fadeout.
-          blurFilter.padding = strength * 6;
-          const blurRegionPx = (itemMaxDim + blurFilter.padding * 2) * filterZoom;
-          const resolution = clampRasterResolution(baseResolution, blurRegionPx, maxTextureSize);
-          // On screen the item is drawn and blurred on a smaller texture,
-          // which looks the same; a file gets every pass at full size.
-          blurFilter.resolution =
-            target === 'screen'
-              ? Math.min(resolution, gaussianBlurResolution(baseResolution, strength))
-              : resolution;
-          blurFilter.clipToViewport = target === 'screen';
-        }),
+        registerZoomScaledFilter(blurFilter, (filterZoom, baseResolution, target) =>
+          applyBlurSettings(
+            blurFilter,
+            blurSettings({ blurRadius, itemMaxDim, zoom: filterZoom, baseResolution, target, maxTextureSize }),
+          ),
+        ),
       );
     }
-    if (item.kind !== 'text') {
-      const s = item.shadow;
-      // The filter draws with `alpha` and the colour's red, green and blue
-      // alone: the colour's own alpha goes into `alpha`.
-      const paint = s ? shadowPaintOf(s) : null;
-      const hasShadow = s && paint && (s.blur > 0 || s.offsetX !== 0 || s.offsetY !== 0) && paint.alpha > 0;
-      if (hasShadow) {
-        const shadowFilter = new DownsampledDropShadowFilter({
-          color: paint.color,
-          alpha: paint.alpha,
-          quality: 8,
-        });
-        filters.push(
-          registerZoomScaledFilter(shadowFilter, (filterZoom, baseResolution, target) => {
-            const shadowBlur = (s.blur / 2) * filterZoom;
-            // The offset is in the item's own axes, the filter's in the
-            // screen's: turned with the item (see shadowRotationRef).
-            const offset = shadowScreenOffset(s, shadowRotationRef.current, filterZoom);
-            const shadowOffsetX = offset.x;
-            const shadowOffsetY = offset.y;
-            shadowFilter.blur = shadowBlur;
-            shadowFilter.offset = offset;
-            // DropShadowFilter wraps a Kawase blur whose reach scales with
-            // blur × quality. Auto-padding (offset + blur*2 + quality*4) clips
-            // the tail; extend it the same way as BlurFilter. Set last: the
-            // blur and offset setters reset the padding to the auto value.
-            shadowFilter.padding =
-              Math.max(Math.abs(shadowOffsetX), Math.abs(shadowOffsetY)) +
-              shadowBlur * 6 +
-              32;
-            const shadowRegionPx = (itemMaxDim + shadowFilter.padding * 2) * filterZoom;
-            shadowFilter.resolution = clampRasterResolution(baseResolution, shadowRegionPx, maxTextureSize);
-            shadowFilter.clipToViewport = target === 'screen';
-            // On screen the shadow is blurred on a smaller texture, which
-            // looks the same; a file gets every pass at full size.
-            shadowFilter.downsampleBlur = target === 'screen';
-          }),
-        );
-      }
+    const shadow = item.kind === 'text' ? undefined : item.shadow;
+    const paint = visibleShadowPaint(shadow);
+    if (shadow && paint) {
+      const shadowFilter = new DownsampledDropShadowFilter({ color: paint.color, alpha: paint.alpha, quality: 8 });
+      filters.push(
+        registerZoomScaledFilter(shadowFilter, (filterZoom, baseResolution, target) =>
+          applyShadowSettings(
+            shadowFilter,
+            shadowSettings({
+              shadow,
+              // Read when the filter is configured: see shadowRotationRef.
+              rotation: shadowRotationRef.current,
+              itemMaxDim,
+              zoom: filterZoom,
+              baseResolution,
+              target,
+              maxTextureSize,
+            }),
+          ),
+        ),
+      );
     }
     if (filters.length === 0) return undefined;
     // An image's colour adjustments go first in the same list, not onto the
