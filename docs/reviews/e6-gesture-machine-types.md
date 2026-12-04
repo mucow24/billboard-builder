@@ -337,7 +337,10 @@ go at E9 with the hook test's port. Check the callers when E8c starts. Press ada
 `at.viewport` from it with ctx's viewport, `timeMs` from `Date.now()`. With `native: false`, `step`
 writes no `lastItemPress` and does not try Alt-cycling, as today's `if (nativeEvent)` guards. The
 press handler reads `onToggleSelectNode &&` today (hook:1118, 1139, 1150); `step` cannot see a
-callback, so the hook makes it required here (section 7).
+callback, so the hook makes it required here (section 7). `cyclesSelection` (section 4) arrives
+here, not in E6: today's `isSelectionCycleClick` (hook:139-141) tests `!button`, not `button === 0`,
+so a press whose button is undefined counts as primary. Before the switch, a golden row with a
+non-primary button shows it changes nothing, or the change is declared.
 
 **Outside until 4.5**, each listed so 4.5 can check it off:
 - Item and crop-overlay double-click pairing (`trackPresses`, `pairPress` in the scene, reported as
@@ -668,3 +671,18 @@ now cites it. What moved since b5:
   `onSelectNodes`, `onToggleSelectNode?`, `onUpdateItem`, `onUpdateItems?`, `onAddItem`,
   `onSetActiveTool`, `onSelectPolygonVertex?`. Check them again when PR 9 lands.
 - E8b's same-task Escape wiring test (PR 10's C5 row) arrived with main and is in section 3.
+
+Departures accepted while E6 and E7 were built (planning session, 2026-12-04):
+
+- `Modifiers`, `NO_MODIFIERS`, `modifiersOf` and the meanings live in `interaction/modifiers.ts`,
+  which is under the required-parameter rule; E8a's `gestureTypes.ts` imports them from there.
+- The stage boundary's crop prop is `cropMode: CropMode | null` (`buildStageDerivedState`,
+  `PixiCanvasScene`, `TestHarness`), not `cropSession`; CanvasStage's undo gate reads `cropDrag`.
+  The hook returns `cropMode` and `cropDrag`, and `cropSession` (`toLegacyCropSession`) until E9.
+- `cyclesSelection` waits for E8c (section 3, E8c), which first adds a golden row for a non-primary
+  button.
+- Escape compares the image's crop geometry field by field (`cropEscapeChanges`), not by
+  `JSON.stringify`. Equal geometry whose keys are in another order is no longer written back. The
+  reducer recorded no undo step for that write, but it made the document a new object. Pinned by
+  `cropDrag.test.ts` and `useCanvasInteractionSession.cropEscape.test.tsx`, which also pins that
+  Escape with nothing changed leaves the undo stack and the document as they were.
