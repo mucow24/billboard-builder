@@ -35,6 +35,7 @@ import { createShapingFont } from '../editor/text/shape';
 import type { HarfBuzz } from '../editor/text/shaper';
 import { drawsNothing, lineSubstitutions } from '../editor/text/svgTextGlyphs';
 import type { OutlineFont } from '../editor/text/types';
+import { type BaseScript, caseFormReader, type GsubTables, markOffsetReader } from './fontTables';
 import { bundledFontFiles, type Category, corpusOf, showText } from './harfbuzzDiff';
 import { fakeMeasurer } from './svgExportFakes';
 
@@ -43,18 +44,33 @@ import { fakeMeasurer } from './svgExportFakes';
  * is a rule about the glyphs the port draws and HarfBuzz does not (removed)
  * and the other way round (added), positions included:
  *
+ * - a tab shaped as the space the canvas draws: the text has a tab, every
+ *   change is at a tab, and HarfBuzz's whole export (glyph, character, place)
+ *   is what the port draws when each piece it shapes has its tabs replaced by
+ *   spaces, after the grapheme split, as the canvas replaces them before
+ *   shaping. Tested first and never combined with another class. It does not
+ *   prove the tab's width (both paths take it from the shared measure), nor
+ *   that the canvas shapes a tab as a space; e2e/shaper/probes.shaper.ts
+ *   measures that in the browsers;
  * - no ink: nothing is added, and everything removed is the own glyph of a
- *   character that leaves no ink (.notdef, a soft hyphen's hyphen), alone or
- *   inside a ligature: the rest of the export is identical once it is gone;
- * - marks now at their anchors: the same glyph ids are removed as added, all
- *   of them marks' own glyphs; the bases do not move;
- * - composed accents: every change is in a grapheme with a combining mark,
- *   where HarfBuzz draws the font's glyph for the grapheme's composed form at
- *   the base's place, or the base's own glyph at the base's place and the
- *   marks' own glyphs (wherever their anchors put them), whatever the port
- *   drew there; or in a precomposed letter the font has no glyph for, where
- *   the port drew the box and HarfBuzz the font's own glyphs for the base
- *   and marks it decomposes into, the base at its place.
+ *   default ignorable (.notdef, a soft hyphen's hyphen), alone or inside a
+ *   ligature, or the box (glyph 0) of a space the font lacks: the rest of the
+ *   export is identical once it is gone. A space glyph the font has may have
+ *   ink, so dropping it is never "no ink";
+ * - marks now at their anchors: in every changed grapheme the same glyph ids
+ *   as before, the base unmoved, only marks moved, each at the base's anchor
+ *   where the font's GPOS has one for the pair (as composed accents, below);
+ * - composed accents: every change is in a grapheme with a combining mark
+ *   (in its NFD form), judged against the font, whatever the port drew
+ *   there. Where the font has the composed letter, HarfBuzz must draw exactly
+ *   it at the base's place. Otherwise the base's own glyph at the base's
+ *   place, then, for one mark, exactly one expected mark glyph: the variant
+ *   the font's ccmp puts after this base (`caseFormReader`, a capital's
+ *   cedilla), else the mark's own glyph; it must sit at the base's anchor
+ *   where the font's GPOS has one for the pair, and a variant must have one.
+ *   Where the font has no pair, the mark's place is not proved. Several marks:
+ *   their own glyphs in order, places not proved. A precomposed letter counts
+ *   only where the font lacks it and the port drew the box (glyph 0).
  *   Every other character draws exactly as before. An export may combine
  *   this with the language table, each changed character explained by
  *   exactly one of the two;
@@ -93,6 +109,7 @@ export const DECLARED_CLASSES = [
   'a mark the font lacks',
   'own glyphs back at their own characters',
   'a ligature undone by an accent',
+  'a tab shaped as the space the canvas draws',
 ] as const;
 export type DifferenceClass = (typeof DECLARED_CLASSES)[number] | 'UNDECLARED';
 
@@ -131,6 +148,16 @@ export interface ExportGlyphs {
   ownGlyph: (ch: string) => number;
   /** Where `language` is not the default: what the port draws in the default language. */
   beforeInDefaultLanguage?: DrawnGlyph[];
+  /**
+   * Where the text has a tab: what the port draws when each piece it shapes
+   * has its tabs replaced by spaces, as the canvas does before shaping (after
+   * the grapheme split, never in the item's text).
+   */
+  beforeWithTabsAsSpaces?: DrawnGlyph[];
+  /** The mark variant the font's ccmp puts after a base: see `caseFormReader`. */
+  caseForm?: (base: number, mark: number, script: BaseScript | undefined) => number | undefined | false;
+  /** Where the font's GPOS attaches a mark to a base, in em: see `markOffsetReader`. */
+  markOffset?: (base: number, mark: number) => { x: number; y: number } | undefined;
 }
 
 const LETTER_SPACINGS = [0, 3];
@@ -139,6 +166,7 @@ const DEFAULT_LANGUAGE = 'en-US';
 
 const NO_INK = /[\p{Default_Ignorable_Code_Point}\p{White_Space}]/u;
 const DEFAULT_IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
+const WHITE_SPACE = /\p{White_Space}/u;
 const MARK = /\p{M}/u;
 const DEVANAGARI = /\p{Script=Devanagari}/u;
 const PORT_SCRIPT = /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Armenian}\p{Script=Georgian}]/u;
@@ -218,6 +246,14 @@ const sameIds = (a: DrawnGlyph[], b: DrawnGlyph[]) =>
   JSON.stringify(a.map(({ glyph }) => glyph).sort((x, y) => x - y)) ===
   JSON.stringify(b.map(({ glyph }) => glyph).sort((x, y) => x - y));
 
+/** The OpenType script of a base letter's run, for the scripts `caseFormReader` reads. */
+function baseScriptOf(ch: string): BaseScript | undefined {
+  if (/\p{Script=Latin}/u.test(ch)) return 'latn';
+  if (/\p{Script=Cyrillic}/u.test(ch)) return 'cyrl';
+  if (/\p{Script=Greek}/u.test(ch)) return 'grek';
+  return undefined;
+}
+
 /** Each character's script, the port's way: neutral characters take the letter's before them. */
 function inPortScript(chars: string[]): boolean[] {
   const first = chars.find((ch) => !NEUTRAL.test(ch));
@@ -237,15 +273,23 @@ export function classifyExport(glyphs: ExportGlyphs): DifferenceClass {
   const allAt = (test: (char: number) => boolean) => [...changedChars].every(test);
   const at = (list: DrawnGlyph[], char: number) => list.filter((glyph) => glyph.char === char);
 
-  // No ink: only the boxes and hyphens of no-ink characters go.
-  const noInkGlyphs = new Set(chars.filter((ch) => NO_INK.test(ch)).map(ownGlyph));
-  if (added.length === 0 && removed.every(({ glyph }) => noInkGlyphs.has(glyph))) return 'no ink';
-
-  // Marks at their anchors: the same glyphs, only marks moved.
-  const markGlyphs = new Set(chars.filter((ch) => MARK.test(ch)).map(ownGlyph));
-  if (sameIds(removed, added) && changed.every(({ glyph }) => markGlyphs.has(glyph) && glyph !== 0)) {
-    return 'marks now at their anchors';
+  // A tab shaped as the space the canvas draws: every change is at a tab, and
+  // HarfBuzz draws exactly what the port draws with the tabs given to it as
+  // spaces. Tested first, and never combined with another class.
+  const tabsAsSpaces = glyphs.beforeWithTabsAsSpaces;
+  if (tabsAsSpaces && allAt((char) => chars[char] === TAB) && sameGlyphs(after, tabsAsSpaces)) {
+    return 'a tab shaped as the space the canvas draws';
   }
+
+  // No ink: only the boxes and hyphens of no-ink characters go. Of a default
+  // ignorable, its own glyph (the box, the soft hyphen's hyphen); of a space,
+  // only the box (glyph 0) of a space the font lacks: a space glyph the font
+  // has may have ink (Jersey 10 Charted's), and dropping it is a change.
+  const noInkGlyphs = new Set([
+    ...chars.filter((ch) => DEFAULT_IGNORABLE.test(ch)).map(ownGlyph),
+    ...(chars.some((ch) => WHITE_SPACE.test(ch) && ownGlyph(ch) === 0) ? [0] : []),
+  ]);
+  if (added.length === 0 && removed.every(({ glyph }) => noInkGlyphs.has(glyph))) return 'no ink';
 
   // The language table, alone: in the default language the port draws exactly what HarfBuzz draws.
   const inDefault = glyphs.beforeInDefaultLanguage;
@@ -260,15 +304,32 @@ export function classifyExport(glyphs: ExportGlyphs): DifferenceClass {
     pieceOf.push(...Array.from(piece, () => index));
   });
   const inPiece = (list: DrawnGlyph[], index: number) => list.filter(({ char }) => pieceOf[char] === index);
-  /** What HarfBuzz should draw for grapheme `index` decomposed: the base at its place, the marks' own glyphs. */
+  /**
+   * What HarfBuzz should draw for grapheme `index` decomposed: the base's own
+   * glyph at its place, then the marks. With one mark, exactly one expected
+   * mark glyph: the variant the font's ccmp puts after this base
+   * (`caseForm`), else the mark's own glyph; and the mark at the base's
+   * anchor wherever the font's GPOS has one for the pair (a variant must have
+   * one). With several marks, their own glyphs, in order, wherever they are.
+   */
   const decomposedAs = (index: number, pieceAfter: DrawnGlyph[]) => {
     const start = firstChar[index];
-    const parts = [...pieces[index].normalize('NFD')].map(ownGlyph);
+    const nfd = [...pieces[index].normalize('NFD')];
+    const parts = nfd.map(ownGlyph);
     if (parts.some((glyph) => glyph === 0) || pieceAfter.length !== parts.length) return false;
     const base: DrawnGlyph = { glyph: parts[0], char: start, x: pens[start], y: 0 };
+    if (key(pieceAfter[0]) !== key(base)) return false;
+    if (parts.length !== 2) {
+      return JSON.stringify(pieceAfter.slice(1).map(({ glyph }) => glyph)) === JSON.stringify(parts.slice(1));
+    }
+    const form = glyphs.caseForm?.(parts[0], parts[1], baseScriptOf(nfd[0]));
+    if (form === false) return false;
+    const mark = form ?? parts[1];
+    if (pieceAfter[1].glyph !== mark) return false;
+    const anchor = glyphs.markOffset?.(parts[0], mark);
+    if (!anchor) return form === undefined;
     return (
-      key(pieceAfter[0]) === key(base) &&
-      JSON.stringify(pieceAfter.slice(1).map(({ glyph }) => glyph)) === JSON.stringify(parts.slice(1))
+      Math.abs(pieceAfter[1].x - (pens[start] + anchor.x)) < 1e-6 && Math.abs(pieceAfter[1].y - anchor.y) < 1e-6
     );
   };
   /** The grapheme's change is a composition, a decomposition, or its marks moved: judged against the font. */
@@ -281,8 +342,10 @@ export function classifyExport(glyphs: ExportGlyphs): DifferenceClass {
       // Whatever the port drew here; HarfBuzz must draw what the font says.
       const composed = piece.normalize('NFC');
       const composedGlyph = [...composed].length === 1 ? ownGlyph(composed) : 0;
-      if (composedGlyph !== 0 && sameGlyphs(pieceAfter, [{ glyph: composedGlyph, char: start, x: pens[start], y: 0 }])) {
-        return 'composed';
+      if (composedGlyph !== 0) {
+        // The font has the letter: HarfBuzz must draw exactly it, at the base's place.
+        const drawsIt = sameGlyphs(pieceAfter, [{ glyph: composedGlyph, char: start, x: pens[start], y: 0 }]);
+        return drawsIt ? 'composed' : null;
       }
       if (!decomposedAs(index, pieceAfter)) return null;
       return sameIds(pieceBefore, pieceAfter) ? 'anchored' : 'composed';
@@ -401,13 +464,13 @@ function withBrowserLanguage<T>(run: (setLanguage: (language: string) => void) =
  * like the canvas, shapes in none), and the port's in the default language.
  */
 function exportGlyphs(
-  fonts: { before: OutlineFont; after: OutlineFont; ownGlyph: (ch: string) => number },
+  fonts: FontsUnderTest,
   text: string,
   language: string,
   letterSpacing: number,
   setLanguage: (language: string) => void,
 ): ExportGlyphs {
-  const { before, after, ownGlyph } = fonts;
+  const { before, after, ownGlyph, caseForm, markOffset } = fonts;
   setLanguage(language);
   const glyphs: ExportGlyphs = {
     text,
@@ -416,7 +479,16 @@ function exportGlyphs(
     after: drawnGlyphs(after, ownGlyph, text, letterSpacing),
     pens: pensOf(text, letterSpacing),
     ownGlyph,
+    caseForm,
+    markOffset,
   };
+  if (text.includes(TAB)) {
+    const tabsAsSpaces: OutlineFont = {
+      ...before,
+      substitutions: (piece) => before.substitutions(piece.replaceAll(TAB, ' ')),
+    };
+    glyphs.beforeWithTabsAsSpaces = drawnGlyphs(tabsAsSpaces, ownGlyph, text, letterSpacing);
+  }
   if (language !== DEFAULT_LANGUAGE) {
     setLanguage(DEFAULT_LANGUAGE);
     glyphs.beforeInDefaultLanguage = drawnGlyphs(before, ownGlyph, text, letterSpacing);
@@ -425,13 +497,23 @@ function exportGlyphs(
   return glyphs;
 }
 
-function fontsOf(hb: HarfBuzz, file: string) {
+interface FontsUnderTest {
+  before: OutlineFont;
+  after: OutlineFont;
+  ownGlyph: (ch: string) => number;
+  caseForm: NonNullable<ExportGlyphs['caseForm']>;
+  markOffset: NonNullable<ExportGlyphs['markOffset']>;
+}
+
+function fontsOf(hb: HarfBuzz, file: string): FontsUnderTest {
   const bytes = bytesOf(file);
   const reference = opentype.parse(bytes);
   return {
     before: parseOutlineFont(bytes)!,
     after: parseOutlineFont(bytes, () => createShapingFont(hb, bytes))!,
     ownGlyph: (ch: string) => reference.charToGlyphIndex(ch),
+    caseForm: caseFormReader(reference.tables.gsub as GsubTables | undefined),
+    markOffset: markOffsetReader(bytes, reference.unitsPerEm),
   };
 }
 

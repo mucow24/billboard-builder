@@ -74,8 +74,10 @@ describe('the safety net classifier', () => {
     expect(classifyExport(planted(glyphs, 2, (glyph) => ({ ...glyph, y: glyph.y + 0.3 })))).toBe('UNDECLARED');
   });
 
-  // PR 6b: a tab is drawn as the font's space on both paths, so there is nothing to classify.
-  it('finds no difference at a tab, drawn as the font space on both paths', () => {
+  // PR 6b: a tab is drawn as the font's space on both paths, so where the font's
+  // GSUB leaves the space alone there is nothing to classify. (Where it
+  // substitutes the space, as Libre Barcode 128 Text does, see the tab class.)
+  it('finds no difference at a tab where the font leaves the space alone', () => {
     const glyphs = exportGlyphsFor(hb, 'Jersey-10-Charted-Regular.ttf', `x${cp(0x09)}y`);
     expect(glyphs.after).toEqual(glyphs.before);
     expect(glyphs.after.find(({ char }) => char === 1)?.glyph).toBe(glyphs.ownGlyph(' '));

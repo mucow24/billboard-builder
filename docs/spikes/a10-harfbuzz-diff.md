@@ -206,7 +206,12 @@ the PR's description:
     `outlineText.test.ts` with HarfBuzz, and `shape.test.ts`.
   The safety net's model of what each path draws now follows `glyphsPath`
   (nothing where `drawsNothing`, a tab as the space), and the corpus gains
-  "a, tab, b"; a tab differs between the paths nowhere.
+  "a, tab, b". A tab draws the same on both paths wherever the font's GSUB
+  leaves the space alone. In Libre Barcode 128 Text it does not: the font
+  turns every space into its barcode space (glyph 304 to 400, a plain single
+  substitution in calt), so HarfBuzz, given the tab as a space, draws 400,
+  as the canvas does, while the port draws the plain space 304, with no ink.
+  The safety net files that as "a tab shaped as the space the canvas draws".
 
   What the 6b merge changed in the A10 differential test's snapshot
   (`src/editor/text/__snapshots__/glyphSubstitution.harfbuzz.txt`),
