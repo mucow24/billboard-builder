@@ -67,7 +67,15 @@ describe('SVG export does not refuse', () => {
     expect(paths(svg).length).toBeGreaterThan(0);
   });
 
-  it('a letter the font draws from a base and a mark it has', async () => {
+  // What the font lacks is judged on what HarfBuzz draws, not on the typed
+  // character's cmap entry: AROW has no combining acute, but has e-acute.
+  it('a mark the font lacks that HarfBuzz composes with its base', async () => {
+    registerBundled('AROW', 'AROW.otf');
+    const { warnings } = await exportText('AROW', `cafe${cp(0x301)}`);
+    expect(warnings).toEqual([]);
+  });
+
+  it('a letter the font lacks but draws from a base and a mark it has', async () => {
     registerBundled('Instrument Serif', 'InstrumentSerif-Regular.ttf');
     const { warnings } = await exportText('Instrument Serif', `${cp(0x163)}ara`);
     expect(warnings).toEqual([]);

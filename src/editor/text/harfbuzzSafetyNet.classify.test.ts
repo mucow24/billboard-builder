@@ -69,3 +69,88 @@ describe('the safety net classifier', () => {
     );
   });
 });
+
+// Round 2's rules: inside a grapheme with a combining mark, HarfBuzz's side is
+// checked against the font (its cmap, at the measured place), whatever the
+// port drew there; everything else must match exactly.
+describe('the safety net classifier, composed accents', () => {
+  const E_ACUTE = `e${cp(0x301)}`;
+
+  it("files the port's dotless i and accent, drawn as the precomposed letter", () => {
+    expect(classifyExport(exportGlyphsFor(hb, 'Barlow-Regular.ttf', `fi${cp(0x301)}`))).toBe('composed accents');
+  });
+
+  it('files a box for a missing mark, gone where the precomposed glyph is the base glyph', () => {
+    expect(classifyExport(exportGlyphsFor(hb, 'AROW.otf', E_ACUTE))).toBe('composed accents');
+  });
+
+  it('does not take the precomposed glyph moved off the base', () => {
+    const glyphs = exportGlyphsFor(hb, 'Barlow-Regular.ttf', E_ACUTE);
+    expect(classifyExport(glyphs)).toBe('composed accents');
+    expect(classifyExport(planted(glyphs, 0, (glyph) => ({ ...glyph, x: glyph.x + 0.05 })))).toBe('UNDECLARED');
+  });
+
+  it('does not take a wrong precomposed glyph', () => {
+    const glyphs = exportGlyphsFor(hb, 'Barlow-Regular.ttf', E_ACUTE);
+    expect(classifyExport(planted(glyphs, 0, (glyph) => ({ ...glyph, glyph: glyph.glyph + 1 })))).toBe('UNDECLARED');
+  });
+
+  it('does not take a changed glyph outside the composing grapheme', () => {
+    const glyphs = exportGlyphsFor(hb, 'Barlow-Regular.ttf', `ab ${E_ACUTE}`);
+    expect(classifyExport(glyphs)).toBe('composed accents');
+    const b = glyphs.ownGlyph('b');
+    expect(classifyExport(planted(glyphs, 0, (glyph) => ({ ...glyph, glyph: b })))).toBe('UNDECLARED');
+  });
+
+  it('does not take a letter the font has drawn from its parts', () => {
+    const file = 'InstrumentSerif-Regular.ttf';
+    const s = cp(0x15f);
+    const glyphs = exportGlyphsFor(hb, file, s);
+    expect(glyphs.ownGlyph(s)).not.toBe(0);
+    const parts = [glyphs.ownGlyph('s'), glyphs.ownGlyph(cp(0x327))];
+    expect(parts).not.toContain(0);
+    const decomposed = {
+      ...glyphs,
+      after: [
+        { glyph: parts[0], char: 0, x: glyphs.pens[0], y: 0 },
+        { glyph: parts[1], char: 0, x: glyphs.pens[0] + 0.2, y: 0 },
+      ],
+    };
+    expect(classifyExport(decomposed)).toBe('UNDECLARED');
+  });
+
+  it("files the port's fi ligature undone by an accent on the i, and not a wrong glyph at the f", () => {
+    const glyphs = exportGlyphsFor(hb, 'Albertus MT Std Regular.otf', `fi${cp(0x301)}`);
+    expect(classifyExport(glyphs)).toBe('a ligature undone by an accent');
+    const i = glyphs.ownGlyph('i');
+    expect(classifyExport(planted(glyphs, 0, (glyph) => ({ ...glyph, glyph: i })))).toBe('UNDECLARED');
+  });
+
+  it('files a letter decomposed in an export that also differs by language, each change by one of the two', () => {
+    const glyphs = exportGlyphsFor(hb, 'InstrumentSerif-Regular.ttf', `${cp(0x15f)} ${cp(0x163)}`, 0, 'ro');
+    expect(classifyExport(glyphs)).toBe('composed accents');
+  });
+});
+
+// Round 2: CalSans grouped f and i at the f, placed one advance on; HarfBuzz
+// draws each at its own measured place and nothing for the invisible joiner.
+describe('the safety net classifier, own glyphs back at their own characters', () => {
+  const text = `f${cp(0x200d)}i`;
+
+  it('files them', () => {
+    expect(classifyExport(exportGlyphsFor(hb, 'CalSans-Regular.ttf', text))).toBe(
+      'own glyphs back at their own characters',
+    );
+  });
+
+  it('does not take the i anywhere but its own place', () => {
+    const glyphs = exportGlyphsFor(hb, 'CalSans-Regular.ttf', text);
+    expect(classifyExport(planted(glyphs, 2, (glyph) => ({ ...glyph, x: glyph.x + 0.05 })))).toBe('UNDECLARED');
+  });
+
+  it('does not take a glyph drawn for the invisible character', () => {
+    const glyphs = exportGlyphsFor(hb, 'CalSans-Regular.ttf', text);
+    const drawn = { ...glyphs, after: [...glyphs.after, { glyph: glyphs.ownGlyph('i'), char: 1, x: glyphs.pens[1], y: 0 }] };
+    expect(classifyExport(drawn)).toBe('UNDECLARED');
+  });
+});

@@ -187,7 +187,15 @@ the PR's description:
   six bundled fonts (Aronder, Broke, OverglowFont-Demo, Rahkshi Font, VlaShu,
   vector line) the precomposed A-ring, o-diaeresis or i-acute is an empty
   glyph, so such a letter typed with a separate accent now draws nothing,
-  where the port drew the base and a box.
+  where the port drew the base and a box. In CalSans, "fi" typed with an
+  invisible character between the letters (a joiner, a soft hyphen) no
+  longer draws the i at the ligature's spacing: each letter is drawn at its
+  own measured place. "fí" typed with a separate accent no longer forms the
+  fi ligature, as in the browser: the accent composes with the i first. And
+  the export no longer applies a language's forms
+  (the port used the browser's language): the canvas draws the default
+  forms whatever the browser's language, measured in Chromium, Firefox and
+  WebKit, so the export now does too, on purpose.
 - **The safety net.** `npm run harfbuzz:safety-net` exported the whole corpus
   through the port and through HarfBuzz before the port is deleted; its
   table, `src/editor/text/__snapshots__/harfbuzzSafetyNet.md`, stays as the
