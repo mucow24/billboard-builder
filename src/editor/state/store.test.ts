@@ -31,10 +31,9 @@ describe('editor store history', () => {
   });
 
   it('normalizes loaded documents through the same invariant gate as command updates', () => {
-    const liveItem = createRectangleItem({ zIndex: 0 });
+    const liveItem = createRectangleItem();
     const orphanedSelection = createRectangleItem({
       id: 'loaded-1',
-      zIndex: 5,
       opacity: 4,
       shadow: {
         color: '#000000',
@@ -46,7 +45,6 @@ describe('editor store history', () => {
     });
     const secondItem = createTextItem({
       id: 'loaded-2',
-      zIndex: 2,
       shadow: undefined as never,
     });
     const loadedDocument = {
@@ -61,7 +59,6 @@ describe('editor store history', () => {
     const items = document.nodes.flatMap(collectLeafItems);
 
     expect(items.map((item) => item.id)).toEqual(['loaded-1', 'loaded-2']);
-    expect(items.map((item) => item.zIndex)).toEqual([0, 1]);
     expect(getEditorState().session.selectedNodeIds).toEqual([]);
     expect(items[1].shadow).toEqual({
       color: '#000000',
@@ -115,8 +112,8 @@ describe('editor store history', () => {
   });
 
   it('supports convenience actions for selection, reorder and missing fonts', () => {
-    const firstItem = createTextItem({ zIndex: 0 });
-    const secondItem = createRectangleItem({ zIndex: 1 });
+    const firstItem = createTextItem();
+    const secondItem = createRectangleItem();
 
     useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [firstItem] });
     useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [secondItem] });
@@ -675,8 +672,8 @@ describe('editor store history', () => {
   });
 
   it('deletes a specific item by id while preserving unrelated selection and undo history', () => {
-    const firstItem = createRectangleItem({ zIndex: 0 });
-    const secondItem = createTextItem({ zIndex: 1 });
+    const firstItem = createRectangleItem();
+    const secondItem = createTextItem();
 
     useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [firstItem] });
     useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [secondItem] });

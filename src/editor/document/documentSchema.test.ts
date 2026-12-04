@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createDefaultProjectDocument,
@@ -12,12 +12,17 @@ import {
 } from './documentDefaults';
 import { createGroupNode } from './sceneGraph';
 import { parseCanvasNodes, parseProjectDocument, serializeProjectDocument } from './documentSchema';
+import { getAllGenerators } from '../generators';
 
 describe('document schema', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('round-trips a valid recursive project document and preserves node order', () => {
     const document = createDefaultProjectDocument();
-    const firstItem = createRectangleItem({ zIndex: 4 });
-    const secondItem = createRectangleItem({ zIndex: 2 });
+    const firstItem = createRectangleItem();
+    const secondItem = createRectangleItem();
 
     document.nodes = [createGroupNode([firstItem, secondItem])];
 
@@ -48,14 +53,30 @@ describe('document schema', () => {
         nodes: [
           {
             kind: 'group',
-            id: '',
-            name: '',
+            id: 'outer',
+            name: 'Outer',
             opacity: 1,
-            children: [],
+            children: [{ kind: 'group', id: 'inner', name: 'Inner', opacity: 'half', children: [] }],
           },
         ],
       })
     ).toThrow();
+  });
+
+  it('opens a group saved with an empty id and name with new ones, and says so', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const parsed = parseProjectDocument({
+      version: 2,
+      canvas: { width: 1024, height: 1024 },
+      background: '#ffffff00',
+      fonts: [],
+      nodes: [{ kind: 'group', id: '', name: '', opacity: 1, children: [] }],
+    });
+
+    expect(parsed.nodes[0]).toMatchObject({ kind: 'group', id: expect.stringMatching(/.+/), name: 'Group' });
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]?.[0]).toContain('group "" id; group "" name');
   });
 
   it('parses and preserves explicit text vertical alignment values', () => {
@@ -288,18 +309,12 @@ describe('document schema', () => {
     });
   });
 
-  it('rejects ngon items with fewer than 3 sides', () => {
-    const ngon = createNgonItem({ sides: 2 });
+  it('opens an ngon saved with fewer than 3 sides, or a part of one, with whole sides from 3', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    expect(() =>
-      parseProjectDocument({
-        version: 2,
-        canvas: { width: 1024, height: 1024 },
-        background: '#ffffff00',
-        fonts: [],
-        nodes: [ngon],
-      })
-    ).toThrow();
+    const parsed = parseProjectDocument(fileWith(createNgonItem({ sides: 2 }), createNgonItem({ sides: 5.5 })));
+
+    expect(parsed.nodes.map((node) => (node.kind === 'ngon' ? node.sides : null))).toEqual([3, 5]);
   });
 
   it('round-trips a polygon item and preserves vertices, closed, and curveRadius', () => {
@@ -375,19 +390,22 @@ describe('document schema', () => {
     expect((parsed.nodes[1] as typeof closedPolygon).vertices).toHaveLength(4);
   });
 
-  it('rejects polygon items with fewer than 2 vertices', () => {
-    const polygon = createPolygonItem();
+  it('opens a polygon saved with fewer than 2 vertices rebuilt from its box', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const polygon = createPolygonItem({ x: 10, y: 20, width: 30, height: 40 });
     polygon.vertices = [{ x: 0, y: 0 }];
 
-    expect(() =>
-      parseProjectDocument({
-        version: 2,
-        canvas: { width: 1024, height: 1024 },
-        background: '#ffffff00',
-        fonts: [],
-        nodes: [polygon],
-      })
-    ).toThrow();
+    const parsed = parseProjectDocument(fileWith(polygon));
+
+    expect(parsed.nodes[0]).toMatchObject({
+      kind: 'polygon',
+      vertices: [
+        { x: 10, y: 20 },
+        { x: 40, y: 20 },
+        { x: 40, y: 60 },
+        { x: 10, y: 60 },
+      ],
+    });
   });
 
   it('defaults missing gradient fields for legacy rectangle payloads', () => {
@@ -601,3 +619,211 @@ describe('document schema', () => {
     expect(pasted.children[0]).toMatchObject({ kind: 'group', locked: false, hidden: true });
   });
 });
+
+// Decision 16 of the plan to A: a file with a number out of range used to be
+// refused. It now opens with the value moved into range, and one console line
+// lists what moved.
+describe('a file with a value out of range', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('opens with an opacity of 3 as 1, and says so in one console line', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const parsed = parseProjectDocument(fileWith(createRectangleItem({ name: 'Logo', opacity: 3 })));
+
+    expect(parsed.nodes[0]).toMatchObject({ kind: 'rectangle', opacity: 1 });
+    expect(warn.mock.calls).toEqual([
+      ['Opened with 1 value out of range, each moved into range: rectangle "Logo" opacity.'],
+    ]);
+  });
+
+  it('names every value that moved in the same one line', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const shapes = createGeneratorItem('shapes', 1024, 1024);
+
+    parseProjectDocument(
+      fileWith(
+        createRectangleItem({ name: 'Logo', opacity: -1, strokeWidth: -4 }),
+        { ...shapes, name: 'Confetti', generatorParams: { ...shapes.generatorParams, opacity: 3, count: -2 } },
+      ),
+    );
+
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]?.[0]).toBe(
+      'Opened with 4 values out of range, each moved into range: rectangle "Logo" opacity; ' +
+        'rectangle "Logo" strokeWidth; generator "Confetti" generatorParams.count; ' +
+        'generator "Confetti" generatorParams.opacity.',
+    );
+  });
+
+  it('opens a Shapes layer with a count of 0 as saved, drawing nothing, without a word', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const shapes = createGeneratorItem('shapes', 1024, 1024);
+
+    const parsed = parseProjectDocument(
+      fileWith({ ...shapes, generatorParams: { ...shapes.generatorParams, count: 0 } }),
+    );
+
+    // 0 was always a count a file could hold; only less was refused.
+    expect(parsed.nodes[0]).toMatchObject({ generatorParams: { generatorType: 'shapes', count: 0 } });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('opens a Shapes layer with a count below 0 as 0', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const shapes = createGeneratorItem('shapes', 1024, 1024);
+
+    const parsed = parseProjectDocument(
+      fileWith({ ...shapes, name: 'Confetti', generatorParams: { ...shapes.generatorParams, count: -3 } }),
+    );
+
+    expect(parsed.nodes[0]).toMatchObject({ generatorParams: { generatorType: 'shapes', count: 0 } });
+    expect(warn.mock.calls).toEqual([
+      ['Opened with 1 value out of range, each moved into range: generator "Confetti" generatorParams.count.'],
+    ]);
+  });
+
+  it('pastes a copied layer with a value out of range the same way', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const [pasted] = parseCanvasNodes(JSON.parse(JSON.stringify([createTextItem({ name: 'Title', fontSize: -12 })])));
+
+    expect(pasted).toMatchObject({ kind: 'text', fontSize: 1 });
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it('says nothing when every value is in range', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const document = createDefaultProjectDocument();
+    document.nodes = [createRectangleItem(), createGeneratorItem('shapes', 2048, 2048)];
+
+    parseProjectDocument(JSON.parse(serializeProjectDocument(document)));
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+// The schema asks a generator layer's settings only for a known type; each
+// setting is then built from its field in the generator's field list.
+describe('a generator layer opened from its field list', () => {
+  const fields = getAllGenerators().flatMap((spec) =>
+    spec.fields.map((field) => ({ type: spec.type, key: field.key, field, defaults: spec.createDefaultParams() })),
+  );
+  const savedSettings = (type: string, settings: Record<string, unknown>) => {
+    const layer = createGeneratorItem(type, 1024, 1024);
+    return fileWith({ ...layer, generatorParams: { ...layer.generatorParams, ...settings } });
+  };
+  const openedSettings = (file: unknown): Record<string, unknown> => {
+    const [node] = parseProjectDocument(file).nodes;
+    if (node?.kind !== 'generator') throw new Error('Expected a generator layer.');
+    return { ...node.generatorParams };
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each(getAllGenerators().map((spec) => ({ type: spec.type, defaults: spec.createDefaultParams() })))(
+    'opens a $type layer with its default settings as they are',
+    ({ type, defaults }) => {
+      expect(openedSettings(savedSettings(type, {}))).toEqual(defaults);
+    },
+  );
+
+  // An on/off set is the exception: an option it lacks is off (see below).
+  const settingFields = fields.filter(({ field }) => field.type !== 'toggleGroup');
+
+  it.each(settingFields)('opens a $type layer saved without $key with its default', ({ type, key, defaults }) => {
+    const layer = createGeneratorItem(type, 1024, 1024);
+    const settings: Record<string, unknown> = { ...layer.generatorParams };
+    delete settings[key];
+
+    expect(openedSettings(fileWith({ ...layer, generatorParams: settings }))).toEqual(defaults);
+  });
+
+  it.each(settingFields)(
+    'opens a $type layer whose $key is not of its type with its default',
+    ({ type, key, defaults }) => {
+      expect(openedSettings(savedSettings(type, { [key]: true }))).toEqual(defaults);
+    },
+  );
+
+  it.each(fields.filter(({ field }) => field.fileMin !== undefined))(
+    'opens a $type layer whose $key is below its range at the bottom of it, and says so',
+    ({ type, key, field }) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      expect(openedSettings(savedSettings(type, { [key]: (field.fileMin ?? 0) - 1 }))).toMatchObject({
+        [key]: field.fileMin,
+      });
+      expect(warn.mock.calls[0]?.[0]).toContain(`generatorParams.${key}`);
+    },
+  );
+
+  it.each(fields.filter(({ field }) => field.fileMax !== undefined))(
+    'opens a $type layer whose $key is above its range at the top of it, and says so',
+    ({ type, key, field }) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      expect(openedSettings(savedSettings(type, { [key]: (field.fileMax ?? 0) + 1 }))).toMatchObject({
+        [key]: field.fileMax,
+      });
+      expect(warn.mock.calls[0]?.[0]).toContain(`generatorParams.${key}`);
+    },
+  );
+
+  it('drops a setting no field declares', () => {
+    expect(openedSettings(savedSettings('noise', { sparkle: 3 }))).toEqual(
+      createGeneratorItem('noise', 1024, 1024).generatorParams,
+    );
+  });
+
+  it('drops a Shape Type no option declares, and turns off every Shape Type of a set that is missing or not one', () => {
+    const allOff = { rect: false, diamond: false, triangle: false, circle: false, bar: false };
+    const layer = createGeneratorItem('shapes', 1024, 1024);
+    const { shapeTypes: ignoredShapeTypes, ...withoutShapeTypes } = { ...layer.generatorParams, shapeTypes: {} };
+    void ignoredShapeTypes;
+    expect(openedSettings(fileWith({ ...layer, generatorParams: withoutShapeTypes })).shapeTypes).toEqual(allOff);
+
+    expect(
+      openedSettings(savedSettings('shapes', { shapeTypes: { circle: true, hexagon: true } })).shapeTypes,
+    ).toEqual({ rect: false, diamond: false, triangle: false, circle: true, bar: false });
+    expect(openedSettings(savedSettings('shapes', { shapeTypes: 'circle' })).shapeTypes).toEqual(allOff);
+  });
+
+  it('keeps a seed override of null or a number', () => {
+    expect(openedSettings(savedSettings('noise', { seedOverride: null })).seedOverride).toBeNull();
+    expect(openedSettings(savedSettings('noise', { seedOverride: 42 })).seedOverride).toBe(42);
+  });
+
+  it('refuses a layer of a generator that does not exist', () => {
+    expect(() => parseProjectDocument(savedSettings('noise', { generatorType: 'sparkles' }))).toThrow();
+  });
+});
+
+// Items once carried a zIndex, numbered from the order of the document. No
+// build wrote it to a file, but a file may hold one.
+describe('a file whose items hold a zIndex', () => {
+  it('opens in the order of the document, without one, and saves without one', () => {
+    const front = { ...createTextItem({ id: 'front' }), zIndex: 0 };
+    const file = fileWith(
+      { ...createRectangleItem({ id: 'back' }), zIndex: 7 },
+      { ...createGroupNode([front]), id: 'group' },
+    );
+
+    const opened = parseProjectDocument(file);
+
+    expect(opened.nodes.map((node) => node.id)).toEqual(['back', 'group']);
+    expect(JSON.stringify(opened)).not.toContain('zIndex');
+    expect(serializeProjectDocument(opened)).not.toContain('zIndex');
+  });
+});
+
+/** A project file holding `nodes`, as JSON would give it. */
+function fileWith(...nodes: object[]): unknown {
+  return JSON.parse(
+    JSON.stringify({ version: 2, canvas: { width: 1024, height: 1024 }, background: '#ffffff00', fonts: [], nodes }),
+  );
+}

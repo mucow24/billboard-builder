@@ -1,4 +1,4 @@
-import { getGenerator, type GeneratorParams } from '../generators';
+import { generatorOfType, type GeneratorFieldSpec, type GeneratorParams } from '../generators';
 import { splitColorAlpha } from '../color/colorUtils';
 import { fontFamilyUseOf } from './boldWeight';
 import { clampFinite } from './clampFinite';
@@ -12,24 +12,39 @@ import {
   MIN_LINE_STROKE_WIDTH,
 } from './documentDefaults';
 import { normalizeImageAdjustments } from './imageAdjustments';
+import type {
+  FileBaseItem,
+  FileDocument,
+  FileEllipseItem,
+  FileGeneratorItem,
+  FileGeneratorParams,
+  FileImageItem,
+  FileItem,
+  FileLineItem,
+  FileNgonItem,
+  FileNode,
+  FilePolygonItem,
+  FileRectangleItem,
+  FileTextItem,
+} from './documentSchema';
 import {
   collectLeafItems,
-  normalizeLeafZIndices,
-  isGroupNode,
   updateGeneratorItemSizes,
 } from './sceneGraph';
 import { normalizeTextPadding } from './textPadding';
 import type {
+  BaseCanvasItem,
   CanvasItem,
   CanvasNode,
   CanvasShadow,
   EllipseCanvasItem,
   GeneratorCanvasItem,
+  GradientFillItem,
   GroupNode,
   ImageCanvasItem,
-  LegacyLineCanvasItem,
   NgonCanvasItem,
   PolygonCanvasItem,
+  PolygonVertex,
   ProjectDocument,
   RectangleCanvasItem,
   TextCanvasItem,
@@ -40,22 +55,64 @@ import {
   rectanglePolygonVertices,
 } from './polygonVertices';
 
-function clampDimension(value: number): number {
-  return clampFinite(value, 1, 1);
+/**
+ * Takes note of a field whose number lay outside the range it is kept in, and
+ * so was moved into it, or of an id or a name that was empty and was replaced.
+ * The schema checks only the shape of a file, so this is where such a value
+ * stops: opening a file lists them in one console line (decision 16 of the
+ * plan to A; see `parseProjectDocument`). The editor's own documents pass
+ * `ignoreClamps`.
+ */
+export type NoteClamped = (field: string) => void;
+
+const ignoreClamps: NoteClamped = () => {};
+
+/** `clampFinite`, noting `field` when a finite value had to move. A missing one takes the fallback unnoted. */
+function clampNoted(
+  note: NoteClamped,
+  field: string,
+  value: number | undefined,
+  fallback: number,
+  min?: number,
+  max?: number,
+): number {
+  const clamped = clampFinite(value, fallback, min, max);
+  if (value !== undefined && Number.isFinite(value) && clamped !== value) note(field);
+  return clamped;
+}
+
+/** Notes each of `keys` whose finite number in `saved` is not the one it became. */
+function noteMoved<K extends string>(
+  note: NoteClamped,
+  prefix: string,
+  saved: Partial<Record<K, unknown>> | undefined,
+  normalized: Record<K, number>,
+  keys: readonly K[],
+): void {
+  for (const key of keys) {
+    const value = saved?.[key];
+    if (typeof value === 'number' && Number.isFinite(value) && value !== normalized[key]) {
+      note(`${prefix}.${key}`);
+    }
+  }
+}
+
+function clampDimension(value: number, note: NoteClamped = ignoreClamps, field = ''): number {
+  return clampNoted(note, field, value, 1, 1);
 }
 
 /**
  * A canvas width or height: whole pixels from 1 to `MAX_CANVAS_DIMENSION`
  * (see there for why it is capped). An infinite size is the largest one.
  */
-export function normalizeCanvasDimension(value: number): number {
+export function normalizeCanvasDimension(value: number, note: NoteClamped = ignoreClamps, field = ''): number {
   if (value === Number.POSITIVE_INFINITY) return MAX_CANVAS_DIMENSION;
-  return Math.round(clampFinite(value, 1, 1, MAX_CANVAS_DIMENSION));
+  return Math.round(clampNoted(note, field, value, 1, 1, MAX_CANVAS_DIMENSION));
 }
 
 /** A line is only its stroke, so it never goes to 0 (see `MIN_LINE_STROKE_WIDTH`). */
-function clampLineStrokeWidth(value: number): number {
-  return clampFinite(value, 1, MIN_LINE_STROKE_WIDTH);
+function clampLineStrokeWidth(value: number, note: NoteClamped): number {
+  return clampNoted(note, 'strokeWidth', value, 1, MIN_LINE_STROKE_WIDTH);
 }
 
 /**
@@ -76,11 +133,11 @@ function normalizeScale(value: number): number {
   return scale > 0 ? scale : 1;
 }
 
-function clampOpacity(value: number, fallback = 1): number {
-  return clampFinite(value, fallback, 0, 1);
+function clampOpacity(value: number, note: NoteClamped, field = 'opacity', fallback = 1): number {
+  return clampNoted(note, field, value, fallback, 0, 1);
 }
 
-function normalizeShadow(shadow: Partial<CanvasShadow> | undefined): CanvasShadow {
+function normalizeShadow(shadow: Partial<CanvasShadow> | undefined, note: NoteClamped): CanvasShadow {
   const nextShadow = {
     ...DEFAULT_ITEM_SHADOW,
     ...(shadow ?? {}),
@@ -88,10 +145,10 @@ function normalizeShadow(shadow: Partial<CanvasShadow> | undefined): CanvasShado
 
   return {
     color: nextShadow.color,
-    blur: clampFinite(nextShadow.blur, DEFAULT_ITEM_SHADOW.blur, 0),
+    blur: clampNoted(note, 'shadow.blur', nextShadow.blur, DEFAULT_ITEM_SHADOW.blur, 0),
     offsetX: clampFinite(nextShadow.offsetX, DEFAULT_ITEM_SHADOW.offsetX),
     offsetY: clampFinite(nextShadow.offsetY, DEFAULT_ITEM_SHADOW.offsetY),
-    opacity: clampOpacity(nextShadow.opacity, DEFAULT_ITEM_SHADOW.opacity),
+    opacity: clampOpacity(nextShadow.opacity, note, 'shadow.opacity', DEFAULT_ITEM_SHADOW.opacity),
   };
 }
 
@@ -175,9 +232,175 @@ function normalizeImageSourceTransform(
   };
 }
 
-function normalizeGradientFill<T extends { fill: string; secondaryFill?: string; gradientEnabled?: boolean; gradientAngle?: number }>(
-  item: T,
-): Pick<T, 'fill'> & { secondaryFill: string; gradientEnabled: boolean; gradientAngle: number } {
+/** A non-null object, whose fields can be read by name. */
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null;
+}
+
+/**
+ * One generator setting, by the type of its field:
+ * - a color is a string;
+ * - a range is a finite number, rounded when the field is whole (a decimal
+ *   typed into a count's box used to be stored as typed) and moved into its
+ *   `fileMin` and `fileMax`, which is noted;
+ * - an optional number is a finite number or null;
+ * - an on/off set (Shapes' Shape Types) has every option as true or false. An
+ *   option it lacks is off: a Shape Types toggle on two selected Shapes layers
+ *   used to write only the option it turned as the whole set, and an option
+ *   left out was not drawn, so off keeps the layer as it looked.
+ *
+ * Anything else takes `fallback`, the setting's default, unnoted. A value
+ * already right comes back as it is: the same set object, so a layer whose
+ * settings did not change is not drawn again (see `keepUnchanged`).
+ */
+function normalizeParamField(field: GeneratorFieldSpec, value: unknown, fallback: unknown, note: NoteClamped): unknown {
+  switch (field.type) {
+    case 'color':
+      return typeof value === 'string' ? value : fallback;
+    case 'optionalNumber':
+      return value === null || isFiniteNumber(value) ? value : fallback;
+    case 'range': {
+      if (!isFiniteNumber(value)) return fallback;
+      const rounded = field.integer ? Math.round(value) : value;
+      const moved = Math.max(field.fileMin ?? -Infinity, Math.min(field.fileMax ?? Infinity, rounded));
+      if (moved !== rounded) note(`generatorParams.${field.key}`);
+      return moved;
+    }
+    case 'toggleGroup': {
+      const options = field.options ?? [];
+      const set = isRecord(value) ? value : {};
+      const whole =
+        Object.keys(set).length === options.length && options.every((option) => typeof set[option.key] === 'boolean');
+      return whole ? set : Object.fromEntries(options.map((option) => [option.key, set[option.key] === true]));
+    }
+  }
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+/**
+ * The two settings older files lack, filled before the walk:
+ *
+ * Diagonal bands saved before the bands were centered on the item keep their
+ * old layout, so they look the same.
+ *
+ * Scanlines used to carry their transparency in the color's alpha digits.
+ * Opacity is now a setting of its own, so a layer saved without one takes its
+ * opacity from that alpha and keeps the color opaque: it looks the same.
+ */
+function withLegacySettings(params: FileGeneratorParams): FileGeneratorParams {
+  if (params.generatorType === 'bands' && typeof params.stripeCentered !== 'boolean') {
+    return { ...params, stripeCentered: false };
+  }
+  if (params.generatorType === 'scanlines' && !isFiniteNumber(params.opacity) && typeof params.scanlineColor === 'string') {
+    const { alpha, color } = splitColorAlpha(params.scanlineColor);
+    return { ...params, scanlineColor: color, opacity: alpha };
+  }
+  return params;
+}
+
+/**
+ * A generator layer's settings, each built from its field in the generator's
+ * field list (see `normalizeParamField`). The keys are those of the
+ * generator's defaults; one that is not a setting (bands' stripeCentered)
+ * keeps a value of its default's type. Any other key is dropped. Returns
+ * `saved` itself when nothing changed (see `keepUnchanged`).
+ */
+function normalizeGeneratorParams(saved: FileGeneratorParams, note: NoteClamped): GeneratorParams {
+  const generator = generatorOfType(saved.generatorType);
+  const defaults = generator.createDefaultParams();
+  const fields = new Map(generator.fields.map((field) => [field.key, field]));
+  const values = withLegacySettings(saved);
+  const params: Record<string, unknown> = {};
+  for (const [key, fallback] of Object.entries(defaults)) {
+    const field = fields.get(key);
+    const value = values[key];
+    if (field) {
+      params[key] = normalizeParamField(field, value, fallback, note);
+    } else {
+      params[key] = typeof value === typeof fallback ? value : fallback;
+    }
+  }
+  if (!isParamsLike(params, defaults)) {
+    throw new Error(`The ${generator.label} field list does not match its default settings.`);
+  }
+  return keepUnchanged(saved, params);
+}
+
+/**
+ * Whether `params` has the keys of `defaults` and nothing else, each holding a
+ * value of its default's type; a number may stand where the default is null
+ * (an optional number). The walk builds nothing else; this checks it.
+ */
+function isParamsLike(params: Readonly<Record<string, unknown>>, defaults: GeneratorParams): params is GeneratorParams {
+  const entries = Object.entries(defaults);
+  return (
+    Object.keys(params).length === entries.length &&
+    entries.every(([key, fallback]) => {
+      const value = params[key];
+      return typeof value === typeof fallback || (fallback === null && (value === null || isFiniteNumber(value)));
+    })
+  );
+}
+
+/**
+ * `saved` itself when it holds the same keys as `params` with the same values,
+ * so a layer whose settings did not change keeps their object, and
+ * useGeneratorCanvas does not draw it again after every edit.
+ */
+function keepUnchanged(saved: FileGeneratorParams, params: GeneratorParams): GeneratorParams {
+  return isSameParams(saved, params) ? saved : params;
+}
+
+function isSameParams(saved: FileGeneratorParams, params: GeneratorParams): saved is FileGeneratorParams & GeneratorParams {
+  const entries = Object.entries(params);
+  return Object.keys(saved).length === entries.length && entries.every(([key, value]) => saved[key] === value);
+}
+
+/**
+ * The fields every item has. Each kind spreads this first and then builds the
+ * rest field by field from the file, so a field the types add and nothing
+ * here fills is a compile error, not a value quietly carried over.
+ *
+ * A polygon, a line and a generator then pin their box (see there). An empty
+ * id is replaced by a new one, and an empty name by `defaultName`, the name a
+ * new item of the kind gets.
+ */
+function normalizeBase(item: FileBaseItem, note: NoteClamped, defaultName: string): Omit<BaseCanvasItem, 'kind'> {
+  return {
+    id: nonEmpty(item.id, note, 'id') ?? crypto.randomUUID(),
+    name: nonEmpty(item.name, note, 'name') ?? defaultName,
+    x: clampFinite(item.x, 0),
+    y: clampFinite(item.y, 0),
+    width: clampDimension(item.width, note, 'width'),
+    height: clampDimension(item.height, note, 'height'),
+    rotation: clampFinite(item.rotation, 0),
+    scaleX: normalizeScale(item.scaleX),
+    scaleY: normalizeScale(item.scaleY),
+    locked: Boolean(item.locked),
+    lockAspectRatio: Boolean(item.lockAspectRatio),
+    hidden: Boolean(item.hidden),
+    opacity: clampOpacity(item.opacity, note),
+    shadow: normalizeShadow(item.shadow, note),
+    blurRadius: clampNoted(note, 'blurRadius', item.blurRadius, 0, 0),
+  };
+}
+
+/** The id or name, or undefined, noted, when it is empty. */
+function nonEmpty(value: string, note: NoteClamped, field: string): string | undefined {
+  if (typeof value === 'string' && value.length > 0) return value;
+  note(field);
+  return undefined;
+}
+
+function normalizeGradientFill(item: {
+  fill: string;
+  secondaryFill?: string;
+  gradientEnabled?: boolean;
+  gradientAngle?: number;
+}): GradientFillItem {
   return {
     fill: item.fill,
     secondaryFill: typeof item.secondaryFill === 'string' ? item.secondaryFill : item.fill,
@@ -186,385 +409,243 @@ function normalizeGradientFill<T extends { fill: string; secondaryFill?: string;
   };
 }
 
-/**
- * Rounds the whole-number settings of a generator layer: the fields its
- * generator marks `integer`. A decimal typed into one used to be stored as
- * typed, so a saved canvas may hold one. A setting above the largest value its
- * box accepts is brought down to it: the counts used to take any number, and
- * a layer saved with a huge one froze the tab while drawing on every reload.
- * Returns the same object when there is nothing to change, so the layer is not
- * drawn again after every edit.
- */
-function roundWholeNumberParams(params: GeneratorParams): GeneratorParams {
-  let rounded: Record<string, unknown> | null = null;
-  for (const field of getGenerator(params.generatorType)?.fields ?? []) {
-    if (!field.integer) {
-      continue;
-    }
-    const value = (params as unknown as Record<string, unknown>)[field.key];
-    if (typeof value !== 'number' || !Number.isFinite(value)) {
-      continue;
-    }
-    const max = field.textMax ?? Infinity;
-    const repaired = Math.min(Math.round(value), max);
-    if (repaired !== value) {
-      rounded ??= { ...params };
-      rounded[field.key] = repaired;
-    }
-  }
-  return rounded ? (rounded as unknown as GeneratorParams) : params;
+function normalizeText(item: FileTextItem, note: NoteClamped): TextCanvasItem {
+  return {
+    ...normalizeBase(item, note, 'Text'),
+    ...normalizeGradientFill(item),
+    kind: 'text',
+    text: item.text,
+    fontFamily: item.fontFamily,
+    fontSize: clampNoted(note, 'fontSize', item.fontSize, 1, 1),
+    fontStyle: item.fontStyle,
+    fontWeight: item.fontWeight,
+    // Text saved before it had these has neither field.
+    underline: Boolean(item.underline),
+    strikethrough: Boolean(item.strikethrough),
+    align: item.align,
+    // Text saved before it could be aligned vertically sat at the top.
+    verticalAlign: item.verticalAlign ?? 'top',
+    // Any finite value: 0 puts every line on the first, and a negative one
+    // stacks the lines upwards.
+    lineHeight: clampFinite(item.lineHeight, 1),
+    letterSpacing: clampFinite(item.letterSpacing ?? 0, 0),
+    padding: normalizeTextPadding(item.padding),
+    // Text saved before it had an outline has neither field.
+    stroke: typeof item.stroke === 'string' ? item.stroke : DEFAULT_TEXT_STROKE,
+    strokeWidth: clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0),
+  };
+}
+
+function normalizeImage(item: FileImageItem, note: NoteClamped): ImageCanvasItem {
+  const base = normalizeBase(item, note, 'Image');
+  const originalWidth = clampNoted(note, 'originalWidth', item.originalWidth, 1, 1);
+  const originalHeight = clampNoted(note, 'originalHeight', item.originalHeight, 1, 1);
+  const crop = normalizeImageCrop(item.crop, originalWidth, originalHeight);
+  noteMoved(note, 'crop', item.crop, crop, ['x', 'y', 'width', 'height']);
+  const mirrorHorizontal = Boolean(item.mirrorHorizontal);
+  const sourceTransform = normalizeImageSourceTransform(
+    item.sourceTransform,
+    crop,
+    base.width,
+    base.height,
+    mirrorHorizontal,
+    originalWidth,
+    originalHeight,
+  );
+  noteMoved(note, 'sourceTransform', item.sourceTransform, sourceTransform, ['width', 'height']);
+  const adjustments = normalizeImageAdjustments(item.adjustments);
+  noteMoved(note, 'adjustments', item.adjustments, adjustments, ['brightness', 'contrast', 'tintStrength']);
+  return {
+    ...base,
+    kind: 'image',
+    src: item.src,
+    mimeType: item.mimeType,
+    originalWidth,
+    originalHeight,
+    crop,
+    sourceTransform,
+    mirrorHorizontal,
+    preserveAspectRatio: Boolean(item.preserveAspectRatio),
+    adjustments,
+  };
+}
+
+function normalizeRectangle(item: FileRectangleItem, note: NoteClamped): RectangleCanvasItem {
+  return {
+    ...normalizeBase(item, note, 'Rectangle'),
+    ...normalizeGradientFill(item),
+    kind: 'rectangle',
+    stroke: item.stroke,
+    strokeWidth: clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0),
+    cornerRadius: clampNoted(note, 'cornerRadius', item.cornerRadius, 0, 0),
+  };
+}
+
+function normalizeEllipse(item: FileEllipseItem, note: NoteClamped): EllipseCanvasItem {
+  return {
+    ...normalizeBase(item, note, 'Ellipse'),
+    ...normalizeGradientFill(item),
+    kind: 'ellipse',
+    stroke: item.stroke,
+    strokeWidth: clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0),
+  };
+}
+
+function normalizeNgon(item: FileNgonItem, note: NoteClamped): NgonCanvasItem {
+  // A whole number of sides, at least 3.
+  const sides = Math.max(3, Math.trunc(clampFinite(item.sides, 6, 3)));
+  if (Number.isFinite(item.sides) && sides !== item.sides) note('sides');
+  return {
+    ...normalizeBase(item, note, 'N-gon'),
+    ...normalizeGradientFill(item),
+    kind: 'ngon',
+    stroke: item.stroke,
+    strokeWidth: clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0),
+    sides,
+  };
 }
 
 /**
- * Turns off the options a generator's on/off set (Shapes' Shape Types) lacks.
- * A Shape Types toggle on two selected Shapes layers used to write only the
- * option it turned as the whole set; an option left out was not drawn, so off
- * keeps the layer as it looked. Returns the same object when every set is
- * whole.
+ * The box of a polygon or a line: the bounds of its vertices. Rotation is not
+ * part of the polygon model (rotating rewrites the vertices instead), so it
+ * pins at 0. Nor is a scale: the vertices are the shape as it is drawn and the
+ * box is their bounds, so it pins at 1. No control sets one, and one kept from
+ * a file would make the frame and the hit area a different size from the
+ * shape.
  */
-function fillToggleGroupParams(params: GeneratorParams): GeneratorParams {
-  let filled: Record<string, unknown> | null = null;
-  for (const field of getGenerator(params.generatorType)?.fields ?? []) {
-    if (field.type !== 'toggleGroup') {
-      continue;
-    }
-    const saved = (params as unknown as Record<string, unknown>)[field.key];
-    const set = typeof saved === 'object' && saved !== null ? (saved as Record<string, unknown>) : {};
-    const missing = (field.options ?? []).filter((option) => typeof set[option.key] !== 'boolean');
-    if (missing.length > 0) {
-      filled ??= { ...params };
-      filled[field.key] = { ...set, ...Object.fromEntries(missing.map((option) => [option.key, false])) };
-    }
-  }
-  return filled ? (filled as unknown as GeneratorParams) : params;
+function polygonBox(
+  vertices: PolygonVertex[],
+): Pick<PolygonCanvasItem, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'scaleX' | 'scaleY'> {
+  return { ...polygonBounds(vertices), rotation: 0, scaleX: 1, scaleY: 1 };
 }
 
-/**
- * Whole-number settings are rounded (see `roundWholeNumberParams`), and
- * on/off sets made whole (see `fillToggleGroupParams`).
- *
- * Scanlines used to carry their transparency in the color's alpha digits.
- * Opacity is now a setting of its own, so a layer saved without one takes its
- * opacity from that alpha and keeps the color opaque: it looks the same.
- *
- * Diagonal bands saved before the bands were centered on the item keep their
- * old layout, so they look the same too.
- */
-function normalizeGeneratorParams(savedParams: GeneratorParams): GeneratorParams {
-  const params = fillToggleGroupParams(roundWholeNumberParams(savedParams));
-  if (params.generatorType === 'bands') {
-    return typeof params.stripeCentered === 'boolean'
-      ? params
-      : { ...params, stripeCentered: false };
-  }
-  if (params.generatorType !== 'scanlines') {
-    return params;
-  }
-  if (typeof params.opacity === 'number' && Number.isFinite(params.opacity)) {
-    const opacity = Math.max(0, Math.min(1, params.opacity));
-    // The same object when nothing changes, so the layer is not drawn again
-    // after every edit (see `roundWholeNumberParams`).
-    return opacity === params.opacity ? params : { ...params, opacity };
-  }
-  const { alpha, color } = splitColorAlpha(params.scanlineColor);
-  return { ...params, scanlineColor: color, opacity: alpha };
+function normalizePolygon(item: FilePolygonItem, note: NoteClamped): PolygonCanvasItem {
+  // Vertices are the geometry source of truth: clamp them finite, rebuild
+  // them from the item's box if the list degenerated below the floor (a
+  // rectangle ring when closed, the box's diagonal when open), and
+  // re-derive the AABB in x/y/width/height.
+  const closed = item.closed !== false;
+  const base = normalizeBase(item, note, closed ? 'Polygon' : 'Line');
+  const fallbackVertices = closed
+    ? rectanglePolygonVertices(base.x, base.y, base.width, base.height)
+    : [
+        { x: base.x, y: base.y },
+        { x: base.x + base.width, y: base.y + base.height },
+      ];
+  const clampedVertices = (Array.isArray(item.vertices) ? item.vertices : []).map((vertex) => ({
+    x: clampFinite(vertex?.x, 0),
+    y: clampFinite(vertex?.y, 0),
+  }));
+  const enoughVertices = clampedVertices.length >= polygonMinVertices(closed);
+  if (!enoughVertices) note('vertices');
+  const vertices = enoughVertices ? clampedVertices : fallbackVertices;
+  return {
+    ...base,
+    ...normalizeGradientFill(item),
+    ...polygonBox(vertices),
+    kind: 'polygon',
+    stroke: item.stroke,
+    // A line is only its stroke, so it never goes to 0; a closed polygon
+    // can drop its outline entirely.
+    strokeWidth: closed
+      ? clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0)
+      : clampLineStrokeWidth(item.strokeWidth, note),
+    vertices,
+    closed,
+    curveRadius: clampNoted(note, 'curveRadius', item.curveRadius, 0, 0),
+  };
+}
+
+/** A line saved in the old format (start and end point, no fill), as a two-vertex open polygon. */
+function normalizeLegacyLine(item: FileLineItem, note: NoteClamped): PolygonCanvasItem {
+  const vertices = [
+    { x: clampFinite(item.startX, item.x), y: clampFinite(item.startY, item.y) },
+    { x: clampFinite(item.endX, item.x + item.width), y: clampFinite(item.endY, item.y + item.height) },
+  ];
+  return {
+    ...normalizeBase(item, note, 'Line'),
+    ...polygonBox(vertices),
+    kind: 'polygon',
+    // Part of the polygon model, never painted on an open chain.
+    fill: '#f97316',
+    secondaryFill: '#0840e9',
+    gradientEnabled: false,
+    gradientAngle: 0,
+    stroke: item.stroke,
+    // A line saved in the old format was never drawn thinner than 1.
+    strokeWidth: clampDimension(item.strokeWidth, note, 'strokeWidth'),
+    vertices,
+    closed: false,
+    curveRadius: 0,
+  };
+}
+
+function normalizeGenerator(item: FileGeneratorItem, note: NoteClamped): GeneratorCanvasItem {
+  return {
+    ...normalizeBase(item, note, generatorOfType(item.generatorParams.generatorType).label),
+    // A generator covers the canvas: it is drawn from the origin, unturned
+    // and unscaled, so its box is pinned there. No control moves, turns or
+    // scales one, but a file, a favourite or an older Duplicate can hold a
+    // position, a turn or a scale, and anything that reads the box (the SVG
+    // export, hit testing) would then disagree with the canvas. Its size is
+    // the canvas's (see `normalizeProjectDocument`).
+    x: 0,
+    y: 0,
+    rotation: 0,
+    scaleX: 1,
+    scaleY: 1,
+    kind: 'generator',
+    seed: clampFinite(item.seed, 0),
+    generatorParams: normalizeGeneratorParams(item.generatorParams, note),
+  };
+}
+
+/** Notes for one node: each field is named after it, as `rectangle "Logo" opacity`. */
+function noteFor(node: { kind: string; name: string }, note: NoteClamped): NoteClamped {
+  return note === ignoreClamps ? ignoreClamps : (field) => note(`${node.kind} ${JSON.stringify(node.name)} ${field}`);
 }
 
 /**
  * Normalize one item. Also the single place a line saved in the old format
- * (start and end point, no fill) becomes a two-vertex open polygon.
+ * becomes a two-vertex open polygon.
  */
-export function normalizeCanvasItem(item: CanvasItem | LegacyLineCanvasItem): CanvasItem {
+export function normalizeCanvasItem(item: FileItem, note: NoteClamped = ignoreClamps): CanvasItem {
+  const noteField = noteFor(item, note);
   switch (item.kind) {
-    case 'text': {
-      const normalizedTextItem: TextCanvasItem = {
-        ...item,
-        ...normalizeGradientFill(item),
-        x: clampFinite(item.x, 0),
-        y: clampFinite(item.y, 0),
-        width: clampDimension(item.width),
-        height: clampDimension(item.height),
-        rotation: clampFinite(item.rotation, 0),
-        scaleX: normalizeScale(item.scaleX),
-        scaleY: normalizeScale(item.scaleY),
-        zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
-        locked: Boolean(item.locked),
-        lockAspectRatio: Boolean(item.lockAspectRatio),
-        hidden: Boolean(item.hidden),
-        opacity: clampOpacity(item.opacity),
-        shadow: normalizeShadow(item.shadow),
-        blurRadius: clampFinite(item.blurRadius ?? 0, 0, 0),
-        fontSize: clampFinite(item.fontSize, 1, 1),
-        // Text saved before it had these has neither field.
-        underline: Boolean(item.underline),
-        strikethrough: Boolean(item.strikethrough),
-        // Text saved before it could be aligned vertically sat at the top.
-        verticalAlign: item.verticalAlign ?? 'top',
-        // Any finite value: 0 puts every line on the first, and a negative one
-        // stacks the lines upwards.
-        lineHeight: clampFinite(item.lineHeight, 1),
-        letterSpacing: clampFinite(item.letterSpacing ?? 0, 0),
-        padding: normalizeTextPadding(item.padding),
-        // Text saved before it had an outline has neither field.
-        stroke: typeof item.stroke === 'string' ? item.stroke : DEFAULT_TEXT_STROKE,
-        strokeWidth: clampFinite(item.strokeWidth ?? 0, 0, 0),
-      };
-      return normalizedTextItem;
-    }
-    case 'image': {
-      const originalWidth = clampFinite(item.originalWidth, 1, 1);
-      const originalHeight = clampFinite(item.originalHeight, 1, 1);
-      const width = clampDimension(item.width);
-      const height = clampDimension(item.height);
-      const crop = normalizeImageCrop(item.crop, originalWidth, originalHeight);
-      const mirrorHorizontal = Boolean(item.mirrorHorizontal);
-      const normalizedImageItem: ImageCanvasItem = {
-        ...item,
-        x: clampFinite(item.x, 0),
-        y: clampFinite(item.y, 0),
-        width,
-        height,
-        rotation: clampFinite(item.rotation, 0),
-        scaleX: normalizeScale(item.scaleX),
-        scaleY: normalizeScale(item.scaleY),
-        zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
-        locked: Boolean(item.locked),
-        lockAspectRatio: Boolean(item.lockAspectRatio),
-        hidden: Boolean(item.hidden),
-        opacity: clampOpacity(item.opacity),
-        shadow: normalizeShadow(item.shadow),
-        blurRadius: clampFinite(item.blurRadius ?? 0, 0, 0),
-        originalWidth,
-        originalHeight,
-        crop,
-        sourceTransform: normalizeImageSourceTransform(
-          item.sourceTransform,
-          crop,
-          width,
-          height,
-          mirrorHorizontal,
-          originalWidth,
-          originalHeight,
-        ),
-        mirrorHorizontal,
-        preserveAspectRatio: Boolean(item.preserveAspectRatio),
-        adjustments: normalizeImageAdjustments(item.adjustments),
-      };
-      return normalizedImageItem;
-    }
-    case 'rectangle': {
-      const normalizedRectangleItem: RectangleCanvasItem = {
-        ...item,
-        ...normalizeGradientFill(item),
-        x: clampFinite(item.x, 0),
-        y: clampFinite(item.y, 0),
-        width: clampDimension(item.width),
-        height: clampDimension(item.height),
-        rotation: clampFinite(item.rotation, 0),
-        scaleX: normalizeScale(item.scaleX),
-        scaleY: normalizeScale(item.scaleY),
-        zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
-        locked: Boolean(item.locked),
-        lockAspectRatio: Boolean(item.lockAspectRatio),
-        hidden: Boolean(item.hidden),
-        opacity: clampOpacity(item.opacity),
-        shadow: normalizeShadow(item.shadow),
-        blurRadius: clampFinite(item.blurRadius ?? 0, 0, 0),
-        strokeWidth: clampFinite(item.strokeWidth, 0, 0),
-        cornerRadius: clampFinite(item.cornerRadius, 0, 0),
-      };
-      return normalizedRectangleItem;
-    }
-    case 'ellipse': {
-      const normalizedEllipseItem: EllipseCanvasItem = {
-        ...item,
-        ...normalizeGradientFill(item),
-        x: clampFinite(item.x, 0),
-        y: clampFinite(item.y, 0),
-        width: clampDimension(item.width),
-        height: clampDimension(item.height),
-        rotation: clampFinite(item.rotation, 0),
-        scaleX: normalizeScale(item.scaleX),
-        scaleY: normalizeScale(item.scaleY),
-        zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
-        locked: Boolean(item.locked),
-        lockAspectRatio: Boolean(item.lockAspectRatio),
-        hidden: Boolean(item.hidden),
-        opacity: clampOpacity(item.opacity),
-        shadow: normalizeShadow(item.shadow),
-        blurRadius: clampFinite(item.blurRadius ?? 0, 0, 0),
-        strokeWidth: clampFinite(item.strokeWidth, 0, 0),
-      };
-      return normalizedEllipseItem;
-    }
-    case 'ngon': {
-      const normalizedNgonItem: NgonCanvasItem = {
-        ...item,
-        ...normalizeGradientFill(item),
-        x: clampFinite(item.x, 0),
-        y: clampFinite(item.y, 0),
-        width: clampDimension(item.width),
-        height: clampDimension(item.height),
-        rotation: clampFinite(item.rotation, 0),
-        scaleX: normalizeScale(item.scaleX),
-        scaleY: normalizeScale(item.scaleY),
-        zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
-        locked: Boolean(item.locked),
-        lockAspectRatio: Boolean(item.lockAspectRatio),
-        hidden: Boolean(item.hidden),
-        opacity: clampOpacity(item.opacity),
-        shadow: normalizeShadow(item.shadow),
-        blurRadius: clampFinite(item.blurRadius ?? 0, 0, 0),
-        strokeWidth: clampFinite(item.strokeWidth, 0, 0),
-        sides: Math.max(3, Math.trunc(clampFinite(item.sides, 6, 3))),
-      };
-      return normalizedNgonItem;
-    }
-    case 'polygon': {
-      // Vertices are the geometry source of truth: clamp them finite, rebuild
-      // them from the item's box if the list degenerated below the floor (a
-      // rectangle ring when closed, the box's diagonal when open), and
-      // re-derive the AABB in x/y/width/height.
-      const closed = item.closed !== false;
-      const boxX = clampFinite(item.x, 0);
-      const boxY = clampFinite(item.y, 0);
-      const boxWidth = clampDimension(item.width);
-      const boxHeight = clampDimension(item.height);
-      const fallbackVertices = closed
-        ? rectanglePolygonVertices(boxX, boxY, boxWidth, boxHeight)
-        : [
-            { x: boxX, y: boxY },
-            { x: boxX + boxWidth, y: boxY + boxHeight },
-          ];
-      const clampedVertices = (Array.isArray(item.vertices) ? item.vertices : []).map(
-        (vertex) => ({
-          x: clampFinite(vertex?.x, 0),
-          y: clampFinite(vertex?.y, 0),
-        }),
-      );
-      const vertices =
-        clampedVertices.length >= polygonMinVertices(closed) ? clampedVertices : fallbackVertices;
-      const normalizedPolygonItem: PolygonCanvasItem = {
-        ...item,
-        ...normalizeGradientFill(item),
-        ...polygonBounds(vertices),
-        // Rotation is not part of the polygon model (rotating rewrites the
-        // vertices instead), so it pins at 0.
-        rotation: 0,
-        // Nor is a scale: the vertices are the shape as it is drawn and the
-        // box is their bounds, so it pins at 1. No control sets one, and one
-        // kept from a file would make the frame and the hit area a different
-        // size from the shape.
-        scaleX: 1,
-        scaleY: 1,
-        zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
-        locked: Boolean(item.locked),
-        lockAspectRatio: Boolean(item.lockAspectRatio),
-        hidden: Boolean(item.hidden),
-        opacity: clampOpacity(item.opacity),
-        shadow: normalizeShadow(item.shadow),
-        blurRadius: clampFinite(item.blurRadius ?? 0, 0, 0),
-        // A line is only its stroke, so it never goes to 0; a closed polygon
-        // can drop its outline entirely.
-        strokeWidth: closed ? clampFinite(item.strokeWidth, 0, 0) : clampLineStrokeWidth(item.strokeWidth),
-        vertices,
-        closed,
-        curveRadius: clampFinite(item.curveRadius ?? 0, 0, 0),
-      };
-      return normalizedPolygonItem;
-    }
-    case 'line': {
-      const startX = clampFinite(item.startX, item.x);
-      const startY = clampFinite(item.startY, item.y);
-      const endX = clampFinite(item.endX, item.x + item.width);
-      const endY = clampFinite(item.endY, item.y + item.height);
-      // Drop the old endpoint fields; the vertices carry them from here on.
-      const legacyRest: Omit<LegacyLineCanvasItem, 'startX' | 'startY' | 'endX' | 'endY'> &
-        Partial<LegacyLineCanvasItem> = { ...item };
-      delete legacyRest.startX;
-      delete legacyRest.startY;
-      delete legacyRest.endX;
-      delete legacyRest.endY;
-      const vertices = [
-        { x: startX, y: startY },
-        { x: endX, y: endY },
-      ];
-      const normalizedLineItem: PolygonCanvasItem = {
-        ...legacyRest,
-        kind: 'polygon',
-        ...polygonBounds(vertices),
-        // Part of the polygon model, never painted on an open chain.
-        fill: '#f97316',
-        secondaryFill: '#0840e9',
-        gradientEnabled: false,
-        gradientAngle: 0,
-        rotation: 0,
-        scaleX: 1,
-        scaleY: 1,
-        zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
-        locked: Boolean(item.locked),
-        lockAspectRatio: Boolean(item.lockAspectRatio),
-        hidden: Boolean(item.hidden),
-        opacity: clampOpacity(item.opacity),
-        shadow: normalizeShadow(item.shadow),
-        blurRadius: clampFinite(item.blurRadius ?? 0, 0, 0),
-        // A line saved in the old format was never drawn thinner than 1.
-        strokeWidth: clampDimension(item.strokeWidth),
-        vertices,
-        closed: false,
-        curveRadius: 0,
-      };
-      return normalizedLineItem;
-    }
-    case 'generator': {
-      const normalizedGeneratorItem: GeneratorCanvasItem = {
-        ...item,
-        // A generator covers the canvas: it is drawn from the origin,
-        // unturned and unscaled, so its box is pinned there. No control moves,
-        // turns or scales one, but a file, a favourite or an older Duplicate
-        // can hold a position, a turn or a scale, and anything that reads the
-        // box (the SVG export, hit testing) would then disagree with the
-        // canvas. Its size is the canvas's (see `normalizeProjectDocument`).
-        x: 0,
-        y: 0,
-        width: clampDimension(item.width),
-        height: clampDimension(item.height),
-        rotation: 0,
-        scaleX: 1,
-        scaleY: 1,
-        zIndex: Math.max(0, Math.trunc(clampFinite(item.zIndex, 0, 0))),
-        locked: Boolean(item.locked),
-        lockAspectRatio: Boolean(item.lockAspectRatio),
-        hidden: Boolean(item.hidden),
-        opacity: clampOpacity(item.opacity),
-        shadow: normalizeShadow(item.shadow),
-        blurRadius: clampFinite(item.blurRadius ?? 0, 0, 0),
-        seed: clampFinite(item.seed, 0),
-        generatorParams: normalizeGeneratorParams(item.generatorParams),
-      };
-      return normalizedGeneratorItem;
-    }
+    case 'text':
+      return normalizeText(item, noteField);
+    case 'image':
+      return normalizeImage(item, noteField);
+    case 'rectangle':
+      return normalizeRectangle(item, noteField);
+    case 'ellipse':
+      return normalizeEllipse(item, noteField);
+    case 'ngon':
+      return normalizeNgon(item, noteField);
+    case 'polygon':
+      return normalizePolygon(item, noteField);
+    case 'line':
+      return normalizeLegacyLine(item, noteField);
+    case 'generator':
+      return normalizeGenerator(item, noteField);
   }
 }
 
-function normalizeCanvasNode(node: CanvasNode): CanvasNode {
-  if (isGroupNode(node)) {
+function normalizeCanvasNode(node: FileNode, note: NoteClamped): CanvasNode {
+  if (node.kind === 'group') {
+    const noteField = noteFor(node, note);
     const normalizedGroupNode: GroupNode = {
-      id: typeof node.id === 'string' && node.id.length > 0 ? node.id : crypto.randomUUID(),
+      id: nonEmpty(node.id, noteField, 'id') ?? crypto.randomUUID(),
       kind: 'group',
-      name: typeof node.name === 'string' && node.name.length > 0 ? node.name : 'Group',
+      name: nonEmpty(node.name, noteField, 'name') ?? 'Group',
       locked: Boolean(node.locked),
       hidden: Boolean(node.hidden),
-      opacity: clampOpacity(node.opacity),
-      children: Array.isArray(node.children) ? node.children.map(normalizeCanvasNode) : [],
+      opacity: clampOpacity(node.opacity, noteField),
+      children: Array.isArray(node.children) ? node.children.map((child) => normalizeCanvasNode(child, note)) : [],
     };
     return normalizedGroupNode;
   }
-  return normalizeCanvasItem(node);
-}
-
-function normalizeCanvasNodes(nodes: CanvasNode[]): CanvasNode[] {
-  return normalizeLeafZIndices(nodes.map(normalizeCanvasNode));
+  return normalizeCanvasItem(node, note);
 }
 
 function normalizeDocumentFonts(
@@ -580,17 +661,24 @@ function normalizeDocumentFonts(
   return fonts.filter((font) => isUsed(font.family));
 }
 
-type ProjectInput = Partial<ProjectDocument> | undefined;
+// A file as the schema accepted it, or a document the editor already holds,
+// which is one too. Anything left out takes the new document's value.
+type ProjectInput = Partial<FileDocument> | undefined;
 
+/**
+ * The document a file or a command describes, with every value in its range.
+ * `note` hears of each value that was not (see `NoteClamped`).
+ */
 export function normalizeProjectDocument(
-  input: ProjectInput
+  input: ProjectInput,
+  note: NoteClamped = ignoreClamps,
 ): ProjectDocument {
   const baseDocument = createDefaultProjectDocument();
   const projectInput = input ?? {};
   const rawNodes = projectInput.nodes ?? [];
   const canvas = {
-    width: normalizeCanvasDimension(input?.canvas?.width ?? baseDocument.canvas.width),
-    height: normalizeCanvasDimension(input?.canvas?.height ?? baseDocument.canvas.height),
+    width: normalizeCanvasDimension(input?.canvas?.width ?? baseDocument.canvas.width, note, 'canvas width'),
+    height: normalizeCanvasDimension(input?.canvas?.height ?? baseDocument.canvas.height, note, 'canvas height'),
     presetId:
       typeof input?.canvas?.presetId === 'string' ? input.canvas.presetId : undefined,
   };
@@ -599,7 +687,7 @@ export function normalizeProjectDocument(
   // was made on; the canvas would draw it full-size while the SVG export and
   // hit testing read the stale box.
   const normalizedNodes = updateGeneratorItemSizes(
-    normalizeCanvasNodes(rawNodes),
+    rawNodes.map((node) => normalizeCanvasNode(node, note)),
     canvas.width,
     canvas.height,
   );

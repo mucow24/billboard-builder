@@ -36,7 +36,6 @@ test.describe('rotated group browser geometry', () => {
           y: 140,
           width: 120,
           height: 64,
-          zIndex: 0,
         }),
         createRectangleFixture({
           id: 'second',
@@ -46,7 +45,6 @@ test.describe('rotated group browser geometry', () => {
           height: 58,
           fill: '#0ea5e9',
           stroke: '#0369a1ff',
-          zIndex: 1,
         }),
       ]),
       'rotated-group-geometry.json'
@@ -128,7 +126,6 @@ test.describe('rotated group browser geometry', () => {
           y: 120,
           width: 100,
           height: 50,
-          zIndex: 0,
         }),
         createLineFixture({
           id: 'line-b',
@@ -140,7 +137,6 @@ test.describe('rotated group browser geometry', () => {
           y: 120,
           width: 110,
           height: 90,
-          zIndex: 1,
         }),
         createRectangleFixture({
           id: 'rect-c',
@@ -150,7 +146,6 @@ test.describe('rotated group browser geometry', () => {
           height: 70,
           fill: '#facc15',
           stroke: '#ca8a04ff',
-          zIndex: 2,
         }),
       ]),
       'mixed-rotated-group.json'

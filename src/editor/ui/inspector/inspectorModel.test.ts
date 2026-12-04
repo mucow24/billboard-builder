@@ -183,9 +183,8 @@ describe('inspectorModel', () => {
   });
 
   it('derives layer metadata from canvas items', () => {
-    const backItem = createRectangleItem({ zIndex: 0, fill: '#ff0000ff' });
+    const backItem = createRectangleItem({ fill: '#ff0000ff' });
     const frontItem = createTextItem({
-      zIndex: 2,
       text: 'Headline goes here and keeps going',
     });
     const imageItem = createImageItem({
@@ -194,7 +193,6 @@ describe('inspectorModel', () => {
       originalWidth: 20,
       originalHeight: 10,
     });
-    imageItem.zIndex = 1;
 
     expect(getLayerPrimaryLabel(backItem)).toBe('Rectangle');
     expect(getLayerSecondaryLabel(frontItem)).toContain('Headline goes here');

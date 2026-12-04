@@ -221,25 +221,6 @@ export function cloneCanvasNode(node: CanvasNode, offset = DUPLICATE_ITEM_OFFSET
   return { ...translateItem(node, offset, offset), id: crypto.randomUUID() };
 }
 
-export function normalizeLeafZIndices(nodes: CanvasNode[]): CanvasNode[] {
-  let nextZIndex = 0;
-
-  function assign(node: CanvasNode): CanvasNode {
-    if (isGroupNode(node)) {
-      return {
-        ...node,
-        children: node.children.map(assign),
-      };
-    }
-    return {
-      ...node,
-      zIndex: nextZIndex++,
-    };
-  }
-
-  return nodes.map(assign);
-}
-
 export function updateGeneratorItemSizes(
   nodes: CanvasNode[],
   width: number,

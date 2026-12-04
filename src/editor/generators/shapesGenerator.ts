@@ -4,7 +4,7 @@ import type { GeneratorSpec } from './index';
 
 export type ShapeTypeKey = 'rect' | 'diamond' | 'triangle' | 'circle' | 'bar';
 
-export interface ShapesGeneratorParams {
+export type ShapesGeneratorParams = {
   generatorType: 'shapes';
   accentColor: string;
   bandColorA: string;
@@ -18,7 +18,7 @@ export interface ShapesGeneratorParams {
   shapeOutline: number;
   shapeMix: number;
   seedOverride: number | null;
-}
+};
 
 const SHAPE_KEYS: ShapeTypeKey[] = ['rect', 'diamond', 'triangle', 'circle', 'bar'];
 
@@ -71,13 +71,13 @@ export const shapesGeneratorSpec: GeneratorSpec<ShapesGeneratorParams> = {
         { key: 'bar', icon: '▬', label: 'Bar' },
       ],
     },
-    { key: 'count', label: 'Count', tooltip: 'Number of shapes drawn.', type: 'range', min: 1, max: 256, step: 1, integer: true, textMin: 1, textMax: MAX_GENERATOR_COUNT },
-    { key: 'shapeMinSize', label: 'Min Size', tooltip: 'Smallest size a shape can be, in pixels.', type: 'range', min: 1, max: 384, step: 1, textMin: 1, textMax: Infinity },
-    { key: 'shapeMaxSize', label: 'Max Size', tooltip: 'Largest size a shape can be, in pixels.', type: 'range', min: 1, max: 384, step: 1, textMin: 1, textMax: Infinity },
-    { key: 'rotation', label: 'Rotation', tooltip: 'How far shapes are turned at random. 0 keeps them upright, 1 allows any angle.', type: 'range', min: 0, max: 1, step: 0.01, textMin: 0, textMax: 1 },
-    { key: 'opacity', label: 'Opacity', tooltip: 'Transparency of the shapes, from 0 (invisible) to 1 (solid).', type: 'range', min: 0, max: 1, step: 0.01, textMin: 0, textMax: 1 },
-    { key: 'shapeOutline', label: 'Outline Width', tooltip: 'Line thickness of the shapes drawn as outlines, in pixels.', type: 'range', min: 0, max: 24, step: 1, textMin: 0, textMax: Infinity },
-    { key: 'shapeMix', label: 'Fill Mix', tooltip: 'Share of shapes drawn solid rather than as outlines. 0 is all outlines, 1 is all solid.', type: 'range', min: 0, max: 1, step: 0.01, textMin: 0, textMax: 1 },
+    { key: 'count', label: 'Count', tooltip: 'Number of shapes drawn.', type: 'range', min: 1, max: 256, step: 1, integer: true, textMin: 1, textMax: MAX_GENERATOR_COUNT, fileMin: 0, fileMax: MAX_GENERATOR_COUNT },
+    { key: 'shapeMinSize', label: 'Min Size', tooltip: 'Smallest size a shape can be, in pixels.', type: 'range', min: 1, max: 384, step: 1, textMin: 1, textMax: Infinity, fileMin: 0 },
+    { key: 'shapeMaxSize', label: 'Max Size', tooltip: 'Largest size a shape can be, in pixels.', type: 'range', min: 1, max: 384, step: 1, textMin: 1, textMax: Infinity, fileMin: 0 },
+    { key: 'rotation', label: 'Rotation', tooltip: 'How far shapes are turned at random. 0 keeps them upright, 1 allows any angle.', type: 'range', min: 0, max: 1, step: 0.01, textMin: 0, textMax: 1, fileMin: 0 },
+    { key: 'opacity', label: 'Opacity', tooltip: 'Transparency of the shapes, from 0 (invisible) to 1 (solid).', type: 'range', min: 0, max: 1, step: 0.01, textMin: 0, textMax: 1, fileMin: 0, fileMax: 1 },
+    { key: 'shapeOutline', label: 'Outline Width', tooltip: 'Line thickness of the shapes drawn as outlines, in pixels.', type: 'range', min: 0, max: 24, step: 1, textMin: 0, textMax: Infinity, fileMin: 0 },
+    { key: 'shapeMix', label: 'Fill Mix', tooltip: 'Share of shapes drawn solid rather than as outlines. 0 is all outlines, 1 is all solid.', type: 'range', min: 0, max: 1, step: 0.01, textMin: 0, textMax: 1, fileMin: 0, fileMax: 1 },
     { key: 'seedOverride', label: 'Seed Override', tooltip: "Fix the random pattern to a number of your choice. Leave at 0 to use the item's own random pattern.", type: 'optionalNumber', min: 0 },
   ],
   createDefaultParams(): ShapesGeneratorParams {

@@ -54,7 +54,6 @@ function buildDocument() {
       createTextFixture({
         id: `emoji-case-${index}`,
         name: entry.id,
-        zIndex: index + 1,
         text: entry.text,
         // Barlow has none of these emoji.
         fontFamily: 'Barlow',
@@ -209,7 +208,6 @@ test.describe('emoji fallback', () => {
         createTextFixture({
           id: 'spaced-emoji',
           name: 'spaced emoji',
-          zIndex: 1,
           text: `A${thumbsUpMediumSkin}B${family}C`,
           fontFamily: 'Barlow',
           fontSize: 80,

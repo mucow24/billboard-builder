@@ -55,8 +55,7 @@
             "stripeGlow": 0.14,
             "seedOverride": null,
             "stripeCentered": true
-          },
-          "zIndex": 0
+          }
         },
         {
           "id": "gen-burst",
@@ -92,8 +91,7 @@
             "offsetX": 0,
             "offsetY": 0,
             "rotation": 0
-          },
-          "zIndex": 1
+          }
         },
         {
           "id": "gen-zigzags",
@@ -128,8 +126,7 @@
             "thickness": 8,
             "opacity": 0.85,
             "seedOverride": null
-          },
-          "zIndex": 2
+          }
         },
         {
           "id": "gen-flatGrid",
@@ -164,8 +161,7 @@
             "offsetX": 0,
             "offsetY": 0,
             "rotation": 0
-          },
-          "zIndex": 3
+          }
         },
         {
           "id": "gen-perspectiveGrid",
@@ -201,8 +197,7 @@
             "thickness": 2,
             "perspectiveThicknessFalloff": 0.5,
             "perspectiveRows": 16
-          },
-          "zIndex": 4
+          }
         },
         {
           "id": "gen-scanlines",
@@ -234,8 +229,7 @@
             "opacity": 1,
             "scanlineHeight": 5,
             "scanlineSpacing": 5
-          },
-          "zIndex": 5
+          }
         },
         {
           "id": "gen-noise",
@@ -265,8 +259,7 @@
             "generatorType": "noise",
             "intensity": 0.05,
             "seedOverride": null
-          },
-          "zIndex": 6
+          }
         },
         {
           "id": "gen-vignette",
@@ -295,8 +288,7 @@
           "generatorParams": {
             "generatorType": "vignette",
             "intensity": 0.12
-          },
-          "zIndex": 7
+          }
         },
         {
           "id": "gen-shapes",
@@ -342,8 +334,7 @@
             "shapeOutline": 6,
             "shapeMix": 0.7,
             "seedOverride": null
-          },
-          "zIndex": 8
+          }
         },
         {
           "id": "text-rich",
@@ -390,8 +381,7 @@
             "left": 16
           },
           "stroke": "#000000ff",
-          "strokeWidth": 3,
-          "zIndex": 9
+          "strokeWidth": 3
         },
         {
           "id": "rect",
@@ -422,8 +412,7 @@
           "gradientAngle": 0,
           "stroke": "#c2410cff",
           "strokeWidth": 4,
-          "cornerRadius": 12,
-          "zIndex": 10
+          "cornerRadius": 12
         },
         {
           "id": "ellipse",
@@ -453,8 +442,7 @@
           "gradientEnabled": true,
           "gradientAngle": 90,
           "stroke": "#0369a1ff",
-          "strokeWidth": 2,
-          "zIndex": 11
+          "strokeWidth": 2
         },
         {
           "id": "ngon",
@@ -485,8 +473,7 @@
           "gradientAngle": 0,
           "stroke": "#6d28d9ff",
           "strokeWidth": 5,
-          "sides": 7,
-          "zIndex": 12
+          "sides": 7
         },
         {
           "id": "polygon",
@@ -536,8 +523,7 @@
             }
           ],
           "closed": true,
-          "curveRadius": 10,
-          "zIndex": 13
+          "curveRadius": 10
         },
         {
           "id": "line",
@@ -583,8 +569,7 @@
             }
           ],
           "closed": false,
-          "curveRadius": 0,
-          "zIndex": 14
+          "curveRadius": 0
         },
         {
           "id": "image",
@@ -633,8 +618,7 @@
             "contrast": 60,
             "tintColor": "#ff00ff",
             "tintStrength": 25
-          },
-          "zIndex": 15
+          }
         }
       ]
     }

@@ -1,6 +1,6 @@
 import type { GeneratorFieldBoundsContext, GeneratorSpec } from './index';
 
-export interface FlatGridGeneratorParams {
+export type FlatGridGeneratorParams = {
   generatorType: 'flatGrid';
   accentColor: string;
   gridSpacingX: number;
@@ -9,7 +9,7 @@ export interface FlatGridGeneratorParams {
   offsetX: number;
   offsetY: number;
   rotation: number;
-}
+};
 
 // The grid repeats every `spacing` pixels, so one spacing of offset reaches
 // every position it can take.
@@ -26,9 +26,9 @@ export const flatGridGeneratorSpec: GeneratorSpec<FlatGridGeneratorParams> = {
   label: 'Flat Grid',
   fields: [
     { key: 'accentColor', label: 'Grid Color', tooltip: 'Color of the grid lines.', type: 'color' },
-    { key: 'gridSpacingX', label: 'Spacing X', tooltip: 'Distance between vertical lines, in pixels.', type: 'range', min: 8, max: 180, step: 1, textMin: 1, textMax: Infinity },
-    { key: 'gridSpacingY', label: 'Spacing Y', tooltip: 'Distance between horizontal lines, in pixels.', type: 'range', min: 8, max: 180, step: 1, textMin: 1, textMax: Infinity },
-    { key: 'thickness', label: 'Thickness', tooltip: 'Width of the grid lines, in pixels.', type: 'range', min: 1, max: 64, step: 1, textMin: 1, textMax: Infinity },
+    { key: 'gridSpacingX', label: 'Spacing X', tooltip: 'Distance between vertical lines, in pixels.', type: 'range', min: 8, max: 180, step: 1, textMin: 1, textMax: Infinity, fileMin: 1 },
+    { key: 'gridSpacingY', label: 'Spacing Y', tooltip: 'Distance between horizontal lines, in pixels.', type: 'range', min: 8, max: 180, step: 1, textMin: 1, textMax: Infinity, fileMin: 1 },
+    { key: 'thickness', label: 'Thickness', tooltip: 'Width of the grid lines, in pixels.', type: 'range', min: 1, max: 64, step: 1, textMin: 1, textMax: Infinity, fileMin: 0 },
     { key: 'offsetX', label: 'Offset X', tooltip: 'Slide the grid sideways, in pixels. The grid repeats, so the slider covers one Spacing X.', type: 'range', min: 0, max: 40, step: 1, textMin: -Infinity, textMax: Infinity, getBounds: offsetXBounds },
     { key: 'offsetY', label: 'Offset Y', tooltip: 'Slide the grid up or down, in pixels. The grid repeats, so the slider covers one Spacing Y.', type: 'range', min: 0, max: 40, step: 1, textMin: -Infinity, textMax: Infinity, getBounds: offsetYBounds },
     { key: 'rotation', label: 'Rotation', tooltip: 'Turn the grid around the center of the canvas, in degrees.', type: 'range', min: -180, max: 180, step: 1, textMin: -Infinity, textMax: Infinity },

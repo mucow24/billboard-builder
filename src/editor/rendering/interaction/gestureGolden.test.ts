@@ -212,9 +212,9 @@ class Golden {
 // The scene
 
 const SIBLINGS: CanvasItem[] = [
-  createRectangleItem({ id: 'sib-rect', x: 620, y: 90, width: 150, height: 100, zIndex: 1 }),
-  createTextItem({ id: 'sib-text', x: 100, y: 560, width: 320, height: 96, zIndex: 2 }),
-  createEllipseItem({ id: 'sib-ellipse', x: 820, y: 480, width: 160, height: 90, rotation: 30, zIndex: 3 }),
+  createRectangleItem({ id: 'sib-rect', x: 620, y: 90, width: 150, height: 100 }),
+  createTextItem({ id: 'sib-text', x: 100, y: 560, width: 320, height: 96 }),
+  createEllipseItem({ id: 'sib-ellipse', x: 820, y: 480, width: 160, height: 90, rotation: 30 }),
 ];
 
 const IMAGE_SOURCE = { src: 'data:,', mimeType: 'image/png', originalWidth: 400, originalHeight: 300 };
