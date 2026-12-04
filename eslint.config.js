@@ -232,6 +232,8 @@ export default tseslint.config(
       'tmp',
       // Spike records, frozen as they were measured: in no tsconfig, not checked.
       'docs/spikes/**',
+      // The A6 proof's plug-in, kept with its superseded record (the text rasteriser is gone).
+      'docs/reviews/a6-proof/**',
     ],
   },
   {
