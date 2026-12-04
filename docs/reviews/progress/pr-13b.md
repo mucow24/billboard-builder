@@ -64,6 +64,14 @@ Every title of `useCanvasInteractionSession.test.tsx` at E9's base (today 115 st
 - **D5.** 4.5 is built behaviour-neutral first: today's chorded rule (any button's release ends the gesture), through mapping a `pointermove` that releases a button to a release. Golden rows pin the chord first: a second button down mid-drag; a second button up mid-drag; the first button up while the second is held. "The drag runs until the last button is up" is Mike's choice; if he takes it, it is its own declared commit, with `contextmenu` prevented while a gesture runs.
 - **D6.** The four overlay files outside the required-parameter rule (`PixiSelectionOverlay.tsx`, `PixiImageCropOverlay.tsx`, `hoverOutline.ts`, `overlayGeometry.ts`) come under it in 4.5; any file 4.5 does not touch is recorded in 5.3 as a deliberate limit, with its reason.
 
+## Transitional writes outside dispatch
+
+Accepted until E8b and E8c (planning session, on E8a). When E8c ends nothing outside the dispatch writes the machine state, proved by something that fails if such a write returns (the state setter kept out of reach of the hook's other code, or a test), not by a comment. Each is ticked off by the step that removes it.
+
+- [ ] The frame refit: a React effect in the hook writes `state.frame` (E8b: context-changed rule 2).
+- [ ] The drill source: the press handlers and `handleItemDoubleClick` write `state.drilldownSource` (E8c: the press moves into step).
+- [ ] `ctx.cropPreview`: the crop preview stands in for crop mode, which is outside the state (E8b: crop mode moves in).
+
 ## Ledger
 
 | Step | Commit | Checks | Open |
@@ -72,3 +80,4 @@ Every title of `useCanvasInteractionSession.test.tsx` at E9's base (today 115 st
 | Step list | `89f8641` | Docs only. | The planning session checks it against the types document's R1 to R14. |
 | E8a (1) step | `dab5ed7` | Typecheck, lint, every test under `src/editor/rendering` and `src/editor/document` (71 files, 1,466 tests), `gesture.test.ts` (22 rows, each played twice). | Declared difference 6 lands here, not in (2): the create builders take the id (D4), so the hook mints it in this commit. |
 | E8a (2) the hook dispatches | `26a5ebe` | Typecheck, lint, both knip runs, every test under `src/editor/rendering` with `lintGuards` and `docs`; the hook test untouched (121 tests), the golden table unchanged. | Declared differences 1, 2 and 6. Transitional until E8b and E8c: the frame refit effect and the press handlers' drill source write the machine state directly; `ctx.cropPreview` until crop mode is in the state. By the guides rule, a session's start reports its empty guides, and a release with nothing held reports none. e2e not run here (the gate). |
+| E8a: guides after every ending | this commit | `useCanvasInteractionSession.render.test.tsx` (6 tests), typecheck, lint. | Guides are empty after the stage's release, a release only the window hears, and a lost release (blur, pointercancel, a move with no button): already so, nothing to fix. The empty report at a session's start costs the guides state's owner no render of its own (it lands in the render that draws the session), but it replaces the owner's empty array with another, so a reader of that state sees a new value in that render: reported, not changed. |
