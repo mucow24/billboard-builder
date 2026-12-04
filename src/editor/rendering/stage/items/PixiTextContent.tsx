@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { CanvasTextMetrics } from 'pixi.js';
+import { AlphaFilter, CanvasTextMetrics } from 'pixi.js';
 import type { FillGradient, Graphics, Sprite, Texture } from 'pixi.js';
 
 import { usesBold } from '../../../document/boldWeight';
@@ -352,11 +352,20 @@ export const PixiTextContent = memo(function PixiTextContent({
   // contours instead, in the place of the outline's Pixi texts (above the
   // shadow, under every fill).
   const stroke = textStrokeOf(item);
+  const decorations = fragments?.decorations ?? [];
+  // A see-through outline of glyphs and of lines is drawn opaque and faded
+  // once, as a whole, so that it is no darker where the two cross (B22).
+  const fadedOutline = stroke && stroke.alpha < 1 && decorations.length > 0 ? stroke.alpha : null;
+  const outlineFade = useMemo(
+    () => (fadedOutline === null ? null : [new AlphaFilter({ alpha: fadedOutline, resolution: 'inherit', antialias: 'inherit' })]),
+    [fadedOutline],
+  );
+  const outlineStroke = stroke && outlineFade ? { ...stroke, alpha: 1 } : stroke;
   const outlineShapes = useVectorOutlineShapes(item, fontRegistrations);
   const firstFill = layers.find((layer) => layer.key === 'fill' || layer.key.startsWith('fill:'));
   const vectorOutline =
-    stroke && outlineShapes && firstFill ? (
-      <VectorTextOutline key="vector-outline" shapes={outlineShapes} stroke={stroke} fill={firstFill} />
+    outlineStroke && outlineShapes && firstFill ? (
+      <VectorTextOutline key="vector-outline" shapes={outlineShapes} stroke={outlineStroke} fill={firstFill} />
     ) : null;
   const firstStroke = layers.findIndex(isStrokeLayer);
   const shown = vectorOutline ? layers.filter((layer) => !isStrokeLayer(layer)) : layers;
@@ -365,7 +374,6 @@ export const PixiTextContent = memo(function PixiTextContent({
   const under = vectorOutline
     ? Math.max(0, firstStroke)
     : shown.reduce((count, layer, index) => (isStrokeLayer(layer) ? index + 1 : count), 0);
-  const decorations = fragments?.decorations ?? [];
 
   // A see-through gradient is faded by a mask of its own strip; a text whose
   // strip is not made yet (the render before the layout effect, never
@@ -383,6 +391,11 @@ export const PixiTextContent = memo(function PixiTextContent({
     }
     return <PixiTextOf key={layer.key} layer={layer} style={layer.style} mask={null} />;
   };
+  const outline = [
+    ...shown.slice(0, under).map((layer) => pixiTextOf(outlineFade ? { ...layer, alpha: 1 } : layer)),
+    vectorOutline,
+    outlineStroke ? <TextDecorations key="outline-lines" item={item} rects={decorations} stroke={outlineStroke} /> : null,
+  ];
   return (
     <>
       {fragments?.shadow ? (
@@ -392,9 +405,7 @@ export const PixiTextContent = memo(function PixiTextContent({
           fontsKey={`${fontRegistrations}:${document.fonts?.size ?? 0}`}
         />
       ) : null}
-      {shown.slice(0, under).map(pixiTextOf)}
-      {vectorOutline}
-      {stroke ? <TextDecorations item={item} rects={decorations} stroke={stroke} /> : null}
+      {outlineFade ? <pixiContainer filters={outlineFade}>{outline}</pixiContainer> : outline}
       {shown.slice(under).map(pixiTextOf)}
       <TextDecorations item={item} rects={decorations} />
     </>

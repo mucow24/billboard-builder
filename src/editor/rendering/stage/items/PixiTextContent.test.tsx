@@ -80,6 +80,24 @@ describe('PixiTextContent', () => {
     expect(propsOf(outlined, 'pixitext').map((props) => Boolean(props.mask))).toEqual([false, false, true]);
   });
 
+  // B22: the outline of the glyphs and of an underline are faded once, as a
+  // whole, so that a see-through outline is no darker where they cross.
+  it('fades a see-through outline of glyphs and lines once, together, and an opaque one not at all', () => {
+    const underlined = { ...item, text: 'gyp', underline: true, stroke: '#ff000080', strokeWidth: 4 };
+    const { container } = render(show(underlined));
+    const groups = propsOf(container, 'pixicontainer');
+    expect(groups).toHaveLength(1);
+    const [fade] = groups[0].filters as { alpha: number }[];
+    expect(fade.alpha).toBeCloseTo(0.5, 2);
+    const group = container.querySelector<HTMLElement>('pixicontainer')!;
+    expect(propsOf(group, 'pixitext').map((props) => props.alpha)).toEqual([1]);
+    expect(propsOf(group, 'pixigraphics').map((props) => props.alpha)).toEqual([1]);
+    // The fill and its lines are outside it.
+    expect(propsOf(container, 'pixitext')).toHaveLength(2);
+    const opaque = render(show({ ...underlined, stroke: '#ff0000' })).container;
+    expect(opaque.querySelectorAll('pixicontainer')).toHaveLength(0);
+  });
+
   // B25: a drag gives the item a new place on every step, which draws nothing
   // new; a new style would have Pixi rasterise the text again.
   it('gives Pixi the same styles when the item is only moved or turned, and new ones when it changes', () => {
