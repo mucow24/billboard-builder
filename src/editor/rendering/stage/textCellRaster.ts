@@ -27,6 +27,21 @@ export interface PixiTextInput {
   resolution: number;
 }
 
+/**
+ * An image the stage draws for a text item beside its Pixi texts, which is
+ * part of the text today: the shadow of tagged text (`richTextShadow`), a
+ * sprite under all of its fragments.
+ */
+export interface PixiImageInput {
+  canvas: HTMLCanvasElement;
+  /** Where the image's top left corner is in the item, in px. */
+  x: number;
+  y: number;
+  alpha: number;
+  /** Texels per px. */
+  resolution: number;
+}
+
 /** What a rasteriser is given for one text item. */
 export interface TextCellInput {
   /** The item as the stage draws it. */
@@ -38,6 +53,8 @@ export interface TextCellInput {
    * clamp included). Pixi's side of the comparison is drawn from these.
    */
   pixiTexts: readonly PixiTextInput[];
+  /** The item's images that are drawn under its Pixi texts (see `PixiImageInput`), lowest first. */
+  pixiImages: readonly PixiImageInput[];
 }
 
 /** A text item drawn into a canvas. */
@@ -76,17 +93,27 @@ function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
 /**
  * Pixi's side: every Pixi text of the item drawn by Pixi's generator, as the
  * renderer would upload it, and laid one over the other where the stage
- * places them, each with its own alpha. All of an item's texts share one
- * resolution in the stage; a cell where they do not is refused.
+ * places them, each with its own alpha, over the item's images (the shadow
+ * of tagged text). All of an item's texts and images share one resolution in
+ * the stage; a cell where they do not is refused.
  */
-export function pixiGeneratorRasteriser({ pixiTexts }: TextCellInput): TextCellRaster | null {
+export function pixiGeneratorRasteriser({ pixiTexts, pixiImages }: TextCellInput): TextCellRaster | null {
   if (pixiTexts.length === 0) return null;
   const resolution = pixiTexts[0].resolution;
-  if (pixiTexts.some((text) => text.resolution !== resolution)) {
-    throw new Error(`proof kit: the item's texts have different resolutions (${pixiTexts.map((t) => t.resolution).join(', ')})`);
+  if ([...pixiTexts, ...pixiImages].some((text) => text.resolution !== resolution)) {
+    throw new Error(
+      `proof kit: the item's texts and images have different resolutions (${[...pixiTexts, ...pixiImages].map((t) => t.resolution).join(', ')})`,
+    );
   }
 
-  const pieces = pixiTexts.map((text) => {
+  // The images go under the texts, as the stage draws them, on whole texels.
+  const images = pixiImages.map((image) => ({
+    canvas: image.canvas,
+    left: Math.round(image.x * resolution),
+    top: Math.round(image.y * resolution),
+    alpha: image.alpha,
+  }));
+  const texts = pixiTexts.map((text) => {
     const { canvasAndContext, frame } = CanvasTextGenerator.getCanvasAndContext({
       text: text.text,
       style: text.style,
@@ -105,6 +132,7 @@ export function pixiGeneratorRasteriser({ pixiTexts }: TextCellInput): TextCellR
     };
   });
 
+  const pieces = [...images, ...texts];
   const left = Math.min(...pieces.map((piece) => piece.left));
   const top = Math.min(...pieces.map((piece) => piece.top));
   const right = Math.max(...pieces.map((piece) => piece.left + piece.canvas.width));

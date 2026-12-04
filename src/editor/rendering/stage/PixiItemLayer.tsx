@@ -70,7 +70,7 @@ import { useImageElement } from '../useImageElement';
 import { useSvgImageCanvas } from '../useSvgImageCanvas';
 import { computeSvgPixelScale } from './svgRasterScale';
 import { drawnCanvasTexture } from './drawnCanvasTexture';
-import { rasteriseRichTextShadow } from './richTextShadow';
+import { RICH_TEXT_SHADOW_LABEL, rasteriseRichTextShadow } from './richTextShadow';
 import { shadowPaintOf } from '../../color/shadowPaint';
 import { shadowScreenOffset } from './shadowPaint';
 import {
@@ -655,6 +655,7 @@ function RichTextShadow({
   return (
     <pixiSprite
       key={shadow.texture.uid}
+      label={RICH_TEXT_SHADOW_LABEL}
       texture={shadow.texture}
       x={shadow.x}
       y={shadow.y}

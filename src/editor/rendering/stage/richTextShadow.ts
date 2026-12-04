@@ -63,6 +63,12 @@ export interface RichTextShadowInput {
   requestedResolution: number;
 }
 
+/**
+ * The label of the sprite that shows the shadow, so that the proof kit's
+ * text-cells command (`textCellRaster`) can draw it on Pixi's side.
+ */
+export const RICH_TEXT_SHADOW_LABEL = 'rich-text-shadow';
+
 export interface RichTextShadowImage {
   canvas: HTMLCanvasElement;
   /** Where the canvas goes, in px of the item. */

@@ -22,6 +22,7 @@ import { getMaxTextureSize } from '../../geometry/rasterCaps';
 import type { BBTestApi } from './canvasTestApi';
 import { plugInName, rasteriseTextCell } from './proofPlugIn';
 import { fontOutlinesSettled } from '../../text/fontOutlines';
+import { RICH_TEXT_SHADOW_LABEL } from './richTextShadow';
 import { pairOnOneGrid, pixiGeneratorRasteriser, type TextCellPair, type TextCellInput } from './textCellRaster';
 
 /** An area of the canvas, in canvas px. */
@@ -96,6 +97,10 @@ function textCellInput(
   const itemContainer = container?.getChildByLabel(itemId, true);
   if (!item || !itemContainer) throw new Error(`proof kit: no text item "${itemId}" on the stage`);
   const texts = itemContainer.children.filter((child): child is Text => child instanceof Text);
+  // Tagged text's shadow is a sprite of its own, under every fragment: part of the text.
+  const images = itemContainer.children.filter(
+    (child): child is Sprite => child instanceof Sprite && child.label === RICH_TEXT_SHADOW_LABEL,
+  );
   return {
     input: {
       item,
@@ -108,9 +113,16 @@ function textCellInput(
         alpha: text.alpha,
         resolution: text.resolution,
       })),
+      pixiImages: images.map((sprite) => ({
+        canvas: sprite.texture.source.resource as HTMLCanvasElement,
+        x: sprite.x,
+        y: sprite.y,
+        alpha: sprite.alpha,
+        resolution: sprite.texture.source.resolution,
+      })),
     },
     notCompared: itemContainer.children
-      .filter((child) => !(child instanceof Text))
+      .filter((child) => !(child instanceof Text) && !images.includes(child as Sprite))
       .map((child) => (child instanceof Sprite ? 'sprite' : child instanceof Graphics ? 'graphics' : 'container')),
   };
 }

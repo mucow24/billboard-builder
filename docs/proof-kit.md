@@ -54,7 +54,10 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   Pixi's generator again, which must show no difference. The run's build
   takes the module into the page (`proofPlugIn` in `vite.config.ts`), so
   what it imports from `src/` (Pixi, the font registry, the text layout) is
-  the page's one copy, in the state the page left it.
+  the page's one copy, in the state the page left it. Pixi's side is the
+  item's Pixi texts and, for tagged text, the sprite of its one shadow
+  (`RICH_TEXT_SHADOW_LABEL`); underlines, strikethroughs and the outline of
+  faked bold are drawn by other objects and are not compared.
 - `npm run proof:perf` measures today's text path on the integrated GPU
   (Chromium's own choice of GPU: its config, `playwright.perf.config.ts`,
   drops `--force_high_performance_gpu`), three times: the frame in which a
