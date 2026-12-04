@@ -264,8 +264,8 @@ describe('documentToSvg — image', () => {
     const svg = svgOf([
       imageWith({ adjustments: { brightness: 120, contrast: 50, tintColor: '#ff0000', tintStrength: 50 } }),
     ]);
-    expect(framedImage(svg).picture?.filter).toBe('url(#adj-img)');
-    const filter = new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector('filter#adj-img');
+    const filterId = framedImage(svg).picture?.filter?.match(/^url\(#(adj-\d+)\)$/)?.[1];
+    const filter = new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector(`filter#${filterId}`);
     expect(filter?.getAttribute('color-interpolation-filters')).toBe('sRGB');
     const matrices = Array.from(filter?.querySelectorAll('feColorMatrix') ?? [], (m) => m.getAttribute('values'));
     // Brightness +0.2, then half way to red.
@@ -296,9 +296,9 @@ describe('documentToSvg — gradient fills', () => {
         strokeWidth: 0,
       }),
     ]);
-    expect(svg).toContain('<linearGradient id="grad-g1"');
+    const id = svg.match(/fill="url\(#(grad-\d+)\)"/)?.[1];
+    expect(svg).toContain(`<linearGradient id="${id}"`);
     expect(svg).toContain('gradientUnits="userSpaceOnUse"');
-    expect(svg).toContain('fill="url(#grad-g1)"');
     expect(svg).toContain('<stop offset="0" stop-color="#000000"');
     expect(svg).toContain('<stop offset="1" stop-color="#ffffff"');
   });
@@ -326,12 +326,12 @@ describe('documentToSvg — shadow / blur filters', () => {
         shadow: { color: '#000000', blur: 4, offsetX: 2, offsetY: 3, opacity: 0.5 },
       }),
     ]);
-    expect(svg).toContain('<filter id="fx-s1"');
+    const id = svg.match(/filter="url\(#(fx-\d+)\)"/)?.[1];
+    expect(svg).toContain(`<filter id="${id}"`);
     expect(svg).toMatch(/<feDropShadow[^>]*dx="2"[^>]*dy="3"/);
     // As soft as the canvas draws it: 0.905 times the blur, plus 1.5.
     expect(svg).toMatch(/<feDropShadow[^>]*stdDeviation="5.12"/);
     expect(svg).toContain('flood-opacity="0.5"');
-    expect(svg).toContain('filter="url(#fx-s1)"');
   });
 
   it('leaves a shadow without blur sharp', () => {
@@ -349,7 +349,8 @@ describe('documentToSvg — shadow / blur filters', () => {
     const svg = svgOf([createRectangleItem({ id: 'b1', blurRadius: 6 })]);
     // As far as the canvas blurs: a standard deviation of 1.355 times the radius.
     expect(svg).toMatch(/<feGaussianBlur[^>]*stdDeviation="8.13"/);
-    expect(svg).toContain('filter="url(#fx-b1)"');
+    const id = svg.match(/filter="url\(#(fx-\d+)\)"/)?.[1];
+    expect(svg).toContain(`<filter id="${id}"`);
   });
 });
 
@@ -1092,5 +1093,82 @@ describe('documentToSvg — generator', () => {
     const group = svgOf([generator]).match(/<g transform="([^"]*)"[^>]*><image/);
 
     expect(group?.[1]).toBe('translate(0 0)');
+  });
+});
+
+describe('documentToSvg — definition ids', () => {
+  // An item id is any string, and two items can share one (a pasted file, a
+  // hand-edited one): none of it may reach an attribute.
+  const HOSTILE_ID = `a" onload="alert(1)" x='<&#)> b`;
+  const SHADOW = { color: '#000000', blur: 4, offsetX: 2, offsetY: 2, opacity: 0.5 };
+  const GRADIENT = { gradientEnabled: true, gradientAngle: 90, fill: '#ff000080', secondaryFill: '#0000ff' };
+  const OUTLINE = { stroke: '#00ff00ff', strokeWidth: 4 };
+
+  function hostileDocument(): ProjectDocument {
+    return docWith({
+      nodes: [
+        createRectangleItem({ id: HOSTILE_ID, ...GRADIENT, shadow: SHADOW, blurRadius: 2 }),
+        createRectangleItem({ id: HOSTILE_ID, ...GRADIENT, shadow: SHADOW }),
+        {
+          ...createImageItem({
+            src: 'data:image/png;base64,IMG',
+            mimeType: 'image/png',
+            originalWidth: 40,
+            originalHeight: 40,
+          }),
+          id: HOSTILE_ID,
+          adjustments: { brightness: 120, contrast: 50, tintColor: '#ff0000', tintStrength: 50 },
+        },
+        createTextItem({ id: HOSTILE_ID, text: 'AB', fontWeight: 'bold', ...GRADIENT, ...OUTLINE, shadow: SHADOW }),
+        createTextItem({
+          id: HOSTILE_ID,
+          text: 'a<b>b</b> <gradient start=#f00 end=#00f angle=90>cd</gradient>',
+          underline: true,
+          ...GRADIENT,
+          ...OUTLINE,
+          shadow: SHADOW,
+        }),
+      ],
+    });
+  }
+
+  function exportHostile() {
+    return documentToSvg(
+      hostileDocument(),
+      makeSvgDeps({
+        fontOutlines: {
+          getOutlineFont: () => ({ ok: true, font: fakeOutlineFont, synthetic: { bold: true, italic: false } }),
+        },
+      }),
+    ).svg;
+  }
+
+  it('numbers them, so an item id full of quotes and brackets reaches no attribute', () => {
+    const svg = exportHostile();
+    const parsed = new DOMParser().parseFromString(svg, 'image/svg+xml');
+
+    expect(parsed.querySelector('parsererror')).toBeNull();
+    expect(svg).not.toContain('onload');
+    expect(svg).not.toContain('alert');
+    const ids = Array.from(parsed.querySelectorAll('[id]'), (element) => element.id);
+    // Gradients, filters, image adjustments, faked-bold and outline masks.
+    expect(new Set(ids.map((id) => id.replace(/-\d+.*$/, '')))).toEqual(
+      new Set(['grad', 'fx', 'adj', 'bold', 'outline']),
+    );
+    for (const id of ids) expect(id).toMatch(/^[a-z]+-\d+(-[a-z]+)?$/);
+  });
+
+  it('keeps them unique when items share an id, and every reference finds its definition', () => {
+    const svg = exportHostile();
+    const ids = [...svg.matchAll(/ id="([^"]*)"/g)].map((match) => match[1]);
+
+    expect(new Set(ids).size).toBe(ids.length);
+    const references = [...svg.matchAll(/url\(#([^)]*)\)/g)].map((match) => match[1]);
+    expect(references.length).toBeGreaterThan(0);
+    for (const reference of references) expect(ids).toContain(reference);
+  });
+
+  it('starts again from 1 in every export', () => {
+    expect(exportHostile()).toBe(exportHostile());
   });
 });
