@@ -10,8 +10,9 @@ Every browser run was headless, through the e2e queue.
 | Tests first | `df49e660` | `tsc -p e2e`, eslint of the three files. On main: the unit tests fail for Rahkshi `B` (124.51 px) and Sarina `Y` (7.32 px); the e2e SVG case fails by 124 px (Rahkshi `B`) and 7 to 8 px (Sarina `Y`); the e2e canvas case finds the faked-bold outline 126 px past the fill on the left and -122 px on the right. | |
 | Fix | `bcdec7b4` | `src/editor/text` and `src/editor/io/svg` unit tests (43 files, 653 tests). | **Beyond the brief:** opentype.js 2.0.0 misreads the bearing of every glyph past the hmtx table's full metrics (`numberOfHMetrics`): it gives them the last full metric's bearing (`parseHmtxTableAll`). With its value the shift moved 3,015 glyphs that HarfBuzz and opentype.js had agreed on (Linefont, Kodchasan, BitcountSingle, CalSans, comic, edusong-big5). The fix reads those bearings from the file's hmtx table (`leftSideBearings`). For a font that is not a bare TrueType file (WOFF), those glyphs are left unmoved. |
 | A11 record rerun | `6e19fa46` | `node docs/reviews/a11-contour-equality.mjs`, with the script taking the outlines as `glyphPath` does. | **0 of the 442 still differ**, and no other glyph changed: 1,105 differ, all float rounding (at most 0.05 units), as before. The record's first line still says "harfbuzzjs 15.0.0" (the script writes `hb.versionString()`, which is HarfBuzz's version); another PR corrects that wording and may conflict with this rerun. |
-| e2e after the fix | this commit | `-g "left side bearing"`: 2 passed. Targeted specs `export-svg`, `text-stroke`, `export-svg-filter`, `bold-weight`, `emoji-fallback`, `rich-text`, `--retries=0`: 28 passed. | |
-| Full checks | this commit | Queue quiet first. `npm run typecheck`, `npm run lint` (eslint and CSS), `npx knip`, `npx knip --production`: nothing reported. `npm test` with coverage: 261 files, 4,340 tests, all pass. | Two short unit runs (one file, then `src/editor/text` with `src/editor/io/svg`) started while another session's `e2e --forbid-only` held the queue: my mistake; the full run waited for a quiet queue. |
+| e2e after the fix | `9913ab9d` | `-g "left side bearing"`: 2 passed. Targeted specs `export-svg`, `text-stroke`, `export-svg-filter`, `bold-weight`, `emoji-fallback`, `rich-text`, `--retries=0`: 28 passed. | |
+| B28 pinned | this commit | After B17's gate had ended (no preflight process, queue empty): `glyphOutline.test.ts`, `src/test/docs.test.ts`. | **B28**, the WOFF limit, is its own bug now; its fix goes into the paused export PR with B7. A unit test named for it pins today's behaviour: Linefont rewrapped as WOFF, glyph 261 (past the full metrics) stays where its coordinates put it, moved neither by opentype.js's misread -50 nor by its own bearing. |
+| Full checks | `9913ab9d` | Queue quiet first. `npm run typecheck`, `npm run lint` (eslint and CSS), `npx knip`, `npx knip --production`: nothing reported. `npm test` with coverage: 261 files, 4,340 tests, all pass. | Two short unit runs (one file, then `src/editor/text` with `src/editor/io/svg`) started while another session's `e2e --forbid-only` held the queue: my mistake; the full run waited for a quiet queue. |
 
 ## PR description draft
 
@@ -28,8 +29,13 @@ How old: the SVG export has drawn glyphs from opentype.js coordinates since it w
 ## Fix
 
 - `glyphPath` moves a TrueType glyph's outline across by its left side bearing less its glyf xMin, scaled to the size, before any lean (faked italic or a font-matrix slant). CFF outlines are unchanged.
-- opentype.js 2.0.0 gives every glyph past the hmtx table's full metrics the last full metric's bearing. Those bearings are read from the font file instead: with opentype.js's, 3,015 glyphs that were placed right would have moved. A WOFF file's such glyphs are left unmoved.
 - One change fixes both the SVG export and the canvas's faked-bold outline.
+
+### Beyond the brief: the bearings are read from the hmtx table
+
+The brief was to shift each glyph by opentype.js's left side bearing less its xMin. That alone would have broken other glyphs: opentype.js 2.0.0 misreads the bearing of every glyph past the hmtx table's full metrics (`numberOfHMetrics`). Its `parseHmtxTableAll` reads advances and bearings for the full metrics only, then gives each later glyph the last bearing it read instead of that glyph's own entry in the table. Linefont's glyph 261, for example, gets -50 where the table says -85 (its xMin, so it belongs where it is). Shifted by opentype.js's values, 3,015 glyphs that the export already placed right would have moved (Linefont, Kodchasan, BitcountSingle, CalSans, comic, edusong-big5): the first A11 rerun showed them. So `glyphPath` reads those bearings from the font file's hmtx table itself (`leftSideBearings`); the final A11 rerun, with the same reading, is the proof: no glyph moved that should not have.
+
+Known limit, **B28**: the table is read from a bare TrueType file only. In a WOFF file a glyph past the full metrics is not moved at all, which is wrong wherever its bearing differs from its xMin (no bundled font has such a glyph). A unit test named B28 pins today's behaviour; the fix comes later, with the export work it belongs to.
 
 ## Tests
 

@@ -82,6 +82,45 @@ function expectPathToDraw(d: string, outline: OutlineCommand[]): void {
   expect(next).toBe(written.length);
 }
 
+/** The TrueType file `ttf` as a WOFF 1.0 file, its tables stored uncompressed. */
+function woffOf(ttf: ArrayBuffer): ArrayBuffer {
+  const source = new DataView(ttf);
+  const count = source.getUint16(4);
+  const tables = Array.from({ length: count }, (_, index) => {
+    const record = 12 + index * 16;
+    return {
+      tag: source.getUint32(record),
+      checksum: source.getUint32(record + 4),
+      offset: source.getUint32(record + 8),
+      length: source.getUint32(record + 12),
+    };
+  });
+  const padded = (length: number) => (length + 3) & ~3;
+  let size = 44 + 20 * count;
+  const placed = tables.map((table) => {
+    const at = size;
+    size += padded(table.length);
+    return at;
+  });
+  const bytes = new Uint8Array(size);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, 0x774f4646); // 'wOFF'
+  view.setUint32(4, source.getUint32(0));
+  view.setUint32(8, size);
+  view.setUint16(12, count);
+  view.setUint32(16, 12 + 16 * count + tables.reduce((sum, table) => sum + padded(table.length), 0));
+  tables.forEach((table, index) => {
+    const record = 44 + 20 * index;
+    view.setUint32(record, table.tag);
+    view.setUint32(record + 4, placed[index]);
+    view.setUint32(record + 8, table.length);
+    view.setUint32(record + 12, table.length);
+    view.setUint32(record + 16, table.checksum);
+    bytes.set(new Uint8Array(ttf, table.offset, table.length), placed[index]);
+  });
+  return bytes.buffer;
+}
+
 describe('parseOutlineFont', () => {
   it('extracts a non-empty glyph contour from a TrueType font', () => {
     const font = parseOutlineFont(loadBundledFontBytes('Audiowide-Regular.ttf'));
@@ -253,6 +292,22 @@ describe('parseOutlineFont', () => {
 
       const font = parseOutlineFont(bytes)!;
       expectPathToDraw(font.glyphPath(glyphIndex, SIZE, PEN_X, 300)!, glyph.getPath(PEN_X, 300, SIZE).commands);
+    });
+
+    // B28, a known limit: the bearings past the full metrics are read from a
+    // bare TrueType file only. In a WOFF such a glyph is not moved at all: not by
+    // opentype.js's misread bearing (-50 for Linefont's glyph 261), and not by
+    // its own either, which would be wrong where that differs from its xMin.
+    // (Here it does not: -85 in the table, -85 xMin.)
+    it('B28: leaves a WOFF glyph past the full metrics where its coordinates put it', () => {
+      const woff = woffOf(loadBundledFontBytes('Linefont-Regular.ttf'));
+      const reference = opentype.parse(woff);
+      const glyph = reference.glyphs.get(261);
+      expect(glyph.leftSideBearing).toBe(-50);
+      expect(glyph.xMin).toBe(-85);
+
+      const font = parseOutlineFont(woff)!;
+      expectPathToDraw(font.glyphPath(261, SIZE, PEN_X, 300)!, glyph.getPath(PEN_X, 300, SIZE).commands);
     });
 
     it('leaves a CFF glyph where its coordinates put it', () => {
