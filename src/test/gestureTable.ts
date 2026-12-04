@@ -25,7 +25,6 @@ export function ctxOf(document: ProjectDocument, selectedNodeIds: string[], zoom
     selectedNodeIds,
     scene: deriveScene(document, selectedNodeIds),
     viewport: { zoom, pan: { x: 0, y: 0 } },
-    cropPreview: null,
   };
 }
 

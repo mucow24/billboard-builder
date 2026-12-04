@@ -1,5 +1,5 @@
 import type { PolygonVertexSelection } from '../../core/editorState';
-import type { CanvasItem, CanvasTool, ImageCanvasItem, ProjectDocument } from '../../document/documentTypes';
+import type { CanvasItem, CanvasTool, ProjectDocument } from '../../document/documentTypes';
 import type { Point } from '../../geometry/transform2d';
 import type { CropDrag, CropMode } from './cropDrag';
 import type { InteractionSession, OwnedSelectionFrame } from './interactionSession';
@@ -102,8 +102,6 @@ export interface GestureContext {
   selectedNodeIds: readonly string[];
   scene: GestureScene;
   viewport: { zoom: number; pan: Point };
-  /** TRANSITIONAL, until E8b moves crop mode into the state: the crop preview drawn in place of its image. */
-  cropPreview: ImageCanvasItem | null;
 }
 
 export interface StepResult {

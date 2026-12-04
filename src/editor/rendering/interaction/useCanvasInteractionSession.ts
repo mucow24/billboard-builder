@@ -16,15 +16,14 @@ import {
   createPolygonVertexSession,
   createResizeSession,
   createRotateSession,
-  nextOwnedSelectionFrame,
-  type InteractionSession,
   type ShapeItem,
 } from './interactionSession';
 import { guidesOf, IDLE_STATE, NO_GUIDES, step } from './gesture';
 import { buildPickupDrag, buildSelectedDrag, selectionFramesOf, type DragInputs } from './gestureDrags';
-import { isSession, type GestureContext, type GestureEffect, type GestureEvent, type GestureState, type PendingClick, type PointerSample } from './gestureTypes';
+import { isCropDrag, isSession, type GestureContext, type GestureEffect, type GestureEvent, type GestureState, type PendingClick, type PointerSample } from './gestureTypes';
 import { modifiersOf } from './modifiers';
-import { useCropSession } from './useCropSession';
+import { beginCropDrag, toLegacyCropSession, type CropPressTarget } from './cropDrag';
+import { isEditableTarget } from '../../input/domUtils';
 import { useInteractionDerivedState, useSubgroupOutlineFrames } from './useInteractionDerivedState';
 import {
   getGroupDescendantAtPoint,
@@ -203,46 +202,30 @@ export function useCanvasInteractionSession({
     [stageBounds]
   );
 
-  const {
-    crop,
-    cropRef,
-    cropSession,
-    startCropSession,
-    commitCropSession,
-    beginCropResize,
-    beginCropPan,
-    beginCropFullResize,
-    beginCropFullRotate,
-    advanceCropInteractionAtPointer,
-    endCropInteraction,
-    cancelCropInteraction,
-  } = useCropSession({
-    orderedItems,
-    stageBounds,
-    zoom: viewport.zoom,
-    onUpdateItem,
-    updateGuides,
-  });
-
   const session = isSession(machine.gesture) ? machine.gesture : null;
+  // Crop mode, and the drag in it while the button is held.
+  const crop = machine.crop;
+  const cropDrag = isCropDrag(machine.gesture) ? machine.gesture : null;
+  // TEMPORARY, until E9 ports the hook tests that read it: crop mode in the
+  // shape the hook returned before E7.
+  const cropSession = useMemo(() => (crop ? toLegacyCropSession(crop, cropDrag) : null), [crop, cropDrag]);
 
   const renderedItems = useMemo(
     () => {
       const nextRenderables = buildRenderedRenderables(renderables, session);
-      const cropMode = crop?.mode;
-      if (!cropMode) {
+      if (!crop) {
         return nextRenderables;
       }
       return nextRenderables.map((renderable) =>
-        renderable.id === cropMode.itemId
+        renderable.id === crop.itemId
           ? {
               ...renderable,
-              ...cropMode.previewItem,
+              ...crop.previewItem,
             }
           : renderable,
       );
     },
-    [crop?.mode, renderables, session]
+    [crop, renderables, session]
   );
 
   const { renderedSelectedItems, renderedGroupBounds, renderedSelectionFrame, activeSelectionFrame } = useMemo(
@@ -269,7 +252,6 @@ export function useCanvasInteractionSession({
       selectedNodeIds,
       scene,
       viewport: { zoom: viewport.zoom, pan: { x: viewport.panX, y: viewport.panY } },
-      cropPreview: crop?.mode.previewItem ?? null,
     };
     callbacksRef.current = { onSelectNode, onSelectNodes, onToggleSelectNode, onSelectPolygonVertex, onUpdateItem, onUpdateItems, onAddItem, onSetActiveTool, updateGuides };
   });
@@ -329,19 +311,21 @@ export function useCanvasInteractionSession({
   // Not reentrant: an event raised while effects run waits for them.
   const dispatchingRef = useRef(false);
   const queuedEventsRef = useRef<GestureEvent[]>([]);
-  const dispatch = useCallback((event: GestureEvent) => {
+  const dispatch = useCallback((event: GestureEvent): boolean => {
     const ctx = ctxRef.current;
-    if (!ctx) return;
+    if (!ctx) return false;
     if (dispatchingRef.current) {
       queuedEventsRef.current.push(event);
-      return;
+      return false;
     }
+    let consumed = false;
     dispatchingRef.current = true;
     try {
       let current: GestureEvent | undefined = event;
       while (current) {
         const previous = machineRef.current;
         const result = step(previous, current, ctxRef.current ?? ctx);
+        if (current === event) consumed = result.consumed;
         if (result.state !== previous) {
           // A move within one session draws on the next frame; every other
           // change draws at once.
@@ -359,7 +343,16 @@ export function useCanvasInteractionSession({
     } finally {
       dispatchingRef.current = false;
     }
+    return consumed;
   }, [runEffect, storeState]);
+
+  // The editor changed under the machine: the tool, the document, the
+  // selection or the viewport. Rules in gestureContext.ts; nothing is stored
+  // when none of them runs.
+  useLayoutEffect(() => {
+    dispatch({ type: 'context-changed' });
+  }, [dispatch, activeTool, document, selectedNodeIds, viewport.zoom, viewport.panX, viewport.panY]);
+
 
   /**
    * TRANSITIONAL, until the press decisions move into step (E8c) and the
@@ -376,7 +369,7 @@ export function useCanvasInteractionSession({
     }
   }, [writeState]);
 
-  const begin = useCallback((gesture: InteractionSession | PendingClick | { kind: 'pending-marquee'; start: Point }) => {
+  const begin = useCallback((gesture: Extract<GestureEvent, { type: 'begin' }>['gesture']) => {
     dispatch({ type: 'begin', gesture });
   }, [dispatch]);
 
@@ -410,11 +403,6 @@ export function useCanvasInteractionSession({
     return sampleAtViewport({ x: clientX - containerBounds.left, y: clientY - containerBounds.top });
   }, [sampleAtViewport, stageRef]);
 
-  const getCanvasPointerFromClient = useCallback(
-    (clientX: number, clientY: number) => sampleAtClient(clientX, clientY)?.canvas ?? null,
-    [sampleAtClient],
-  );
-
   const isClientPointInsideStage = useCallback((clientX: number, clientY: number) => {
     const containerBounds = stageRef.current?.getCanvasElement()?.getBoundingClientRect();
     if (!containerBounds) {
@@ -427,29 +415,6 @@ export function useCanvasInteractionSession({
       clientY <= containerBounds.bottom
     );
   }, [stageRef]);
-
-  useEffect(() => {
-    if ((activeTool === 'select' || activeTool === 'pan' || activeTool === 'zoom') && session?.kind === 'create') {
-      dropGesture();
-    }
-  }, [activeTool, dropGesture, session]);
-
-  useEffect(() => {
-    if (selectedItems.length <= 1) {
-      if (machineRef.current.frame !== null) {
-        writeState((state) => ({ ...state, frame: null }));
-      }
-      return;
-    }
-    if (session?.kind === 'group-drag' || session?.kind === 'group-resize' || session?.kind === 'group-rotate') {
-      return;
-    }
-    // Refit the frame to the items as they are now. Its rotation follows the
-    // same items when they have moved or turned together (a nudge, an undo or
-    // redo) and stays through a resize; once an item has been turned on its
-    // own, or for other items, the frame is upright.
-    writeState((state) => ({ ...state, frame: nextOwnedSelectionFrame(state.frame, selectedItems) }));
-  }, [selectedItems, session?.kind, writeState]);
 
   const sampleFromStageEvent = useCallback((event: StagePointerEvent) => {
     if (event.viewportPointer) {
@@ -516,11 +481,35 @@ export function useCanvasInteractionSession({
     [activeSelectionFrame, document, renderedItems, scene, selectedNodeIds, selectionFixed],
   );
 
+  // TRANSITIONAL, until E8c (the double-click decides it): crop mode on the
+  // document's image of that id.
   const startImageCropSession = useCallback((item: ImageCanvasItem) => {
-    dropGesture();
-    updateGuides([]);
-    startCropSession(item);
-  }, [dropGesture, startCropSession, updateGuides]);
+    dispatch({ type: 'crop-enter', itemId: item.id });
+  }, [dispatch]);
+
+  /** Writes crop mode's preview and leaves it (the crop overlay's double-press, or a press elsewhere). */
+  const commitCropSession = useCallback(() => {
+    if (!machineRef.current.crop) {
+      return false;
+    }
+    dispatch({ type: 'crop-commit' });
+    return true;
+  }, [dispatch]);
+
+  // A press in crop mode starts a drag, its snap lines (the stage's, and those
+  // of every item but the image) built once, here.
+  const beginCrop = useCallback((target: CropPressTarget, pointer: Point) => {
+    const current = machineRef.current.crop;
+    if (!current) {
+      return;
+    }
+    const siblingBoxes = orderedItems.filter((entry) => entry.id !== current.itemId).map(getItemAABB);
+    begin(beginCropDrag(current, target, pointer, { siblingBoxes, stageBounds }));
+  }, [begin, orderedItems, stageBounds]);
+  const beginCropResize = useCallback((handle: ResizeHandle, pointer: Point) => beginCrop({ kind: 'crop-frame-handle', handle }, pointer), [beginCrop]);
+  const beginCropPan = useCallback((pointer: Point) => beginCrop({ kind: 'crop-image' }, pointer), [beginCrop]);
+  const beginCropFullResize = useCallback((handle: ResizeHandle, pointer: Point) => beginCrop({ kind: 'crop-image-handle', handle }, pointer), [beginCrop]);
+  const beginCropFullRotate = useCallback((pointer: Point) => beginCrop({ kind: 'crop-image-handle', handle: 'rotater' }, pointer), [beginCrop]);
 
   // A gesture whose release never arrives (released outside the window, focus
   // taken by Alt+Tab, a pointercancel) is dropped as if it had not started:
@@ -528,14 +517,12 @@ export function useCanvasInteractionSession({
   // committed. A marquee keeps the selection it has made so far. Gestures
   // write to the document only on release, so no history step is left open.
   const cancelLostGesture = useCallback(() => {
-    const hadGesture = machineRef.current.gesture.kind !== 'idle' || Boolean(cropRef.current?.drag);
-    if (!hadGesture) {
+    if (machineRef.current.gesture.kind === 'idle') {
       return false;
     }
-    cancelCropInteraction();
     dropGesture();
     return true;
-  }, [cancelCropInteraction, cropRef, dropGesture]);
+  }, [dropGesture]);
 
   const handleWindowMouseMove = useEffectEvent((event: MouseEvent) => {
     // A move with no button held during a gesture: its release was lost.
@@ -551,13 +538,7 @@ export function useCanvasInteractionSession({
     // whole-pixel coordinates, and the rounded copy lands last. Only crop
     // interactions (all started from the crop overlay) are advanced here
     // alone, so they need the moves inside the stage too.
-    const cropInteractionActive = Boolean(cropRef.current?.drag);
-    if (!cropInteractionActive && isClientPointInsideStage(event.clientX, event.clientY)) {
-      return;
-    }
-    if (cropRef.current?.drag) {
-      const pointer = getCanvasPointerFromClient(event.clientX, event.clientY);
-      advanceCropInteractionAtPointer(pointer, modifiers);
+    if (!isCropDrag(machineRef.current.gesture) && isClientPointInsideStage(event.clientX, event.clientY)) {
       return;
     }
     const sample = sampleAtClient(event.clientX, event.clientY);
@@ -569,12 +550,6 @@ export function useCanvasInteractionSession({
   const handleWindowMouseUp = useEffectEvent((event: MouseEvent) => {
     // A crop drag resolves its release with the release's own keys.
     const modifiers = modifiersOf(event);
-    if (cropRef.current?.drag) {
-      const pointer = getCanvasPointerFromClient(event.clientX, event.clientY);
-      advanceCropInteractionAtPointer(pointer, modifiers);
-      endCropInteraction();
-      return;
-    }
     dispatch({ type: 'release', at: sampleAtClient(event.clientX, event.clientY), mods: modifiers });
   });
 
@@ -604,14 +579,13 @@ export function useCanvasInteractionSession({
   });
 
   const gestureUnderWay = machine.gesture.kind !== 'idle';
-  const hasCropInteraction = Boolean(crop?.drag);
   // From the press on blank canvas until release. Counting the pending press
   // matters: a marquee's first move can select items in a render where the
   // session itself has not landed yet, and the pending flag still holds there.
   const marqueeInProgress = machine.gesture.kind === 'pending-marquee' || session?.kind === 'marquee';
 
   useEffect(() => {
-    if (!gestureUnderWay && !hasCropInteraction) {
+    if (!gestureUnderWay) {
       return;
     }
 
@@ -648,7 +622,26 @@ export function useCanvasInteractionSession({
     // Not the effect-event handlers: a new one each render, they would have
     // every listener removed and added again on each render of a gesture.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- this version of the rule does not know useEffectEvent.
-  }, [cancelLostGesture, gestureUnderWay, hasCropInteraction]);
+  }, [cancelLostGesture, gestureUnderWay]);
+
+  // Escape: one listener for the hook's life, so it hears Escape in the task
+  // that entered crop mode, and before any popover's. step decides whether it
+  // is crop's (consumed); a text field keeps its own Escape.
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') {
+        return;
+      }
+      if (dispatch({ type: 'key', key: 'Escape', inEditableField: isEditableTarget(event.target) })) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }
+    window.document.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      window.document.removeEventListener('keydown', handleKeyDown, true);
+    };
+  }, [dispatch]);
 
   const beginCreate = useCallback((tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>, pointer: Point) => {
     // The new item's id is minted here, once: the preview and the added item keep it.
@@ -758,7 +751,7 @@ export function useCanvasInteractionSession({
     if (!targetNodeId) {
       return false;
     }
-    if (cropRef.current) {
+    if (machineRef.current.crop) {
       commitCropSession();
     }
     dropGesture();
@@ -770,7 +763,6 @@ export function useCanvasInteractionSession({
     return true;
   }, [
     commitCropSession,
-    cropRef,
     dropGesture,
     onSelectNode,
     onSelectPolygonVertex,
@@ -807,7 +799,7 @@ export function useCanvasInteractionSession({
     // dragged from where it is covered. A release without a drag selects the
     // pressed item, like any click. Both are decided on mouse-up, as for a
     // shift-toggle. Shift and an open crop session address the pressed item.
-    if (!shiftKey && !cropRef.current) {
+    if (!shiftKey && !machineRef.current.crop) {
       const covered = resolveCoveredSelectionPress(renderedItems, selectedNodeIds, item.id, pointer, viewport.zoom);
       const coveredItem = covered ? orderedItems.find((entry) => entry.id === covered.item.id) : undefined;
       if (
@@ -831,7 +823,7 @@ export function useCanvasInteractionSession({
       onSelectPolygonVertex?.(null);
     }
     const selectedSession = buildSelectedDrag(dragInputs, item, selectionNodeId, pointer);
-    if (cropRef.current && cropRef.current.mode.itemId !== item.id) {
+    if (machineRef.current.crop && machineRef.current.crop.itemId !== item.id) {
       commitCropSession();
     }
     // Defer a toggle until the release, so a Shift-drag can still constrain
@@ -883,7 +875,6 @@ export function useCanvasInteractionSession({
     begin,
     clearPendingItemGesture,
     commitCropSession,
-    cropRef,
     cycleSelectionAtPointer,
     dragInputs,
     dropGesture,
@@ -901,7 +892,7 @@ export function useCanvasInteractionSession({
   ]);
 
   const handleItemDoubleClick = useCallback((item: CanvasItem) => {
-    if (cropRef.current) {
+    if (machineRef.current.crop) {
       return;
     }
     const latestHandledItemEvent = lastHandledItemPointerEventRef.current;
@@ -938,7 +929,7 @@ export function useCanvasInteractionSession({
       setLastDrilldownSource(null);
       startImageCropSession(item);
     }
-  }, [cropRef, document.nodes, isItemLocked, onSelectNode, selectedNodeIds, setLastDrilldownSource, startImageCropSession]);
+  }, [document.nodes, isItemLocked, onSelectNode, selectedNodeIds, setLastDrilldownSource, startImageCropSession]);
 
   const handleStageMouseDown = useCallback((event: StagePointerEvent) => {
     const isCanvasSurface = event.isCanvasSurface;
@@ -950,7 +941,7 @@ export function useCanvasInteractionSession({
       pointer && isCanvasSurface && activeTool === 'select' && isSelectionCycleClick(nativeEvent)
         ? pointer
         : null;
-    if (cropRef.current) {
+    if (machineRef.current.crop) {
       if (cyclePointer && cycleSelectionAtPointer(cyclePointer)) {
         return;
       }
@@ -1080,7 +1071,6 @@ export function useCanvasInteractionSession({
     beginCreate,
     clearPendingItemGesture,
     commitCropSession,
-    cropRef,
     cycleSelectionAtPointer,
     document.nodes,
     getCanvasPointerFromStageEvent,
@@ -1093,6 +1083,10 @@ export function useCanvasInteractionSession({
   ]);
 
   const handleStageMouseUp = useCallback((event: StagePointerEvent) => {
+    // A crop drag ends at the window's release, at its whole-pixel point.
+    if (isCropDrag(machineRef.current.gesture)) {
+      return;
+    }
     const nativeEvent = event.nativeEvent as MouseEvent;
     dispatch({ type: 'release', at: sampleFromStageEvent(event), mods: modifiersOf(nativeEvent) });
   }, [dispatch, sampleFromStageEvent]);
@@ -1102,6 +1096,10 @@ export function useCanvasInteractionSession({
       const nativeEvent = event.nativeEvent as MouseEvent;
       // A move with no button held during a gesture: its release was lost.
       if (nativeEvent.buttons === 0 && cancelLostGesture()) {
+        return;
+      }
+      // A crop drag moves with the window's moves only.
+      if (isCropDrag(machineRef.current.gesture)) {
         return;
       }
       const sample = sampleFromStageEvent(event);
@@ -1125,8 +1123,8 @@ export function useCanvasInteractionSession({
     beginPolygonVertexHandle,
     beginResize,
     beginRotate,
-    cropDrag: crop?.drag ?? null,
-    cropMode: crop?.mode ?? null,
+    cropDrag,
+    cropMode: crop,
     // TEMPORARY, until E9 ports the hook tests that read it.
     cropSession,
     handleItemDoubleClick,

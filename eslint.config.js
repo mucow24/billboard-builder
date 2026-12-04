@@ -89,7 +89,7 @@ export const pixiTextNames = [
 export const documentListenerDebt = [
   'src/app/useCanvasPersistence.ts', // Stays: visibilitychange is fired only at the document.
   'src/app/editorShortcuts.ts', // Stays: the canvas shortcuts' own listener, installed once (B6).
-  'src/editor/rendering/interaction/useCropSession.ts', // TEMPORARY until E8: useCropSession goes into the interaction machine.
+  'src/editor/rendering/interaction/useCanvasInteractionSession.ts', // TEMPORARY until 4.5 (decision D1 of PR 13b): crop mode's Escape, one capture-phase listener for the hook's life.
   'src/editor/ui/inspector/useListReorder.ts', // Stays: Escape cancels a row drag, which is no popover.
   'src/editor/ui/useModalDialog.ts', // Stays: a modal dialog's Escape and focus, from outside the dialog too.
 ];

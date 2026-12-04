@@ -73,8 +73,7 @@ export function selectionFixedOf(document: ProjectDocument, scene: GestureScene)
 /** The items as drawn now: the gesture's preview, and the crop preview, over the scene. */
 export function renderedItemsOf(state: GestureState, ctx: GestureContext): RenderableCanvasItem[] {
   const rendered = buildRenderedRenderables(ctx.scene.renderables, isSession(state.gesture) ? state.gesture : null);
-  // TRANSITIONAL: ctx.cropPreview until the hook keeps crop mode in the state (E8b commit 2).
-  const crop = state.crop?.previewItem ?? ctx.cropPreview;
+  const crop = state.crop?.previewItem ?? null;
   return crop ? rendered.map((item) => (item.id === crop.id ? { ...item, ...crop } : item)) : rendered;
 }
 
