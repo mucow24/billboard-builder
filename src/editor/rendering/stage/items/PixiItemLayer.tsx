@@ -3,7 +3,7 @@ import type { FederatedPointerEvent } from 'pixi.js';
 import type { CanvasItem } from '../../../document/documentTypes';
 import type { Point } from '../../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../../interaction/renderAdapter';
-import type { ItemPress } from './itemDoubleClick';
+import type { ItemPress } from '../../interaction/itemDoubleClick';
 import { PixiItemView } from './PixiItemView';
 
 // ---------------------------------------------------------------------------

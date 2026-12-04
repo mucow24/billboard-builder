@@ -38,6 +38,7 @@ const pressAt = (ctx: GestureContext, target: PressTarget, point: Point, button:
   mods,
   native: true,
   newItemId: NEW_ITEM_ID,
+  serial: 0,
 });
 const moveTo = (ctx: GestureContext, point: Point, buttons: number): GestureEvent => ({
   type: 'move',

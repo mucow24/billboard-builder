@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createImageItem, createRectangleItem } from '../../document/documentDefaults';
-import { ctxOf, docOf, effectsOf, itemDoublePress, last, LEFT_PRESS, move, playPure, press } from '../../../test/gestureTable';
+import { ctxOf, docOf, doubleClick, effectsOf, last, LEFT_PRESS, move, playPure, press } from '../../../test/gestureTable';
 import { IDLE_STATE } from './gesture';
 import type { GestureEffect, PressTarget } from './gestureTypes';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
@@ -88,8 +88,9 @@ describe('step: alt-click selection cycling', () => {
       y: 600,
     };
     const ctx = ctxOf(docOf([lockedMiddle, image]), ['cropping-image'], 1, 'select');
-    const results = playPure(ctx, [itemDoublePress('cropping-image'), press(ctx, blankCanvas, overlap, altPress)], IDLE_STATE);
-    expect(results[0].state.crop).not.toBeNull();
+    const onImage = { kind: 'item', itemId: 'cropping-image', nodeId: 'cropping-image' } as const;
+    const results = playPure(ctx, [...doubleClick(ctx, onImage, { x: 650, y: 640 }, 1), press(ctx, blankCanvas, overlap, altPress)], IDLE_STATE);
+    expect(results[2].state.crop).not.toBeNull();
     expect(last(results).state.crop).toBeNull();
     expect(last(results).effects).toContainEqual({ kind: 'select', nodeId: 'locked-middle' });
   });

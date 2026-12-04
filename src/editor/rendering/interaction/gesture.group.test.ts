@@ -19,7 +19,7 @@ import type { ResizeHandle } from '../../geometry/handles';
 // (or an undo) and the editor rendering again.
 
 const CTRL: Modifiers = { ...NO_MODIFIERS, ctrl: true };
-const plain: PressInput = { button: 0, mods: NO_MODIFIERS, native: false, timeMs: 0 };
+const plain: PressInput = { button: 0, mods: NO_MODIFIERS, native: false, timeMs: 0, serial: 0 };
 const frameHandle = (handle: ResizeHandle | 'rotater'): PressTarget => ({ kind: 'handle', owner: 'selection', handle });
 
 const first = createRectangleItem({ id: 'first', x: 100, y: 100, width: 80, height: 40 });

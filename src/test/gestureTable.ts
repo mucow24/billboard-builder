@@ -40,16 +40,17 @@ export const at = (ctx: GestureContext, point: Point) => ({
 /** The id every press of these rows mints for the item a create session would add. */
 export const NEW_ITEM_ID = 'new-item';
 
-/** How a press was made: its button and keys, whether it had a native event, and when. */
+/** How a press was made: its button and keys, whether it had a native event, when, and its place among the page's presses. */
 export interface PressInput {
   button: number;
   mods: Modifiers;
   native: boolean;
   timeMs: number;
+  serial: number;
 }
 
-/** A plain left press with a native event, at time 0. */
-export const LEFT_PRESS: PressInput = { button: 0, mods: NO_MODIFIERS, native: true, timeMs: 0 };
+/** A plain left press with a native event, at time 0, numbered 0: two of them never pair into a double-click. */
+export const LEFT_PRESS: PressInput = { button: 0, mods: NO_MODIFIERS, native: true, timeMs: 0, serial: 0 };
 
 export const press = (ctx: GestureContext, target: PressTarget, point: Point, input: PressInput): GestureEvent => ({
   type: 'press',
@@ -59,9 +60,8 @@ export const press = (ctx: GestureContext, target: PressTarget, point: Point, in
   mods: input.mods,
   native: input.native,
   newItemId: NEW_ITEM_ID,
+  serial: input.serial,
 });
-
-export const itemDoublePress = (itemId: string): GestureEvent => ({ type: 'item-double-press', itemId });
 
 export const move = (ctx: GestureContext, point: Point, mods: Modifiers, buttons: number): GestureEvent => ({
   type: 'move',
@@ -84,10 +84,20 @@ export const escape = (inEditableField: boolean, heldElsewhere: boolean): Gestur
   heldElsewhere,
 });
 export const contextChanged: GestureEvent = { type: 'context-changed' };
-export const cropCommit: GestureEvent = { type: 'crop-commit' };
 
 /** An event, or a rerender with another editor from then on: play dispatches context-changed for it. */
 export type Script = Array<GestureEvent | { ctx: GestureContext }>;
+
+/**
+ * A double-click on `target` at `point`: a left press numbered `serial` among
+ * the page's presses, its release, and the next press 100 ms after the first,
+ * which step pairs with it.
+ */
+export const doubleClick = (ctx: GestureContext, target: PressTarget, point: Point, serial: number): Script => [
+  press(ctx, target, point, { ...LEFT_PRESS, serial, timeMs: 0 }),
+  release(ctx, point, NO_MODIFIERS),
+  press(ctx, target, point, { ...LEFT_PRESS, serial: serial + 1, timeMs: 100 }),
+];
 
 /**
  * The selection after an event's effects, as the store would make it, or

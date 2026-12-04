@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createImageItem, createLineItem, createRectangleItem } from '../../document/documentDefaults';
 import { createGroupNode } from '../../document/sceneGraph';
-import { ctxOf, docOf, effectsOf, itemDoublePress, last, LEFT_PRESS, move, playPure, press, release, type PressInput } from '../../../test/gestureTable';
+import { ctxOf, docOf, doubleClick, effectsOf, last, LEFT_PRESS, move, playPure, press, release, type PressInput } from '../../../test/gestureTable';
 import { IDLE_STATE } from './gesture';
 import type { GestureContext, GestureEffect, PressTarget } from './gestureTypes';
 import { NO_MODIFIERS } from './modifiers';
@@ -13,7 +13,7 @@ import { NO_MODIFIERS } from './modifiers';
 // state's drilldownSource; an item's double-click is `item-double-press`,
 // which the scene pairs until 4.5.
 
-const plain: PressInput = { button: 0, mods: NO_MODIFIERS, native: false, timeMs: 0 };
+const plain: PressInput = { button: 0, mods: NO_MODIFIERS, native: false, timeMs: 0, serial: 0 };
 const surfaceAt = (timeMs: number): PressInput => ({ ...LEFT_PRESS, timeMs });
 const blankCanvas: PressTarget = { kind: 'canvas', surface: true };
 const on = (itemId: string, nodeId: string): PressTarget => ({ kind: 'item', itemId, nodeId });
@@ -119,13 +119,14 @@ describe('step: a double-click drills one level in', () => {
   it('drills into the next descendant on item double-click when a group is selected', () => {
     const ctx = ctxOf(nestedGroups(createRectangleItem({ id: 'nested-leaf' })), ['outer-group'], 1, 'select');
     const inner = ctxOf(ctx.document, ['nested-group'], 1, 'select');
-    const twice = (target: PressTarget, at: GestureContext) => [press(at, target, { x: 120, y: 120 }, LEFT_PRESS), press(at, target, { x: 120, y: 120 }, LEFT_PRESS)];
+    const point = { x: 120, y: 120 };
     const results = playPure(
       ctx,
-      [...twice(on('nested-leaf', 'nested-group'), ctx), itemDoublePress('nested-leaf'), ...twice(on('nested-leaf', 'nested-leaf'), inner), itemDoublePress('nested-leaf')],
+      [...doubleClick(ctx, on('nested-leaf', 'nested-group'), point, 1), ...doubleClick(inner, on('nested-leaf', 'nested-leaf'), point, 3)],
       IDLE_STATE,
     );
-    expect(effectsOf(results)).toEqual([[], [], [select('nested-group')], [], [], [select('nested-leaf')]]);
+    expect(effectsOf(results)[2]).toEqual([select('nested-group')]);
+    expect(effectsOf(results)[5]).toEqual([select('nested-leaf')]);
     expect(results[2].state.drilldownSource).toBe('item-hit');
     expect(last(results).state.drilldownSource).toBe('item-hit');
   });
@@ -150,15 +151,7 @@ describe('step: a double-click drills one level in', () => {
     const target = on('grouped-image', 'grouped-image');
     const results = playPure(
       ctx,
-      [
-        press(ctx, target, { x: 140, y: 140 }, LEFT_PRESS),
-        press(ctx, target, { x: 140, y: 140 }, LEFT_PRESS),
-        itemDoublePress('grouped-image'),
-        { ctx: imageSelected },
-        press(imageSelected, target, { x: 140, y: 140 }, LEFT_PRESS),
-        press(imageSelected, target, { x: 140, y: 140 }, LEFT_PRESS),
-        itemDoublePress('grouped-image'),
-      ],
+      [...doubleClick(ctx, target, { x: 140, y: 140 }, 1), { ctx: imageSelected }, ...doubleClick(imageSelected, target, { x: 140, y: 140 }, 3)],
       IDLE_STATE,
     );
     // The first double-click drills in and enters no crop mode; on the image, now selected, it enters crop mode and selects nothing.

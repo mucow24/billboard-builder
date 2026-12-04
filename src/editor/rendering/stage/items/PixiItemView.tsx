@@ -18,7 +18,7 @@ import {
 } from './itemFilterSettings';
 import { PixiTextContent } from './PixiTextContent';
 import { configureZoomScaledFilter, registerZoomScaledFilter } from '../filters/zoomScaledFilters';
-import { pairPress, type ItemPress } from './itemDoubleClick';
+import { pairPress, type ItemPress } from '../../interaction/itemDoubleClick';
 import { openChainHitPad } from '../../interaction/interactionHitTesting';
 import { polygonHitTest } from './itemHitArea';
 import { buildImageAdjustmentFilters } from './imageAdjustmentFilters';
@@ -96,6 +96,7 @@ export const PixiItemView = memo(function PixiItemView({
       } else {
         const press: ItemPress = {
           itemId: item.id,
+          nodeId: item.selectableNodeId,
           at: Date.now(),
           clientX: nativeEvent.clientX,
           clientY: nativeEvent.clientY,

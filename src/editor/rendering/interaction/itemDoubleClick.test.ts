@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest';
 import {
   dropIfDragged,
   isItemDoubleClick,
-  itemPressBecameDrag,
   pairPress,
   trackPresses,
   type ItemPress,
 } from './itemDoubleClick';
+import { pairDragged } from './slop';
 
-const first: ItemPress = { itemId: 'a', at: 1000, clientX: 200, clientY: 100, pressSerial: 7 };
-const second = (overrides: Partial<ItemPress> = {}): ItemPress => ({
+const first: ItemPress = { itemId: 'a', nodeId: 'a', at: 1000, clientX: 200, clientY: 100, pressSerial: 7 };
+const second = (overrides: Partial<ItemPress>): ItemPress => ({
   ...first,
   at: 1200,
   pressSerial: 8,
@@ -19,12 +19,12 @@ const second = (overrides: Partial<ItemPress> = {}): ItemPress => ({
 
 describe('isItemDoubleClick', () => {
   it('pairs the next press on the same item, soon and in place', () => {
-    expect(isItemDoubleClick(first, second())).toBe(true);
+    expect(isItemDoubleClick(first, second({}))).toBe(true);
     expect(isItemDoubleClick(first, second({ clientX: 204, clientY: 104 }))).toBe(true);
   });
 
   it('does not pair without a first press, or on another item', () => {
-    expect(isItemDoubleClick(null, second())).toBe(false);
+    expect(isItemDoubleClick(null, second({}))).toBe(false);
     expect(isItemDoubleClick(first, second({ itemId: 'b' }))).toBe(false);
   });
 
@@ -44,17 +44,17 @@ describe('isItemDoubleClick', () => {
   });
 });
 
-describe('itemPressBecameDrag', () => {
+describe('pairDragged', () => {
   it('turns a press into a drag once the held pointer moves 3 screen pixels', () => {
-    expect(itemPressBecameDrag(first, 202, 100)).toBe(false);
-    expect(itemPressBecameDrag(first, 203, 100)).toBe(true);
+    expect(pairDragged({ x: 200, y: 100 }, { x: 202, y: 100 })).toBe(false);
+    expect(pairDragged({ x: 200, y: 100 }, { x: 203, y: 100 })).toBe(true);
   });
 });
 
 describe('pairPress', () => {
   it.each([
-    ['keeps a press with none before it', null, second(), false],
-    ['pairs the next press, soon and in place', first, second(), true],
+    ['keeps a press with none before it', null, second({}), false],
+    ['pairs the next press, soon and in place', first, second({}), true],
     ['keeps a press on another item', first, second({ itemId: 'b' }), false],
     ['keeps a press 400 ms later', first, second({ at: 1400 }), false],
     ['keeps a press 7 screen pixels away', first, second({ clientX: 207 }), false],
@@ -124,7 +124,7 @@ describe('pairing a run of presses and moves', () => {
       }
       serial += 1;
       const [, at, clientX, clientY] = step;
-      const paired = pairPress(last, { itemId: 'crop', at, clientX, clientY, pressSerial: serial });
+      const paired = pairPress(last, { itemId: 'crop', nodeId: 'crop', at, clientX, clientY, pressSerial: serial });
       last = paired.last;
       if (paired.isDouble) count += 1;
     }

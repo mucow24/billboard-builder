@@ -26,6 +26,7 @@ import {
   type InteractionSession,
 } from './interactionSession';
 import type { Modifiers } from './modifiers';
+import { dropIfDragged } from './itemDoubleClick';
 import { leftSlop, stayedClick, vertexMoved } from './slop';
 
 /*
@@ -201,6 +202,12 @@ function release(state: GestureState, at: PointerSample | null, mods: Modifiers,
   }
 }
 
+/** The state after a move: a press the held pointer has dragged away from pairs with nothing. */
+function withPairingMoved(state: GestureState, event: Extract<GestureEvent, { type: 'move' }>): GestureState {
+  const kept = dropIfDragged(state.lastItemPress, { buttons: event.buttons, clientX: event.at.viewport.x, clientY: event.at.viewport.y });
+  return kept === state.lastItemPress ? state : { ...state, lastItemPress: kept };
+}
+
 /**
  * The next state of the gesture machine for one event, and the effects to
  * run on the editor, in order, after the state is stored.
@@ -210,9 +217,11 @@ export function step(state: GestureState, event: GestureEvent, ctx: GestureConte
     case 'press':
       // A press the viewport takes (pan, the zoom box) goes no further.
       return pressViewport(state, event.target, event.at, event.button, event.mods.alt, ctx) ?? press(state, event, ctx);
-    case 'move':
+    case 'move': {
+      const moved = withPairingMoved(state, event);
       // A move with no button held: the release was lost.
-      return event.buttons === 0 ? dropGesture(state, ctx) : move(state, event.at, event.mods, ctx);
+      return event.buttons === 0 ? dropGesture(moved, ctx) : move(moved, event.at, event.mods, ctx);
+    }
     case 'release':
       return release(state, event.at, event.mods, ctx);
     case 'cancel':

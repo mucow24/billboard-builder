@@ -186,6 +186,20 @@ export function useCanvasInteractionSession({
   const guidesRef = useRef<GuideLine[]>(NO_GUIDES);
   const guidesRafRef = useRef<number | null>(null);
   const lastHandledItemPointerEventRef = useRef<HandledItemPointerEvent | null>(null);
+  const pressSerialRef = useRef(0);
+
+  // Every press on the page is numbered in the capture phase, before Pixi or
+  // anything else hears it: a press anywhere between two on an item, on the
+  // canvas or off it, breaks their double-click (press.serial).
+  useEffect(() => {
+    function countPress() {
+      pressSerialRef.current += 1;
+    }
+    window.addEventListener('pointerdown', countPress, true);
+    return () => {
+      window.removeEventListener('pointerdown', countPress, true);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -432,6 +446,7 @@ export function useCanvasInteractionSession({
       mods: { ...NO_MODIFIERS, shift: shiftKey },
       native: false,
       newItemId: crypto.randomUUID(),
+      serial: pressSerialRef.current,
     });
   }, [dispatch, sampleAtCanvas]);
 
@@ -517,13 +532,17 @@ export function useCanvasInteractionSession({
   });
 
   const gestureUnderWay = machine.gesture.kind !== 'idle';
+  // TRANSITIONAL until 3b's one event source: while a press a double-click
+  // may pair with is kept, the window's moves reach step too, so a held drag
+  // off the canvas ends the pairing there as it does in the scene's.
+  const pairingHeld = machine.lastItemPress !== null;
   // From the press on blank canvas until release. Counting the pending press
   // matters: a marquee's first move can select items in a render where the
   // session itself has not landed yet, and the pending flag still holds there.
   const marqueeInProgress = machine.gesture.kind === 'pending-marquee' || session?.kind === 'marquee';
 
   useEffect(() => {
-    if (!gestureUnderWay) {
+    if (!gestureUnderWay && !pairingHeld) {
       return;
     }
 
@@ -560,7 +579,7 @@ export function useCanvasInteractionSession({
     // Not the effect-event handlers: a new one each render, they would have
     // every listener removed and added again on each render of a gesture.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- this version of the rule does not know useEffectEvent.
-  }, [cancelLostGesture, gestureUnderWay]);
+  }, [cancelLostGesture, gestureUnderWay, pairingHeld]);
 
   // Escape: one listener for the hook's life, so it hears Escape in the task
   // that entered crop mode. step decides whether it is crop's (consumed); a
@@ -624,6 +643,7 @@ export function useCanvasInteractionSession({
       mods: { ...modifiersOf(nativeEvent, isMacPlatform()), shift: shiftKey },
       native: true,
       newItemId: crypto.randomUUID(),
+      serial: pressSerialRef.current,
     });
   }, [dispatch, pressWithoutEvent, sampleAtCanvas]);
 
@@ -659,6 +679,7 @@ export function useCanvasInteractionSession({
         mods: modifiersOf(nativeEvent, isMacPlatform()),
         native: true,
         newItemId: crypto.randomUUID(),
+        serial: pressSerialRef.current,
       });
     }
     // The item press's native event goes with the state's record of it.

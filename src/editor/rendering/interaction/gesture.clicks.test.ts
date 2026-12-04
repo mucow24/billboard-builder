@@ -15,7 +15,7 @@ import { NO_MODIFIERS, type Modifiers } from './modifiers';
 // Shift as given (`native: false`).
 
 const SHIFT: Modifiers = { ...NO_MODIFIERS, shift: true };
-const plain: PressInput = { button: 0, mods: NO_MODIFIERS, native: false, timeMs: 0 };
+const plain: PressInput = { button: 0, mods: NO_MODIFIERS, native: false, timeMs: 0, serial: 0 };
 const shifted: PressInput = { ...plain, mods: SHIFT };
 const on = (itemId: string, nodeId: string): PressTarget => ({ kind: 'item', itemId, nodeId });
 const select = (nodeId: string): GestureEffect => ({ kind: 'select', nodeId });

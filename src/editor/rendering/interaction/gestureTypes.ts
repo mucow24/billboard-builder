@@ -4,6 +4,7 @@ import type { ResizeHandle, TransformBoxHandle } from '../../geometry/handles';
 import type { Point } from '../../geometry/transform2d';
 import type { CropDrag, CropMode } from './cropDrag';
 import type { InteractionSession, OwnedSelectionFrame } from './interactionSession';
+import type { ItemPress } from './itemDoubleClick';
 import type { Modifiers } from './modifiers';
 import type { InteractionDerivedState } from './useInteractionDerivedState';
 
@@ -108,8 +109,12 @@ export interface GestureState {
   drilldownSource: 'item-hit' | 'stage-surface' | null;
   /** The last press on a selected group's content from the canvas surface: the first half of a drill. */
   drillClick: DrillClick | null;
-  /** The last item press made with a native event: a double-click on that item drills from it. */
-  lastItemPress: ItemPressRecord | null;
+  /**
+   * The press a double-click may pair with (itemDoubleClick.ts): the last
+   * press with a native event on an item, or on crop mode's picture, that no
+   * Alt, drag or other press has ended since.
+   */
+  lastItemPress: ItemPress | null;
 }
 
 /** A press on the content of the selected group, from the canvas surface. */
@@ -119,12 +124,6 @@ export interface DrillClick {
   timeMs: number;
   viewport: Point;
   button: number;
-}
-
-/** 4.5 replaces it with itemDoubleClick.ts's ItemPress, the item pairing record. */
-export interface ItemPressRecord {
-  itemId: string;
-  nodeId: string;
 }
 
 /** What a press lands on. Ids, never items: step reads the items from the context as they are now. */
@@ -145,6 +144,9 @@ export type GestureEvent =
    * `native` is false for a press made without a native event (until 4.5):
    * it records no item press and does not Alt-cycle. `newItemId` is minted at
    * the listener and read only when the press starts a create session.
+   * `serial` is the press's place among every pointerdown on the page,
+   * counted at the window's listener: a press anywhere in between, on the
+   * canvas or off it, breaks a double-click.
    */
   | {
       type: 'press';
@@ -154,6 +156,7 @@ export type GestureEvent =
       mods: Modifiers;
       native: boolean;
       newItemId: string;
+      serial: number;
     }
   | { type: 'move'; at: PointerSample; buttons: number; mods: Modifiers }
   /** `at` is null when there is no canvas element to place the release on. */

@@ -11,7 +11,7 @@ import {
 import { type Point } from '../../../geometry/transform2d';
 import { getRenderBox } from '../../../geometry/renderBox';
 
-import { pairPress, type ItemPress } from '../items/itemDoubleClick';
+import { pairPress, type ItemPress } from '../../interaction/itemDoubleClick';
 import {
   getCanvasOverlayMetrics,
   getShapeOverlayHandlePoints,
@@ -177,6 +177,7 @@ export function PixiImageCropOverlay({
       // on an item, so a press, a pan drag and a press are not one.
       const { last, isDouble } = pairPress(lastClickRef.current, {
         itemId: fullImageItem.id,
+        nodeId: fullImageItem.id,
         at: Date.now(),
         clientX: nativeEvent.clientX,
         clientY: nativeEvent.clientY,

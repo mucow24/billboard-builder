@@ -5,10 +5,9 @@ import type { ImageCanvasItem } from '../../document/documentTypes';
 import type { Point } from '../../geometry/transform2d';
 import {
   cancel,
-  cropCommit,
-  itemDoublePress,
   ctxOf,
   docOf,
+  doubleClick,
   effectsOf,
   escape,
   last,
@@ -20,7 +19,7 @@ import {
   release,
   type PressInput,
 } from '../../../test/gestureTable';
-import { beginCropDrag, cancelCropDrag, cropCommitChanges, resolveCropDrag, startCropMode, type CropDrag } from './cropDrag';
+import { beginCropDrag, cancelCropDrag, cropCommitChanges, startCropMode, type CropDrag } from './cropDrag';
 import { guidesOf, IDLE_STATE } from './gesture';
 import type { GestureContext, GestureState, PressTarget } from './gestureTypes';
 import { buildImagePreviewItem } from './imageCropGeometry';
@@ -149,13 +148,23 @@ describe('step: crop mode ends', () => {
     expect(last(results).state.crop).toBeNull();
   });
 
-  it('on the overlay\'s double-press, with a crop drag running: the preview written as the last move left it', () => {
+  it('on a double-click of the picture, with its first press\'s pan running: the preview written as the last move left it', () => {
     const from = inCrop();
-    const { drag, press } = frameDrag(from);
-    const results = playPure(ctx, [pressFrame(ctx, press), move(ctx, { x: press.x + 10, y: press.y }, CTRL, 1), cropCommit], from);
+    const onPicture: PressTarget = { kind: 'crop-image' };
+    const first = { x: 400, y: 375 };
+    const nudged = { x: 402, y: 375 };
+    const results = playPure(
+      ctx,
+      [
+        press(ctx, onPicture, first, { ...LEFT_PRESS, serial: 1 }),
+        move(ctx, nudged, NO_MODIFIERS, 1),
+        press(ctx, onPicture, nudged, { ...LEFT_PRESS, serial: 2, timeMs: 100 }),
+      ],
+      from,
+    );
     const moved = results[1].state.crop;
     if (!moved || !from.crop) throw new Error('Expected crop mode.');
-    expect(moved).toEqual(resolveCropDrag(from.crop, drag, { x: press.x + 10, y: press.y }, CTRL, { zoom: 1 }).mode);
+    expect(moved.previewItem).not.toEqual(from.crop.previewItem);
     expect(last(results).state.crop).toBeNull();
     expect(last(results).state.gesture).toEqual({ kind: 'idle' });
     expect(last(results).effects).toEqual([
@@ -179,15 +188,19 @@ describe('step: crop mode entered by an image\'s double-click', () => {
     // The scene drew the image before a nudge; the document already holds it nudged.
     const nudged = { ...picture, x: picture.x + 10 };
     const nudgedCtx: GestureContext = ctxOf(docOf([nudged, sibling]), ['picture'], 1, 'select');
-    const results = playPure(nudgedCtx, [itemDoublePress('picture'), escape(false, false)], IDLE_STATE);
-    expect(results[0].state.crop?.originalItem.x).toBe(nudged.x);
+    const onPicture: PressTarget = { kind: 'item', itemId: 'picture', nodeId: 'picture' };
+    const results = playPure(nudgedCtx, [...doubleClick(nudgedCtx, onPicture, { x: 410, y: 375 }, 1), escape(false, false)], IDLE_STATE);
+    expect(results[2].state.crop?.originalItem.x).toBe(nudged.x);
     expect(last(results).consumed).toBe(true);
     expect(last(results).effects).toEqual([]);
   });
 
   it('starts nothing on an item that is not an image', () => {
-    const [result] = play(ctxOf(doc, ['sibling'], 1, 'select'), [itemDoublePress('sibling')], IDLE_STATE);
-    expect(result.state).toBe(IDLE_STATE);
+    const siblingSelected = ctxOf(doc, ['sibling'], 1, 'select');
+    const onSibling: PressTarget = { kind: 'item', itemId: 'sibling', nodeId: 'sibling' };
+    const results = play(siblingSelected, doubleClick(siblingSelected, onSibling, { x: 540, y: 120 }, 1), IDLE_STATE);
+    expect(last(results).state.crop).toBeNull();
+    expect(last(results).effects).toEqual([]);
   });
 });
 
@@ -197,7 +210,7 @@ describe('step: crop mode entered by an image\'s double-click', () => {
 // old tests entered crop mode by the item's double-click and pressed the crop
 // overlay without a native event.
 
-const overlayPress: PressInput = { button: 0, mods: NO_MODIFIERS, native: false, timeMs: 0 };
+const overlayPress: PressInput = { button: 0, mods: NO_MODIFIERS, native: false, timeMs: 0, serial: 0 };
 const anImage = (id: string, place: Partial<ImageCanvasItem>): ImageCanvasItem => ({
   ...createImageItem({ src: 'data:image/png;base64,AAA', mimeType: 'image/png', originalWidth: 160, originalHeight: 90 }),
   ...place,
@@ -207,13 +220,16 @@ const cropOf = (state: GestureState) => {
   if (!state.crop) throw new Error('Expected crop mode.');
   return state.crop;
 };
+/** The state after a double-click at `point` on the image `itemId`, which the context selects: crop mode on it. */
+const enteredCrop = (selected: GestureContext, itemId: string, point: Point) =>
+  last(playPure(selected, doubleClick(selected, { kind: 'item', itemId, nodeId: itemId }, point, 1), IDLE_STATE)).state;
 
 describe('step: crop mode, entered by a double-click', () => {
   it('enters crop mode from a selected image double-click without requiring custom pointer cadence samples', () => {
     const image = anImage('selected-image', {});
     const selected = ctxOf(docOf([image]), ['selected-image'], 1, 'select');
-    const results = playPure(selected, [itemDoublePress('selected-image')], IDLE_STATE);
-    expect(effectsOf(results)).toEqual([[]]);
+    const results = playPure(selected, doubleClick(selected, { kind: 'item', itemId: 'selected-image', nodeId: 'selected-image' }, { x: 140, y: 140 }, 1), IDLE_STATE);
+    expect(last(results).effects).toEqual([]);
     expect(last(results).state.crop).toMatchObject({ itemId: 'selected-image', previewItem: { crop: image.crop } });
   });
 
@@ -224,9 +240,10 @@ describe('step: crop mode, entered by a double-click', () => {
       unselected,
       // play applies the press's selection; the `{ ctx }` entry puts it back, not yet caught up.
       [
-        press(unselected, { kind: 'item', itemId: 'stale-selection-image', nodeId: 'stale-selection-image' }, { x: 140, y: 140 }, LEFT_PRESS),
+        press(unselected, { kind: 'item', itemId: 'stale-selection-image', nodeId: 'stale-selection-image' }, { x: 140, y: 140 }, { ...LEFT_PRESS, serial: 1 }),
+        release(unselected, { x: 140, y: 140 }, NO_MODIFIERS),
         { ctx: unselected },
-        itemDoublePress('stale-selection-image'),
+        press(unselected, { kind: 'item', itemId: 'stale-selection-image', nodeId: 'stale-selection-image' }, { x: 140, y: 140 }, { ...LEFT_PRESS, serial: 2, timeMs: 100 }),
       ],
       IDLE_STATE,
     );
@@ -237,8 +254,8 @@ describe('step: crop mode, entered by a double-click', () => {
   it('keeps the crop frame fixed while crop-mode rotation changes only the source transform', () => {
     const image = anImage('crop-rotate-image', { x: 520, y: 320, width: 160, height: 90, crop: { x: 20, y: 10, width: 100, height: 60 } });
     const selected = ctxOf(docOf([image]), ['crop-rotate-image'], 1, 'select');
-    const [entered] = playPure(selected, [itemDoublePress('crop-rotate-image')], IDLE_STATE);
-    const initial = cropOf(entered.state);
+    const entered = enteredCrop(selected, 'crop-rotate-image', { x: 600, y: 365 });
+    const initial = cropOf(entered);
     const rotater = getShapeHandlePoints(initial.fullImageItem).rotater;
     const center = { x: initial.fullImageItem.x + initial.fullImageItem.width / 2, y: initial.fullImageItem.y + initial.fullImageItem.height / 2 };
     const results = playPure(
@@ -246,9 +263,10 @@ describe('step: crop mode, entered by a double-click', () => {
       [
         press(selected, { kind: 'crop-image-handle', handle: 'rotater' }, rotater, overlayPress),
         move(selected, { x: center.x + initial.fullImageItem.width / 2 + 40, y: center.y }, NO_MODIFIERS, 1),
-        cropCommit,
+        release(selected, { x: center.x + initial.fullImageItem.width / 2 + 40, y: center.y }, NO_MODIFIERS),
+        ...doubleClick(selected, { kind: 'crop-image' }, center, 3),
       ],
-      entered.state,
+      entered,
     );
     const turned = cropOf(results[1].state);
     expect(turned.previewItem).toMatchObject({
@@ -277,17 +295,16 @@ describe('step: crop mode, entered by a double-click', () => {
     const results = playPure(
       selected,
       [
-        itemDoublePress('crop-image'),
         press(selected, frameHandle, { x: 120, y: 35 }, overlayPress),
         move(selected, { x: 126, y: 35 }, NO_MODIFIERS, 1),
         release(selected, { x: 126, y: 35 }, NO_MODIFIERS),
         press(selected, frameHandle, { x: 132, y: 35 }, overlayPress),
         move(selected, { x: 126, y: 35 }, CTRL, 1),
       ],
-      IDLE_STATE,
+      enteredCrop(selected, 'crop-image', { x: 70, y: 35 }),
     );
-    expect(guidesOf(results[2].state)).toEqual([{ orientation: 'vertical', position: 132 }]);
-    expect(cropOf(results[2].state).previewItem.width).toBeCloseTo(112, 10);
+    expect(guidesOf(results[1].state)).toEqual([{ orientation: 'vertical', position: 132 }]);
+    expect(cropOf(results[1].state).previewItem.width).toBeCloseTo(112, 10);
     expect(guidesOf(last(results).state)).toEqual([]);
     expect(cropOf(last(results).state).previewItem.width).toBeCloseTo(106, 10);
   });
@@ -300,27 +317,25 @@ describe('step: crop mode, entered by a double-click', () => {
     const results = playPure(
       selected,
       [
-        itemDoublePress('crop-image'),
         press(selected, { kind: 'crop-frame-handle', handle: 'middle-right' }, { x: 180, y: 35 }, overlayPress),
         move(selected, { x: 100, y: 35 }, CTRL, 1),
         release(selected, { x: 100, y: 35 }, CTRL),
         { ctx: ctxOf(docOf([reset]), ['crop-image'], 1, 'select') },
         escape(false, false),
       ],
-      IDLE_STATE,
+      enteredCrop(selected, 'crop-image', { x: 100, y: 35 }),
     );
     // The gesture is in the document as it ends, where the properties panel can see it, and crop mode carries on.
     expect(effectsOf(results)).toEqual([
-      [],
       [],
       [],
       [{ kind: 'update-item', itemId: 'crop-image', changes: expect.objectContaining({ width: 80, sourceTransform: expect.objectContaining({ x: 0, width: 160 }) }) }],
       [],
       [{ kind: 'update-item', itemId: 'crop-image', changes: expect.objectContaining({ width: 160, sourceTransform: image.sourceTransform }) }],
     ]);
-    expect(results[3].state.crop).not.toBeNull();
-    expect(cropOf(results[4].state).previewItem.sourceTransform.width).toBe(80);
-    expect(cropOf(results[4].state).fullImageItem.width).toBe(80);
+    expect(results[2].state.crop).not.toBeNull();
+    expect(cropOf(results[3].state).previewItem.sourceTransform.width).toBe(80);
+    expect(cropOf(results[3].state).fullImageItem.width).toBe(80);
     expect(last(results).state.crop).toBeNull();
     expect(last(results).consumed).toBe(true);
   });
@@ -328,18 +343,18 @@ describe('step: crop mode, entered by a double-click', () => {
   it('puts a crop gesture back where it started and stays in crop mode', () => {
     const image = anImage('image', { x: 100, y: 100, width: 200, height: 100, originalWidth: 200, originalHeight: 100 });
     const selected = ctxOf(docOf([image]), ['image'], 1, 'select');
+    const entered = enteredCrop(selected, 'image', { x: 200, y: 150 });
     const results = playPure(
       selected,
       [
-        itemDoublePress('image'),
         press(selected, { kind: 'crop-frame-handle', handle: 'bottom-right' }, { x: 300, y: 200 }, overlayPress),
         move(selected, { x: 1200, y: 400 }, NO_MODIFIERS, 1),
         cancel,
       ],
-      IDLE_STATE,
+      entered,
     );
-    const before = cropOf(results[0].state).previewItem;
-    expect(cropOf(results[2].state).previewItem).not.toEqual(before);
+    const before = cropOf(entered).previewItem;
+    expect(cropOf(results[1].state).previewItem).not.toEqual(before);
     expect(last(results).state.gesture).toEqual({ kind: 'idle' });
     expect(cropOf(last(results).state).previewItem).toEqual(before);
     expect(effectsOf(results).flat()).toEqual([]);

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGeneratorItem, createImageItem, createRectangleItem } from '../../document/documentDefaults';
 import type { CanvasNode } from '../../document/documentTypes';
 import { createGroupNode } from '../../document/sceneGraph';
-import { ctxOf, docOf, effectsOf, itemDoublePress, last, LEFT_PRESS, move, playPure, press, release } from '../../../test/gestureTable';
+import { ctxOf, docOf, effectsOf, last, LEFT_PRESS, move, playPure, press, release } from '../../../test/gestureTable';
 import { IDLE_STATE } from './gesture';
 import type { GestureContext, GestureEffect, PressTarget, StepResult } from './gestureTypes';
 import { NO_MODIFIERS } from './modifiers';
@@ -94,8 +94,12 @@ describe('step: pressing an unselected item that covers the selection', () => {
       height: 100,
     };
     const ctx = ctxOf(docOf([bottom, topImage]), ['bottom'], 1, 'select');
-    // The first click of the pair selects the top image (play applies it), and the second opens its crop.
-    const results = playPure(ctx, [...click(ctx), itemDoublePress('top')], IDLE_STATE);
+    // The first click of the pair selects the top image (play applies it), and the second press opens its crop.
+    const results = playPure(
+      ctx,
+      [press(ctx, onTop, overlap, { ...LEFT_PRESS, serial: 1 }), release(ctx, overlap, NO_MODIFIERS), press(ctx, onTop, overlap, { ...LEFT_PRESS, serial: 2, timeMs: 100 })],
+      IDLE_STATE,
+    );
     expect(effectsOf(results)[1]).toContainEqual(select('top'));
     expect(last(results).state.crop?.itemId).toBe('top');
   });

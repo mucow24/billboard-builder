@@ -17,7 +17,7 @@ import { NO_MODIFIERS } from './modifiers';
 // until 4.5 (useCanvasInteractionSession.derived.test.tsx). Presses have no
 // native event, as the old tests' did.
 
-const plain: PressInput = { button: 0, mods: NO_MODIFIERS, native: false, timeMs: 0 };
+const plain: PressInput = { button: 0, mods: NO_MODIFIERS, native: false, timeMs: 0, serial: 0 };
 const shifted: PressInput = { ...plain, mods: { ...NO_MODIFIERS, shift: true } };
 const body = (itemId: string, nodeId: string): PressTarget => ({ kind: 'item', itemId, nodeId });
 const handle = (itemId: string, which: Extract<PressTarget, { kind: 'handle' }>['handle']): PressTarget => ({ kind: 'handle', owner: { itemId }, handle: which });

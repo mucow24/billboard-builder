@@ -1,9 +1,10 @@
-import { PICKUP_DRAG_THRESHOLD } from '../../interaction/slop';
+import { pairDragged } from './slop';
 
 /**
  * Double-clicks on canvas items. PixiJS federated events have no dblclick, so
- * the item layer and the crop overlay pair presses themselves, both with
- * `pairPress` and `dropIfDragged`: a press is the second half of a
+ * presses are paired with `pairPress` and `dropIfDragged`, by the gesture
+ * machine (its `lastItemPress`) and, until 4.5's step 3a, by the item layer
+ * and the crop overlay too: a press is the second half of a
  * double-click only when it follows the first one on the same item closely in
  * time and place, with no other press in between, and the first one stayed a
  * click (it never turned into a drag).
@@ -21,6 +22,8 @@ export const ITEM_DOUBLE_CLICK_MAX_POINTER_DELTA = 6;
 /** A press on an item that may become the first half of a double-click. */
 export interface ItemPress {
   itemId: string;
+  /** What the press selects: the double-click drills from it when the selection has not caught up. */
+  nodeId: string;
   /** When it happened, in ms. */
   at: number;
   /** Where, in client (screen) pixels. */
@@ -40,15 +43,6 @@ export function isItemDoubleClick(first: ItemPress | null, press: ItemPress): bo
       Math.hypot(press.clientX - first.clientX, press.clientY - first.clientY) <=
         ITEM_DOUBLE_CLICK_MAX_POINTER_DELTA,
   );
-}
-
-/**
- * Whether the pointer, with the button still held since `press`, has moved
- * far enough from it for the press to be a drag, and so no longer the first
- * half of a double-click.
- */
-export function itemPressBecameDrag(press: ItemPress, clientX: number, clientY: number): boolean {
-  return Math.hypot(clientX - press.clientX, clientY - press.clientY) >= PICKUP_DRAG_THRESHOLD;
 }
 
 /**
@@ -74,7 +68,7 @@ export function dropIfDragged(
   last: ItemPress | null,
   move: { buttons: number; clientX: number; clientY: number },
 ): ItemPress | null {
-  return last && move.buttons & 1 && itemPressBecameDrag(last, move.clientX, move.clientY)
+  return last && move.buttons & 1 && pairDragged({ x: last.clientX, y: last.clientY }, { x: move.clientX, y: move.clientY })
     ? null
     : last;
 }

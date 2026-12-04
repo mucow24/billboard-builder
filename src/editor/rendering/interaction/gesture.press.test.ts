@@ -6,8 +6,8 @@ import { createGroupNode } from '../../document/sceneGraph';
 import {
   ctxOf,
   docOf,
+  doubleClick,
   effectsOf,
-  itemDoublePress,
   last,
   LEFT_PRESS,
   move,
@@ -78,7 +78,7 @@ describe('step: a press on an item', () => {
 
   it('records the press for a double-click only when it has a native event, and Alt-cycles only then', () => {
     const [native] = playPure(noneSelected, [press(noneSelected, itemTarget('top'), overlap, LEFT_PRESS)], IDLE_STATE);
-    expect(native.state.lastItemPress).toEqual({ itemId: 'top', nodeId: 'top' });
+    expect(native.state.lastItemPress).toEqual({ itemId: 'top', nodeId: 'top', at: 0, clientX: 150, clientY: 150, pressSerial: 0 });
     // Without a native event the adapter sends no Alt, but step does not cycle even with it.
     const [synthetic] = playPure(
       noneSelected,
@@ -138,7 +138,7 @@ describe('step: a press on an item', () => {
   it('records a press on an item the document no longer has, and may Alt-cycle, but selects and drags nothing (declared difference 4a)', () => {
     const [plain] = playPure(noneSelected, [press(noneSelected, itemTarget('gone'), overlap, LEFT_PRESS)], IDLE_STATE);
     expect(plain.effects).toEqual([]);
-    expect(plain.state).toEqual({ ...IDLE_STATE, lastItemPress: { itemId: 'gone', nodeId: 'gone' } });
+    expect(plain.state).toEqual({ ...IDLE_STATE, lastItemPress: { itemId: 'gone', nodeId: 'gone', at: 0, clientX: 150, clientY: 150, pressSerial: 0 } });
     // The cycle needs only the point: it reaches the items there now.
     const [alt] = playPure(noneSelected, [press(noneSelected, itemTarget('gone'), overlap, { ...LEFT_PRESS, mods: ALT })], IDLE_STATE);
     expect(alt.effects).toEqual([
@@ -225,7 +225,7 @@ describe('step: a press on a handle', () => {
 
 describe('step: an item\'s double-click', () => {
   it('drills one level into the selected group', () => {
-    const [result] = playPure(outerSelected, [itemDoublePress('leaf')], IDLE_STATE);
+    const result = last(playPure(outerSelected, doubleClick(outerSelected, { kind: 'item', itemId: 'leaf', nodeId: 'outer' }, { x: 400, y: 220 }, 1), IDLE_STATE));
     expect(result.effects).toEqual([{ kind: 'select', nodeId: 'nested' }]);
     expect(result.state.drilldownSource).toBe('item-hit');
   });
@@ -235,7 +235,12 @@ describe('step: an item\'s double-click', () => {
     // back as it was, the selection not yet caught up when the double-click lands.
     const native = playPure(
       pictureUnselected,
-      [press(pictureUnselected, itemTarget('picture'), { x: 400, y: 375 }, LEFT_PRESS), { ctx: pictureUnselected }, itemDoublePress('picture')],
+      [
+        press(pictureUnselected, itemTarget('picture'), { x: 400, y: 375 }, { ...LEFT_PRESS, serial: 1 }),
+        release(pictureUnselected, { x: 400, y: 375 }, NO_MODIFIERS),
+        { ctx: pictureUnselected },
+        press(pictureUnselected, itemTarget('picture'), { x: 400, y: 375 }, { ...LEFT_PRESS, serial: 2, timeMs: 100 }),
+      ],
       IDLE_STATE,
     );
     expect(last(native).state.crop?.itemId).toBe('picture');
@@ -243,9 +248,10 @@ describe('step: an item\'s double-click', () => {
     const synthetic = playPure(
       pictureUnselected,
       [
-        press(pictureUnselected, itemTarget('picture'), { x: 400, y: 375 }, { ...LEFT_PRESS, native: false }),
+        press(pictureUnselected, itemTarget('picture'), { x: 400, y: 375 }, { ...LEFT_PRESS, native: false, serial: 1 }),
+        release(pictureUnselected, { x: 400, y: 375 }, NO_MODIFIERS),
         { ctx: pictureUnselected },
-        itemDoublePress('picture'),
+        press(pictureUnselected, itemTarget('picture'), { x: 400, y: 375 }, { ...LEFT_PRESS, serial: 2, timeMs: 100 }),
       ],
       IDLE_STATE,
     );
@@ -255,15 +261,17 @@ describe('step: an item\'s double-click', () => {
   it('enters no crop mode on an image the document has hidden or locked, whatever the scene drew (declared difference 4b)', () => {
     for (const changed of [{ ...picture, hidden: true }, { ...picture, locked: true }]) {
       const changedCtx = ctxOf(docOf([changed, sibling]), ['picture'], 1, 'select');
-      const [result] = play(changedCtx, [itemDoublePress('picture')], IDLE_STATE);
-      expect(result.state).toBe(IDLE_STATE);
+      const result = last(play(changedCtx, doubleClick(changedCtx, itemTarget('picture'), { x: 400, y: 375 }, 1), IDLE_STATE));
+      expect(result.state.crop).toBeNull();
+      expect(result.effects).toEqual([]);
     }
-    const [shown] = playPure(pictureSelected, [itemDoublePress('picture')], IDLE_STATE);
+    const shown = last(playPure(pictureSelected, doubleClick(pictureSelected, itemTarget('picture'), { x: 400, y: 375 }, 1), IDLE_STATE));
     expect(shown.state.crop?.itemId).toBe('picture');
   });
 
   it('does nothing in crop mode', () => {
-    const [result] = play(pictureSelected, [itemDoublePress('picture')], inCrop);
-    expect(result.state).toBe(inCrop);
+    const result = last(play(pictureSelected, doubleClick(pictureSelected, itemTarget('picture'), { x: 400, y: 375 }, 1), inCrop));
+    expect(result.state.crop).toBe(inCrop.crop);
+    expect(result.effects).toEqual([]);
   });
 });

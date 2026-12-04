@@ -25,7 +25,7 @@ import type { ItemPressMode } from './items/PixiItemLayer';
 import { CHECKERBOARD_ALPHA, CHECKERBOARD_TILE_SCALE, getCheckerboardTile } from './checkerboardTile';
 import { useExportCapture } from './testHarness/exportCapture';
 import { useRendererStats } from './testHarness/rendererStats';
-import { trackPresses, type ItemPress } from './items/itemDoubleClick';
+import { trackPresses, type ItemPress } from '../interaction/itemDoubleClick';
 import { useWheelKeptFromPage } from './viewport/keepWheelFromPage';
 import { useBubblePhaseHandler } from './useBubblePhaseHandler';
 import { PixiHoverOutline, PixiSelectionOverlay } from './overlays/PixiSelectionOverlay';

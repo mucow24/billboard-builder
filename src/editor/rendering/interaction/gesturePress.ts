@@ -34,6 +34,7 @@ import {
   type InteractionSession,
 } from './interactionSession';
 import { cyclesSelection, togglesSelection } from './modifiers';
+import { pairPress, type ItemPress } from './itemDoubleClick';
 import { getItemAABB } from './selectionGeometry';
 
 /*
@@ -117,12 +118,40 @@ function isPressOnSelection(item: CanvasItem, nodeId: string, ctx: GestureContex
   );
 }
 
+/**
+ * What a native press on `itemId` leaves for the next press to pair with. The
+ * viewport point stands for the client point: the canvas element's offset
+ * cancels out of every distance the pairing measures.
+ */
+const itemPressOf = (itemId: string, nodeId: string, event: PressEvent): ItemPress => ({
+  itemId,
+  nodeId,
+  at: event.at.timeMs,
+  clientX: event.at.viewport.x,
+  clientY: event.at.viewport.y,
+  pressSerial: event.serial,
+});
+
+/** The state with the pairing record cleared: a double-click uses both its presses up. */
+const withoutItemPress = (state: GestureState): GestureState => (state.lastItemPress === null ? state : { ...state, lastItemPress: null });
+
 /** A press on an item's body. */
 function pressItem(state: GestureState, target: Extract<PressTarget, { kind: 'item' }>, event: PressEvent, ctx: GestureContext): StepResult {
   const point = event.at.canvas;
   const { itemId, nodeId } = target;
-  // Only a press with a native event is one half of a double-click.
-  let next: GestureState = event.native ? { ...state, lastItemPress: { itemId, nodeId } } : state;
+  // Only a press with a native event is one half of a double-click. An
+  // Alt-click cycles the selection: rapid ones must each count, never pair.
+  let next: GestureState = state;
+  if (event.native && event.mods.alt) {
+    next = withoutItemPress(state);
+  } else if (event.native) {
+    const paired = pairPress(state.lastItemPress, itemPressOf(itemId, nodeId, event));
+    if (paired.isDouble) {
+      // The second press of a double-click is only that: no selection, pickup or drill record.
+      return doubleClickItem(withoutItemPress(state), itemId, state.lastItemPress, ctx);
+    }
+    next = { ...state, lastItemPress: paired.last };
+  }
   if (event.native && cyclesSelection(event.mods, event.button)) {
     const cycled = cycleSelection(next, point, ctx);
     if (cycled) {
@@ -350,19 +379,31 @@ function pressPolygon(state: GestureState, target: Extract<PressTarget, { kind: 
   return session ? starting(state, session) : unchanged(state);
 }
 
-/** A press in crop mode on the frame's handles, the picture's handles or the picture: a crop drag, its snap lines built now. */
+/**
+ * A press in crop mode on the frame's handles, the picture's handles or the
+ * picture: a crop drag, its snap lines built now. A double-click on the
+ * picture (a native press on it paired as an item's) commits crop mode instead.
+ */
 function pressCrop(
   state: GestureState,
   target: Extract<PressTarget, { kind: 'crop-frame-handle' | 'crop-image-handle' | 'crop-image' }>,
-  point: Point,
+  event: PressEvent,
   ctx: GestureContext,
 ): StepResult {
   const { crop } = state;
   if (!crop) {
     return unchanged(state);
   }
+  let next = state;
+  if (target.kind === 'crop-image' && event.native) {
+    const paired = pairPress(state.lastItemPress, itemPressOf(crop.itemId, crop.itemId, event));
+    if (paired.isDouble) {
+      return commitCrop(withoutItemPress(state), ctx);
+    }
+    next = { ...state, lastItemPress: paired.last };
+  }
   const siblingBoxes = ctx.scene.orderedItems.filter((entry) => entry.id !== crop.itemId).map(getItemAABB);
-  return starting(state, beginCropDrag(crop, target, point, { siblingBoxes, stageBounds: ctx.scene.stageBounds }));
+  return starting(next, beginCropDrag(crop, target, event.at.canvas, { siblingBoxes, stageBounds: ctx.scene.stageBounds }));
 }
 
 /** What a press starts. */
@@ -381,22 +422,22 @@ export function press(state: GestureState, event: PressEvent, ctx: GestureContex
     case 'crop-frame-handle':
     case 'crop-image-handle':
     case 'crop-image':
-      return pressCrop(state, target, event.at.canvas, ctx);
+      return pressCrop(state, target, event, ctx);
   }
 }
 
 /**
- * An item's double-click, paired in the scene until 4.5. It drills one level
- * into the item's group, from the selection or from the item press just made
- * on the item itself; on a selected image that is neither locked nor hidden,
- * it enters crop mode. In crop mode it does nothing.
+ * An item's double-click, `first` its first press. It drills one level into
+ * the item's group, from the selection or from what the first press selects
+ * when that is the item itself; on a selected image that is neither locked nor
+ * hidden, it enters crop mode. In crop mode it does nothing.
  */
-export function itemDoublePress(state: GestureState, itemId: string, ctx: GestureContext): StepResult {
+function doubleClickItem(state: GestureState, itemId: string, first: ItemPress | null, ctx: GestureContext): StepResult {
   if (state.crop) {
     return unchanged(state);
   }
   const { nodes } = ctx.document;
-  const latest = state.lastItemPress;
+  const latest = first;
   const currentSelectedNodeId = ctx.selectedNodeIds.length === 1 ? ctx.selectedNodeIds[0] : null;
   const currentSelectionDrillTarget = currentSelectedNodeId ? getNextDrilldownNodeId(nodes, currentSelectedNodeId, itemId) : null;
   const directItemHitNodeId = latest && latest.itemId === itemId && latest.nodeId === itemId ? itemId : null;
@@ -416,4 +457,13 @@ export function itemDoublePress(state: GestureState, itemId: string, ctx: Gestur
     return enterCrop({ ...state, drilldownSource: null }, itemId, ctx);
   }
   return unchanged(state);
+}
+
+/**
+ * TRANSITIONAL until 4.5's step 3a: an item's double-click the scene paired
+ * itself. Its first press is the one the state keeps, used up as step's own
+ * pairing would.
+ */
+export function itemDoublePress(state: GestureState, itemId: string, ctx: GestureContext): StepResult {
+  return doubleClickItem(withoutItemPress(state), itemId, state.lastItemPress, ctx);
 }

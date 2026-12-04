@@ -41,6 +41,13 @@ const ZOOM_BOX_MIN_DRAG = 4;
 export const zoomBoxPastMin = (from: Point, to: Point) =>
   Math.abs(to.x - from.x) >= ZOOM_BOX_MIN_DRAG || Math.abs(to.y - from.y) >= ZOOM_BOX_MIN_DRAG;
 
+/**
+ * The pointer, held since a press an item double-click may pair with, has gone
+ * far enough, in screen pixels, for that press to be a drag: it pairs with
+ * nothing (itemDoubleClick.ts).
+ */
+export const pairDragged = (from: Point, to: Point) => travel(from, to) >= PICKUP_DRAG_THRESHOLD;
+
 /** A Shift-drag has gone far enough to lock to an axis. */
 export const reachesAxisLock = (delta: Point, zoom: number) =>
   Math.hypot(delta.x, delta.y) >= SHIFT_AXIS_LOCK_DISTANCE / zoom;
