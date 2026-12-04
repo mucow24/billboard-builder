@@ -28,7 +28,7 @@ The route has two phases. Phase 1 (moves T1 to T6) keeps the browser's text engi
 
 ### TXA attack summary
 
-Paths are relative to C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991. Nothing was run; all findings are from reading.
+Paths are relative to the repository root. Nothing was run; all findings are from reading.
 
 Phase 1 (T1 to T6) is the right shape and matches the request: it drops Pixi Text only, keeps Pixi as compositor, and needs no e2e in GitHub CI. It does not hold as written.
 
@@ -270,7 +270,7 @@ A one-day spike comparing our canvas with Pixi's, texel for texel, should come f
 
 ### TXA facts the design rests on
 
-- All paths below are relative to the worktree root C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991, at commit 6c1d49c. Nothing was run; every claim is from reading. (git status snapshot; docs/reviews/architecture-code-health-2026-12-03.md:3)
+- All paths below are relative to the repository root, at commit 6c1d49c. Nothing was run; every claim is from reading. (git status snapshot; docs/reviews/architecture-code-health-2026-12-03.md:3)
 - Inventory, canvas-only text code (about 1,590 lines): the text section of rendering/stage/PixiItemLayer.tsx (lines 157-847, about 690: Pixi style builders, plain layers, rich fragments, decorations, shadow sprite, outline sprite, PixiTextContent); stage/richTextShadow.ts (258, one shadow image for tagged text); stage/vectorTextOutline.ts (492, faked-bold outline from contours plus a font cache); stage/textRasterPadding.ts (116, padding so Pixi's texture holds the ink); stage/textBaselineShift.ts (34, moves a Pixi text onto our baseline). (wc -l; src/editor/rendering/stage/PixiItemLayer.tsx:157-847; stage/richTextShadow.ts:1-21; stage/vectorTextOutline.ts:1-31; stage/textRasterPadding.ts:40-54; stage/textBaselineShift.ts:7-20)
 - Inventory, shared pure text modules in rendering (1,348 lines): graphemes.ts 25 (grapheme split), textLineBreaking.ts 281 (tokens, line breaker, block top, line left), richTextLayout.ts 165 (fragments per line), textMeasurement.ts 194 (plain wrap entry, run items, height), textDecoration.ts 140 (underline and strikethrough rectangles), textStroke.ts 69 (stroke gate and Pixi stroke placement), textBaseline.ts 104 (cap-centred baseline), textInkOverhang.ts 307 (how far ink leaves Pixi's texture, 16-texel padding), textShadowCanvas.ts 63 (canvas sizes for the shared shadow). Their tests total 1,562 lines, plus vectorTextOutline.test.ts 386. (wc -l on src/editor/rendering/*.ts and *.test.ts)
 - Inventory, export-side text code in io/svg (about 2,850 lines): svgText.ts 754 (layout and serialization mixed, plain and rich branches), glyphSubstitution.ts 1,070 (HarfBuzz GSUB port), glyphOutline.ts 193 (opentype.js to path data), svgTextGlyphs.ts 137 (substitution per line, fallback font per grapheme), syntheticFontStyle.ts 129 (faked bold and italic), canvasTextMeasurer.ts 89, documentFontBytes.ts 124, exportToSvg.ts 114, fontOutlineProvider.ts 23, svgExportTypes.ts 213. Text-related tests there total about 3,830 lines. Elsewhere: document/richText.ts 248 (tag syntax), fonts/emojiFallback.ts 173 (drawnText, fallback families), fonts/fontStyles.ts 165 (font as drawn, canvas font declaration), fonts/boldWeight.ts 196, core/textStyleToggle.ts 54, ui/inspector/textInspectorDescriptors.ts 325, ui/inspector/controls/TextControls.tsx 74. (wc -l on src/editor/io/svg, src/editor/fonts, src/editor/document, src/editor/core, src/editor/ui/inspector)
@@ -312,7 +312,7 @@ The route: first a local probe corpus with a before/after diff command, and a pe
 
 ### TXF attack summary
 
-Paths below are relative to C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991. Nothing was run; all findings are from reading the code and Pixi 8.17.1.
+Paths below are relative to the repository root. Nothing was run; all findings are from reading the code and Pixi 8.17.1.
 
 The direction holds: Pixi Text is a 2D canvas, and the layout pieces exist. No move needs e2e in GitHub CI or removes Pixi itself. Almost every cited line checks out.
 
@@ -530,7 +530,7 @@ P1 is L, not M; P2 is M.
 
 ### TXF facts the design rests on
 
-- Untagged text is drawn by Pixi as one to three stacked Pixi texts (shadow, outline, fill), wrapped by Pixi itself. (All paths are relative to C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991. src/editor/rendering/stage/PixiItemLayer.tsx:246-342 (buildTextLayers; wordWrap: true at 260; the three layers returned at 337-341).)
+- Untagged text is drawn by Pixi as one to three stacked Pixi texts (shadow, outline, fill), wrapped by Pixi itself. (All paths are relative to the repository root. src/editor/rendering/stage/PixiItemLayer.tsx:246-342 (buildTextLayers; wordWrap: true at 260; the three layers returned at 337-341).)
 - Tagged or decorated text is drawn as one Pixi text per fragment and per part, plus a separate shadow sprite, an optional contour-outline sprite and two Graphics for decorations. (src/editor/rendering/stage/PixiItemLayer.tsx:373-556 (buildRichTextFragments), 568-605 (TextDecorations), 637-671 (RichTextShadow), 707-738 (VectorTextOutline), 793-798 (the gate), 831-846 (the stack rendered).)
 - Text is rasterised at max(1, zoom) times the device pixel ratio, only after the zoom has held still for 150 ms, and clamped by longest side only. (PixiItemLayer.tsx:788 and 1678; src/editor/rendering/stage/useSettledZoom.ts:4,17-25; src/editor/rendering/stage/rasterCaps.ts:41-49 (no area cap).)
 - Pixi Text is itself a 2D canvas rasteriser: it scales the context by the resolution and calls fillText and strokeText per line at fractional pen positions. An own rasteriser making the same calls at the same texel positions uses the same browser code. (node_modules/pixi.js/lib/scene/text/canvas/CanvasTextGenerator.mjs:79-80 (scale), 140-143 (pen position), 445-448 (strokeText, fillText); version 8.17.1 in node_modules/pixi.js/package.json.)
@@ -575,7 +575,7 @@ The design holds in shape: Pixi stays (only Pixi's stage move/up handlers and th
 
 4. Sizes and criteria: G0 and G10 are undersized, three exit-criterion greps cannot pass or already pass, and threshold unification changes behaviour at exactly 3 px.
 
-Paths are relative to C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991; "hook" is src/editor/rendering/useCanvasInteractionSession.ts and "hook test" its .test.tsx.
+Paths are relative to the repository root; "hook" is src/editor/rendering/useCanvasInteractionSession.ts and "hook test" its .test.tsx.
 
 ### INT exit criteria for an A, as designed
 
@@ -1366,7 +1366,7 @@ The design's shape holds and most facts check out (76 controller fields, 46 and 
 
 7. M4's payoff and profile depend on a stage-area change no move owns.
 
-Nothing depends on e2e in GitHub CI or removes Pixi. Paths are relative to C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991.
+Nothing depends on e2e in GitHub CI or removes Pixi. Paths are relative to the repository root.
 
 ### MOD exit criteria for an A, as designed
 
@@ -1653,7 +1653,7 @@ Nothing depends on e2e in GitHub CI or removes Pixi. Paths are relative to C:\Us
 
 ### MOD factual errors in the design (attack)
 
-- Claimed: M3c: "The two readers that sort by zIndex (useCanvasInteractionSession.ts:464, useInteractionDerivedState.ts:70)" Actual: Three production readers sort by zIndex. The third is getSortedLayerItems. Evidence: C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991\src\editor\ui\inspector\inspectorModel.ts:238-240; its only caller is inspectorModel.test.ts:240.
+- Claimed: M3c: "The two readers that sort by zIndex (useCanvasInteractionSession.ts:464, useInteractionDerivedState.ts:70)" Actual: Three production readers sort by zIndex. The third is getSortedLayerItems. Evidence: src\editor\ui\inspector\inspectorModel.ts:238-240; its only caller is inspectorModel.test.ts:240.
 - Claimed: P3 and open decision 7: turning on @typescript-eslint/no-floating-promises "makes the autosave class of bug impossible to reintroduce quietly" Actual: The rule's default is ignoreVoid: true, and every existing offender is written `void promise`. With default options it flags none of them. Evidence: src/app/useCanvasPersistence.ts:30, src/app/useUploadedFontPersistence.ts:41, src/app/useFileIOController.ts:76; 10 `void call()` sites in src/app non-test code, 9 in src/App.tsx, 1 in src/editor/ui.
 - Claimed: P2 deletes "both catch-and-clear blocks (canvasPersistenceService.ts:21-26, favoriteLibraryService.ts:116-122)" Actual: There are four. Favourite fonts are cleared on a parse failure, and the legacy templates key is cleared on a parse failure. Evidence: src/editor/persistence/favoriteFontsService.ts:46-52; src/editor/persistence/favoriteLibraryService.ts:140-142.
 - Claimed: M2: "No behaviour change, so no PNG diff beyond the standard preflight" Actual: Replacing splitColorAlpha with parseHexColor changes the legacy scanlines conversion: the first accepts 3-digit and hash-less hex and falls back to white, the second accepts neither and falls back to black. Evidence: src/editor/generators/colorUtils.ts:9-39 and :54-58; src/editor/color/hexColor.ts:10-31; used at src/editor/document/documentNormalizer.ts:242.
@@ -1695,19 +1695,19 @@ Nothing depends on e2e in GitHub CI or removes Pixi. Paths are relative to C:\Us
 
 ### MOD facts the design rests on
 
-- The reducer normalizes the whole document twice per command and three times on load. (C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991\src\editor\core\editorReducer.ts:101, :232 and :239 each call normalizeProjectDocument.)
-- Every normalizer case starts by spreading its input, and the schema's output is cast to the strict type, which is how a missing default (verticalAlign) passes the compiler. (C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991\src\editor\document\documentNormalizer.ts:254 (`...item` in the text case; no verticalAlign line through :282); documentSchema.ts:203 (optional), :305 (z.ZodTypeAny), :341 and :346 (casts); documentTypes.ts:121 (required).)
-- zIndex is derived, overwritten after every normalize, stripped on save and re-added on load; two files exist only for that. (C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991\src\editor\document\sceneGraph.ts:241-258; documentNormalizer.ts:263 and :536; documentCodec.ts:17-33; documentFileDto.ts:8. Readers: rendering/useCanvasInteractionSession.ts:464 and rendering/useInteractionDerivedState.ts:70.)
-- The document's fonts array is a new array after every command, which re-runs an effect that dispatches a second store update per edit. Traced by reading, not measured. (documentNormalizer.ts:549 and :577 (filter always allocates); C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991\src\app\useEditorController.ts:229-234 (effect keyed on document.fonts calls setMissingFontFamilies); editorReducer.ts:376-380 (always a new session).)
-- Two deep-equality functions exist, and unsaved-changes detection deep-compares the whole document on every edit. (editorReducer.ts:281-301 (sameValue); C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991\src\editor\document\documentComparison.ts:4-28 (valuesEqual); src\app\useDocumentLibraryController.ts:141-144.)
-- sceneGraph's updaters rebuild every group on any update, and the render adapter spreads every leaf, so no item keeps identity today. (sceneGraph.ts:282-290 and :298-312; C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991\src\editor\rendering\renderAdapter.ts:50-52.)
-- document and core import fonts and generators; fonts and generators import document back. (documentNormalizer.ts:1-3; documentDefaults.ts:1; favoriteLibrary.ts:6; editorReducer.ts:11-12; C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991\src\editor\fonts\boldWeight.ts:22-24; generators\index.ts:1 and :60 (spec holds draw).)
+- The reducer normalizes the whole document twice per command and three times on load. (src\editor\core\editorReducer.ts:101, :232 and :239 each call normalizeProjectDocument.)
+- Every normalizer case starts by spreading its input, and the schema's output is cast to the strict type, which is how a missing default (verticalAlign) passes the compiler. (src\editor\document\documentNormalizer.ts:254 (`...item` in the text case; no verticalAlign line through :282); documentSchema.ts:203 (optional), :305 (z.ZodTypeAny), :341 and :346 (casts); documentTypes.ts:121 (required).)
+- zIndex is derived, overwritten after every normalize, stripped on save and re-added on load; two files exist only for that. (src\editor\document\sceneGraph.ts:241-258; documentNormalizer.ts:263 and :536; documentCodec.ts:17-33; documentFileDto.ts:8. Readers: rendering/useCanvasInteractionSession.ts:464 and rendering/useInteractionDerivedState.ts:70.)
+- The document's fonts array is a new array after every command, which re-runs an effect that dispatches a second store update per edit. Traced by reading, not measured. (documentNormalizer.ts:549 and :577 (filter always allocates); src\app\useEditorController.ts:229-234 (effect keyed on document.fonts calls setMissingFontFamilies); editorReducer.ts:376-380 (always a new session).)
+- Two deep-equality functions exist, and unsaved-changes detection deep-compares the whole document on every edit. (editorReducer.ts:281-301 (sameValue); src\editor\document\documentComparison.ts:4-28 (valuesEqual); src\app\useDocumentLibraryController.ts:141-144.)
+- sceneGraph's updaters rebuild every group on any update, and the render adapter spreads every leaf, so no item keeps identity today. (sceneGraph.ts:282-290 and :298-312; src\editor\rendering\renderAdapter.ts:50-52.)
+- document and core import fonts and generators; fonts and generators import document back. (documentNormalizer.ts:1-3; documentDefaults.ts:1; favoriteLibrary.ts:6; editorReducer.ts:11-12; src\editor\fonts\boldWeight.ts:22-24; generators\index.ts:1 and :60 (spec holds draw).)
 - Generator bounds are declared in nine Zod schemas as well as in the field specs. (documentSchema.ts:48-168; generators\index.ts:34-53 (min, max, textMin, textMax, integer on GeneratorFieldSpec); documentNormalizer.ts:199-217 reads the spec for integer fields only.)
-- Nudge, duplicate and vertex delete are domain logic inside the store; the store interface has about 35 members. (C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991\src\editor\state\store.ts:53-100 (interface), :299-342 (duplicate), :351-375 (vertex delete), :376-422 (nudge); lock guard at :357-363, :380-386 and :402.)
-- useEditorController subscribes to the whole store and returns 76 fields (50 actions, 26 state), not 104; Toolbar declares 46 props and PropertiesPanelProps 31. (useEditorController.ts:124 (useEditorStore() with no selector), :273-352 (return); C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991\src\editor\ui\Toolbar.tsx:21-71; ui\inspector\types.ts:17-52; src\App.tsx:81-161 and :259-377.)
-- App.tsx round-trips font families through JSON to get a stable list, and holds lock and hide toggle rules inline. (C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991\src\App.tsx:179-195 and :353-372.)
+- Nudge, duplicate and vertex delete are domain logic inside the store; the store interface has about 35 members. (src\editor\state\store.ts:53-100 (interface), :299-342 (duplicate), :351-375 (vertex delete), :376-422 (nudge); lock guard at :357-363, :380-386 and :402.)
+- useEditorController subscribes to the whole store and returns 76 fields (50 actions, 26 state), not 104; Toolbar declares 46 props and PropertiesPanelProps 31. (useEditorController.ts:124 (useEditorStore() with no selector), :273-352 (return); src\editor\ui\Toolbar.tsx:21-71; ui\inspector\types.ts:17-52; src\App.tsx:81-161 and :259-377.)
+- App.tsx round-trips font families through JSON to get a stable list, and holds lock and hide toggle rules inline. (src\App.tsx:179-195 and :353-372.)
 - ui already reads the editor store directly, so components selecting from it is existing practice. (ui\ColorPickerControl.tsx:7, ui\inspector\controls\NumberControls.tsx:3, ui\ToolbarMenus.tsx:6 import state/useHistoryInteraction; rendering\CanvasStage.tsx:66-76 uses selectors.)
-- An unreadable working copy is cleared, a failed autosave is an unhandled rejection, and one bad favourite clears all favourites. (C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991\src\editor\persistence\canvasPersistenceService.ts:21-26; src\app\useCanvasPersistence.ts:30; persistence\favoriteLibraryService.ts:116-122.)
+- An unreadable working copy is cleared, a failed autosave is an unhandled rejection, and one bad favourite clears all favourites. (src\editor\persistence\canvasPersistenceService.ts:21-26; src\app\useCanvasPersistence.ts:30; persistence\favoriteLibraryService.ts:116-122.)
 - A rejected storage read starts a blank canvas that autosave then writes over `current`. (src\app\editorStartup.ts:79-83 (warn and continue), :113-116; useCanvasPersistence.ts:32 (save 150 ms after mount).)
 - Font pruning takes its references only from favourites that parsed, so skipping a bad favourite without gating the prune would delete its fonts. (src\app\useUploadedFontPersistence.ts:31 and :41-46; src\app\uploadedFontPersistence.ts:43-51; persistence\uploadedFontPersistenceService.ts pruneUnreferenced (deletes every key not retained). The favourite's fonts array is parsed apart from its nodes: favoriteLibraryService.ts:36-44.)
 - There are two IndexedDB helpers; one resolves on request success rather than commit and closes the database only in oncomplete. Three fallback store classes are chosen only when indexedDB is undefined. (persistence\indexedDbEditorDatabase.ts:45-75 and :77-105 (resolve at :92-94, close only at :95-97); indexedDbCanvasStore.ts:57-76; documentLibraryStore.ts:103-146; uploadedFontPersistenceService.ts NoopUploadedFontStore.)
@@ -1715,8 +1715,8 @@ Nothing depends on e2e in GitHub CI or removes Pixi. Paths are relative to C:\Us
 - There is no error boundary, no global error handler and no Web Lock anywhere in src. (A grep of src for ErrorBoundary, componentDidCatch, unhandledrejection, navigator.locks and BroadcastChannel returned nothing; src\main.tsx:25-27 renders App bare.)
 - Library busy state is a useState plus a ref in a hook, rename bypasses the exclusive section, and the shortcut hook takes 17 parameters. (useDocumentLibraryController.ts:132-133, :149-160 and :398-418; src\app\useEditorShortcuts.ts:17-38.)
 - The app already requires a secure context, so requiring Web Locks excludes no browser it runs in today. (documentDefaults.ts:104 and sceneGraph.ts:46 call crypto.randomUUID, which exists only in secure contexts; e2e serves on 127.0.0.1 per CLAUDE.md.)
-- Lint is not type-aware today, so a floating promise cannot be flagged without a config change. (C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991\eslint.config.js:24 uses tseslint.configs.recommended with no parserOptions project.)
-- The invariants this design must keep are the six in ARCHITECTURE.md's document library section; each move was checked against them. (C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991\ARCHITECTURE.md:111-116. One transaction for current and its id: P2 sets aside and clears in one transaction. No unsaved change dropped unasked: P2 and P4 extend it to startup and crashes. Exclusive operations: K5 and P5 (busy in the store, inert). Name authoritative: K5 keeps the rename subscription. Prune only when known: P2 widens the gate. Library read before the editor shows: P3 and P5 start autosave and startup after the lock and after the saved canvas is in.)
+- Lint is not type-aware today, so a floating promise cannot be flagged without a config change. (eslint.config.js:24 uses tseslint.configs.recommended with no parserOptions project.)
+- The invariants this design must keep are the six in ARCHITECTURE.md's document library section; each move was checked against them. (ARCHITECTURE.md:111-116. One transaction for current and its id: P2 sets aside and clears in one transaction. No unsaved change dropped unasked: P2 and P4 extend it to startup and crashes. Exclusive operations: K5 and P5 (busy in the store, inert). Name authoritative: K5 keeps the rename subscription. Prune only when known: P2 widens the gate. Library read before the editor shows: P3 and P5 start autosave and startup after the lock and after the saved canvas is in.)
 
 ## STG: Layering, disk layout and the non-text Pixi stage
 
@@ -1724,7 +1724,7 @@ Grade in the review: Layering and disk layout C+; Pixi stage and text C+.
 
 ### STG design summary
 
-All paths are relative to C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991.
+All paths are relative to the repository root.
 
 The A is a source tree where the directory a file sits in says what it may import, and lint proves it. Fourteen directories get one table of allowed imports in eslint.config.js: color, generators, document, geometry, core, state, fonts, persistence, text and input, then io, rendering and ui as siblings that never import each other, then app. Only rendering/stage may import Pixi, and rendering/interaction never imports the stage.
 
@@ -1740,7 +1740,7 @@ The existing batches reach B+ at best.
 
 ### STG attack summary
 
-Paths are relative to C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991. Nothing was run; all findings come from reading code, plus a scripted scan of value imports.
+Paths are relative to the repository root. Nothing was run; all findings come from reading code, plus a scripted scan of value imports.
 
 The design holds in outline. The layer table matches today's import graph except for two test files, there are exactly three file cycles, and the Pixi gradient borrowing works with Pixi 8.17.1. Nothing depends on e2e in GitHub CI and nothing removes Pixi itself.
 
@@ -2042,7 +2042,7 @@ The existing batches alone reach B+: they patch instances and split files, but l
 
 ### UI attack summary
 
-Paths are relative to C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991. Nothing was run; all findings are from reading.
+Paths are relative to the repository root. Nothing was run; all findings are from reading.
 
 The direction holds and nothing depends on e2e in GitHub CI or removes Pixi. No move is sound as written.
 
@@ -2317,7 +2317,7 @@ Order: doc truth pass, docs test, messages, registry, outlines, store list, then
 
 ### IOD attack summary
 
-Root: C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991 (paths below are relative to it).
+Root: the repository root (paths below are relative to it).
 
 The design holds in direction; almost every keyFact checked out against the code. Nothing depends on e2e in GitHub CI and nothing removes Pixi itself. Ten of eleven moves need changes before commitment.
 
@@ -2555,7 +2555,7 @@ Must change:
 
 ### IOD facts the design rests on
 
-- All paths in this design are relative to the worktree root. (C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991; the review is docs/reviews/architecture-code-health-2026-12-03.md (IO section from line 890, DOC from 1327, fix plan from 194).)
+- All paths in this design are relative to the worktree root. (the review is docs/reviews/architecture-code-health-2026-12-03.md (IO section from line 890, DOC from 1327, fix plan from 194).)
 - Five modules subscribe to font registrations at import time to clear a cache. (src/editor/fonts/fontStyles.ts:15 and :86; src/editor/io/svg/canvasTextMeasurer.ts:20; src/editor/rendering/stage/vectorTextOutline.ts:163; src/editor/rendering/stage/PixiItemLayer.tsx:748.)
 - There are three different ways of knowing that fonts changed. (Subscriptions (above); per-family counters in fontRegistrations.ts:20-21 read through emojiFallback.ts:79-83; and document.fonts.size inside cache keys at src/editor/rendering/stage/textRasterPadding.ts:64 and PixiItemLayer.tsx:837.)
 - The list of registered fonts is rebuilt on every call by walking document.fonts through a WeakMap. (src/editor/fonts/browserFontLoader.ts:16 and 94-106; called at fontStyles.ts:80 (behind a Symbol.iterator guard), browserSvgExport.ts:32, vectorTextOutline.ts:79, :154 and :253.)
@@ -2593,7 +2593,7 @@ The A is a unit suite that tells the truth, runs real code down to the browser's
 
 ### UT attack summary
 
-Paths are relative to C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991. The design's direction holds: nothing needs e2e in GitHub CI, nothing removes Pixi itself, and most cited line numbers are right. No move is sound as written. I could not run anything, so the claim that real pixi.js works under the stubbed tree is unproven. What must change:
+Paths are relative to the repository root. The design's direction holds: nothing needs e2e in GitHub CI, nothing removes Pixi itself, and most cited line numbers are right. No move is sound as written. I could not run anything, so the claim that real pixi.js works under the stubbed tree is unproven. What must change:
 
 1. The 400-line cap on excluded Pixi files is not reached by the listed moves (PixiItemLayer lands near 670, the selection overlay near 690).
 
@@ -2833,7 +2833,7 @@ Paths are relative to C:\Users\mikek\src\billboard-builder\.claude\worktrees\con
 
 ### UT facts the design rests on
 
-- All paths below are relative to the worktree root C:\Users\mikek\src\billboard-builder\.claude\worktrees\confident-perlman-e18991. GitHub CI runs lint, typecheck and unit tests only, so the unit suite is all the rendering coverage CI has. (.github/workflows/ci.yml:23-25 runs `npm run lint`, `npm run typecheck`, `npm test`; scripts/preflight.mjs:24 adds `npm run e2e` only in the local gate.)
+- All paths below are relative to the repository root. GitHub CI runs lint, typecheck and unit tests only, so the unit suite is all the rendering coverage CI has. (.github/workflows/ci.yml:23-25 runs `npm run lint`, `npm run typecheck`, `npm test`; scripts/preflight.mjs:24 adds `npm run e2e` only in the local gate.)
 - Coverage is computed on every run and enforces nothing. (package.json:13 `"test": "vitest run --coverage"`; vite.config.ts:24-29 has provider, reporter, include and exclude but no thresholds.)
 - No test imports any of the four Pixi components, which total about 3,500 lines. (grep for imports of PixiItemLayer, PixiSelectionOverlay, PixiCanvasScene, PixiImageCropOverlay in *.test.* returns nothing; wc -l gives 1,712, 842, 561 and 373 lines.)
 - The Pixi components hold decisions that are plain arithmetic or branching and could be returned as data. (src/editor/rendering/stage/PixiItemLayer.tsx: shape drawers and the stroke gate at 853-938; press routing in handleMouseDown at 1386-1433; blur and shadow padding, resolution and clip settings at 1514-1570; polygon hit test at 1624-1644; quantizeGeneratorPixelScale at 1120. PixiSelectionOverlay.tsx:54 (getZoomScaledDimensions) and 436-460 (handle points). PixiImageCropOverlay.tsx:43 (getCropHandleVisualPoints).)
