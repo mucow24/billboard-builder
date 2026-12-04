@@ -39,10 +39,10 @@ export type TextRasterPaint =
       start: TextRasterColor; end: TextRasterColor };   // the line in px of the item
 ```
 
-- Colours are `{ rgb, alpha }`, not CSS strings. `rasterCss(color, use)` writes what Pixi writes
-  today: a solid paint as `#rrggbbaa` (alpha `Math.round(alpha * 255)`), a gradient stop as
-  `#rrggbb` where it is opaque and `#rrggbbaa` where it is not. The shadow is written `#rrggbbff`
-  (its alpha goes to the layer). A table of expected strings pins it (`textRaster.test.ts`).
+- Colours are `{ rgb, alpha }`, not CSS strings. `rasterCss(color)` writes a paint or a gradient
+  stop as `#rrggbb` where it is opaque and `#rrggbbaa` (alpha `Math.round(alpha * 255)`) where it
+  is not (A8; a solid paint was `#rrggbbaa` and the shadow `#rrggbbff` before, the same pixels).
+  The shadow and the stroke layer are written opaque (their alpha goes to the layer). A table of expected strings pins it (`textRaster.test.ts`).
 - **Gradient stops keep their alpha (decision 14, taken in A8).** Built first as today, glyph-run
   stops opaque (Pixi's text gradients dropped the stops' alpha) and decoration stops with their
   alpha, behind a switch. A8 took the switch out: glyph and decoration stops alike keep their
@@ -203,7 +203,7 @@ canvas, the peak already measured; the approved design's peak factor `P` (dividi
 canvases alive) is not applied. No cell of the text matrix is capped at any of its resolutions.
 
 **Draw order and scratch canvases.** `rasteriseTextLayers` draws:
-1. **The stroke layer `S`** (scratch 1), opaque in `#rrggbbff`. On the browser route: every run's
+1. **The stroke layer `S`** (scratch 1), opaque in `#rrggbb`. On the browser route: every run's
    `strokeText` in its own outline texture's px, as Pixi's outline text is placed, then
    `strokeRect` for every decoration. On the contour route: `drawContourOutline` with its own
    `piece` and `inside` (scratches 2 and 3), freed before returning, then the decoration strokes.
@@ -212,7 +212,7 @@ canvases alive) is not applied. No cell of the text matrix is capped at any of i
    blurred shadow is `TextRasterContent.shadowCast`, set from the layout's rule:
    - **Plain (untagged) text, 'glyphs':** cast from the glyphs as Pixi casts it, one cast per
      `strokeText` and `fillText` (per grapheme where letter-spaced), drawn off the canvas onto
-     `B` with `shadowColor` `#rrggbbff` (opaque), `shadowBlur = blur * r` and offsets `* r`.
+     `B` with `shadowColor` `#rrggbb` (opaque), `shadowBlur = blur * r` and offsets `* r`.
      Casts that overlap merge opaque on `B` before the one fade: today's path for outlined plain
      text. The outline casts from the browser's stroke, also where faked bold draws the outline
      itself from contours (as today's shadow text does).

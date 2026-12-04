@@ -51,25 +51,24 @@ const SOLID = '#000000';
 const HEX_RGB = /^#[0-9a-f]{6}$/i;
 
 /**
- * A colour as the canvas is given it. A solid paint keeps its alpha,
- * `#rrggbbaa`. A gradient stop is `#rrggbb` where it is opaque and `#rrggbbaa`,
- * see-through, where it is not. A colour stored in another form is given as it
- * is.
+ * A colour as the canvas is given it, for a paint or a gradient stop alike:
+ * `#rrggbb` where it is opaque and `#rrggbbaa`, see-through, where it is not. A
+ * colour stored in another form is given as it is.
  */
-export function rasterCss(color: TextRasterColor, use: 'solid' | 'stop'): string {
+export function rasterCss(color: TextRasterColor): string {
   if (!HEX_RGB.test(color.rgb)) return color.rgb;
   const rgb = color.rgb.toLowerCase();
-  if (use === 'stop' && color.alpha >= 1) return rgb;
+  if (color.alpha >= 1) return rgb;
   const alpha = Math.round(Math.min(1, Math.max(0, color.alpha)) * 255);
   return `${rgb}${alpha.toString(16).padStart(2, '0')}`;
 }
 
 /** The canvas paint of `paint`, whose px of the item are `(x, y)` in the space it is drawn in. */
 function canvasPaint(context: TextRasterContext, paint: TextRasterPaint, x: number, y: number): string | CanvasGradient {
-  if (paint.kind === 'solid') return rasterCss(paint.color, 'solid');
+  if (paint.kind === 'solid') return rasterCss(paint.color);
   const gradient = context.createLinearGradient(paint.from.x - x, paint.from.y - y, paint.to.x - x, paint.to.y - y);
-  gradient.addColorStop(0, rasterCss(paint.start, 'stop'));
-  gradient.addColorStop(1, rasterCss(paint.end, 'stop'));
+  gradient.addColorStop(0, rasterCss(paint.start));
+  gradient.addColorStop(1, rasterCss(paint.end));
   return gradient;
 }
 
@@ -213,7 +212,7 @@ function drawStrokeLayer(
   const { width, height } = placement.geometry;
   const layer = env.scratch(width, height);
   ready(layer);
-  const color = rasterCss({ rgb: stroke.rgb, alpha: 1 }, 'solid');
+  const color = rasterCss({ rgb: stroke.rgb, alpha: 1 });
   if (stroke.outline.kind === 'contours') {
     const piece = env.scratch(width, height);
     const inside = env.scratch(width, height);
@@ -294,7 +293,7 @@ function drawShadow(
   ready(layer);
   const offsetX = shadow.offsetX * resolution;
   const offsetY = shadow.offsetY * resolution;
-  const color = rasterCss({ rgb: shadow.color.rgb, alpha: 1 }, 'solid');
+  const color = rasterCss({ rgb: shadow.color.rgb, alpha: 1 });
 
   // The ink is drawn this far off the canvas, so that only its shadow shows.
   const away = width * 2 + 64;

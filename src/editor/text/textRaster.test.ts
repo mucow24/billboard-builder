@@ -58,15 +58,14 @@ const draws = (events: RasterEvent[]) =>
 
 describe('rasterCss', () => {
   it.each([
-    [{ rgb: '#ff0000', alpha: 1 }, 'solid', '#ff0000ff'],
-    [{ rgb: '#ff0000', alpha: 0.5 }, 'solid', '#ff000080'],
-    [{ rgb: '#FF0000', alpha: 128 / 255 }, 'solid', '#ff000080'],
-    [{ rgb: '#00ff00', alpha: 0 }, 'solid', '#00ff0000'],
-    [{ rgb: '#123456', alpha: 1 }, 'stop', '#123456'],
-    [{ rgb: '#123456', alpha: 64 / 255 }, 'stop', '#12345640'],
-    [{ rgb: 'red', alpha: 0.5 }, 'solid', 'red'],
-  ] as const)('writes %o as a %s paint: %s', (color, use, expected) => {
-    expect(rasterCss(color, use)).toBe(expected);
+    [{ rgb: '#ff0000', alpha: 1 }, '#ff0000'],
+    [{ rgb: '#ff0000', alpha: 0.5 }, '#ff000080'],
+    [{ rgb: '#FF0000', alpha: 128 / 255 }, '#ff000080'],
+    [{ rgb: '#00ff00', alpha: 0 }, '#00ff0000'],
+    [{ rgb: '#123456', alpha: 64 / 255 }, '#12345640'],
+    [{ rgb: 'red', alpha: 0.5 }, 'red'],
+  ] as const)('writes %o as %s', (color, expected) => {
+    expect(rasterCss(color)).toBe(expected);
   });
 });
 
@@ -185,7 +184,7 @@ describe('rasteriseText', () => {
     rasteriseText(content, raster(resolution), recording.context, recording.env);
     const layer = on(recording.events, 1);
     expect(eventsNamed(layer, 'strokeText').length).toBeGreaterThan(0);
-    expect(eventsNamed(layer, 'strokeStyle').map((event) => event.args[0])).toEqual(['#ff0000ff']);
+    expect(eventsNamed(layer, 'strokeStyle').map((event) => event.args[0])).toEqual(['#ff0000']);
     expect(eventsNamed(layer, 'lineWidth').map((event) => event.args[0])).toContain(6);
 
     const main = on(recording.events, 0);
@@ -209,7 +208,7 @@ describe('rasteriseText', () => {
     const layer = on(recording.events, 1);
     const set = (name: string) => eventsNamed(layer, name).map((event) => event.args[0]);
     // Opaque casts, the shadow set on the shadow's own canvas.
-    expect(set('shadowColor')).toEqual(['rgba(0, 0, 0, 0)', '#112233ff']);
+    expect(set('shadowColor')).toEqual(['rgba(0, 0, 0, 0)', '#112233']);
     expect(set('shadowBlur').pop()).toBe(3 * resolution);
     expect(set('shadowOffsetX').pop()).toBe(2.5 * resolution + away);
     expect(set('shadowOffsetY').pop()).toBe(4 * resolution);
@@ -263,7 +262,7 @@ describe('rasteriseText', () => {
       const last = (name: string) => eventsNamed(before, name).pop()?.args[0];
       const away = (geometry?.width ?? 0) * 2 + 64;
       expect(cast.args.slice(1)).toEqual([-away, 0]);
-      expect(last('shadowColor')).toBe('#112233ff');
+      expect(last('shadowColor')).toBe('#112233');
       expect(last('shadowBlur')).toBe(3 * resolution);
       expect(last('shadowOffsetX')).toBe(2.5 * resolution + away);
       expect(last('shadowOffsetY')).toBe(4 * resolution);
