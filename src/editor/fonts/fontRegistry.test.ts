@@ -248,14 +248,12 @@ describe('a font whose own file did not load', () => {
   // Seen in a proof capture: Barlow-Regular.ttf failed to load, and regular
   // Barlow text was drawn with the Bold file's 700 face.
   it('counts as missing where a bundled file failed although another file of the family loaded', () => {
-    expect(findMissingFonts([barlowRef], [barlowBold], [barlowRegular])).toEqual(['Barlow']);
     expect(isVariantMissing(regular, [barlowRef], [barlowBold], [barlowRegular])).toBe(true);
     expect(isVariantMissing({ ...regular, weight: '700' }, [barlowRef], [barlowBold], [barlowRegular])).toBe(false);
   });
 
   it('does not count where another file has the failed file\'s weight and style', () => {
     const book: UploadedFont = { ...barlowRegular, sourceName: 'Barlow-Book.ttf' };
-    expect(findMissingFonts([barlowRef], [barlowBold, book], [barlowRegular])).toEqual([]);
     expect(isVariantMissing(regular, [barlowRef], [barlowBold, book], [barlowRegular])).toBe(false);
   });
 
@@ -265,6 +263,19 @@ describe('a font whose own file did not load', () => {
     expect(isVariantMissing(regular, [regularRef], [barlowBold], [])).toBe(true);
     // A variant nothing names, and nothing failed for, is faked or matched by the browser as ever.
     expect(isVariantMissing({ ...regular, style: 'italic' }, [regularRef], [barlowBold], [])).toBe(false);
+  });
+
+  // Seen in review: a failed Barlow-Italic.ttf had a Google Barlow Regular
+  // downloaded, registered over the bundled one and stored. The document's
+  // missing fonts count only the variants its references name; SVG export
+  // checks the failed files for each variant it draws.
+  it('does not make the family missing for a failed file of a variant no reference names', () => {
+    const regularRef = { ...barlowRef, sourceName: 'Barlow-Regular.ttf' };
+    addFailedFont({ ...barlowRegular, sourceName: 'Barlow-Italic.ttf', style: 'italic' });
+    addFailedFont(barlowRegular);
+    expect(findMissingFonts([regularRef], [barlowRegular, barlowBold])).toEqual([]);
+    expect(findMissingFonts([barlowRef], [barlowBold])).toEqual([]);
+    expect(isVariantMissing(regular, [barlowRef], [barlowBold])).toBe(true);
   });
 
   it('keeps the bundled files that failed until the registry is reset', () => {

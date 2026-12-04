@@ -15,7 +15,7 @@ import { useFontController } from './useFontController';
 import { useMissingGoogleFonts } from './useMissingGoogleFonts';
 import { useSetAside } from './useSetAside';
 import { useUploadedFontPersistence } from './useUploadedFontPersistence';
-import { failedFonts, findMissingFonts } from '../editor/fonts/fontRegistry';
+import { findMissingFonts } from '../editor/fonts/fontRegistry';
 import {
   selectCanRedo,
   selectCanUndo,
@@ -242,7 +242,7 @@ export function useEditorController({
     if (!fontsReady) {
       return;
     }
-    setMissingFontFamilies(findMissingFonts(document.fonts, availableFonts, failedFonts()));
+    setMissingFontFamilies(findMissingFonts(document.fonts, availableFonts));
   }, [availableFonts, document.fonts, fontsReady, setMissingFontFamilies]);
   useMissingGoogleFonts({
     missingFontFamilies,
