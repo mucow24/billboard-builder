@@ -4,7 +4,6 @@ import { createDefaultProjectDocument, createImageItem, createRectangleItem } fr
 import type { ImageCanvasItem, ProjectDocument } from '../../document/documentTypes';
 import { createGroupNode } from '../../document/sceneGraph';
 import {
-  begin,
   ctxOf,
   docOf,
   effectsOf,
@@ -17,14 +16,12 @@ import {
   playPure,
   press,
   release,
-  snapOf,
 } from '../../../test/gestureTable';
 import { startCropMode } from './cropDrag';
 import { IDLE_STATE } from './gesture';
 import type { GestureState, PressTarget } from './gestureTypes';
 import { buildImagePreviewItem } from './imageCropGeometry';
 import { getShapeHandlePoints } from './interactionGeometry';
-import { createDragSession } from './interactionSession';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 
 // The gesture machine's rows for presses and an item's double-click (E8c).
@@ -221,14 +218,6 @@ describe('step: a press on a handle', () => {
     expect(inMode.state.gesture).toMatchObject({ kind: 'crop-resize', handle: 'middle-right' });
     const [outside] = play(pictureSelected, [press(pictureSelected, target, frameHandle, LEFT_PRESS)], IDLE_STATE);
     expect(outside.state).toBe(IDLE_STATE);
-  });
-});
-
-describe('step: begin', () => {
-  it('leaves the first half of a surface drill as it was', () => {
-    const [recorded] = play(outerSelected, [press(outerSelected, surface, { x: 360, y: 200 }, LEFT_PRESS)], IDLE_STATE);
-    const [begun] = playPure(outerSelected, [begin(createDragSession(leaf, { x: 360, y: 200 }, snapOf(pictureDoc, [])))], recorded.state);
-    expect(begun.state.drillClick).toBe(recorded.state.drillClick);
   });
 });
 

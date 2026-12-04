@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockInteractionSession } = vi.hoisted(() => ({
   mockInteractionSession: {
-    beginDrag: vi.fn(),
     beginGroupResize: vi.fn(),
     beginGroupRotate: vi.fn(),
     beginCropFullResize: vi.fn(),
@@ -120,8 +119,7 @@ describe('CanvasStage viewport controls', () => {
   beforeEach(() => {
     delete window.__BB_TEST__;
     Object.assign(mockInteractionSession, {
-      beginDrag: vi.fn(),
-        beginGroupResize: vi.fn(),
+      beginGroupResize: vi.fn(),
       beginGroupRotate: vi.fn(),
       beginCropFullResize: vi.fn(),
       beginCropFullRotate: vi.fn(),

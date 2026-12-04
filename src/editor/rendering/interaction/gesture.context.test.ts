@@ -3,23 +3,22 @@ import { describe, expect, it } from 'vitest';
 import { createImageItem, createRectangleItem } from '../../document/documentDefaults';
 import type { CanvasItem, ImageCanvasItem, ProjectDocument } from '../../document/documentTypes';
 import {
-  begin,
   cancel,
   contextChanged,
   ctxOf,
   docOf,
   effectsOf,
   last,
+  LEFT_PRESS,
   move,
   play,
   playPure,
+  press,
   release,
-  snapOf,
 } from '../../../test/gestureTable';
 import { startCropMode } from './cropDrag';
 import { IDLE_STATE } from './gesture';
 import type { GestureEffect, GestureState } from './gestureTypes';
-import { createCreateSession, createGroupDragSession, createGroupRotateSession } from './interactionSession';
 import { NO_MODIFIERS } from './modifiers';
 
 // The gesture machine's rows for context-changed (E8b): the editor changing under it.
@@ -49,10 +48,13 @@ describe('step: context-changed', () => {
     const frame = from.frame;
     if (!frame) throw new Error('Expected a frame.');
     const rotater = { x: frame.frame.bounds.x + frame.frame.bounds.width / 2, y: frame.frame.bounds.y - 50 };
-    const rotate = createGroupRotateSession(rotater, { selectedItems: ctx.scene.selectedItems, activeSelectionFrame: frame.frame });
-    if (!rotate) throw new Error('Expected a group rotation.');
     const turnedTo = { x: rotater.x + 80, y: rotater.y + 45 };
-    const results = playPure(ctx, [begin(rotate), move(ctx, turnedTo, NO_MODIFIERS, 1), release(ctx, turnedTo, NO_MODIFIERS)], from);
+    const results = playPure(
+      ctx,
+      [press(ctx, { kind: 'handle', owner: 'selection', handle: 'rotater' }, rotater, LEFT_PRESS), move(ctx, turnedTo, NO_MODIFIERS, 1), release(ctx, turnedTo, NO_MODIFIERS)],
+      from,
+    );
+    expect(results[0].state.gesture).toMatchObject({ kind: 'group-rotate', bounds: frame.frame.bounds, frameRotation: frame.frame.rotation });
     const committed = last(results).state;
     const turn = committed.frame?.frame.rotation;
     expect(turn).not.toBe(0);
@@ -69,14 +71,13 @@ describe('step: context-changed', () => {
     const ctx = ctxOf(doc, pair, 1, 'select');
     const from = fitted(pair, doc);
     if (!from.frame) throw new Error('Expected a frame.');
-    const drag = createGroupDragSession({ x: 150, y: 120 }, {
-      selectedItems: ctx.scene.selectedItems,
-      snap: snapOf(doc, pair),
-      activeSelectionFrame: from.frame.frame,
-    });
-    if (!drag) throw new Error('Expected a group drag.');
     const all = ['left', 'right', 'third'];
-    const results = playPure(ctx, [begin(drag), { ctx: ctxOf(doc, all, 1, 'select') }, cancel], from);
+    const results = playPure(
+      ctx,
+      [press(ctx, { kind: 'item', itemId: 'left', nodeId: 'left' }, { x: 150, y: 120 }, LEFT_PRESS), { ctx: ctxOf(doc, all, 1, 'select') }, cancel],
+      from,
+    );
+    expect(results[0].state.gesture).toMatchObject({ kind: 'group-drag', bounds: from.frame.frame.bounds, frameRotation: from.frame.frame.rotation });
     expect(results[1].state.frame).toBe(from.frame);
     expect(last(results).state.frame?.selectionSignature).toBe(fitted(all, doc).frame?.selectionSignature);
     expect(last(results).state.frame?.frame).toEqual(fitted(all, doc).frame?.frame);
@@ -93,8 +94,8 @@ describe('step: context-changed', () => {
 
   it('ends a create session, adding nothing, when the tool becomes Select', () => {
     const ctx = ctxOf(doc, [], 1, 'rectangle');
-    const create = createCreateSession('rectangle', { x: 40, y: 40 }, snapOf(doc, []), 'created');
-    const results = playPure(ctx, [begin(create), { ctx: ctxOf(doc, [], 1, 'select') }], IDLE_STATE);
+    const results = playPure(ctx, [press(ctx, { kind: 'canvas', surface: true }, { x: 40, y: 40 }, LEFT_PRESS), { ctx: ctxOf(doc, [], 1, 'select') }], IDLE_STATE);
+    expect(results[0].state.gesture.kind).toBe('create');
     expect(last(results).state.gesture).toEqual({ kind: 'idle' });
     expect(last(results).effects).toEqual([]);
   });

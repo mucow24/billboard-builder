@@ -3,13 +3,11 @@ import { expect } from 'vitest';
 import { toggleSelectionNode } from '../editor/core/selectionOps';
 import { createDefaultProjectDocument } from '../editor/document/documentDefaults';
 import type { CanvasItem, CanvasNode, CanvasTool, ProjectDocument } from '../editor/document/documentTypes';
-import { buildSnapCandidates } from '../editor/geometry/snapping';
 import type { Point } from '../editor/geometry/transform2d';
 import { step } from '../editor/rendering/interaction/gesture';
 import { renderedItemsOf, selectionFramesOf } from '../editor/rendering/interaction/gestureDrags';
 import type { GestureContext, GestureEvent, GestureState, PressTarget, StepResult } from '../editor/rendering/interaction/gestureTypes';
 import { NO_MODIFIERS, type Modifiers } from '../editor/rendering/interaction/modifiers';
-import { getItemAABB } from '../editor/rendering/interaction/selectionGeometry';
 import { deriveScene } from '../editor/rendering/interaction/useInteractionDerivedState';
 
 /*
@@ -62,8 +60,6 @@ export const press = (ctx: GestureContext, target: PressTarget, point: Point, in
 });
 
 export const itemDoublePress = (itemId: string): GestureEvent => ({ type: 'item-double-press', itemId });
-
-export const begin = (gesture: Extract<GestureEvent, { type: 'begin' }>['gesture']): GestureEvent => ({ type: 'begin', gesture });
 
 export const move = (ctx: GestureContext, point: Point, mods: Modifiers, buttons: number): GestureEvent => ({
   type: 'move',
@@ -166,10 +162,3 @@ export function documentAfter(document: ProjectDocument, effects: StepResult['ef
   return { ...document, nodes: apply(document.nodes) };
 }
 export const last = (results: StepResult[]) => results[results.length - 1];
-
-/** The lines a gesture on `ids` snaps to: every other item's and the canvas's. */
-export const snapOf = (document: ProjectDocument, ids: string[]) =>
-  buildSnapCandidates(
-    document.nodes.filter((node) => !ids.includes(node.id)).map((node) => getItemAABB(node as CanvasItem)),
-    { x: 0, y: 0, width: document.canvas.width, height: document.canvas.height },
-  );

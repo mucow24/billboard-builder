@@ -3,11 +3,8 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRe
 import type { StagePointerEvent, StageHandle } from './stageTypes';
 import type { ResizeHandle } from '../../geometry/handles';
 import { type Point } from '../../geometry/transform2d';
-import { buildSnapCandidates } from '../../geometry/snapping';
-import { getItemAABB } from './selectionGeometry';
 import {
   buildRenderedRenderables,
-  createDragSession,
   type ShapeItem,
 } from './interactionSession';
 import { guidesOf, IDLE_STATE, NO_GUIDES, step } from './gesture';
@@ -578,14 +575,6 @@ export function useCanvasInteractionSession({
     };
   }, [dispatch]);
 
-  // The body drag of the hook test, which makes no selection decision: it
-  // has no press target, so it begins its session (until E9).
-  const beginDrag = useCallback((item: CanvasItem, pointer: Point) => {
-    if (item.kind === 'generator' || item.locked || hasLockedAncestor(document.nodes, item.id)) return;
-    const siblings = orderedItems.filter((entry) => entry.id !== item.id);
-    dispatch({ type: 'begin', gesture: createDragSession(item, pointer, buildSnapCandidates(siblings.map(getItemAABB), stageBounds)) });
-  }, [dispatch, document.nodes, orderedItems, stageBounds]);
-
   // The handles are drawn by the Pixi scene, which commits after the DOM tree
   // (see useLatestCallbacks): a press on one right after a nudge or an undo
   // hands in the item as the scene last drew it. step starts a handle's
@@ -697,7 +686,6 @@ export function useCanvasInteractionSession({
   );
 
   return {
-    beginDrag,
     beginGroupResize,
     beginGroupRotate,
     commitCropSession,

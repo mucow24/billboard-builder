@@ -195,11 +195,6 @@ export function step(state: GestureState, event: GestureEvent, ctx: GestureConte
   switch (event.type) {
     case 'press':
       return press(state, event, ctx);
-    case 'begin':
-      // A crop drag exists only in crop mode.
-      if (isCropDrag(event.gesture) && !state.crop) return unchanged(state);
-      // Replaces the running gesture without resolving or committing it.
-      return next({ ...state, gesture: event.gesture }, []);
     case 'move':
       // A move with no button held: the release was lost.
       return event.buttons === 0 ? dropGesture(state, ctx) : move(state, event.at, event.mods, ctx);

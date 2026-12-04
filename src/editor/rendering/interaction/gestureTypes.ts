@@ -127,8 +127,6 @@ export type GestureEvent =
   | { type: 'key'; key: 'Escape'; inEditableField: boolean; heldElsewhere: boolean }
   /** The tool, the document, the selection or the viewport changed (dispatched from one layout effect). */
   | { type: 'context-changed' }
-  // TRANSITIONAL, until E9: the press handlers still build their gesture.
-  | { type: 'begin'; gesture: InteractionSession | PendingClick | PendingMarquee | CropDrag }
   // TRANSITIONAL, until 4.5: the scene pairs an item's two presses itself.
   | { type: 'item-double-press'; itemId: string }
   // TRANSITIONAL, until 4.5: the crop overlay pairs its own double-press.

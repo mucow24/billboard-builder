@@ -57,7 +57,7 @@ describe('the hook draws the machine state', () => {
     const { result } = renderOnHeldFrames();
 
     act(() => {
-      result.current.beginDrag(item, { x: 300, y: 180 });
+      result.current.handleItemPointerDown(item, item.id, { x: 300, y: 180 }, false);
     });
 
     expect(result.current.session?.kind).toBe('drag');
@@ -66,7 +66,7 @@ describe('the hook draws the machine state', () => {
   it('draws a move within the session on the next frame', () => {
     const { result, runFrames } = renderOnHeldFrames();
     act(() => {
-      result.current.beginDrag(item, { x: 300, y: 180 });
+      result.current.handleItemPointerDown(item, item.id, { x: 300, y: 180 }, false);
     });
 
     act(() => {
@@ -110,7 +110,7 @@ describe('guides after a gesture ends', () => {
       isCanvasSurface: false,
     });
     act(() => {
-      hook.result.current.beginDrag(item, { x: 300, y: 180 });
+      hook.result.current.handleItemPointerDown(item, item.id, { x: 300, y: 180 }, false);
     });
     // 57 to the right: the right edge lands 3 short of the sibling's left edge.
     act(() => {
@@ -183,7 +183,7 @@ describe('the empty guides a session reports', () => {
     const rendersBefore = ownerRenders;
 
     act(() => {
-      result.current.beginDrag(item, { x: 300, y: 180 });
+      result.current.handleItemPointerDown(item, item.id, { x: 300, y: 180 }, false);
     });
     // The report lands in the render that draws the session.
     expect(ownerRenders - rendersBefore).toBe(1);
