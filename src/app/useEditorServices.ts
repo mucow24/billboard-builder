@@ -33,19 +33,19 @@ interface UseEditorServicesArgs {
   dialogOpen?: boolean;
 }
 
-/** A small image of the canvas the stage is showing, as a PNG data URL, or null without a stage. */
-async function capturePreview(handle: StageHandle | null, document: ProjectDocument): Promise<string | null> {
-  if (!handle) return null;
-  const { width, height } = document.canvas;
-  const dataUrl = await handle.exportToDataURL({
-    contentWidth: width,
-    contentHeight: height,
-    pixelRatio: previewPixelRatio(document.canvas),
-    mimeType: 'image/png',
-  });
-  return dataUrl.startsWith('data:image/') ? dataUrl : null;
-}
-
+/** A small image of the canvas the stage is showing, as a PNG data URL, or null without a stage. */
+async function capturePreview(handle: StageHandle | null, document: ProjectDocument): Promise<string | null> {
+  if (!handle) return null;
+  const { width, height } = document.canvas;
+  const dataUrl = await handle.exportToDataURL({
+    contentWidth: width,
+    contentHeight: height,
+    pixelRatio: previewPixelRatio(document.canvas),
+    mimeType: 'image/png',
+  });
+  return dataUrl.startsWith('data:image/') ? dataUrl : null;
+}
+
 /** Duplicates the selection (Ctrl/Cmd+D); a duplicate's new groups are shown collapsed in Layers. */
 function duplicateSelection() {
   collapseGroups(useEditorStore.getState().duplicateSelectedNodes());
