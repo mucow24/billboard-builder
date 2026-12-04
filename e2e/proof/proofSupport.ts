@@ -86,8 +86,12 @@ export const SCREEN_VIEWPORT = { width: 1600, height: 1200 };
 export const SCREEN_VIEWS: Readonly<Record<'render-reference' | 'text-matrix', readonly ScreenView[]>> = {
   'render-reference': [
     // Not below 1:1: at zoom fit and at 25% the stage itself is not the same
-    // from one frame to the next (a few pixels along the diagonal of a quad,
-    // by a level or by dozens), so no two captures would agree. The export at
+    // from one frame to the next, so no two captures would agree. Along the
+    // diagonal of every textured quad, pixels change by up to 55 levels at
+    // fit and up to 52 at 25%, on screen and in this readback alike. It
+    // happens only with the canvas's multisampling on and only on the NVIDIA
+    // card through D3D11, which the proof kit forces; on the Intel GPU
+    // nothing changes (docs/reviews/b6-shimmer-measurement.md). The export at
     // BELOW_ONE_PIXEL_RATIO and the text matrix's views cover below 1:1.
     //
     // Blur and shadow at 200%, some of them cut by the screen's edge, and a
