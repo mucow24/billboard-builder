@@ -58,7 +58,11 @@ function createInitialState(): DocumentLibrarySessionState {
 
 export const useDocumentLibrarySession = create<DocumentLibrarySessionState>(createInitialState);
 
-/** Forgets the session, as if the app had just started with an empty library. */
+/**
+ * For tests: forgets the session, as if the app had just started with an
+ * empty library.
+ * @internal
+ */
 export function resetDocumentLibrarySession() {
   useDocumentLibrarySession.setState(createInitialState());
 }

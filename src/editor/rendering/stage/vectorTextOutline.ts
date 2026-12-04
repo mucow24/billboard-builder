@@ -275,7 +275,10 @@ export async function fontOutlinesSettled(): Promise<boolean> {
   return waited;
 }
 
-/** Visible for tests: forget everything read. */
+/**
+ * Visible for tests: forget everything read.
+ * @internal
+ */
 export function _resetFontOutlines(): void {
   fonts.clear();
   reading.clear();

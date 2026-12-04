@@ -426,5 +426,6 @@ export function useCanvasDebugSnapshot({
 /**
  * What the stage writes, as JSON, into its `stage-debug` element. The e2e
  * suite reads it back (`readStageDebug`) and imports this type for it.
+ * @internal
  */
 export type StageDebugInfo = ReturnType<typeof useCanvasDebugSnapshot>;
