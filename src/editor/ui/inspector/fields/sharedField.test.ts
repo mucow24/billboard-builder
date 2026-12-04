@@ -59,6 +59,43 @@ describe('sharedField', () => {
     }
   });
 
+  it('keeps a limit that only one field sets, and the finest step against the box\'s own, in either order', () => {
+    const open = number({});
+    const bounded = number({ max: 40, min: 1, step: 5, textMax: 400 });
+
+    for (const fields of [[open, bounded], [bounded, open]]) {
+      expect(sharedField(fields)).toMatchObject({ max: 40, min: 1, step: 1, textMax: 400 });
+    }
+  });
+
+  it('takes the same generic in either order, should two tables give different ones', () => {
+    const a = number({ generic: { label: 'Size' }, label: 'Width' });
+    const b = number({ generic: { label: 'Extent' }, label: 'Length' });
+
+    expect(sharedField([a, b]).label).toBe('Extent');
+    expect(sharedField([b, a]).label).toBe('Extent');
+  });
+
+  it('leaves every field two kinds of item share with a range that is not empty', () => {
+    const byId = new Map<string, Field[]>();
+    for (const item of everyKind()) {
+      for (const section of sectionsFor(item, CANVAS)) {
+        for (const field of section.fields) {
+          const id = `${section.key}:${field.key}:${field.widget}:${field.scope ?? ''}`;
+          byId.set(id, [...(byId.get(id) ?? []), field]);
+        }
+      }
+    }
+    const empty = [...byId].flatMap(([id, fields]) => {
+      const shared = sharedField(fields);
+      if (shared.widget !== 'number') return [];
+      const below = (low: number | undefined, high: number | undefined) =>
+        low !== undefined && high !== undefined && low > high;
+      return below(shared.min, shared.max) || below(shared.textMin, shared.textMax) ? [id] : [];
+    });
+    expect(empty).toEqual([]);
+  });
+
   it('shows the shared label and tooltip, and the generic where they differ, in either order', () => {
     const generic = { tooltip: 'Thickness of either.' };
     const outline = number({ generic, tooltip: 'Thickness of the outline.' });

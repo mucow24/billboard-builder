@@ -41,10 +41,20 @@ function textBound(
   return bounds.length > 0 ? pick(bounds) : undefined;
 }
 
-/** A limit every field sets, combined; undefined when one leaves it open. */
+/** The limits the fields set, combined (a field that leaves one open does not count); undefined when none sets one. */
 function bound(fields: readonly NumberField[], read: (field: NumberField) => number | undefined, pick: (values: readonly number[]) => number) {
-  const bounds = fields.map(read);
-  return bounds.every((value) => value !== undefined) ? pick(bounds) : undefined;
+  const bounds = fields.map(read).filter((value) => value !== undefined);
+  return bounds.length > 0 ? pick(bounds) : undefined;
+}
+
+/** The number box's step when a field sets none (`NumberControls.tsx`). */
+const DEFAULT_STEP = 1;
+
+/** The finest step, a field without one counting as the box's own; undefined when none sets one. */
+function finestStep(fields: readonly NumberField[]) {
+  return fields.every((field) => field.step === undefined)
+    ? undefined
+    : smallest(fields.map((field) => field.step ?? DEFAULT_STEP));
 }
 
 function sharedLimits(fields: readonly NumberField[]): Partial<NumberField> {
@@ -54,7 +64,7 @@ function sharedLimits(fields: readonly NumberField[]): Partial<NumberField> {
     max: bound(fields, (field) => field.max, smallest),
     textMin: textBound(fields, (field) => field.textMin, (field) => field.min, largest),
     textMax: textBound(fields, (field) => field.textMax, (field) => field.max, smallest),
-    step: bound(fields, (field) => field.step, smallest),
+    step: finestStep(fields),
     digits: digits.length > 0 ? largest(digits) : undefined,
     integer: fields.some((field) => field.integer) || undefined,
     slider: fields.every((field) => field.slider) || undefined,
@@ -71,7 +81,11 @@ function sharedLimits(fields: readonly NumberField[]): Partial<NumberField> {
 export function sharedField(fields: readonly Field[]): Field {
   const [first] = fields;
   if (fields.every((field) => field === first)) return first;
-  const generic = fields.find((field) => field.generic)?.generic;
+  // The tables agree on a generic (a test checks); should two differ, the one whose label sorts first, whatever the order.
+  const generic = fields
+    .map((field) => field.generic)
+    .filter((value) => value !== undefined)
+    .sort((a, b) => (a.label ?? '').localeCompare(b.label ?? '') || (a.tooltip ?? '').localeCompare(b.tooltip ?? ''))[0];
   const text = {
     label: shownText(fields.map((field) => field.label), generic?.label) ?? first.label,
     tooltip: shownText(fields.map((field) => field.tooltip), generic?.tooltip),
