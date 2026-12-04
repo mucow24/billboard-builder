@@ -30,6 +30,7 @@ import type {
 } from './documentSchema';
 import {
   collectLeafItems,
+  isGroupNode,
   updateGeneratorItemSizes,
 } from './sceneGraph';
 import { normalizeTextPadding } from './textPadding';
@@ -66,9 +67,11 @@ import {
  *
  * `repair` is `'wrongType'` for a generator setting the file holds with a
  * value of the wrong type, which is read as missing (see
- * `normalizeParamField`); opening the file lists those in a line of their own.
+ * `normalizeParamField`), and `'renamed'` for a node whose id an earlier node
+ * already had, which is given a new one (see `withUniqueNodeIds`); opening the
+ * file lists each kind in a line of its own.
  */
-export type NoteClamped = (field: string, repair?: 'wrongType') => void;
+export type NoteClamped = (field: string, repair?: 'wrongType' | 'renamed') => void;
 
 const ignoreClamps: NoteClamped = () => {};
 
@@ -748,4 +751,37 @@ export function normalizeProjectDocument(
     nodes: normalizedNodes,
     fonts: normalizedFonts,
   });
+}
+
+/**
+ * `nodes` with every id held once: a node, item or group, whose id an earlier
+ * node in layer order (a group before its children) already has is given a
+ * new one, and `note` hears of each as `rectangle "Logo" id "a" (now "b")`.
+ * The first keeps its id. Nothing in a document refers to a node by its id
+ * but the tree itself, so nothing else changes. Returns `nodes` itself where
+ * no id is repeated.
+ *
+ * Opening a file runs it (`parseProjectDocument`, `parseCanvasNodes`): with
+ * two nodes of one id, an edit, a selection or a delete by id reached both or
+ * only the first, and the canvas keyed two views by one id. The editor's own
+ * edits never make one, so the reducer's normalization does not look.
+ */
+export function withUniqueNodeIds(nodes: CanvasNode[], note: NoteClamped, seen = new Set<string>()): CanvasNode[] {
+  let changed = false;
+  const unique = nodes.map((node) => {
+    let next = node;
+    if (seen.has(node.id)) {
+      const id = crypto.randomUUID();
+      note(`${node.kind} ${JSON.stringify(node.name)} id ${JSON.stringify(node.id)} (now ${JSON.stringify(id)})`, 'renamed');
+      next = { ...node, id };
+    }
+    seen.add(next.id);
+    if (isGroupNode(next)) {
+      const children = withUniqueNodeIds(next.children, note, seen);
+      if (children !== next.children) next = { ...next, children };
+    }
+    if (next !== node) changed = true;
+    return next;
+  });
+  return changed ? unique : nodes;
 }

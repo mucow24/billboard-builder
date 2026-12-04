@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { isGeneratorType, type GeneratorType } from '../generators';
-import { normalizeProjectDocument, type NoteClamped } from './documentNormalizer';
+import { normalizeProjectDocument, withUniqueNodeIds, type NoteClamped } from './documentNormalizer';
 import type { CanvasNode, ProjectDocument } from './documentTypes';
 
 // The schema checks the shape of a file only: which fields there are and of
@@ -266,19 +266,26 @@ export type FileDocument = z.infer<typeof ProjectFileSchema>;
  */
 export function parseProjectDocument(input: unknown): ProjectDocument {
   const file = ProjectFileSchema.parse(input);
-  return reportingClamps((note) => normalizeProjectDocument(file, note));
+  return reportingClamps((note) => {
+    const document = normalizeProjectDocument(file, note);
+    const nodes = withUniqueNodeIds(document.nodes, note);
+    return nodes === document.nodes ? document : { ...document, nodes };
+  });
 }
 
 /** Opens nodes copied to the clipboard or kept as a favourite, as `parseProjectDocument` opens a document. */
 export function parseCanvasNodes(input: unknown): CanvasNode[] {
   const nodes = z.array(CanvasNodeSchema).parse(input);
-  return reportingClamps((note) => normalizeProjectDocument({ version: 2, nodes }, note)).nodes;
+  return reportingClamps((note) => withUniqueNodeIds(normalizeProjectDocument({ version: 2, nodes }, note).nodes, note));
 }
 
 function reportingClamps<T>(open: (note: NoteClamped) => T): T {
   const clamped: string[] = [];
   const wrongType: string[] = [];
-  const opened = open((field, repair) => (repair === 'wrongType' ? wrongType : clamped).push(field));
+  const renamed: string[] = [];
+  const opened = open((field, repair) =>
+    (repair === 'wrongType' ? wrongType : repair === 'renamed' ? renamed : clamped).push(field),
+  );
   if (clamped.length > 0) {
     console.warn(
       `Opened with ${clamped.length} ${clamped.length === 1 ? 'value' : 'values'} out of range, each moved into range: ${clamped.join('; ')}.`,
@@ -287,6 +294,11 @@ function reportingClamps<T>(open: (note: NoteClamped) => T): T {
   if (wrongType.length > 0) {
     console.warn(
       `Opened with ${wrongType.length} ${wrongType.length === 1 ? 'setting' : 'settings'} of the wrong type, each read as missing: ${wrongType.join('; ')}.`,
+    );
+  }
+  if (renamed.length > 0) {
+    console.warn(
+      `Opened with ${renamed.length} ${renamed.length === 1 ? 'node' : 'nodes'} whose id an earlier one had, each given a new id: ${renamed.join('; ')}.`,
     );
   }
   return opened;
