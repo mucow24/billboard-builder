@@ -69,9 +69,10 @@ export async function importImageFiles(files: FileList | null) {
 }
 
 /**
- * The canvas as a PNG data URL, one image pixel per canvas pixel, or null
- * when the canvas shows an image that could not be loaded: then the broken
- * images dialog asks whether to remove them and run `exportAgain`. Each such
+ * The canvas as a PNG data URL, one image pixel per canvas pixel. When the
+ * canvas shows an image that could not be loaded, the broken images dialog
+ * asks instead whether to remove them and run `exportAgain`, and this
+ * resolves with what the answer did (`askToRemoveBrokenImages`). Each such
  * image is tried once more first; the check comes after the export, which
  * waits for the images still loading to settle. `afterChange`: the document
  * has just changed (the images were removed).
@@ -80,7 +81,7 @@ async function canvasPng(
   handle: CanvasPngSource,
   afterChange: boolean,
   exportAgain: () => Promise<boolean>,
-): Promise<string | null> {
+): Promise<string | boolean> {
   const retried = await retryBrokenImages(currentDocument());
   const document = currentDocument();
   const dataUrl = await handle.exportToDataURL({
@@ -90,19 +91,22 @@ async function canvasPng(
     mimeType: 'image/png',
     afterChange: afterChange || retried,
   });
-  return (await askToRemoveBrokenImages(currentDocument(), exportAgain)) ? null : dataUrl;
+  return (await askToRemoveBrokenImages(currentDocument(), exportAgain)) ?? dataUrl;
 }
 
-/** Export > PNG: downloads what `handle` draws. False when there is no renderer, it failed or was refused. */
+/**
+ * Export > PNG: downloads what `handle` draws. False when there is no
+ * renderer or it failed; with a broken image, what the dialog's answer did.
+ */
 export async function exportPng(handle: CanvasPngSource | null, afterChange = false): Promise<boolean> {
   if (!handle) {
     return false;
   }
   clearError();
   try {
-    const dataUrl = await canvasPng(handle, afterChange, () => exportPng(handle, true));
-    if (dataUrl === null) return false;
-    downloadPng(dataUrl, `${documentBasename()}.png`);
+    const png = await canvasPng(handle, afterChange, () => exportPng(handle, true));
+    if (typeof png === 'boolean') return png;
+    downloadPng(png, `${documentBasename()}.png`);
     return true;
   } catch (error) {
     reportError(`Failed to export PNG: ${getErrorMessage(error, 'Unknown error.')}`);
@@ -110,16 +114,19 @@ export async function exportPng(handle: CanvasPngSource | null, afterChange = fa
   }
 }
 
-/** Export > Copy to clipboard. False when there is no renderer, it failed or was refused. */
+/**
+ * Export > Copy to clipboard: true once it is copied, also after the broken
+ * images dialog's "Remove and export", so the toolbar can say so.
+ */
 export async function copyPngToClipboard(handle: CanvasPngSource | null, afterChange = false): Promise<boolean> {
   if (!handle) {
     return false;
   }
   clearError();
   try {
-    const dataUrl = await canvasPng(handle, afterChange, () => copyPngToClipboard(handle, true));
-    if (dataUrl === null) return false;
-    await writePngToClipboard(dataUrl);
+    const png = await canvasPng(handle, afterChange, () => copyPngToClipboard(handle, true));
+    if (typeof png === 'boolean') return png;
+    await writePngToClipboard(png);
     return true;
   } catch (error) {
     reportError(`Failed to copy to clipboard: ${getErrorMessage(error, 'Unknown error.')}`);
@@ -137,7 +144,8 @@ export async function exportSvg(): Promise<boolean> {
   clearError();
   try {
     await retryBrokenImages(currentDocument());
-    if (await askToRemoveBrokenImages(currentDocument(), exportSvg)) return false;
+    const answered = await askToRemoveBrokenImages(currentDocument(), exportSvg);
+    if (answered !== null) return answered;
     const document = currentDocument();
     const { svg, warnings } = await runSvgExport(document);
     if (warnings.length > 0) {

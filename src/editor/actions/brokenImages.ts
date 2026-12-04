@@ -19,6 +19,8 @@ export interface BrokenImagesRequest {
   hiddenCount: number;
   /** The export the user asked for, run again once the images are removed. */
   exportAgain: () => Promise<boolean>;
+  /** Ends the wait of the export that asked, with what the answer did. */
+  settle: (done: boolean) => void;
 }
 
 /** The broken images dialog's question, while it is open. */
@@ -52,28 +54,31 @@ export async function retryBrokenImages(document: ProjectDocument): Promise<bool
 }
 
 /**
- * When `document` shows a broken image, opens the broken images dialog for an
- * export that then does not happen, and resolves with true; `exportAgain` is
- * what removing them runs. Before it opens, the hidden images are tried once
+ * Null when `document` shows no broken image: the export goes ahead. Else
+ * opens the broken images dialog in place of the export, and resolves once
+ * it is answered, with what the answer did: false on cancel, and on remove
+ * what `exportAgain` did. Before it opens, the hidden images are tried once
  * (the canvas has not loaded them), so the dialog can say whether any of them
  * is broken too.
  */
 export async function askToRemoveBrokenImages(
   document: ProjectDocument,
   exportAgain: () => Promise<boolean>,
-): Promise<boolean> {
+): Promise<boolean | null> {
   const { shown, hidden } = imageLayers(document);
   const blocking = broken(shown);
-  if (blocking.length === 0) return false;
+  if (blocking.length === 0) return null;
   await retryImages(hidden.map((image) => image.src));
-  useBrokenImagesRequest.setState({
-    request: {
-      images: blocking.map(({ id, name }) => ({ id, name })),
-      hiddenCount: broken(hidden).length,
-      exportAgain,
-    },
+  return new Promise<boolean>((settle) => {
+    useBrokenImagesRequest.setState({
+      request: {
+        images: blocking.map(({ id, name }) => ({ id, name })),
+        hiddenCount: broken(hidden).length,
+        exportAgain,
+        settle,
+      },
+    });
   });
-  return true;
 }
 
 /**
@@ -88,10 +93,16 @@ export async function answerBrokenImages(answer: 'remove' | 'cancel'): Promise<b
   useBrokenImagesRequest.setState({ request: null });
   const nodeIds = request.images.map((image) => image.id);
   const { dispatch } = useEditorStore.getState();
-  if (answer === 'cancel') {
-    dispatch({ type: 'select_nodes', nodeIds });
-    return false;
+  let done = false;
+  try {
+    if (answer === 'cancel') {
+      dispatch({ type: 'select_nodes', nodeIds });
+      return false;
+    }
+    dispatch({ type: 'delete_nodes', nodeIds });
+    done = await request.exportAgain();
+    return done;
+  } finally {
+    request.settle(done);
   }
-  dispatch({ type: 'delete_nodes', nodeIds });
-  return request.exportAgain();
 }
