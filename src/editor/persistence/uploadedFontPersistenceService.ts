@@ -2,13 +2,25 @@ import { z } from 'zod';
 
 import type { DocumentFontReference, UploadedFont } from '../document/documentTypes';
 import type { PersistedUploadedFont } from '../fonts';
-import { UPLOADED_FONT_STORE_NAME, runTransaction } from './indexedDbEditorDatabase';
+import {
+  CANVAS_STORE_NAME,
+  UPLOADED_FONT_STORE_NAME,
+  runTransaction,
+  runTransactionOnStores,
+} from './indexedDbEditorDatabase';
+import { describeUnreadable, putSetAsideRecord } from './setAsideStore';
 
 export interface RawUploadedFontStore {
   clear(): Promise<void>;
   delete(key: string): Promise<void>;
   keys(): Promise<string[]>;
   read(key: string): Promise<unknown>;
+  /**
+   * Moves the record at `key` into a set-aside record (`setAsideStore`), in
+   * one transaction, when `unreadable` gives a reason it cannot be read, as
+   * it is stored then. Resolves with whether it did.
+   */
+  setAsideIfUnreadable(key: string, unreadable: (value: unknown) => string | null): Promise<boolean>;
   write(key: string, value: PersistedUploadedFont): Promise<void>;
 }
 
@@ -37,9 +49,47 @@ export function toUploadedFontPersistenceKey(
   return `${font.kind}:${font.sourceName}`;
 }
 
-function parsePersistedUploadedFont(value: unknown): PersistedUploadedFont | null {
+/**
+ * The font stored at `key`, as `value`; or why it cannot be read: it fails
+ * its schema, or it is another font than its key says. Null when nothing is stored.
+ */
+function readPersistedUploadedFont(
+  key: string,
+  value: unknown,
+): PersistedUploadedFont | { unreadable: string } | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
   const result = persistedUploadedFontSchema.safeParse(value);
-  return result.success ? result.data : null;
+  if (!result.success) {
+    return { unreadable: describeUnreadable(result.error) };
+  }
+  const storedKey = toUploadedFontPersistenceKey(result.data);
+  return storedKey === key
+    ? result.data
+    : { unreadable: `It holds the font "${storedKey}", not the one its key names.` };
+}
+
+/** Why the value stored at `key` cannot be read; null when it can, or nothing is stored. */
+function unreadableReason(key: string): (value: unknown) => string | null {
+  return (value) => {
+    const read = readPersistedUploadedFont(key, value);
+    return read !== null && 'unreadable' in read ? read.unreadable : null;
+  };
+}
+
+const setAsideListeners = new Set<() => void>();
+
+/**
+ * Calls `listener` each time a stored imported font that could not be read
+ * has been set aside, so what is set aside can be listed again. Returns a
+ * function that stops the calls.
+ */
+export function onUploadedFontSetAside(listener: () => void): () => void {
+  setAsideListeners.add(listener);
+  return () => {
+    setAsideListeners.delete(listener);
+  };
 }
 
 export class IndexedDbUploadedFontStore implements RawUploadedFontStore {
@@ -63,6 +113,36 @@ export class IndexedDbUploadedFontStore implements RawUploadedFontStore {
   async read(key: string): Promise<unknown> {
     return runTransaction<unknown>(UPLOADED_FONT_STORE_NAME, 'readonly', (store) =>
       store.get(key),
+    );
+  }
+
+  setAsideIfUnreadable(key: string, unreadable: (value: unknown) => string | null): Promise<boolean> {
+    return runTransactionOnStores(
+      [UPLOADED_FONT_STORE_NAME, CANVAS_STORE_NAME],
+      'readwrite',
+      (transaction) => {
+        const fonts = transaction.objectStore(UPLOADED_FONT_STORE_NAME);
+        const request = fonts.get(key);
+        let moved = false;
+        request.onsuccess = () => {
+          const value: unknown = request.result;
+          const reason = unreadable(value);
+          if (reason === null) {
+            return;
+          }
+          putSetAsideRecord(transaction.objectStore(CANVAS_STORE_NAME), {
+            source: 'uploaded-font-record',
+            raw: value,
+            documentId: null,
+            name: key.slice(key.indexOf(':') + 1),
+            // The key first: a long reason is cut short.
+            reason: describeUnreadable(`The record "${key}" could not be read: ${reason}`),
+          });
+          fonts.delete(key);
+          moved = true;
+        };
+        return () => moved;
+      },
     );
   }
 
@@ -100,16 +180,21 @@ export class UploadedFontPersistenceService {
     });
   }
 
+  /**
+   * The stored fonts `references` name. One that is stored but cannot be read
+   * is set aside (`setAsideStore`), never skipped and left for the prune: it
+   * is then missing, as in a file opened without it.
+   */
   async loadByReferences(references: DocumentFontReference[]): Promise<PersistedUploadedFont[]> {
     const keys = dedupeUploadedFontKeys(references);
     const loadedFonts = await Promise.all(
       keys.map(async (key) => {
-        const value = await this.store.read(key);
-        const record = parsePersistedUploadedFont(value);
-        if (!record || toUploadedFontPersistenceKey(record) !== key) {
+        const read = readPersistedUploadedFont(key, await this.store.read(key));
+        if (read !== null && 'unreadable' in read) {
+          await this.setAside(key);
           return null;
         }
-        return record;
+        return read;
       }),
     );
 
@@ -121,7 +206,8 @@ export class UploadedFontPersistenceService {
    * this page loaded. The prune starts when the editor appears and reads the
    * store before it deletes from it: a font imported in the meantime is not
    * referenced until it is applied to text, and must not be deleted from under
-   * the session.
+   * the session. One that cannot be read is set aside instead: what could not
+   * be read is never deleted.
    */
   async pruneUnreferenced(references: DocumentFontReference[]): Promise<void> {
     const retainedKeys = new Set(dedupeUploadedFontKeys(references));
@@ -129,8 +215,23 @@ export class UploadedFontPersistenceService {
     await Promise.all(
       existingKeys
         .filter((key) => !retainedKeys.has(key) && !this.keysSavedThisSession.has(key))
-        .map(async (key) => this.store.delete(key)),
+        .map(async (key) => {
+          if (!(await this.setAside(key))) {
+            await this.store.delete(key);
+          }
+        }),
     );
+  }
+
+  /** Sets aside the font stored at `key` if it cannot be read. Resolves with whether it did. */
+  private async setAside(key: string): Promise<boolean> {
+    const moved = await this.store.setAsideIfUnreadable(key, unreadableReason(key));
+    if (moved) {
+      for (const listener of setAsideListeners) {
+        listener();
+      }
+    }
+    return moved;
   }
 
   async clear(): Promise<void> {
