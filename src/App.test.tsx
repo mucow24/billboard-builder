@@ -17,6 +17,7 @@ import type { CanvasPersistenceService } from './editor/persistence/canvasPersis
 import type { FavoriteLibraryService } from './editor/persistence/favoriteLibraryService';
 import type { UploadedFontPersistenceService } from './editor/persistence/uploadedFontPersistenceService';
 import { useEditorStore } from './editor/state/store';
+import { makeClipboardData, makeClipboardItem } from './test/clipboard';
 import { clearDocumentLibrary } from './test/documentLibrary';
 import { resetEditorStore } from './test/editorStore';
 import { settleRender } from './test/settleRender';
@@ -105,35 +106,6 @@ vi.mock(import('./editor/rendering/CanvasStage'), () => ({
     );
   },
 }));
-
-function makeClipboardItem(file: File | null, type = file?.type ?? 'image/png'): DataTransferItem {
-  return {
-    kind: file ? 'file' : 'string',
-    type,
-    getAsFile: () => file,
-  } as DataTransferItem;
-}
-
-function makeClipboardData({
-  initialData = {},
-  items = [],
-  files = [],
-}: {
-  initialData?: Record<string, string>;
-  items?: DataTransferItem[];
-  files?: File[];
-} = {}): DataTransfer {
-  const data = new Map(Object.entries(initialData));
-
-  return {
-    items,
-    files,
-    getData: (type: string) => data.get(type) ?? '',
-    setData: (type: string, value: string) => {
-      data.set(type, value);
-    },
-  } as unknown as DataTransfer;
-}
 
 async function renderApp() {
   const ui = <App />;

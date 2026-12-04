@@ -1,6 +1,8 @@
 import '@testing-library/jest-dom';
 import { vi } from 'vitest';
 
+import { FakeCanvasRenderingContext2D, fakeGetContext } from './fakeCanvasContext';
+
 class TestFontFace {
   family: string;
   source: string | ArrayBuffer;
@@ -77,22 +79,34 @@ if (typeof globalThis.PointerEvent === 'undefined' && typeof MouseEvent !== 'und
   globalThis.PointerEvent = TestPointerEvent as unknown as typeof PointerEvent;
 }
 
-// jsdom doesn't implement HTMLCanvasElement.getContext.  rasterCaps.ts probes
-// for a WebGL context to discover MAX_TEXTURE_SIZE and already handles a null
-// return, but jsdom's "not implemented" stub logs to stderr before throwing.
-// Stub the method to return null so the probe falls through cleanly.
+// jsdom doesn't implement HTMLCanvasElement.getContext (its stub logs "not
+// implemented" and returns null). Every canvas gets the one fake 2D context of
+// fakeCanvasContext.ts instead, which measures text by documented metrics; any
+// other context type, WebGL included, is null, so rasterCaps.ts's probe falls
+// through cleanly.
 if (typeof HTMLCanvasElement !== 'undefined') {
   Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
     configurable: true,
-    value: () => null,
+    value: fakeGetContext,
   });
+  if (typeof globalThis.CanvasRenderingContext2D === 'undefined') {
+    vi.stubGlobal('CanvasRenderingContext2D', FakeCanvasRenderingContext2D);
+  }
 }
 
-// Filter known-harmless React warnings caused by mocking @pixi/react.
-// Production uses @pixi/react v8's lowercase JSX (<pixiContainer>, etc.) which
-// is registered via extend().  Test mocks stub extend as a no-op, so React-DOM
-// treats the tags as unknown HTML and complains about casing, unknown elements,
-// and Pixi-specific props.  These never appear in production.
+// Every test file gets the real @pixi/react except its Application, which needs
+// WebGL: the stub of pixiReactStub.tsx stands in for it.
+vi.mock('@pixi/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@pixi/react')>()),
+  Application: (await import('./pixiReactStub')).Application,
+}));
+
+// Filter known-harmless React warnings caused by the stub Application.
+// Production uses @pixi/react v8's lowercase JSX (<pixiContainer>, etc.), which
+// the real Application's own reconciler renders. Under the stub its children go
+// to React-DOM, which treats the tags as unknown HTML and complains about
+// casing, unknown elements, and Pixi-specific props. These never appear in
+// production.
 //
 // Match the format string (args[0]) which contains %s placeholders before
 // Node's util.format substitutes the prop/tag names — so the regexes need to

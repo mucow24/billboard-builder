@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
 import type { TextCanvasItem } from '../../document/documentTypes';
-import { fakeOutlineFont, makeSvgDeps } from '../../../test/svgExportFakes';
-import { documentToSvg } from './documentToSvg';
+import { exportTextSvg } from '../../../test/exportTextSvg';
+import { fakeOutlineFont } from '../../../test/svgExportFakes';
 import type { OutlineFont, SubstituteGlyph, TextSubstitutions } from './svgExportTypes';
 
 // The fake measurer gives every character 10px, so character i of a line starts
@@ -62,8 +61,7 @@ function substitutingFont(calls: Calls = []): OutlineFont {
 }
 
 function exportText(font: OutlineFont, overrides: Partial<TextCanvasItem>): string {
-  const doc = { ...createDefaultProjectDocument(), nodes: [createTextItem(overrides)] };
-  return documentToSvg(doc, makeSvgDeps({ fontOutlines: { getOutlineFont: () => ({ ok: true, font }) } })).svg;
+  return exportTextSvg(overrides, { font });
 }
 
 /** Every glyph box of the exported text: where it starts and how wide it is. */

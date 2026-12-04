@@ -1,5 +1,4 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import React, { type PropsWithChildren } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CanvasPersistenceService } from './editor/persistence/canvasPersistenceService';
@@ -43,52 +42,6 @@ const {
   mockUploadedFontPersistencePruneUnreferenced: vi.fn(),
   mockUploadedFontPersistenceSave: vi.fn(),
 }));
-
-vi.mock('pixi-filters', () => ({
-  DropShadowFilter: class { constructor() {} },
-}));
-
-vi.mock('pixi.js', () => ({
-  AlphaFilter: class { constructor() {} },
-  BlurFilter: class { constructor() {} },
-  BufferImageSource: class { constructor() {} },
-  ColorMatrixFilter: class { matrix = new Float32Array(20); constructor() { this.matrix[0] = 1; this.matrix[6] = 1; this.matrix[12] = 1; this.matrix[18] = 1; } },
-  Container: class {},
-  FillGradient: class { constructor() {} },
-  Filter: class { constructor() {} },
-  GlProgram: { from: () => ({}) },
-  GpuProgram: { from: () => ({}) },
-  Graphics: class {},
-  Polygon: class { constructor() {} },
-  Rectangle: class {
-    constructor(public x = 0, public y = 0, public width = 0, public height = 0) {}
-  },
-  Sprite: class {},
-  Text: class {},
-  Texture: { from: () => ({}), EMPTY: {} },
-  TextureSource: { defaultOptions: {} },
-  TexturePool: { getSameSizeTexture: () => ({}), returnTexture: () => {} },
-  TilingSprite: class {},
-}));
-
-vi.mock('@pixi/react', () => {
-  type MockProps = PropsWithChildren<Record<string, unknown>>;
-  const Application = React.forwardRef<unknown, MockProps>(({ children }, ref) => {
-    const canvasRef = React.useRef<HTMLCanvasElement>(null);
-    React.useImperativeHandle(ref, () => ({
-      getCanvas: () => canvasRef.current,
-      getApplication: () => ({ canvas: canvasRef.current }),
-    }));
-    return React.createElement('div', { 'data-pixi': 'application' },
-      React.createElement('canvas', { ref: canvasRef }),
-      children as React.ReactNode,
-    );
-  });
-  return {
-    Application,
-    extend: () => {},
-  };
-});
 
 vi.mock(import('./editor/rendering/useImageElement'), () => ({
   useImageElement: () => null,

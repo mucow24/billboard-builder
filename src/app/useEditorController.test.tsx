@@ -16,6 +16,7 @@ import { parseFontSourceName, type PersistedUploadedFont } from '../editor/fonts
 import { useEditorStore } from '../editor/state/store';
 import { loadDocumentLibrarySession } from './documentLibrarySession';
 import { defaultDocumentLibraryService } from '../editor/persistence/documentLibraryService';
+import { makeFileList } from '../test/clipboard';
 import { clearDocumentLibrary } from '../test/documentLibrary';
 import { resetEditorStore } from '../test/editorStore';
 
@@ -111,19 +112,6 @@ vi.mock(import('../editor/fonts/browserFontLoader'), async () => {
   };
 });
 
-function makeFileList(...files: File[]): FileList {
-  const fileList: Record<number, File> & {
-    item: (index: number) => File | null;
-    length: number;
-  } = {
-    length: files.length,
-    item: (index: number) => files[index] ?? null,
-  };
-  files.forEach((file, index) => {
-    fileList[index] = file;
-  });
-  return fileList as unknown as FileList;
-}
 
 /** No renderer in these tests: canvases are saved to the library without a preview. */
 const getRendererHandle = () => null;

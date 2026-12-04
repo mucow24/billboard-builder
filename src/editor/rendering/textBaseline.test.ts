@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { FAKE_CAP_HEIGHT_PER_EM, withoutCanvasContext } from '../../test/fakeCanvasContext';
 import { createTextItem } from '../document/documentDefaults';
 import {
   capCentredBaseline,
@@ -83,14 +84,34 @@ describe('snapOffsetToTexels', () => {
   });
 });
 
-describe('measuring without a canvas (jsdom)', () => {
-  it('reports that the cap height cannot be measured', () => {
-    expect(measureCapHeight(createTextItem())).toBeNull();
+describe('measuring on a canvas (the test setup\'s fake 2D context)', () => {
+  it('measures the cap height as the ink of an "H"', () => {
+    expect(measureCapHeight(createTextItem({ fontSize: 40 }))).toBeCloseTo(40 * FAKE_CAP_HEIGHT_PER_EM);
   });
 
-  it('places the first baseline by an estimated cap height', () => {
+  it('places the first baseline by the measured cap height', () => {
+    const item = createTextItem({ fontSize: 100, lineHeight: 1.2 });
+    // Line box 120px, capitals 70px.
+    expect(measureFirstBaseline(item)).toBeCloseTo(95);
+  });
+});
+
+describe('measuring without a canvas', () => {
+  // The module keeps the first context it gets, so a fresh copy of it meets the missing one.
+  async function freshTextBaseline() {
+    vi.resetModules();
+    return import('./textBaseline');
+  }
+
+  it('reports that the cap height cannot be measured', async () => {
+    const fresh = await freshTextBaseline();
+    expect(withoutCanvasContext(() => fresh.measureCapHeight(createTextItem()))).toBeNull();
+  });
+
+  it('places the first baseline by an estimated cap height', async () => {
+    const fresh = await freshTextBaseline();
     const item = createTextItem({ fontSize: 100, lineHeight: 1.2 });
     // Line box 120px, estimated capitals 70px.
-    expect(measureFirstBaseline(item)).toBeCloseTo(95);
+    expect(withoutCanvasContext(() => fresh.measureFirstBaseline(item))).toBeCloseTo(95);
   });
 });

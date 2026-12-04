@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -8,13 +5,9 @@ import {
   createTextItem,
 } from '../../document/documentDefaults';
 import type { ProjectDocument, TextCanvasItem } from '../../document/documentTypes';
+import { loadBundledFontBytes } from '../../../test/bundledFonts';
 import { fakeMeasurer, fakeRasterizer } from '../../../test/svgExportFakes';
 import { exportToSvg, type FontBytes } from './exportToSvg';
-
-function loadFont(file: string): ArrayBuffer {
-  const buf = readFileSync(resolve('src/assets/fonts', file));
-  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-}
 
 function docWith(nodes: ProjectDocument['nodes']): ProjectDocument {
   return { ...createDefaultProjectDocument(), nodes };
@@ -22,7 +15,7 @@ function docWith(nodes: ProjectDocument['nodes']): ProjectDocument {
 
 describe('exportToSvg', () => {
   it('outlines embeddable fonts and warns on system fonts', async () => {
-    const bytes = loadFont('Audiowide-Regular.ttf');
+    const bytes = loadBundledFontBytes('Audiowide-Regular.ttf');
     const loadFontBytes = vi.fn(async (item) =>
       item.fontFamily === 'Arial'
         ? { kind: 'system' as const, bytes: null }
@@ -57,9 +50,9 @@ describe('exportToSvg', () => {
   });
 
   it('outlines each weight and style of one family from its own font bytes', async () => {
-    const roman = loadFont('Barlow-Regular.ttf');
-    const bold = loadFont('Barlow-Bold.ttf');
-    const italic = loadFont('Barlow-Italic.ttf');
+    const roman = loadBundledFontBytes('Barlow-Regular.ttf');
+    const bold = loadBundledFontBytes('Barlow-Bold.ttf');
+    const italic = loadBundledFontBytes('Barlow-Italic.ttf');
     const loadFontBytes = vi.fn(async (item: TextCanvasItem) => ({
       kind: 'bundled' as const,
       bytes: item.fontStyle === 'italic' ? italic : item.fontWeight === 'bold' ? bold : roman,
@@ -89,8 +82,8 @@ describe('exportToSvg', () => {
   });
 
   it('outlines emoji the font lacks from the emoji fallback, asked once per font variant that needs it', async () => {
-    const barlow = loadFont('Barlow-Regular.ttf');
-    const notoEmoji = loadFont('NotoEmoji-Regular.ttf');
+    const barlow = loadBundledFontBytes('Barlow-Regular.ttf');
+    const notoEmoji = loadBundledFontBytes('NotoEmoji-Regular.ttf');
     const loadFontBytes = vi.fn(async () => ({ kind: 'bundled' as const, bytes: barlow }));
     const loadFallbackFontBytes = vi.fn<(item: TextCanvasItem) => Promise<FontBytes>>(async () => ({
       kind: 'bundled',
@@ -118,7 +111,7 @@ describe('exportToSvg', () => {
     const loadFallbackFontBytes = vi.fn(async () => ({ kind: 'system' as const, bytes: null }));
 
     await exportToSvg(docWith([createTextItem({ text: 'Hello 123 #*', fontFamily: 'Barlow' })]), {
-      loadFontBytes: async () => ({ kind: 'bundled' as const, bytes: loadFont('Barlow-Regular.ttf') }),
+      loadFontBytes: async () => ({ kind: 'bundled' as const, bytes: loadBundledFontBytes('Barlow-Regular.ttf') }),
       loadFallbackFontBytes,
       measurer: fakeMeasurer,
       rasterizer: fakeRasterizer,
@@ -140,7 +133,7 @@ describe('exportToSvg', () => {
       {
         loadFontBytes: async (item) => ({
           kind: 'bundled' as const,
-          bytes: loadFont(item.fontFamily === 'Barlow' ? 'Barlow-Regular.ttf' : 'DASH-Early.ttf'),
+          bytes: loadBundledFontBytes(item.fontFamily === 'Barlow' ? 'Barlow-Regular.ttf' : 'DASH-Early.ttf'),
         }),
         loadFallbackFontBytes,
         measurer: fakeMeasurer,
@@ -156,8 +149,8 @@ describe('exportToSvg', () => {
     // The emoji's path, the last one, for text whose font lacks its first two characters or has them.
     const emojiPath = async (text: string) => {
       const { svg } = await exportToSvg(docWith([createTextItem({ id: 'text', text, fontFamily: 'DASH Early' })]), {
-        loadFontBytes: async () => ({ kind: 'bundled' as const, bytes: loadFont('DASH-Early.ttf') }),
-        loadFallbackFontBytes: async () => ({ kind: 'bundled' as const, bytes: loadFont('NotoEmoji-Regular.ttf') }),
+        loadFontBytes: async () => ({ kind: 'bundled' as const, bytes: loadBundledFontBytes('DASH-Early.ttf') }),
+        loadFallbackFontBytes: async () => ({ kind: 'bundled' as const, bytes: loadBundledFontBytes('NotoEmoji-Regular.ttf') }),
         measurer: fakeMeasurer,
         rasterizer: fakeRasterizer,
       });
@@ -170,7 +163,7 @@ describe('exportToSvg', () => {
   });
 
   it('outlines a keycap as the keycap glyph of Noto Emoji', async () => {
-    const notoEmoji = loadFont('NotoEmoji-Regular.ttf');
+    const notoEmoji = loadBundledFontBytes('NotoEmoji-Regular.ttf');
     const paths = async (fontFamily: string, bytes: ArrayBuffer) => {
       const item = createTextItem({ id: 'keycap', text: String.fromCodePoint(0x31, 0xfe0f, 0x20e3), fontFamily });
       const { svg } = await exportToSvg(docWith([item]), {
@@ -184,7 +177,7 @@ describe('exportToSvg', () => {
 
     // Barlow has the 1 but not the keycap mark: the keycap comes from the
     // fallback, as it does when Noto Emoji is the text's own font.
-    const inBarlow = await paths('Barlow', loadFont('Barlow-Regular.ttf'));
+    const inBarlow = await paths('Barlow', loadBundledFontBytes('Barlow-Regular.ttf'));
     expect(inBarlow).toHaveLength(1);
     expect(inBarlow).toEqual(await paths('Noto Emoji', notoEmoji));
   });

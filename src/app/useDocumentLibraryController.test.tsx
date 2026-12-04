@@ -17,6 +17,7 @@ import { collectLeafItems } from '../editor/document/sceneGraph';
 import { defaultCanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
 import { defaultDocumentLibraryService } from '../editor/persistence/documentLibraryService';
 import { useEditorStore } from '../editor/state/store';
+import { makeFileList } from '../test/clipboard';
 import { clearDocumentLibrary } from '../test/documentLibrary';
 import { resetEditorStore } from '../test/editorStore';
 
@@ -62,9 +63,6 @@ function renameCanvas(name: string) {
   });
 }
 
-function makeFileList(file: File): FileList {
-  return { 0: file, length: 1, item: () => file } as unknown as FileList;
-}
 
 type Controller = ReturnType<typeof renderController>['result'];
 

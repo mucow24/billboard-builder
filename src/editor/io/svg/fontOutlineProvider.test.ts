@@ -1,15 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import { describe, expect, it } from 'vitest';
 
+import { loadBundledFontBytes } from '../../../test/bundledFonts';
 import { createTextItem } from '../../document/documentDefaults';
 import { fontVariantKey, resolveOutline } from './fontOutlineProvider';
-
-function loadFont(file: string): ArrayBuffer {
-  const buf = readFileSync(resolve('src/assets/fonts', file));
-  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-}
 
 describe('resolveOutline', () => {
   it('reports a system font as unvectorizable', () => {
@@ -28,7 +21,7 @@ describe('resolveOutline', () => {
   });
 
   it('resolves an outline font from valid bytes', () => {
-    const result = resolveOutline('bundled', loadFont('Audiowide-Regular.ttf'));
+    const result = resolveOutline('bundled', loadBundledFontBytes('Audiowide-Regular.ttf'));
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.font.glyphPath('A', 100, 0, 100)).toBeTruthy();

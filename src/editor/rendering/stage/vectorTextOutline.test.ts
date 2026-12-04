@@ -31,8 +31,9 @@ vi.mock(import('../../io/svg/fontOutlineProvider'), async (importOriginal) => ({
   },
 }));
 
-// jsdom has no 2D canvas to measure with. Bold is drawn as regular in the
-// families named here, as Chromium draws a file that is itself heavy.
+// The test canvas draws nothing, so it cannot tell faked bold from real. Bold
+// is drawn as regular in the families named here, as Chromium draws a file
+// that is itself heavy.
 const drawnAsRegular = new Set<string>();
 vi.mock(import('../../io/svg/canvasTextMeasurer'), async () => {
   const { fakeMeasurer } = await import('../../../test/svgExportFakes');
