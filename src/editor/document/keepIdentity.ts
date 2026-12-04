@@ -17,6 +17,12 @@ function isObject(value: unknown): value is object {
  * the same text as `output` would be; a key holding `undefined` counts as a
  * key. Shared objects are not walked, so comparing a node with one built from
  * it costs only the parts that were rebuilt.
+ *
+ * Not the reducer's `sameValue` (`core/editorReducer.ts`), which decides
+ * whether an edit records an undo step: that one ignores key order, takes a key
+ * holding `undefined` as missing and 0 as -0. So an edit that only reorders
+ * keys makes a new object here but no undo step there. Merging the two would
+ * change one or the other.
  */
 export function isSameValue<T>(input: unknown, output: T): input is T {
   return sameValue(input, output);

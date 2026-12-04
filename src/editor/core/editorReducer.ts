@@ -256,6 +256,12 @@ function applyDocumentSelectionEffects(
  * went somewhere and came back, such as typing that ends at the text it
  * started from, or a transaction whose steps undo each other. Such an edit
  * records no undo step. A key set to `undefined` equals a missing one.
+ *
+ * Not `isSameValue` (`document/keepIdentity.ts`), which decides whether the
+ * normalizer and the scene-graph operations may hand back the old object: that
+ * one counts key order and a key holding `undefined`, and tells 0 from -0;
+ * this one does none of the three. So an edit that only reorders keys makes a
+ * new object but no undo step. Merging the two would change one or the other.
  */
 function sameValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;
