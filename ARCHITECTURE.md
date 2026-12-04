@@ -86,7 +86,7 @@ Everything lives in the `canvas` object store of the `billboard-builder` Indexed
 | `library-document:<id>` | The saved version, serialized. Read when the document is opened or exported. |
 | `library-preview:<id>` | The preview image. Read when the library dialog opens. |
 | `favorite:<id>` | One favorite object: its nodes, fonts, name and colour (`src/editor/persistence/favoriteLibraryService.ts`). |
-| `favorite-order` | The ids of the favorites, in their order. A favorite it does not list comes last, oldest first. One that cannot be read is set aside, and the favorites are listed oldest first until the next change stores an order. |
+| `favorite-order` | The ids of the favorites, in their order. A favorite it does not list comes last, oldest first. One that cannot be read is set aside, and the favorites are listed oldest first until a save, delete or reorder stores an order; a rename or recolour does not. |
 | `favorite-font:<name>` | One font starred in the font menu, by the name of its row, with the imported files it keeps (`src/editor/persistence/favoriteFontsService.ts`). |
 | `unreadable:<id>` | Something stored that could not be read, set aside (`src/editor/persistence/setAsideStore.ts`): the value exactly as stored, where it was (the working copy, with its `current-library-id`; a `favorite:`, `favorite-font:` or `favorite-order` record; an imported font file of the `uploaded-fonts` store; an older build's favorites, legacy templates or favorite fonts in localStorage), when and why. Start blank on the error screen sets a readable working copy aside the same way (`crashed-working-copy`). Kept until the user discards it. |
 
