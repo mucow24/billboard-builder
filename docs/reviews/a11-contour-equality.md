@@ -1,6 +1,6 @@
 # A11: contour equality, HarfBuzz against opentype.js
 
-Written by `node docs/reviews/a11-contour-equality.mjs` (the method is its comment), with harfbuzzjs 15.0.0 and opentype.js 2.0.0, over 209 bundled font files, in 59.9 s in Node.
+Written by `node docs/reviews/a11-contour-equality.mjs` (the method is its comment), with harfbuzzjs 1.6.4 (HarfBuzz 15.0.0) and opentype.js 2.0.0, over 209 bundled font files, in 59.9 s in Node.
 A measurement only. opentype.js's outlines are taken as glyphOutline.ts takes them. Coordinates are in font units.
 
 ## Totals

@@ -38,7 +38,10 @@ export interface ExportCaptureApi {
    * pixel ratio: the viewport's pan and zoom, the filters' on-screen branches
    * (clipped to the viewport, blur and shadow downsampled for the zoom) and
    * the editing overlays, none of which an export draws. Drawn into a texture
-   * without multisampling, so edges the screen antialiases are hard here.
+   * with the canvas's own multisampling (Pixi's extract takes the view's
+   * antialiasing). On the NVIDIA card it therefore flickers along quad
+   * diagonals on its own, by amounts that differ from the screen's
+   * (docs/reviews/b6-shimmer-measurement.md).
    */
   screen(): Promise<string>;
   /** The largest texture side the GPU takes. */
@@ -95,9 +98,9 @@ export function useExportCapture({ enabled, appRef, exportContainerRef }: UseExp
         const app = appRef.current?.getApplication();
         if (!app?.renderer) throw new Error('proof kit: the renderer is not ready');
         // The whole stage, as it stands on the screen, into a texture of the
-        // screen's size. Not the canvas itself: its drawing buffer is
-        // multisampled, and there a filtered item's quad loses a few pixels
-        // along its diagonal on some frames and not on others.
+        // screen's size. The texture is multisampled like the canvas, so on
+        // the NVIDIA card the diagonals of textured quads differ from one
+        // readback to the next here too (docs/reviews/b6-shimmer-measurement.md).
         const { width, height } = app.screen;
         return extractStraightAlphaCanvas(app.renderer, {
           target: app.stage,
