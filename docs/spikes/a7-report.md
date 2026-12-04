@@ -15,20 +15,25 @@ change is accepted only provisionally and is held for Mike: underlines and
 strikethroughs look softer when the text is shown smaller than it is drawn
 (see "Declared changes", 5b).
 
-Three things are open for the planning session:
-- **The lower rows on screen.** Captured after the limits were set, the 50%
-  and 25% views of the decorated, tagged, faked-bold and effect rows are
-  larger than the screen limits in three places (25% view 96 against 7;
-  outline with shadow at 50% 58; tagged alignment, Barlow, at 25% 91). They
-  show declared changes 1, 2, 5a and 5b; no limit covers them yet.
-- **Performance.** Texture memory falls by half or more and the zoom to 200%
-  is faster overall, but three measures are slower past the rule: the gap of
-  the zoom to 200% (+36%, the drawing moved before the frame), the keystroke
-  on a lone item (+29%) and the 200% to 600% zoom (frame +84%). The
-  re-raster peak and drag pile-up rows are void: the probe's summary leaves
-  out the rasteriser's own canvases, which the tracker does count.
+Also declared, and not blocking:
+- **Zooming in on a document with very many texts freezes longer.** On the
+  text matrix (168 texts, the integrated GPU), the zoom from 200% to 600%
+  freezes for about 0.5 s where main froze for about 0.2 s, because every
+  text is redrawn at once before the frame. This is the one a person can
+  feel, on a document with very many texts. The zoom to 200% moved its work
+  before the frame (the gap +36%, the frame 43% faster, all the work 25%
+  less): the work moved, it did not grow. A keystroke on a lone text takes
+  8.8 ms instead of 6.8, well inside one frame. A follow-up is offered to
+  Mike: redraw the texts in view first and spread the rest over the following
+  frames, keeping the old picture until its replacement is ready. Not built
+  now; it needs its own design.
+- **The lower rows on screen** (decorated, tagged, faked-bold and effect
+  text, at 50% and 25%) differ as declared changes 1, 2, 5a and 5b show
+  there, within limits set as measured (see "Screen views of the lower
+  rows").
 - **WebKit sometimes draws nothing on the stage,** on main (3 of 5 quiet
-  runs) as on PR 6 (1 of 5); Firefox never. Not caused by A7.
+  runs) as on PR 6 (1 of 5): an existing problem of Playwright's headless
+  WebKit on Windows, not of Safari and not of A7.
 
 ## What was compared
 
@@ -295,7 +300,9 @@ at 100%, on main and on PR 6.
   console error or warning, in the runs where the stage draws at all. In the
   first look, PR 6's text matrix at fit drew nothing on the stage (not the
   canvas surface either), once, under load.
-- **The blank stage is not A7's: main shows it too, more often.** Twenty runs
+- **The blank stage is an existing WebKit problem, on main too, more often.**
+  It is Playwright's headless WebKit on Windows, not Safari; a blank run logs
+  no console message and shows no stage at all. Twenty runs
   per browser in a quiet window (queue empty, no build, test, lint or knip
   process): the text matrix opened five times on PR 6 and five times on main,
   each time screenshot once on a condition (fonts ready, the renderer ready,
@@ -345,17 +352,23 @@ change compares the best of the three runs.
 - The largest canvas the GPU shows, alone and with two or three more alive:
   unchanged within 10%.
 
-**Slower, past the rule:**
-- Zoom to 200% settles, gap: 104 to 141 ms (+36%). The text is now drawn in
-  React's commit, before the frame (the frame itself is 43% faster and the
-  whole 25% less), so the time between frames grows.
+**Slower, past the rule: declared, not blocking** (the planning session):
+- Zoom from 200% to 600% settles on the text matrix (168 texts, the
+  integrated GPU): frame 199 to 367 ms (+84%), gap 223 to 525 ms (+135%),
+  work 361 to 521 ms (+44%). In plain words: the freeze grows from about
+  0.2 s to about 0.5 s, because every text is redrawn at once before the
+  frame, each at 6 texels per px into a canvas of its own, outline and shadow
+  layers included. This is the one a person can feel, on a document with very
+  many texts.
+- Zoom to 200% settles, gap: 104 to 141 ms (+36%), while the frame is 43%
+  faster and all the work 25% less: the text is drawn in React's commit,
+  before the frame. The work moved; it did not grow.
 - The keystroke with the item alone: frame 6.8 to 8.8 ms (+29%, past 25%),
-  work 69 to 89 ms (+29%).
-- Zoom from 200% to 600% settles (the clamp test): frame 199 to 367 ms
-  (+84%), gap 223 to 525 ms (+135%), work 361 to 521 ms (+44%). Every text
-  item is drawn at 6 texels per px into a canvas of its own, outline and
-  shadow layers included, where main drew each Pixi text into a pooled
-  canvas.
+  work 69 to 89 ms (+29%): still well inside one frame.
+
+**Follow-up offered to Mike, not built:** redraw the texts in view first and
+spread the rest over the following frames, keeping the old texture until its
+replacement is ready. It needs its own design.
 
 **The four provisional short-frame measures, re-measured:** keystroke on a
 lone item 6.8 to 8.8 ms (over, above); drag step 9.6 to 7.9 ms; resize step
@@ -497,14 +510,28 @@ class (cells in the view):
 | 25%, y 7000 | 1.25 | 93 | 18 | 91 (Barlow), 42 (script), 5 (serif) | 15 | 45 | 27 | 8 | effect 3, shadow 2 |
 
 These are the declared changes 1 (tagged lines), 2 (faked bold), 5a and 5b
-(shown smaller) seen on the screen. Against the limits above, three places
-are larger: the 25% view (96, against the 25% screen row's 7, which held
-none of these cells), outline with shadow at 50% (58, against 50 for the
-0.25 export) and tagged alignment, Barlow, at 25% (91, against 82 for the
-0.25 export). They are for the planning session to set limits on. The
-whole-view difference images, largest first, are in
-tmp/proof/a7-report/screen-lower-rows/; the captures are the lowrows
-folders (ignored by version control) of both worktrees.
+(shown smaller) seen on the screen. Limits, as measured (the planning
+session), each tied to its change:
+
+| View | Limit | Declared change |
+| --- | --- | --- |
+| 25% of the lower rows | 96 | 2 (faked bold, `faked-bold-outline-48`), 5a and 5b; tagged lines (1) up to 91 |
+| 50% of the lower rows | 78 | 1 (tagged lines, `tagged-align-barlow-pangram-right-24`), 5b (`tag-gradient-24` 77), 2 |
+
+Outline with shadow at 50% (58) is declared change 5a seen on the screen,
+and tagged alignment, Barlow, at 25% (91) is declared change 1 seen on the
+screen; they are recorded as such, not as classes of their own.
+
+The worst strip of each view (before, after, their difference times four,
+enlarged as the file name says):
+- `docs/spikes/a7-report/zoom0_25_low-dpr1-faked-bold-outline-48_x4.png`
+  (96);
+- `docs/spikes/a7-report/zoom0_5_low-dpr1-tag-gradient-24_x3.png` (77);
+- `docs/spikes/a7-report/zoom0_5_lower-dpr1.25-tagged-align-barlow-pangram-right-24_x3.png`
+  (78).
+
+The whole-view difference images, largest first, are in
+tmp/proof/a7-report/screen-lower-rows/ in the proof worktree.
 
 ## Per cell
 
