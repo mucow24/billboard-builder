@@ -87,6 +87,52 @@ test.describe('the language the canvas shapes in, browser locale sr', () => {
   });
 });
 
+// The premise of PR 6b's tab rule and of the safety net's tab class: the
+// canvas turns a tab into a space before it shapes, so in Libre Barcode 128
+// Text, which substitutes every space, a tab draws the barcode space too.
+test('the canvas draws a tab as the shaped space (Libre Barcode 128 Text)', async ({ page, browserName }) => {
+  await openFreshEditor(page);
+  await waitForBundledFonts(page);
+  const result = await page.evaluate(async () => {
+    const face = [...document.fonts].find((candidate) => /libre ?barcode ?128 ?text/i.test(candidate.family));
+    if (!face) return { error: 'Libre Barcode 128 Text is not among the page fonts' };
+    await face.load();
+    // Some browsers give the family with its quotes.
+    const family = face.family.replace(/^["']|["']$/g, '');
+    const drawing = (text: string, perGrapheme: boolean) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 600;
+      canvas.height = 140;
+      const context = canvas.getContext('2d')!;
+      context.font = `100px "${family}"`;
+      let x = 10;
+      for (const piece of perGrapheme ? [...text] : [text]) {
+        context.fillText(piece, x, 110);
+        x += context.measureText(piece).width;
+      }
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let alpha = 0;
+      let hash = 0;
+      for (let index = 3; index < pixels.length; index += 4) {
+        alpha += pixels[index];
+        hash = (hash * 31 + pixels[index] * (index % 9973)) % 2_147_483_647;
+      }
+      return { width: context.measureText(text).width, end: x, alpha, hash };
+    };
+    const tab = String.fromCharCode(9);
+    return {
+      whole: { tab: drawing(`a${tab}b`, false), space: drawing('a b', false) },
+      perGrapheme: { tab: drawing(`a${tab}b`, true), space: drawing('a b', true) },
+    };
+  });
+  record('tab-as-space', browserName, result);
+  expect(result).not.toHaveProperty('error');
+  // Drawn in Libre Barcode itself: three glyphs of 330 units at 100 px.
+  expect(result.whole?.space.width).toBeCloseTo(99, 0);
+  expect(result.whole?.tab).toEqual(result.whole?.space);
+  expect(result.perGrapheme?.tab).toEqual(result.perGrapheme?.space);
+});
+
 test('records whether a dynamic import that failed can be imported again', async ({ page, browserName, baseURL }) => {
   await openFreshEditor(page);
   const url = `${baseURL}/probe-retry-module.js`;
