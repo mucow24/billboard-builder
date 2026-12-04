@@ -3,7 +3,7 @@ import opentype from 'opentype.js';
 import { describe, expect, it } from 'vitest';
 
 import { loadBundledFontBytes } from '../../test/bundledFonts';
-import { parseOutlineFont } from './glyphOutline';
+import { shapedBundledFont } from '../../test/shapedBundledFont';
 import { FIRST_KEYCAP_CODE_POINT, KEYCAP_BASES } from '../fonts/emojiFallback';
 
 /**
@@ -16,7 +16,7 @@ import { FIRST_KEYCAP_CODE_POINT, KEYCAP_BASES } from '../fonts/emojiFallback';
 
 const bytes = loadBundledFontBytes('NotoEmoji-Regular.ttf');
 const font = opentype.parse(bytes);
-const outline = parseOutlineFont(bytes);
+const outline = await shapedBundledFont('NotoEmoji-Regular.ttf');
 
 describe('the bundled Noto Emoji', () => {
   it('maps each keycap character to the glyph its keycap ligature makes', () => {

@@ -67,8 +67,19 @@ export interface OutlinedPiece {
  * one a run is drawn in.
  */
 export type TextOutline =
-  | { ok: true; pieces: OutlinedPiece[] }
+  | {
+      ok: true;
+      pieces: OutlinedPiece[];
+      /** What of it the export cannot draw as the canvas does: see `unexportable`. */
+      unexportable: Unexportable | null;
+    }
   | { ok: false; reason: OutlineUnavailableReason; fontFamily: string };
+
+/** Why the export refuses a text it has outlines for, and the family concerned. */
+export interface Unexportable {
+  reason: 'right-to-left' | 'missing-glyphs';
+  fontFamily: string;
+}
 
 type OutlineFonts = Extract<OutlineResult, { ok: true }>;
 
@@ -98,7 +109,11 @@ export function outlineText(
     const groups = glyphGroups(item, lookup, shaped, measure);
     const width = (text: string) => measure.measureWidth(item, text);
     fragments.forEach(({ line }, index) => placeGlyphs(item, shaped[index], line.left, line.baseline, groups, width));
-    return { ok: true, pieces: hasGlyphPaths(groups) ? [{ fragment: null, groups }] : [] };
+    return {
+      ok: true,
+      pieces: hasGlyphPaths(groups) ? [{ fragment: null, groups }] : [],
+      unexportable: unexportable(item, shaped.map((text) => ({ text, font: lookup.font, family: item.fontFamily }))),
+    };
   }
 
   const runFonts = new Map<RichTextRun, { item: TextCanvasItem; lookup: OutlineFonts }>();
@@ -110,19 +125,69 @@ export function outlineText(
   }
 
   const pieces: OutlinedPiece[] = [];
+  const drawn: DrawnFragment[] = [];
   layout.lines.forEach((line, lineIndex) => {
     line.fragments.forEach((fragment, index) => {
       const font = runFonts.get(fragment.run);
       if (!font) return;
       // The canvas draws each fragment as a text of its own.
       const shaped = shapedText(item, font.lookup, fragment);
+      drawn.push({ text: shaped, font: font.lookup.font, family: font.item.fontFamily });
       const groups = glyphGroups(font.item, font.lookup, [shaped], measure);
       const width = (text: string) => measure.measureWidth(font.item, text);
       placeGlyphs(item, shaped, line.left + fragment.x, line.baseline, groups, width);
       if (hasGlyphPaths(groups)) pieces.push({ fragment: { line: lineIndex, index }, groups });
     });
   });
-  return { ok: true, pieces };
+  return { ok: true, pieces, unexportable: unexportable(item, drawn) };
+}
+
+/**
+ * Characters of a script written right to left, and the marks that make text
+ * run right to left. The export lays every line out left to right in typing
+ * order, so such text would come out mirrored.
+ */
+const RIGHT_TO_LEFT =
+  /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}\p{Script=Adlam}\u200f\u061c\u202b\u202e\u2067]/u;
+
+/**
+ * Characters that are drawn with nothing where a font lacks them: the default
+ * ignorables and control characters (see `hasGlyphsFor`), and spaces.
+ */
+const NEEDS_NO_GLYPH = /[\p{Default_Ignorable_Code_Point}\p{Cc}\p{White_Space}]/u;
+
+/** A fragment as `outlineText` draws it, with the font and family of its own glyphs. */
+interface DrawnFragment {
+  text: ShapedText;
+  font: OutlineFont;
+  family: string;
+}
+
+/**
+ * What of a text the export cannot draw as the canvas does, and the family it
+ * is in (decision 13 of the plan: refuse rather than export it wrongly):
+ * right-to-left text; or a character that neither the text's font nor the
+ * emoji fallback has a glyph for, which the canvas draws from a font of the
+ * system and the export would draw as the missing-glyph box. That is judged on
+ * what the shaper draws, not on the typed character's cmap entry: a character
+ * is missing only where it is left to its own glyph and the font has none
+ * (HarfBuzz's .notdef). A letter the font builds from a base and a mark, or a
+ * mark it composes with its base, is drawn as the canvas draws it. Characters
+ * that need no glyph and emoji the fallback draws are fine too. Null when
+ * there is nothing of the kind.
+ */
+function unexportable(item: TextCanvasItem, fragments: readonly DrawnFragment[]): Unexportable | null {
+  if (fragments.some(({ text }) => RIGHT_TO_LEFT.test(text.text))) {
+    return { reason: 'right-to-left', fontFamily: item.fontFamily };
+  }
+  for (const { text, font, family } of fragments) {
+    const missing = [...text.text].some((ch, index) => {
+      const { drawn, fallback } = text.glyphs[index];
+      return typeof drawn === 'string' && !fallback && !NEEDS_NO_GLYPH.test(ch) && !font.hasGlyph(ch);
+    });
+    if (missing) return { reason: 'missing-glyphs', fontFamily: family };
+  }
+  return null;
 }
 
 /**
@@ -144,7 +209,9 @@ export function drawingGroups(groups: GlyphGroups): GlyphGroup[] {
  * The pieces of the outline of `item`, laid out and outlined as the SVG export
  * does it: one for every glyph group that draws anything, of every piece, with
  * the area of its piece. None where the item has no outline; null where a
- * font of it has no outlines (a system font).
+ * font of it has no outlines (a system font), or where the SVG export would
+ * refuse the text (`unexportable`: right-to-left text, a character no font
+ * has), which the browser's own outline then draws as it draws the fill.
  */
 export function outlineShapes(
   item: TextCanvasItem,
@@ -154,7 +221,7 @@ export function outlineShapes(
 ): TextOutlineShape[] | null {
   if (!layout.stroke) return [];
   const outline = outlineText(item, layout, fonts, measure);
-  if (!outline.ok) return null;
+  if (!outline.ok || outline.unexportable) return null;
   return outline.pieces.flatMap((piece) => {
     const area = outlinedPieceArea(layout, piece);
     return drawingGroups(piece.groups).map((group) => ({

@@ -252,6 +252,12 @@ test.describe('SVG export', () => {
         await clickToolbarPopoverItem(page, 'Export', 'SVG');
       }),
     );
+    // How long the text shaper took to load, fetch to ready: the gate's summary reports it.
+    const shaperLoad = await page.evaluate(
+      () => performance.getEntriesByName('text shaper loaded')[0]?.duration ?? null,
+    );
+    expect(shaperLoad).not.toBeNull();
+    test.info().annotations.push({ type: 'shaper-load', description: `${Math.round(shaperLoad!)} ms` });
     const pngDownload = await captureDownload(page, async () => {
       await clickToolbarPopoverItem(page, 'Export', 'PNG');
     });
