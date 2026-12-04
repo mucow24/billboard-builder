@@ -51,7 +51,7 @@ tests for app and UI end at A-.
 Each part of the condition, in order:
 
 1. Both files have no `pixi.js`, `pixi-filters` or `@pixi/react` mock left
-   (about 90 lines deleted).
+   (about 100 lines deleted).
 2. `src/test/pixiReactStub.tsx` holds the one `Application`; `src/test/setup.ts`
    registers it over the real module. `grep -rn "vi.mock('@pixi/react'" src`
    finds only `src/test/setup.ts`.
