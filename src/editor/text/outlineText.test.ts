@@ -57,4 +57,40 @@ describe("the canvas's faked-bold outline", () => {
     expect(fakedBoldOutlineContours(FONT, `x${TAB}y`)).toBe(fakedBoldOutlineContours(FONT, 'x y'));
     expect(fakedBoldOutlineContours(FONT, 'x y')).toBeGreaterThan(fakedBoldOutlineContours(FONT, 'xy'));
   });
+
+  // What the export refuses, the canvas does not draw from the contours either:
+  // it keeps the browser's own outline, laid out as the browser lays out its fill.
+  describe('of text the export cannot draw', () => {
+    const FONT = 'Albertus MT Std Regular.otf';
+    const shapesOf = (text: string) => {
+      const bytes = loadBundledFontBytes(FONT);
+      const font = parseOutlineFont(bytes, () => createShapingFont(hb, bytes))!;
+      const fonts: FontOutlineProvider = {
+        getOutlineFont: () => ({ ok: true, font, synthetic: { bold: true, italic: false } }),
+      };
+      // Faked bold, an outline and a see-through fill: the text that wants its outline from the contours.
+      const item = createTextItem({
+        text,
+        fontSize: 100,
+        fontWeight: 'bold',
+        fill: '#dc262680',
+        stroke: '#2563ebff',
+        strokeWidth: 4,
+        width: 2000,
+      });
+      return outlineShapes(item, layoutText(item, getRenderBox(item), fakeMeasurer), fonts, fakeMeasurer);
+    };
+
+    it('draws exportable text from its contours', () => {
+      expect(shapesOf('Hamburg')?.length).toBeGreaterThan(0);
+    });
+
+    it('draws no contour outline for right-to-left text', () => {
+      expect(shapesOf(`ab ${String.fromCodePoint(0x5d0, 0x5d1)}`)).toBeNull();
+    });
+
+    it('draws no contour outline for a character no font has (no outlined box)', () => {
+      expect(shapesOf(`ab${String.fromCodePoint(0x6f22)}`)).toBeNull();
+    });
+  });
 });

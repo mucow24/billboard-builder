@@ -209,7 +209,9 @@ export function drawingGroups(groups: GlyphGroups): GlyphGroup[] {
  * The pieces of the outline of `item`, laid out and outlined as the SVG export
  * does it: one for every glyph group that draws anything, of every piece, with
  * the area of its piece. None where the item has no outline; null where a
- * font of it has no outlines (a system font).
+ * font of it has no outlines (a system font), or where the SVG export would
+ * refuse the text (`unexportable`: right-to-left text, a character no font
+ * has), which the browser's own outline then draws as it draws the fill.
  */
 export function outlineShapes(
   item: TextCanvasItem,
@@ -219,7 +221,7 @@ export function outlineShapes(
 ): TextOutlineShape[] | null {
   if (!layout.stroke) return [];
   const outline = outlineText(item, layout, fonts, measure);
-  if (!outline.ok) return null;
+  if (!outline.ok || outline.unexportable) return null;
   return outline.pieces.flatMap((piece) => {
     const area = outlinedPieceArea(layout, piece);
     return drawingGroups(piece.groups).map((group) => ({
