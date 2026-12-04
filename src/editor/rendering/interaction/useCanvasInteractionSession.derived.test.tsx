@@ -42,6 +42,47 @@ const locked = createRectangleItem({ id: 'locked', x: 220, y: 100, width: 80, he
 const generator = { ...createGeneratorItem('noise', 1024, 1024), id: 'generator' };
 const rectangle = createRectangleItem({ id: 'rectangle', x: 100, y: 100, width: 80, height: 40 });
 
+describe('renderedItems and renderedGroupBounds', () => {
+  const selectableOf = (nodes: CanvasNode[], selectedNodeIds: string[]) =>
+    new Map(derive(nodes, selectedNodeIds).renderedItems.map((item) => [item.id, item.selectableNodeId]));
+
+  it('uses the outermost group as the selectable target before drill-in for nested groups', () => {
+    const left = { ...createGroupNode([createRectangleItem({ id: 'first' }), createRectangleItem({ id: 'second' })], 'Left'), id: 'left-group' };
+    const right = { ...createGroupNode([createRectangleItem({ id: 'third' }), createRectangleItem({ id: 'fourth' })], 'Right'), id: 'right-group' };
+    const selectable = selectableOf([{ ...createGroupNode([left, right], 'Parent'), id: 'parent-group' }], []);
+    expect(selectable.get('first')).toBe('parent-group');
+    expect(selectable.get('fourth')).toBe('parent-group');
+  });
+
+  it('makes sibling leaves directly selectable when editing a child inside a group', () => {
+    const nested = { ...createGroupNode([createRectangleItem({ id: 'nested-leaf' })], 'Nested'), id: 'nested-group' };
+    const outer = { ...createGroupNode([createRectangleItem({ id: 'first' }), createRectangleItem({ id: 'second' }), nested], 'Outer'), id: 'outer-group' };
+    const selectable = selectableOf([outer], ['first']);
+    expect(selectable.get('first')).toBe('first');
+    expect(selectable.get('second')).toBe('second');
+    expect(selectable.get('nested-leaf')).toBe('nested-group');
+  });
+
+  it('computes rendered bounds for multi-group selections and drilled-in child editing', () => {
+    const left = {
+      ...createGroupNode(
+        [createRectangleItem({ id: 'first', x: 100, y: 100, width: 40, height: 30 }), createRectangleItem({ id: 'second', x: 180, y: 100, width: 40, height: 30 })],
+        'Left',
+      ),
+      id: 'left-group',
+    };
+    const right = {
+      ...createGroupNode(
+        [createRectangleItem({ id: 'third', x: 320, y: 140, width: 50, height: 30 }), createRectangleItem({ id: 'fourth', x: 420, y: 140, width: 50, height: 30 })],
+        'Right',
+      ),
+      id: 'right-group',
+    };
+    expect(derive([left, right], ['left-group', 'right-group']).renderedGroupBounds).toEqual({ x: 100, y: 100, width: 370, height: 70 });
+    expect(derive([left, right], ['first']).renderedGroupBounds).toEqual({ x: 100, y: 100, width: 40, height: 30 });
+  });
+});
+
 describe('selectionLocked', () => {
   it('treats a selected group as locked when a group nested inside it is locked', () => {
     const innerA = createRectangleItem({ id: 'inner-a', x: 100, y: 100, width: 80, height: 40 });

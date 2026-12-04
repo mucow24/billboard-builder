@@ -9,7 +9,6 @@ import {
   createImageItem,
   createRectangleItem,
 } from '../../document/documentDefaults';
-import { createGroupNode } from '../../document/sceneGraph';
 import type {
   CanvasNode,
   CanvasTool,
@@ -118,7 +117,16 @@ function createHookParams(overrides?: Partial<ReturnType<typeof createHookParams
   };
 }
 
-describe('useCanvasInteractionSession', () => {
+// The hook's listeners and event sources, as hook tests beside the gesture
+// machine's table tests (E9 ledger in docs/reviews/progress/pr-13b.md): the
+// wiring the types document's section 6 names (PR 3's window pointerup, blur
+// and pointercancel, the listeners added once, the marquee's first move
+// without a frame, Escape's consumed and inEditableField), and the four
+// inside-stage move-source tests kept until 4.5 removes the second move
+// source. Every other test of the old hook test is a row of a
+// gesture.<topic>.test.ts file, a derived value
+// (useCanvasInteractionSession.derived.test.tsx), or was deleted.
+describe('useCanvasInteractionSession: listeners and event sources', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
@@ -126,12 +134,12 @@ describe('useCanvasInteractionSession', () => {
 
   it('adds its window listeners once for a gesture, not again on each render of it', () => {
     const item = createRectangleItem({ x: 200, y: 120, width: 240, height: 120 });
-    const params = createHookParams({ document: createDocument([item]) });
+    const params = createHookParams({ document: createDocument([item]), selectedNodeIds: [item.id] });
     const { result, rerender } = renderHook(() => useCanvasInteractionSession(params));
     const addListener = vi.spyOn(window, 'addEventListener');
 
     act(() => {
-      result.current.beginDrag(item, { x: 300, y: 180 });
+      result.current.handleItemPointerDown(item, item.id, { x: 300, y: 180 }, false);
     });
     rerender();
     rerender();
@@ -159,12 +167,13 @@ describe('useCanvasInteractionSession', () => {
     });
     const params = createHookParams({
       document: createDocument([item, sibling]),
+      selectedNodeIds: [item.id],
       stageRef: stageRef.ref,
     });
     const { result } = renderHook(() => useCanvasInteractionSession(params));
 
     act(() => {
-      result.current.beginDrag(item, { x: 300, y: 180 });
+      result.current.handleItemPointerDown(item, item.id, { x: 300, y: 180 }, false);
     });
 
     params.onGuidesChange.mockClear();
@@ -260,6 +269,7 @@ describe('useCanvasInteractionSession', () => {
     });
     const params = createHookParams({
       document: createDocument([item]),
+      selectedNodeIds: [item.id],
       stageRef: stageRef.ref,
     });
     const { result } = renderHook(() => useCanvasInteractionSession(params));
@@ -271,7 +281,7 @@ describe('useCanvasInteractionSession', () => {
     };
 
     act(() => {
-      result.current.beginDrag(item, { x: 220, y: 140 });
+      result.current.handleItemPointerDown(item, item.id, { x: 220, y: 140 }, false);
     });
     // A browser follows each pointer move with a mouse move at whole-pixel
     // coordinates. Only the stage's precise move may count.
@@ -335,96 +345,6 @@ describe('useCanvasInteractionSession', () => {
     expect(previewWidth()).toBeGreaterThan(item.width);
   });
 
-  it('uses the outermost group as the selectable target before drill-in for nested groups', () => {
-    const first = createRectangleItem({ id: 'first' });
-    const second = createRectangleItem({ id: 'second' });
-    const third = createRectangleItem({ id: 'third' });
-    const fourth = createRectangleItem({ id: 'fourth' });
-    const leftGroup = createGroupNode([first, second], 'Left');
-    leftGroup.id = 'left-group';
-    const rightGroup = createGroupNode([third, fourth], 'Right');
-    rightGroup.id = 'right-group';
-    const parentGroup = createGroupNode([leftGroup, rightGroup], 'Parent');
-    parentGroup.id = 'parent-group';
-    const params = createHookParams({
-      document: createDocument([parentGroup]),
-    });
-    const { result } = renderHook(() => useCanvasInteractionSession(params));
-
-    const selectableById = new Map(
-      result.current.renderedItems.map((item) => [item.id, item.selectableNodeId]),
-    );
-
-    expect(selectableById.get(first.id)).toBe(parentGroup.id);
-    expect(selectableById.get(fourth.id)).toBe(parentGroup.id);
-  });
-
-  it('makes sibling leaves directly selectable when editing a child inside a group', () => {
-    const first = createRectangleItem({ id: 'first' });
-    const second = createRectangleItem({ id: 'second' });
-    const nestedLeaf = createRectangleItem({ id: 'nested-leaf' });
-    const nestedGroup = createGroupNode([nestedLeaf], 'Nested');
-    nestedGroup.id = 'nested-group';
-    const group = createGroupNode([first, second, nestedGroup], 'Outer');
-    group.id = 'outer-group';
-    const params = createHookParams({
-      document: createDocument([group]),
-      selectedNodeIds: [first.id],
-    });
-    const { result } = renderHook(() => useCanvasInteractionSession(params));
-
-    const selectableById = new Map(
-      result.current.renderedItems.map((item) => [item.id, item.selectableNodeId]),
-    );
-
-    expect(selectableById.get(first.id)).toBe(first.id);
-    expect(selectableById.get(second.id)).toBe(second.id);
-    expect(selectableById.get(nestedLeaf.id)).toBe(nestedGroup.id);
-  });
-
-  it('computes rendered bounds for multi-group selections and drilled-in child editing', () => {
-    const first = createRectangleItem({ id: 'first', x: 100, y: 100, width: 40, height: 30 });
-    const second = createRectangleItem({ id: 'second', x: 180, y: 100, width: 40, height: 30 });
-    const third = createRectangleItem({ id: 'third', x: 320, y: 140, width: 50, height: 30 });
-    const fourth = createRectangleItem({ id: 'fourth', x: 420, y: 140, width: 50, height: 30 });
-    const leftGroup = createGroupNode([first, second], 'Left');
-    leftGroup.id = 'left-group';
-    const rightGroup = createGroupNode([third, fourth], 'Right');
-    rightGroup.id = 'right-group';
-    const document = createDocument([leftGroup, rightGroup]);
-
-    const { result, rerender } = renderHook(
-      (hookParams) => useCanvasInteractionSession(hookParams),
-      {
-        initialProps: createHookParams({
-          document,
-          selectedNodeIds: [leftGroup.id, rightGroup.id],
-        }),
-      },
-    );
-
-    expect(result.current.renderedGroupBounds).toEqual({
-      x: 100,
-      y: 100,
-      width: 370,
-      height: 70,
-    });
-
-    rerender(
-      createHookParams({
-        document,
-        selectedNodeIds: [first.id],
-      }),
-    );
-
-    expect(result.current.renderedGroupBounds).toEqual({
-      x: 100,
-      y: 100,
-      width: 40,
-      height: 30,
-    });
-  });
-
   it('cancels crop mode on Escape before selection-climb behavior can run', () => {
     const image = createImageItem({
       src: 'data:image/png;base64,AAA',
@@ -461,13 +381,13 @@ describe('useCanvasInteractionSession', () => {
       result.current.handleItemDoubleClick(image);
     });
 
-    expect(result.current.cropSession).not.toBeNull();
+    expect(result.current.cropMode).not.toBeNull();
 
     act(() => {
       window.document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     });
 
-    expect(result.current.cropSession).toBeNull();
+    expect(result.current.cropMode).toBeNull();
     expect(params.onUpdateItem).not.toHaveBeenCalled();
   });
 
@@ -488,7 +408,7 @@ describe('useCanvasInteractionSession', () => {
     act(() => {
       result.current.handleItemDoubleClick(image);
     });
-    expect(result.current.cropSession).not.toBeNull();
+    expect(result.current.cropMode).not.toBeNull();
 
     const input = window.document.createElement('input');
     const plainTarget = window.document.createElement('div');
@@ -503,7 +423,7 @@ describe('useCanvasInteractionSession', () => {
         input.dispatchEvent(fromInput);
       });
 
-      expect(result.current.cropSession).not.toBeNull();
+      expect(result.current.cropMode).not.toBeNull();
       expect(fromInput.defaultPrevented).toBe(false);
 
       act(() => {
@@ -512,7 +432,7 @@ describe('useCanvasInteractionSession', () => {
         );
       });
 
-      expect(result.current.cropSession).toBeNull();
+      expect(result.current.cropMode).toBeNull();
       expect(params.onUpdateItem).not.toHaveBeenCalled();
     } finally {
       input.remove();
@@ -552,7 +472,7 @@ describe('useCanvasInteractionSession', () => {
       window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 90, clientY: 35, ctrlKey: true }));
     });
 
-    expect(result.current.cropSession?.previewItem.width).toBeCloseTo(70, 10);
+    expect(result.current.cropMode?.previewItem.width).toBeCloseTo(70, 10);
   });
 
   describe('a gesture whose release is lost', () => {
@@ -564,7 +484,7 @@ describe('useCanvasInteractionSession', () => {
       });
       const { result } = renderHook(() => useCanvasInteractionSession(params));
       act(() => {
-        result.current.beginDrag(rect, { x: 220, y: 140 });
+        result.current.handleItemPointerDown(rect, rect.id, { x: 220, y: 140 }, false);
       });
       act(() => {
         result.current.handleStagePointerMove(makeStageEvent({ x: 260, y: 160 }, 'item'));
@@ -649,22 +569,22 @@ describe('useCanvasInteractionSession', () => {
       act(() => {
         result.current.handleItemDoubleClick(image);
       });
-      const before = result.current.cropSession?.previewItem;
+      const before = result.current.cropMode?.previewItem;
       act(() => {
         result.current.beginCropPan({ x: 200, y: 150 });
       });
       act(() => {
         window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 260, clientY: 170, ctrlKey: true }));
       });
-      const dragged = result.current.cropSession?.previewItem;
+      const dragged = result.current.cropMode?.previewItem;
       expect(dragged).not.toEqual(before);
 
       // Chromium's mouse events carry the pointer's coordinates floored; the
       // release reads them as the mouseup would, so it moves nothing.
       pointerUp(260.7, 170.4, { ctrlKey: true });
 
-      expect(result.current.cropSession?.activeInteraction).toBeNull();
-      expect(result.current.cropSession?.previewItem).toEqual(dragged);
+      expect(result.current.cropDrag).toBeNull();
+      expect(result.current.cropMode?.previewItem).toEqual(dragged);
       expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
       expect(params.onUpdateItem).toHaveBeenCalledWith(
         image.id,
@@ -677,7 +597,7 @@ describe('useCanvasInteractionSession', () => {
       act(() => {
         window.dispatchEvent(new MouseEvent('mouseup', { clientX: 400, clientY: 300, ctrlKey: true }));
       });
-      expect(result.current.cropSession?.previewItem).toEqual(dragged);
+      expect(result.current.cropMode?.previewItem).toEqual(dragged);
       expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
     });
 
@@ -689,7 +609,7 @@ describe('useCanvasInteractionSession', () => {
       });
       const hook = renderHook(() => useCanvasInteractionSession(params));
       act(() => {
-        hook.result.current.beginDrag(rect, { x: 220, y: 140 });
+        hook.result.current.handleItemPointerDown(rect, rect.id, { x: 220, y: 140 }, false);
       });
       act(() => {
         window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 300, clientY: 180, ctrlKey: true }));
@@ -720,7 +640,7 @@ describe('useCanvasInteractionSession', () => {
       });
       const { result } = renderHook(() => useCanvasInteractionSession(params));
       act(() => {
-        result.current.beginDrag(rect, { x: 220, y: 140 });
+        result.current.handleItemPointerDown(rect, rect.id, { x: 220, y: 140 }, false);
       });
       act(() => {
         result.current.handleStageMouseUp(makeStageEvent({ x: 260.5, y: 160.5 }, 'item', { ctrlKey: true }));
