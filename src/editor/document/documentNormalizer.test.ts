@@ -772,6 +772,21 @@ describe('document normalizer', () => {
     expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toBe(bands.generatorParams);
   });
 
+  it('turns off the Shape Types a Shapes layer lacks, and leaves a full set untouched', () => {
+    const shapes = createGeneratorItem('shapes', 1024, 1024);
+    const partial = {
+      ...shapes,
+      generatorParams: { ...shapes.generatorParams, shapeTypes: { circle: true } },
+    } as unknown as GeneratorCanvasItem;
+
+    const normalized = normalizeProjectDocument({ version: 2, nodes: [partial, shapes], fonts: [] });
+
+    expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({
+      shapeTypes: { rect: false, diamond: false, triangle: false, circle: true, bar: false },
+    });
+    expect((normalized.nodes[1] as GeneratorCanvasItem).generatorParams).toBe(shapes.generatorParams);
+  });
+
   // Every number setting of every generator, set to a decimal: the ones the
   // inspector marks as whole numbers come back rounded, the others untouched.
   const numberFields = getAllGenerators().flatMap((spec) =>

@@ -677,6 +677,13 @@
   color: var(--text-primary);
 }
 
+/* Part of the selection has this option on: dashed, like the other mixed toggles. */
+.toggle-group-btn.mixed {
+  border-style: dashed;
+  border-color: rgba(125, 211, 252, 0.3);
+  color: var(--text-primary);
+}
+
 .toggle-group-btn:disabled {
   opacity: 0.5;
   cursor: default;

@@ -516,6 +516,26 @@ describe('document schema', () => {
     expect(node.generatorParams).toMatchObject({ generatorType, [key]: 6 });
   });
 
+  // A Shape Types toggle on two selected Shapes layers used to save only the
+  // type it turned on as the whole set.
+  it('opens a file whose Shapes layer was saved with only some Shape Types, the rest off', () => {
+    const document = createDefaultProjectDocument();
+    document.nodes = [createGeneratorItem('shapes', 1024, 1024)];
+    const file = JSON.parse(serializeProjectDocument(document));
+    file.nodes[0].generatorParams.shapeTypes = { circle: true };
+
+    const parsed = parseProjectDocument(file);
+    const node = parsed.nodes[0];
+    if (node?.kind !== 'generator') {
+      throw new Error('Expected generator node.');
+    }
+
+    expect(node.generatorParams).toMatchObject({
+      generatorType: 'shapes',
+      shapeTypes: { rect: false, diamond: false, triangle: false, circle: true, bar: false },
+    });
+  });
+
   it('pastes a generator layer that was copied with a decimal count, rounded', () => {
     const layer = createGeneratorItem('bands', 1024, 1024);
     const copied = JSON.parse(
