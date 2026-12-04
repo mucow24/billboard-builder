@@ -33,18 +33,26 @@ const SUBJECTS: Record<SetAsideSummary['source'], { sentence: string; name: stri
     name: 'the order of the favorites',
     one: true,
   },
+  'uploaded-font-record': { sentence: 'An imported font file', name: 'the imported font file', one: true },
+};
+
+/** What a record of these sources is called before its name, when it has one. */
+const NAMED: Partial<Record<SetAsideSummary['source'], string>> = {
+  'favorite-font-record': 'favorite font',
+  'uploaded-font-record': 'imported font file',
 };
 
 // Curly quotes around a name, by code point.
 const OPEN_QUOTE = String.fromCharCode(0x201c);
 const CLOSE_QUOTE = String.fromCharCode(0x201d);
 
-/** How the banner names `record`: by its name, when it has one, as a favorite font does. */
+/** How the banner names `record`: by its name, when it has one, as a favorite font or an imported font file does. */
 function subjectOf(record: SetAsideSummary): { sentence: string; name: string; one: boolean } {
   const subject = SUBJECTS[record.source];
-  if (record.source === 'favorite-font-record' && record.name) {
+  const kind = NAMED[record.source];
+  if (kind && record.name) {
     const quoted = `${OPEN_QUOTE}${record.name}${CLOSE_QUOTE}`;
-    return { sentence: `The favorite font ${quoted}`, name: `the favorite font ${quoted}`, one: true };
+    return { sentence: `The ${kind} ${quoted}`, name: `the ${kind} ${quoted}`, one: true };
   }
   return subject;
 }

@@ -1,0 +1,104 @@
+{
+  "version": 2,
+  "name": "Partial shape types",
+  "canvas": {
+    "width": 1024,
+    "height": 1024
+  },
+  "background": "#ffffff",
+  "nodes": [
+    {
+      "id": "shapes-one-turned-on",
+      "name": "Shapes",
+      "x": 0,
+      "y": 0,
+      "width": 1024,
+      "height": 1024,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "lockAspectRatio": false,
+      "hidden": false,
+      "opacity": 1,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0,
+      "kind": "generator",
+      "seed": 21,
+      "generatorParams": {
+        "generatorType": "shapes",
+        "accentColor": "#ff2d95",
+        "bandColorA": "#8d1fff",
+        "bandColorB": "#30f2ff",
+        "shapeTypes": {
+          "rect": false,
+          "diamond": false,
+          "triangle": false,
+          "circle": true,
+          "bar": false
+        },
+        "count": 24,
+        "shapeMinSize": 20,
+        "shapeMaxSize": 90,
+        "rotation": 30,
+        "opacity": 0.8,
+        "shapeOutline": 2,
+        "shapeMix": 0.5,
+        "seedOverride": null
+      }
+    },
+    {
+      "id": "shapes-one-turned-off",
+      "name": "Shapes",
+      "x": 0,
+      "y": 0,
+      "width": 1024,
+      "height": 1024,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "lockAspectRatio": false,
+      "hidden": false,
+      "opacity": 1,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0,
+      "kind": "generator",
+      "seed": 22,
+      "generatorParams": {
+        "generatorType": "shapes",
+        "accentColor": "#ff2d95",
+        "bandColorA": "#8d1fff",
+        "bandColorB": "#30f2ff",
+        "shapeTypes": {
+          "rect": false,
+          "diamond": false,
+          "triangle": false,
+          "circle": false,
+          "bar": false
+        },
+        "count": 24,
+        "shapeMinSize": 20,
+        "shapeMaxSize": 90,
+        "rotation": 0,
+        "opacity": 1,
+        "shapeOutline": 0,
+        "shapeMix": 0,
+        "seedOverride": null
+      }
+    }
+  ],
+  "fonts": []
+}

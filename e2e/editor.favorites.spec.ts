@@ -117,18 +117,16 @@ test.describe('editor favorite library flows', () => {
     await page.mouse.move(firstBox!.x + firstBox!.width / 2, firstBox!.y - 2, { steps: 5 });
     await page.mouse.up();
 
-    // Verify order reversed
-    const namesAfterDrag = await insertButtons.allInnerTexts();
-    expect(namesAfterDrag[0]).toBe(namesBefore[1]);
-    expect(namesAfterDrag[1]).toBe(namesBefore[0]);
+    // The new order is shown once it is stored, a moment after the drop:
+    // wait for it rather than read the list at once.
+    await expect.poll(() => insertButtons.allInnerTexts()).toEqual([namesBefore[1], namesBefore[0]]);
 
-    // Verify persistence after reload
+    // Verify persistence after reload. The favorites are read after the
+    // editor appears, so this waits for them too.
     await page.reload();
     await waitForEditor(page);
     await openFavoritesTab(page);
-    const namesAfterReload = await insertButtons.allInnerTexts();
-    expect(namesAfterReload[0]).toBe(namesBefore[1]);
-    expect(namesAfterReload[1]).toBe(namesBefore[0]);
+    await expect.poll(() => insertButtons.allInnerTexts()).toEqual([namesBefore[1], namesBefore[0]]);
   });
 
   test('TL-07 reorders favorites via keyboard and persists the new order', async ({ page }) => {
@@ -155,6 +153,7 @@ test.describe('editor favorite library flows', () => {
 
     await openFavoritesTab(page);
     const insertButtons = page.getByRole('button', { name: /^Insert / });
+    await expect(insertButtons).toHaveCount(2);
     const namesBefore = await insertButtons.allInnerTexts();
 
     // Focus first grip and press Alt+ArrowDown
@@ -162,18 +161,16 @@ test.describe('editor favorite library flows', () => {
     await firstGrip.focus();
     await page.keyboard.press('Alt+ArrowDown');
 
-    // Verify order swapped
-    const namesAfterKeyboard = await insertButtons.allInnerTexts();
-    expect(namesAfterKeyboard[0]).toBe(namesBefore[1]);
-    expect(namesAfterKeyboard[1]).toBe(namesBefore[0]);
+    // The new order is shown once it is stored, a moment after the key press:
+    // wait for it rather than read the list at once.
+    await expect.poll(() => insertButtons.allInnerTexts()).toEqual([namesBefore[1], namesBefore[0]]);
 
-    // Verify persistence
+    // Verify persistence. The favorites are read after the editor appears,
+    // so this waits for them too.
     await page.reload();
     await waitForEditor(page);
     await openFavoritesTab(page);
-    const namesAfterReload = await insertButtons.allInnerTexts();
-    expect(namesAfterReload[0]).toBe(namesBefore[1]);
-    expect(namesAfterReload[1]).toBe(namesBefore[0]);
+    await expect.poll(() => insertButtons.allInnerTexts()).toEqual([namesBefore[1], namesBefore[0]]);
   });
 
   test('TL-08 filter and sort toolbar filters, sorts, and gates manual drag', async ({ page }) => {

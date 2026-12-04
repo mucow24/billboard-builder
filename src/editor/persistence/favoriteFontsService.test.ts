@@ -56,6 +56,7 @@ describe('the favorite fonts', () => {
     await expect(loadFavoriteFonts()).resolves.toEqual({
       fonts: [calSans, { name: 'Georgia', files: [] }],
       complete: true,
+      skipped: 0,
       unreadable: null,
     });
     await expect(readRecord('favorite-font:Cal Sans')).resolves.toEqual({ version: 1, ...calSans });
@@ -76,6 +77,7 @@ describe('the favorite fonts', () => {
     await expect(loadFavoriteFonts()).resolves.toEqual({
       fonts: [calSans, { name: 'Georgia', files: [] }],
       complete: false,
+      skipped: 1,
       unreadable: null,
     });
 
@@ -147,6 +149,7 @@ describe('the favorite fonts', () => {
       await expect(loadFavoriteFonts()).resolves.toEqual({
         fonts: [calSans, { name: 'Georgia', files: [] }],
         complete: true,
+        skipped: 0,
         unreadable: null,
       });
       expect(window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY)).toBeNull();
@@ -184,6 +187,7 @@ describe('the favorite fonts', () => {
       expect(read).toEqual({
         fonts: [calSans],
         complete: false,
+        skipped: 0,
         unreadable: { raw: payload, reason: expect.stringContaining('Favorite font 2 of 2') },
       });
       expect(window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY)).toBe(payload);
@@ -199,6 +203,7 @@ describe('the favorite fonts', () => {
       await expect(loadFavoriteFonts()).resolves.toEqual({
         fonts: [calSans],
         complete: true,
+        skipped: 0,
         unreadable: null,
       });
     });
@@ -209,6 +214,7 @@ describe('the favorite fonts', () => {
       await expect(loadFavoriteFonts()).resolves.toEqual({
         fonts: [],
         complete: false,
+        skipped: 0,
         unreadable: { raw: '{oops', reason: expect.any(String) },
       });
       expect(window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY)).toBe('{oops');

@@ -10,9 +10,17 @@ import {
   createRectangleItem,
   createTextItem,
 } from './documentDefaults';
+import { normalizeProjectDocument } from './documentNormalizer';
 import { createGroupNode } from './sceneGraph';
 import { parseCanvasNodes, parseProjectDocument, serializeProjectDocument } from './documentSchema';
 import { getAllGenerators } from '../generators';
+
+// Passes through to the real normalizer; a test can skip it once to see what
+// the schema alone makes of a file.
+vi.mock(import('./documentNormalizer'), async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, normalizeProjectDocument: vi.fn(actual.normalizeProjectDocument) };
+});
 
 describe('document schema', () => {
   afterEach(() => {
@@ -567,6 +575,20 @@ describe('document schema', () => {
       generatorType: 'shapes',
       shapeTypes: { rect: false, diamond: false, triangle: false, circle: true, bar: false },
     });
+  });
+
+  // The schema validates and the normalizer fills defaults (ARCHITECTURE.md).
+  it('accepts only some Shape Types as saved, leaving the rest to the normalizer', () => {
+    const layer = createGeneratorItem('shapes', 1024, 1024);
+    const saved = JSON.parse(
+      JSON.stringify([{ ...layer, generatorParams: { ...layer.generatorParams, shapeTypes: { circle: true } } }]),
+    );
+    vi.mocked(normalizeProjectDocument).mockImplementationOnce((document) => document as never);
+
+    const [validated] = parseCanvasNodes(saved);
+
+    expect(validated).toMatchObject({ generatorParams: { shapeTypes: { circle: true } } });
+    expect(validated?.kind === 'generator' && validated.generatorParams).not.toHaveProperty('shapeTypes.rect');
   });
 
   it('pastes a generator layer that was copied with a decimal count, rounded', () => {

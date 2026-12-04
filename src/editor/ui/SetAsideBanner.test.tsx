@@ -108,6 +108,25 @@ describe('SetAsideBanner', () => {
     expect(onDiscard.mock.calls).toEqual([['acme'], ['order']]);
   });
 
+  it('names an imported font file by its file name', async () => {
+    const file = `${String.fromCharCode(0x201c)}Acme.ttf${String.fromCharCode(0x201d)}`;
+    const onDiscard = vi.fn();
+    render(
+      <SetAsideBanner
+        records={[{ ...record('uploaded-font-record', 'acme'), name: 'Acme.ttf' }]}
+        onDownload={vi.fn()}
+        onDiscard={onDiscard}
+      />,
+    );
+
+    const banner = screen.getByRole('region', { name: 'Data that could not be read' });
+    expect(banner).toHaveTextContent(`The imported font file ${file} could not be read, so it was set aside on `);
+
+    await userEvent.click(screen.getByRole('button', { name: `Discard the imported font file ${file}` }));
+
+    expect(onDiscard.mock.calls).toEqual([['acme']]);
+  });
+
   it('downloads and discards each record by its id', async () => {
     const onDownload = vi.fn();
     const onDiscard = vi.fn();

@@ -130,12 +130,28 @@ export function runTransaction<T = void>(
   mode: IDBTransactionMode,
   operations: (store: IDBObjectStore) => TransactionOutcome<T>,
 ): Promise<T> {
+  return runTransactionOnStores([storeName], mode, (transaction) =>
+    operations(transaction.objectStore(storeName)),
+  );
+}
+
+/**
+ * `runTransaction` on several object stores at once, for a change that must
+ * be stored whole across them, such as moving a record of one into a
+ * set-aside record of another: `operations` get the transaction, and each
+ * store from it by name.
+ */
+export function runTransactionOnStores<T = void>(
+  storeNames: readonly EditorObjectStoreName[],
+  mode: IDBTransactionMode,
+  operations: (transaction: IDBTransaction) => TransactionOutcome<T>,
+): Promise<T> {
   return openEditorDatabase().then(
     (database) =>
       new Promise<T>((resolve, reject) => {
         let transaction: IDBTransaction;
         try {
-          transaction = database.transaction(storeName, mode);
+          transaction = database.transaction([...storeNames], mode);
         } catch (error) {
           database.close();
           reject(error);
@@ -160,7 +176,7 @@ export function runTransaction<T = void>(
         };
 
         try {
-          outcome = operations(transaction.objectStore(storeName));
+          outcome = operations(transaction);
         } catch (error) {
           thrown = { error };
           try {

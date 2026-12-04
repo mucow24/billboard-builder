@@ -18,7 +18,9 @@ export interface StoredFavorite {
 /**
  * A favorites payload that an older build kept in localStorage, and that
  * could not all be read. Whatever in it could be read has been copied into
- * IndexedDB; the payload stays where it was until it is set aside.
+ * IndexedDB; the payload stays where it was until it is set aside. A
+ * templates payload beside a favorites one is not copied at all: older builds
+ * did not read it either.
  */
 export interface UnreadableFavorites {
   source: 'favorites' | 'legacy-favorites';
@@ -323,7 +325,24 @@ function readRecords(): Promise<{ favorites: StoredFavorite[]; skipped: number }
  */
 async function load(): Promise<FavoriteLibraryRead> {
   const unreadable: UnreadableFavorites[] = [];
+  // Older builds read the templates key only while the favorites key was
+  // empty. One beside it is left over from a copy they had made, and copying
+  // it now would bring back favorites deleted since: it is set aside instead.
+  const favoritesKeyStored = Boolean(window.localStorage.getItem(LEGACY_STORAGE_KEYS.favorites));
   for (const legacy of LEGACY_PAYLOADS) {
+    const leftOver =
+      legacy.source === 'legacy-favorites' && favoritesKeyStored
+        ? window.localStorage.getItem(legacy.storageKey)
+        : null;
+    if (leftOver) {
+      unreadable.push({
+        source: legacy.source,
+        raw: leftOver,
+        reason:
+          'These favorites were kept under their old name beside the newer ones, which older builds read instead: they were not copied.',
+      });
+      continue;
+    }
     const found = await copyLegacyPayload(legacy);
     if (found) {
       unreadable.push(found);
