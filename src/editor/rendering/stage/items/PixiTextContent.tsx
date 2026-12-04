@@ -219,7 +219,11 @@ function useGradientStrips(layers: PixiTextLayer[]): Map<string, Texture> | null
     return () => {
       for (const strip of strips.values()) {
         const canvas = strip.source.resource as HTMLCanvasElement;
-        strip.destroy(true);
+        // Unloaded, not destroyed: Pixi's pooled mask filter keeps listening to
+        // the last mask texture it drew with, and a destroyed one breaks it for
+        // every mask after.
+        strip.source.unload();
+        strip.destroy(false);
         canvas.width = 0;
         canvas.height = 0;
       }
@@ -365,7 +369,11 @@ export const PixiTextContent = memo(function PixiTextContent({
     const { fill } = layer.style;
     if (isSeeThroughGradient(fill)) {
       const strip = strips?.get(JSON.stringify(fill));
-      return strip ? <MaskedGradientText key={layer.key} layer={layer} gradient={fill} strip={strip} /> : null;
+      // Keyed by the strip: Pixi's mask keeps the texture its sprite had when
+      // the mask was set, so a new strip needs a new sprite and a new mask.
+      return strip ? (
+        <MaskedGradientText key={`${layer.key}:${strip.uid}`} layer={layer} gradient={fill} strip={strip} />
+      ) : null;
     }
     return <PixiTextOf key={layer.key} layer={layer} style={layer.style} mask={null} />;
   };

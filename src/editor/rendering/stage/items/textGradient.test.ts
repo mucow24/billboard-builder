@@ -1,4 +1,4 @@
-import { FillGradient, Matrix } from 'pixi.js';
+import { BindGroup, FillGradient, Matrix, TextureSource } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 
 import { FakeCanvasGradient } from '../../../../test/fakeCanvasContext';
@@ -46,6 +46,22 @@ describe('textGradientFill', () => {
     expect(fill.colorStops.map((stop) => stop.color)).toEqual(['#ff0000ff', '#0000ffff']);
     expect(fill.start).toEqual({ x: seeThrough.line.x0, y: seeThrough.line.y0 });
     expect(fill.end).toEqual({ x: seeThrough.line.x1, y: seeThrough.line.y1 });
+  });
+});
+
+describe("the fact of Pixi that freeing a mask's strip relies on", () => {
+  // Pixi's pooled mask filter keeps the last mask texture it drew with in a
+  // bind group, which dies with a destroyed resource and breaks every mask
+  // after. So PixiTextContent unloads a strip it frees, and never destroys it.
+  it('keeps a bind group whose texture is unloaded, and loses one whose texture is destroyed', () => {
+    const unloaded = new TextureSource({ width: 4, height: 1 });
+    const kept = new BindGroup({ uMaskTexture: unloaded });
+    unloaded.unload();
+    expect(kept.getResource(0)).toBe(unloaded);
+    const destroyed = new TextureSource({ width: 4, height: 1 });
+    const lost = new BindGroup({ uMaskTexture: destroyed });
+    destroyed.destroy();
+    expect(lost.resources).toBeNull();
   });
 });
 
