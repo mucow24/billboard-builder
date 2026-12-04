@@ -52,7 +52,6 @@ Branch `plan-to-a-pr-13c`, cut from main at `a6459c80` (PR 272 merged). The part
 
 - Persistence tests still mock storage in 6 files (12 `vi.mock` calls; `persistenceMockDebt` in `eslint.config.js`). The planning session's call: a recorded limit, no rewrite.
 - `subscribeToFonts` runs at import in `stage/items/PixiTextContent.tsx:293` (Pixi's text metrics). The IOD exit criterion expected it to go with Pixi Text; R1 brought Pixi Text back, so it stays with it.
-- `as never` in `src/editor/rendering`: 4 casts of a fake Graphics in `stage/items/imagePlaceholder.test.ts`. Not on this PR's list; for the coordinator to place.
 
 ### Protected-path changes (for Mike)
 
@@ -99,15 +98,16 @@ Left off, being 4.5's: `PixiImageCropOverlay.tsx` (5%), `PixiSelectionOverlay.ts
 | R5(a): lint bans on Pixi and persistence mocks | `b66f9163` | Two selectors in the test hygiene list, in string and `import()` form: `vi.mock`/`vi.doMock` of `pixi.js`, `pixi-filters` or `@pixi/react` outside `pixiMockFiles` (3 files), and of a `persistence/` module outside `persistenceMockDebt`. The persistence list is the planning session's call, recorded as a limit, not a rewrite: 6 test files, 12 `vi.mock` calls (step 1 said 13: the 13th grep hit was a `browserFontLoader` mock in a file whose name holds "persistence"). Three exemption blocks after the required-parameter blocks give those files the rest of the hygiene (and `setup.ts` the listener bans). `lintGuards.test.ts` (25) passes, with a test of both bans and a shrink-only test of both lists; `eslint --max-warnings 0 .` clean. | The three exemption blocks are new blocks of `eslint.config.js`, outside the test hygiene list the coordinator named: needed because a selector cannot see a file name. |
 | R5(b): mocks typed | `2b3ad1d2` | The eight package mocks written as strings (pixi.js twice, pixi-filters, opentype.js, `@uiw/react-color` three times, `@pixi/react` in `setup.ts`) are `vi.mock(import('package'))`, so their exports are checked against the package's; the hygiene list now bans the string form for every module. Each fake that is not the real type says so with `as unknown as typeof <the real export>`, which still fails on a misspelt export. The type check found one real mismatch: `pixiReactStub`'s Application takes any props, where `@pixi/react`'s takes the application's (cast in `setup.ts`, with the reason). `tsc -p .` clean, `eslint --max-warnings 0 .` clean; `lintGuards.test.ts` and the seven touched test files plus `PixiItemView.test.tsx` and `App.startup.test.tsx` (203 tests) pass. | A `vi.fn` object handed in as a service has no lint selector that tells typed from untyped: a stated limit. |
 | R4: dead code at zero | `2b3ad1d2` (checked, no change) | `npx knip` and `npx knip --production` both exit 0 with no findings. No store member or editor action was removed, so the hand list is unchanged. | None. |
-| R6: exit-criteria greps | `3bfd5cb5` | Output at `2b3ad1d2`, below. | Two do not pass, both listed in the hand-over above. |
+| R6: exit-criteria greps | `3bfd5cb5` | Output at `2b3ad1d2`, below. | Two did not pass: `as never`, fixed below; `subscribeToFonts` at import, in the hand-over above. |
 | R5(e), README part | `3bfd5cb5` | One paragraph under Testing, Unit tests: what the unit suite checks as data, and that pixels and real gestures are checked only by e2e in the local gate. `docs.test.ts` passes. | The CLAUDE.md paragraph waits for Mike. |
+| R6, `as never` fixed | (this commit) | `imagePlaceholder.test.ts` records over a real Pixi `Graphics` (`createRecorder(new Graphics())`, as `graphicsRecorder.test.ts` does), so the target is a `Graphics` and the four casts go; the recorded calls are the same. Its 4 tests pass; eslint and `tsc -p .` clean. The grep now finds nothing in `src/editor/rendering`. | None. |
 
 ### R6 output, at `2b3ad1d2`
 
 1. Konva, `git grep -il konva -- . ':!docs/reviews'`: `src/test/docs.test.ts` only (the test that bans the word).
 2. A jsdom sniff in production code (files outside tests that read `userAgent` and name jsdom): none.
 3. `vi.mock` of `pixi.js`: `downsampledDropShadowFilter.test.ts`, `useFocusVeil.test.tsx`; of `@pixi/react`: `src/test/setup.ts`; of persistence modules: 6 files, all in `persistenceMockDebt`.
-4. `as never` with a word boundary in `src/editor/rendering`: 4 lines, all in `stage/items/imagePlaceholder.test.ts` (9, 20, 43, 51). Does not pass.
+4. `as never` with a word boundary in `src/editor/rendering`: 4 lines, all in `stage/items/imagePlaceholder.test.ts` (9, 20, 43, 51). Did not pass; fixed in the next commit (the row "R6, `as never` fixed").
 5. A test declaring `rotatePoint`: none.
 6. `createElement('a')` outside tests: one line, `src/editor/io/download.ts:6`.
 7. `${item.id}` in `src/editor/io/svg`: none.
