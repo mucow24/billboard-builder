@@ -57,7 +57,7 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   the page's one copy, in the state the page left it. Pixi's side is the
   item's Pixi texts, so the command compares only on a checkout from before
   step A7: since A7 the stage draws every text item as one sprite of the text
-  rasteriser's canvas (`PixiTextSprite`) and has no Pixi text to draw.
+  rasteriser's canvas (`PixiTextSprite`) and has no Pixi text to draw.
 - `npm run proof:perf` measures today's text path on the integrated GPU
   (Chromium's own choice of GPU: its config, `playwright.perf.config.ts`,
   drops `--force_high_performance_gpu`), three times: the frame in which a
