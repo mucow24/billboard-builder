@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { refreshSetAside, reportFailure } from './appStatus';
+import { refreshSetAside, reportError, reportFailure } from './appStatus';
 import { restoreUploadedFontsForReferences } from './uploadedFontPersistence';
 import type { DocumentFontReference, UploadedFont } from '../editor/document/documentTypes';
 import { splitFontFamilyVariant } from '../editor/fonts/fontFamilyGroups';
@@ -77,7 +77,6 @@ export function addImportedFontFiles(
 interface UseFavoriteFontsControllerParams {
   availableFonts: readonly UploadedFont[];
   registerAvailableFont: (font: UploadedFont) => void;
-  setErrorMessage: (message: string | null) => void;
 }
 
 /**
@@ -98,7 +97,6 @@ interface UseFavoriteFontsControllerParams {
 export function useFavoriteFontsController({
   availableFonts,
   registerAvailableFont,
-  setErrorMessage,
 }: UseFavoriteFontsControllerParams) {
   // Null until the stored favorites have been read, and when they could not be.
   const [favoriteFonts, setFavoriteFonts] = useState<readonly FavoriteFont[] | null>(null);
@@ -163,7 +161,7 @@ export function useFavoriteFontsController({
           await write();
         } catch (error) {
           console.warn('The favorite fonts could not be stored.', error);
-          setErrorMessage('The favorite fonts could not be saved in this browser.');
+          reportError('The favorite fonts could not be saved in this browser.');
         }
         pendingWritesRef.current -= 1;
         try {
@@ -181,7 +179,7 @@ export function useFavoriteFontsController({
         }
       });
     },
-    [setErrorMessage, show],
+    [show],
   );
 
   // An imported font that only a favorite refers to is not loaded with any

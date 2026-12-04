@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { refreshSetAside, reportFailure } from './appStatus';
+import { refreshSetAside, reportError, reportFailure } from './appStatus';
 import {
   buildDefaultFavoriteName,
   instantiateFavoriteNodes,
@@ -24,7 +24,6 @@ interface UseFavoritesControllerParams {
   document: ProjectDocument;
   registerAvailableFont: (font: UploadedFont) => void;
   selectedNodeIds: string[];
-  setErrorMessage: (message: string | null) => void;
 }
 
 export function useFavoritesController({
@@ -33,7 +32,6 @@ export function useFavoritesController({
   document,
   registerAvailableFont,
   selectedNodeIds,
-  setErrorMessage,
 }: UseFavoritesControllerParams) {
   const [favorites, setFavorites] = useState<StoredFavorite[]>([]);
   const [favoritesReady, setFavoritesReady] = useState(false);
@@ -73,7 +71,7 @@ export function useFavoritesController({
         if (cancelled) {
           return;
         }
-        setErrorMessage(
+        reportError(
           `Failed to load favorites library: ${getErrorMessage(error, 'Unknown error.')}`,
         );
         setFavoritesReady(true);
@@ -82,7 +80,7 @@ export function useFavoritesController({
     return () => {
       cancelled = true;
     };
-  }, [setErrorMessage]);
+  }, []);
 
   /**
    * Runs `change`, once the changes before it are done, on the favorites as
@@ -103,12 +101,11 @@ export function useFavoritesController({
         }
         await defaultFavoriteLibraryService.save(planned.stored);
       } catch (error) {
-        setErrorMessage(`${failure}: ${getErrorMessage(error, 'Unknown error.')}`);
+        reportError(`${failure}: ${getErrorMessage(error, 'Unknown error.')}`);
         return false;
       }
       storedRef.current = planned.next;
       setFavorites(planned.next);
-      setErrorMessage(null);
       return true;
     });
     queueRef.current = run;
@@ -203,9 +200,9 @@ export function useFavoritesController({
         },
       },
     ]);
-    setErrorMessage(
-      fontsRestored ? null : 'The imported fonts of this favorite could not be loaded.',
-    );
+    if (!fontsRestored) {
+      reportError('The imported fonts of this favorite could not be loaded.');
+    }
   }
 
   function deleteFavorite(favoriteId: string): Promise<boolean> {

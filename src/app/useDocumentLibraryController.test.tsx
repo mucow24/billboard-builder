@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { resetAppStatus } from './appStatus';
+import { resetAppStatus, useAppStatus } from './appStatus';
 import { useDocumentLibrarySession } from './documentLibrarySession';
 import {
   nameForCopy,
@@ -32,7 +32,6 @@ vi.mock(import('../editor/io/projectFile'), () => ({
   readProjectFile: (...args: unknown[]) => mockReadProjectFile(...args),
 }));
 
-const setErrorMessage = vi.fn();
 const capturePreview = vi.fn(async (): Promise<string | null> => 'data:image/png;base64,PREVIEW');
 /** The user's answer when asked what to do with unsaved changes. "Save" unless a test says otherwise. */
 const confirmLeave = vi.fn(async (): Promise<LeaveChoice> => 'save');
@@ -40,8 +39,13 @@ const confirmLeave = vi.fn(async (): Promise<LeaveChoice> => 'save');
 function renderController() {
   return renderHook(() => {
     const document = useEditorStore((state) => state.editor.document);
-    return useDocumentLibraryController({ document, capturePreview, confirmLeave, setErrorMessage });
+    return useDocumentLibraryController({ document, capturePreview, confirmLeave });
   });
+}
+
+/** What the app's error surface shows. */
+function errorMessage() {
+  return useAppStatus.getState().errorMessage;
 }
 
 function editorDocument() {
@@ -79,7 +83,7 @@ describe('useDocumentLibraryController', () => {
   beforeEach(async () => {
     await clearDocumentLibrary();
     resetEditorStore();
-    setErrorMessage.mockReset();
+    resetAppStatus();
     capturePreview.mockClear();
     capturePreview.mockResolvedValue('data:image/png;base64,PREVIEW');
     confirmLeave.mockReset();
@@ -225,7 +229,7 @@ describe('useDocumentLibraryController', () => {
 
       expect(result.current.state.hasUnsavedChanges).toBe(true);
       expect(result.current.state.entries).toEqual([]);
-      expect(setErrorMessage).toHaveBeenLastCalledWith(
+      expect(errorMessage()).toEqual(
         'Failed to save "Poster" to the library: disk full',
       );
     });
@@ -434,7 +438,7 @@ describe('useDocumentLibraryController', () => {
       expect(started).toBe(false);
       expect(itemIds()).toEqual(['first']);
       expect(result.current.state.documentId).toBe(openId);
-      expect(setErrorMessage).toHaveBeenLastCalledWith(expect.stringContaining('disk full'));
+      expect(errorMessage()).toEqual(expect.stringContaining('disk full'));
     });
   });
 
@@ -538,7 +542,7 @@ describe('useDocumentLibraryController', () => {
       expect(result.current.state.documentId).toBe(openId);
       expect(result.current.state.hasUnsavedChanges).toBe(true);
       expect(result.current.state.entries).toEqual([]);
-      expect(setErrorMessage).not.toHaveBeenCalled();
+      expect(errorMessage()).toBeNull();
     });
 
     // A library that cannot be written used to block New and Load for good.
@@ -696,7 +700,7 @@ describe('useDocumentLibraryController', () => {
 
       expect(opened).toBe(true);
       expect(result.current.state.documentId).toBe(firstId);
-      expect(setErrorMessage).toHaveBeenLastCalledWith(null);
+      expect(errorMessage()).toBeNull();
     });
 
     it('leaves the names of both documents alone while switching', async () => {
@@ -746,7 +750,7 @@ describe('useDocumentLibraryController', () => {
       expect(opened).toBe(false);
       expect(itemIds()).toEqual(['second']);
       expect(result.current.state.entries).toEqual([]);
-      expect(setErrorMessage).toHaveBeenLastCalledWith('"First" is no longer in the library.');
+      expect(errorMessage()).toEqual('"First" is no longer in the library.');
       // The entry is taken out of storage too, or it would be back after a reload.
       expect((await defaultDocumentLibraryService.listEntries()).entries).toEqual([]);
     });
@@ -763,7 +767,7 @@ describe('useDocumentLibraryController', () => {
 
       expect(opened).toBe(false);
       expect(itemIds()).toEqual(['second']);
-      expect(setErrorMessage).toHaveBeenLastCalledWith(
+      expect(errorMessage()).toEqual(
         'Failed to open "First" from the library: corrupt',
       );
     });
@@ -808,7 +812,7 @@ describe('useDocumentLibraryController', () => {
       expect(opened).toBe(false);
       expect(itemIds()).toEqual(['first']);
       expect(result.current.state.entries).toEqual([]);
-      expect(setErrorMessage).toHaveBeenLastCalledWith('Failed to open project: Broken project');
+      expect(errorMessage()).toEqual('Failed to open project: Broken project');
     });
 
     it('ignores an empty file selection', async () => {
@@ -886,7 +890,7 @@ describe('useDocumentLibraryController', () => {
       expect(await duplicate(result, result.current.state.documentId)).toBe(false);
 
       expect(result.current.state.entries).toHaveLength(1);
-      expect(setErrorMessage).toHaveBeenLastCalledWith('Failed to duplicate "Poster": full');
+      expect(errorMessage()).toEqual('Failed to duplicate "Poster": full');
     });
   });
 
@@ -1034,7 +1038,7 @@ describe('useDocumentLibraryController', () => {
       expect(result.current.state.documentId).toBe(originalId);
       expect(editorDocument().name).toBe('Poster');
       expect(result.current.state.entries).toHaveLength(1);
-      expect(setErrorMessage).toHaveBeenLastCalledWith('Failed to make a copy of "Poster": full');
+      expect(errorMessage()).toEqual('Failed to make a copy of "Poster": full');
     });
   });
 
@@ -1088,7 +1092,7 @@ describe('useDocumentLibraryController', () => {
 
       expect(result.current.state.entries).toHaveLength(1);
       expect(itemIds()).toEqual(['first']);
-      expect(setErrorMessage).toHaveBeenLastCalledWith(
+      expect(errorMessage()).toEqual(
         'Failed to delete "Poster" from the library: locked',
       );
     });

@@ -51,7 +51,9 @@ export interface AppStatusState {
   autosave: AutosaveStatus;
   /**
    * What the app's error surface shows (the alert at the top of the canvas):
-   * the last failure the user should know of. Null when there is none.
+   * the last failure the user should know of. Null when there is none. No
+   * success takes it away: the user dismisses it, or starts another file,
+   * font or library operation (`clearError`).
    */
   errorMessage: string | null;
   /**
@@ -91,9 +93,19 @@ export function resetAppStatus(state: Partial<AppStatusState> = {}) {
   useAppStatus.setState({ ...createInitialState(), ...state });
 }
 
-/** Puts `message` on the app's error surface, or clears it with null. */
-export function setErrorMessage(message: string | null) {
+/** Puts `message` on the app's error surface, in place of what it showed. */
+export function reportError(message: string) {
   useAppStatus.setState({ errorMessage: message });
+}
+
+/**
+ * Takes the message off the app's error surface: its Dismiss button, and each
+ * file, font or library operation the user starts, as it begins, so that what
+ * is shown is about what was tried last. Favorites and the set-aside banner
+ * leave it alone: they do not touch what a file or library failure is about.
+ */
+export function clearError() {
+  useAppStatus.setState({ errorMessage: null });
 }
 
 /**
@@ -104,7 +116,7 @@ export function setErrorMessage(message: string | null) {
 export function reportFailure(what: string): (error: unknown) => void {
   return (error) => {
     console.error(`${what}.`, error);
-    setErrorMessage(`${what}: ${getErrorMessage(error, 'Unknown error.')}`);
+    reportError(`${what}: ${getErrorMessage(error, 'Unknown error.')}`);
   };
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { selectAutosaveEnabled, useAppStatus } from './appStatus';
+import { clearError, reportError, selectAutosaveEnabled, useAppStatus } from './appStatus';
 import { autosaveWorkingCopy } from './autosave';
 import {
   upsertLibraryEntry,
@@ -46,7 +46,6 @@ interface UseDocumentLibraryControllerArgs {
    * about to be replaced. Only asked when there are any.
    */
   confirmLeave: (request: LeaveRequest) => Promise<LeaveChoice>;
-  setErrorMessage: (message: string | null) => void;
 }
 
 /**
@@ -127,7 +126,6 @@ export function useDocumentLibraryController({
   document,
   capturePreview,
   confirmLeave,
-  setErrorMessage,
 }: UseDocumentLibraryControllerArgs) {
   const { currentId, savedDocument, entries, entriesKnown, previews, switching } =
     useDocumentLibrarySession();
@@ -162,13 +160,17 @@ export function useDocumentLibraryController({
   }, [currentEntry, document.name, switching]);
 
   const actions = useMemo(() => {
-    /** Runs `operation` unless another one is under way, in which case it resolves to `skipped`. */
+    /**
+     * Runs `operation` unless another one is under way, in which case it
+     * resolves to `skipped`. Clears the app's error message as it begins.
+     */
     async function runExclusive<T>(skipped: T, operation: () => Promise<T>): Promise<T> {
       if (busyRef.current) {
         return skipped;
       }
       busyRef.current = true;
       setBusy(true);
+      clearError();
       try {
         return await operation();
       } finally {
@@ -226,7 +228,7 @@ export function useDocumentLibraryController({
       try {
         await storeInLibrary(entry, editorDocument, preview);
       } catch (error) {
-        setErrorMessage(
+        reportError(
           `Failed to save "${editorDocument.name}" to the library: ${getErrorMessage(error, 'Unknown error.')}`,
         );
         return false;
@@ -260,13 +262,7 @@ export function useDocumentLibraryController({
 
     /** Canvas > Save: stores the unsaved changes in the library. */
     function saveDocument(): Promise<boolean> {
-      return runExclusive(false, async () => {
-        const saved = await commitCurrentDocument();
-        if (saved) {
-          setErrorMessage(null);
-        }
-        return saved;
-      });
+      return runExclusive(false, commitCurrentDocument);
     }
 
     /**
@@ -289,7 +285,6 @@ export function useDocumentLibraryController({
           },
           { family: 'selection', command: { type: 'clear_selection' } },
         ]);
-        setErrorMessage(null);
         return true;
       });
     }
@@ -301,7 +296,6 @@ export function useDocumentLibraryController({
           return false;
         }
         await putDocumentInEditor(createDefaultProjectDocument(), crypto.randomUUID(), false);
-        setErrorMessage(null);
         return true;
       });
     }
@@ -322,13 +316,13 @@ export function useDocumentLibraryController({
         try {
           libraryDocument = await defaultDocumentLibraryService.loadDocument(entry);
         } catch (error) {
-          setErrorMessage(
+          reportError(
             `Failed to open "${entry.name}" from the library: ${getErrorMessage(error, 'Unknown error.')}`,
           );
           return false;
         }
         if (!libraryDocument) {
-          setErrorMessage(`"${entry.name}" is no longer in the library.`);
+          reportError(`"${entry.name}" is no longer in the library.`);
           useDocumentLibrarySession.setState((state) => ({
             entries: state.entries.filter((candidate) => candidate.id !== id),
           }));
@@ -345,7 +339,6 @@ export function useDocumentLibraryController({
         await restoreUploadedFonts(libraryDocument.fonts);
         await putDocumentInEditor(libraryDocument, id, true);
         markOpened(id);
-        setErrorMessage(null);
         return true;
       });
     }
@@ -382,7 +375,7 @@ export function useDocumentLibraryController({
         try {
           fileDocument = await readProjectFile(file);
         } catch (error) {
-          setErrorMessage(`Failed to open project: ${getErrorMessage(error, 'Unknown error.')}`);
+          reportError(`Failed to open project: ${getErrorMessage(error, 'Unknown error.')}`);
           return false;
         }
 
@@ -391,7 +384,6 @@ export function useDocumentLibraryController({
         }
         await restoreUploadedFonts(fileDocument.fonts);
         await putDocumentInEditor(fileDocument, crypto.randomUUID(), false);
-        setErrorMessage(null);
         return true;
       });
     }
@@ -404,6 +396,7 @@ export function useDocumentLibraryController({
       if (!entry || nextName.length === 0 || nextName === entry.name) {
         return;
       }
+      clearError();
       if (id === session.currentId) {
         useEditorStore.getState().dispatch({ type: 'set_canvas_name', name: nextName });
         return;
@@ -413,7 +406,7 @@ export function useDocumentLibraryController({
         entries: upsertLibraryEntry(state.entries, renamedEntry),
       }));
       defaultDocumentLibraryService.updateEntry(renamedEntry).catch((error: unknown) => {
-        setErrorMessage(
+        reportError(
           `Failed to rename "${entry.name}" in the library: ${getErrorMessage(error, 'Unknown error.')}`,
         );
       });
@@ -434,7 +427,7 @@ export function useDocumentLibraryController({
         try {
           await defaultDocumentLibraryService.remove(id);
         } catch (error) {
-          setErrorMessage(
+          reportError(
             `Failed to delete "${entry.name}" from the library: ${getErrorMessage(error, 'Unknown error.')}`,
           );
           return false;
@@ -450,7 +443,6 @@ export function useDocumentLibraryController({
         if (id === useDocumentLibrarySession.getState().currentId) {
           await putDocumentInEditor(createDefaultProjectDocument(), crypto.randomUUID(), false);
         }
-        setErrorMessage(null);
         return true;
       });
     }
@@ -493,10 +485,9 @@ export function useDocumentLibraryController({
             fonts: entry.fonts,
           };
           await storeInLibrary(copy, libraryDocument, preview);
-          setErrorMessage(null);
           return true;
         } catch (error) {
-          setErrorMessage(
+          reportError(
             `Failed to duplicate "${entry.name}": ${getErrorMessage(error, 'Unknown error.')}`,
           );
           return false;
@@ -553,13 +544,12 @@ export function useDocumentLibraryController({
         try {
           await storeInLibrary(copy, copyDocumentContent, preview);
         } catch (error) {
-          setErrorMessage(
+          reportError(
             `Failed to make a copy of "${source.name}": ${getErrorMessage(error, 'Unknown error.')}`,
           );
           return false;
         }
         await putDocumentInEditor(copyDocumentContent, copy.id, true);
-        setErrorMessage(null);
         return true;
       });
     }
@@ -572,6 +562,7 @@ export function useDocumentLibraryController({
       if (!entry) {
         return false;
       }
+      clearError();
       try {
         const libraryDocument = await defaultDocumentLibraryService.loadDocument(entry);
         if (!libraryDocument) {
@@ -583,7 +574,7 @@ export function useDocumentLibraryController({
         );
         return true;
       } catch (error) {
-        setErrorMessage(
+        reportError(
           `Failed to export "${entry.name}": ${getErrorMessage(error, 'Unknown error.')}`,
         );
         return false;
@@ -618,7 +609,7 @@ export function useDocumentLibraryController({
       exportLibraryDocument,
       loadLibraryPreviews,
     };
-  }, [setErrorMessage]);
+  }, []);
 
   return {
     actions,

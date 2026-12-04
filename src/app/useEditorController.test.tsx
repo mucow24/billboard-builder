@@ -1,6 +1,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { copyPngToClipboard, exportPng, importImageFiles, saveToJson } from './fileActions';
+import { uploadFont } from './fontActions';
 import { useEditorController } from './useEditorController';
 import { useEditorStartup } from './useEditorStartup';
 import type { CanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
@@ -216,7 +218,7 @@ describe('useEditorController', () => {
     const { result } = await renderController();
 
     await act(async () => {
-      await result.current.actions.handleImageUpload(makeFileList(file));
+      await importImageFiles(makeFileList(file));
     });
 
     await waitFor(() => {
@@ -246,14 +248,14 @@ describe('useEditorController', () => {
 
 
     await act(async () => {
-      await result.current.actions.handleImageUpload(makeFileList(imageFile));
+      await importImageFiles(makeFileList(imageFile));
     });
     await waitFor(() => {
       expect(result.current.state.errorMessage).toBe('Failed to import image: image nope');
     });
 
     await act(async () => {
-      await result.current.actions.handleFontUpload(makeFileList(fontFile));
+      await uploadFont(makeFileList(fontFile));
     });
     await waitFor(() => {
       expect(result.current.state.errorMessage).toBe('Failed to add font: “broken.ttf” is not a font the browser can use.');
@@ -303,7 +305,7 @@ describe('useEditorController', () => {
 
 
     await act(async () => {
-      await result.current.actions.handleFontUpload(makeFileList(fontFile));
+      await uploadFont(makeFileList(fontFile));
     });
     await waitFor(() => {
       expect(result.current.state.availableFonts).toContainEqual({
@@ -358,11 +360,11 @@ describe('useEditorController', () => {
     let clipboardOk: boolean | undefined;
     let clipboardNoHandle: boolean | undefined;
     await act(async () => {
-      await result.current.actions.handleExport(null);
-      await result.current.actions.handleExport(stage);
-      result.current.actions.handleExportJson();
-      clipboardNoHandle = await result.current.actions.handleExportToClipboard(null);
-      clipboardOk = await result.current.actions.handleExportToClipboard(stage);
+      await exportPng(null);
+      await exportPng(stage);
+      saveToJson();
+      clipboardNoHandle = await copyPngToClipboard(null);
+      clipboardOk = await copyPngToClipboard(stage);
     });
     expect(clipboardNoHandle).toBe(false);
     expect(clipboardOk).toBe(true);
@@ -372,7 +374,7 @@ describe('useEditorController', () => {
     mockCopyCanvasToClipboard.mockRejectedValueOnce(new Error('clipboard nope'));
     let clipboardFailed: boolean | undefined;
     await act(async () => {
-      clipboardFailed = await result.current.actions.handleExportToClipboard(stage);
+      clipboardFailed = await copyPngToClipboard(stage);
     });
     expect(clipboardFailed).toBe(false);
     await waitFor(() => {
@@ -870,10 +872,10 @@ describe('useEditorController', () => {
       const { result } = await renderWithSelectedText();
 
       await act(async () => {
-        await result.current.actions.handleFontUpload(fontUpload('PersistProbe-Bold.otf'));
+        await uploadFont(fontUpload('PersistProbe-Bold.otf'));
       });
       await act(async () => {
-        await result.current.actions.handleFontUpload(fontUpload('PersistProbe-Regular.otf'));
+        await uploadFont(fontUpload('PersistProbe-Regular.otf'));
       });
       expect(result.current.state.availableFonts).toEqual([boldFont, boldEntry, regularFont]);
       // Uploading alone does not put a font in the document.
@@ -890,7 +892,7 @@ describe('useEditorController', () => {
       const { result } = await renderWithSelectedText();
 
       await act(async () => {
-        await result.current.actions.handleFontUpload(fontUpload('PersistProbe-Bold.otf'));
+        await uploadFont(fontUpload('PersistProbe-Bold.otf'));
       });
       act(() => {
         result.current.actions.updateSelectionItems({ fontFamily: 'Persist Probe' });
@@ -898,7 +900,7 @@ describe('useEditorController', () => {
       expect(result.current.state.document.fonts).toEqual([boldReference]);
 
       await act(async () => {
-        await result.current.actions.handleFontUpload(fontUpload('PersistProbe-Regular.otf'));
+        await uploadFont(fontUpload('PersistProbe-Regular.otf'));
       });
 
       expect(result.current.state.document.fonts).toEqual([boldReference, regularReference]);
@@ -976,7 +978,7 @@ describe('useEditorController', () => {
         expect(result.current.state.favorites).toHaveLength(1);
       });
       await act(async () => {
-        await result.current.actions.handleFontUpload(fontUpload('PersistProbe-Bold.otf'));
+        await uploadFont(fontUpload('PersistProbe-Bold.otf'));
       });
       await act(async () => {
         await result.current.actions.insertFavorite('regular-only-favorite');

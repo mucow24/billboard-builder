@@ -1,4 +1,4 @@
-import { setErrorMessage, useAppStatus } from './appStatus';
+import { reportError, useAppStatus } from './appStatus';
 import { getErrorMessage } from './errorUtils';
 
 /**
@@ -33,7 +33,7 @@ export function listenForUncaughtErrors(target: Window = window): () => void {
     }
   };
   const onRejection = (event: PromiseRejectionEvent) => {
-    setErrorMessage(`Something went wrong: ${describe(event.reason, 'Unknown error.')}`);
+    reportError(`Something went wrong: ${describe(event.reason, 'Unknown error.')}`);
   };
   target.addEventListener('error', onError);
   target.addEventListener('unhandledrejection', onRejection);

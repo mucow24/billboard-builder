@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { reportFailure, setErrorMessage, useAppStatus, type AutosaveStatus } from './appStatus';
+import { reportFailure, useAppStatus, type AutosaveStatus } from './appStatus';
 import { useCanvasPersistence } from './useCanvasPersistence';
 import {
   useDocumentLibraryController,
@@ -8,10 +8,10 @@ import {
   type LeaveRequest,
 } from './useDocumentLibraryController';
 import { useEditorShortcuts } from './useEditorShortcuts';
+import { importImage } from './fileActions';
+import { importGoogleFont } from './fontActions';
 import { useFavoriteFontsController } from './useFavoriteFontsController';
 import { useFavoritesController } from './useFavoritesController';
-import { useFileIOController } from './useFileIOController';
-import { useFontController } from './useFontController';
 import { useMissingGoogleFonts } from './useMissingGoogleFonts';
 import { useSetAside } from './useSetAside';
 import { useUploadedFontPersistence } from './useUploadedFontPersistence';
@@ -101,7 +101,6 @@ export function useEditorController({
   const {
     editor,
     applyTransaction,
-    addImageItem,
     deleteNode,
     deleteSelectedNodes,
     dispatch,
@@ -169,7 +168,6 @@ export function useEditorController({
     document,
     registerAvailableFont,
     selectedNodeIds,
-    setErrorMessage,
   });
 
   const {
@@ -181,26 +179,6 @@ export function useEditorController({
   } = useFavoriteFontsController({
     availableFonts,
     registerAvailableFont,
-    setErrorMessage,
-  });
-
-  const { handleFontUpload, handleGoogleFontImport } = useFontController({
-    registerAvailableFont,
-    setErrorMessage,
-  });
-
-  const {
-    handleImageFile,
-    handleImageUpload,
-    handleExport,
-    handleExportJson,
-    handleExportSvg,
-    handleExportToClipboard,
-  } = useFileIOController({
-    document,
-    addImageItem,
-    setActiveTool,
-    setErrorMessage,
   });
 
   const capturePreview = useCallback(
@@ -212,7 +190,6 @@ export function useEditorController({
     document,
     capturePreview,
     confirmLeave,
-    setErrorMessage,
   });
   const libraryFonts = useMemo(
     () => libraryState.entries.flatMap((entry) => entry.fonts),
@@ -249,10 +226,10 @@ export function useEditorController({
     missingFontFamilies,
     documentFonts: document.fonts,
     // Nobody asked for this import: an error on screen is not its to clear.
-    importGoogleFont: (request) => handleGoogleFontImport(request, { clearError: false }),
+    importGoogleFont: (request) => importGoogleFont(request, { userStarted: false }),
   });
 
-  const setAside = useSetAside(setErrorMessage);
+  const setAside = useSetAside();
   // What the top bar says beside the canvas name.
   const autosaveState: AutosaveStatus['state'] | 'off' = setAside.autosaveEnabled ? autosave.state : 'off';
   useCanvasPersistence({
@@ -277,7 +254,7 @@ export function useEditorController({
     duplicateSelectedNodes: wrappedDuplicateSelectedNodes,
     groupSelectedNodes,
     nudgeSelectedNodes,
-    onPasteImageFile: handleImageFile,
+    onPasteImageFile: importImage,
     onSave: handleSave,
     suspended: libraryOpen || libraryState.busy || dialogOpen,
     redo,
@@ -306,13 +283,6 @@ export function useEditorController({
       clearPendingCollapsedGroupIds,
       duplicateSelectedNodes: wrappedDuplicateSelectedNodes,
       groupSelectedNodes,
-      handleExport,
-      handleExportJson,
-      handleExportSvg,
-      handleExportToClipboard,
-      handleFontUpload,
-      handleGoogleFontImport,
-      handleImageUpload,
       handleMakeCopy,
       handleNewProject,
       handleOpenProject: library.importProjectFile,

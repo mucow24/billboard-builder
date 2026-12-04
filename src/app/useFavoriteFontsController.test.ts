@@ -13,6 +13,7 @@ import { listSetAside, readSetAside } from '../editor/persistence/setAsideStore'
 import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
 import { useEditorStore } from '../editor/state/store';
 import * as uploadedFontPersistence from './uploadedFontPersistence';
+import { resetAppStatus, useAppStatus } from './appStatus';
 import {
   addImportedFontFiles,
   collectImportedFontFiles,
@@ -35,19 +36,18 @@ async function storedNames(): Promise<string[]> {
   return (await readFavoriteFonts()).fonts.map((favorite) => favorite.name);
 }
 
-function renderController(registerAvailableFont = vi.fn(), setErrorMessage = vi.fn()) {
+function renderController(registerAvailableFont = vi.fn()) {
   return renderHook(() =>
     useFavoriteFontsController({
       availableFonts: useEditorStore.getState().editor.session.availableFonts,
       registerAvailableFont,
-      setErrorMessage,
     }),
   );
 }
 
 /** Renders the controller and waits for it to have read the stored favorites. */
-async function renderReadController(registerAvailableFont = vi.fn(), setErrorMessage = vi.fn()) {
-  const rendered = renderController(registerAvailableFont, setErrorMessage);
+async function renderReadController(registerAvailableFont = vi.fn()) {
+  const rendered = renderController(registerAvailableFont);
   await waitFor(() => expect(rendered.result.current.favoriteFontsReady).toBe(true));
   return rendered;
 }
@@ -55,6 +55,7 @@ async function renderReadController(registerAvailableFont = vi.fn(), setErrorMes
 describe('favorite fonts', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    resetAppStatus();
   });
 
   afterEach(() => {
@@ -122,8 +123,7 @@ describe('favorite fonts', () => {
 
     it('sets aside an older build\'s payload it cannot read, and fonts can be starred after', async () => {
       window.localStorage.setItem(FAVORITE_FONTS_STORAGE_KEY, '{oops');
-      const setErrorMessage = vi.fn();
-      const { result } = await renderReadController(vi.fn(), setErrorMessage);
+      const { result } = await renderReadController();
       expect(result.current.favoriteFontsComplete).toBe(false);
 
       await waitFor(() =>
@@ -137,7 +137,7 @@ describe('favorite fonts', () => {
 
       act(() => result.current.toggleFavoriteFont('Arial'));
       await waitFor(async () => expect(await storedNames()).toEqual(['Arial']));
-      expect(setErrorMessage).not.toHaveBeenCalledWith(expect.any(String));
+      expect(useAppStatus.getState().errorMessage).toBeNull();
     });
 
     it('keeps the favorites in the browser, with the imported files of each', async () => {
@@ -192,8 +192,7 @@ describe('favorite fonts', () => {
     });
 
     it('says so when a star cannot be stored, and shows the favorites as stored', async () => {
-      const setErrorMessage = vi.fn();
-      const { result } = await renderReadController(vi.fn(), setErrorMessage);
+      const { result } = await renderReadController();
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       // Arial is stored by another build in a form this one cannot read.
       await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
@@ -203,7 +202,7 @@ describe('favorite fonts', () => {
       act(() => result.current.toggleFavoriteFont('Arial'));
 
       await waitFor(() =>
-        expect(setErrorMessage).toHaveBeenCalledWith(
+        expect(useAppStatus.getState().errorMessage).toBe(
           'The favorite fonts could not be saved in this browser.',
         ),
       );

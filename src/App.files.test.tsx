@@ -3,7 +3,7 @@
 // real stores, controllers and services: IndexedDB is fake-indexeddb, and
 // @pixi/react's Application a stub (see src/test/setup.ts). PNG export draws
 // through the renderer, which the stub does not have: the local e2e gate
-// covers it (e2e/editor.export-png.spec.ts), and useFileIOController.test.ts
+// covers it (e2e/editor.export-png.spec.ts), and fileActions.test.ts
 // its file name.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -13,6 +13,7 @@ import { APP_CLIPBOARD_MIME_TYPE } from './app/clipboard';
 import { createRectangleItem, createTextItem } from './editor/document/documentDefaults';
 import { parseProjectDocument, serializeProjectDocument } from './editor/document/documentSchema';
 import type { ProjectDocument } from './editor/document/documentTypes';
+import { defaultDocumentLibraryService } from './editor/persistence/documentLibraryService';
 import { UploadedFontPersistenceService } from './editor/persistence/uploadedFontPersistenceService';
 import { useEditorStore } from './editor/state/store';
 import { loadBundledFontBytes } from './test/bundledFonts';
@@ -116,6 +117,41 @@ describe('App saving and exporting', () => {
     const rects = [...svg.querySelectorAll('rect')];
     expect(rects.map((rect) => [rect.getAttribute('width'), rect.getAttribute('height')])).toEqual([['240', '120']]);
     expect(useAppStatus.getState().errorMessage).toBeNull();
+  });
+});
+
+describe('App error message', () => {
+  setUpAppTests();
+
+  it('keeps a failed save to the library in view through a later favorite save, until it is dismissed', async () => {
+    vi.spyOn(defaultDocumentLibraryService, 'save').mockRejectedValueOnce(new Error('quota nope'));
+    const { user } = await renderApp();
+    startWith([createRectangleItem({ id: 'starred' })], ['starred']);
+
+    await chooseMenuItem(user, 'Canvas', 'Save', 'To library');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Failed to save "Untitled canvas" to the library: quota nope',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Save as favorite' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Added to favorites');
+    expect(screen.getByRole('alert')).toHaveTextContent('Failed to save "Untitled canvas" to the library');
+
+    await user.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('takes the message away when the user starts something else that can fail', async () => {
+    vi.spyOn(defaultDocumentLibraryService, 'save').mockRejectedValueOnce(new Error('quota nope'));
+    const { user } = await renderApp();
+    startWith([createRectangleItem({ id: 'saved' })]);
+    captureDownloads();
+
+    await chooseMenuItem(user, 'Canvas', 'Save', 'To library');
+    expect(await screen.findByRole('alert')).toHaveTextContent('quota nope');
+
+    await chooseMenuItem(user, 'Canvas', 'Save', 'To JSON');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

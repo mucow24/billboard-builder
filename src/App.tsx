@@ -2,9 +2,11 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { CanvasRendererHandle } from './editor/rendering/renderer/canvasRendererTypes';
 
-import { reportFailure, useAppStatus } from './app/appStatus';
+import { clearError, reportFailure, useAppStatus } from './app/appStatus';
 import { EditorErrorBoundary } from './app/EditorErrorBoundary';
 import { readEditorRuntimeFlags } from './app/editorRuntimeFlags';
+import { copyPngToClipboard, exportPng, exportSvg, importImageFiles, saveToJson } from './app/fileActions';
+import { importGoogleFont, uploadFont } from './app/fontActions';
 import { useEditorController } from './app/useEditorController';
 import { useEditorStartup } from './app/useEditorStartup';
 import { useKeyHeld } from './editor/input/useKeyHeld';
@@ -106,7 +108,6 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
       deleteLibraryDocument,
       duplicateLibraryDocument,
       exportLibraryDocument,
-      handleExportJson,
       handleRevert,
       openLibrary,
       openLibraryDocument,
@@ -121,12 +122,6 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
       reorderFavorite,
       dispatch,
       groupSelectedNodes,
-      handleExport,
-      handleExportSvg,
-      handleExportToClipboard,
-      handleFontUpload,
-      handleGoogleFontImport,
-      handleImageUpload,
       handleMakeCopy,
       handleNewProject,
       handleOpenProject,
@@ -308,14 +303,14 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
             onCanvasSizeChange={setCanvasSize}
             onDelete={deleteSelectedNodes}
             onExport={() => {
-              handleExport(stageRef.current).catch(reportFailure('Failed to export PNG'));
+              exportPng(stageRef.current).catch(reportFailure('Failed to export PNG'));
             }}
-            onSaveToJson={handleExportJson}
+            onSaveToJson={saveToJson}
             onExportSvg={() => {
-              handleExportSvg().catch(reportFailure('Failed to export SVG'));
+              exportSvg().catch(reportFailure('Failed to export SVG'));
             }}
             onExportToClipboard={() => {
-              handleExportToClipboard(stageRef.current)
+              copyPngToClipboard(stageRef.current)
                 .then((ok) => {
                   if (ok) {
                     clipboardStatus.show('Copied to clipboard');
@@ -427,8 +422,11 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
         <div className="editor-canvas-area">
           <div className="editor-overlays">
             {errorMessage ? (
-              <div className="app-status app-status-error overlay-status" role="alert">
-                {errorMessage}
+              <div className="app-status app-status-error overlay-status alert-banner" role="alert">
+                <p className="alert-banner-message">{errorMessage}</p>
+                <button type="button" className="library-button" onClick={clearError}>
+                  Dismiss
+                </button>
               </div>
             ) : null}
 
@@ -437,7 +435,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
                 <AlertBanner
                   label="Changes not stored"
                   message={`Changes could not be stored in this browser (${autosaveFailure}), so a reload would lose them. Save the canvas to JSON to keep them.`}
-                  actions={[{ label: 'Save to JSON', onClick: handleExportJson }]}
+                  actions={[{ label: 'Save to JSON', onClick: saveToJson }]}
                   testId="autosave-failed-banner"
                 />
               ) : null}
@@ -446,7 +444,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
                   label="Something went wrong"
                   message={`Something went wrong (${uncaughtError}). The canvas may have stopped responding: save it to JSON, then reload.`}
                   actions={[
-                    { label: 'Save to JSON', onClick: handleExportJson },
+                    { label: 'Save to JSON', onClick: saveToJson },
                     { label: 'Reload', onClick: () => window.location.reload() },
                   ]}
                   testId="uncaught-error-banner"
@@ -518,7 +516,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
           existingFamilies={availableFontFamilies}
           bundledFamilies={bundledFontFamilies}
           onClose={closeGoogleFontDialog}
-          onImport={(request) => handleGoogleFontImport({ ...request, apiKey: googleFontsApiKey })}
+          onImport={(request) => importGoogleFont({ ...request, apiKey: googleFontsApiKey })}
         />
       ) : null}
       {libraryBusy ? <div className="library-busy-overlay" aria-hidden="true" /> : null}
@@ -538,7 +536,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
         type="file"
         accept="image/*"
         onChange={(event) => {
-          handleImageUpload(event.target.files).catch(reportFailure('Failed to import image'));
+          importImageFiles(event.target.files).catch(reportFailure('Failed to import image'));
           event.currentTarget.value = '';
         }}
       />
@@ -549,7 +547,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
         type="file"
         accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2"
         onChange={(event) => {
-          handleFontUpload(event.target.files).catch(reportFailure('Failed to add font'));
+          uploadFont(event.target.files).catch(reportFailure('Failed to add font'));
           event.currentTarget.value = '';
         }}
       />

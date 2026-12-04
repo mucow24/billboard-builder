@@ -1,10 +1,11 @@
-import { renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { UploadedFont } from '../editor/document/documentTypes';
 import type { UploadedFontPersistenceService } from '../editor/persistence/uploadedFontPersistenceService';
 import { parseGoogleFontVariant } from '../editor/fonts/googleFonts/googleFontVariants';
-import { useFontController } from './useFontController';
+import { useEditorStore } from '../editor/state/store';
+import { reportError, resetAppStatus, useAppStatus } from './appStatus';
+import { importGoogleFont, uploadFont } from './fontActions';
 
 const { mockDownload, mockRegisterFontFile, mockSave } = vi.hoisted(() => ({
   mockDownload: vi.fn(),
@@ -36,30 +37,37 @@ function download(family: string, sourceName: string, key: string) {
   return { variant: variant(key), font, bytes: new ArrayBuffer(4) };
 }
 
-function createController() {
-  const registerAvailableFont = vi.fn();
-  const setErrorMessage = vi.fn();
-  const { result } = renderHook(() => useFontController({ registerAvailableFont, setErrorMessage }));
-  return { ...result.current, registerAvailableFont, setErrorMessage };
+const { registerAvailableFont: storeRegisterAvailableFont } = useEditorStore.getState();
+const registerAvailableFont = vi.fn();
+
+function errorMessage() {
+  return useAppStatus.getState().errorMessage;
 }
 
 const REQUEST = { apiKey: 'test-key', family: 'Roboto', variants: [variant('regular')] };
 
 beforeEach(() => {
+  resetAppStatus();
+  registerAvailableFont.mockReset();
+  useEditorStore.setState({ registerAvailableFont });
   mockDownload.mockReset();
   mockRegisterFontFile.mockReset();
   mockSave.mockReset();
   mockSave.mockResolvedValue(undefined);
 });
 
-describe('useFontController: Google fonts', () => {
-  it('adds each downloaded style to the font list and stores its file', async () => {
+afterEach(() => {
+  useEditorStore.setState({ registerAvailableFont: storeRegisterAvailableFont });
+});
+
+describe('importGoogleFont', () => {
+  it('adds each downloaded style to the font list and stores its file, clearing an earlier message', async () => {
     const regular = download('Roboto', 'Roboto-Regular.ttf', 'regular');
     const light = download('Roboto Light', 'Roboto-Light.ttf', '300');
     mockDownload.mockResolvedValue({ downloaded: [regular, light], failed: [] });
-    const { handleGoogleFontImport, registerAvailableFont, setErrorMessage } = createController();
+    reportError('An earlier failure.');
 
-    const outcome = await handleGoogleFontImport(REQUEST);
+    const outcome = await importGoogleFont(REQUEST);
 
     expect(mockDownload).toHaveBeenCalledWith(REQUEST);
     expect(registerAvailableFont.mock.calls).toEqual([[regular.font], [light.font]]);
@@ -68,26 +76,24 @@ describe('useFontController: Google fonts', () => {
       [light.font, light.bytes],
     ]);
     expect(outcome).toEqual({ added: 2, failed: [] });
-    expect(setErrorMessage).toHaveBeenCalledWith(null);
+    expect(errorMessage()).toBeNull();
   });
 
   it('leaves the error message alone after an import nobody asked for, but still says when a font cannot be stored', async () => {
     const regular = download('Roboto', 'Roboto-Regular.ttf', 'regular');
     mockDownload.mockResolvedValue({ downloaded: [regular], failed: [] });
-    const { handleGoogleFontImport, registerAvailableFont, setErrorMessage } = createController();
+    reportError('An earlier failure.');
 
-    await handleGoogleFontImport(REQUEST, { clearError: false });
+    await importGoogleFont(REQUEST, { userStarted: false });
 
     expect(registerAvailableFont).toHaveBeenCalledWith(regular.font);
     expect(mockSave).toHaveBeenCalledWith(regular.font, regular.bytes);
-    expect(setErrorMessage).not.toHaveBeenCalled();
+    expect(errorMessage()).toBe('An earlier failure.');
 
     mockSave.mockRejectedValue(new Error('Quota exceeded'));
-    await handleGoogleFontImport(REQUEST, { clearError: false });
+    await importGoogleFont(REQUEST, { userStarted: false });
 
-    expect(setErrorMessage.mock.calls).toEqual([
-      ['Imported fonts are ready for this session, but failed to persist: Quota exceeded'],
-    ]);
+    expect(errorMessage()).toBe('Imported fonts are ready for this session, but failed to persist: Quota exceeded');
   });
 
   it('names the styles that could not be downloaded', async () => {
@@ -95,9 +101,8 @@ describe('useFontController: Google fonts', () => {
       downloaded: [download('Roboto', 'Roboto-Regular.ttf', 'regular')],
       failed: [variant('300italic'), variant('700')],
     });
-    const { handleGoogleFontImport } = createController();
 
-    await expect(handleGoogleFontImport(REQUEST)).resolves.toEqual({
+    await expect(importGoogleFont(REQUEST)).resolves.toEqual({
       added: 1,
       failed: ['Light Italic', 'Bold'],
     });
@@ -107,55 +112,51 @@ describe('useFontController: Google fonts', () => {
     const regular = download('Roboto', 'Roboto-Regular.ttf', 'regular');
     mockDownload.mockResolvedValue({ downloaded: [regular], failed: [] });
     mockSave.mockRejectedValue(new Error('Quota exceeded'));
-    const { handleGoogleFontImport, registerAvailableFont, setErrorMessage } = createController();
 
-    const outcome = await handleGoogleFontImport(REQUEST);
+    const outcome = await importGoogleFont(REQUEST);
 
     expect(registerAvailableFont).toHaveBeenCalledWith(regular.font);
     expect(outcome).toEqual({ added: 1, failed: [] });
-    expect(setErrorMessage).toHaveBeenCalledWith(
-      'Imported fonts are ready for this session, but failed to persist: Quota exceeded',
-    );
+    expect(errorMessage()).toBe('Imported fonts are ready for this session, but failed to persist: Quota exceeded');
   });
 
   it('rejects, and changes nothing, when the family cannot be looked up', async () => {
     mockDownload.mockRejectedValue(new Error('Google Fonts answered with an error (403).'));
-    const { handleGoogleFontImport, registerAvailableFont, setErrorMessage } = createController();
 
-    await expect(handleGoogleFontImport(REQUEST)).rejects.toThrow('(403)');
+    await expect(importGoogleFont(REQUEST)).rejects.toThrow('(403)');
     expect(registerAvailableFont).not.toHaveBeenCalled();
     expect(mockSave).not.toHaveBeenCalled();
-    expect(setErrorMessage).not.toHaveBeenCalled();
+    // The dialog says why: the message here is not its to show.
+    expect(errorMessage()).toBeNull();
   });
 });
 
-describe('useFontController: font files', () => {
+describe('uploadFont', () => {
   function fontFiles(file: File) {
     return { 0: file, length: 1, item: () => file } as unknown as FileList;
   }
 
-  it('adds a font file to the font list and stores it', async () => {
+  it('adds a font file to the font list and stores it, clearing an earlier message', async () => {
     const font: UploadedFont = { family: 'Acme', sourceName: 'Acme.ttf', weight: '400', style: 'normal', kind: 'uploaded' };
     mockRegisterFontFile.mockResolvedValue(font);
     const file = new File(['font'], 'Acme.ttf');
     Object.defineProperty(file, 'arrayBuffer', { configurable: true, value: async () => new ArrayBuffer(4) });
-    const { handleFontUpload, registerAvailableFont, setErrorMessage } = createController();
+    reportError('An earlier failure.');
 
-    await handleFontUpload(fontFiles(file));
+    await uploadFont(fontFiles(file));
 
     expect(registerAvailableFont).toHaveBeenCalledWith(font);
     expect(mockSave).toHaveBeenCalledOnce();
-    expect(setErrorMessage).toHaveBeenCalledWith(null);
+    expect(errorMessage()).toBeNull();
   });
 
   it('names a file the browser cannot use as a font, instead of passing on its bare error', async () => {
     mockRegisterFontFile.mockRejectedValue(new DOMException('A network error occurred.', 'NetworkError'));
-    const { handleFontUpload, registerAvailableFont, setErrorMessage } = createController();
 
-    await handleFontUpload(fontFiles(new File(['not a font'], 'notes.ttf')));
+    await uploadFont(fontFiles(new File(['not a font'], 'notes.ttf')));
 
     expect(registerAvailableFont).not.toHaveBeenCalled();
     expect(mockSave).not.toHaveBeenCalled();
-    expect(setErrorMessage).toHaveBeenCalledWith('Failed to add font: “notes.ttf” is not a font the browser can use.');
+    expect(errorMessage()).toBe('Failed to add font: “notes.ttf” is not a font the browser can use.');
   });
 });
