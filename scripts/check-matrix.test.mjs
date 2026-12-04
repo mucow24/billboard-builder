@@ -31,10 +31,10 @@ const MATRIX = [
 describe("parseMatrix", () => {
   it("reads each row id with its section and line, skipping header and divider rows", () => {
     expect(parseMatrix(MATRIX)).toEqual([
-      { id: "XA-01", section: "1. First Flows", line: 7 },
-      { id: "XA-02", section: "1. First Flows", line: 8 },
-      { id: "XB-01", section: "2. Second Flows", line: 14 },
-      { id: "XB-01a", section: "2. Second Flows", line: 15 },
+      { id: "XA-01", section: "1. First Flows", line: 7, gap: false },
+      { id: "XA-02", section: "1. First Flows", line: 8, gap: false },
+      { id: "XB-01", section: "2. Second Flows", line: 14, gap: false },
+      { id: "XB-01a", section: "2. Second Flows", line: 15, gap: false },
     ]);
   });
 });
@@ -104,9 +104,25 @@ describe("checkMatrix", () => {
     expect(result.unknown).toEqual([{ id: "XA-07", path: "src/c.test.ts", line: 1 }]);
   });
 
+  it("counts a row whose coverage cell starts Gap: or Not implemented: as settled, not uncovered", () => {
+    const gapRows = parseMatrix(
+      [
+        "## 1. First Flows",
+        "| ID | Entry | Current Coverage |",
+        "| --- | --- | --- |",
+        "| XA-01 | Canvas | Gap: no browser test. Unit only |",
+        "| XA-02 | Canvas | Not implemented: the press clears nothing |",
+        "| XA-03 | Canvas | Covered in a spec. Gap: one case has no test |",
+      ].join("\n"),
+    );
+    const result = checkMatrix(gapRows, []);
+    expect(result.gaps.map((r) => r.id)).toEqual(["XA-01", "XA-02"]);
+    expect(result.uncovered.map((r) => r.id)).toEqual(["XA-03"]);
+  });
+
   it("reports ids listed twice in the matrix", () => {
-    const twice = [...rows, { id: "XA-01", section: "2. Second Flows", line: 16 }];
-    expect(checkMatrix(twice, []).duplicates).toEqual([{ id: "XA-01", section: "2. Second Flows", line: 16 }]);
+    const twice = [...rows, { id: "XA-01", section: "2. Second Flows", line: 16, gap: false }];
+    expect(checkMatrix(twice, []).duplicates).toEqual([{ id: "XA-01", section: "2. Second Flows", line: 16, gap: false }]);
   });
 });
 
@@ -119,7 +135,7 @@ describe("formatReport and hasProblems", () => {
     ]);
     expect(formatReport(result, { list: true })).toEqual([
       "Interaction matrix coverage",
-      "  4 ids in docs/canvas-interaction-matrix.md; 3 named in a test title, 1 in none.",
+      "  4 ids in docs/canvas-interaction-matrix.md; 3 named in a test title, 0 marked as gaps, 1 in none.",
       "  Of those 1, 0 are named in a test file outside any title (a comment).",
       "  1 test title citation(s) of ids the matrix does not have (1 distinct ids).",
       "  In no test title, by section:",
@@ -162,7 +178,7 @@ describe("main", () => {
 
   it("reads e2e specs and Vitest files, and exits 0 with problems unless --strict is given", () => {
     expect(main([], dir)).toBe(0);
-    expect(console.log).toHaveBeenCalledWith(expect.stringContaining("3 named in a test title, 1 in none."));
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining("3 named in a test title, 0 marked as gaps, 1 in none."));
     expect(main(["--strict"], dir)).toBe(1);
   });
 

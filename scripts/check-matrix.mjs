@@ -32,7 +32,9 @@ const ANY_ID = /\b[A-Z]{2,4}-\d+[a-z]?\b/g;
 
 /**
  * The matrix rows: every table row whose first cell is an id, in order, with
- * the section heading it is under and its line number.
+ * the section heading it is under and its line number. A row is a `gap` when
+ * its last cell (Current Coverage) starts "Gap:" or "Not implemented:": it
+ * says no test proves it, so it needs no title.
  */
 export function parseMatrix(markdown) {
   const rows = [];
@@ -41,7 +43,11 @@ export function parseMatrix(markdown) {
     const heading = text.match(/^##\s+(.*)$/);
     if (heading) section = heading[1].trim();
     const row = text.match(/^\|\s*([A-Z]{2,4}-\d+[a-z]?)\s*\|/);
-    if (row) rows.push({ id: row[1], section, line: index + 1 });
+    if (row) {
+      const cells = text.split("|").map((cell) => cell.trim()).filter(Boolean);
+      const gap = /^(?:Gap|Not implemented):/.test(cells.at(-1) ?? "");
+      rows.push({ id: row[1], section, line: index + 1, gap });
+    }
   });
   return rows;
 }
@@ -108,21 +114,22 @@ export function checkMatrix(rows, files) {
   }
   const seen = new Set();
   const duplicates = rows.filter((r) => (seen.has(r.id) ? true : (seen.add(r.id), false)));
-  const uncovered = rows.filter((r) => !citedBy.has(r.id));
+  const uncovered = rows.filter((r) => !r.gap && !citedBy.has(r.id));
+  const gaps = rows.filter((r) => r.gap && !citedBy.has(r.id));
   // Uncovered ids a test file still names, in a comment or other text.
   const untitled = uncovered.flatMap((row) => {
     const word = new RegExp(`\\b${row.id}\\b`);
     const paths = files.filter((f) => word.test(f.source)).map((f) => f.path);
     return paths.length ? [{ id: row.id, paths }] : [];
   });
-  return { rows, uncovered, unknown, duplicates, untitled, citedBy };
+  return { rows, uncovered, gaps, unknown, duplicates, untitled, citedBy };
 }
 
 /** The report as lines: counts, uncovered ids per section, unknown ids. */
-export function formatReport({ rows, uncovered, unknown, duplicates, untitled = [] }, { list = false } = {}) {
+export function formatReport({ rows, uncovered, gaps = [], unknown, duplicates, untitled = [] }, { list = false } = {}) {
   const lines = [
     "Interaction matrix coverage",
-    `  ${rows.length} ids in ${MATRIX}; ${rows.length - uncovered.length} named in a test title, ${uncovered.length} in none.`,
+    `  ${rows.length} ids in ${MATRIX}; ${rows.length - uncovered.length - gaps.length} named in a test title, ${gaps.length} marked as gaps, ${uncovered.length} in none.`,
     `  Of those ${uncovered.length}, ${untitled.length} are named in a test file outside any title (a comment)` +
       (untitled.length ? `: ${untitled.map((u) => `${u.id} (${u.paths.join(", ")})`).join(", ")}.` : "."),
     `  ${unknown.length} test title citation(s) of ids the matrix does not have` +
