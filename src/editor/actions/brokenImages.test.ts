@@ -160,6 +160,17 @@ describe('answerBrokenImages', () => {
     await expect(answerBrokenImages('remove')).rejects.toThrow('boom');
     expect(await asked).toBe(false);
   });
+  it('blocks on a broken image inside a group at opacity 0, and Cancel selects exactly the broken images', async () => {
+    broken.add('/a.png').add('/c.png');
+    const group = { ...createGroupNode([image('Badge', '/c.png'), image('Photo', '/b.png')]), opacity: 0 };
+    const document = documentOf([image('Logo', '/a.png'), group]);
+    useEditorStore.getState().loadDocument(document);
+    const asked = askToRemoveBrokenImages(document, vi.fn());
+    await vi.waitFor(() => expect(request()?.images.map((entry) => entry.id)).toEqual(['Logo', 'Badge']));
+    await answerBrokenImages('cancel');
+    expect(await asked).toBe(false);
+    expect(editor().session.selectedNodeIds).toEqual(['Logo', 'Badge']);
+  });
   it('does nothing when no dialog is open', async () => {
     expect(await answerBrokenImages('remove')).toBe(false);
   });

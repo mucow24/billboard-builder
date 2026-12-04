@@ -1,7 +1,9 @@
 import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createImageItem } from '../../../document/documentDefaults';
+import { createDefaultProjectDocument, createImageItem } from '../../../document/documentDefaults';
+import { createGroupNode } from '../../../document/sceneGraph';
+import { buildRenderableCanvasItems } from '../../interaction/renderAdapter';
 import type { RenderableCanvasItem } from '../../interaction/renderAdapter';
 import { ClampingBlurFilter } from '../filters/clampingBlurFilter';
 import { useImageBroken, useLoadedImage } from './imageStore';
@@ -86,6 +88,13 @@ describe('PixiItemView of a broken image', () => {
     expect(containerProps(render(view(imageItem({ opacity: 0 }))).container).alpha).toBe(1);
   });
 
+  it('draws the marker at full strength inside a group at opacity 0: groups have no container, their opacity is in the item opacity', () => {
+    setBroken(true);
+    const group = { ...createGroupNode([createImageItem({ src: '/logo.png', mimeType: 'image/png', originalWidth: 40, originalHeight: 20 })]), opacity: 0 };
+    const [item] = buildRenderableCanvasItems({ ...createDefaultProjectDocument(), nodes: [group] });
+    expect(item.opacity).toBe(0);
+    expect(containerProps(render(view(item)).container).alpha).toBe(1);
+  });
   it('takes the item opacity and filters back once the image loads after all', () => {
     setBroken(true);
     const item = imageItem({ opacity: 0.4, blurRadius: 6 });
