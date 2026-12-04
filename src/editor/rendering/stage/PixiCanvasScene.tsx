@@ -13,9 +13,9 @@ import type {
 import type { ResizeHandle } from '../../geometry/handles';
 import { localToStage, type Point } from '../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../interaction/renderAdapter';
-import type { CanvasPointerEvent, CanvasRendererHandle } from '../interaction/stageTypes';
+import type { StagePointerEvent, StageHandle } from '../interaction/stageTypes';
 import { normalizePixiEvent } from './normalizePixiEvent';
-import { createPixiRendererHandle } from './stageHandle';
+import { createStageHandle } from './stageHandle';
 
 import { PixiImageCropContent, PixiImageCropOverlay } from './overlays/PixiImageCropOverlay';
 import { PixiItemLayer } from './items/PixiItemLayer';
@@ -96,7 +96,7 @@ interface PixiCanvasSceneProps {
     shiftKey: boolean,
     nativeEvent?: MouseEvent,
   ) => void;
-  onStageMouseDown: (event: CanvasPointerEvent) => void;
+  onStageMouseDown: (event: StagePointerEvent) => void;
   /** What a press on an item is for, as the editor is now (see ItemPressMode). */
   readItemPressMode: () => ItemPressMode;
   /**
@@ -106,9 +106,9 @@ interface PixiCanvasSceneProps {
    */
   readHandlesTakePress: () => boolean;
   onStageMouseLeave: () => void;
-  onStageMouseMove: (event: CanvasPointerEvent) => void;
-  onStageMouseUp: (event: CanvasPointerEvent) => void;
-  onStageWheel: (event: CanvasPointerEvent) => void;
+  onStageMouseMove: (event: StagePointerEvent) => void;
+  onStageMouseUp: (event: StagePointerEvent) => void;
+  onStageWheel: (event: StagePointerEvent) => void;
   renderedItems: RenderableCanvasItem[];
   renderedSelectedItems: RenderableCanvasItem[];
   selectedRenderedItem: RenderableCanvasItem | null;
@@ -142,7 +142,7 @@ interface PixiCanvasSceneProps {
   exposeExportCapture?: boolean;
 }
 
-export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneProps>(
+export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
   function PixiCanvasScene(
     {
       activeTool,
@@ -196,7 +196,7 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
     const exportContainerRef = useRef<PixiContainer>(null);
     const [rendererReady, setRendererReady] = useState(false);
 
-    useImperativeHandle(ref, () => createPixiRendererHandle(appRef, exportContainerRef), []);
+    useImperativeHandle(ref, () => createStageHandle(appRef, exportContainerRef), []);
 
     // Keep the renderer sized to the viewport, at the screen's pixel density
     // (which a browser zoom or a move to another monitor changes).  @pixi/react's

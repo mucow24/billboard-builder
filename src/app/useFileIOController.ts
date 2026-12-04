@@ -1,6 +1,6 @@
-import type { CanvasRendererHandle } from '../editor/rendering/interaction/stageTypes';
+import type { StageHandle } from '../editor/rendering/interaction/stageTypes';
 
-import { copyCanvasToClipboard, downloadCanvasAsPng } from '../editor/io/exportPng';
+import { copyPngToClipboard, downloadPng } from '../editor/io/exportPng';
 import { downloadBlob } from '../editor/io/download';
 import { runSvgExport } from '../editor/io/svg/browserSvgExport';
 import { formatSvgExportWarnings } from '../editor/io/svg/svgExportMessages';
@@ -56,13 +56,23 @@ export function useFileIOController({
     await handleImageFile(file);
   }
 
-  async function handleExport(handle: CanvasRendererHandle | null): Promise<boolean> {
+  /** The canvas as a PNG data URL, one image pixel per canvas pixel. */
+  function canvasPng(handle: StageHandle): Promise<string> {
+    return handle.exportToDataURL({
+      contentWidth: document.canvas.width,
+      contentHeight: document.canvas.height,
+      pixelRatio: 1,
+      mimeType: 'image/png',
+    });
+  }
+
+  async function handleExport(handle: StageHandle | null): Promise<boolean> {
     if (!handle) {
       return false;
     }
     try {
       const basename = sanitizeBasename(document.name, DEFAULT_CANVAS_NAME);
-      await downloadCanvasAsPng(handle, document.canvas.width, document.canvas.height, `${basename}.png`);
+      downloadPng(await canvasPng(handle), `${basename}.png`);
       setErrorMessage(null);
       return true;
     } catch (error) {
@@ -71,12 +81,12 @@ export function useFileIOController({
     }
   }
 
-  async function handleExportToClipboard(handle: CanvasRendererHandle | null): Promise<boolean> {
+  async function handleExportToClipboard(handle: StageHandle | null): Promise<boolean> {
     if (!handle) {
       return false;
     }
     try {
-      await copyCanvasToClipboard(handle, document.canvas.width, document.canvas.height);
+      await copyPngToClipboard(await canvasPng(handle));
       setErrorMessage(null);
       return true;
     } catch (error) {

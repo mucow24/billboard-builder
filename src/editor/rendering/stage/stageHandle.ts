@@ -4,7 +4,7 @@ import { Container, Rectangle } from 'pixi.js';
 import { imagesSettled } from './items/pendingImages';
 import { fontOutlinesSettled } from '../../text/fontOutlines';
 import { configureZoomScaledFilters } from './filters/zoomScaledFilters';
-import type { CanvasRendererHandle } from '../interaction/stageTypes';
+import type { StageHandle } from '../interaction/stageTypes';
 import { extractStraightAlphaCanvas } from './straightAlphaExtract';
 
 /** A frame takes this long at most, for whoever waits for one: a hidden tab draws none. */
@@ -24,7 +24,7 @@ async function nextFrames(count: number): Promise<void> {
 }
 
 /**
- * Create a CanvasRendererHandle backed by a PixiJS Application.
+ * The stage's handle, backed by a PixiJS Application.
  *
  * The appRef is read lazily — the Application may still be initializing when
  * this handle is first created, but it will be ready before any user interaction.
@@ -32,23 +32,13 @@ async function nextFrames(count: number): Promise<void> {
  * exportContainerRef points to the Container that wraps only the exportable
  * content (background + items, no overlays/guides).
  */
-export function createPixiRendererHandle(
+export function createStageHandle(
   appRef: React.RefObject<ApplicationRef | null>,
   exportContainerRef: React.RefObject<Container | null>,
-): CanvasRendererHandle {
+): StageHandle {
   return {
-    getContainerElement() {
+    getCanvasElement() {
       return appRef.current?.getCanvas() ?? null;
-    },
-
-    getPointerPosition(event?: MouseEvent) {
-      const canvas = appRef.current?.getCanvas();
-      if (!event || !canvas) return null;
-      const rect = canvas.getBoundingClientRect();
-      return {
-        x: event.clientX - rect.left,
-        y: event.clientY - rect.top,
-      };
     },
 
     async exportToDataURL({ x = 0, y = 0, contentWidth, contentHeight, pixelRatio, mimeType = 'image/png' }) {

@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import type { FederatedPointerEvent, FederatedWheelEvent } from 'pixi.js';
 
-import type { CanvasPointerEvent } from '../interaction/stageTypes';
+import type { StagePointerEvent } from '../interaction/stageTypes';
 import { normalizePixiEvent } from './normalizePixiEvent';
 
 /**
@@ -14,7 +14,7 @@ import { normalizePixiEvent } from './normalizePixiEvent';
  * the capture phase so the handler fires exactly once.
  */
 export function useBubblePhaseHandler(
-  handler: (event: CanvasPointerEvent) => void,
+  handler: (event: StagePointerEvent) => void,
 ): (event: FederatedPointerEvent | FederatedWheelEvent) => void {
   return useCallback(
     (e: FederatedPointerEvent | FederatedWheelEvent) => {

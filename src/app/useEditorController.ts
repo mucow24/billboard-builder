@@ -26,8 +26,8 @@ import {
 } from '../editor/core/selectors';
 import type { ProjectDocument } from '../editor/document/documentTypes';
 import { flattenLayerRows } from '../editor/document/sceneGraph';
-import { captureDocumentPreview } from '../editor/io/documentPreview';
-import type { CanvasRendererHandle } from '../editor/rendering/interaction/stageTypes';
+import { previewPixelRatio } from '../editor/io/documentPreview';
+import type { StageHandle } from '../editor/rendering/interaction/stageTypes';
 import { useEditorStore } from '../editor/state/store';
 import type { InspectorTab } from '../editor/ui/inspector/types';
 
@@ -43,7 +43,7 @@ interface UseEditorControllerArgs {
    */
   fontsReady: boolean;
   /** The renderer showing the canvas, used to draw library previews; null while there is none. */
-  getRendererHandle: () => CanvasRendererHandle | null;
+  getRendererHandle: () => StageHandle | null;
   /**
    * A modal dialog the app opened is up (the Google font import). Like the
    * library's dialogs, it suspends the shortcuts: cut, copy and paste in it
@@ -202,9 +202,20 @@ export function useEditorController({
     setErrorMessage,
   });
 
+  // A small image of the canvas the stage is showing, or null without a stage.
   const capturePreview = useCallback(
-    (previewDocument: ProjectDocument) =>
-      captureDocumentPreview(getRendererHandle(), previewDocument.canvas),
+    async (previewDocument: ProjectDocument) => {
+      const handle = getRendererHandle();
+      if (!handle) return null;
+      const { width, height } = previewDocument.canvas;
+      const dataUrl = await handle.exportToDataURL({
+        contentWidth: width,
+        contentHeight: height,
+        pixelRatio: previewPixelRatio(previewDocument.canvas),
+        mimeType: 'image/png',
+      });
+      return dataUrl.startsWith('data:image/') ? dataUrl : null;
+    },
     [getRendererHandle],
   );
   const { actions: library, state: libraryState } = useDocumentLibraryController({

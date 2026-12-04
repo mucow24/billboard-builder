@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { beginImageLoad } from './items/pendingImages';
-import { createPixiRendererHandle } from './stageHandle';
+import { createStageHandle } from './stageHandle';
 
-describe('createPixiRendererHandle', () => {
+describe('createStageHandle', () => {
   it('reads the canvas for an export only once no image is loading', async () => {
     // With no application to read, the export rejects ("The canvas is not
     // ready.") as soon as it gets past its waits: when it settles says whether
     // it waited.
-    const handle = createPixiRendererHandle({ current: null }, { current: null });
+    const handle = createStageHandle({ current: null }, { current: null });
     const settleLoad = beginImageLoad();
 
     let exported = false;

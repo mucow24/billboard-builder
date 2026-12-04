@@ -4,7 +4,7 @@ import type {
   CanvasItem,
   GuideLine,
 } from '../document/documentTypes';
-import type { CanvasRendererHandle } from './interaction/stageTypes';
+import type { StageHandle } from './interaction/stageTypes';
 import { useCanvasInteractionSession } from './interaction/useCanvasInteractionSession';
 import { PixiCanvasScene } from './stage/PixiCanvasScene';
 import { CanvasTestHooks } from './stage/testHarness/CanvasTestHooks';
@@ -32,7 +32,7 @@ export interface CanvasStageProps {
   // The toolbar, tool palette and inspector panel floating over the stage's
   // edges; Fit keeps the canvas clear of them.
   fitObstructionRefs?: FitObstructionRefs;
-  stageRef: React.RefObject<CanvasRendererHandle | null>;
+  stageRef: React.RefObject<StageHandle | null>;
 }
 
 /**
@@ -110,7 +110,7 @@ export function CanvasStage({
       // beneath them as hovered though no click there would reach it. Only a
       // pointer over the canvas itself hovers an item; from anywhere else the
       // report counts as leaving it.
-      const overCanvas = pointerTarget != null && pointerTarget === stageRef.current?.getContainerElement();
+      const overCanvas = pointerTarget != null && pointerTarget === stageRef.current?.getCanvasElement();
       const hoveringItem = hovering && overCanvas;
       // An item's "out" must not undo the "over" of the item the pointer went to.
       setHoveredItemId((current) => (hoveringItem ? itemId : current === itemId ? null : current));

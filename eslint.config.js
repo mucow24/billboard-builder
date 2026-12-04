@@ -37,9 +37,6 @@ export const layerDebt = {
   fonts: [
     'ui/inspector/inspectorModel.ts', // TEMPORARY until B6: fontModel.test.ts reads the font list from ui.
   ],
-  io: [
-    'rendering/interaction/stageTypes.ts', // TEMPORARY until 4.4: exportPng.ts, documentPreview.ts and exportPng.test.ts.
-  ],
 };
 
 // The same for imports of src/app from src/editor, relative to src/app.

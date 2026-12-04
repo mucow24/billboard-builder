@@ -1,12 +1,12 @@
-import type { CanvasPointerEvent } from '../interaction/stageTypes';
+import type { StagePointerEvent } from '../interaction/stageTypes';
 import type { CanvasTool } from '../../document/documentTypes';
 
 interface BuildStageSceneHandlersParams {
   activeTool: CanvasTool;
   handleScenePointerUp: () => boolean;
-  handleStageMouseDown: (event: CanvasPointerEvent) => void;
-  handleStagePointerMove: (event: CanvasPointerEvent) => void;
-  handleStageMouseUp: (event: CanvasPointerEvent) => void;
+  handleStageMouseDown: (event: StagePointerEvent) => void;
+  handleStagePointerMove: (event: StagePointerEvent) => void;
+  handleStageMouseUp: (event: StagePointerEvent) => void;
   hasActiveSession: boolean;
   isPanGesture: (event: MouseEvent, hasActiveSession: boolean) => boolean;
   startPanDrag: (pointer: { x: number; y: number }) => void;
@@ -27,7 +27,7 @@ export function buildStageSceneHandlers({
   zoomInFromWheel,
 }: BuildStageSceneHandlersParams) {
   return {
-    onStageMouseDown(event: CanvasPointerEvent) {
+    onStageMouseDown(event: StagePointerEvent) {
       const pointer = event.viewportPointer;
       const nativeEvent = event.nativeEvent as MouseEvent;
       if (pointer && isPanGesture(nativeEvent, hasActiveSession)) {
@@ -43,16 +43,16 @@ export function buildStageSceneHandlers({
       }
       handleStageMouseDown(event);
     },
-    onStageMouseMove(event: CanvasPointerEvent) {
+    onStageMouseMove(event: StagePointerEvent) {
       handleStagePointerMove(event);
     },
-    onStageMouseUp(event: CanvasPointerEvent) {
+    onStageMouseUp(event: StagePointerEvent) {
       if (handleScenePointerUp()) {
         return;
       }
       handleStageMouseUp(event);
     },
-    onStageWheel(event: CanvasPointerEvent) {
+    onStageWheel(event: StagePointerEvent) {
       // The page never sees the wheel: the canvas's own listener cancels it
       // (keepWheelFromPage), as this one, which Pixi calls from a passive
       // listener, cannot.

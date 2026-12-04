@@ -23,7 +23,7 @@ import { isLineItem } from '../../../document/polygonVertices';
 import type { ResizeHandle } from '../../../geometry/handles';
 import type { Point } from '../../../geometry/renderBox';
 import { getItemAABB } from '../../interaction/selectionGeometry';
-import type { CanvasRendererHandle } from '../../interaction/stageTypes';
+import type { StageHandle } from '../../interaction/stageTypes';
 import { toViewportPoint } from '../viewport/viewportMath';
 import { getShapeOverlayHandlePoints, hasTransformBox } from '../overlays/overlayGeometry';
 
@@ -136,7 +136,7 @@ declare global {
 }
 
 interface UseCanvasTestApiParams {
-  stageRef: React.RefObject<CanvasRendererHandle | null>;
+  stageRef: React.RefObject<StageHandle | null>;
   renderedItems: CanvasItem[];
   pan: Point;
   zoom: number;
@@ -237,8 +237,8 @@ export function useCanvasTestApi({
     }
 
     function getCanvas(): HTMLCanvasElement | null {
-      const node = stageRefRef.current.current?.getContainerElement() ?? null;
-      // CanvasRendererHandle.getContainerElement returns HTMLCanvasElement here,
+      const node = stageRefRef.current.current?.getCanvasElement() ?? null;
+      // StageHandle.getCanvasElement returns HTMLCanvasElement here,
       // but its return type is the broader Element. Narrow without an unsafe cast.
       return node instanceof HTMLCanvasElement ? node : null;
     }

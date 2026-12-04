@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import type { CanvasRendererHandle } from './editor/rendering/interaction/stageTypes';
+import type { StageHandle } from './editor/rendering/interaction/stageTypes';
 
 import { reportFailure, useAppStatus } from './app/appStatus';
 import { EditorErrorBoundary } from './app/EditorErrorBoundary';
@@ -69,7 +69,7 @@ export default function App() {
 
 function Editor({ fontsReady }: { fontsReady: boolean }) {
   const runtimeFlags = readEditorRuntimeFlags();
-  const stageRef = useRef<CanvasRendererHandle | null>(null);
+  const stageRef = useRef<StageHandle | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const fontInputRef = useRef<HTMLInputElement | null>(null);
   const openInputRef = useRef<HTMLInputElement | null>(null);

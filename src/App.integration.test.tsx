@@ -7,7 +7,7 @@ import type { UploadedFontPersistenceService } from './editor/persistence/upload
 
 const {
   mockDownloadProject,
-  mockDownloadCanvasAsPng,
+  mockDownloadPng,
   mockImportImageFile,
   mockLoadBundledFonts,
   mockPersistenceLoad,
@@ -23,7 +23,7 @@ const {
   mockUploadedFontPersistenceSave,
 } = vi.hoisted(() => ({
   mockDownloadProject: vi.fn(),
-  mockDownloadCanvasAsPng: vi.fn(),
+  mockDownloadPng: vi.fn(),
   mockImportImageFile: vi.fn(),
   mockLoadBundledFonts: vi.fn(),
   mockPersistenceLoad: vi.fn(),
@@ -44,9 +44,23 @@ vi.mock(import('./editor/rendering/stage/items/imageStore'), async (importOrigin
   useLoadedImage: () => ({ status: 'loading' }),
 }));
 
-vi.mock(import('./editor/io/exportPng'), () => ({
-  downloadCanvasAsPng: (...args: unknown[]) => mockDownloadCanvasAsPng(...args),
+vi.mock(import('./editor/io/exportPng'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  downloadPng: (...args: unknown[]) => mockDownloadPng(...args),
 }));
+
+// The stub Application has no renderer to export from: the stage hands back a
+// PNG of its own.
+vi.mock(import('./editor/rendering/stage/stageHandle'), async (importOriginal) => {
+  const original = await importOriginal();
+  return {
+    ...original,
+    createStageHandle: (...args: Parameters<typeof original.createStageHandle>) => ({
+      ...original.createStageHandle(...args),
+      exportToDataURL: async () => 'data:image/png;base64,stage',
+    }),
+  };
+});
 
 vi.mock(import('./editor/io/images'), () => ({
   importImageFile: (...args: unknown[]) => mockImportImageFile(...args),
@@ -266,7 +280,9 @@ describe('App integration', () => {
     clickToolbarPopoverItem('Export', 'PNG');
 
     expect(mockDownloadProject).toHaveBeenCalledOnce();
-    expect(mockDownloadCanvasAsPng).toHaveBeenCalledWith(expect.anything(), 2048, 2048, 'Untitled canvas.png');
+    await waitFor(() => {
+      expect(mockDownloadPng).toHaveBeenCalledWith('data:image/png;base64,stage', 'Untitled canvas.png');
+    });
 
     clickLoadFromJson();
     fireEvent.change(screen.getByTestId('project-open-input'), {

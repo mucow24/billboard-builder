@@ -1,7 +1,7 @@
 /**
  * The proof kit's capture (docs/proof-kit.md): exports any rectangle of
  * the canvas at any pixel ratio through the export path Export > PNG takes
- * (`CanvasRendererHandle.exportToDataURL`), without the download; reads the
+ * (`StageHandle.exportToDataURL`), without the download; reads the
  * stage canvas as the screen shows it, overlays and all; and draws a
  * text item's Pixi texts with Pixi's generator for the third command
  * (`textCellRaster`).
@@ -16,7 +16,7 @@ import { Graphics, Rectangle, Sprite, Text, type Container } from 'pixi.js';
 
 import type { CanvasItem, TextCanvasItem } from '../../../document/documentTypes';
 import { parseFontSourceName } from '../../../fonts/fontModel';
-import { createPixiRendererHandle } from '../stageHandle';
+import { createStageHandle } from '../stageHandle';
 import { extractStraightAlphaCanvas } from '../straightAlphaExtract';
 import { getMaxTextureSize } from '../../../geometry/rasterCaps';
 import type { BBTestApi } from './canvasTestApi';
@@ -133,7 +133,7 @@ export function useExportCapture({
 
   useEffect(() => {
     if (!enabled) return undefined;
-    const handle = createPixiRendererHandle(appRef, exportContainerRef);
+    const handle = createStageHandle(appRef, exportContainerRef);
 
     const api: ExportCaptureApi = {
       async capture({ rect, pixelRatio }) {

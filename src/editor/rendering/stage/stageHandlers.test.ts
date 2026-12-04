@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { CanvasPointerEvent } from '../interaction/stageTypes';
+import type { StagePointerEvent } from '../interaction/stageTypes';
 
 import { buildStageSceneHandlers } from './stageHandlers';
 
@@ -22,7 +22,7 @@ function wheel(deltaX: number, deltaY: number) {
   handlers.onStageWheel({
     nativeEvent,
     viewportPointer: { x: 10, y: 20 },
-  } as unknown as CanvasPointerEvent);
+  } as unknown as StagePointerEvent);
   return { zoomInFromWheel, defaultPrevented: nativeEvent.defaultPrevented };
 }
 

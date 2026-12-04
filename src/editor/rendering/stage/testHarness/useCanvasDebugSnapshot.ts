@@ -8,7 +8,7 @@ import {
   type ResizeHandle,
 } from '../../../geometry/handles';
 import { localToStage, type Point } from '../../../geometry/transform2d';
-import type { CanvasRendererHandle } from '../../interaction/stageTypes';
+import type { StageHandle } from '../../interaction/stageTypes';
 import { getRenderBox } from '../../../geometry/renderBox';
 import { useCanvasTestApi } from './canvasTestApi';
 import { getShapeOverlayHandlePoints } from '../overlays/overlayGeometry';
@@ -98,7 +98,7 @@ interface UseCanvasDebugSnapshotParams {
   selectedShapeHandleRects: Record<string, { left: number; top: number; width: number; height: number }> | null;
   session: { kind: string; handle?: string } | null;
   showGroupInteractionHooks: boolean;
-  stageRef: React.RefObject<CanvasRendererHandle | null>;
+  stageRef: React.RefObject<StageHandle | null>;
   startPanDrag: (pointer: Point) => void;
   subgroupOutlineFrames: Array<{
     nodeId: string;

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDefaultProjectDocument } from '../editor/document/documentDefaults';
 import type { ProjectDocument } from '../editor/document/documentTypes';
-import type { CanvasRendererHandle } from '../editor/rendering/interaction/stageTypes';
+import type { StageHandle } from '../editor/rendering/interaction/stageTypes';
 import type { SvgExportWarning } from '../editor/io/svg/svgExportTypes';
 import { runSvgExport } from '../editor/io/svg/browserSvgExport';
 import { downloadBlob, downloadUrl } from '../editor/io/download';
@@ -32,10 +32,9 @@ function makeController(document: ProjectDocument) {
   return { controller, setErrorMessage };
 }
 
-function rendererHandle(exportToDataURL: CanvasRendererHandle['exportToDataURL']): CanvasRendererHandle {
+function rendererHandle(exportToDataURL: StageHandle['exportToDataURL']): StageHandle {
   return {
-    getContainerElement: () => null,
-    getPointerPosition: () => null,
+    getCanvasElement: () => null,
     exportToDataURL,
   };
 }
