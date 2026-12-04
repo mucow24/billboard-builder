@@ -483,6 +483,11 @@ function toFontReference({ family, sourceName, kind }: UploadedFont): DocumentFo
  *    the next reload. Bundled files load at every start, so one reference is
  *    enough for them.
  *
+ * 3. A reference to a bundled heavier weight that bold text is no longer drawn
+ *    in goes once the weight it is drawn in has loaded
+ *    (`withoutUndrawnBundledWeights`), so the references do not depend on the
+ *    order the bundled fonts load in.
+ *
  * Running after every action also covers a font that is uploaded while text
  * already uses its family.
  */
@@ -491,23 +496,27 @@ function reconcileFontReferences(state: EditorState): EditorState {
   if (availableFonts.length === 0) {
     return state;
   }
-  const { fonts, nodes } = state.document;
+  const drawnFamilies = new Set<string>();
+  for (const item of state.document.nodes.flatMap(collectLeafItems)) {
+    if (item.kind === 'text') {
+      for (const family of drawnFontFamiliesOf(item, availableFonts)) {
+        drawnFamilies.add(family);
+      }
+    }
+  }
+
+  const fonts = withoutUndrawnBundledWeights(state.document.fonts, drawnFamilies, availableFonts);
   const referencedFamilies = new Set(fonts.map((font) => font.family));
   const added: DocumentFontReference[] = [];
 
-  for (const item of nodes.flatMap(collectLeafItems)) {
-    if (item.kind !== 'text') {
+  for (const family of drawnFamilies) {
+    if (referencedFamilies.has(family)) {
       continue;
     }
-    for (const family of drawnFontFamiliesOf(item, availableFonts)) {
-      if (referencedFamilies.has(family)) {
-        continue;
-      }
-      const firstFile = availableFonts.find((font) => font.family === family);
-      if (firstFile) {
-        referencedFamilies.add(firstFile.family);
-        added.push(toFontReference(firstFile));
-      }
+    const firstFile = availableFonts.find((font) => font.family === family);
+    if (firstFile) {
+      referencedFamilies.add(firstFile.family);
+      added.push(toFontReference(firstFile));
     }
   }
 
@@ -521,13 +530,44 @@ function reconcileFontReferences(state: EditorState): EditorState {
     }
   }
 
-  if (added.length === 0) {
+  if (added.length === 0 && fonts === state.document.fonts) {
     return state;
   }
   return {
     ...state,
     document: { ...state.document, fonts: [...fonts, ...added] },
   };
+}
+
+/**
+ * `fonts` without the references to bundled families that have loaded and that
+ * no text is drawn with (`fonts` itself where there are none).
+ *
+ * Such a reference is one to a heavier weight that bold text was drawn in
+ * while it was the nearest weight of its typeface in, until the weight it is
+ * drawn in now loaded: bold Barlow is drawn in Barlow Black only until
+ * Barlow's own Bold is in. The document no longer needs it, and keeping it
+ * would make what a document saves depend on the order its fonts loaded in.
+ * (Every other reference to a family no text uses is gone already: the
+ * document normalizer drops them, by name, see `fontFamilyUseOf`.)
+ *
+ * A weight that has not loaded yet keeps its reference: it may be the one the
+ * bold is drawn in once it is in, and dropping it until then would change the
+ * document back and forth while the fonts load. An uploaded file keeps its
+ * reference too: it is the user's own file, which storage keeps only while
+ * something references it, and loading fonts is no edit of theirs.
+ */
+function withoutUndrawnBundledWeights(
+  fonts: DocumentFontReference[],
+  drawnFamilies: ReadonlySet<string>,
+  availableFonts: readonly UploadedFont[],
+): DocumentFontReference[] {
+  const isUndrawn = (font: DocumentFontReference) =>
+    font.kind === 'bundled' &&
+    !drawnFamilies.has(font.family) &&
+    availableFonts.some((available) => available.family === font.family);
+  // After every action: only a reference to a family no text is drawn with costs a look at the list.
+  return fonts.some(isUndrawn) ? fonts.filter((font) => !isUndrawn(font)) : fonts;
 }
 
 export function reduceEditorState(state: EditorState, action: EditorAction): EditorState {
