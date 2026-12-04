@@ -2,6 +2,10 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import React, { type PropsWithChildren } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { CanvasPersistenceService } from './editor/persistence/canvasPersistenceService';
+import type { FavoriteLibraryService } from './editor/persistence/favoriteLibraryService';
+import type { UploadedFontPersistenceService } from './editor/persistence/uploadedFontPersistenceService';
+
 const {
   mockDownloadProject,
   mockDownloadCanvasAsPng,
@@ -86,41 +90,41 @@ vi.mock('@pixi/react', () => {
   };
 });
 
-vi.mock('./editor/rendering/useImageElement', () => ({
+vi.mock(import('./editor/rendering/useImageElement'), () => ({
   useImageElement: () => null,
 }));
 
-vi.mock('./editor/io/exportPng', () => ({
+vi.mock(import('./editor/io/exportPng'), () => ({
   downloadCanvasAsPng: (...args: unknown[]) => mockDownloadCanvasAsPng(...args),
 }));
 
-vi.mock('./editor/io/images', () => ({
+vi.mock(import('./editor/io/images'), () => ({
   importImageFile: (...args: unknown[]) => mockImportImageFile(...args),
 }));
 
-vi.mock('./editor/io/projectFile', () => ({
+vi.mock(import('./editor/io/projectFile'), () => ({
   downloadProject: (...args: unknown[]) => mockDownloadProject(...args),
   readProjectFile: (...args: unknown[]) => mockReadProjectFile(...args),
 }));
 
-vi.mock('./editor/persistence/canvasPersistenceService', () => ({
+vi.mock(import('./editor/persistence/canvasPersistenceService'), () => ({
   defaultCanvasPersistenceService: {
     clear: (...args: unknown[]) => mockPersistenceClear(...args),
     load: (...args: unknown[]) => mockPersistenceLoad(...args),
     loadDocumentId: async () => null,
     save: (...args: unknown[]) => mockPersistenceSave(...args),
-  },
+  } as unknown as CanvasPersistenceService,
 }));
 
-vi.mock('./editor/persistence/favoriteLibraryService', () => ({
+vi.mock(import('./editor/persistence/favoriteLibraryService'), () => ({
   defaultFavoriteLibraryService: {
     clear: (...args: unknown[]) => mockFavoriteLibraryClear(...args),
     load: (...args: unknown[]) => mockFavoriteLibraryLoad(...args),
     save: (...args: unknown[]) => mockFavoriteLibrarySave(...args),
-  },
+  } as unknown as FavoriteLibraryService,
 }));
 
-vi.mock('./editor/persistence/uploadedFontPersistenceService', async () => {
+vi.mock(import('./editor/persistence/uploadedFontPersistenceService'), async () => {
   const actual =
     await vi.importActual<typeof import('./editor/persistence/uploadedFontPersistenceService')>(
       './editor/persistence/uploadedFontPersistenceService',
@@ -132,11 +136,11 @@ vi.mock('./editor/persistence/uploadedFontPersistenceService', async () => {
       loadByReferences: (...args: unknown[]) => mockUploadedFontPersistenceLoadByReferences(...args),
       pruneUnreferenced: (...args: unknown[]) => mockUploadedFontPersistencePruneUnreferenced(...args),
       save: (...args: unknown[]) => mockUploadedFontPersistenceSave(...args),
-    },
+    } as unknown as UploadedFontPersistenceService,
   };
 });
 
-vi.mock('./editor/fonts/fontRegistry', async () => {
+vi.mock(import('./editor/fonts/fontRegistry'), async () => {
   const actual = await vi.importActual<typeof import('./editor/fonts/fontRegistry')>('./editor/fonts/fontRegistry');
   return {
     ...actual,
@@ -144,7 +148,7 @@ vi.mock('./editor/fonts/fontRegistry', async () => {
   };
 });
 
-vi.mock('./editor/fonts/browserFontLoader', async () => {
+vi.mock(import('./editor/fonts/browserFontLoader'), async () => {
   const actual = await vi.importActual<typeof import('./editor/fonts/browserFontLoader')>('./editor/fonts/browserFontLoader');
   return {
     ...actual,

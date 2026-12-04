@@ -215,6 +215,9 @@ export default tseslint.config(
   {
     // A committed .only would silently skip every other test: Vitest's it.only
     // and describe.only, Playwright's test.only and test.describe.only alike.
+    // A relative module mocked by a path string is not checked by anything, so
+    // a stale path silently mocks nothing; written as import('./path'), the
+    // path is type-checked. Packages may stay strings.
     files: ['src/**/*.{ts,tsx}', 'e2e/**/*.ts', 'scripts/**/*.test.mjs'],
     rules: {
       'no-restricted-syntax': [
@@ -222,6 +225,11 @@ export default tseslint.config(
         {
           selector: "CallExpression[callee.property.name='only']",
           message: 'Remove .only before committing: it skips every other test.',
+        },
+        {
+          selector:
+            "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.value=/^\\./]",
+          message: "Mock a relative module as vi.mock(import('./path')), so a stale path fails the type-check.",
         },
       ],
     },

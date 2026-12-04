@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useEditorController } from './useEditorController';
 import { useEditorStartup } from './useEditorStartup';
-import type { StoredFavorite } from '../editor/persistence/favoriteLibraryService';
+import type { CanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
+import type { FavoriteLibraryService, StoredFavorite } from '../editor/persistence/favoriteLibraryService';
+import type { UploadedFontPersistenceService } from '../editor/persistence/uploadedFontPersistenceService';
 import {
   createDefaultProjectDocument,
   createRectangleItem,
@@ -55,31 +57,31 @@ const {
   },
 }));
 
-vi.mock('../editor/persistence/canvasPersistenceService', () => ({
-  defaultCanvasPersistenceService: mockCanvasPersistenceService,
+vi.mock(import('../editor/persistence/canvasPersistenceService'), () => ({
+  defaultCanvasPersistenceService: mockCanvasPersistenceService as unknown as CanvasPersistenceService,
 }));
 
-vi.mock('../editor/persistence/favoriteLibraryService', () => ({
-  defaultFavoriteLibraryService: mockFavoriteLibraryService,
+vi.mock(import('../editor/persistence/favoriteLibraryService'), () => ({
+  defaultFavoriteLibraryService: mockFavoriteLibraryService as unknown as FavoriteLibraryService,
 }));
 
-vi.mock('../editor/persistence/uploadedFontPersistenceService', async () => {
+vi.mock(import('../editor/persistence/uploadedFontPersistenceService'), async () => {
   const actual =
     await vi.importActual<typeof import('../editor/persistence/uploadedFontPersistenceService')>(
       '../editor/persistence/uploadedFontPersistenceService',
     );
   return {
     ...actual,
-    defaultUploadedFontPersistenceService: mockUploadedFontPersistenceService,
+    defaultUploadedFontPersistenceService: mockUploadedFontPersistenceService as unknown as UploadedFontPersistenceService,
   };
 });
 
-vi.mock('../editor/io/exportPng', () => ({
+vi.mock(import('../editor/io/exportPng'), () => ({
   downloadCanvasAsPng: mockDownloadCanvasAsPng,
   copyCanvasToClipboard: mockCopyCanvasToClipboard,
 }));
 
-vi.mock('../editor/io/images', async () => {
+vi.mock(import('../editor/io/images'), async () => {
   const actual =
     await vi.importActual<typeof import('../editor/io/images')>('../editor/io/images');
   return {
@@ -88,7 +90,7 @@ vi.mock('../editor/io/images', async () => {
   };
 });
 
-vi.mock('../editor/io/projectFile', async () => {
+vi.mock(import('../editor/io/projectFile'), async () => {
   const actual =
     await vi.importActual<typeof import('../editor/io/projectFile')>('../editor/io/projectFile');
   return {
@@ -98,7 +100,7 @@ vi.mock('../editor/io/projectFile', async () => {
   };
 });
 
-vi.mock('../editor/fonts/browserFontLoader', async () => {
+vi.mock(import('../editor/fonts/browserFontLoader'), async () => {
   const actual =
     await vi.importActual<typeof import('../editor/fonts/browserFontLoader')>('../editor/fonts/browserFontLoader');
   return {

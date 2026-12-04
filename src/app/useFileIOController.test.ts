@@ -7,8 +7,8 @@ import { runSvgExport } from '../editor/io/svg/browserSvgExport';
 import { downloadSvg } from '../editor/io/svg/downloadSvg';
 import { useFileIOController } from './useFileIOController';
 
-vi.mock('../editor/io/svg/browserSvgExport', () => ({ runSvgExport: vi.fn() }));
-vi.mock('../editor/io/svg/downloadSvg', () => ({ downloadSvg: vi.fn() }));
+vi.mock(import('../editor/io/svg/browserSvgExport'), () => ({ runSvgExport: vi.fn() }));
+vi.mock(import('../editor/io/svg/downloadSvg'), () => ({ downloadSvg: vi.fn() }));
 
 const runSvgExportMock = vi.mocked(runSvgExport);
 const downloadSvgMock = vi.mocked(downloadSvg);

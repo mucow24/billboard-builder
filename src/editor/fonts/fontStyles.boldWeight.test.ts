@@ -7,7 +7,7 @@ import { getDrawnFontItem, getRenderableCanvasFontDeclaration, getRenderableComb
 
 const registered: UploadedFont[] = [];
 
-vi.mock('./browserFontLoader', () => ({
+vi.mock(import('./browserFontLoader'), () => ({
   listRegisteredFonts: () => registered,
 }));
 

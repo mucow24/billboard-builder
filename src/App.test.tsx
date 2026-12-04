@@ -14,6 +14,9 @@ import {
 } from './editor/document/documentDefaults';
 import { collectLeafItems, DUPLICATE_ITEM_OFFSET } from './editor/document/sceneGraph';
 import type { PersistedUploadedFont } from './editor/fonts/fontModel';
+import type { CanvasPersistenceService } from './editor/persistence/canvasPersistenceService';
+import type { FavoriteLibraryService } from './editor/persistence/favoriteLibraryService';
+import type { UploadedFontPersistenceService } from './editor/persistence/uploadedFontPersistenceService';
 import { useEditorStore } from './editor/state/store';
 import { clearDocumentLibrary } from './test/documentLibrary';
 import { resetEditorStore } from './test/editorStore';
@@ -47,7 +50,7 @@ const {
   },
 }));
 
-vi.mock('./editor/fonts/browserFontLoader', async () => {
+vi.mock(import('./editor/fonts/browserFontLoader'), async () => {
   const actual =
     await vi.importActual<typeof import('./editor/fonts/browserFontLoader')>(
       './editor/fonts/browserFontLoader',
@@ -60,26 +63,26 @@ vi.mock('./editor/fonts/browserFontLoader', async () => {
 });
 
 
-vi.mock('./editor/persistence/canvasPersistenceService', () => ({
-  defaultCanvasPersistenceService: mockCanvasPersistenceService,
+vi.mock(import('./editor/persistence/canvasPersistenceService'), () => ({
+  defaultCanvasPersistenceService: mockCanvasPersistenceService as unknown as CanvasPersistenceService,
 }));
 
-vi.mock('./editor/persistence/favoriteLibraryService', () => ({
-  defaultFavoriteLibraryService: mockFavoriteLibraryService,
+vi.mock(import('./editor/persistence/favoriteLibraryService'), () => ({
+  defaultFavoriteLibraryService: mockFavoriteLibraryService as unknown as FavoriteLibraryService,
 }));
 
-vi.mock('./editor/persistence/uploadedFontPersistenceService', async () => {
+vi.mock(import('./editor/persistence/uploadedFontPersistenceService'), async () => {
   const actual =
     await vi.importActual<typeof import('./editor/persistence/uploadedFontPersistenceService')>(
       './editor/persistence/uploadedFontPersistenceService',
     );
   return {
     ...actual,
-    defaultUploadedFontPersistenceService: mockUploadedFontPersistenceService,
+    defaultUploadedFontPersistenceService: mockUploadedFontPersistenceService as unknown as UploadedFontPersistenceService,
   };
 });
 
-vi.mock('./editor/io/images', async () => {
+vi.mock(import('./editor/io/images'), async () => {
   const actual =
     await vi.importActual<typeof import('./editor/io/images')>(
       './editor/io/images',
@@ -90,7 +93,7 @@ vi.mock('./editor/io/images', async () => {
   };
 });
 
-vi.mock('./editor/rendering/CanvasStage', () => ({
+vi.mock(import('./editor/rendering/CanvasStage'), () => ({
   CanvasStage: () => {
     const activeTool = useEditorStore((s) => s.editor.session.activeTool);
     const document = useEditorStore((s) => s.editor.document);

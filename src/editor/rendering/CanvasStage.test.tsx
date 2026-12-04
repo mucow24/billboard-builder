@@ -90,12 +90,14 @@ import type { ProjectDocument } from '../document/documentTypes';
 import { resetEditorStore } from '../../test/editorStore';
 import { getGroupResizeFrame } from './groupTransforms';
 import { getSelectionFrameForRotation } from './selectionGeometry';
+import type { useCanvasInteractionSession } from './useCanvasInteractionSession';
 
-vi.mock('./useCanvasInteractionSession', () => ({
-  useCanvasInteractionSession: () => mockInteractionSession,
+vi.mock(import('./useCanvasInteractionSession'), () => ({
+  useCanvasInteractionSession: () =>
+    mockInteractionSession as unknown as ReturnType<typeof useCanvasInteractionSession>,
 }));
 
-vi.mock('./useImageElement', () => ({
+vi.mock(import('./useImageElement'), () => ({
   useImageElement: () => null,
 }));
 

@@ -16,8 +16,8 @@ const { mockLoadCatalog, mockLoadPreview, mockReleasePreviews } = vi.hoisted(() 
   mockReleasePreviews: vi.fn(),
 }));
 
-vi.mock('../fonts/googleFonts/googleFontsApi', () => ({ loadGoogleFontCatalog: mockLoadCatalog }));
-vi.mock('../fonts/googleFonts/googleFontPreview', () => ({
+vi.mock(import('../fonts/googleFonts/googleFontsApi'), () => ({ loadGoogleFontCatalog: mockLoadCatalog }));
+vi.mock(import('../fonts/googleFonts/googleFontPreview'), () => ({
   loadGoogleFontPreview: mockLoadPreview,
   releaseGoogleFontPreviews: mockReleasePreviews,
 }));

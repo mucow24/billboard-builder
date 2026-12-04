@@ -25,7 +25,7 @@ const { mockDownloadProject, mockReadProjectFile } = vi.hoisted(() => ({
   mockReadProjectFile: vi.fn(),
 }));
 
-vi.mock('../editor/io/projectFile', () => ({
+vi.mock(import('../editor/io/projectFile'), () => ({
   downloadProject: (...args: unknown[]) => mockDownloadProject(...args),
   readProjectFile: (...args: unknown[]) => mockReadProjectFile(...args),
 }));

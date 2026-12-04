@@ -7,24 +7,27 @@ import {
 import type { DocumentFontReference, UploadedFont } from '../editor/document/documentTypes';
 import type { PersistedUploadedFont } from '../editor/fonts/fontModel';
 import type { StoredFavorite } from '../editor/persistence/favoriteLibraryService';
+import type { UploadedFontPersistenceService } from '../editor/persistence/uploadedFontPersistenceService';
 
 const { mockLoadByReferences, mockRegisterUploadedFontBytes } = vi.hoisted(() => ({
   mockLoadByReferences: vi.fn(),
   mockRegisterUploadedFontBytes: vi.fn(),
 }));
 
-vi.mock('../editor/persistence/uploadedFontPersistenceService', async () => {
+vi.mock(import('../editor/persistence/uploadedFontPersistenceService'), async () => {
   const actual =
     await vi.importActual<typeof import('../editor/persistence/uploadedFontPersistenceService')>(
       '../editor/persistence/uploadedFontPersistenceService',
     );
   return {
     ...actual,
-    defaultUploadedFontPersistenceService: { loadByReferences: mockLoadByReferences },
+    defaultUploadedFontPersistenceService: {
+      loadByReferences: mockLoadByReferences,
+    } as unknown as UploadedFontPersistenceService,
   };
 });
 
-vi.mock('../editor/fonts/browserFontLoader', async () => {
+vi.mock(import('../editor/fonts/browserFontLoader'), async () => {
   const actual = await vi.importActual<typeof import('../editor/fonts/browserFontLoader')>('../editor/fonts/browserFontLoader');
   return {
     ...actual,
