@@ -279,7 +279,9 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
             onBackgroundChange={(background) => dispatch({ type: 'set_background', background })}
             onCanvasSizeChange={setCanvasSize}
             onDelete={deleteSelectedNodes}
-            onExport={() => handleExport(stageRef.current)}
+            onExport={() => {
+              void handleExport(stageRef.current);
+            }}
             onSaveToJson={handleExportJson}
             onExportSvg={() => {
               void handleExportSvg();

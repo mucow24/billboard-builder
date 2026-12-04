@@ -112,19 +112,19 @@ describe('normalizeSvgForImport', () => {
 
   it('rejects markup that is not well-formed XML', () => {
     expect(() => normalizeSvgForImport('<svg xmlns="x"><rect</svg>')).toThrow(
-      'SVG markup is not well-formed XML',
+      'The file is not well-formed SVG.',
     );
   });
 
   it('rejects XML whose root is not an SVG element', () => {
     expect(() =>
       normalizeSvgForImport('<div xmlns="http://www.w3.org/1999/xhtml">nope</div>'),
-    ).toThrow('File is not an SVG document');
+    ).toThrow('The file is not an SVG image.');
   });
 
   it('rejects svg elements outside the SVG namespace, which image contexts refuse to render', () => {
     expect(() => normalizeSvgForImport('<svg width="10" height="10"/>')).toThrow(
-      'File is not an SVG document',
+      'The file is not an SVG image.',
     );
   });
 });

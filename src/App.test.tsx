@@ -729,6 +729,11 @@ describe('App shell', () => {
     const invalidFile = new File(['not valid json'], 'broken-project.json', {
       type: 'application/json',
     });
+    // jsdom has no Blob.text().
+    Object.defineProperty(invalidFile, 'text', {
+      configurable: true,
+      value: () => Promise.resolve('not valid json'),
+    });
 
     fireEvent.change(openInput, {
       target: {
@@ -738,7 +743,7 @@ describe('App shell', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'Failed to open project',
+        'Failed to open project: The file is not valid JSON.',
       );
     });
   });

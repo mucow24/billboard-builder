@@ -252,7 +252,7 @@ describe('useEditorController', () => {
       await result.current.actions.handleFontUpload(makeFileList(fontFile));
     });
     await waitFor(() => {
-      expect(result.current.state.errorMessage).toBe('Failed to register font: font nope');
+      expect(result.current.state.errorMessage).toBe('Failed to add font: “broken.ttf” is not a font the browser can use.');
     });
 
     await act(async () => {
@@ -354,8 +354,8 @@ describe('useEditorController', () => {
     let clipboardOk: boolean | undefined;
     let clipboardNoHandle: boolean | undefined;
     await act(async () => {
-      result.current.actions.handleExport(null);
-      result.current.actions.handleExport(stage);
+      await result.current.actions.handleExport(null);
+      await result.current.actions.handleExport(stage);
       result.current.actions.handleExportJson();
       clipboardNoHandle = await result.current.actions.handleExportToClipboard(null);
       clipboardOk = await result.current.actions.handleExportToClipboard(stage);
@@ -363,7 +363,7 @@ describe('useEditorController', () => {
     expect(clipboardNoHandle).toBe(false);
     expect(clipboardOk).toBe(true);
     expect(mockCopyCanvasToClipboard).toHaveBeenCalledOnce();
-    expect(mockCopyCanvasToClipboard).toHaveBeenCalledWith(stage, 2048, 2048, 1);
+    expect(mockCopyCanvasToClipboard).toHaveBeenCalledWith(stage, 2048, 2048);
 
     mockCopyCanvasToClipboard.mockRejectedValueOnce(new Error('clipboard nope'));
     let clipboardFailed: boolean | undefined;
@@ -387,7 +387,7 @@ describe('useEditorController', () => {
       kind: 'uploaded',
     });
     expect(mockDownloadCanvasAsPng).toHaveBeenCalledOnce();
-    expect(mockDownloadCanvasAsPng).toHaveBeenCalledWith(stage, 2048, 2048, 1, 'Untitled canvas.png');
+    expect(mockDownloadCanvasAsPng).toHaveBeenCalledWith(stage, 2048, 2048, 'Untitled canvas.png');
     expect(mockDownloadProject).toHaveBeenCalledOnce();
   });
 

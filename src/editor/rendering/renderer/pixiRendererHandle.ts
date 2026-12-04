@@ -64,7 +64,7 @@ export function createPixiRendererHandle(
 
       const app = appRef.current?.getApplication();
       const exportContainer = exportContainerRef.current;
-      if (!app?.renderer || !exportContainer) return '';
+      if (!app?.renderer || !exportContainer) throw new Error('The canvas is not ready.');
 
       // The extract draws the export container at 1:1 with no viewport pan or
       // zoom, but Pixi places each filter's working area with the filtered

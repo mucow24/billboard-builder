@@ -133,7 +133,8 @@ describe('text whose bold the browser fakes by growing the outline', () => {
       { gradientEnabled: true, gradientAngle: 90, fill: '#ff0000', secondaryFill: '#0000ff' },
       BOLD,
     );
-    expect(glyphPathTag(svg)).toContain('fill="url(#grad-layer)" stroke="url(#grad-layer)" stroke-width="2"');
+    const id = svg.match(/<linearGradient id="([^"]+)"/)?.[1];
+    expect(glyphPathTag(svg)).toContain(`fill="url(#${id})" stroke="url(#${id})" stroke-width="2"`);
     expect(svg).not.toContain('<mask');
   });
 
@@ -144,13 +145,14 @@ describe('text whose bold the browser fakes by growing the outline', () => {
     );
 
     // The mask holds the glyphs, filled and stroked in white.
-    const mask = svg.match(/<mask id="bold-layer" maskUnits="userSpaceOnUse" ([^>]*)>(.*?)<\/mask>/);
+    const mask = svg.match(/<mask id="(bold-\d+)" maskUnits="userSpaceOnUse" ([^>]*)>(.*?)<\/mask>/);
+    const gradient = svg.match(/<linearGradient id="([^"]+)"/)?.[1];
     expect(mask).not.toBeNull();
-    expect(mask![2]).toMatch(/^<path d="[^"]+" fill="#fff" stroke="#fff" stroke-width="2" /);
+    expect(mask![3]).toMatch(/^<path d="[^"]+" fill="#fff" stroke="#fff" stroke-width="2" /);
     // The gradient is painted once, over the same area as the mask covers...
-    expect(svg).toContain(`<rect ${mask![1]} fill="url(#grad-layer)" mask="url(#bold-layer)"/>`);
+    expect(svg).toContain(`<rect ${mask![2]} fill="url(#${gradient})" mask="url(#${mask![1]})"/>`);
     // ...which is the item's box with a font size of room on every side.
-    expect(mask![1]).toBe('x="-64" y="-64" width="428" height="228"');
+    expect(mask![2]).toBe('x="-64" y="-64" width="428" height="228"');
   });
 });
 

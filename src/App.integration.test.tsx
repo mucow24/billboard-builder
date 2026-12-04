@@ -303,7 +303,7 @@ describe('App integration', () => {
     clickToolbarPopoverItem('Export', 'PNG');
 
     expect(mockDownloadProject).toHaveBeenCalledOnce();
-    expect(mockDownloadCanvasAsPng).toHaveBeenCalledWith(expect.anything(), 2048, 2048, 1, 'Untitled canvas.png');
+    expect(mockDownloadCanvasAsPng).toHaveBeenCalledWith(expect.anything(), 2048, 2048, 'Untitled canvas.png');
 
     clickLoadFromJson();
     fireEvent.change(screen.getByTestId('project-open-input'), {
@@ -418,7 +418,7 @@ describe('App integration', () => {
       },
     });
     await screen.findByRole('alert');
-    expect(screen.getByRole('alert')).toHaveTextContent('Failed to register font: Broken font');
+    expect(screen.getByRole('alert')).toHaveTextContent('Failed to add font: “broken.ttf” is not a font the browser can use.');
 
     fireEvent.change(screen.getByTestId('font-upload-input'), {
       target: {
