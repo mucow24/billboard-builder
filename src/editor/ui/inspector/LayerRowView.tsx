@@ -5,20 +5,8 @@ import { isCanvasItemNode, type LayerRow } from '../../document/sceneGraph';
 
 import { getLayerPreviewStyle, getLayerPrimaryLabel, getLayerSecondaryLabel } from './inspectorModel';
 import { formatImmediateChildCount, type LayerRowConnector, type LayerRowVisualState } from './layersTabModel';
+import { DeleteIcon, GripIcon, LockIcon } from './icons';
 import type { DragHandleProps } from './useListReorder';
-
-const GRIP_ICON = (
-  <svg viewBox="0 0 6 13" className="layer-grip-icon">
-    <circle cx="1.5" cy="1.5" r="1" />
-    <circle cx="4.5" cy="1.5" r="1" />
-    <circle cx="1.5" cy="5" r="1" />
-    <circle cx="4.5" cy="5" r="1" />
-    <circle cx="1.5" cy="8.5" r="1" />
-    <circle cx="4.5" cy="8.5" r="1" />
-    <circle cx="1.5" cy="12" r="1" />
-    <circle cx="4.5" cy="12" r="1" />
-  </svg>
-);
 
 const STATE_CLASS: Record<LayerRowVisualState, string | null> = {
   active: 'active',
@@ -124,7 +112,7 @@ export function LayerRowView({
       }}
     >
       <button type="button" className="layer-grip" aria-label={`Reorder ${node.name}`} {...dragHandleProps}>
-        {GRIP_ICON}
+        <GripIcon />
       </button>
       {/* One column cell per ancestor depth level (k = 0..depth-2) */}
       {connector.columnHasLine.map((hasLine, k) => (
@@ -286,10 +274,7 @@ function LayerRowActions({
         </ActionButton>
       )}
       <ActionButton active={locked} label={locked ? 'Unlock layer' : 'Lock layer'} title="Lock" onClick={onToggleLocked}>
-        <svg viewBox="0 0 12 12" aria-hidden="true">
-          <rect x="2.5" y="5.5" width="7" height="5" rx="1" />
-          <path d={locked ? 'M4 5.5V4a2 2 0 0 1 4 0v1.5' : 'M4 5.5V4a2 2 0 0 1 4 0'} fill="none" />
-        </svg>
+        <LockIcon shut={locked} />
       </ActionButton>
       <ActionButton
         active={hidden}
@@ -304,10 +289,7 @@ function LayerRowActions({
         </svg>
       </ActionButton>
       <ActionButton label="Delete layer" title="Delete" onClick={onDelete}>
-        <svg viewBox="0 0 12 12" aria-hidden="true">
-          <path d="M3 3l6 6" />
-          <path d="M9 3 3 9" />
-        </svg>
+        <DeleteIcon />
       </ActionButton>
     </span>
   );

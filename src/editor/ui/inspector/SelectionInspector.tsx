@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import type { SelectionLockState } from '../../core/selectionLock';
 import { DEFAULT_GROUP_NAME } from '../../document/sceneGraph';
 import { FieldRenderer } from './FieldRenderer';
+import { LockIcon } from './icons';
 import { resolveSections } from './fields/resolveSections';
 import {
   buildFontOptions,
@@ -41,12 +42,8 @@ function SelectionLockButton({
       title={LOCK_BUTTON_TITLES[state]}
       onClick={() => onLockedChange(state !== 'locked')}
     >
-      <svg viewBox="0 0 12 12" aria-hidden="true">
-        <rect x="2.5" y="5.5" width="7" height="5" rx="1" />
-        {/* The shackle stays open only while nothing is locked. */}
-        <path d={state === 'unlocked' ? 'M4 5.5V4a2 2 0 0 1 4 0' : 'M4 5.5V4a2 2 0 0 1 4 0v1.5'} />
-        {state === 'mixed' ? <path d="M4.5 8h3" /> : null}
-      </svg>
+      {/* The shackle stays open only while nothing is locked. */}
+      <LockIcon shut={state !== 'unlocked'} mixed={state === 'mixed'} />
     </button>
   );
 }

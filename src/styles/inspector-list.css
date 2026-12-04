@@ -54,8 +54,7 @@
   cursor: grabbing;
 }
 
-.layer-grip-icon,
-.favorite-grip-icon {
+.list-grip-icon {
   width: var(--inspector-list-grip-icon-width);
   height: var(--inspector-list-grip-icon-height);
   fill: currentColor;

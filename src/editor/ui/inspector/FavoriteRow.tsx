@@ -3,20 +3,8 @@ import { useRef, useState } from 'react';
 import { collectLeafItems } from '../../document/sceneGraph';
 import { summarizeFavoriteNodes } from '../../document/favoriteLibrary';
 import type { StoredFavorite } from '../../persistence/favoriteLibraryService';
+import { DeleteIcon, GripIcon } from './icons';
 import type { DragHandleProps } from './useListReorder';
-
-const GRIP_ICON = (
-  <svg viewBox="0 0 6 13" className="favorite-grip-icon">
-    <circle cx="1.5" cy="1.5" r="1" />
-    <circle cx="4.5" cy="1.5" r="1" />
-    <circle cx="1.5" cy="5" r="1" />
-    <circle cx="4.5" cy="5" r="1" />
-    <circle cx="1.5" cy="8.5" r="1" />
-    <circle cx="4.5" cy="8.5" r="1" />
-    <circle cx="1.5" cy="12" r="1" />
-    <circle cx="4.5" cy="12" r="1" />
-  </svg>
-);
 
 const PENCIL_ICON = (
   <svg viewBox="0 0 12 12">
@@ -24,11 +12,6 @@ const PENCIL_ICON = (
   </svg>
 );
 
-const DELETE_ICON = (
-  <svg viewBox="0 0 12 12">
-    <path d="M3 3l6 6M9 3l-6 6" />
-  </svg>
-);
 
 export interface FavoriteRowProps {
   favorite: StoredFavorite;
@@ -135,7 +118,7 @@ export function FavoriteRow({
         aria-disabled={gripInert || undefined}
         {...(gripInert ? { tabIndex: -1 } : dragHandleProps)}
       >
-        {GRIP_ICON}
+        <GripIcon />
       </button>
 
       <button
@@ -205,7 +188,7 @@ export function FavoriteRow({
             onDelete();
           }}
         >
-          {DELETE_ICON}
+          <DeleteIcon />
         </button>
       </div>
     </div>
