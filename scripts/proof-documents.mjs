@@ -274,6 +274,17 @@ for (const [name, cellClass, overrides, box] of shadowCells) {
   cell(`${name}-48`, cellClass, 48, overrides, box ?? null);
 }
 
+// A faked-bold outline around a zero-width joiner, which draws nothing: its
+// contour outline once drew the font's .notdef box there. A class of its own.
+cell("faked-bold-outline-joiner-48", "faked-bold-joiner", 48, {
+  text: `Ham${String.fromCodePoint(0x200d)}burg`,
+  fontFamily: FONTS.albertus.family,
+  fontWeight: "bold",
+  fill: `${RED}80`,
+  stroke: `${BLUE}ff`,
+  strokeWidth: 2,
+});
+
 function rotatedBounds(width, height, degrees) {
   const angle = (degrees * Math.PI) / 180;
   const cos = Math.cos(angle);
