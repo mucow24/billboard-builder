@@ -204,7 +204,10 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
 `--cells <regex>` limits a capture or text-cells run to matching cell ids.
 The runs use their own config, `playwright.proof.config.ts`, and their files
 in `e2e/proof/` end in .proof.ts, not .spec.ts: `npm run e2e` and the gate
-never run them. In the page the
+never run them. That config draws 2D canvases (Pixi's text, the generators)
+in software (Chrome's --disable-accelerated-2d-canvas): on the GPU, Chrome's glyphs
+of about 180 to 220 px depend on what the page drew before, and two captures
+of one commit differed at glyph edges. WebGL stays on the GPU. In the page the
 capture is `exportCapture.ts` in the stage, offered on `window.__BB_TEST__`
 only with `?bb-test=1`.
 

@@ -24,4 +24,16 @@ export default defineConfig({
   // Not test-results/: that holds the last e2e run's report.
   outputDir: 'tmp/proof/test-results',
   timeout: 60 * 60_000,
+  use: {
+    ...e2eConfig.use,
+    launchOptions: {
+      ...e2eConfig.use?.launchOptions,
+      // 2D canvases (Pixi's text, the generators) drawn in software. On the
+      // GPU, Chrome draws glyphs of about 180 to 220 px from its glyph atlas
+      // in a way that depends on what the page drew before: two captures of
+      // one commit then differed by a level or two at glyph edges. WebGL,
+      // and so everything Pixi composites, stays on the GPU.
+      args: [...(e2eConfig.use?.launchOptions?.args ?? []), '--disable-accelerated-2d-canvas'],
+    },
+  },
 });
