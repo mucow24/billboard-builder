@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
-import type { CanvasPointerEvent, CanvasRendererHandle } from '../renderer/canvasRendererTypes';
+import type { StagePointerEvent, StageHandle } from './stageTypes';
 import { isCreateTool } from './interactionGeometry';
 import type { ResizeHandle } from '../../geometry/handles';
 import { type Point } from '../../geometry/transform2d';
@@ -76,7 +76,7 @@ interface UseCanvasInteractionSessionParams {
   onAddItem: (item: CanvasItem) => void;
   onSetActiveTool: (tool: CanvasTool) => void;
   onSelectPolygonVertex?: (selection: PolygonVertexSelection | null) => void;
-  stageRef: React.RefObject<CanvasRendererHandle | null>;
+  stageRef: React.RefObject<StageHandle | null>;
 }
 
 interface PendingItemGestureBase {
@@ -331,7 +331,7 @@ export function useCanvasInteractionSession({
   }, []);
 
   const getCanvasPointerFromClient = useCallback((clientX: number, clientY: number) => {
-    const containerBounds = stageRef.current?.getContainerElement()?.getBoundingClientRect();
+    const containerBounds = stageRef.current?.getCanvasElement()?.getBoundingClientRect();
     if (!containerBounds) {
       return null;
     }
@@ -342,7 +342,7 @@ export function useCanvasInteractionSession({
   }, [stageRef, viewport.panX, viewport.panY, viewport.zoom]);
 
   const isClientPointInsideStage = useCallback((clientX: number, clientY: number) => {
-    const containerBounds = stageRef.current?.getContainerElement()?.getBoundingClientRect();
+    const containerBounds = stageRef.current?.getCanvasElement()?.getBoundingClientRect();
     if (!containerBounds) {
       return false;
     }
@@ -376,21 +376,7 @@ export function useCanvasInteractionSession({
     setOwnedSelectionFrame((current) => nextOwnedSelectionFrame(current, selectedItems));
   }, [selectedItems, session?.kind]);
 
-  const getCurrentPointer = useCallback((event: MouseEvent) => {
-    if (!stageRef.current) {
-      return null;
-    }
-    const pointer = stageRef.current.getPointerPosition(event);
-    if (!pointer) {
-      return getCanvasPointerFromClient(event.clientX, event.clientY);
-    }
-    return {
-      x: (pointer.x - viewport.panX) / viewport.zoom,
-      y: (pointer.y - viewport.panY) / viewport.zoom,
-    };
-  }, [getCanvasPointerFromClient, stageRef, viewport.panX, viewport.panY, viewport.zoom]);
-
-  const getCanvasPointerFromStageEvent = useCallback((event: CanvasPointerEvent) => {
+  const getCanvasPointerFromStageEvent = useCallback((event: StagePointerEvent) => {
     if (event.viewportPointer) {
       return {
         x: (event.viewportPointer.x - viewport.panX) / viewport.zoom,
@@ -775,11 +761,11 @@ export function useCanvasInteractionSession({
       return;
     }
     if (cropSessionRef.current?.activeInteraction) {
-      const pointer = getCurrentPointer(event);
+      const pointer = getCanvasPointerFromClient(event.clientX, event.clientY);
       advanceCropInteractionAtPointer(pointer, modifiers);
       return;
     }
-    const pointer = getCurrentPointer(event);
+    const pointer = getCanvasPointerFromClient(event.clientX, event.clientY);
     advanceSessionAtPointer(pointer, modifiers);
   });
 
@@ -847,13 +833,13 @@ export function useCanvasInteractionSession({
       shiftKey: event.shiftKey,
     };
     if (cropSessionRef.current?.activeInteraction) {
-      const pointer = getCurrentPointer(event);
+      const pointer = getCanvasPointerFromClient(event.clientX, event.clientY);
       advanceCropInteractionAtPointer(pointer, modifiers);
       endCropInteraction();
       return;
     }
     if (pendingItemGestureRef.current) {
-      const pointer = getCurrentPointer(event);
+      const pointer = getCanvasPointerFromClient(event.clientX, event.clientY);
       if (commitPendingItemGesture(pointer)) {
         return;
       }
@@ -863,7 +849,7 @@ export function useCanvasInteractionSession({
       updateGuides([]);
       return;
     }
-    commitActiveSession(getCurrentPointer(event));
+    commitActiveSession(getCanvasPointerFromClient(event.clientX, event.clientY));
   });
 
   // Chromium sends a release over a disabled control (Reset crop, greyed out)
@@ -1240,8 +1226,8 @@ export function useCanvasInteractionSession({
     }
   }, [cropSessionRef, document.nodes, isItemLocked, onSelectNode, selectedNodeIds, startImageCropSession]);
 
-  const handleStageMouseDown = useCallback((event: CanvasPointerEvent) => {
-    const isCanvasSurface = event.isCanvasSurface ?? false;
+  const handleStageMouseDown = useCallback((event: StagePointerEvent) => {
+    const isCanvasSurface = event.isCanvasSurface;
     const nativeEvent = event.nativeEvent as MouseEvent;
     const pointer = getCanvasPointerFromStageEvent(event);
     // Locked items take no pointer events, so an alt-click over one arrives
@@ -1392,7 +1378,7 @@ export function useCanvasInteractionSession({
     viewport.zoom,
   ]);
 
-  const handleStageMouseUp = useCallback((event: CanvasPointerEvent) => {
+  const handleStageMouseUp = useCallback((event: StagePointerEvent) => {
     const pointer = getCanvasPointerFromStageEvent(event);
     if (pendingItemGestureRef.current && commitPendingItemGesture(pointer)) {
       return;
@@ -1407,7 +1393,7 @@ export function useCanvasInteractionSession({
   }, [clearPendingMarquee, commitActiveSession, commitPendingItemGesture, getCanvasPointerFromStageEvent, updateGuides]);
 
   const handleStagePointerMove = useCallback(
-    (event: CanvasPointerEvent) => {
+    (event: StagePointerEvent) => {
       const nativeEvent = event.nativeEvent as MouseEvent;
       // A move with no button held during a gesture: its release was lost.
       if (nativeEvent.buttons === 0 && cancelLostGesture()) {

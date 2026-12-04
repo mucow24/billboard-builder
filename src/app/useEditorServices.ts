@@ -7,8 +7,9 @@ import { favoriteFontFilesOf, startFavorites, useFavorites } from '../editor/act
 import { importImage } from '../editor/actions/fileActions';
 import { importGoogleFont } from '../editor/actions/fontActions';
 import { findMissingFonts } from '../editor/fonts/fontRegistry';
-import { captureDocumentPreview } from '../editor/io/documentPreview';
-import type { CanvasRendererHandle } from '../editor/rendering/renderer/canvasRendererTypes';
+import { previewPixelRatio } from '../editor/io/documentPreview';
+import type { ProjectDocument } from '../editor/document/documentTypes';
+import type { StageHandle } from '../editor/rendering/interaction/stageTypes';
 import { useEditorStore } from '../editor/state/store';
 import { collapseGroups, toggleInspectorTab } from '../editor/ui/shellStore';
 import { installEditorShortcuts } from './editorShortcuts';
@@ -23,13 +24,26 @@ interface UseEditorServicesArgs {
    */
   fontsReady: boolean;
   /** The renderer showing the canvas, used to draw library previews; null while there is none. */
-  getRendererHandle: () => CanvasRendererHandle | null;
+  getRendererHandle: () => StageHandle | null;
   /**
    * A modal dialog the app opened is up (the library, the Google font
    * import). It suspends the shortcuts, as a library operation under way does:
    * cut, copy and paste in it must not act on the canvas behind it.
    */
   dialogOpen?: boolean;
+}
+
+/** A small image of the canvas the stage is showing, as a PNG data URL, or null without a stage. */
+async function capturePreview(handle: StageHandle | null, document: ProjectDocument): Promise<string | null> {
+  if (!handle) return null;
+  const { width, height } = document.canvas;
+  const dataUrl = await handle.exportToDataURL({
+    contentWidth: width,
+    contentHeight: height,
+    pixelRatio: previewPixelRatio(document.canvas),
+    mimeType: 'image/png',
+  });
+  return dataUrl.startsWith('data:image/') ? dataUrl : null;
 }
 
 /** Duplicates the selection (Ctrl/Cmd+D); a duplicate's new groups are shown collapsed in Layers. */
@@ -64,9 +78,7 @@ export function useEditorServices({ dialogOpen = false, fontsReady, getRendererH
   useEffect(() => startFavorites(), []);
   useEffect(
     () =>
-      startDocumentLibrary((previewDocument) =>
-        captureDocumentPreview(getRendererHandle(), previewDocument.canvas),
-      ),
+      startDocumentLibrary((previewDocument) => capturePreview(getRendererHandle(), previewDocument)),
     [getRendererHandle],
   );
 

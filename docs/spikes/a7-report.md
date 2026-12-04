@@ -311,7 +311,7 @@ is one texel per line (decision 10), with everything else under one texel.
 - 1,135 of the 2,983 comparison rows have an empty class field (every
   minified crop and every whole-document row); every table here is built by
   cell.
-- The sprite is `src/editor/rendering/stage/PixiTextSprite.tsx`.
+- The sprite is `src/editor/rendering/stage/items/PixiTextSprite.tsx`.
 
 ## Decision 14: a text gradient with a see-through stop
 

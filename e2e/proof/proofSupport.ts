@@ -13,11 +13,12 @@ import { fileURLToPath } from 'node:url';
 
 import type { ConsoleMessage, Page } from '@playwright/test';
 
-import type { CaptureRect } from '../../src/editor/rendering/stage/exportCapture';
+import type { CaptureRect } from '../../src/editor/rendering/stage/testHarness/exportCapture';
 import { clickItem, dragEmptyCanvas } from '../support/canvas';
 import { readState } from '../support/harness';
 import { openEditorWithSavedCanvas, waitForBundledFonts } from '../support/startup';
 import { expect } from '../support/test';
+import { zoomsMatch } from './zoomMatch';
 
 export const DOCUMENTS_DIR = fileURLToPath(new URL('./documents/', import.meta.url));
 
@@ -200,7 +201,7 @@ export async function setZoom(page: Page, zoom: number): Promise<void> {
   await page.getByTestId('viewport-zoom-input').fill(String(percent));
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('viewport-zoom')).toHaveText(`Zoom: ${percent}%`);
-  await expect.poll(async () => (await readState(page)).viewport.rasterZoom, { timeout: 10_000 }).toBe(zoom);
+  await expect.poll(async () => zoomsMatch((await readState(page)).viewport.rasterZoom, zoom), { timeout: 10_000 }).toBe(true);
 }
 
 /**

@@ -250,7 +250,7 @@ side and area caps are named; the property test above.
 
 ## 3. Layering and the raster key
 
-`textRasterKey(item)` is built in the stage (`rendering/stage/textRasterKey.ts`), where
+`textRasterKey(item)` is built in the stage (`rendering/stage/items/textRasterKey.ts`), where
 `fontOutlinesVersion()` is reachable. It is the content key; resolution is not in it. Its fields
 come from an allowlist:
 

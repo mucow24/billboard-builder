@@ -38,8 +38,8 @@ All of these, or the spike fails:
    `CanvasStage.test.tsx` 621 to 653 ms, `App.integration.test.tsx` 1,184 to
    1,356 ms; Vitest's test time 1.83 to 2.01 s.
 
-`src/editor/rendering/stage/downsampledDropShadowFilter.test.ts` and
-`src/editor/rendering/stage/useFocusVeil.test.tsx` keep their `pixi.js` mocks:
+`src/editor/rendering/stage/filters/downsampledDropShadowFilter.test.ts` and
+`src/editor/rendering/stage/filters/useFocusVeil.test.tsx` keep their `pixi.js` mocks:
 each fakes one collaborator of the unit it tests, which is not what is asked
 here.
 

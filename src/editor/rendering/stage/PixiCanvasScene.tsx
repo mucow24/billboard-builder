@@ -13,24 +13,24 @@ import type {
 import type { ResizeHandle } from '../../geometry/handles';
 import { localToStage, type Point } from '../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../interaction/renderAdapter';
-import type { CanvasPointerEvent, CanvasRendererHandle } from '../renderer/canvasRendererTypes';
-import { normalizePixiEvent } from '../renderer/normalizePixiEvent';
-import { createPixiRendererHandle } from '../renderer/pixiRendererHandle';
+import type { StagePointerEvent, StageHandle } from '../interaction/stageTypes';
+import { normalizePixiEvent } from './normalizePixiEvent';
+import { createStageHandle } from './stageHandle';
 
-import { PixiImageCropContent, PixiImageCropOverlay } from './PixiImageCropOverlay';
-import { PixiItemLayer } from './PixiItemLayer';
-import type { ItemPressMode } from './PixiItemLayer';
+import { PixiImageCropContent, PixiImageCropOverlay } from './overlays/PixiImageCropOverlay';
+import { PixiItemLayer } from './items/PixiItemLayer';
+import type { ItemPressMode } from './items/PixiItemLayer';
 import { CHECKERBOARD_ALPHA, CHECKERBOARD_TILE_SCALE, getCheckerboardTile } from './checkerboardTile';
-import { useExportCapture } from './exportCapture';
-import { useRendererStats } from './rendererStats';
-import { trackPresses, type ItemPress } from './itemDoubleClick';
-import { useWheelKeptFromPage } from './keepWheelFromPage';
+import { useExportCapture } from './testHarness/exportCapture';
+import { useRendererStats } from './testHarness/rendererStats';
+import { trackPresses, type ItemPress } from './items/itemDoubleClick';
+import { useWheelKeptFromPage } from './viewport/keepWheelFromPage';
 import { useBubblePhaseHandler } from './useBubblePhaseHandler';
-import { PixiHoverOutline, PixiSelectionOverlay } from './PixiSelectionOverlay';
-import type { HoverOutline } from './hoverOutline';
+import { PixiHoverOutline, PixiSelectionOverlay } from './overlays/PixiSelectionOverlay';
+import type { HoverOutline } from './overlays/hoverOutline';
 import { BACKDROP_SIZE, CANVAS_SURFACE_FILL } from './renderConstants';
-import { useDevicePixelRatio } from './useDevicePixelRatio';
-import { useFocusVeil } from './useFocusVeil';
+import { useDevicePixelRatio } from './viewport/useDevicePixelRatio';
+import { useFocusVeil } from './filters/useFocusVeil';
 
 // Register PixiJS components for @pixi/react's JSX.
 extend({ Container, Graphics, Sprite, TilingSprite });
@@ -96,7 +96,7 @@ interface PixiCanvasSceneProps {
     shiftKey: boolean,
     nativeEvent?: MouseEvent,
   ) => void;
-  onStageMouseDown: (event: CanvasPointerEvent) => void;
+  onStageMouseDown: (event: StagePointerEvent) => void;
   /** What a press on an item is for, as the editor is now (see ItemPressMode). */
   readItemPressMode: () => ItemPressMode;
   /**
@@ -106,9 +106,9 @@ interface PixiCanvasSceneProps {
    */
   readHandlesTakePress: () => boolean;
   onStageMouseLeave: () => void;
-  onStageMouseMove: (event: CanvasPointerEvent) => void;
-  onStageMouseUp: (event: CanvasPointerEvent) => void;
-  onStageWheel: (event: CanvasPointerEvent) => void;
+  onStageMouseMove: (event: StagePointerEvent) => void;
+  onStageMouseUp: (event: StagePointerEvent) => void;
+  onStageWheel: (event: StagePointerEvent) => void;
   renderedItems: RenderableCanvasItem[];
   renderedSelectedItems: RenderableCanvasItem[];
   selectedRenderedItem: RenderableCanvasItem | null;
@@ -142,7 +142,7 @@ interface PixiCanvasSceneProps {
   exposeExportCapture?: boolean;
 }
 
-export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneProps>(
+export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
   function PixiCanvasScene(
     {
       activeTool,
@@ -196,7 +196,7 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
     const exportContainerRef = useRef<PixiContainer>(null);
     const [rendererReady, setRendererReady] = useState(false);
 
-    useImperativeHandle(ref, () => createPixiRendererHandle(appRef, exportContainerRef), []);
+    useImperativeHandle(ref, () => createStageHandle(appRef, exportContainerRef), []);
 
     // Keep the renderer sized to the viewport, at the screen's pixel density
     // (which a browser zoom or a move to another monitor changes).  @pixi/react's

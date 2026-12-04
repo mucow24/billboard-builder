@@ -38,7 +38,7 @@ const workers =
 // e2e/support/googleFonts.ts).
 //
 // VITE_BB_TEST=1 compiles the read-only test harness (window.__BB_TEST__.state
-// and .point, src/editor/rendering/testHarness) into the build under test;
+// and .point, src/editor/rendering/stage/testHarness) into the build under test;
 // no other build has it (scripts/check-bundle.mjs, run by `npm run build`).
 const playwrightEnv: Record<string, string> = {
   ...process.env,

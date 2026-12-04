@@ -611,6 +611,30 @@ describe('document normalizer', () => {
     expect(normalizeProjectDocument({ version: 2, nodes: [item], fonts: [] }).nodes[0]).toEqual(item);
   });
 
+  // What happens today, recorded for PR 11's ledger and not yet changed: an
+  // old line opens at least 1 wide (its stroke goes through clampDimension),
+  // where a line saved as an open polygon keeps any width down to
+  // MIN_LINE_STROKE_WIDTH. The corpus file legacy-line.json records the same.
+  it('opens an old line thinner than 1 at 1, where a line saved as a polygon keeps its width', () => {
+    const oldLine = {
+      ...createRectangleItem({ id: 'thin-old-line', x: 10, y: 20, width: 90, height: 30 }),
+      kind: 'line',
+      stroke: '#ffffffff',
+      strokeWidth: 0.5,
+    };
+    const newLine = createLineItem({ id: 'thin-new-line', stroke: '#ffffffff', strokeWidth: 0.5 });
+
+    const [openedOld, openedNew] = normalizeProjectDocument({
+      version: 2,
+      nodes: [oldLine as never, newLine],
+      fonts: [],
+    }).nodes;
+
+    expect(openedOld).toMatchObject({ kind: 'polygon', closed: false, strokeWidth: 1 });
+    expect(openedNew).toMatchObject({ kind: 'polygon', closed: false, strokeWidth: 0.5 });
+    expect(MIN_LINE_STROKE_WIDTH).toBeLessThan(0.5);
+  });
+
   it('falls back to the box of an old line that has no start and end points', () => {
     const legacyLine = {
       ...createRectangleItem({ id: 'boxed-line', x: 10, y: 20, width: 90, height: 30 }),

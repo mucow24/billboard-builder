@@ -1,17 +1,17 @@
 /**
  * Reads the editor through its read-only test harness, `window.__BB_TEST__`'s
- * `state()` and `point()` (src/editor/rendering/testHarness), which only the
+ * `state()` and `point()` (src/editor/rendering/stage/testHarness), which only the
  * e2e build holds.
  */
 import type { Page } from '@playwright/test';
 
 // Declares `window.__BB_TEST__` for the callbacks below, which run in the page.
-import type { BBTestApi } from '../../src/editor/rendering/stage/canvasTestApi';
+import type { BBTestApi } from '../../src/editor/rendering/stage/testHarness/canvasTestApi';
 import type {
   BBTestPointUse,
   BBTestState,
   BBTestTarget,
-} from '../../src/editor/rendering/testHarness/types';
+} from '../../src/editor/rendering/stage/testHarness/types';
 
 export type { BBTestState };
 

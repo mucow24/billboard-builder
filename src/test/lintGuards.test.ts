@@ -101,9 +101,16 @@ describe('lint guards', { timeout: 60_000 }, () => {
     expect(await ruleIdsFor(code, 'src/editor/document/documentNormalizer.ts')).toContain('import/no-restricted-paths');
   });
 
+  it('reports the stage imported from interaction, and not the other way', async () => {
+    const zone = 'import/no-restricted-paths';
+    expect(await ruleIdsFor("import '../stage/stageHandle';\n", 'src/editor/rendering/interaction/selectionGeometry.ts')).toContain(zone);
+    expect(await ruleIdsFor("import '../interaction/selectionGeometry';\n", 'src/editor/rendering/stage/stageDerived.ts')).not.toContain(zone);
+    expect(await ruleIdsFor("import '../stage/stageDerived';\n", 'src/editor/rendering/interaction/interactionSession.test.ts')).not.toContain(zone);
+  });
+
   it('reports src/app imported from src/editor', async () => {
-    const code = "import '../../../app/editorStartup';\n";
-    expect(await ruleIdsFor(code, 'src/editor/rendering/stage/PixiItemLayer.tsx')).toContain('import/no-restricted-paths');
+    const code = "import '../../../../app/editorStartup';\n";
+    expect(await ruleIdsFor(code, 'src/editor/rendering/stage/items/PixiItemLayer.tsx')).toContain('import/no-restricted-paths');
   });
 
   it('reports the test helpers imported outside tests, and only there', async () => {
@@ -163,11 +170,11 @@ describe('lint guards', { timeout: 60_000 }, () => {
   });
 
   it("reports Pixi's text imported where Pixi may be, tests and types included, and nothing else of Pixi", async () => {
-    const stage = 'src/editor/rendering/stage/PixiItemLayer.tsx';
+    const stage = 'src/editor/rendering/stage/items/PixiItemLayer.tsx';
     for (const [code, filePath] of [
       ["import { Text } from 'pixi.js';\n", stage],
-      ["import { CanvasTextMetrics, Sprite } from 'pixi.js';\n", 'src/editor/rendering/stage/zoomScaledFilters.test.ts'],
-      ["import type { TextStyle } from 'pixi.js';\n", 'src/editor/rendering/renderer/pixiRendererHandle.ts'],
+      ["import { CanvasTextMetrics, Sprite } from 'pixi.js';\n", 'src/editor/rendering/stage/filters/zoomScaledFilters.test.ts'],
+      ["import type { TextStyle } from 'pixi.js';\n", 'src/editor/rendering/stage/stageHandle.ts'],
     ]) {
       expect(await ruleIdsFor(code, filePath), `${code} in ${filePath}`).toContain('no-restricted-imports');
     }
@@ -176,7 +183,7 @@ describe('lint guards', { timeout: 60_000 }, () => {
 
   it("reports Pixi's text elements in JSX", async () => {
     const code = (element: string) => `export const view = <${element} eventMode="none" />;\n`;
-    const stage = 'src/editor/rendering/stage/PixiTextSprite.tsx';
+    const stage = 'src/editor/rendering/stage/items/PixiTextSprite.tsx';
     expect(await ruleIdsFor(code('pixiText'), stage)).toContain('no-restricted-syntax');
     expect(await ruleIdsFor(code('pixiBitmapText'), stage)).toContain('no-restricted-syntax');
     expect(await ruleIdsFor(code('pixiSprite'), stage)).not.toContain('no-restricted-syntax');
@@ -278,7 +285,7 @@ describe('lint guards', { timeout: 60_000 }, () => {
       },
       ruleFilter: ({ ruleId }) => ruleId === 'no-restricted-imports',
     });
-    const results = await pixiBan.lintFiles(pixiDebt);
+    const results = pixiDebt.length === 0 ? [] : await pixiBan.lintFiles(pixiDebt);
     expect(results).toHaveLength(pixiDebt.length);
     const stale = results.filter((result) => result.messages.length === 0);
     expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);

@@ -1,4 +1,4 @@
-import { copyCanvasToClipboard, downloadCanvasAsPng } from '../io/exportPng';
+import { copyPngToClipboard as writePngToClipboard, downloadPng } from '../io/exportPng';
 import { downloadBlob } from '../io/download';
 import { runSvgExport } from '../io/svg/browserSvgExport';
 import { formatSvgExportWarnings } from '../io/svg/svgExportMessages';
@@ -8,10 +8,13 @@ import { downloadProject } from '../io/projectFile';
 import { createImageItem, DEFAULT_CANVAS_NAME } from '../document/documentDefaults';
 import { useEditorStore } from '../state/store';
 import { clearError, reportError } from './appStatus';
+import { refuseBrokenImages } from './brokenImages';
 import { getErrorMessage } from './errorUtils';
 
-/** The renderer showing the canvas, as the PNG export reads it. */
-type CanvasRendererHandle = Parameters<typeof downloadCanvasAsPng>[0];
+/** The stage showing the canvas, as the PNG export reads it (`StageHandle`). */
+interface CanvasPngSource {
+  exportToDataURL(options: { contentWidth: number; contentHeight: number; pixelRatio: number; mimeType: string }): Promise<string>;
+}
 
 /*
  * Bringing images in and getting the canvas out as a file: each works on the
@@ -59,15 +62,31 @@ export async function importImageFiles(files: FileList | null) {
   await importImage(file);
 }
 
+/**
+ * The canvas as a PNG data URL, one image pixel per canvas pixel. Refuses,
+ * saying which, when an image the canvas shows could not be loaded: checked
+ * after the export, which waits for the images still loading to settle.
+ */
+async function canvasPng(handle: CanvasPngSource): Promise<string> {
+  const document = currentDocument();
+  const dataUrl = await handle.exportToDataURL({
+    contentWidth: document.canvas.width,
+    contentHeight: document.canvas.height,
+    pixelRatio: 1,
+    mimeType: 'image/png',
+  });
+  refuseBrokenImages(document);
+  return dataUrl;
+}
+
 /** Export > PNG: downloads what `handle` draws. False when there is no renderer or it failed. */
-export async function exportPng(handle: CanvasRendererHandle | null): Promise<boolean> {
+export async function exportPng(handle: CanvasPngSource | null): Promise<boolean> {
   if (!handle) {
     return false;
   }
   clearError();
   try {
-    const { canvas } = currentDocument();
-    await downloadCanvasAsPng(handle, canvas.width, canvas.height, `${documentBasename()}.png`);
+    downloadPng(await canvasPng(handle), `${documentBasename()}.png`);
     return true;
   } catch (error) {
     reportError(`Failed to export PNG: ${getErrorMessage(error, 'Unknown error.')}`);
@@ -76,14 +95,13 @@ export async function exportPng(handle: CanvasRendererHandle | null): Promise<bo
 }
 
 /** Export > Copy to clipboard. False when there is no renderer or it failed. */
-export async function copyPngToClipboard(handle: CanvasRendererHandle | null): Promise<boolean> {
+export async function copyPngToClipboard(handle: CanvasPngSource | null): Promise<boolean> {
   if (!handle) {
     return false;
   }
   clearError();
   try {
-    const { canvas } = currentDocument();
-    await copyCanvasToClipboard(handle, canvas.width, canvas.height);
+    await writePngToClipboard(await canvasPng(handle));
     return true;
   } catch (error) {
     reportError(`Failed to copy to clipboard: ${getErrorMessage(error, 'Unknown error.')}`);
@@ -94,12 +112,13 @@ export async function copyPngToClipboard(handle: CanvasRendererHandle | null): P
 /**
  * Export > SVG, from the document model (not the renderer). If any text layer
  * cannot be vectorized the export is blocked and the layers are named, rather
- * than shipping a degraded file.
+ * than shipping a degraded file; so it is when an image could not be loaded.
  */
 export async function exportSvg(): Promise<boolean> {
   clearError();
   try {
     const document = currentDocument();
+    refuseBrokenImages(document);
     const { svg, warnings } = await runSvgExport(document);
     if (warnings.length > 0) {
       reportError(formatSvgExportWarnings(warnings));
