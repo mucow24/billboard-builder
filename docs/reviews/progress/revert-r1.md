@@ -14,3 +14,30 @@ win where they differ. R2 (the old path's bugs) follows after this merges.
 | (5) E2E specs back | this commit | `editor.text-rendering.spec.ts` and `editor.late-fonts.spec.ts` as at `807fe44d^` (only PRs 262 and 265 touched them since): reference renders by the texture's baseline plus a whole-texel shift; late fonts count `fillText` per line. Typecheck of `e2e`, ESLint on both. Not yet run in a browser. | |
 | (6) Docs | this commit | `ARCHITECTURE.md`: line breaking follows Pixi's `wordWrap` again (the comparison test named), the rasteriser's section replaced by Pixi's text path (`PixiTextContent`, `pixiTextLayers`, padding, resolution with no area cap, gradients and decision 14's pattern, the limits that come back), rich text, decorations, outline and faked-bold paragraphs as at `807fe44d^` with today's paths, texture owners. `a6-rasteriser-types.md`, `a6-proof.md`, `a7-report.md`, `a8-report.md`: a "Superseded" note at the top, nothing deleted; `docs.test.ts` does not scan a document so marked (a record, as `docs/reviews/` is). `0.12-text-perf-baseline.md` names `registerTextCanvas`. `pr-06.md` closes with a pointer here. Docs test (8 passed). | Decision for the coordinator: the docs test now skips superseded documents (3 lines); the alternative was moving four cited records under `docs/reviews/`. |
 | (7) Proof kit | this commit | `SCREEN_VIEWS`: the text matrix at 100% (`zoom1`, centre (1400, 4700): gradients opaque and see-through, outlines, shadows, faked bold). `proof:perf`: `stallMs`, every gap between frames longer than one vsync (1000/60 ms) added up, beside `frameMs`, `gapMs`, `workMs` (B13's whole wait). `proof-kit.md` and the proof config's comment say so and no longer name the rasteriser. Typecheck of `e2e`, ESLint on `e2e/proof`. | The kit changed: a capture twice on one commit is due before it is trusted. |
+| Checks at `68fd60e5` | none | Typecheck (both projects), `npm run lint`, `knip` both ways, vitest on `src/editor/text`, `io`, `rendering`, `fonts` and `src/test` (123 files, 1616 tests). Net lines against `origin/main` (`--no-renames`), production under `src`: +1,657 -1,742 raw (-85), -127 code; of it decision 14 is +215 raw (about +120 code). Tests -978 raw. | Full `npm test`, the e2e suite and the proof not yet run. |
+
+## PR description (draft)
+
+## Problem
+
+The text switch (PRs 262 and 265) replaced Pixi's text with our own rasteriser, and Mike has
+decided to go back: Pixi's text should draw text again, exactly as it did before the switch.
+
+## What this does
+
+- Ports `807fe44d^`'s Pixi text code into `stage/items/` (`pixiTextLayers.ts`,
+  `PixiTextContent.tsx`) and restores its helpers; the tagged shadow and the faked-bold outline
+  take their textures through `useCanvasImage` (PR 264's ownership rule).
+- Deletes the rasteriser, its tests, `measureInk` and the lint ban on Pixi's text; Pixi wraps
+  plain text again and the comparison with its `wordWrap` is back.
+- Decision 14, its own commit: a text gradient with a see-through colour is drawn as a
+  `FillPattern` of a strip, since Pixi's canvas text drops gradient alpha.
+- Keeps everything else of PRs 262 and 265, and all of PRs 264 and 12.
+- Docs: ARCHITECTURE's text sections; the A6 to A8 records marked superseded.
+
+## Proof
+
+To come: captures of `807fe44d^` and of this branch, equal except the joiner cell, the
+see-through gradient cells and the broken-image region; the perf probe for B13.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
