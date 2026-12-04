@@ -6,15 +6,15 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 
 // The layer table: each directory of src/editor, and the directories of
-// src/editor its files may import. Read as an order: color, generators,
-// document, geometry, core, state, fonts, persistence and text; then io; then
-// actions, which may import io (export, import, library previews) and which io
-// never imports; then rendering and ui side by side, never importing each
-// other, ui importing actions; then src/app, which may import everything.
-// actions never imports rendering: a rendering handle an action needs, such as
-// the stage the PNG export draws from, is passed to it as an argument. input
-// is a leaf that only rendering, ui and app use. Lint enforces it with the
-// zones built below, test files included.
+// src/editor its files may import. It is not an order: each directory has its
+// own list (io may not import core or state, for one). rendering and ui never
+// import each other; ui imports actions, which may import io (export, import,
+// library previews) and which io never imports. actions never imports
+// rendering: a rendering handle an action needs, such as the stage the PNG
+// export draws from, is passed to it as an argument. input is a leaf that only
+// rendering, ui and app use. src/app may import everything. Lint enforces it
+// with the zones built below, test files included; ARCHITECTURE.md's map shows
+// the same table (src/test/docs.test.ts checks it).
 export const layerTable = {
   color: [],
   generators: ['color'],

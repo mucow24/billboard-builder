@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
@@ -363,6 +363,39 @@ describe('living documents', () => {
     );
     const missing = Object.keys(packageJson.scripts).filter((script) => !LIFECYCLE_SCRIPTS.has(script) && !listed.has(script));
     expect(missing).toEqual([]);
+  });
+
+  // ARCHITECTURE.md is a map: decisions go to docs/. The gesture section is
+  // left out of the count until step 4.5 rewrites it.
+  it('keep ARCHITECTURE.md to 1,500 words outside its Interaction section', () => {
+    const lines = docs.find((doc) => doc.path === 'ARCHITECTURE.md')!.lines;
+    const interaction = lines.indexOf('## Interaction');
+    const counted = interaction === -1 ? lines : lines.slice(0, interaction);
+    const words = counted.join(' ').split(/\s+/).filter((word) => word !== '').length;
+    expect(words).toBeLessThanOrEqual(1500);
+  });
+
+  it("map in ARCHITECTURE.md every directory of src/editor, with the imports eslint.config.js's layerTable allows", async () => {
+    const { layerTable } = (await import(/* @vite-ignore */ pathToFileURL(join(repoRoot, 'eslint.config.js')).href)) as {
+      layerTable: Record<string, string[]>;
+    };
+    const lines = docs.find((doc) => doc.path === 'ARCHITECTURE.md')!.lines;
+    const map = new Map<string, string>();
+    for (const text of lines) {
+      const match = text.match(/^\| `([\w/]+)` \| .+ \| (.+) \|$/);
+      if (match) {
+        map.set(match[1], match[2]);
+      }
+    }
+    const onDisk = readdirSync(join(repoRoot, 'src/editor'), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+    expect([...map.keys()].sort()).toEqual([...onDisk, 'src/app'].sort());
+    expect(map.get('src/app')).toBe('everything');
+    const imports = (cell: string) => (cell === 'nothing' ? [] : cell.split(', ').map((name) => name.replace(/`/g, '')));
+    const mapped = Object.fromEntries(onDisk.map((directory) => [directory, imports(map.get(directory) ?? '')]));
+    const table = Object.fromEntries(onDisk.map((directory) => [directory, layerTable[directory]]));
+    expect(mapped).toEqual(table);
   });
 
   it("show README's keyboard tables exactly as the shortcut lists have them", () => {
