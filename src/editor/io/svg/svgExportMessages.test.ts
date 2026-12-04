@@ -81,6 +81,8 @@ describe('formatSvgExportWarnings', () => {
       'font-missing': true,
       'fallback-unavailable': true,
       'shaper-unavailable': true,
+      'right-to-left': true,
+      'missing-glyphs': true,
     } satisfies Record<OutlineUnavailableReason, true>) as OutlineUnavailableReason[];
 
     for (const reason of reasons) {

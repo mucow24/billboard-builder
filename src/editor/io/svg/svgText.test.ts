@@ -1,4 +1,5 @@
 // @vitest-environment node
+import * as opentype from 'opentype.js';
 import { describe, expect, it } from 'vitest';
 
 import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
@@ -25,7 +26,10 @@ describe('text layers exported as glyph outlines', () => {
     { file: 'Modernia.otf', fontSize: 42 },
   ])('writes a path that reads to its end for $file at $fontSize px', async ({ file, fontSize }) => {
     registerTestFont('Bundled', {}, { bytes: loadBundledFontBytes(file) });
-    const layer = createTextItem({ text: PRINTABLE_ASCII, fontFamily: 'Bundled', fontSize });
+    // Only what the font has: a character it lacks is refused (decision 13).
+    const font = opentype.parse(loadBundledFontBytes(file));
+    const text = [...PRINTABLE_ASCII].filter((ch) => font.hasChar(ch)).join('');
+    const layer = createTextItem({ text, fontFamily: 'Bundled', fontSize });
 
     const { svg, warnings } = await exportToSvg(
       { ...createDefaultProjectDocument(), nodes: [layer] },
@@ -40,7 +44,7 @@ describe('text layers exported as glyph outlines', () => {
     const commands = parsePathData(paths[0]);
     // No character was dropped: every glyph's outline starts with a move.
     expect(commands.filter((command) => command.type === 'M').length).toBeGreaterThanOrEqual(
-      PRINTABLE_ASCII.length,
+      text.length,
     );
   });
 });

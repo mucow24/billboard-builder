@@ -1,0 +1,75 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
+import { EMOJI_FALLBACK_FAMILY } from '../../document/emojiFallbackFamily';
+import { loadBundledFontBytes } from '../../../test/bundledFonts';
+import { registerTestFont } from '../../../test/registerTestFont';
+import { fakeMeasurer, fakeRasterizer } from '../../../test/svgExportFakes';
+import { _resetFontOutlines } from '../../text/fontOutlines';
+import { exportToSvg } from './exportToSvg';
+
+const cp = (...codes: number[]) => String.fromCodePoint(...codes);
+const deps = { measurer: fakeMeasurer, rasterizer: fakeRasterizer };
+const paths = (svg: string) => [...svg.matchAll(/<path d="([^"]+)"/g)].map((match) => match[1]);
+
+function registerBundled(family: string, file: string) {
+  registerTestFont(family, { sourceName: file }, { bytes: loadBundledFontBytes(file) });
+}
+
+async function exportText(family: string, text: string) {
+  const layer = createTextItem({ id: 'layer', name: 'Layer', text, fontFamily: family, fontSize: 80 });
+  return exportToSvg({ ...createDefaultProjectDocument(), nodes: [layer] }, deps);
+}
+
+beforeEach(() => {
+  _resetFontOutlines();
+  registerBundled(EMOJI_FALLBACK_FAMILY, 'NotoEmoji-Regular.ttf');
+});
+
+// Decision 13 of the plan: what the export would draw wrongly, it refuses.
+describe('SVG export refuses', () => {
+  it('right-to-left text, which it would lay out mirrored', async () => {
+    registerBundled('Rubik Vinyl', 'RubikVinyl-Regular.ttf');
+    const { svg, warnings } = await exportText('Rubik Vinyl', `abc ${cp(0x5e9, 0x5dc, 0x5d5, 0x5dd)} 123`);
+    expect(warnings).toEqual([
+      expect.objectContaining({ itemId: 'layer', fontFamily: 'Rubik Vinyl', reason: 'right-to-left' }),
+    ]);
+    expect(paths(svg)).toEqual([]);
+  });
+
+  it('text that a right-to-left mark turns around', async () => {
+    registerBundled('Barlow', 'Barlow-Regular.ttf');
+    const { warnings } = await exportText('Barlow', `ab${cp(0x200f)}c`);
+    expect(warnings).toEqual([expect.objectContaining({ reason: 'right-to-left' })]);
+  });
+
+  it('a character neither the font nor the emoji fallback has a glyph for', async () => {
+    registerBundled('Barlow', 'Barlow-Regular.ttf');
+    const { svg, warnings } = await exportText('Barlow', `a${cp(0xe01)}b`);
+    expect(warnings).toEqual([
+      expect.objectContaining({ itemId: 'layer', fontFamily: 'Barlow', reason: 'missing-glyphs' }),
+    ]);
+    expect(paths(svg)).toEqual([]);
+  });
+});
+
+describe('SVG export does not refuse', () => {
+  it('characters that leave no ink, and spaces, that the font lacks', async () => {
+    registerBundled('AROW', 'AROW.otf');
+    const { warnings } = await exportText('AROW', `a${cp(0x2009)}b f${cp(0x200d)}i`);
+    expect(warnings).toEqual([]);
+  });
+
+  it('emoji the fallback draws', async () => {
+    registerBundled('Barlow', 'Barlow-Regular.ttf');
+    const { svg, warnings } = await exportText('Barlow', `ok ${cp(0x1f600)}`);
+    expect(warnings).toEqual([]);
+    expect(paths(svg).length).toBeGreaterThan(0);
+  });
+
+  it('a letter the font draws from a base and a mark it has', async () => {
+    registerBundled('Instrument Serif', 'InstrumentSerif-Regular.ttf');
+    const { warnings } = await exportText('Instrument Serif', `${cp(0x163)}ara`);
+    expect(warnings).toEqual([]);
+  });
+});

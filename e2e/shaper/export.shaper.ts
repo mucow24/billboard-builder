@@ -22,8 +22,8 @@ test('loads the text shaper and exports text as SVG', async ({ page }) => {
       createTextFixture({
         id: 'shaped',
         name: 'shaped',
-        // A ligature, and a letter the font draws from a base and a mark.
-        text: `office ${String.fromCodePoint(0x163)}`,
+        // Ligatures.
+        text: 'office waffle',
         fontFamily: albertus.family,
         fontSize: 120,
         x: 40,

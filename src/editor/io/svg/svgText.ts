@@ -53,16 +53,18 @@ export function textSvg(
 ): string {
   const layout = layoutText(item, getRenderBox(item), deps.measurer);
   const outline = outlineText(item, layout, deps.fontOutlines, deps.measurer);
-  if (!outline.ok) {
+  const refused = outline.ok ? outline.unexportable : outline;
+  if (refused) {
     warnings.push({
       kind: 'unvectorizable-text',
       itemId: item.id,
       itemName: item.name,
-      fontFamily: outline.fontFamily,
-      reason: outline.reason,
+      fontFamily: refused.fontFamily,
+      reason: refused.reason,
     });
     return '';
   }
+  if (!outline.ok) return '';
 
   // The item's own fill spans the item's box, and is defined once however
   // many pieces take it.
