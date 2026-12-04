@@ -2,37 +2,45 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  assertFocusNotInToolbarOrInputs,
-  assertNoDocumentTextSelection,
-  canvasPointsToPage,
-  clickEmptyCanvas,
-  clickItem,
-  clickLayerRow,
-  clickToolbarPopoverItem,
-  createGroupNodeFixture,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
   createLineFixture,
   createMixedShapeLineGroupFixture,
   createProjectDocument,
   createRectangleFixture,
   createSimpleGroupFixture,
   createTextFixture,
+  savedLineEnds,
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import {
+  clickEmptyCanvas,
+  clickItem,
   doubleClickCanvas,
   doubleClickItem,
-  dragCanvasHookToPoint,
   dragEmptyCanvas,
+  dragHandleToCanvasPoint,
   dragItemTo,
-  openFreshEditor,
+  dragSelectionFrameTo,
+} from './support/canvas';
+import {
+  assertFocusNotInToolbarOrInputs,
+  assertNoDocumentTextSelection,
+  clickLayerRow,
+  clickToolbarPopoverItem,
   openLayersTab,
   openPropertiesTab,
-  readRenderSnapshot,
-  readStageDebug,
-  saveAndReadProject,
-  savedLineEnds,
-  setCanvasTestHooksEnabled,
-  uploadProject,
-} from './support/editor';
-import { rotatePoint } from './support/rotatedGroups';
+} from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
+import {
+  canvasPointsToPage,
+  hasGroupOverlay,
+  hasLineHandles,
+  hasShapeHandles,
+  pointOf,
+  readState,
+} from './support/harness';
+import { frameCenter, localToStage, pointForHandle } from './support/rotatedGroups';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
@@ -76,25 +84,6 @@ function expectSavedNode(project: Record<string, unknown>, nodeId: string): Save
   return found;
 }
 
-function frameCenter(frame: NonNullable<Awaited<ReturnType<typeof readStageDebug>>['groupFrame']>) {
-  return {
-    x: frame.x + frame.width / 2,
-    y: frame.y + frame.height / 2,
-  };
-}
-
-function groupHandlePoint(
-  frame: NonNullable<Awaited<ReturnType<typeof readStageDebug>>['groupFrame']>,
-  handle: 'middle-right' | 'bottom-right',
-) {
-  const center = frameCenter(frame);
-  const local =
-    handle === 'middle-right'
-      ? { x: frame.x + frame.width, y: frame.y + frame.height / 2 }
-      : { x: frame.x + frame.width, y: frame.y + frame.height };
-  return rotatePoint(local, center, frame.rotation);
-}
-
 /** A real mouse click at a point given in canvas coordinates. */
 async function clickCanvasPoint(page: Page, point: { x: number; y: number }) {
   const [target] = await canvasPointsToPage(page, [point]);
@@ -106,26 +95,27 @@ async function clickCanvasPoint(page: Page, point: { x: number; y: number }) {
  * turned to `degrees`.
  */
 async function dragGroupRotaterTo(page: Page, degrees: number) {
-  const stageDebug = await readStageDebug(page);
-  const frame = stageDebug.groupFrame;
-  const rotater = stageDebug.groupRotaterViewportPoint;
-  const stageRoot = await page.getByTestId('canvas-stage-root').boundingBox();
-  if (!frame || !rotater || !stageRoot) {
+  const frame = (await readState(page)).groupFrame;
+  if (!frame) {
     throw new Error('Expected a selection frame with a rotater.');
   }
+  // Where the scene draws the rotater; fails if a panel covers it.
+  const rotater = await pointOf(page, 'group-handle:rotater');
   const center = frameCenter(frame);
   const [destination] = await canvasPointsToPage(page, [
-    rotatePoint({ x: center.x, y: center.y - frame.height / 2 - 60 }, center, degrees),
+    localToStage({ x: 0, y: -frame.height / 2 - 60 }, center, degrees),
   ]);
-  await page.mouse.move(stageRoot.x + rotater.x, stageRoot.y + rotater.y);
+  await page.mouse.move(rotater.x, rotater.y);
   await page.mouse.down();
+  // The press reached the rotater, not the item or panel beside it.
+  expect((await readState(page)).lastPressTarget).toBe('group-handle:rotater');
   await page.mouse.move(destination.x, destination.y, { steps: 12 });
   await page.mouse.up();
 }
 
 /** The selection frame as the stage reports it; fails when there is none. */
 async function readGroupFrame(page: Page) {
-  const frame = (await readStageDebug(page)).groupFrame;
+  const frame = (await readState(page)).groupFrame;
   if (!frame) {
     throw new Error('Expected a frame around the selection.');
   }
@@ -146,13 +136,13 @@ async function marqueeSelectPair(page: Page) {
   await page.mouse.move(marqueeEnd.x, marqueeEnd.y, { steps: 8 });
   await page.mouse.up();
   await expect
-    .poll(async () => [...(await readRenderSnapshot(page)).selectedNodeIds].sort())
+    .poll(async () => [...(await readState(page)).selectedNodeIds].sort())
     .toEqual(['pair-left', 'pair-right']);
 }
 
 
 test.describe('editor groups', () => {
-  test('GD-11 GD-12 GD-13 groups and ungroups sibling nodes through the real toolbar and keyboard flows', async ({
+  test('KB-05 groups and ungroups sibling nodes through the real toolbar and keyboard flows', async ({
     page,
   }) => {
     const alpha = createRectangleFixture({
@@ -222,7 +212,6 @@ test.describe('editor groups', () => {
   }) => {
     await openFreshEditor(page);
     await uploadProject(page, createSimpleGroupFixture(), 'pickup-group.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await dragItemTo(page, 'group-rect-1', 330, 280);
 
@@ -232,9 +221,9 @@ test.describe('editor groups', () => {
     await openPropertiesTab(page);
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toBeVisible();
 
-    const stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasGroupOverlay).toBe(true);
-    expect(stageDebug.hasShapeHandles).toBe(false);
+    const state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(true);
+    expect(hasShapeHandles(state)).toBe(false);
 
     const savedProject = await saveAndReadProject(page);
     expect(Number(expectSavedNode(savedProject, 'group-rect-1').x)).toBeGreaterThan(240);
@@ -243,12 +232,11 @@ test.describe('editor groups', () => {
     expect(Number(expectSavedNode(savedProject, 'group-rect-2').y)).toBeGreaterThan(280);
   });
 
-  test('GT-11 GD-15 keeps a selected group on single-click, drags it as a unit, and drills into a child on double-click', async ({
+  test('GT-04 GT-11 GD-15 keeps a selected group on single-click, drags it as a unit, and drills into a child on double-click', async ({
     page,
   }) => {
     await openFreshEditor(page);
     await uploadProject(page, createSimpleGroupFixture(), 'selected-group-click-drag-drill.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'group-rect-1');
     await openLayersTab(page);
@@ -275,7 +263,7 @@ test.describe('editor groups', () => {
     await expectActiveLayerLabel(page, 'Rectangle');
   });
 
-  test('GD-01 GD-02 GD-04 GD-05 GD-06 GD-07 CS-01 KB-11 UI-01 UI-04 selects from the canvas, drills into nested descendants, clears, and escapes back out', async ({
+  test('NI-10 GD-01 GD-02 GD-04 GD-05 GD-06 GD-07 CS-01 KB-11 UI-01 UI-04 selects from the canvas, drills into nested descendants, clears, and escapes back out', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([
@@ -317,7 +305,6 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'nested-groups.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'outer-rect');
     await openLayersTab(page);
@@ -328,12 +315,12 @@ test.describe('editor groups', () => {
     // rotater) and no child's own handles. Canvas affordances have no DOM, so
     // the debug state is the check: the handle and rotater points are null
     // when the overlay is drawn as an outline only.
-    const groupStageDebug = await readStageDebug(page);
-    expect(groupStageDebug.hasGroupOverlay).toBe(true);
-    expect(Object.keys(groupStageDebug.groupHandleViewportPoints ?? {})).toHaveLength(8);
-    expect(groupStageDebug.groupRotaterViewportPoint).toBeTruthy();
-    expect(groupStageDebug.hasShapeHandles).toBe(false);
-    expect(groupStageDebug.hasLineHandles).toBe(false);
+    const groupState = await readState(page);
+    expect(hasGroupOverlay(groupState)).toBe(true);
+    expect(Object.keys(groupState.groupHandleViewportPoints ?? {})).toHaveLength(8);
+    expect(groupState.groupRotaterViewportPoint).toBeTruthy();
+    expect(hasShapeHandles(groupState)).toBe(false);
+    expect(hasLineHandles(groupState)).toBe(false);
 
     await doubleClickItem(page, 'inner-rect');
     await openLayersTab(page);
@@ -350,14 +337,14 @@ test.describe('editor groups', () => {
     await expect(page.getByLabel('Fill', { exact: true })).toBeVisible();
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toHaveCount(0);
     // subgroupOutlineFrames is only verifiable via debug state (no DOM element)
-    const stageDebug = await readStageDebug(page);
-    expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+    const state = await readState(page);
+    expect(state.subgroupOutlineFrames ?? []).toHaveLength(1);
     // UI-04: the nested child gets its own handles, the group overlay is gone,
     // and the one outline is its parent's (Inner Group, from x 340), not the
     // outer group's (from x 120).
-    expect(stageDebug.hasShapeHandles).toBe(true);
-    expect(stageDebug.hasGroupOverlay).toBe(false);
-    expect(stageDebug.subgroupOutlineFrames?.[0]?.x ?? 0).toBeGreaterThan(300);
+    expect(hasShapeHandles(state)).toBe(true);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(state.subgroupOutlineFrames?.[0]?.x ?? 0).toBeGreaterThan(300);
 
     await clickEmptyCanvas(page, { x: 40, y: 40 });
     await expect(page.locator('.layer-row.active')).toHaveCount(0);
@@ -412,7 +399,6 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'grouped-text.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await doubleClickItem(page, 'text-drill-child');
 
@@ -424,34 +410,34 @@ test.describe('editor groups', () => {
     await expect(page.getByLabel('Text content')).toBeVisible();
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toHaveCount(0);
 
-    const stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasGroupOverlay).toBe(false);
-    expect(stageDebug.hasShapeHandles).toBe(true);
-    expect(stageDebug.hasLineHandles).toBe(false);
-    expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+    const state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasShapeHandles(state)).toBe(true);
+    expect(hasLineHandles(state)).toBe(false);
+    expect(state.subgroupOutlineFrames ?? []).toHaveLength(1);
   });
 
   test('GD-09 UI-02 drills into a grouped child through the direct item-hit path', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(page, createSimpleGroupFixture(), 'group-drill-item-hit.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'group-rect-1');
     await openLayersTab(page);
     await expectActiveLayerLabel(page, 'Simple Group');
 
     await doubleClickItem(page, 'group-rect-1');
-    const stageDebug = await readStageDebug(page);
+    const state = await readState(page);
 
     await openLayersTab(page);
     await expectActiveLayerLabel(page, 'Rectangle');
     await openPropertiesTab(page);
     await expect(page.getByLabel('Fill', { exact: true })).toBeVisible();
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toHaveCount(0);
-    expect(stageDebug.hasGroupOverlay).toBe(false);
-    expect(stageDebug.hasShapeHandles).toBe(true);
-    expect(stageDebug.hasLineHandles).toBe(false);
-    expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasShapeHandles(state)).toBe(true);
+    expect(state.lastDrilldownSource).toBe('item-hit');
+    expect(hasLineHandles(state)).toBe(false);
+    expect(state.subgroupOutlineFrames ?? []).toHaveLength(1);
   });
 
   test('GD-14 drills into a grouped child through the direct item-hit path when the child hit is fully off-canvas', async ({ page }) => {
@@ -486,24 +472,23 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'group-drill-off-canvas.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'visible-group-child');
     await openLayersTab(page);
     await expectActiveLayerLabel(page, 'Off Canvas Group');
 
     await doubleClickItem(page, 'off-canvas-group-child');
-    const stageDebug = await readStageDebug(page);
+    const state = await readState(page);
 
     await openPropertiesTab(page);
     await expect(page.getByLabel('Fill', { exact: true })).toBeVisible();
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toHaveCount(0);
-    expect(stageDebug.selectedItems?.map((item) => item.id)).toEqual(['off-canvas-group-child']);
-    expect(stageDebug.lastDrilldownSource).toBe('item-hit');
-    expect(stageDebug.hasGroupOverlay).toBe(false);
-    expect(stageDebug.hasShapeHandles).toBe(true);
-    expect(stageDebug.hasLineHandles).toBe(false);
-    expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+    expect(state.selectedItems?.map((item) => item.id)).toEqual(['off-canvas-group-child']);
+    expect(state.lastDrilldownSource).toBe('item-hit');
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasShapeHandles(state)).toBe(true);
+    expect(hasLineHandles(state)).toBe(false);
+    expect(state.subgroupOutlineFrames ?? []).toHaveLength(1);
   });
 
   test('GD-10 drills into a grouped child through the stage-surface fallback path', async ({ page }) => {
@@ -540,25 +525,28 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'group-drill-stage-surface.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'fallback-rect');
     await openLayersTab(page);
     await expectActiveLayerLabel(page, 'Fallback Group');
 
-    // This point misses the rendered stroke but remains inside the line's
-    // descendant-resolvable bounds, so the stage-surface drill-in path owns it.
-    await doubleClickCanvas(page, { x: 320, y: 228 });
-    const stageDebug = await readStageDebug(page);
+    // This point is inside the line's padded box but about 54 canvas units off
+    // its stroke, outside the corridor a press on the line takes (12 screen
+    // pixels), and away from the group frame's handles, so no item takes the
+    // press and the stage-surface drill-in path owns it. (320,228), 24 units
+    // off, was inside the corridor and went through the item-hit path.
+    await doubleClickCanvas(page, { x: 190, y: 278 });
+    const state = await readState(page);
+    expect(state.lastDrilldownSource).toBe('stage-surface');
 
     await openLayersTab(page);
     await expectActiveLayerLabel(page, 'Line');
     await openPropertiesTab(page);
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toHaveCount(0);
-    expect(stageDebug.hasGroupOverlay).toBe(false);
-    expect(stageDebug.hasShapeHandles).toBe(false);
-    expect(stageDebug.hasLineHandles).toBe(true);
-    expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasShapeHandles(state)).toBe(false);
+    expect(hasLineHandles(state)).toBe(true);
+    expect(state.subgroupOutlineFrames ?? []).toHaveLength(1);
   });
 
   test.describe('GD-18 a double-click drills into a grouped line from the same screen distance at any zoom', () => {
@@ -598,7 +586,6 @@ test.describe('editor groups', () => {
         ]),
         'group-drill-line-pad.json',
       );
-      await setCanvasTestHooksEnabled(page, false);
     }
 
     async function selectGroup(page: Page) {
@@ -609,32 +596,32 @@ test.describe('editor groups', () => {
 
     /** Real double-click `screenPx` screen pixels right of the line's box. */
     async function doubleClickRightOfLine(page: Page, screenPx: number) {
-      const { zoom } = (await readStageDebug(page)).viewport;
+      const { zoom } = (await readState(page)).viewport;
       const [at] = await canvasPointsToPage(page, [{ x: lineEnd.x + screenPx / zoom, y: pressY }]);
       await page.mouse.dblclick(at.x, at.y);
     }
 
     async function zoomInAt(page: Page, canvasPoint: { x: number; y: number }, minZoom: number) {
       for (let step = 0; step < 40; step += 1) {
-        const zoom = (await readStageDebug(page)).viewport.zoom;
+        const zoom = (await readState(page)).viewport.zoom;
         if (zoom >= minZoom) return zoom;
         const [at] = await canvasPointsToPage(page, [canvasPoint]);
         await page.mouse.move(at.x, at.y);
         await page.mouse.wheel(0, -100);
-        await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(zoom);
+        await expect.poll(async () => (await readState(page)).viewport.zoom).toBeGreaterThan(zoom);
       }
       throw new Error(`could not zoom in to ${minZoom}`);
     }
 
     test('at the zoom the editor opens at, 5 screen pixels off the box drills into the line', async ({ page }) => {
       await openGroupWithThinLine(page);
-      expect((await readStageDebug(page)).viewport.zoom).toBeLessThan(0.5);
+      expect((await readState(page)).viewport.zoom).toBeLessThan(0.5);
       await selectGroup(page);
 
       await doubleClickRightOfLine(page, 5);
 
-      await expect(page.getByTestId('layers-row-pad-line')).toHaveAttribute('aria-pressed', 'true');
-      expect((await readStageDebug(page)).hasLineHandles).toBe(true);
+      await expect(page.getByTestId('layers-row-select-pad-line')).toHaveAttribute('aria-pressed', 'true');
+      expect(hasLineHandles(await readState(page))).toBe(true);
     });
 
     test('zoomed in past 800%, 20 screen pixels off the box drills into nothing; 5 off still drills', async ({ page }) => {
@@ -644,18 +631,18 @@ test.describe('editor groups', () => {
 
       await doubleClickRightOfLine(page, 20);
       await expect(page.locator('.layer-row.active')).toHaveCount(0);
-      expect((await readRenderSnapshot(page)).selectedItems).toEqual([]);
+      expect((await readState(page)).selectedItems).toEqual([]);
 
       // The group's rectangle is off screen now: select the group from Layers.
       await clickLayerRow(page, 'Pad Group');
       await expectActiveLayerLabel(page, 'Pad Group');
       await doubleClickRightOfLine(page, 5);
-      await expect(page.getByTestId('layers-row-pad-line')).toHaveAttribute('aria-pressed', 'true');
-      expect((await readStageDebug(page)).hasLineHandles).toBe(true);
+      await expect(page.getByTestId('layers-row-select-pad-line')).toHaveAttribute('aria-pressed', 'true');
+      expect(hasLineHandles(await readState(page))).toBe(true);
     });
   });
 
-  test('GD-03 NI-01 selects sibling children from the canvas and drags only the drilled-in child', async ({
+  test('NI-09 GD-03 NI-01 selects sibling children from the canvas and drags only the drilled-in child', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([
@@ -689,7 +676,6 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'drag-child.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await doubleClickItem(page, 'alpha-child');
     await openLayersTab(page);
@@ -697,19 +683,19 @@ test.describe('editor groups', () => {
     await openPropertiesTab(page);
     await expect(page.getByLabel('Fill', { exact: true })).toBeVisible();
 
-    let stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasGroupOverlay).toBe(false);
-    expect(stageDebug.hasShapeHandles).toBe(true);
-    expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+    let state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasShapeHandles(state)).toBe(true);
+    expect(state.subgroupOutlineFrames ?? []).toHaveLength(1);
 
     await clickItem(page, 'beta-child');
     await openLayersTab(page);
     await expectActiveLayerLabel(page, 'Rectangle');
     await dragItemTo(page, 'beta-child', 505, 345);
 
-    stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasGroupOverlay).toBe(false);
-    expect(stageDebug.hasShapeHandles).toBe(true);
+    state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasShapeHandles(state)).toBe(true);
 
     const savedProject = await saveAndReadProject(page);
     expect(expectSavedNode(savedProject, 'alpha-child')).toEqual(
@@ -764,27 +750,25 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'precision-group.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await doubleClickItem(page, 'rotate-child');
 
     await openPropertiesTab(page);
     await expect(page.getByLabel('Fill', { exact: true })).toBeVisible();
 
-    let stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasGroupOverlay).toBe(false);
-    expect(stageDebug.hasShapeHandles).toBe(true);
-    expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+    let state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasShapeHandles(state)).toBe(true);
+    expect(state.subgroupOutlineFrames ?? []).toHaveLength(1);
     const preManipulationProject = await saveAndReadProject(page);
     const siblingBefore = expectSavedNode(preManipulationProject, 'sibling-child');
 
-    await setCanvasTestHooksEnabled(page, true);
-    await dragCanvasHookToPoint(page, 'canvas-shape-handle-middle-right', { x: 420, y: 220 }); // hook-ok: child handles inside group are hard to target by coordinate
-    await dragCanvasHookToPoint(page, 'canvas-shape-handle-rotater', { x: 420, y: 360 }); // hook-ok: child handles inside group are hard to target by coordinate
+    await dragHandleToCanvasPoint(page, 'handle:middle-right', { x: 420, y: 220 });
+    await dragHandleToCanvasPoint(page, 'handle:rotater', { x: 420, y: 360 });
 
-    stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasGroupOverlay).toBe(false);
-    expect(stageDebug.hasShapeHandles).toBe(true);
+    state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasShapeHandles(state)).toBe(true);
 
     // Visible assertion: properties panel still shows the drilled-in child (not group) after transforms
     await openPropertiesTab(page);
@@ -865,7 +849,6 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'nested-precision-group.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'outer-anchor');
     await doubleClickItem(page, 'inner-left-leaf');
@@ -877,19 +860,19 @@ test.describe('editor groups', () => {
 
     // UI-03: the group overlay frames the inner group (from x 320), not the
     // outer group around it (from x 100), and no child has its own handles.
-    let stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasGroupOverlay).toBe(true);
-    expect(stageDebug.hasShapeHandles).toBe(false);
-    expect(stageDebug.groupFrame?.x ?? 0).toBeGreaterThan(280);
+    let state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(true);
+    expect(hasShapeHandles(state)).toBe(false);
+    expect(state.groupFrame?.x ?? 0).toBeGreaterThan(280);
 
-    await setCanvasTestHooksEnabled(page, true);
-    await dragCanvasHookToPoint(page, 'canvas-group-overlay', { x: 470, y: 330 }); // hook-ok: inner group overlay inside outer group
-    await dragCanvasHookToPoint(page, 'canvas-group-handle-middle-right', { x: 560, y: 330 }); // hook-ok: inner group handle inside outer group
-    await dragCanvasHookToPoint(page, 'canvas-group-rotater', { x: 560, y: 440 }); // hook-ok: inner group rotater inside outer group
+    // Dragged as a user drags it: by one of its items.
+    await dragSelectionFrameTo(page, 'inner-left-leaf', { x: 470, y: 330 });
+    await dragHandleToCanvasPoint(page, 'group-handle:middle-right', { x: 560, y: 330 });
+    await dragHandleToCanvasPoint(page, 'group-handle:rotater', { x: 560, y: 440 });
 
-    stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasGroupOverlay).toBe(true);
-    expect(stageDebug.hasShapeHandles).toBe(false);
+    state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(true);
+    expect(hasShapeHandles(state)).toBe(false);
 
     // Visible assertion: properties panel still shows the inner group (not a child shape) after transforms
     await openPropertiesTab(page);
@@ -961,7 +944,6 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'grouped-line-child.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'line-parent-rect');
     await openLayersTab(page);
@@ -976,11 +958,11 @@ test.describe('editor groups', () => {
     await openLayersTab(page);
     await expectActiveLayerLabel(page, 'Line');
 
-    let stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasGroupOverlay).toBe(false);
-    expect(stageDebug.hasShapeHandles).toBe(false);
-    expect(stageDebug.hasLineHandles).toBe(true);
-    expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+    let state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasShapeHandles(state)).toBe(false);
+    expect(hasLineHandles(state)).toBe(true);
+    expect(state.subgroupOutlineFrames ?? []).toHaveLength(1);
 
     // Drag line start handle (now at 180,240 — clear of the rectangle's bottom edge at y=220)
     await dragEmptyCanvas(page, { x: 180, y: 240 }, { x: 260, y: 280 });
@@ -988,9 +970,9 @@ test.describe('editor groups', () => {
     // screen here to show the "+" that splits it, so its middle is still body.
     await dragEmptyCanvas(page, { x: 350, y: 290 }, { x: 470, y: 360 });
 
-    stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasGroupOverlay).toBe(false);
-    expect(stageDebug.hasLineHandles).toBe(true);
+    state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasLineHandles(state)).toBe(true);
 
     const savedProject = await saveAndReadProject(page);
     expect(expectSavedNode(savedProject, 'line-parent-rect')).toEqual(
@@ -1045,7 +1027,6 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'undo-group-child.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await doubleClickItem(page, 'undo-child');
     await dragItemTo(page, 'undo-child', 370, 340);
@@ -1129,24 +1110,23 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'true-group-transform.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'transform-group-left');
 
-    let stageDebug = await readStageDebug(page);
-    const initialFrame = stageDebug.groupFrame;
+    let state = await readState(page);
+    const initialFrame = state.groupFrame;
     expect(initialFrame).not.toBeNull();
     if (!initialFrame) {
       throw new Error('Expected an initial true group frame.');
     }
-    expect(stageDebug.hasGroupOverlay).toBe(true);
-    expect(stageDebug.hasShapeHandles).toBe(false);
+    expect(hasGroupOverlay(state)).toBe(true);
+    expect(hasShapeHandles(state)).toBe(false);
 
-    const resizeStart = groupHandlePoint(initialFrame, 'middle-right');
+    const resizeStart = pointForHandle(initialFrame, 'middle-right', { x: 0, y: 0 });
     await dragEmptyCanvas(page, resizeStart, { x: resizeStart.x + 90, y: resizeStart.y });
 
-    stageDebug = await readStageDebug(page);
-    const resizedFrame = stageDebug.groupFrame;
+    state = await readState(page);
+    const resizedFrame = state.groupFrame;
     expect(resizedFrame).not.toBeNull();
     if (!resizedFrame) {
       throw new Error('Expected a committed resized true group frame.');
@@ -1175,18 +1155,17 @@ test.describe('editor groups', () => {
   test('GT-09 transforms a true mixed line-and-shape group through the real group overlay', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(page, createMixedShapeLineGroupFixture(), 'mixed-line-shape-group.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'line-group-rect');
 
-    const stageDebug = await readStageDebug(page);
-    const initialFrame = stageDebug.groupFrame;
+    const state = await readState(page);
+    const initialFrame = state.groupFrame;
     expect(initialFrame).not.toBeNull();
     if (!initialFrame) {
       throw new Error('Expected an initial true group frame for the mixed line-and-shape group.');
     }
 
-    const resizeStart = groupHandlePoint(initialFrame, 'middle-right');
+    const resizeStart = pointForHandle(initialFrame, 'middle-right', { x: 0, y: 0 });
     await dragEmptyCanvas(page, resizeStart, { x: resizeStart.x + 90, y: resizeStart.y });
 
     const savedProject = await saveAndReadProject(page);
@@ -1210,6 +1189,98 @@ test.describe('editor groups', () => {
     expect(savedLineEndPoints.endX).toBeGreaterThan(440);
     expect(savedLineEndPoints.endY).toBeCloseTo(280, 0);
     expect(savedLineEndPoints.endX - savedLineEndPoints.startX).toBeGreaterThan(290);
+  });
+
+  // How the items follow the frame through each of these gestures, at many
+  // angles and on every handle, is checked in Vitest
+  // (src/editor/rendering/interactionSession.groupResize.test.ts). This test
+  // proves the real pointer reaches those gestures and the saved file holds
+  // their result.
+  test('GT-06 GT-07 GT-08 rotates a true group by its rotater, then drags and resizes it turned, with the real mouse', async ({
+    page,
+  }) => {
+    await openFreshEditor(page);
+    await uploadProject(page, createSimpleGroupFixture(), 'rotated-group-gestures.json');
+
+    const centerOf = (node: SavedNode) =>
+      localToStage(
+        { x: Number(node.width) / 2, y: Number(node.height) / 2 },
+        { x: Number(node.x), y: Number(node.y) },
+        Number(node.rotation ?? 0),
+      );
+    const realDrag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+      const [start, end] = await canvasPointsToPage(page, [from, to]);
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.mouse.move(end.x, end.y, { steps: 12 });
+      await page.mouse.up();
+    };
+
+    // A click on a child selects the group.
+    await clickCanvasPoint(page, { x: 210, y: 200 });
+    await expect
+      .poll(async () => (await readState(page)).selectedNodeIds)
+      .toEqual(['simple-group']);
+
+    // GT-06: the rotater turns both children with the group, as one body.
+    await dragGroupRotaterTo(page, 30);
+    await expect
+      .poll(async () => (await readState(page)).groupFrame?.rotation ?? 0)
+      .toBeGreaterThan(25);
+    const rotated = await saveAndReadProject(page);
+    const turnedLeft = expectSavedNode(rotated, 'group-rect-1');
+    const turnedRight = expectSavedNode(rotated, 'group-rect-2');
+    const turn = Number(turnedLeft.rotation);
+    expect(turn).toBeGreaterThan(25);
+    expect(turn).toBeLessThan(35);
+    expect(Number(turnedRight.rotation)).toBeCloseTo(turn, 3);
+    expect(Number(turnedLeft.width)).toBeCloseTo(140, 3);
+    expect(Number(turnedRight.height)).toBeCloseTo(72, 3);
+    // The children's centres were (210,200) and (400,256): a turn keeps them as far apart.
+    const turnedSpan = Math.hypot(
+      centerOf(turnedRight).x - centerOf(turnedLeft).x,
+      centerOf(turnedRight).y - centerOf(turnedLeft).y,
+    );
+    expect(turnedSpan).toBeCloseTo(Math.hypot(190, 56), 1);
+
+    // GT-07: dragging the turned group by its other child moves both children
+    // by the same distance and leaves them turned.
+    const pressAt = centerOf(turnedRight);
+    await realDrag(pressAt, { x: pressAt.x + 150, y: pressAt.y + 100 });
+    const dragged = await saveAndReadProject(page);
+    const movedLeft = expectSavedNode(dragged, 'group-rect-1');
+    const movedRight = expectSavedNode(dragged, 'group-rect-2');
+    const moveX = Number(movedLeft.x) - Number(turnedLeft.x);
+    const moveY = Number(movedLeft.y) - Number(turnedLeft.y);
+    expect(moveX).toBeGreaterThan(100);
+    expect(moveY).toBeGreaterThan(50);
+    expect(Number(movedRight.x) - Number(turnedRight.x)).toBeCloseTo(moveX, 3);
+    expect(Number(movedRight.y) - Number(turnedRight.y)).toBeCloseTo(moveY, 3);
+    for (const node of [movedLeft, movedRight]) {
+      expect(Number(node.rotation), `${node.id} rotation after the drag`).toBeCloseTo(turn, 3);
+    }
+    expect(Number(movedLeft.width)).toBeCloseTo(140, 3);
+
+    // GT-08: the turned frame's right-hand handle, pulled 120 further along the
+    // frame, stretches both children along it by the same factor and keeps
+    // them turned.
+    const frame = await readGroupFrame(page);
+    expect(frame.rotation).toBeCloseTo(turn, 1);
+    await realDrag(
+      pointForHandle(frame, 'middle-right', { x: 0, y: 0 }),
+      pointForHandle(frame, 'middle-right', { x: 120, y: 0 }),
+    );
+    const resized = await saveAndReadProject(page);
+    const stretchedLeft = expectSavedNode(resized, 'group-rect-1');
+    const stretchedRight = expectSavedNode(resized, 'group-rect-2');
+    const stretch = Number(stretchedLeft.width) / 140;
+    expect(stretch).toBeCloseTo((frame.width + 120) / frame.width, 1);
+    expect(Number(stretchedRight.width) / 120).toBeCloseTo(stretch, 2);
+    expect(Number(stretchedLeft.height)).toBeCloseTo(80, 1);
+    expect(Number(stretchedRight.height)).toBeCloseTo(72, 1);
+    for (const node of [stretchedLeft, stretchedRight]) {
+      expect(Number(node.rotation), `${node.id} rotation after the resize`).toBeCloseTo(turn, 3);
+    }
   });
 
   test('GT-12 gives a group clicked straight after rotating another group an upright frame', async ({
@@ -1236,29 +1307,28 @@ test.describe('editor groups', () => {
       ]),
       'two-groups-frame-rotation.json',
     );
-    await setCanvasTestHooksEnabled(page, false);
 
     // Select the first group with a click on one of its children and turn it
     // by its rotater.
     await clickCanvasPoint(page, { x: 140, y: 120 });
     await expect
-      .poll(async () => (await readRenderSnapshot(page)).selectedNodeIds)
+      .poll(async () => (await readState(page)).selectedNodeIds)
       .toEqual(['turned-group']);
     await dragGroupRotaterTo(page, 30);
     await expect
-      .poll(async () => (await readStageDebug(page)).groupFrame?.rotation ?? 0)
+      .poll(async () => (await readState(page)).groupFrame?.rotation ?? 0)
       .toBeGreaterThan(25);
 
     // Click a child of the other group directly, with no click on empty
     // canvas in between.
     await clickCanvasPoint(page, { x: 200, y: 425 });
     await expect
-      .poll(async () => (await readRenderSnapshot(page)).selectedNodeIds)
+      .poll(async () => (await readState(page)).selectedNodeIds)
       .toEqual(['upright-group']);
     await openLayersTab(page);
     await expectActiveLayerLabel(page, 'Upright Group');
 
-    const uprightFrame = (await readStageDebug(page)).groupFrame;
+    const uprightFrame = (await readState(page)).groupFrame;
     if (!uprightFrame) {
       throw new Error('Expected a frame around the second group.');
     }
@@ -1267,7 +1337,7 @@ test.describe('editor groups', () => {
     expect(uprightFrame.y).toBeCloseTo(400, 1);
     expect(uprightFrame.width).toBeCloseTo(200, 1);
     expect(uprightFrame.height).toBeCloseTo(150, 1);
-    expect((await readRenderSnapshot(page)).groupOverlay?.rotation ?? Number.NaN).toBeCloseTo(0, 5);
+    expect((await readState(page)).groupFrame?.rotation ?? Number.NaN).toBeCloseTo(0, 5);
 
     // Stretching that frame by its right-hand side only widens the items.
     const [handle, handleEnd] = await canvasPointsToPage(page, [
@@ -1289,7 +1359,7 @@ test.describe('editor groups', () => {
     }
   });
 
-  test('GT-13 gives the selection an upright frame when Ctrl+A widens a rotated multi-selection', async ({
+  test('GT-03 GT-13 gives the selection an upright frame when Ctrl+A widens a rotated multi-selection', async ({
     page,
   }) => {
     await openFreshEditor(page);
@@ -1302,7 +1372,6 @@ test.describe('editor groups', () => {
       ]),
       'select-all-frame-rotation.json',
     );
-    await setCanvasTestHooksEnabled(page, false);
 
     // Marquee the first two rectangles and turn them together.
     const [marqueeStart, marqueeEnd] = await canvasPointsToPage(page, [
@@ -1314,25 +1383,25 @@ test.describe('editor groups', () => {
     await page.mouse.move(marqueeEnd.x, marqueeEnd.y, { steps: 8 });
     await page.mouse.up();
     await expect
-      .poll(async () => [...(await readRenderSnapshot(page)).selectedNodeIds].sort())
+      .poll(async () => [...(await readState(page)).selectedNodeIds].sort())
       .toEqual(['pair-left', 'pair-right']);
     await dragGroupRotaterTo(page, 30);
     await expect
-      .poll(async () => (await readStageDebug(page)).groupFrame?.rotation ?? 0)
+      .poll(async () => (await readState(page)).groupFrame?.rotation ?? 0)
       .toBeGreaterThan(25);
 
     await page.keyboard.press(`${modifier}+a`);
     await expect
-      .poll(async () => (await readRenderSnapshot(page)).selectedNodeIds.length)
+      .poll(async () => (await readState(page)).selectedNodeIds.length)
       .toBe(3);
     await expect(page.getByRole('heading', { name: '3 items selected' })).toBeVisible();
 
-    const frame = (await readStageDebug(page)).groupFrame;
+    const frame = (await readState(page)).groupFrame;
     if (!frame) {
       throw new Error('Expected a frame around the whole selection.');
     }
     expect(frame.rotation).toBeCloseTo(0, 5);
-    expect((await readRenderSnapshot(page)).groupOverlay?.rotation ?? Number.NaN).toBeCloseTo(0, 5);
+    expect((await readState(page)).groupFrame?.rotation ?? Number.NaN).toBeCloseTo(0, 5);
     // An upright frame ends at the far rectangle's right and bottom edges.
     expect(frame.x + frame.width).toBeCloseTo(620, 1);
     expect(frame.y + frame.height).toBeCloseTo(560, 1);
@@ -1350,12 +1419,11 @@ test.describe('editor groups', () => {
       ]),
       'undo-frame-rotation.json',
     );
-    await setCanvasTestHooksEnabled(page, false);
 
     await marqueeSelectPair(page);
     await dragGroupRotaterTo(page, 30);
     await expect
-      .poll(async () => (await readStageDebug(page)).groupFrame?.rotation ?? 0)
+      .poll(async () => (await readState(page)).groupFrame?.rotation ?? 0)
       .toBeGreaterThan(25);
     const turnedFrame = await readGroupFrame(page);
 
@@ -1378,7 +1446,7 @@ test.describe('editor groups', () => {
     expect(uprightFrame.y).toBeCloseTo(100, 1);
     expect(uprightFrame.width).toBeCloseTo(200, 1);
     expect(uprightFrame.height).toBeCloseTo(160, 1);
-    expect((await readRenderSnapshot(page)).groupOverlay?.rotation ?? Number.NaN).toBeCloseTo(0, 5);
+    expect((await readState(page)).groupFrame?.rotation ?? Number.NaN).toBeCloseTo(0, 5);
 
     // Redo turns the items again, and the frame with them.
     await page.keyboard.press(`${modifier}+y`);
@@ -1426,12 +1494,11 @@ test.describe('editor groups', () => {
       ]),
       'typed-rotation-frame.json',
     );
-    await setCanvasTestHooksEnabled(page, false);
 
     await marqueeSelectPair(page);
     await dragGroupRotaterTo(page, 30);
     await expect
-      .poll(async () => (await readStageDebug(page)).groupFrame?.rotation ?? 0)
+      .poll(async () => (await readState(page)).groupFrame?.rotation ?? 0)
       .toBeGreaterThan(25);
 
     await openPropertiesTab(page);
@@ -1443,7 +1510,7 @@ test.describe('editor groups', () => {
     // Each item was turned on its own, so the frame's rotation no longer
     // describes them: it is upright and wraps them.
     await expect.poll(async () => (await readGroupFrame(page)).rotation).toBeCloseTo(0, 5);
-    expect((await readRenderSnapshot(page)).groupOverlay?.rotation ?? Number.NaN).toBeCloseTo(0, 5);
+    expect((await readState(page)).groupFrame?.rotation ?? Number.NaN).toBeCloseTo(0, 5);
     const savedProject = await saveAndReadProject(page);
     const left = expectSavedNode(savedProject, 'pair-left');
     const right = expectSavedNode(savedProject, 'pair-right');
@@ -1480,7 +1547,7 @@ test.describe('editor groups', () => {
     await page.mouse.click(onFirst.x, onFirst.y);
     // The third press is a plain click: it selects the item again.
     await expect
-      .poll(async () => (await readRenderSnapshot(page)).selectedNodeIds)
+      .poll(async () => (await readState(page)).selectedNodeIds)
       .toEqual(['pair-first']);
   });
 

@@ -6,7 +6,7 @@ import type {
   GeneratorCanvasItem,
   PolygonCanvasItem,
 } from '../../../document/documentTypes';
-import { polygonEdgeCount, polygonEdgeMidpoint } from '../../../document/polygonVertices';
+import { isLineItem, polygonEdgeCount, polygonEdgeMidpoint } from '../../../document/polygonVertices';
 import type { ResizeHandle } from '../../../geometry/handles';
 import type { Point } from '../../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../../interaction/renderAdapter';
@@ -121,6 +121,7 @@ export function PixiSelectionOverlay({
         {groupOverlayFrame ? (
           <TransformBoxOverlay
             label="group-selection-overlay"
+            handleLabel="group-handle"
             box={getGroupTransformBox(groupOverlayFrame)}
             zoom={zoom}
             outlineOnly={hideTransformHandles}
@@ -296,6 +297,7 @@ function ShapeSelectionOverlay({
   return (
     <TransformBoxOverlay
       label="selection-overlay"
+      handleLabel="handle"
       box={getShapeTransformBox(item, zoom)}
       zoom={zoom}
       outlineOnly={false}
@@ -378,12 +380,14 @@ function PolygonSelectionHandles({
   }, [vertices, edgeCount, zoom, item.closed]);
 
   return (
-    <pixiContainer label="polygon-selection-overlay">
+    // A line (an open polygon) is labelled apart, for the e2e test harness.
+    <pixiContainer label={isLineItem(item) ? 'line-selection-overlay' : 'polygon-selection-overlay'}>
       <pixiGraphics draw={drawOutline} eventMode="none" />
       {/* Edge "+" first so vertex handles paint (and hit) above them. */}
       {edgeHandles.map(({ edgeIndex, point }) => (
         <InteractiveHandle
           key={`edge-${edgeIndex}`}
+          label={`edge:${edgeIndex}`}
           name="polygon-edge-add"
           x={point.x}
           y={point.y}
@@ -405,6 +409,7 @@ function PolygonSelectionHandles({
       {vertices.map((vertex, vertexIndex) => (
         <InteractiveHandle
           key={`vertex-${vertexIndex}`}
+          label={`vertex:${vertexIndex}`}
           name="polygon-vertex"
           x={vertex.x}
           y={vertex.y}

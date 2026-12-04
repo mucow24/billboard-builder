@@ -38,6 +38,8 @@ function makeController(document: ProjectDocument) {
 
 function rendererHandle(exportToDataURL: StageHandle['exportToDataURL']): StageHandle {
   return {
+    getSceneRoot: () => null,
+    pickSceneNode: () => null,
     getCanvasElement: () => null,
     exportToDataURL,
   };

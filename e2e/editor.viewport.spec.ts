@@ -1,27 +1,16 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  canvasPointToPage,
-  canvasPointsToPage,
-  clickItem,
-  createProjectDocument,
-  createRectangleFixture,
-  createTextFixture,
-  openFreshEditor,
-  openLayersTab,
-  readStageDebug,
-  setCanvasTestHooksEnabled,
-  uploadProject,
-  waitForBundledFonts,
-  type CanvasPoint,
-} from './support/editor';
+import { createProjectDocument, createRectangleFixture, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { type CanvasPoint, clickItem } from './support/canvas';
+import { openLayersTab } from './support/panels';
+import { uploadProject } from './support/files';
+import { canvasPointsToPage, canvasPointToPage, hasGroupOverlay, readState } from './support/harness';
 
-// The editor with its DOM test hooks off, so real mouse input reaches the
-// Pixi canvas and its handles rather than the hooks laid over them.
+// The editor, opened fresh; real mouse input reaches the Pixi canvas and its handles.
 async function openEditor(page: Page) {
   await openFreshEditor(page);
-  await setCanvasTestHooksEnabled(page, false);
 }
 
 // A rectangle at (100, 100), 200 x 100 unless given another size, selected.
@@ -54,13 +43,13 @@ async function mouseDrag(
       start.y + ((end.y - start.y) * step) / steps,
     );
   }
-  const during = await readStageDebug(page);
+  const during = await readState(page);
   await page.mouse.up({ button });
   return during;
 }
 
 async function rectangleWidth(page: Page) {
-  const { selectedItems } = await readStageDebug(page);
+  const { selectedItems } = await readState(page);
   return selectedItems?.find((item) => item.id === 'r1')?.width;
 }
 
@@ -68,7 +57,7 @@ async function rectangleWidth(page: Page) {
 async function canvasPointUnder(page: Page, pagePoint: CanvasPoint) {
   const bounds = await page.getByTestId('canvas-stage-root').boundingBox();
   if (!bounds) throw new Error('canvas stage not found');
-  const { viewport } = await readStageDebug(page);
+  const { viewport } = await readState(page);
   return {
     zoom: viewport.zoom,
     x: (pagePoint.x - bounds.x - viewport.panX) / viewport.zoom,
@@ -84,10 +73,10 @@ test.describe('viewport tools over selection handles', () => {
     await page.keyboard.press('h');
     await expect(page.getByRole('button', { name: 'Hand (H)' })).toHaveAttribute('aria-pressed', 'true');
 
-    const before = await readStageDebug(page);
+    const before = await readState(page);
     const during = await mouseDrag(page, { x: 300, y: 150 }, { x: 420, y: 230 });
     expect(during.sessionKind ?? null).toBeNull();
-    const afterResizeHandle = await readStageDebug(page);
+    const afterResizeHandle = await readState(page);
     expect(afterResizeHandle.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
     expect(afterResizeHandle.viewport.panY).toBeGreaterThan(before.viewport.panY + 20);
     expect(await rectangleWidth(page)).toBe(200);
@@ -97,7 +86,7 @@ test.describe('viewport tools over selection handles', () => {
     const rotater = { x: 200, y: 100 - 50 / zoom };
     const duringRotate = await mouseDrag(page, rotater, { x: rotater.x + 120, y: rotater.y + 60 });
     expect(duringRotate.sessionKind ?? null).toBeNull();
-    const afterRotater = await readStageDebug(page);
+    const afterRotater = await readState(page);
     expect(afterRotater.viewport.panX).toBeGreaterThan(afterResizeHandle.viewport.panX + 20);
     expect(afterRotater.selectedItems?.find((item) => item.id === 'r1')?.rotation).toBe(0);
   });
@@ -109,11 +98,11 @@ test.describe('viewport tools over selection handles', () => {
     await page.keyboard.press('z');
     await expect(page.getByRole('button', { name: 'Zoom (Z)' })).toHaveAttribute('aria-pressed', 'true');
 
-    const before = await readStageDebug(page);
+    const before = await readState(page);
     const during = await mouseDrag(page, { x: 300, y: 150 }, { x: 420, y: 230 });
     expect(during.sessionKind ?? null).toBeNull();
     await expect
-      .poll(async () => (await readStageDebug(page)).viewport.zoom)
+      .poll(async () => (await readState(page)).viewport.zoom)
       .toBeGreaterThan(before.viewport.zoom);
     expect(await rectangleWidth(page)).toBe(200);
   });
@@ -121,12 +110,12 @@ test.describe('viewport tools over selection handles', () => {
   test('VP-13 with Space held, dragging a resize handle pans and leaves the item alone', async ({ page }) => {
     await openWithSelectedRectangle(page);
 
-    const before = await readStageDebug(page);
+    const before = await readState(page);
     await page.keyboard.down('Space');
     const during = await mouseDrag(page, { x: 300, y: 150 }, { x: 420, y: 230 });
     await page.keyboard.up('Space');
     expect(during.sessionKind ?? null).toBeNull();
-    const after = await readStageDebug(page);
+    const after = await readState(page);
     expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
     expect(await rectangleWidth(page)).toBe(200);
   });
@@ -145,11 +134,11 @@ test.describe('viewport tools over selection handles', () => {
     await page.keyboard.press('Space');
     await expect(showButton).toBeVisible();
 
-    const before = await readStageDebug(page);
+    const before = await readState(page);
     await page.keyboard.down('Space');
     await mouseDrag(page, { x: 600, y: 600 }, { x: 720, y: 680 });
     await page.keyboard.up('Space');
-    const after = await readStageDebug(page);
+    const after = await readState(page);
     expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
     await expect(showButton).toBeVisible();
   });
@@ -169,13 +158,13 @@ test.describe('viewport tools over selection handles', () => {
     const spaceDown = (autoRepeat: boolean) =>
       cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', text: ' ', unmodifiedText: ' ', autoRepeat, ...space });
 
-    const before = await readStageDebug(page);
+    const before = await readState(page);
     await spaceDown(false);
     for (let i = 0; i < 5; i += 1) await spaceDown(true);
     await mouseDrag(page, { x: 600, y: 600 }, { x: 720, y: 680 });
     for (let i = 0; i < 5; i += 1) await spaceDown(true);
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...space });
-    const after = await readStageDebug(page);
+    const after = await readState(page);
     expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
     await expect(showButton).toBeVisible();
   });
@@ -193,26 +182,26 @@ test.describe('viewport tools over selection handles', () => {
       ]),
     );
     await openLayersTab(page);
-    await page.getByTestId('layers-row-r1').click();
-    await page.getByTestId('layers-row-r2').click({ modifiers: ['Shift'] });
-    await page.getByTestId('layers-row-r3').click({ modifiers: ['Shift'] });
-    await expect(page.getByTestId('layers-row-r3')).toBeFocused();
+    await page.getByTestId('layers-row-select-r1').click();
+    await page.getByTestId('layers-row-select-r2').click({ modifiers: ['Shift'] });
+    await page.getByTestId('layers-row-select-r3').click({ modifiers: ['Shift'] });
+    await expect(page.getByTestId('layers-row-select-r3')).toBeFocused();
     const selectedIds = async () =>
-      ((await readStageDebug(page)).selectedItems ?? []).map((item) => item.id).sort();
+      ((await readState(page)).selectedItems ?? []).map((item) => item.id).sort();
     expect(await selectedIds()).toEqual(['r1', 'r2', 'r3']);
 
-    const before = await readStageDebug(page);
+    const before = await readState(page);
     await page.keyboard.down('Space');
     await mouseDrag(page, { x: 600, y: 600 }, { x: 720, y: 680 });
     await page.keyboard.up('Space');
-    const after = await readStageDebug(page);
+    const after = await readState(page);
     expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
     expect(await selectedIds()).toEqual(['r1', 'r2', 'r3']);
 
-    // Once the keyboard brings focus back to the row, Space is the row's again.
+    // Once the keyboard brings focus back to the row's select button, Space is the button's again.
     await page.keyboard.press('Tab');
     await page.keyboard.press('Shift+Tab');
-    await expect(page.getByTestId('layers-row-r3')).toBeFocused();
+    await expect(page.getByTestId('layers-row-select-r3')).toBeFocused();
     await page.keyboard.press('Space');
     await expect.poll(selectedIds).toEqual(['r3']);
   });
@@ -220,10 +209,10 @@ test.describe('viewport tools over selection handles', () => {
   test('VP-13 a middle-button drag on a resize handle pans and leaves the item alone', async ({ page }) => {
     await openWithSelectedRectangle(page);
 
-    const before = await readStageDebug(page);
+    const before = await readState(page);
     const during = await mouseDrag(page, { x: 300, y: 150 }, { x: 420, y: 230 }, 'middle');
     expect(during.sessionKind ?? null).toBeNull();
-    const after = await readStageDebug(page);
+    const after = await readState(page);
     expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
     expect(await rectangleWidth(page)).toBe(200);
   });
@@ -241,16 +230,16 @@ test.describe('viewport tools over selection handles', () => {
     );
     await clickItem(page, 'r1');
     await clickItem(page, 'r2', { shiftKey: true });
-    await expect.poll(async () => (await readStageDebug(page)).hasGroupOverlay).toBe(true);
+    await expect.poll(async () => hasGroupOverlay(await readState(page))).toBe(true);
     await page.mouse.move(5, 5);
     await page.keyboard.press('h');
     await expect(page.getByRole('button', { name: 'Hand (H)' })).toHaveAttribute('aria-pressed', 'true');
 
-    const before = await readStageDebug(page);
+    const before = await readState(page);
     // The group frame's middle-right handle.
     const during = await mouseDrag(page, { x: 600, y: 150 }, { x: 700, y: 220 });
     expect(during.sessionKind ?? null).toBeNull();
-    const after = await readStageDebug(page);
+    const after = await readState(page);
     expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
     expect(after.selectedItems?.map((item) => item.width)).toEqual([200, 200]);
   });
@@ -261,7 +250,7 @@ test.describe('wheel zoom', () => {
     await openEditor(page);
     const target = await canvasPointToPage(page, { x: 300, y: 300 });
     await page.mouse.move(target.x, target.y);
-    const before = (await readStageDebug(page)).viewport;
+    const before = (await readState(page)).viewport;
 
     await page.mouse.wheel(100, 0);
     await page.mouse.wheel(-100, 0);
@@ -270,9 +259,9 @@ test.describe('wheel zoom', () => {
     // it has, the sideways events have been handled too.
     await page.mouse.wheel(0, 100);
     await expect
-      .poll(async () => (await readStageDebug(page)).viewport.zoom)
+      .poll(async () => (await readState(page)).viewport.zoom)
       .toBeLessThan(before.zoom);
-    const after = (await readStageDebug(page)).viewport;
+    const after = (await readState(page)).viewport;
     // One wheel step out (snapped to the zoom grid), not three in and one out.
     expect(after.zoom).toBeGreaterThan(before.zoom / 1.3);
   });
@@ -299,7 +288,7 @@ test.describe('wheel zoom', () => {
     }, pointer);
 
     await expect
-      .poll(async () => (await readStageDebug(page)).viewport.zoom)
+      .poll(async () => (await readState(page)).viewport.zoom)
       .toBeGreaterThan(before.zoom * 1.3);
     const after = await canvasPointUnder(page, pointer);
     expect(Math.abs(after.x - before.x)).toBeLessThan(2);
@@ -312,12 +301,12 @@ test.describe('wheel zoom', () => {
     await page.keyboard.type('1');
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('viewport-zoom')).toContainText('Zoom: 2%');
-    const low = (await readStageDebug(page)).viewport.zoom;
+    const low = (await readState(page)).viewport.zoom;
 
     const target = await canvasPointToPage(page, { x: 300, y: 300 });
     await page.mouse.move(target.x, target.y);
     await page.mouse.wheel(0, -100);
-    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(low);
+    await expect.poll(async () => (await readState(page)).viewport.zoom).toBeGreaterThan(low);
 
     // And the HUD's zoom-out button does not drop to the 0.1% floor.
     await page.getByRole('button', { name: 'Set zoom to 100%' }).click();
@@ -325,7 +314,7 @@ test.describe('wheel zoom', () => {
     await page.keyboard.type('10');
     await page.keyboard.press('Enter');
     await page.getByRole('button', { name: 'Zoom out' }).click();
-    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(0.05);
+    await expect.poll(async () => (await readState(page)).viewport.zoom).toBeGreaterThan(0.05);
   });
 
   test('VP-22 Control+wheel and a pinch over the canvas zoom the canvas, never the page', async ({ page }) => {
@@ -340,13 +329,13 @@ test.describe('wheel zoom', () => {
     await openEditor(page);
     const target = await canvasPointToPage(page, { x: 300, y: 300 });
     await page.mouse.move(target.x, target.y);
-    const before = (await readStageDebug(page)).viewport.zoom;
+    const before = (await readState(page)).viewport.zoom;
 
     await page.keyboard.down('Control');
     await page.mouse.wheel(0, -100);
     await page.keyboard.up('Control');
-    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(before);
-    const afterWheel = (await readStageDebug(page)).viewport.zoom;
+    await expect.poll(async () => (await readState(page)).viewport.zoom).toBeGreaterThan(before);
+    const afterWheel = (await readState(page)).viewport.zoom;
 
     // Chrome turns a pinch into Control+wheel events for the page, and zooms
     // the page only when they are not cancelled.
@@ -357,7 +346,7 @@ test.describe('wheel zoom', () => {
       scaleFactor: 2,
       gestureSourceType: 'mouse',
     });
-    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(afterWheel);
+    await expect.poll(async () => (await readState(page)).viewport.zoom).toBeGreaterThan(afterWheel);
 
     expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
     expect(passiveErrors).toEqual([]);
@@ -423,7 +412,7 @@ test.describe('device pixel ratio', () => {
     });
     await page.getByRole('button', { name: 'Fit canvas to viewport' }).click();
     await page.mouse.move(5, 5);
-    await expect.poll(async () => (await readStageDebug(page)).viewport.rasterZoom).toBeGreaterThan(1.5);
+    await expect.poll(async () => (await readState(page)).viewport.rasterZoom).toBeGreaterThan(1.5);
     const ratio = await page.evaluate(() => window.devicePixelRatio);
 
     // A browser zoom or a move to another monitor, as Chromium emulates it.
@@ -474,14 +463,8 @@ test.describe('device pixel ratio', () => {
         const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', clip });
         // The amber of the hover outline (0xfbbf24); the text is black on white.
         const amber = await page.evaluate(async (png) => {
-          const image = new Image();
-          image.src = `data:image/png;base64,${png}`;
-          await image.decode();
-          const canvas = document.createElement('canvas');
-          canvas.width = image.naturalWidth;
-          canvas.height = image.naturalHeight;
-          const context = canvas.getContext('2d', { willReadFrequently: true })!;
-          context.drawImage(image, 0, 0);
+          const context = await window.__bbDecodeImage!(`data:image/png;base64,${png}`, { willReadFrequently: true });
+          const canvas = context.canvas;
           const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
           let count = 0;
           for (let i = 0; i < pixels.length; i += 4) {
@@ -493,7 +476,7 @@ test.describe('device pixel ratio', () => {
         captured = { clip, png: data };
       }).toPass({ timeout: 10_000 });
       const { clip, png } = captured!;
-      return { clip, png, viewport: (await readStageDebug(page)).viewport };
+      return { clip, png, viewport: (await readState(page)).viewport };
     };
     const shown = await captureCanvas();
 
@@ -502,9 +485,9 @@ test.describe('device pixel ratio', () => {
     await openLayersTab(page);
     const row = page.getByTestId('layers-row-t1');
     await row.getByRole('button', { name: 'Hide layer' }).click();
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(0);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(0);
     await row.getByRole('button', { name: 'Show layer' }).click();
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(1);
     // The canvas fills the window behind the panels, so the text came back under
     // the pointer and is outlined as hovered. Only the canvas clears that: move
     // the pointer onto bare canvas, left of and above the text box.
@@ -517,14 +500,8 @@ test.describe('device pixel ratio', () => {
     const comparison = await page.evaluate(
       async ({ a, b }) => {
         const pixelsOf = async (png: string) => {
-          const image = new Image();
-          image.src = `data:image/png;base64,${png}`;
-          await image.decode();
-          const canvas = document.createElement('canvas');
-          canvas.width = image.naturalWidth;
-          canvas.height = image.naturalHeight;
-          const context = canvas.getContext('2d', { willReadFrequently: true })!;
-          context.drawImage(image, 0, 0);
+          const context = await window.__bbDecodeImage!(`data:image/png;base64,${png}`, { willReadFrequently: true });
+          const canvas = context.canvas;
           return context.getImageData(0, 0, canvas.width, canvas.height);
         };
         const [first, second] = await Promise.all([pixelsOf(a), pixelsOf(b)]);

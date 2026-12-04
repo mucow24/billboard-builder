@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { useRef, useState, type ComponentType } from 'react';
 import {
   CircleIcon,
   CursorArrowIcon,
@@ -14,7 +14,8 @@ import {
 
 import { getAllGenerators } from '../generators';
 import type { CanvasTool } from '../document/documentTypes';
-import { GENERATOR_ICONS } from './ToolbarMenus';
+import { GENERATOR_ICONS } from './generatorIcons';
+import { usePopover } from './popover/usePopover';
 
 type IconComponent = ComponentType<{ width?: number | string; height?: number | string }>;
 
@@ -67,32 +68,14 @@ interface ToolPaletteProps {
 
 export function ToolPalette({ activeTool, onChange, onImageUpload, onAddGenerator }: ToolPaletteProps) {
   const [generatorOpen, setGeneratorOpen] = useState(false);
-  const generatorRef = useRef<HTMLDivElement | null>(null);
   const generatorTriggerRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    if (!generatorOpen) return;
-
-    function handlePointerDown(event: PointerEvent) {
-      if (!(event.target instanceof Node) || generatorRef.current?.contains(event.target)) return;
-      setGeneratorOpen(false);
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setGeneratorOpen(false);
-        window.requestAnimationFrame(() => generatorTriggerRef.current?.focus());
-      }
-    }
-
-    document.addEventListener('pointerdown', handlePointerDown, true);
-    document.addEventListener('keydown', handleKeyDown, true);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown, true);
-      document.removeEventListener('keydown', handleKeyDown, true);
-    };
-  }, [generatorOpen]);
+  const generatorPanelRef = useRef<HTMLDivElement | null>(null);
+  const popover = usePopover({
+    isOpen: generatorOpen,
+    close: () => setGeneratorOpen(false),
+    triggerRef: generatorTriggerRef,
+    panelRef: generatorPanelRef,
+  });
 
   return (
     <div className="tool-palette" role="toolbar" aria-label="Tools">
@@ -131,7 +114,7 @@ export function ToolPalette({ activeTool, onChange, onImageUpload, onAddGenerato
 
       <div className="tool-palette-divider" aria-hidden="true" />
 
-      <div ref={generatorRef} className="tool-palette-popover">
+      <div className="tool-palette-popover">
         <button
           ref={generatorTriggerRef}
           type="button"
@@ -140,21 +123,33 @@ export function ToolPalette({ activeTool, onChange, onImageUpload, onAddGenerato
           title="Add generator"
           aria-expanded={generatorOpen}
           onClick={() => setGeneratorOpen((open) => !open)}
+          onKeyDown={popover.handleTriggerKeyDown}
         >
           <span className="tool-button-icon tool-button-radix-icon" aria-hidden="true">
             <MixIcon width={20} height={20} />
           </span>
         </button>
         {generatorOpen ? (
-          <div className="tool-palette-popup" role="group" aria-label="Generator types">
+          <div
+            ref={generatorPanelRef}
+            className="tool-palette-popup"
+            role="group"
+            aria-label="Generator types"
+            onKeyDown={popover.handlePanelKeyDown}
+          >
             {getAllGenerators().map((spec) => (
               <button
                 key={spec.type}
                 type="button"
                 className="tool-palette-popup-item"
-                onClick={() => {
+                onClick={(event) => {
                   onAddGenerator(spec.type);
-                  setGeneratorOpen(false);
+                  // A choice from the keyboard (a click of detail 0) gives the focus back to the trigger.
+                  if (event.detail === 0) {
+                    popover.closeToTrigger();
+                  } else {
+                    setGeneratorOpen(false);
+                  }
                 }}
               >
                 <span className="tool-palette-popup-icon" aria-hidden="true">

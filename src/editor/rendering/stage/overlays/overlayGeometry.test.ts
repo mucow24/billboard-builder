@@ -8,7 +8,6 @@ import {
   getResizeHandleCursor,
   getShapeOverlayHandlePoints,
   handleTakesPress,
-  getViewportHandleRect,
   showsEdgeAddHandle,
 } from './overlayGeometry';
 
@@ -38,15 +37,6 @@ describe('overlayGeometry', () => {
     });
 
     expect(getShapeOverlayHandlePoints(item, 2).rotater).toEqual({ x: 60, y: 5 });
-  });
-
-  it('builds fixed-size viewport handle rects around viewport points', () => {
-    expect(getViewportHandleRect({ x: 80, y: 120 })).toEqual({
-      left: 72,
-      top: 112,
-      width: 16,
-      height: 16,
-    });
   });
 
   it('shows the edge "+" from 42 screen px on a polygon and from 72 on a line', () => {

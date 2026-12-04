@@ -1,0 +1,63 @@
+# Selection: generator-perspectiveGrid
+[generator] "Perspective Grid"
+  gen_bandColorB "Grid Color" color
+    shows {"disabled":false,"mixed":false,"value":"#30f2ff"}
+    settings {"tooltip":"Color of the grid lines."}
+    commit "#123456" to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#123456","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+    commit "#abcdef80" to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#abcdef80","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+  gen_perspectiveHorizon "Horizon" number
+    shows {"disabled":false,"mixed":false,"value":0.62}
+    settings {"digits":2,"max":0.9,"min":0.1,"slider":true,"step":0.01,"textMax":"Infinity","textMin":"-Infinity","tooltip":"Height of the horizon line, where 0 is the top of the canvas and 1 the bottom. Values outside that range put it off the canvas."}
+    commit 0.1 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.1,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+    commit 0.5 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.5,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+    commit 0.9 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.9,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+    commit 1.8 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":1.8,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+  gen_perspectiveDepth "Depth Lines" number
+    shows {"disabled":false,"mixed":false,"value":14}
+    settings {"digits":0,"integer":true,"max":32,"min":2,"slider":true,"step":1,"textMax":1000000,"textMin":1,"tooltip":"Number of lines running toward the horizon on each side of the center."}
+    commit 2 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":2,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+    commit 17 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":17,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+    commit 32 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":32,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+    commit 64 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":64,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+  gen_perspectiveNear "Near Point" number
+    shows {"disabled":false,"mixed":false,"value":0}
+    settings {"digits":2,"max":1,"min":-1,"slider":true,"step":0.01,"textMax":"Infinity","textMin":"-Infinity","tooltip":"Where the closest edge of the grid sits: -1 is the bottom of the canvas, 0 is the horizon, 1 is the top."}
+    commit -1 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":-1,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+    commit 0 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+    commit 1 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":1,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+    commit 2 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":2,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+  gen_perspectiveExtent "Extent" number
+    shows {"disabled":false,"mixed":false,"value":0.5}
+    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"textMax":1,"textMin":0,"tooltip":"How far the grid reaches from its near edge toward the horizon. 1 reaches the vanishing point."}
+    commit 0 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+    commit 0.5 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+    commit 1 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":1,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+  gen_thickness "Thickness" number
+    shows {"disabled":false,"mixed":false,"value":2}
+    settings {"digits":1,"max":12,"min":0.5,"slider":true,"step":0.5,"textMax":"Infinity","textMin":0,"tooltip":"Width of the closest grid lines, in pixels."}
+    commit 0.5 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":0.5}}
+    commit 6.25 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":6.25}}
+    commit 12 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":12}}
+    commit 24 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":24}}
+  gen_perspectiveThicknessFalloff "Falloff" number
+    shows {"disabled":false,"mixed":false,"value":0.5}
+    settings {"digits":2,"max":2,"min":0,"slider":true,"step":0.01,"textMax":"Infinity","textMin":0,"tooltip":"How much the lines thin out with distance. 0 keeps them all the same width."}
+    commit 0 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0,"thickness":2}}
+    commit 1 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":1,"thickness":2}}
+    commit 2 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":2,"thickness":2}}
+    commit 4 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":4,"thickness":2}}
+  gen_perspectiveRows "Rows" number
+    shows {"disabled":false,"mixed":false,"value":16}
+    settings {"digits":0,"integer":true,"max":32,"min":0,"slider":true,"step":1,"textMax":1000000,"textMin":0,"tooltip":"Number of horizontal lines across the grid."}
+    commit 0 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":0,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+    commit 16 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":16,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+    commit 32 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":32,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+    commit 64 to generator-perspectiveGrid: {"generatorParams":{"bandColorB":"#30f2ff","generatorType":"perspectiveGrid","perspectiveDepth":14,"perspectiveExtent":0.5,"perspectiveHorizon":0.62,"perspectiveNear":0,"perspectiveRows":64,"perspectiveThicknessFalloff":0.5,"thickness":2}}
+[blur] "Blur"
+  blurRadius "Radius" number
+    shows {"disabled":false,"mixed":false,"value":4}
+    settings {"digits":0,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How much the item is blurred, in pixels. 0 is sharp."}
+    commit 0 to generator-perspectiveGrid: {"blurRadius":0}
+    commit 50 to generator-perspectiveGrid: {"blurRadius":50}
+    commit 100 to generator-perspectiveGrid: {"blurRadius":100}
+    commit 200 to generator-perspectiveGrid: {"blurRadius":200}

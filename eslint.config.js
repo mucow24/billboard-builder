@@ -86,6 +86,50 @@ export const pixiTextNames = [
   'wordWrap',
 ];
 
+// A listener on the document belongs to the popover hooks in
+// src/editor/ui/popover (step D4): one capture-phase pointerdown and focusin
+// close popovers from outside, one capture-phase keydown is the Escape stack.
+// The files below, relative to the repository root, still add their own. The
+// list may only shrink, as above: lintGuards.test.ts fails when a listed file
+// adds no document listener any more.
+export const documentListenerDebt = [
+  'src/app/useCanvasPersistence.ts', // Stays: visibilitychange is fired only at the document.
+  'src/app/useEditorShortcuts.ts', // Stays: the canvas shortcuts' own listener, which B6 makes one module listener.
+  'src/editor/rendering/interaction/useCropSession.ts', // TEMPORARY until E8: useCropSession goes into the interaction machine.
+  'src/editor/ui/inspector/useListReorder.ts', // Stays: Escape cancels a row drag, which is no popover.
+  'src/editor/ui/useModalDialog.ts', // Stays: a modal dialog's Escape and focus, from outside the dialog too.
+];
+
+export const documentListenerSelectors = [
+  "CallExpression[callee.property.name='addEventListener'][callee.object.name='document']",
+  "CallExpression[callee.property.name='addEventListener'][callee.object.property.name='document']",
+];
+const documentListenerBan = documentListenerSelectors.map((selector) => ({
+  selector,
+  message: 'Listen on the document only through the popover hooks in src/editor/ui/popover.',
+}));
+
+// A committed .only would silently skip every other test: Vitest's it.only
+// and describe.only, Playwright's test.only and test.describe.only alike.
+// A relative module mocked by a path string is not checked by anything, so
+// a stale path silently mocks nothing; written as import('./path'), the
+// path is type-checked. Packages may stay strings.
+const testHygieneSyntax = [
+  {
+    selector: "CallExpression[callee.property.name='only']",
+    message: 'Remove .only before committing: it skips every other test.',
+  },
+  {
+    selector:
+      "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.value=/^\\./]",
+    message: "Mock a relative module as vi.mock(import('./path')), so a stale path fails the type-check.",
+  },
+  {
+    selector: 'JSXOpeningElement[name.name=/^pixi(Text|BitmapText|HTMLText|SplitText|SplitBitmapText)$/]',
+    message: 'Text is drawn by the text rasteriser and shown by PixiTextSprite, never by a Pixi text.',
+  },
+];
+
 // File size limits in lines of code, blank lines and comments not counted.
 // Test files have their own limit wherever they are. e2e specs and their
 // support files are not test files in this sense and have no limit.
@@ -102,34 +146,9 @@ export const sizeLimits = [
 // fails when a listed file no longer exceeds its limit, so the step that
 // brings a file under removes its entry.
 export const sizeDebt = [
-  'src/editor/ui/FontFamilyPicker.tsx', // 910 of 300. TEMPORARY until D5.
-  'src/editor/ui/GoogleFontImportDialog.tsx', // 520 of 300. TEMPORARY until 5.3: D6 moves three components out, about 380 lines stay.
-  'src/editor/ui/inspector/LayersInspectorTab.tsx', // 426 of 300. TEMPORARY until D6.
-  'src/editor/ui/Toolbar.tsx', // 416 of 300. TEMPORARY until D4.
-  'src/editor/ui/DocumentLibraryDialog.tsx', // 406 of 300. TEMPORARY until D6.
-  'src/editor/ui/ToolbarMenus.tsx', // 381 of 300. TEMPORARY until D4.
-  'src/editor/ui/inspector/inspectorFieldHelpers.ts', // 364 of 300. TEMPORARY until D3.
-  'src/editor/ui/ColorPickerControl.tsx', // 351 of 300. TEMPORARY until D4.
-  'src/editor/rendering/stage/testHarness/canvasTestApi.ts', // 534 of 500. TEMPORARY until C5.
+  'src/editor/ui/GoogleFontImportDialog.tsx', // 361 of 300. TEMPORARY until 5.3: D6 moved three components out; the dialog itself needs a real split.
   'src/editor/rendering/interaction/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.
   'src/editor/rendering/interaction/interactionGeometry.test.ts', // 1,213 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
-];
-
-// Syntax no file may contain: see the block that uses it below.
-const testSyntaxGuards = [
-  {
-    selector: "CallExpression[callee.property.name='only']",
-    message: 'Remove .only before committing: it skips every other test.',
-  },
-  {
-    selector:
-      "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.value=/^\\./]",
-    message: "Mock a relative module as vi.mock(import('./path')), so a stale path fails the type-check.",
-  },
-  {
-    selector: 'JSXOpeningElement[name.name=/^pixi(Text|BitmapText|HTMLText|SplitText|SplitBitmapText)$/]',
-    message: 'Text is drawn by the text rasteriser and shown by PixiTextSprite, never by a Pixi text.',
-  },
 ];
 
 // The directories where no parameter, destructured field or member is
@@ -279,14 +298,19 @@ export default tseslint.config(
     },
   },
   {
-    // A committed .only would silently skip every other test: Vitest's it.only
-    // and describe.only, Playwright's test.only and test.describe.only alike.
-    // A relative module mocked by a path string is not checked by anything, so
-    // a stale path silently mocks nothing; written as import('./path'), the
-    // path is type-checked. Packages may stay strings.
     files: ['src/**/*.{ts,tsx}', 'e2e/**/*.ts', 'scripts/**/*.test.mjs'],
     rules: {
-      'no-restricted-syntax': ['error', ...testSyntaxGuards],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax],
+    },
+  },
+  {
+    // A later block replaces a rule's options rather than adding to them, so
+    // this one repeats the test hygiene above. Tests may listen on the
+    // document, to see what reached it.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/**/*.test.{ts,tsx}', 'src/editor/ui/popover/**', ...documentListenerDebt],
+    rules: {
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...documentListenerBan],
     },
   },
   {
@@ -294,10 +318,19 @@ export default tseslint.config(
     // member may be optional or have a default. On for each directory from
     // the step that creates or rewrites it. A later block replaces a rule's
     // options rather than adding to them, so this one repeats the guards
-    // above.
+    // above: the test hygiene, and for files that are not tests the
+    // document-listener ban.
     files: requiredParameterDirectories,
+    ignores: ['src/**/*.test.{ts,tsx}'],
     rules: {
-      'no-restricted-syntax': ['error', ...testSyntaxGuards, ...requiredParameterGuards],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...documentListenerBan, ...requiredParameterGuards],
+    },
+  },
+  {
+    // The tests in those directories: an inner list of globs means all of them.
+    files: requiredParameterDirectories.map((directory) => [directory, 'src/**/*.test.{ts,tsx}']),
+    rules: {
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...requiredParameterGuards],
     },
   },
   {
@@ -349,6 +382,21 @@ export default tseslint.config(
         // Without basePath the zones resolve against the directory ESLint
         // started in, and match nothing when that is not this one.
         { basePath: import.meta.dirname, zones: layerZones() },
+      ],
+    },
+  },
+  {
+    // The inspector's fields are data: FieldRenderer.tsx draws them.
+    files: ['src/editor/ui/inspector/fields/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: ['react', 'react-dom'].map((name) => ({
+            name,
+            message: 'Inspector fields import no React: draw a widget in FieldRenderer.tsx.',
+          })),
+        },
       ],
     },
   },

@@ -25,8 +25,34 @@ export interface StageExportOptions {
   mimeType?: string;
 }
 
-/** The stage, as its ref holds it. */
+/**
+ * A node of the drawn scene, as the e2e test harness reads it
+ * (`stage/testHarness/sceneReader.ts`): a Pixi Container fits it. Positions are in
+ * the renderer's global coordinates, which are CSS pixels from the canvas's
+ * top-left corner.
+ */
+export interface SceneNode {
+  label: string | null;
+  visible: boolean;
+  parent: SceneNode | null;
+  children: readonly SceneNode[];
+  getBounds(): { x: number; y: number; width: number; height: number };
+  toGlobal(point: { x: number; y: number }): { x: number; y: number };
+}
+
+/**
+ * The stage, as its ref holds it: the canvas and the export for the app, and
+ * two reads for the e2e test harness alone.
+ */
 export interface StageHandle {
+  /** The root of the drawn scene, once the renderer has started. Read by the e2e test harness only. */
+  getSceneRoot(): SceneNode | null;
+
+  /**
+   * The node a press at a viewport point would reach, by the renderer's own
+   * hit test, or null. Read by the e2e test harness only.
+   */
+  pickSceneNode(viewportPoint: { x: number; y: number }): SceneNode | null;
   /** The canvas element the stage draws on (for getBoundingClientRect and hit tests). */
   getCanvasElement(): HTMLCanvasElement | null;
 

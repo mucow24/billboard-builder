@@ -1,0 +1,57 @@
+# Selection: generator-flatGrid
+[generator] "Flat Grid"
+  gen_accentColor "Grid Color" color
+    shows {"disabled":false,"mixed":false,"value":"#30f2ff"}
+    settings {"tooltip":"Color of the grid lines."}
+    commit "#123456" to generator-flatGrid: {"generatorParams":{"accentColor":"#123456","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":40,"offsetX":0,"offsetY":0,"rotation":0,"thickness":2}}
+    commit "#abcdef80" to generator-flatGrid: {"generatorParams":{"accentColor":"#abcdef80","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":40,"offsetX":0,"offsetY":0,"rotation":0,"thickness":2}}
+  gen_gridSpacingX "Spacing X" number
+    shows {"disabled":false,"mixed":false,"value":40}
+    settings {"digits":0,"max":180,"min":8,"slider":true,"step":1,"textMax":"Infinity","textMin":1,"tooltip":"Distance between vertical lines, in pixels."}
+    commit 8 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":8,"gridSpacingY":40,"offsetX":0,"offsetY":0,"rotation":0,"thickness":2}}
+    commit 94 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":94,"gridSpacingY":40,"offsetX":0,"offsetY":0,"rotation":0,"thickness":2}}
+    commit 180 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":180,"gridSpacingY":40,"offsetX":0,"offsetY":0,"rotation":0,"thickness":2}}
+    commit 360 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":360,"gridSpacingY":40,"offsetX":0,"offsetY":0,"rotation":0,"thickness":2}}
+  gen_gridSpacingY "Spacing Y" number
+    shows {"disabled":false,"mixed":false,"value":40}
+    settings {"digits":0,"max":180,"min":8,"slider":true,"step":1,"textMax":"Infinity","textMin":1,"tooltip":"Distance between horizontal lines, in pixels."}
+    commit 8 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":8,"offsetX":0,"offsetY":0,"rotation":0,"thickness":2}}
+    commit 94 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":94,"offsetX":0,"offsetY":0,"rotation":0,"thickness":2}}
+    commit 180 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":180,"offsetX":0,"offsetY":0,"rotation":0,"thickness":2}}
+    commit 360 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":360,"offsetX":0,"offsetY":0,"rotation":0,"thickness":2}}
+  gen_thickness "Thickness" number
+    shows {"disabled":false,"mixed":false,"value":2}
+    settings {"digits":0,"max":64,"min":1,"slider":true,"step":1,"textMax":"Infinity","textMin":1,"tooltip":"Width of the grid lines, in pixels."}
+    commit 1 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":40,"offsetX":0,"offsetY":0,"rotation":0,"thickness":1}}
+    commit 32.5 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":40,"offsetX":0,"offsetY":0,"rotation":0,"thickness":32.5}}
+    commit 64 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":40,"offsetX":0,"offsetY":0,"rotation":0,"thickness":64}}
+    commit 128 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":40,"offsetX":0,"offsetY":0,"rotation":0,"thickness":128}}
+  gen_offsetX "Offset X" number
+    shows {"disabled":false,"mixed":false,"value":0}
+    settings {"digits":0,"max":40,"min":0,"slider":true,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"Slide the grid sideways, in pixels. The grid repeats, so the slider covers one Spacing X."}
+    commit 0 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":40,"offsetX":0,"offsetY":0,"rotation":0,"thickness":2}}
+    commit 20 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":40,"offsetX":20,"offsetY":0,"rotation":0,"thickness":2}}
+    commit 40 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":40,"offsetX":40,"offsetY":0,"rotation":0,"thickness":2}}
+    commit 80 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":40,"offsetX":80,"offsetY":0,"rotation":0,"thickness":2}}
+  gen_offsetY "Offset Y" number
+    shows {"disabled":false,"mixed":false,"value":0}
+    settings {"digits":0,"max":40,"min":0,"slider":true,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"Slide the grid up or down, in pixels. The grid repeats, so the slider covers one Spacing Y."}
+    commit 0 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":40,"offsetX":0,"offsetY":0,"rotation":0,"thickness":2}}
+    commit 20 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":40,"offsetX":0,"offsetY":20,"rotation":0,"thickness":2}}
+    commit 40 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":40,"offsetX":0,"offsetY":40,"rotation":0,"thickness":2}}
+    commit 80 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":40,"offsetX":0,"offsetY":80,"rotation":0,"thickness":2}}
+  gen_rotation "Rotation" number
+    shows {"disabled":false,"mixed":false,"value":0}
+    settings {"digits":0,"max":180,"min":-180,"slider":true,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"Turn the grid around the center of the canvas, in degrees."}
+    commit -180 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":40,"offsetX":0,"offsetY":0,"rotation":-180,"thickness":2}}
+    commit 0 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":40,"offsetX":0,"offsetY":0,"rotation":0,"thickness":2}}
+    commit 180 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":40,"offsetX":0,"offsetY":0,"rotation":180,"thickness":2}}
+    commit 360 to generator-flatGrid: {"generatorParams":{"accentColor":"#30f2ff","generatorType":"flatGrid","gridSpacingX":40,"gridSpacingY":40,"offsetX":0,"offsetY":0,"rotation":360,"thickness":2}}
+[blur] "Blur"
+  blurRadius "Radius" number
+    shows {"disabled":false,"mixed":false,"value":4}
+    settings {"digits":0,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How much the item is blurred, in pixels. 0 is sharp."}
+    commit 0 to generator-flatGrid: {"blurRadius":0}
+    commit 50 to generator-flatGrid: {"blurRadius":50}
+    commit 100 to generator-flatGrid: {"blurRadius":100}
+    commit 200 to generator-flatGrid: {"blurRadius":200}

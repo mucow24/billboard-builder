@@ -3,17 +3,12 @@ import fs from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  captureDownload,
-  clickToolbarPopoverItem,
-  createProjectDocument,
-  createTextFixture,
-  openFreshEditor,
-  readStageDebug,
-  uploadProject,
-  waitForBundledFonts,
-  wheelAt,
-} from './support/editor';
+import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { wheelAt } from './support/canvas';
+import { clickToolbarPopoverItem } from './support/panels';
+import { captureDownload, uploadProject } from './support/files';
+import { readState } from './support/harness';
 
 /**
  * The canvas rasterises a text layer into a texture sized from the advance box of
@@ -176,7 +171,7 @@ async function waitForStartupAndFonts(
  * last drawn for, which follows the viewport's once that has held still.
  */
 async function textTexelsPerPx(page: Page): Promise<number> {
-  const { rasterZoom } = (await readStageDebug(page)).viewport;
+  const { rasterZoom } = (await readState(page)).viewport;
   return Math.max(1, rasterZoom) * (await page.evaluate(() => window.devicePixelRatio || 1));
 }
 
@@ -211,14 +206,7 @@ async function compareCanvasWithRoomyRender(page: Page): Promise<CaseReport[]> {
 
   return page.evaluate(
     async ({ pngBase64, placed, cell, boxOffset, boxWidth, lineHeightFactor, gradient, texelsPerPx }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${pngBase64}`;
-      await image.decode();
-      const exported = document.createElement('canvas');
-      exported.width = image.naturalWidth;
-      exported.height = image.naturalHeight;
-      const exportedContext = exported.getContext('2d', { willReadFrequently: true })!;
-      exportedContext.drawImage(image, 0, 0);
+      const exportedContext = await window.__bbDecodeImage!(`data:image/png;base64,${pngBase64}`, { willReadFrequently: true });
 
       const segmenter = new Intl.Segmenter();
       const graphemes = (text: string) => [...segmenter.segment(text)].map((part) => part.segment);
@@ -490,14 +478,7 @@ async function compareShadowsWithRoomyRender(page: Page): Promise<ShadowReport[]
 
   return page.evaluate(
     async ({ pngBase64, placed, cell, boxOffset, text, lineHeightFactor, texelsPerPx }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${pngBase64}`;
-      await image.decode();
-      const exported = document.createElement('canvas');
-      exported.width = image.naturalWidth;
-      exported.height = image.naturalHeight;
-      const exportedContext = exported.getContext('2d', { willReadFrequently: true })!;
-      exportedContext.drawImage(image, 0, 0);
+      const exportedContext = await window.__bbDecodeImage!(`data:image/png;base64,${pngBase64}`, { willReadFrequently: true });
 
       return placed.map((entry) => {
         const roomy = document.createElement('canvas');
@@ -676,14 +657,7 @@ async function measureRoomAroundInk(page: Page): Promise<CentredReport[]> {
 
   return page.evaluate(
     async ({ pngBase64, placed, cell, boxTop, boxHeight }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${pngBase64}`;
-      await image.decode();
-      const exported = document.createElement('canvas');
-      exported.width = image.naturalWidth;
-      exported.height = image.naturalHeight;
-      const context = exported.getContext('2d', { willReadFrequently: true })!;
-      context.drawImage(image, 0, 0);
+      const context = await window.__bbDecodeImage!(`data:image/png;base64,${pngBase64}`, { willReadFrequently: true });
 
       return placed.map((entry) => {
         const pixels = context.getImageData(entry.cell.x, entry.cell.y, cell.width, cell.height).data;
@@ -753,7 +727,7 @@ test.describe('text rendering on the canvas', () => {
     await uploadProject(page, buildShadowDocument(), 'text-shadow.json');
 
     // The canvas fits the window below 100%, where text is rasterised at its own size.
-    expect((await readStageDebug(page)).viewport.zoom).toBeLessThanOrEqual(1);
+    expect((await readState(page)).viewport.zoom).toBeLessThanOrEqual(1);
 
     for (const report of await compareShadowsWithRoomyRender(page)) {
       const entry = SHADOW_CASES.find((candidate) => candidate.id === report.id)!;
@@ -786,7 +760,7 @@ test.describe('text rendering on the canvas', () => {
     await uploadProject(page, buildDocument(), 'text-ink.json');
 
     // The canvas fits the window below 100%, where text is rasterised at its own size.
-    expect((await readStageDebug(page)).viewport.zoom).toBeLessThanOrEqual(1);
+    expect((await readState(page)).viewport.zoom).toBeLessThanOrEqual(1);
 
     expectWholeAndInPlace(await compareCanvasWithRoomyRender(page), { pixelForPixel: true });
   });
@@ -798,19 +772,19 @@ test.describe('text rendering on the canvas', () => {
 
     // Past 100% the text is rasterised at the zoom level: a new texture at a
     // fractional scale.
-    expect((await readStageDebug(page)).viewport.rasterZoom).toBeLessThanOrEqual(1);
+    expect((await readState(page)).viewport.rasterZoom).toBeLessThanOrEqual(1);
     for (let attempt = 0; attempt < 12; attempt += 1) {
-      const { zoom } = (await readStageDebug(page)).viewport;
+      const { zoom } = (await readState(page)).viewport;
       if (zoom >= 1.5) break;
       await wheelAt(page, { x: CANVAS.width / 2, y: CANVAS.height / 2 }, -240);
-      await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(zoom);
+      await expect.poll(async () => (await readState(page)).viewport.zoom).toBeGreaterThan(zoom);
     }
-    const { zoom } = (await readStageDebug(page)).viewport;
+    const { zoom } = (await readState(page)).viewport;
     expect(zoom).toBeGreaterThanOrEqual(1.5);
     // The text is drawn for the new zoom once the zoom has held still for a
     // moment. Until then the export would show the texture of the old zoom.
     await expect
-      .poll(async () => (await readStageDebug(page)).viewport.rasterZoom, {
+      .poll(async () => (await readState(page)).viewport.rasterZoom, {
         message: 'waiting for text to be rasterised for the zoom',
       })
       .toBe(zoom);

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { createImageItem } from '../document/documentDefaults';
+import { createImageItem, createRectangleItem } from '../document/documentDefaults';
 import type { ImageCanvasItem, ImageSourceTransform } from '../document/documentTypes';
 import {
   buildImageMirrorChange,
   buildVisibleImageCropFromSourceTransform,
   getImageNodePresentation,
+  resizeItemTo,
   scaleImageSourceTransform,
 } from './imagePresentation';
 
@@ -139,6 +140,50 @@ describe('scaleImageSourceTransform', () => {
       height: 150,
       rotation: 30,
     });
+  });
+});
+
+describe('resizeItemTo', () => {
+  const rectangle = createRectangleItem({ width: 400, height: 200, scaleX: 1.5, scaleY: 0.5 });
+  const image = {
+    ...createImageItem({
+      src: 'data:image/png;base64,abc',
+      mimeType: 'image/png',
+      width: 400,
+      height: 300,
+      originalWidth: 800,
+      originalHeight: 600,
+    }),
+    scaleX: 0.5,
+  };
+
+  it('puts a drawn size into the box at scale 1 and leaves the other axis alone', () => {
+    expect(resizeItemTo(rectangle, { mode: 'size', width: 300, height: null })).toEqual({ width: 300, scaleX: 1 });
+    expect(resizeItemTo(rectangle, { mode: 'size', width: 300, height: 50 })).toEqual({
+      width: 300,
+      height: 50,
+      scaleX: 1,
+      scaleY: 1,
+    });
+  });
+
+  it('sets a scale and keeps the box', () => {
+    expect(resizeItemTo(rectangle, { mode: 'scale', width: null, height: 2 })).toEqual({ scaleY: 2 });
+  });
+
+  it("stretches an image's picture by as much as its drawn size grows", () => {
+    // Drawn 200 by 300: a width of 100 halves it, a scale of 1 doubles it.
+    expect(resizeItemTo(image, { mode: 'size', width: 100, height: null })).toMatchObject({
+      sourceTransform: { ...image.sourceTransform, width: 200 },
+    });
+    expect(resizeItemTo(image, { mode: 'scale', width: 1, height: 0.5 })).toMatchObject({
+      sourceTransform: { ...image.sourceTransform, width: 800, height: 150 },
+    });
+  });
+
+  it('leaves the picture as it is along an axis drawn at no size', () => {
+    const flat = { ...image, width: 0 };
+    expect(resizeItemTo(flat, { mode: 'size', width: 100, height: null })).toMatchObject({ sourceTransform: image.sourceTransform });
   });
 });
 

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DocumentLibraryDialog } from './DocumentLibraryDialog';
 import { LIBRARY_SORT_STORAGE_KEY } from './useLibrarySortPreference';
 import type { DocumentLibraryEntry } from '../persistence/documentLibraryService';
+import { findNestedInteractive } from '../../test/nestedInteractive';
 
 // The sort order the user picks is remembered in local storage.
 beforeEach(() => window.localStorage.clear());
@@ -48,6 +49,16 @@ function card(name: string) {
 }
 
 describe('DocumentLibraryDialog', () => {
+  it('holds no control inside another, on a card or around the cards', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    const dialog = screen.getByRole('dialog', { name: 'Library' });
+    expect(findNestedInteractive(dialog)).toEqual([]);
+
+    await user.click(card('Poster').getByRole('button', { name: /^Rename/ }));
+    expect(findNestedInteractive(dialog)).toEqual([]);
+  });
+
   it('shows every document with its name and preview, in the order given', () => {
     const { container } = renderDialog();
 

@@ -97,6 +97,32 @@ describe('useListReorder', () => {
     }
   });
 
+  it('removes the document keydown listener of a drag under way when the list unmounts', () => {
+    const add = vi.spyOn(document, 'addEventListener');
+    const remove = vi.spyOn(document, 'removeEventListener');
+    const { result, unmount } = renderHook(() => useListReorder(createListRef(3), 3, vi.fn()));
+    const handle = document.createElement('div');
+    Object.assign(handle, { setPointerCapture: () => {} });
+
+    act(() => {
+      result.current.getDragHandleProps(0).onPointerDown({
+        button: 0,
+        currentTarget: handle,
+        pointerId: 1,
+        clientY: 10,
+      } as unknown as React.PointerEvent);
+    });
+    const keydown = add.mock.calls.find(([type]) => type === 'keydown')?.[1];
+    expect(keydown).toBeDefined();
+    expect(remove.mock.calls.some(([type, listener]) => type === 'keydown' && listener === keydown)).toBe(false);
+
+    unmount();
+
+    expect(remove.mock.calls.some(([type, listener]) => type === 'keydown' && listener === keydown)).toBe(true);
+    add.mockRestore();
+    remove.mockRestore();
+  });
+
   describe('autoscroll with a still pointer', () => {
     afterEach(() => {
       vi.unstubAllGlobals();

@@ -59,7 +59,7 @@ The dev server starts at `http://localhost:5173` with hot module replacement.
 | `npm run preview` | Preview the production build |
 | `npm run typecheck` | Run TypeScript type checking |
 | `npm run lint` | Run ESLint, then `npm run lint:css` |
-| `npm run lint:css` | Fail on a class in `src/styles` that nothing uses (`scripts/check-css.mjs`) |
+| `npm run lint:css` | Fail on a class in `src/styles` that nothing uses, a doubled declaration, a component class styled in two files, or a repeated colour literal (`scripts/check-css.mjs`) |
 | `npm test` | Run unit tests with coverage |
 | `npm run test:watch` | Run unit tests in watch mode |
 | `npm run e2e` | Run E2E tests |
@@ -72,7 +72,8 @@ The dev server starts at `http://localhost:5173` with hot module replacement.
 | `npm run proof:compare -- <before> <after>` | Compare two proof kit captures pixel by pixel |
 | `npm run proof:text-cells` | Compare Pixi's text generator with a plug-in rasteriser, text cell by text cell |
 | `npm run proof:perf` | Measure the text path's frame times, textures and memory on the integrated GPU, three times (Windows with an Intel GPU only) |
-| `npm run preflight` | Run the full gate (clean tree, lint, dead code, typecheck, unit tests, e2e) on the pushed HEAD and post its `preflight` status (see `CLAUDE.md`) |
+| `npm run preflight` | Run the full gate (clean tree, matrix check, lint, dead code, typecheck, unit tests, e2e) on the pushed HEAD and post its `preflight` status (see `CLAUDE.md`) |
+| `npm run check-matrix` | Fail when an id of `docs/canvas-interaction-matrix.md` is in no test title and not marked as a gap, or a test title names an id it lacks; the gate runs it first (`node scripts/check-matrix.mjs` alone only reports) |
 
 ## Adding Fonts
 
@@ -218,3 +219,14 @@ On macOS, Cmd works wherever Ctrl is listed for a key.
 | 1 / 2 / 3 | Open the Properties / Layers / Favorites tab, or collapse it when it is already open |
 | Hold Space | Pan by dragging, with any tool |
 | Hold F | Dim everything outside the canvas, to show what an export covers |
+
+### Font menu
+
+| Key | Action |
+|---|---|
+| Up / Down, Home / End | Move through the fonts of every section |
+| Enter / Space | Pick the font, or open a typeface's weights |
+| Left / Right | Open a typeface's weights / go back from them |
+| * | Star the font, or take its star away |
+| Tab / Shift+Tab | Move between the section headers, the import commands and the fonts; past either end, leave the menu |
+| Escape | Close the weights, then the menu |

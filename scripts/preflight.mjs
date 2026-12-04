@@ -9,6 +9,10 @@
  * requires before a pull request can merge. Push first; pushing is ungated.
  * A run with either flag posts nothing.
  *
+ * Its first check is the interaction matrix (scripts/check-matrix.mjs, strict):
+ * every matrix row is in a test title or marked as a gap, and every id in a
+ * test title is a row.
+ *
  * After the e2e step, passed or failed, it prints a summary of the run from
  * Playwright's JSON report: wall time, slowest tests, tests that passed only
  * on retry, console errors.
@@ -87,6 +91,8 @@ export async function runGate(argv, exec = run) {
   const sh = (command) => () => exec(command, [], { shell: true });
   const steps = [
     ...(!skipClean ? [{ label: "Checking working tree is clean", fn: () => checkClean(exec) }] : []),
+    // First: it needs no build and fails fast, and its report shows on CI.
+    { label: "Interaction matrix", fn: sh("npm run check-matrix") },
     { label: "Lint", fn: sh("npm run lint") },
     // Dead code (knip.json): first with tests and e2e counted as users, then
     // without them, so an export only a test calls fails too.

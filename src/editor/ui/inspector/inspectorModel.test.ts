@@ -12,7 +12,6 @@ import type { UploadedFont } from '../../document/documentTypes';
 
 import {
   buildFontOptions,
-  buildImageAdjustmentsChange,
   formatDisplayedNumber,
   getInspectorHeadingSubtitle,
   getItemGlyph,
@@ -215,24 +214,6 @@ describe('inspectorModel', () => {
       getLayerPreviewStyle({ ...frontItem, stroke: '#00ff00ff', strokeWidth: 4 } as typeof frontItem),
     ).toMatchObject({ borderColor: '#00ff00ff', borderWidth: '2px' });
     expect(getLayerPreviewStyle(frontItem)).toMatchObject({ borderWidth: '' });
-  });
-
-  it('builds image adjustment patches', () => {
-    const image = createImageItem({
-      src: 'data:image/png;base64,abc',
-      mimeType: 'image/png',
-      originalWidth: 20,
-      originalHeight: 10,
-    });
-
-    expect(
-      buildImageAdjustmentsChange(image.adjustments, { brightness: 150 }),
-    ).toEqual({
-      adjustments: {
-        ...image.adjustments,
-        brightness: 150,
-      },
-    });
   });
 
   it('returns null subtitle for shapes and text, filename for images, and "Generator" for generators', () => {

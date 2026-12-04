@@ -14,7 +14,6 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 
 import {
-  addGenerator,
   createEllipseFixture,
   createGroupedProjectDocument,
   createGroupNodeFixture,
@@ -24,14 +23,16 @@ import {
   createPolygonFixture,
   createRectangleFixture,
   createTextFixture,
-  openEditorWithSavedCanvas,
+} from './support/fixtures';
+import { openEditorWithSavedCanvas, waitForBundledFonts } from './support/startup';
+import {
+  addGenerator,
   openFavoritesTab,
   openLayersTab,
   openLibrary,
   openPropertiesTab,
   openToolbarPopover,
-  waitForBundledFonts,
-} from './support/editor';
+} from './support/panels';
 import { mockGoogleFonts } from './support/googleFonts';
 import { expect, test } from './support/test';
 
@@ -74,7 +75,7 @@ async function inspect(page: Page, ...ids: string[]) {
 async function openFontMenu(page: Page) {
   await inspect(page, 'text-item');
   await page.getByTestId('font-family-picker-trigger').click();
-  await expect(page.getByTestId('font-family-picker-listbox')).toBeVisible();
+  await expect(page.getByTestId('font-family-picker-scroller')).toBeVisible();
 }
 
 async function saveFavorite(page: Page, id: string) {
@@ -152,10 +153,12 @@ const STATES: Record<string, (page: Page) => Promise<void>> = {
     await expect(page.getByRole('group', { name: 'Generator types' })).toBeVisible();
   },
   'favorites-tab': openFavorites,
-  'favorites-sort-menu': async (page) => {
+  // The sort is a native select, whose open list the page cannot style: the
+  // state is the toolbar sorted by name, which shows the reverse button.
+  'favorites-sorted': async (page) => {
     await openFavorites(page);
-    await page.getByTestId('favorites-tab-body').locator('.inspector-rail-menu-trigger').click();
-    await expect(page.getByRole('group', { name: 'Sort favorites' })).toBeVisible();
+    await page.getByTestId('favorites-tab-body').getByRole('combobox', { name: 'Sort favorites' }).selectOption('name');
+    await expect(page.getByTestId('favorites-tab-body').getByTitle('Reverse the order')).toBeVisible();
   },
   'dialog-library': async (page) => {
     await openLibrary(page);

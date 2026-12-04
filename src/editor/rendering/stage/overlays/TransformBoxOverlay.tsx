@@ -17,6 +17,8 @@ import { HANDLE_FILL, HANDLE_REACH_IN_RADII, SELECTION_STROKE } from './overlayS
 export interface TransformBoxOverlayProps {
   // The Pixi label of the overlay's container.
   label: string;
+  // Its handles are labelled `<handleLabel>:<name>` (metadata for the e2e test harness).
+  handleLabel: 'handle' | 'group-handle';
   box: TransformBox;
   zoom: number;
   // The outline alone: no rotation line, no handles.
@@ -37,6 +39,7 @@ const HANDLE_NAMES: TransformBoxHandle[] = [...RESIZE_HANDLE_NAMES, 'rotater'];
  */
 export function TransformBoxOverlay({
   label,
+  handleLabel,
   box,
   zoom,
   outlineOnly,
@@ -136,6 +139,7 @@ export function TransformBoxOverlay({
         : HANDLE_NAMES.map((name) => (
             <InteractiveHandle
               key={name}
+              label={`${handleLabel}:${name}`}
               name={name}
               x={handlePoints[name].x}
               y={handlePoints[name].y}

@@ -2,7 +2,6 @@ import type { CanvasItem } from '../../../document/documentTypes';
 import { isStraightLine } from '../../../document/polygonVertices';
 import {
   handlePointsForBox,
-  RESIZE_HANDLE_NAMES,
   type ResizeHandle,
   type TransformBox,
 } from '../../../geometry/handles';
@@ -20,8 +19,6 @@ const BASE_CROP_HANDLE_STROKE_WIDTH = 8;
 const BASE_CROP_CORNER_LENGTH = 24;
 const BASE_CROP_SIDE_HANDLE_LENGTH = 28;
 const BASE_CROP_HANDLE_HIT_SIZE = 24;
-
-export const OVERLAY_VIEWPORT_HANDLE_SIZE = 16;
 
 // A polygon's vertices sit on (or inside) its AABB, so its vertex-editing
 // handles land exactly on the box's corner/edge handles for a default square.
@@ -119,27 +116,6 @@ export function getShapeOverlayHandlePoints(
     getShapeTransformBox(item, zoom),
     getCanvasOverlayMetrics(zoom).rotateHandleOffset,
   );
-}
-
-export function getViewportHandleRect(point: Point) {
-  return {
-    left: point.x - OVERLAY_VIEWPORT_HANDLE_SIZE / 2,
-    top: point.y - OVERLAY_VIEWPORT_HANDLE_SIZE / 2,
-    width: OVERLAY_VIEWPORT_HANDLE_SIZE,
-    height: OVERLAY_VIEWPORT_HANDLE_SIZE,
-  };
-}
-
-export function getResizeHandleViewportRects(
-  points: Record<ResizeHandle | 'rotater', Point>,
-  toViewportPoint: (point: Point) => Point,
-) {
-  return Object.fromEntries(
-    (['rotater', ...RESIZE_HANDLE_NAMES] as Array<ResizeHandle | 'rotater'>).map((handle) => [
-      handle,
-      getViewportHandleRect(toViewportPoint(points[handle])),
-    ]),
-  ) as Record<ResizeHandle | 'rotater', ReturnType<typeof getViewportHandleRect>>;
 }
 
 /**

@@ -1,17 +1,12 @@
 import type { CanvasItem } from '../../document/documentTypes';
-import { isLineItem } from '../../document/polygonVertices';
 import { handlePointsForBox, RESIZE_HANDLE_NAMES, type ResizeHandle } from '../../geometry/handles';
-import { normalizeRectFromPoints, rotateGroupPointerDelta } from '../interaction/interactionSession';
+import { rotateGroupPointerDelta } from '../interaction/interactionSession';
 import { getGroupResizeFrame } from '../interaction/groupTransforms';
 import { getSelectionFrameForRotation } from '../interaction/selectionGeometry';
-import { getRenderBox } from '../../geometry/renderBox';
 import {
   getCanvasOverlayMetrics,
   getGroupTransformBox,
-  getResizeHandleViewportRects,
   getShapeOverlayHandlePoints,
-  getViewportHandleRect,
-  hasTransformBox,
 } from './overlays/overlayGeometry';
 
 interface RotationSession {
@@ -29,12 +24,6 @@ interface GroupResizeSession extends RotationSession {
 
 interface StageViewportAdapter {
   toViewportPoint: (point: { x: number; y: number }) => { x: number; y: number };
-  toViewportRect: (rect: {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  }) => { left: number; top: number; width: number; height: number };
 }
 
 function getGroupOverlayFrame(params: {
@@ -144,59 +133,6 @@ export function buildStageDerivedState(params: {
     session: params.session,
   });
   const hideTransformHandles = params.hideTransformHandles ?? false;
-  const selectedShapeHandleRects =
-    !cropSession &&
-    !hideTransformHandles &&
-    params.renderedSelectedItems.length <= 1 &&
-    params.selectedRenderedItem &&
-    // Polygons and bent lines get the resize box in addition to their vertex
-    // handles; only a straight line (endpoint handles) opts out of it.
-    hasTransformBox(params.selectedRenderedItem)
-      ? getResizeHandleViewportRects(
-          getShapeOverlayHandlePoints(params.selectedRenderedItem, params.zoom),
-          params.viewport.toViewportPoint,
-        )
-      : null;
-  // A line is an open polygon; its two ends are its first and last vertex.
-  const selectedLine =
-    params.selectedRenderedItem && isLineItem(params.selectedRenderedItem)
-      ? params.selectedRenderedItem
-      : null;
-  const selectedLineHandleRects =
-    !cropSession &&
-    !hideTransformHandles &&
-    params.renderedSelectedItems.length <= 1 &&
-    selectedLine
-      ? {
-          start: getViewportHandleRect(
-            params.viewport.toViewportPoint(selectedLine.vertices[0]),
-          ),
-          end: getViewportHandleRect(
-            params.viewport.toViewportPoint(
-              selectedLine.vertices[selectedLine.vertices.length - 1],
-            ),
-          ),
-        }
-      : null;
-  const marqueeViewportRect =
-    params.session?.kind === 'marquee' &&
-    params.session.pointerStart &&
-    params.session.currentPointer
-      ? (() => {
-          const rect = normalizeRectFromPoints(
-            params.session.pointerStart,
-            params.session.currentPointer,
-          );
-          return params.viewport.toViewportRect(rect);
-        })()
-      : null;
-  const groupOverlayViewportRect = groupOverlayFrame
-    ? params.viewport.toViewportRect(groupOverlayFrame.bounds)
-    : null;
-  const selectedItemViewportRect =
-    params.renderedSelectedItems.length <= 1 && params.selectedRenderedItem
-      ? params.viewport.toViewportRect(getRenderBox(params.selectedRenderedItem))
-      : null;
   const groupHandlePoints = groupOverlayFrame && !hideTransformHandles
     ? handlePointsForBox(getGroupTransformBox(groupOverlayFrame), overlayMetrics.rotateHandleOffset)
     : null;
@@ -252,12 +188,7 @@ export function buildStageDerivedState(params: {
     cropHandleViewportPoints,
     groupHandleViewportPoints,
     groupOverlayFrame,
-    groupOverlayViewportRect,
     groupRotaterViewportPoint,
-    marqueeViewportRect,
-    selectedItemViewportRect,
-    selectedLineHandleRects,
-    selectedShapeHandleRects,
-    showGroupInteractionHooks: params.renderedSelectedItems.length > 1 && params.activeTool === 'select',
+    showGroupSelection: params.renderedSelectedItems.length > 1 && params.activeTool === 'select',
   };
 }

@@ -1,17 +1,10 @@
 import { expect, test } from './support/test';
 
-import {
-  clickItem,
-  createNgonFixture,
-  createProjectDocument,
-  dragEmptyCanvas,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  saveAndReadProject,
-  selectTool,
-  uploadProject,
-} from './support/editor';
+import { createNgonFixture, createProjectDocument } from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickItem, dragEmptyCanvas } from './support/canvas';
+import { openLayersTab, openPropertiesTab, selectTool } from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
 
 test.describe('ngon tool flows', () => {
   test('selects N-gon tool from toolbar, drags out an n-gon, and it appears in layers', async ({ page }) => {
