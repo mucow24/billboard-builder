@@ -1,8 +1,24 @@
-import type { ShapesGeneratorParams, ShapeTypeKey } from '../document/documentTypes';
-
 import { mulberry32 } from './random';
 import { MAX_GENERATOR_COUNT } from './generatorLimits';
 import type { GeneratorSpec } from './index';
+
+export type ShapeTypeKey = 'rect' | 'diamond' | 'triangle' | 'circle' | 'bar';
+
+export interface ShapesGeneratorParams {
+  generatorType: 'shapes';
+  accentColor: string;
+  bandColorA: string;
+  bandColorB: string;
+  shapeTypes: Record<ShapeTypeKey, boolean>;
+  count: number;
+  shapeMinSize: number;
+  shapeMaxSize: number;
+  rotation: number;
+  opacity: number;
+  shapeOutline: number;
+  shapeMix: number;
+  seedOverride: number | null;
+}
 
 const SHAPE_KEYS: ShapeTypeKey[] = ['rect', 'diamond', 'triangle', 'circle', 'bar'];
 

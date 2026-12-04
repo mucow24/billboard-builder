@@ -1,6 +1,9 @@
-import type { VignetteGeneratorParams } from '../document/documentTypes';
-
 import type { GeneratorSpec } from './index';
+
+export interface VignetteGeneratorParams {
+  generatorType: 'vignette';
+  intensity: number;
+}
 
 export const vignetteGeneratorSpec: GeneratorSpec<VignetteGeneratorParams> = {
   type: 'vignette',

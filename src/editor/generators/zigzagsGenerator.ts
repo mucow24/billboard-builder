@@ -1,8 +1,17 @@
-import type { ZigzagsGeneratorParams } from '../document/documentTypes';
-
 import { mulberry32 } from './random';
 import { MAX_GENERATOR_COUNT } from './generatorLimits';
 import type { GeneratorSpec } from './index';
+
+export interface ZigzagsGeneratorParams {
+  generatorType: 'zigzags';
+  accentColor: string;
+  bandColorA: string;
+  count: number;
+  zigzagAmplitude: number;
+  thickness: number;
+  opacity: number;
+  seedOverride: number | null;
+}
 
 export const zigzagsGeneratorSpec: GeneratorSpec<ZigzagsGeneratorParams> = {
   type: 'zigzags',

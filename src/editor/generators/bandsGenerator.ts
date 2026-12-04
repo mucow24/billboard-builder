@@ -1,9 +1,28 @@
-import type { BandsGeneratorParams } from '../document/documentTypes';
-
 import { mixColor, rgba } from '../color/colorUtils';
 import { mulberry32 } from './random';
 import { MAX_GENERATOR_COUNT } from './generatorLimits';
 import type { GeneratorSpec } from './index';
+
+export interface BandsGeneratorParams {
+  generatorType: 'bands';
+  bandColorA: string;
+  bandColorB: string;
+  shadowColor: string;
+  stripeCount: number;
+  stripeAngle: number;
+  stripeThickness: number;
+  stripeSpacingJitter: number;
+  stripeOffset: number;
+  stripeSkew: number;
+  stripeContrast: number;
+  stripeGlow: number;
+  seedOverride: number | null;
+  /**
+   * False only for layers saved before the bands were centered on the item.
+   * Those keep their old layout, so they look the same. Not a setting.
+   */
+  stripeCentered: boolean;
+}
 
 /** The narrowest band drawn, and so the smallest Band Thickness accepted. */
 const MIN_BAND_THICKNESS = 4;

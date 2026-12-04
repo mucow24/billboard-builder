@@ -14,11 +14,10 @@ import type {
   CanvasItem,
   CanvasShadow,
   GeneratorCanvasItem,
-  GeneratorParams,
   GroupNode,
   ProjectDocument,
 } from '../editor/document/documentTypes';
-import { getAllGenerators } from '../editor/generators';
+import { getAllGenerators, type GeneratorParams } from '../editor/generators';
 
 /**
  * A document that sets every field of every item kind, of a group and of the

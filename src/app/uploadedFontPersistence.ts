@@ -1,5 +1,5 @@
 import { registerUploadedFontBytes } from '../editor/fonts/browserFontLoader';
-import { fontEntriesForFile } from '../editor/fonts/fontModel';
+import { fontEntriesForFile } from '../editor/document/fontEntries';
 import type {
   DocumentFontReference,
   UploadedFont,

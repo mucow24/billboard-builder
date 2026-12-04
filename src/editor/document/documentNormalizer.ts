@@ -1,6 +1,6 @@
-import { getGenerator } from '../generators';
+import { getGenerator, type GeneratorParams } from '../generators';
 import { splitColorAlpha } from '../color/colorUtils';
-import { fontFamilyUseOf } from '../fonts/boldWeight';
+import { fontFamilyUseOf } from './boldWeight';
 import { clampFinite } from './clampFinite';
 import {
   createDefaultProjectDocument,
@@ -25,7 +25,6 @@ import type {
   CanvasShadow,
   EllipseCanvasItem,
   GeneratorCanvasItem,
-  GeneratorParams,
   GroupNode,
   ImageCanvasItem,
   LegacyLineCanvasItem,

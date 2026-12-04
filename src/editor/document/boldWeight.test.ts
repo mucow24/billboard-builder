@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { UploadedFont } from '../document/documentTypes';
+import type { UploadedFont } from './documentTypes';
 import {
   drawnFontFamiliesOf,
   drawnFontOf,

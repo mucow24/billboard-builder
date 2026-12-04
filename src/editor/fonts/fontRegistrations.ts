@@ -12,7 +12,7 @@
  * Pure: no DOM, so it is testable on its own.
  */
 
-import { fontFamilyGroupKey } from './boldWeight';
+import { fontFamilyGroupKey } from '../document/boldWeight';
 
 type Listener = () => void;
 

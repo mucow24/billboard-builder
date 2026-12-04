@@ -34,17 +34,6 @@ export const layerTable = {
 // only shrink: src/test/lintGuards.test.ts fails when an entry no longer
 // excuses an import, so the step that removes an import removes its entry.
 export const layerDebt = {
-  generators: [
-    'document/documentTypes.ts', // TEMPORARY until B2: every generator, index.ts, useGeneratorCanvas.ts and two tests.
-    'document/documentDefaults.ts', // TEMPORARY until B2: useGeneratorCanvas.test.tsx.
-  ],
-  document: [
-    'fonts/boldWeight.ts', // TEMPORARY until B2: documentNormalizer.ts and favoriteLibrary.ts.
-  ],
-  core: [
-    'fonts/boldWeight.ts', // TEMPORARY until B2: editorReducer.ts.
-    'fonts/fontModel.ts', // TEMPORARY until B2: editorReducer.ts.
-  ],
   fonts: [
     'io/svg/glyphOutline.ts', // TEMPORARY until A3: emojiKeycapFont.test.ts moves to text with glyphOutline.
     'ui/inspector/inspectorModel.ts', // TEMPORARY until B6: fontModel.test.ts reads the font list from ui.

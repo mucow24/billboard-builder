@@ -5,9 +5,8 @@ import { createGeneratorItem } from '../../document/documentDefaults';
 import type {
   CanvasItem,
   GeneratorCanvasItem,
-  ShapesGeneratorParams,
-  ShapeTypeKey,
 } from '../../document/documentTypes';
+import type { ShapesGeneratorParams, ShapeTypeKey } from '../../generators/shapesGenerator';
 
 import { SelectionInspector } from './SelectionInspector';
 

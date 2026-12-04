@@ -1,5 +1,5 @@
 import type { TextCanvasItem, UploadedFont } from '../document/documentTypes';
-import { inBoldFont, resolveBoldFont } from './boldWeight';
+import { inBoldFont, resolveBoldFont } from '../document/boldWeight';
 import { listRegisteredFonts } from './browserFontLoader';
 import { textFontFamilies } from './emojiFallback';
 import { subscribeToFontRegistrations } from './fontRegistrations';

@@ -38,7 +38,7 @@ import type {
 } from '../../document/documentTypes';
 import { drawnText, getTextFontRegistrationCount, textFontFamilies } from '../../fonts/emojiFallback';
 import { subscribeToFontRegistrations } from '../../fonts/fontRegistrations';
-import { usesBold } from '../../fonts/boldWeight';
+import { usesBold } from '../../document/boldWeight';
 import { getDrawnFontItem, getRenderableCombinedFontStyle } from '../../fonts/fontStyles';
 import { getRenderableImageAdjustments } from '../../document/renderableImageAdjustments';
 import { computeGradientEndpoints, computeGradientTextureMatrix } from '../../geometry/gradientGeometry';
@@ -66,7 +66,7 @@ import {
   measureWordWrappedTextBlockHeight,
   richTextRunItem,
 } from '../textMeasurement';
-import { useGeneratorCanvas } from '../../generators/useGeneratorCanvas';
+import { useGeneratorCanvas } from './useGeneratorCanvas';
 import { bakeItemScale } from '../../document/itemScale';
 import { getRenderBox } from '../../geometry/renderBox';
 import { useImageElement } from '../useImageElement';
