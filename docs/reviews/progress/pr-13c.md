@@ -65,18 +65,20 @@ Branch `plan-to-a-pr-13c`, cut from main at `a6459c80` (PR 272 merged). The part
 
 ### R5(c) and R5(d): measured, agreed by the planning session, set in `vite.config.ts`
 
-Measured on this branch at `2b3ad1d2`, each directory with its own tests only (`vitest run src/editor/<dir> --coverage --coverage.include='src/editor/<dir>/**'`), never the full `npm test`. The gate's full run adds the other directories' tests, so it can only measure higher: floors at these numbers, rounded down, cannot fail it.
+Measured on the full unit run, the run that enforces the floors: `npx vitest run --coverage --coverage.reporter=json-summary --coverage.reporter=text-summary` at `3ddacff0` (with the four files below excluded), 260 test files passed, each directory totalled from `coverage/coverage-summary.json` and rounded down to a whole percent.
 
 | Directory | Statements | Branches | Functions | Lines |
 | --- | --- | --- | --- | --- |
-| `color` | 99 | 94 | 100 | 99 |
-| `input` | 90 | 96 | 90 | 90 |
-| `geometry` | 92 | 94 | 91 | 92 |
-| `fonts` | 98 | 95 | 98 | 98 |
-| `text` | 94 | 94 | 95 | 94 |
-| `io` | 97 | 92 | 100 | 97 |
-| `ui` | 97 | 91 | 96 | 97 |
-| `rendering`, with the four files below excluded | 84 | 89 | 87 | 84 |
+| `color` | 100 | 97 | 100 | 100 |
+| `input` | 99 | 94 | 100 | 99 |
+| `geometry` | 99 | 97 | 100 | 99 |
+| `fonts` | 98 | 95 | 100 | 98 |
+| `text` | 96 | 96 | 98 | 96 |
+| `io` | 98 | 93 | 100 | 98 |
+| `ui` | 97 | 91 | 97 | 97 |
+| `rendering`, with the four files below excluded | 85 | 90 | 88 | 85 |
+
+These replace the first floors (`152454d1`), which were measured per directory with its own tests only (`vitest run src/editor/<dir> --coverage --coverage.include='src/editor/<dir>/**'`) on the assumption that the full run could only measure higher. It was wrong: the full run also counts branches of a directory's files that other tests load and nothing tests, so `input`'s branches measured 94.66% there against 96.66% alone, and the gate failed on that floor. The first floors were: color 99/94/100/99, input 90/96/90/90, geometry 92/94/91/92, fonts 98/95/98/98, text 94/94/95/94, io 97/92/100/97, ui 97/91/96/97, rendering 84/89/87/84 (statements, branches, functions, lines).
 
 The named list for `coverage.exclude` (paths, no globs), each needing the GPU for its body:
 - `src/editor/rendering/stage/filters/focusVeilFilter.ts`: a shader filter (25% from its own tests).
@@ -102,7 +104,7 @@ The items, commits and checks are in `docs/reviews/progress/pr-13c.md`. Behaviou
 | --- | --- | --- |
 | `eslint.config.js` | The layer table's header comment no longer calls it an order; `layerDebt` empty; `GoogleFontImportDialog.tsx`'s size exemption gone; the test hygiene list bans Pixi mocks outside `pixiMockFiles`, persistence mocks outside `persistenceMockDebt` (a recorded limit: 6 files, 12 mocks), and every `vi.mock` written as a string; three blocks give the listed files the rest of the hygiene | B27; step 5.3; `UT/T11` |
 | `README.md` | The Architecture paragraph and Project Structure follow the new map; Testing says what the unit suite covers | D3; `UT/T11` |
-| `vite.config.ts` | Four GPU-only rendering files excluded from coverage by name, each with its reason; floors for eight more directories, measured with each directory's own tests on 2026-12-04, rounded down | `UT/T11` |
+| `vite.config.ts` | Four GPU-only rendering files excluded from coverage by name, each with its reason; floors for eight more directories, measured on the full unit run on 2026-12-04 and rounded down (a first set, measured per directory, failed the gate and was replaced) | `UT/T11` |
 | `CLAUDE.md` | Working rules from AGENTS.md (decision 5); what each suite covers | Decision 5; `UT/T11` |
 | `.claude/skills/start-review/reviewer-prompt.md` | Line 123 no longer names AGENTS.md | Decision 5 |
 
@@ -158,6 +160,7 @@ After (the name removed; renaming it to CLAUDE.md would name CLAUDE.md twice):
 | Merge of main | `925c737b` | `origin/main` at `cbdeec03` (PR 273, the B30 diagnostic), a normal merge. `CLAUDE.md` and `bug-followups.md` merged by Git without a conflict, both sides kept (B27's state beside B30, B33 and B34). | None. |
 | R5(c) and R5(d): `vite.config.ts` | `152454d1` | The four files above in `coverage.exclude`, each with its reason; floors for eight directories at the measured figures rounded down. Proof, after a queue check before each run: `vitest run src/editor/<dir> --coverage --coverage.include='src/editor/<dir>/**'` passes its floors for each of the eight (color 99.31/94.44/100/99.31, input 90.82/96.66/90.47/90.82, geometry 92.37/94.64/91.11/92.37, fonts 98.69/95.77/98.79/98.69, text 94.58/94.43/95.83/94.58, io 97.11/92.97/100/97.11, ui 97.04/91.34/96.71/97.04, rendering 84.95/89.47/87.76/84.95, as statements, branches, functions, lines). The floors are checked in such a run: with `color` included and its tests not run, the run fails on all four of color's floors. | None. |
 | D1: one agent rules file | `d31505a1` | AGENTS.md deleted; CLAUDE.md gains "Working rules" (its five rules) and the R5(e) paragraph; line 123 of `reviewer-prompt.md` drops the name; `TOP_LEVEL_DOCS` in `docs.test.ts` drops AGENTS.md. The three texts diffed against the approved drafts above, with Mike's one later change (", by matrix ID" at the end of the second rule): identical. Outside `docs/reviews` (dated records), nothing names AGENTS.md. | None. |
+| R5(d) again: floors from the full run | (this commit) | The gate failed at its unit step on one floor: `input` branches 94.66% against 96% (all 260 test files passed). The per-directory measurement was wrong for the reason given under "R5(c) and R5(d)" above, and is replaced. One full unit run with coverage at `3ddacff0`, after a queue check with no holder and no one waiting, reporters added on the command line only; each directory totalled from `coverage/coverage-summary.json` and rounded down. Every new floor is at or below what that run measured, so that run passes them. | None. |
 
 ### R6 output, at `2b3ad1d2`
 
