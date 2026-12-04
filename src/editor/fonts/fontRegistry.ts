@@ -22,6 +22,8 @@
  */
 import { fontFamilyGroupKey } from '../document/boldWeight';
 import type { DocumentFontReference, UploadedFont } from '../document/documentTypes';
+import { fontEntriesForFile } from '../document/fontEntries';
+import { parseFontSourceName } from './fontModel';
 
 /**
  * Where a registered file's bytes are: the bytes of an uploaded file, or the
@@ -34,6 +36,8 @@ export type FontSource = { readonly bytes: ArrayBuffer } | { readonly url: strin
 /** Every registered file, in registration order. Replaced on each registration, never changed. */
 let fonts: readonly UploadedFont[] = [];
 let sources = new WeakMap<UploadedFont, FontSource>();
+/** Every bundled file that failed to load, one entry per font-list entry it stands for. */
+let failed: readonly UploadedFont[] = [];
 let version = 0;
 const registrationsByFamily = new Map<string, number>();
 const registrationsByTypeface = new Map<string, number>();
@@ -118,6 +122,19 @@ export function addRegisteredFont(font: UploadedFont, source: FontSource): void 
 }
 
 /**
+ * Every bundled file that failed to load in this session, after its retries,
+ * one entry for each font-list entry it would have registered.
+ */
+export function failedFonts(): readonly UploadedFont[] {
+  return failed;
+}
+
+/** For the font loader alone: call when a bundled file has failed to load for good. */
+export function addFailedFont(font: UploadedFont): void {
+  failed = [...failed, font];
+}
+
+/**
  * A getter for a value made by `create` that is made anew once a font has
  * been registered since: for caches of answers that a new file may change.
  */
@@ -138,6 +155,7 @@ export function perFontsVersion<T>(create: () => T): () => T {
 export function resetFontRegistry(): void {
   fonts = [];
   sources = new WeakMap();
+  failed = [];
   version += 1;
   registrationsByFamily.clear();
   registrationsByTypeface.clear();
@@ -187,15 +205,75 @@ export function findFontForVariant(
   return undefined;
 }
 
+/** A family's weight and style. */
+interface FontVariant {
+  family: string;
+  weight: UploadedFont['weight'];
+  style: UploadedFont['style'];
+}
+
+const isVariant = (font: FontVariant, variant: FontVariant) =>
+  font.family === variant.family && font.weight === variant.weight && font.style === variant.style;
+
 /**
- * The families a document references that the session has no font for. A
- * reference is to a font of its own kind, with one exception: a bundled font
- * that is no longer shipped is supplied by an imported font of its family.
+ * The weight and style of the file `reference` names, as its name tells them
+ * (`parseFontSourceName`, and the entry of `fontEntriesForFile` that is the
+ * reference's family); null where the name does not tell them for the family.
+ */
+function referencedVariant(reference: DocumentFontReference): FontVariant | null {
+  const entry = fontEntriesForFile(parseFontSourceName(reference.sourceName)).find(
+    (candidate) => candidate.family === reference.family,
+  );
+  return entry ? { family: entry.family, weight: entry.weight, style: entry.style } : null;
+}
+
+/**
+ * Whether text in `variant` is drawn with another file of its family, or by
+ * the system, because its own file did not load: no file of `availableFonts`
+ * has the variant, and a bundled file of it failed to load in this session
+ * (`failedFonts`) or the document stores one (`references`). The browser then
+ * draws the text with the family's nearest other face (regular text in a Bold
+ * file's 700), with nothing to tell it apart on screen.
+ */
+export function isVariantMissing(
+  variant: FontVariant,
+  references: readonly DocumentFontReference[],
+  availableFonts: readonly UploadedFont[],
+  failed: readonly UploadedFont[] = failedFonts(),
+): boolean {
+  if (availableFonts.some((font) => isVariant(font, variant))) return false;
+  if (failed.some((font) => isVariant(font, variant))) return true;
+  return references.some((reference) => {
+    if (reference.kind === 'system') return false;
+    const referenced = referencedVariant(reference);
+    return referenced !== null && isVariant(referenced, variant);
+  });
+}
+
+/**
+ * The families a document references that the session has no font for, or not
+ * every font it needs. A reference is to a font of its own kind, with one
+ * exception: a bundled font that is no longer shipped is supplied by an
+ * imported font of its family. A family also counts as missing where the file
+ * a reference names, by its weight and style, is not available although
+ * another file of the family is, and where a bundled file of it failed to load
+ * (`failed`, the registry's `failedFonts`) and no other file has its weight and
+ * style (see `isVariantMissing`).
  */
 export function findMissingFonts(
   fonts: DocumentFontReference[],
-  availableFonts: UploadedFont[]
+  availableFonts: UploadedFont[],
+  failed: readonly UploadedFont[] = [],
 ): string[] {
+  const ownFileMissing = (reference: DocumentFontReference) => {
+    if (availableFonts.some((font) => font.family === reference.family && font.sourceName === reference.sourceName)) {
+      return false;
+    }
+    const referenced = referencedVariant(reference);
+    return referenced !== null && !availableFonts.some((font) => isVariant(font, referenced));
+  };
+  const failedFileMissing = (reference: DocumentFontReference) =>
+    failed.some((font) => font.family === reference.family && isVariantMissing(font, [], availableFonts, failed));
   return fonts
     .filter((font) => font.kind !== 'system')
     .filter(
@@ -204,7 +282,9 @@ export function findMissingFonts(
           (availableFont) =>
             availableFont.family === font.family &&
             (availableFont.kind === font.kind || font.kind === 'bundled')
-        )
+        ) ||
+        ownFileMissing(font) ||
+        failedFileMissing(font)
     )
     .map((font) => font.family)
     .filter((family, index, list) => list.indexOf(family) === index);

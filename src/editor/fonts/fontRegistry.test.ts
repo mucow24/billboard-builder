@@ -3,8 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { UploadedFont } from '../document/documentTypes';
 import { registerTestFont } from '../../test/registerTestFont';
 import {
+  addFailedFont,
+  failedFonts,
   findFontForVariant,
   findMissingFonts,
+  isVariantMissing,
   getFontRegistrationCount,
   getTypefaceRegistrationCount,
   perFontsVersion,
@@ -194,7 +197,7 @@ describe('font registry', () => {
         [
           { family: 'Arial', sourceName: 'Arial', kind: 'system' },
           { family: 'Poster Sans', sourceName: 'PosterSans-Regular.ttf', kind: 'bundled' },
-          { family: 'Session Sans', sourceName: 'SessionSans.ttf', kind: 'uploaded' },
+          { family: 'Session Sans', sourceName: 'SessionSans-Italic.ttf', kind: 'uploaded' },
           { family: 'Ghost Font', sourceName: 'GhostFont.ttf', kind: 'uploaded' },
           { family: 'Ghost Font', sourceName: 'GhostFont.ttf', kind: 'uploaded' },
           { family: 'Missing Bundle', sourceName: 'MissingBundle.ttf', kind: 'bundled' },
@@ -219,7 +222,7 @@ describe('font registry', () => {
     ).toEqual(['Kept']);
   });
 
-  it('reports a family the document references by several files once, and only when none of them is available', () => {
+  it('reports a family the document references by several files once, and when any one of them is not available', () => {
     const ghostFiles = [
       { family: 'Ghost Font', sourceName: 'GhostFont-Bold.ttf', kind: 'uploaded' as const },
       { family: 'Ghost Font', sourceName: 'GhostFont-Regular.ttf', kind: 'uploaded' as const },
@@ -229,6 +232,45 @@ describe('font registry', () => {
       { family: 'Session Sans', sourceName: 'SessionSans-Italic.ttf', kind: 'uploaded' as const },
     ];
 
-    expect(findMissingFonts([...ghostFiles, ...sessionFiles], availableFonts)).toEqual(['Ghost Font']);
+    // Session Sans has its italic file, but not the bold one a reference names:
+    // bold text in it would be drawn from the italic, or faked.
+    expect(findMissingFonts([...ghostFiles, ...sessionFiles], availableFonts)).toEqual(['Ghost Font', 'Session Sans']);
+    expect(findMissingFonts(sessionFiles.slice(1), availableFonts)).toEqual([]);
+  });
+});
+
+describe('a font whose own file did not load', () => {
+  const barlowBold: UploadedFont = { family: 'Barlow', sourceName: 'Barlow-Bold.ttf', weight: '700', style: 'normal', kind: 'bundled' };
+  const barlowRegular: UploadedFont = { ...barlowBold, sourceName: 'Barlow-Regular.ttf', weight: '400' };
+  const barlowRef = { family: 'Barlow', sourceName: 'Barlow-Bold.ttf', kind: 'bundled' as const };
+  const regular = { family: 'Barlow', weight: '400', style: 'normal' } as const;
+
+  // Seen in a proof capture: Barlow-Regular.ttf failed to load, and regular
+  // Barlow text was drawn with the Bold file's 700 face.
+  it('counts as missing where a bundled file failed although another file of the family loaded', () => {
+    expect(findMissingFonts([barlowRef], [barlowBold], [barlowRegular])).toEqual(['Barlow']);
+    expect(isVariantMissing(regular, [barlowRef], [barlowBold], [barlowRegular])).toBe(true);
+    expect(isVariantMissing({ ...regular, weight: '700' }, [barlowRef], [barlowBold], [barlowRegular])).toBe(false);
+  });
+
+  it('does not count where another file has the failed file\'s weight and style', () => {
+    const book: UploadedFont = { ...barlowRegular, sourceName: 'Barlow-Book.ttf' };
+    expect(findMissingFonts([barlowRef], [barlowBold, book], [barlowRegular])).toEqual([]);
+    expect(isVariantMissing(regular, [barlowRef], [barlowBold, book], [barlowRegular])).toBe(false);
+  });
+
+  it('counts as missing where the file a reference names did not register although another did', () => {
+    const regularRef = { ...barlowRef, sourceName: 'Barlow-Regular.ttf' };
+    expect(findMissingFonts([regularRef], [barlowBold])).toEqual(['Barlow']);
+    expect(isVariantMissing(regular, [regularRef], [barlowBold], [])).toBe(true);
+    // A variant nothing names, and nothing failed for, is faked or matched by the browser as ever.
+    expect(isVariantMissing({ ...regular, style: 'italic' }, [regularRef], [barlowBold], [])).toBe(false);
+  });
+
+  it('keeps the bundled files that failed until the registry is reset', () => {
+    addFailedFont(barlowRegular);
+    expect(failedFonts()).toEqual([barlowRegular]);
+    resetFontRegistry();
+    expect(failedFonts()).toEqual([]);
   });
 });

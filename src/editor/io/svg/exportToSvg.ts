@@ -1,5 +1,7 @@
 import type { ProjectDocument, TextCanvasItem } from '../../document/documentTypes';
+import { drawnFontOf } from '../../document/boldWeight';
 import { EMOJI_FALLBACK_FAMILY } from '../../document/emojiFallbackFamily';
+import { isVariantMissing, registeredFonts } from '../../fonts/fontRegistry';
 import { parseRichText } from '../../document/richText';
 import { isCanvasItemNode, visitNodes } from '../../document/sceneGraph';
 import { richTextRunItem } from '../../text/textMeasurement';
@@ -36,7 +38,7 @@ export async function exportToSvg(doc: ProjectDocument, deps: ExportToSvgDeps): 
  */
 async function resolveFontOutlines(doc: ProjectDocument, items: TextCanvasItem[]): Promise<FontOutlineProvider> {
   const runs = await Promise.all(
-    items.map(async (run) => ({ run, outline: exportedOutline(doc, await loadRunOutline(run)) })),
+    items.map(async (run) => ({ run, outline: exportedOutline(doc, run, await loadRunOutline(run)) })),
   );
   return fontOutlineProvider(runs);
 }
@@ -46,16 +48,22 @@ async function resolveFontOutlines(doc: ProjectDocument, items: TextCanvasItem[]
  * text, but the export refuses whatever it would draw wrongly (decision 13 of
  * docs/reviews/plan-to-a-2026-12-03.md: block, as for system fonts). A family
  * that has no registered file is drawn by a system font, unless `doc` stores a
- * file of it, which then did not register: the font is missing. Characters
- * only the emoji fallback draws cannot be outlined without it.
+ * file of it, which then did not register: the font is missing. So is the
+ * file of `run`'s own weight and style where another file of the family draws
+ * it in its place (`isVariantMissing`). Characters only the emoji fallback
+ * draws cannot be outlined without it.
  */
-function exportedOutline(doc: ProjectDocument, read: RunOutline): OutlineResult {
+function exportedOutline(doc: ProjectDocument, run: TextCanvasItem, read: RunOutline): OutlineResult {
   const { outline } = read;
   if (!outline.ok) {
     const family = outline.fontFamily;
     const stored = doc.fonts.some((font) => font.family === family && font.kind !== 'system');
     return outline.reason === 'system-font' && stored ? { ...outline, reason: 'font-missing' } : outline;
   }
+  const fonts = registeredFonts();
+  const drawn = drawnFontOf(run, fonts);
+  const variant = { family: drawn.fontFamily, weight: drawn.fontWeight === 'bold' ? '700' : '400', style: drawn.fontStyle } as const;
+  if (isVariantMissing(variant, doc.fonts, fonts)) return { ok: false, reason: 'font-missing', fontFamily: drawn.fontFamily };
   return read.fallbackUnavailable ? { ok: false, reason: 'fallback-unavailable', fontFamily: EMOJI_FALLBACK_FAMILY } : outline;
 }
 

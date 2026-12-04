@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PersistedUploadedFont } from './fontModel';
-import { getFontRegistrationCount, registeredFonts, subscribeToFonts } from './fontRegistry';
+import { failedFonts, getFontRegistrationCount, registeredFonts, subscribeToFonts } from './fontRegistry';
 import {
   loadBundledFonts,
   loadFontEntriesInStages,
@@ -485,6 +485,10 @@ describe('browser font loader', () => {
 
         expect(await loading).toEqual([]);
         expect(failingAlways.get('/fonts/gone.ttf')).toBe(3);
+        // Text in its weight and style is now drawn with another face: the file is missing.
+        expect(failedFonts()).toEqual([
+          { family: 'Gone', sourceName: 'Gone.ttf', weight: '400', style: 'normal', kind: 'bundled' },
+        ]);
         expect(warnSpy).toHaveBeenCalledTimes(1);
       } finally {
         vi.useRealTimers();

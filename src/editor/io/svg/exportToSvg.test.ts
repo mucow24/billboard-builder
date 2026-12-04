@@ -6,6 +6,7 @@ import {
 } from '../../document/documentDefaults';
 import type { ProjectDocument, TextCanvasItem, UploadedFont } from '../../document/documentTypes';
 import { EMOJI_FALLBACK_FAMILY } from '../../document/emojiFallbackFamily';
+import { addFailedFont } from '../../fonts/fontRegistry';
 import { loadBundledFontBytes } from '../../../test/bundledFonts';
 import { registerTestFont } from '../../../test/registerTestFont';
 import { fakeMeasurer, fakeRasterizer } from '../../../test/svgExportFakes';
@@ -104,6 +105,25 @@ describe('exportToSvg', () => {
         expect.objectContaining({ itemId: 'stored', fontFamily: 'Ghost Sans', reason: 'font-missing' }),
         expect.objectContaining({ itemId: 'bundled', fontFamily: 'Ghost Serif', reason: 'font-missing' }),
         expect.objectContaining({ itemId: 'system', fontFamily: 'Arial', reason: 'system-font' }),
+      ]);
+    });
+
+    // Regular Barlow text whose own file failed to load is drawn on the canvas
+    // with the Bold file's 700 face: the export refuses rather than copy that.
+    it("where the file of a text's own weight and style did not load, though another file of the family did", async () => {
+      registerBundled('Barlow', 'Barlow-Bold.ttf', { weight: '700' });
+      addFailedFont({ family: 'Barlow', sourceName: 'Barlow-Regular.ttf', weight: '400', style: 'normal', kind: 'bundled' });
+
+      const { warnings } = await exportToSvg(
+        docWith([
+          createTextItem({ id: 'regular', text: 'a', fontFamily: 'Barlow' }),
+          createTextItem({ id: 'bold', text: 'a', fontFamily: 'Barlow', fontWeight: 'bold' }),
+        ]),
+        deps,
+      );
+
+      expect(warnings).toEqual([
+        expect.objectContaining({ itemId: 'regular', fontFamily: 'Barlow', reason: 'font-missing' }),
       ]);
     });
 

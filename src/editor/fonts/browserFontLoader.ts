@@ -2,7 +2,7 @@ import type { UploadedFont } from '../document/documentTypes';
 import { isEmojiFallbackFamily } from '../document/emojiFallbackFamily';
 import { fontEntriesForFile, type ParsedFontMetadata } from '../document/fontEntries';
 import { EMOJI_FALLBACK_UNICODE_RANGE } from './emojiFallback';
-import { addRegisteredFont, type FontSource } from './fontRegistry';
+import { addFailedFont, addRegisteredFont, type FontSource } from './fontRegistry';
 import { parseFontSourceName, type PersistedUploadedFont } from './fontModel';
 
 const bundledFontUrls = import.meta.glob('../../assets/fonts/*.{ttf,otf,woff,woff2}', {
@@ -204,6 +204,9 @@ export function loadFontEntriesInStages(
         },
         (reason) => {
           console.warn('Skipping bundled font that failed to load.', reason);
+          // Text in its weight and style is drawn with another face of the family
+          // now: the missing-font warning and the SVG export are told.
+          for (const font of fontEntriesForFile(metadata)) addFailedFont({ ...font, kind: 'bundled' });
         }
       );
       registrationsByFamily.set(metadata.family, [
