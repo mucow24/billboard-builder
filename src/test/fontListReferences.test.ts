@@ -6,7 +6,6 @@ import { reduceEditorState } from '../editor/core/editorReducer';
 import { createDefaultEditorState, type EditorState } from '../editor/core/editorState';
 import { createTextItem } from '../editor/document/documentDefaults';
 import type { DocumentFontReference, UploadedFont } from '../editor/document/documentTypes';
-import { fontEntriesForFile } from '../editor/document/fontEntries';
 import { loadBundledFonts } from '../editor/fonts/browserFontLoader';
 import { parseFontSourceName } from '../editor/fonts/fontModel';
 import { fontList, listAvailableFont, resetFontRegistry } from '../editor/fonts/fontRegistry';
@@ -14,19 +13,10 @@ import { fontList, listAvailableFont, resetFontRegistry } from '../editor/fonts/
 /*
  * Step IOD/F3 moved the editor's font list from the store to the font
  * registry. It changed where the list comes from, and nothing a saved document
- * references: these tests pin that.
+ * references: these tests pin that, against the references recorded in the
+ * snapshot when the step was made (each the first file of its family, in
+ * filename order).
  */
-
-/**
- * How main's reducer listed a font before the step (its `register_available_font`):
- * every entry of the file, appended, an entry already listed not again.
- */
-function listAsMainDid(list: UploadedFont[], font: UploadedFont): UploadedFont[] {
-  const added = fontEntriesForFile(font).filter(
-    (entry) => !list.some((known) => known.family === entry.family && known.sourceName === entry.sourceName),
-  );
-  return added.length === 0 ? list : [...list, ...added];
-}
 
 /** A small seeded generator, so that each load order is the same on every run. */
 function seededRandom(seed: number): () => number {
@@ -85,31 +75,27 @@ afterEach(() => {
 });
 
 describe('the font list from the registry', () => {
-  it('references the same file of every bundled family as main did, whatever order the files load in', async () => {
+  it('references the recorded file of every bundled family, whatever order the files load in', async () => {
     const bundledFileCount = readdirSync('src/assets/fonts').filter((name) => /\.(ttf|otf|woff2?)$/.test(name)).length;
-    let firstOrder: Map<string, DocumentFontReference[]> | null = null;
 
+    const byLoadOrder: Array<Record<string, DocumentFontReference[]>> = [];
     for (const seed of [1, 7, 42]) {
-      const listedByStartup = await loadEveryBundledFont(seed);
-      expect(listedByStartup).toHaveLength(bundledFileCount);
-      const mainList = listedByStartup.reduce(listAsMainDid, []);
-      expect(fontList()).toEqual(mainList);
+      expect(await loadEveryBundledFont(seed)).toHaveLength(bundledFileCount);
 
-      const references = new Map<string, DocumentFontReference[]>();
-      for (const family of new Set(mainList.map((font) => font.family))) {
-        const fromRegistry = referencesFor(family, fontList());
-        expect(fromRegistry, family).toEqual(referencesFor(family, mainList));
-        references.set(family, fromRegistry);
+      const references: Record<string, DocumentFontReference[]> = {};
+      for (const family of [...new Set(fontList().map((font) => font.family))].sort()) {
+        references[family] = referencesFor(family, fontList());
       }
-      expect(references.size).toBeGreaterThan(100);
-      // Text without bold: the order families load in changes no reference.
-      if (firstOrder) {
-        expect(references).toEqual(firstOrder);
-      }
-      firstOrder = references;
+      expect(Object.keys(references).length).toBeGreaterThan(100);
+      byLoadOrder.push(references);
       // The next load starts from an empty registry, as a new page does.
       resetFontRegistry();
     }
+
+    // Text without bold: the order families load in changes no reference.
+    expect(byLoadOrder[1]).toEqual(byLoadOrder[0]);
+    expect(byLoadOrder[2]).toEqual(byLoadOrder[0]);
+    expect(byLoadOrder[0]).toMatchSnapshot();
   }, 30_000);
 
   // Recorded, not fixed (a bug): bold text is referenced to the heavier weight
@@ -130,10 +116,10 @@ describe('the font list from the registry', () => {
         type: 'insert_nodes',
         nodes: [createTextItem({ id: 'text', fontFamily: 'Barlow', fontWeight: 'bold' })],
       });
-      let list: UploadedFont[] = [];
+      resetFontRegistry();
       for (const group of groups) {
-        list = group.reduce(listAsMainDid, list);
-        state = reduceEditorState(state, { type: 'set_available_fonts', fonts: list });
+        group.forEach(listAvailableFont);
+        state = reduceEditorState(state, { type: 'set_available_fonts', fonts: fontList() });
       }
       return state.document.fonts;
     }
