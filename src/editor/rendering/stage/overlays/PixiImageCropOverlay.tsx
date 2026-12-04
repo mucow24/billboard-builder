@@ -16,7 +16,7 @@ import {
   getCanvasOverlayMetrics,
   getShapeOverlayHandlePoints,
 } from './overlayGeometry';
-import { PixiImageContent } from '../items/PixiItemLayer';
+import { PixiImageContent } from '../items/PixiImageContent';
 
 // ── Colours ────────────────────────────────────────────────────────────────
 const FULL_IMAGE_STROKE = 0x3b82f6;
