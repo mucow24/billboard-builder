@@ -1,0 +1,28 @@
+# Plan to A: progress ledger
+
+One line per step: its commit, the checks it passed, and anything left open.
+Kept by the coordinator session after every step, so a restarted or
+compacted session can carry on from here. The plan is
+`plan-to-a-2026-12-03.md`; the grouping into pull requests and the rules
+for running it are in `plan-to-a-execution.md`.
+
+## Notes that apply to the whole programme
+
+- Decision 1 moves the gate from the pre-push hook to a run after the push
+  that posts the `preflight` status (`GATE/G1` and its correction). Where
+  `plan-to-a-execution.md` says "the pre-push hook is the gate", read: from
+  step 0.4 on, push first, then `npm run preflight` runs the full suite
+  through the e2e queue and posts the status.
+- Decision 1 keeps `--skip-clean-check` (a dirty-tree run posts no status),
+  and decision 4 keeps coverage in `npm test`. Both override `GATE/G1`'s
+  text where they differ.
+
+## PR 1: Ground
+
+Branch `claude/plan-a-01-ground-acd048`, cut from `e88636d`.
+
+| Step | Commit | Checks | Open |
+| --- | --- | --- | --- |
+| Queue | `60ae283`, `f475aa0` | lint, typecheck, `vitest run scripts` (6 tests); real runs: two `npm run e2e` on the smoke spec started together ran one after the other (B waited 23 s); a planted dead holder ticket removed by status; pause held a run, resume released it; a waiting run whose background task was stopped (TaskStop) exited with "parent process gone" and left no process (needed `f475aa0`: Git Bash's forked shells break Windows parent ids, so the walk follows MSYS `ps`); bare `npx playwright test` refuses naming `npm run e2e`. | None. |
+| 0.1 | `29010f5` | `git ls-files --eol`: no `i/crlf` or `i/mixed`; `git diff --ignore-cr-at-eol` against the parent changes only `.gitattributes`. Proven in an LF checkout (a clone with `core.autocrlf=false`, `core.eol=lf`: 742 files `w/lf`): `vite build` asset names identical to the same clone at `e88636d`, where the 26 files were CRLF. Done myself (git commands only), with no other PR open. | Branches cut before this merge main with `-X renormalize`. |
+| Install hooks | `7876140` | In a scratch repo with a fake `npm` on the path: a branch checkout or merge that changes `package-lock.json` prints one line and runs `npm install` once; a checkout or merge that leaves it alone, and file checkouts, run nothing (4 calls for 4 changing operations). `.githooks/*` pinned to `eol=lf` so a sourced script never reads a carriage return. Done myself (three short shell files). | None. |
