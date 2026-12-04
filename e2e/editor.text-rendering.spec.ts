@@ -5,7 +5,7 @@ import { expect, test } from './support/test';
 
 import { createProjectDocument, createTextFixture } from './support/fixtures';
 import { openFreshEditor, waitForBundledFonts } from './support/startup';
-import { wheelAt } from './support/canvas';
+import { clickItem, wheelAt } from './support/canvas';
 import { clickToolbarPopoverItem } from './support/panels';
 import { captureDownload, uploadProject } from './support/files';
 import { readState } from './support/harness';
@@ -793,5 +793,58 @@ test.describe('text rendering on the canvas', () => {
     // and hairlines by a fraction of a pixel: compare where the ink ends, not
     // every pixel of it.
     expectWholeAndInPlace(await compareCanvasWithRoomyRender(page), { pixelForPixel: false });
+  });
+
+  test('paint: a see-through gradient fades the text along its line, and follows an edit', async ({ page }) => {
+    // Opaque red at the left edge of the box, blue at 20% opacity at the right.
+    const box = { x: 100, y: 100, width: 800, height: 140 };
+    await openFreshEditor(page);
+    await waitForBundledFonts(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createTextFixture({
+          id: 'fade',
+          ...box,
+          text: 'HHHHHHHHHH',
+          fontSize: 100,
+          fill: '#ff0000ff',
+          secondaryFill: '#0000ff33',
+          gradientEnabled: true,
+          gradientAngle: 90,
+        }),
+      ]),
+      'see-through-gradient.json',
+    );
+    /** The most opaque pixel of Export > PNG at each end of the line: the box's first and last 80 px across. */
+    const alphaAtEnds = async () => {
+      const download = await captureDownload(page, () => clickToolbarPopoverItem(page, 'Export', 'PNG'));
+      const pngBase64 = (await fs.readFile(await download.path())).toString('base64');
+      return page.evaluate(
+        async ({ pngBase64, box }) => {
+          const context = await window.__bbDecodeImage!(`data:image/png;base64,${pngBase64}`, { willReadFrequently: true });
+          const most = (x: number) => {
+            const data = context.getImageData(x, box.y, 80, box.height).data;
+            let alpha = 0;
+            for (let i = 3; i < data.length; i += 4) alpha = Math.max(alpha, data[i]);
+            return alpha;
+          };
+          return { start: most(box.x), end: most(box.x + box.width - 160) };
+        },
+        { pngBase64, box },
+      );
+    };
+
+    const before = await alphaAtEnds();
+    expect(before.start, 'opaque at the start of the line').toBeGreaterThanOrEqual(240);
+    // About 25% opaque where the last letters stand (85 to 95% along the line).
+    expect(before.end, 'faded towards the end of the line').toBeGreaterThan(40);
+    expect(before.end, 'faded towards the end of the line').toBeLessThan(110);
+
+    await clickItem(page, 'fade');
+    await page.getByLabel('Text content').fill('HH');
+    const after = await alphaAtEnds();
+    expect(after.start, 'still opaque at the start').toBeGreaterThanOrEqual(240);
+    expect(after.end, 'the letters at the end are gone').toBe(0);
   });
 });
