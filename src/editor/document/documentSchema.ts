@@ -355,7 +355,15 @@ const ProjectFileSchema = z.object({
 // What a file holds once the schema has accepted it: the normalizer's input.
 // Its output is the strict document of documentTypes.ts. A file may leave out
 // what older builds did not save, and may hold a line in its old shape.
+export type FileBaseItem = z.infer<typeof BaseCanvasItemSchema>;
+export type FileTextItem = z.infer<typeof TextCanvasItemSchema>;
+export type FileImageItem = z.infer<typeof ImageCanvasItemSchema>;
+export type FileRectangleItem = z.infer<typeof RectangleCanvasItemSchema>;
+export type FileEllipseItem = z.infer<typeof EllipseCanvasItemSchema>;
+export type FileNgonItem = z.infer<typeof NgonCanvasItemSchema>;
+export type FilePolygonItem = z.infer<typeof PolygonCanvasItemSchema>;
 export type FileLineItem = z.infer<typeof LineCanvasItemSchema>;
+export type FileGeneratorItem = z.infer<typeof GeneratorCanvasItemSchema>;
 export type FileGeneratorParams = z.infer<typeof GeneratorParamsSchema>;
 export type FileBandsParams = z.infer<typeof BandsGeneratorParamsSchema>;
 export type FileScanlinesParams = z.infer<typeof ScanlinesGeneratorParamsSchema>;
