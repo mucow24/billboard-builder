@@ -1,0 +1,9 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["src/main.tsx!"],
+  "project": ["src/**/*.{ts,tsx}!", "!src/**/*.test.{ts,tsx}!", "!src/test/**!", "e2e/**/*.ts", "scripts/*.mjs"],
+  "ignoreExportsUsedInFile": true,
+  // playwright.config.ts throws unless the e2e queue started it (it refuses a
+  // bare `npx playwright test`), so knip cannot load it. Name its specs here.
+  "playwright": { "config": [], "entry": ["e2e/**/*.spec.ts"] }
+}
