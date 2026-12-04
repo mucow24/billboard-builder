@@ -14,7 +14,7 @@ describe('parseOutlineFont: substituted glyphs', () => {
     vi.unstubAllGlobals();
   });
 
-  it('reports the fi ligature of a line, with its advance, and null for untouched characters', () => {
+  it('reports the fi ligature of a line, at its character, and null for untouched characters', () => {
     const font = parseOutlineFont(loadBundledFontBytes(ALBERTUS))!;
     const reference = opentype.parse(loadBundledFontBytes(ALBERTUS));
     const ligature = reference.charToGlyph(FI_CHARACTER);
@@ -24,7 +24,7 @@ describe('parseOutlineFont: substituted glyphs', () => {
     // o f fi(-) c e: only the second f and the i are touched
     expect(shaped!.map((entry) => entry?.length ?? null)).toEqual([null, null, 1, 0, null, null]);
     expect(shaped![2]![0].glyph).toBe(ligature.index);
-    expect(shaped![2]![0].advance).toBeCloseTo(ligature.advanceWidth! / reference.unitsPerEm, 6);
+    expect(shaped![2]![0]).toMatchObject({ x: 0, y: 0 });
   });
 
   it('returns null for text without a substitution', () => {

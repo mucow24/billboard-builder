@@ -56,8 +56,10 @@ export interface GlyphPathStyle {
 export interface SubstituteGlyph {
   /** Its index in the font, for `OutlineFont.glyphPath`. */
   glyph: number;
-  /** How far it moves the pen, in em: where a second glyph for the same character starts. */
-  advance: number;
+  /** Where its origin is, in em, right of the pen position of the character it is drawn at. */
+  x: number;
+  /** And how far above the baseline, in em: a mark attached to its base. */
+  y: number;
 }
 
 /**
@@ -73,14 +75,16 @@ export type TextSubstitutions = readonly (readonly SubstituteGlyph[] | null)[];
  * its file could not be loaded or read; a font the document stores did not
  * register in this session (`font-missing`); or the text has characters only
  * the emoji fallback draws, and the fallback has no outlines
- * (`fallback-unavailable`).
+ * (`fallback-unavailable`); or the text shaper the export takes its glyphs
+ * from (`shaper`) could not be loaded (`shaper-unavailable`).
  */
 export type OutlineUnavailableReason =
   | 'system-font'
   | 'no-bytes'
   | 'parse-failed'
   | 'font-missing'
-  | 'fallback-unavailable';
+  | 'fallback-unavailable'
+  | 'shaper-unavailable';
 
 /**
  * What the browser fakes when it draws a text with the font file resolved for it:

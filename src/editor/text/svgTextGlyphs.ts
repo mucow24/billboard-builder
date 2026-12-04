@@ -112,9 +112,8 @@ export function lineGlyphs(
 
 /**
  * SVG path data for what is drawn at one character of a line: the character's own
- * glyph, or the glyphs substituted for it, the first at the pen position and each
- * further one moved on by the advance of the one before. Null when nothing is
- * drawn there. `style` applies to every glyph (see `GlyphPathStyle`).
+ * glyph, or the glyphs substituted for it, each where it is placed relative to
+ * the pen position (`SubstituteGlyph`). Null when nothing is drawn there. `style` applies to every glyph (see `GlyphPathStyle`).
  */
 export function glyphsPath(
   font: OutlineFont,
@@ -126,11 +125,13 @@ export function glyphsPath(
 ): string | null {
   if (typeof drawn === 'string') return font.glyphPath(drawn, fontSizePx, penX, baselineY, style);
   const paths: string[] = [];
-  let x = penX;
-  for (const { glyph, advance } of drawn) {
-    const path = font.glyphPath(glyph, fontSizePx, x, baselineY, style);
+  for (const { glyph, x, y } of drawn) {
+    // Faked italic leans the whole line about its baseline, so a glyph raised
+    // above it (a mark) leans that much further right.
+    const raised = y * fontSizePx;
+    const leaned = (style?.slant ?? 0) * raised;
+    const path = font.glyphPath(glyph, fontSizePx, penX + x * fontSizePx + leaned, baselineY - raised, style);
     if (path) paths.push(path);
-    x += advance * fontSizePx;
   }
   return paths.length > 0 ? paths.join(' ') : null;
 }

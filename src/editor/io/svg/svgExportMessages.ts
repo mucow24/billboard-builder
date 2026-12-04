@@ -46,6 +46,9 @@ function reasonSentence(reason: OutlineUnavailableReason, warnings: readonly Svg
       return one
         ? `${layers} has characters only the emoji font can draw, and it did not load: reload the page, or take those characters out.`
         : `${layers} have characters only the emoji font can draw, and it did not load: reload the page, or take those characters out.`;
+    // It is one download for every text, so the layers are not named.
+    case 'shaper-unavailable':
+      return 'The text shaper SVG export needs could not be loaded: check your connection and export again.';
     default: {
       const unhandled: never = reason;
       return unhandled;

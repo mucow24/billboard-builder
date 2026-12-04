@@ -72,7 +72,7 @@ function fallbackFont(calls: GlyphCall[] = [], asked: string[] = []): OutlineFon
       let any = false;
       list.forEach((ch, index) => {
         if (ch === MAN && list[index + 1] === ZWJ && list[index + 2] === WOMAN) {
-          out[index] = [{ glyph: FAMILY_GLYPH, advance: 1 }];
+          out[index] = [{ glyph: FAMILY_GLYPH, x: 0, y: 0 }];
           out[index + 1] = [];
           out[index + 2] = [];
           any = true;

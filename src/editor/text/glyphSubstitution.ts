@@ -1,4 +1,11 @@
-import type { SubstituteGlyph, TextSubstitutions } from './types';
+/** A glyph the port draws in place of characters, and how far it moves the pen, in em. */
+interface SubstituteGlyph {
+  glyph: number;
+  advance: number;
+}
+
+/** The port's answer for a text: see `createTextSubstitutions`. */
+export type TextSubstitutions = readonly (readonly SubstituteGlyph[] | null)[];
 
 /**
  * Glyph substitution: which glyphs a browser draws for a piece of text, when they

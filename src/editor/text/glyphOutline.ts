@@ -1,7 +1,8 @@
 import * as opentype from 'opentype.js';
 
 import { createTextSubstitutions } from './glyphSubstitution';
-import type { GlyphPathStyle, OutlineFont } from './types';
+import { shapeText, type ShapingFont } from './shape';
+import type { GlyphPathStyle, OutlineFont, TextSubstitutions } from './types';
 
 type OutlineCommand = opentype.PathCommand;
 type DrawCommand = Exclude<OutlineCommand, { type: 'Z' }>;
@@ -11,13 +12,16 @@ type DrawCommand = Exclude<OutlineCommand, { type: 'Z' }>;
  * purely as a SHAPE source — `glyphPath` returns a glyph contour placed at the
  * caller's pen position; advances/kerning come from canvas measurement upstream.
  * `substitutions` tells which glyphs the canvas draws in place of the characters'
- * own (ligatures and the like, see glyphSubstitution).
+ * own (ligatures and the like): from HarfBuzz where `shapingFont` is given (see
+ * `shape`; it is asked for once the bytes have parsed), from the GSUB port
+ * (glyphSubstitution) where it is not. The port stays until step A11 of the
+ * plan deletes it.
  *
  * Returns null when the bytes cannot be parsed (corrupt, unsupported, or e.g. a
  * woff2 face opentype.js cannot decompress), so the caller can fall back to the
  * block+warn path instead of throwing.
  */
-export function parseOutlineFont(bytes: ArrayBuffer): OutlineFont | null {
+export function parseOutlineFont(bytes: ArrayBuffer, shapingFont?: () => ShapingFont): OutlineFont | null {
   let font: opentype.Font;
   try {
     font = opentype.parse(bytes);
@@ -29,7 +33,7 @@ export function parseOutlineFont(bytes: ArrayBuffer): OutlineFont | null {
 
   return {
     unitsPerEm: font.unitsPerEm,
-    substitutions: createTextSubstitutions(font),
+    substitutions: substitutionsOf(font, shapingFont),
     hasGlyph: (ch: string) => font.hasChar(ch),
     // `ch` is a character, or the index of a glyph `substitutions` named.
     // `style.slant` is the lean of faked italic. Both leans are about the baseline,
@@ -43,6 +47,49 @@ export function parseOutlineFont(bytes: ArrayBuffer): OutlineFont | null {
       return outlinePathData(lean === 0 ? outline : slantOutline(outline, lean, baselineY), style.closed);
     },
   };
+}
+
+/** The language the canvas shapes text in: the browser's, as far as a page can tell. */
+function browserLanguage(): string | undefined {
+  return typeof navigator === 'undefined' ? undefined : navigator.language;
+}
+
+/**
+ * Whether a font chains glyphs to each other with cursive attachment (GPOS lookup
+ * type 3): each glyph is moved, up and down too, to where the one before it ends.
+ * The exporter puts each character's glyphs where the canvas measures it and has
+ * no such move, so glyphs that are meant to be chained would come out in the wrong
+ * place. The bundled Linefont is one: its substituted glyphs are the segments of a
+ * line chart, which the chaining stacks into a line. Such a font gets no
+ * substitutions at all: its characters' own glyphs are closer to the canvas.
+ */
+function chainsGlyphs(font: opentype.Font): boolean {
+  const lookups = (font.tables.gpos as { lookups?: { lookupType?: number }[] } | undefined)?.lookups;
+  return Array.isArray(lookups) && lookups.some((lookup) => lookup?.lookupType === 3);
+}
+
+/** `OutlineFont.substitutions` for `font`: see `parseOutlineFont`. */
+function substitutionsOf(
+  font: opentype.Font,
+  shapingFont: (() => ShapingFont) | undefined,
+): (text: string) => TextSubstitutions | null {
+  if (chainsGlyphs(font)) return () => null;
+  if (shapingFont) {
+    const shaping = shapingFont();
+    return (text) => shapeText(shaping, text, browserLanguage());
+  }
+  const port = createTextSubstitutions(font);
+  // The port moves the pen by each glyph's advance, on the baseline.
+  return (text) =>
+    port(text)?.map((glyphs) => {
+      if (!glyphs) return null;
+      let x = 0;
+      return glyphs.map(({ glyph, advance }) => {
+        const placed = { glyph, x, y: 0 };
+        x += advance;
+        return placed;
+      });
+    }) ?? null;
 }
 
 /**
