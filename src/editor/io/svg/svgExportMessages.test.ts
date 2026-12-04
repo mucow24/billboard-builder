@@ -70,6 +70,31 @@ describe('formatSvgExportWarnings', () => {
     );
   });
 
+  // Decision 13 of the plan to A: an SVG export that refuses a text says that
+  // PNG export still works, whatever the reason. A reason added to the type
+  // fails to compile here until it is listed.
+  it('says for every reason, alone or with others, that PNG export still works', () => {
+    const reasons = Object.keys({
+      'system-font': true,
+      'no-bytes': true,
+      'parse-failed': true,
+      'font-missing': true,
+      'fallback-unavailable': true,
+    } satisfies Record<OutlineUnavailableReason, true>) as OutlineUnavailableReason[];
+
+    for (const reason of reasons) {
+      expect(formatSvgExportWarnings([warning('Headline', 'Acme', reason)])).toMatch(
+        /^Can't export to SVG\. .+ You can still export as PNG\.$/,
+      );
+      expect(
+        formatSvgExportWarnings([warning('Headline', 'Acme', reason), warning('Price', 'Bolt', reason)]),
+      ).toMatch(/ You can still export as PNG\.$/);
+    }
+    expect(formatSvgExportWarnings(reasons.map((reason) => warning(reason, 'Acme', reason)))).toMatch(
+      /[^.]\. You can still export as PNG\.$/,
+    );
+  });
+
   it('names a layer once, however many of its runs warned', () => {
     const headline = warning('Headline', 'Arial', 'system-font');
 
