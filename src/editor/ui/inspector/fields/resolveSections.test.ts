@@ -39,6 +39,24 @@ describe('Stroke of a mixed selection', () => {
     }
   });
 
+  it('shows the stroke width limits all of a text and a line take, and the generic tooltip, in either order', () => {
+    const text = createTextItem(stroke);
+    const line = createLineItem(stroke);
+
+    for (const selection of [[text, line], [line, text]]) {
+      const width = inspectSelection(selection)
+        .find((section) => section.key === 'stroke')
+        ?.fields.find((field) => field.key === 'strokeWidth');
+      expect(width).toMatchObject({
+        label: 'Width',
+        max: 50,
+        min: 1,
+        textMin: 0.1,
+        tooltip: 'Thickness of the outline, or of the line itself, in pixels.',
+      });
+    }
+  });
+
   it('reads Mixed for a text and a rectangle of different strokes, in either order', () => {
     const text = createTextItem(stroke);
     const rectangle = createRectangleItem({ stroke: '#abcdef', strokeWidth: 2 });

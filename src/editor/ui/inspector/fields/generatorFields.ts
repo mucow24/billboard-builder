@@ -36,8 +36,31 @@ function hasOption(item: CanvasItem, key: string, optionKey: string): boolean {
   return typeof set === 'object' && set !== null && (set as Record<string, unknown>)[optionKey] === true;
 }
 
+/**
+ * What a setting shows for a selection of generators of different kinds that
+ * name it differently: the settings some kinds share by key. A kind's own
+ * label stays wherever the kinds agree on it.
+ */
+const GENERIC_SETTINGS: Readonly<Record<string, { label?: string; tooltip: string }>> = {
+  accentColor: { label: 'Accent Color', tooltip: "The pattern's accent color. Each kind of generator uses it in its own way." },
+  bandColorA: { label: 'Color A', tooltip: "One of the pattern's colors. Each kind of generator uses it in its own way." },
+  bandColorB: { label: 'Color B', tooltip: "One of the pattern's colors. Each kind of generator uses it in its own way." },
+  count: { tooltip: 'Number of lines or shapes drawn.' },
+  intensity: { tooltip: 'Strength of the effect, from 0 (none) to 1 (strongest).' },
+  offsetX: { tooltip: 'Move the pattern left or right, in pixels.' },
+  offsetY: { tooltip: 'Move the pattern up or down, in pixels.' },
+  opacity: { tooltip: 'Transparency of the pattern, from 0 (invisible) to 1 (solid).' },
+  rotation: { tooltip: 'Turn the pattern. Each kind of generator measures it in its own way.' },
+  thickness: { tooltip: 'Width of the lines, in pixels.' },
+};
+
 function generatorField(field: GeneratorFieldSpec, bounds: GeneratorFieldBounds): Field {
-  const base = { key: `gen_${field.key}`, label: field.label, tooltip: field.tooltip };
+  const base = {
+    key: `gen_${field.key}`,
+    label: field.label,
+    tooltip: field.tooltip,
+    generic: GENERIC_SETTINGS[field.key],
+  };
 
   if (field.type === 'toggleGroup') {
     // An option is read and written by itself, and each item merges it into

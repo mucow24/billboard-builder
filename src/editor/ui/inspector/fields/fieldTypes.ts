@@ -68,6 +68,12 @@ interface FieldBase {
   label: string;
   /** One or two sentences explaining the property, shown when the pointer rests on its label. */
   tooltip?: string;
+  /**
+   * The family's own name and tooltip, which a mixed selection shows when its
+   * items' fields name the property differently (a text's outline and a
+   * line's stroke). Required wherever two tables differ; see sharedField.ts.
+   */
+  generic?: { label?: string; tooltip?: string };
   /** Whether the field is greyed out, which depends on the whole selection. */
   disabled?: (items: readonly CanvasItem[]) => boolean;
 }

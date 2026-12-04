@@ -2,6 +2,7 @@ import type { CanvasItem } from '../../../document/documentTypes';
 import type { FontOption } from '../../fontMenuModel';
 import type { Field, Primitive, Section, SelectOption, ToggleGroupAction } from './fieldTypes';
 import { sectionsFor } from './index';
+import { sharedField } from './sharedField';
 
 export interface InspectorEnvironment {
   /** Size of the document canvas. Generators draw across all of it, whatever the layer's own box. */
@@ -20,7 +21,7 @@ export interface FieldState {
 }
 
 export interface ResolvedField {
-  /** The first selected item's field: its label, tooltip and limits are the ones shown. */
+  /** What the field shows: its label, tooltip and limits, the same in any order of selection (sharedField.ts). */
   field: Field;
   disabled: boolean;
   options: readonly SelectOption[];
@@ -103,13 +104,14 @@ export function resolveSections(
       const id = fieldId(section, field);
       const own = tables.map((table) => table.get(id));
       if (!own.every((candidate) => candidate !== undefined)) return [];
+      const owned = own as Field[];
       const first = readersOf(field);
-      const readers = own.map((owned) => readersOf(owned as Field));
+      const readers = owned.map(readersOf);
       // Each item through its own field; a part its field lacks, through the first item's.
       const read = (reader: (of: ReturnType<typeof readersOf>) => Reader | undefined) =>
         stateOf(items.map((item, index) => (reader(readers[index]) ?? reader(first))?.(item) ?? null));
       return [{
-        field,
+        field: sharedField(owned),
         disabled: field.disabled?.(items) ?? false,
         options: optionsOf(field, fontOptions),
         state: read((of) => of.value),

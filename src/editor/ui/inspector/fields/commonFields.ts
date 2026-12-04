@@ -134,6 +134,7 @@ export function strokeSection({ colorTooltip, min, textMin, widthTooltip }: Stro
     key: 'stroke',
     label: 'Color',
     tooltip: colorTooltip,
+    generic: { tooltip: 'Color of the outline, or of the line itself.' },
     get: (item) => ('stroke' in item ? item.stroke : ''),
     set: (_item, stroke) => ({ stroke }),
   };
@@ -142,6 +143,7 @@ export function strokeSection({ colorTooltip, min, textMin, widthTooltip }: Stro
     key: 'strokeWidth',
     label: 'Width',
     tooltip: widthTooltip,
+    generic: { tooltip: 'Thickness of the outline, or of the line itself, in pixels.' },
     digits: 1,
     max: 50,
     min,
