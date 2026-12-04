@@ -23,6 +23,7 @@
     "e2e:resume": "node scripts/e2e-queue.mjs resume",
     "css-dump": "node scripts/css-dump.mjs",
     "preflight": "node scripts/preflight.mjs",
+    "check-matrix": "node scripts/check-matrix.mjs",
     "prepare": "node scripts/install-hooks.mjs"
   },
   "dependencies": {

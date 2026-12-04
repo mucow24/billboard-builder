@@ -48,7 +48,7 @@ For any interaction-heavy patch, use this matrix to decide what must be tested, 
 
 ## Matrix Columns
 
-- `ID`: stable scenario id
+- `ID`: stable scenario id. A test cites a row by naming its id in the test's title. `npm run check-matrix` lists the ids that no test title names and the ids in test titles that are not rows here; it only reports for now, and the gate prints it without failing
 - `Entry`: where the user starts
 - `Preconditions`: selection, tool, hierarchy, or item state required before the flow
 - `Steps`: exact user actions
