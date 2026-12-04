@@ -373,4 +373,83 @@ describe('App favorites', () => {
     vi.mocked(defaultFavoriteLibraryService.save).mockRestore();
     expect((await defaultFavoriteLibraryService.load()).favorites).toEqual([]);
   });
+
+  /** Saves the rectangle `id` as a favorite through the toolbar, and opens the Favorites tab. */
+  async function starRectangle(user: Awaited<ReturnType<typeof renderApp>>['user'], id = 'starred') {
+    startWith([rectangle(id)], [id]);
+    await user.click(screen.getByRole('button', { name: 'Save as favorite' }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: /^Favorites/ })).toHaveTextContent('Favorites1'));
+    await user.keyboard('3');
+    const [favorite] = (await defaultFavoriteLibraryService.load()).favorites;
+    return favorite;
+  }
+
+  it('deletes a favorite from its row, for good', async () => {
+    const { user } = await renderApp();
+    const favorite = await starRectangle(user);
+
+    await user.click(screen.getByRole('button', { name: `Delete favorite ${favorite.name}` }));
+
+    await waitFor(() => expect(screen.getByRole('tab', { name: /^Favorites/ })).toHaveTextContent('Favorites0'));
+    expect(screen.queryByRole('button', { name: `Insert ${favorite.name}` })).not.toBeInTheDocument();
+    expect((await defaultFavoriteLibraryService.load()).favorites).toEqual([]);
+  });
+
+  it('renames a favorite from its row, and stores the name', async () => {
+    const { user } = await renderApp();
+    const favorite = await starRectangle(user);
+
+    await user.click(screen.getByRole('button', { name: `Rename ${favorite.name}` }));
+    const name = screen.getByRole('textbox', { name: `Name of ${favorite.name}` });
+    await user.clear(name);
+    await user.type(name, 'Hero{Enter}');
+
+    expect(await screen.findByRole('button', { name: 'Insert Hero' })).toBeInTheDocument();
+    const [stored] = (await defaultFavoriteLibraryService.load()).favorites;
+    expect(stored).toMatchObject({ id: favorite.id, name: 'Hero', color: favorite.color });
+    expect(stored.updatedAt >= favorite.updatedAt).toBe(true);
+  });
+
+  it('recolours a favorite from its colour field, and stores the colour', async () => {
+    const { user } = await renderApp();
+    const favorite = await starRectangle(user);
+
+    fireEvent.change(screen.getByLabelText(`Color of ${favorite.name}`), { target: { value: '#123456' } });
+
+    await waitFor(async () =>
+      expect((await defaultFavoriteLibraryService.load()).favorites[0]).toMatchObject({
+        id: favorite.id,
+        name: favorite.name,
+        color: '#123456',
+      }),
+    );
+    expect(screen.getByRole('button', { name: `Swatch color for ${favorite.name}` })).toHaveStyle({
+      background: '#123456',
+    });
+  });
+
+  it('keeps a favorite as it was, and says why, when a delete, rename or recolour cannot be stored', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { user } = await renderApp();
+    const favorite = await starRectangle(user);
+    const save = vi.spyOn(defaultFavoriteLibraryService, 'save').mockRejectedValue(new Error('quota nope'));
+
+    await user.click(screen.getByRole('button', { name: `Delete favorite ${favorite.name}` }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to delete favorite: quota nope');
+
+    await user.click(screen.getByRole('button', { name: `Rename ${favorite.name}` }));
+    const name = screen.getByRole('textbox', { name: `Name of ${favorite.name}` });
+    await user.clear(name);
+    await user.type(name, 'Hero{Enter}');
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Failed to rename favorite: quota nope'));
+
+    fireEvent.change(screen.getByLabelText(`Color of ${favorite.name}`), { target: { value: '#123456' } });
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Failed to update favorite color: quota nope'),
+    );
+
+    save.mockRestore();
+    expect(screen.getByRole('button', { name: `Insert ${favorite.name}` })).toBeInTheDocument();
+    expect((await defaultFavoriteLibraryService.load()).favorites).toEqual([favorite]);
+  });
 });
