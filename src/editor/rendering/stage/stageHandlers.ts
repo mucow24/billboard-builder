@@ -1,4 +1,4 @@
-import type { CanvasPointerEvent } from '../renderer/canvasRendererTypes';
+import type { CanvasPointerEvent } from '../interaction/stageTypes';
 import type { CanvasTool } from '../../document/documentTypes';
 
 interface BuildStageSceneHandlersParams {

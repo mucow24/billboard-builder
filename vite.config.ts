@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
-const proofPlugInStub = normalizePath(resolve(root, 'src/editor/rendering/stage/proofPlugIn.ts'));
+const proofPlugInStub = normalizePath(resolve(root, 'src/editor/rendering/stage/testHarness/proofPlugIn.ts'));
 
 /**
  * The proof kit's text-cells plug-in (docs/proof-kit.md), built into the page:

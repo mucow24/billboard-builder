@@ -27,7 +27,7 @@ import {
 import type { ProjectDocument } from '../editor/document/documentTypes';
 import { flattenLayerRows } from '../editor/document/sceneGraph';
 import { captureDocumentPreview } from '../editor/io/documentPreview';
-import type { CanvasRendererHandle } from '../editor/rendering/renderer/canvasRendererTypes';
+import type { CanvasRendererHandle } from '../editor/rendering/interaction/stageTypes';
 import { useEditorStore } from '../editor/state/store';
 import type { InspectorTab } from '../editor/ui/inspector/types';
 

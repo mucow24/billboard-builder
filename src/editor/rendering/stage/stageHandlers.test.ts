@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { CanvasPointerEvent } from '../renderer/canvasRendererTypes';
+import type { CanvasPointerEvent } from '../interaction/stageTypes';
 
 import { buildStageSceneHandlers } from './stageHandlers';
 

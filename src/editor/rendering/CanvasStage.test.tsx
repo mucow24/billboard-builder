@@ -51,7 +51,7 @@ vi.mock(import('./interaction/useCanvasInteractionSession'), () => ({
     mockInteractionSession as unknown as ReturnType<typeof useCanvasInteractionSession>,
 }));
 
-vi.mock(import('./useImageElement'), () => ({
+vi.mock(import('./stage/items/useImageElement'), () => ({
   useImageElement: () => null,
 }));
 

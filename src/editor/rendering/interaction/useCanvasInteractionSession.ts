@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
-import type { CanvasPointerEvent, CanvasRendererHandle } from '../renderer/canvasRendererTypes';
+import type { CanvasPointerEvent, CanvasRendererHandle } from './stageTypes';
 import { isCreateTool } from './interactionGeometry';
 import type { ResizeHandle } from '../../geometry/handles';
 import { type Point } from '../../geometry/transform2d';

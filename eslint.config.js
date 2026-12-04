@@ -38,7 +38,7 @@ export const layerDebt = {
     'ui/inspector/inspectorModel.ts', // TEMPORARY until B6: fontModel.test.ts reads the font list from ui.
   ],
   io: [
-    'rendering/renderer/canvasRendererTypes.ts', // TEMPORARY until 4.4: exportPng.ts, documentPreview.ts and exportPng.test.ts.
+    'rendering/interaction/stageTypes.ts', // TEMPORARY until 4.4: exportPng.ts, documentPreview.ts and exportPng.test.ts.
   ],
 };
 
@@ -47,11 +47,7 @@ export const appDebt = [];
 
 // Files outside src/editor/rendering/stage that still import Pixi, relative to
 // the repository root. The list may only shrink, as above.
-export const pixiDebt = [
-  'src/editor/rendering/renderer/pixiRendererHandle.ts', // TEMPORARY until 4.4.
-  'src/editor/rendering/renderer/straightAlphaExtract.ts', // TEMPORARY until 4.4.
-  'src/editor/rendering/renderer/normalizePixiEvent.ts', // TEMPORARY until 4.5.
-];
+export const pixiDebt = [];
 
 export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
 
@@ -61,13 +57,13 @@ export const pixiTextDebt = [
   // TEMPORARY until A7's proof report is taken: the proof kit's text-cells
   // reference, Pixi's generator drawing the Pixi texts of a checkout from
   // before A7 (docs/proof-kit.md). Since A7 the stage has none to draw.
-  'src/editor/rendering/stage/exportCapture.ts',
-  'src/editor/rendering/stage/textCellRaster.ts',
+  'src/editor/rendering/stage/testHarness/exportCapture.ts',
+  'src/editor/rendering/stage/testHarness/textCellRaster.ts',
 ];
 
 // Pixi's text: its text objects, their styles, metrics and layout helpers. Text
 // is drawn by the text rasteriser (src/editor/text/textRaster.ts) and shown as
-// a sprite (stage/PixiTextSprite.tsx), so nothing imports these, even where
+// a sprite (stage/items/PixiTextSprite.tsx), so nothing imports these, even where
 // Pixi may be imported. Their JSX elements are banned below as well.
 export const pixiTextNames = [
   'AbstractBitmapFont',
@@ -117,8 +113,8 @@ export const sizeDebt = [
   'src/editor/ui/ToolbarMenus.tsx', // 381 of 300. TEMPORARY until D4.
   'src/editor/ui/inspector/inspectorFieldHelpers.ts', // 364 of 300. TEMPORARY until D3.
   'src/editor/ui/ColorPickerControl.tsx', // 351 of 300. TEMPORARY until D4.
-  'src/editor/rendering/stage/PixiItemLayer.tsx', // 682 of 500. TEMPORARY until 4.2.
-  'src/editor/rendering/stage/canvasTestApi.ts', // 534 of 500. TEMPORARY until C5.
+  'src/editor/rendering/stage/items/PixiItemLayer.tsx', // 682 of 500. TEMPORARY until 4.2.
+  'src/editor/rendering/stage/testHarness/canvasTestApi.ts', // 534 of 500. TEMPORARY until C5.
   'src/editor/rendering/interaction/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.
   'src/editor/rendering/interaction/interactionGeometry.test.ts', // 1,213 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
 ];
@@ -142,12 +138,13 @@ const testSyntaxGuards = [
 
 // The directories where no parameter, destructured field or member is
 // optional or defaulted, each from the step of the plan to A that created or
-// rewrote it: geometry and the stage's overlays from E4; crop mode's geometry
+// rewrote it: geometry and the stage's overlays from E4 (the files E4 wrote: the
+// overlays 4.1 moved in beside them come under it when S4 rewrites them); crop mode's geometry
 // from E5, which moved snapping into geometry and rewrote crop's snapping, until
 // the rule covers the whole of interaction/.
 export const requiredParameterDirectories = [
   'src/editor/geometry/**/*.{ts,tsx}',
-  'src/editor/rendering/stage/overlays/**/*.{ts,tsx}',
+  'src/editor/rendering/stage/overlays/{InteractiveHandle.tsx,TransformBoxOverlay.tsx,overlayStyle.ts}',
   'src/editor/rendering/interaction/imageCropGeometry.ts',
 ];
 

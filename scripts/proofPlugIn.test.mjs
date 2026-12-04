@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { proofPlugIn } from "../vite.config.ts";
 
 const root = resolve(import.meta.dirname, "..");
-const stub = normalizePath(join(root, "src/editor/rendering/stage/proofPlugIn.ts"));
+const stub = normalizePath(join(root, "src/editor/rendering/stage/testHarness/proofPlugIn.ts"));
 const registry = normalizePath(join(root, "src/editor/fonts/fontRegistry.ts"));
 
 let dir;

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { copyCanvasToClipboard, downloadCanvasAsPng } from './exportPng';
-import type { CanvasRendererHandle } from '../rendering/renderer/canvasRendererTypes';
+import type { CanvasRendererHandle } from '../rendering/interaction/stageTypes';
 
 describe('downloadCanvasAsPng', () => {
   it('downloads a PNG via the renderer handle', async () => {

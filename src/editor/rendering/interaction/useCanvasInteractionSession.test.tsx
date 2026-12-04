@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CanvasPointerEvent, CanvasRendererHandle } from '../renderer/canvasRendererTypes';
+import type { CanvasPointerEvent, CanvasRendererHandle } from './stageTypes';
 import { useCanvasInteractionSession } from './useCanvasInteractionSession';
 import { getShapeHandlePoints } from './interactionGeometry';
 import { getSelectionFrameForRotation } from './selectionGeometry';

@@ -39,7 +39,7 @@ const {
   mockUploadedFontPersistenceSave: vi.fn(),
 }));
 
-vi.mock(import('./editor/rendering/useImageElement'), () => ({
+vi.mock(import('./editor/rendering/stage/items/useImageElement'), () => ({
   useImageElement: () => null,
 }));
 

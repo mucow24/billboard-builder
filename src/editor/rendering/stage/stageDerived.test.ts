@@ -6,7 +6,7 @@ import {
   createRectangleItem,
 } from '../../document/documentDefaults';
 
-import { getViewportHandleRect, hasTransformBox } from './overlayGeometry';
+import { getViewportHandleRect, hasTransformBox } from './overlays/overlayGeometry';
 import { buildStageDerivedState } from './stageDerived';
 
 describe('stageDerived', () => {

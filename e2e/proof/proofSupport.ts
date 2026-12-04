@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { ConsoleMessage, Page } from '@playwright/test';
 
-import type { CaptureRect } from '../../src/editor/rendering/stage/exportCapture';
+import type { CaptureRect } from '../../src/editor/rendering/stage/testHarness/exportCapture';
 import { clickItem, dragEmptyCanvas, openEditorWithSavedCanvas, readStageDebug, waitForBundledFonts } from '../support/editor';
 import { expect } from '../support/test';
 

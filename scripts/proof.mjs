@@ -20,7 +20,7 @@
  *   npm run proof:text-cells [-- --ours <module>] [--cells <regex>]
  *       Draws each text-matrix cell with Pixi's text generator and with the
  *       rasteriser `<module>` exports as `rasteriseTextCell` (see
- *       src/editor/rendering/stage/textCellRaster.ts), and compares them.
+ *       src/editor/rendering/stage/testHarness/textCellRaster.ts), and compares them.
  *       The module is built into the page, so it shares the page's modules.
  *       Without --ours both sides are Pixi's. Writes to tmp/proof/text-cells/.
  *       Exits 1 on any difference.

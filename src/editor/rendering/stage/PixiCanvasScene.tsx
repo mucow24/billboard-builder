@@ -13,24 +13,24 @@ import type {
 import type { ResizeHandle } from '../../geometry/handles';
 import { localToStage, type Point } from '../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../interaction/renderAdapter';
-import type { CanvasPointerEvent, CanvasRendererHandle } from '../renderer/canvasRendererTypes';
-import { normalizePixiEvent } from '../renderer/normalizePixiEvent';
-import { createPixiRendererHandle } from '../renderer/pixiRendererHandle';
+import type { CanvasPointerEvent, CanvasRendererHandle } from '../interaction/stageTypes';
+import { normalizePixiEvent } from './normalizePixiEvent';
+import { createPixiRendererHandle } from './stageHandle';
 
-import { PixiImageCropContent, PixiImageCropOverlay } from './PixiImageCropOverlay';
-import { PixiItemLayer } from './PixiItemLayer';
-import type { ItemPressMode } from './PixiItemLayer';
+import { PixiImageCropContent, PixiImageCropOverlay } from './overlays/PixiImageCropOverlay';
+import { PixiItemLayer } from './items/PixiItemLayer';
+import type { ItemPressMode } from './items/PixiItemLayer';
 import { CHECKERBOARD_ALPHA, CHECKERBOARD_TILE_SCALE, getCheckerboardTile } from './checkerboardTile';
-import { useExportCapture } from './exportCapture';
-import { useRendererStats } from './rendererStats';
-import { trackPresses, type ItemPress } from './itemDoubleClick';
-import { useWheelKeptFromPage } from './keepWheelFromPage';
+import { useExportCapture } from './testHarness/exportCapture';
+import { useRendererStats } from './testHarness/rendererStats';
+import { trackPresses, type ItemPress } from './items/itemDoubleClick';
+import { useWheelKeptFromPage } from './viewport/keepWheelFromPage';
 import { useBubblePhaseHandler } from './useBubblePhaseHandler';
-import { PixiHoverOutline, PixiSelectionOverlay } from './PixiSelectionOverlay';
-import type { HoverOutline } from './hoverOutline';
+import { PixiHoverOutline, PixiSelectionOverlay } from './overlays/PixiSelectionOverlay';
+import type { HoverOutline } from './overlays/hoverOutline';
 import { BACKDROP_SIZE, CANVAS_SURFACE_FILL } from './renderConstants';
-import { useDevicePixelRatio } from './useDevicePixelRatio';
-import { useFocusVeil } from './useFocusVeil';
+import { useDevicePixelRatio } from './viewport/useDevicePixelRatio';
+import { useFocusVeil } from './filters/useFocusVeil';
 
 // Register PixiJS components for @pixi/react's JSX.
 extend({ Container, Graphics, Sprite, TilingSprite });

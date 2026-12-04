@@ -1,4 +1,4 @@
-import type { CanvasRendererHandle } from '../rendering/renderer/canvasRendererTypes';
+import type { CanvasRendererHandle } from '../rendering/interaction/stageTypes';
 import { downloadUrl } from './download';
 
 /** The canvas as a PNG data URL, one image pixel per canvas pixel. */

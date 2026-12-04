@@ -12,7 +12,7 @@ import {
   getShapeOverlayHandlePoints,
   getViewportHandleRect,
   hasTransformBox,
-} from './overlayGeometry';
+} from './overlays/overlayGeometry';
 
 interface RotationSession {
   bounds: { x: number; y: number; width: number; height: number };

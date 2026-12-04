@@ -1,8 +1,8 @@
 import { useCallback } from 'react';
 import type { FederatedPointerEvent, FederatedWheelEvent } from 'pixi.js';
 
-import type { CanvasPointerEvent } from '../renderer/canvasRendererTypes';
-import { normalizePixiEvent } from '../renderer/normalizePixiEvent';
+import type { CanvasPointerEvent } from '../interaction/stageTypes';
+import { normalizePixiEvent } from './normalizePixiEvent';
 
 /**
  * Wrap a stage handler for a federated event property of a Pixi container.

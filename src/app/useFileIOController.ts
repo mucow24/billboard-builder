@@ -1,4 +1,4 @@
-import type { CanvasRendererHandle } from '../editor/rendering/renderer/canvasRendererTypes';
+import type { CanvasRendererHandle } from '../editor/rendering/interaction/stageTypes';
 
 import { copyCanvasToClipboard, downloadCanvasAsPng } from '../editor/io/exportPng';
 import { downloadBlob } from '../editor/io/download';

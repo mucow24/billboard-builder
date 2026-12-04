@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import type { CanvasRendererHandle } from './editor/rendering/renderer/canvasRendererTypes';
+import type { CanvasRendererHandle } from './editor/rendering/interaction/stageTypes';
 
 import { reportFailure, useAppStatus } from './app/appStatus';
 import { EditorErrorBoundary } from './app/EditorErrorBoundary';

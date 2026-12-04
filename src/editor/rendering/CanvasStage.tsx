@@ -4,20 +4,20 @@ import type {
   CanvasItem,
   GuideLine,
 } from '../document/documentTypes';
-import type { CanvasRendererHandle } from './renderer/canvasRendererTypes';
+import type { CanvasRendererHandle } from './interaction/stageTypes';
 import { useCanvasInteractionSession } from './interaction/useCanvasInteractionSession';
 import { PixiCanvasScene } from './stage/PixiCanvasScene';
-import { CanvasTestHooks } from './stage/CanvasTestHooks';
-import { CanvasViewportHud } from './stage/CanvasViewportHud';
+import { CanvasTestHooks } from './stage/testHarness/CanvasTestHooks';
+import { CanvasViewportHud } from './stage/viewport/CanvasViewportHud';
 import { buildStageDerivedState } from './stage/stageDerived';
 import { buildStageSceneHandlers } from './stage/stageHandlers';
-import { resolveHoverOutline } from './stage/hoverOutline';
-import { useCanvasDebugSnapshot } from './stage/useCanvasDebugSnapshot';
+import { resolveHoverOutline } from './stage/overlays/hoverOutline';
+import { useCanvasDebugSnapshot } from './stage/testHarness/useCanvasDebugSnapshot';
 import { useLatestCallbacks } from './stage/useLatestCallbacks';
-import type { ItemPressMode } from './stage/PixiItemLayer';
-import { useCanvasViewport, type FitObstructionRefs } from './stage/useCanvasViewport';
-import { useSettledZoom } from './stage/useSettledZoom';
-import { toOverlayStyle } from './stage/viewportMath';
+import type { ItemPressMode } from './stage/items/PixiItemLayer';
+import { useCanvasViewport, type FitObstructionRefs } from './stage/viewport/useCanvasViewport';
+import { useSettledZoom } from './stage/viewport/useSettledZoom';
+import { toOverlayStyle } from './stage/viewport/viewportMath';
 import { useEditorStore } from '../state/store';
 
 /** A stable do-nothing callback for when debug mode is off. */

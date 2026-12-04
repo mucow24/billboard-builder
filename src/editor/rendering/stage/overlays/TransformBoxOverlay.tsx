@@ -10,7 +10,7 @@ import {
   type TransformBoxHandle,
 } from '../../../geometry/handles';
 import type { Point } from '../../../geometry/transform2d';
-import { getCanvasOverlayMetrics, getHandleFreeCore } from '../overlayGeometry';
+import { getCanvasOverlayMetrics, getHandleFreeCore } from './overlayGeometry';
 import { InteractiveHandle } from './InteractiveHandle';
 import { HANDLE_FILL, HANDLE_REACH_IN_RADII, SELECTION_STROKE } from './overlayStyle';
 

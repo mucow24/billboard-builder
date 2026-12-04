@@ -1,5 +1,5 @@
 import type { CanvasSize } from '../document/documentTypes';
-import type { CanvasRendererHandle } from '../rendering/renderer/canvasRendererTypes';
+import type { CanvasRendererHandle } from '../rendering/interaction/stageTypes';
 
 /** The longer side of a library preview, in pixels: about twice the size it is shown at. */
 const PREVIEW_MAX_DIMENSION = 480;
