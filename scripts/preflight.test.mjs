@@ -89,11 +89,11 @@ describe("runGate", () => {
     expect(calls.some((c) => c.startsWith("gh"))).toBe(false);
   });
 
-  it("reports the interaction matrix first and passes even when that report fails", async () => {
+  it("checks the interaction matrix first, and fails the gate there when the check fails", async () => {
     const { exec, posted, calls } = fakeRunner({ failing: "npm run check-matrix" });
-    expect(await runGate([], exec)).toBe(0);
-    expect(calls.filter((c) => c.startsWith("npm"))[0]).toBe("npm run check-matrix");
-    expect(posted().at(-1)).toMatchObject({ state: "success" });
+    expect(await runGate([], exec)).toBe(1);
+    expect(calls.filter((c) => c.startsWith("npm"))).toEqual(["npm run check-matrix"]);
+    expect(posted().at(-1)).toMatchObject({ state: "failure", description: "failed: Interaction matrix" });
   });
 
   it("stops before any step when GitHub does not have the commit", async () => {

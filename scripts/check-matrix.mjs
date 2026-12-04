@@ -11,8 +11,9 @@
  * lower-case letter, as in ST-13a) is read as an id; in Vitest titles under
  * src/ and scripts/ only the matrix's own prefixes are, so "UTF-16" is not.
  *
- * Report-only: it exits 0 whatever it finds, unless --strict is given, which
- * makes any problem exit 1.
+ * Without --strict it only reports and exits 0. `npm run check-matrix`, which
+ * the gate runs first, gives --strict: any problem exits 1. A row whose
+ * Current Coverage starts "Gap:" or "Not implemented:" needs no title.
  *
  * Usage:  node scripts/check-matrix.mjs [--strict] [--list]
  *

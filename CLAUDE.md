@@ -11,8 +11,9 @@ git push
 npm run preflight
 ```
 
-This runs, in order: clean-tree check, the interaction matrix report
-(`npm run check-matrix`, which only reports and never fails the gate), lint,
+This runs, in order: clean-tree check, the interaction matrix check
+(`npm run check-matrix`: every row of `docs/canvas-interaction-matrix.md` is
+in a test title or marked as a gap, and every id in a test title is a row), lint,
 dead-code check (knip, with and without tests: see "Dead code" in
 `ARCHITECTURE.md`), typecheck, unit/integration tests with coverage, and e2e
 tests. `scripts/preflight.mjs` is the only list of these steps:
@@ -84,7 +85,7 @@ History: while the canvas was drawn with Canvas2D, before Pixi.js, CI ran e2e in
 The Pixi.js migration (commit 12c22dc, PR #82) deleted that job in the same
 pull request that added the local gate. The gate is the deliberate
 substitute, not a gap to fill: GitHub CI runs `node scripts/preflight.mjs
---skip-e2e` (clean tree, the interaction matrix report, lint, dead code,
+--skip-e2e` (clean tree, the interaction matrix check, lint, dead code,
 typecheck, unit tests, production build) and nothing more.
 
 Do not propose e2e in GitHub CI, a software renderer such as SwiftShader, or
