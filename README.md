@@ -73,6 +73,7 @@ The dev server starts at `http://localhost:5173` with hot module replacement.
 | `npm run proof:text-cells` | Compare Pixi's text generator with a plug-in rasteriser, text cell by text cell |
 | `npm run proof:perf` | Measure the text path's frame times, textures and memory on the integrated GPU, three times (Windows with an Intel GPU only) |
 | `npm run harfbuzz:diff` | Compare the GSUB port's glyph ids with HarfBuzz's for every bundled font and write the report, `docs/spikes/a10-harfbuzz-diff.md` (no browser) |
+| `npm run harfbuzz:safety-net` | Export every bundled font's corpus through the GSUB port and through HarfBuzz and fail on a difference outside the declared classes; the table is `src/editor/text/__snapshots__/harfbuzzSafetyNet.md` (about a minute, no browser) |
 | `npm run preflight` | Run the full gate (clean tree, lint, dead code, typecheck, unit tests, e2e) on the pushed HEAD and post its `preflight` status (see `CLAUDE.md`) |
 
 ## Adding Fonts

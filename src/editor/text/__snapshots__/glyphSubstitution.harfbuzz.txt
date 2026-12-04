@@ -5,7 +5,7 @@ small caps: 136 of 136 agree
 kerning: 836 of 836 agree
 combining marks: 542 of 1254 agree
 scripts: 492 of 493 agree
-language: 1446 of 1463 agree
+language: 1654 of 1672 agree
 emoji: 10 of 15 agree
 keycaps: 4 of 6 agree
 no ink: 704 of 3135 agree
@@ -83,3 +83,4 @@ normalization | language | ş ţ Ş Ţ | ro | 15 fonts
 fewer glyphs from HarfBuzz | no ink | f<U+034F>i | en-US | 94 fonts
 more glyphs from HarfBuzz | no ink | f<U+034F>i | en-US | 10 fonts
 other glyphs | no ink | f<U+034F>i | en-US | 1 fonts
+other glyphs | language | бгдпт | sh | 1 fonts

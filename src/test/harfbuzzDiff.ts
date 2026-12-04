@@ -128,6 +128,7 @@ const CORPUS: CorpusEntry[] = [
   { category: 'language', text: 'ş ţ Ş Ţ', language: 'ro', fonts: 'all' },
   { category: 'language', text: 'бгдпт', language: 'bg', fonts: 'all' },
   { category: 'language', text: 'бгдпт', language: 'sr', fonts: 'all' },
+  { category: 'language', text: 'бгдпт', language: 'sh', fonts: 'all' },
   { category: 'language', text: 'ł Ł ó Ó', language: 'pl', fonts: 'all' },
   ...[
     cp(0x1f600),
@@ -205,7 +206,7 @@ interface FontUnderTest {
   chainsGlyphs: boolean;
 }
 
-function bundledFontFiles(): string[] {
+export function bundledFontFiles(): string[] {
   return readdirSync(FONT_DIRECTORY)
     .filter((file) => /\.(ttf|otf)$/i.test(file))
     .sort();
@@ -598,4 +599,14 @@ export function summarize(result: DiffResult): string {
     );
   }
   return `${lines.join('\n')}\n`;
+}
+
+/** The strings of the corpus `file` is shaped with, by category, with their language. */
+export function corpusOf(file: string): { category: Category; text: string; language: string }[] {
+  const font = loadFont(file);
+  return CORPUS.filter((entry) => fontsFor(entry, font)).map(({ category, text, language }) => ({
+    category,
+    text,
+    language: language ?? LANGUAGE,
+  }));
 }

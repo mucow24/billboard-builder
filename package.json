@@ -28,7 +28,8 @@
     "proof:text-cells": "node scripts/proof.mjs text-cells",
     "proof:perf": "node scripts/proof.mjs perf",
     "prepare": "node scripts/install-hooks.mjs",
-    "harfbuzz:diff": "node scripts/harfbuzz-diff.mjs"
+    "harfbuzz:diff": "node scripts/harfbuzz-diff.mjs",
+    "harfbuzz:safety-net": "node scripts/harfbuzz-safety-net.mjs"
   },
   "dependencies": {
     "@pixi/react": "^8.0.5",
