@@ -1,12 +1,18 @@
 import { useEffect } from 'react';
 
+import { reportFailure } from './appStatus';
+import { autosaveWorkingCopy, markAutosavePending } from './autosave';
 import type { ProjectDocument } from '../editor/document/documentTypes';
-import { defaultCanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
 
 interface UseCanvasPersistenceArgs {
   document: ProjectDocument;
   /** The id of the library document `document` is the working copy of. */
   documentId: string;
+  /**
+   * False while autosave is off (`selectAutosaveEnabled`): nothing is
+   * stored, not even when the page goes away.
+   */
+  enabled?: boolean;
 }
 
 /**
@@ -14,12 +20,23 @@ interface UseCanvasPersistenceArgs {
  * the editor mounts with. That must already be the saved canvas (see
  * `useEditorStartup`), or this would overwrite it.
  *
+ * How each write went is recorded for the top bar and the banner
+ * (`autosaveWorkingCopy`).
+ *
  * This is the working copy, which survives a reload with its unsaved changes.
  * The library version of the document is a separate thing, written only by
  * `useDocumentLibraryController`.
  */
-export function useCanvasPersistence({ document, documentId }: UseCanvasPersistenceArgs) {
+export function useCanvasPersistence({
+  document,
+  documentId,
+  enabled = true,
+}: UseCanvasPersistenceArgs) {
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    markAutosavePending();
     let pending = true;
     const save = () => {
       if (!pending) {
@@ -27,7 +44,8 @@ export function useCanvasPersistence({ document, documentId }: UseCanvasPersiste
       }
       pending = false;
       window.clearTimeout(timeoutId);
-      void defaultCanvasPersistenceService.save(document, documentId);
+      // It records its own failure (`autosave` in appStatus), and never rejects.
+      autosaveWorkingCopy(document, documentId).catch(reportFailure('Failed to store the canvas'));
     };
     const timeoutId = window.setTimeout(save, 150);
 
@@ -47,5 +65,5 @@ export function useCanvasPersistence({ document, documentId }: UseCanvasPersiste
       window.removeEventListener('pagehide', save);
       window.document.removeEventListener('visibilitychange', saveWhenHidden);
     };
-  }, [document, documentId]);
+  }, [document, documentId, enabled]);
 }

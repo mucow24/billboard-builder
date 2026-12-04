@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   createLineItem,
+  createNgonItem,
   createPolygonItem,
   createRectangleItem,
   createTextItem,
@@ -135,6 +136,12 @@ describe('favorite library document helpers', () => {
       ]),
       previewColors: ['#112233ff', '#445566'],
     });
+  });
+
+  it('previews the fill and the outline of an n-gon', () => {
+    const ngon = createNgonItem({ id: 'ngon', fill: '#a855f7', stroke: '#6d28d9', strokeWidth: 2 });
+
+    expect(summarizeFavoriteNodes([ngon]).previewColors).toEqual(['#a855f7', '#6d28d9']);
   });
 
   it('ignores invisible zero-width shape strokes when building preview colors', () => {

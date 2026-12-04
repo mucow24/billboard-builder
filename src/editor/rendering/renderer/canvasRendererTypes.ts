@@ -29,6 +29,7 @@ export interface CanvasRendererHandle {
   /**
    * Export canvas content to a data URL.
    * Implementation hides overlays, resets viewport, renders, and restores.
+   * Rejects with 'The canvas is not ready.' before the renderer has started.
    */
   exportToDataURL(options: {
     contentWidth: number;

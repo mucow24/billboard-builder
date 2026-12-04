@@ -1,9 +1,4 @@
-import {
-  CANVAS_STORE_NAME,
-  hasIndexedDb,
-  withEditorObjectStore,
-  withEditorStoreTransaction,
-} from './indexedDbEditorDatabase';
+import { CANVAS_STORE_NAME, runTransaction } from './indexedDbEditorDatabase';
 
 /** A stored preview image, with the id of the library document it shows. */
 export interface RawDocumentPreview {
@@ -29,7 +24,11 @@ export interface RawDocumentLibraryStore {
    * A `preview` replaces the stored one; null leaves the stored one as it is.
    */
   write(id: string, entry: unknown, serializedDocument: string, preview: string | null): Promise<void>;
-  /** Replaces the entry of a stored document and leaves the rest alone. */
+  /**
+   * Replaces the entry of a stored document and leaves the rest alone. Writes
+   * nothing when the document is not stored, as after it was removed: an entry
+   * without its document would be listed and could not be opened.
+   */
   writeEntry(id: string, entry: unknown): Promise<void>;
   /** Removes the entry, the document and the preview. */
   remove(id: string): Promise<void>;
@@ -50,20 +49,20 @@ function keysWithPrefix(prefix: string): IDBKeyRange {
 
 export class IndexedDbDocumentLibraryStore implements RawDocumentLibraryStore {
   async readEntries(): Promise<unknown[]> {
-    return withEditorObjectStore<unknown[]>(CANVAS_STORE_NAME, 'readonly', (store) =>
+    return runTransaction<unknown[]>(CANVAS_STORE_NAME, 'readonly', (store) =>
       store.getAll(keysWithPrefix(ENTRY_KEY_PREFIX)),
     );
   }
 
   async readDocument(id: string): Promise<string | null> {
-    const result = await withEditorObjectStore<unknown>(CANVAS_STORE_NAME, 'readonly', (store) =>
+    const result = await runTransaction<unknown>(CANVAS_STORE_NAME, 'readonly', (store) =>
       store.get(`${DOCUMENT_KEY_PREFIX}${id}`),
     );
     return typeof result === 'string' ? result : null;
   }
 
   async readPreviews(): Promise<unknown[]> {
-    return withEditorObjectStore<unknown[]>(CANVAS_STORE_NAME, 'readonly', (store) =>
+    return runTransaction<unknown[]>(CANVAS_STORE_NAME, 'readonly', (store) =>
       store.getAll(keysWithPrefix(PREVIEW_KEY_PREFIX)),
     );
   }
@@ -74,7 +73,7 @@ export class IndexedDbDocumentLibraryStore implements RawDocumentLibraryStore {
     serializedDocument: string,
     preview: string | null,
   ): Promise<void> {
-    await withEditorStoreTransaction(CANVAS_STORE_NAME, (store) => {
+    await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
       store.put(serializedDocument, `${DOCUMENT_KEY_PREFIX}${id}`);
       store.put(entry, `${ENTRY_KEY_PREFIX}${id}`);
       if (preview !== null) {
@@ -85,62 +84,22 @@ export class IndexedDbDocumentLibraryStore implements RawDocumentLibraryStore {
   }
 
   async writeEntry(id: string, entry: unknown): Promise<void> {
-    await withEditorStoreTransaction(CANVAS_STORE_NAME, (store) => {
-      store.put(entry, `${ENTRY_KEY_PREFIX}${id}`);
+    await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
+      // Checked in the same transaction, so a removal cannot slip in between.
+      const documentKey = store.getKey(`${DOCUMENT_KEY_PREFIX}${id}`);
+      documentKey.onsuccess = () => {
+        if (documentKey.result !== undefined) {
+          store.put(entry, `${ENTRY_KEY_PREFIX}${id}`);
+        }
+      };
     });
   }
 
   async remove(id: string): Promise<void> {
-    await withEditorStoreTransaction(CANVAS_STORE_NAME, (store) => {
+    await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
       store.delete(`${ENTRY_KEY_PREFIX}${id}`);
       store.delete(`${DOCUMENT_KEY_PREFIX}${id}`);
       store.delete(`${PREVIEW_KEY_PREFIX}${id}`);
     });
   }
-}
-
-/** Keeps the library for as long as the page is open. Used where IndexedDB is unavailable. */
-export class InMemoryDocumentLibraryStore implements RawDocumentLibraryStore {
-  private readonly entries = new Map<string, unknown>();
-  private readonly documents = new Map<string, string>();
-  private readonly previews = new Map<string, RawDocumentPreview>();
-
-  async readEntries(): Promise<unknown[]> {
-    return [...this.entries.values()];
-  }
-
-  async readDocument(id: string): Promise<string | null> {
-    return this.documents.get(id) ?? null;
-  }
-
-  async readPreviews(): Promise<unknown[]> {
-    return [...this.previews.values()];
-  }
-
-  async write(
-    id: string,
-    entry: unknown,
-    serializedDocument: string,
-    preview: string | null,
-  ): Promise<void> {
-    this.entries.set(id, entry);
-    this.documents.set(id, serializedDocument);
-    if (preview !== null) {
-      this.previews.set(id, { id, preview });
-    }
-  }
-
-  async writeEntry(id: string, entry: unknown): Promise<void> {
-    this.entries.set(id, entry);
-  }
-
-  async remove(id: string): Promise<void> {
-    this.entries.delete(id);
-    this.documents.delete(id);
-    this.previews.delete(id);
-  }
-}
-
-export function createDefaultRawDocumentLibraryStore(): RawDocumentLibraryStore {
-  return hasIndexedDb() ? new IndexedDbDocumentLibraryStore() : new InMemoryDocumentLibraryStore();
 }

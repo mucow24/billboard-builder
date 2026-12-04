@@ -14,10 +14,14 @@ import {
 import { collectLeafItems, createGroupNode, DUPLICATE_ITEM_OFFSET } from './editor/document/sceneGraph';
 import type { PersistedUploadedFont } from './editor/fonts/fontModel';
 import type { CanvasPersistenceService } from './editor/persistence/canvasPersistenceService';
-import type { FavoriteLibraryService } from './editor/persistence/favoriteLibraryService';
+import type { defaultFavoriteLibraryService } from './editor/persistence/favoriteLibraryService';
 import type { UploadedFontPersistenceService } from './editor/persistence/uploadedFontPersistenceService';
 import { useEditorStore } from './editor/state/store';
+import { resetAppStatus, useAppStatus } from './app/appStatus';
+import { EDITOR_TAB_LOCK_NAME } from './app/editorTabLock';
+import { BOOT_SHELL_ID } from './bootstrapShell';
 import { makeClipboardData, makeClipboardItem } from './test/clipboard';
+import { FakeLockManager } from './test/fakeWebLocks';
 import { clearDocumentLibrary } from './test/documentLibrary';
 import { resetEditorStore } from './test/editorStore';
 import { settleRender } from './test/settleRender';
@@ -32,15 +36,14 @@ const {
   mockCanvasPersistenceService: {
     load: vi.fn().mockResolvedValue(null),
     save: vi.fn().mockResolvedValue(undefined),
-    clear: vi.fn().mockResolvedValue(undefined),
     loadDocumentId: vi.fn().mockResolvedValue(null),
   },
   mockImportImageFile: vi.fn(),
   mockRegisterUploadedFontBytes: vi.fn(),
   mockFavoriteLibraryService: {
-    load: vi.fn(() => []),
+    load: vi.fn(async () => ({ favorites: [], skipped: 0, unreadable: [] })),
     save: vi.fn(),
-    clear: vi.fn(),
+    setAside: vi.fn().mockResolvedValue(undefined),
   },
   mockUploadedFontPersistenceService: {
     clear: vi.fn().mockResolvedValue(undefined),
@@ -68,7 +71,13 @@ vi.mock(import('./editor/persistence/canvasPersistenceService'), () => ({
 }));
 
 vi.mock(import('./editor/persistence/favoriteLibraryService'), () => ({
-  defaultFavoriteLibraryService: mockFavoriteLibraryService as unknown as FavoriteLibraryService,
+  defaultFavoriteLibraryService: mockFavoriteLibraryService as unknown as typeof defaultFavoriteLibraryService,
+}));
+
+// No IndexedDB here: no font is starred.
+vi.mock(import('./editor/persistence/favoriteFontsService'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  loadFavoriteFonts: async () => ({ fonts: [], complete: true, unreadable: null }),
 }));
 
 vi.mock(import('./editor/persistence/uploadedFontPersistenceService'), async () => {
@@ -121,12 +130,11 @@ describe('App shell', () => {
     await clearDocumentLibrary();
     mockCanvasPersistenceService.load.mockResolvedValue(null);
     mockCanvasPersistenceService.save.mockResolvedValue(undefined);
-    mockCanvasPersistenceService.clear.mockResolvedValue(undefined);
     mockImportImageFile.mockReset();
     mockRegisterUploadedFontBytes.mockReset();
-    mockFavoriteLibraryService.clear.mockReset();
-    mockFavoriteLibraryService.load.mockReturnValue([]);
-    mockFavoriteLibraryService.save.mockReset();
+    mockFavoriteLibraryService.load.mockResolvedValue({ favorites: [], skipped: 0, unreadable: [] });
+    resetAppStatus();
+    mockFavoriteLibraryService.save.mockReset().mockResolvedValue(undefined);
     mockUploadedFontPersistenceService.clear.mockReset();
     mockUploadedFontPersistenceService.loadByReferences.mockResolvedValue([]);
     mockUploadedFontPersistenceService.pruneUnreferenced.mockResolvedValue(undefined);
@@ -160,6 +168,54 @@ describe('App shell', () => {
     );
   });
 
+  it('says another tab has the editor in place of it, and starts by itself when that tab closes', async () => {
+    const locks = new FakeLockManager();
+    const previousLocks = navigator.locks;
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: locks });
+    const bootShell = document.body.appendChild(document.createElement('div'));
+    bootShell.id = BOOT_SHELL_ID;
+    mockCanvasPersistenceService.load.mockClear();
+    try {
+      let closeOtherTab = () => {};
+      const otherTab = locks.request(
+        EDITOR_TAB_LOCK_NAME,
+        () => new Promise<void>((resolve) => (closeOtherTab = resolve)),
+      );
+
+      render(<App />);
+
+      expect(await screen.findByRole('heading', { name: 'Billboard Builder is open in another tab' }))
+        .toBeInTheDocument();
+      expect(document.getElementById(BOOT_SHELL_ID)).toBeNull();
+      expect(screen.queryByTestId('mock-stage')).toBeNull();
+      expect(mockCanvasPersistenceService.load).not.toHaveBeenCalled();
+
+      closeOtherTab();
+
+      expect(await screen.findByTestId('mock-stage')).toBeInTheDocument();
+      expect(screen.queryByTestId('startup-notice')).toBeNull();
+      await otherTab;
+    } finally {
+      bootShell.remove();
+      Object.defineProperty(navigator, 'locks', { configurable: true, value: previousLocks });
+    }
+  });
+
+  it('asks to close the other tabs while they block the database upgrade, and goes on when they are closed', async () => {
+    useAppStatus.setState({ databaseUpgradeBlocked: true });
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: "Close Billboard Builder's other tabs" }))
+      .toBeInTheDocument();
+    expect(screen.queryByTestId('mock-stage')).toBeNull();
+
+    act(() => useAppStatus.setState({ databaseUpgradeBlocked: false }));
+
+    expect(await screen.findByTestId('mock-stage')).toBeInTheDocument();
+    expect(screen.queryByTestId('startup-notice')).toBeNull();
+  });
+
   it('restores the persisted document on boot', async () => {
     const persistedDocument = createDefaultProjectDocument();
     persistedDocument.nodes = [createRectangleItem()];
@@ -185,7 +241,10 @@ describe('App shell', () => {
       useEditorStore.getState().selectSingleNode(rectangle.id);
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save as favorite' }));
+    // Shown once the favorite is stored.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save as favorite' }));
+    });
     expect(screen.getByRole('status')).toHaveTextContent('Added to favorites');
 
     act(() => {
@@ -199,7 +258,9 @@ describe('App shell', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Added to favorites');
     expect(screen.getByRole('status')).toHaveClass('fading');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save as favorite' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save as favorite' }));
+    });
     expect(screen.getByRole('status')).toHaveTextContent('Added to favorites');
     expect(screen.getByRole('status')).not.toHaveClass('fading');
 
@@ -215,9 +276,7 @@ describe('App shell', () => {
   });
 
   it('does not show the favorite-added status when favorite persistence fails', async () => {
-    mockFavoriteLibraryService.save.mockImplementation(() => {
-      throw new Error('quota nope');
-    });
+    mockFavoriteLibraryService.save.mockRejectedValue(new Error('quota nope'));
     await renderApp();
     const rectangle = createRectangleItem({ id: 'favorite-error-rectangle' });
 
@@ -229,7 +288,9 @@ describe('App shell', () => {
       useEditorStore.getState().selectSingleNode(rectangle.id);
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save as favorite' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save as favorite' }));
+    });
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Failed to save favorite: quota nope');
@@ -311,6 +372,49 @@ describe('App shell', () => {
     expect(latestSavedDocument.nodes.flatMap(collectLeafItems)).toHaveLength(1);
   });
 
+
+  it('says beside the canvas name that it is stored in this browser', async () => {
+    await renderApp();
+
+    await waitFor(() => expect(screen.getByTestId('autosave-status')).toHaveTextContent('Stored in this browser'));
+    expect(screen.queryByTestId('autosave-failed-banner')).not.toBeInTheDocument();
+  });
+
+  it('shows a banner with Save to JSON while changes cannot be stored, until they can', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockCanvasPersistenceService.save.mockRejectedValue(new Error('The quota has been exceeded.'));
+    await renderApp();
+
+    const banner = await screen.findByTestId('autosave-failed-banner');
+    expect(banner).toHaveTextContent(
+      'Changes could not be stored in this browser (The quota has been exceeded.), so a reload would lose them.',
+    );
+    expect(within(banner).getByRole('button', { name: 'Save to JSON' })).toBeInTheDocument();
+    expect(screen.getByTestId('autosave-status')).toHaveTextContent('Not stored in this browser');
+
+    mockCanvasPersistenceService.save.mockResolvedValue(undefined);
+    act(() => {
+      useEditorStore.getState().dispatch({ type: 'add_node', item: createRectangleItem() });
+    });
+
+    await waitFor(() => expect(screen.queryByTestId('autosave-failed-banner')).not.toBeInTheDocument());
+    expect(screen.getByTestId('autosave-status')).toHaveTextContent('Stored in this browser');
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it('says autosave is off, and why, in a session that could not read the stored canvas', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockCanvasPersistenceService.load.mockRejectedValue(new Error('Gone.'));
+    await renderApp();
+
+    expect(screen.getByTestId('autosave-status')).toHaveTextContent('Not stored in this browser');
+    expect(screen.getByTestId('autosave-status')).toHaveAttribute('data-state', 'off');
+    // Said, too: in a browser without IndexedDB this is how the user learns nothing is kept.
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The canvas stored in this browser could not be read (Gone.), so nothing is stored this session. Save to JSON to keep your work.',
+    );
+    vi.mocked(console.warn).mockRestore();
+  });
 
   it('persists image adjustments in the latest autosaved canvas snapshot', async () => {
     await renderApp();
@@ -703,6 +807,11 @@ describe('App shell', () => {
     const invalidFile = new File(['not valid json'], 'broken-project.json', {
       type: 'application/json',
     });
+    // jsdom has no Blob.text().
+    Object.defineProperty(invalidFile, 'text', {
+      configurable: true,
+      value: () => Promise.resolve('not valid json'),
+    });
 
     fireEvent.change(openInput, {
       target: {
@@ -712,7 +821,7 @@ describe('App shell', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'Failed to open project',
+        'Failed to open project: The file is not valid JSON.',
       );
     });
   });

@@ -777,6 +777,64 @@ test.describe('editor image crop', () => {
     });
   });
 
+  test('ST-30 a crop drag released over a disabled control (Reset crop) keeps the pan', async ({ page }) => {
+    // Chromium sends a disabled button the pointerup of a release over it but
+    // no mouseup, and the next move has no button held. Uncropped, so Reset
+    // crop stays disabled until the pan is written. The image spans
+    // (280,320)-(760,590).
+    const image = createImageFixture({
+      id: 'release-over-disabled-image',
+      name: 'Release Over Disabled Image',
+      x: 280,
+      y: 320,
+      width: 480,
+      height: 270,
+      originalWidth: 480,
+      originalHeight: 270,
+      crop: { x: 0, y: 0, width: 480, height: 270 },
+    });
+
+    await openFreshEditor(page);
+    await uploadProject(page, createGroupedProjectDocument([image]), 'release-over-disabled.json');
+    await setCanvasTestHooksEnabled(page, false);
+    await clickItem(page, 'release-over-disabled-image');
+    await openPropertiesTab(page);
+    const resetCrop = page.getByRole('button', { name: 'Reset crop' });
+    await resetCrop.scrollIntoViewIfNeeded();
+    await expect(resetCrop).toBeDisabled();
+
+    await doubleClickItem(page, 'release-over-disabled-image');
+    const before = (await expectCropMode(page)).fullImageItem.x;
+    const press = await canvasPointToPage(page, { x: 520, y: 455 });
+    const button = await resetCrop.boundingBox();
+    if (!button) {
+      throw new Error('Expected Reset crop on screen.');
+    }
+    // Fractional, as real input is at most device pixel ratios.
+    const over = { x: button.x + button.width / 2 + 0.37, y: button.y + button.height / 2 + 0.61 };
+
+    await page.mouse.move(Math.round(press.x), Math.round(press.y));
+    await page.mouse.down();
+    await page.mouse.move(Math.round(press.x) + 30, Math.round(press.y), { steps: 4 });
+    await page.mouse.move(over.x, over.y, { steps: 12 });
+    // Let the last move render before reading the drag's position.
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0)))),
+    );
+    const during = (await expectCropMode(page)).fullImageItem;
+    expect(during.x).toBeGreaterThan(before + 100);
+    await expect(resetCrop).toBeDisabled();
+    await page.mouse.up();
+    // The first move after the release has no button held.
+    await page.mouse.move(Math.round(press.x), Math.round(press.y), { steps: 4 });
+
+    // The pan was written where the drag left it, and crop mode carries on.
+    await expect(resetCrop).toBeEnabled();
+    const after = await expectCropMode(page);
+    expect(after.fullImageItem.x).toBe(during.x);
+    expect(after.fullImageItem.y).toBe(during.y);
+  });
+
   test('Escape in an inspector field stays with the field and keeps crop mode active', async ({
     page,
   }) => {

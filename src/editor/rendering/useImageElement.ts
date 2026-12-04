@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 
+import { beginImageLoad } from './pendingImages';
+
 const loadedImageCache = new Map<string, HTMLImageElement>();
 
 // An SVG rendered through an `<img>` evaluates `prefers-color-scheme` against
@@ -58,6 +60,7 @@ export function useImageElement(src: string) {
     }
 
     let isActive = true;
+    const settleLoad = beginImageLoad();
     const image = new Image();
     // SVGs must rasterize under a forced-light color scheme; assigning `src`
     // while attached to the light host is what captures that scheme.
@@ -71,6 +74,7 @@ export function useImageElement(src: string) {
         loadedImageCache.set(src, image);
         setImageElement(image);
       }
+      settleLoad();
     };
     image.onerror = () => {
       if (isActive) {
@@ -80,11 +84,14 @@ export function useImageElement(src: string) {
       if (isSvg) {
         image.remove();
       }
+      settleLoad();
     };
     image.src = src;
 
     return () => {
       isActive = false;
+      // The handlers are dropped below, so nothing would report this load.
+      settleLoad();
       image.onload = null;
       image.onerror = null;
     };

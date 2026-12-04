@@ -1,0 +1,177 @@
+{
+  "version": 2,
+  "name": "Legacy scanlines",
+  "canvas": {
+    "width": 1024,
+    "height": 1024
+  },
+  "background": "#ffffff00",
+  "nodes": [
+    {
+      "id": "scanlines-rrggbbaa",
+      "kind": "generator",
+      "name": "Scanlines",
+      "x": 0,
+      "y": 0,
+      "width": 1024,
+      "height": 1024,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "hidden": false,
+      "opacity": 1,
+      "seed": 1234,
+      "generatorParams": {
+        "generatorType": "scanlines",
+        "scanlineColor": "#000000",
+        "scanlineHeight": 1,
+        "scanlineSpacing": 4,
+        "opacity": 0.09019607843137255
+      },
+      "zIndex": 0,
+      "lockAspectRatio": false,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0
+    },
+    {
+      "id": "scanlines-rgb",
+      "kind": "generator",
+      "name": "Scanlines",
+      "x": 0,
+      "y": 0,
+      "width": 1024,
+      "height": 1024,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "hidden": false,
+      "opacity": 1,
+      "seed": 1,
+      "generatorParams": {
+        "generatorType": "scanlines",
+        "scanlineColor": "#aabbcc",
+        "scanlineHeight": 2,
+        "scanlineSpacing": 2,
+        "opacity": 1
+      },
+      "zIndex": 1,
+      "lockAspectRatio": false,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0
+    },
+    {
+      "id": "scanlines-rrggbb",
+      "kind": "generator",
+      "name": "Scanlines",
+      "x": 0,
+      "y": 0,
+      "width": 1024,
+      "height": 1024,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "hidden": false,
+      "opacity": 1,
+      "seed": 2,
+      "generatorParams": {
+        "generatorType": "scanlines",
+        "scanlineColor": "#123456",
+        "scanlineHeight": 3,
+        "scanlineSpacing": 3,
+        "opacity": 1
+      },
+      "zIndex": 2,
+      "lockAspectRatio": false,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0
+    },
+    {
+      "id": "scanlines-invalid-colour",
+      "kind": "generator",
+      "name": "Scanlines",
+      "x": 0,
+      "y": 0,
+      "width": 1024,
+      "height": 1024,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "hidden": false,
+      "opacity": 1,
+      "seed": 3,
+      "generatorParams": {
+        "generatorType": "scanlines",
+        "scanlineColor": "#ffffff",
+        "scanlineHeight": 4,
+        "scanlineSpacing": 4,
+        "opacity": 1
+      },
+      "zIndex": 3,
+      "lockAspectRatio": false,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0
+    },
+    {
+      "id": "scanlines-with-opacity",
+      "kind": "generator",
+      "name": "Scanlines",
+      "x": 0,
+      "y": 0,
+      "width": 1024,
+      "height": 1024,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "hidden": false,
+      "opacity": 1,
+      "seed": 4,
+      "generatorParams": {
+        "generatorType": "scanlines",
+        "scanlineColor": "#11223380",
+        "opacity": 0.4,
+        "scanlineHeight": 2,
+        "scanlineSpacing": 3
+      },
+      "zIndex": 4,
+      "lockAspectRatio": false,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0
+    }
+  ],
+  "fonts": []
+}

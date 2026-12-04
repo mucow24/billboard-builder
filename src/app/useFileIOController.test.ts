@@ -2,16 +2,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDefaultProjectDocument } from '../editor/document/documentDefaults';
 import type { ProjectDocument } from '../editor/document/documentTypes';
+import type { CanvasRendererHandle } from '../editor/rendering/renderer/canvasRendererTypes';
 import type { SvgExportWarning } from '../editor/io/svg/svgExportTypes';
 import { runSvgExport } from '../editor/io/svg/browserSvgExport';
-import { downloadSvg } from '../editor/io/svg/downloadSvg';
+import { downloadBlob, downloadUrl } from '../editor/io/download';
+import { downloadProject } from '../editor/io/projectFile';
 import { useFileIOController } from './useFileIOController';
 
 vi.mock(import('../editor/io/svg/browserSvgExport'), () => ({ runSvgExport: vi.fn() }));
-vi.mock(import('../editor/io/svg/downloadSvg'), () => ({ downloadSvg: vi.fn() }));
+vi.mock(import('../editor/io/download'), () => ({ downloadBlob: vi.fn(), downloadUrl: vi.fn() }));
+vi.mock(import('../editor/io/projectFile'), () => ({ downloadProject: vi.fn() }));
 
 const runSvgExportMock = vi.mocked(runSvgExport);
-const downloadSvgMock = vi.mocked(downloadSvg);
+const downloadBlobMock = vi.mocked(downloadBlob);
+const downloadUrlMock = vi.mocked(downloadUrl);
+const downloadProjectMock = vi.mocked(downloadProject);
 
 // useFileIOController is a plain factory (no React hooks), so it can be called directly.
 function makeController(document: ProjectDocument) {
@@ -27,6 +32,14 @@ function makeController(document: ProjectDocument) {
   return { controller, setErrorMessage };
 }
 
+function rendererHandle(exportToDataURL: CanvasRendererHandle['exportToDataURL']): CanvasRendererHandle {
+  return {
+    getContainerElement: () => null,
+    getPointerPosition: () => null,
+    exportToDataURL,
+  };
+}
+
 const warning: SvgExportWarning = {
   kind: 'unvectorizable-text',
   itemId: 't',
@@ -35,11 +48,45 @@ const warning: SvgExportWarning = {
   reason: 'system-font',
 };
 
-describe('handleExportSvg', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('handleExport', () => {
+  it('downloads a .png named from the document', async () => {
+    const { controller, setErrorMessage } = makeController({
+      ...createDefaultProjectDocument(),
+      name: 'banner',
+    });
+
+    const ok = await controller.handleExport(rendererHandle(async () => 'data:image/png;base64,abc'));
+
+    expect(ok).toBe(true);
+    expect(downloadUrlMock).toHaveBeenCalledWith('data:image/png;base64,abc', 'banner.png');
+    expect(setErrorMessage).toHaveBeenCalledWith(null);
   });
 
+  it('says why when the renderer cannot draw the canvas', async () => {
+    const { controller, setErrorMessage } = makeController(createDefaultProjectDocument());
+
+    const ok = await controller.handleExport(
+      rendererHandle(() => Promise.reject(new Error('The canvas is not ready.'))),
+    );
+
+    expect(ok).toBe(false);
+    expect(downloadUrlMock).not.toHaveBeenCalled();
+    expect(setErrorMessage).toHaveBeenCalledWith('Failed to export PNG: The canvas is not ready.');
+  });
+
+  it('does nothing without a renderer', async () => {
+    const { controller, setErrorMessage } = makeController(createDefaultProjectDocument());
+
+    await expect(controller.handleExport(null)).resolves.toBe(false);
+    expect(setErrorMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('handleExportSvg', () => {
   it('downloads a .svg named from the document when there are no warnings', async () => {
     runSvgExportMock.mockResolvedValue({ svg: '<svg/>', warnings: [] });
     const { controller, setErrorMessage } = makeController({
@@ -50,19 +97,37 @@ describe('handleExportSvg', () => {
     const ok = await controller.handleExportSvg();
 
     expect(ok).toBe(true);
-    expect(downloadSvgMock).toHaveBeenCalledWith('<svg/>', 'banner.svg');
+    expect(downloadBlobMock).toHaveBeenCalledOnce();
+    const [blob, fileName] = downloadBlobMock.mock.calls[0];
+    expect(fileName).toBe('banner.svg');
+    expect(blob.type).toBe('image/svg+xml');
+    expect(blob.size).toBe('<svg/>'.length);
     expect(setErrorMessage).toHaveBeenCalledWith(null);
   });
 
-  it('blocks the download and surfaces a warning naming the offending layers', async () => {
+  it('blocks the download and says why, naming the layers', async () => {
     runSvgExportMock.mockResolvedValue({ svg: '<svg/>', warnings: [warning] });
     const { controller, setErrorMessage } = makeController(createDefaultProjectDocument());
 
     const ok = await controller.handleExportSvg();
 
     expect(ok).toBe(false);
-    expect(downloadSvgMock).not.toHaveBeenCalled();
-    expect(setErrorMessage).toHaveBeenCalledWith(expect.stringContaining('Headline'));
+    expect(downloadBlobMock).not.toHaveBeenCalled();
+    expect(setErrorMessage).toHaveBeenCalledWith(
+      "Can't export to SVG. “Headline” (Arial) uses a system font, which cannot be put into an SVG: " +
+        'switch it to a bundled or uploaded font. You can still export as PNG.',
+    );
+  });
+
+  it('leaves the PNG export working while the SVG export is blocked', async () => {
+    runSvgExportMock.mockResolvedValue({ svg: '<svg/>', warnings: [warning] });
+    const { controller } = makeController(createDefaultProjectDocument());
+
+    await controller.handleExportSvg();
+    const ok = await controller.handleExport(rendererHandle(async () => 'data:image/png;base64,abc'));
+
+    expect(ok).toBe(true);
+    expect(downloadUrlMock).toHaveBeenCalledOnce();
   });
 
   it('reports an error when export throws', async () => {
@@ -72,6 +137,29 @@ describe('handleExportSvg', () => {
     const ok = await controller.handleExportSvg();
 
     expect(ok).toBe(false);
-    expect(setErrorMessage).toHaveBeenCalledWith(expect.stringContaining('boom'));
+    expect(setErrorMessage).toHaveBeenCalledWith('Failed to export SVG: boom');
+  });
+});
+
+describe('handleExportJson', () => {
+  it('downloads the document as a .json named from it', () => {
+    const document = { ...createDefaultProjectDocument(), name: 'banner' };
+    const { controller, setErrorMessage } = makeController(document);
+
+    controller.handleExportJson();
+
+    expect(downloadProjectMock).toHaveBeenCalledWith(document, 'banner.json');
+    expect(setErrorMessage).toHaveBeenCalledWith(null);
+  });
+
+  it('says why when the file cannot be made', () => {
+    downloadProjectMock.mockImplementationOnce(() => {
+      throw new Error('Out of memory.');
+    });
+    const { controller, setErrorMessage } = makeController(createDefaultProjectDocument());
+
+    controller.handleExportJson();
+
+    expect(setErrorMessage).toHaveBeenCalledWith('Failed to save to JSON: Out of memory.');
   });
 });

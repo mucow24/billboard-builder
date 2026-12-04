@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CANVAS_PRESETS,
+  DEFAULT_FONT_FAMILY,
   createDefaultProjectDocument,
   createEllipseItem,
   createGeneratorItem,
@@ -66,6 +67,16 @@ describe('document defaults', () => {
 
     expect(polygon).toMatchObject({ kind: 'polygon', x: 50, y: 60, closed: true });
     expect(polygon.vertices).toHaveLength(4);
+  });
+
+  // A system font such as Arial cannot be exported to SVG. That Barlow is a
+  // bundled family is checked with the startup that loads it (editorStartup.test.ts).
+  it('sets new text in Barlow Regular, a bundled font', () => {
+    const textItem = createTextItem();
+
+    expect(textItem.fontFamily).toBe(DEFAULT_FONT_FAMILY);
+    expect(DEFAULT_FONT_FAMILY).toBe('Barlow');
+    expect(textItem).toMatchObject({ fontWeight: 'normal', fontStyle: 'normal' });
   });
 
   it('defaults blurRadius to zero for all item types', () => {

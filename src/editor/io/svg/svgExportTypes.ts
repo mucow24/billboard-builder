@@ -180,6 +180,26 @@ export interface SvgExportDeps {
 }
 
 /**
+ * The ids of one SVG's definitions (gradients, filters, masks): each `next`
+ * is new in that SVG. They are numbered, never made from item ids, which may
+ * hold any character and need not be unique in a document.
+ */
+export interface SvgIds {
+  next(prefix: string): string;
+}
+
+/** A fresh `SvgIds`, for one SVG: `grad-1`, `fx-2`, `bold-3` and so on. */
+export function createSvgIds(): SvgIds {
+  let count = 0;
+  return {
+    next: (prefix) => {
+      count += 1;
+      return `${prefix}-${count}`;
+    },
+  };
+}
+
+/**
  * One piece of the outline of a text item: the glyphs one font draws, in a
  * plain item or in one fragment of a tagged one, in the item's own coordinates.
  */

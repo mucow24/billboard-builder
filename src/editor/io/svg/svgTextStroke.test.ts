@@ -100,7 +100,7 @@ describe('text with an outline', () => {
   // The widened stroke reaches further into the glyphs than the outline of the
   // bold does, which a see-through fill would show.
   describe('around faked bold with a see-through fill', () => {
-    const maskOf = (svg: string) => svg.match(/<mask id="outline-layer"[^>]*>(.*?)<\/mask>/s)?.[1];
+    const maskOf = (svg: string) => svg.match(/<mask id="outline-\d+"[^>]*>(.*?)<\/mask>/s)?.[1];
     const outlineOf = (svg: string) => pathTags(svg.replace(/<mask.*?<\/mask>/gs, '')).find(isOutline);
 
     it('leaves the stroke whole under an opaque fill', () => {
@@ -111,7 +111,7 @@ describe('text with an outline', () => {
     it('hides the inside of the bold, less the half of a wide outline that lies in it', () => {
       const svg = exportText({ ...OUTLINED, fill: '#33669900' }, { bold: true, italic: false });
       expect(outlineOf(svg)).toContain('stroke-width="10"');
-      expect(outlineOf(svg)).toContain('mask="url(#outline-layer)"');
+      expect(outlineOf(svg)).toMatch(/mask="url\(#outline-\d+\)"/);
       const hidden = pathTags(maskOf(svg) ?? '');
       expect(hidden).toHaveLength(2);
       expect(hidden[0]).toContain('fill="#000"');
@@ -140,16 +140,16 @@ describe('text with an outline', () => {
 
     it('hides one copy made smaller by half the outline, at every place the glyph is smeared to', () => {
       const svg = exported('#33669900');
-      const copy = svg.match(/<mask id="outline-layer-copy"[^>]*>(.*?)<\/mask>/s)?.[1] ?? '';
+      const copy = svg.match(/<mask id="outline-\d+-copy"[^>]*>(.*?)<\/mask>/s)?.[1] ?? '';
       expect(copy).toContain('fill="#fff" stroke="#000" stroke-width="8" stroke-linejoin="round"');
-      const hidden = svg.match(/<mask id="outline-layer"[^>]*>(.*?)<\/mask>/s)?.[1] ?? '';
-      const places = [...hidden.matchAll(/<g transform="translate\(([\d.]+) 0\)"><rect [^>]*mask="url\(#outline-layer-copy\)"/g)];
+      const hidden = svg.match(/<mask id="outline-\d+"[^>]*>(.*?)<\/mask>/s)?.[1] ?? '';
+      const places = [...hidden.matchAll(/<g transform="translate\(([\d.]+) 0\)"><rect [^>]*mask="url\(#outline-\d+-copy\)"/g)];
       expect(places.length).toBeGreaterThanOrEqual(3);
       expect(Number(places[0][1])).toBe(0);
       expect(Number(places[places.length - 1][1])).toBe(2);
       const outline = pathTags(svg.replace(/<mask.*?<\/mask>/gs, '')).find(isOutline);
       expect(outline).toContain('stroke-width="8"');
-      expect(outline).toContain('mask="url(#outline-layer)"');
+      expect(outline).toMatch(/mask="url\(#outline-\d+\)"/);
     });
   });
 
@@ -206,7 +206,7 @@ describe('text with an outline', () => {
       ...OUTLINED,
       shadow: { color: '#000000', blur: 4, offsetX: 3, offsetY: 3, opacity: 0.5 },
     });
-    const filtered = svg.match(/<g[^>]* filter="url\(#fx-layer\)"[^>]*>(.*?)<\/g>/s)?.[1] ?? '';
+    const filtered = svg.match(/<g[^>]* filter="url\(#fx-\d+\)"[^>]*>(.*?)<\/g>/s)?.[1] ?? '';
     expect(pathTags(filtered).map(isOutline)).toEqual([true, false]);
   });
 });

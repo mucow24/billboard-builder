@@ -149,7 +149,8 @@ export interface FontLoadOptions {
   /**
    * Families whose files load before any other: the rest are not requested until
    * these have been registered or have failed. Used for the families the saved
-   * canvas draws with, so that it waits for a handful of files and not for all.
+   * canvas draws with and the default family of new text, so that the editor
+   * waits for a handful of files and not for all.
    */
   first?: Iterable<string>;
   /**
