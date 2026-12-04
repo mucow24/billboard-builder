@@ -5,6 +5,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { copyDocument, newDocument, revertDocument, saveDocument } from '../actions/documentLibrary';
 import { resetDocumentLibrarySession, useDocumentLibrarySession } from '../actions/documentLibrarySession';
+import { saveSelectionAsFavorite } from '../actions/favorites';
 import { exportSvg, saveToJson } from '../actions/fileActions';
 import { createDefaultProjectDocument, createRectangleItem } from '../document/documentDefaults';
 import type { CanvasNode, ProjectDocument } from '../document/documentTypes';
@@ -18,6 +19,10 @@ vi.mock(import('../actions/documentLibrary'), async (importOriginal) => ({
   newDocument: vi.fn(async () => true),
   revertDocument: vi.fn(async () => true),
   saveDocument: vi.fn(async () => true),
+}));
+vi.mock(import('../actions/favorites'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  saveSelectionAsFavorite: vi.fn(async () => true),
 }));
 vi.mock(import('../actions/fileActions'), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -84,13 +89,11 @@ function renderToolbar({
   vi.mocked(saveToJson).mockClear();
   const props: ComponentProps<typeof Toolbar> = {
     canvasFocusActive: false,
-    favoriteCount: 0,
     onCanvasFocusToggle: vi.fn(),
     onExportPng: vi.fn(async () => true),
     onExportToClipboard: vi.fn(async () => true),
     onLoadFromJson: vi.fn(),
     onLoadFromLibrary: vi.fn(),
-    onSaveFavorite: vi.fn(async () => true),
     ...overrides,
   };
 
@@ -436,8 +439,8 @@ describe('Toolbar', () => {
 
   it('says beside Save as favorite that the selection was added, and nothing when it was not', async () => {
     const user = userEvent.setup();
-    const onSaveFavorite = vi.fn(async () => false);
-    renderToolbar({ ...twoRectangles(), onSaveFavorite });
+    const onSaveFavorite = vi.mocked(saveSelectionAsFavorite).mockResolvedValue(false);
+    renderToolbar(twoRectangles());
 
     await user.click(screen.getByRole('button', { name: 'Save as favorite' }));
     expect(onSaveFavorite).toHaveBeenCalledOnce();

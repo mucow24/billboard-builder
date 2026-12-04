@@ -13,6 +13,8 @@ import { FakeLockManager } from './fakeWebLocks';
 
 // The font registry and the shell store are module state that outlives a
 // test: every test starts with no font registered and no group collapsed.
+// (The favorites are reset by the tests that read them: importing them here
+// would load the modules they import before a test file can mock them.)
 afterEach(() => {
   resetFontRegistry();
   resetShellStore();

@@ -1,31 +1,26 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createDefaultProjectDocument, createRectangleItem } from '../editor/document/documentDefaults';
-import { defaultFavoriteLibraryService } from '../editor/persistence/favoriteLibraryService';
-import { CANVAS_STORE_NAME, runTransaction } from '../editor/persistence/indexedDbEditorDatabase';
-import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
-import { clearError, resetAppStatus, selectAllStorageRead, useAppStatus } from '../editor/actions/appStatus';
-import { useFavoritesController } from './useFavoritesController';
+import { createRectangleItem } from '../document/documentDefaults';
+import { defaultFavoriteLibraryService } from '../persistence/favoriteLibraryService';
+import { CANVAS_STORE_NAME, runTransaction } from '../persistence/indexedDbEditorDatabase';
+import { freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
+import { putInEditor } from '../../test/renderInspector';
+import { useFavoritesUnderTest } from '../../test/editorView';
+import { clearError, resetAppStatus, selectAllStorageRead, useAppStatus } from './appStatus';
+import { resetFavorites } from './favorites';
 
 const rectangle = createRectangleItem({ id: 'favorite-rectangle', x: 180, y: 240 });
 
+/** Reads the favorites as the editor does, with `rectangle` on the canvas and selected. */
 function renderController(options: { strict?: boolean } = {}) {
-  return renderHook(
-    () =>
-      useFavoritesController({
-        availableFonts: [],
-        dispatch: vi.fn(),
-        document: { ...createDefaultProjectDocument(), nodes: [rectangle] },
-        registerAvailableFont: vi.fn(),
-        selectedNodeIds: [rectangle.id],
-      }),
-    options.strict ? { wrapper: StrictMode } : undefined,
-  );
+  putInEditor({ nodes: [rectangle], selectedNodeIds: [rectangle.id] });
+  return renderHook(() => useFavoritesUnderTest(), options.strict ? { wrapper: StrictMode } : undefined);
 }
 
-describe('useFavoritesController', () => {
+describe('favorites', () => {
+  beforeEach(() => resetFavorites());
   freshIndexedDbPerTest();
 
   afterEach(() => {

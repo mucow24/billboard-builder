@@ -1,7 +1,7 @@
-import { isLineItem } from '../editor/document/polygonVertices';
-import { cloneCanvasNode, DUPLICATE_ITEM_OFFSET, isGroupNode } from '../editor/document/sceneGraph';
-import type { CanvasNode } from '../editor/document/documentTypes';
-import type { StoredFavorite } from '../editor/persistence/favoriteLibraryService';
+import { isLineItem } from '../document/polygonVertices';
+import { cloneCanvasNode, DUPLICATE_ITEM_OFFSET, isGroupNode } from '../document/sceneGraph';
+import type { CanvasNode } from '../document/documentTypes';
+import type { StoredFavorite } from '../persistence/favoriteLibraryService';
 
 function normalizeFavoriteTextContent(text: string): string {
   const compactText = text.trim().replace(/\s+/g, ' ');

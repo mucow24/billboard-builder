@@ -1,5 +1,14 @@
 import { useEffect, useRef } from 'react';
 
+import { reportFailure } from '../actions/appStatus';
+import {
+  deleteFavorite,
+  insertFavorite,
+  recolorFavorite,
+  renameFavorite,
+  reorderFavorite,
+  useFavorites,
+} from '../actions/favorites';
 import { useEditorStore } from '../state/store';
 import { useLayerRows, useSelectedNodeIds } from './editorHooks';
 import { LayersInspectorTab } from './inspector/LayersInspectorTab';
@@ -12,16 +21,8 @@ import { expandGroups } from './shellStore';
  * The inspector: the tab shown, its scroll position kept per tab, and the
  * groups around a new selection expanded in Layers. The tabs read the stores.
  */
-export function PropertiesPanel({
-  activeTab,
-  onDeleteFavorite = () => {},
-  onRenameFavorite = () => {},
-  onRecolorFavorite = () => {},
-  onReorderFavorite = () => {},
-  onOpenProperties = () => {},
-  onInsertFavorite = () => {},
-  favorites = [],
-}: PropertiesPanelProps) {
+export function PropertiesPanel({ activeTab, onOpenProperties = () => {} }: PropertiesPanelProps) {
+  const favorites = useFavorites((state) => state.favorites);
   const missingFontFamilies = useEditorStore((state) => state.editor.session.missingFontFamilies);
   const layerRows = useLayerRows();
   const selectedNodeIds = useSelectedNodeIds();
@@ -97,13 +98,24 @@ export function PropertiesPanel({
             className="rail-tab-body rail-tab-body-favorites"
             data-testid="favorites-tab-body"
           >
+            {/* Each shows its own failures; a rejection would be a bug, shown all the same. */}
             <FavoritesInspectorTab
               favorites={favorites}
-              onDeleteFavorite={onDeleteFavorite}
-              onInsertFavorite={onInsertFavorite}
-              onRenameFavorite={onRenameFavorite}
-              onRecolorFavorite={onRecolorFavorite}
-              onReorderFavorite={onReorderFavorite}
+              onDeleteFavorite={(favoriteId) => {
+                deleteFavorite(favoriteId).catch(reportFailure('Failed to delete favorite'));
+              }}
+              onInsertFavorite={(favoriteId) => {
+                insertFavorite(favoriteId).catch(reportFailure('Failed to insert the favorite'));
+              }}
+              onRenameFavorite={(favoriteId, name) => {
+                renameFavorite(favoriteId, name).catch(reportFailure('Failed to rename favorite'));
+              }}
+              onRecolorFavorite={(favoriteId, color) => {
+                recolorFavorite(favoriteId, color).catch(reportFailure('Failed to update favorite color'));
+              }}
+              onReorderFavorite={(favoriteId, beforeId) => {
+                reorderFavorite(favoriteId, beforeId).catch(reportFailure('Failed to reorder favorites'));
+              }}
             />
           </div>
         ) : (

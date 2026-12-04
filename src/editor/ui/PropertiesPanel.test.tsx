@@ -10,7 +10,26 @@ import {
 import { createGroupNode } from '../document/sceneGraph';
 import { useEditorStore } from '../state/store';
 import { putInEditor } from '../../test/renderInspector';
+import { deleteFavorite, insertFavorite, renameFavorite, useFavorites } from '../actions/favorites';
+import type { StoredFavorite } from '../persistence/favoriteLibraryService';
 import { collapseGroups } from './shellStore';
+
+vi.mock(import('../actions/favorites'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  deleteFavorite: vi.fn(async () => true),
+  insertFavorite: vi.fn(async () => {}),
+  renameFavorite: vi.fn(async () => true),
+}));
+
+/** Shows the Favorites tab with `favorite` read from storage. */
+function renderFavorites(favorite: StoredFavorite) {
+  putInEditor({ nodes: [] });
+  useFavorites.setState({ favorites: [favorite], favoritesReady: true, favoritesComplete: true });
+  vi.mocked(deleteFavorite).mockClear();
+  vi.mocked(insertFavorite).mockClear();
+  vi.mocked(renameFavorite).mockClear();
+  return render(<PropertiesPanel activeTab="favorites" />);
+}
 
 describe('PropertiesPanel', () => {
   it('shows the missing font warning on the properties tab', () => {
@@ -189,12 +208,7 @@ describe('PropertiesPanel', () => {
       updatedAt: '2026-03-25T12:00:00.000Z',
     };
 
-    render(
-      <PropertiesPanel
-        activeTab="favorites"
-        favorites={[favorite]}
-      />,
-    );
+    renderFavorites(favorite);
 
     expect(screen.getByText('Hero banner')).toBeInTheDocument();
     expect(screen.getByText('2 items')).toBeInTheDocument();
@@ -205,7 +219,6 @@ describe('PropertiesPanel', () => {
   it('enters edit mode when pencil button is clicked and saves on Enter', async () => {
     const user = userEvent.setup();
     const rect = createRectangleItem();
-    const onRenameFavorite = vi.fn();
     const favorite = {
       id: 'fav-1',
       name: 'Old name',
@@ -216,13 +229,7 @@ describe('PropertiesPanel', () => {
       updatedAt: '2026-03-25T12:00:00.000Z',
     };
 
-    render(
-      <PropertiesPanel
-        activeTab="favorites"
-        favorites={[favorite]}
-        onRenameFavorite={onRenameFavorite}
-      />,
-    );
+    renderFavorites(favorite);
 
     await user.click(screen.getByRole('button', { name: 'Rename Old name' }));
 
@@ -232,13 +239,12 @@ describe('PropertiesPanel', () => {
     await user.clear(input);
     await user.type(input, 'New name{Enter}');
 
-    expect(onRenameFavorite).toHaveBeenCalledWith('fav-1', 'New name');
+    expect(renameFavorite).toHaveBeenCalledWith('fav-1', 'New name');
   });
 
-  it('cancels rename on Escape without calling onRenameFavorite', async () => {
+  it('cancels rename on Escape without renaming it', async () => {
     const user = userEvent.setup();
     const rect = createRectangleItem();
-    const onRenameFavorite = vi.fn();
     const favorite = {
       id: 'fav-1',
       name: 'Keep this',
@@ -249,25 +255,18 @@ describe('PropertiesPanel', () => {
       updatedAt: '2026-03-25T12:00:00.000Z',
     };
 
-    render(
-      <PropertiesPanel
-        activeTab="favorites"
-        favorites={[favorite]}
-        onRenameFavorite={onRenameFavorite}
-      />,
-    );
+    renderFavorites(favorite);
 
     await user.click(screen.getByRole('button', { name: 'Rename Keep this' }));
     await user.type(screen.getByDisplayValue('Keep this'), 'Changed{Escape}');
 
-    expect(onRenameFavorite).not.toHaveBeenCalled();
+    expect(renameFavorite).not.toHaveBeenCalled();
     expect(screen.getByText('Keep this')).toBeInTheDocument();
   });
 
   it('reverts to the original name when the input is cleared and blurred', async () => {
     const user = userEvent.setup();
     const rect = createRectangleItem();
-    const onRenameFavorite = vi.fn();
     const favorite = {
       id: 'fav-1',
       name: 'Do not lose',
@@ -278,13 +277,7 @@ describe('PropertiesPanel', () => {
       updatedAt: '2026-03-25T12:00:00.000Z',
     };
 
-    render(
-      <PropertiesPanel
-        activeTab="favorites"
-        favorites={[favorite]}
-        onRenameFavorite={onRenameFavorite}
-      />,
-    );
+    renderFavorites(favorite);
 
     await user.click(screen.getByRole('button', { name: 'Rename Do not lose' }));
 
@@ -292,17 +285,15 @@ describe('PropertiesPanel', () => {
     await user.clear(input);
     await user.tab(); // blur
 
-    expect(onRenameFavorite).not.toHaveBeenCalled();
+    expect(renameFavorite).not.toHaveBeenCalled();
     await waitFor(() => {
       expect(screen.getByText('Do not lose')).toBeInTheDocument();
     });
   });
 
-  it('calls onDeleteFavorite when the delete button is clicked', async () => {
+  it('deletes the favorite when the delete button is clicked', async () => {
     const user = userEvent.setup();
     const rect = createRectangleItem();
-    const onDeleteFavorite = vi.fn();
-    const onInsertFavorite = vi.fn();
     const favorite = {
       id: 'fav-1',
       name: 'Doomed',
@@ -313,18 +304,11 @@ describe('PropertiesPanel', () => {
       updatedAt: '2026-03-25T12:00:00.000Z',
     };
 
-    render(
-      <PropertiesPanel
-        activeTab="favorites"
-        favorites={[favorite]}
-        onDeleteFavorite={onDeleteFavorite}
-        onInsertFavorite={onInsertFavorite}
-      />,
-    );
+    renderFavorites(favorite);
 
     await user.click(screen.getByRole('button', { name: 'Delete favorite Doomed' }));
 
-    expect(onDeleteFavorite).toHaveBeenCalledWith('fav-1');
-    expect(onInsertFavorite).not.toHaveBeenCalled();
+    expect(deleteFavorite).toHaveBeenCalledWith('fav-1');
+    expect(insertFavorite).not.toHaveBeenCalled();
   });
 });

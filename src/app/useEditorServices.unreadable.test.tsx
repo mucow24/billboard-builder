@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { refreshSetAside, resetAppStatus, selectAutosaveIndicator, useAppStatus } from '../editor/actions/appStatus';
 import { loadDocumentLibrarySession } from '../editor/actions/documentLibrarySession';
-import { useEditorController } from './useEditorController';
+import { useEditorUnderTest } from '../test/editorView';
 import { useEditorStartup } from './useEditorStartup';
 import { createTextItem } from '../editor/document/documentDefaults';
 import { collectLeafItems } from '../editor/document/sceneGraph';
@@ -22,6 +22,7 @@ import type { UploadedFontPersistenceService } from '../editor/persistence/uploa
 import { clearDocumentLibrary } from '../test/documentLibrary';
 import { resetEditorStore } from '../test/editorStore';
 import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
+import { resetFavorites } from '../editor/actions/favorites';
 
 // What the editor does when something stored could not be read: it never
 // autosaves over a working copy that may still be stored, prunes no stored
@@ -107,13 +108,14 @@ async function waitPastAutosave() {
 async function renderControllerAfterStartup() {
   const startup = renderHook(() => useEditorStartup());
   await waitFor(() => expect(startup.result.current.fontsReady).toBe(true));
-  const controller = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+  const controller = renderHook(() => useEditorUnderTest({ fontsReady: true, getRendererHandle }));
   // The favorite fonts are read in the background.
   await waitFor(() => expect(controller.result.current.state.favoriteFontNames).not.toBeNull());
   return controller;
 }
 
-describe('useEditorController with storage that cannot be read', () => {
+describe('useEditorServices with storage that cannot be read', () => {
+  beforeEach(() => resetFavorites());
   // The favorite fonts, and what is set aside, are read from it.
   freshIndexedDbPerTest();
 
@@ -144,7 +146,7 @@ describe('useEditorController with storage that cannot be read', () => {
     mockUploadedFontPersistenceService.loadByReferences.mockRejectedValue(
       new DOMException('No such object store.', 'NotFoundError'),
     );
-    const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+    const { result } = renderHook(() => useEditorUnderTest({ fontsReady: true, getRendererHandle }));
     await waitFor(() => expect(result.current.state.favorites).toHaveLength(1));
 
     await act(async () => {
@@ -166,7 +168,7 @@ describe('useEditorController with storage that cannot be read', () => {
     });
 
     it('prunes when everything stored could be read', async () => {
-      renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+      renderHook(() => useEditorUnderTest({ fontsReady: true, getRendererHandle }));
 
       await waitFor(() =>
         expect(mockUploadedFontPersistenceService.pruneUnreferenced).toHaveBeenCalledOnce(),
@@ -175,7 +177,7 @@ describe('useEditorController with storage that cannot be read', () => {
 
     it('prunes nothing while anything is set aside', async () => {
       resetAppStatus({ setAside: [setAsideFavorites] });
-      renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+      renderHook(() => useEditorUnderTest({ fontsReady: true, getRendererHandle }));
       await waitPastAutosave();
 
       expect(mockUploadedFontPersistenceService.pruneUnreferenced).not.toHaveBeenCalled();
@@ -183,7 +185,7 @@ describe('useEditorController with storage that cannot be read', () => {
 
     it('prunes nothing before it is known what is set aside', async () => {
       resetAppStatus();
-      renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+      renderHook(() => useEditorUnderTest({ fontsReady: true, getRendererHandle }));
       await waitPastAutosave();
 
       expect(mockUploadedFontPersistenceService.pruneUnreferenced).not.toHaveBeenCalled();
@@ -192,7 +194,7 @@ describe('useEditorController with storage that cannot be read', () => {
     it('prunes nothing when an older build\'s favorites cannot be read, and sets them aside', async () => {
       const unreadable = { source: 'favorites', raw: '{oops', reason: 'Unexpected token' };
       mockFavoriteLibraryService.load.mockResolvedValue({ favorites: [], skipped: 0, unreadable: [unreadable] });
-      renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+      renderHook(() => useEditorUnderTest({ fontsReady: true, getRendererHandle }));
       await waitPastAutosave();
 
       expect(mockFavoriteLibraryService.setAside).toHaveBeenCalledWith(unreadable);
@@ -210,7 +212,7 @@ describe('useEditorController with storage that cannot be read', () => {
         });
       });
       mockFavoriteLibraryService.load.mockResolvedValue({ favorites: [], skipped: 1, unreadable: [] });
-      renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+      renderHook(() => useEditorUnderTest({ fontsReady: true, getRendererHandle }));
       await waitPastAutosave();
 
       expect(mockUploadedFontPersistenceService.pruneUnreferenced).not.toHaveBeenCalled();
@@ -221,7 +223,7 @@ describe('useEditorController with storage that cannot be read', () => {
 
     it('prunes nothing when an older build\'s favorite fonts cannot be read, and sets them aside', async () => {
       window.localStorage.setItem(FAVORITE_FONTS_STORAGE_KEY, '{oops');
-      renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+      renderHook(() => useEditorUnderTest({ fontsReady: true, getRendererHandle }));
       await waitPastAutosave();
 
       expect(mockUploadedFontPersistenceService.pruneUnreferenced).not.toHaveBeenCalled();
@@ -236,7 +238,7 @@ describe('useEditorController with storage that cannot be read', () => {
       await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
         store.put({ version: 7 }, 'favorite-font:Poster Sans');
       });
-      renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+      renderHook(() => useEditorUnderTest({ fontsReady: true, getRendererHandle }));
       await waitPastAutosave();
 
       expect(mockUploadedFontPersistenceService.pruneUnreferenced).not.toHaveBeenCalled();
@@ -247,7 +249,7 @@ describe('useEditorController with storage that cannot be read', () => {
 
     it('does not start pruning later in the session, once what was set aside is gone', async () => {
       resetAppStatus({ setAside: [setAsideFavorites] });
-      renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+      renderHook(() => useEditorUnderTest({ fontsReady: true, getRendererHandle }));
       await waitPastAutosave();
 
       act(() => resetAppStatus({ setAside: [] }));
@@ -281,7 +283,7 @@ describe('useEditorController with storage that cannot be read', () => {
       expect(startup.result.current).toEqual({ canvasReady: true, fontsReady: true, otherTabOpen: false }),
     );
     expect(useAppStatus.getState().errorMessage).toBe('The editor did not start cleanly: fonts broke');
-    const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+    const { result } = renderHook(() => useEditorUnderTest({ fontsReady: true, getRendererHandle }));
 
     act(() => result.current.actions.dispatch({ type: 'set_canvas_name', name: 'Edited' }));
     await waitPastAutosave();
@@ -306,7 +308,7 @@ describe('useEditorController with storage that cannot be read', () => {
     it('autosaves while one set aside in an earlier session is kept', async () => {
       const record = await setWorkingCopyAside();
       await refreshSetAside();
-      const { result } = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+      const { result } = renderHook(() => useEditorUnderTest({ fontsReady: true, getRendererHandle }));
       expect(result.current.state.setAsideRecords).toEqual([record]);
       expect(result.current.state.autosaveHeldBy).toBeNull();
 

@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  createEllipseItem,
+  createGeneratorItem,
+  createImageItem,
   createLineItem,
+  createNgonItem,
   createPolygonItem,
   createRectangleItem,
   createTextItem,
-} from '../editor/document/documentDefaults';
-import { createGroupNode } from '../editor/document/sceneGraph';
+} from '../document/documentDefaults';
+import { createGroupNode } from '../document/sceneGraph';
 
 import {
   buildDefaultFavoriteName,
@@ -31,6 +35,21 @@ describe('favorite library helpers', () => {
     expect(buildDefaultFavoriteName([createPolygonItem()])).toBe('Polygon favorite');
     expect(buildDefaultFavoriteName([text])).toBe('Text:Headline with spacing');
     expect(buildDefaultFavoriteName([first, second])).toBe('2 items favorite');
+  });
+
+  it('names a single node by its kind, a group and a generator by their own names, and an empty text as such', () => {
+    const image = createImageItem({ src: 'data:image/png;base64,AAA', mimeType: 'image/png', originalWidth: 4, originalHeight: 2 });
+    const generator = createGeneratorItem('scanlines', 100, 100);
+
+    expect(buildDefaultFavoriteName([createEllipseItem()])).toBe('Ellipse favorite');
+    expect(buildDefaultFavoriteName([createNgonItem()])).toBe('N-gon favorite');
+    expect(buildDefaultFavoriteName([image])).toBe('Image favorite');
+    expect(buildDefaultFavoriteName([generator])).toBe(`${generator.name} favorite`);
+    expect(buildDefaultFavoriteName([{ ...generator, name: '' }])).toBe('Generator favorite');
+    expect(buildDefaultFavoriteName([createGroupNode([createRectangleItem()], 'Hero')])).toBe('Hero favorite');
+    expect(buildDefaultFavoriteName([{ ...createGroupNode([createRectangleItem()]), name: '' }])).toBe('Group favorite');
+    expect(buildDefaultFavoriteName([createTextItem({ text: '   ' })])).toBe('Text:Empty text');
+    expect(buildDefaultFavoriteName([createTextItem({ text: 'x'.repeat(45) })])).toBe(`Text:${'x'.repeat(40)}...`);
   });
 
   it('adds numeric suffixes for duplicate favorite names', () => {

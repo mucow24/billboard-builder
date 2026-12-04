@@ -18,7 +18,10 @@ import { EditorErrorBoundary } from './app/EditorErrorBoundary';
 import { readEditorRuntimeFlags } from './app/editorRuntimeFlags';
 import { copyPngToClipboard, exportPng, importImageFiles, saveToJson } from './editor/actions/fileActions';
 import { importGoogleFont, uploadFont } from './editor/actions/fontActions';
-import { useEditorController } from './app/useEditorController';
+import { useEditorServices } from './app/useEditorServices';
+import { useSetAside } from './app/useSetAside';
+import { favoriteFontNamesOf, toggleFavoriteFont, useFavorites } from './editor/actions/favorites';
+import { useEditorStore } from './editor/state/store';
 import { useEditorStartup } from './app/useEditorStartup';
 import { useKeyHeld } from './editor/input/useKeyHeld';
 import { removeBootShell } from './bootstrapShell';
@@ -112,34 +115,21 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
   const libraryBusy = useDocumentLibrarySession((session) => session.busy);
   const leaveRequest = useDocumentLibrarySession((session) => session.leaveRequest);
 
-  const {
-    actions: {
-      deleteFavorite,
-      discardSetAside,
-      downloadSetAside,
-      renameFavorite,
-      recolorFavorite,
-      reorderFavorite,
-      saveSelectionAsFavorite,
-      insertFavorite,
-      toggleFavoriteFont,
-    },
-    state: {
-      autosaveFailure,
-      autosaveHeldBy,
-      availableFonts,
-      document,
-      documentId,
-      errorMessage,
-      favoriteFontNames,
-      favorites,
-      setAsideRecords,
-    },
-  } = useEditorController({
+  useEditorServices({
     dialogOpen: libraryOpen || (googleFontDialogOpen && googleFontsApiKey !== null),
     fontsReady,
     getRendererHandle,
   });
+  const document = useEditorStore((state) => state.editor.document);
+  const availableFonts = useEditorStore((state) => state.editor.session.availableFonts);
+  const documentId = useDocumentLibrarySession((session) => session.currentId);
+  // The app's error surface, which the window's uncaught-error listeners share.
+  const errorMessage = useAppStatus((status) => status.errorMessage);
+  const autosave = useAppStatus((status) => status.autosave);
+  const setAside = useSetAside();
+  const autosaveFailure = setAside.autosaveEnabled && autosave.state === 'failed' ? autosave.reason : null;
+  const favoriteFonts = useFavorites((state) => state.favoriteFonts);
+  const favoriteFontNames = useMemo(() => favoriteFontNamesOf(favoriteFonts), [favoriteFonts]);
 
   const inspectorTab = useShellStore((state) => state.inspector.tab);
   // The name of the open document is not part of its unsaved changes.
@@ -245,29 +235,11 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
             onExportIntentChange={handleExportIntentChange}
             onLoadFromJson={() => openInputRef.current?.click()}
             onLoadFromLibrary={openLibrary}
-            onSaveFavorite={saveSelectionAsFavorite}
-            favoriteCount={favorites.length}
             inspectorPanelRef={inspectorPanelRef}
             inspectorPanel={
               <PropertiesPanel
                 activeTab={inspectorTab}
-                onDeleteFavorite={(favoriteId) => {
-                  deleteFavorite(favoriteId).catch(reportFailure('Failed to delete favorite'));
-                }}
-                onRenameFavorite={(favoriteId, name) => {
-                  renameFavorite(favoriteId, name).catch(reportFailure('Failed to rename favorite'));
-                }}
-                onRecolorFavorite={(favoriteId, color) => {
-                  recolorFavorite(favoriteId, color).catch(reportFailure('Failed to update favorite color'));
-                }}
-                onReorderFavorite={(favoriteId, beforeId) => {
-                  reorderFavorite(favoriteId, beforeId).catch(reportFailure('Failed to reorder favorites'));
-                }}
                 onOpenProperties={() => toggleInspectorTab('properties')}
-                onInsertFavorite={(favoriteId) => {
-                  insertFavorite(favoriteId).catch(reportFailure('Failed to insert the favorite'));
-                }}
-                favorites={favorites}
               />
             }
           />
@@ -305,13 +277,13 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
                 />
               ) : null}
               <SetAsideBanner
-                records={setAsideRecords}
-                autosaveHeldBy={autosaveHeldBy}
+                records={setAside.records}
+                autosaveHeldBy={setAside.autosaveHeldBy}
                 onDownload={(id) => {
-                  downloadSetAside(id).catch(reportFailure('Failed to download it'));
+                  setAside.download(id).catch(reportFailure('Failed to download it'));
                 }}
                 onDiscard={(id) => {
-                  discardSetAside(id).catch(reportFailure('Failed to discard it'));
+                  setAside.discard(id).catch(reportFailure('Failed to discard it'));
                 }}
               />
             </div>

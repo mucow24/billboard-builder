@@ -2,26 +2,24 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { UploadedFont } from '../editor/document/documentTypes';
+import type { UploadedFont } from '../document/documentTypes';
 import {
   FAVORITE_FONTS_STORAGE_KEY,
   readFavoriteFonts,
   removeFavoriteFont,
   saveFavoriteFont,
-} from '../editor/persistence/favoriteFontsService';
-import * as favoriteFontsService from '../editor/persistence/favoriteFontsService';
-import { CANVAS_STORE_NAME, runTransaction } from '../editor/persistence/indexedDbEditorDatabase';
-import { listSetAside, readSetAside } from '../editor/persistence/setAsideStore';
-import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
-import { useEditorStore } from '../editor/state/store';
-import { resetAppStatus, selectAllStorageRead, useAppStatus } from '../editor/actions/appStatus';
-import * as uploadedFontPersistence from '../editor/actions/uploadedFontPersistence';
-import {
-  addImportedFontFiles,
-  collectImportedFontFiles,
-  toggleFavoriteFontIn,
-  useFavoriteFontsController,
-} from './useFavoriteFontsController';
+} from '../persistence/favoriteFontsService';
+import * as favoriteFontsService from '../persistence/favoriteFontsService';
+import { defaultFavoriteLibraryService } from '../persistence/favoriteLibraryService';
+import { CANVAS_STORE_NAME, runTransaction } from '../persistence/indexedDbEditorDatabase';
+import { listSetAside, readSetAside } from '../persistence/setAsideStore';
+import { freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
+import { useEditorStore } from '../state/store';
+import { resetAppStatus, selectAllStorageRead, useAppStatus } from './appStatus';
+import * as uploadedFontPersistence from './uploadedFontPersistence';
+import { addImportedFontFiles, collectImportedFontFiles, toggleFavoriteFontIn } from './favorites';
+import { useFavoritesUnderTest } from '../../test/editorView';
+import { resetFavorites } from './favorites';
 
 const AVAILABLE_FONTS: UploadedFont[] = [
   { family: 'Barlow', sourceName: 'Barlow-Regular.ttf', weight: '400', style: 'normal', kind: 'bundled' },
@@ -38,23 +36,19 @@ async function storedNames(): Promise<string[]> {
   return (await readFavoriteFonts()).fonts.map((favorite) => favorite.name);
 }
 
-function renderController(registerAvailableFont = vi.fn()) {
-  return renderHook(() =>
-    useFavoriteFontsController({
-      availableFonts: useEditorStore.getState().editor.session.availableFonts,
-      registerAvailableFont,
-    }),
-  );
+function renderController() {
+  return renderHook(() => useFavoritesUnderTest());
 }
 
 /** Renders the controller and waits for it to have read the stored favorites. */
-async function renderReadController(registerAvailableFont = vi.fn()) {
-  const rendered = renderController(registerAvailableFont);
+async function renderReadController() {
+  const rendered = renderController();
   await waitFor(() => expect(rendered.result.current.favoriteFontsReady).toBe(true));
   return rendered;
 }
 
 describe('favorite fonts', () => {
+  beforeEach(() => resetFavorites());
   beforeEach(() => {
     window.localStorage.clear();
     resetAppStatus();
@@ -117,14 +111,7 @@ describe('favorite fonts', () => {
       });
       // Startup listed what was set aside before the favorites were read.
       resetAppStatus({ setAside: [] });
-      const { result } = renderHook(
-        () =>
-          useFavoriteFontsController({
-            availableFonts: [],
-            registerAvailableFont: vi.fn(),
-          }),
-        { wrapper: StrictMode },
-      );
+      const { result } = renderHook(() => useFavoritesUnderTest(), { wrapper: StrictMode });
 
       await waitFor(() => expect(result.current.favoriteFontsReady).toBe(true));
 
@@ -139,6 +126,8 @@ describe('favorite fonts', () => {
     it('says so on screen when the favorites cannot be read', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       vi.stubGlobal('indexedDB', undefined);
+      // The favorite objects are read beside them, and say so too: here they are read.
+      vi.spyOn(defaultFavoriteLibraryService, 'load').mockResolvedValue({ favorites: [], skipped: 0, unreadable: [] });
 
       const { result } = await renderReadController();
 
@@ -272,8 +261,9 @@ describe('favorite fonts', () => {
         .spyOn(uploadedFontPersistence, 'restoreUploadedFontsForReferences')
         .mockResolvedValue(new Set());
       const registerAvailableFont = vi.fn();
+      useEditorStore.setState({ registerAvailableFont });
 
-      await renderReadController(registerAvailableFont);
+      await renderReadController();
 
       await waitFor(() => expect(restore).toHaveBeenCalledTimes(1));
       expect(restore.mock.calls[0][0]).toMatchObject({ references: files, registerAvailableFont });

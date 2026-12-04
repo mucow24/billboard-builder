@@ -1,3 +1,4 @@
+import { resetFavorites } from '../editor/actions/favorites';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, vi } from 'vitest';
@@ -28,6 +29,7 @@ export function setUpAppTests() {
     resetEditorStore();
     resetAppStatus();
     resetDocumentLibrarySession();
+    resetFavorites();
   });
 
   afterEach(() => {

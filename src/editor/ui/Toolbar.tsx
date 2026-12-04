@@ -12,6 +12,7 @@ import {
 } from '@radix-ui/react-icons';
 
 import { reportFailure, selectAutosaveIndicator, useAppStatus } from '../actions/appStatus';
+import { saveSelectionAsFavorite, useFavorites } from '../actions/favorites';
 import { exportSvg } from '../actions/fileActions';
 import { selectCanRedo, selectCanUndo, selectSelectedNode } from '../core/selectors';
 import { canGroupNodes, canReorderNodes, canUngroupNode, resolveActionNodeIds } from '../document/sceneGraph';
@@ -36,9 +37,6 @@ interface ToolbarProps {
   onExportIntentChange?: (active: boolean) => void;
   onLoadFromJson: () => void;
   onLoadFromLibrary: () => void;
-  /** Stores the selection as a favorite: resolves with whether it was stored. */
-  onSaveFavorite: () => Promise<boolean>;
-  favoriteCount: number;
   inspectorPanel?: ReactNode;
   inspectorPanelRef?: Ref<HTMLDivElement>;
 }
@@ -68,8 +66,6 @@ export function Toolbar({
   onExportIntentChange,
   onLoadFromJson,
   onLoadFromLibrary,
-  onSaveFavorite,
-  favoriteCount,
   inspectorPanel,
   inspectorPanelRef,
 }: ToolbarProps) {
@@ -87,6 +83,7 @@ export function Toolbar({
   const onUngroup = useEditorStore((state) => state.ungroupSelectedNode);
   const onReorder = useEditorStore((state) => state.reorderSelectedNode);
   const itemCount = useLayerCount();
+  const favoriteCount = useFavorites((state) => state.favorites.length);
   const { hasUnsavedChanges } = useUnsavedChanges();
   const autosave = useAppStatus(selectAutosaveIndicator);
   const { tab: activeInspectorTab, collapsed: panelCollapsed } = useShellStore((state) => state.inspector);
@@ -96,7 +93,7 @@ export function Toolbar({
   const { message: clipboardStatusMessage, fading: clipboardStatusFading } = clipboardStatus;
 
   const saveFavorite = () => {
-    onSaveFavorite()
+    saveSelectionAsFavorite()
       .then((saved) => {
         if (saved) {
           favoriteStatus.show('Added to favorites');

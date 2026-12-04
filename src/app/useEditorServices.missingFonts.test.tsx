@@ -2,7 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetAppStatus } from '../editor/actions/appStatus';
-import { useEditorController } from './useEditorController';
+import { useEditorUnderTest } from '../test/editorView';
 import { createDefaultProjectDocument, createTextItem } from '../editor/document/documentDefaults';
 import type { DocumentFontReference, UploadedFont } from '../editor/document/documentTypes';
 import { addFailedFont, findFontForVariant, registeredFonts } from '../editor/fonts/fontRegistry';
@@ -16,6 +16,7 @@ import { resetEditorStore } from '../test/editorStore';
 import { useEditorStore } from '../editor/state/store';
 import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
 import { registerTestFont } from '../test/registerTestFont';
+import { resetFavorites } from '../editor/actions/favorites';
 
 // What the editor does about a bundled font file that failed to load: it gets
 // a font from Google Fonts only for a variant the document references and the
@@ -132,12 +133,13 @@ async function openBarlowCanvas(registered: UploadedFont[]) {
     },
     session: { availableFonts: registered },
   });
-  const controller = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+  const controller = renderHook(() => useEditorUnderTest({ fontsReady: true, getRendererHandle }));
   await waitFor(() => expect(controller.result.current.state.favoriteFontNames).not.toBeNull());
   return controller;
 }
 
-describe('useEditorController with a bundled font file that failed to load', () => {
+describe('useEditorServices with a bundled font file that failed to load', () => {
+  beforeEach(() => resetFavorites());
   freshIndexedDbPerTest();
 
   beforeEach(async () => {

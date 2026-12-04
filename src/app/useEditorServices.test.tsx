@@ -5,7 +5,7 @@ import { copyPngToClipboard, exportPng, importImageFiles, saveToJson } from '../
 import { uploadFont } from '../editor/actions/fontActions';
 import { answerLeaveRequest, importProjectFile, newDocument } from '../editor/actions/documentLibrary';
 import { useDocumentLibrarySession } from '../editor/actions/documentLibrarySession';
-import { useEditorController } from './useEditorController';
+import { useEditorUnderTest } from '../test/editorView';
 import { useEditorStartup } from './useEditorStartup';
 import type { CanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
 import type { defaultFavoriteLibraryService, StoredFavorite } from '../editor/persistence/favoriteLibraryService';
@@ -25,6 +25,7 @@ import { makeFileList } from '../test/clipboard';
 import { clearDocumentLibrary } from '../test/documentLibrary';
 import { resetEditorStore } from '../test/editorStore';
 import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
+import { resetFavorites } from '../editor/actions/favorites';
 
 const {
   mockCanvasPersistenceService,
@@ -138,7 +139,7 @@ async function startNewCanvasDiscardingChanges() {
 
 /** Renders the controller, and waits for it to have read the favorites, which it does in the background. */
 async function renderController() {
-  const rendered = renderHook(() => useEditorController({ fontsReady: true, getRendererHandle }));
+  const rendered = renderHook(() => useEditorUnderTest({ fontsReady: true, getRendererHandle }));
   await waitFor(() => {
     expect(rendered.result.current.state.favoriteFontNames).not.toBeNull();
   });
@@ -154,7 +155,8 @@ async function renderControllerAfterStartup() {
   return renderController();
 }
 
-describe('useEditorController', () => {
+describe('useEditorServices', () => {
+  beforeEach(() => resetFavorites());
   // The favorite fonts are read from it.
   freshIndexedDbPerTest();
 
@@ -433,7 +435,7 @@ describe('useEditorController', () => {
     });
 
     const { rerender } = renderHook(
-      ({ fontsReady }: { fontsReady: boolean }) => useEditorController({ fontsReady, getRendererHandle }),
+      ({ fontsReady }: { fontsReady: boolean }) => useEditorUnderTest({ fontsReady, getRendererHandle }),
       { initialProps: { fontsReady: false } },
     );
     // The font may simply not have arrived yet.
@@ -1139,7 +1141,7 @@ describe('useEditorController', () => {
     const removed = vi.spyOn(document, 'removeEventListener');
     const pasteListeners = (spy: typeof added) => spy.mock.calls.filter(([type]) => type === 'paste').length;
     const first = renderHook(
-      ({ dialogOpen }) => useEditorController({ dialogOpen, fontsReady: true, getRendererHandle }),
+      ({ dialogOpen }) => useEditorUnderTest({ dialogOpen, fontsReady: true, getRendererHandle }),
       { initialProps: { dialogOpen: false } },
     );
     await waitFor(() => {
@@ -1169,7 +1171,7 @@ describe('useEditorController', () => {
       session: { selectedNodeIds: [rectangleItem.id] },
     });
     const { rerender, result } = renderHook(
-      ({ dialogOpen }) => useEditorController({ dialogOpen, fontsReady: true, getRendererHandle }),
+      ({ dialogOpen }) => useEditorUnderTest({ dialogOpen, fontsReady: true, getRendererHandle }),
       { initialProps: { dialogOpen: true } },
     );
     await waitFor(() => {

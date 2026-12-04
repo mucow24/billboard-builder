@@ -71,7 +71,6 @@ function renderToolbar(inspector: ReactNode = null) {
   vi.mocked(newDocument).mockClear();
   const props: ComponentProps<typeof Toolbar> = {
     canvasFocusActive: false,
-    favoriteCount: 0,
     inspectorPanel: inspector ?? (
       <>
         <button type="button">Inspector field</button>
@@ -84,7 +83,6 @@ function renderToolbar(inspector: ReactNode = null) {
     onExportToClipboard: vi.fn(async () => true),
     onLoadFromJson: vi.fn(),
     onLoadFromLibrary: vi.fn(),
-    onSaveFavorite: vi.fn(async () => true),
   };
   render(<Toolbar {...props} />);
   return { ...props, onCanvasSizeChange: useEditorStore.getState().setCanvasSize };
