@@ -1,13 +1,18 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { runEditorStartup, type EditorStartupDeps } from './editorStartup';
 import {
+  DEFAULT_FONT_FAMILY,
   createDefaultProjectDocument,
   createRectangleItem,
   createTextItem,
 } from '../editor/document/documentDefaults';
 import type { ProjectDocument, UploadedFont } from '../editor/document/documentTypes';
 import type { FontLoadOptions } from '../editor/fonts';
+import { parseFontSourceName } from '../editor/fonts/fontModel';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -135,7 +140,25 @@ describe('runEditorStartup', () => {
     startup.savedCanvas.resolve(savedCanvas);
     await settle();
 
-    expect(startup.events[0]).toBe('load bundled fonts, first: Barlow Light, Barlow SemiBold');
+    expect(startup.events[0]).toBe('load bundled fonts, first: Barlow Light, Barlow SemiBold, Barlow');
+  });
+
+  it('has a bundled file for the default font of new text, which is its regular face', () => {
+    expect(existsSync(resolve('src/assets/fonts/Barlow-Regular.ttf'))).toBe(true);
+    expect(parseFontSourceName('Barlow-Regular.ttf')).toEqual({
+      family: DEFAULT_FONT_FAMILY,
+      sourceName: 'Barlow-Regular.ttf',
+      weight: '400',
+      style: 'normal',
+    });
+  });
+
+  it('asks first for the default font of new text too, which the canvas need not use', async () => {
+    const startup = startStartup();
+    startup.savedCanvas.resolve(savedCanvasSetIn('Cal Sans', 'Arial'));
+    await settle();
+
+    expect(startup.events[0]).toBe('load bundled fonts, first: Cal Sans, Arial, Barlow');
   });
 
   it('puts the saved canvas in the editor only once its bundled and uploaded fonts are registered', async () => {
@@ -191,13 +214,27 @@ describe('runEditorStartup', () => {
     expect(startup.events.at(-1)).toBe('fonts ready');
   });
 
-  it('starts with an empty canvas when nothing is saved: no document is loaded and no font goes first', async () => {
+  it('starts with an empty canvas when nothing is saved: no document is loaded and only the default font goes first', async () => {
     const startup = startStartup();
     startup.savedCanvas.resolve(null);
     startup.firstFonts.resolve();
     await settle();
 
-    expect(startup.events).toEqual(['load bundled fonts, first: none', 'canvas ready']);
+    expect(startup.events).toEqual(['load bundled fonts, first: Barlow', 'canvas ready']);
+  });
+
+  // New text is set in it: drawn before it arrived, the text would be laid out
+  // in a fallback font, and again once it did.
+  it('holds the editor back until the default font of new text is in, even when nothing is saved', async () => {
+    const startup = startStartup();
+    startup.savedCanvas.resolve(null);
+    await settle();
+    expect(startup.events).toEqual(['load bundled fonts, first: Barlow']);
+
+    startup.familyLoaded(bundledFont('Barlow'));
+    startup.firstFonts.resolve();
+    await settle();
+    expect(startup.events).toEqual(['load bundled fonts, first: Barlow', 'register Barlow', 'canvas ready']);
   });
 
   it('starts with an empty canvas when the saved one cannot be read', async () => {
@@ -208,7 +245,7 @@ describe('runEditorStartup', () => {
     startup.allFonts.resolve([]);
     await startup.finished;
 
-    expect(startup.events).toEqual(['load bundled fonts, first: none', 'canvas ready', 'fonts ready']);
+    expect(startup.events).toEqual(['load bundled fonts, first: Barlow', 'canvas ready', 'fonts ready']);
     expect(warn).toHaveBeenCalled();
   });
 

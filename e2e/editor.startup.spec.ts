@@ -21,6 +21,7 @@ import {
   waitForBundledFonts,
   waitForEditor,
 } from './support/editor';
+import { DEFAULT_FONT_FAMILY, DEFAULT_FONT_FILES, isDefaultFontRequest } from './support/fonts';
 import { readPersistedCanvasDocument } from './support/persistence';
 
 /** Waits until the autosaved canvas holds exactly the layers with these names. */
@@ -45,7 +46,8 @@ function layerRow(page: Page, name: string) {
 // The editor used to be usable while startup was still waiting for the bundled
 // fonts (about 38 MB). When they were in, startup replaced the canvas with the
 // saved one, and nothing was autosaved before that. These tests keep the bundled
-// fonts from arriving for as long as they need.
+// fonts from arriving for as long as they need, all but the default font's,
+// which the editor waits for (`holdBundledFonts`).
 test.describe('editor startup', () => {
   test('SU-01 keeps a favorite inserted while the bundled fonts are still loading', async ({ page }) => {
     await openFreshEditor(page);
@@ -143,7 +145,8 @@ test.describe('editor startup', () => {
 
   // The saved canvas goes on screen with its fonts already registered, because
   // text drawn before its font is registered keeps its fallback look. Its fonts
-  // load first and on their own, so it does not wait for the other 190-odd files.
+  // load first, with only the default font for new text, so it does not wait
+  // for the other 190-odd files.
   test('SU-04 shows the saved canvas once its own fonts are in, before the other bundled fonts', async ({ page }) => {
     const text = 'Hamburgefonstiv';
     const fontSize = 96;
@@ -170,11 +173,13 @@ test.describe('editor startup', () => {
     );
     await expectSavedCanvasLayers(page, ['Text']);
 
+    // The default font for new text loads with the canvas font, saved canvas or not.
+    const isFirstFont = (file: string) => file.startsWith('CalSans-') || isDefaultFontRequest(file);
     const requested: string[] = [];
-    let releaseCanvasFont = () => {};
+    let releaseFirstFonts = () => {};
     let releaseOtherFonts = () => {};
-    const canvasFontReleased = new Promise<void>((resolve) => {
-      releaseCanvasFont = resolve;
+    const firstFontsReleased = new Promise<void>((resolve) => {
+      releaseFirstFonts = resolve;
     });
     const otherFontsReleased = new Promise<void>((resolve) => {
       releaseOtherFonts = resolve;
@@ -182,32 +187,39 @@ test.describe('editor startup', () => {
     await page.route(BUNDLED_FONT_REQUEST, async (route) => {
       const file = decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1) ?? '');
       requested.push(file);
-      await (file.startsWith('CalSans-') ? canvasFontReleased : otherFontsReleased);
+      await (isFirstFont(file) ? firstFontsReleased : otherFontsReleased);
       await route.continue();
     });
     await page.reload();
 
-    // While the canvas font is on its way: nothing else has been asked for, and
-    // the editor is not there to be used yet.
-    await expect.poll(() => requested.length, { timeout: 30_000 }).toBeGreaterThan(0);
+    // While the canvas font and the default font are on their way: nothing else
+    // has been asked for, and the editor is not there to be used yet.
+    await expect
+      .poll(() => requested.filter(isFirstFont).length, { timeout: 30_000 })
+      .toBe(DEFAULT_FONT_FILES.length + 1);
     // Room for anything else that is going to be requested or shown to do so.
     await page.waitForTimeout(500);
-    expect(requested.filter((file) => !file.startsWith('CalSans-'))).toEqual([]);
+    expect(requested.filter((file) => !isFirstFont(file))).toEqual([]);
     await expect(page.getByTestId('canvas-stage-root')).toHaveCount(0);
     await expect(page.locator('#boot-shell')).toBeVisible();
 
-    releaseCanvasFont();
+    releaseFirstFonts();
     await waitForEditor(page);
     await expect(page.locator('#boot-shell')).toHaveCount(0);
     await openLayersTab(page);
     await expect(layerRow(page, 'Text')).toBeVisible();
     // The other fonts are being fetched now, and are still held back.
-    await expect.poll(() => requested.length).toBeGreaterThan(1);
+    await expect.poll(() => requested.filter((file) => !isFirstFont(file)).length).toBeGreaterThan(0);
     expect(
-      await page.evaluate(() =>
-        [...document.fonts].filter((face) => face.status === 'loaded').map((face) => face.family.replace(/^["']|["']$/g, '')),
-      ),
-    ).toEqual(['Cal Sans']);
+      await page.evaluate(() => [
+        ...new Set(
+          [...document.fonts]
+            .filter((face) => face.status === 'loaded')
+            .map((face) => face.family.replace(/^["']|["']$/g, '')),
+        ),
+      ].sort()),
+      // A Bold file is also the face of its own "<Family> Bold" entry.
+    ).toEqual([DEFAULT_FONT_FAMILY, `${DEFAULT_FONT_FAMILY} Bold`, 'Cal Sans']);
 
     // The canvas drew the text with that font: the ink is as wide as the font
     // makes it, which no fallback font matches.

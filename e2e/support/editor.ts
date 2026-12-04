@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import type { Download, FileChooser, Locator, Page } from '@playwright/test';
 
+import { isDefaultFontRequest } from './fonts';
 import { expect, test } from './test';
 
 import type { ResizeHandle } from '../../src/editor/rendering/interactionGeometry';
@@ -614,11 +615,25 @@ export async function waitForBundledFonts(page: Page) {
 export const BUNDLED_FONT_REQUEST = /\.(?:ttf|otf|woff2?)(?:\?.*)?$/;
 
 /**
+ * Matches the request for any bundled font file but those of the default font
+ * for new text, which the editor waits for at every start (`DEFAULT_FONT_FILES`).
+ */
+export function isNonDefaultBundledFontRequest(url: URL): boolean {
+  return BUNDLED_FONT_REQUEST.test(url.href) && !isDefaultFontRequest(url.href);
+}
+
+/**
  * Holds back the requests for bundled font files matching `pattern` until the
  * returned `release` is called, and reports which files have been asked for.
  * Routing also disables the HTTP cache, so a reload asks for the files again.
+ *
+ * By default it holds every bundled font but the default font's: the editor
+ * waits for that one, and would not appear while it was held.
  */
-export async function holdBundledFonts(page: Page, pattern: RegExp = BUNDLED_FONT_REQUEST) {
+export async function holdBundledFonts(
+  page: Page,
+  pattern: RegExp | ((url: URL) => boolean) = isNonDefaultBundledFontRequest,
+) {
   let release = () => {};
   const released = new Promise<void>((resolve) => {
     release = resolve;
