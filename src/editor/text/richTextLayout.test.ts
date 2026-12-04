@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createTextItem } from '../document/documentDefaults';
 import { parseRichText } from '../document/richText';
-import { layoutRichText } from './richTextLayout';
+import { alignmentWidth, layoutRichText } from './richTextLayout';
 import { BREAKING_SPACES } from './textLineBreaking';
 import { layoutWrappedText } from './textMeasurement';
 
@@ -158,6 +158,12 @@ describe('layoutRichText', () => {
     expect(widthOf('x <b>f</b>')).toBe(38);
     // No lean: the advance.
     expect(widthOf('a<color=#f00>a</color>')).toBe(20);
+  });
+
+  it('aligns by the advance alone under the advance basis, the rule before A5', () => {
+    expect(alignmentWidth('advance', 30, 36)).toBe(30);
+    expect(alignmentWidth('ink', 30, 36)).toBe(36);
+    expect(alignmentWidth('ink', 30, 24)).toBe(30);
   });
 
   it('takes the ink of a line from the leftmost and rightmost ink of its fragments', () => {

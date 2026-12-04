@@ -62,6 +62,27 @@ export interface RichTextWidths extends TextWidths {
 /** The widths of `text` set in the style of `run`, letter spacing left out. */
 export type RichTextMeasure = (text: string, run: RichTextRun) => RichTextWidths;
 
+/** What a tagged line is aligned by: see `TAGGED_LINE_ALIGNMENT`. */
+export type TaggedLineAlignment = 'ink' | 'advance';
+
+/**
+ * What a tagged line is aligned by, the one switch for it (step A5).
+ *
+ * `'ink'`: as Pixi aligns a line without tags, by the larger of its advance and
+ * its ink, so a tagged line sits where the same text without tags does.
+ * `'advance'`: by its advances alone, the rule before A5, under which centred
+ * and right-aligned italic and script text sat up to 37.5 px (Arizonia at 48 px)
+ * from its untagged place. The canvas and the SVG export both take line widths
+ * from here, and the text rasteriser draws what the layout gives it, so changing
+ * this one value changes the placement everywhere.
+ */
+const TAGGED_LINE_ALIGNMENT: TaggedLineAlignment = 'ink';
+
+/** The width a tagged line is aligned by under `basis`, letter spacing left out. */
+export function alignmentWidth(basis: TaggedLineAlignment, advance: number, ink: number): number {
+  return basis === 'ink' ? Math.max(advance, ink) : advance;
+}
+
 /** Some of the text of one run. */
 interface Piece {
   text: string;
@@ -184,7 +205,10 @@ export function layoutRichText(
     }
     if (fragments.length === 0) return { fragments, width: 0 };
     const ink = inkEnd > inkStart ? inkEnd - inkStart : 0;
-    return { fragments, width: Math.max(pen, ink) + (graphemeCount - 1) * letterSpacing };
+    return {
+      fragments,
+      width: alignmentWidth(TAGGED_LINE_ALIGNMENT, pen, ink) + (graphemeCount - 1) * letterSpacing,
+    };
   };
 
   const wrap = breakLinesLikePixi(
