@@ -17,10 +17,14 @@ driver and the Chrome build.
   around a zero-width joiner, which draws nothing (`faked-bold-joiner`).
 - `e2e/proof/documents/render-reference.json`: every shape kind, images,
   all nine generators, blur, shadow, rotation, scale, opacity and groups, in
-  36 regions listed in `render-reference.cells.json`.
+  36 regions listed in `render-reference.cells.json`. A broken image, `image-broken`,
+  whose source is not an image, sits in the free corner of group-opacity's
+  region, so the captures hold the broken-image marker.
 - `scripts/proof-documents.mjs` writes all four files. Cells, item boxes,
   padding and canvas sizes are on a grid of 8 px, so a cell starts on a whole
-  texel at resolutions such as 1.25 and 1.875.
+  texel at resolutions such as 1.25 and 1.875. `scripts/proofDocuments.test.mjs`
+  runs it into a temporary folder and fails unless its output equals the
+  committed files: change the documents through the script, then run it.
 
 Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
 

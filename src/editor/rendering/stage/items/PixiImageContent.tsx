@@ -21,7 +21,7 @@ export const PixiImageContent = memo(function PixiImageContent({
   adjustmentsOnItem = false,
 }: {
   item: ImageCanvasItem;
-  /** The zoom an SVG source is rasterised for (see `useSettledZoom`). */
+  /** The zoom an SVG source is rasterised for, and the broken-image marker drawn for (see `useSettledZoom`). */
   zoom: number;
   /**
    * The window's current device pixel ratio (see `useDevicePixelRatio`), which
@@ -107,7 +107,7 @@ export const PixiImageContent = memo(function PixiImageContent({
 
   if (image.status !== 'ready') {
     const { status } = image;
-    const drawPlaceholder = (g: Graphics) => drawImagePlaceholder(g, status, renderBox.width, renderBox.height);
+    const drawPlaceholder = (g: Graphics) => drawImagePlaceholder(g, status, renderBox.width, renderBox.height, zoom);
     return <pixiGraphics draw={drawPlaceholder} eventMode="none" />;
   }
 

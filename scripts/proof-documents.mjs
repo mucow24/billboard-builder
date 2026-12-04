@@ -23,7 +23,8 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { PNG } from "pngjs";
 
-const outDir = resolve(import.meta.dirname, "..", "e2e", "proof", "documents");
+// PROOF_DOCUMENTS_DIR: another folder, for the test that the committed files are this script's output.
+const outDir = process.env.PROOF_DOCUMENTS_DIR ?? resolve(import.meta.dirname, "..", "e2e", "proof", "documents");
 const GRID = 8;
 const ceil8 = (value) => Math.ceil(value / GRID) * GRID;
 
@@ -411,6 +412,10 @@ function imageItem(id, source, overrides = {}) {
 
 const RASTER = { src: rasterDataUrl(), mimeType: "image/png", width: 64, height: 48 };
 const VECTOR = { src: svgDataUrl, mimeType: "image/svg+xml", width: 160, height: 90 };
+// Not an image: the canvas draws it with the broken-image marker. Its own
+// region would add a row and grow the canvas, moving every generator pixel, so
+// it sits in the free corner of group-opacity's region instead.
+const BROKEN = { src: "data:image/png;base64,AAAA", mimeType: "image/png", width: 64, height: 48 };
 
 const shape = (kind, id, overrides) =>
   baseItem(kind, id, {
@@ -480,7 +485,9 @@ const regionMakers = [
       shape("rectangle", "group-opacity-a", { x: x + 32, y: y + 32, width: 128, height: 128, fill: "#dc2626" }),
       shape("ellipse", "group-opacity-b", { x: x + 96, y: y + 96, width: 128, height: 128, fill: "#2563eb" }),
     ],
-  }]],
+  },
+    imageItem("image-broken", BROKEN, { x: x + 32, y: y + 176, width: 48, height: 48 }),
+  ]],
   ["group-nested", (x, y) => [{
     id: "group-nested", kind: "group", name: "group-nested", locked: false, hidden: false, opacity: 1,
     children: [

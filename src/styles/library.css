@@ -418,6 +418,23 @@
   font-size: 0.82rem;
 }
 
+/* ── Broken images question (reuses the unsaved-changes layout) ───────────── */
+
+.broken-images-message p {
+  margin: 0 0 0.5rem;
+}
+
+.broken-images-body {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.broken-images-marker {
+  flex: none;
+  margin-top: 0.15rem;
+}
+
 /* Covers the app while a document is saved to or fetched from the library, so
    nothing can be changed in between. Normally gone again within a frame or two. */
 .library-busy-overlay {

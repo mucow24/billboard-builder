@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IMAGE_IDLE_MS, IMAGE_LOAD_DEADLINE_MS, imageTextureOf, useLoadedImage } from './imageStore';
-import { isImageBroken } from '../../../state/imageLoadStatus';
+import { isImageBroken, retryImages } from '../../../state/imageLoadStatus';
 import { imagesSettled } from './pendingImages';
 
 // Real <img> elements, which jsdom never loads: each test fires load or error itself.
@@ -251,5 +251,114 @@ describe('the pending-image set an export waits on', () => {
     fire(created[0], 'load');
     renderHook(() => useLoadedImage(src));
     await expect(imagesSettled()).resolves.toBe(false);
+  });
+});
+
+describe('retryImages', () => {
+  it('loads a failed image anew, and the image shows if it loads this time', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const src = fresh();
+    const { result } = renderHook(() => useLoadedImage(src));
+    fire(created[0], 'error');
+    const retried = retryImages([src]);
+    expect(created).toHaveLength(2);
+    expect(await hasSettled(retried)).toBe(false);
+    // The marker stays while it is tried.
+    expect(result.current).toEqual({ status: 'error' });
+    fire(created[1], 'load');
+    expect(await hasSettled(retried)).toBe(true);
+    expect(result.current).toEqual({ status: 'ready', element: created[1] });
+    expect(isImageBroken(src)).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('settles when the image fails again, still broken, without warning again', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const src = fresh();
+    const { result } = renderHook(() => useLoadedImage(src));
+    fire(created[0], 'error');
+    const before = result.current;
+    const retried = retryImages([src]);
+    fire(created[1], 'error');
+    expect(await hasSettled(retried)).toBe(true);
+    expect(result.current).toBe(before);
+    expect(isImageBroken(src)).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives an image that fired nothing in time the deadline again, waiting for its first load', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const slow = fresh();
+    const late = fresh();
+    renderHook(() => useLoadedImage(slow));
+    renderHook(() => useLoadedImage(late));
+    act(() => {
+      vi.advanceTimersByTime(IMAGE_LOAD_DEADLINE_MS);
+    });
+    const slowRetry = retryImages([slow]);
+    const lateRetry = retryImages([late]);
+    expect(created).toHaveLength(2);
+    fire(created[0], 'load');
+    expect(await hasSettled(slowRetry)).toBe(true);
+    expect(isImageBroken(slow)).toBe(false);
+    act(() => {
+      vi.advanceTimersByTime(IMAGE_LOAD_DEADLINE_MS - 1);
+    });
+    expect(await hasSettled(lateRetry)).toBe(false);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(await hasSettled(lateRetry)).toBe(true);
+    expect(isImageBroken(late)).toBe(true);
+  });
+
+  it('loads an image no item shows once, to know whether it is broken, and drops it later', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const src = fresh();
+    const retried = retryImages([src, src]);
+    expect(created).toHaveLength(1);
+    fire(created[0], 'error');
+    expect(await hasSettled(retried)).toBe(true);
+    expect(isImageBroken(src)).toBe(true);
+    // Nothing draws it: the console says it was only checked.
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      `An image of a hidden layer, loaded only to check it before an export, could not be loaded (the browser fired an error). Its source is a URL of ${src.length} characters: ${src}`,
+    );
+    // Shown later, it is drawn as a broken image, and says so.
+    renderHook(() => useLoadedImage(src)).unmount();
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(String(warn.mock.calls[1][0])).toContain('so it is drawn as a broken image');
+    act(() => {
+      vi.advanceTimersByTime(IMAGE_IDLE_MS);
+    });
+    expect(isImageBroken(src)).toBe(false);
+  });
+
+  it('settles at once for a ready image and an empty source', async () => {
+    const src = fresh();
+    renderHook(() => useLoadedImage(src));
+    fire(created[0], 'load');
+    expect(await hasSettled(retryImages([src, '']))).toBe(true);
+    expect(created).toHaveLength(1);
+  });
+
+  it('says on the console why an image is broken, and what its source is', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const dataUrl = `data:image/png;base64,${'AAAA'.repeat(++serial)}AA==`;
+    renderHook(() => useLoadedImage(dataUrl));
+    fire(created[0], 'error');
+    expect(String(warn.mock.calls[0][0])).toBe(
+      `An image could not be loaded (the browser fired an error), so it is drawn as a broken image. ` +
+        `Its source is a data URL (image/png;base64) of ${3 * serial + 1} bytes: ${dataUrl.slice(0, 64)}...`,
+    );
+    const url = fresh();
+    renderHook(() => useLoadedImage(url));
+    act(() => {
+      vi.advanceTimersByTime(IMAGE_LOAD_DEADLINE_MS);
+    });
+    expect(String(warn.mock.calls[1][0])).toBe(
+      `An image did not load within 10 s (the browser fired neither load nor error), so it is drawn as a broken image. ` +
+        `Its source is a URL of ${url.length} characters: ${url}`,
+    );
   });
 });
