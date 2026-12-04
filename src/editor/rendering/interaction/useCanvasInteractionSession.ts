@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
-import type { CanvasPointerEvent, CanvasRendererHandle } from './renderer/canvasRendererTypes';
+import type { CanvasPointerEvent, CanvasRendererHandle } from '../renderer/canvasRendererTypes';
 import {
   isCreateTool,
   type ResizeHandle,
 } from './interactionGeometry';
-import { type Point } from '../geometry/transform2d';
+import { type Point } from '../../geometry/transform2d';
 import { getSelectionRenderBounds } from './selectionGeometry';
 import {
   buildInteractionCommit,
@@ -47,7 +47,7 @@ import {
   isCanvasItemNode,
   isGroupNode,
   nodeHoldsLock,
-} from '../document/sceneGraph';
+} from '../../document/sceneGraph';
 import type {
   CanvasItem,
   ImageCanvasItem,
@@ -55,7 +55,7 @@ import type {
   GuideLine,
   PolygonCanvasItem,
   ProjectDocument,
-} from '../document/documentTypes';
+} from '../../document/documentTypes';
 
 export interface PolygonVertexSelection {
   itemId: string;

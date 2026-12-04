@@ -2,11 +2,11 @@ import type { CanvasItem } from '../../document/documentTypes';
 import { isLineItem } from '../../document/polygonVertices';
 import {
   RESIZE_HANDLE_NAMES,
-} from '../interactionGeometry';
+} from '../interaction/interactionGeometry';
 import { localToStage } from '../../geometry/transform2d';
-import { normalizeRectFromPoints, rotateGroupPointerDelta } from '../interactionSession';
-import { getGroupResizeFrame } from '../groupTransforms';
-import { getSelectionFrameForRotation } from '../selectionGeometry';
+import { normalizeRectFromPoints, rotateGroupPointerDelta } from '../interaction/interactionSession';
+import { getGroupResizeFrame } from '../interaction/groupTransforms';
+import { getSelectionFrameForRotation } from '../interaction/selectionGeometry';
 import { getRenderBox } from '../../geometry/renderBox';
 import {
   getCanvasOverlayMetrics,

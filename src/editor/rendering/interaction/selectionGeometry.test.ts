@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createLineItem, createRectangleItem } from '../document/documentDefaults';
+import { createLineItem, createRectangleItem } from '../../document/documentDefaults';
 
 import {
   getRigidTurn,

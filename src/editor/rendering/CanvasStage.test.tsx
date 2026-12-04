@@ -88,11 +88,11 @@ import {
 } from '../document/documentDefaults';
 import type { ProjectDocument } from '../document/documentTypes';
 import { resetEditorStore } from '../../test/editorStore';
-import { getGroupResizeFrame } from './groupTransforms';
-import { getSelectionFrameForRotation } from './selectionGeometry';
-import type { useCanvasInteractionSession } from './useCanvasInteractionSession';
+import { getGroupResizeFrame } from './interaction/groupTransforms';
+import { getSelectionFrameForRotation } from './interaction/selectionGeometry';
+import type { useCanvasInteractionSession } from './interaction/useCanvasInteractionSession';
 
-vi.mock(import('./useCanvasInteractionSession'), () => ({
+vi.mock(import('./interaction/useCanvasInteractionSession'), () => ({
   useCanvasInteractionSession: () =>
     mockInteractionSession as unknown as ReturnType<typeof useCanvasInteractionSession>,
 }));

@@ -1,7 +1,7 @@
-import type { CanvasItem } from '../document/documentTypes';
-import { isLineItem } from '../document/polygonVertices';
+import type { CanvasItem } from '../../document/documentTypes';
+import { isLineItem } from '../../document/polygonVertices';
 
-import { getRenderBox, type Point, type RenderBox } from '../geometry/renderBox';
+import { getRenderBox, type Point, type RenderBox } from '../../geometry/renderBox';
 
 export function rotatePoint(point: Point, center: Point, deltaDegrees: number): Point {
   const radians = (deltaDegrees * Math.PI) / 180;

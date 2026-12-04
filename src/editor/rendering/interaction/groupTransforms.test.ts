@@ -5,9 +5,9 @@ import {
   createLineItem,
   createRectangleItem,
   createTextItem,
-} from '../document/documentDefaults';
-import { normalizeProjectDocument } from '../document/documentNormalizer';
-import type { CanvasItem, ImageCanvasItem } from '../document/documentTypes';
+} from '../../document/documentDefaults';
+import { normalizeProjectDocument } from '../../document/documentNormalizer';
+import type { CanvasItem, ImageCanvasItem } from '../../document/documentTypes';
 
 import {
   buildGroupDragPreviews,
@@ -22,8 +22,8 @@ import {
   getSelectionRenderBounds,
   rotatePoint,
 } from './selectionGeometry';
-import { measureWordWrappedTextHeight } from './textMeasurement';
-import type { Point, RenderBox } from '../geometry/renderBox';
+import { measureWordWrappedTextHeight } from '../textMeasurement';
+import type { Point, RenderBox } from '../../geometry/renderBox';
 
 function centerOf(bounds: RenderBox): Point {
   return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };

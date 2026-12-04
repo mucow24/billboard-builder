@@ -5,7 +5,7 @@ import {
   createPolygonItem,
   createRectangleItem,
   createTextItem,
-} from '../document/documentDefaults';
+} from '../../document/documentDefaults';
 import type {
   CanvasItem,
   CanvasTool,
@@ -13,15 +13,15 @@ import type {
   PolygonCanvasItem,
   PolygonVertex,
   SnapRect,
-} from '../document/documentTypes';
-import { scaleItemStyle } from '../document/itemStyleScale';
-import { polygonBounds, translatePolygonVertices } from '../document/polygonVertices';
-import { scaleImageSourceTransform } from '../geometry/imagePresentation';
+} from '../../document/documentTypes';
+import { scaleItemStyle } from '../../document/itemStyleScale';
+import { polygonBounds, translatePolygonVertices } from '../../document/polygonVertices';
+import { scaleImageSourceTransform } from '../../geometry/imagePresentation';
 import { getItemAABB } from './selectionGeometry';
-import { getRenderBox } from '../geometry/renderBox';
-import { localToStage, rotateVector, stageToLocal, toRadians, type Point } from '../geometry/transform2d';
+import { getRenderBox } from '../../geometry/renderBox';
+import { localToStage, rotateVector, stageToLocal, toRadians, type Point } from '../../geometry/transform2d';
 import { getSnappedRect, isMultipleOf90, SNAP_THRESHOLD, type SnapCandidateCache } from './snapping';
-import { measureWordWrappedTextHeight } from './textMeasurement';
+import { measureWordWrappedTextHeight } from '../textMeasurement';
 
 export type ResizeHandle =
   | 'top-left'

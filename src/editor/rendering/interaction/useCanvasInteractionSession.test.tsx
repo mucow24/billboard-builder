@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CanvasPointerEvent, CanvasRendererHandle } from './renderer/canvasRendererTypes';
+import type { CanvasPointerEvent, CanvasRendererHandle } from '../renderer/canvasRendererTypes';
 import { useCanvasInteractionSession } from './useCanvasInteractionSession';
 import { getShapeHandlePoints } from './interactionGeometry';
 import { getSelectionFrameForRotation } from './selectionGeometry';
@@ -12,14 +12,14 @@ import {
   createLineItem,
   createPolygonItem,
   createRectangleItem,
-} from '../document/documentDefaults';
-import { createGroupNode } from '../document/sceneGraph';
+} from '../../document/documentDefaults';
+import { createGroupNode } from '../../document/sceneGraph';
 import type {
   CanvasItem,
   CanvasNode,
   CanvasTool,
   ProjectDocument,
-} from '../document/documentTypes';
+} from '../../document/documentTypes';
 
 function rotatePoint(
   point: { x: number; y: number },

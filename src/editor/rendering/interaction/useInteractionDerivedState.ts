@@ -10,12 +10,12 @@ import {
   isCanvasItemNode,
   isGroupNode,
   getNodeEntry,
-} from '../document/sceneGraph';
+} from '../../document/sceneGraph';
 import type {
   CanvasItem,
   CanvasNode,
   ProjectDocument,
-} from '../document/documentTypes';
+} from '../../document/documentTypes';
 
 export interface InteractionDerivedState {
   selectedIdSet: Set<string>;

@@ -93,7 +93,7 @@ describe('lint guards', { timeout: 60_000 }, () => {
   });
 
   it('reports an import that breaks the layer table', async () => {
-    const code = "import '../rendering/snapping';\n";
+    const code = "import '../rendering/interaction/snapping';\n";
     expect(await ruleIdsFor(code, 'src/editor/document/documentNormalizer.ts')).toContain('import/no-restricted-paths');
   });
 

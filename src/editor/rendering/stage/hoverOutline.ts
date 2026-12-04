@@ -1,6 +1,6 @@
 import type { CanvasTool } from '../../document/documentTypes';
-import type { RenderableCanvasItem } from '../renderAdapter';
-import { getSelectionRenderBounds } from '../selectionGeometry';
+import type { RenderableCanvasItem } from '../interaction/renderAdapter';
+import { getSelectionRenderBounds } from '../interaction/selectionGeometry';
 import type { RenderBox } from '../../geometry/renderBox';
 
 /**

@@ -20,9 +20,9 @@ import { useEffect, useRef } from 'react';
 
 import type { CanvasItem } from '../../document/documentTypes';
 import { isLineItem } from '../../document/polygonVertices';
-import type { ResizeHandle } from '../interactionGeometry';
+import type { ResizeHandle } from '../interaction/interactionGeometry';
 import type { Point } from '../../geometry/renderBox';
-import { getItemAABB } from '../selectionGeometry';
+import { getItemAABB } from '../interaction/selectionGeometry';
 import type { CanvasRendererHandle } from '../renderer/canvasRendererTypes';
 import { toViewportPoint } from './viewportMath';
 import { getShapeOverlayHandlePoints, hasTransformBox } from './overlayGeometry';

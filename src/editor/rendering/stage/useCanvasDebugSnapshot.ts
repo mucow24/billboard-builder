@@ -6,7 +6,7 @@ import {
   getPolygonVertexHandleRects,
   RESIZE_HANDLE_NAMES,
   type ResizeHandle,
-} from '../interactionGeometry';
+} from '../interaction/interactionGeometry';
 import { localToStage, type Point } from '../../geometry/transform2d';
 import type { CanvasRendererHandle } from '../renderer/canvasRendererTypes';
 import { getRenderBox } from '../../geometry/renderBox';
