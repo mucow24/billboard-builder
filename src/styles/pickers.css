@@ -255,12 +255,12 @@
   opacity: 1;
 }
 
-.font-family-picker-star[aria-pressed='true'] {
+.font-family-picker-star[data-favorite='true'] {
   color: #fbbf24;
   opacity: 1;
 }
 
-.font-family-picker-star[aria-pressed='true'] svg {
+.font-family-picker-star[data-favorite='true'] svg {
   fill: currentColor;
 }
 

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FontFamilyPicker } from './FontFamilyPicker';
 import { FontImportProvider } from './FontImportContext';
 import { FontMenuProvider } from './FontMenuContext';
+import { findNestedInteractive } from '../../test/nestedInteractive';
 
 const FONT_OPTIONS = [
   { family: 'Arial', sourceName: 'Arial', kind: 'system' as const },
@@ -658,6 +659,17 @@ describe('FontFamilyPicker sections', () => {
     section(id)
       .queryAllByRole('option')
       .map((row) => row.textContent);
+  /** The star on a font's row in a section: a decoration, which the menu takes clicks on. */
+  const star = (id: string, name: string) => {
+    const element = section(id).getByRole('option', { name }).querySelector('[data-favorite-toggle]');
+    if (!(element instanceof HTMLElement)) throw new Error(`No star on ${name} in ${id}`);
+    return element;
+  };
+  /** Whether each row of a font, wherever it is listed, shows its star lit. */
+  const starsOf = (name: string) =>
+    screen
+      .getAllByRole('option', { name })
+      .map((row) => row.querySelector('[data-favorite-toggle]')?.getAttribute('data-favorite'));
 
   it('lists the import commands, the fonts of the canvas, the favorites and every font, each under a header', async () => {
     const user = userEvent.setup();
@@ -695,28 +707,29 @@ describe('FontFamilyPicker sections', () => {
 
     await user.click(screen.getByRole('button', { name: 'Font family' }));
     const menu = screen.getByRole('listbox', { name: 'In this canvas' });
-    expect(screen.getAllByRole('button', { name: 'Add Arial to favorites' })).toHaveLength(2);
+    expect(starsOf('Arial')).toEqual(['false', 'false']);
+    // The star is no control inside the option: the row is the one control.
+    expect(findNestedInteractive(screen.getByTestId('font-family-picker-scroller'))).toEqual([]);
 
-    await user.click(section('all').getByRole('button', { name: 'Add Arial to favorites' }));
+    await user.click(star('all', 'Arial'));
 
     // In the canvas, in the favorites and in the full list: the same filled star.
     expect(rowNames('favorites')).toEqual(['Arial']);
-    const stars = screen.getAllByRole('button', { name: 'Remove Arial from favorites' });
-    expect(stars).toHaveLength(3);
-    for (const star of stars) {
-      expect(star).toHaveAttribute('aria-pressed', 'true');
-    }
-    expect(
-      section('all').getByRole('button', { name: 'Add Georgia to favorites' }),
-    ).toHaveAttribute('aria-pressed', 'false');
+    expect(starsOf('Arial')).toEqual(['true', 'true', 'true']);
+    expect(section('all').getByRole('option', { name: 'Arial' })).toHaveAttribute(
+      'aria-description',
+      'Favorite (* to remove)',
+    );
+    expect(star('all', 'Georgia')).toHaveAttribute('data-favorite', 'false');
+    expect(section('all').getByRole('option', { name: 'Georgia' })).toHaveAttribute('aria-keyshortcuts', '*');
     // Starring picks nothing, and the keys still go to the list.
     expect(onChange).not.toHaveBeenCalled();
     expect(menu).toHaveFocus();
 
-    await user.click(section('canvas').getByRole('button', { name: 'Remove Arial from favorites' }));
+    await user.click(star('canvas', 'Arial'));
 
     expect(rowNames('favorites')).toEqual([]);
-    expect(screen.getAllByRole('button', { name: 'Add Arial to favorites' })).toHaveLength(2);
+    expect(starsOf('Arial')).toEqual(['false', 'false']);
     expect(screen.getByRole('listbox', { name: 'All fonts' })).toBeInTheDocument();
   });
 
@@ -726,7 +739,7 @@ describe('FontFamilyPicker sections', () => {
     render(<Harness onToggleFavorite={onToggleFavorite} />);
 
     await user.click(screen.getByRole('button', { name: 'Font family' }));
-    await user.click(screen.getByRole('button', { name: 'Add Barlow to favorites' }));
+    await user.click(star('all', 'Barlow'));
 
     expect(onToggleFavorite).toHaveBeenCalledWith('Barlow');
     // The favorite is the family's row, which opens the same submenu.
@@ -894,7 +907,7 @@ describe('FontFamilyPicker sections', () => {
     await user.keyboard('*');
     expect(onToggleFavorite).toHaveBeenLastCalledWith('Arial');
     expect(rowNames('favorites')).toEqual(['Arial']);
-    expect(screen.getAllByRole('button', { name: 'Remove Arial from favorites' })).toHaveLength(3);
+    expect(starsOf('Arial')).toEqual(['true', 'true', 'true']);
 
     // A family is starred as a whole, from any of its rows.
     await user.keyboard('{End}{ArrowUp}*');

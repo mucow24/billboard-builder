@@ -64,8 +64,10 @@ export const FontMenuRow = memo(function FontMenuRow({
       aria-controls={isFamily && isSubmenuOpen ? submenuId : undefined}
       aria-expanded={isFamily ? isSubmenuOpen : undefined}
       aria-haspopup={isFamily ? 'listbox' : undefined}
-      // The name alone: the row also holds its star, which has a name of its own.
+      // The name alone: the star is told in the description.
       aria-label={name}
+      aria-description={favorite === null ? undefined : favorite ? 'Favorite (* to remove)' : 'Not a favorite (* to add)'}
+      aria-keyshortcuts={favorite === null ? undefined : '*'}
       aria-selected={isSelected}
       className={[
         'font-family-picker-option',
@@ -87,18 +89,18 @@ export const FontMenuRow = memo(function FontMenuRow({
         aria-hidden="true"
       />
       <span className="font-family-picker-option-text">{name}</span>
+      {/* No control inside the option: the menu takes a click on the star by its
+          data-favorite-toggle, and the * key stars the active row. */}
       {favorite === null ? null : (
-        <button
-          type="button"
-          aria-label={favorite ? `Remove ${name} from favorites` : `Add ${name} to favorites`}
-          aria-pressed={favorite}
+        <span
+          aria-hidden="true"
           className="font-family-picker-star"
+          data-favorite={favorite}
           data-favorite-toggle="true"
-          tabIndex={-1}
-          title={favorite ? 'Remove from favorites' : 'Add to favorites'}
+          title={favorite ? 'Remove from favorites (*)' : 'Add to favorites (*)'}
         >
           <StarIcon />
-        </button>
+        </span>
       )}
     </div>
   );

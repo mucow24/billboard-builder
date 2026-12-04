@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
@@ -53,6 +53,12 @@ const section = (page: Page, id: string) => page.getByTestId(`font-menu-section-
 /** The full list. A font is also a row of each other section it belongs to. */
 const allFonts = (page: Page) => section(page, 'all');
 const submenu = (page: Page) => page.getByTestId('font-family-picker-submenu');
+/** The star on a font's row in a part of the menu. It is no control inside the row: the menu takes its clicks. */
+const star = (scope: Locator, name: string) =>
+  scope.getByRole('option', { name, exact: true }).locator('[data-favorite-toggle]');
+/** The stars on a font's rows, wherever it is listed, that are lit (or not). */
+const stars = (page: Page, name: string, lit: boolean) =>
+  page.getByRole('option', { name, exact: true }).locator(`[data-favorite="${lit}"]`);
 
 async function openEditorWithSelectedText(page: Page) {
   await openFreshEditor(page);
@@ -554,19 +560,17 @@ test.describe('font menu', () => {
 
     await trigger(page).click();
     const favorites = section(page, 'favorites');
-    await allFonts(page).getByRole('button', { name: 'Add Arial to favorites' }).click();
-    await allFonts(page).getByRole('button', { name: 'Add Testfont Display to favorites' }).click();
-    await allFonts(page).getByRole('button', { name: 'Add Barlow to favorites' }).click();
+    await star(allFonts(page), 'Arial').click();
+    await star(allFonts(page), 'Testfont Display').click();
+    await star(allFonts(page), 'Barlow').click();
 
     // Starring picks nothing and leaves the menu open.
     await expect(trigger(page)).toHaveText('Arial');
     await expect(favorites.getByRole('option')).toHaveText(['Arial', 'Barlow', 'Testfont Display']);
     // Arial is in the canvas, in the favorites and in the full list: one star, shown in each.
-    await expect(page.getByRole('button', { name: 'Remove Arial from favorites' })).toHaveCount(3);
-    await expect(page.getByRole('button', { name: 'Remove Barlow from favorites' })).toHaveCount(2);
-    await expect(
-      section(page, 'canvas').getByRole('button', { name: 'Remove Arial from favorites' }),
-    ).toHaveAttribute('aria-pressed', 'true');
+    await expect(stars(page, 'Arial', true)).toHaveCount(3);
+    await expect(stars(page, 'Barlow', true)).toHaveCount(2);
+    await expect(star(section(page, 'canvas'), 'Arial')).toHaveAttribute('data-favorite', 'true');
     // A starred family is its row, submenu and all.
     await favorites.getByRole('option', { name: 'Barlow', exact: true }).hover();
     await expect(submenu(page).getByRole('option', { name: 'Barlow Black' })).toBeVisible();
@@ -590,9 +594,9 @@ test.describe('font menu', () => {
     expect(await measureSample(page, 'Testfont Display')).toBe(await measureSample(page, 'Righteous'));
 
     // Unstarred from any of its rows, it is unstarred in all, and leaves the favorites.
-    await favorites.getByRole('button', { name: 'Remove Arial from favorites' }).click();
+    await star(favorites, 'Arial').click();
     await expect(favorites.getByRole('option')).toHaveText(['Barlow', 'Testfont Display']);
-    await expect(page.getByRole('button', { name: 'Add Arial to favorites' })).toHaveCount(2);
+    await expect(stars(page, 'Arial', false)).toHaveCount(2);
 
     // A favorite is picked like any other row.
     await favorites.getByRole('option', { name: 'Testfont Display', exact: true }).click();

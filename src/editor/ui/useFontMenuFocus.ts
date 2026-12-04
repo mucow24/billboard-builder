@@ -107,7 +107,8 @@ export function useFontMenuFocus({
     if (target.closest('.font-family-picker-import')) {
       return;
     }
-    if (target.closest('button') || !target.closest('[role="listbox"]')) {
+    // A star is no button, but its press, like a header's, keeps the focus.
+    if (target.closest('button, [data-favorite-toggle]') || !target.closest('[role="listbox"]')) {
       event.preventDefault();
     }
   }
