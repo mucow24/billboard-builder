@@ -234,6 +234,19 @@ export function useLoadedImage(src: string): LoadedImage {
 }
 
 /**
+ * Whether the image at `src` is broken: false while it loads, once it is
+ * ready, and for null (an item that is not an image). Its caller counts as a
+ * user of the image while mounted.
+ */
+export function useImageBroken(src: string | null): boolean {
+  const subscribeToSource = useCallback(
+    (listener: () => void) => (src === null ? () => {} : subscribe(src, listener)),
+    [src],
+  );
+  return useSyncExternalStore(subscribeToSource, () => src !== null && snapshotOf(src).status === 'error');
+}
+
+/**
  * The texture of a ready raster image (not an SVG, which is drawn from a
  * raster of its own), made on first use and owned by the store: nothing else
  * destroys it. Null where `src` is not ready.

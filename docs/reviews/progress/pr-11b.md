@@ -12,7 +12,8 @@ Base: PR 11's head 1a19300b (squashed onto main as 4d25c2e; main's tree equals 1
 | e2e spec | a3f41c1 | tsc -p e2e; eslint. Not run (browser held). | `e2e/editor.broken-images.spec.ts`: Enter cancels and selects; Remove and export downloads a PNG with no red pixels; one undo brings it back. |
 | Clipboard toast after the dialog | b6e1c25 | The new fileActions test failed first (resolved false); then tsc, eslint, the actions, ui, useEditorServices tests (950 passed in 42 files with the proof scripts). | 11b's own bug: the toolbar's "Copied to clipboard" needs the copy to resolve true, and with a broken image it resolved false as the dialog opened. Now `askToRemoveBrokenImages` waits for the answer and the export resolves with what it did (false on cancel, the export's own result on remove, false if that throws). |
 | Proof documents drift | 2fd6e22 | `scripts/proofDocuments.test.mjs` failed first (text-matrix.json differs), passes after. | The 25 newest text-matrix items carried `zIndex` (added in b84d18ca, before d745da04 stopped the script writing it; the merge kept them). Loading drops `zIndex`, so the file is regenerated rather than the script made to write it again. The test runs the script into a temporary folder (`PROOF_DOCUMENTS_DIR`) and requires all four files equal to the committed ones, line endings aside. `image-broken` reached render-reference.json by running the script after adding it, then restoring the files that drifted. proof:compare will note text-matrix.json as a different document; it opens the same. |
-| Marker at full strength (asked, not built) | none | Read Pixi 8's alpha code and @pixi/react 8.0.5's exports. | Not possible inside PixiImageContent: the blur, shadow and adjustment filters sit on the item's container in PixiItemView, which wraps PixiImageContent, and no child escapes its parent's filters (@pixi/react has no portal). Opacity alone could be undone there (Pixi multiplies alpha per container and clamps, so alpha 1/opacity gives full strength above 0; at 0 Pixi skips the container). What it takes: in PixiItemView, a broken image's container gets alpha 1 and no filters (`useLoadedImage` there, with a form for items that are not images). About 10 to 12 production lines, no new layer or node; position, size, rotation and crop bounds stay the container's, and hidden items are still never drawn. Tests about 40 lines. Waiting for the planning session. |
+| Marker at full strength (asked, then built on the planning session's yes) | see the next row | Read Pixi 8's alpha code and @pixi/react 8.0.5's exports. | Not possible inside PixiImageContent: the blur, shadow and adjustment filters sit on the item's container in PixiItemView, which wraps PixiImageContent, and no child escapes its parent's filters (@pixi/react has no portal). Opacity alone could be undone there (Pixi multiplies alpha per container and clamps, so alpha 1/opacity gives full strength above 0; at 0 Pixi skips the container). What it takes: in PixiItemView, a broken image's container gets alpha 1 and no filters (`useLoadedImage` there, with a form for items that are not images). About 10 to 12 production lines, no new layer or node; position, size, rotation and crop bounds stay the container's, and hidden items are still never drawn. Tests about 40 lines. Waiting for the planning session. |
+| Marker at full strength (built) | PENDING | PixiItemView.test.tsx (low opacity, blurred and shadowed, opacity 0, loads after the retry, loaded image), brokenImages.test.ts (opacity 0 blocks the export). | `useImageBroken` in the image store; a broken image's container in PixiItemView takes alpha 1 and no filters, and the item's own opacity and filters again once the image loads. Position, size, rotation and crop bounds are the container's; hidden items are never drawn (PixiItemLayer). |
 | Browser runs | pending "run" | | (a) today's box vs. the marker at fit, 100%, 25%; (b) the spec; (c) full checks; (d) proof:capture of 1a19300b and of this branch, proof:compare. |
 
 ## PR description draft
@@ -23,7 +24,7 @@ When the canvas cannot load an image, it draws a faint red crossed box that is e
 
 ## What changed
 
-- **Marker.** A broken image is drawn with a red tint, a thick red outline inside its bounds and a red cross from corner to corner, each line 4 screen pixels with a 1 pixel white edge, at every zoom, selected or not. It replaces the faint red crossed box (`imagePlaceholder.ts`, in `PixiImageContent`'s existing placeholder path).
+- **Marker.** A broken image is drawn with a red tint, a thick red outline inside its bounds and a red cross from corner to corner, each line 4 screen pixels with a 1 pixel white edge, at every zoom, selected or not. It replaces the faint red crossed box (`imagePlaceholder.ts`, in `PixiImageContent`'s existing placeholder path). It is drawn at full strength whatever the item's opacity, blur, shadow or colour adjustments: a broken image's container in `PixiItemView` takes alpha 1 and no filters until the image loads. So the marker casts no shadow, and an image at opacity 0 shows it (and, being shown, blocks the export).
 - **Dialog in place of the banner.** Export > PNG, Copy to clipboard and Export > SVG open a dialog when the canvas shows a broken image. It names the images, says they are shown on the canvas as a red box with a cross (with a small drawing of the marker), and that nothing can be exported until they are removed or replaced. Buttons: "Remove N broken image(s) and export" and "Cancel".
 - **Remove and export.** Removes the named images in one step that undo takes back (the existing `delete_nodes` action), then runs the export the user asked for. Cancel selects the broken images.
 - **Retry.** Before the dialog opens, each broken image is tried once more.
@@ -33,7 +34,7 @@ When the canvas cannot load an image, it draws a faint red crossed box that is e
 
 ## Declared visible changes
 
-1. The broken-image marker on the canvas (replaces the red crossed box).
+1. The broken-image marker on the canvas (replaces the red crossed box). It has no shadow, ignores the item's opacity and blur, and shows at opacity 0.
 2. The broken images dialog in place of the error banner, for PNG, clipboard and SVG export.
 
 ## The planning session's calls (Mike can change any of these)
@@ -44,6 +45,7 @@ When the canvas cannot load an image, it draws a faint red crossed box that is e
 4. Only the shown broken images block and are removed. A hidden broken image does neither; the dialog mentions hidden broken images only when there are some (the hidden images are loaded once to find out).
 5. Each broken image is tried once more before the dialog opens.
 6. Each broken image is reported once on the console with its reason; and the question below is answered from the code.
+7. The marker at full strength whatever the item's opacity and blur (no shadow, shown at opacity 0), by dropping the item's alpha and filters from a broken image's container.
 
 ## What the retry costs
 

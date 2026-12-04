@@ -1,0 +1,109 @@
+import { render } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createImageItem } from '../../../document/documentDefaults';
+import type { RenderableCanvasItem } from '../../interaction/renderAdapter';
+import { ClampingBlurFilter } from '../filters/clampingBlurFilter';
+import { useImageBroken, useLoadedImage } from './imageStore';
+import { PixiItemView } from './PixiItemView';
+
+vi.mock(import('./imageStore'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useImageBroken: vi.fn(),
+  useLoadedImage: vi.fn(),
+}));
+
+function imageItem(overrides: Partial<RenderableCanvasItem> = {}): RenderableCanvasItem {
+  return {
+    ...createImageItem({ src: '/logo.png', mimeType: 'image/png', originalWidth: 40, originalHeight: 20 }),
+    groupPath: [],
+    selectableNodeId: 'logo',
+    ...overrides,
+  } as RenderableCanvasItem;
+}
+
+function setBroken(broken: boolean) {
+  vi.mocked(useImageBroken).mockReturnValue(broken);
+  vi.mocked(useLoadedImage).mockReturnValue(
+    broken ? { status: 'error' } : { status: 'ready', element: document.createElement('img') },
+  );
+}
+
+const view = (item: RenderableCanvasItem) => (
+  <PixiItemView
+    canvasWidth={1000}
+    canvasHeight={1000}
+    devicePixelRatio={1}
+    item={item}
+    lastClickRef={{ current: null }}
+    pressSerialRef={{ current: 0 }}
+    onItemPointerDown={vi.fn()}
+    onItemDoubleClick={vi.fn()}
+    onCanvasPress={vi.fn()}
+    readItemPressMode={() => 'item'}
+    onItemHoverChange={vi.fn()}
+    rasterZoom={1}
+    startPanDrag={vi.fn()}
+    toCanvasPointer={(point) => point}
+    zoom={1}
+  />
+);
+
+/** The props React gave the item's own container. */
+function containerProps(root: HTMLElement) {
+  const [element] = root.querySelectorAll('pixicontainer');
+  return Object.entries(element).find(([key]) => key.startsWith('__reactProps'))?.[1] as {
+    alpha: number;
+    filters: unknown[] | undefined;
+    x: number;
+    y: number;
+    rotation: number;
+  };
+}
+
+beforeEach(() => {
+  vi.mocked(useImageBroken).mockReset();
+  vi.mocked(useLoadedImage).mockReset();
+});
+
+describe('PixiItemView of a broken image', () => {
+  it('draws the marker at full strength whatever the item opacity, where the item is', () => {
+    setBroken(true);
+    const props = containerProps(render(view(imageItem({ opacity: 0.2, x: 30, y: 40, rotation: 90 }))).container);
+    expect(props.alpha).toBe(1);
+    expect(props).toMatchObject({ x: 30, y: 40, rotation: Math.PI / 2 });
+  });
+
+  it('gives a blurred and shadowed broken image no filter', () => {
+    setBroken(true);
+    const shadow = { color: '#000000', blur: 8, offsetX: 4, offsetY: 4, opacity: 0.6 };
+    const props = containerProps(render(view(imageItem({ blurRadius: 6, shadow }))).container);
+    expect(props.filters).toBeUndefined();
+  });
+
+  it('shows the marker for an image at opacity 0 (which the exports refuse too: brokenImages.test.ts)', () => {
+    setBroken(true);
+    expect(containerProps(render(view(imageItem({ opacity: 0 }))).container).alpha).toBe(1);
+  });
+
+  it('takes the item opacity and filters back once the image loads after all', () => {
+    setBroken(true);
+    const item = imageItem({ opacity: 0.4, blurRadius: 6 });
+    const { container, rerender } = render(view(item));
+    expect(containerProps(container)).toMatchObject({ alpha: 1, filters: undefined });
+
+    setBroken(false);
+    rerender(view({ ...item }));
+    const props = containerProps(container);
+    expect(props.alpha).toBe(0.4);
+    expect(props.filters).toHaveLength(1);
+    expect(props.filters?.[0]).toBeInstanceOf(ClampingBlurFilter);
+  });
+
+  it('leaves a loaded image its opacity and filters', () => {
+    setBroken(false);
+    const props = containerProps(render(view(imageItem({ opacity: 0.4, blurRadius: 6 }))).container);
+    expect(props.alpha).toBe(0.4);
+    expect(props.filters).toHaveLength(1);
+  });
+});

@@ -80,6 +80,13 @@ describe('askToRemoveBrokenImages', () => {
     expect(await asked).toBe(true);
   });
 
+  it('is opened by a broken image at opacity 0, which the canvas marks at full strength (PixiItemView.test.tsx)', async () => {
+    broken.add('/a.png');
+    const asked = askToRemoveBrokenImages(documentOf([{ ...image('Logo', '/a.png'), opacity: 0 }]), vi.fn());
+    await vi.waitFor(() => expect(request()?.images).toEqual([{ id: 'Logo', name: 'Logo' }]));
+    await answerBrokenImages('cancel');
+    await asked;
+  });
   it('tries the hidden images first, and counts those that are broken without naming them', async () => {
     broken.add('/a.png');
     vi.mocked(retryImages).mockImplementation(async () => {
