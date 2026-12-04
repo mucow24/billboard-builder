@@ -39,8 +39,9 @@ const {
   mockUploadedFontPersistenceSave: vi.fn(),
 }));
 
-vi.mock(import('./editor/rendering/stage/items/useImageElement'), () => ({
-  useImageElement: () => null,
+vi.mock(import('./editor/rendering/stage/items/imageStore'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useLoadedImage: () => ({ status: 'loading' }),
 }));
 
 vi.mock(import('./editor/io/exportPng'), () => ({

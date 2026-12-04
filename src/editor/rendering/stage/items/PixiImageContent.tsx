@@ -6,14 +6,13 @@ import type { ImageCanvasItem } from '../../../document/documentTypes';
 import { getImageNodePresentation } from '../../../geometry/imagePresentation';
 import { getRenderBox } from '../../../geometry/renderBox';
 import { buildImageAdjustmentFilters } from './imageAdjustmentFilters';
-import { useImageElement } from './useImageElement';
+import { imageTextureOf, useLoadedImage } from './imageStore';
+import { drawImagePlaceholder } from './imagePlaceholder';
 import { rasteriseSvgImage } from './svgRaster';
 import { useCanvasTexture } from './useCanvasTexture';
 import { computeSvgPixelScale } from './svgRasterScale';
 
-// ---------------------------------------------------------------------------
-// Image content component (uses hooks for async image loading + masking)
-// ---------------------------------------------------------------------------
+/** An image item's picture, clipped to its box, or a placeholder while it loads or once it has failed. */
 
 export const PixiImageContent = memo(function PixiImageContent({
   item,
@@ -35,7 +34,8 @@ export const PixiImageContent = memo(function PixiImageContent({
    */
   adjustmentsOnItem?: boolean;
 }) {
-  const imageElement = useImageElement(item.src);
+  const image = useLoadedImage(item.src);
+  const imageElement = image.status === 'ready' ? image.element : null;
   const [maskNode, setMaskNode] = useState<Graphics | null>(null);
 
   const renderBox = useMemo(
@@ -76,11 +76,12 @@ export const PixiImageContent = memo(function PixiImageContent({
     [isSvgSource, imageElement, svgPixelWidth, svgPixelHeight],
   );
 
-  // A raster image is shown from Texture.from's shared cache, which owns it.
-  const texture = useMemo(
-    () => svgTexture ?? (imageElement ? Texture.from(imageElement) : Texture.EMPTY),
-    [svgTexture, imageElement],
+  // A raster image's texture is the image store's, shared by every item that shows it.
+  const rasterTexture = useMemo(
+    () => (!isSvgSource && imageElement ? imageTextureOf(item.src) : null),
+    [isSvgSource, imageElement, item.src],
   );
+  const texture = svgTexture ?? rasterTexture ?? Texture.EMPTY;
 
   const adjustmentFilters = useMemo(() => {
     if (adjustmentsOnItem) return undefined;
@@ -104,14 +105,9 @@ export const PixiImageContent = memo(function PixiImageContent({
     [renderBox.width, renderBox.height],
   );
 
-  if (!imageElement) {
-    // Placeholder while loading.
-    const drawPlaceholder = (g: Graphics) => {
-      g.clear();
-      g.rect(0, 0, renderBox.width, renderBox.height);
-      g.fill({ color: 0x334455, alpha: 0.3 });
-      g.stroke({ color: 0x5588aa, alpha: 0.5, width: 1 });
-    };
+  if (image.status !== 'ready') {
+    const { status } = image;
+    const drawPlaceholder = (g: Graphics) => drawImagePlaceholder(g, status, renderBox.width, renderBox.height);
     return <pixiGraphics draw={drawPlaceholder} eventMode="none" />;
   }
 

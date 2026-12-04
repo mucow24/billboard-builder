@@ -56,7 +56,7 @@ export function createPixiRendererHandle(
       // have been read (`vectorTextOutline`), and by the browser's own stroke
       // until then: an export waits for the reading, and for the canvas to
       // have taken the outlines in. An image still loading draws a
-      // placeholder box in its place (`useImageElement`), so the export waits
+      // placeholder box in its place (`imageStore`), so the export waits
       // for those too, and for the canvas to have taken the images in.
       const waitedForImages = await imagesSettled();
       const waitedForOutlines = await fontOutlinesSettled();

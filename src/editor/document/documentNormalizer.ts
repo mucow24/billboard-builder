@@ -330,7 +330,7 @@ function withLegacySettings(params: FileGeneratorParams, note: NoteClamped): Fil
  * keeps a value of its default's type. Any other key is dropped. Returns
  * `saved` itself when nothing changed, so a layer whose settings did not
  * change keeps their object even when the layer itself changed (a rename, say),
- * and useGeneratorCanvas does not draw it again.
+ * and the canvas (PixiGeneratorContent) does not draw it again.
  */
 function normalizeGeneratorParams(saved: FileGeneratorParams, note: NoteClamped): GeneratorParams {
   const generator = generatorOfType(saved.generatorType);

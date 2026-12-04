@@ -51,8 +51,9 @@ vi.mock(import('./interaction/useCanvasInteractionSession'), () => ({
     mockInteractionSession as unknown as ReturnType<typeof useCanvasInteractionSession>,
 }));
 
-vi.mock(import('./stage/items/useImageElement'), () => ({
-  useImageElement: () => null,
+vi.mock(import('./stage/items/imageStore'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useLoadedImage: () => ({ status: 'loading' }),
 }));
 
 type StoreOverrides = {
