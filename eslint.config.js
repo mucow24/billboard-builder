@@ -123,7 +123,6 @@ export const sizeDebt = [
   'src/editor/ui/ToolbarMenus.tsx', // 381 of 300. TEMPORARY until D4.
   'src/editor/ui/inspector/inspectorFieldHelpers.ts', // 364 of 300. TEMPORARY until D3.
   'src/editor/ui/ColorPickerControl.tsx', // 351 of 300. TEMPORARY until D4.
-  'src/editor/ui/inspector/textInspectorDescriptors.ts', // 303 of 300. TEMPORARY until D3.
   'src/editor/ui/inspector/SelectionInspector.tsx', // 302 of 300. TEMPORARY until D3.
   'src/editor/rendering/stage/PixiItemLayer.tsx', // 1,185 of 500. TEMPORARY until 4.2.
   'src/editor/rendering/stage/PixiSelectionOverlay.tsx', // 711 of 500. TEMPORARY until 5.3.
