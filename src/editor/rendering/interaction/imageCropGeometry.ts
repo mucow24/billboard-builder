@@ -84,13 +84,6 @@ export function buildSourceTransformFromFullImageItem(
   };
 }
 
-export function buildCroppedImagePreviewItem(
-  baseItem: ImageCanvasItem,
-  sourceTransform: ImageSourceTransform,
-): ImageCanvasItem {
-  return buildImagePreviewItem(baseItem, sourceTransform);
-}
-
 /**
  * The full image's four edges as snap lines in the crop frame's own axes.
  * None when the image is turned inside the frame by anything other than a

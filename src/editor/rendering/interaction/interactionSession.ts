@@ -38,6 +38,7 @@ import {
   type Snap,
   type SnapCandidates,
 } from '../../geometry/snapping';
+import { constrain, NO_MODIFIERS, scaleContents, snapOff, type Modifiers } from './modifiers';
 import type { RenderableCanvasItem } from './renderAdapter';
 import type {
   CanvasItem,
@@ -71,7 +72,8 @@ interface InteractionSessionBase {
     | 'group-rotate';
   pointerStart: Point;
   guides: GuideLine[];
-  snapDisabled?: boolean;
+  /** The keys the session was last resolved with: a release resolves with them again. */
+  modifiers: Modifiers;
 }
 
 /**
@@ -97,9 +99,9 @@ interface ItemSession extends InteractionSessionBase {
 
 export interface DragSession extends ItemSession, SnappingSession {
   kind: 'drag';
-  axisLock?: 'x' | 'y';
+  axisLock: 'x' | 'y' | null;
   /** Set once the pointer has left the click slop; see `withinClickSlop`. */
-  leftClickSlop?: boolean;
+  leftClickSlop: boolean;
 }
 
 export interface ResizeSession extends ItemSession, SnappingSession {
@@ -141,8 +143,8 @@ export interface GroupDragSession extends GroupSessionBase, SnappingSession {
   kind: 'group-drag';
   currentPointer: Point;
   /** Set once the pointer has left the click slop; see `withinClickSlop`. */
-  leftClickSlop?: boolean;
-  axisLock?: 'x' | 'y';
+  leftClickSlop: boolean;
+  axisLock: 'x' | 'y' | null;
 }
 
 export interface GroupResizeSession extends GroupSessionBase, SnappingSession {
@@ -180,13 +182,6 @@ export type InteractionSession =
   | GroupResizeSession
   | GroupRotateSession;
 
-export type SessionWithModifiers = InteractionSession & {
-  shiftConstrain?: boolean;
-  // Alt held. On a corner handle of a resize it makes the resize proportional
-  // and scales what is inside the boxes with them (see isScalingResize).
-  scaleContents?: boolean;
-};
-
 /**
  * A resize that scales the selection like a picture of itself: proportional,
  * with every item's pixel-sized settings (font size, letter spacing, outline,
@@ -197,7 +192,7 @@ export type SessionWithModifiers = InteractionSession & {
 function isScalingResize(session: InteractionSession): boolean {
   return (
     (session.kind === 'resize' || session.kind === 'group-resize') &&
-    Boolean((session as SessionWithModifiers).scaleContents) &&
+    scaleContents(session.modifiers) &&
     isCornerResizeHandle(session.handle)
   );
 }
@@ -605,7 +600,7 @@ export function createCreateSession(
     previewItem: null,
     snap,
     guides: [],
-    snapDisabled: false,
+    modifiers: NO_MODIFIERS,
   };
 }
 
@@ -622,8 +617,9 @@ export function createDragSession(
     snap,
     pointerStart: pointer,
     guides: [],
-    snapDisabled: false,
-    axisLock: undefined,
+    modifiers: NO_MODIFIERS,
+    axisLock: null,
+    leftClickSlop: false,
   };
 }
 
@@ -644,7 +640,7 @@ export function createResizeSession(
     pointerOffset: { x: pointer.x - handlePoint.x, y: pointer.y - handlePoint.y },
     handle,
     guides: [],
-    snapDisabled: false,
+    modifiers: NO_MODIFIERS,
   };
 }
 
@@ -660,7 +656,7 @@ export function createRotateSession(
     pointerStart: pointer,
     handle: 'rotater',
     guides: [],
-    snapDisabled: false,
+    modifiers: NO_MODIFIERS,
   };
 }
 
@@ -683,7 +679,7 @@ export function createPolygonVertexSession(
     vertexIndex,
     insertedVertex: false,
     guides: [],
-    snapDisabled: false,
+    modifiers: NO_MODIFIERS,
   };
 }
 
@@ -715,7 +711,7 @@ export function createPolygonEdgeInsertSession(
     vertexIndex,
     insertedVertex: true,
     guides: [],
-    snapDisabled: false,
+    modifiers: NO_MODIFIERS,
   };
 }
 
@@ -747,7 +743,9 @@ export function createGroupDragSession(
     pointerStart: pointer,
     currentPointer: pointer,
     guides: [],
-    snapDisabled: false,
+    modifiers: NO_MODIFIERS,
+    axisLock: null,
+    leftClickSlop: false,
   };
 }
 
@@ -782,7 +780,7 @@ export function createGroupResizeSession(
     lockRatio: selectedItems.some((item) => item.kind === 'image' && item.preserveAspectRatio),
     handle,
     guides: [],
-    snapDisabled: false,
+    modifiers: NO_MODIFIERS,
   };
 }
 
@@ -805,7 +803,13 @@ export function createGroupRotateSession(
     currentPointer: pointer,
     handle: 'rotater',
     guides: [],
+    modifiers: NO_MODIFIERS,
   };
+}
+
+/** A marquee from where the canvas was pressed; its first move gives it a size. */
+export function createMarqueeSession(pointer: Point): MarqueeSession {
+  return { kind: 'marquee', pointerStart: pointer, currentPointer: pointer, guides: [], modifiers: NO_MODIFIERS };
 }
 
 function constrainToSquare(start: Point, current: Point): Point {
@@ -855,23 +859,28 @@ function withinClickSlop(session: DragSession | GroupDragSession, pointer: Point
   );
 }
 
+/**
+ * The session at `pointer` with these keys held, which it stores: a release
+ * resolves again with `session.modifiers`, the keys of the last move.
+ */
 export function resolveInteractionSession(
-  current: InteractionSession,
+  session: InteractionSession,
   pointer: Point,
+  modifiers: Modifiers,
   context: { zoom: number }
 ): InteractionSession {
   const { zoom } = context;
+  const current: InteractionSession = { ...session, modifiers };
   // The snap threshold is in screen pixels, so in canvas units it follows the
-  // zoom of each move. Ctrl (snapDisabled) turns snapping off.
+  // zoom of each move.
   const threshold = SNAP_THRESHOLD / zoom;
   const snapTo = (candidates: SnapCandidates): Snap | null =>
-    current.snapDisabled ? null : { candidates, threshold };
-  const currentWithModifiers = current as SessionWithModifiers;
+    snapOff(modifiers) ? null : { candidates, threshold };
 
   switch (current.kind) {
     case 'create': {
-      const shouldSquare = Boolean(currentWithModifiers.shiftConstrain) && current.tool !== 'line';
-      if (current.snapDisabled) {
+      const shouldSquare = constrain(modifiers) && current.tool !== 'line';
+      if (snapOff(modifiers)) {
         const resolved = shouldSquare ? constrainToSquare(current.pointerStart, pointer) : pointer;
         return { ...current, previewItem: getCreatePreview(current.tool, current.pointerStart, resolved), guides: [] };
       }
@@ -895,7 +904,7 @@ export function resolveInteractionSession(
       let axisLock = current.axisLock;
       const deltaX = pointer.x - current.pointerStart.x;
       const deltaY = pointer.y - current.pointerStart.y;
-      if (currentWithModifiers.shiftConstrain) {
+      if (constrain(modifiers)) {
         if (!axisLock && Math.hypot(deltaX, deltaY) >= SHIFT_AXIS_LOCK_DISTANCE / zoom) {
           axisLock = Math.abs(deltaX) >= Math.abs(deltaY) ? 'x' : 'y';
         }
@@ -927,8 +936,8 @@ export function resolveInteractionSession(
         pointer,
         pointerOffset: current.pointerOffset,
         snap: snapTo(current.snap),
-        shiftConstrain: Boolean(currentWithModifiers.shiftConstrain),
-        scaleContents: Boolean(currentWithModifiers.scaleContents),
+        shiftConstrain: constrain(modifiers),
+        scaleContents: scaleContents(modifiers),
       });
       return { ...current, previewItem: next.item, guides: next.guides };
     }
@@ -937,7 +946,7 @@ export function resolveInteractionSession(
         current.originalItem as ShapeItem,
         current.pointerStart,
         pointer,
-        Boolean(currentWithModifiers.shiftConstrain)
+        constrain(modifiers)
       );
       return { ...current, previewItem: next.item, guides: [] };
     }
@@ -961,7 +970,7 @@ export function resolveInteractionSession(
       let dragDeltaY = pointer.y - current.pointerStart.y;
       // Shift locks the drag to an axis, as for a single item ('drag' above).
       let axisLock = current.axisLock;
-      if (currentWithModifiers.shiftConstrain) {
+      if (constrain(modifiers)) {
         if (!axisLock && Math.hypot(dragDeltaX, dragDeltaY) >= SHIFT_AXIS_LOCK_DISTANCE / zoom) {
           axisLock = Math.abs(dragDeltaX) >= Math.abs(dragDeltaY) ? 'x' : 'y';
         }
@@ -984,7 +993,7 @@ export function resolveInteractionSession(
         width: snapBase.width,
         height: snapBase.height,
       };
-      const snapped = current.snapDisabled
+      const snapped = snapOff(modifiers)
         ? { rect: rawSnapRect, guides: [] }
         : getSnappedRect(rawSnapRect, current.snap, threshold);
       const snapDeltaX = snapped.rect.x - rawSnapRect.x;
@@ -1016,7 +1025,7 @@ export function resolveInteractionSession(
       // has no anchor corner: when the ratio is locked the frame builders
       // work the other axis out (the lockRatio they are passed below).
       const groupRatioAnchor =
-        currentWithModifiers.shiftConstrain || scalesContents || current.lockRatio
+        constrain(modifiers) || scalesContents || current.lockRatio
           ? getGroupResizeAnchor(current.bounds, current.handle)
           : null;
       const groupRatio = current.bounds.width / current.bounds.height;
@@ -1062,7 +1071,7 @@ export function resolveInteractionSession(
         y: pointer.y - current.pointerOffset.y,
       };
 
-      if (current.snapDisabled || Math.abs(current.frameRotation) >= 0.001) {
+      if (snapOff(modifiers) || Math.abs(current.frameRotation) >= 0.001) {
         const constrained = constrainGroupPointer(handlePointer);
         return {
           ...current,
@@ -1099,7 +1108,7 @@ export function resolveInteractionSession(
           current.bounds,
           current.pointerStart,
           pointer,
-          Boolean(currentWithModifiers.shiftConstrain)
+          constrain(modifiers)
         ),
       };
   }
@@ -1178,7 +1187,7 @@ export function buildInteractionCommit(
             resolved.bounds,
             resolved.pointerStart,
             resolved.currentPointer,
-            Boolean((resolved as SessionWithModifiers).shiftConstrain)
+            constrain(resolved.modifiers)
           ),
       };
     } else if (resolved.kind === 'group-resize') {

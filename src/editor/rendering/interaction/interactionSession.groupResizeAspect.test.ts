@@ -9,8 +9,8 @@ import {
   createGroupResizeSession,
   resolveInteractionSession,
   type SelectionFrame,
-  type SessionWithModifiers,
 } from './interactionSession';
+import { NO_MODIFIERS, type Modifiers } from './modifiers';
 import { buildSnapCandidates } from '../../geometry/snapping';
 import { getItemAABB, getItemSelectionPoints } from './selectionGeometry';
 import { rotatePoint } from '../../geometry/transform2d';
@@ -60,7 +60,7 @@ function resizeTo(
   selected: CanvasItem[],
   options: {
     frame?: SelectionFrame;
-    modifiers?: Partial<SessionWithModifiers>;
+    modifiers?: Partial<Modifiers>;
     siblings?: CanvasItem[];
   } = {},
 ) {
@@ -71,8 +71,9 @@ function resizeTo(
   });
   if (!session) throw new Error('Expected a group resize session.');
   const resolved = resolveInteractionSession(
-    { ...session, snapDisabled: !options.siblings, ...options.modifiers } as SessionWithModifiers,
+    session,
     pointer,
+    { ...NO_MODIFIERS, ctrl: !options.siblings, ...options.modifiers },
     { zoom: 1 },
   );
   if (resolved.kind !== 'group-resize') throw new Error('Expected a group resize session.');
@@ -156,7 +157,7 @@ describe('group resize of a selection that holds an image set to preserve its as
   it('gives the same corner resize with and without Shift', () => {
     const plain = resizeTo('top-left', { x: 100, y: 100 }, { x: 40, y: 70 }, selection());
     const shifted = resizeTo('top-left', { x: 100, y: 100 }, { x: 40, y: 70 }, selection(), {
-      modifiers: { shiftConstrain: true },
+      modifiers: { shift: true },
     });
 
     expectBox(plain.frame.bounds, shifted.frame.bounds);
