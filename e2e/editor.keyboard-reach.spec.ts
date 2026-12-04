@@ -92,7 +92,9 @@ test.describe('keyboard reach', () => {
     await expect(page.getByRole('status')).toHaveText('Added to favorites');
     await openFavoritesTab(page);
 
-    // The colour field beside the swatch takes no Tab stop: the swatch opens it.
+    // The colour field beside the swatch takes no Tab stop. The swatch opens it
+    // while the row is renamed (Shift+Tab from the name field, then Enter);
+    // otherwise Enter on the swatch inserts the favourite.
     await page.getByRole('button', { name: 'Swatch color for Rectangle favorite' }).focus();
     expect(await tabOrder(page, 3)).toEqual([
       'Swatch color for Rectangle favorite',
@@ -104,6 +106,12 @@ test.describe('keyboard reach', () => {
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Enter');
     const nameField = page.getByRole('textbox', { name: 'Name of Rectangle favorite' });
+    await expect(nameField).toBeFocused();
+    // The swatch, reached from the name field, keeps the rename going.
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByRole('button', { name: 'Swatch color for Rectangle favorite' })).toBeFocused();
+    await expect(nameField).toBeVisible();
+    await page.keyboard.press('Tab');
     await expect(nameField).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(nameField).toHaveCount(0);

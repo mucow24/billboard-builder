@@ -40,6 +40,8 @@ export function FavoriteRow({
 }: FavoriteRowProps) {
   const [editName, setEditName] = useState(favorite.name);
   const colorInputRef = useRef<HTMLInputElement>(null);
+  const swatchRef = useRef<HTMLButtonElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
   const blurRafRef = useRef<number | null>(null);
   // Pressing the swatch or the pencil blurs the name field, and the
   // blur commit ends editing before the click lands. Remember that the press
@@ -88,7 +90,18 @@ export function FavoriteRow({
     }
   }
 
-  function handleBlur() {
+  /**
+   * The rename ends when the focus leaves the name field, except for the
+   * swatch reached by the keyboard (Shift+Tab), so that Enter there opens the
+   * colour field; it ends when the focus leaves the swatch for anything but
+   * the name field. A press on the swatch still ends it (`notePress`).
+   */
+  function handleBlur(e: React.FocusEvent) {
+    const next = e.relatedTarget;
+    const byKeyboardToSwatch = next === swatchRef.current && !pressedWhileEditingRef.current;
+    if (byKeyboardToSwatch || (e.target === swatchRef.current && next === nameInputRef.current)) {
+      return;
+    }
     blurRafRef.current = requestAnimationFrame(() => {
       blurRafRef.current = null;
       commitRename();
@@ -121,12 +134,14 @@ export function FavoriteRow({
       </button>
 
       <button
+        ref={swatchRef}
         type="button"
         className={`favorite-swatch${isEditing ? ' favorite-swatch-editing' : ''}`}
         style={{ background: swatchColor }}
         aria-label={`Swatch color for ${favorite.name}`}
         onMouseDown={notePress}
         onMouseLeave={clearPress}
+        onBlur={isEditing ? handleBlur : undefined}
         onClick={(e) => {
           e.stopPropagation();
           if (consumeEditingPress() || isEditing) {
@@ -150,6 +165,7 @@ export function FavoriteRow({
       {/* While renaming, the name field takes the place of the button that inserts the favorite. */}
       {isEditing ? (
         <input
+          ref={nameInputRef}
           className="favorite-name-input"
           aria-label={`Name of ${favorite.name}`}
           value={editName}
