@@ -22,7 +22,7 @@ A canvas-based design editor for creating billboards, digital signage, and graph
 
 **File I/O** — Export to PNG at the canvas's own size, to SVG, or to a JSON project file, and open JSON project files. Upload images and custom fonts.
 
-**Persistence** — Auto-saves the canvas being edited, the library, favorites, and uploaded fonts in the browser: favorites in localStorage, the rest in IndexedDB.
+**Persistence** — Auto-saves the canvas being edited, the library, favorites, and uploaded fonts in the browser, in IndexedDB.
 
 ## Tech Stack
 
@@ -75,6 +75,8 @@ The dev server starts at `http://localhost:5173` with hot module replacement.
 ## Adding Fonts
 
 Place `.ttf`, `.otf`, `.woff`, or `.woff2` files in `src/assets/fonts/`. The app automatically loads every supported font file in that directory at startup and adds it to the font picker.
+
+New text is set in Barlow (`Barlow-Regular.ttf`), a bundled font, so that it exports to SVG, which text in a system font such as Arial does not. Its files load before the editor appears, with the fonts of the saved canvas, and the others load after it (see `runEditorStartup`).
 
 Users can also add fonts at runtime from the font menu: "Import font from file…" takes a font file, and "Import font from Google…" finds a family on Google Fonts by name and downloads the styles that are ticked. Imported fonts are stored in the browser (IndexedDB) for as long as a canvas, a favorite or a starred font uses them.
 

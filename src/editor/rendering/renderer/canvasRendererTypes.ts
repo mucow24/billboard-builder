@@ -34,6 +34,8 @@ export interface CanvasRendererHandle {
    * The area exported is `contentWidth` by `contentHeight` canvas px from
    * (`x`, `y`), which is (0, 0) unless given: the proof kit's capture
    * (`stage/exportCapture`) exports one cell of a document at a time.
+   *
+   * Rejects with 'The canvas is not ready.' before the renderer has started.
    */
   exportToDataURL(options: {
     x?: number;

@@ -111,8 +111,42 @@ button {
   color: #fee2e2;
 }
 
+.app-status-warning {
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(120, 53, 15, 0.82);
+  color: #fef3c7;
+}
+
 .app-status-success {
   border: 1px solid rgba(74, 222, 128, 0.36);
   background: rgba(20, 83, 45, 0.42);
   color: #dcfce7;
+}
+
+/* In place of the editor while it waits for another tab (StartupNotice). */
+.startup-notice {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 1.5rem;
+}
+
+.startup-notice-card {
+  max-width: 32rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--surface-base);
+  color: var(--text-secondary);
+}
+
+.startup-notice-card h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.startup-notice-card p {
+  margin: 0;
 }

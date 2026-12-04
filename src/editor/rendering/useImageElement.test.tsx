@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { imagesSettled } from './pendingImages';
 import { resetImageElementCacheForTests, useImageElement } from './useImageElement';
 
 class MockImage {
@@ -123,5 +124,64 @@ describe('useImageElement', () => {
       lateImage.triggerLoad();
       lateImage.triggerError();
     }).not.toThrow();
+  });
+
+  describe('the pending-image set an export waits on', () => {
+    it('holds an image from the start of its load until it loads', async () => {
+      renderHook(() => useImageElement('/poster.png'));
+      const settled = imagesSettled();
+      let isSettled = false;
+      const observed = settled.then(() => {
+        isSettled = true;
+      });
+
+      await Promise.resolve();
+      expect(isSettled).toBe(false);
+
+      act(() => {
+        MockImage.instances[0].triggerLoad();
+      });
+      await expect(settled).resolves.toBe(true);
+      await observed;
+    });
+
+    it('lets it go when the load fails', async () => {
+      renderHook(() => useImageElement('/broken.png'));
+      const settled = imagesSettled();
+
+      act(() => {
+        MockImage.instances[0].triggerError();
+      });
+      await expect(settled).resolves.toBe(true);
+    });
+
+    it('lets it go when the item stops wanting it, before either event', async () => {
+      const { rerender, unmount } = renderHook(
+        ({ src }) => useImageElement(src),
+        { initialProps: { src: '/first.png' } },
+      );
+      const firstSettled = imagesSettled();
+
+      act(() => {
+        rerender({ src: '/second.png' });
+      });
+      unmount();
+
+      await expect(firstSettled).resolves.toBe(true);
+      await expect(imagesSettled()).resolves.toBe(false);
+    });
+
+    it('holds nothing for a cached image or an empty source', async () => {
+      renderHook(() => useImageElement('/poster.png'));
+      act(() => {
+        MockImage.instances[0].triggerLoad();
+      });
+
+      renderHook(() => useImageElement('/poster.png'));
+      renderHook(() => useImageElement(''));
+
+      expect(MockImage.instances).toHaveLength(1);
+      await expect(imagesSettled()).resolves.toBe(false);
+    });
   });
 });

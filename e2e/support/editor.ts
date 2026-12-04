@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import type { Download, FileChooser, Locator, Page } from '@playwright/test';
 
+import { isDefaultFontRequest } from './fonts';
 import { expect, test } from './test';
 
 import type { ResizeHandle } from '../../src/editor/rendering/interactionGeometry';
@@ -13,7 +14,8 @@ export type { StageDebugInfo };
 
 export const APP_CLIPBOARD_MIME_TYPE = 'application/x-billboard-builder-selection+json';
 const EDITOR_TEST_URL = '/?bb-test=1';
-const EDITOR_DATABASE_VERSION = 2;
+/** The version the app opens its database at (`indexedDbEditorDatabase.ts`). */
+const EDITOR_DATABASE_VERSION = 3;
 
 export interface CanvasPoint {
   x: number;
@@ -614,11 +616,25 @@ export async function waitForBundledFonts(page: Page) {
 export const BUNDLED_FONT_REQUEST = /\.(?:ttf|otf|woff2?)(?:\?.*)?$/;
 
 /**
+ * Matches the request for any bundled font file but those of the default font
+ * for new text, which the editor waits for at every start (`DEFAULT_FONT_FILES`).
+ */
+export function isNonDefaultBundledFontRequest(url: URL): boolean {
+  return BUNDLED_FONT_REQUEST.test(url.href) && !isDefaultFontRequest(url.href);
+}
+
+/**
  * Holds back the requests for bundled font files matching `pattern` until the
  * returned `release` is called, and reports which files have been asked for.
  * Routing also disables the HTTP cache, so a reload asks for the files again.
+ *
+ * By default it holds every bundled font but the default font's: the editor
+ * waits for that one, and would not appear while it was held.
  */
-export async function holdBundledFonts(page: Page, pattern: RegExp = BUNDLED_FONT_REQUEST) {
+export async function holdBundledFonts(
+  page: Page,
+  pattern: RegExp | ((url: URL) => boolean) = isNonDefaultBundledFontRequest,
+) {
   let release = () => {};
   const released = new Promise<void>((resolve) => {
     release = resolve;
@@ -1670,8 +1686,11 @@ async function writeSavedCanvas(page: Page, payload: string | Record<string, unk
 
 async function clearPersistence(page: Page) {
   await page.evaluate(async (version) => {
+    // Where older builds kept the favorites and favorite fonts: a page that
+    // finds them copies them into IndexedDB.
     window.localStorage.removeItem('billboard-builder:favorites:v1');
     window.localStorage.removeItem('billboard-builder:templates:v1');
+    window.localStorage.removeItem('billboard-builder:favorite-fonts:v1');
     window.localStorage.removeItem('billboard-builder:library-sort:v1');
     await new Promise<void>((resolve, reject) => {
       const request = indexedDB.open('billboard-builder', version);
@@ -1688,7 +1707,9 @@ async function clearPersistence(page: Page) {
       request.onsuccess = () => {
         const database = request.result;
         const transaction = database.transaction(['canvas', 'uploaded-fonts'], 'readwrite');
-        // The saved canvas and the document library.
+        // Every key of the store: the saved canvas, the document library, the
+        // favorites (`favorite:<id>`, `favorite-order`), the favorite fonts
+        // (`favorite-font:<name>`) and what is set aside (`unreadable:<id>`).
         transaction.objectStore('canvas').clear();
         transaction.objectStore('uploaded-fonts').clear();
         transaction.onerror = () => reject(transaction.error);

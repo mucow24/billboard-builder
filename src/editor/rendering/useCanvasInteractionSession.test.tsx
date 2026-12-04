@@ -307,6 +307,23 @@ describe('useCanvasInteractionSession', () => {
     expect(result.current.session).toBeNull();
   });
 
+  it('adds its window listeners once for a gesture, not again on each render of it', () => {
+    const item = createRectangleItem({ x: 200, y: 120, width: 240, height: 120 });
+    const params = createHookParams({ document: createDocument([item]) });
+    const { result, rerender } = renderHook(() => useCanvasInteractionSession(params));
+    const addListener = vi.spyOn(window, 'addEventListener');
+
+    act(() => {
+      result.current.beginDrag(item, { x: 300, y: 180 });
+    });
+    rerender();
+    rerender();
+
+    const added = (type: string) => addListener.mock.calls.filter(([added]) => added === type).length;
+    expect(added('mousemove')).toBe(1);
+    expect(added('pointerup')).toBe(1);
+  });
+
   it('commits resize geometry using the solver output', () => {
     const item = createRectangleItem({
       x: 200,
@@ -3479,6 +3496,131 @@ describe('useCanvasInteractionSession', () => {
       expect(result.current.cropSession?.activeInteraction).toBeNull();
       expect(result.current.cropSession?.previewItem).toEqual(before);
       expect(params.onUpdateItem).not.toHaveBeenCalled();
+    });
+  });
+
+  // Chromium sends a disabled control (Reset crop, say) the pointerup of a
+  // release over it but no mouseup, and the next move has no button held.
+  describe('a release that arrives as a pointerup with no mouseup', () => {
+    function pointerUp(clientX: number, clientY: number, init: PointerEventInit = {}) {
+      act(() => {
+        window.dispatchEvent(new PointerEvent('pointerup', { clientX, clientY, button: 0, buttons: 0, ...init }));
+      });
+    }
+
+    function buttonlessMove(hook: { result: { current: ReturnType<typeof useCanvasInteractionSession> } }) {
+      act(() => {
+        window.dispatchEvent(new MouseEvent('mousemove', { buttons: 0, clientX: 700, clientY: 600 }));
+      });
+      act(() => {
+        hook.result.current.handleStagePointerMove(makeStageEvent({ x: 60, y: 60 }, 'canvas-background', { buttons: 0 }));
+      });
+    }
+
+    it('ends a crop drag where its last move left it, and the move after it keeps the drag', () => {
+      const image = {
+        ...createImageItem({
+          src: 'data:image/png;base64,AAA',
+          mimeType: 'image/png',
+          x: 100,
+          y: 100,
+          width: 200,
+          height: 100,
+          originalWidth: 200,
+          originalHeight: 100,
+        }),
+        id: 'image',
+      };
+      const params = createHookParams({
+        document: createDocument([image]),
+        selectedNodeIds: [image.id],
+      });
+      const hook = renderHook(() => useCanvasInteractionSession(params));
+      const { result } = hook;
+      act(() => {
+        result.current.handleItemDoubleClick(image);
+      });
+      const before = result.current.cropSession?.previewItem;
+      act(() => {
+        result.current.beginCropPan({ x: 200, y: 150 }, 'overlay');
+      });
+      act(() => {
+        window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 260, clientY: 170, ctrlKey: true }));
+      });
+      const dragged = result.current.cropSession?.previewItem;
+      expect(dragged).not.toEqual(before);
+
+      // Chromium's mouse events carry the pointer's coordinates floored; the
+      // release reads them as the mouseup would, so it moves nothing.
+      pointerUp(260.7, 170.4, { ctrlKey: true });
+
+      expect(result.current.cropSession?.activeInteraction).toBeNull();
+      expect(result.current.cropSession?.previewItem).toEqual(dragged);
+      expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
+      expect(params.onUpdateItem).toHaveBeenCalledWith(
+        image.id,
+        expect.objectContaining({ sourceTransform: dragged?.sourceTransform }),
+      );
+
+      buttonlessMove(hook);
+      // A mouseup after the pointerup (an enabled control's release) ends
+      // nothing a second time.
+      act(() => {
+        window.dispatchEvent(new MouseEvent('mouseup', { clientX: 400, clientY: 300, ctrlKey: true }));
+      });
+      expect(result.current.cropSession?.previewItem).toEqual(dragged);
+      expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
+    });
+
+    it('commits a drag released outside the stage, once', () => {
+      const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
+      const params = createHookParams({
+        document: createDocument([rect]),
+        selectedNodeIds: [rect.id],
+      });
+      const hook = renderHook(() => useCanvasInteractionSession(params));
+      act(() => {
+        hook.result.current.beginDrag(rect, { x: 220, y: 140 });
+      });
+      act(() => {
+        window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 300, clientY: 180, ctrlKey: true }));
+      });
+
+      // Another pointer's release (a second finger) does not end the drag.
+      pointerUp(300, 180, { ctrlKey: true, isPrimary: false, pointerId: 2 });
+      expect(hook.result.current.session?.kind).toBe('drag');
+
+      pointerUp(300.6, 180.5, { ctrlKey: true });
+
+      expect(hook.result.current.session).toBeNull();
+      expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
+      expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 280, y: 160 }));
+
+      buttonlessMove(hook);
+      act(() => {
+        window.dispatchEvent(new MouseEvent('mouseup', { clientX: 400, clientY: 300 }));
+      });
+      expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a release inside the stage to the stage, which ends it first', () => {
+      const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
+      const params = createHookParams({
+        document: createDocument([rect]),
+        selectedNodeIds: [rect.id],
+      });
+      const { result } = renderHook(() => useCanvasInteractionSession(params));
+      act(() => {
+        result.current.beginDrag(rect, { x: 220, y: 140 });
+      });
+      act(() => {
+        result.current.handleStageMouseUp(makeStageEvent({ x: 260.5, y: 160.5 }, 'item', { ctrlKey: true }));
+      });
+      expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
+      expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 240.5, y: 140.5 }));
+
+      pointerUp(260.5, 160.5, { ctrlKey: true });
+      expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
     });
   });
 

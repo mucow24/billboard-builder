@@ -2,7 +2,6 @@ import { MIN_LINE_STROKE_WIDTH } from '../../document/documentDefaults';
 import { mirrorPolygonVerticesHorizontally } from '../../document/polygonVertices';
 import { mirrorGradientAngleHorizontally } from '../../rendering/geometry/gradientGeometry';
 import {
-  createColorField,
   createCustomField,
   createGeometryField,
   createGradientAngleDescriptor,
@@ -16,6 +15,7 @@ import {
 import { createDimensionsField } from './dimensionsField';
 import type { InspectorFieldDescriptor } from './selectionInspectorModel';
 import { renderMirrorActionField } from './selectionInspectorRenderers';
+import { createStrokeDescriptors } from './strokeDescriptors';
 
 /**
  * Rounds the corners of a polygon or the bends of a line. The two differ only
@@ -73,6 +73,15 @@ function createLineEndField(
   );
 }
 
+/** The Stroke section of a closed polygon or a shape: its outline, which 0 removes. */
+function createOutlineDescriptors(): InspectorFieldDescriptor[] {
+  return createStrokeDescriptors({
+    colorTooltip: 'Color of the outline.',
+    widthTooltip: 'Thickness of the outline in pixels. 0 removes it.',
+    min: 0,
+  });
+}
+
 /**
  * Line fields. A line is an open polygon: stroke only, so it has no Fill
  * section, and its Geometry rows are its two ends (its first and last vertex)
@@ -80,39 +89,12 @@ function createLineEndField(
  */
 export function createLineDescriptors(): InspectorFieldDescriptor[] {
   return [
-    createColorField({
-      buildChange: (_context, nextValue) => ({ stroke: nextValue }),
-      fieldOrder: 10,
-      getValue: (item) => ('stroke' in item ? item.stroke : ''),
-      label: 'Color',
-      tooltip: 'Color of the line.',
-      propertyKey: 'stroke',
-      sectionKey: 'stroke',
-      sectionLabel: 'Stroke',
-      sectionOrder: SECTION_ORDER.stroke,
-
-      valueType: 'color',
-    }),
-    createNumberField({
-      buildChange: (_context, nextValue) => ({ strokeWidth: nextValue }),
-      digits: 1,
-      fieldOrder: 20,
-      getValue: (item) => ('strokeWidth' in item ? item.strokeWidth : 0),
-      label: 'Width',
-      tooltip: 'Thickness of the line in pixels.',
-      max: 50,
+    ...createStrokeDescriptors({
+      colorTooltip: 'Color of the line.',
+      widthTooltip: 'Thickness of the line in pixels.',
       min: 1,
-      propertyKey: 'strokeWidth',
-      sectionKey: 'stroke',
-      sectionLabel: 'Stroke',
-      sectionOrder: SECTION_ORDER.stroke,
-      slider: true,
-      step: 1,
-      textMax: Infinity,
       // Thinner than the slider goes, like an outline; never 0, as a line is only its stroke.
       textMin: MIN_LINE_STROKE_WIDTH,
-
-      valueType: 'number',
     }),
     // Like Polygon and N-gon, a section of its own that starts open.
     createCurveRadiusField(
@@ -131,38 +113,7 @@ export function createPolygonDescriptors(): InspectorFieldDescriptor[] {
   return [
     createGradientFillDescriptor(),
     createGradientAngleDescriptor(),
-    createColorField({
-      buildChange: (_context, nextValue) => ({ stroke: nextValue }),
-      fieldOrder: 10,
-      getValue: (item) => ('stroke' in item ? item.stroke : ''),
-      label: 'Color',
-      tooltip: 'Color of the outline.',
-      propertyKey: 'stroke',
-      sectionKey: 'stroke',
-      sectionLabel: 'Stroke',
-      sectionOrder: SECTION_ORDER.stroke,
-
-      valueType: 'color',
-    }),
-    createNumberField({
-      buildChange: (_context, nextValue) => ({ strokeWidth: nextValue }),
-      digits: 1,
-      fieldOrder: 20,
-      getValue: (item) => ('strokeWidth' in item ? item.strokeWidth : 0),
-      label: 'Width',
-      tooltip: 'Thickness of the outline in pixels. 0 removes it.',
-      max: 50,
-      min: 0,
-      propertyKey: 'strokeWidth',
-      sectionKey: 'stroke',
-      sectionLabel: 'Stroke',
-      sectionOrder: SECTION_ORDER.stroke,
-      slider: true,
-      step: 1,
-      textMax: Infinity,
-
-      valueType: 'number',
-    }),
+    ...createOutlineDescriptors(),
     // Settings only polygons have get a section of their own that starts open,
     // like N-gon's Sides, rather than rows in Geometry, which starts closed.
     createCurveRadiusField(
@@ -198,40 +149,7 @@ export function createPolygonDescriptors(): InspectorFieldDescriptor[] {
 export function createShapeDescriptors(
   itemKind: 'ellipse' | 'ngon' | 'rectangle'
 ): InspectorFieldDescriptor[] {
-  const descriptors: InspectorFieldDescriptor[] = [
-    createColorField({
-      buildChange: (_context, nextValue) => ({ stroke: nextValue }),
-      fieldOrder: 10,
-      getValue: (item) => ('stroke' in item ? item.stroke : ''),
-      label: 'Color',
-      tooltip: 'Color of the outline.',
-      propertyKey: 'stroke',
-      sectionKey: 'stroke',
-      sectionLabel: 'Stroke',
-      sectionOrder: SECTION_ORDER.stroke,
-
-      valueType: 'color',
-    }),
-    createNumberField({
-      buildChange: (_context, nextValue) => ({ strokeWidth: nextValue }),
-      digits: 1,
-      fieldOrder: 20,
-      getValue: (item) => ('strokeWidth' in item ? item.strokeWidth : 0),
-      label: 'Width',
-      tooltip: 'Thickness of the outline in pixels. 0 removes it.',
-      max: 50,
-      min: 0,
-      propertyKey: 'strokeWidth',
-      sectionKey: 'stroke',
-      sectionLabel: 'Stroke',
-      sectionOrder: SECTION_ORDER.stroke,
-      slider: true,
-      step: 1,
-      textMax: Infinity,
-
-      valueType: 'number',
-    }),
-  ];
+  const descriptors: InspectorFieldDescriptor[] = createOutlineDescriptors();
 
   descriptors.unshift(createGradientFillDescriptor(), createGradientAngleDescriptor());
   descriptors.push(

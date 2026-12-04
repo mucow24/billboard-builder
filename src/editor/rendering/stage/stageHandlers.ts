@@ -53,8 +53,10 @@ export function buildStageSceneHandlers({
       handleStageMouseUp(event);
     },
     onStageWheel(event: CanvasPointerEvent) {
+      // The page never sees the wheel: the canvas's own listener cancels it
+      // (keepWheelFromPage), as this one, which Pixi calls from a passive
+      // listener, cannot.
       const nativeEvent = event.nativeEvent as WheelEvent;
-      nativeEvent.preventDefault();
       const pointer = event.viewportPointer;
       // A sideways scroll (Shift+wheel, a tilt wheel, a trackpad swipe) has
       // no zoom direction: only a mostly vertical one zooms.

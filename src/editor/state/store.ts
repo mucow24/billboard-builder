@@ -6,7 +6,6 @@ import {
   selectCanUndo,
   selectPrimarySelectedNodeId,
   selectSelectedGroup,
-  selectSelectedItem,
   selectSelectedItems,
   selectSelectedNodes,
 } from '../core/selectors';
@@ -63,7 +62,6 @@ export interface EditorStoreState {
   setActiveTool: (tool: CanvasTool) => void;
   // 'line' is not a kind of its own: it creates an open polygon.
   createItemAt: (kind: Exclude<CanvasLeafKind, 'image' | 'generator'> | 'line', x: number, y: number) => void;
-  updateSelectedItem: (changes: Partial<CanvasItem>) => void;
   updateSelectedItems: (changesById: Array<{ itemId: string; changes: Partial<CanvasItem> }>) => void;
   updateSelectionItems: (changes: SelectionItemChange) => void;
   updateSelectedGroup: (opacity: number) => void;
@@ -101,13 +99,11 @@ export interface EditorStoreState {
 
 /**
  * The items an arrow-key nudge moves: every leaf under the node, except that a
- * locked node, group or item, pins itself and everything inside it. A
- * generator is skipped too: it fills the canvas from the origin, and the canvas
- * draws it there whatever its x and y say, so an offset would only shift it in
- * the SVG export.
+ * locked node, group or item, pins itself and everything inside it. (A
+ * generator moves nowhere: the normalizer pins it to the origin.)
  */
 function collectNudgeableItems(node: CanvasNode): CanvasItem[] {
-  if (node.locked || node.kind === 'generator') {
+  if (node.locked) {
     return [];
   }
   return isGroupNode(node) ? node.children.flatMap(collectNudgeableItems) : [node];
@@ -143,17 +139,6 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       get().dispatch({ type: 'add_node', item });
       get().setActiveTool('select');
     },
-    updateSelectedItem: (changes) => {
-      const selectedId = selectPrimarySelectedNodeId(get().editor);
-      if (!selectedId) {
-        return;
-      }
-      const selectedNode = getNodeById(get().editor.document.nodes, selectedId);
-      if (!selectedNode || selectedNode.kind === 'group') {
-        return;
-      }
-      get().dispatch({ type: 'update_node', itemId: selectedId, changes });
-    },
     updateSelectedItems: (changesById) => {
       if (changesById.length === 0) {
         return;
@@ -167,27 +152,17 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     },
     updateSelectionItems: (changes) => {
       const editor = get().editor;
-      const selectedItems = selectSelectedItems(editor.document, editor);
-      const selectedItem = selectSelectedItem(editor.document, editor);
       const resolveChanges = (item: CanvasItem) =>
         typeof changes === 'function' ? changes(item) : changes;
 
-      if (selectedItems.length > 1) {
-        get().updateSelectedItems(
-          selectedItems.map((item) => ({
-            itemId: item.id,
-            changes: resolveChanges(item),
-          }))
-        );
-        return;
-      }
-
-      const targetItem = selectedItems[0] ?? selectedItem ?? null;
-      if (!targetItem) {
-        return;
-      }
-
-      get().updateSelectedItem(resolveChanges(targetItem));
+      // Every leaf of the selection, a selected group's included, however
+      // many there are: one transaction, so one undo step.
+      get().updateSelectedItems(
+        selectSelectedItems(editor.document, editor).map((item) => ({
+          itemId: item.id,
+          changes: resolveChanges(item),
+        }))
+      );
     },
     updateSelectedGroup: (opacity) => {
       const selectedGroup = selectSelectedGroup(get().editor.document, get().editor);

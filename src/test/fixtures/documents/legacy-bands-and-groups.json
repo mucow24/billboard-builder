@@ -1,0 +1,94 @@
+{
+  "version": 2,
+  "name": "Legacy bands and groups",
+  "canvas": { "width": 1024, "height": 512 },
+  "background": "#000000",
+  "nodes": [
+    {
+      "id": "bands-uncentered",
+      "kind": "generator",
+      "name": "Diagonal Bands",
+      "x": 0,
+      "y": 0,
+      "width": 2048,
+      "height": 2048,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "hidden": false,
+      "opacity": 1,
+      "seed": 99,
+      "generatorParams": {
+        "generatorType": "bands",
+        "bandColorA": "#8d1fff",
+        "bandColorB": "#30f2ff",
+        "shadowColor": "#000000",
+        "stripeCount": 24,
+        "stripeAngle": -20,
+        "stripeThickness": 56,
+        "stripeSpacingJitter": 0.32,
+        "stripeOffset": -0.4,
+        "stripeSkew": 0.28,
+        "stripeContrast": 0.92,
+        "stripeGlow": 0.14,
+        "seedOverride": null
+      }
+    },
+    {
+      "id": "group-without-flags",
+      "kind": "group",
+      "name": "Old group",
+      "opacity": 0.75,
+      "children": [
+        {
+          "id": "group-rect-a",
+          "kind": "rectangle",
+          "name": "Rectangle",
+          "x": 10,
+          "y": 10,
+          "width": 100,
+          "height": 50,
+          "rotation": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "locked": false,
+          "lockAspectRatio": false,
+          "hidden": false,
+          "opacity": 1,
+          "fill": "#f97316",
+          "stroke": "#c2410cff",
+          "strokeWidth": 0,
+          "cornerRadius": 0
+        },
+        {
+          "id": "single-child-group",
+          "kind": "group",
+          "name": "Single-child group",
+          "opacity": 1,
+          "children": [
+            {
+              "id": "group-ellipse",
+              "kind": "ellipse",
+              "name": "Ellipse",
+              "x": 200,
+              "y": 100,
+              "width": 80,
+              "height": 80,
+              "rotation": 0,
+              "scaleX": 1,
+              "scaleY": 1,
+              "locked": false,
+              "hidden": false,
+              "opacity": 1,
+              "fill": "#0000ff",
+              "stroke": "#0369a1ff",
+              "strokeWidth": 3
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "fonts": []
+}

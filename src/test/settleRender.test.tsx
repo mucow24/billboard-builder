@@ -68,11 +68,15 @@ function AppWithStartup({ startup }: { startup: () => Promise<void> }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    void startup().then(() => {
-      if (!cancelled) {
-        setReady(true);
-      }
-    });
+    // The startups these tests pass never reject.
+    startup().then(
+      () => {
+        if (!cancelled) {
+          setReady(true);
+        }
+      },
+      (error: unknown) => console.error(error),
+    );
     return () => {
       cancelled = true;
     };

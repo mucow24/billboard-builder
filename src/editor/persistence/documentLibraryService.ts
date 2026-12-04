@@ -2,10 +2,7 @@ import { z } from 'zod';
 
 import { parseProjectDocument, serializeProjectDocument } from '../document/documentSchema';
 import type { DocumentFontReference, ProjectDocument } from '../document/documentTypes';
-import {
-  createDefaultRawDocumentLibraryStore,
-  type RawDocumentLibraryStore,
-} from './documentLibraryStore';
+import { IndexedDbDocumentLibraryStore, type RawDocumentLibraryStore } from './documentLibraryStore';
 
 /** What the library lists a document by, without reading the document or its preview. */
 export interface DocumentLibraryEntry {
@@ -75,7 +72,8 @@ export class DocumentLibraryService {
   private readonly store: RawDocumentLibraryStore;
   private tail: Promise<unknown> = Promise.resolve();
 
-  constructor(store: RawDocumentLibraryStore = createDefaultRawDocumentLibraryStore()) {
+  /** Without IndexedDB every operation rejects: there is nowhere else to keep the library. */
+  constructor(store: RawDocumentLibraryStore = new IndexedDbDocumentLibraryStore()) {
     this.store = store;
   }
 
@@ -150,7 +148,11 @@ export class DocumentLibraryService {
     );
   }
 
-  /** Replaces the entry of a stored document, to rename it. */
+  /**
+   * Replaces the entry of a stored document, to rename it. Queued like every
+   * other operation; writes nothing when the document is no longer stored, as
+   * when a delete was asked for first.
+   */
   updateEntry(entry: DocumentLibraryEntry): Promise<void> {
     return this.enqueue(() => this.store.writeEntry(entry.id, entry));
   }

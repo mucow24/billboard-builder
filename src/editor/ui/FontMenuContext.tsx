@@ -5,8 +5,8 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react';
 export interface FontMenuData {
   /** The fonts the text of the canvas is set in, for the "In this canvas" section. */
   canvasFamilies: readonly string[];
-  /** The names of the menu rows marked as favorites. */
-  favoriteNames: readonly string[];
+  /** The names of the menu rows marked as favorites; null until they are read: no stars then. */
+  favoriteNames: readonly string[] | null;
   /** Marks the row called `name` as a favorite, or unmarks it. */
   toggleFavorite: (name: string) => void;
 }
