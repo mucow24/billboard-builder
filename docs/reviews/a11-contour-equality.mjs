@@ -3,8 +3,9 @@
  * The contour-equality measurement step A11 of the plan to A asks for
  * (docs/reviews/plan-to-a-2026-12-03.md, A11): for every glyph of every
  * bundled font file, the outline HarfBuzz draws (harfbuzzjs's draw functions)
- * against the one opentype.js gives (`glyph.path`, what glyphOutline.ts
- * outlines today), both in font units at the default instance, unhinted.
+ * against the one opentype.js gives (`glyph.path`, moved across as
+ * glyphOutline.ts moves a TrueType glyph: by its hmtx left side bearing less
+ * its glyf xMin, since B17), both in font units at the default instance, unhinted.
  * It changes nothing; it writes its record, a11-contour-equality.md beside
  * it, and every difference to tmp/a11-contour-equality.json. No browser.
  *
@@ -61,18 +62,41 @@ function harfBuzzCommands(font, glyph) {
   return drawn;
 }
 
+/**
+ * The hmtx left side bearing of `glyph`, as glyphOutline.ts reads it
+ * (`leftSideBearings`): opentype.js's for the glyphs with a full metric, and
+ * from the table in `bytes` for the rest, which opentype.js 2.0.0 gives the
+ * last full metric's bearing.
+ */
+function leftSideBearing(font, glyph, bytes) {
+  const metrics = font.tables.hhea.numberOfHMetrics;
+  if (glyph < metrics) return font.glyphs.get(glyph).leftSideBearing;
+  const view = new DataView(bytes);
+  for (let index = 0; index < view.getUint16(4); index += 1) {
+    const record = 12 + index * 16;
+    if (view.getUint32(record) !== 0x686d7478) continue; // 'hmtx'
+    return view.getInt16(view.getUint32(record + 8) + metrics * 4 + (glyph - metrics) * 2);
+  }
+  return Number.NaN;
+}
+
 /** opentype.js's outline of `glyph`, as glyphOutline.ts reads it (no hinting, no variation), in font units. */
-function openTypeCommands(font, glyph) {
-  const path = font.glyphs.get(glyph).path;
+function openTypeCommands(font, glyph, bytes) {
+  const { path, xMin } = font.glyphs.get(glyph);
+  // As glyphOutline.ts places it (`bearingShift`): a TrueType glyph moved
+  // across by its hmtx left side bearing less its glyf xMin, where browsers
+  // and HarfBuzz draw it (B17).
+  const moved = font.outlinesFormat === 'truetype' ? leftSideBearing(font, glyph, bytes) - xMin : 0;
+  const dx = Number.isFinite(moved) ? moved : 0;
   return path.commands.map((command) => {
     switch (command.type) {
       case 'M':
       case 'L':
-        return { type: command.type, values: [command.x, command.y] };
+        return { type: command.type, values: [command.x + dx, command.y] };
       case 'Q':
-        return { type: 'Q', values: [command.x1, command.y1, command.x, command.y] };
+        return { type: 'Q', values: [command.x1 + dx, command.y1, command.x + dx, command.y] };
       case 'C':
-        return { type: 'C', values: [command.x1, command.y1, command.x2, command.y2, command.x, command.y] };
+        return { type: 'C', values: [command.x1 + dx, command.y1, command.x2 + dx, command.y2, command.x + dx, command.y] };
       default:
         return { type: 'Z', values: [] };
     }
@@ -217,15 +241,15 @@ for (const file of files) {
   for (let glyph = 0; glyph < otFont.numGlyphs; glyph += 1) {
     let result;
     try {
-      result = compare(openTypeCommands(otFont, glyph), harfBuzzCommands(hbFont, glyph));
+      result = compare(openTypeCommands(otFont, glyph, buffer), harfBuzzCommands(hbFont, glyph));
     } catch (error) {
       result = { kind: 'opentype.js threw', detail: String(error).slice(0, 80) };
     }
     if (result.kind === 'moved as a whole') {
       // HarfBuzz puts a TrueType glyph's left edge at its hmtx left side
       // bearing; opentype.js keeps the glyf coordinates as they are.
-      const { leftSideBearing, xMin } = otFont.glyphs.get(glyph);
-      const byBearing = result.moves[0] === leftSideBearing - xMin && result.moves[1] === 0;
+      const { xMin } = otFont.glyphs.get(glyph);
+      const byBearing = result.moves[0] === leftSideBearing(otFont, glyph, buffer) - xMin && result.moves[1] === 0;
       if (byBearing) movedByBearing += 1;
       result.detail += byBearing ? ', the hmtx left side bearing less the glyf xMin' : '';
     }
@@ -255,7 +279,7 @@ const lines = [
   '',
   'Written by `node docs/reviews/a11-contour-equality.mjs` (the method is its comment), with harfbuzzjs ' +
     `${hb.versionString?.() ?? ''} and opentype.js 2.0.0, over ${rows.length} bundled font files, in ${seconds.toFixed(1)} s in Node.`,
-  'A measurement only: nothing in the app changed. Coordinates are in font units.',
+  "A measurement only. opentype.js's outlines are taken as glyphOutline.ts takes them. Coordinates are in font units.",
   '',
   '## Totals',
   '',
@@ -267,9 +291,10 @@ const lines = [
   '| --- | ---: |',
   ...Object.entries(kindTotals).map(([kind, count]) => `| ${kind} | ${count} |`),
   '',
-  `Of the glyphs moved as a whole, ${movedByBearing} are moved across by exactly their hmtx left side bearing less their glyf xMin: ` +
-    'HarfBuzz puts a TrueType glyph where its left side bearing says, opentype.js where its glyf coordinates say. ' +
-    'Which of the two the canvas draws is not measured here.',
+  'opentype.js keeps a TrueType glyph where its glyf coordinates put it; HarfBuzz and the browsers put it where its ' +
+    'hmtx left side bearing says. Since B17, glyphOutline.ts moves the outline across by the bearing less the glyf xMin, ' +
+    'and so does this comparison. ' +
+    `Of the glyphs still moved as a whole, ${movedByBearing} are moved by exactly that amount again.`,
   '',
   '## Examples, three of each kind',
   '',
