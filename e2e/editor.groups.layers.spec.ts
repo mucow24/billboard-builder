@@ -554,7 +554,7 @@ test.describe('editor group layers and inspector flows', () => {
     ]);
   });
 
-  test('keeps group actions disabled for mixed-parent selections built through real browser interaction', async ({
+  test('GD-11 keeps group actions disabled for mixed-parent selections built through real browser interaction', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([

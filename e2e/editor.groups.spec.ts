@@ -139,7 +139,7 @@ async function marqueeSelectPair(page: Page) {
 
 
 test.describe('editor groups', () => {
-  test('KB-05 GD-11 GD-12 GD-13 groups and ungroups sibling nodes through the real toolbar and keyboard flows', async ({
+  test('KB-05 groups and ungroups sibling nodes through the real toolbar and keyboard flows', async ({
     page,
   }) => {
     const alpha = createRectangleFixture({
@@ -438,6 +438,7 @@ test.describe('editor groups', () => {
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toHaveCount(0);
     expect(hasGroupOverlay(stageDebug)).toBe(false);
     expect(hasShapeHandles(stageDebug)).toBe(true);
+    expect(stageDebug.lastDrilldownSource).toBe('item-hit');
     expect(hasLineHandles(stageDebug)).toBe(false);
     expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
   });
@@ -536,10 +537,14 @@ test.describe('editor groups', () => {
     await openLayersTab(page);
     await expectActiveLayerLabel(page, 'Fallback Group');
 
-    // This point misses the rendered stroke but remains inside the line's
-    // descendant-resolvable bounds, so the stage-surface drill-in path owns it.
-    await doubleClickCanvas(page, { x: 320, y: 228 });
+    // This point is inside the line's padded box but about 54 canvas units off
+    // its stroke, outside the corridor a press on the line takes (12 screen
+    // pixels), and away from the group frame's handles, so no item takes the
+    // press and the stage-surface drill-in path owns it. (320,228), 24 units
+    // off, was inside the corridor and went through the item-hit path.
+    await doubleClickCanvas(page, { x: 190, y: 278 });
     const stageDebug = await readState(page);
+    expect(stageDebug.lastDrilldownSource).toBe('stage-surface');
 
     await openLayersTab(page);
     await expectActiveLayerLabel(page, 'Line');

@@ -162,7 +162,7 @@ test.describe('editor shortcuts', () => {
     });
   });
 
-  test('KB-02 KB-03 KB-06 KB-07 KB-12 nudges, duplicates, deletes, undoes, redoes, and ignores invalid group shortcuts on a single rectangle', async ({ page }) => {
+  test('KB-02 KB-03 KB-06 KB-07 KB-12 GD-12 GD-13 nudges, duplicates, deletes, undoes, redoes, and ignores invalid group shortcuts on a single rectangle', async ({ page }) => {
     const rectangle = createRectangleFixture({
       id: 'nudge-shape',
       x: 180,
@@ -389,7 +389,7 @@ test.describe('editor shortcuts', () => {
     ]);
   });
 
-  test('KB-02 KB-03 KB-06 KB-07 KB-12 nudges, duplicates, deletes, undoes, and redoes grouped nodes as whole subtrees', async ({
+  test('KB-02 KB-03 KB-06 KB-07 KB-12 GD-12 GD-13 nudges, duplicates, deletes, undoes, and redoes grouped nodes as whole subtrees', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([

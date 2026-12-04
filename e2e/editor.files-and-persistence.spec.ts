@@ -165,8 +165,6 @@ async function expectPersistProbeFamilyRestored(
 }
 
 test.describe('editor file and persistence flows', () => {
-  test.describe.configure({ mode: 'serial' });
-
   test('FL-05 uploads images and fonts through the real hidden file inputs', async ({ page }) => {
     await openFreshEditor(page);
 

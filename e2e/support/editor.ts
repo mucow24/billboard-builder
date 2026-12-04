@@ -1009,7 +1009,7 @@ export async function selectTool(page: Page, name: string) {
 
 export async function openLayersTab(page: Page) {
   const tabBody = page.getByTestId('layers-tab-body');
-  if (await tabBody.isVisible().catch(() => false)) {
+  if (await tabBody.isVisible()) {
     return;
   }
   await page.getByRole('tab', { name: /Layers/ }).click();
@@ -1017,7 +1017,7 @@ export async function openLayersTab(page: Page) {
 
 export async function openPropertiesTab(page: Page) {
   const tabBody = page.getByTestId('properties-tab-body');
-  if (await tabBody.isVisible().catch(() => false)) {
+  if (await tabBody.isVisible()) {
     return;
   }
   await page.getByRole('tab', { name: 'Properties' }).click();
@@ -1025,7 +1025,7 @@ export async function openPropertiesTab(page: Page) {
 
 export async function openFavoritesTab(page: Page) {
   const tabBody = page.getByTestId('favorites-tab-body');
-  if (await tabBody.isVisible().catch(() => false)) {
+  if (await tabBody.isVisible()) {
     return;
   }
   await page.getByRole('tab', { name: /Favorites/ }).click();

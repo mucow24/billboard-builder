@@ -282,6 +282,10 @@ test.describe('editor canvas entrypoints', () => {
     await clickEmptyCanvas(page, { x: 920, y: 920 });
     await dragEmptyCanvas(page, { x: 920, y: 920 }, { x: 920, y: 920 }, { steps: 1 });
     await expectNoActiveSelection(page);
+    // CS-11: the press and release that did not move leave no marquee behind.
+    const afterStill = await readState(page);
+    expect(afterStill.sessionKind).toBeNull();
+    expect(afterStill.mounted).not.toContain('marquee-preview');
 
     // CS-12: clicking on a locked item (rendered but eventMode='none')
     // passes through to the empty canvas — no selection.

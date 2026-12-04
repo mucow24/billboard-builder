@@ -159,15 +159,15 @@ test.describe('canvas selection and drag gestures', () => {
     await clickItem(page, 'outer-c');
     await expect(outerRow).toHaveClass(/active/);
     const resizeStart = await readLeafPositions(page);
-    // Where the handle is now, if it is drawn at all (once the fix is in it
-    // is not, and the group is still where its handle was noted).
-    await realDrag((await readState(page)).groupHandleViewportPoints?.['bottom-right'] ?? resizeHandle, 80, 60);
+    // The locked group draws no handle (checked above), so the press lands
+    // where the handle was before the lock.
+    await realDrag(resizeHandle, 80, 60);
     expect.soft(await readLeafPositions(page), 'group resize').toEqual(resizeStart);
 
     await clickItem(page, 'outer-c');
     await expect(outerRow).toHaveClass(/active/);
     const rotateStart = await readLeafPositions(page);
-    await realDrag((await readState(page)).groupRotaterViewportPoint ?? rotater, 120, 40);
+    await realDrag(rotater, 120, 40);
     expect.soft(await readLeafPositions(page), 'group rotate').toEqual(rotateStart);
 
     // The gestures left no undo steps: the first undo takes back the lock.

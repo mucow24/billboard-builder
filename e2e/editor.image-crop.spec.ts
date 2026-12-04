@@ -1142,12 +1142,6 @@ test.describe('Image removed during crop mode', () => {
       height: Number(pasted.height),
     };
     await openLayersTab(page);
-    // The paste leaves the image selected. Deselect it first: a click on a
-    // selected item commits a move even when nothing moved (bug #106), which
-    // would be the step Ctrl+Z undoes.
-    const empty = await canvasPointToPage(page, { x: 900, y: 900 });
-    await page.mouse.click(empty.x, empty.y);
-    await expect(page.getByTestId(`layers-row-${String(pasted.id)}`)).not.toHaveClass(/active/);
     await enterCropModeFromCanvas(page, box);
 
     await page.keyboard.press('ControlOrMeta+z');
