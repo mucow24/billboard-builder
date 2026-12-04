@@ -161,6 +161,7 @@ const CORPUS: CorpusEntry[] = [
     ' ',
     'a b',
     `a${cp(0xa0)}b`,
+    `a${cp(0x09)}b`,
     `a${cp(0x2009)}b`,
     `a${cp(0x3000)}b`,
     `a${cp(0x200b)}b`,

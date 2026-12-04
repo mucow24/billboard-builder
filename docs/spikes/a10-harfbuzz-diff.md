@@ -188,6 +188,25 @@ the PR's description:
   cannot be fetched, the export is refused with a message to check the
   connection and export again; if its JavaScript did not import, which the
   browser does not retry, the message says to reload the page.
+- **PR 6b's two rules hold on the HarfBuzz path**, with no change to
+  `shape.ts` or to the safety net's classes:
+  - *A tab is drawn as the font's space.* `shapeText` gives HarfBuzz ASCII
+    white space as U+0020 (`ASCII_WHITESPACE`), so a tab shapes as a
+    space; where it is left to its own glyph, `glyphsPath` draws it as the
+    font's space (`drawnCharacter`). Pinned on the shaper by
+    `svgText.test.ts` ("outlines a tab as the font's space", Jersey 10
+    Charted, through the export), `outlineText.test.ts` (now run with
+    HarfBuzz and with the port) and `shape.test.ts` (ASCII white space).
+  - *Default ignorables, and a space or tab the font lacks, draw nothing.*
+    `shapeText` has HarfBuzz remove default ignorables and gives them no
+    glyph, and gives a space the font lacks none either; a character left
+    to its own glyph goes through `drawsNothing` in `glyphsPath`. Pinned by
+    `svgText.test.ts` ("outlines nothing for a space or a tab the font has
+    no glyph for", the fi ligature around a soft hyphen or a joiner),
+    `outlineText.test.ts` with HarfBuzz, and `shape.test.ts`.
+  The safety net's model of what each path draws now follows `glyphsPath`
+  (nothing where `drawsNothing`, a tab as the space), and the corpus gains
+  "a, tab, b"; a tab differs between the paths nowhere.
 - **Newly refused** (decision 13), with "You can still export as PNG.": text
   with right-to-left characters, which came out mirrored, and characters
   that neither the text's font nor the emoji fallback has a glyph for, which

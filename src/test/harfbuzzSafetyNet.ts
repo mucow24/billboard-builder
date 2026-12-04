@@ -33,7 +33,7 @@ import { layoutText } from '../editor/text/layoutText';
 import { outlineText } from '../editor/text/outlineText';
 import { createShapingFont } from '../editor/text/shape';
 import type { HarfBuzz } from '../editor/text/shaper';
-import { lineSubstitutions } from '../editor/text/svgTextGlyphs';
+import { drawsNothing, lineSubstitutions } from '../editor/text/svgTextGlyphs';
 import type { OutlineFont } from '../editor/text/types';
 import { bundledFontFiles, type Category, corpusOf, showText } from './harfbuzzDiff';
 import { fakeMeasurer } from './svgExportFakes';
@@ -144,6 +144,7 @@ const DEVANAGARI = /\p{Script=Devanagari}/u;
 const PORT_SCRIPT = /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Armenian}\p{Script=Georgian}]/u;
 const NEUTRAL = /[\p{Script=Common}\p{Script=Inherited}]/u;
 const COMBINING_GRAPHEME_JOINER = String.fromCodePoint(0x34f);
+const TAB = String.fromCharCode(0x09);
 
 function bytesOf(file: string): ArrayBuffer {
   const buffer = readFileSync(resolve('src/assets/fonts', file));
@@ -174,7 +175,10 @@ function pensOf(text: string, letterSpacing: number): number[] {
 /**
  * The glyphs `font` draws for `text` as the exporter places them: each
  * character at its pen position, measured by the fake measurer, and the
- * glyphs a font puts in its place relative to that.
+ * glyphs a font puts in its place relative to that. A character left to its
+ * own glyph is drawn as `glyphsPath` draws it: nothing where it draws nothing
+ * (`drawsNothing`: a default ignorable, a space or tab the font lacks), and a
+ * tab as the font's space.
  */
 function drawnGlyphs(
   font: OutlineFont,
@@ -186,7 +190,10 @@ function drawnGlyphs(
   const substitutions = lineSubstitutions(font, text, letterSpacing);
   return Array.from(text).flatMap((ch, char) => {
     const entry = substitutions?.[char];
-    if (!entry) return [{ glyph: ownGlyph(ch), char, x: pens[char], y: 0 }];
+    if (!entry) {
+      if (drawsNothing(font, ch)) return [];
+      return [{ glyph: ownGlyph(ch === TAB ? ' ' : ch), char, x: pens[char], y: 0 }];
+    }
     return entry.map(({ glyph, x, y }) => ({ glyph, char, x: pens[char] + x, y }));
   });
 }

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import { createTextItem } from '../document/documentDefaults';
 import { getRenderBox } from '../geometry/renderBox';
@@ -9,6 +9,8 @@ import { parsePathData } from '../../test/svgPathData';
 import { parseOutlineFont } from './glyphOutline';
 import { layoutText } from './layoutText';
 import { outlineShapes } from './outlineText';
+import { createShapingFont } from './shape';
+import { type HarfBuzz, loadShaper } from './shaper';
 import type { FontOutlineProvider } from './types';
 
 const ZWJ = String.fromCodePoint(0x200d);
@@ -20,7 +22,9 @@ const SOFT_HYPHEN = String.fromCodePoint(0xad);
  * bold text in a family without a bold file.
  */
 function fakedBoldOutlineContours(file: string, text: string): number {
-  const font = parseOutlineFont(loadBundledFontBytes(file))!;
+  const bytes = loadBundledFontBytes(file);
+  // Glyphs from HarfBuzz, as the app reads its fonts, or from the GSUB port until A11 deletes it.
+  const font = (hb ? parseOutlineFont(bytes, () => createShapingFont(hb!, bytes)) : parseOutlineFont(bytes))!;
   const fonts: FontOutlineProvider = {
     getOutlineFont: () => ({ ok: true, font, synthetic: { bold: true, italic: false } }),
   };
@@ -29,7 +33,17 @@ function fakedBoldOutlineContours(file: string, text: string): number {
   return shapes.reduce((total, shape) => total + parsePathData(shape.d).filter((command) => command.type === 'M').length, 0);
 }
 
-describe("the canvas's faked-bold outline", () => {
+/** The shaper the fonts are read with; undefined for the port. */
+let hb: HarfBuzz | undefined;
+
+describe.each([
+  ['with HarfBuzz', true],
+  ['with the GSUB port', false],
+])("the canvas's faked-bold outline, %s", (_, shaped) => {
+  beforeAll(async () => {
+    hb = shaped ? await loadShaper() : undefined;
+  });
+
   it.each(['Albertus MT Std Regular.otf', 'AROW.otf', 'Barlow-Regular.ttf'])(
     'outlines nothing for a joiner or a soft hyphen in %s',
     (file) => {

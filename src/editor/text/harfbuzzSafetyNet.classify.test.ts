@@ -27,6 +27,12 @@ function planted(glyphs: ExportGlyphs, char: number, plant: (glyph: DrawnGlyph) 
   return { ...glyphs, after };
 }
 
+/** `glyphs` with the port drawing character `char`'s own glyph at its pen, as it did before PR 6b. */
+function withOwnGlyph(glyphs: ExportGlyphs, char: number): ExportGlyphs {
+  const glyph = glyphs.ownGlyph(Array.from(glyphs.text)[char]);
+  return { ...glyphs, before: [...glyphs.before, { glyph, char, x: glyphs.pens[char], y: 0 }] };
+}
+
 // The five changes the planning session's checker planted, which the first
 // classifier filed under declared classes: each must come out undeclared.
 describe('the safety net classifier', () => {
@@ -48,16 +54,25 @@ describe('the safety net classifier', () => {
     expect(classifyExport(planted(glyphs, 9, () => null))).toBe('UNDECLARED');
   });
 
+  // Since PR 6b the port draws no hyphen and no box for these either; the
+  // tests put them back on its side, as it drew them before.
   it('does not take a moved glyph in f, soft hyphen, i for no ink', () => {
-    const glyphs = exportGlyphsFor(hb, 'Albertus MT Std Regular.otf', `f${SOFT_HYPHEN}i`);
+    const glyphs = withOwnGlyph(exportGlyphsFor(hb, 'Albertus MT Std Regular.otf', `f${SOFT_HYPHEN}i`), 1);
     expect(classifyExport(glyphs)).toBe('no ink');
     expect(classifyExport(planted(glyphs, 0, (glyph) => ({ ...glyph, x: glyph.x + 0.1 })))).toBe('UNDECLARED');
   });
 
   it('does not take a 0.3 em vertical move in a, thin space, b for no ink', () => {
-    const glyphs = exportGlyphsFor(hb, 'AROW.otf', `a${THIN_SPACE}b`);
+    const glyphs = withOwnGlyph(exportGlyphsFor(hb, 'AROW.otf', `a${THIN_SPACE}b`), 1);
     expect(classifyExport(glyphs)).toBe('no ink');
     expect(classifyExport(planted(glyphs, 2, (glyph) => ({ ...glyph, y: glyph.y + 0.3 })))).toBe('UNDECLARED');
+  });
+
+  // PR 6b: a tab is drawn as the font's space on both paths, so there is nothing to classify.
+  it('finds no difference at a tab, drawn as the font space on both paths', () => {
+    const glyphs = exportGlyphsFor(hb, 'Jersey-10-Charted-Regular.ttf', `x${cp(0x09)}y`);
+    expect(glyphs.after).toEqual(glyphs.before);
+    expect(glyphs.after.find(({ char }) => char === 1)?.glyph).toBe(glyphs.ownGlyph(' '));
   });
 
   it('files a mark moved to its anchor, and a ligature before a mark the font lacks', () => {
