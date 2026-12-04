@@ -306,6 +306,8 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      // useCanvasTexture takes a callback and its deps as useMemo does.
+      'react-hooks/exhaustive-deps': ['warn', { additionalHooks: '^useCanvasTexture$' }],
       'react-refresh/only-export-components': [
         'warn',
         { allowConstantExport: true },
