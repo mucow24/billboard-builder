@@ -3,7 +3,9 @@ import { perFontsVersion } from '../fonts/fontRegistry';
 import { getRenderableCanvasFontDeclaration } from '../fonts/fontStyles';
 import { measureFirstBaseline } from './textBaseline';
 import { inkWidthOf } from './textMeasurement';
-import type { TextMeasure } from './types';
+import type { TextInk, TextMeasure } from './types';
+
+const finiteOrZero = (value: number): number => (Number.isFinite(value) ? value : 0);
 
 /**
  * The size `drawsBoldAsRegular` draws its sample at, and the side of the canvas
@@ -52,6 +54,16 @@ export function createCanvasTextMeasurer(): TextMeasure {
     measureInkWidth(item: TextCanvasItem, text: string): number {
       ctx.font = getRenderableCanvasFontDeclaration(item);
       return inkWidthOf(ctx.measureText(text));
+    },
+    measureInk(item: TextCanvasItem, text: string): TextInk {
+      ctx.font = getRenderableCanvasFontDeclaration(item);
+      const metrics = ctx.measureText(text);
+      return {
+        left: finiteOrZero(metrics.actualBoundingBoxLeft),
+        right: finiteOrZero(metrics.actualBoundingBoxRight),
+        ascent: finiteOrZero(metrics.actualBoundingBoxAscent),
+        descent: finiteOrZero(metrics.actualBoundingBoxDescent),
+      };
     },
     syntheticBoldAdvance(item: TextCanvasItem, sample: string): number {
       ctx.font = getRenderableCanvasFontDeclaration(item);

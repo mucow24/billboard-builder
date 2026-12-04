@@ -15,6 +15,8 @@ import type { FontOutlineProvider, OutlineFont, TextMeasure } from '../editor/te
 export const fakeMeasurer: TextMeasure = {
   measureWidth: (_item, text) => text.length * 10,
   measureInkWidth: () => 0,
+  // The ink of a row of glyph boxes: from the pen to the advance, 8px up and 2px down.
+  measureInk: (_item, text) => ({ left: 0, right: text.length * 10, ascent: text ? 8 : 0, descent: text ? 2 : 0 }),
   syntheticBoldAdvance: () => 0,
   drawsBoldAsRegular: () => false,
   firstBaseline: () => 8,
