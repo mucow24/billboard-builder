@@ -5,19 +5,20 @@
  * (`text/vectorTextOutline`) and the measured height of a text box
  * all take their layout from `layoutText`; the glyphs come from `outlineText`.
  *
- * The layout follows one of two rules, today's two:
+ * The layout follows one of two rules, which break and align lines alike:
  *
  * - `plain`, for text without tags, underline or strikethrough: the lines
- *   Pixi draws (`layoutWrappedText`), each one fragment, aligned by the larger
- *   of its advance and its ink width plus the letter spacing between its
- *   graphemes, as Pixi aligns a line.
+ *   Pixi draws (`layoutWrappedText`), each one fragment.
  * - `tagged`, for text with tags (see `document/richText`) or with an
- *   underline or a strikethrough: the fragments of `layoutRichText`, a line
- *   aligned by the advances of its fragments.
+ *   underline or a strikethrough: the fragments of `layoutRichText`.
+ *
+ * Under both, a line is aligned by the larger of its advance and its ink width,
+ * plus the letter spacing between its graphemes, as Pixi aligns a line; the ink
+ * of a tagged line runs from the leftmost ink of its fragments to the rightmost.
  *
  * Under both, the block of lines is aligned vertically by its exact height,
- * `lines * fontSize * lineHeight`, where the height of a text box is rounded
- * up (`measureWordWrappedTextBlockHeight`).
+ * `lines * fontSize * lineHeight`, on the canvas as well (it draws this layout);
+ * only the height of a text box is rounded up (`measureTextBlockHeight`).
  *
  * Everything here is plain data: numbers, strings and the runs of
  * `document/richText`.
@@ -190,7 +191,11 @@ function taggedLines(
   const runItems = new Map(runs.map((run) => [run, richTextRunItem(item, run)]));
   return layoutRichText(runs, contentWidth, item.letterSpacing, (text, run) => {
     const runItem = runItems.get(run) ?? item;
-    return { advance: measure.measureWidth(runItem, text), ink: measure.measureInkWidth(runItem, text) };
+    return {
+      advance: measure.measureWidth(runItem, text),
+      ink: measure.measureInkWidth(runItem, text),
+      inkLeft: measure.measureInkLeft(runItem, text),
+    };
   });
 }
 

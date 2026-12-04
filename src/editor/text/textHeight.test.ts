@@ -5,7 +5,12 @@ import type { TextCanvasItem } from '../document/documentTypes';
 import { fakeMeasurer } from '../../test/svgExportFakes';
 import { FAKE_ADVANCE_PER_EM } from '../../test/fakeCanvasContext';
 import { inkWidthOf } from './textMeasurement';
-import { measureTextBlockHeight, measureWordWrappedTextBlockHeight, measureWordWrappedTextHeight } from './textHeight';
+import { layoutText } from './layoutText';
+import {
+  measureTextBlockHeight,
+  measureWordWrappedTextBlockHeight,
+  measureWordWrappedTextHeight,
+} from './textHeight';
 import type { TextMeasure } from './types';
 
 describe('text measurement', () => {
@@ -194,6 +199,30 @@ describe('text measurement', () => {
     expect(heightOf(`alpha${String.fromCharCode(10)}`)).toBe(20);
     expect(heightOf(`alpha${String.fromCharCode(13)}`)).toBe(20);
     expect(heightOf(`alpha${String.fromCharCode(10)}beta`)).toBe(20);
+  });
+
+  // Decision 9: the canvas places middle- and bottom-aligned lines by the
+  // exact height of the block, as the SVG export does, not by the box's whole-px height.
+  it('puts the top of the lines where the exact height of the block puts them', () => {
+    // Three lines 11.5 px apart: 34.5 px of text in a box 100 px tall.
+    const box = { width: 320, height: 100 };
+    const text = (overrides: Partial<TextCanvasItem>) =>
+      createTextItem({
+        text: 'a\nb\nc',
+        fontSize: 10,
+        lineHeight: 1.15,
+        padding: { top: 0, right: 0, bottom: 0, left: 0 },
+        ...overrides,
+      });
+    const topOf = (item: TextCanvasItem) => layoutText(item, box, fakeMeasurer).lines[0].top;
+
+    expect(topOf(text({ verticalAlign: 'top' }))).toBe(0);
+    expect(topOf(text({ verticalAlign: 'middle' }))).toBeCloseTo(32.75, 9);
+    expect(topOf(text({ verticalAlign: 'bottom' }))).toBeCloseTo(65.5, 9);
+    // With padding, inside it.
+    expect(topOf(text({ verticalAlign: 'bottom', padding: { top: 4, right: 0, bottom: 6, left: 0 } }))).toBeCloseTo(59.5, 9);
+    // Tagged or not.
+    expect(topOf(text({ verticalAlign: 'bottom', text: 'a\n<b>b</b>\nc' }))).toBeCloseTo(65.5, 9);
   });
 
   // Underlined text is laid out as tagged text is, and breaks into the same lines.

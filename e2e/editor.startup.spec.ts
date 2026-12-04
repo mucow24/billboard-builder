@@ -39,6 +39,17 @@ async function expectSavedCanvasLayers(page: Page, names: string[]) {
     .toEqual(names);
 }
 
+/**
+ * The Web Locks client id of the page that holds the editor's lock
+ * (`EDITOR_TAB_LOCK_NAME` in src/app/editorTabLock.ts), or null while none does.
+ */
+async function editorLockHolder(page: Page): Promise<string | null> {
+  return page.evaluate(async () => {
+    const { held = [] } = await navigator.locks.query();
+    return held.find((lock) => lock.name === 'billboard-builder-editor')?.clientId ?? null;
+  });
+}
+
 /** A row of the Layers tab, which labels a shape by its kind. */
 function layerRow(page: Page, name: string) {
   return page.getByRole('button', { name, exact: true });
@@ -298,11 +309,26 @@ test.describe('editor startup', () => {
       }).observe(document, { childList: true, subtree: true });
     });
     await openFreshEditor(page);
+    let holder = await editorLockHolder(page);
+    expect(holder).not.toBeNull();
 
+    // The notice is shown only if the lock is not the page's within the delay
+    // after the app mounts, so a reload has had its chance to show it once the
+    // reloaded page holds the lock, which it takes before it reads anything.
+    // Each reload waits for that, and no longer: waiting for the whole editor
+    // (its fonts, the canvas renderer) after each one made this eleven full
+    // startups, one of which outlasted the wait on a busy machine.
     for (let reload = 0; reload < 10; reload += 1) {
       await page.reload();
-      await waitForEditor(page);
+      const previous = holder;
+      await expect
+        .poll(async () => {
+          holder = await editorLockHolder(page);
+          return holder !== null && holder !== previous;
+        }, { message: 'waiting for the reloaded page to hold the editor lock' })
+        .toBe(true);
     }
+    await waitForEditor(page);
 
     expect(await page.evaluate(() => sessionStorage.getItem('bb-e2e-startup-notice-seen'))).toBeNull();
   });

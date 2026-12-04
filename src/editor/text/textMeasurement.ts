@@ -22,9 +22,18 @@ import type { PixiWrap, TextWidths } from './textLineBreaking';
 export function inkWidthOf(
   metrics: Pick<TextMetrics, 'actualBoundingBoxLeft' | 'actualBoundingBoxRight'>,
 ): number {
-  const left = Number.isFinite(metrics.actualBoundingBoxLeft) ? metrics.actualBoundingBoxLeft : 0;
+  const left = inkLeftOf(metrics);
   const right = Number.isFinite(metrics.actualBoundingBoxRight) ? metrics.actualBoundingBoxRight : 0;
   return left + right;
+}
+
+/**
+ * How far the ink of a measured text reaches left of the pen
+ * (`actualBoundingBoxLeft`), negative when it starts right of it; 0 where the
+ * browser does not report it, as in `inkWidthOf`.
+ */
+export function inkLeftOf(metrics: Pick<TextMetrics, 'actualBoundingBoxLeft'>): number {
+  return Number.isFinite(metrics.actualBoundingBoxLeft) ? metrics.actualBoundingBoxLeft : 0;
 }
 
 /**

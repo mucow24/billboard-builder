@@ -131,15 +131,15 @@ const VignetteGeneratorParamsSchema = z.object({
   intensity: z.number().min(0).max(1),
 });
 
-// A missing type is off. A Shape Types toggle on two selected Shapes layers
-// used to save only the type it turned as the whole set, and a type left out
-// was not drawn, so off opens such a file looking as it was saved.
+// A type may be missing: a Shape Types toggle on two selected Shapes layers
+// used to save only the type it turned as the whole set. The normalizer turns
+// a missing type off, so such a file opens looking as it was saved.
 const ShapeTypesSchema = z.object({
-  rect: z.boolean().default(false),
-  diamond: z.boolean().default(false),
-  triangle: z.boolean().default(false),
-  circle: z.boolean().default(false),
-  bar: z.boolean().default(false),
+  rect: z.boolean().optional(),
+  diamond: z.boolean().optional(),
+  triangle: z.boolean().optional(),
+  circle: z.boolean().optional(),
+  bar: z.boolean().optional(),
 });
 
 const ShapesGeneratorParamsSchema = z.object({

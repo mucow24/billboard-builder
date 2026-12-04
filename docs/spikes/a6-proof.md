@@ -17,10 +17,11 @@ outlines, outline with shadow and tagged text are within their limits.
 **The planning session has since changed the route** (see "Shadow"): plain
 text casts its blurred shadow from the glyphs, one opaque cast per draw as
 Pixi casts it, faded once; tagged and decorated text keep the silhouette
-cast, as today. A scratch run of that kind of cast put every shadow cell
-within 6/255. The new route is not measured yet: the shadow classes are
-re-run once the new shadow cells are in the matrix. The limit of 18 stands
-for anything still on the silhouette route.
+cast, as today. **Measured on that route, every shadow class is within its
+limit** (see "Shadow route, measured"): plain blurred shadows at most 6/255,
+outline with shadow 2, see-through without overlapping casts 3, the three
+overlap cells 5 at most, tagged shadows 0 to 2 below resolution 6 and 7 at
+6. The limit of 18 stands for anything still on the silhouette route.
 
 **Export > PNG.** With the sprite's frame set to today's quad, rotated text
 differs by up to 2/255 (limit 1) and minified text by up to 7/255 (limit 3),
@@ -174,6 +175,48 @@ Step 0.11's table has the silhouette route at 57/255 at resolutions 1 and
 the limit was taken from (see "Erratum" below). Unblurred shadows, drawn as
 the ink again at the offset, are identical.
 
+### Shadow route, measured
+
+One text-cells run at `e96526d` with the kit of `7e3691c` (which draws tagged
+text's shadow sprite on Pixi's side), the plug-in
+`docs/spikes/a6-proof/rasteriseTextCell.ts`, over the 23 cells of the shadow,
+shadow-overlap, tagged-shadow and outline-with-shadow classes at all ten
+resolutions (230 cell-resolutions, none missing; same machine). Largest
+difference out of 255:
+
+| Class (limit) | Cell | 1 | 1.25 | 1.5 | 1.875 | 2 | 2.5 | 3 | 3.75 | 4 | 6 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Plain blurred (6) | shadow-blur-14 | 6 | 5 | 5 | 5 | 5 | 6 | 6 | 6 | 6 | 6 |
+| | shadow-blur-24 | 4 | 4 | 4 | 4 | 4 | 4 | 4 | 4 | 4 | 4 |
+| | shadow-blur-48 | 3 | 3 | 2 | 2 | 2 | 3 | 2 | 2 | 2 | 2 |
+| | shadow-blur-100 | 1 | 3 | 3 | 1 | 1 | 3 | 3 | 3 | 1 | 3 |
+| | shadow-blur-albertus-48 | 3 | 4 | 3 | 3 | 3 | 4 | 3 | 3 | 3 | 3 |
+| | shadow-blur-instrument-48 | 3 | 4 | 4 | 3 | 3 | 4 | 4 | 3 | 3 | 4 |
+| | shadow-up-left-24 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| | shadow-up-left-48 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
+| | shadow-blur2-offset6-48 | 0 | 1 | 0 | 0 | 0 | 1 | 1 | 0 | 0 | 1 |
+| | shadow-blur2-offset3-48 | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 1 |
+| | shadow-spaced-48 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| See-through, no overlapping casts (3) | shadow-see-through-24 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
+| | shadow-see-through-48 | 1 | 2 | 2 | 1 | 1 | 2 | 2 | 1 | 1 | 2 |
+| | shadow-blur2-see-through-up-left-48 | 1 | 2 | 1 | 1 | 1 | 2 | 1 | 1 | 1 | 1 |
+| Unblurred | shadow-offset-24, -48 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Outline with shadow (about 2) | outline-shadow-24 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
+| | outline-shadow-48 | 0 | 2 | 2 | 0 | 0 | 2 | 2 | 0 | 0 | 2 |
+| Shadow overlap (declared, measured) | shadow-overlap-lines-48 | 2 | 3 | 3 | 1 | 1 | 2 | 3 | 1 | 1 | 3 |
+| | shadow-overlap-spaced-48 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| | shadow-overlap-script-48 | 4 | 4 | 4 | 4 | 4 | 5 | 5 | 5 | 4 | 5 |
+| Tagged, silhouette route (near 0) | tagged-shadow-opaque-48 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 7 |
+| | tagged-shadow-see-through-48 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 2 | 1 | 6 |
+
+The declared change, a see-through shadow of plain text where separate casts
+overlap, measures at most 5/255 in the matrix's three overlap cells (lines
+at line height 0.8, letter spacing 12 at opacity 0.5, a script face with
+swashes at 0.5). The tagged shadows are 0 to 2 up to resolution 4 and 6 and 7
+at resolution 6, where today's shadow image and ours are both cast from a
+silhouette but the fragments in today's are Pixi's own textures put on whole
+texels.
+
 ### Outline with shadow, tagged
 
 `outline-shadow-24` and `-48`: 18 to 30/255. Tagged: `tag-bold-italic-100`
@@ -290,7 +333,4 @@ sentences should read, in "Why the failing classes fail":
 > diagnostic). Cast from the glyphs, every shadow cell is within 6/255; ...
 
 and in "Numbers for decisions 8 to 11": "Shadowed, design route (one cast
-from a silhouette): up to 57/255 blurred, 24 see-through, ...". The file is
-not on this branch yet, so the correction waits until this branch has main:
-on this lane the docs test would fail on the proof kit's paths and scripts
-the report names.
+from a silhouette): up to 57/255 blurred, 24 see-through, ...". Both are applied to the report on this branch (it came with main).

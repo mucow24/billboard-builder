@@ -2,7 +2,7 @@ import type { TextCanvasItem } from '../document/documentTypes';
 import { perFontsVersion } from '../fonts/fontRegistry';
 import { getRenderableCanvasFontDeclaration } from '../fonts/fontStyles';
 import { measureFirstBaseline } from './textBaseline';
-import { inkWidthOf } from './textMeasurement';
+import { inkLeftOf, inkWidthOf } from './textMeasurement';
 import type { TextInk, TextMeasure } from './types';
 
 const finiteOrZero = (value: number): number => (Number.isFinite(value) ? value : 0);
@@ -64,6 +64,10 @@ export function createCanvasTextMeasurer(): TextMeasure {
         ascent: finiteOrZero(metrics.actualBoundingBoxAscent),
         descent: finiteOrZero(metrics.actualBoundingBoxDescent),
       };
+    },
+    measureInkLeft(item: TextCanvasItem, text: string): number {
+      ctx.font = getRenderableCanvasFontDeclaration(item);
+      return inkLeftOf(ctx.measureText(text));
     },
     syntheticBoldAdvance(item: TextCanvasItem, sample: string): number {
       ctx.font = getRenderableCanvasFontDeclaration(item);

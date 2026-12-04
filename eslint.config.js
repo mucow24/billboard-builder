@@ -59,6 +59,16 @@ export const pixiDebt = [
 
 export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
 
+// Files that still import Pixi's text (pixiTextNames), relative to the
+// repository root. The list may only shrink, as above.
+export const pixiTextDebt = [
+  // TEMPORARY until A7's proof report is taken: the proof kit's text-cells
+  // reference, Pixi's generator drawing the Pixi texts of a checkout from
+  // before A7 (docs/proof-kit.md). Since A7 the stage has none to draw.
+  'src/editor/rendering/stage/exportCapture.ts',
+  'src/editor/rendering/stage/textCellRaster.ts',
+];
+
 // Pixi's text: its text objects, their styles, metrics and layout helpers. Text
 // is drawn by the text rasteriser (src/editor/text/textRaster.ts) and shown as
 // a sprite (stage/PixiTextSprite.tsx), so nothing imports these, even where
@@ -331,6 +341,7 @@ export default tseslint.config(
   {
     // Where Pixi may be imported, its text may not (see pixiTextNames).
     files: ['src/editor/rendering/stage/**', ...pixiDebt],
+    ignores: pixiTextDebt,
     rules: {
       'no-restricted-imports': [
         'error',

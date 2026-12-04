@@ -72,7 +72,23 @@ function tickets() {
   }
 }
 
-async function until(check, what, timeoutMs = 8_000) {
+/** The state of each ticket in the queue folder ("waiting", "running"), sorted; a ticket being written reads as "unreadable". */
+function ticketStates() {
+  return tickets()
+    .map((name) => {
+      try {
+        return JSON.parse(readFileSync(join(dir, name), "utf-8")).state;
+      } catch {
+        return "unreadable";
+      }
+    })
+    .sort();
+}
+
+// Ceilings, not delays: each wait returns as soon as its condition holds. They
+// are generous because every test run starts PowerShell process queries, which
+// take many seconds when the machine is busy (a gate beside eight test runs).
+async function until(check, what, timeoutMs = 45_000) {
   const deadline = Date.now() + timeoutMs;
   while (!check()) {
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
@@ -128,7 +144,18 @@ describe("e2e queue", () => {
     const releaseB = join(work, "release-b");
     const a = start("run", "a", `until:${releaseA}`);
     const b = start("run", "b", `until:${releaseB}`);
-    await until(() => /waiting at position 2 of 2/.test(a.output() + b.output()), "one run to queue behind the other");
+    // Wait on the queue itself: one ticket running and the other waiting. The
+    // waiting run's first line may say the holder has "not started yet" (its
+    // ticket was there but not yet marked running), so its output is read
+    // only once the holder runs: it then says who holds the turn.
+    await until(
+      () => ticketStates().join() === "running,waiting",
+      "one run to hold the turn while the other waits",
+    );
+    await until(
+      () => /waiting at position 2 of 2; turn held by/.test(a.output() + b.output()),
+      "the waiting run to name the run holding the turn",
+    );
     writeFileSync(releaseA, "");
     writeFileSync(releaseB, "");
     const [ra, rb] = await Promise.all([a.done, b.done]);
@@ -145,7 +172,7 @@ describe("e2e queue", () => {
     // The one that waited said who held the turn.
     expect(ra.output + rb.output).toMatch(/waiting at position 2 of 2; turn held by .*pid \d+/);
     expect(tickets()).toEqual([]);
-  }, 20_000);
+  }, 90_000);
 
   it("removes tickets of dead runs instead of waiting for them", async () => {
     const gone = spawn(process.execPath, ["-e", ""]);
@@ -169,7 +196,7 @@ describe("e2e queue", () => {
     expect(output).toMatch(/removed dead ticket #2 .*no heartbeat/);
     expect(events().map((e) => e.event)).toEqual(["start", "end"]);
     expect(tickets()).toEqual([]);
-  }, 20_000);
+  }, 90_000);
 
   it("drops a waiting run whose parent process has gone, without running it", async () => {
     const release = join(work, "release");
@@ -185,15 +212,15 @@ describe("e2e queue", () => {
     const waiterPid = JSON.parse(readFileSync(join(dir, waiterTicket), "utf-8")).pid;
 
     middle.child.kill("SIGKILL");
-    await until(() => !tickets().includes(waiterTicket), "the waiter's ticket to go", 5_000);
-    await until(() => !isAlive(waiterPid), "the waiter to exit", 5_000);
+    await until(() => !tickets().includes(waiterTicket), "the waiter's ticket to go", 15_000);
+    await until(() => !isAlive(waiterPid), "the waiter to exit", 15_000);
     expect(events().filter((e) => e.pid === waiterPid).map((e) => e.event)).toEqual(["aborted"]);
     expect(events().find((e) => e.event === "aborted").message).toMatch(/parent process gone; not starting a stale run/);
 
     writeFileSync(release, "");
     expect((await holder.done).code).toBe(0);
     expect(events().some((e) => e.label === "waiter" && e.event === "start")).toBe(false);
-  }, 20_000);
+  }, 90_000);
 
   // The case the rule exists for: an agent's background task is a shell
   // running a script (npm is one) that starts node; stopping the task kills
@@ -225,13 +252,13 @@ describe("e2e queue", () => {
     expect(waiter.ancestors).toContain(shell.pid);
 
     shell.kill("SIGKILL");
-    await until(() => !tickets().includes(waiterTicket), "the waiter's ticket to go", 5_000);
-    await until(() => !isAlive(waiter.pid), "the waiter to exit", 5_000);
+    await until(() => !tickets().includes(waiterTicket), "the waiter's ticket to go", 15_000);
+    await until(() => !isAlive(waiter.pid), "the waiter to exit", 15_000);
     expect(events().filter((e) => e.pid === waiter.pid).map((e) => e.event)).toEqual(["aborted"]);
 
     writeFileSync(release, "");
     expect((await holder.done).code).toBe(0);
-  }, 20_000);
+  }, 90_000);
 
   it("holds new runs while paused and lets them go on resume; status names the holder", async () => {
     const release = join(work, "release");
@@ -262,5 +289,5 @@ describe("e2e queue", () => {
     expect(code, output).toBe(0);
     expect(events().some((e) => e.label === "next" && e.event === "end")).toBe(true);
     expect(cli("status")).toContain("Holder: none");
-  }, 20_000);
+  }, 90_000);
 });

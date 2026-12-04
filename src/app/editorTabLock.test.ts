@@ -46,4 +46,20 @@ describe('holdEditorTabLock', () => {
     );
     warn.mockRestore();
   });
+
+  it('resolves with one warning where the browser has no Web Locks, so the editor still starts', async () => {
+    // An insecure context, such as the dev server opened over http by LAN address.
+    vi.stubGlobal('navigator', { ...navigator, locks: undefined });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await expect(holdEditorTabLock()).resolves.toBeUndefined();
+    // StrictMode's second mount asks again.
+    await expect(holdEditorTabLock()).resolves.toBeUndefined();
+
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      'The editor started without the lock that keeps it to one tab: this browser has no Web Locks here.',
+    );
+    warn.mockRestore();
+    vi.unstubAllGlobals();
+  });
 });

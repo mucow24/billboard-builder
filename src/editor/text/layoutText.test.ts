@@ -52,11 +52,81 @@ describe('layoutText', () => {
     expect(layout.decorations[0]).toMatchObject({ kind: 'underline', x: 0, width: 20, paint: null });
   });
 
-  it('aligns a plain line by its ink where that is wider, a tagged one by its advance', () => {
+  it('aligns a line by its ink where that is wider, tagged or not', () => {
     const leaning: TextMeasure = { ...fakeMeasurer, measureInkWidth: (_item, text) => text.length * 10 + 4 };
 
     expect(layoutText(item({ text: 'ab', align: 'center' }), BOX, leaning).lines[0].left).toBe(38);
-    expect(layoutText(item({ text: 'a<b>b</b>', align: 'center' }), BOX, leaning).lines[0].left).toBe(40);
+    expect(layoutText(item({ text: 'a<b>b</b>', align: 'center' }), BOX, leaning).lines[0].left).toBe(38);
+    expect(layoutText(item({ text: 'ab', align: 'center', underline: true }), BOX, leaning).lines[0].left).toBe(38);
+  });
+
+  // Tags that change only the colour must not move a line: lay out random
+  // texts with colour tags at random places, centred, and expect every line
+  // where the same text without tags puts it.
+  it('aligns random lines with colour tags where they are without', () => {
+    // A font of boxes: advances by character, 10px for any other. A glyph's ink
+    // starts 1px after its pen, a "W"'s at it, and an "f" leans 6px past its
+    // advance; spaces have none. The ink of a text is the box around its glyphs'.
+    const advances = new Map([
+      ['f', 9],
+      ['W', 18],
+      ['-', 6],
+      [' ', 5],
+    ]);
+    const advanceOf = (char: string) => advances.get(char) ?? 10;
+    const inkOf = (text: string) => {
+      let pen = 0;
+      let left = Infinity;
+      let right = -Infinity;
+      for (const char of text) {
+        if (char.trim().length > 0) {
+          left = Math.min(left, pen + (char === 'W' ? 0 : 1));
+          right = Math.max(right, pen + advanceOf(char) + (char === 'f' ? 6 : 0));
+        }
+        pen += advanceOf(char);
+      }
+      return left === Infinity ? { width: 0, left: 0 } : { width: right - left, left: -left };
+    };
+    const boxes: TextMeasure = {
+      ...fakeMeasurer,
+      measureWidth: (_item, text) => [...text].reduce((sum, char) => sum + advanceOf(char), 0),
+      measureInkWidth: (_item, text) => inkOf(text).width,
+      measureInkLeft: (_item, text) => inkOf(text).left,
+    };
+
+    let seed = 20261204;
+    const random = () => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed / 0x7fffffff;
+    };
+    const pick = <T,>(values: readonly T[]) => values[Math.floor(random() * values.length)];
+    const alphabet = ['a', 'a', 'f', 'W', '-', ' ', ' ', '\n'];
+
+    const mismatches: { tagged: string; plain: number[]; rich: number[] }[] = [];
+    for (let run = 0; run < 2000; run += 1) {
+      const characters = Array.from({ length: 1 + Math.floor(random() * 25) }, () => pick(alphabet));
+      let tagged = '';
+      let open = false;
+      for (const character of characters) {
+        if (random() < 0.3) {
+          tagged += open ? '</color>' : '<color=#f00>';
+          open = !open;
+        }
+        tagged += character;
+      }
+      if (open) tagged += '</color>';
+      const style = { align: pick(['center', 'right'] as const), letterSpacing: pick([0, 3, -2]) };
+      const box = { width: 20 + Math.floor(random() * 121), height: 100 };
+      const lefts = (text: string) =>
+        layoutText(item({ text, ...style }), box, boxes).lines.map((line) => line.left);
+      const plain = lefts(characters.join(''));
+      const rich = lefts(tagged);
+      if (plain.length !== rich.length || plain.some((left, index) => Math.abs(left - rich[index]) > 1e-9)) {
+        mismatches.push({ tagged, plain, rich });
+      }
+    }
+
+    expect(mismatches.slice(0, 3)).toEqual([]);
   });
 
   it('gives the outline paint, and room for it around the ink', () => {

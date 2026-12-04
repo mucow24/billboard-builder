@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { UploadedFont } from '../editor/document/documentTypes';
@@ -8,10 +9,12 @@ import {
   removeFavoriteFont,
   saveFavoriteFont,
 } from '../editor/persistence/favoriteFontsService';
+import * as favoriteFontsService from '../editor/persistence/favoriteFontsService';
 import { CANVAS_STORE_NAME, runTransaction } from '../editor/persistence/indexedDbEditorDatabase';
 import { listSetAside, readSetAside } from '../editor/persistence/setAsideStore';
 import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
 import { useEditorStore } from '../editor/state/store';
+import { resetAppStatus, selectAllStorageRead, useAppStatus } from './appStatus';
 import * as uploadedFontPersistence from './uploadedFontPersistence';
 import {
   addImportedFontFiles,
@@ -105,6 +108,64 @@ describe('favorite fonts', () => {
 
   describe('in the browser', () => {
     freshIndexedDbPerTest();
+
+    it('lists what it set aside before the favorites count as read, under StrictMode too', async () => {
+      // StrictMode's first mount reads, and sets this aside, then is
+      // cancelled: the mount that is kept finds nothing left to set aside.
+      await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
+        store.put({ version: 7 }, 'favorite-font:Arial');
+      });
+      // Startup listed what was set aside before the favorites were read.
+      resetAppStatus({ setAside: [] });
+      const { result } = renderHook(
+        () =>
+          useFavoriteFontsController({
+            availableFonts: [],
+            registerAvailableFont: vi.fn(),
+            setErrorMessage: vi.fn(),
+          }),
+        { wrapper: StrictMode },
+      );
+
+      await waitFor(() => expect(result.current.favoriteFontsReady).toBe(true));
+
+      // Read once they count as read: uploaded fonts are pruned only when this is true.
+      expect(useAppStatus.getState().setAside).toEqual([
+        expect.objectContaining({ source: 'favorite-font-record' }),
+      ]);
+      expect(selectAllStorageRead(useAppStatus.getState())).toBe(false);
+      resetAppStatus();
+    });
+
+    it('says so on screen when the favorites cannot be read', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      vi.stubGlobal('indexedDB', undefined);
+      const setErrorMessage = vi.fn();
+
+      const { result } = await renderReadController(vi.fn(), setErrorMessage);
+
+      expect(result.current.favoriteFontNames).toBeNull();
+      expect(setErrorMessage).toHaveBeenCalledWith(
+        'Failed to load favorite fonts: IndexedDB is unavailable.',
+      );
+    });
+
+    it("says so on screen when an older build's payload it cannot read cannot be set aside", async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      window.localStorage.setItem(FAVORITE_FONTS_STORAGE_KEY, '{oops');
+      vi.spyOn(favoriteFontsService, 'setAsideFavoriteFonts').mockRejectedValue(new Error('Quota exceeded.'));
+      const setErrorMessage = vi.fn();
+
+      await renderReadController(vi.fn(), setErrorMessage);
+
+      await waitFor(() =>
+        expect(setErrorMessage).toHaveBeenCalledWith(
+          'Favorite fonts that could not be read could not be set aside: Quota exceeded.',
+        ),
+      );
+      // Kept where it was.
+      expect(window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY)).toBe('{oops');
+    });
 
     it('shows no stars until the stored favorites have been read', async () => {
       await saveFavoriteFont({ name: 'Arial', files: [] });
