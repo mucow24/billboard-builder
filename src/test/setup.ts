@@ -94,11 +94,19 @@ if (typeof HTMLCanvasElement !== 'undefined') {
   }
 }
 
-// Filter known-harmless React warnings caused by mocking @pixi/react.
-// Production uses @pixi/react v8's lowercase JSX (<pixiContainer>, etc.) which
-// is registered via extend().  Test mocks stub extend as a no-op, so React-DOM
-// treats the tags as unknown HTML and complains about casing, unknown elements,
-// and Pixi-specific props.  These never appear in production.
+// Every test file gets the real @pixi/react except its Application, which needs
+// WebGL: the stub of pixiReactStub.tsx stands in for it.
+vi.mock('@pixi/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@pixi/react')>()),
+  Application: (await import('./pixiReactStub')).Application,
+}));
+
+// Filter known-harmless React warnings caused by the stub Application.
+// Production uses @pixi/react v8's lowercase JSX (<pixiContainer>, etc.), which
+// the real Application's own reconciler renders. Under the stub its children go
+// to React-DOM, which treats the tags as unknown HTML and complains about
+// casing, unknown elements, and Pixi-specific props. These never appear in
+// production.
 //
 // Match the format string (args[0]) which contains %s placeholders before
 // Node's util.format substitutes the prop/tag names — so the regexes need to
