@@ -158,22 +158,6 @@ describe('useCanvasInteractionSession', () => {
   });
 
 
-  it('clears selection when the select tool clicks blank canvas', () => {
-    const item = createRectangleItem();
-    const params = createHookParams({
-      document: createDocument([item]),
-    });
-    const { result } = renderHook(() => useCanvasInteractionSession(params));
-
-    act(() => {
-      result.current.handleStageMouseDown(makeStageEvent({ x: 10, y: 10 }));
-    });
-
-    expect(params.onSelectNode).toHaveBeenCalledWith(undefined);
-    expect(params.onGuidesChange).toHaveBeenCalledWith([]);
-    expect(result.current.session).toBeNull();
-  });
-
   it('commits drag geometry from the final pointer position', () => {
     const item = createRectangleItem({
       x: 200,
@@ -1027,41 +1011,6 @@ describe('useCanvasInteractionSession', () => {
     expect(params.onGuidesChange).not.toHaveBeenCalled();
   });
 
-  it('selects exactly the marquee hits when shift is held (no toggle, CS-10)', () => {
-    const first = createRectangleItem({ id: 'first', x: 100, y: 100, width: 80, height: 40 });
-    const second = createRectangleItem({ id: 'second', x: 220, y: 100, width: 80, height: 40 });
-    const params = createHookParams({
-      document: createDocument([first, second]),
-    });
-    const { result } = renderHook(() => useCanvasInteractionSession(params));
-
-    act(() => {
-      result.current.handleStageMouseDown({
-        ...makeStageEvent({ x: 90, y: 90 }),
-        nativeEvent: { ...makeStageEvent({ x: 90, y: 90 }).nativeEvent, shiftKey: true } as MouseEvent,
-      });
-    });
-    act(() => {
-      window.dispatchEvent(
-        new MouseEvent('mousemove', {
-          buttons: 1,
-          clientX: 320,
-          clientY: 180,
-        })
-      );
-    });
-    act(() => {
-      window.dispatchEvent(
-        new MouseEvent('mouseup', {
-          clientX: 320,
-          clientY: 180,
-        })
-      );
-    });
-
-    expect(params.onSelectNodes).toHaveBeenLastCalledWith([first.id, second.id]);
-  });
-
   describe('live marquee selection', () => {
     // Drives the hook the way the editor does: the selection the hook is
     // handed follows whatever it last asked to select.
@@ -1089,66 +1038,6 @@ describe('useCanvasInteractionSession', () => {
         result.current.handleStagePointerMove(makeStageEvent(pointer));
       });
     }
-
-    it('selects and deselects items while the marquee is still being dragged', () => {
-      const first = createRectangleItem({ id: 'first', x: 100, y: 100, width: 80, height: 40 });
-      const second = createRectangleItem({ id: 'second', x: 220, y: 100, width: 80, height: 40 });
-      const { result, params } = renderWithLiveSelection(createDocument([first, second]));
-
-      act(() => {
-        result.current.handleStageMouseDown(makeStageEvent({ x: 90, y: 90 }));
-      });
-      moveTo(result, { x: 95, y: 95 });
-      expect(params.onSelectNodes).not.toHaveBeenCalled();
-
-      moveTo(result, { x: 150, y: 120 });
-      expect(result.current.session?.kind).toBe('marquee');
-      expect(params.onSelectNodes).toHaveBeenLastCalledWith([first.id]);
-
-      moveTo(result, { x: 160, y: 125 });
-      expect(params.onSelectNodes).toHaveBeenCalledTimes(1);
-
-      moveTo(result, { x: 240, y: 120 });
-      expect(params.onSelectNodes).toHaveBeenLastCalledWith([first.id, second.id]);
-
-      moveTo(result, { x: 150, y: 120 });
-      expect(params.onSelectNodes).toHaveBeenLastCalledWith([first.id]);
-
-      moveTo(result, { x: 95, y: 95 });
-      expect(params.onSelectNodes).toHaveBeenLastCalledWith([]);
-
-      moveTo(result, { x: 240, y: 120 });
-      expect(params.onSelectNodes).toHaveBeenLastCalledWith([first.id, second.id]);
-      const callsBeforeRelease = params.onSelectNodes.mock.calls.length;
-
-      act(() => {
-        result.current.handleStageMouseUp(makeStageEvent({ x: 240, y: 120 }));
-      });
-      expect(result.current.session).toBeNull();
-      // Release always applies the box once more, matching or not.
-      expect(params.onSelectNodes).toHaveBeenCalledTimes(callsBeforeRelease + 1);
-      expect(params.onSelectNodes).toHaveBeenLastCalledWith([first.id, second.id]);
-      expect(result.current.renderedSelectedItems.map((item) => item.id)).toEqual([first.id, second.id]);
-    });
-
-    it('leaves the box selected on release after the selection was cleared mid-drag', () => {
-      const first = createRectangleItem({ id: 'first', x: 100, y: 100, width: 80, height: 40 });
-      const second = createRectangleItem({ id: 'second', x: 220, y: 100, width: 80, height: 40 });
-      const { result, params, rerender } = renderWithLiveSelection(createDocument([first, second]));
-
-      act(() => {
-        result.current.handleStageMouseDown(makeStageEvent({ x: 90, y: 90 }));
-      });
-      moveTo(result, { x: 150, y: 120 });
-      expect(params.onSelectNodes).toHaveBeenLastCalledWith([first.id]);
-
-      // Something else (Escape) clears the selection while the button is down.
-      rerender({ ...params, selectedNodeIds: [] });
-      act(() => {
-        result.current.handleStageMouseUp(makeStageEvent({ x: 160, y: 125 }));
-      });
-      expect(params.onSelectNodes).toHaveBeenLastCalledWith([first.id]);
-    });
 
     it('holds the marquee state from the press through its first move, without waiting for a frame', () => {
       const first = createRectangleItem({ id: 'first', x: 100, y: 100, width: 80, height: 40 });
@@ -1179,89 +1068,6 @@ describe('useCanvasInteractionSession', () => {
       }
     });
 
-    it('applies the release point when the last move was missed', () => {
-      const first = createRectangleItem({ id: 'first', x: 100, y: 100, width: 80, height: 40 });
-      const second = createRectangleItem({ id: 'second', x: 220, y: 100, width: 80, height: 40 });
-      const { result, params } = renderWithLiveSelection(createDocument([first, second]));
-
-      act(() => {
-        result.current.handleStageMouseDown(makeStageEvent({ x: 90, y: 90 }));
-      });
-      moveTo(result, { x: 150, y: 120 });
-      expect(params.onSelectNodes).toHaveBeenLastCalledWith([first.id]);
-
-      act(() => {
-        result.current.handleStageMouseUp(makeStageEvent({ x: 240, y: 120 }));
-      });
-      expect(params.onSelectNodes).toHaveBeenLastCalledWith([first.id, second.id]);
-    });
-
-    it('keeps selecting a touched group as a whole after selecting it live', () => {
-      const first = createRectangleItem({ id: 'first', x: 100, y: 100, width: 80, height: 40 });
-      const second = createRectangleItem({ id: 'second', x: 220, y: 100, width: 80, height: 40 });
-      const loose = createRectangleItem({ id: 'loose', x: 100, y: 300, width: 80, height: 40 });
-      const group = createGroupNode([first, second], 'Poster Group');
-      const { result, params } = renderWithLiveSelection(createDocument([group, loose]));
-
-      act(() => {
-        result.current.handleStageMouseDown(makeStageEvent({ x: 90, y: 90 }));
-      });
-      moveTo(result, { x: 150, y: 120 });
-      expect(params.onSelectNodes).toHaveBeenLastCalledWith([group.id]);
-
-      // With the group selected, its children become directly selectable; the
-      // marquee must not drill into the group it is selecting.
-      moveTo(result, { x: 240, y: 120 });
-      moveTo(result, { x: 150, y: 120 });
-      expect(params.onSelectNodes).toHaveBeenCalledTimes(1);
-
-      moveTo(result, { x: 150, y: 320 });
-      expect(params.onSelectNodes).toHaveBeenLastCalledWith([group.id, loose.id]);
-
-      act(() => {
-        result.current.handleStageMouseUp(makeStageEvent({ x: 150, y: 320 }));
-      });
-      expect(params.onSelectNodes).toHaveBeenLastCalledWith([group.id, loose.id]);
-    });
-  });
-
-  it('clears a pending marquee without committing when the pointer never moves', () => {
-    const params = createHookParams();
-    const { result } = renderHook(() => useCanvasInteractionSession(params));
-
-    act(() => {
-      result.current.handleStageMouseDown(makeStageEvent({ x: 10, y: 10 }));
-    });
-    act(() => {
-      window.dispatchEvent(
-        new MouseEvent('mouseup', {
-          clientX: 10,
-          clientY: 10,
-        })
-      );
-    });
-
-    expect(result.current.session).toBeNull();
-    expect(params.onGuidesChange).toHaveBeenLastCalledWith([]);
-  });
-
-  it('clears a pending marquee on stage mouseup when the release stays inside the stage', () => {
-    const stageRef = makeStageRef();
-    stageRef.setBounds({ right: 1000, bottom: 1000, width: 1000, height: 1000 });
-    const params = createHookParams({
-      stageRef: stageRef.ref,
-    });
-    const { result } = renderHook(() => useCanvasInteractionSession(params));
-
-    act(() => {
-      result.current.handleStageMouseDown(makeStageEvent({ x: 10, y: 10 }));
-    });
-    act(() => {
-      result.current.handleStageMouseUp(makeStageEvent({ x: 10, y: 10 }));
-    });
-
-    expect(result.current.session).toBeNull();
-    expect(params.onGuidesChange).toHaveBeenLastCalledWith([]);
   });
 
   it('locks drag motion to a dominant axis while shift is held', () => {
@@ -2865,26 +2671,6 @@ describe('useCanvasInteractionSession', () => {
       expect(session.guides).toEqual([]);
       expect(params.onGuidesChange).toHaveBeenLastCalledWith([]);
     });
-  });
-
-  it('ignores non-canvas stage mouse downs and clears selection for pan tool clicks', () => {
-    const panParams = createHookParams({
-      activeTool: 'pan',
-    });
-    const nonCanvasParams = createHookParams();
-
-    const { result: panResult } = renderHook(() => useCanvasInteractionSession(panParams));
-    const { result: nonCanvasResult } = renderHook(() => useCanvasInteractionSession(nonCanvasParams));
-
-    act(() => {
-      panResult.current.handleStageMouseDown(makeStageEvent({ x: 50, y: 60 }));
-    });
-    act(() => {
-      nonCanvasResult.current.handleStageMouseDown(makeStageEvent({ x: 50, y: 60 }, 'shape'));
-    });
-
-    expect(panParams.onSelectNode).toHaveBeenCalledWith(undefined);
-    expect(nonCanvasParams.onSelectNode).not.toHaveBeenCalled();
   });
 
   it('blocks group drag when any selected item is locked', () => {

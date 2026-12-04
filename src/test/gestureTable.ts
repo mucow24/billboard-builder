@@ -2,7 +2,7 @@ import { expect } from 'vitest';
 
 import { toggleSelectionNode } from '../editor/core/selectionOps';
 import { createDefaultProjectDocument } from '../editor/document/documentDefaults';
-import type { CanvasItem, CanvasTool, ProjectDocument } from '../editor/document/documentTypes';
+import type { CanvasItem, CanvasNode, CanvasTool, ProjectDocument } from '../editor/document/documentTypes';
 import { buildSnapCandidates } from '../editor/geometry/snapping';
 import type { Point } from '../editor/geometry/transform2d';
 import { step } from '../editor/rendering/interaction/gesture';
@@ -17,7 +17,7 @@ import { deriveScene } from '../editor/rendering/interaction/useInteractionDeriv
  * parameter is optional or defaulted: a row says everything it means.
  */
 
-export const docOf = (items: CanvasItem[]): ProjectDocument => ({ ...createDefaultProjectDocument(), nodes: items });
+export const docOf = (nodes: CanvasNode[]): ProjectDocument => ({ ...createDefaultProjectDocument(), nodes });
 
 export function ctxOf(document: ProjectDocument, selectedNodeIds: string[], zoom: number, tool: CanvasTool): GestureContext {
   return {
