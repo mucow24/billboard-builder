@@ -69,7 +69,7 @@ R2 follows R1 and fixes the defects that come back with the old text path, one c
 
 | # | Bug | Fix size (estimate) | State |
 | --- | --- | --- | --- |
-| B21 | Glyph ink cut flat at a text's edge (27 of 740 test cases, only at 150% scale or zoom and above) | about 2 lines after a diagnostic | queued for R2 |
+| B21 | Glyph ink cut flat at a text's edge (27 of 740 test cases, only at 150% scale or zoom and above) | about 2 lines after a diagnostic | fixed in R2: the diagnostic showed the cut under 2 texels; every text keeps 2 texels of room past its measured ink, snapped to blocks of 16 (+4 code lines); the cut cells draw their ink (docs/reviews/progress/r2.md) |
 | B14 | Faked bold with an outline: fill off its outline at some zooms (already listed above) | about 5 lines | in part fixed in R2: the outline is drawn on its fill's texel grid (+7 net code lines); against the old rasteriser's capture the largest difference fell from 95 to 141 to 2 or 3 at resolutions 1.25, 1.875 and 3.75. A residual at 1.5, 2.5 and 6 (99, 99, 76 of 255) is likely the fill's baseline rounded to whole texels; its fix (about 5 more lines) waits on the coordinator (docs/reviews/progress/r2.md) |
 | B22 | A see-through outline is drawn darker where it crosses an underline | about 10 lines | queued for R2 |
 | B23 | A text's shadow overlaps itself slightly (5 of 255) | about 15 lines | queued for R2 |

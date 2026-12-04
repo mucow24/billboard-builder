@@ -71,6 +71,13 @@ function pixiFontStyleOf(item: TextCanvasItem) {
 /** A paint that shows nothing: for a text drawn for its stroke or its shadow alone. */
 const NO_PAINT = '#00000000';
 
+/**
+ * Texels of room every text texture keeps past the ink it measures (B21): at
+ * 150% and above, hinting and anti-aliasing reach a texel past the bounds the
+ * browser reports, which Pixi's texture cut off where there was no overhang to pad.
+ */
+const EDGE_TEXELS = 2;
+
 /** One Pixi text of a text layer: the props of a `<pixiText>` and its key. */
 export interface PixiTextLayer {
   key: string;
@@ -168,7 +175,7 @@ export function buildTextLayers(item: TextCanvasItem, requestedResolution: numbe
   // Rounded up to whole blocks of texels, so the glyphs are rasterised and
   // mipmapped exactly as they are without padding. (The rounding adds less
   // than a block a side, which the clamp's own margin covers.)
-  const padding = snapPaddingToTexels(inkRoom, resolution);
+  const padding = snapPaddingToTexels(inkRoom + EDGE_TEXELS / resolution, resolution);
 
   // Pixi draws the first baseline where the ink of accented capitals puts it;
   // the layer wants its capitals centred in the line box (see `textBaseline`).
@@ -196,7 +203,7 @@ export function buildTextLayers(item: TextCanvasItem, requestedResolution: numbe
     room: number,
     alpha: number,
   ): PixiTextLayer => {
-    const placement = strokedTextPlacement(room, stroke?.width ?? 0, resolution);
+    const placement = strokedTextPlacement(room + EDGE_TEXELS / resolution, stroke?.width ?? 0, resolution);
     return {
       key,
       text,
@@ -340,7 +347,7 @@ export function buildRichTextFragments(
   ): PixiTextLayer => {
     const partStroke = strokeOf(part);
     // A stroked text is moved back onto the glyphs of the unstroked one.
-    const placement = strokedTextPlacement(inkRoom, partStroke?.width ?? 0, resolution);
+    const placement = strokedTextPlacement(inkRoom + EDGE_TEXELS / resolution, partStroke?.width ?? 0, resolution);
     const padding = placement.padding;
 
     // `item` gives the baseline wanted, `layoutStyle` where Pixi draws this

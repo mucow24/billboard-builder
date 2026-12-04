@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createTextItem } from '../../../document/documentDefaults';
-import { buildTextLayers } from './pixiTextLayers';
+import { parseRichText } from '../../../document/richText';
+import { buildRichTextFragments, buildTextLayers } from './pixiTextLayers';
 
 // A GPU whose textures may be 16,384 texels a side.
 vi.mock(import('../../../geometry/rasterCaps'), async (importOriginal) => ({
@@ -31,5 +32,18 @@ describe('buildTextLayers', () => {
     expect(clamped[0]).toBeLessThan(16_384 / 2048);
     expect(clamped[0]).toBeGreaterThan(7);
     expect(new Set(clamped).size).toBe(1);
+  });
+
+  // B21: ink the browser reports inside the box still reaches a texel past it
+  // at 150% and above, which a texture without padding cut off flat. Every
+  // text keeps room past its measured ink, in whole blocks of 16 texels.
+  it('keeps room past the ink of a text with nothing measured outside its box', () => {
+    const plain = createTextItem({ text: 'Hxgy', fontSize: 100 });
+    for (const resolution of [1, 1.5, 6]) {
+      const fill = buildTextLayers(plain, resolution).find((layer) => layer.key === 'fill');
+      expect(Number(fill?.style.padding) * resolution).toBeCloseTo(16, 9);
+    }
+    const fragments = buildRichTextFragments({ ...plain, underline: true }, parseRichText(plain.text).runs, 1.5);
+    expect(Number(fragments?.texts[0].style.padding) * 1.5).toBeCloseTo(16, 9);
   });
 });
