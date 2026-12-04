@@ -276,6 +276,13 @@ function variants(modifiers: Array<keyof Keys>): Variant[] {
   ];
 }
 
+/** Rotations never snap, so they run at zoom 1 only: free, Shift, and Ctrl (which must change nothing). */
+const ROTATE_VARIANTS: Variant[] = [
+  { name: 'free', zoom: 1, keys: NO_KEYS },
+  { name: 'shift', zoom: 1, keys: { ...NO_KEYS, shift: true } },
+  { name: 'ctrl', zoom: 1, keys: { ...NO_KEYS, ctrl: true } },
+];
+
 const add = (point: Point, x: number, y: number): Point => ({ x: point.x + x, y: point.y + y });
 
 /** A press, a move half way and a move to the end, released there. */
@@ -374,7 +381,7 @@ function recordSingleItems(golden: Golden) {
 
   for (const item of SUBJECTS) {
     const press = handlePoint(item, 'rotater');
-    for (const variant of [{ name: 'free', zoom: 1, keys: NO_KEYS }, { name: 'shift', zoom: 1, keys: { ...NO_KEYS, shift: true } }]) {
+    for (const variant of ROTATE_VARIANTS) {
       for (const [pathName, x, y] of [['a', 80, 45], ['b', -120, 160]] as const) {
         const start = createRotateSession(item, press);
         golden.add(`rotate | ${item.id} | ${variant.name} | ${pathName}`, itemRow(item, start, path(press, x, y), variant));
@@ -540,7 +547,7 @@ function recordGroups(golden: Golden) {
       }
     }
     const rotater = { x: frame.bounds.x + frame.bounds.width / 2, y: frame.bounds.y - 50 };
-    for (const variant of [{ name: 'free', zoom: 1, keys: NO_KEYS }, { name: 'shift', zoom: 1, keys: { ...NO_KEYS, shift: true } }]) {
+    for (const variant of ROTATE_VARIANTS) {
       for (const [pathName, x, y] of [['a', 80, 45], ['b', -120, 160]] as const) {
         const start = createGroupRotateSession(rotater, args);
         golden.add(`group-rotate | ${name} | ${variant.name} | ${pathName}`, groupRow(items, start, path(rotater, x, y), variant));
@@ -648,14 +655,15 @@ function recordCrop(golden: Golden) {
     const full = buildFullImageTransformItem(preview);
     for (const handle of RESIZE_HANDLE_NAMES) {
       const press = add(handlePoint(full, handle), 2, -1);
-      for (const variant of variants(['shift', 'ctrl'])) {
+      // Alt: crop reads only Ctrl and Shift, so an Alt row equals its no-key row.
+      for (const variant of variants(['shift', 'alt', 'ctrl'])) {
         const start = createResizeSession(full, handle, press, buildSnapCandidates(siblingBoxes, STAGE));
         const next = runCropFull(preview, start, path(press, 37, 23), variant);
         golden.add(`crop-full-resize | ${name} | ${handle} | ${variant.name}`, cropRow(documentItem, preview, next));
       }
     }
     const rotater = handlePoint(full, 'rotater');
-    for (const variant of [{ name: 'free', zoom: 1, keys: NO_KEYS }, { name: 'shift', zoom: 1, keys: { ...NO_KEYS, shift: true } }]) {
+    for (const variant of ROTATE_VARIANTS) {
       for (const [pathName, x, y] of [['a', 80, 45], ['b', -120, 160]] as const) {
         const start = createRotateSession(full, rotater);
         const next = runCropFull(preview, start, path(rotater, x, y), variant);
