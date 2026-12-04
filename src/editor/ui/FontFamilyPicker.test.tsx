@@ -976,6 +976,24 @@ describe('FontFamilyPicker sections', () => {
     expect(active()).toBe('all: Arial');
   });
 
+  it('forgets the open submenu of a favourite whose star is clicked away', async () => {
+    const user = userEvent.setup();
+    render(<Harness initialFavorites={['Barlow']} />);
+
+    await user.click(screen.getByRole('button', { name: 'Font family' }));
+    await user.click(section('favorites').getByRole('option', { name: 'Barlow' }));
+    expect(screen.getByRole('listbox', { name: 'Barlow weights' })).toBeInTheDocument();
+
+    await user.click(star('favorites', 'Barlow'));
+    expect(rowNames('favorites')).toEqual([]);
+    expect(screen.queryByRole('listbox', { name: 'Barlow weights' })).not.toBeInTheDocument();
+
+    // Starred again (with no pointer over the row, whose hover would open its own), the row comes back closed.
+    fireEvent.click(star('all', 'Barlow'));
+    expect(rowNames('favorites')).toEqual(['Barlow']);
+    expect(screen.queryByRole('listbox', { name: 'Barlow weights' })).not.toBeInTheDocument();
+  });
+
   it('closes on Escape from a header, with the focus back on the trigger', async () => {
     const user = userEvent.setup();
     render(<Harness />);

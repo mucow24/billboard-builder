@@ -253,6 +253,8 @@ export function FontMenu({
     }
     const entry = entries[row.entryIndex];
     if (event.target.closest('[data-favorite-toggle]')) {
+      // A row of Favorites leaves with its star, and its submenu with it: it must not come back.
+      if (row.sectionId === 'favorites' && row.key === keyState.openRowKey) closeSubmenu();
       menuData?.toggleFavorite(fontMenuEntryName(entry));
     } else if (entry.kind === 'family') {
       showSubmenu(row);
