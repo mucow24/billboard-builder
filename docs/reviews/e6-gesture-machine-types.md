@@ -317,7 +317,8 @@ is called from `step` here: the crop overlay's adapter calls `beginCropDrag` on 
 crop and dispatches `begin`; `beginCropDrag` moves into `step` with `press` in E8c.
 `context-changed` replaces four React effects (section 2). Crop drags render at once on every move,
 as today (useCropSession.ts:115-121 says why). `useCropSession.ts` is deleted; the hook keeps
-returning `toLegacyCropSession`.
+returning `toLegacyCropSession`. A wiring test beside its rows: Escape dispatched in the same task as
+the event that entered crop mode leaves crop mode (PR 10's C5 row).
 
 **E8c, press decisions.** Adds `press`, `drillClick`, `lastItemPress` and `item-double-press`;
 deletes `crop-enter`. `handleItemPointerDown`, `handleStageMouseDown`, `handleItemDoubleClick`, the
