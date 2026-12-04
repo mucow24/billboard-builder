@@ -88,6 +88,8 @@ Everything lives in the `canvas` object store of the `billboard-builder` Indexed
 
 The library shares the store with the working copy on purpose. A store of its own would need a new database version, and a build that still opens the old version cannot open the database at all.
 
+Every read and write goes through `runTransaction` (`src/editor/persistence/indexedDbEditorDatabase.ts`): one transaction on one store, resolved only once it has committed, with the database closed whether it commits, fails or aborts. Unit tests run it on `fake-indexeddb` with real timers (`src/test/fakeIndexedDb.ts`).
+
 ### Invariants
 
 - `current` and `current-library-id` are written, and cleared, in one transaction. A working copy is never stored beside another document's id.

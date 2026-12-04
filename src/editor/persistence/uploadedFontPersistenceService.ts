@@ -5,7 +5,7 @@ import type { PersistedUploadedFont } from '../fonts';
 import {
   hasIndexedDb,
   UPLOADED_FONT_STORE_NAME,
-  withEditorObjectStore,
+  runTransaction,
 } from './indexedDbEditorDatabase';
 
 export interface RawUploadedFontStore {
@@ -48,30 +48,30 @@ function parsePersistedUploadedFont(value: unknown): PersistedUploadedFont | nul
 
 export class IndexedDbUploadedFontStore implements RawUploadedFontStore {
   async clear(): Promise<void> {
-    await withEditorObjectStore(UPLOADED_FONT_STORE_NAME, 'readwrite', (store) => store.clear());
+    await runTransaction(UPLOADED_FONT_STORE_NAME, 'readwrite', (store) => store.clear());
   }
 
   async delete(key: string): Promise<void> {
-    await withEditorObjectStore(UPLOADED_FONT_STORE_NAME, 'readwrite', (store) =>
+    await runTransaction(UPLOADED_FONT_STORE_NAME, 'readwrite', (store) =>
       store.delete(key),
     );
   }
 
   async keys(): Promise<string[]> {
-    const result = await withEditorObjectStore(UPLOADED_FONT_STORE_NAME, 'readonly', (store) =>
+    const result = await runTransaction(UPLOADED_FONT_STORE_NAME, 'readonly', (store) =>
       store.getAllKeys(),
     );
     return result.flatMap((key) => (typeof key === 'string' ? [key] : []));
   }
 
   async read(key: string): Promise<unknown> {
-    return withEditorObjectStore(UPLOADED_FONT_STORE_NAME, 'readonly', (store) =>
+    return runTransaction<unknown>(UPLOADED_FONT_STORE_NAME, 'readonly', (store) =>
       store.get(key),
     );
   }
 
   async write(key: string, value: PersistedUploadedFont): Promise<void> {
-    await withEditorObjectStore(UPLOADED_FONT_STORE_NAME, 'readwrite', (store) =>
+    await runTransaction(UPLOADED_FONT_STORE_NAME, 'readwrite', (store) =>
       store.put(value, key),
     );
   }
