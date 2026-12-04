@@ -136,18 +136,21 @@ describe('lint guards', { timeout: 60_000 }, () => {
       "window.addEventListener('pointerup', () => {}, true);",
       "window.addEventListener('resize', () => {});",
       "window.addEventListener('scroll', () => {}, { passive: true });",
+      "window.addEventListener('keydown', () => {}, { capture: true, passive: true });",
+      "window.addEventListener('keyup', () => {}, { capture });",
+      "window.addEventListener('focus', () => {}, { capture: false });",
       '',
     ].join('\n');
     const count = async (filePath: string) =>
       (await ruleIdsFor(code, filePath)).filter((ruleId) => ruleId === 'no-restricted-syntax').length;
-    expect(await count('src/editor/ui/ToolPalette.tsx')).toBe(1);
-    expect(await count('src/app/editorStartup.ts')).toBe(1);
-    expect(await count('src/editor/geometry/handles.ts')).toBe(1);
+    expect(await count('src/editor/ui/ToolPalette.tsx')).toBe(3);
+    expect(await count('src/app/editorStartup.ts')).toBe(3);
+    expect(await count('src/editor/geometry/handles.ts')).toBe(3);
     expect(await count('src/editor/ui/popover/PopoverPortal.tsx')).toBe(0);
     expect(await count('src/editor/input/pointerFocus.ts')).toBe(0);
     expect(await count('src/editor/ui/Toolbar.test.tsx')).toBe(0);
     // A file allowed document listeners is still held to this ban, and the other way round.
-    expect(await count('src/app/editorShortcuts.ts')).toBe(1);
+    expect(await count('src/app/editorShortcuts.ts')).toBe(3);
     expect(
       (await ruleIdsFor("document.addEventListener('keydown', () => {});\n", 'src/editor/input/pointerFocus.ts')).filter(
         (ruleId) => ruleId === 'no-restricted-syntax',

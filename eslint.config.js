@@ -88,7 +88,7 @@ const documentListenerBan = documentListenerSelectors.map((selector) => ({
 }));
 
 // A capture-phase listener on the window (`window.addEventListener(type,
-// handler, true)`) hears every event of its type before anything on the page
+// handler, true)`, or with `{ capture: true }`) hears every event of its type before anything on the page
 // can stop it: the popover folder (src/editor/ui/popover) may add them, since
 // a popover must see presses, focus and scrolling anywhere to close or move
 // (PopoverPortal.tsx re-places a portaled panel on any scroll). The files
@@ -101,8 +101,12 @@ export const windowCaptureListenerDebt = [
   'src/editor/rendering/interaction/useCanvasInteractionSession.ts', // TEMPORARY until E8 (added 2026-12-04): a canvas gesture's release or lost release outside the canvas, which the gesture machine takes over.
 ];
 
+// The third argument as `true`, as `{ capture: true }`, or as `{ capture }`
+// (whatever the variable holds: say it as a literal or not at all).
 export const windowCaptureListenerSelectors = [
   "CallExpression[callee.property.name='addEventListener'][callee.object.name='window'][arguments.2.value=true]",
+  "CallExpression[callee.property.name='addEventListener'][callee.object.name='window'] > ObjectExpression > Property[key.name='capture'][value.value=true]",
+  "CallExpression[callee.property.name='addEventListener'][callee.object.name='window'] > ObjectExpression > Property[key.name='capture'][shorthand=true]",
 ];
 const windowCaptureListenerBan = windowCaptureListenerSelectors.map((selector) => ({
   selector,
