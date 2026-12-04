@@ -13,8 +13,10 @@ import {
   move,
   play,
   playPure,
+  press as pressOn,
   release,
   snapOf,
+  type PressInput,
 } from '../../../test/gestureTable';
 import { IDLE_STATE } from './gesture';
 import type { GestureEffect, GestureState, PendingClick } from './gestureTypes';
@@ -31,6 +33,7 @@ import { NO_MODIFIERS, type Modifiers } from './modifiers';
 
 const CTRL: Modifiers = { ...NO_MODIFIERS, ctrl: true };
 const CMD: Modifiers = { ...NO_MODIFIERS, command: true };
+const NATIVELESS: PressInput = { button: 0, mods: NO_MODIFIERS, native: false, timeMs: 0 };
 
 // The scene: a rectangle, a sibling 120 to its right, and one more item for multi-selections.
 
@@ -148,6 +151,31 @@ describe('step: a lost release drops the gesture', () => {
     ], IDLE_STATE);
     expect(effectsOf(results)).toEqual([[], [{ kind: 'select-exactly', nodeIds: ['rect'] }], []]);
   });
+
+  // E9, ported from the hook test's 'a gesture whose release is lost' (H101,
+  // H102): the stage's move and the window's reach step as the same move, a
+  // drag of the selected item dropped by it; later buttonless moves and a
+  // fresh click on blank canvas commit nothing at the cursor.
+  for (const title of ['is cancelled by a stage move with no button held', 'is cancelled by a window move outside the stage with no button held']) {
+    it(title, () => {
+      const selected = ctxOf(doc, ['rect'], 1, 'select');
+      const results = playPure(
+        selected,
+        [
+          pressOn(selected, { kind: 'item', itemId: 'rect', nodeId: 'rect' }, { x: 320, y: 330 }, NATIVELESS),
+          move(selected, { x: 360, y: 350 }, NO_MODIFIERS, 1),
+          move(selected, { x: 600, y: 540 }, NO_MODIFIERS, 0),
+          move(selected, { x: 700, y: 600 }, NO_MODIFIERS, 0),
+          pressOn(selected, { kind: 'canvas', surface: true }, { x: 900, y: 900 }, NATIVELESS),
+          release(selected, { x: 900, y: 900 }, NO_MODIFIERS),
+        ],
+        IDLE_STATE,
+      );
+      expect(results[1].state.gesture.kind).toBe('drag');
+      expect(results[2].state.gesture).toEqual({ kind: 'idle' });
+      expect(effectsOf(results)).toEqual([[], [], [], [], [{ kind: 'select', nodeId: null }], []]);
+    });
+  }
 
   it('returns the same state when nothing is held', () => {
     expect(play(ctx, [cancel], IDLE_STATE)[0].state).toBe(IDLE_STATE);

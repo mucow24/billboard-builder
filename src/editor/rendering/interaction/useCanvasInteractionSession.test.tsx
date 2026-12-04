@@ -606,22 +606,6 @@ describe('useCanvasInteractionSession', () => {
       expectCancelled(hook);
     });
 
-    it('is cancelled by a stage move with no button held', () => {
-      const hook = startDrag();
-      act(() => {
-        hook.result.current.handleStagePointerMove(makeStageEvent({ x: 600, y: 540 }, 'item', { buttons: 0 }));
-      });
-      expectCancelled(hook);
-    });
-
-    it('is cancelled by a window move outside the stage with no button held', () => {
-      const hook = startDrag();
-      act(() => {
-        window.dispatchEvent(new MouseEvent('mousemove', { buttons: 0, clientX: 1200, clientY: 160 }));
-      });
-      expectCancelled(hook);
-    });
-
   });
 
   // Chromium sends a disabled control (Reset crop, say) the pointerup of a
