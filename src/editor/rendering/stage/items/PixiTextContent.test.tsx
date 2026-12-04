@@ -80,6 +80,20 @@ describe('PixiTextContent', () => {
     expect(propsOf(outlined, 'pixitext').map((props) => Boolean(props.mask))).toEqual([false, false, true]);
   });
 
+  // B25: a drag gives the item a new place on every step, which draws nothing
+  // new; a new style would have Pixi rasterise the text again.
+  it('gives Pixi the same styles when the item is only moved or turned, and new ones when it changes', () => {
+    const styles = (root: HTMLElement) => propsOf(root, 'pixitext').map((props) => props.style);
+    const outlined = { ...item, stroke: '#ff0000', strokeWidth: 4, shadow };
+    const { container, rerender } = render(show(outlined));
+    const before = styles(container);
+    rerender(show({ ...outlined, x: outlined.x + 13, y: outlined.y - 7, rotation: 30 }));
+    expect(styles(container)).toHaveLength(3);
+    styles(container).forEach((style, index) => expect(style).toBe(before[index]));
+    rerender(show({ ...outlined, x: outlined.x + 13, y: outlined.y - 7, rotation: 30, text: 'Hullo' }));
+    styles(container).forEach((style, index) => expect(style).not.toBe(before[index]));
+  });
+
   it('casts the shadow of tagged text as one image, and frees every image but the one shown under strict mode', () => {
     const tagged = { ...item, text: 'Hel<b>lo</b>', shadow };
     const strict = (shown: TextCanvasItem, zoom = 1) => <StrictMode>{show(shown, zoom)}</StrictMode>;

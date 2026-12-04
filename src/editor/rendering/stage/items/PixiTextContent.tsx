@@ -129,6 +129,9 @@ function RichTextShadow({
 // The outline of faked bold, from the glyphs' contours
 // ---------------------------------------------------------------------------
 
+/** The item as its texts are drawn: where it is and how it is turned play no part (the item view places it). */
+const textContentKey = (item: TextCanvasItem) => JSON.stringify({ ...item, x: 0, y: 0, rotation: 0 });
+
 /** Whether a layer of a text item is one of its outline's Pixi texts (`buildTextLayers`, `buildRichTextFragments`). */
 const isStrokeLayer = (layer: PixiTextLayer) => layer.key === 'stroke' || layer.key.startsWith('stroke:');
 
@@ -145,7 +148,7 @@ function useVectorOutlineShapes(item: TextCanvasItem, fontRegistrations: number)
     if (wanted) requestFontOutlines(item);
   });
   // Where the item is plays no part in its outline: a move lays nothing out anew.
-  const itemKey = wanted ? JSON.stringify({ ...item, x: 0, y: 0, rotation: 0 }) : null;
+  const itemKey = wanted ? textContentKey(item) : null;
   return useMemo(() => {
     if (itemKey === null) return null;
     const fontOutlines = peekFontOutlines(item);
@@ -294,10 +297,10 @@ subscribeToFonts(() => CanvasTextMetrics.clearMetrics());
 
 // Memoised: every render gives each Pixi text a new style object, which Pixi
 // takes as a new style and rasterises the text for again. So this renders only
-// for a change to the item, to the zoom it is rasterised for or to the device
-// pixel ratio, not whenever the item view does (a pointer handler changing
-// during a drag of another item, the space bar, a zoom step that leaves `zoom`
-// here as it was).
+// for a change to what the item draws, to the zoom it is rasterised for or to
+// the device pixel ratio, not whenever the item view does (a drag or a turn of
+// this item, a pointer handler changing during a drag of another, the space
+// bar, a zoom step that leaves `zoom` here as it was).
 export const PixiTextContent = memo(function PixiTextContent({
   item,
   zoom,
@@ -393,4 +396,7 @@ export const PixiTextContent = memo(function PixiTextContent({
       <TextDecorations item={item} rects={decorations} />
     </>
   );
-});
+}, (before, after) =>
+  before.zoom === after.zoom &&
+  before.devicePixelRatio === after.devicePixelRatio &&
+  (before.item === after.item || textContentKey(before.item) === textContentKey(after.item)));
