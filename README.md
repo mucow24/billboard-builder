@@ -69,7 +69,7 @@ The dev server starts at `http://localhost:5173` with hot module replacement.
 | `npm run proof:capture -- <label>` | Export the proof kit's reference documents, and capture them on the screen, into `tmp/proof/<label>/` (see `CLAUDE.md`, "Proof kit") |
 | `npm run proof:compare -- <before> <after>` | Compare two proof kit captures pixel by pixel |
 | `npm run proof:text-cells` | Compare Pixi's text generator with a plug-in rasteriser, text cell by text cell |
-| `npm run proof:perf` | Measure the text path's frame times, textures and memory on the integrated GPU, three times |
+| `npm run proof:perf` | Measure the text path's frame times, textures and memory on the integrated GPU, three times (Windows with an Intel GPU only) |
 | `npm run preflight` | Run the full gate (clean tree, lint, typecheck, unit tests, e2e) on the pushed HEAD and post its `preflight` status (see `CLAUDE.md`) |
 
 ## Adding Fonts

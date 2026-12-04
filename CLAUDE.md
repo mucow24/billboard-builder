@@ -227,6 +227,9 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   `docs/spikes/0.12-text-perf-baseline.md`. The page side is
   `rendererStats.ts` in the stage, offered as `window.__BB_TEST__.rendererStats`
   with `?bb-test=1`. About fifteen minutes.
+  It runs only on Windows with an Intel GPU: it reads the GPU process's
+  memory through PowerShell's Get-Counter, and fails unless the GPU Chromium
+  chose is Intel's.
 
 `--cells <regex>` limits a capture or text-cells run to matching cell ids.
 The runs use their own config, `playwright.proof.config.ts`, and their files
