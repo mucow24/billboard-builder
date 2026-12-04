@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import type { Page } from '@playwright/test';
+import type { ConsoleMessage, Page } from '@playwright/test';
 
 import type { CaptureRect } from '../../src/editor/rendering/stage/exportCapture';
 import { clickItem, dragEmptyCanvas, openEditorWithSavedCanvas, readStageDebug, waitForBundledFonts } from '../support/editor';
@@ -148,8 +148,21 @@ function textFamilies(nodes: unknown[]): string[] {
  * system family (declared `system` in the document's fonts).
  */
 export async function openReferenceDocument(page: Page, reference: ReferenceDocument): Promise<void> {
-  await openEditorWithSavedCanvas(page, reference.document);
-  await waitForBundledFonts(page);
+  // A bundled font file that fails to load leaves its face out, and the page
+  // draws another of the family in its place (Bold for Regular, say): the
+  // capture must fail, not record it.
+  const skipped: string[] = [];
+  const onConsole = (message: ConsoleMessage) => {
+    if (/Skipping bundled font/.test(message.text())) skipped.push(message.text());
+  };
+  page.on('console', onConsole);
+  try {
+    await openEditorWithSavedCanvas(page, reference.document);
+    await waitForBundledFonts(page);
+  } finally {
+    page.off('console', onConsole);
+  }
+  expect(skipped, 'bundled fonts the page skipped because they failed to load').toEqual([]);
   // A document the app refuses opens as an empty canvas, which would capture
   // the same twice and prove nothing.
   expect((await readStageDebug(page)).renderedItemCount, 'items the stage draws').toBe(countLeaves(reference.document.nodes));
@@ -162,6 +175,20 @@ export async function openReferenceDocument(page: Page, reference: ReferenceDocu
     return families.filter((family) => !loaded.has(family));
   }, wanted);
   expect(missing, 'font families the document uses with no loaded font file').toEqual([]);
+  // And each face the document's bundled fonts stand for (`Barlow 400
+  // normal`), not just some face of each family.
+  const bundled = ((reference.document.fonts ?? []) as Array<{ sourceName: string; kind: string }>)
+    .filter((font) => font.kind === 'bundled')
+    .map((font) => font.sourceName);
+  const missingFaces = await page.evaluate((sourceNames) => {
+    const loaded = new Set(
+      [...document.fonts]
+        .filter((face) => face.status === 'loaded')
+        .map((face) => `${face.family.replace(/^["']|["']$/g, '')} ${face.weight} ${face.style}`),
+    );
+    return sourceNames.map((name) => window.__BB_TEST__!.proof!.fontFaceOf(name)).filter((face) => !loaded.has(face));
+  }, bundled);
+  expect(missingFaces, 'font faces the document names with no loaded font file').toEqual([]);
 }
 
 /** Types a zoom into the HUD and waits until the stage rasterises for it. */

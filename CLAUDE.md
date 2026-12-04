@@ -194,15 +194,18 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   (below 1:1 its screen changes from frame to frame), with a selection in
   some. The screen holds what Export never draws: the filters' on-screen
   branches (clipped to the viewport, blur and shadow downsampled for the
-  zoom) and the editing overlays. All of it
-  goes into the git-ignored `tmp/proof/<label>/`, with a manifest (commit,
-  Chrome, GPU, fonts loaded, time per capture). About two minutes.
+  zoom) and the editing overlays. All of it goes into the git-ignored
+  `tmp/proof/<label>/`, with a manifest (commit, Chrome, GPU, fonts loaded,
+  time per capture). About two minutes. A run fails when a bundled font file
+  does not load (the page warns "Skipping bundled font" and draws another face
+  of the family), when a face the document's fonts name is not loaded, or when
+  its tests loaded different fonts.
 - `npm run proof:compare -- <before> <after>` reports, per document, cell (or
   screen view) and resolution, the pixels that differ and the largest
-  difference in a premultiplied channel, writes a difference image for each capture that
-  differs, and exits 1 on any difference. It refuses captures made with
-  another Chrome build or GPU. Each side is a label or the path of a capture
-  folder.
+  difference in a premultiplied channel, writes a difference image for each
+  capture that differs, and exits 1 on any difference. It refuses captures
+  made with another Chrome build or GPU, or with other fonts loaded. Each side
+  is a label or the path of a capture folder.
 - `npm run proof:text-cells` draws each text cell with Pixi's text generator
   and with a second rasteriser and compares the two canvases texel for
   texel. The second is a plug-in: a module exporting `rasteriseTextCell`, a
@@ -211,16 +214,19 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   Pixi's generator again, which must show no difference.
 - `npm run proof:perf` measures today's text path on the integrated GPU
   (Chromium's own choice of GPU: its config, `playwright.perf.config.ts`,
-  drops `--force_high_performance_gpu`), three times, and fails when a measure
-  (a time is the best of its repeats) spreads more than 15% across the runs:
-  the frame in which a zoom to 200%
-  settles, a keystroke, a drag and a resize of a text item, the textures and
-  GPU process memory text takes, the clamp-test headline at 600%, and the
-  largest canvas the GPU shows. `--runs <n>` changes the count. It writes a
-  summary.json into the git-ignored tmp/proof/perf folder; the baseline is
+  drops `--force_high_performance_gpu`), three times: the frame in which a
+  zoom to 200% settles, a keystroke, a drag and a resize of a text item, the
+  textures and GPU process memory text takes (per item, at the peak of a
+  re-raster, after a drag), the clamp-test headline at 600%, and the largest
+  canvas the GPU shows alone and with two or three more of its size alive. A
+  time is the best of its repeats. It fails when a measure spreads more than
+  15% across the runs, or 25% for a time under 12 ms (the rule the baseline
+  states). `--runs <n>` changes the count of runs, `--repeats <n>` (10 to 60)
+  the repeats of each timed action. It writes a summary.json, with each
+  time's best and median, into the git-ignored tmp/proof/perf folder; the baseline is
   `docs/spikes/0.12-text-perf-baseline.md`. The page side is
   `rendererStats.ts` in the stage, offered as `window.__BB_TEST__.rendererStats`
-  with `?bb-test=1`. About ten minutes.
+  with `?bb-test=1`. About fifteen minutes.
 
 `--cells <regex>` limits a capture or text-cells run to matching cell ids.
 The runs use their own config, `playwright.proof.config.ts`, and their files

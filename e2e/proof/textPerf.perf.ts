@@ -15,9 +15,11 @@
  *   canvas with nothing on it, at zoom fit and at 200%;
  * - whether the clamp-test headline still shows at 600%, where its texture
  *   is the largest the resolution clamp allows;
- * - the largest canvas the GPU shows without a long stall, alone and with two
+ * - the largest canvas the GPU shows without a long stall, alone, with two
  *   more of its size alive (a rasteriser's final canvas, outline scratch and
- *   silhouette).
+ *   silhouette) and with three more (the contour-outline route's scratch);
+ * - memory: the textures one text item holds, the high-water mark of one
+ *   re-raster (a keystroke), and what a drag of a text item leaves behind.
  *
  * Writes part-perf.json and the clamp test's screens into BB_PROOF_OUT.
  */
@@ -28,7 +30,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 
-import type { CanvasLimitResult, TextureStats } from '../../src/editor/rendering/stage/rendererStats';
+import type { CanvasLimitResult, MemoryPeak, TextureStats } from '../../src/editor/rendering/stage/rendererStats';
 import { beginCanvasDrag, clickItem, movePointerToCanvasPoint, readStageDebug, releasePointer } from '../support/editor';
 import { expect, test } from '../support/test';
 import {
@@ -60,6 +62,16 @@ const ZOOM_REPEATS = 7;
 const STEP_REPEATS = 40;
 const CLAMP_REPEATS = 5;
 const CANVAS_REPEATS = 3;
+/**
+ * `npm run proof:perf -- --repeats <n>` sets the zoom, keystroke, drag,
+ * resize and clamp repeats to n instead (scripts/proof.mjs allows 10 to 60).
+ */
+const REPEATS = Number(process.env.BB_PROOF_REPEATS) || null;
+const repeatsOf = (fallback: number) => REPEATS ?? fallback;
+/** Keystrokes whose memory high-water mark is followed: the figure is the largest. */
+const PEAK_REPEATS = 5;
+/** Steps of the drag whose memory is followed. */
+const PILE_UP_STEPS = 20;
 /** A frame past this is a long stall. */
 const LONG_STALL_MS = 1000;
 /** Canvas sizes the GPU is asked to show, smallest first. */
@@ -220,12 +232,47 @@ async function keystrokes(page: Page) {
   await page.keyboard.press('Control+End');
   const textBefore = await field.inputValue();
   const samples = [];
-  for (let i = 0; i <= STEP_REPEATS; i += 1) {
+  for (let i = 0; i <= repeatsOf(STEP_REPEATS); i += 1) {
     samples.push(await measure(page, () => page.keyboard.type('x')));
   }
-  expect(await field.inputValue(), 'the text after the keystrokes').toBe(`${textBefore}${'x'.repeat(STEP_REPEATS + 1)}`);
-  return samples;
+  expect(await field.inputValue(), 'the text after the keystrokes').toBe(`${textBefore}${'x'.repeat(repeatsOf(STEP_REPEATS) + 1)}`);
+  // Then the memory of one keystroke's re-raster, keystroke by keystroke:
+  // timed apart, as sampling the memory takes time of its own.
+  const peaks: MemoryPeak[] = [];
+  for (let i = 0; i < PEAK_REPEATS; i += 1) {
+    await page.evaluate(() => window.__BB_TEST__!.rendererStats!.startPeak());
+    await page.keyboard.type('x');
+    await waitFrames(page, 10);
+    peaks.push(await page.evaluate(() => window.__BB_TEST__!.rendererStats!.stopPeak()));
+  }
+  return { samples, peak: peakSummary(peaks) };
 }
+
+/**
+ * The largest of `peaks`: the growth of all the memory text takes over where
+ * each started (new canvases and textures, beyond what the pools hold); the
+ * most 2D canvas bytes lent out at once to draw text (the re-raster's working
+ * set, taken from the pool); the canvases lent; and what was still held once
+ * the re-raster was done.
+ */
+function peakSummary(peaks: MemoryPeak[]) {
+  const growth = (peak: MemoryPeak) => peak.peak.totalBytes - peak.start.totalBytes;
+  const most = (pick: (peak: MemoryPeak) => number) => Math.max(...peaks.map(pick));
+  return {
+    growthBytes: most(growth),
+    textureGrowthBytes: most((peak) => peak.peak.textureBytes - peak.start.textureBytes),
+    lentCanvasBytes: most((peak) => peak.maxLentCanvasBytes),
+    canvasLoans: most((peak) => peak.loans),
+    heldAfterBytes: most((peak) => peak.end.totalBytes - peak.start.totalBytes),
+    samples: peaks.map((peak) => [growth(peak), peak.maxLentCanvasBytes, peak.loans, peak.end.totalBytes - peak.start.totalBytes]),
+  };
+}
+
+/** The memory text takes now: a peak followed for no time at all. */
+const memoryNow = async (page: Page) => {
+  await page.evaluate(() => window.__BB_TEST__!.rendererStats!.startPeak());
+  return (await page.evaluate(() => window.__BB_TEST__!.rendererStats!.stopPeak())).end;
+};
 
 /**
  * Climbs CANVAS_LADDER until a size does not show or stalls ten times past a
@@ -236,9 +283,16 @@ async function canvasLadder(page: Page, canvases: number, record: (results: Canv
   const results: CanvasLimitResult[] = [];
   for (const [width, height] of CANVAS_LADDER) {
     const tries: CanvasLimitResult[] = [];
-    for (let i = 0; i < CANVAS_REPEATS; i += 1) {
-      tries.push(await page.evaluate((options) => window.__BB_TEST__!.rendererStats!.canvasLimit(options), { width, height, canvases }));
-      await waitFrames(page, 10);
+    try {
+      for (let i = 0; i < CANVAS_REPEATS; i += 1) {
+        tries.push(await page.evaluate((options) => window.__BB_TEST__!.rendererStats!.canvasLimit(options), { width, height, canvases }));
+        await waitFrames(page, 10);
+      }
+    } catch (error) {
+      // The page or its GPU process went down: this size does not show.
+      results.push({ width, height, canvases, allocated: false, shows: false, drawMs: 0, frameMs: 0, failed: String(error).slice(0, 200) } as CanvasLimitResult);
+      record(results);
+      break;
     }
     const result = {
       width,
@@ -260,6 +314,7 @@ async function canvasLadder(page: Page, canvases: number, record: (results: Canv
 test('text performance on the integrated GPU', async ({ page }) => {
   test.setTimeout(30 * 60_000);
   const matrix = readReferenceDocument('text-matrix');
+  const textItems = matrix.document.nodes.filter((node) => (node as { kind?: string }).kind === 'text').length;
   const empty = { ...matrix, name: 'empty', document: { ...matrix.document, nodes: [] }, cells: [] };
 
   // The empty canvas, of the text matrix's size.
@@ -287,7 +342,7 @@ test('text performance on the integrated GPU', async ({ page }) => {
   const itemNode = matrix.document.nodes.find((node) => (node as { id: string }).id === ITEM) as { x: number; y: number; width: number; height: number };
   await centreOn(page, { x: itemNode.x + itemNode.width / 2, y: itemNode.y + itemNode.height / 2 });
   const zoomSamples = [];
-  for (let i = 0; i <= ZOOM_REPEATS; i += 1) {
+  for (let i = 0; i <= repeatsOf(ZOOM_REPEATS); i += 1) {
     await setZoom(page, 1);
     await settle(page);
     zoomSamples.push(await measure(page, () => setZoom(page, 2)));
@@ -295,36 +350,64 @@ test('text performance on the integrated GPU', async ({ page }) => {
   await settle(page);
 
   // One keystroke in the item's text, at 200%.
-  const keySamples = await keystrokes(page);
+  const matrixKeys = await keystrokes(page);
 
   // A drag of the item, one step of 8 px at a time, right and then back, so
   // that it stays on the screen.
   const box = await selectedBox(page);
   const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  const turn = Math.ceil((STEP_REPEATS + 1) / 2);
+  const turn = Math.ceil((repeatsOf(STEP_REPEATS) + 1) / 2);
   const offsetAt = (step: number) => 8 * (step <= turn ? step : 2 * turn - step);
   await beginCanvasDrag(page, middle);
   const dragSamples = [];
-  for (let i = 1; i <= STEP_REPEATS + 1; i += 1) {
+  for (let i = 1; i <= repeatsOf(STEP_REPEATS) + 1; i += 1) {
     dragSamples.push(await measure(page, () => movePointerToCanvasPoint(page, { x: middle.x + offsetAt(i), y: middle.y })));
   }
   await releasePointer(page);
   const moved = await selectedBox(page);
   // Within a step: snapping may move the item a few px.
-  expect(Math.abs(moved.x - box.x - offsetAt(STEP_REPEATS + 1)), 'how far the drag moved the item from the pointer').toBeLessThan(8);
+  expect(Math.abs(moved.x - box.x - offsetAt(repeatsOf(STEP_REPEATS) + 1)), 'how far the drag moved the item from the pointer').toBeLessThan(8);
 
   // A resize of its box from the right edge, 6 px narrower at a time: the
   // text wraps anew at each step.
   const edge = { x: moved.x + moved.width, y: moved.y + moved.height / 2 };
   await beginCanvasDrag(page, edge);
   const resizeSamples = [];
-  for (let i = 1; i <= STEP_REPEATS + 1; i += 1) {
+  for (let i = 1; i <= repeatsOf(STEP_REPEATS) + 1; i += 1) {
     resizeSamples.push(await measure(page, () => movePointerToCanvasPoint(page, { x: edge.x - 6 * i, y: edge.y })));
   }
   await releasePointer(page);
   // Within a step: snapping may move the last edge a few px.
   const resizedBy = moved.width - (await selectedBox(page)).width;
-  expect(Math.abs(resizedBy - 6 * (STEP_REPEATS + 1)), 'how far the resize is from the drag').toBeLessThan(12);
+  expect(Math.abs(resizedBy - 6 * (repeatsOf(STEP_REPEATS) + 1)), 'how far the resize is from the drag').toBeLessThan(12);
+
+  // What a drag piles up: memory followed from before the press to ten
+  // frames after the release, and again once the page is quiet.
+  await settle(page);
+  const resized = await selectedBox(page);
+  const grip = { x: resized.x + resized.width / 2, y: resized.y + resized.height / 2 };
+  await page.evaluate(() => window.__BB_TEST__!.rendererStats!.startPeak());
+  await beginCanvasDrag(page, grip);
+  for (let i = 1; i <= PILE_UP_STEPS; i += 1) {
+    const offset = 8 * (i <= PILE_UP_STEPS / 2 ? i : PILE_UP_STEPS - i);
+    await movePointerToCanvasPoint(page, { x: grip.x + offset, y: grip.y });
+    await waitFrames(page, 2);
+  }
+  await releasePointer(page);
+  await waitFrames(page, 10);
+  const dragPeak = await page.evaluate(() => window.__BB_TEST__!.rendererStats!.stopPeak());
+  await settle(page);
+  const afterDrag = await memoryNow(page);
+  const dragPileUp = {
+    peakGrowthBytes: dragPeak.peak.totalBytes - dragPeak.start.totalBytes,
+    peakTextureGrowth: dragPeak.peak.textureCount - dragPeak.start.textureCount,
+    rightAfterBytes: dragPeak.end.totalBytes - dragPeak.start.totalBytes,
+    rightAfterTextures: dragPeak.end.textureCount - dragPeak.start.textureCount,
+    settledBytes: afterDrag.totalBytes - dragPeak.start.totalBytes,
+    settledTextures: afterDrag.textureCount - dragPeak.start.textureCount,
+    canvasLoans: dragPeak.loans,
+    lentCanvasBytes: dragPeak.maxLentCanvasBytes,
+  };
 
   // The same keystrokes with the item alone in the document: what one text
   // costs, whatever else the document holds.
@@ -333,8 +416,8 @@ test('text performance on the integrated GPU', async ({ page }) => {
   await fitCanvas(page);
   await centreOn(page, { x: itemNode.x + itemNode.width / 2, y: itemNode.y + itemNode.height / 2 });
   await setZoom(page, 2);
-  await settle(page);
-  const aloneKeySamples = await keystrokes(page);
+  const aloneZoom2 = await snapshot(page, gpuPid);
+  const aloneKeys = await keystrokes(page);
 
   // The clamp-test headline at 200% and at 600%, where every text of the
   // matrix is drawn at 9 texels per px, or as near as the clamp allows.
@@ -345,7 +428,7 @@ test('text performance on the integrated GPU', async ({ page }) => {
   await settle(page);
   const clampInkAt2 = await screenInk(page, 'clamp-zoom2');
   const clampSamples = [];
-  for (let i = 0; i <= CLAMP_REPEATS; i += 1) {
+  for (let i = 0; i <= repeatsOf(CLAMP_REPEATS); i += 1) {
     if (i > 0) {
       await setZoom(page, 2);
       await settle(page);
@@ -357,13 +440,23 @@ test('text performance on the integrated GPU', async ({ page }) => {
 
   const measures: Record<string, unknown> = {
       zoomSettle: summarise(zoomSamples),
-      keystroke: summarise(keySamples),
-      keystrokeItemAlone: summarise(aloneKeySamples),
+      keystroke: summarise(matrixKeys.samples),
+      keystrokeItemAlone: summarise(aloneKeys.samples),
       drag: summarise(dragSamples),
       resize: summarise(resizeSamples),
       textAtFit: delta(textFit, emptyFit),
       textAtZoom2: delta(textZoom2, emptyZoom2),
       textAtZoom6: delta(clampTextures, emptyZoom6),
+      perItem: {
+        alone: delta(aloneZoom2, emptyZoom2).textures,
+        matrixAverageBytes: {
+          fit: Math.round((textFit.textures.bytes - emptyFit.textures.bytes) / textItems),
+          zoom2: Math.round((textZoom2.textures.bytes - emptyZoom2.textures.bytes) / textItems),
+          zoom6: Math.round((clampTextures.textures.bytes - emptyZoom6.textures.bytes) / textItems),
+        },
+      },
+      reRasterPeak: { keystroke: matrixKeys.peak, keystrokeItemAlone: aloneKeys.peak },
+      dragPileUp,
       clamp: {
         settle: summarise(clampSamples),
         largestTextureAtZoom6: clampTextures.textures.largest,
@@ -371,7 +464,7 @@ test('text performance on the integrated GPU', async ({ page }) => {
         inkAtZoom6: clampInkAt6,
       },
   };
-  const raw: Record<string, unknown> = { emptyFit, emptyZoom2, emptyZoom6, textFit, textZoom2, clampTextures };
+  const raw: Record<string, unknown> = { emptyFit, emptyZoom2, emptyZoom6, textFit, textZoom2, aloneZoom2, clampTextures, dragPeak, afterDrag };
   const write = () => writePart('perf', { environment: { ...environment, viewport: page.viewportSize() }, measures, raw });
   // Written now as well: the canvas ladder may take the GPU process down.
   write();
@@ -386,13 +479,18 @@ test('text performance on the integrated GPU', async ({ page }) => {
     raw.triple = results;
     write();
   });
+  const quadruple = await canvasLadder(page, 4, (results) => {
+    raw.quadruple = results;
+    write();
+  });
   const largest = (results: CanvasLimitResult[]) => {
     const shown = results.filter((result) => result.shows && result.frameMs <= LONG_STALL_MS);
     const last = shown.at(-1);
     return last ? { width: last.width, height: last.height, texels: last.width * last.height, frameMs: last.frameMs } : null;
   };
-  measures.largestCanvas = { alone: largest(single), withTwoMore: largest(triple), longStallMs: LONG_STALL_MS };
+  measures.largestCanvas = { alone: largest(single), withTwoMore: largest(triple), withThreeMore: largest(quadruple), longStallMs: LONG_STALL_MS };
   raw.single = single;
   raw.triple = triple;
+  raw.quadruple = quadruple;
   write();
 });

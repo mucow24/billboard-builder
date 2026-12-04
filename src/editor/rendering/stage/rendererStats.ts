@@ -64,6 +64,40 @@ export interface RendererStatsApi {
    * screen back to see whether it shows. Removes it all again.
    */
   canvasLimit(options: { width: number; height: number; canvases: number }): CanvasLimitResult;
+  /**
+   * Starts following the memory text takes: after every frame, and whenever
+   * Pixi takes a 2D canvas from its pool or gives one back (in the middle of
+   * drawing a text). `stopPeak` stops and returns the high-water mark.
+   */
+  startPeak(): void;
+  stopPeak(): MemoryPeak;
+}
+
+/** The memory text takes at one moment, in bytes. */
+export interface MemorySample {
+  /** The renderer's textures (as `TextureStats.bytes`). */
+  textureBytes: number;
+  textureCount: number;
+  /** 2D canvases idle in Pixi's pool, and lent out of it (being drawn on). */
+  pooledCanvasBytes: number;
+  lentCanvasBytes: number;
+  /** All of it. */
+  totalBytes: number;
+}
+
+export interface MemoryPeak {
+  start: MemorySample;
+  /** The sample with the largest total. */
+  peak: MemorySample;
+  end: MemorySample;
+  samples: number;
+  /**
+   * The most canvas bytes lent out at once, and how many loans there were. A
+   * loan moves a canvas from the pool to drawing and back, so it leaves the
+   * total alone unless the pool has no canvas of its size and makes one.
+   */
+  maxLentCanvasBytes: number;
+  loans: number;
 }
 
 declare module './canvasTestApi' {
@@ -115,6 +149,91 @@ function textureStats(app: Application): TextureStats {
     }
   }
   return stats;
+}
+
+type CanvasAndContext = { canvas: { width: number; height: number } };
+interface PoolMethods {
+  getOptimalCanvasAndContext(...args: unknown[]): CanvasAndContext;
+  returnCanvasAndContext(canvasAndContext: CanvasAndContext): void;
+}
+
+/**
+ * Follows the high-water mark of the memory text takes. While it runs, Pixi's
+ * canvas pool is wrapped so that a canvas lent out for drawing a text counts
+ * too, and is sampled at each loan and return: the peak of a re-raster lies
+ * inside one frame. Canvases the app makes itself (faked bold's outline) are
+ * not counted.
+ */
+function createPeakTracker(app: Application) {
+  const pool = CanvasPool as unknown as PoolMethods;
+  let lent = new Map<object, number>();
+  let restore: (() => void) | null = null;
+  let start: MemorySample | null = null;
+  let peak: MemorySample | null = null;
+  let samples = 0;
+  let maxLent = 0;
+  let loans = 0;
+
+  const sample = (): MemorySample => {
+    const stats = textureStats(app);
+    let lentCanvasBytes = 0;
+    for (const bytes of lent.values()) lentCanvasBytes += bytes;
+    return {
+      textureBytes: stats.bytes,
+      textureCount: stats.count,
+      pooledCanvasBytes: stats.pooledCanvasBytes,
+      lentCanvasBytes,
+      totalBytes: stats.bytes + stats.pooledCanvasBytes + lentCanvasBytes,
+    };
+  };
+  const record = () => {
+    if (!restore) return;
+    const now = sample();
+    samples += 1;
+    maxLent = Math.max(maxLent, now.lentCanvasBytes);
+    if (!peak || now.totalBytes > peak.totalBytes) peak = now;
+  };
+
+  return {
+    record,
+    start() {
+      if (restore) return;
+      lent = new Map();
+      const get = pool.getOptimalCanvasAndContext;
+      const give = pool.returnCanvasAndContext;
+      pool.getOptimalCanvasAndContext = (...args) => {
+        const taken = get.apply(pool, args);
+        lent.set(taken.canvas, taken.canvas.width * taken.canvas.height * 4);
+        loans += 1;
+        record();
+        return taken;
+      };
+      pool.returnCanvasAndContext = (canvasAndContext) => {
+        record();
+        lent.delete(canvasAndContext.canvas);
+        give.call(pool, canvasAndContext);
+      };
+      restore = () => {
+        pool.getOptimalCanvasAndContext = get;
+        pool.returnCanvasAndContext = give;
+      };
+      samples = 0;
+      maxLent = 0;
+      loans = 0;
+      start = sample();
+      peak = start;
+    },
+    stop(): MemoryPeak {
+      record();
+      const end = sample();
+      restore?.();
+      restore = null;
+      const result = { start: start ?? end, peak: peak ?? end, end, samples, maxLentCanvasBytes: maxLent, loans };
+      start = null;
+      peak = null;
+      return result;
+    },
+  };
 }
 
 function glOf(app: Application): WebGLRenderingContext | WebGL2RenderingContext {
@@ -201,11 +320,14 @@ export function useRendererStats({ enabled, appRef, rendererReady }: UseRenderer
     const onTickStart = () => {
       start = performance.now();
     };
+    const peak = createPeakTracker(app);
     const onTickEnd = () => {
-      if (!frames) return;
-      const gl = glOf(app);
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-      frames.push({ start, end: performance.now() });
+      if (frames) {
+        const gl = glOf(app);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        frames.push({ start, end: performance.now() });
+      }
+      peak.record();
     };
     app.ticker.add(onTickStart, undefined, UPDATE_PRIORITY.INTERACTION + 1);
     app.ticker.add(onTickEnd, undefined, UPDATE_PRIORITY.UTILITY - 1);
@@ -221,11 +343,14 @@ export function useRendererStats({ enabled, appRef, rendererReady }: UseRenderer
         return recorded;
       },
       canvasLimit: (options) => canvasLimit(app, options),
+      startPeak: () => peak.start(),
+      stopPeak: () => peak.stop(),
     };
     window.__BB_TEST__ = { ...window.__BB_TEST__, rendererStats: api } satisfies BBTestApi;
     return () => {
       app.ticker?.remove(onTickStart);
       app.ticker?.remove(onTickEnd);
+      peak.stop();
       const current = window.__BB_TEST__;
       if (!current) return;
       delete current.rendererStats;

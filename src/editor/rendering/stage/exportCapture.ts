@@ -15,6 +15,7 @@ import type { ApplicationRef } from '@pixi/react';
 import { CanvasTextGenerator, Graphics, Rectangle, Sprite, Text, type Container } from 'pixi.js';
 
 import type { CanvasItem, TextCanvasItem } from '../../document/documentTypes';
+import { parseFontSourceName } from '../../fonts/fontModel';
 import { createPixiRendererHandle } from '../renderer/pixiRendererHandle';
 import { extractStraightAlphaCanvas } from '../renderer/straightAlphaExtract';
 import type { BBTestApi } from './canvasTestApi';
@@ -57,6 +58,12 @@ export interface ExportCaptureApi {
   screen(): Promise<string>;
   /** The largest texture side the GPU takes. */
   maxTextureSize(): number;
+  /**
+   * The face a font file stands for, as the page lists it (`family weight
+   * style`, such as `Barlow 400 normal`): what a capture requires to be loaded
+   * for each bundled font a document names.
+   */
+  fontFaceOf(sourceName: string): string;
   /** The text item `itemId` drawn by both rasterisers (see `textCellRaster`). */
   textCell(itemId: string): Promise<TextCellCapture>;
 }
@@ -166,6 +173,10 @@ export function useExportCapture({
         }).toDataURL('image/png');
       },
       maxTextureSize: getMaxTextureSize,
+      fontFaceOf(sourceName) {
+        const { family, weight, style } = parseFontSourceName(sourceName);
+        return `${family} ${weight} ${style}`;
+      },
       async textCell(itemId) {
         const { items: current, rasterZoom: zoom, devicePixelRatio: ratio } = latest.current;
         const requestedResolution = Math.max(1, zoom) * ratio;

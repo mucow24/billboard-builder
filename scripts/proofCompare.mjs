@@ -135,7 +135,9 @@ export function checkManifests(before, after) {
   if (before.kind !== after.kind) refusals.push(`kinds of run differ: ${before.kind} vs ${after.kind}`);
   const beforeFonts = JSON.stringify(before.fonts ?? []);
   const afterFonts = JSON.stringify(after.fonts ?? []);
-  if (beforeFonts !== afterFonts) notes.push("the fonts loaded differ");
+  // A face missing from one run (a font file that failed to load) draws its
+  // text in another face of the family: a difference no commit caused.
+  if (beforeFonts !== afterFonts) refusals.push(`the fonts loaded differ: ${fontDifference(before.fonts ?? [], after.fonts ?? [])}`);
   for (const [name, hash] of Object.entries(after.documents ?? {})) {
     if ((before.documents ?? {})[name] !== hash) notes.push(`${name} is not the same document in both runs`);
   }
@@ -143,6 +145,49 @@ export function checkManifests(before, after) {
     if (manifest.dirty) notes.push(`${label} (${manifest.label}) was captured from a tree with uncommitted changes`);
   }
   return { refusals, notes };
+}
+
+/** Which faces one list of loaded fonts has and the other lacks. */
+export function fontDifference(before, after) {
+  const onlyBefore = before.filter((face) => !after.includes(face));
+  const onlyAfter = after.filter((face) => !before.includes(face));
+  return [
+    onlyBefore.length ? `only before: ${onlyBefore.join(", ")}` : null,
+    onlyAfter.length ? `only after: ${onlyAfter.join(", ")}` : null,
+  ]
+    .filter(Boolean)
+    .join("; ") || "in their order";
+}
+
+/**
+ * The parts a run's tests wrote (`part-*.json`), joined into one manifest's
+ * worth. Their environments must agree: Chrome, GPU and the fonts loaded.
+ * Throws when they do not, or when there are none.
+ */
+export function joinParts(parts) {
+  if (parts.length === 0) throw new Error("no results");
+  const [first] = parts;
+  for (const part of parts) {
+    for (const key of ["chrome", "gpu"]) {
+      if (part.environment[key] !== first.environment[key]) throw new Error(`the run's tests disagree on ${key}`);
+    }
+    const fonts = part.environment.fonts ?? [];
+    const firstFonts = first.environment.fonts ?? [];
+    if (JSON.stringify(fonts) !== JSON.stringify(firstFonts)) {
+      throw new Error(`the run's tests disagree on the fonts loaded: ${fontDifference(firstFonts, fonts)}`);
+    }
+  }
+  return {
+    chrome: first.environment.chrome,
+    gpu: first.environment.gpu,
+    maxTextureSize: first.environment.maxTextureSize,
+    fonts: first.environment.fonts,
+    documents: Object.assign({}, ...parts.map((part) => part.documents)),
+    regions: Object.assign({}, ...parts.map((part) => part.regions ?? {})),
+    settleMs: parts.map((part) => part.settleMs).filter(Boolean),
+    captures: parts.flatMap((part) => part.captures ?? []),
+    cells: parts.flatMap((part) => part.cells ?? []),
+  };
 }
 
 /** Whether two PNG files are the same bytes: then no pixel can differ. */
@@ -170,7 +215,7 @@ export function numericLeaves(measures, prefix = "") {
  * median. A measure agrees when its spread is at most `tolerance` and every
  * run has it.
  */
-export function perfAgreement(runs, tolerance) {
+export function perfAgreement(runs, tolerance = perfTolerance) {
   const leaves = runs.map((measures) => numericLeaves(measures));
   const paths = [...new Set(leaves.flatMap((run) => Object.keys(run)))];
   return paths.map((path) => {
@@ -181,6 +226,20 @@ export function perfAgreement(runs, tolerance) {
     const median = sorted[Math.floor(sorted.length / 2)];
     const range = sorted[sorted.length - 1] - sorted[0];
     const spread = range === 0 ? 0 : median === 0 ? Infinity : range / Math.abs(median);
-    return { path, values, spread, agrees: spread <= tolerance };
+    const allowed = typeof tolerance === "function" ? tolerance(path, median) : tolerance;
+    return { path, values, spread, tolerance: allowed, agrees: spread <= allowed };
   });
+}
+
+/** A time under this, in ms, is near the integrated GPU's floor: see `perfTolerance`. */
+export const SHORT_MS = 12;
+
+/**
+ * How far a measure of the performance probe may spread across runs (the
+ * rule docs/spikes/0.12-text-perf-baseline.md states): 15%, but 25% for a
+ * time (a path ending in "Ms") under SHORT_MS, which the probe reports as
+ * the best of its repeats.
+ */
+export function perfTolerance(path, median) {
+  return /Ms$/.test(path) && Math.abs(median) < SHORT_MS ? 0.25 : 0.15;
 }

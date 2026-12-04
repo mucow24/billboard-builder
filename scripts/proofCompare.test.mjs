@@ -7,8 +7,11 @@ import {
   clampRect,
   comparePictures,
   differenceImage,
+  fontDifference,
+  joinParts,
   numericLeaves,
   perfAgreement,
+  perfTolerance,
   premultiply,
   rectInCapture,
   regionsInCapture,
@@ -172,20 +175,62 @@ describe("checkManifests", () => {
     ]);
   });
 
-  it("notes a changed document, different fonts and uncommitted changes", () => {
+  it("notes a changed document and uncommitted changes", () => {
     const { refusals, notes } = checkManifests(manifest, {
       ...manifest,
       label: "c",
-      fonts: [],
       documents: { "text-matrix": "def" },
       dirty: true,
     });
     expect(refusals).toEqual([]);
     expect(notes).toEqual([
-      "the fonts loaded differ",
       "text-matrix is not the same document in both runs",
       "after (c) was captured from a tree with uncommitted changes",
     ]);
+  });
+
+  it("refuses runs whose loaded fonts differ, naming the faces", () => {
+    const { refusals } = checkManifests(manifest, { ...manifest, label: "c", fonts: ["Barlow 700 normal"] });
+    expect(refusals).toEqual(["the fonts loaded differ: only before: Barlow 400 normal; only after: Barlow 700 normal"]);
+  });
+});
+
+describe("joinParts", () => {
+  const environment = { chrome: "145.0", gpu: "ANGLE (NVIDIA)", maxTextureSize: 16384, fonts: ["Barlow 400 normal", "Barlow 700 normal"] };
+  const part = (extra = {}) => ({
+    environment,
+    documents: { "render-reference": "abc" },
+    captures: [{ file: "a.png" }],
+    ...extra,
+  });
+
+  it("joins the parts of one run", () => {
+    const joined = joinParts([part(), part({ documents: { "text-matrix": "def" }, regions: { "text-matrix": [] } })]);
+    expect(joined).toMatchObject({
+      chrome: "145.0",
+      gpu: "ANGLE (NVIDIA)",
+      fonts: environment.fonts,
+      documents: { "render-reference": "abc", "text-matrix": "def" },
+      regions: { "text-matrix": [] },
+    });
+    expect(joined.captures).toHaveLength(2);
+  });
+
+  it("refuses parts whose browser, GPU or loaded fonts differ", () => {
+    expect(() => joinParts([part(), part({ environment: { ...environment, gpu: "ANGLE (Intel)" } })])).toThrow("disagree on gpu");
+    expect(() => joinParts([part(), part({ environment: { ...environment, fonts: ["Barlow 700 normal"] } })])).toThrow(
+      "disagree on the fonts loaded: only before: Barlow 400 normal",
+    );
+    expect(() => joinParts([])).toThrow("no results");
+  });
+});
+
+describe("fontDifference", () => {
+  it("names the faces each side lacks", () => {
+    expect(fontDifference(["A 400 normal", "B 400 normal"], ["B 400 normal", "C 700 italic"])).toBe(
+      "only before: A 400 normal; only after: C 700 italic",
+    );
+    expect(fontDifference(["A", "B"], ["B", "A"])).toBe("in their order");
   });
 });
 
@@ -207,8 +252,8 @@ describe("perfAgreement", () => {
   it("measures the spread of each against its median", () => {
     const rows = perfAgreement([{ a: 100, b: 0 }, { a: 110, b: 0 }, { a: 120, b: 0 }], 0.15);
     expect(rows).toEqual([
-      { path: "a", values: [100, 110, 120], spread: 20 / 110, agrees: false },
-      { path: "b", values: [0, 0, 0], spread: 0, agrees: true },
+      { path: "a", values: [100, 110, 120], spread: 20 / 110, tolerance: 0.15, agrees: false },
+      { path: "b", values: [0, 0, 0], spread: 0, tolerance: 0.15, agrees: true },
     ]);
     expect(perfAgreement([{ a: 100 }, { a: 110 }], 0.15)[0].agrees).toBe(true);
   });
@@ -216,7 +261,18 @@ describe("perfAgreement", () => {
   it("fails a measure that a run lacks, or that moves about zero", () => {
     expect(perfAgreement([{ a: 1, b: 0 }, { b: 0 }, { b: 1 }], 0.15)).toEqual([
       { path: "a", values: [1, null, null], spread: null, agrees: false },
-      { path: "b", values: [0, 0, 1], spread: Infinity, agrees: false },
+      { path: "b", values: [0, 0, 1], spread: Infinity, tolerance: 0.15, agrees: false },
+    ]);
+  });
+
+  it("allows a time under 12 ms 25%, and anything else 15%", () => {
+    expect(perfTolerance("drag.frameMs", 8)).toBe(0.25);
+    expect(perfTolerance("drag.frameMs", 12)).toBe(0.15);
+    expect(perfTolerance("textAtFit.textures.count", 8)).toBe(0.15);
+    const rows = perfAgreement([{ dragMs: 8, keyMs: 80 }, { dragMs: 9.6, keyMs: 92 }, { dragMs: 9, keyMs: 86 }]);
+    expect(rows.map(({ path, tolerance, agrees }) => [path, tolerance, agrees])).toEqual([
+      ["dragMs", 0.25, true],
+      ["keyMs", 0.15, true],
     ]);
   });
 });
