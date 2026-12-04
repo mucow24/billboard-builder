@@ -13,7 +13,6 @@ import {
   cropFollowsDocument,
   resolveCropDrag,
   startCropMode,
-  toLegacyCropSession,
   type CropDrag,
   type CropMode,
 } from './cropDrag';
@@ -341,25 +340,5 @@ describe('crop mode around its drags', () => {
     expect(JSON.stringify(reordered.sourceTransform)).not.toBe(JSON.stringify(sourceTransform));
 
     expect(cropEscapeChanges(mode, reordered)).toBeNull();
-  });
-
-  it('gives the hook its old shape until E9: crop is the preview crop, the drag the active interaction', () => {
-    const mode = startCropMode(croppedImage(0, true));
-    expect(toLegacyCropSession(mode, null)).toEqual({
-      itemId: 'picture',
-      originalItem: mode.originalItem,
-      previewItem: mode.previewItem,
-      fullImageItem: mode.fullImageItem,
-      crop: mode.previewItem.crop,
-      activeInteraction: null,
-    });
-
-    const kinds = [
-      beginCropDrag(mode, { kind: 'crop-frame-handle', handle: 'top-left' }, { x: 300, y: 300 }, CONTEXT),
-      beginCropDrag(mode, { kind: 'crop-image' }, { x: 380, y: 360 }, CONTEXT),
-      beginCropDrag(mode, { kind: 'crop-image-handle', handle: 'top-left' }, { x: 260, y: 270 }, CONTEXT),
-      beginCropDrag(mode, { kind: 'crop-image-handle', handle: 'rotater' }, { x: 410, y: 230 }, CONTEXT),
-    ].map((drag) => toLegacyCropSession(mode, drag).activeInteraction?.kind);
-    expect(kinds).toEqual(['crop-resize', 'image-pan', 'full-resize', 'full-rotate']);
   });
 });

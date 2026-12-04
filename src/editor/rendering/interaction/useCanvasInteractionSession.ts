@@ -23,7 +23,6 @@ import {
   type PressTarget,
 } from './gestureTypes';
 import { modifiersOf, NO_MODIFIERS } from './modifiers';
-import { toLegacyCropSession } from './cropDrag';
 import { isEditableTarget } from '../../input/domUtils';
 import { escapeStackOpen } from '../../input/escapeStackOpen';
 import { isMacPlatform } from '../../input/platform';
@@ -304,9 +303,6 @@ export function useCanvasInteractionSession({
   // Crop mode, and the drag in it while the button is held.
   const crop = machine.crop;
   const cropDrag = isCropDrag(machine.gesture) ? machine.gesture : null;
-  // TEMPORARY, until E9 ports the hook tests that read it: crop mode in the
-  // shape the hook returned before E7.
-  const cropSession = useMemo(() => (crop ? toLegacyCropSession(crop, cropDrag) : null), [crop, cropDrag]);
 
   const renderedItems = useMemo(
     () => {
@@ -715,8 +711,6 @@ export function useCanvasInteractionSession({
     beginRotate,
     cropDrag,
     cropMode: crop,
-    // TEMPORARY, until E9 ports the hook tests that read it.
-    cropSession,
     handleItemDoubleClick,
     handleItemPointerDown,
     handleStageMouseDown,
