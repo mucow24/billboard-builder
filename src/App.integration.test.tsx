@@ -117,7 +117,7 @@ vi.mock('./editor/persistence/favoriteLibraryService', () => ({
 // No IndexedDB here: no font is starred.
 vi.mock('./editor/persistence/favoriteFontsService', async (importActual) => ({
   ...(await importActual<typeof import('./editor/persistence/favoriteFontsService')>()),
-  loadFavoriteFonts: async () => ({ fonts: [], complete: true, unreadable: null }),
+  loadFavoriteFonts: async () => ({ fonts: [], complete: true, skipped: 0, unreadable: null }),
 }));
 
 vi.mock('./editor/persistence/uploadedFontPersistenceService', async () => {

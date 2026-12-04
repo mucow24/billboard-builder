@@ -110,6 +110,8 @@ export function useFavoriteFontsController({
   const writesRef = useRef<Promise<void>>(Promise.resolve());
   const pendingWritesRef = useRef(0);
   const restoredRef = useRef(false);
+  // The listing of what was set aside, asked for by the read that set it aside.
+  const listedRef = useRef<Promise<void>>(Promise.resolve());
 
   const show = useCallback((fonts: readonly FavoriteFont[]) => {
     latestRef.current = fonts;
@@ -119,18 +121,22 @@ export function useFavoriteFontsController({
   useEffect(() => {
     let cancelled = false;
     loadFavoriteFonts().then(
-      (read) => {
+      async (read) => {
+        if (read.skipped > 0) {
+          // A stored favorite font that could not be read was set aside as it
+          // was read: list it for the banner, even when this read is
+          // cancelled (StrictMode's first mount), as the read that is kept
+          // finds nothing left to set aside. It is listed before the
+          // favorites count as read, which lets the prune of imported fonts run.
+          listedRef.current = refreshSetAside();
+        }
+        await listedRef.current;
         if (cancelled) {
           return;
         }
         show(read.fonts);
         setFavoriteFontsComplete(read.complete);
         setFavoriteFontsReady(true);
-        if (!read.complete && !read.unreadable) {
-          // A stored favorite font that could not be read was set aside as it
-          // was read: list it for the banner.
-          refreshSetAside().catch(reportFailure('Failed to list what was set aside'));
-        }
         if (read.unreadable) {
           setAsideFavoriteFonts(read.unreadable).then(refreshSetAside, (error: unknown) => {
             console.warn('The favorite fonts that could not be read could not be set aside.', error);

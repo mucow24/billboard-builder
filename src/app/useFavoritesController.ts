@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { refreshSetAside, reportFailure } from './appStatus';
+import { refreshSetAside } from './appStatus';
 import {
   buildDefaultFavoriteName,
   instantiateFavoriteNodes,
@@ -50,11 +50,22 @@ export function useFavoritesController({
   // Why the favorites could not be read: said again when a change is refused.
   const loadErrorRef = useRef<string | null>(null);
   const queueRef = useRef<Promise<unknown>>(Promise.resolve());
+  // The listing of what was set aside, asked for by the read that set it aside.
+  const listedRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     let cancelled = false;
     queueRef.current = defaultFavoriteLibraryService.load().then(
-      ({ favorites: storedFavorites, skipped, unreadable }) => {
+      async ({ favorites: storedFavorites, skipped, unreadable }) => {
+        if (skipped > 0) {
+          // Set aside as they were read: list them for the banner, even when
+          // this read is cancelled (StrictMode's first mount), as the read
+          // that is kept finds nothing left to set aside. They are listed
+          // before the favorites count as read, which lets the prune of
+          // imported fonts run.
+          listedRef.current = refreshSetAside();
+        }
+        await listedRef.current;
         if (cancelled) {
           return;
         }
@@ -62,10 +73,6 @@ export function useFavoritesController({
         setFavorites(storedFavorites);
         setFavoritesComplete(skipped === 0 && unreadable.length === 0);
         setFavoritesReady(true);
-        if (skipped > 0) {
-          // Set aside as they were read: list them for the banner.
-          refreshSetAside().catch(reportFailure('Failed to list what was set aside'));
-        }
         // Never deleted: set aside, and kept until the user discards it.
         for (const payload of unreadable) {
           defaultFavoriteLibraryService.setAside(payload).then(refreshSetAside, (error: unknown) => {
