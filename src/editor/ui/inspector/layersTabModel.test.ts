@@ -11,7 +11,6 @@ import {
   computeLayerMoveTarget,
   formatImmediateChildCount,
   getLayerRowVisualState,
-  getLayersMetaItemCount,
   getVisibleLayerRows,
   resolveDropDepth,
 } from './layersTabModel';
@@ -51,17 +50,9 @@ describe('layersTabModel', () => {
     );
   });
 
-  it('formats immediate child counts and footer meta counts', () => {
-    const first = createRectangleItem({ id: 'first' });
-    const second = createTextItem({ id: 'second' });
-    const group = createGroupNode([first, second], 'Hero Group');
-    group.id = 'group-1';
-
-    const rows = flattenLayerRows([group]);
-
+  it('formats immediate child counts', () => {
     expect(formatImmediateChildCount(1)).toBe('1 item');
     expect(formatImmediateChildCount(2)).toBe('2 items');
-    expect(getLayersMetaItemCount(rows)).toBe('2 items');
   });
 });
 

@@ -1,5 +1,3 @@
-import { useId } from 'react';
-
 import { useHistoryInteraction } from '../../../state/useHistoryInteraction';
 import { FieldShell } from './FieldShell';
 
@@ -22,7 +20,6 @@ export function TextInput({
   tooltip,
   value,
 }: TextInputProps) {
-  const inputId = useId();
   const displayedValue = value ?? '';
   // One typing session is one undo step: the first keystroke opens a history
   // interaction, and leaving the field (or Enter in a one-line box) closes it.
@@ -48,7 +45,6 @@ export function TextInput({
           aria-label={label}
           className="inspector-field-control"
           disabled={disabled}
-          id={inputId}
           value={displayedValue}
           wrap="off"
           onBlur={endTyping}
@@ -59,7 +55,6 @@ export function TextInput({
           aria-label={label}
           className="inspector-field-control"
           disabled={disabled}
-          id={inputId}
           type="text"
           value={displayedValue}
           onBlur={endTyping}

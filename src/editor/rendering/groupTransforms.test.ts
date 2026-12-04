@@ -13,7 +13,6 @@ import {
   buildGroupDragPreviews,
   buildGroupResizePreviews,
   buildGroupRotatePreviews,
-  getGroupResizeBounds,
   getGroupResizeFrame,
   getResizedBoundsFromHandle,
 } from './groupTransforms';
@@ -535,12 +534,12 @@ describe('group transform helpers', () => {
     const center = { x: 200, y: 120 };
 
     expect(
-      getGroupResizeBounds(
+      getGroupResizeFrame(
         bounds,
         'middle-right',
         { x: center.x, y: center.y + bounds.width / 2 + 80 },
         90
-      )
+      ).bounds
     ).toEqual({
       x: 60,
       y: 140,

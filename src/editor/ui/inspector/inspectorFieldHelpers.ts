@@ -13,7 +13,6 @@ import type {
   CustomFieldDescriptor,
   InspectorFieldDescriptor,
   NumberFieldDescriptor,
-  SelectFieldDescriptor,
   SelectionFieldChangeContext,
   SelectOption,
   TextFieldDescriptor,
@@ -79,15 +78,6 @@ export function createColorField(
 ): ColorFieldDescriptor {
   return {
     controlKind: 'color',
-    ...descriptor,
-  };
-}
-
-export function createSelectField(
-  descriptor: Omit<SelectFieldDescriptor, 'controlKind'>
-): SelectFieldDescriptor {
-  return {
-    controlKind: 'select',
     ...descriptor,
   };
 }

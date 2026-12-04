@@ -10,13 +10,6 @@ import { downloadProject } from '../editor/io/projectFile';
 import { createImageItem, DEFAULT_CANVAS_NAME } from '../editor/document/documentDefaults';
 import type { ProjectDocument } from '../editor/document/documentTypes';
 
-function getPointerCenteredPosition(x: number, y: number) {
-  return {
-    x: Math.max(16, x - 120),
-    y: Math.max(16, y - 60),
-  };
-}
-
 function formatSvgExportWarnings(warnings: SvgExportWarning[]): string {
   const layers = warnings.map((w) => `“${w.itemName}” (${w.fontFamily})`).join(', ');
   return `Can't export to SVG: ${layers} use system fonts with no embeddable outlines. Switch them to a bundled font to include them.`;
@@ -50,7 +43,8 @@ export function useFileIOController({
         originalWidth: image.width,
         originalHeight: image.height,
         name: image.sourceName,
-        ...getPointerCenteredPosition(180, 180),
+        x: 60,
+        y: 120,
       });
       addImageItem(imageItem);
       setActiveTool('select');

@@ -14,37 +14,17 @@ import {
   buildFontOptions,
   buildImageAdjustmentsChange,
   formatDisplayedNumber,
-  getGeometrySummary,
   getInspectorHeadingSubtitle,
   getItemGlyph,
   getLayerPreviewStyle,
   getLayerPrimaryLabel,
   getLayerSecondaryLabel,
-  getSelectionSummary,
-  getSortedLayerItems,
 } from './inspectorModel';
 
 describe('inspectorModel', () => {
-  it('formats displayed numbers and geometry summaries for box and line items', () => {
-    const rectangle = createRectangleItem({
-      x: 12.345,
-      y: 67.891,
-      width: 45.678,
-      height: 90.123,
-    });
-    const line = createLineItem({
-      vertices: [{ x: 1.234, y: 5.678 }, { x: 9.876, y: 4.321 }],
-    });
-
+  it('formats displayed numbers', () => {
     expect(formatDisplayedNumber(Number.NaN)).toBe('0');
     expect(formatDisplayedNumber(12.345, 1)).toBe('12.3');
-    expect(getGeometrySummary(rectangle)).toBe('X 12.3 · Y 67.9 · W 45.7 · H 90.1');
-    expect(getGeometrySummary(line)).toBe('X1 1.2 · Y1 5.7 · X2 9.9 · Y2 4.3');
-    // A bent line is still summed up by its two ends.
-    const bent = createLineItem({
-      vertices: [{ x: 1.234, y: 5.678 }, { x: 50, y: 50 }, { x: 9.876, y: 4.321 }],
-    });
-    expect(getGeometrySummary(bent)).toBe('X1 1.2 · Y1 5.7 · X2 9.9 · Y2 4.3');
   });
 
   it('labels an open polygon as a line and a closed one as a polygon', () => {
@@ -202,7 +182,7 @@ describe('inspectorModel', () => {
     ]);
   });
 
-  it('derives layer metadata and sorted ordering from canvas items', () => {
+  it('derives layer metadata from canvas items', () => {
     const backItem = createRectangleItem({ zIndex: 0, fill: '#ff0000ff' });
     const frontItem = createTextItem({
       zIndex: 2,
@@ -237,22 +217,15 @@ describe('inspectorModel', () => {
       getLayerPreviewStyle({ ...frontItem, stroke: '#00ff00ff', strokeWidth: 4 } as typeof frontItem),
     ).toMatchObject({ borderColor: '#00ff00ff', borderWidth: '2px' });
     expect(getLayerPreviewStyle(frontItem)).toMatchObject({ borderWidth: '' });
-    expect(getSortedLayerItems([backItem, frontItem, imageItem]).map((item) => item.id)).toEqual([
-      frontItem.id,
-      imageItem.id,
-      backItem.id,
-    ]);
   });
 
-  it('builds image adjustment patches and multi-selection summaries', () => {
+  it('builds image adjustment patches', () => {
     const image = createImageItem({
       src: 'data:image/png;base64,abc',
       mimeType: 'image/png',
       originalWidth: 20,
       originalHeight: 10,
     });
-    const first = createRectangleItem({ opacity: 0.5 });
-    const second = createRectangleItem({ opacity: 0.7 });
 
     expect(
       buildImageAdjustmentsChange(image.adjustments, { brightness: 150 }),
@@ -261,11 +234,6 @@ describe('inspectorModel', () => {
         ...image.adjustments,
         brightness: 150,
       },
-    });
-    expect(getSelectionSummary([first, second])).toEqual({
-      allSelectedOpacityEqual: false,
-      isMultiSelection: true,
-      opacityValue: 0.5,
     });
   });
 

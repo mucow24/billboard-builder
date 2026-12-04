@@ -428,35 +428,6 @@ export function normalizeRectFromPoints(start: Point, current: Point): RenderBox
   };
 }
 
-export function intersectRenderBoxes(first: RenderBox, second: RenderBox): RenderBox | null {
-  const left = Math.max(first.x, second.x);
-  const top = Math.max(first.y, second.y);
-  const right = Math.min(first.x + first.width, second.x + second.width);
-  const bottom = Math.min(first.y + first.height, second.y + second.height);
-
-  if (right <= left || bottom <= top) {
-    return null;
-  }
-
-  return {
-    x: left,
-    y: top,
-    width: right - left,
-    height: bottom - top,
-  };
-}
-
-export function getCanvasConstrainedMarqueeRect(
-  pointerStart: Point,
-  currentPointer: Point,
-  canvasBounds: RenderBox
-): RenderBox | null {
-  return intersectRenderBoxes(
-    normalizeRectFromPoints(pointerStart, currentPointer),
-    canvasBounds
-  );
-}
-
 /**
  * The nodes a marquee selects: for each visible, unlocked item it touches,
  * the top-level node (the item, or its outermost group) in stacking order.

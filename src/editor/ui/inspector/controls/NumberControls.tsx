@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useHistoryInteraction } from '../../../state/useHistoryInteraction';
 import { useWheelStep, wheelDisplayDigits } from '../../useWheelStep';
@@ -30,7 +30,6 @@ export interface BareNumberInputProps {
   integer?: boolean;
   label: string;
   max?: number;
-  mixed?: boolean;
   min?: number;
   onChange: (value: number) => void;
   step?: number;
@@ -38,6 +37,7 @@ export interface BareNumberInputProps {
 }
 
 interface NumberInputProps extends BareNumberInputProps {
+  mixed?: boolean;
   textMin?: number;
   textMax?: number;
   slider?: boolean;
@@ -206,7 +206,6 @@ export function NumberInput({
     value === null ? '' : formatDisplayedNumber(value, digits);
   const sliderValue =
     value === null ? min ?? sliderDetentValue ?? 0 : Number(displayedValue);
-  const sliderId = useId();
 
   const textBox = useDraftNumber(value, digits, textMin ?? min, textMax ?? max, onChange, step, integer);
 
@@ -222,7 +221,6 @@ export function NumberInput({
         <div className="number-input-field number-input-field-with-slider">
           <div className="number-input-slider-row">
             <input
-              id={sliderId}
               aria-label={label}
               disabled={disabled}
               max={max}

@@ -10,15 +10,10 @@ import {
 } from '../interactionGeometry';
 import { getRenderBox } from '../transformGeometry';
 
-const BASE_GUIDE_STROKE_WIDTH = 1;
-const BASE_GUIDE_DASH = [8, 4] as const;
 const BASE_HANDLE_RADIUS = 8;
 const BASE_HANDLE_STROKE_WIDTH = 2;
 const BASE_SELECTION_STROKE_WIDTH = 2;
-const BASE_SELECTION_DASH = [8, 4] as const;
 const BASE_ROTATE_HANDLE_OFFSET = 50;
-const BASE_LINE_SELECTION_STROKE_WIDTH = 18;
-const BASE_LINE_SELECTION_HIT_STROKE_WIDTH = 24;
 const BASE_CROP_OUTLINE_UNDERLAY_WIDTH = 10;
 const BASE_CROP_OUTLINE_STROKE_WIDTH = 6;
 const BASE_CROP_HANDLE_UNDERLAY_WIDTH = 13;
@@ -48,20 +43,14 @@ export function getCanvasOverlayMetrics(zoom: number) {
   return {
     cropCornerLength: scaleOverlayValue(BASE_CROP_CORNER_LENGTH, zoom),
     cropHandleHitSize: scaleOverlayValue(BASE_CROP_HANDLE_HIT_SIZE, zoom),
-    guideDash: BASE_GUIDE_DASH.map((value) => scaleOverlayValue(value, zoom)),
-    guideStrokeWidth: scaleOverlayValue(BASE_GUIDE_STROKE_WIDTH, zoom),
     cropHandleStrokeWidth: scaleOverlayValue(BASE_CROP_HANDLE_STROKE_WIDTH, zoom),
     cropHandleUnderlayWidth: scaleOverlayValue(BASE_CROP_HANDLE_UNDERLAY_WIDTH, zoom),
     cropOutlineStrokeWidth: scaleOverlayValue(BASE_CROP_OUTLINE_STROKE_WIDTH, zoom),
     cropOutlineUnderlayWidth: scaleOverlayValue(BASE_CROP_OUTLINE_UNDERLAY_WIDTH, zoom),
     cropSideHandleLength: scaleOverlayValue(BASE_CROP_SIDE_HANDLE_LENGTH, zoom),
     fullHandleRadius: scaleOverlayValue(BASE_HANDLE_RADIUS, zoom),
-    handleRadius: scaleOverlayValue(BASE_HANDLE_RADIUS, zoom),
     handleStrokeWidth: scaleOverlayValue(BASE_HANDLE_STROKE_WIDTH, zoom),
-    lineSelectionHitStrokeWidth: scaleOverlayValue(BASE_LINE_SELECTION_HIT_STROKE_WIDTH, zoom),
-    lineSelectionStrokeWidth: scaleOverlayValue(BASE_LINE_SELECTION_STROKE_WIDTH, zoom),
     rotateHandleOffset: scaleOverlayValue(BASE_ROTATE_HANDLE_OFFSET, zoom),
-    selectionDash: BASE_SELECTION_DASH.map((value) => scaleOverlayValue(value, zoom)),
     selectionStrokeWidth: scaleOverlayValue(BASE_SELECTION_STROKE_WIDTH, zoom),
   };
 }

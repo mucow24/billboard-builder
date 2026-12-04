@@ -1,4 +1,4 @@
-import { isCanvasItemNode, isGroupNode, type LayerRow } from '../../document/sceneGraph';
+import { isGroupNode, type LayerRow } from '../../document/sceneGraph';
 
 export type LayerRowVisualState =
   | 'default'
@@ -44,11 +44,6 @@ export function getLayerRowVisualState(
 
 export function formatImmediateChildCount(count: number) {
   return `${count} item${count === 1 ? '' : 's'}`;
-}
-
-export function getLayersMetaItemCount(rows: LayerRow[]) {
-  const itemCount = rows.filter((row) => isCanvasItemNode(row.node)).length;
-  return `${itemCount} item${itemCount === 1 ? '' : 's'}`;
 }
 
 export type LayerRowConnector = {

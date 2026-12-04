@@ -12,6 +12,7 @@ import {
   createRectangleItem,
   DEFAULT_CANVAS_NAME,
 } from '../editor/document/documentDefaults';
+import { selectCanUndo } from '../editor/core/selectors';
 import { collectLeafItems } from '../editor/document/sceneGraph';
 import { defaultCanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
 import { defaultDocumentLibraryService } from '../editor/persistence/documentLibraryService';
@@ -372,7 +373,7 @@ describe('useDocumentLibraryController', () => {
       expect(result.current.state.documentId).not.toBe(posterId);
       expect(result.current.state.hasUnsavedChanges).toBe(false);
       expect(result.current.state.entries.map((entry) => entry.id)).toEqual([posterId]);
-      expect(useEditorStore.getState().canUndo()).toBe(false);
+      expect(selectCanUndo(useEditorStore.getState().editor.history)).toBe(false);
     });
 
     // The autosave waits a moment after a change. A reload within that moment
@@ -634,7 +635,7 @@ describe('useDocumentLibraryController', () => {
       expect(editorDocument().name).toBe('First');
       expect(result.current.state.documentId).toBe(firstId);
       expect(result.current.state.hasUnsavedChanges).toBe(false);
-      expect(useEditorStore.getState().canUndo()).toBe(false);
+      expect(selectCanUndo(useEditorStore.getState().editor.history)).toBe(false);
       expect(result.current.state.entries.map((entry) => entry.id).sort()).toEqual(
         [firstId, secondId].sort(),
       );

@@ -1,4 +1,4 @@
-import { DEFAULT_FONT_FAMILY, WEB_SAFE_FONTS } from '../../document/documentDefaults';
+import { WEB_SAFE_FONTS } from '../../document/documentDefaults';
 import { getItemDisplayKind, isLineItem } from '../../document/polygonVertices';
 import { parseRichText } from '../../document/richText';
 import { getGenerator } from '../../generators';
@@ -6,17 +6,10 @@ import type {
   CanvasItem,
   DocumentFontReference,
   ImageAdjustments,
-  TextCanvasItem,
   UploadedFont,
 } from '../../document/documentTypes';
 import { isEmojiFallbackFamily } from '../../fonts/emojiFallback';
 import type { FontOption } from '../FontFamilyPicker';
-
-export interface SelectionSummary {
-  allSelectedOpacityEqual: boolean;
-  isMultiSelection: boolean;
-  opacityValue: number;
-}
 
 export function formatDisplayedNumber(value: number, digits = 1): string {
   if (!Number.isFinite(value)) {
@@ -99,20 +92,6 @@ export function buildFontOptions(
   ]
     .filter(isFirstOfItsKind)
     .sort((left, right) => FONT_FAMILY_COLLATOR.compare(left.family, right.family));
-}
-
-export function getDefaultFontFamily(textItem?: TextCanvasItem): string {
-  return textItem?.fontFamily || DEFAULT_FONT_FAMILY;
-}
-
-export function getSelectionSummary(selectedItems: CanvasItem[]): SelectionSummary {
-  return {
-    allSelectedOpacityEqual: selectedItems.every(
-      (item) => item.opacity === selectedItems[0]?.opacity,
-    ),
-    isMultiSelection: selectedItems.length > 1,
-    opacityValue: selectedItems[0]?.opacity ?? 1,
-  };
 }
 
 export function getItemGlyph(item: CanvasItem): string {
@@ -223,18 +202,4 @@ export function buildImageAdjustmentsChange(
       ...changes,
     },
   } as Partial<CanvasItem>;
-}
-
-export function getGeometrySummary(item: CanvasItem): string {
-  if (isLineItem(item)) {
-    // A line is summed up by its two ends: its first and last vertex.
-    const start = item.vertices[0];
-    const end = item.vertices[item.vertices.length - 1];
-    return `X1 ${formatDisplayedNumber(start.x)} · Y1 ${formatDisplayedNumber(start.y)} · X2 ${formatDisplayedNumber(end.x)} · Y2 ${formatDisplayedNumber(end.y)}`;
-  }
-  return `X ${formatDisplayedNumber(item.x)} · Y ${formatDisplayedNumber(item.y)} · W ${formatDisplayedNumber(item.width)} · H ${formatDisplayedNumber(item.height)}`;
-}
-
-export function getSortedLayerItems(items: CanvasItem[]): CanvasItem[] {
-  return items.slice().sort((left, right) => right.zIndex - left.zIndex);
 }

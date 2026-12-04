@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getRenderBox, translateRenderBox } from './transformGeometry';
+import { getRenderBox } from './transformGeometry';
 import {
   createEllipseItem,
   createLineItem,
@@ -36,15 +36,6 @@ describe('transform geometry helpers', () => {
       y: 120,
       width: 80,
       height: 30,
-    });
-  });
-
-  it('translates group frames without recomputing from rendered item bounds', () => {
-    expect(translateRenderBox({ x: 100, y: 120, width: 200, height: 40 }, 30, 50)).toEqual({
-      x: 130,
-      y: 170,
-      width: 200,
-      height: 40,
     });
   });
 });

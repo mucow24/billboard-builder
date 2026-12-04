@@ -14,7 +14,6 @@ import {
   flattenVisibleLeafNodes,
   getNodeEntry,
   getNextDrilldownNodeId,
-  getParentNodeId,
   groupNodes,
   hasLockedAncestor,
   moveNode,
@@ -55,7 +54,6 @@ describe('scene graph helpers', () => {
     expect(flattenLayerRows([group])).toEqual([
       expect.objectContaining({
         depth: 0,
-        isSelectable: true,
         selectableNodeId: 'group-1',
         ancestorGroupIds: [],
         immediateChildCount: 2,
@@ -63,7 +61,6 @@ describe('scene graph helpers', () => {
       }),
       expect.objectContaining({
         depth: 1,
-        isSelectable: true,
         selectableNodeId: 'child-front',
         ancestorGroupIds: ['group-1'],
         immediateChildCount: 0,
@@ -71,7 +68,6 @@ describe('scene graph helpers', () => {
       }),
       expect.objectContaining({
         depth: 1,
-        isSelectable: true,
         selectableNodeId: 'child-back',
         ancestorGroupIds: ['group-1'],
         immediateChildCount: 0,
@@ -205,15 +201,13 @@ describe('scene graph helpers', () => {
     expect(flattenVisibleLeafNodes([group])).toHaveLength(0);
   });
 
-  it('resolves the parent group and next drilldown target for nested selections', () => {
+  it('resolves the next drilldown target for nested selections', () => {
     const leaf = createRectangleItem({ id: 'leaf' });
     const innerGroup = createGroupNode([leaf], 'Inner');
     innerGroup.id = 'inner-group';
     const outerGroup = createGroupNode([innerGroup], 'Outer');
     outerGroup.id = 'outer-group';
 
-    expect(getParentNodeId([outerGroup], leaf.id)).toBe(innerGroup.id);
-    expect(getParentNodeId([outerGroup], innerGroup.id)).toBe(outerGroup.id);
     expect(getNextDrilldownNodeId([outerGroup], outerGroup.id, leaf.id)).toBe(innerGroup.id);
     expect(getNextDrilldownNodeId([outerGroup], innerGroup.id, leaf.id)).toBe(leaf.id);
   });

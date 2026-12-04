@@ -47,7 +47,6 @@ export function DimensionsWidget({
         digits={1}
         label="Width"
         min={1}
-        mixed={widthMixed}
         value={widthMixed ? null : width}
         onChange={(value) => onCommit({ kind: 'absWidth', value })}
       />
@@ -98,7 +97,6 @@ export function DimensionsWidget({
         digits={1}
         label="Height"
         min={1}
-        mixed={heightMixed}
         value={heightMixed ? null : height}
         onChange={(value) => onCommit({ kind: 'absHeight', value })}
       />

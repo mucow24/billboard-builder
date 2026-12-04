@@ -1,12 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  CANVAS_STORE_NAME,
   createDefaultRawCanvasStore,
   IndexedDbCanvasStore,
   NoopCanvasStore,
-  UPLOADED_FONT_STORE_NAME,
 } from './indexedDbCanvasStore';
+import { CANVAS_STORE_NAME, UPLOADED_FONT_STORE_NAME } from './indexedDbEditorDatabase';
 
 type RequestHandler<T> = (request: IDBRequest<T>) => void;
 

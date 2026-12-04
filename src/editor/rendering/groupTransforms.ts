@@ -348,16 +348,6 @@ export function getResizedBoundsFromHandle(
   return rect;
 }
 
-export function getGroupResizeBounds(
-  bounds: RenderBox,
-  handle: string,
-  currentPointer: Point,
-  frameRotation = 0,
-  proportionalSides = false
-): RenderBox {
-  return getGroupResizeFrame(bounds, handle, currentPointer, frameRotation, proportionalSides).bounds;
-}
-
 export function getGroupResizeFrame(
   bounds: RenderBox,
   handle: string,

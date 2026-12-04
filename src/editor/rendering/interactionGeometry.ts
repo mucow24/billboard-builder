@@ -37,8 +37,6 @@ export type ResizeHandle =
   | 'bottom-center'
   | 'bottom-right';
 
-export type InteractionHandle = ResizeHandle | 'rotater' | 'start' | 'end';
-
 export interface InteractionItemPreview {
   item: CanvasItem;
   guides: GuideLine[];

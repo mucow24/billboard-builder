@@ -8,6 +8,7 @@ import {
   createGroupNode,
   createImageItem,
   createLineItem,
+  createPolygonItem,
   createRectangleItem,
   createTextItem,
 } from './documentDefaults';
@@ -59,6 +60,13 @@ describe('document defaults', () => {
     expect(lineItem.vertices).toHaveLength(2);
     expect(lineItem.vertices[1].x).toBeGreaterThan(lineItem.vertices[0].x);
     expect(lineItem).toMatchObject({ x: lineItem.vertices[0].x, y: lineItem.vertices[0].y, width: 240, height: 24 });
+  });
+
+  it('starts a polygon placed by its position as a closed square ring', () => {
+    const polygon = createPolygonItem({ x: 50, y: 60 });
+
+    expect(polygon).toMatchObject({ kind: 'polygon', x: 50, y: 60, closed: true });
+    expect(polygon.vertices).toHaveLength(4);
   });
 
   it('defaults blurRadius to zero for all item types', () => {

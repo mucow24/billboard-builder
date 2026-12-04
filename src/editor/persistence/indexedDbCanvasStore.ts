@@ -1,7 +1,6 @@
 import {
   CANVAS_STORE_NAME,
   hasIndexedDb,
-  UPLOADED_FONT_STORE_NAME,
   withEditorObjectStore,
   withEditorStoreTransaction,
 } from './indexedDbEditorDatabase';
@@ -21,8 +20,6 @@ export interface RawCanvasStore {
 
 const CURRENT_DOCUMENT_KEY = 'current';
 const CURRENT_DOCUMENT_ID_KEY = 'current-library-id';
-
-export { CANVAS_STORE_NAME, UPLOADED_FONT_STORE_NAME };
 
 export class IndexedDbCanvasStore implements RawCanvasStore {
   async read(): Promise<string | null> {

@@ -66,8 +66,6 @@ function getZoomScaledDimensions(zoom: number) {
 // Resize handles take theirs from the way they drag (getResizeHandleCursor).
 const HANDLE_CURSORS: Record<string, string> = {
   rotater: 'crosshair',
-  start: 'move',
-  end: 'move',
   'polygon-vertex': 'move',
   'polygon-edge-add': 'crosshair',
 };

@@ -20,11 +20,3 @@ export function getRenderBox(item: CanvasItem): RenderBox {
     ...getDrawnSize(item),
   };
 }
-
-export function translateRenderBox(bounds: RenderBox, deltaX: number, deltaY: number): RenderBox {
-  return {
-    ...bounds,
-    x: bounds.x + deltaX,
-    y: bounds.y + deltaY,
-  };
-}
