@@ -5,16 +5,16 @@ import { expect, test } from './support/test';
 import {
   clickEmptyCanvas,
   clickItem,
-  createProjectDocument,
   createGroupedProjectDocument,
+  createProjectDocument,
   createRectangleFixture,
   createTextFixture,
+  openFavoritesTab,
   openFreshEditor,
   openLayersTab,
   openPropertiesTab,
-  openFavoritesTab,
-  waitForEditor,
   uploadProject,
+  waitForEditor,
 } from './support/editor';
 import {
   expectPersistedCanvasFontFiles,

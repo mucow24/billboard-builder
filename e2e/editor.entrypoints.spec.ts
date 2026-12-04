@@ -6,8 +6,8 @@ import {
   clickEmptyCanvas,
   clickItem,
   createEllipseFixture,
-  createGroupNodeFixture,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
   createImageFixture,
   createLineFixture,
   createProjectDocument,
@@ -26,11 +26,16 @@ import {
   saveAndReadProject,
   savedLineEnds,
   selectTool,
-  setCanvasTestHooksEnabled,
   uploadProject,
   wheelAt,
 } from './support/editor';
-import { hasGroupOverlay, hasLineHandles, hasShapeHandles, readState } from './support/harness';
+import {
+  handleDistances,
+  hasGroupOverlay,
+  hasLineHandles,
+  hasShapeHandles,
+  readState,
+} from './support/harness';
 
 const ZOOM_ALIGNMENT_GRID = 64;
 
@@ -136,31 +141,16 @@ test.describe('editor canvas entrypoints', () => {
     await clickItem(page, 'zoom-stable-rect');
     await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
 
-    const handleBefore = await page.getByTestId('canvas-shape-handle-middle-right').boundingBox();
-    const rotaterBefore = await page.getByTestId('canvas-shape-handle-rotater').boundingBox();
-    const overlayBefore = await page.getByTestId('canvas-selected-item-overlay').boundingBox();
-    if (!handleBefore || !rotaterBefore || !overlayBefore) {
-      throw new Error('Expected selection hooks before zoom change.');
-    }
+    // On screen, the box grows with the zoom and the rotater stays as far
+    // from its top edge.
+    const before = await handleDistances(page, 'handle');
 
     await page.getByRole('button', { name: 'Set zoom to 100%' }).click();
     await expect(page.getByTestId('viewport-zoom')).toContainText('Zoom: 100%');
 
-    const handleAfter = await page.getByTestId('canvas-shape-handle-middle-right').boundingBox();
-    const rotaterAfter = await page.getByTestId('canvas-shape-handle-rotater').boundingBox();
-    const overlayAfter = await page.getByTestId('canvas-selected-item-overlay').boundingBox();
-    if (!handleAfter || !rotaterAfter || !overlayAfter) {
-      throw new Error('Expected selection hooks after zoom change.');
-    }
-
-    expect(handleAfter.width).toBeCloseTo(handleBefore.width, 1);
-    expect(handleAfter.height).toBeCloseTo(handleBefore.height, 1);
-    expect(
-      overlayAfter.y - (rotaterAfter.y + rotaterAfter.height / 2),
-    ).toBeCloseTo(
-      overlayBefore.y - (rotaterBefore.y + rotaterBefore.height / 2),
-      1,
-    );
+    const after = await handleDistances(page, 'handle');
+    expect(after.width).toBeGreaterThan(before.width * 2);
+    expect(after.rotaterOffset).toBeCloseTo(before.rotaterOffset, 1);
   });
 
   test('CS-02 CS-03 CS-04 CS-05 CS-06 CS-08 CS-09 CS-11 CS-12 CS-13 UI-06 UI-07 selects visible item kinds and honors toggle, marquee, locked, and hidden behavior', async ({
@@ -243,7 +233,6 @@ test.describe('editor canvas entrypoints', () => {
       createProjectDocument([rectangle, ellipse, text, image, line, locked, hidden]),
       'entrypoints.json',
     );
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'entry-rect');
     await openPropertiesTab(page);
@@ -357,7 +346,6 @@ test.describe('editor canvas entrypoints', () => {
       createProjectDocument([lockedBackdrop, middle, topImage, elsewhere]),
       'alt-click-cycle.json',
     );
-    await setCanvasTestHooksEnabled(page, false);
     await openLayersTab(page);
     const expectSelectedLayer = async (id: string) => {
       await expect(page.locator('.layer-row.active')).toHaveCount(1);
@@ -457,7 +445,6 @@ test.describe('editor canvas entrypoints', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([backdrop, group]), 'alt-click-group-cycle.json');
-    await setCanvasTestHooksEnabled(page, false);
     await openLayersTab(page);
     const expectSelectedLayer = async (id: string) => {
       await expect(page.locator('.layer-row.active')).toHaveCount(1);
@@ -510,7 +497,6 @@ test.describe('editor canvas entrypoints', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([bottom, top]), 'keep-covered-selection.json');
-    await setCanvasTestHooksEnabled(page, false);
     await openLayersTab(page);
     const expectSelectedLayer = async (id: string) => {
       await expect(page.locator('.layer-row.active')).toHaveCount(1);
@@ -574,7 +560,6 @@ test.describe('editor canvas entrypoints', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([locked]), 'locked-handles.json');
-    await setCanvasTestHooksEnabled(page, false);
     await openLayersTab(page);
     const layerRow = page.getByTestId('layers-row-lock-rect');
     const documentBefore = await saveAndReadProject(page);
@@ -644,7 +629,6 @@ test.describe('editor canvas entrypoints', () => {
       createProjectDocument([fullyOutside, edgeOverflow]),
       'off-canvas-click-entrypoints.json',
     );
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'outside-click-rect');
     await openPropertiesTab(page);
@@ -678,7 +662,6 @@ test.describe('editor canvas entrypoints', () => {
       createProjectDocument([rectangle]),
       'selected-drag-rect.json',
     );
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, rectangle.id);
     await openPropertiesTab(page);
@@ -744,7 +727,6 @@ test.describe('editor canvas entrypoints', () => {
       createProjectDocument([fullyOutside, partlyVisible, edgeOutside]),
       'off-canvas-marquee-entrypoints.json',
     );
-    await setCanvasTestHooksEnabled(page, false);
 
     await beginCanvasDrag(page, { x: -300, y: 100 });
     await movePointerToCanvasPoint(page, { x: -80, y: 300 });
@@ -806,7 +788,6 @@ test.describe('editor canvas entrypoints', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([group, loose]), 'live-marquee.json');
-    await setCanvasTestHooksEnabled(page, false);
     const selectedNodeIds = async () => (await readState(page)).selectedNodeIds;
 
     await beginCanvasDrag(page, { x: 80, y: 80 });
@@ -853,7 +834,6 @@ test.describe('editor canvas entrypoints', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([offCanvas]), 'off-canvas-pickup.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     // CS-18: pickup drag from off-canvas item; targets the off-canvas rect by id.
     await dragItemTo(page, 'off-canvas-pickup', -120, 280);
@@ -875,7 +855,6 @@ test.describe('editor canvas entrypoints', () => {
     page,
   }) => {
     await openFreshEditor(page);
-    await setCanvasTestHooksEnabled(page, false);
 
     const initialDebug = await expectVisibleAlignedViewportZoom(page);
     const stageSurface = page.locator('.editor-stage');
@@ -959,7 +938,6 @@ test.describe('editor canvas entrypoints', () => {
         ]),
         `${pickupCase.id}.json`,
       );
-      await setCanvasTestHooksEnabled(page, false);
 
       await clickItem(page, alreadySelected.id);
       let stageDebug = await readState(page);

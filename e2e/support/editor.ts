@@ -2,16 +2,17 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import type { Download, FileChooser, Locator, Page } from '@playwright/test';
+import type { Download, FileChooser, Page } from '@playwright/test';
 
 import { isDefaultFontRequest } from './fonts';
 import { expect, test } from './test';
 
 import type { ResizeHandle } from '../../src/editor/geometry/handles';
-import { canvasPointToPage, isEditorReady, readState } from './harness';
+import { canvasPointToPage, isEditorReady, pointOf, readState } from './harness';
 
 export const APP_CLIPBOARD_MIME_TYPE = 'application/x-billboard-builder-selection+json';
-const EDITOR_TEST_URL = '/?bb-test=1';
+// The e2e build holds the test harness (VITE_BB_TEST=1); the page needs no flag.
+const EDITOR_TEST_URL = '/';
 /** The version the app opens its database at (`indexedDbEditorDatabase.ts`). */
 const EDITOR_DATABASE_VERSION = 3;
 
@@ -596,17 +597,6 @@ export async function gotoEditor(page: Page) {
   await page.goto(EDITOR_TEST_URL);
 }
 
-async function hookCenter(locator: Locator) {
-  const bounds = await locator.boundingBox();
-  if (!bounds) {
-    throw new Error('Canvas test hook is not visible.');
-  }
-  return {
-    x: bounds.x + bounds.width / 2,
-    y: bounds.y + bounds.height / 2,
-  };
-}
-
 /**
  * Yield until React has committed any pending state from the most recent
  * Playwright action (toolbar click, keyboard event, etc).  We post a task
@@ -880,39 +870,6 @@ export async function dragCanvasWithModifier(
   await dragEmptyCanvas(page, from, to, opts);
 }
 
-export async function setCanvasTestHooksEnabled(page: Page, enabled: boolean) {
-  await page.evaluate((nextEnabled) => {
-    // Inline styles on the hooks element get clobbered when React re-renders
-    // the subtree (selection change, session updates, etc).  Inject a
-    // <style> rule keyed by id so the override survives reconciliation and
-    // applies to every element matching the test-id, including replacements.
-    const STYLE_ID = '__bb-test-hooks-disable__';
-    const existing = document.getElementById(STYLE_ID);
-    if (nextEnabled) {
-      existing?.remove();
-    } else if (!existing) {
-      const style = document.createElement('style');
-      style.id = STYLE_ID;
-      style.textContent =
-        '[data-testid="canvas-test-hooks"] { display: none !important; pointer-events: none !important; }';
-      document.head.appendChild(style);
-    }
-  }, enabled);
-}
-
-export async function movePointerToPagePoint(page: Page, point: CanvasPoint) {
-  await page.evaluate(
-    ({ point }) => {
-      const api = window.__BB_TEST__;
-      if (!api?.movePointerClient) {
-        throw new Error('__BB_TEST__.movePointerClient is not available');
-      }
-      api.movePointerClient(point.x, point.y);
-    },
-    { point },
-  );
-}
-
 export async function beginCanvasDrag(page: Page, from: CanvasPoint) {
   await flushCanvasFrames(page);
   await page.evaluate(
@@ -924,40 +881,6 @@ export async function beginCanvasDrag(page: Page, from: CanvasPoint) {
       api.beginDrag(from.x, from.y);
     },
     { from },
-  );
-}
-
-export type GroupHandleName = ResizeHandle | 'rotater' | 'overlay';
-
-/**
- * Begin a drag from a group-overlay handle (resize / rotater / body).
- *
- * Replaces the legacy `beginCanvasHookDrag('canvas-group-handle-*')` flow
- * which read the test-hook DOM div's `boundingBox()` to find the handle.
- * Under CPU load, the hook divs sometimes haven't re-rendered to their
- * post-commit position when boundingBox is read, so the click lands on
- * the overlay body instead of the handle (group-drag instead of
- * group-resize).  The in-page version reads handle positions directly
- * from React state, eliminating the DOM-render race.
- *
- * Pair with `movePointerToCanvasPoint` and `releasePointer` like the
- * legacy hook drag.
- */
-export async function beginGroupHandleDrag(
-  page: Page,
-  handle: GroupHandleName,
-  opts: ClickOpts = {},
-) {
-  await flushCanvasFrames(page);
-  await page.evaluate(
-    ({ handle, opts }) => {
-      const api = window.__BB_TEST__;
-      if (!api?.beginGroupHandleDrag) {
-        throw new Error('__BB_TEST__.beginGroupHandleDrag is not available');
-      }
-      api.beginGroupHandleDrag(handle, opts);
-    },
-    { handle, opts },
   );
 }
 
@@ -974,29 +897,6 @@ export async function movePointerToCanvasPoint(page: Page, destination: CanvasPo
   );
 }
 
-export async function beginCanvasHookDrag(page: Page, testId: string) {
-  const locator = page.getByTestId(testId);
-  const start = await hookCenter(locator);
-  await page.mouse.move(start.x, start.y);
-  await locator.dispatchEvent('mousedown', {
-    button: 0,
-    buttons: 1,
-    bubbles: true,
-    clientX: start.x,
-    clientY: start.y,
-  });
-}
-
-export async function dragCanvasHookToPoint(
-  page: Page,
-  testId: string,
-  destination: CanvasPoint,
-) {
-  await beginCanvasHookDrag(page, testId);
-  await movePointerToCanvasPoint(page, destination);
-  await releasePointer(page);
-}
-
 export async function releasePointer(page: Page) {
   await page.evaluate(() => {
     const api = window.__BB_TEST__;
@@ -1005,13 +905,93 @@ export async function releasePointer(page: Page) {
     }
     api.releaseDrag();
   });
-  // Wait for any active interaction session to finalize. The session is settled
-  // when sessionKind is null (no session) or 'image-crop' (crop mode persists
-  // across handle drags within the crop session).
+  await waitForGestureEnd(page);
+}
+
+/**
+ * Waits for any active interaction session to finalize. The session is
+ * settled when sessionKind is null (no session) or 'image-crop' (crop mode
+ * persists across handle drags within the crop session).
+ */
+async function waitForGestureEnd(page: Page) {
   await expect.poll(async () => {
     const kind = (await readState(page)).sessionKind;
     return kind === null || kind === undefined || kind === 'image-crop';
   }).toBe(true);
+}
+
+// Real-mouse gestures. Page points are rounded: the canvas opens at a zoom of
+// about 0.28, and a fractional mouse position is not one a user can make.
+
+function roundPoint(point: CanvasPoint): CanvasPoint {
+  return { x: Math.round(point.x), y: Math.round(point.y) };
+}
+
+/** Moves the real mouse to a page point and presses a button there. */
+export async function pressAtPagePoint(page: Page, at: CanvasPoint, button: 'left' | 'middle' = 'left') {
+  const { x, y } = roundPoint(at);
+  await page.mouse.move(x, y);
+  await page.mouse.down({ button });
+}
+
+/**
+ * A real press on a handle the scene draws, by its label ('handle:middle-right',
+ * 'group-handle:rotater', 'crop-handle:top-left', ...). Fails when a panel covers it.
+ */
+export async function pressHandle(page: Page, label: string) {
+  await pressAtPagePoint(page, await pointOf(page, label));
+}
+
+/** Moves the real mouse, in steps, to a canvas point. */
+export async function moveMouseToCanvasPoint(page: Page, destination: CanvasPoint, steps = 8) {
+  const { x, y } = roundPoint(await canvasPointToPage(page, destination));
+  await page.mouse.move(x, y, { steps });
+}
+
+/** Releases the real mouse and waits for the gesture to end. */
+export async function releaseMouse(page: Page, button: 'left' | 'middle' = 'left') {
+  await page.mouse.up({ button });
+  await waitForGestureEnd(page);
+}
+
+/** A real drag of a handle the scene draws (see pressHandle) to a canvas point. */
+export async function dragHandleToCanvasPoint(page: Page, label: string, destination: CanvasPoint) {
+  await pressHandle(page, label);
+  await moveMouseToCanvasPoint(page, destination);
+  await releaseMouse(page);
+}
+
+/**
+ * A real press on a selected item, as a user grabs a selection to drag it,
+ * at the middle of its box. Returns that point in canvas coordinates.
+ */
+export async function pressSelectedItem(page: Page, itemId: string): Promise<CanvasPoint> {
+  const item = (await readState(page)).selectedItems.find((candidate) => candidate.id === itemId);
+  if (!item) {
+    throw new Error(`${itemId} is not selected.`);
+  }
+  const xs = item.outlinePoints.map((point) => point.x);
+  const ys = item.outlinePoints.map((point) => point.y);
+  const middle = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+  await pressAtPagePoint(page, await pointOf(page, middle));
+  return middle;
+}
+
+/**
+ * Drags the selection with a real press on one of its items, by the travel
+ * that takes the selection frame's centre to `frameCenterDestination`.
+ */
+export async function dragSelectionFrameTo(page: Page, itemId: string, frameCenterDestination: CanvasPoint) {
+  const frame = (await readState(page)).groupFrame;
+  if (!frame) {
+    throw new Error('Expected a selection frame.');
+  }
+  const grab = await pressSelectedItem(page, itemId);
+  await moveMouseToCanvasPoint(page, {
+    x: grab.x + frameCenterDestination.x - frame.center.x,
+    y: grab.y + frameCenterDestination.y - frame.center.y,
+  });
+  await releaseMouse(page);
 }
 
 export async function selectTool(page: Page, name: string) {

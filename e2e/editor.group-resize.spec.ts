@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
+  type CanvasPoint,
   collectLeafNodes,
   createProjectDocument,
   createRectangleFixture,
@@ -9,7 +10,6 @@ import {
   openFreshEditor,
   saveAndReadProject,
   uploadProject,
-  type CanvasPoint,
 } from './support/editor';
 import { readState } from './support/harness';
 import { pointForHandle, requireGroupFrame, rotateGroupTo, rotateVector } from './support/rotatedGroups';

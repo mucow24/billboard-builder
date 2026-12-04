@@ -9,21 +9,17 @@ import {
   createRectangleFixture,
   openFreshEditor,
   saveAndReadProject,
-  setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
 import { canvasPointsToPage, canvasPointToPage, readState } from './support/harness';
 
-// Every gesture here is real mouse input on the Pixi canvas. The DOM test
-// hooks sit above a selected item in ?bb-test mode and would take the presses
-// a user's mouse gives the canvas, so they are turned off.
+// Every gesture here is real mouse input on the Pixi canvas.
 
 type Point = { x: number; y: number };
 
 async function openWith(page: Page, items: Array<Record<string, unknown>>) {
   await openFreshEditor(page);
   await uploadProject(page, createProjectDocument(items));
-  await setCanvasTestHooksEnabled(page, false);
 }
 
 /** Wheel-zooms in over `canvasPoint` until the zoom is at least `minZoom`. */

@@ -2,12 +2,12 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
+  clickEmptyCanvas,
   clickItem,
   createPolygonFixture,
   createProjectDocument,
   dragEmptyCanvas,
   dragHandle,
-  clickEmptyCanvas,
   exportPngPixels,
   openFreshEditor,
   openLayersTab,

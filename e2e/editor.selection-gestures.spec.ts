@@ -5,8 +5,8 @@ import {
   beginCanvasDrag,
   clickItem,
   collectLeafNodes,
-  createGroupNodeFixture,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
   createImageFixture,
   createRectangleFixture,
   doubleClickItem,
@@ -16,7 +16,6 @@ import {
   openLayersTab,
   openPropertiesTab,
   saveAndReadProject,
-  setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
 import { canvasPointToPage, hasShapeHandles, readState } from './support/harness';
@@ -57,7 +56,6 @@ test.describe('canvas selection and drag gestures', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, document, 'locked-drag.json');
-    await setCanvasTestHooksEnabled(page, false);
     await openLayersTab(page);
     const groupRow = page.getByTestId('layers-row-locked-group');
     await groupRow.getByRole('button', { name: 'Lock layer' }).click();
@@ -109,7 +107,6 @@ test.describe('canvas selection and drag gestures', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, document, 'nested-locked-group.json');
-    await setCanvasTestHooksEnabled(page, false);
     await openLayersTab(page);
     const outerRow = page.getByTestId('layers-row-outer-group');
     const innerRow = page.getByTestId('layers-row-inner-group');
@@ -190,7 +187,6 @@ test.describe('canvas selection and drag gestures', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, document, 'drilled-locked-group.json');
-    await setCanvasTestHooksEnabled(page, false);
     await openLayersTab(page);
     const groupRow = page.getByTestId('layers-row-drilled-group');
     const childRow = page.getByTestId('layers-row-drilled-a');
@@ -211,12 +207,10 @@ test.describe('canvas selection and drag gestures', () => {
     await expect(childRow).toHaveClass(/active/);
 
     // The child is drawn as an outline only: no resize handles or rotater.
-    await setCanvasTestHooksEnabled(page, true);
     await expect
       .configure({ soft: true })
       .poll(async () => hasShapeHandles(await readState(page)))
       .toBe(false);
-    await setCanvasTestHooksEnabled(page, false);
 
     // Body drag of the selected child.
     await dragItemTo(page, 'drilled-a', 320, 460);
@@ -280,7 +274,6 @@ test.describe('canvas selection and drag gestures', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, document, 'drilled-siblings.json');
-    await setCanvasTestHooksEnabled(page, false);
     await openLayersTab(page);
     const activeRows = page.locator('.layer-row.active');
     const expectActiveRows = async (ids: string[]) => {
@@ -326,7 +319,6 @@ test.describe('canvas selection and drag gestures', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, project, 'lost-release.json');
-    await setCanvasTestHooksEnabled(page, false);
     const before = await saveAndReadProject(page);
     const expectNoGesture = async () => {
       await expect.poll(async () => (await readState(page)).sessionKind).toBeNull();
@@ -410,7 +402,6 @@ test.describe('canvas selection and drag gestures', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([image]), 'release-over-disabled.json');
-    await setCanvasTestHooksEnabled(page, false);
     await clickItem(page, id);
     await openPropertiesTab(page);
     const resetCrop = page.getByRole('button', { name: 'Reset crop' });

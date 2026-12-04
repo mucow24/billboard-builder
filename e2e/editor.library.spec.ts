@@ -3,8 +3,8 @@ import { expect, test } from './support/test';
 
 import {
   captureDownload,
-  clickItem,
   clickCanvasSaveItem,
+  clickItem,
   clickToolbarPopoverItem,
   createProjectDocument,
   createRectangleFixture,

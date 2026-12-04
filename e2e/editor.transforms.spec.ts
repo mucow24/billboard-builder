@@ -4,26 +4,25 @@ import {
   clickEmptyCanvas,
   clickItem,
   collectLeafNodes,
-  dragEmptyCanvas,
-  dragHandle,
-  dragItemTo,
   createImageFixture,
   createLineFixture,
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
   dragCanvasWithModifier,
-  dragCanvasHookToPoint,
+  dragEmptyCanvas,
+  dragHandle,
+  dragHandleToCanvasPoint,
+  dragItemTo,
   middleDragCanvas,
   openFreshEditor,
   openLayersTab,
   openPropertiesTab,
   saveAndReadProject,
   savedLineEnds,
-  setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
-import { hasLineHandles, hasShapeHandles, readState } from './support/harness';
+import { hasLineHandles, hasShapeHandles, isMounted, pointOf, readState } from './support/harness';
 import { mapPointBetweenFrames } from './support/rotatedGroups';
 
 test.describe('editor transforms', () => {
@@ -38,7 +37,6 @@ test.describe('editor transforms', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([rectangle]), 'drag-resize-rect.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await test.step('ST-01: drag', async () => {
       await clickItem(page, 'drag-resize-rect');
@@ -62,17 +60,8 @@ test.describe('editor transforms', () => {
     });
 
     await test.step('ST-02: resize', async () => {
-      // Re-enable hooks to locate the handle, then use real mouse drag
-      await setCanvasTestHooksEnabled(page, true);
-      const handleBox = await page.getByTestId('canvas-shape-handle-middle-right').boundingBox();
-      if (!handleBox) {
-        throw new Error('Expected shape handle to be visible for resize.');
-      }
-      await setCanvasTestHooksEnabled(page, false);
-      const handleCenter = {
-        x: handleBox.x + handleBox.width / 2,
-        y: handleBox.y + handleBox.height / 2,
-      };
+      // A real mouse drag from where the scene draws the handle.
+      const handleCenter = await pointOf(page, 'handle:middle-right');
       await page.mouse.move(handleCenter.x, handleCenter.y);
       await page.mouse.down();
       await page.mouse.move(handleCenter.x + 120, handleCenter.y, { steps: 18 });
@@ -106,7 +95,6 @@ test.describe('editor transforms', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([text]), 'transform-text.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     // ST-04: Select and drag
     await clickItem(page, 'transform-text');
@@ -124,18 +112,8 @@ test.describe('editor transforms', () => {
     expect(Number(savedText?.x)).toBeGreaterThan(250);
     expect(Number(savedText?.y)).toBeGreaterThan(200);
 
-    // ST-05: Resize via middle-right handle (enable hooks to locate it, then use real drag)
-    await setCanvasTestHooksEnabled(page, true);
-    const handleBox = await page.getByTestId('canvas-shape-handle-middle-right').boundingBox();
-    if (!handleBox) {
-      throw new Error('Expected shape handle to be visible for resize.');
-    }
-    await setCanvasTestHooksEnabled(page, false);
-    // Drag from the handle's bounding box center in page coordinates
-    const handlePageCenter = {
-      x: handleBox.x + handleBox.width / 2,
-      y: handleBox.y + handleBox.height / 2,
-    };
+    // ST-05: Resize via the middle-right handle, a real drag from where the scene draws it
+    const handlePageCenter = await pointOf(page, 'handle:middle-right');
     await page.mouse.move(handlePageCenter.x, handlePageCenter.y);
     await page.mouse.down();
     await page.mouse.move(handlePageCenter.x + 100, handlePageCenter.y, { steps: 18 });
@@ -148,16 +126,7 @@ test.describe('editor transforms', () => {
     expect(Number(savedText?.width)).toBeGreaterThan(320);
 
     // ST-06: Rotate via rotater handle
-    await setCanvasTestHooksEnabled(page, true);
-    const rotaterBox = await page.getByTestId('canvas-shape-handle-rotater').boundingBox();
-    if (!rotaterBox) {
-      throw new Error('Expected rotater handle to be visible for rotation.');
-    }
-    await setCanvasTestHooksEnabled(page, false);
-    const rotaterPageCenter = {
-      x: rotaterBox.x + rotaterBox.width / 2,
-      y: rotaterBox.y + rotaterBox.height / 2,
-    };
+    const rotaterPageCenter = await pointOf(page, 'handle:rotater');
     await page.mouse.move(rotaterPageCenter.x, rotaterPageCenter.y);
     await page.mouse.down();
     await page.mouse.move(rotaterPageCenter.x + 120, rotaterPageCenter.y + 80, { steps: 18 });
@@ -188,7 +157,6 @@ test.describe('editor transforms', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([line]), 'transform-line.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     // ST-10: Select and drag the line body
     await clickItem(page, 'transform-line');
@@ -253,23 +221,17 @@ test.describe('editor transforms', () => {
     await dragItemTo(page, image.id, 720, 405);
 
     // ST-08: Resize via real handle bounding box
-    const resizeBox = await page.getByTestId('canvas-shape-handle-middle-right').boundingBox();
-    if (!resizeBox) {
-      throw new Error('Expected shape resize handle to have a bounding box.');
-    }
-    await page.mouse.move(resizeBox.x + resizeBox.width / 2, resizeBox.y + resizeBox.height / 2);
+    const resizeAt = await pointOf(page, 'handle:middle-right');
+    await page.mouse.move(resizeAt.x, resizeAt.y);
     await page.mouse.down();
-    await page.mouse.move(resizeBox.x + resizeBox.width / 2 + 120, resizeBox.y + resizeBox.height / 2, { steps: 18 });
+    await page.mouse.move(resizeAt.x + 120, resizeAt.y, { steps: 18 });
     await page.mouse.up();
 
     // ST-09: Rotate via real rotater bounding box
-    const rotaterBox = await page.getByTestId('canvas-shape-handle-rotater').boundingBox();
-    if (!rotaterBox) {
-      throw new Error('Expected rotater handle to have a bounding box.');
-    }
-    await page.mouse.move(rotaterBox.x + rotaterBox.width / 2, rotaterBox.y + rotaterBox.height / 2);
+    const rotaterAt = await pointOf(page, 'handle:rotater');
+    await page.mouse.move(rotaterAt.x, rotaterAt.y);
     await page.mouse.down();
-    await page.mouse.move(rotaterBox.x + rotaterBox.width / 2 + 140, rotaterBox.y + rotaterBox.height / 2 + 80, { steps: 18 });
+    await page.mouse.move(rotaterAt.x + 140, rotaterAt.y + 80, { steps: 18 });
     await page.mouse.up();
 
     // Verify selection survived all transforms
@@ -334,13 +296,11 @@ test.describe('editor transforms', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, document, 'rotated-snap-enabled.json');
-    await setCanvasTestHooksEnabled(page, false);
     await dragEmptyCanvas(page, clickPoint, dragTarget);
     const snappedProject = await saveAndReadProject(page);
 
     await openFreshEditor(page);
     await uploadProject(page, document, 'rotated-snap-disabled.json');
-    await setCanvasTestHooksEnabled(page, false);
     await dragCanvasWithModifier(page, 'Control', clickPoint, dragTarget);
     const unsnappedProject = await saveAndReadProject(page);
 
@@ -552,7 +512,7 @@ test.describe('editor transforms', () => {
     await uploadProject(page, createProjectDocument([first, second]));
 
     await dragEmptyCanvas(page, { x: 80, y: 80 }, { x: 340, y: 220 });
-    await expect(page.getByTestId('canvas-group-rotater')).toBeAttached();
+    await expect.poll(() => isMounted(page, 'group-handle:rotater')).toBe(true);
 
     const rotatedDebug = await readState(page);
     const initialFrame = rotatedDebug.groupFrame;
@@ -561,7 +521,7 @@ test.describe('editor transforms', () => {
     }
     const rotaterDistance = initialFrame.height / 2 + 50;
 
-    await dragCanvasHookToPoint(page, 'canvas-group-rotater', {
+    await dragHandleToCanvasPoint(page, 'group-handle:rotater', {
       x: initialFrame.x + initialFrame.width / 2 + rotaterDistance,
       y: initialFrame.y + initialFrame.height / 2,
     });
@@ -574,7 +534,7 @@ test.describe('editor transforms', () => {
     if (!rotatedFrame) {
       throw new Error('Expected a committed group frame after rotation.');
     }
-    await dragCanvasHookToPoint(page, 'canvas-group-handle-middle-right', {
+    await dragHandleToCanvasPoint(page, 'group-handle:middle-right', {
       x: rotatedFrame.x + rotatedFrame.width / 2,
       y: rotatedFrame.y + rotatedFrame.width / 2 + 100,
     });
@@ -608,11 +568,11 @@ test.describe('editor transforms', () => {
       expect(Number(savedItem?.y)).toBeCloseTo(resizedItem.y, 3);
     }
 
-    await dragCanvasHookToPoint(page, 'canvas-group-rotater', {
+    await dragHandleToCanvasPoint(page, 'group-handle:rotater', {
       x: rotatedFrame.x + rotatedFrame.width / 2,
       y: rotatedFrame.y + rotatedFrame.height / 2 + rotaterDistance,
     });
-    await dragCanvasHookToPoint(page, 'canvas-group-handle-bottom-right', { x: 360, y: 380 });
+    await dragHandleToCanvasPoint(page, 'group-handle:bottom-right', { x: 360, y: 380 });
 
     const finalProject = await saveAndReadProject(page);
 
@@ -644,18 +604,11 @@ test.describe('editor transforms', () => {
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([word, rule]), 'logo.json');
     await dragEmptyCanvas(page, { x: 80, y: 80 }, { x: 340, y: 220 });
-    await expect(page.getByTestId('canvas-group-rotater')).toBeAttached();
+    await expect.poll(() => isMounted(page, 'group-handle:rotater')).toBe(true);
 
-    // Find the corner handle through the hooks, then drag it with the real
-    // mouse while Alt is held. The pointer leaves the diagonal: Alt alone
+    // Drag the corner handle with the real mouse while Alt is held. The pointer leaves the diagonal: Alt alone
     // keeps the resize proportional.
-    await setCanvasTestHooksEnabled(page, true);
-    const handleBox = await page.getByTestId('canvas-group-handle-bottom-right').boundingBox();
-    if (!handleBox) {
-      throw new Error('Expected the group corner handle to be visible.');
-    }
-    await setCanvasTestHooksEnabled(page, false);
-    const start = { x: handleBox.x + handleBox.width / 2, y: handleBox.y + handleBox.height / 2 };
+    const start = await pointOf(page, 'group-handle:bottom-right');
     await page.keyboard.down('Alt');
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();

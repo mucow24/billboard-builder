@@ -12,7 +12,6 @@ import {
   dragItemTo,
   openFreshEditor,
   saveAndReadProject,
-  setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
 import { hasGroupOverlay, hasShapeHandles, readState } from './support/harness';
@@ -78,7 +77,6 @@ test.describe('editor items small on screen', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([image]), 'small-image.json');
-    await setCanvasTestHooksEnabled(page, false);
     await expectSmallOnScreen(page, 24, 18);
 
     // Not selected: the first click selects it and brings up its handles.
@@ -116,7 +114,6 @@ test.describe('editor items small on screen', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([left, right]), 'small-pair.json');
-    await setCanvasTestHooksEnabled(page, false);
     await expectSmallOnScreen(page, 24, 18);
 
     // Marquee around both.

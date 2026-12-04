@@ -1,17 +1,18 @@
 import { expect, test } from './support/test';
 
 import {
-  beginGroupHandleDrag,
   createProjectDocument,
   createRectangleFixture,
   dragEmptyCanvas,
-  movePointerToCanvasPoint,
-  movePointerToPagePoint,
+  moveMouseToCanvasPoint,
   openFreshEditor,
-  releasePointer,
+  pressAtPagePoint,
+  pressHandle,
+  pressSelectedItem,
+  releaseMouse,
   uploadProject,
 } from './support/editor';
-import { readState } from './support/harness';
+import { pointOf, readState } from './support/harness';
 import {
   assertRenderFrameTightlyWrapsItems,
   assertRenderItemsMatchResizePointer,
@@ -64,9 +65,9 @@ test.describe('grouped manipulation regressions', () => {
         y: 0,
       }
     );
-    await beginGroupHandleDrag(page, 'middle-right');
+    await pressHandle(page, 'group-handle:middle-right');
     await moveGroupResizeToPointer(page, baseline, 'middle-right', firstDestination, 'first handle preview');
-    await releasePointer(page);
+    await releaseMouse(page);
 
     baseline = await readSettledGroupSnapshot(page, 'after first handle commit');
     assertRenderSelectionUiVisible(baseline, 'after first handle commit');
@@ -79,7 +80,7 @@ test.describe('grouped manipulation regressions', () => {
         y: 60,
       }
     );
-    await beginGroupHandleDrag(page, 'bottom-right');
+    await pressHandle(page, 'group-handle:bottom-right');
     const preview = await moveGroupResizeToPointer(
       page,
       baseline,
@@ -114,7 +115,7 @@ test.describe('grouped manipulation regressions', () => {
         y: 0,
       }
     );
-    await beginGroupHandleDrag(page, 'middle-right');
+    await pressHandle(page, 'group-handle:middle-right');
     const preview = await moveGroupResizeToPointer(
       page,
       baseline,
@@ -124,18 +125,18 @@ test.describe('grouped manipulation regressions', () => {
     );
     assertRenderSelectionUiVisible(preview, 'visibility preview');
     assertRenderedResizeMatchesPointer(baseline, preview, 'middle-right', resizeDestination, 'visibility preview');
-    await releasePointer(page);
+    await releaseMouse(page);
 
     baseline = await readSettledGroupSnapshot(page, 'visibility commit');
     assertRenderSelectionUiVisible(baseline, 'visibility commit');
     assertRenderFrameTightlyWrapsItems(baseline, 'visibility commit');
 
-    const regrabBaseline = requireRenderGroupFrame(baseline, 'regrab baseline');
-    await beginGroupHandleDrag(page, 'overlay');
+    // Grabbed again at once, by one of its items, as a user drags a selection.
+    const grab = await pressSelectedItem(page, 'first');
     const dragPreview = await moveGroupDragToPointer(
       page,
       baseline,
-      { x: regrabBaseline.center.x + 70, y: regrabBaseline.center.y + 50 },
+      { x: grab.x + 70, y: grab.y + 50 },
       'regrab preview'
     );
     assertRenderSelectionUiVisible(dragPreview, 'regrab preview');
@@ -149,9 +150,11 @@ test.describe('grouped manipulation regressions', () => {
 
     const initial = await readState(page);
 
-    await beginGroupHandleDrag(page, 'overlay', { button: 1 });
-    await movePointerToPagePoint(page, { x: 420, y: 320 });
-    await releasePointer(page);
+    // The real middle button, pressed in the middle of the selection frame.
+    const frameCenter = requireRenderGroupFrame(initial, 'middle pan start').center;
+    await pressAtPagePoint(page, await pointOf(page, frameCenter), 'middle');
+    await page.mouse.move(420, 320, { steps: 8 });
+    await releaseMouse(page, 'middle');
 
     const afterOverlayPan = await readState(page);
     expect(afterOverlayPan.viewport.panX).not.toBe(initial.viewport.panX);
@@ -166,13 +169,10 @@ test.describe('grouped manipulation regressions', () => {
 
     let baseline = await readState(page);
     const initialFrame = requireRenderGroupFrame(baseline, 'initial snap baseline');
-    const dragDestination = {
-      x: initialFrame.center.x + (4 - initialFrame.x),
-      y: initialFrame.center.y,
-    };
-
-    await beginGroupHandleDrag(page, 'overlay');
-    await movePointerToCanvasPoint(page, dragDestination);
+    // Dragged by one of its items, so the frame's left edge would land at x 4.
+    const grab = await pressSelectedItem(page, 'first');
+    const dragDestination = { x: grab.x + (4 - initialFrame.x), y: grab.y };
+    await moveMouseToCanvasPoint(page, dragDestination);
     // Gate on the snapped geometry (left edge at 0), not just sessionKind:
     // the drag snaps the frame to the guide, and reading on the first
     // 'group-drag' commit can catch the pre-snap frame under load.
@@ -184,7 +184,7 @@ test.describe('grouped manipulation regressions', () => {
     );
     assertRenderSelectionUiVisible(snapshot, 'snapped drag preview');
     expect(requireRenderGroupFrame(snapshot, 'snapped drag preview').x).toBeCloseTo(0, 1);
-    await releasePointer(page);
+    await releaseMouse(page);
 
     baseline = await readGroupFrameWhen(
       page,
@@ -199,8 +199,8 @@ test.describe('grouped manipulation regressions', () => {
       y: resizedBaseline.center.y,
     };
 
-    await beginGroupHandleDrag(page, 'middle-right');
-    await movePointerToCanvasPoint(page, resizeDestination);
+    await pressHandle(page, 'group-handle:middle-right');
+    await moveMouseToCanvasPoint(page, resizeDestination);
     // Gate on the snapped right edge (512), not just sessionKind — the resize
     // snaps to the canvas edge and the first 'group-resize' commit can still
     // show the pre-move frame.

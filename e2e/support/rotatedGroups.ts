@@ -2,12 +2,7 @@ import type { Page } from '@playwright/test';
 
 import { expect } from './test';
 
-import {
-  beginGroupHandleDrag,
-  movePointerToCanvasPoint,
-  releasePointer,
-  type CanvasPoint,
-} from './editor';
+import { moveMouseToCanvasPoint, pressHandle, releaseMouse, type CanvasPoint } from './editor';
 import { readState, type BBTestState } from './harness';
 
 export type RenderGroupFrame = NonNullable<BBTestState['groupFrame']>;
@@ -508,7 +503,7 @@ export async function moveGroupResizeToPointer(
 ): Promise<BBTestState> {
   const beforeFrame = requireRenderGroupFrame(before, `${label} before`);
   const expected = expectedResizeFrame(beforeFrame, handle, pointer);
-  await movePointerToCanvasPoint(page, pointer);
+  await moveMouseToCanvasPoint(page, pointer);
 
   let converged: BBTestState | null = null;
   await expect
@@ -582,7 +577,7 @@ export async function moveGroupDragToPointer(
   label: string
 ): Promise<BBTestState> {
   const beforeFrame = requireRenderGroupFrame(before, `${label} before`);
-  await movePointerToCanvasPoint(page, destination);
+  await moveMouseToCanvasPoint(page, destination);
 
   let converged: BBTestState | null = null;
   await expect
@@ -660,8 +655,8 @@ export async function rotateRenderedGroupTo(page: Page, targetRotationDegrees: n
   const beforeRotate = await readState(page);
   const initialFrame = requireRenderGroupFrame(beforeRotate, 'before rotating rendered group');
 
-  await beginGroupHandleDrag(page, 'rotater');
-  await movePointerToCanvasPoint(page, rotaterDestination({
+  await pressHandle(page, 'group-handle:rotater');
+  await moveMouseToCanvasPoint(page, rotaterDestination({
     x: initialFrame.center.x - initialFrame.width / 2,
     y: initialFrame.center.y - initialFrame.height / 2,
     width: initialFrame.width,
@@ -677,7 +672,7 @@ export async function rotateRenderedGroupTo(page: Page, targetRotationDegrees: n
   assertRenderItemsFollowFrameTransform(beforeRotate, rotatePreview, `rotation ${targetRotationDegrees} preview`, 'rotate');
   assertRenderFrameTightlyWrapsItems(rotatePreview, `rotation ${targetRotationDegrees} preview`);
 
-  await releasePointer(page);
+  await releaseMouse(page);
   return readState(page);
 }
 
@@ -689,12 +684,12 @@ export async function rotateRenderedGroupTo(page: Page, targetRotationDegrees: n
 export async function rotateGroupTo(page: Page, targetRotationDegrees: number) {
   const initialFrame = requireGroupFrame(await readState(page), 'before rotating group');
 
-  await beginGroupHandleDrag(page, 'rotater');
-  await movePointerToCanvasPoint(page, rotaterDestination(initialFrame, targetRotationDegrees));
+  await pressHandle(page, 'group-handle:rotater');
+  await moveMouseToCanvasPoint(page, rotaterDestination(initialFrame, targetRotationDegrees));
   await expect
     .poll(async () => Math.abs((await readState(page)).groupFrame?.rotation ?? 0))
     .toBeGreaterThan(Math.abs(targetRotationDegrees) - 5);
 
-  await releasePointer(page);
+  await releaseMouse(page);
   return readState(page);
 }

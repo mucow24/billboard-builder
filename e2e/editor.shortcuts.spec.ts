@@ -10,8 +10,8 @@ import {
   clickLayerRow,
   clickToolbarPopoverItem,
   copySelectionToClipboardPayload,
-  createGroupNodeFixture,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
   createLineFixture,
   createProjectDocument,
   createRectangleFixture,
@@ -22,16 +22,17 @@ import {
   openFreshEditor,
   openLayersTab,
   openPropertiesTab,
+  pasteClipboardPayload,
   pasteClipboardPayloadOnActiveElement,
   pasteClipboardPayloadWithImageFile,
-  pasteClipboardPayload,
   pasteImageClipboardFile,
   readDownloadedSvg,
   saveAndReadProject,
   uploadProject,
-  waitForEditor,
   waitForBundledFonts,
+  waitForEditor,
 } from './support/editor';
+import { isMounted } from './support/harness';
 import {
   expectPersistedCanvasFontFiles,
   expectStoredUploadedFontFiles,
@@ -240,13 +241,13 @@ test.describe('editor shortcuts', () => {
     });
 
     await page.keyboard.press(`${modifier}+A`);
-    await expect(page.getByTestId('canvas-group-rotater')).toBeAttached();
+    await expect.poll(() => isMounted(page, 'group-handle:rotater')).toBe(true);
 
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('canvas-group-rotater')).toHaveCount(0);
+    await expect.poll(() => isMounted(page, 'group-handle:rotater')).toBe(false);
 
     await dragEmptyCanvas(page, { x: 80, y: 80 }, { x: 380, y: 320 });
-    await expect(page.getByTestId('canvas-group-rotater')).toBeAttached();
+    await expect.poll(() => isMounted(page, 'group-handle:rotater')).toBe(true);
   });
 
   test('KB-10 Cmd/Ctrl+A leaves hidden layers out, so Delete keeps them (#41)', async ({ page }) => {
@@ -562,7 +563,7 @@ test.describe('editor shortcuts', () => {
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toHaveCount(0);
 
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('canvas-group-rotater')).toHaveCount(0);
+    await expect.poll(() => isMounted(page, 'group-handle:rotater')).toBe(false);
   });
 
   test('copies, cuts, and pastes grouped subtrees through browser clipboard events', async ({

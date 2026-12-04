@@ -7,12 +7,12 @@ import { expect, test } from './support/test';
 import {
   addGenerator,
   captureDownload,
-  clickItem,
   clickCanvasSaveItem,
+  clickItem,
   clickLayerRow,
   clickToolbarPopoverItem,
-  createGroupNodeFixture,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
   createProjectDocument,
   createRectangleFixture,
   createSimpleGroupFixture,
@@ -26,7 +26,6 @@ import {
   readDownloadedPngSize,
   readDownloadedSvg,
   saveAndReadProject,
-  setCanvasTestHooksEnabled,
   startProjectFileChooser,
   uploadFont,
   uploadProject,
@@ -729,7 +728,6 @@ test.describe('editor file and persistence flows', () => {
     await expect(page.getByRole('button', { name: 'Rectangle', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Text', exact: true })).toBeVisible();
 
-    await setCanvasTestHooksEnabled(page, false);
     await clickItem(page, 'persisted-group-rect');
     await openPropertiesTab(page);
     await expect(page.getByRole('spinbutton', { name: 'Group Opacity value' })).toHaveValue('0.72');
@@ -737,7 +735,6 @@ test.describe('editor file and persistence flows', () => {
     await openEditorWithSavedCanvas(page, savedGroupedDocument);
     await openLayersTab(page);
     await expect(page.getByRole('button', { name: 'Persisted Group', exact: true })).toBeVisible();
-    await setCanvasTestHooksEnabled(page, false);
     await clickItem(page, 'persisted-group-rect');
     await openPropertiesTab(page);
     await expect(page.getByRole('spinbutton', { name: 'Group Opacity value' })).toHaveValue('0.72');

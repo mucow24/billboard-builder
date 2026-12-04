@@ -3,8 +3,8 @@ import { expect, test } from './support/test';
 
 import {
   clickItem,
-  createGroupNodeFixture,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
   createRectangleFixture,
   openFavoritesTab,
   openFreshEditor,

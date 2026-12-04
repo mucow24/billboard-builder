@@ -112,3 +112,24 @@ export function hasLineHandles(state: BBTestState): boolean {
 export function hasGroupOverlay(state: BBTestState): boolean {
   return state.mounted.includes('multi-selection-overlay');
 }
+
+/** Whether the scene draws a node with this label (see BBTestState.mounted). */
+export async function isMounted(page: Page, label: string): Promise<boolean> {
+  return (await readState(page)).mounted.includes(label);
+}
+
+/**
+ * Screen distances, in page pixels, between the handles of a drawn box
+ * labelled `<prefix>:<name>` ('handle', 'group-handle', 'crop-full-handle'):
+ * its width (top-left to top-right handle) and the rotater's distance from
+ * the top edge (top-centre handle to rotater).
+ */
+export async function handleDistances(page: Page, prefix: string) {
+  const [topLeft, topRight, topCenter, rotater] = await Promise.all(
+    ['top-left', 'top-right', 'top-center', 'rotater'].map((name) => pointOf(page, `${prefix}:${name}`, 'move')),
+  );
+  return {
+    width: Math.hypot(topRight.x - topLeft.x, topRight.y - topLeft.y),
+    rotaterOffset: Math.hypot(rotater.x - topCenter.x, rotater.y - topCenter.y),
+  };
+}

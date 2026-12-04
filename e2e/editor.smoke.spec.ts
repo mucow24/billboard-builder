@@ -4,16 +4,16 @@ import { expect, test } from './support/test';
 import {
   beginCanvasDrag,
   clickEmptyCanvas,
-  createGroupNodeFixture,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
+  createRectangleFixture,
+  createTextFixture,
   dragEmptyCanvas,
   movePointerToCanvasPoint,
   openFreshEditor,
   openLayersTab,
   releasePointer,
   selectTool,
-  createRectangleFixture,
-  createTextFixture,
   uploadProject,
 } from './support/editor';
 import { readState } from './support/harness';

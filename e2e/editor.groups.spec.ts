@@ -8,8 +8,8 @@ import {
   clickItem,
   clickLayerRow,
   clickToolbarPopoverItem,
-  createGroupNodeFixture,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
   createLineFixture,
   createMixedShapeLineGroupFixture,
   createProjectDocument,
@@ -18,15 +18,15 @@ import {
   createTextFixture,
   doubleClickCanvas,
   doubleClickItem,
-  dragCanvasHookToPoint,
   dragEmptyCanvas,
+  dragHandleToCanvasPoint,
   dragItemTo,
+  dragSelectionFrameTo,
   openFreshEditor,
   openLayersTab,
   openPropertiesTab,
   saveAndReadProject,
   savedLineEnds,
-  setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
 import {
@@ -211,7 +211,6 @@ test.describe('editor groups', () => {
   }) => {
     await openFreshEditor(page);
     await uploadProject(page, createSimpleGroupFixture(), 'pickup-group.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await dragItemTo(page, 'group-rect-1', 330, 280);
 
@@ -237,7 +236,6 @@ test.describe('editor groups', () => {
   }) => {
     await openFreshEditor(page);
     await uploadProject(page, createSimpleGroupFixture(), 'selected-group-click-drag-drill.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'group-rect-1');
     await openLayersTab(page);
@@ -308,7 +306,6 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'nested-groups.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'outer-rect');
     await openLayersTab(page);
@@ -405,7 +402,6 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'grouped-text.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await doubleClickItem(page, 'text-drill-child');
 
@@ -427,7 +423,6 @@ test.describe('editor groups', () => {
   test('GD-09 UI-02 drills into a grouped child through the direct item-hit path', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(page, createSimpleGroupFixture(), 'group-drill-item-hit.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'group-rect-1');
     await openLayersTab(page);
@@ -481,7 +476,6 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'group-drill-off-canvas.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'visible-group-child');
     await openLayersTab(page);
@@ -537,7 +531,6 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'group-drill-stage-surface.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'fallback-rect');
     await openLayersTab(page);
@@ -597,7 +590,6 @@ test.describe('editor groups', () => {
         ]),
         'group-drill-line-pad.json',
       );
-      await setCanvasTestHooksEnabled(page, false);
     }
 
     async function selectGroup(page: Page) {
@@ -690,7 +682,6 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'drag-child.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await doubleClickItem(page, 'alpha-child');
     await openLayersTab(page);
@@ -767,7 +758,6 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'precision-group.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await doubleClickItem(page, 'rotate-child');
 
@@ -781,9 +771,8 @@ test.describe('editor groups', () => {
     const preManipulationProject = await saveAndReadProject(page);
     const siblingBefore = expectSavedNode(preManipulationProject, 'sibling-child');
 
-    await setCanvasTestHooksEnabled(page, true);
-    await dragCanvasHookToPoint(page, 'canvas-shape-handle-middle-right', { x: 420, y: 220 }); // hook-ok: child handles inside group are hard to target by coordinate
-    await dragCanvasHookToPoint(page, 'canvas-shape-handle-rotater', { x: 420, y: 360 }); // hook-ok: child handles inside group are hard to target by coordinate
+    await dragHandleToCanvasPoint(page, 'handle:middle-right', { x: 420, y: 220 });
+    await dragHandleToCanvasPoint(page, 'handle:rotater', { x: 420, y: 360 });
 
     stageDebug = await readState(page);
     expect(hasGroupOverlay(stageDebug)).toBe(false);
@@ -871,7 +860,6 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'nested-precision-group.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'outer-anchor');
     await doubleClickItem(page, 'inner-left-leaf');
@@ -888,10 +876,10 @@ test.describe('editor groups', () => {
     expect(hasShapeHandles(stageDebug)).toBe(false);
     expect(stageDebug.groupFrame?.x ?? 0).toBeGreaterThan(280);
 
-    await setCanvasTestHooksEnabled(page, true);
-    await dragCanvasHookToPoint(page, 'canvas-group-overlay', { x: 470, y: 330 }); // hook-ok: inner group overlay inside outer group
-    await dragCanvasHookToPoint(page, 'canvas-group-handle-middle-right', { x: 560, y: 330 }); // hook-ok: inner group handle inside outer group
-    await dragCanvasHookToPoint(page, 'canvas-group-rotater', { x: 560, y: 440 }); // hook-ok: inner group rotater inside outer group
+    // Dragged as a user drags it: by one of its items.
+    await dragSelectionFrameTo(page, 'inner-left-leaf', { x: 470, y: 330 });
+    await dragHandleToCanvasPoint(page, 'group-handle:middle-right', { x: 560, y: 330 });
+    await dragHandleToCanvasPoint(page, 'group-handle:rotater', { x: 560, y: 440 });
 
     stageDebug = await readState(page);
     expect(hasGroupOverlay(stageDebug)).toBe(true);
@@ -969,7 +957,6 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'grouped-line-child.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'line-parent-rect');
     await openLayersTab(page);
@@ -1055,7 +1042,6 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'undo-group-child.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await doubleClickItem(page, 'undo-child');
     await dragItemTo(page, 'undo-child', 370, 340);
@@ -1141,7 +1127,6 @@ test.describe('editor groups', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'true-group-transform.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'transform-group-left');
 
@@ -1187,7 +1172,6 @@ test.describe('editor groups', () => {
   test('GT-09 transforms a true mixed line-and-shape group through the real group overlay', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(page, createMixedShapeLineGroupFixture(), 'mixed-line-shape-group.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'line-group-rect');
 
@@ -1234,7 +1218,6 @@ test.describe('editor groups', () => {
   }) => {
     await openFreshEditor(page);
     await uploadProject(page, createSimpleGroupFixture(), 'rotated-group-gestures.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     const centerOf = (node: SavedNode) =>
       localToStage(
@@ -1341,7 +1324,6 @@ test.describe('editor groups', () => {
       ]),
       'two-groups-frame-rotation.json',
     );
-    await setCanvasTestHooksEnabled(page, false);
 
     // Select the first group with a click on one of its children and turn it
     // by its rotater.
@@ -1407,7 +1389,6 @@ test.describe('editor groups', () => {
       ]),
       'select-all-frame-rotation.json',
     );
-    await setCanvasTestHooksEnabled(page, false);
 
     // Marquee the first two rectangles and turn them together.
     const [marqueeStart, marqueeEnd] = await canvasPointsToPage(page, [
@@ -1455,7 +1436,6 @@ test.describe('editor groups', () => {
       ]),
       'undo-frame-rotation.json',
     );
-    await setCanvasTestHooksEnabled(page, false);
 
     await marqueeSelectPair(page);
     await dragGroupRotaterTo(page, 30);
@@ -1531,7 +1511,6 @@ test.describe('editor groups', () => {
       ]),
       'typed-rotation-frame.json',
     );
-    await setCanvasTestHooksEnabled(page, false);
 
     await marqueeSelectPair(page);
     await dragGroupRotaterTo(page, 30);

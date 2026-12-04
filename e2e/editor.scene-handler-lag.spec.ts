@@ -10,7 +10,6 @@ import {
   openLayersTab,
   saveAndReadProject,
   selectTool,
-  setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
 import { canvasPointsToPage, readState } from './support/harness';
@@ -29,9 +28,6 @@ import { canvasPointsToPage, readState } from './support/harness';
 // the press after a gesture always meets the scene as it was. The events go
 // to the element under the point, as the browser's would: the Pixi canvas,
 // whose event system takes them like real ones.
-//
-// The DOM test hooks sit above a selected item in ?bb-test mode and would take
-// these presses, so they are turned off.
 
 type Point = { x: number; y: number };
 type PointerStep = {
@@ -147,7 +143,6 @@ async function savedItems(page: Page) {
 test.describe('a press right after a gesture sees the state that gesture left', () => {
   test('drawing a rectangle, then at once clicking blank canvas, draws one rectangle', async ({ page }) => {
     await openFreshEditor(page);
-    await setCanvasTestHooksEnabled(page, false);
     await selectTool(page, 'Rect');
     const [from, to, blank] = rounded(
       await canvasPointsToPage(page, [{ x: 120, y: 120 }, { x: 340, y: 280 }, { x: 760, y: 800 }]),
@@ -169,7 +164,6 @@ test.describe('a press right after a gesture sees the state that gesture left', 
 
   test('choosing the Rectangle tool, then at once dragging on the canvas, draws a rectangle', async ({ page }) => {
     await openFreshEditor(page);
-    await setCanvasTestHooksEnabled(page, false);
     const [from, to] = rounded(await canvasPointsToPage(page, [{ x: 120, y: 120 }, { x: 340, y: 280 }]));
     const rectangleButton = await toolButton(page, 'Rect').elementHandle();
 
@@ -191,7 +185,6 @@ test.describe('a press right after a gesture sees the state that gesture left', 
         createRectangleFixture({ id: 'right', x: 300, y: 640, width: 100, height: 100 }),
       ]),
     );
-    await setCanvasTestHooksEnabled(page, false);
     await page.keyboard.press('ControlOrMeta+a');
     await expect.poll(async () => (await readState(page)).selectedNodeIds.sort()).toEqual(['left', 'right']);
 
@@ -230,7 +223,6 @@ test.describe('a press on an item or a handle right after a change sees that cha
       page,
       createProjectDocument([createRectangleFixture({ id: 'existing', x: 100, y: 600, width: 300, height: 300 })]),
     );
-    await setCanvasTestHooksEnabled(page, false);
     const [from, to] = rounded(await canvasPointsToPage(page, [{ x: 180, y: 680 }, { x: 340, y: 840 }]));
     const rectangleButton = await toolButton(page, 'Rect').elementHandle();
 
@@ -248,7 +240,6 @@ test.describe('a press on an item or a handle right after a change sees that cha
       page,
       createProjectDocument([createRectangleFixture({ id: 'existing', x: 100, y: 600, width: 300, height: 300 })]),
     );
-    await setCanvasTestHooksEnabled(page, false);
     const [originBefore] = await canvasPointsToPage(page, [{ x: 0, y: 0 }]);
     const [from, to] = rounded(await canvasPointsToPage(page, [{ x: 200, y: 700 }, { x: 360, y: 860 }]));
 
@@ -267,7 +258,6 @@ test.describe('a press on an item or a handle right after a change sees that cha
       page,
       createProjectDocument([createRectangleFixture({ id: 'existing', x: 640, y: 100, width: 200, height: 200 })]),
     );
-    await setCanvasTestHooksEnabled(page, false);
     await selectTool(page, 'Rect');
     const [from, to, onItem] = rounded(
       await canvasPointsToPage(page, [{ x: 120, y: 620 }, { x: 340, y: 780 }, { x: 740, y: 200 }]),
@@ -292,7 +282,6 @@ test.describe('a press on an item or a handle right after a change sees that cha
       page,
       createProjectDocument([createRectangleFixture({ id: 'box', x: 100, y: 640, width: 200, height: 100 })]),
     );
-    await setCanvasTestHooksEnabled(page, false);
     await page.keyboard.press('ControlOrMeta+a');
     await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['box']);
     // The scene still draws the east handle where it was before the nudge.
@@ -316,7 +305,6 @@ test.describe('a press on an item or a handle right after a change sees that cha
       page,
       createProjectDocument([createRectangleFixture({ id: 'box', x: 100, y: 640, width: 200, height: 100 })]),
     );
-    await setCanvasTestHooksEnabled(page, false);
     await page.keyboard.press('ControlOrMeta+a');
     await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['box']);
     const [originBefore] = await canvasPointsToPage(page, [{ x: 0, y: 0 }]);
@@ -334,7 +322,6 @@ test.describe('a press on an item or a handle right after a change sees that cha
   test('nudging a polygon, then at once dragging one of its vertices, keeps the nudge', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([createPolygonFixture({ id: 'poly' })]));
-    await setCanvasTestHooksEnabled(page, false);
     await page.keyboard.press('ControlOrMeta+a');
     await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['poly']);
     // The scene still draws the first vertex where it was before the nudge.
@@ -363,7 +350,6 @@ test.describe('a press on a selection handle right after a tool change sees that
   async function openWithBoxSelected(page: Page) {
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([createRectangleFixture(box)]));
-    await setCanvasTestHooksEnabled(page, false);
     await page.keyboard.press('ControlOrMeta+a');
     await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['box']);
     // The east handle, and a point 100 canvas pixels to its right.

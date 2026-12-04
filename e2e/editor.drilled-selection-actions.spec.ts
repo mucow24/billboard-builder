@@ -3,14 +3,13 @@ import { expect, test } from './support/test';
 
 import {
   clickItem,
-  createGroupNodeFixture,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
   createRectangleFixture,
   doubleClickItem,
   openFreshEditor,
   openLayersTab,
   saveAndReadProject,
-  setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
 
@@ -42,7 +41,6 @@ async function readSavedNodes(page: Page) {
 async function openAndDrillInto(page: Page, document: Record<string, unknown>, viaId: string, childId: string) {
   await openFreshEditor(page);
   await uploadProject(page, document, 'drilled-actions.json');
-  await setCanvasTestHooksEnabled(page, false);
   await openLayersTab(page);
   await clickItem(page, viaId);
   await expect(page.getByTestId('layers-row-outer-group')).toHaveClass(/active/);

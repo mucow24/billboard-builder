@@ -10,10 +10,9 @@ import {
   createTextFixture,
   openFreshEditor,
   saveAndReadProject,
-  setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
-import { canvasPointToPage, hasShapeHandles, readState } from './support/harness';
+import { canvasPointToPage, hasShapeHandles, pointOf, readState } from './support/harness';
 import type { ResizeHandle as ResizeHandleName } from '../src/editor/geometry/handles';
 
 interface Box {
@@ -24,9 +23,8 @@ interface Box {
 }
 
 /**
- * Drag a resize handle of the selected item with the real mouse. The test hook
- * over the handle is only used to find where the handle is on the page; it is
- * hidden again before the press, so the press lands on the canvas itself.
+ * Drag a resize handle of the selected item with the real mouse, from where
+ * the scene draws it.
  * `to` is the canvas point the pointer ends on, measured from the handle's
  * centre when given as a delta.
  *
@@ -43,16 +41,8 @@ async function dragSelectedItemHandle(
   to: { x: number; y: number } | { dx: number; dy: number },
   modifier?: 'Shift' | 'Control' | 'Alt',
 ) {
-  await setCanvasTestHooksEnabled(page, true);
-  const box = await page.getByTestId(`canvas-shape-handle-${handle}`).boundingBox();
-  await setCanvasTestHooksEnabled(page, false);
-  if (!box) {
-    throw new Error(`Expected the ${handle} handle to be on the page.`);
-  }
-  const start = {
-    x: Math.round(box.x + box.width / 2),
-    y: Math.round(box.y + box.height / 2),
-  };
+  const at = await pointOf(page, `handle:${handle}`);
+  const start = { x: Math.round(at.x), y: Math.round(at.y) };
   let end: { x: number; y: number };
   if ('dx' in to) {
     const { zoom } = (await readState(page)).viewport;
@@ -72,7 +62,6 @@ async function dragSelectedItemHandle(
   if (modifier) {
     await page.keyboard.up(modifier);
   }
-  await setCanvasTestHooksEnabled(page, true);
 }
 
 async function readSavedBox(page: Page, id: string): Promise<Box> {

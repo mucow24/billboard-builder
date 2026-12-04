@@ -5,28 +5,36 @@ import {
   beginCanvasDrag,
   clickEmptyCanvas,
   clickItem,
+  collectLeafNodes,
   createGroupedProjectDocument,
   createGroupNodeFixture,
   createImageFixture,
   createRectangleFixture,
+  cutSelectionToClipboardPayload,
   doubleClickCanvas,
   doubleClickItem,
-  dragEmptyCanvas,
   dragCanvasWithModifier,
+  dragEmptyCanvas,
+  exportPngPixels,
   movePointerToCanvasPoint,
   openFreshEditor,
   openLayersTab,
   openPropertiesTab,
+  pasteImageClipboardFile,
   releasePointer,
   saveAndReadProject,
-  setCanvasTestHooksEnabled,
   uploadProject,
-  collectLeafNodes,
-  cutSelectionToClipboardPayload,
-  pasteImageClipboardFile,
-  exportPngPixels,
 } from './support/editor';
-import { canvasPointsToPage, canvasPointToPage, hasLineHandles, hasShapeHandles, readState } from './support/harness';
+import {
+  canvasPointsToPage,
+  canvasPointToPage,
+  handleDistances,
+  hasLineHandles,
+  hasShapeHandles,
+  isMounted,
+  pointOf,
+  readState,
+} from './support/harness';
 
 async function expectActiveLayerId(page: Page, nodeId: string) {
   const rowSelect = page.getByTestId(`layers-row-${nodeId}`);
@@ -59,18 +67,13 @@ test.describe('editor image crop', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([image]), 'crop-zoom-stable.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await doubleClickItem(page, 'crop-zoom-stable-image');
     await expect.poll(async () => (await readState(page)).cropSession !== null).toBe(true);
-    await setCanvasTestHooksEnabled(page, true);
 
-    const cropHandleBefore = await page.getByTestId('canvas-crop-handle-middle-right').boundingBox();
-    const rotaterBefore = await page.getByTestId('canvas-crop-full-rotater').boundingBox();
-    const fullOverlayBefore = await page.getByTestId('canvas-crop-pan-overlay').boundingBox();
-    if (!cropHandleBefore || !rotaterBefore || !fullOverlayBefore) {
-      throw new Error('Expected crop hooks before zoom change.');
-    }
+    // On screen, the full image grows with the zoom and its rotater stays as
+    // far from its top edge.
+    const before = await handleDistances(page, 'crop-full-handle');
 
     await page.evaluate(() => {
       const button = document.querySelector<HTMLButtonElement>('button[aria-label="Set zoom to 100%"]');
@@ -78,21 +81,9 @@ test.describe('editor image crop', () => {
     });
     await expect(page.getByTestId('viewport-zoom')).toContainText('Zoom: 100%');
 
-    const cropHandleAfter = await page.getByTestId('canvas-crop-handle-middle-right').boundingBox();
-    const rotaterAfter = await page.getByTestId('canvas-crop-full-rotater').boundingBox();
-    const fullOverlayAfter = await page.getByTestId('canvas-crop-pan-overlay').boundingBox();
-    if (!cropHandleAfter || !rotaterAfter || !fullOverlayAfter) {
-      throw new Error('Expected crop hooks after zoom change.');
-    }
-
-    expect(cropHandleAfter.width).toBeCloseTo(cropHandleBefore.width, 1);
-    expect(cropHandleAfter.height).toBeCloseTo(cropHandleBefore.height, 1);
-    expect(
-      fullOverlayAfter.y - (rotaterAfter.y + rotaterAfter.height / 2),
-    ).toBeCloseTo(
-      fullOverlayBefore.y - (rotaterBefore.y + rotaterBefore.height / 2),
-      1,
-    );
+    const after = await handleDistances(page, 'crop-full-handle');
+    expect(after.width).toBeGreaterThan(before.width * 2);
+    expect(after.rotaterOffset).toBeCloseTo(before.rotaterOffset, 1);
   });
 
   test('double-clicking an unselected image enters crop mode in one browser gesture', async ({
@@ -108,7 +99,6 @@ test.describe('editor image crop', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([image]), 'crop-one-gesture.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await openLayersTab(page);
     await expect(page.locator('.layer-row.active')).toHaveCount(0);
@@ -140,7 +130,6 @@ test.describe('editor image crop', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'grouped-image-crop.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'grouped-image');
     await openLayersTab(page);
@@ -195,7 +184,6 @@ test.describe('editor image crop', () => {
       createGroupedProjectDocument([image, rectangle]),
       'crop-resize-pan-commit.json',
     );
-    await setCanvasTestHooksEnabled(page, false);
 
     await test.step('resize crop bounds, pan image, commit on blank click', async () => {
       await doubleClickItem(page, 'crop-image');
@@ -290,7 +278,6 @@ test.describe('editor image crop', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, project, 'crop-exit-snap.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await test.step('double-clicking inside the crop exits crop mode and commits', async () => {
       await doubleClickItem(page, 'crop-exit-snap-image');
@@ -322,7 +309,6 @@ test.describe('editor image crop', () => {
     await test.step('crop boundaries snap to guides', async () => {
       // Re-upload fresh project to reset crop state
       await uploadProject(page, project, 'crop-snap.json');
-      await setCanvasTestHooksEnabled(page, false);
 
       await doubleClickItem(page, 'crop-exit-snap-image');
 
@@ -347,7 +333,6 @@ test.describe('editor image crop', () => {
 
       // Re-upload and test ctrl-drag disables snapping
       await uploadProject(page, project, 'crop-snap-ctrl.json');
-      await setCanvasTestHooksEnabled(page, false);
 
       await doubleClickItem(page, 'crop-exit-snap-image');
 
@@ -415,7 +400,6 @@ test.describe('editor image crop', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([image]), 'crop-rotated-snap.json');
-    await setCanvasTestHooksEnabled(page, false);
     await doubleClickItem(page, 'crop-rotated-snap-image');
 
     // Out past the image edge (120 away) by 30.
@@ -480,7 +464,6 @@ test.describe('editor image crop', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, project, 'crop-pan-snap.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await doubleClickItem(page, 'crop-pan-snap-image');
     let cropSession = await expectCropMode(page);
@@ -506,7 +489,6 @@ test.describe('editor image crop', () => {
     await page.keyboard.press('Escape');
     await expect.poll(async () => (await readState(page)).cropSession ?? null).toBeNull();
     await uploadProject(page, project, 'crop-pan-snap-ctrl.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await doubleClickItem(page, 'crop-pan-snap-image');
     cropSession = await expectCropMode(page);
@@ -545,7 +527,6 @@ test.describe('editor image crop', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([image]), 'crop-scaled.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'crop-scaled-image');
     await openPropertiesTab(page);
@@ -644,7 +625,6 @@ test.describe('editor image crop', () => {
       createGroupedProjectDocument([image]),
       'crop-transform-cancel.json',
     );
-    await setCanvasTestHooksEnabled(page, false);
 
     await doubleClickItem(page, 'crop-transform-image');
 
@@ -731,7 +711,6 @@ test.describe('editor image crop', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([image]), 'reset-crop.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await clickItem(page, 'reset-crop-image');
     await openPropertiesTab(page);
@@ -794,7 +773,6 @@ test.describe('editor image crop', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([image]), 'release-over-disabled.json');
-    await setCanvasTestHooksEnabled(page, false);
     await clickItem(page, 'release-over-disabled-image');
     await openPropertiesTab(page);
     const resetCrop = page.getByRole('button', { name: 'Reset crop' });
@@ -849,7 +827,6 @@ test.describe('editor image crop', () => {
       createGroupedProjectDocument([image]),
       'crop-escape-field.json',
     );
-    await setCanvasTestHooksEnabled(page, false);
 
     await doubleClickItem(page, 'crop-escape-field-image');
     await expectCropMode(page);
@@ -902,7 +879,6 @@ test.describe('editor image crop', () => {
       createGroupedProjectDocument([image]),
       'crop-source-rotate.json',
     );
-    await setCanvasTestHooksEnabled(page, false);
 
     await doubleClickItem(page, 'crop-source-rotate-image');
 
@@ -946,7 +922,6 @@ test.describe('editor image crop', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, savedProject as Record<string, unknown>, 'crop-source-rotate-reload.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await doubleClickItem(page, 'crop-source-rotate-image');
 
@@ -967,7 +942,6 @@ test.describe('editor image crop', () => {
     });
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([image]), 'crop-undo.json');
-    await setCanvasTestHooksEnabled(page, false);
     await doubleClickItem(page, 'undo-crop-image');
 
     const cropWidth = async () => (await expectCropMode(page)).crop.width;
@@ -1055,15 +1029,12 @@ test.describe('Image with its picture turned inside its frame', () => {
 
     await clickItem(page, 'turned-image');
     await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
-    const handleBox = await page.getByTestId('canvas-shape-handle-middle-right').boundingBox();
-    if (!handleBox) throw new Error('Expected the middle-right handle to be visible.');
-    await setCanvasTestHooksEnabled(page, false);
+    const handle = await pointOf(page, 'handle:middle-right');
     const end = await canvasPointToPage(page, { x: 520 + 180, y: 320 + 80 });
-    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+    await page.mouse.move(handle.x, handle.y);
     await page.mouse.down();
-    await page.mouse.move(end.x, handleBox.y + handleBox.height / 2, { steps: 18 });
+    await page.mouse.move(end.x, handle.y, { steps: 18 });
     await page.mouse.up();
-    await setCanvasTestHooksEnabled(page, true);
 
     const saved = collectLeafNodes((await saveAndReadProject(page)).nodes as Array<Record<string, unknown>>).find(
       (node) => node.id === 'turned-image',
@@ -1116,7 +1087,6 @@ test.describe('Image removed during crop mode', () => {
 
   /** Double-click the image on the canvas with the mouse and wait for crop mode. */
   async function enterCropModeFromCanvas(page: Page, box: { x: number; y: number; width: number; height: number }) {
-    await setCanvasTestHooksEnabled(page, false);
     const centre = await canvasPointToPage(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
     await page.mouse.dblclick(centre.x, centre.y);
     await expectCropMode(page);
@@ -1130,9 +1100,8 @@ test.describe('Image removed during crop mode', () => {
     await expect.poll(async () => (await readState(page)).cropSession ?? null).toBeNull();
     expect((await readState(page)).sessionKind ?? null).not.toBe('image-crop');
     await expect.poll(() => countCyanPixelsOnScreen(page, box)).toBe(0);
-    await setCanvasTestHooksEnabled(page, true);
-    await expect(page.getByTestId('canvas-crop-handle-top-left')).toHaveCount(0);
-    await expect(page.getByTestId('canvas-crop-full-rotater')).toHaveCount(0);
+    expect(await isMounted(page, 'crop-handle:top-left')).toBe(false);
+    expect(await isMounted(page, 'crop-full-handle:rotater')).toBe(false);
   }
 
   // Bug #23: nothing ended a crop session whose image was gone, so a copy of
@@ -1172,7 +1141,6 @@ test.describe('Image removed during crop mode', () => {
     // The paste leaves the image selected. Deselect it first: a click on a
     // selected item commits a move even when nothing moved (bug #106), which
     // would be the step Ctrl+Z undoes.
-    await setCanvasTestHooksEnabled(page, false);
     const empty = await canvasPointToPage(page, { x: 900, y: 900 });
     await page.mouse.click(empty.x, empty.y);
     await expect(page.getByTestId(`layers-row-${String(pasted.id)}`)).not.toHaveClass(/active/);

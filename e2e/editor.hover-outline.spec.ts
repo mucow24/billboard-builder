@@ -12,7 +12,6 @@ import {
   openFreshEditor,
   openLayersTab,
   selectTool,
-  setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
 import { canvasPointsToPage, readState } from './support/harness';
@@ -176,7 +175,6 @@ test.describe('canvas hover outline', () => {
     // pointer moves over the page's own elements reach the canvas.
     const fill = createRectangleFixture({ id: 'fill-rect', x: 0, y: 0, width: 1024, height: 1024 });
     await openFreshEditor(page);
-    await setCanvasTestHooksEnabled(page, false);
     await uploadProject(page, createProjectDocument([fill]), 'hover-under-ui.json');
     // Fitted, then zoomed in on about its centre.
     await page.getByRole('button', { name: 'Fit canvas to viewport' }).click();

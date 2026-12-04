@@ -13,8 +13,8 @@ import {
   holdBundledFonts,
   openPropertiesTab,
   uploadProject,
-  waitForEditor,
   waitForBundledFonts,
+  waitForEditor,
 } from './support/editor';
 import { readState } from './support/harness';
 import { bundledFontPath, fontRequestPattern, hasFontFamily, waitForFontFamily } from './support/fonts';

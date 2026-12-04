@@ -2,24 +2,21 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
+  type CanvasPoint,
   clickItem,
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
   openFreshEditor,
   openLayersTab,
-  setCanvasTestHooksEnabled,
   uploadProject,
   waitForBundledFonts,
-  type CanvasPoint,
 } from './support/editor';
 import { canvasPointsToPage, canvasPointToPage, hasGroupOverlay, readState } from './support/harness';
 
-// The editor with its DOM test hooks off, so real mouse input reaches the
-// Pixi canvas and its handles rather than the hooks laid over them.
+// The editor, opened fresh; real mouse input reaches the Pixi canvas and its handles.
 async function openEditor(page: Page) {
   await openFreshEditor(page);
-  await setCanvasTestHooksEnabled(page, false);
 }
 
 // A rectangle at (100, 100), 200 x 100 unless given another size, selected.

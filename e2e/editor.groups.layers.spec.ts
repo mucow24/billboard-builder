@@ -1,22 +1,21 @@
 import { expect, test } from './support/test';
 
 import {
-  clickLayerRow,
   clickItem,
+  clickLayerRow,
   clickToolbarPopoverItem,
-  createGroupNodeFixture,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
   createImageFixture,
   createRectangleFixture,
   createTextFixture,
   doubleClickLayerRow,
+  dragLayerGrip,
   openFreshEditor,
   openLayersTab,
   openPropertiesTab,
   saveAndReadProject,
-  setCanvasTestHooksEnabled,
   uploadProject,
-  dragLayerGrip,
 } from './support/editor';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
@@ -592,7 +591,6 @@ test.describe('editor group layers and inspector flows', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'mixed-parent-group.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await openLayersTab(page);
     await clickLayerRow(page, 'Text');
