@@ -5,23 +5,23 @@ import { createPixiRendererHandle } from './pixiRendererHandle';
 
 describe('createPixiRendererHandle', () => {
   it('reads the canvas for an export only once no image is loading', async () => {
-    // With no application to read, the export returns '' as soon as it gets
-    // past its waits: when it returns says whether it waited.
+    // With no application to read, the export rejects ("The canvas is not
+    // ready.") as soon as it gets past its waits: when it settles says whether
+    // it waited.
     const handle = createPixiRendererHandle({ current: null }, { current: null });
     const settleLoad = beginImageLoad();
 
     let exported = false;
     const exporting = handle
       .exportToDataURL({ contentWidth: 10, contentHeight: 10, pixelRatio: 1 })
-      .then((dataUrl) => {
+      .finally(() => {
         exported = true;
-        return dataUrl;
       });
 
     await new Promise((resolve) => setTimeout(resolve, 250));
     expect(exported).toBe(false);
 
     settleLoad();
-    await expect(exporting).resolves.toBe('');
+    await expect(exporting).rejects.toThrow('The canvas is not ready.');
   });
 });
