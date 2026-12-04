@@ -7,7 +7,7 @@ import {
   type Point,
   type ResizeHandle,
 } from './interactionGeometry';
-import { getSelectionRenderBounds } from './transformGeometry';
+import { getSelectionRenderBounds } from './selectionGeometry';
 import {
   buildInteractionCommit,
   PICKUP_DRAG_THRESHOLD,

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CANVAS_PRESETS,
-  DUPLICATE_ITEM_OFFSET,
   createDefaultProjectDocument,
   createEllipseItem,
   createGeneratorItem,
@@ -12,7 +11,7 @@ import {
   createRectangleItem,
   createTextItem,
 } from './documentDefaults';
-import { cloneCanvasNode } from './sceneGraph';
+import { cloneCanvasNode, DUPLICATE_ITEM_OFFSET } from './sceneGraph';
 
 describe('document defaults', () => {
   it('creates an empty default project document', () => {

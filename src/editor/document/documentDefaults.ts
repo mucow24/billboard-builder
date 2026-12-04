@@ -56,8 +56,6 @@ export const WEB_SAFE_FONTS = [
   'Verdana',
 ] as const;
 
-export const DUPLICATE_ITEM_OFFSET = 24;
-
 export const DEFAULT_ITEM_SHADOW: CanvasShadow = {
   color: '#000000',
   blur: 0,

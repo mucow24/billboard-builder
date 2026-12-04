@@ -11,13 +11,13 @@ import {
   createBooleanField,
   createColorField,
   createCustomField,
-  createDimensionsField,
   createPositionXField,
   createPositionYField,
   createNumberField,
   createRotationField,
   SECTION_ORDER,
 } from './inspectorFieldHelpers';
+import { createDimensionsField } from './dimensionsField';
 import { buildImageAdjustmentsChange } from './inspectorModel';
 import type { InspectorFieldDescriptor } from './selectionInspectorModel';
 

@@ -4,7 +4,6 @@ import { mirrorGradientAngleHorizontally } from '../../rendering/geometry/gradie
 import {
   createColorField,
   createCustomField,
-  createDimensionsField,
   createGeometryField,
   createGradientAngleDescriptor,
   createGradientFillDescriptor,
@@ -14,6 +13,7 @@ import {
   createRotationField,
   SECTION_ORDER,
 } from './inspectorFieldHelpers';
+import { createDimensionsField } from './dimensionsField';
 import type { InspectorFieldDescriptor } from './selectionInspectorModel';
 import { renderMirrorActionField } from './selectionInspectorRenderers';
 

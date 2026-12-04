@@ -6,14 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { APP_CLIPBOARD_MIME_TYPE } from './app/clipboard';
 import {
-  DUPLICATE_ITEM_OFFSET,
   createDefaultProjectDocument,
   createGroupNode,
   createImageItem,
   createRectangleItem,
   createTextItem,
 } from './editor/document/documentDefaults';
-import { collectLeafItems } from './editor/document/sceneGraph';
+import { collectLeafItems, DUPLICATE_ITEM_OFFSET } from './editor/document/sceneGraph';
 import type { PersistedUploadedFont } from './editor/fonts';
 import { useEditorStore } from './editor/state/store';
 import { clearDocumentLibrary } from './test/documentLibrary';

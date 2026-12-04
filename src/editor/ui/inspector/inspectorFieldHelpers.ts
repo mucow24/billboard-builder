@@ -143,8 +143,6 @@ export function createPositionYField(): NumberFieldDescriptor {
   });
 }
 
-export { createDimensionsField, type DimensionAction } from './dimensionsField';
-
 export const ROTATION_FIELD_EXTRA: Partial<NumberFieldDescriptor> = {
   digits: 0,
   max: 180,

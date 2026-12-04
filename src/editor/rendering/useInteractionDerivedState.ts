@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 
 import {
   getSelectionRenderBounds,
-} from './transformGeometry';
+} from './selectionGeometry';
 import { buildRenderableCanvasItems } from './renderAdapter';
 import {
   collectLeafItems,

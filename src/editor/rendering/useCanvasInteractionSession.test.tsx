@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CanvasPointerEvent, CanvasRendererHandle } from './renderer/canvasRendererTypes';
 import { useCanvasInteractionSession } from './useCanvasInteractionSession';
 import { getShapeHandlePoints } from './interactionGeometry';
-import { getSelectionFrameForRotation } from './transformGeometry';
+import { getSelectionFrameForRotation } from './selectionGeometry';
 import {
   createGroupNode,
   createDefaultProjectDocument,

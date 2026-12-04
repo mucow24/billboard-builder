@@ -92,7 +92,8 @@ import {
 } from '../document/documentDefaults';
 import type { ProjectDocument } from '../document/documentTypes';
 import { resetEditorStore } from '../../test/editorStore';
-import { getGroupResizeFrame, getSelectionFrameForRotation } from './transformGeometry';
+import { getGroupResizeFrame } from './groupTransforms';
+import { getSelectionFrameForRotation } from './selectionGeometry';
 
 vi.mock('./useCanvasInteractionSession', () => ({
   useCanvasInteractionSession: () => mockInteractionSession,
