@@ -1,4 +1,3 @@
-import { reduceEditorState } from '../core/editorReducer';
 import type { EditorAction } from '../core/editorActions';
 import type { EditorState } from '../core/editorState';
 import { buildToggleNodeHidden, buildToggleNodeLocked } from '../core/selectionCommands';
@@ -16,7 +15,7 @@ function run<Args extends unknown[]>(
 ): void {
   const action = build(useEditorStore.getState().editor, ...args);
   if (action) {
-    useEditorStore.setState((state) => ({ editor: reduceEditorState(state.editor, action) }));
+    useEditorStore.getState().dispatch(action);
   }
 }
 

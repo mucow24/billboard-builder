@@ -14,12 +14,7 @@ import type {
 } from '../document/documentTypes';
 import { removePolygonVertex } from '../document/polygonVertices';
 import { translateItem } from '../document/translateItem';
-import {
-  createTransactionAction as transaction,
-  toEditorAction as command,
-  type EditorAction,
-  type SessionAction,
-} from './editorActions';
+import type { EditorAction, TransactionStep } from './editorActions';
 import type { EditorState } from './editorState';
 import {
   selectPrimarySelectedNodeId,
@@ -40,6 +35,10 @@ import { buildTextStyleToggleCommands, type TextStyleToggle } from './textStyleT
  */
 
 type ItemChanges = Array<{ itemId: string; changes: Partial<CanvasItem> }>;
+
+function transaction(actions: TransactionStep[]): EditorAction {
+  return { type: 'transaction', actions };
+}
 
 /** The selected nodes a command works on: see `resolveActionNodeIds`. */
 function resolveSelectedNodeIds(state: EditorState): string[] {
@@ -65,7 +64,7 @@ export function buildUpdateItems(changesById: ItemChanges): EditorAction | null 
     return null;
   }
   return transaction(
-    changesById.map(({ itemId, changes }) => command({ type: 'update_node', itemId, changes }))
+    changesById.map(({ itemId, changes }) => ({ type: 'update_node', itemId, changes }))
   );
 }
 
@@ -79,7 +78,7 @@ function buildUpdateSelectedItem(state: EditorState, changes: Partial<CanvasItem
   if (!selectedNode || selectedNode.kind === 'group') {
     return null;
   }
-  return command({ type: 'update_node', itemId: selectedId, changes });
+  return { type: 'update_node', itemId: selectedId, changes };
 }
 
 /**
@@ -115,7 +114,7 @@ export function buildSetSelectedGroupOpacity(state: EditorState, opacity: number
   if (!selectedGroup) {
     return null;
   }
-  return command({ type: 'update_group', groupId: selectedGroup.id, changes: { opacity } });
+  return { type: 'update_group', groupId: selectedGroup.id, changes: { opacity } };
 }
 
 /**
@@ -130,13 +129,13 @@ export function buildSetSelectionLocked(state: EditorState, locked: boolean): Ed
     locked,
     state.document.nodes
   );
-  return commands.length === 0 ? null : transaction(commands.map(command));
+  return commands.length === 0 ? null : transaction(commands);
 }
 
 /** Toggles bold, italic and the rest on the selected text items, in one transaction. */
 export function buildToggleSelectionTextStyle(state: EditorState, style: TextStyleToggle): EditorAction | null {
   const commands = buildTextStyleToggleCommands(selectSelectedItems(state.document, state), style);
-  return commands.length === 0 ? null : transaction(commands.map(command));
+  return commands.length === 0 ? null : transaction(commands);
 }
 
 /** Selects the group around the first selected node; null at the top level. */
@@ -149,7 +148,7 @@ export function buildSelectParent(state: EditorState): EditorAction | null {
   if (!entry?.parent) {
     return null;
   }
-  return command({ type: 'select_nodes', nodeIds: [entry.parent.id] });
+  return { type: 'select_nodes', nodeIds: [entry.parent.id] };
 }
 
 /** Adds the node to the selection or takes it out (Shift-click). */
@@ -157,15 +156,15 @@ export function buildToggleNodeSelection(state: EditorState, nodeId: string): Ed
   if (!getNodeById(state.document.nodes, nodeId)) {
     return null;
   }
-  return command({
+  return {
     type: 'select_nodes',
     nodeIds: toggleSelectionNode(state.session.selectedNodeIds, nodeId),
-  });
+  };
 }
 
 /** Ctrl+A: see `selectAllNodes`. */
 export function buildSelectAll(state: EditorState): EditorAction {
-  return command({ type: 'select_nodes', nodeIds: selectAllNodes(state.document.nodes) });
+  return { type: 'select_nodes', nodeIds: selectAllNodes(state.document.nodes) };
 }
 
 export function buildDeleteSelection(state: EditorState): EditorAction | null {
@@ -173,7 +172,7 @@ export function buildDeleteSelection(state: EditorState): EditorAction | null {
   if (selectedIds.length === 0) {
     return null;
   }
-  return command({ type: 'delete_nodes', nodeIds: selectedIds });
+  return { type: 'delete_nodes', nodeIds: selectedIds };
 }
 
 export function buildReorderSelection(state: EditorState, mode: ReorderMode): EditorAction | null {
@@ -181,10 +180,7 @@ export function buildReorderSelection(state: EditorState, mode: ReorderMode): Ed
   if (selectedIds.length === 0) {
     return null;
   }
-  if (selectedIds.length === 1) {
-    return command({ type: 'reorder_node', nodeId: selectedIds[0], mode });
-  }
-  return command({ type: 'reorder_nodes', nodeIds: selectedIds, mode });
+  return { type: 'reorder_nodes', nodeIds: selectedIds, mode };
 }
 
 export function buildGroupSelection(state: EditorState): EditorAction | null {
@@ -192,7 +188,7 @@ export function buildGroupSelection(state: EditorState): EditorAction | null {
   if (selectedIds.length < 2) {
     return null;
   }
-  return command({ type: 'group_nodes', nodeIds: selectedIds });
+  return { type: 'group_nodes', nodeIds: selectedIds };
 }
 
 export function buildUngroupSelection(state: EditorState): EditorAction | null {
@@ -201,7 +197,7 @@ export function buildUngroupSelection(state: EditorState): EditorAction | null {
   if (!selectedId || !selectedNode || selectedNode.kind !== 'group') {
     return null;
   }
-  return command({ type: 'ungroup_node', groupId: selectedId });
+  return { type: 'ungroup_node', groupId: selectedId };
 }
 
 /**
@@ -229,21 +225,21 @@ export function buildDuplicate(state: EditorState): { action: EditorAction | nul
     return { action: null, newGroupIds: [] };
   }
   const clones: CanvasNode[] = [];
-  const insertActions = [...entriesByParent].map(([parentId, entries]) => {
+  const insertActions = [...entriesByParent].map(([parentId, entries]): TransactionStep => {
     const sortedEntries = entries.slice().sort((left, right) => left.index - right.index);
     const parentClones = sortedEntries.map(({ node }) => cloneCanvasNode(node));
     clones.push(...parentClones);
-    return command({
+    return {
       type: 'insert_nodes',
       nodes: parentClones,
       parentId: parentId ?? undefined,
       index: sortedEntries.at(-1)!.index + 1,
-    });
+    };
   });
   return {
     action: transaction([
       ...insertActions,
-      command({ type: 'select_nodes', nodeIds: clones.map((node) => node.id) }),
+      { type: 'select_nodes', nodeIds: clones.map((node) => node.id) },
     ]),
     newGroupIds: clones.filter(isGroupNode).map((node) => node.id),
   };
@@ -262,12 +258,12 @@ export function buildDeleteVertex(state: EditorState): { action: EditorAction | 
     return { action: null, handled: false };
   }
   const { node, vertexIndex } = target;
-  const clearVertex: SessionAction = { family: 'session', type: 'set_selected_polygon_vertex', selection: null };
+  const clearVertex: TransactionStep = { type: 'set_selected_polygon_vertex', selection: null };
   const vertices = removePolygonVertex(node.vertices, vertexIndex, node.closed);
   return {
     action: vertices === node.vertices
       ? clearVertex
-      : transaction([clearVertex, command({ type: 'update_node', itemId: node.id, changes: { vertices } })]),
+      : transaction([clearVertex, { type: 'update_node', itemId: node.id, changes: { vertices } }]),
     handled: true,
   };
 }
@@ -300,7 +296,7 @@ export function buildNudge(state: EditorState, deltaX: number, deltaY: number): 
         ? { x: vertex.x + deltaX, y: vertex.y + deltaY }
         : vertex
     );
-    return command({ type: 'update_node', itemId: node.id, changes: { vertices } });
+    return { type: 'update_node', itemId: node.id, changes: { vertices } };
   }
   const nodes = state.document.nodes;
   const updates = resolveSelectedNodeIds(state)
@@ -330,11 +326,9 @@ export function buildToggleNodeLocked(state: EditorState, nodeId: string): Edito
   if (!node) {
     return null;
   }
-  return command(
-    isGroupNode(node)
-      ? { type: 'update_group', groupId: nodeId, changes: { locked: !node.locked } }
-      : { type: 'update_node', itemId: nodeId, changes: { locked: !node.locked } }
-  );
+  return isGroupNode(node)
+    ? { type: 'update_group', groupId: nodeId, changes: { locked: !node.locked } }
+    : { type: 'update_node', itemId: nodeId, changes: { locked: !node.locked } };
 }
 
 /** The layers panel's eye button: flips the node's own hidden flag. */
@@ -343,9 +337,7 @@ export function buildToggleNodeHidden(state: EditorState, nodeId: string): Edito
   if (!node) {
     return null;
   }
-  return command(
-    isGroupNode(node)
-      ? { type: 'update_group', groupId: nodeId, changes: { hidden: !node.hidden } }
-      : { type: 'update_node', itemId: nodeId, changes: { hidden: !node.hidden } }
-  );
+  return isGroupNode(node)
+    ? { type: 'update_group', groupId: nodeId, changes: { hidden: !node.hidden } }
+    : { type: 'update_node', itemId: nodeId, changes: { hidden: !node.hidden } };
 }

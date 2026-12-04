@@ -13,7 +13,6 @@ import { parseProjectDocument, serializeProjectDocument } from '../document/docu
 import type {
   CanvasNode,
   DocumentFontReference,
-  EditorCommand,
   GeneratorCanvasItem,
   ProjectDocument,
   UploadedFont,
@@ -21,11 +20,11 @@ import type {
 import { cloneCanvasNode, collectLeafItems, createGroupNode } from '../document/sceneGraph';
 import { createDefaultEditorState, type EditorState } from './editorState';
 import { reduceEditorState } from './editorReducer';
-import { createTransactionAction, toEditorAction } from './editorActions';
+import type { EditorAction } from './editorActions';
 
 /** The document after one command, from a fresh editor holding `document`. */
-function applyCommand(document: ProjectDocument, command: EditorCommand): ProjectDocument {
-  return reduceEditorState(createDefaultEditorState(document), toEditorAction(command)).document;
+function applyCommand(document: ProjectDocument, command: EditorAction): ProjectDocument {
+  return reduceEditorState(createDefaultEditorState(document), command).document;
 }
 
 describe('editor reducer', () => {
@@ -33,9 +32,7 @@ describe('editor reducer', () => {
     const state = createDefaultEditorState();
     const item = createRectangleItem();
 
-    const nextState = reduceEditorState(state, {
-      ...toEditorAction({ type: 'add_node', item }),
-    });
+    const nextState = reduceEditorState(state, { type: 'insert_nodes', nodes: [item] });
 
     expect(nextState.document.nodes.flatMap(collectLeafItems)).toHaveLength(1);
     expect(nextState.session.selectedNodeIds).toEqual([item.id]);
@@ -44,13 +41,9 @@ describe('editor reducer', () => {
 
   it('treats selection-only commands as session-safe history no-ops', () => {
     const item = createRectangleItem();
-    const seeded = reduceEditorState(createDefaultEditorState(), {
-      ...toEditorAction({ type: 'add_node', item }),
-    });
+    const seeded = reduceEditorState(createDefaultEditorState(), { type: 'insert_nodes', nodes: [item] });
 
-    const selected = reduceEditorState(seeded, {
-      ...toEditorAction({ type: 'select_nodes', nodeIds: [item.id] }),
-    });
+    const selected = reduceEditorState(seeded, { type: 'select_nodes', nodeIds: [item.id] });
 
     expect(selected.session.selectedNodeIds).toEqual([item.id]);
     expect(selected.history).toEqual(seeded.history);
@@ -62,14 +55,10 @@ describe('editor reducer', () => {
       ...createDefaultProjectDocument(),
       nodes: [createTextItem({ id: 'loaded-item' })],
     };
-    const seeded = reduceEditorState(createDefaultEditorState(), {
-      ...toEditorAction({ type: 'add_node', item: firstItem }),
-    });
-    const undone = reduceEditorState(seeded, { family: 'history', type: 'undo' });
+    const seeded = reduceEditorState(createDefaultEditorState(), { type: 'insert_nodes', nodes: [firstItem] });
+    const undone = reduceEditorState(seeded, { type: 'undo' });
 
-    const opened = reduceEditorState(undone, {
-      ...toEditorAction({ type: 'load_document', document: secondDoc }),
-    });
+    const opened = reduceEditorState(undone, { type: 'load_document', document: secondDoc });
 
     expect(opened.document.nodes.flatMap(collectLeafItems).map((item) => item.id)).toEqual(['loaded-item']);
     expect(opened.session.selectedNodeIds).toEqual([]);
@@ -85,30 +74,34 @@ describe('editor reducer', () => {
 
     const nextState = reduceEditorState(
       state,
-      createTransactionAction([
-        toEditorAction({ type: 'add_node', item: first }),
-        toEditorAction({ type: 'add_node', item: second }),
-      ])
+      {
+        type: 'transaction',
+        actions: [
+          { type: 'insert_nodes', nodes: [first] },
+          { type: 'insert_nodes', nodes: [second] },
+        ],
+      }
     );
 
     expect(nextState.document.nodes.flatMap(collectLeafItems)).toHaveLength(2);
     expect(nextState.history.past).toHaveLength(1);
 
-    const undone = reduceEditorState(nextState, { family: 'history', type: 'undo' });
+    const undone = reduceEditorState(nextState, { type: 'undo' });
     expect(undone.document.nodes.flatMap(collectLeafItems)).toHaveLength(0);
   });
 
   it('does not create history for session-only transactions', () => {
-    const seeded = reduceEditorState(createDefaultEditorState(), {
-      ...toEditorAction({ type: 'add_node', item: createRectangleItem() }),
-    });
+    const seeded = reduceEditorState(createDefaultEditorState(), { type: 'insert_nodes', nodes: [createRectangleItem()] });
 
     const nextState = reduceEditorState(
       seeded,
-      createTransactionAction([
-        { family: 'session', type: 'set_active_tool', tool: 'text' },
-        { family: 'selection', command: { type: 'clear_selection' } },
-      ])
+      {
+        type: 'transaction',
+        actions: [
+          { type: 'set_active_tool', tool: 'text' },
+          { type: 'select_nodes', nodeIds: [] },
+        ],
+      }
     );
 
     expect(nextState.history).toEqual(seeded.history);
@@ -116,33 +109,32 @@ describe('editor reducer', () => {
   });
 
   // Canvas > Revert replaces the document this way, so it can be undone.
-  it('replaces the document inside a transaction as one undoable step', () => {
-    const seeded = reduceEditorState(createDefaultEditorState(), {
-      ...toEditorAction({ type: 'add_node', item: createRectangleItem() }),
+  it('replaces the document as one undoable step and clears the selection', () => {
+    const item = createRectangleItem();
+    const seeded = reduceEditorState(createDefaultEditorState(), { type: 'insert_nodes', nodes: [item] });
+
+    const replaced = reduceEditorState(seeded, {
+      type: 'replace_document',
+      document: { ...createDefaultProjectDocument(), nodes: [item] },
     });
+    expect(replaced.document.nodes.flatMap(collectLeafItems)).toHaveLength(1);
+    expect(replaced.session.selectedNodeIds).toEqual([]);
+    expect(replaced.history.past).toEqual(seeded.history.past);
 
-    const replaced = reduceEditorState(
-      seeded,
-      createTransactionAction([
-        { family: 'document', command: { type: 'load_document', document: createDefaultProjectDocument() } },
-        { family: 'selection', command: { type: 'clear_selection' } },
-      ])
-    );
-    expect(replaced.document.nodes.flatMap(collectLeafItems)).toHaveLength(0);
-    expect(replaced.history.past).toHaveLength(2);
+    const emptied = reduceEditorState(replaced, { type: 'replace_document', document: createDefaultProjectDocument() });
+    expect(emptied.document.nodes.flatMap(collectLeafItems)).toHaveLength(0);
+    expect(emptied.history.past).toHaveLength(2);
 
-    const undone = reduceEditorState(replaced, { family: 'history', type: 'undo' });
+    const undone = reduceEditorState(emptied, { type: 'undo' });
     expect(undone.document.nodes.flatMap(collectLeafItems)).toHaveLength(1);
   });
 
   it('undoes and redoes document mutations', () => {
     const item = createRectangleItem();
-    const seeded = reduceEditorState(createDefaultEditorState(), {
-      ...toEditorAction({ type: 'add_node', item }),
-    });
+    const seeded = reduceEditorState(createDefaultEditorState(), { type: 'insert_nodes', nodes: [item] });
 
-    const undone = reduceEditorState(seeded, { family: 'history', type: 'undo' });
-    const redone = reduceEditorState(undone, { family: 'history', type: 'redo' });
+    const undone = reduceEditorState(seeded, { type: 'undo' });
+    const redone = reduceEditorState(undone, { type: 'redo' });
 
     expect(undone.document.nodes.flatMap(collectLeafItems)).toHaveLength(0);
     expect(redone.document.nodes.flatMap(collectLeafItems)).toHaveLength(1);
@@ -263,8 +255,8 @@ describe('editor reducer', () => {
     };
 
     const nextDocument = applyCommand(document, {
-      type: 'reorder_node',
-      nodeId: firstItem.id,
+      type: 'reorder_nodes',
+      nodeIds: [firstItem.id],
       mode: 'front',
     });
 
@@ -281,8 +273,8 @@ describe('editor reducer', () => {
       fontFamily: 'Test Sans',
     });
     const documentWithItem = applyCommand(createDefaultProjectDocument(), {
-      type: 'add_node',
-      item,
+      type: 'insert_nodes',
+      nodes: [item],
     });
     const resizedDocument = applyCommand(documentWithItem, {
       type: 'set_canvas_size',
@@ -419,28 +411,19 @@ describe('editor reducer', () => {
   describe('interaction sessions', () => {
     function seedWithRectangle(width = 100) {
       const item = createRectangleItem({ id: 'rect-1', width });
-      const seeded = reduceEditorState(createDefaultEditorState(), {
-        ...toEditorAction({ type: 'add_node', item }),
-      });
+      const seeded = reduceEditorState(createDefaultEditorState(), { type: 'insert_nodes', nodes: [item] });
       return { seeded, item };
     }
 
     it('batches multiple update_node actions into a single history entry on commit', () => {
       const { seeded, item } = seedWithRectangle(100);
 
-      const begun = reduceEditorState(seeded, { family: 'interaction', type: 'begin' });
-      const afterFirst = reduceEditorState(begun, {
-        ...toEditorAction({ type: 'update_node', itemId: item.id, changes: { width: 110 } }),
-      });
-      const afterSecond = reduceEditorState(afterFirst, {
-        ...toEditorAction({ type: 'update_node', itemId: item.id, changes: { width: 120 } }),
-      });
-      const afterThird = reduceEditorState(afterSecond, {
-        ...toEditorAction({ type: 'update_node', itemId: item.id, changes: { width: 150 } }),
-      });
+      const begun = reduceEditorState(seeded, { type: 'begin_interaction' });
+      const afterFirst = reduceEditorState(begun, { type: 'update_node', itemId: item.id, changes: { width: 110 } });
+      const afterSecond = reduceEditorState(afterFirst, { type: 'update_node', itemId: item.id, changes: { width: 120 } });
+      const afterThird = reduceEditorState(afterSecond, { type: 'update_node', itemId: item.id, changes: { width: 150 } });
       const committed = reduceEditorState(afterThird, {
-        family: 'interaction',
-        type: 'commit',
+        type: 'commit_interaction',
       });
 
       // Exactly one new history entry versus the seeded state.
@@ -457,10 +440,8 @@ describe('editor reducer', () => {
     it('exposes intermediate document state during an interaction (live preview)', () => {
       const { seeded, item } = seedWithRectangle(100);
 
-      const begun = reduceEditorState(seeded, { family: 'interaction', type: 'begin' });
-      const afterFirst = reduceEditorState(begun, {
-        ...toEditorAction({ type: 'update_node', itemId: item.id, changes: { width: 130 } }),
-      });
+      const begun = reduceEditorState(seeded, { type: 'begin_interaction' });
+      const afterFirst = reduceEditorState(begun, { type: 'update_node', itemId: item.id, changes: { width: 130 } });
 
       // Intermediate document reflects the dragged value...
       const leaf = afterFirst.document.nodes.flatMap(collectLeafItems)[0];
@@ -474,8 +455,8 @@ describe('editor reducer', () => {
     it('commit with no mutating actions does not push a history entry', () => {
       const { seeded } = seedWithRectangle(100);
 
-      const begun = reduceEditorState(seeded, { family: 'interaction', type: 'begin' });
-      const committed = reduceEditorState(begun, { family: 'interaction', type: 'commit' });
+      const begun = reduceEditorState(seeded, { type: 'begin_interaction' });
+      const committed = reduceEditorState(begun, { type: 'commit_interaction' });
 
       expect(committed.history.past).toEqual(seeded.history.past);
       expect(committed.interactionSnapshot).toBeNull();
@@ -484,26 +465,22 @@ describe('editor reducer', () => {
     it('undo and redo are no-ops while an interaction is active', () => {
       const { seeded, item } = seedWithRectangle(100);
 
-      const begun = reduceEditorState(seeded, { family: 'interaction', type: 'begin' });
-      const dragged = reduceEditorState(begun, {
-        ...toEditorAction({ type: 'update_node', itemId: item.id, changes: { width: 150 } }),
-      });
+      const begun = reduceEditorState(seeded, { type: 'begin_interaction' });
+      const dragged = reduceEditorState(begun, { type: 'update_node', itemId: item.id, changes: { width: 150 } });
 
-      const undoAttempt = reduceEditorState(dragged, { family: 'history', type: 'undo' });
+      const undoAttempt = reduceEditorState(dragged, { type: 'undo' });
       expect(undoAttempt).toBe(dragged);
 
-      const redoAttempt = reduceEditorState(dragged, { family: 'history', type: 'redo' });
+      const redoAttempt = reduceEditorState(dragged, { type: 'redo' });
       expect(redoAttempt).toBe(dragged);
     });
 
     it('second begin while one is active is a no-op', () => {
       const { seeded, item } = seedWithRectangle(100);
 
-      const begun = reduceEditorState(seeded, { family: 'interaction', type: 'begin' });
-      const dragged = reduceEditorState(begun, {
-        ...toEditorAction({ type: 'update_node', itemId: item.id, changes: { width: 150 } }),
-      });
-      const begunAgain = reduceEditorState(dragged, { family: 'interaction', type: 'begin' });
+      const begun = reduceEditorState(seeded, { type: 'begin_interaction' });
+      const dragged = reduceEditorState(begun, { type: 'update_node', itemId: item.id, changes: { width: 150 } });
+      const begunAgain = reduceEditorState(dragged, { type: 'begin_interaction' });
 
       // Snapshot is still the pre-begin document, NOT the intermediate (width=150) state.
       expect(begunAgain.interactionSnapshot).toBe(seeded.document);
@@ -512,16 +489,12 @@ describe('editor reducer', () => {
     it('load_document dispatched mid-interaction clears interactionSnapshot', () => {
       const { seeded, item } = seedWithRectangle(100);
 
-      const begun = reduceEditorState(seeded, { family: 'interaction', type: 'begin' });
-      const dragged = reduceEditorState(begun, {
-        ...toEditorAction({ type: 'update_node', itemId: item.id, changes: { width: 150 } }),
-      });
+      const begun = reduceEditorState(seeded, { type: 'begin_interaction' });
+      const dragged = reduceEditorState(begun, { type: 'update_node', itemId: item.id, changes: { width: 150 } });
 
       const loaded = reduceEditorState(dragged, {
-        ...toEditorAction({
-          type: 'load_document',
-          document: { ...createDefaultProjectDocument(), nodes: [createTextItem({ id: 'loaded' })] },
-        }),
+        type: 'load_document',
+        document: { ...createDefaultProjectDocument(), nodes: [createTextItem({ id: 'loaded' })] },
       });
 
       expect(loaded.interactionSnapshot).toBeNull();
@@ -554,13 +527,11 @@ describe('editor reducer', () => {
     const state = createDefaultEditorState();
     expect(state.document.name).toBe('Untitled canvas');
 
-    const renamed = reduceEditorState(state, {
-      ...toEditorAction({ type: 'set_canvas_name', name: 'My Banner' }),
-    });
+    const renamed = reduceEditorState(state, { type: 'set_canvas_name', name: 'My Banner' });
     expect(renamed.document.name).toBe('My Banner');
     expect(renamed.history.past).toEqual([state.document]);
 
-    const undone = reduceEditorState(renamed, { family: 'history', type: 'undo' });
+    const undone = reduceEditorState(renamed, { type: 'undo' });
     expect(undone.document.name).toBe('Untitled canvas');
   });
 
@@ -571,29 +542,27 @@ describe('editor reducer', () => {
         ...createGroupNode([createRectangleItem({ id: 'rect-2' }), createRectangleItem({ id: 'rect-3' })]),
         id: 'group-1',
       };
-      const state = reduceEditorState(createDefaultEditorState(), {
-        ...toEditorAction({ type: 'insert_nodes', nodes: [item, group] }),
-      });
+      const state = reduceEditorState(createDefaultEditorState(), { type: 'insert_nodes', nodes: [item, group] });
       return { state, item };
     }
 
     it('record no undo step for a command that leaves the document as it was', () => {
       const { state, item } = seeded();
       const { canvas, background, name } = state.document;
-      const commands: EditorCommand[] = [
+      const commands: EditorAction[] = [
         { type: 'set_canvas_size', canvas: { ...canvas } },
         { type: 'set_background', background },
         { type: 'set_canvas_name', name },
         { type: 'update_node', itemId: item.id, changes: { width: 100, fill: '#ff0000ff' } },
         { type: 'update_group', groupId: 'group-1', changes: { locked: false } },
-        { type: 'reorder_node', nodeId: 'group-1', mode: 'front' },
+        { type: 'reorder_nodes', nodeIds: ['group-1'], mode: 'front' },
         { type: 'reorder_nodes', nodeIds: [item.id], mode: 'back' },
         { type: 'move_node', nodeId: item.id, targetParentId: null, targetIndex: 0 },
         { type: 'delete_nodes', nodeIds: ['missing'] },
       ];
 
       for (const command of commands) {
-        const next = reduceEditorState(state, toEditorAction(command));
+        const next = reduceEditorState(state, command);
         expect(next.history, command.type).toBe(state.history);
       }
     });
@@ -602,24 +571,23 @@ describe('editor reducer', () => {
       const { state, item } = seeded();
       const next = reduceEditorState(
         state,
-        createTransactionAction([
-          toEditorAction({ type: 'update_node', itemId: item.id, changes: { width: 150 } }),
-          toEditorAction({ type: 'update_node', itemId: item.id, changes: { width: 100 } }),
-        ])
+        {
+          type: 'transaction',
+          actions: [
+            { type: 'update_node', itemId: item.id, changes: { width: 150 } },
+            { type: 'update_node', itemId: item.id, changes: { width: 100 } },
+          ],
+        }
       );
       expect(next.history).toBe(state.history);
     });
 
     it('record no undo step for an interaction that ends where it started', () => {
       const { state, item } = seeded();
-      const begun = reduceEditorState(state, { family: 'interaction', type: 'begin' });
-      const changed = reduceEditorState(begun, {
-        ...toEditorAction({ type: 'update_node', itemId: item.id, changes: { width: 150 } }),
-      });
-      const changedBack = reduceEditorState(changed, {
-        ...toEditorAction({ type: 'update_node', itemId: item.id, changes: { width: 100 } }),
-      });
-      const committed = reduceEditorState(changedBack, { family: 'interaction', type: 'commit' });
+      const begun = reduceEditorState(state, { type: 'begin_interaction' });
+      const changed = reduceEditorState(begun, { type: 'update_node', itemId: item.id, changes: { width: 150 } });
+      const changedBack = reduceEditorState(changed, { type: 'update_node', itemId: item.id, changes: { width: 100 } });
+      const committed = reduceEditorState(changedBack, { type: 'commit_interaction' });
 
       expect(committed.history).toBe(state.history);
       expect(committed.interactionSnapshot).toBeNull();
@@ -630,7 +598,7 @@ describe('editor reducer', () => {
       const { width, height } = state.document.canvas;
       const next = reduceEditorState(
         state,
-        toEditorAction({ type: 'set_canvas_size', canvas: { width, height, presetId: undefined } })
+        { type: 'set_canvas_size', canvas: { width, height, presetId: undefined } }
       );
       expect(next.history.past).toEqual([...state.history.past, state.document]);
     });
@@ -663,7 +631,7 @@ describe('font references of the families text is set in', () => {
   function makeAvailable(state: EditorState, ...fonts: UploadedFont[]): EditorState {
     return fonts.reduce(
       (current, font) =>
-        reduceEditorState(current, { family: 'session', type: 'register_available_font', font }),
+        reduceEditorState(current, { type: 'register_available_font', font }),
       state,
     );
   }
@@ -671,7 +639,7 @@ describe('font references of the families text is set in', () => {
   function registerFont(state: EditorState, font: UploadedFont): EditorState {
     return reduceEditorState(
       state,
-      toEditorAction({ type: 'register_font', font: reference(font) }),
+      { type: 'register_font', font: reference(font) },
     );
   }
 
@@ -679,7 +647,7 @@ describe('font references of the families text is set in', () => {
   function stateWithText(fontFamily = 'Poster Sans'): EditorState {
     return reduceEditorState(
       createDefaultEditorState(),
-      toEditorAction({ type: 'add_node', item: createTextItem({ id: 'headline', fontFamily }) }),
+      { type: 'insert_nodes', nodes: [createTextItem({ id: 'headline', fontFamily })] },
     );
   }
 
@@ -690,7 +658,7 @@ describe('font references of the families text is set in', () => {
     const setWeight = (state: EditorState, fontWeight: 'normal' | 'bold') =>
       reduceEditorState(
         state,
-        toEditorAction({ type: 'update_node', itemId: 'headline', changes: { fontWeight } }),
+        { type: 'update_node', itemId: 'headline', changes: { fontWeight } },
       );
 
     const regularText = makeAvailable(stateWithText('Poster Sans Light'), light, semiBold, black);
@@ -733,13 +701,16 @@ describe('font references of the families text is set in', () => {
     // As when a favorite is inserted together with the references it was saved with.
     const inserted = reduceEditorState(
       state,
-      createTransactionAction([
-        toEditorAction({
-          type: 'insert_nodes',
-          nodes: [createTextItem({ id: 'favorite-headline', fontFamily: 'Poster Sans' })],
-        }),
-        toEditorAction({ type: 'register_font', font: reference(regular) }),
-      ]),
+      {
+        type: 'transaction',
+        actions: [
+          {
+            type: 'insert_nodes',
+            nodes: [createTextItem({ id: 'favorite-headline', fontFamily: 'Poster Sans' })],
+          },
+          { type: 'register_font', font: reference(regular) },
+        ],
+      },
     );
 
     expect(inserted.document.fonts).toEqual([reference(regular), reference(bold)]);
@@ -769,7 +740,7 @@ describe('font references of the families text is set in', () => {
 
     const selected = reduceEditorState(
       complete,
-      toEditorAction({ type: 'select_nodes', nodeIds: ['headline'] }),
+      { type: 'select_nodes', nodeIds: ['headline'] },
     );
     const reuploaded = makeAvailable(selected, bold);
 
@@ -780,19 +751,19 @@ describe('font references of the families text is set in', () => {
     const chosen = registerFont(makeAvailable(stateWithText(), regular), regular);
     const moved = reduceEditorState(
       chosen,
-      toEditorAction({ type: 'update_node', itemId: 'headline', changes: { x: 400 } }),
+      { type: 'update_node', itemId: 'headline', changes: { x: 400 } },
     );
     const uploadedLater = makeAvailable(moved, bold);
 
     // The restored snapshot predates the upload, but its text still uses the family.
-    const undone = reduceEditorState(uploadedLater, { family: 'history', type: 'undo' });
+    const undone = reduceEditorState(uploadedLater, { type: 'undo' });
 
     const headlineX = (state: EditorState) => state.document.nodes.flatMap(collectLeafItems)[0].x;
     expect(headlineX(undone)).toBe(headlineX(chosen));
     expect(headlineX(undone)).not.toBe(400);
     expect(undone.document.fonts).toEqual([reference(regular), reference(bold)]);
 
-    const redone = reduceEditorState(undone, { family: 'history', type: 'redo' });
+    const redone = reduceEditorState(undone, { type: 'redo' });
     expect(redone.document.fonts).toEqual([reference(regular), reference(bold)]);
   });
 
@@ -801,14 +772,14 @@ describe('font references of the families text is set in', () => {
 
     const loaded = reduceEditorState(
       state,
-      toEditorAction({
+      {
         type: 'load_document',
         document: {
           ...createDefaultProjectDocument(),
           nodes: [createTextItem({ id: 'loaded-headline', fontFamily: 'Poster Sans' })],
           fonts: [reference(bold)],
         },
-      }),
+      },
     );
 
     expect(loaded.document.fonts).toEqual([reference(bold), reference(regular)]);
@@ -819,13 +790,16 @@ describe('font references of the families text is set in', () => {
 
     const inserted = reduceEditorState(
       state,
-      createTransactionAction([
-        toEditorAction({
-          type: 'insert_nodes',
-          nodes: [createTextItem({ id: 'favorite-headline', fontFamily: 'Poster Sans' })],
-        }),
-        toEditorAction({ type: 'register_font', font: reference(regular) }),
-      ]),
+      {
+        type: 'transaction',
+        actions: [
+          {
+            type: 'insert_nodes',
+            nodes: [createTextItem({ id: 'favorite-headline', fontFamily: 'Poster Sans' })],
+          },
+          { type: 'register_font', font: reference(regular) },
+        ],
+      },
     );
 
     expect(inserted.document.fonts).toEqual([reference(regular), reference(bold)]);
@@ -864,7 +838,7 @@ describe('font references of the families text is set in', () => {
 
     const switched = reduceEditorState(
       complete,
-      toEditorAction({ type: 'update_node', itemId: 'headline', changes: { fontFamily: 'Arial' } }),
+      { type: 'update_node', itemId: 'headline', changes: { fontFamily: 'Arial' } },
     );
 
     expect(switched.document.fonts).toEqual([]);
@@ -879,10 +853,13 @@ describe('font references of the families text is set in', () => {
     function paste(state: EditorState, ...nodes: CanvasNode[]): EditorState {
       return reduceEditorState(
         state,
-        createTransactionAction([
-          toEditorAction({ type: 'insert_nodes', nodes }),
-          toEditorAction({ type: 'select_nodes', nodeIds: nodes.map((node) => node.id) }),
-        ]),
+        {
+          type: 'transaction',
+          actions: [
+            { type: 'insert_nodes', nodes },
+            { type: 'select_nodes', nodeIds: nodes.map((node) => node.id) },
+          ],
+        },
       );
     }
 
@@ -909,7 +886,7 @@ describe('font references of the families text is set in', () => {
 
       const cut = reduceEditorState(
         state,
-        toEditorAction({ type: 'delete_nodes', nodeIds: ['headline'] }),
+        { type: 'delete_nodes', nodeIds: ['headline'] },
       );
       expect(cut.document.fonts).toEqual([]);
 
@@ -950,11 +927,11 @@ describe('font references of the families text is set in', () => {
       const pasted = paste(state, createTextItem({ id: 'pasted', fontFamily: 'Poster Sans' }));
       expect(pasted.history.past).toHaveLength(1);
 
-      const undone = reduceEditorState(pasted, { family: 'history', type: 'undo' });
+      const undone = reduceEditorState(pasted, { type: 'undo' });
       expect(undone.document.nodes).toEqual([]);
       expect(undone.document.fonts).toEqual([]);
 
-      const redone = reduceEditorState(undone, { family: 'history', type: 'redo' });
+      const redone = reduceEditorState(undone, { type: 'redo' });
       expect(redone.document.fonts).toEqual([reference(regular)]);
     });
 
@@ -963,11 +940,11 @@ describe('font references of the families text is set in', () => {
 
       const switched = reduceEditorState(
         state,
-        toEditorAction({
+        {
           type: 'update_node',
           itemId: 'headline',
           changes: { fontFamily: 'Poster Sans' },
-        }),
+        },
       );
 
       expect(switched.document.fonts).toEqual([reference(bundledBold)]);
@@ -978,13 +955,13 @@ describe('font references of the families text is set in', () => {
 
       const loaded = reduceEditorState(
         state,
-        toEditorAction({
+        {
           type: 'load_document',
           document: {
             ...createDefaultProjectDocument(),
             nodes: [createTextItem({ id: 'loaded-headline', fontFamily: 'Poster Sans' })],
           },
-        }),
+        },
       );
 
       expect(loaded.document.fonts).toEqual([reference(bundledBold)]);

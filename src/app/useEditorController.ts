@@ -96,7 +96,6 @@ export function useEditorController({
 
   const {
     editor,
-    applyTransaction,
     addImageItem,
     deleteNode,
     deleteSelectedNodes,
@@ -159,8 +158,8 @@ export function useEditorController({
     reorderFavorite,
     saveSelectionAsFavorite,
   } = useFavoritesController({
-    applyTransaction,
     availableFonts,
+    dispatch,
     document,
     registerAvailableFont,
     selectedNodeIds,
@@ -250,8 +249,8 @@ export function useEditorController({
   });
 
   useEditorShortcuts({
-    applyTransaction,
     deleteSelectedNodes,
+    dispatch,
     duplicateSelectedNodes: wrappedDuplicateSelectedNodes,
     groupSelectedNodes,
     nudgeSelectedNodes,
@@ -271,7 +270,6 @@ export function useEditorController({
 
   return {
     actions: {
-      applyTransaction,
       deleteFavorite,
       deleteNode,
       renameFavorite,

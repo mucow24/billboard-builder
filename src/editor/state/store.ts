@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { createDefaultEditorState } from '../core/editorState';
 import type { TextStyleToggle } from '../core/textStyleToggle';
 import { reduceEditorState } from '../core/editorReducer';
-import { createTransactionAction, toEditorAction, type EditorAction } from '../core/editorActions';
+import type { EditorAction } from '../core/editorActions';
 import {
   buildDeleteSelection,
   buildDeleteVertex,
@@ -25,7 +25,6 @@ import type {
   CanvasItem,
   CanvasSize,
   CanvasTool,
-  EditorCommand,
   ProjectDocument,
   ReorderMode,
   UploadedFont,
@@ -44,8 +43,8 @@ export interface EditorStoreState {
    */
   canvasGestureActive: boolean;
   setCanvasGestureActive: (active: boolean) => void;
-  dispatch: (command: EditorCommand) => void;
-  applyTransaction: (actions: Parameters<typeof createTransactionAction>[0]) => void;
+  /** Applies one action, a transaction included, to the editor state. */
+  dispatch: (action: EditorAction) => void;
   setActiveTool: (tool: CanvasTool) => void;
   updateSelectedItems: (changesById: Array<{ itemId: string; changes: Partial<CanvasItem> }>) => void;
   updateSelectionItems: (changes: SelectionItemChange) => void;
@@ -78,18 +77,12 @@ export interface EditorStoreState {
   setCanvasSize: (canvas: CanvasSize) => void;
 }
 
-function applyStoreAction(state: EditorStoreState, action: EditorAction) {
-  return {
-    editor: reduceEditorState(state.editor, action),
-  };
-}
-
 export const useEditorStore = create<EditorStoreState>((set, get) => {
   const initialState = createDefaultEditorState();
   /** Applies what a builder in `core/selectionCommands` returns; null does nothing. */
   const apply = (action: EditorAction | null) => {
     if (action) {
-      set((state) => applyStoreAction(state, action));
+      get().dispatch(action);
     }
   };
   /** Runs a builder on the current state and applies its action, which it returns. */
@@ -110,16 +103,15 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
         set({ canvasGestureActive: active });
       }
     },
-    dispatch: (command) => set((state) => applyStoreAction(state, toEditorAction(command))),
-    applyTransaction: (actions) => set((state) => applyStoreAction(state, createTransactionAction(actions))),
-    setActiveTool: (tool) => set((state) => applyStoreAction(state, { family: 'session', type: 'set_active_tool', tool })),
+    dispatch: (action) => set((state) => ({ editor: reduceEditorState(state.editor, action) })),
+    setActiveTool: (tool) => get().dispatch({ type: 'set_active_tool', tool }),
     updateSelectedItems: (changesById) => apply(buildUpdateItems(changesById)),
     updateSelectionItems: (changes) => run(buildUpdateSelection, changes),
     updateSelectedGroup: (opacity) => run(buildSetSelectedGroupOpacity, opacity),
     setSelectionLocked: (locked) => run(buildSetSelectionLocked, locked),
     toggleSelectionTextStyle: (style) => run(buildToggleSelectionTextStyle, style),
     selectSingleNode: (nodeId) =>
-      get().dispatch(nodeId ? { type: 'select_nodes', nodeIds: [nodeId] } : { type: 'clear_selection' }),
+      get().dispatch({ type: 'select_nodes', nodeIds: nodeId ? [nodeId] : [] }),
     selectParentNode: () => run(buildSelectParent) !== null,
     toggleSelectedNode: (nodeId) => run(buildToggleNodeSelection, nodeId),
     selectAllNodes: () => run(buildSelectAll),
@@ -139,27 +131,21 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
       return newGroupIds;
     },
     setSelectedPolygonVertex: (selection) =>
-      set((state) =>
-        applyStoreAction(state, {
-          family: 'session',
-          type: 'set_selected_polygon_vertex',
-          selection,
-        })
-      ),
+      get().dispatch({ type: 'set_selected_polygon_vertex', selection }),
     deleteSelectedPolygonVertex: () => {
       const { action, handled } = buildDeleteVertex(get().editor);
       apply(action);
       return handled;
     },
     nudgeSelectedNodes: (deltaX, deltaY) => run(buildNudge, deltaX, deltaY),
-    undo: () => set((state) => applyStoreAction(state, { family: 'history', type: 'undo' })),
-    redo: () => set((state) => applyStoreAction(state, { family: 'history', type: 'redo' })),
-    beginInteraction: () => set((state) => applyStoreAction(state, { family: 'interaction', type: 'begin' })),
-    commitInteraction: () => set((state) => applyStoreAction(state, { family: 'interaction', type: 'commit' })),
-    registerAvailableFont: (font) => set((state) => applyStoreAction(state, { family: 'session', type: 'register_available_font', font })),
-    setMissingFontFamilies: (families) => set((state) => applyStoreAction(state, { family: 'session', type: 'set_missing_font_families', families })),
+    undo: () => get().dispatch({ type: 'undo' }),
+    redo: () => get().dispatch({ type: 'redo' }),
+    beginInteraction: () => get().dispatch({ type: 'begin_interaction' }),
+    commitInteraction: () => get().dispatch({ type: 'commit_interaction' }),
+    registerAvailableFont: (font) => get().dispatch({ type: 'register_available_font', font }),
+    setMissingFontFamilies: (families) => get().dispatch({ type: 'set_missing_font_families', families }),
     loadDocument: (document) => get().dispatch({ type: 'load_document', document }),
-    addImageItem: (item) => get().dispatch({ type: 'add_node', item }),
+    addImageItem: (item) => get().dispatch({ type: 'insert_nodes', nodes: [item] }),
     setCanvasSize: (canvas) => get().dispatch({ type: 'set_canvas_size', canvas }),
   };
 });

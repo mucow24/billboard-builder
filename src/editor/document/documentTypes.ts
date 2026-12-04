@@ -359,25 +359,6 @@ export interface ProjectDocument {
 
 export type ReorderMode = 'forward' | 'backward' | 'front' | 'back';
 
-export type EditorCommand =
-  | { type: 'add_node'; item: CanvasItem }
-  | { type: 'insert_nodes'; nodes: CanvasNode[]; parentId?: string; index?: number }
-  | { type: 'delete_nodes'; nodeIds: string[] }
-  | { type: 'select_nodes'; nodeIds: string[] }
-  | { type: 'clear_selection' }
-  | { type: 'update_node'; itemId: string; changes: Partial<CanvasItem> }
-  | { type: 'update_group'; groupId: string; changes: Partial<Pick<GroupNode, 'name' | 'opacity' | 'locked' | 'hidden'>> }
-  | { type: 'group_nodes'; nodeIds: string[] }
-  | { type: 'ungroup_node'; groupId: string }
-  | { type: 'set_canvas_size'; canvas: CanvasSize }
-  | { type: 'set_canvas_name'; name: string }
-  | { type: 'set_background'; background: string }
-  | { type: 'reorder_node'; nodeId: string; mode: ReorderMode }
-  | { type: 'reorder_nodes'; nodeIds: string[]; mode: ReorderMode }
-  | { type: 'move_node'; nodeId: string; targetParentId: string | null; targetIndex: number }
-  | { type: 'register_font'; font: DocumentFontReference }
-  | { type: 'load_document'; document: ProjectDocument };
-
 export interface UploadedFont {
   family: string;
   sourceName: string;

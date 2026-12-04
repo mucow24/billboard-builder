@@ -1,9 +1,10 @@
 import { getNodeEntry, hasLockedAncestor, isGroupNode } from '../document/sceneGraph';
-import type { CanvasNode, EditorCommand } from '../document/documentTypes';
+import type { CanvasNode } from '../document/documentTypes';
+import type { EditorAction } from './editorActions';
 
 export type SelectionLockState = 'locked' | 'unlocked' | 'mixed';
 
-type LockCommand = Extract<EditorCommand, { type: 'update_node' | 'update_group' }>;
+type LockCommand = Extract<EditorAction, { type: 'update_node' | 'update_group' }>;
 
 function combineLockStates(states: SelectionLockState[]): SelectionLockState {
   if (states.every((state) => state === 'locked')) {

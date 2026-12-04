@@ -419,8 +419,8 @@ describe('App integration', () => {
 
     act(() => {
       useEditorStore.getState().dispatch({
-        type: 'add_node',
-        item: createRectangleItem({ id: 'persisted-after-debounce' }),
+        type: 'insert_nodes',
+        nodes: [createRectangleItem({ id: 'persisted-after-debounce' })],
       });
     });
 

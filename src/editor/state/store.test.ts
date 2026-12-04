@@ -54,7 +54,7 @@ describe('editor store history', () => {
       nodes: [orphanedSelection, secondItem],
     };
 
-    useEditorStore.getState().dispatch({ type: 'add_node', item: liveItem });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [liveItem] });
     useEditorStore.getState().loadDocument(loadedDocument);
 
     const document = getEditorState().document;
@@ -78,7 +78,7 @@ describe('editor store history', () => {
   it('records undo and redo history for document mutations', () => {
     const item = createRectangleItem();
 
-    useEditorStore.getState().dispatch({ type: 'add_node', item });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [item] });
     expect(getEditorState().document.nodes.flatMap(collectLeafItems)).toHaveLength(1);
 
     useEditorStore.getState().undo();
@@ -90,7 +90,7 @@ describe('editor store history', () => {
 
   it('updates only the selected item through the convenience action', () => {
     const item = createRectangleItem();
-    useEditorStore.getState().dispatch({ type: 'add_node', item });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [item] });
 
     useEditorStore.getState().updateSelectionItems({ width: 512, height: 256 });
 
@@ -103,8 +103,8 @@ describe('editor store history', () => {
     const firstItem = createTextItem({ zIndex: 0 });
     const secondItem = createRectangleItem({ zIndex: 1 });
 
-    useEditorStore.getState().dispatch({ type: 'add_node', item: firstItem });
-    useEditorStore.getState().dispatch({ type: 'add_node', item: secondItem });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [firstItem] });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [secondItem] });
 
     useEditorStore.getState().selectSingleNode(firstItem.id);
     useEditorStore.getState().reorderSelectedNode('front');
@@ -140,7 +140,7 @@ describe('editor store history', () => {
   });
 
   it('deletes the current selection', () => {
-    useEditorStore.getState().dispatch({ type: 'add_node', item: createPolygonItem({ x: 10, y: 20 }) });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [createPolygonItem({ x: 10, y: 20 })] });
     useEditorStore.getState().deleteSelectedNodes();
 
     expect(getEditorState().document.nodes.flatMap(collectLeafItems)).toHaveLength(0);
@@ -650,8 +650,8 @@ describe('editor store history', () => {
     const firstItem = createRectangleItem({ zIndex: 0 });
     const secondItem = createTextItem({ zIndex: 1 });
 
-    useEditorStore.getState().dispatch({ type: 'add_node', item: firstItem });
-    useEditorStore.getState().dispatch({ type: 'add_node', item: secondItem });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [firstItem] });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [secondItem] });
     useEditorStore.getState().selectSingleNode(secondItem.id);
 
     useEditorStore.getState().deleteNode(firstItem.id);
@@ -683,11 +683,11 @@ describe('editor store history', () => {
       fontFamily: 'Poster Sans',
     });
 
-    useEditorStore.getState().dispatch({ type: 'add_node', item: firstItem });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [firstItem] });
     useEditorStore.getState().undo();
     expect(selectCanRedo(useEditorStore.getState().editor.history)).toBe(true);
 
-    useEditorStore.getState().dispatch({ type: 'add_node', item: secondItem });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [secondItem] });
     expect(selectCanRedo(useEditorStore.getState().editor.history)).toBe(false);
 
     useEditorStore.getState().dispatch({
@@ -727,7 +727,7 @@ describe('polygon vertex sub-selection', () => {
 
   function addSelectedPolygon(overrides: Parameters<typeof createPolygonItem>[0] = {}) {
     const item = createPolygonItem({ vertices: squareVertices, ...overrides });
-    useEditorStore.getState().dispatch({ type: 'add_node', item });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [item] });
     return item;
   }
 
@@ -839,7 +839,7 @@ describe('polygon vertex sub-selection', () => {
     it(`drops the sub-selection when ${widen} widens the selection, so arrows and Delete act on every item (#35)`, () => {
       const item = addSelectedPolygon();
       const rect = createRectangleItem({ id: 'rect', x: 400, y: 400 });
-      useEditorStore.getState().dispatch({ type: 'add_node', item: rect });
+      useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [rect] });
       useEditorStore.getState().selectSingleNode(item.id);
       useEditorStore.getState().setSelectedPolygonVertex({ itemId: item.id, vertexIndex: 0 });
 

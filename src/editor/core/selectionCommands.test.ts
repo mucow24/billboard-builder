@@ -236,47 +236,47 @@ describe('selection structure builders', () => {
     [
       'select all leaves out hidden and locked nodes',
       buildSelectAll(stateWith([a, hidden, pinned, b])),
-      { family: 'selection', command: { type: 'select_nodes', nodeIds: ['a', 'b'] } },
+      { type: 'select_nodes', nodeIds: ['a', 'b'] },
     ],
     [
       'delete takes the selection',
       buildDeleteSelection(stateWith([a, b], ['b', 'a'])),
-      { family: 'document', command: { type: 'delete_nodes', nodeIds: ['b', 'a'] } },
+      { type: 'delete_nodes', nodeIds: ['b', 'a'] },
     ],
     [
       'reorder one node',
       buildReorderSelection(stateWith([a, b], ['a']), 'front'),
-      { family: 'document', command: { type: 'reorder_node', nodeId: 'a', mode: 'front' } },
+      { type: 'reorder_nodes', nodeIds: ['a'], mode: 'front' },
     ],
     [
       'reorder several',
       buildReorderSelection(stateWith([a, b, c], ['a', 'b']), 'back'),
-      { family: 'document', command: { type: 'reorder_nodes', nodeIds: ['a', 'b'], mode: 'back' } },
+      { type: 'reorder_nodes', nodeIds: ['a', 'b'], mode: 'back' },
     ],
     [
       'group siblings',
       buildGroupSelection(stateWith([a, b], ['a', 'b'])),
-      { family: 'document', command: { type: 'group_nodes', nodeIds: ['a', 'b'] } },
+      { type: 'group_nodes', nodeIds: ['a', 'b'] },
     ],
     [
       'ungroup the selected group',
       buildUngroupSelection(stateWith([group('g', [a, b])], ['g'])),
-      { family: 'document', command: { type: 'ungroup_node', groupId: 'g' } },
+      { type: 'ungroup_node', groupId: 'g' },
     ],
     [
       'select the parent group',
       buildSelectParent(stateWith([group('g', [a])], ['a'])),
-      { family: 'selection', command: { type: 'select_nodes', nodeIds: ['g'] } },
+      { type: 'select_nodes', nodeIds: ['g'] },
     ],
     [
       'add a node to the selection',
       buildToggleNodeSelection(stateWith([a, b], ['a']), 'b'),
-      { family: 'selection', command: { type: 'select_nodes', nodeIds: ['a', 'b'] } },
+      { type: 'select_nodes', nodeIds: ['a', 'b'] },
     ],
     [
       'take a node out of the selection',
       buildToggleNodeSelection(stateWith([a, b], ['a', 'b']), 'a'),
-      { family: 'selection', command: { type: 'select_nodes', nodeIds: ['b'] } },
+      { type: 'select_nodes', nodeIds: ['b'] },
     ],
   ])('%s', (_label, action, expected) => {
     expect(action).toEqual(expected);

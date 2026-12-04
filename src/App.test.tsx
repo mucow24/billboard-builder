@@ -300,7 +300,7 @@ describe('App shell', () => {
     });
 
     act(() => {
-      useEditorStore.getState().dispatch({ type: 'add_node', item: createRectangleItem() });
+      useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [createRectangleItem()] });
     });
 
     await waitFor(() => {
@@ -333,7 +333,7 @@ describe('App shell', () => {
     };
 
     act(() => {
-      useEditorStore.getState().dispatch({ type: 'add_node', item: imageItem });
+      useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [imageItem] });
     });
 
     await waitFor(() => {

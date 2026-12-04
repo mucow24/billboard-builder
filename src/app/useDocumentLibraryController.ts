@@ -279,14 +279,8 @@ export function useDocumentLibraryController({
         }
         await restoreUploadedFonts(target.fonts);
 
-        const { applyTransaction, editor } = useEditorStore.getState();
-        applyTransaction([
-          {
-            family: 'document',
-            command: { type: 'load_document', document: { ...target, name: editor.document.name } },
-          },
-          { family: 'selection', command: { type: 'clear_selection' } },
-        ]);
+        const { dispatch, editor } = useEditorStore.getState();
+        dispatch({ type: 'replace_document', document: { ...target, name: editor.document.name } });
         setErrorMessage(null);
         return true;
       });

@@ -29,15 +29,21 @@ import {
   type SessionState,
 } from './editorState';
 import { normalizeSelectionForNodes } from './selectionOps';
-import {
-  type DocumentAction,
-  type DocumentCommand,
-  type EditorAction,
-  type InteractionAction,
-  type SelectionAction,
-  type SessionAction,
-  type TransactionAction,
-} from './editorActions';
+import type { EditorAction, TransactionStep } from './editorActions';
+
+type SelectionAction = Extract<EditorAction, { type: 'select_nodes' }>;
+type SessionAction = Extract<
+  EditorAction,
+  { type: 'set_active_tool' | 'register_available_font' | 'set_missing_font_families' | 'set_selected_polygon_vertex' }
+>;
+type HistoryAction = Extract<EditorAction, { type: 'undo' | 'redo' }>;
+type InteractionAction = Extract<EditorAction, { type: 'begin_interaction' | 'commit_interaction' }>;
+type TransactionAction = Extract<EditorAction, { type: 'transaction' }>;
+/** Every other action changes the document. */
+type DocumentAction = Exclude<
+  EditorAction,
+  SelectionAction | SessionAction | HistoryAction | InteractionAction | TransactionAction
+>;
 
 function normalizeSelectionForDocument(
   selectedNodeIds: string[],
@@ -75,18 +81,12 @@ function isFontReferenced(
 
 function applyDocumentCommandWithEffects(
   document: ProjectDocument,
-  command: DocumentCommand
+  command: DocumentAction
 ): DocumentCommandResult {
   const currentDocument = normalizeProjectDocument(document);
   let result: DocumentCommandResult;
 
   switch (command.type) {
-    case 'add_node':
-      result = {
-        nextDocument: replaceDocumentNodes(currentDocument, [...currentDocument.nodes, command.item]),
-        selectionOverride: [command.item.id],
-      };
-      break;
     case 'insert_nodes':
       result = {
         nextDocument: replaceDocumentNodes(
@@ -172,14 +172,6 @@ function applyDocumentCommandWithEffects(
         },
       };
       break;
-    case 'reorder_node':
-      result = {
-        nextDocument: replaceDocumentNodes(
-          currentDocument,
-          reorderNodes(currentDocument.nodes, [command.nodeId], command.mode)
-        ),
-      };
-      break;
     case 'reorder_nodes':
       result = {
         nextDocument: replaceDocumentNodes(
@@ -209,6 +201,12 @@ function applyDocumentCommandWithEffects(
     case 'load_document':
       result = {
         nextDocument: normalizeProjectDocument(command.document as ProjectDocument),
+      };
+      break;
+    case 'replace_document':
+      result = {
+        nextDocument: normalizeProjectDocument(command.document as ProjectDocument),
+        selectionOverride: [],
       };
       break;
   }
@@ -279,14 +277,8 @@ function sameValue(a: unknown, b: unknown): boolean {
   return true;
 }
 
-function isHistoryWorthyDocumentCommand(command: DocumentCommand): boolean {
+function isHistoryWorthyDocumentCommand(command: DocumentAction): boolean {
   return command.type !== 'register_font';
-}
-
-function containsHistoryWorthyDocumentAction(actions: Array<DocumentAction | SelectionAction | SessionAction>): boolean {
-  return actions.some(
-    (action) => action.family === 'document' && isHistoryWorthyDocumentCommand(action.command)
-  );
 }
 
 function reduceDocumentAction(
@@ -294,10 +286,10 @@ function reduceDocumentAction(
   action: DocumentAction,
   options: { suppressHistory?: boolean } = {}
 ): EditorState {
-  const commandResult = applyDocumentCommandWithEffects(state.document, action.command);
+  const commandResult = applyDocumentCommandWithEffects(state.document, action);
   const nextSession = applyDocumentSelectionEffects(state.session, commandResult);
 
-  if (!options.suppressHistory && action.command.type === 'load_document') {
+  if (action.type === 'load_document') {
     return {
       document: commandResult.nextDocument,
       session: { ...createDefaultSessionState(), availableFonts: state.session.availableFonts },
@@ -315,7 +307,7 @@ function reduceDocumentAction(
     history:
       options.suppressHistory ||
       suppressForInteraction ||
-      !isHistoryWorthyDocumentCommand(action.command) ||
+      !isHistoryWorthyDocumentCommand(action) ||
       sameValue(state.document, commandResult.nextDocument)
         ? state.history
         : {
@@ -330,12 +322,7 @@ function reduceSelectionAction(state: EditorState, action: SelectionAction): Edi
     ...state,
     session: {
       ...state.session,
-      selectedNodeIds: normalizeSelectionForDocument(
-        action.command.type === 'select_nodes'
-          ? action.command.nodeIds
-          : [],
-        state.document
-      ),
+      selectedNodeIds: normalizeSelectionForDocument(action.nodeIds, state.document),
     },
   };
 }
@@ -365,26 +352,46 @@ function reduceSessionAction(state: EditorState, action: SessionAction): EditorS
   }
 }
 
+/**
+ * One action that is not a history, interaction or transaction action; a
+ * document change records no undo step of its own with `suppressHistory`.
+ * `historyWorthy` says whether it is a document change worth an undo step.
+ */
+function reduceStep(
+  state: EditorState,
+  action: TransactionStep | Extract<EditorAction, { type: 'load_document' }>,
+  options: { suppressHistory?: boolean } = {}
+): { state: EditorState; historyWorthy: boolean } {
+  switch (action.type) {
+    case 'select_nodes':
+      return { state: reduceSelectionAction(state, action), historyWorthy: false };
+    case 'set_active_tool':
+    case 'register_available_font':
+    case 'set_missing_font_families':
+    case 'set_selected_polygon_vertex':
+      return { state: reduceSessionAction(state, action), historyWorthy: false };
+    default:
+      return {
+        state: reduceDocumentAction(state, action, options),
+        historyWorthy: isHistoryWorthyDocumentCommand(action),
+      };
+  }
+}
+
 function reduceTransactionAction(state: EditorState, action: TransactionAction): EditorState {
-  const nextState = action.actions.reduce<EditorState>((currentState, currentAction) => {
-    switch (currentAction.family) {
-      case 'document':
-        return reduceDocumentAction(currentState, currentAction, { suppressHistory: true });
-      case 'selection':
-        return reduceSelectionAction(currentState, currentAction);
-      case 'session':
-        return reduceSessionAction(currentState, currentAction);
-    }
-  }, state);
+  let nextState = state;
+  let historyWorthy = false;
+  for (const step of action.actions) {
+    const result = reduceStep(nextState, step, { suppressHistory: true });
+    nextState = result.state;
+    historyWorthy ||= result.historyWorthy;
+  }
 
   if (state.interactionSnapshot !== null) {
     return nextState;
   }
 
-  if (
-    !containsHistoryWorthyDocumentAction(action.actions) ||
-    sameValue(state.document, nextState.document)
-  ) {
+  if (!historyWorthy || sameValue(state.document, nextState.document)) {
     return nextState;
   }
 
@@ -399,14 +406,14 @@ function reduceTransactionAction(state: EditorState, action: TransactionAction):
 
 function reduceInteractionAction(state: EditorState, action: InteractionAction): EditorState {
   switch (action.type) {
-    case 'begin': {
+    case 'begin_interaction': {
       // Double-begin guard: if already mid-interaction, keep the original snapshot.
       if (state.interactionSnapshot !== null) {
         return state;
       }
       return { ...state, interactionSnapshot: state.document };
     }
-    case 'commit': {
+    case 'commit_interaction': {
       const snapshot = state.interactionSnapshot;
       if (snapshot === null) {
         return state;
@@ -538,7 +545,9 @@ export function reduceEditorState(state: EditorState, action: EditorAction): Edi
   const next = reduceEditorStateForAction(state, action);
   return reconcilePolygonVertexSelection(
     reconcileFontReferences(
-      action.family === 'history' ? dropVertexSelectionOnCountChange(state, next) : next
+      action.type === 'undo' || action.type === 'redo'
+        ? dropVertexSelectionOnCountChange(state, next)
+        : next
     )
   );
 }
@@ -566,67 +575,68 @@ function dropVertexSelectionOnCountChange(previous: EditorState, next: EditorSta
 }
 
 function reduceEditorStateForAction(state: EditorState, action: EditorAction): EditorState {
-  switch (action.family) {
-    case 'document':
-      return reduceDocumentAction(state, action);
-    case 'selection':
-      return reduceSelectionAction(state, action);
-    case 'session':
-      return reduceSessionAction(state, action);
+  switch (action.type) {
     case 'transaction':
       return reduceTransactionAction(state, action);
-    case 'interaction':
+    case 'begin_interaction':
+    case 'commit_interaction':
       return reduceInteractionAction(state, action);
-    case 'history':
-      // Undo/redo while mid-interaction would corrupt the snapshot's meaning —
-      // silently ignore so the drag can complete normally.
-      if (state.interactionSnapshot !== null && (action.type === 'undo' || action.type === 'redo')) {
-        return state;
-      }
-      switch (action.type) {
-        case 'undo': {
-          const previousDocument = state.history.past.at(-1);
-          if (!previousDocument) {
-            return state;
-          }
-          return {
-            ...state,
-            document: previousDocument,
-            session: {
-              ...state.session,
-              selectedNodeIds: normalizeSelectionForDocument(
-                state.session.selectedNodeIds,
-                previousDocument
-              ),
-            },
-            history: {
-              past: state.history.past.slice(0, -1),
-              future: [state.document, ...state.history.future],
-            },
-          };
-        }
-        case 'redo': {
-          const nextDocument = state.history.future[0];
-          if (!nextDocument) {
-            return state;
-          }
-          return {
-            ...state,
-            document: nextDocument,
-            session: {
-              ...state.session,
-              selectedNodeIds: normalizeSelectionForDocument(
-                state.session.selectedNodeIds,
-                nextDocument
-              ),
-            },
-            history: {
-              past: [...state.history.past, state.document],
-              future: state.history.future.slice(1),
-            },
-          };
-        }
-      }
+    case 'undo':
+    case 'redo':
+      return reduceHistoryAction(state, action);
+    default:
+      return reduceStep(state, action).state;
   }
 }
 
+function reduceHistoryAction(state: EditorState, action: HistoryAction): EditorState {
+  // Undo/redo while mid-interaction would corrupt the snapshot's meaning —
+  // silently ignore so the drag can complete normally.
+  if (state.interactionSnapshot !== null) {
+    return state;
+  }
+  switch (action.type) {
+    case 'undo': {
+      const previousDocument = state.history.past.at(-1);
+      if (!previousDocument) {
+        return state;
+      }
+      return {
+        ...state,
+        document: previousDocument,
+        session: {
+          ...state.session,
+          selectedNodeIds: normalizeSelectionForDocument(
+            state.session.selectedNodeIds,
+            previousDocument
+          ),
+        },
+        history: {
+          past: state.history.past.slice(0, -1),
+          future: [state.document, ...state.history.future],
+        },
+      };
+    }
+    case 'redo': {
+      const nextDocument = state.history.future[0];
+      if (!nextDocument) {
+        return state;
+      }
+      return {
+        ...state,
+        document: nextDocument,
+        session: {
+          ...state.session,
+          selectedNodeIds: normalizeSelectionForDocument(
+            state.session.selectedNodeIds,
+            nextDocument
+          ),
+        },
+        history: {
+          past: [...state.history.past, state.document],
+          future: state.history.future.slice(1),
+        },
+      };
+    }
+  }
+}

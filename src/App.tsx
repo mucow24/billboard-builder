@@ -351,7 +351,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
                 onToggleNode={toggleSelectedNode}
                 onToggleNodeLocked={toggleNodeLocked}
                 onToggleNodeHidden={toggleNodeHidden}
-                onReorder={(mode, nodeId) => dispatch({ type: 'reorder_node', nodeId, mode })}
+                onReorder={(mode, nodeId) => dispatch({ type: 'reorder_nodes', nodeIds: [nodeId], mode })}
                 favorites={favorites}
               />
             }
@@ -373,8 +373,8 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
                 onImageUpload={() => imageInputRef.current?.click()}
                 onAddGenerator={(generatorType) => {
                   dispatch({
-                    type: 'add_node',
-                    item: createGeneratorItem(generatorType, document.canvas.width, document.canvas.height),
+                    type: 'insert_nodes',
+                    nodes: [createGeneratorItem(generatorType, document.canvas.width, document.canvas.height)],
                   });
                 }}
               />
