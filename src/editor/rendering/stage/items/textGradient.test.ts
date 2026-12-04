@@ -1,7 +1,13 @@
 import { BindGroup, FillGradient, Matrix, TextureSource } from 'pixi.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { FakeCanvasGradient } from '../../../../test/fakeCanvasContext';
+
+// A GPU whose textures may be 8,192 texels a side.
+vi.mock(import('../../../geometry/rasterCaps'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getMaxTextureSize: () => 8_192,
+}));
 import {
   drawGradientStrip,
   gradientMaskTransform,
@@ -62,6 +68,39 @@ describe("the fact of Pixi that freeing a mask's strip relies on", () => {
     const lost = new BindGroup({ uMaskTexture: destroyed });
     destroyed.destroy();
     expect(lost.resources).toBeNull();
+  });
+});
+
+describe('the mask of a large see-through gradient', () => {
+  // A 2048 px text at 400%, its gradient at 45 degrees: one texel per device
+  // pixel along the line would be about 11,600 texels, past a GPU that takes
+  // 8,192 a side (the limit mocked above).
+  const large: SeeThroughGradient = {
+    kind: 'see-through-gradient',
+    from: '#ff000080',
+    to: '#0000ff',
+    line: { x0: 0, y0: 0, x1: 2048, y1: 2048 },
+    width: 2048,
+    height: 2048,
+    resolution: 4,
+  };
+
+  it("is no longer than the GPU's side limit, and still covers the texture along its line", () => {
+    const { texels, step } = gradientStrip(large);
+    expect(texels).toBeLessThanOrEqual(8_192);
+    // Fewer texels than device pixels along the line: each covers more of it.
+    expect(step * Math.hypot(2048, 2048) * large.resolution).toBeGreaterThan(1);
+    const toStrip = maskMatrix(large).invert();
+    for (const [x, y] of [
+      [0, 0],
+      [2048, 0],
+      [0, 2048],
+      [2048, 2048],
+    ]) {
+      const at = toStrip.apply({ x, y });
+      expect(at.x).toBeGreaterThan(2 - 1e-9);
+      expect(at.x).toBeLessThan(texels - 2 + 1e-9);
+    }
   });
 });
 

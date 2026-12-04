@@ -3,6 +3,7 @@ import type { TextStyleOptions } from 'pixi.js';
 
 import type { GradientFillItem } from '../../../document/documentTypes';
 import { computeGradientEndpoints, computeGradientTextureMatrix } from '../../../geometry/gradientGeometry';
+import { getMaxTextureSize } from '../../../geometry/rasterCaps';
 import type { Point } from '../../../geometry/transform2d';
 import { GRADIENT_TEXTURE_SIZE, gradientOptions } from './useGradientStrip';
 
@@ -134,13 +135,20 @@ export function seeThroughColours(gradient: SeeThroughGradient): FillGradient {
 
 /** Texels the strip keeps past each end of the texture's span. */
 const STRIP_MARGIN = 2;
-/** The longest strip, in texels: past it the strip has fewer texels than the screen has pixels along the line. */
+/**
+ * The longest strip, in texels, and never longer than the GPU takes a texture
+ * (`getMaxTextureSize`): past it the strip has fewer texels than the screen
+ * has pixels along the line. Each texel then covers more of the line; the
+ * matrix uses the same step, so the strip stays on the line, and the linear
+ * ramp sampled between texels comes out the same but for rounding.
+ */
 const MAX_STRIP_TEXELS = 16_384;
 
 /**
  * The strip of `gradient`, one texel high, `texels` long. Its texel `u` lies
  * on the line at `t = origin + (start + u) * step` (0 at the line's start, 1
- * at its end), `step` being a device pixel along the line, and `origin` being
+ * at its end), `step` being a device pixel along the line (more for a strip at
+ * its longest), and `origin` being
  * where the texture's top left lies along it. The texture's corners project
  * between texels `STRIP_MARGIN` and `texels - STRIP_MARGIN`.
  */
@@ -164,7 +172,7 @@ export function gradientStrip(gradient: SeeThroughGradient): {
   const span = Math.max(...along) - Math.min(...along);
   const step = Math.max(
     1 / (Math.sqrt(lengthSquared) * gradient.resolution),
-    span / (MAX_STRIP_TEXELS - STRIP_MARGIN * 2 - 2),
+    span / (Math.min(MAX_STRIP_TEXELS, getMaxTextureSize()) - STRIP_MARGIN * 2 - 2),
   );
   const texelsAlong = along.map((t) => (t - origin) / step);
   const start = Math.floor(Math.min(...texelsAlong)) - STRIP_MARGIN;
