@@ -6,6 +6,7 @@ import type { SvgExportWarning } from '../io/svg/svgExportTypes';
 import { runSvgExport } from '../io/svg/browserSvgExport';
 import { downloadBlob, downloadUrl } from '../io/download';
 import { downloadProject } from '../io/projectFile';
+import { isImageBroken, retryImages } from '../state/imageLoadStatus';
 import { useEditorStore } from '../state/store';
 import { copyPngToClipboard as writePngToClipboard } from '../io/exportPng';
 import { reportError, resetAppStatus, useAppStatus } from './appStatus';
@@ -19,6 +20,7 @@ vi.mock(import('../io/exportPng'), async (importOriginal) => ({ ...(await import
 vi.mock(import('../state/imageLoadStatus'), async (importOriginal) => ({
   ...(await importOriginal()),
   isImageBroken: vi.fn((src: string) => src === '/broken.png'),
+  retryImages: vi.fn(async () => {}),
 }));
 
 const runSvgExportMock = vi.mocked(runSvgExport);
@@ -214,6 +216,33 @@ describe('a document showing an image that could not be loaded', () => {
     expect(await answered(() => copyPngToClipboard(rendererHandle(async () => 'data:image/png;base64,abc')), 'remove')).toBe(true);
     expect(writePngToClipboardMock).toHaveBeenCalledWith('data:image/png;base64,abc');
     expect(downloadUrlMock).not.toHaveBeenCalled();
+  });
+  it('tries the shown broken image and loads the hidden one together, so the dialog opens within one 10 s deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(isImageBroken).mockImplementation((src) => src === '/broken.png' || src === '/hidden.png');
+      // Both fire nothing: each settles at the image store's 10 s deadline.
+      vi.mocked(retryImages).mockImplementation(() => new Promise((resolve) => setTimeout(resolve, 10_000)));
+      const withHidden = {
+        ...document,
+        nodes: [
+          ...document.nodes,
+          { ...createImageItem({ src: '/hidden.png', mimeType: 'image/png', originalWidth: 10, originalHeight: 10, name: 'Old' }), hidden: true },
+        ],
+      };
+      openInEditor(withHidden);
+      const exported = exportPng(rendererHandle(async () => 'data:image/png;base64,abc'));
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(request()).toMatchObject({ images: [{ name: 'Logo' }], hiddenCount: 1 });
+      expect(retryImages).toHaveBeenCalledExactlyOnceWith(['/broken.png', '/hidden.png']);
+      await answerBrokenImages('cancel');
+      expect(await exported).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      vi.mocked(isImageBroken).mockImplementation((src) => src === '/broken.png');
+      vi.mocked(retryImages).mockImplementation(async () => {});
+    }
   });
   it('resolves the copy with what the answer to the dialog did, so the toolbar can say it was copied', async () => {
     openInEditor(document);

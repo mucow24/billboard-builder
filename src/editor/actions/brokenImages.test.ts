@@ -36,7 +36,7 @@ const editor = () => useEditorStore.getState().editor;
 const layerNames = () => editor().document.nodes.map((node) => node.name);
 
 describe('retryBrokenImages', () => {
-  it('tries the shown broken images once more, and says whether there were any', async () => {
+  it('tries the shown broken images once more and loads the hidden ones, in one go, and says whether there were any', async () => {
     broken.add('/a.png').add('/c.png').add('/hidden.png');
     const document = documentOf([
       image('Logo', '/a.png'),
@@ -45,7 +45,7 @@ describe('retryBrokenImages', () => {
       image('Old', '/hidden.png', true),
     ]);
     expect(await retryBrokenImages(document)).toBe(true);
-    expect(retryImages).toHaveBeenCalledWith(['/a.png', '/c.png']);
+    expect(retryImages).toHaveBeenCalledExactlyOnceWith(['/a.png', '/c.png', '/hidden.png']);
   });
 
   it('does nothing when every shown image loaded', async () => {
@@ -87,21 +87,36 @@ describe('askToRemoveBrokenImages', () => {
     await answerBrokenImages('cancel');
     await asked;
   });
-  it('tries the hidden images first, and counts those that are broken without naming them', async () => {
-    broken.add('/a.png');
-    vi.mocked(retryImages).mockImplementation(async () => {
-      broken.add('/hidden.png');
-    });
+  it('counts the hidden images known to be broken, without naming them or loading anything', async () => {
+    broken.add('/a.png').add('/hidden.png');
     const document = documentOf([image('Logo', '/a.png'), image('Old', '/hidden.png', true), image('Fine', '/f.png', true)]);
     const asked = askToRemoveBrokenImages(document, vi.fn());
     await vi.waitFor(() => expect(request()).not.toBeNull());
-    expect(retryImages).toHaveBeenCalledWith(['/hidden.png', '/f.png']);
+    expect(retryImages).not.toHaveBeenCalled();
     expect(request()).toMatchObject({ images: [{ id: 'Logo', name: 'Logo' }], hiddenCount: 1 });
     await answerBrokenImages('cancel');
     await asked;
   });
 });
 
+describe('two exports asking at once', () => {
+  it('ends the earlier export with false when a later one opens the dialog, and the later one with its answer', async () => {
+    broken.add('/a.png');
+    const document = documentOf([image('Logo', '/a.png')]);
+    const firstAgain = vi.fn(async () => true);
+    const secondAgain = vi.fn(async () => true);
+    const first = askToRemoveBrokenImages(document, firstAgain);
+    await vi.waitFor(() => expect(request()?.exportAgain).toBe(firstAgain));
+    const second = askToRemoveBrokenImages(document, secondAgain);
+    await vi.waitFor(() => expect(request()?.exportAgain).toBe(secondAgain));
+    expect(await Promise.race([first, new Promise((resolve) => setTimeout(() => resolve('still waiting'), 50))])).toBe(false);
+
+    await answerBrokenImages('remove');
+    expect(await second).toBe(true);
+    expect(firstAgain).not.toHaveBeenCalled();
+    expect(secondAgain).toHaveBeenCalledTimes(1);
+  });
+});
 describe('answerBrokenImages', () => {
   async function openDialog(exportAgain = vi.fn(async () => true)) {
     broken.add('/a.png').add('/c.png').add('/hidden.png');

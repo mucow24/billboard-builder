@@ -43,13 +43,17 @@ function imageLayers(document: ProjectDocument) {
 
 /**
  * Tries each broken image `document` shows once more (`retryImages`), so that
- * one that was only slow is not refused. Resolves when each has loaded or
- * failed again, with whether there were any.
+ * one that was only slow is not refused, and when there is one, loads the
+ * hidden images too (the canvas has not loaded them), so the dialog can say
+ * whether any of them is broken. All in one go: the wait is one load
+ * deadline at most. Resolves when each has loaded or failed again, with
+ * whether a shown image was broken.
  */
 export async function retryBrokenImages(document: ProjectDocument): Promise<boolean> {
-  const sources = broken(imageLayers(document).shown).map((image) => image.src);
+  const { shown, hidden } = imageLayers(document);
+  const sources = broken(shown).map((image) => image.src);
   if (sources.length === 0) return false;
-  await retryImages(sources);
+  await retryImages([...sources, ...hidden.map((image) => image.src)]);
   return true;
 }
 
@@ -57,18 +61,19 @@ export async function retryBrokenImages(document: ProjectDocument): Promise<bool
  * Null when `document` shows no broken image: the export goes ahead. Else
  * opens the broken images dialog in place of the export, and resolves once
  * it is answered, with what the answer did: false on cancel, and on remove
- * what `exportAgain` did. Before it opens, the hidden images are tried once
- * (the canvas has not loaded them), so the dialog can say whether any of them
- * is broken too.
+ * what `exportAgain` did. A dialog still open for an earlier export is
+ * replaced, and that export resolves false: the dialog runs the export asked
+ * for last. The hidden images it counts are those known to be broken
+ * (`retryBrokenImages` loads them).
  */
-export async function askToRemoveBrokenImages(
+export function askToRemoveBrokenImages(
   document: ProjectDocument,
   exportAgain: () => Promise<boolean>,
 ): Promise<boolean | null> {
   const { shown, hidden } = imageLayers(document);
   const blocking = broken(shown);
-  if (blocking.length === 0) return null;
-  await retryImages(hidden.map((image) => image.src));
+  if (blocking.length === 0) return Promise.resolve(null);
+  useBrokenImagesRequest.getState().request?.settle(false);
   return new Promise<boolean>((settle) => {
     useBrokenImagesRequest.setState({
       request: {
