@@ -1,10 +1,5 @@
-import type {
-  FontOutlineProvider,
-  NodeRasterizer,
-  OutlineFont,
-  SvgExportDeps,
-  TextMeasurer,
-} from '../editor/io/svg/svgExportTypes';
+import type { NodeRasterizer, SvgExportDeps } from '../editor/io/svg/svgExportTypes';
+import type { FontOutlineProvider, OutlineFont, TextMeasurer } from '../editor/io/svg/textTypes';
 
 /**
  * Deterministic injected fakes for SVG-export unit tests. jsdom has no working 2D

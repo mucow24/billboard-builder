@@ -9,8 +9,7 @@ import { EMOJI_FALLBACK_FAMILY } from '../../fonts/emojiFallback';
 import { toFontReference } from '../../fonts/fontModel';
 import { findFontForVariant } from '../../fonts/fontRegistry';
 import { getRenderableCombinedFontStyle } from '../../fonts/fontStyles';
-import type { FontBytes } from './exportToSvg';
-import type { SyntheticFontStyle } from './svgExportTypes';
+import type { FontBytes, SyntheticFontStyle } from './textTypes';
 
 export interface FontByteLoaders {
   loadBundledBytes: (sourceName: string) => Promise<ArrayBuffer | null>;

@@ -1,5 +1,5 @@
 import type { TextCanvasItem } from '../../document/documentTypes';
-import type { TextMeasurer } from './svgExportTypes';
+import type { TextMeasurer } from './textTypes';
 import { graphemes } from '../../text/graphemes';
 
 /**

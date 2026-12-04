@@ -4,7 +4,7 @@ import { createDefaultProjectDocument, createTextItem } from '../../document/doc
 import type { TextCanvasItem } from '../../document/documentTypes';
 import { fakeMeasurer, fakeOutlineFont, makeSvgDeps } from '../../../test/svgExportFakes';
 import { documentToSvg } from './documentToSvg';
-import type { GlyphPathStyle, SyntheticFontStyle, TextMeasurer, TextOutlineShape } from './svgExportTypes';
+import type { GlyphPathStyle, SyntheticFontStyle, TextMeasurer, TextOutlineShape } from './textTypes';
 
 /**
  * The outline of a text layer as `svgText` writes it. That it looks like the

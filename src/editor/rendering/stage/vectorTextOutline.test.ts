@@ -4,8 +4,7 @@ import { createTextItem } from '../../document/documentDefaults';
 import type { TextCanvasItem, UploadedFont } from '../../document/documentTypes';
 import { EMOJI_FALLBACK_FAMILY } from '../../fonts/emojiFallback';
 import { announceFontRegistration } from '../../fonts/fontRegistrations';
-import type { FontBytes } from '../../io/svg/exportToSvg';
-import type { FontOutlineProvider, OutlineFont, TextOutlineShape } from '../../io/svg/svgExportTypes';
+import type { FontBytes, FontOutlineProvider, OutlineFont, TextOutlineShape } from '../../io/svg/textTypes';
 import { fakeOutlineFont } from '../../../test/svgExportFakes';
 
 // The fonts registered with the browser, as each test has them.

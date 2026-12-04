@@ -9,7 +9,8 @@ import {
 } from '../../document/documentDefaults';
 import type { ProjectDocument, TextCanvasItem } from '../../document/documentTypes';
 import { fakeMeasurer, fakeRasterizer } from '../../../test/svgExportFakes';
-import { exportToSvg, type FontBytes } from './exportToSvg';
+import { exportToSvg } from './exportToSvg';
+import type { FontBytes } from './textTypes';
 
 function loadFont(file: string): ArrayBuffer {
   const buf = readFileSync(resolve('src/assets/fonts', file));

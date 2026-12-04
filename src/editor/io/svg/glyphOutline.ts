@@ -1,7 +1,7 @@
 import * as opentype from 'opentype.js';
 
 import { createTextSubstitutions } from './glyphSubstitution';
-import type { GlyphPathStyle, OutlineFont } from './svgExportTypes';
+import type { GlyphPathStyle, OutlineFont } from './textTypes';
 
 type OutlineCommand = opentype.PathCommand;
 type DrawCommand = Exclude<OutlineCommand, { type: 'Z' }>;

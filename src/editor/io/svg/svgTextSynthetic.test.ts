@@ -4,7 +4,7 @@ import { createDefaultProjectDocument, createTextItem } from '../../document/doc
 import type { TextCanvasItem } from '../../document/documentTypes';
 import { fakeMeasurer, fakeOutlineFont, makeSvgDeps } from '../../../test/svgExportFakes';
 import { documentToSvg } from './documentToSvg';
-import type { GlyphPathStyle, OutlineFont, SyntheticFontStyle, TextMeasurer } from './svgExportTypes';
+import type { GlyphPathStyle, OutlineFont, SyntheticFontStyle, TextMeasurer } from './textTypes';
 
 /**
  * Bold and italic the browser fakes for want of a font file, as `svgText` writes

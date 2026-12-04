@@ -3,7 +3,7 @@ import { subscribeToFontRegistrations } from '../../fonts/fontRegistrations';
 import { getRenderableCanvasFontDeclaration } from '../../fonts/fontStyles';
 import { measureFirstBaseline } from '../../text/textBaseline';
 import { inkWidthOf } from '../../text/textMeasurement';
-import type { TextMeasurer } from './svgExportTypes';
+import type { TextMeasurer } from './textTypes';
 
 /**
  * The size `drawsBoldAsRegular` draws its sample at, and the side of the canvas

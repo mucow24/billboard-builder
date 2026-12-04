@@ -23,16 +23,15 @@ import {
   linearGradientDef,
   wrapItem,
 } from './svgPrimitives';
+import type { SvgExportDeps, SvgExportWarning } from './svgExportTypes';
 import type {
   GlyphPathStyle,
   OutlineFont,
   OutlineResult,
-  SvgExportDeps,
-  SvgExportWarning,
   SyntheticFontStyle,
   TextMeasurer,
   TextOutlineShape,
-} from './svgExportTypes';
+} from './textTypes';
 import { SYNTHETIC_OBLIQUE_SLANT, syntheticBoldFor, type SyntheticBold } from './syntheticFontStyle';
 
 /**

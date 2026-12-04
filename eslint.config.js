@@ -57,10 +57,11 @@ export const layerDebt = {
     'io/svg/documentFontBytes.ts', // TEMPORARY until A3: stage/vectorTextOutline.ts.
     'io/svg/fontOutlineProvider.ts', // TEMPORARY until A3: stage/vectorTextOutline.ts.
     'io/svg/svgTextGlyphs.ts', // TEMPORARY until A3: stage/vectorTextOutline.ts.
+    'io/svg/textTypes.ts', // TEMPORARY until A3: stage/vectorTextOutline.ts, its test and stage/PixiItemLayer.tsx.
     'io/svg/browserSvgExport.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
-    'io/svg/exportToSvg.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts and its test.
+    'io/svg/exportToSvg.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
     'io/svg/svgColor.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
-    'io/svg/svgExportTypes.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts, its test and stage/PixiItemLayer.tsx.
+    'io/svg/svgExportTypes.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
     'io/svg/svgText.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
   ],
 };

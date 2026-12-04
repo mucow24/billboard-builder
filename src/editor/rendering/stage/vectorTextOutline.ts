@@ -46,19 +46,19 @@ import { browserFontDeps } from '../../io/svg/browserSvgExport';
 import { createCanvasTextMeasurer } from '../../io/svg/canvasTextMeasurer';
 import { syntheticStyle } from '../../io/svg/documentFontBytes';
 import { textItemsOf } from '../../io/svg/exportToSvg';
-import type { FontBytes } from '../../io/svg/exportToSvg';
 import { fontVariantKey, resolveOutline } from '../../io/svg/fontOutlineProvider';
 import { toSvgPaint } from '../../io/svg/svgColor';
+import type { SvgExportWarning } from '../../io/svg/svgExportTypes';
 import type {
+  FontBytes,
   FontOutlineProvider,
   OutlineFont,
   OutlineResult,
   OutlineUnavailableReason,
-  SvgExportWarning,
   SyntheticFontStyle,
   TextMeasurer,
   TextOutlineShape,
-} from '../../io/svg/svgExportTypes';
+} from '../../io/svg/textTypes';
 import { textSvg } from '../../io/svg/svgText';
 import { emojiFallbackOutline, hasGlyphsFor } from '../../io/svg/svgTextGlyphs';
 import { clampRasterResolution, getMaxTextureSize } from '../../geometry/rasterCaps';

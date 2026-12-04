@@ -1,6 +1,6 @@
 import { isInEmojiFallbackRange } from '../../fonts/emojiFallback';
 import { graphemes } from '../../text/graphemes';
-import type { GlyphPathStyle, OutlineFont, SubstituteGlyph, TextSubstitutions } from './svgExportTypes';
+import type { GlyphPathStyle, OutlineFont, SubstituteGlyph, TextSubstitutions } from './textTypes';
 
 /**
  * The glyphs a font substitutes in a line, as the canvas draws that line: one
