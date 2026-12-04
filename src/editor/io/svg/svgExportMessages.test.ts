@@ -30,6 +30,29 @@ describe('formatSvgExportWarnings', () => {
     );
   });
 
+  it('says a stored font did not load', () => {
+    expect(formatSvgExportWarnings([warning('Headline', 'Acme', 'font-missing')])).toBe(
+      "Can't export to SVG. The font of “Headline” (Acme) did not load in this session: " +
+        'reload the page or upload the font again, or switch to another font. You can still export as PNG.',
+    );
+    expect(
+      formatSvgExportWarnings([warning('Headline', 'Acme', 'font-missing'), warning('Price', 'Bolt', 'font-missing')]),
+    ).toContain('The fonts of “Headline” (Acme) and “Price” (Bolt) did not load in this session');
+  });
+
+  it('says the emoji font a layer needs did not load', () => {
+    expect(formatSvgExportWarnings([warning('Headline', 'Noto Emoji', 'fallback-unavailable')])).toBe(
+      "Can't export to SVG. “Headline” (Noto Emoji) has characters only the emoji font can draw, and it did not " +
+        'load: reload the page, or take those characters out. You can still export as PNG.',
+    );
+    expect(
+      formatSvgExportWarnings([
+        warning('Headline', 'Noto Emoji', 'fallback-unavailable'),
+        warning('Price', 'Noto Emoji', 'fallback-unavailable'),
+      ]),
+    ).toContain('“Headline” (Noto Emoji) and “Price” (Noto Emoji) have characters only the emoji font can draw');
+  });
+
   it('groups the layers by reason, one sentence each, in the order the reasons came', () => {
     const message = formatSvgExportWarnings([
       warning('Headline', 'Arial', 'system-font'),

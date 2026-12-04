@@ -101,7 +101,10 @@ describe('the outlines of a text', () => {
 
   it('are a system font where the family has no registered file', async () => {
     const run = text({ fontFamily: 'Arial' });
-    expect(peekRunOutline(run)).toEqual({ outline: { ok: false, reason: 'system-font' }, fallbackUnavailable: false });
+    expect(peekRunOutline(run)).toEqual({
+      outline: { ok: false, reason: 'system-font', fontFamily: 'Arial' },
+      fallbackUnavailable: false,
+    });
     expect(await loadRunOutline(run)).toEqual(peekRunOutline(run));
     expect(parseOutlineFont).not.toHaveBeenCalled();
   });
@@ -197,12 +200,13 @@ describe('the outlines of a text', () => {
     requestRunOutline(text({}));
     await answerFetch('/fonts/thin.ttf', null);
     expect(await loadRunOutline(text({}))).toEqual({
-      outline: { ok: false, reason: 'no-bytes' },
+      outline: { ok: false, reason: 'no-bytes', fontFamily: 'Thin' },
       fallbackUnavailable: false,
     });
     expect((await loadRunOutline(text({ fontFamily: 'Broken' }))).outline).toEqual({
       ok: false,
       reason: 'parse-failed',
+      fontFamily: 'Broken',
     });
 
     requestRunOutline(text({}));
@@ -277,5 +281,17 @@ describe('fontOutlineProvider', () => {
     const none: OutlineResult = { ok: false, reason: 'parse-failed' };
     expect(fontOutlineProvider([{ run, outline: ok(true) }, { run, outline: none }]).getOutlineFont(run)).toEqual(none);
     expect(fontOutlineProvider([{ run, outline: none }, { run, outline: ok(true) }]).getOutlineFont(run)).toEqual(none);
+  });
+
+  it('answers for each item apart: one item without outlines blocks no other in its variant', () => {
+    const blocked = text({ id: 'blocked' });
+    const fine = text({ id: 'fine' });
+    const none: OutlineResult = { ok: false, reason: 'fallback-unavailable' };
+    const provider = fontOutlineProvider([
+      { run: blocked, outline: none },
+      { run: fine, outline: ok() },
+    ]);
+    expect(provider.getOutlineFont(blocked)).toEqual(none);
+    expect(provider.getOutlineFont(fine)).toEqual(ok());
   });
 });

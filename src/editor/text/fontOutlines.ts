@@ -16,6 +16,7 @@
  * read, and an export waiting on `fontOutlinesSettled` must not slip in
  * between the two and catch the text half-way.
  */
+import { drawnFontOf } from '../document/boldWeight';
 import type { TextCanvasItem, UploadedFont } from '../document/documentTypes';
 import { drawnText, isInEmojiFallbackRange } from '../fonts/emojiFallback';
 import { fontSourceOf, registeredFonts, type FontSource } from '../fonts/fontRegistry';
@@ -118,14 +119,19 @@ function fallbackFont(font: OutlineFont): OutlineFont {
  * The outlines `run` is drawn with, from the files of `fonts` (the registry's,
  * unless given), or undefined while one of the files it needs has not been
  * read. A family with no registered file is drawn by the system, which has no
- * contours to give (`system-font`).
+ * contours to give (`system-font`). Where its own font has none, the result
+ * names the family of the font that has none: a heavier weight of the
+ * typeface draws a bold run.
  */
 export function peekRunOutline(run: TextCanvasItem, fonts = registeredFonts()): RunOutline | undefined {
   const own = drawnFontFile(run, 'own', fonts);
-  if (!own) return { outline: { ok: false, reason: 'system-font' }, fallbackUnavailable: false };
+  if (!own) {
+    const { fontFamily } = drawnFontOf(run, fonts);
+    return { outline: { ok: false, reason: 'system-font', fontFamily }, fallbackUnavailable: false };
+  }
   const ownRead = peekFile(own.file);
   if (!ownRead) return undefined;
-  if (!ownRead.ok) return { outline: ownRead, fallbackUnavailable: false };
+  if (!ownRead.ok) return { outline: { ...ownRead, fontFamily: own.file.family }, fallbackUnavailable: false };
   const outline: OutlineResult = { ok: true, font: ownRead.font, ...(own.synthetic ? { synthetic: own.synthetic } : {}) };
   if (!needsFallback(ownRead.font, run)) return { outline, fallbackUnavailable: false };
 
@@ -194,16 +200,20 @@ export async function fontOutlinesSettled(): Promise<boolean> {
   return waited;
 }
 
-/** Stable key for a text's font variant (family + weight + style): what `fontOutlineProvider` answers by. */
-function fontVariantKey(item: Pick<TextCanvasItem, 'fontFamily' | 'fontWeight' | 'fontStyle'>): string {
-  return `${item.fontFamily}|${item.fontWeight}|${item.fontStyle}`;
+/**
+ * What `fontOutlineProvider` answers by: the text item, and its font variant
+ * (family + weight + style). The runs of a tagged item keep the item's id.
+ */
+function fontVariantKey(item: Pick<TextCanvasItem, 'id' | 'fontFamily' | 'fontWeight' | 'fontStyle'>): string {
+  return `${item.id}|${item.fontFamily}|${item.fontWeight}|${item.fontStyle}`;
 }
 
 /**
- * A `FontOutlineProvider` answering, for a text in the variant of any of
- * `runs`, that run's outline. Where several runs share a variant, a font with
- * no outlines wins, and otherwise the one that has the fallback: one run's
- * text may need it where another's does not.
+ * A `FontOutlineProvider` answering, for a text item in the variant of any of
+ * its `runs`, that run's outline. Where several runs of an item share a
+ * variant, a font with no outlines wins, and otherwise the one that has the
+ * fallback: one run's text may need it where another's does not. Items are
+ * answered for apart, so that one item's text does not block another's.
  */
 export function fontOutlineProvider(
   runs: Iterable<{ run: TextCanvasItem; outline: OutlineResult }>,

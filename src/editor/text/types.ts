@@ -68,7 +68,19 @@ export interface SubstituteGlyph {
  */
 export type TextSubstitutions = readonly (readonly SubstituteGlyph[] | null)[];
 
-export type OutlineUnavailableReason = 'system-font' | 'no-bytes' | 'parse-failed';
+/**
+ * Why a text has no outlines to export: its family is drawn by a system font;
+ * its file could not be loaded or read; a font the document stores did not
+ * register in this session (`font-missing`); or the text has characters only
+ * the emoji fallback draws, and the fallback has no outlines
+ * (`fallback-unavailable`).
+ */
+export type OutlineUnavailableReason =
+  | 'system-font'
+  | 'no-bytes'
+  | 'parse-failed'
+  | 'font-missing'
+  | 'fallback-unavailable';
 
 /**
  * What the browser fakes when it draws a text with the font file resolved for it:
@@ -100,7 +112,12 @@ export interface FallbackOutline {
  */
 export type OutlineResult =
   | { ok: true; font: OutlineFont; synthetic?: SyntheticFontStyle; fallback?: FallbackOutline }
-  | { ok: false; reason: OutlineUnavailableReason };
+  | {
+      ok: false;
+      reason: OutlineUnavailableReason;
+      /** The family of the font that has none, where it is not the text's own (a heavier weight, the fallback). */
+      fontFamily?: string;
+    };
 
 export interface FontOutlineProvider {
   getOutlineFont(item: TextCanvasItem): OutlineResult;

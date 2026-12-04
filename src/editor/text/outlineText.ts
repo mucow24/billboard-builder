@@ -61,10 +61,14 @@ export interface OutlinedPiece {
   groups: GlyphGroups;
 }
 
-/** The outlined pieces of a text, in the order of its fragments, or why a font of it has no outlines. */
+/**
+ * The outlined pieces of a text, in the order of its fragments, or why a font
+ * of it has no outlines, and the family of that font: the text's own, or the
+ * one a run is drawn in.
+ */
 export type TextOutline =
   | { ok: true; pieces: OutlinedPiece[] }
-  | { ok: false; reason: OutlineUnavailableReason };
+  | { ok: false; reason: OutlineUnavailableReason; fontFamily: string };
 
 type OutlineFonts = Extract<OutlineResult, { ok: true }>;
 
@@ -85,7 +89,7 @@ export function outlineText(
 ): TextOutline {
   if (layout.rule === 'plain') {
     const lookup = fonts.getOutlineFont(item);
-    if (!lookup.ok) return lookup;
+    if (!lookup.ok) return { ok: false, reason: lookup.reason, fontFamily: lookup.fontFamily ?? item.fontFamily };
     const fragments = layout.lines.flatMap((line) => line.fragments.map((fragment) => ({ line, fragment })));
     // What is drawn at each character of each line, and from which font. Each
     // font has its own glyph group, as the browser fakes bold and italic for
@@ -101,7 +105,7 @@ export function outlineText(
   for (const run of layout.runs) {
     const runItem = richTextRunItem(item, run);
     const lookup = fonts.getOutlineFont(runItem);
-    if (!lookup.ok) return lookup;
+    if (!lookup.ok) return { ok: false, reason: lookup.reason, fontFamily: lookup.fontFamily ?? runItem.fontFamily };
     runFonts.set(run, { item: runItem, lookup });
   }
 

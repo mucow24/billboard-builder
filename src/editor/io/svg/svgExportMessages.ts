@@ -38,6 +38,14 @@ function reasonSentence(reason: OutlineUnavailableReason, warnings: readonly Svg
       return one
         ? `The font file of ${layers} could not be read: switch it to another font.`
         : `The font files of ${layers} could not be read: switch them to other fonts.`;
+    case 'font-missing':
+      return one
+        ? `The font of ${layers} did not load in this session: reload the page or upload the font again, or switch to another font.`
+        : `The fonts of ${layers} did not load in this session: reload the page or upload the fonts again, or switch to other fonts.`;
+    case 'fallback-unavailable':
+      return one
+        ? `${layers} has characters only the emoji font can draw, and it did not load: reload the page, or take those characters out.`
+        : `${layers} have characters only the emoji font can draw, and it did not load: reload the page, or take those characters out.`;
     default: {
       const unhandled: never = reason;
       return unhandled;

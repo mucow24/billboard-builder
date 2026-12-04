@@ -54,7 +54,7 @@ export function textSvg(
       kind: 'unvectorizable-text',
       itemId: item.id,
       itemName: item.name,
-      fontFamily: item.fontFamily,
+      fontFamily: outline.fontFamily,
       reason: outline.reason,
     });
     return '';

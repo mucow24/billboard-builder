@@ -68,6 +68,66 @@ describe('exportToSvg', () => {
     expect(warnings).toEqual([]);
   });
 
+  // Bold "Foo Light" is drawn in "Foo SemiBold": a tagged bold run whose file
+  // cannot be read is blocked for that family, not for the item's.
+  it("names the family of the run's font that has no outlines, not the item's", async () => {
+    registerBundled('Foo Light', 'Barlow-Regular.ttf');
+    registerTestFont('Foo SemiBold', {}, { bytes: new ArrayBuffer(4) });
+
+    const { warnings } = await exportToSvg(
+      docWith([createTextItem({ id: 'tagged', text: 'a<b>b</b>', fontFamily: 'Foo Light' })]),
+      deps,
+    );
+
+    expect(warnings).toEqual([
+      expect.objectContaining({ itemId: 'tagged', fontFamily: 'Foo SemiBold', reason: 'parse-failed' }),
+    ]);
+  });
+
+  describe('blocks text it would draw wrongly', () => {
+    it('where a font the document stores did not register: the font is missing, not a system font', async () => {
+      const doc = docWith([
+        createTextItem({ id: 'stored', text: 'A', fontFamily: 'Ghost Sans' }),
+        createTextItem({ id: 'bundled', text: 'B', fontFamily: 'Ghost Serif' }),
+        createTextItem({ id: 'system', text: 'C', fontFamily: 'Arial' }),
+      ]);
+      const fonts: ProjectDocument['fonts'] = [
+        { family: 'Ghost Sans', sourceName: 'GhostSans-Regular.ttf', kind: 'uploaded' },
+        { family: 'Ghost Serif', sourceName: 'GhostSerif-Regular.ttf', kind: 'bundled' },
+        { family: 'Arial', sourceName: 'Arial', kind: 'system' },
+      ];
+
+      const { svg, warnings } = await exportToSvg({ ...doc, fonts }, deps);
+
+      expect(paths(svg)).toEqual([]);
+      expect(warnings).toEqual([
+        expect.objectContaining({ itemId: 'stored', fontFamily: 'Ghost Sans', reason: 'font-missing' }),
+        expect.objectContaining({ itemId: 'bundled', fontFamily: 'Ghost Serif', reason: 'font-missing' }),
+        expect.objectContaining({ itemId: 'system', fontFamily: 'Arial', reason: 'system-font' }),
+      ]);
+    });
+
+    it('where the text needs the emoji fallback and it is unavailable', async () => {
+      registerBundled('Barlow', 'Barlow-Regular.ttf');
+      const doc = docWith([
+        createTextItem({ id: 'emoji', text: `Hi ${smile}`, fontFamily: 'Barlow' }),
+        createTextItem({ id: 'letters', text: 'Hi', fontFamily: 'Barlow' }),
+      ]);
+
+      const withoutFallback = await exportToSvg(doc, deps);
+      expect(withoutFallback.warnings).toEqual([
+        expect.objectContaining({ itemId: 'emoji', fontFamily: EMOJI_FALLBACK_FAMILY, reason: 'fallback-unavailable' }),
+      ]);
+      expect(paths(withoutFallback.svg)).toHaveLength(1);
+
+      // A fallback file that cannot be read is no better.
+      registerTestFont(EMOJI_FALLBACK_FAMILY, {}, { bytes: new ArrayBuffer(4) });
+      expect((await exportToSvg(doc, deps)).warnings).toEqual([
+        expect.objectContaining({ itemId: 'emoji', reason: 'fallback-unavailable' }),
+      ]);
+    });
+  });
+
   it('parses each file once, however many layers and exports use it', async () => {
     registerBundled('Audiowide', 'Audiowide-Regular.ttf');
     const doc = docWith([

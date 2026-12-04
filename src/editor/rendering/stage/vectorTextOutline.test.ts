@@ -196,7 +196,7 @@ describe('the fonts read for an item', () => {
     requestFontOutlines(item);
     await fontOutlinesSettled();
     const fontOutlines = peekFontOutlines(item);
-    expect(fontOutlines?.getOutlineFont(item)).toEqual({ ok: false, reason: 'parse-failed' });
+    expect(fontOutlines?.getOutlineFont(item)).toEqual({ ok: false, reason: 'parse-failed', fontFamily: 'Thin' });
     expect(textOutlineShapes({ ...item, stroke: '#ff0000ff', strokeWidth: 8 }, fontOutlines as FontOutlineProvider)).toBeNull();
   });
 });
