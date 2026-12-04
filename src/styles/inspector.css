@@ -1,3 +1,30 @@
+/* ── Toggle and segmented buttons: the look every control has ───────────── */
+
+.inspector-toggle-button,
+.segmented-control-button {
+  border: 1px solid var(--slate-a16);
+  border-radius: var(--radius-base);
+  background: var(--surface-control);
+  color: var(--text-primary);
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    transform 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.inspector-toggle-button:hover,
+.segmented-control-button:hover {
+  border-color: var(--indigo-a45);
+  background: var(--surface-control-hover);
+}
+
+.inspector-toggle-button:focus-visible,
+.segmented-control-button:focus-visible {
+  outline: 2px solid var(--blue-a85);
+  outline-offset: 2px;
+}
+
 /* ── Property blocks ─────────────────────────────────────────────────────── */
 
 .property-block + .property-block {
@@ -9,7 +36,7 @@
   font-size: 0.86rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #8fa2c4;
+  color: var(--text-muted);
 }
 
 .property-block-body > :first-child {
@@ -33,8 +60,8 @@
   min-height: 1.55rem;
   margin: 0;
   padding: 0.18rem 0.32rem;
-  border-top: 1px solid rgba(148, 163, 184, 0.2);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  border-top: 1px solid var(--slate-a20);
+  border-bottom: 1px solid var(--slate-a20);
   border-left: 0;
   border-right: 0;
   border-radius: 0;
@@ -44,7 +71,7 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 1px 0 var(--white-a03);
   transition:
     border-color 150ms ease,
     background 150ms ease,
@@ -52,13 +79,13 @@
 }
 
 .property-block.expanded .property-block-toggle {
-  border-color: rgba(125, 211, 252, 0.36);
+  border-color: var(--sky-a36);
 }
 
 .property-block-toggle:hover,
 .property-block-toggle:focus-visible {
   border-color: rgba(125, 211, 252, 0.6);
-  background: linear-gradient(180deg, rgba(22, 35, 56, 1), rgba(14, 23, 38, 1));
+  background: linear-gradient(180deg, var(--surface-header-hover-top), var(--surface-header-hover-bottom));
   color: var(--text-primary);
   outline: none;
 }
@@ -153,7 +180,7 @@
 
 .inspector-field-label,
 .inspector-field-hint {
-  color: #aebfdd;
+  color: var(--text-label);
   font-size: 0.64rem;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -162,7 +189,7 @@
 }
 
 .inspector-field-hint {
-  color: #8fa4c8;
+  color: var(--text-hint);
 }
 
 .inspector-field-control {
@@ -206,10 +233,10 @@
   align-items: center;
   justify-content: center;
   padding: 0.22rem 0.38rem;
-  border: 1px solid rgba(125, 160, 210, 0.25);
+  border: 1px solid var(--steel-a25);
   border-radius: var(--radius-base);
-  background: rgba(50, 80, 130, 0.18);
-  color: #c8d8f0;
+  background: var(--denim-a18);
+  color: var(--text-action);
   font-size: 0.78rem;
   font-weight: 500;
   cursor: pointer;
@@ -217,11 +244,11 @@
 
 .inspector-action-button:hover:not(:disabled) {
   background: var(--surface-hover);
-  border-color: rgba(125, 160, 210, 0.4);
+  border-color: var(--steel-a40);
 }
 
 .inspector-action-button:disabled {
-  border-color: rgba(148, 163, 184, 0.16);
+  border-color: var(--slate-a16);
   background: var(--surface-disabled);
   color: var(--text-disabled);
   cursor: not-allowed;
@@ -253,8 +280,6 @@
 .properties-panel label {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  margin-top: 0.85rem;
   color: #cbd9ef;
 }
 
@@ -267,7 +292,7 @@
 
 .number-input-field span,
 .properties-panel label > span {
-  color: #aebfdd;
+  color: var(--text-label);
   font-size: 0.64rem;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -300,24 +325,19 @@
 /* ── Inspector control overrides (inspector-surface theme) ───────────────── */
 
 .properties-panel textarea {
-  min-height: 96px;
   resize: vertical;
 }
 
 .properties-panel input,
 .properties-panel select,
 .properties-panel textarea,
-.properties-panel .font-family-picker-trigger,
-.properties-panel .font-family-picker-cycle-button,
 .properties-panel .inspector-toggle-button,
-.properties-panel .segmented-control-button,
-.properties-panel .color-picker-trigger,
-.properties-panel .color-picker-trigger-compact {
+.properties-panel .segmented-control-button {
   border: 1px solid var(--border-default);
   border-radius: var(--radius-base);
   background: var(--surface-base);
   color: var(--text-primary);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 1px 0 var(--white-a03);
   transition:
     border-color 150ms ease,
     background 150ms ease,
@@ -326,11 +346,8 @@
 
 .properties-panel input:not([type='range']):not([type='checkbox']),
 .properties-panel select,
-.properties-panel .font-family-picker-trigger,
-.properties-panel .font-family-picker-cycle-button,
 .properties-panel .inspector-toggle-button,
-.properties-panel .segmented-control-button,
-.properties-panel .color-picker-trigger-compact {
+.properties-panel .segmented-control-button {
   min-height: var(--control-size);
   padding: 0.22rem 0.38rem;
   font-size: 0.78rem;
@@ -359,14 +376,14 @@
 
 .segmented-control-button.active,
 .inspector-toggle-button.active {
-  background: rgba(50, 132, 214, 0.24);
+  background: var(--cobalt-a24);
   border-color: var(--border-active);
 }
 
 .inspector-toggle-button.mixed,
 .segmented-control-button.mixed {
   border-style: dashed;
-  color: #d4e1f7;
+  color: var(--text-mixed);
 }
 
 .inspector-segmented-control {
@@ -390,7 +407,7 @@
   gap: 0.42rem;
   align-items: center;
   padding-bottom: 0.34rem;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  border-bottom: 1px solid var(--slate-a12);
 }
 
 .slim-item-header-glyph {
@@ -412,7 +429,7 @@
 }
 
 .slim-item-subtitle {
-  color: #8fa4c8;
+  color: var(--text-hint);
   font-size: 0.62rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -436,7 +453,7 @@
 .selection-lock-button svg {
   width: 14px;
   height: 14px;
-  stroke: #8fa4c8;
+  stroke: var(--text-hint);
   stroke-width: 1.2;
   stroke-linecap: round;
   fill: none;
@@ -450,17 +467,17 @@
 .selection-lock-button:hover svg,
 .selection-lock-button.locked svg,
 .selection-lock-button.mixed svg {
-  stroke: #e0eaff;
+  stroke: var(--text-bright);
 }
 
 .selection-lock-button.locked {
   background: rgba(129, 140, 248, 0.32);
-  border-color: rgba(129, 140, 248, 0.6);
+  border-color: var(--indigo-a60);
 }
 
 .selection-lock-button.mixed {
   border-style: dashed;
-  border-color: rgba(129, 140, 248, 0.6);
+  border-color: var(--indigo-a60);
 }
 
 .selection-lock-button.locked:hover {
@@ -468,7 +485,7 @@
 }
 
 .selection-lock-button:focus-visible {
-  outline: 2px solid rgba(96, 165, 250, 0.85);
+  outline: 2px solid var(--blue-a85);
   outline-offset: 2px;
 }
 
@@ -484,7 +501,7 @@
 }
 
 .dimensions-widget-label {
-  color: #aebfdd;
+  color: var(--text-label);
   font-size: 0.64rem;
   text-align: right;
   font-weight: 700;
@@ -502,7 +519,7 @@
 
 .dimensions-widget-pct-label {
   font-size: 0.72rem;
-  color: #8fa4c8;
+  color: var(--text-hint);
   flex-shrink: 0;
 }
 
@@ -521,21 +538,21 @@
   position: absolute;
   left: 0;
   right: 50%;
-  border-right: 1px solid rgba(148, 163, 184, 0.55);
+  border-right: 1px solid var(--slate-a55);
 }
 
 /* Top L: horizontal arm at row 1 center, vertical down to gap */
 .dimensions-widget-bracket::before {
   top: calc(var(--control-size) / 2);
   bottom: calc(50% + 0.45em + 3px);
-  border-top: 1px solid rgba(148, 163, 184, 0.55);
+  border-top: 1px solid var(--slate-a55);
 }
 
 /* Bottom L: horizontal arm at row 2 center, vertical up to gap */
 .dimensions-widget-bracket::after {
   top: calc(50% + 0.45em + 3px);
   bottom: calc(var(--control-size) / 2);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.55);
+  border-bottom: 1px solid var(--slate-a55);
 }
 
 /* Lock button: overlaps bracket column, centered in the gap */
@@ -570,7 +587,7 @@
   border: 1px solid var(--border-default);
   border-radius: var(--radius-base);
   background: var(--surface-base);
-  color: #d4e1f7;
+  color: var(--text-mixed);
   font-size: 0.78rem;
   font-weight: 500;
   cursor: pointer;
@@ -578,7 +595,7 @@
 
 .dimensions-widget-reset:hover:not(:disabled) {
   background: var(--surface-hover);
-  border-color: rgba(125, 160, 210, 0.4);
+  border-color: var(--steel-a40);
 }
 
 /* Toggle group (shape type selectors, etc.) */
@@ -613,14 +630,14 @@
 
 .toggle-group-btn.active {
   background: rgba(125, 211, 252, 0.14);
-  border-color: rgba(125, 211, 252, 0.3);
+  border-color: var(--sky-a30);
   color: var(--text-primary);
 }
 
 /* Part of the selection has this option on: dashed, like the other mixed toggles. */
 .toggle-group-btn.mixed {
   border-style: dashed;
-  border-color: rgba(125, 211, 252, 0.3);
+  border-color: var(--sky-a30);
   color: var(--text-primary);
 }
 
@@ -646,20 +663,11 @@
   align-items: center;
 }
 
-.gradient-fill-widget .color-picker-control-compact {
-  min-width: 0;
-  width: 100%;
-}
-
-.gradient-fill-widget .color-picker-trigger-compact {
-  width: 100%;
-}
-
 .gradient-fill-preview {
   grid-column: 1 / 4;
   height: 12px;
   border-radius: var(--radius-sm);
-  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.16);
+  box-shadow: inset 0 0 0 1px var(--slate-a16);
 }
 
 .gradient-fill-swap-button,
@@ -670,10 +678,10 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px solid rgba(125, 160, 210, 0.25);
+  border: 1px solid var(--steel-a25);
   border-radius: var(--radius-base);
-  background: rgba(50, 80, 130, 0.18);
-  color: #c8d8f0;
+  background: var(--denim-a18);
+  color: var(--text-action);
   font-size: 0.82rem;
   cursor: pointer;
 }
@@ -681,12 +689,12 @@
 .gradient-fill-swap-button:hover:not(:disabled),
 .gradient-fill-toggle-button:hover:not(:disabled) {
   background: var(--surface-hover);
-  border-color: rgba(125, 160, 210, 0.4);
+  border-color: var(--steel-a40);
 }
 
 .gradient-fill-swap-button:disabled,
 .gradient-fill-toggle-button:disabled {
-  border-color: rgba(148, 163, 184, 0.16);
+  border-color: var(--slate-a16);
   background: var(--surface-disabled);
   color: var(--text-disabled);
   cursor: not-allowed;
@@ -694,7 +702,7 @@
 }
 
 .gradient-fill-toggle-button.active {
-  background: rgba(50, 132, 214, 0.24);
+  background: var(--cobalt-a24);
   border-color: var(--border-active);
 }
 

@@ -141,7 +141,7 @@ There is no fallback for a browser without IndexedDB: every read and write rejec
 
 ## Dead code
 
-The gate runs knip twice with `knip.json`: `npx knip` counts tests and e2e as users of an export, and `npx knip --production` does not, so an export that only a test calls fails the gate. The one exemption is a JSDoc `@internal` tag on a seam a test truly needs: a reset of module-level state between tests, or a type the e2e suite reads from the page (`StageDebugInfo`). Otherwise delete the export, or stop exporting it.
+The gate runs knip twice with `knip.json`: `npx knip` counts tests and e2e as users of an export, and `npx knip --production` does not, so an export that only a test calls fails the gate. The one exemption is a JSDoc `@internal` tag on a seam a test truly needs: a reset of module-level state between tests, or a type only the e2e suite reads. Otherwise delete the export, or stop exporting it.
 
 Knip cannot see these, so they stay unguarded and are checked by hand whenever one is added or its last caller goes:
 
@@ -157,9 +157,9 @@ Every member and action on both lists had a production caller when the check was
 - Interaction session state, resolution, and commit math belong in pure rendering helpers, not in React hooks.
 - Inspector derivation, labeling, and edit-payload helpers belong in pure UI helper modules, not in `PropertiesPanel`.
 - `PropertiesPanel` is a shell-only entrypoint that owns tab and scroll wiring while internal inspector modules own layers and selection editing behavior.
-- `CanvasStage` is a shell-only entrypoint that composes viewport state, scene rendering, and test/debug helpers.
+- `CanvasStage` is a shell-only entrypoint that composes viewport state, scene rendering, and the e2e test harness.
 - Stage viewport math belongs in `src/editor/rendering/stage/viewportMath.ts` and `useCanvasViewport.ts`, not inline in `CanvasStage`.
-- Pixi scene rendering, DOM test hooks, and debug snapshot plumbing must live in separate stage modules rather than a single mixed file.
+- Pixi scene rendering and the e2e test harness must live in separate modules rather than a single mixed file. Nothing is laid over the canvas for tests: a test presses what the scene draws. The harness (`src/editor/rendering/testHarness`, `window.__BB_TEST__.state()` and `.point()`) only reads, and is compiled only into the dev server, Vitest and the e2e build (`VITE_BB_TEST=1`); `scripts/check-bundle.mjs`, run by `npm run build`, proves every other build holds none of it.
 - Avoid optional fallback APIs that duplicate behavior across hooks or layers.
 
 ## Refactor stop conditions

@@ -114,6 +114,16 @@ export function resolveDropDepth(
   return minDepth + depthOffset;
 }
 
+/**
+ * The depth a row dropped into the gap before `gapIndex` takes, with the
+ * pointer `relativeX` pixels from the list's left edge.
+ */
+export function dropDepthAtGap(visibleRows: readonly LayerRow[], gapIndex: number, relativeX: number): number {
+  const rowAbove = gapIndex > 0 ? visibleRows[gapIndex - 1] : null;
+  const rowBelow = gapIndex < visibleRows.length ? visibleRows[gapIndex] : null;
+  return resolveDropDepth(rowAbove?.depth ?? 0, rowBelow?.depth ?? null, relativeX);
+}
+
 export interface LayerMoveTarget {
   nodeId: string;
   targetParentId: string | null;

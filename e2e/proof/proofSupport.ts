@@ -14,7 +14,9 @@ import { fileURLToPath } from 'node:url';
 import type { ConsoleMessage, Page } from '@playwright/test';
 
 import type { CaptureRect } from '../../src/editor/rendering/stage/exportCapture';
-import { clickItem, dragEmptyCanvas, openEditorWithSavedCanvas, readStageDebug, waitForBundledFonts } from '../support/editor';
+import { clickItem, dragEmptyCanvas } from '../support/canvas';
+import { readState } from '../support/harness';
+import { openEditorWithSavedCanvas, waitForBundledFonts } from '../support/startup';
 import { expect } from '../support/test';
 
 export const DOCUMENTS_DIR = fileURLToPath(new URL('./documents/', import.meta.url));
@@ -165,7 +167,7 @@ export async function openReferenceDocument(page: Page, reference: ReferenceDocu
   expect(skipped, 'bundled fonts the page skipped because they failed to load').toEqual([]);
   // A document the app refuses opens as an empty canvas, which would capture
   // the same twice and prove nothing.
-  expect((await readStageDebug(page)).renderedItemCount, 'items the stage draws').toBe(countLeaves(reference.document.nodes));
+  expect((await readState(page)).renderedItemCount, 'items the stage draws').toBe(countLeaves(reference.document.nodes));
   const systemFamilies = ((reference.document.fonts ?? []) as Array<{ family: string; kind: string }>)
     .filter((font) => font.kind === 'system')
     .map((font) => font.family);
@@ -198,7 +200,7 @@ export async function setZoom(page: Page, zoom: number): Promise<void> {
   await page.getByTestId('viewport-zoom-input').fill(String(percent));
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('viewport-zoom')).toHaveText(`Zoom: ${percent}%`);
-  await expect.poll(async () => (await readStageDebug(page)).viewport.rasterZoom, { timeout: 10_000 }).toBe(zoom);
+  await expect.poll(async () => (await readState(page)).viewport.rasterZoom, { timeout: 10_000 }).toBe(zoom);
 }
 
 /**
@@ -225,7 +227,7 @@ export async function fitCanvas(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Fit canvas to viewport' }).click();
   await expect
     .poll(async () => {
-      const { viewport } = await readStageDebug(page);
+      const { viewport } = await readState(page);
       return viewport.rasterZoom === viewport.zoom;
     }, { timeout: 10_000 })
     .toBe(true);
@@ -233,7 +235,7 @@ export async function fitCanvas(page: Page): Promise<void> {
 
 /** The canvas point in the middle of the stage, and the canvas area the stage shows. */
 async function visibleArea(page: Page) {
-  const { viewport, stageSize } = await readStageDebug(page);
+  const { viewport, stageSize } = await readState(page);
   const rect = {
     x: -viewport.panX / viewport.zoom,
     y: -viewport.panY / viewport.zoom,
@@ -249,7 +251,7 @@ export async function centreOn(page: Page, centre: CanvasPoint): Promise<void> {
   await dragEmptyCanvas(page, centre, before.middle, { button: 1 });
   await expect
     .poll(async () => {
-      const { viewport } = await readStageDebug(page);
+      const { viewport } = await readState(page);
       return viewport.panX !== before.viewport.panX || viewport.panY !== before.viewport.panY;
     }, { timeout: 10_000 })
     .toBe(true);

@@ -2,25 +2,23 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  beginCanvasDrag,
-  canvasPointToPage,
-  clickItem,
   collectLeafNodes,
-  createGroupNodeFixture,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
   createImageFixture,
   createRectangleFixture,
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import {
+  beginCanvasDrag,
+  clickItem,
   doubleClickItem,
   dragItemTo,
   movePointerToCanvasPoint,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  readStageDebug,
-  saveAndReadProject,
-  setCanvasTestHooksEnabled,
-  uploadProject,
-} from './support/editor';
+} from './support/canvas';
+import { openLayersTab, openPropertiesTab } from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
+import { canvasPointToPage, hasShapeHandles, readState } from './support/harness';
 
 type SavedNode = { id: string; x?: number; y?: number; children?: SavedNode[] };
 
@@ -58,7 +56,6 @@ test.describe('canvas selection and drag gestures', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, document, 'locked-drag.json');
-    await setCanvasTestHooksEnabled(page, false);
     await openLayersTab(page);
     const groupRow = page.getByTestId('layers-row-locked-group');
     await groupRow.getByRole('button', { name: 'Lock layer' }).click();
@@ -110,7 +107,6 @@ test.describe('canvas selection and drag gestures', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, document, 'nested-locked-group.json');
-    await setCanvasTestHooksEnabled(page, false);
     await openLayersTab(page);
     const outerRow = page.getByTestId('layers-row-outer-group');
     const innerRow = page.getByTestId('layers-row-inner-group');
@@ -119,7 +115,7 @@ test.describe('canvas selection and drag gestures', () => {
     // where its resize handle and rotater are drawn.
     await clickItem(page, 'outer-c');
     await expect(outerRow).toHaveClass(/active/);
-    const unlockedDebug = await readStageDebug(page);
+    const unlockedDebug = await readState(page);
     const resizeHandle = unlockedDebug.groupHandleViewportPoints?.['bottom-right'];
     const rotater = unlockedDebug.groupRotaterViewportPoint;
     if (!resizeHandle || !rotater) {
@@ -133,7 +129,7 @@ test.describe('canvas selection and drag gestures', () => {
     await expect
       .configure({ soft: true })
       .poll(async () => {
-        const debug = await readStageDebug(page);
+        const debug = await readState(page);
         return { handles: debug.groupHandleViewportPoints ?? null, rotater: debug.groupRotaterViewportPoint ?? null };
       })
       .toEqual({ handles: null, rotater: null });
@@ -163,15 +159,15 @@ test.describe('canvas selection and drag gestures', () => {
     await clickItem(page, 'outer-c');
     await expect(outerRow).toHaveClass(/active/);
     const resizeStart = await readLeafPositions(page);
-    // Where the handle is now, if it is drawn at all (once the fix is in it
-    // is not, and the group is still where its handle was noted).
-    await realDrag((await readStageDebug(page)).groupHandleViewportPoints?.['bottom-right'] ?? resizeHandle, 80, 60);
+    // The locked group draws no handle (checked above), so the press lands
+    // where the handle was before the lock.
+    await realDrag(resizeHandle, 80, 60);
     expect.soft(await readLeafPositions(page), 'group resize').toEqual(resizeStart);
 
     await clickItem(page, 'outer-c');
     await expect(outerRow).toHaveClass(/active/);
     const rotateStart = await readLeafPositions(page);
-    await realDrag((await readStageDebug(page)).groupRotaterViewportPoint ?? rotater, 120, 40);
+    await realDrag(rotater, 120, 40);
     expect.soft(await readLeafPositions(page), 'group rotate').toEqual(rotateStart);
 
     // The gestures left no undo steps: the first undo takes back the lock.
@@ -191,7 +187,6 @@ test.describe('canvas selection and drag gestures', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, document, 'drilled-locked-group.json');
-    await setCanvasTestHooksEnabled(page, false);
     await openLayersTab(page);
     const groupRow = page.getByTestId('layers-row-drilled-group');
     const childRow = page.getByTestId('layers-row-drilled-a');
@@ -212,12 +207,10 @@ test.describe('canvas selection and drag gestures', () => {
     await expect(childRow).toHaveClass(/active/);
 
     // The child is drawn as an outline only: no resize handles or rotater.
-    await setCanvasTestHooksEnabled(page, true);
     await expect
       .configure({ soft: true })
-      .poll(async () => (await readStageDebug(page)).hasShapeHandles)
+      .poll(async () => hasShapeHandles(await readState(page)))
       .toBe(false);
-    await setCanvasTestHooksEnabled(page, false);
 
     // Body drag of the selected child.
     await dragItemTo(page, 'drilled-a', 320, 460);
@@ -281,7 +274,6 @@ test.describe('canvas selection and drag gestures', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, document, 'drilled-siblings.json');
-    await setCanvasTestHooksEnabled(page, false);
     await openLayersTab(page);
     const activeRows = page.locator('.layer-row.active');
     const expectActiveRows = async (ids: string[]) => {
@@ -327,10 +319,9 @@ test.describe('canvas selection and drag gestures', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, project, 'lost-release.json');
-    await setCanvasTestHooksEnabled(page, false);
     const before = await saveAndReadProject(page);
     const expectNoGesture = async () => {
-      await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBeNull();
+      await expect.poll(async () => (await readState(page)).sessionKind).toBeNull();
     };
     const expectUnchanged = async () => {
       expect((await saveAndReadProject(page)).nodes).toEqual(before.nodes);
@@ -341,7 +332,7 @@ test.describe('canvas selection and drag gestures', () => {
     // is up, so its moves carry buttons=0.
     await beginCanvasDrag(page, center);
     await movePointerToCanvasPoint(page, { x: 420, y: 320 });
-    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBe('drag');
+    await expect.poll(async () => (await readState(page)).sessionKind).toBe('drag');
     const elsewhere = await canvasPointToPage(page, { x: 700, y: 600 });
     await page.mouse.move(elsewhere.x, elsewhere.y, { steps: 4 });
     await expectNoGesture();
@@ -358,10 +349,10 @@ test.describe('canvas selection and drag gestures', () => {
     // editor's 400ms double-click window before clicking it again.
     await page.waitForTimeout(410);
     await clickItem(page, 'lost-release');
-    await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+    await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
     await beginCanvasDrag(page, { x: 420, y: 300 });
     await movePointerToCanvasPoint(page, { x: 500, y: 380 });
-    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBe('resize');
+    await expect.poll(async () => (await readState(page)).sessionKind).toBe('resize');
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
     await expectNoGesture();
     await movePointerToCanvasPoint(page, { x: 540, y: 420 });
@@ -372,7 +363,7 @@ test.describe('canvas selection and drag gestures', () => {
     await page.waitForTimeout(410);
     await beginCanvasDrag(page, center);
     await movePointerToCanvasPoint(page, { x: 300, y: 320 });
-    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBe('drag');
+    await expect.poll(async () => (await readState(page)).sessionKind).toBe('drag');
     await page.evaluate(() =>
       document.querySelector('canvas')?.dispatchEvent(
         new PointerEvent('pointercancel', { bubbles: true, pointerId: 1, pointerType: 'mouse' }),
@@ -411,7 +402,6 @@ test.describe('canvas selection and drag gestures', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([image]), 'release-over-disabled.json');
-    await setCanvasTestHooksEnabled(page, false);
     await clickItem(page, id);
     await openPropertiesTab(page);
     const resetCrop = page.getByRole('button', { name: 'Reset crop' });
@@ -433,12 +423,12 @@ test.describe('canvas selection and drag gestures', () => {
     await page.mouse.down();
     await page.mouse.move(Math.round(press.x) + 30, Math.round(press.y), { steps: 4 });
     await page.mouse.move(over.x, over.y, { steps: 12 });
-    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBe('drag');
+    await expect.poll(async () => (await readState(page)).sessionKind).toBe('drag');
     await expect(resetCrop).toBeDisabled();
     await page.mouse.up();
     // The first move after the release has no button held.
     await page.mouse.move(Math.round(press.x), Math.round(press.y), { steps: 4 });
-    await expect.poll(async () => (await readStageDebug(page)).sessionKind).toBeNull();
+    await expect.poll(async () => (await readState(page)).sessionKind).toBeNull();
 
     // The drag was written, as one undo step.
     const after = (await readLeafPositions(page))[id];

@@ -1,17 +1,11 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  chooseCanvasPreset,
-  clickItem,
-  createProjectDocument,
-  createRectangleFixture,
-  createTextFixture,
-  openFreshEditor,
-  openPropertiesTab,
-  saveAndReadProject,
-  uploadProject,
-} from './support/editor';
+import { createProjectDocument, createRectangleFixture, createTextFixture } from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickItem } from './support/canvas';
+import { chooseCanvasPreset, openPropertiesTab } from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
 
 const undoButton = (page: Page) => page.getByRole('button', { name: /^Undo/ });
 

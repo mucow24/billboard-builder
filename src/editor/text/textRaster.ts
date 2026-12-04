@@ -1,6 +1,7 @@
 /**
  * The text rasteriser: draws a text item's content (`textRasterInput`) into a
- * 2D canvas, on the geometry `textRasterGeometry` works out. See `docs/design/a6-rasteriser-types.md`.
+ * 2D canvas, on the geometry `textRasterGeometry` works out. See
+ * `docs/design/a6-rasteriser-types.md`.
  *
  * Layers, bottom to top:
  *

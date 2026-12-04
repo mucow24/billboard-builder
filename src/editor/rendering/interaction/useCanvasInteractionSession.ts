@@ -947,18 +947,6 @@ export function useCanvasInteractionSession({
     updateSession(createDragSession(item, pointer, snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id))));
   }, [isItemLocked, orderedItems, snapCandidatesFor, updateSession]);
 
-  const beginGroupDrag = useCallback((pointer: Point) => {
-    if (selectionFixed) return;
-    const nextSession = createGroupDragSession(pointer, {
-      selectedItems,
-      snap: snapCandidatesFor(orderedItems.filter((entry) => !selectedLeafIdSet.has(entry.id))),
-      activeSelectionFrame,
-    });
-    if (nextSession) {
-      updateSession(nextSession);
-    }
-  }, [activeSelectionFrame, orderedItems, snapCandidatesFor, selectedItems, selectedLeafIdSet, selectionFixed, updateSession]);
-
   // The handles are drawn by the Pixi scene, which commits after the DOM tree
   // (see useLatestCallbacks): a press on one right after a nudge or an undo
   // hands in the item as the scene last drew it. A gesture on an item's
@@ -1437,7 +1425,6 @@ export function useCanvasInteractionSession({
 
   return {
     beginDrag,
-    beginGroupDrag,
     beginGroupResize,
     beginGroupRotate,
     commitCropSession,

@@ -6,6 +6,8 @@ import type { StoredFavorite } from '../../persistence/favoriteLibraryService';
 
 import {
   applyFavoritesFilterAndSort,
+  favoritesSortDirectionLabel,
+  favoriteSwatchColor,
   hexToHsl,
   type FavoritesSortDirection,
   type FavoritesSortField,
@@ -306,6 +308,18 @@ describe('applyFavoritesFilterAndSort — color sort', () => {
     expect(desc).toEqual(asc.slice().reverse());
   });
 
+  it('sorts a favourite with no colour set by the colour its row shows: its first preview colour', () => {
+    const filled = (id: string, name: string, fill: string): StoredFavorite =>
+      makeFavorite({ id, name, nodes: [createRectangleItem({ id: `${id}-rect`, fill })] });
+    const favorites = [
+      filled('1', 'Red', '#ee1122'),
+      filled('2', 'Gray', '#808080'),
+      makeFavoriteWithNodeCount('3', 'Blue', 1, '#2222ee'),
+    ];
+    expect(names(run(favorites, { sortField: 'color', sortDirection: 'asc' }))).toEqual(['Gray', 'Blue', 'Red']);
+    expect(favorites.map(favoriteSwatchColor)).toEqual(['#ee1122', '#808080', '#2222ee']);
+  });
+
   it('uses the fallback #334155 for favorites with no color set', () => {
     const favorites = [
       makeFavoriteWithNodeCount('1', 'Red', 1, '#ee2222'),
@@ -335,5 +349,16 @@ describe('applyFavoritesFilterAndSort — filter + sort interaction', () => {
         }),
       ),
     ).toEqual(['Alpha Bravo', 'Alpha Charlie']);
+  });
+});
+
+describe('favoritesSortDirectionLabel', () => {
+  it('names the order in words for each field, as the library does', () => {
+    expect(favoritesSortDirectionLabel('name', 'asc')).toBe('A to Z');
+    expect(favoritesSortDirectionLabel('name', 'desc')).toBe('Z to A');
+    expect(favoritesSortDirectionLabel('parts', 'asc')).toBe('Fewest first');
+    expect(favoritesSortDirectionLabel('parts', 'desc')).toBe('Most first');
+    expect(favoritesSortDirectionLabel('color', 'asc')).toBe('Muted first');
+    expect(favoritesSortDirectionLabel('color', 'desc')).toBe('Vivid first');
   });
 });

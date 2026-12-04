@@ -8,8 +8,8 @@ export interface PointerFocusWatch {
 
 /**
  * Follows which element took focus from a pointer press, for as long as it
- * keeps focus. A button or a Layers row clicked with the mouse keeps the
- * focus, and Space pressed after the click is the canvas's (hold to pan),
+ * keeps focus. A button (a Layers row's select button too) clicked with the
+ * mouse keeps the focus, and Space pressed after the click is the canvas's (hold to pan),
  * not that control's; Space on a control the keyboard focused is the
  * control's own key.
  *

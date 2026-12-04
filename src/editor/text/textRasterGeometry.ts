@@ -70,7 +70,8 @@ export interface TextRunFrame {
 /**
  * The texture of `run` at `resolution`: of its fill, or with `strokeWidth`
  * given, of its outline. The text is placed at its left (a fragment's put on
- * whole texels) and its top moved down by the baseline shift in whole texels, its padding whole blocks of texels, and an outline's
+ * whole texels) and its top moved down by the baseline shift in whole texels,
+ * its padding whole blocks of texels, and an outline's
  * text moved back by half the outline with a padding that makes up for it
  * (`strokedTextPlacement`).
  */

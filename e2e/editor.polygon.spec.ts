@@ -1,22 +1,12 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  clickItem,
-  createPolygonFixture,
-  createProjectDocument,
-  dragEmptyCanvas,
-  dragHandle,
-  clickEmptyCanvas,
-  exportPngPixels,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  readStageDebug,
-  saveAndReadProject,
-  selectTool,
-  uploadProject,
-} from './support/editor';
+import { createPolygonFixture, createProjectDocument } from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickEmptyCanvas, clickItem, dragEmptyCanvas, dragHandle } from './support/canvas';
+import { openLayersTab, openPropertiesTab, selectTool } from './support/panels';
+import { exportPngPixels, saveAndReadProject, uploadProject } from './support/files';
+import { readState } from './support/harness';
 
 // The fixture square: vertices (200,200) (440,200) (440,440) (200,440).
 function uploadPolygonFixture(page: Parameters<typeof uploadProject>[0], overrides: Record<string, unknown> = {}) {
@@ -318,7 +308,7 @@ test.describe('polygon tool flows', () => {
       },
       'polygon-mirror.json',
     );
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(1);
     expect(await exportAndSample(page, points)).toEqual(['orange', 'other']);
 
     await clickItem(page, 'polygon-item');
@@ -375,7 +365,7 @@ test.describe('polygon tool flows', () => {
       },
       'polygon-mirror-gradient.json',
     );
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(1);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(1);
     expect(await exportAndSample(page, points)).toEqual(['orange', 'blue']);
 
     await clickItem(page, 'polygon-item');

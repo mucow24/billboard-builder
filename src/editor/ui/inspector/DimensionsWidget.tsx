@@ -1,5 +1,5 @@
 import { BareNumberInput } from './controls/NumberControls';
-import type { DimensionAction } from './selectionInspectorModel';
+import type { DimensionAction } from './fields/fieldTypes';
 
 interface DimensionsWidgetProps {
   disabled: boolean;

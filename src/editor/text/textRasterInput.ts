@@ -1,7 +1,8 @@
 /**
  * A text item and its layout (`layoutText`) as the text rasteriser's content
- * (`TextRasterContent`): its glyph runs with the pens they are drawn at, the paints, outline, shadow, underlines and strikethroughs, and the
- * box all of its ink stays inside. Nothing here depends on the resolution;
+ * (`TextRasterContent`): its glyph runs with the pens they are drawn at, the
+ * paints, outline, shadow, underlines and strikethroughs, and the box all of
+ * its ink stays inside. Nothing here depends on the resolution;
  * `textRasterGeometry` and `rasteriseText` take it from there.
  *
  * Every run is all of plain text, or one fragment of tagged text, with a texture
