@@ -1,5 +1,5 @@
 import type { ApplicationRef } from '@pixi/react';
-import { Container, Rectangle } from 'pixi.js';
+import { Container, EventBoundary, Rectangle } from 'pixi.js';
 
 import { imagesSettled } from '../pendingImages';
 import { fontOutlinesSettled } from '../stage/vectorTextOutline';
@@ -42,8 +42,12 @@ export function createPixiRendererHandle(
     },
 
     pickSceneNode({ x, y }) {
-      const app = appRef.current?.getApplication();
-      return app?.renderer ? (app.renderer.events.rootBoundary.hitTest(x, y) ?? null) : null;
+      // A boundary of its own, rooted at the stage: the event system's own
+      // has no root until Pixi handles its first pointer event, which comes
+      // after the harness asks (it listens first), and asking must not
+      // change what Pixi does with the event.
+      const stage = appRef.current?.getApplication()?.stage;
+      return stage ? (new EventBoundary(stage).hitTest(x, y) ?? null) : null;
     },
 
     getContainerElement() {
