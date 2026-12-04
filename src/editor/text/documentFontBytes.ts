@@ -3,13 +3,13 @@ import type {
   ProjectDocument,
   TextCanvasItem,
   UploadedFont,
-} from '../../document/documentTypes';
-import { drawnFontOf } from '../../fonts/boldWeight';
-import { EMOJI_FALLBACK_FAMILY } from '../../fonts/emojiFallback';
-import { toFontReference } from '../../fonts/fontModel';
-import { findFontForVariant } from '../../fonts/fontRegistry';
-import { getRenderableCombinedFontStyle } from '../../fonts/fontStyles';
-import type { FontBytes, SyntheticFontStyle } from './textTypes';
+} from '../document/documentTypes';
+import { drawnFontOf } from '../fonts/boldWeight';
+import { EMOJI_FALLBACK_FAMILY } from '../fonts/emojiFallback';
+import { toFontReference } from '../fonts/fontModel';
+import { findFontForVariant } from '../fonts/fontRegistry';
+import { getRenderableCombinedFontStyle } from '../fonts/fontStyles';
+import type { FontBytes, SyntheticFontStyle } from './types';
 
 export interface FontByteLoaders {
   loadBundledBytes: (sourceName: string) => Promise<ArrayBuffer | null>;

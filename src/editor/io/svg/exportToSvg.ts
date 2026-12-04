@@ -4,10 +4,10 @@ import { isCanvasItemNode, visitNodes } from '../../document/sceneGraph';
 import { drawnText, isInEmojiFallbackRange } from '../../fonts/emojiFallback';
 import { richTextRunItem } from '../../text/textMeasurement';
 import { documentToSvg } from './documentToSvg';
-import { emojiFallbackOutline, hasGlyphsFor } from './svgTextGlyphs';
-import { fontVariantKey, resolveOutline } from './fontOutlineProvider';
+import { emojiFallbackOutline, hasGlyphsFor } from '../../text/svgTextGlyphs';
+import { fontVariantKey, resolveOutline } from '../../text/fontOutlineProvider';
 import type { NodeRasterizer, SvgExportResult } from './svgExportTypes';
-import type { FontBytes, FontOutlineProvider, OutlineResult, TextMeasurer } from './textTypes';
+import type { FontBytes, FontOutlineProvider, OutlineResult, TextMeasurer } from '../../text/types';
 
 export interface ExportToSvgDeps {
   /** Resolve a text item's font kind and bytes. Async byte loading (fetch/IndexedDB) lives here. */

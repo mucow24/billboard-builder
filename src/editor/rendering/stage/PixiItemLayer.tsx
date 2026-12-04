@@ -85,7 +85,7 @@ import {
   textOutlineShapes,
   wantsVectorOutline,
 } from './vectorTextOutline';
-import type { TextOutlineShape } from '../../io/svg/textTypes';
+import type { TextOutlineShape } from '../../text/types';
 import type { RichTextShadowInput, ShadowCaster } from './richTextShadow';
 import { measureTextBaselineShift } from './textBaselineShift';
 import { getTextMeasuringContext, measureTextRasterPadding } from './textRasterPadding';

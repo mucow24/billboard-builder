@@ -1,9 +1,9 @@
-import type { TextCanvasItem } from '../../document/documentTypes';
-import { subscribeToFontRegistrations } from '../../fonts/fontRegistrations';
-import { getRenderableCanvasFontDeclaration } from '../../fonts/fontStyles';
-import { measureFirstBaseline } from '../../text/textBaseline';
-import { inkWidthOf } from '../../text/textMeasurement';
-import type { TextMeasurer } from './textTypes';
+import type { TextCanvasItem } from '../document/documentTypes';
+import { subscribeToFontRegistrations } from '../fonts/fontRegistrations';
+import { getRenderableCanvasFontDeclaration } from '../fonts/fontStyles';
+import { measureFirstBaseline } from './textBaseline';
+import { inkWidthOf } from './textMeasurement';
+import type { TextMeasurer } from './types';
 
 /**
  * The size `drawsBoldAsRegular` draws its sample at, and the side of the canvas

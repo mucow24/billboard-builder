@@ -12,7 +12,7 @@ import type {
   SyntheticFontStyle,
   TextMeasurer,
   TextSubstitutions,
-} from './textTypes';
+} from '../../text/types';
 
 // The fake measurer gives every character (UTF-16 unit) 10px. The text's own
 // font draws 10px boxes; the fallback draws 20px boxes for characters and boxes

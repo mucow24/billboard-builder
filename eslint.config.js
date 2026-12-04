@@ -46,18 +46,12 @@ export const layerDebt = {
     'fonts/fontModel.ts', // TEMPORARY until B2: editorReducer.ts.
   ],
   fonts: [
-    'io/svg/glyphOutline.ts', // TEMPORARY until A3: emojiKeycapFont.test.ts moves to text with glyphOutline.
     'ui/inspector/inspectorModel.ts', // TEMPORARY until B6: fontModel.test.ts reads the font list from ui.
   ],
   io: [
     'rendering/renderer/canvasRendererTypes.ts', // TEMPORARY until 4.4: exportPng.ts, documentPreview.ts and exportPng.test.ts.
   ],
   rendering: [
-    'io/svg/canvasTextMeasurer.ts', // TEMPORARY until A3: stage/vectorTextOutline.ts.
-    'io/svg/documentFontBytes.ts', // TEMPORARY until A3: stage/vectorTextOutline.ts.
-    'io/svg/fontOutlineProvider.ts', // TEMPORARY until A3: stage/vectorTextOutline.ts.
-    'io/svg/svgTextGlyphs.ts', // TEMPORARY until A3: stage/vectorTextOutline.ts.
-    'io/svg/textTypes.ts', // TEMPORARY until A3: stage/vectorTextOutline.ts, its test and stage/PixiItemLayer.tsx.
     'io/svg/browserSvgExport.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
     'io/svg/exportToSvg.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
     'io/svg/svgColor.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.

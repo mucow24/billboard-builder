@@ -14,8 +14,8 @@ import { TEXT_STROKE_JOIN, textStrokeOf } from '../../text/textStroke';
 import type { TextStrokePaint } from '../../text/textStroke';
 import { paintAttrs, toSvgPaint } from './svgColor';
 import { fmt } from './svgEscape';
-import { glyphsPath, lineGlyphs } from './svgTextGlyphs';
-import type { DrawnGlyphs } from './svgTextGlyphs';
+import { glyphsPath, lineGlyphs } from '../../text/svgTextGlyphs';
+import type { DrawnGlyphs } from '../../text/svgTextGlyphs';
 import {
   TEXT_SHADOW_BLUR_TO_STDDEV,
   gradientOrSolidFill,
@@ -31,8 +31,8 @@ import type {
   SyntheticFontStyle,
   TextMeasurer,
   TextOutlineShape,
-} from './textTypes';
-import { SYNTHETIC_OBLIQUE_SLANT, syntheticBoldFor, type SyntheticBold } from './syntheticFontStyle';
+} from '../../text/types';
+import { SYNTHETIC_OBLIQUE_SLANT, syntheticBoldFor, type SyntheticBold } from '../../text/syntheticFontStyle';
 
 /**
  * Serialize a text item as glyph outlines (`<path>`). Layout — wrap, glyph

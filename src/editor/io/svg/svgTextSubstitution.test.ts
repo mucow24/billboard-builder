@@ -4,7 +4,7 @@ import { createDefaultProjectDocument, createTextItem } from '../../document/doc
 import type { TextCanvasItem } from '../../document/documentTypes';
 import { fakeOutlineFont, makeSvgDeps } from '../../../test/svgExportFakes';
 import { documentToSvg } from './documentToSvg';
-import type { OutlineFont, SubstituteGlyph, TextSubstitutions } from './textTypes';
+import type { OutlineFont, SubstituteGlyph, TextSubstitutions } from '../../text/types';
 
 // The fake measurer gives every character 10px, so character i of a line starts
 // at 10 * i (plus i * letterSpacing). The fake glyphs below are boxes whose width

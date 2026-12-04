@@ -1,5 +1,5 @@
 import type { GeneratorCanvasItem } from '../../document/documentTypes';
-import type { FontOutlineProvider, OutlineUnavailableReason, TextMeasurer, TextOutlineShape } from './textTypes';
+import type { FontOutlineProvider, OutlineUnavailableReason, TextMeasurer, TextOutlineShape } from '../../text/types';
 
 export interface NodeRasterizer {
   /** Rasterize a full-canvas generator to a PNG data URL. */

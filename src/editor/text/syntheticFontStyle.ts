@@ -1,6 +1,6 @@
-import type { TextCanvasItem } from '../../document/documentTypes';
-import type { TextMeasurer } from './textTypes';
-import { graphemes } from '../../text/graphemes';
+import type { TextCanvasItem } from '../document/documentTypes';
+import type { TextMeasurer } from './types';
+import { graphemes } from './graphemes';
 
 /**
  * Bold and italic that the browser fakes, reproduced for the SVG export.

@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { createTextItem } from '../../document/documentDefaults';
+import { createTextItem } from '../document/documentDefaults';
 import { fontVariantKey, resolveOutline } from './fontOutlineProvider';
 
 function loadFont(file: string): ArrayBuffer {

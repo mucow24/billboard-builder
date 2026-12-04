@@ -1,4 +1,4 @@
-import type { TextCanvasItem } from '../../document/documentTypes';
+import type { TextCanvasItem } from '../document/documentTypes';
 import type { FontKind } from './fontOutlineProvider';
 
 /**

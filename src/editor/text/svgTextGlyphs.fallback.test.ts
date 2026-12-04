@@ -4,9 +4,9 @@ import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { drawnText } from '../../fonts/emojiFallback';
+import { drawnText } from '../fonts/emojiFallback';
 import { parseOutlineFont } from './glyphOutline';
-import type { OutlineFont } from './textTypes';
+import type { OutlineFont } from './types';
 import { emojiFallbackOutline, hasGlyphsFor, lineGlyphs } from './svgTextGlyphs';
 
 function loadFont(file: string): OutlineFont {
