@@ -53,8 +53,10 @@ import { fakeMeasurer } from './svgExportFakes';
  * - U+034F: every change is at the combining grapheme joiner or the
  *   characters on either side of it;
  * - Devanagari: every change is at Devanagari text;
- * - the language table: the language is not the default, and every change is
- *   a glyph swapped for another at the same place in Cyrillic text;
+ * - the language table: the browser's language is not the default, which
+ *   the port shapes in and HarfBuzz, like the canvas, does not (see
+ *   `shapeText`), and every change is a glyph swapped for another at the
+ *   same place;
  * - other scripts: every change is at text in a script the port leaves alone
  *   (Thai, Hebrew) or at what follows it;
  * - a mark the font lacks: a ligature the port forms before a mark the font
@@ -104,6 +106,8 @@ export interface ExportGlyphs {
   after: DrawnGlyph[];
   /** The font's own glyph for a character (0 where it has none). */
   ownGlyph: (ch: string) => number;
+  /** Where `language` is not the default: what the port draws in the default language. */
+  beforeInDefaultLanguage?: DrawnGlyph[];
 }
 
 const LETTER_SPACINGS = [0, 3];
@@ -113,7 +117,6 @@ const DEFAULT_LANGUAGE = 'en-US';
 const NO_INK = /[\p{Default_Ignorable_Code_Point}\p{White_Space}]/u;
 const MARK = /\p{M}/u;
 const DEVANAGARI = /\p{Script=Devanagari}/u;
-const CYRILLIC = /\p{Script=Cyrillic}/u;
 const PORT_SCRIPT = /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Armenian}\p{Script=Georgian}]/u;
 const NEUTRAL = /[\p{Script=Common}\p{Script=Inherited}]/u;
 const COMBINING_GRAPHEME_JOINER = String.fromCodePoint(0x34f);
@@ -259,12 +262,13 @@ export function classifyExport(glyphs: ExportGlyphs): DifferenceClass {
     return 'Devanagari';
   }
 
-  // The language table: glyphs swapped in place in Cyrillic text.
+  // The language table: in the default language the port draws exactly what HarfBuzz draws.
+  const inDefault = glyphs.beforeInDefaultLanguage;
   if (
     language !== DEFAULT_LANGUAGE &&
-    removed.length === added.length &&
-    allAt((char) => CYRILLIC.test(chars[char])) &&
-    removed.every((glyph, index) => added[index].char === glyph.char && placeKey({ ...added[index], glyph: 0 }) === placeKey({ ...glyph, glyph: 0 }))
+    inDefault &&
+    without(inDefault, after).length === 0 &&
+    without(after, inDefault).length === 0
   ) {
     return 'the language table';
   }
@@ -312,7 +316,8 @@ export function runSafetyNet(hb: HarfBuzz, files: string[] = bundledFontFiles())
   let compared = 0;
   const navigatorBefore = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   let language = DEFAULT_LANGUAGE;
-  // Both paths shape in the browser's language: the corpus's language rules are tried by setting it.
+  // The port shapes in the browser's language; HarfBuzz, like the canvas, in none. The corpus's
+  // language rules are tried by setting the browser's.
   Object.defineProperty(globalThis, 'navigator', { configurable: true, get: () => ({ language }) });
   try {
     for (const file of files) {
@@ -327,19 +332,25 @@ export function runSafetyNet(hb: HarfBuzz, files: string[] = bundledFontFiles())
           compared += 1;
           const item = createTextItem({ text: entry.text, fontFamily: 'Under test', fontSize: FONT_SIZE, letterSpacing });
           if (svgPathData(before, item) === svgPathData(after, item)) continue;
+          const glyphs: ExportGlyphs = {
+            text: entry.text,
+            language: entry.language,
+            before: drawnGlyphs(before, ownGlyph, entry.text, letterSpacing),
+            after: drawnGlyphs(after, ownGlyph, entry.text, letterSpacing),
+            ownGlyph,
+          };
+          if (entry.language !== DEFAULT_LANGUAGE) {
+            language = DEFAULT_LANGUAGE;
+            glyphs.beforeInDefaultLanguage = drawnGlyphs(before, ownGlyph, entry.text, letterSpacing);
+            language = entry.language;
+          }
           differences.push({
             font: file,
             category: entry.category,
             text: entry.text,
             language: entry.language,
             letterSpacing,
-            differenceClass: classifyExport({
-              text: entry.text,
-              language: entry.language,
-              before: drawnGlyphs(before, ownGlyph, entry.text, letterSpacing),
-              after: drawnGlyphs(after, ownGlyph, entry.text, letterSpacing),
-              ownGlyph,
-            }),
+            differenceClass: classifyExport(glyphs),
           });
         }
       }
