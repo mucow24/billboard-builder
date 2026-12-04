@@ -54,7 +54,7 @@ function itemIds() {
 
 function addRectangle(id: string) {
   act(() => {
-    useEditorStore.getState().dispatch({ type: 'add_node', item: createRectangleItem({ id }) });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [createRectangleItem({ id })] });
   });
 }
 

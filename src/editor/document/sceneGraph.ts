@@ -4,6 +4,7 @@ import type {
   GroupNode,
   ReorderMode,
 } from './documentTypes';
+import { translateItem } from './translateItem';
 
 export const DUPLICATE_ITEM_OFFSET = 24;
 
@@ -213,27 +214,11 @@ export function cloneCanvasNode(node: CanvasNode, offset = DUPLICATE_ITEM_OFFSET
     };
   }
 
-  const nextId = crypto.randomUUID();
   if (node.kind === 'generator') {
     // A generator covers the canvas from the origin, so a copy stays there.
-    return { ...node, id: nextId };
+    return { ...node, id: crypto.randomUUID() };
   }
-  if (node.kind === 'polygon') {
-    return {
-      ...node,
-      id: nextId,
-      x: node.x + offset,
-      y: node.y + offset,
-      vertices: node.vertices.map((v) => ({ x: v.x + offset, y: v.y + offset })),
-    };
-  }
-
-  return {
-    ...node,
-    id: nextId,
-    x: node.x + offset,
-    y: node.y + offset,
-  };
+  return { ...translateItem(node, offset, offset), id: crypto.randomUUID() };
 }
 
 export function normalizeLeafZIndices(nodes: CanvasNode[]): CanvasNode[] {

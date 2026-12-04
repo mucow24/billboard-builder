@@ -361,7 +361,7 @@ describe('App shell', () => {
     });
 
     act(() => {
-      useEditorStore.getState().dispatch({ type: 'add_node', item: createRectangleItem() });
+      useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [createRectangleItem()] });
     });
 
     await waitFor(() => {
@@ -394,7 +394,7 @@ describe('App shell', () => {
 
     mockCanvasPersistenceService.save.mockResolvedValue(undefined);
     act(() => {
-      useEditorStore.getState().dispatch({ type: 'add_node', item: createRectangleItem() });
+      useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [createRectangleItem()] });
     });
 
     await waitFor(() => expect(screen.queryByTestId('autosave-failed-banner')).not.toBeInTheDocument());
@@ -437,7 +437,7 @@ describe('App shell', () => {
     };
 
     act(() => {
-      useEditorStore.getState().dispatch({ type: 'add_node', item: imageItem });
+      useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [imageItem] });
     });
 
     await waitFor(() => {

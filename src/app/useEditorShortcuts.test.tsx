@@ -51,8 +51,8 @@ function selectItemsInStore(items: CanvasItem[]) {
 }
 
 function createShortcutHarness() {
-  const applyTransaction = vi.fn();
   const deleteSelectedNodes = vi.fn();
+  const dispatch = vi.fn();
   const duplicateSelectedNodes = vi.fn();
   const groupSelectedNodes = vi.fn();
   const nudgeSelectedNodes = vi.fn();
@@ -69,8 +69,8 @@ function createShortcutHarness() {
   const ungroupSelectedNode = vi.fn();
 
   const args: Parameters<typeof useEditorShortcuts>[0] = {
-    applyTransaction,
     deleteSelectedNodes,
+    dispatch,
     duplicateSelectedNodes,
     groupSelectedNodes,
     nudgeSelectedNodes,
@@ -89,9 +89,9 @@ function createShortcutHarness() {
   };
 
   return {
-    applyTransaction,
     args,
     deleteSelectedNodes,
+    dispatch,
     duplicateSelectedNodes,
     groupSelectedNodes,
     nudgeSelectedNodes,
@@ -122,7 +122,7 @@ describe('useEditorShortcuts', () => {
 
     expect(wasUnhandled).toBe(false);
     expect(clipboardData.getData(APP_CLIPBOARD_MIME_TYPE)).not.toBe('');
-    expect(harness.applyTransaction).not.toHaveBeenCalled();
+    expect(harness.dispatch).not.toHaveBeenCalled();
     expect(harness.deleteSelectedNodes).not.toHaveBeenCalled();
   });
 
@@ -186,7 +186,7 @@ describe('useEditorShortcuts', () => {
 
     expect(wasUnhandled).toBe(false);
     expect(harness.onPasteImageFile).toHaveBeenCalledWith(imageFile);
-    expect(harness.applyTransaction).not.toHaveBeenCalled();
+    expect(harness.dispatch).not.toHaveBeenCalled();
   });
 
   it('prefers the app clipboard payload over an image file when both are present', () => {
@@ -205,11 +205,11 @@ describe('useEditorShortcuts', () => {
 
     expect(wasUnhandled).toBe(false);
     expect(harness.onPasteImageFile).not.toHaveBeenCalled();
-    expect(harness.applyTransaction).toHaveBeenCalledOnce();
-    expect(harness.applyTransaction.mock.calls[0][0]).toEqual([
-      {
-        family: 'document',
-        command: {
+    expect(harness.dispatch).toHaveBeenCalledOnce();
+    expect(harness.dispatch.mock.calls[0][0]).toEqual({
+      type: 'transaction',
+      actions: [
+        {
           type: 'insert_nodes',
           nodes: [
             expect.objectContaining({
@@ -219,15 +219,12 @@ describe('useEditorShortcuts', () => {
             }),
           ],
         },
-      },
-      {
-        family: 'selection',
-        command: {
+        {
           type: 'select_nodes',
           nodeIds: [expect.any(String)],
         },
-      },
-    ]);
+      ],
+    });
   });
 
   it('pastes every item from a valid app clipboard payload in order', () => {
@@ -243,11 +240,11 @@ describe('useEditorShortcuts', () => {
     const wasUnhandled = dispatchPaste(document.body, clipboardData);
 
     expect(wasUnhandled).toBe(false);
-    expect(harness.applyTransaction).toHaveBeenCalledOnce();
-    expect(harness.applyTransaction.mock.calls[0][0]).toEqual([
-      {
-        family: 'document',
-        command: {
+    expect(harness.dispatch).toHaveBeenCalledOnce();
+    expect(harness.dispatch.mock.calls[0][0]).toEqual({
+      type: 'transaction',
+      actions: [
+        {
           type: 'insert_nodes',
           nodes: [
             expect.objectContaining({
@@ -262,15 +259,12 @@ describe('useEditorShortcuts', () => {
             }),
           ],
         },
-      },
-      {
-        family: 'selection',
-        command: {
+        {
           type: 'select_nodes',
           nodeIds: [expect.any(String), expect.any(String)],
         },
-      },
-    ]);
+      ],
+    });
   });
 
 
@@ -285,9 +279,9 @@ describe('useEditorShortcuts', () => {
       // Click the text, then Shift-click the rectangle under it.
       useEditorStore.getState().selectSingleNode('top');
       useEditorStore.getState().toggleSelectedNode('bottom');
-      const { applyTransaction, deleteSelectedNodes } = useEditorStore.getState();
+      const { deleteSelectedNodes, dispatch } = useEditorStore.getState();
       renderHook(() =>
-        useEditorShortcuts({ ...createShortcutHarness().args, applyTransaction, deleteSelectedNodes }),
+        useEditorShortcuts({ ...createShortcutHarness().args, deleteSelectedNodes, dispatch }),
       );
     }
     const kinds = () => useEditorStore.getState().editor.document.nodes.map((node) => node.kind);
@@ -325,9 +319,9 @@ describe('useEditorShortcuts', () => {
 
     /** The shortcuts wired to the store for cut and paste, as in the app. */
     function renderShortcutsOnStore() {
-      const { applyTransaction, deleteSelectedNodes } = useEditorStore.getState();
+      const { deleteSelectedNodes, dispatch } = useEditorStore.getState();
       renderHook(() =>
-        useEditorShortcuts({ ...createShortcutHarness().args, applyTransaction, deleteSelectedNodes }),
+        useEditorShortcuts({ ...createShortcutHarness().args, deleteSelectedNodes, dispatch }),
       );
     }
 
@@ -520,30 +514,24 @@ describe('useEditorShortcuts', () => {
     dispatchPaste(document.body, clipboardData);
     dispatchPaste(document.body, clipboardData);
 
-    expect(harness.applyTransaction).toHaveBeenCalledTimes(2);
-    expect(harness.applyTransaction.mock.calls[0][0][0]).toMatchObject({
-      family: 'document',
-      command: {
-        type: 'insert_nodes',
-        nodes: [
-          expect.objectContaining({
-            x: copiedItem.x + DUPLICATE_ITEM_OFFSET,
-            y: copiedItem.y + DUPLICATE_ITEM_OFFSET,
-          }),
-        ],
-      },
+    expect(harness.dispatch).toHaveBeenCalledTimes(2);
+    expect(harness.dispatch.mock.calls[0][0].actions[0]).toMatchObject({
+      type: 'insert_nodes',
+      nodes: [
+        expect.objectContaining({
+          x: copiedItem.x + DUPLICATE_ITEM_OFFSET,
+          y: copiedItem.y + DUPLICATE_ITEM_OFFSET,
+        }),
+      ],
     });
-    expect(harness.applyTransaction.mock.calls[1][0][0]).toMatchObject({
-      family: 'document',
-      command: {
-        type: 'insert_nodes',
-        nodes: [
-          expect.objectContaining({
-            x: copiedItem.x + DUPLICATE_ITEM_OFFSET * 2,
-            y: copiedItem.y + DUPLICATE_ITEM_OFFSET * 2,
-          }),
-        ],
-      },
+    expect(harness.dispatch.mock.calls[1][0].actions[0]).toMatchObject({
+      type: 'insert_nodes',
+      nodes: [
+        expect.objectContaining({
+          x: copiedItem.x + DUPLICATE_ITEM_OFFSET * 2,
+          y: copiedItem.y + DUPLICATE_ITEM_OFFSET * 2,
+        }),
+      ],
     });
   });
 
@@ -563,7 +551,7 @@ describe('useEditorShortcuts', () => {
     const wasUnhandled = dispatchPaste(input, clipboardData);
 
     expect(wasUnhandled).toBe(true);
-    expect(harness.applyTransaction).not.toHaveBeenCalled();
+    expect(harness.dispatch).not.toHaveBeenCalled();
     expect(harness.onPasteImageFile).not.toHaveBeenCalled();
 
     input.remove();
@@ -580,7 +568,7 @@ describe('useEditorShortcuts', () => {
     );
 
     expect(wasUnhandled).toBe(true);
-    expect(harness.applyTransaction).not.toHaveBeenCalled();
+    expect(harness.dispatch).not.toHaveBeenCalled();
     expect(harness.onPasteImageFile).not.toHaveBeenCalled();
   });
 
@@ -604,9 +592,7 @@ describe('useEditorShortcuts', () => {
     expect(harness.reorderSelectedNode).toHaveBeenNthCalledWith(1, 'forward');
     expect(harness.reorderSelectedNode).toHaveBeenNthCalledWith(2, 'back');
     expect(harness.setActiveTool).toHaveBeenNthCalledWith(1, 'text');
-    expect(harness.applyTransaction).toHaveBeenLastCalledWith([
-      { family: 'selection', command: { type: 'clear_selection' } },
-    ]);
+    expect(harness.dispatch).toHaveBeenLastCalledWith({ type: 'select_nodes', nodeIds: [] });
     expect(harness.setActiveTool).toHaveBeenLastCalledWith('select');
   });
 
@@ -652,7 +638,7 @@ describe('useEditorShortcuts', () => {
     dispatchKeyDown(document.body, { key: 'Escape' });
 
     expect(harness.selectParentNode).toHaveBeenCalledOnce();
-    expect(harness.applyTransaction).not.toHaveBeenCalled();
+    expect(harness.dispatch).not.toHaveBeenCalled();
     expect(harness.setActiveTool).not.toHaveBeenCalled();
   });
 
@@ -747,7 +733,7 @@ describe('useEditorShortcuts', () => {
     expect(harness.deleteSelectedNodes).not.toHaveBeenCalled();
     expect(harness.nudgeSelectedNodes).not.toHaveBeenCalled();
     expect(harness.setActiveTool).not.toHaveBeenCalled();
-    expect(harness.applyTransaction).not.toHaveBeenCalled();
+    expect(harness.dispatch).not.toHaveBeenCalled();
     expect(copyUnhandled).toBe(true);
     expect(clipboardData.getData(APP_CLIPBOARD_MIME_TYPE)).toBe('');
   });
@@ -809,7 +795,7 @@ describe('useEditorShortcuts', () => {
       }
 
       expect(harness.selectParentNode).not.toHaveBeenCalled();
-      expect(harness.applyTransaction).not.toHaveBeenCalled();
+      expect(harness.dispatch).not.toHaveBeenCalled();
       expect(harness.setActiveTool).not.toHaveBeenCalled();
       expect(harness.nudgeSelectedNodes).not.toHaveBeenCalled();
       expect(harness.deleteSelectedNodes).not.toHaveBeenCalled();

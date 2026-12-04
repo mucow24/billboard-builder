@@ -83,7 +83,7 @@ export function CanvasStage({
 
   const onAddItem = useCallback(
     (item: CanvasItem) => {
-      dispatch({ type: 'add_node', item });
+      dispatch({ type: 'insert_nodes', nodes: [item] });
     },
     [dispatch],
   );

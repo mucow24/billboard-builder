@@ -124,7 +124,7 @@ The gate runs knip twice with `knip.json`: `npx knip` counts tests and e2e as us
 Knip cannot see these, so they stay unguarded and are checked by hand whenever one is added or its last caller goes:
 
 - The members of the two Zustand stores, `EditorStoreState` in `src/editor/state/store.ts` and `DocumentLibrarySessionState` in `src/app/documentLibrarySession.ts`: each needs a caller outside tests.
-- The editor's actions, `EditorCommand` in `src/editor/document/documentTypes.ts` and the session, history and interaction actions in `src/editor/core/editorActions.ts`, with their cases in `editorReducer.ts`: each needs something outside tests that dispatches it.
+- The editor's actions, the `EditorAction` union in `src/editor/core/editorActions.ts`, with their cases in `editorReducer.ts`: each needs something outside tests that dispatches it.
 
 Every member and action on both lists had a production caller when the check was added (step 2.5 of the plan to A, December 2026).
 
