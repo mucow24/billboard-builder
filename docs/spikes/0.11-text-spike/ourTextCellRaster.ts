@@ -3,6 +3,11 @@
  * code for the spike only: nothing in the app imports it, and the proof kit
  * bundles it on its own (`npm run proof:text-cells -- --ours <this file>`).
  *
+ * A record, frozen as it was at commit 7835dae, when the spike's numbers were
+ * measured. It is not type-checked or linted (no tsconfig includes docs/, and
+ * lint ignores docs/spikes), and it imports from src/ as src was then: it may
+ * no longer build against today's src. To run it again, check out 7835dae.
+ *
  * It draws one text item into one 2D canvas: shadow, outline and fill, bottom
  * to top, with the same font strings and the same `fillText` and `strokeText`
  * calls at the same positions as Pixi's layout of the item. What it takes from
