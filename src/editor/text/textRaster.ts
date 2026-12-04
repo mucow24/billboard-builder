@@ -9,11 +9,17 @@
  *    outline (the browser's `strokeText`, or from the glyphs' contours where
  *    faked bold needs it, `drawContourOutline`), then the outline of every
  *    underline and strikethrough.
- * 2. The shadow, when there is one. A blurred one is cast once from a
- *    silhouette of all of the ink (the stroke layer and every fill, opaque),
- *    drawn off the canvas so that only its shadow shows. An unblurred one is
- *    the ink drawn again, moved by the offset, in the shadow's colour. Either
- *    is faded once, by the shadow colour's alpha.
+ * 2. The shadow, when there is one, on a working canvas of its own, faded
+ *    once by the shadow colour's alpha. A blurred shadow of plain text
+ *    (`shadowCast` 'glyphs') is cast from the glyphs as Pixi casts it, one
+ *    cast per `strokeText` and `fillText` (per grapheme where letter-spaced),
+ *    the outline cast from the browser's stroke even where it is drawn from
+ *    contours; the casts are opaque, so where they overlap they merge before
+ *    the fade. A blurred shadow of tagged or decorated text ('silhouette') is
+ *    cast once from a silhouette of all of the ink, as today's
+ *    `richTextShadow` does. Both are drawn off the canvas so that only the
+ *    shadow shows. An unblurred shadow is the ink drawn again, moved by the
+ *    offset, in the shadow's colour.
  * 3. The stroke layer, faded once by the outline colour's alpha.
  * 4. The fills of the glyphs, then of the underlines and strikethroughs.
  *
@@ -291,11 +297,35 @@ function drawShadow(
   const offsetY = shadow.offsetY * resolution;
   const color = rasterCss({ rgb: shadow.color.rgb, alpha: 1 }, 'solid');
 
-  if (shadow.blur > 0) {
-    // One cast from the silhouette of all of the ink, which is drawn this far
-    // off the canvas so that only its shadow shows.
+  // The ink is drawn this far off the canvas, so that only its shadow shows.
+  const away = width * 2 + 64;
+  if (shadow.blur > 0 && content.shadowCast === 'glyphs') {
+    // Cast from the glyphs, one cast per draw as Pixi casts it, opaque on the
+    // shadow's own canvas: casts that overlap merge there before the one fade.
+    // The outline casts from the browser's stroke, as Pixi's outlined text
+    // does, also where the outline itself is drawn from the glyphs' contours.
+    layer.shadowColor = color;
+    layer.shadowBlur = shadow.blur * resolution;
+    layer.shadowOffsetX = offsetX + away;
+    layer.shadowOffsetY = offsetY;
+    const stroke = content.stroke;
+    if (stroke) {
+      layer.strokeStyle = SOLID;
+      layer.lineWidth = stroke.width;
+      for (const { run, stroke: frame } of placement.frames) {
+        if (!frame) continue;
+        placement.run(layer, frame, -away, 0);
+        drawRun(layer, run, frame, 'stroke');
+      }
+      strokeDecorations(layer, content, placement, SOLID, -away, 0);
+    }
+    drawFills(layer, content, placement, SOLID, -away, 0);
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.globalAlpha = shadow.color.alpha;
+    context.drawImage(layer.canvas, 0, 0);
+  } else if (shadow.blur > 0) {
+    // One cast from the silhouette of all of the ink.
     drawInk(layer, content, placement, strokeLayer, 0, 0);
-    const away = width * 2 + 64;
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.shadowColor = color;
     context.shadowBlur = shadow.blur * resolution;

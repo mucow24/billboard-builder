@@ -177,29 +177,79 @@ describe('rasteriseText', () => {
     expect(recording.peakScratch()).toBe(1);
   });
 
-  it('casts a blurred shadow once, from a silhouette of all of the ink, faded by its alpha', () => {
+  it('casts the blurred shadow of plain text from the glyphs, one cast per draw, opaque, then fades it once', () => {
     const { content, resolution } = FIXTURES[3];
+    expect(content.shadowCast).toBe('glyphs');
     const recording = createRasterRecording();
     const geometry = rasteriseText(content, raster(resolution), recording.context, recording.env);
-    const silhouette = on(recording.events, 1);
-    expect(eventsNamed(silhouette, 'fillStyle').map((event) => event.args[0])).toEqual(['#000000']);
-    expect(eventsNamed(silhouette, 'fillText').length).toBe(eventsNamed(on(recording.events, 0), 'fillText').length);
-
-    const main = on(recording.events, 0);
-    const [cast] = eventsNamed(main, 'drawImage');
-    const before = main.slice(0, main.indexOf(cast));
-    const last = (name: string) => eventsNamed(before, name).pop()?.args[0];
     const away = (geometry?.width ?? 0) * 2 + 64;
-    expect(cast.args.slice(1)).toEqual([-away, 0]);
-    expect(last('shadowColor')).toBe('#112233ff');
-    expect(last('shadowBlur')).toBe(3 * resolution);
-    expect(last('shadowOffsetX')).toBe(2.5 * resolution + away);
-    expect(last('shadowOffsetY')).toBe(4 * resolution);
-    expect(last('globalAlpha')).toBeCloseTo(128 / 255);
-    // The fills are drawn without a shadow.
-    const fill = main.findIndex((event) => event.name === 'fillText');
-    expect(eventsNamed(main.slice(0, fill), 'shadowColor').pop()?.args[0]).toBe('rgba(0, 0, 0, 0)');
+    const layer = on(recording.events, 1);
+    const set = (name: string) => eventsNamed(layer, name).map((event) => event.args[0]);
+    // Opaque casts, the shadow set on the shadow's own canvas.
+    expect(set('shadowColor')).toEqual(['rgba(0, 0, 0, 0)', '#112233ff']);
+    expect(set('shadowBlur').pop()).toBe(3 * resolution);
+    expect(set('shadowOffsetX').pop()).toBe(2.5 * resolution + away);
+    expect(set('shadowOffsetY').pop()).toBe(4 * resolution);
+    // Every glyph draw casts, drawn off the canvas, where the main canvas draws it.
+    const main = on(recording.events, 0);
+    const casts = eventsNamed(layer, 'fillText');
+    const fills = eventsNamed(main, 'fillText');
+    expect(casts.map((event) => event.args)).toEqual(fills.map((event) => event.args));
+    for (const [index, cast] of casts.entries()) {
+      expect(cast.transform).toEqual([...fills[index].transform.slice(0, 4), fills[index].transform[4] - away, fills[index].transform[5]]);
+    }
+    expect(eventsNamed(layer, 'drawImage')).toEqual([]);
+    // Laid onto the main canvas once, without a shadow, at the shadow's alpha.
+    const [composite] = eventsNamed(main, 'drawImage');
+    expect(composite.args.slice(1)).toEqual([0, 0]);
+    expect(eventsNamed(main.slice(0, main.indexOf(composite)), 'globalAlpha').pop()?.args[0]).toBeCloseTo(128 / 255);
+    expect(eventsNamed(main, 'shadowBlur').every((event) => event.args[0] === 0)).toBe(true);
     expect(recording.peakScratch()).toBe(1);
+  });
+
+  it('casts the outline of plain text from the browser stroke, also where the outline is drawn from contours', () => {
+    const { content, resolution } = FIXTURES[6];
+    expect(content.shadowCast).toBe('glyphs');
+    const recording = createRasterRecording();
+    rasteriseText(content, raster(resolution), recording.context, recording.env);
+    // Canvases: 1 the outline layer, 2 and 3 its contour work, 4 the shadow.
+    const shadowLayer = on(recording.events, 4);
+    const run = content.runs[0];
+    const frame = textRunFrame(run, resolution, 4);
+    expect(eventsNamed(shadowLayer, 'strokeText')[0].args).toEqual([run.lines[0].draws[0].text, ...Object.values(textLinePen(run, run.lines[0], frame))]);
+    expect(eventsNamed(shadowLayer, 'drawImage')).toEqual([]);
+    expect(eventsNamed(shadowLayer, 'fillText').length).toBe(run.lines.flatMap((line) => line.draws).length);
+  });
+
+  it('casts the blurred shadow of tagged and decorated text once, from a silhouette of all of the ink, faded by its alpha', () => {
+    const tagged = contentOf({ text: 'a <b>b</b>', underline: true, shadow: SHADOW });
+    expect(tagged.shadowCast).toBe('silhouette');
+    for (const content of [tagged, { ...FIXTURES[3].content, shadowCast: 'silhouette' as const }]) {
+      const resolution = 3.125;
+      const recording = createRasterRecording();
+      const geometry = rasteriseText(content, raster(resolution), recording.context, recording.env);
+      const silhouette = on(recording.events, 1);
+      expect(eventsNamed(silhouette, 'fillStyle').every((event) => event.args[0] === '#000000')).toBe(true);
+      expect(eventsNamed(silhouette, 'fillText').length).toBe(eventsNamed(on(recording.events, 0), 'fillText').length);
+      expect(eventsNamed(silhouette, 'fillRect').length).toBe(content.decorations.length);
+      expect(eventsNamed(silhouette, 'shadowBlur').every((event) => event.args[0] === 0)).toBe(true);
+
+      const main = on(recording.events, 0);
+      const [cast] = eventsNamed(main, 'drawImage');
+      const before = main.slice(0, main.indexOf(cast));
+      const last = (name: string) => eventsNamed(before, name).pop()?.args[0];
+      const away = (geometry?.width ?? 0) * 2 + 64;
+      expect(cast.args.slice(1)).toEqual([-away, 0]);
+      expect(last('shadowColor')).toBe('#112233ff');
+      expect(last('shadowBlur')).toBe(3 * resolution);
+      expect(last('shadowOffsetX')).toBe(2.5 * resolution + away);
+      expect(last('shadowOffsetY')).toBe(4 * resolution);
+      expect(last('globalAlpha')).toBeCloseTo(128 / 255);
+      // The fills are drawn without a shadow.
+      const fill = main.findIndex((event) => event.name === 'fillText');
+      expect(eventsNamed(main.slice(0, fill), 'shadowColor').pop()?.args[0]).toBe('rgba(0, 0, 0, 0)');
+      expect(recording.peakScratch()).toBe(1);
+    }
   });
 
   it('draws an unblurred shadow as the ink again, moved by the offset, in its colour, faded by its alpha', () => {
@@ -218,6 +268,22 @@ describe('rasteriseText', () => {
     expect(eventsNamed(main, 'shadowBlur').every((event) => event.args[0] === 0)).toBe(true);
   });
 
+  it.each(FIXTURES)('never asks for a working canvas larger than the canvas it serves, which the area cap bounds: $name', ({ content, resolution }) => {
+    // The cap is per canvas (TEXT_RASTER_MAX_TEXELS, no factor for the canvases alive at once): it holds
+    // for every working canvas only because none is larger than the main one.
+    const recording = createRasterRecording();
+    const tight = { requestedResolution: resolution * 40, maxSide: 16384, maxTexels: 2_000_000 };
+    const geometry = rasteriseText(content, tight, recording.context, recording.env);
+    expect(geometry?.capped).not.toBeNull();
+    expect(recording.scratchSizes.length).toBeGreaterThanOrEqual(content.stroke || content.shadow ? 1 : 0);
+    for (const size of recording.scratchSizes) {
+      expect(size.width).toBeLessThanOrEqual(geometry?.width ?? 0);
+      expect(size.height).toBeLessThanOrEqual(geometry?.height ?? 0);
+      expect(size.width * size.height).toBeLessThanOrEqual(tight.maxTexels);
+    }
+    expect((geometry?.width ?? 0) * (geometry?.height ?? 0)).toBeLessThanOrEqual(tight.maxTexels);
+  });
+
   it('draws the contour outline with its own two working canvases, at most three alive, all given back', () => {
     const { content, resolution } = FIXTURES[6];
     const recording = createRasterRecording();
@@ -227,21 +293,26 @@ describe('rasteriseText', () => {
     // Path data through the env, stroked on the piece canvas (2); the inside (3) is cut out of it.
     expect(eventsNamed(on(recording.events, 2), 'stroke').map((event) => event.args[0])).toEqual([{ d: SHAPE.d }]);
     expect(eventsNamed(on(recording.events, 3), 'fill').length).toBe(1);
-    // The browser's strokeText is not used for the glyphs.
-    expect(eventsNamed(recording.events, 'strokeText')).toEqual([]);
+    // The outline layer takes nothing from the browser's strokeText; only the shadow casts from it (canvas 4).
+    expect(eventsNamed(recording.events, 'strokeText').every((event) => event.canvas === 4)).toBe(true);
   });
 
-  it('keeps all of the ink in the silhouette when only the shadow is drawn', () => {
+  it('casts the shadow from all of the ink on either route when only the shadow is drawn', () => {
     const { content, resolution } = FIXTURES[6];
-    const recording = createRasterRecording();
-    rasteriseTextLayers(content, raster(resolution), recording.context, recording.env, { shadow: true, stroke: false, fill: false });
-    const main = on(recording.events, 0);
-    expect(eventsNamed(main, 'fillText')).toEqual([]);
-    expect(eventsNamed(main, 'drawImage').length).toBe(1);
-    // The silhouette (the fourth canvas) has the outline layer and every fill.
-    const silhouette = on(recording.events, 4);
-    expect(eventsNamed(silhouette, 'drawImage').length).toBe(1);
-    expect(eventsNamed(silhouette, 'fillText').length).toBe(content.runs.flatMap((run) => run.lines.flatMap((line) => line.draws)).length);
+    const draws = content.runs.flatMap((run) => run.lines.flatMap((line) => line.draws)).length;
+    for (const shadowCast of ['glyphs', 'silhouette'] as const) {
+      const recording = createRasterRecording();
+      rasteriseTextLayers({ ...content, shadowCast }, raster(resolution), recording.context, recording.env, { shadow: true, stroke: false, fill: false });
+      const main = on(recording.events, 0);
+      expect(eventsNamed(main, 'fillText')).toEqual([]);
+      expect(eventsNamed(main, 'drawImage').length).toBe(1);
+      // The shadow's canvas (the fourth) has the outline and every fill: cast from
+      // the browser stroke on the glyph route, the outline layer on the silhouette route.
+      const layer = on(recording.events, 4);
+      expect(eventsNamed(layer, 'fillText').length).toBe(draws);
+      if (shadowCast === 'glyphs') expect(eventsNamed(layer, 'strokeText').length).toBe(draws);
+      else expect(eventsNamed(layer, 'drawImage').length).toBe(1);
+    }
   });
 
   it('writes glyph gradient stops opaque and decoration gradient stops with their alpha', () => {

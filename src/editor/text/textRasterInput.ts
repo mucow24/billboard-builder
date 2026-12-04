@@ -411,6 +411,8 @@ export function textRasterInput(
     decorations,
     stroke,
     shadow,
+    // Plain text casts its blurred shadow from the glyphs, tagged and decorated text once from all of its ink: as today.
+    shadowCast: layout.rule === 'plain' ? 'glyphs' : 'silhouette',
     ink: runs.length > 0 && ink.box ? grown(ink.box, INK_MARGIN_PX + INK_MARGIN_PER_FONT_SIZE * item.fontSize) : null,
     texture: layout.rule === 'plain' ? texture : null,
   };

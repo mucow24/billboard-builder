@@ -133,6 +133,13 @@ export interface TextRasterContent {
   stroke: TextRasterStroke | null;
   shadow: TextRasterShadow | null;
   /**
+   * Where a blurred shadow is cast from: 'glyphs', one cast per draw as Pixi
+   * casts the shadow of plain text, opaque, faded once; 'silhouette', once
+   * from an image of all of the ink, as today's shadow of tagged and
+   * decorated text is (`richTextShadow`). Set from the layout's rule.
+   */
+  shadowCast: 'glyphs' | 'silhouette';
+  /**
    * All glyph, stroke, bold and decoration ink with today's margin
    * (`INK_MARGIN_PX` and `INK_MARGIN_PER_FONT_SIZE`), px of the item, before
    * the snaps. The canvas reaches right and down at least this far. Null:
