@@ -5,9 +5,15 @@ before and after it, on this machine, and comparing the pixels. Nothing is
 compared with stored pictures: glyph and filter pixels depend on the GPU, its
 driver and the Chrome build.
 
-- `e2e/proof/documents/text-matrix.json`: 143 text cells (fonts, sizes,
+- `e2e/proof/documents/text-matrix.json`: 168 text cells (fonts, sizes,
   wrapping, alignment, spacing, outlines, shadows, gradients, tags, emoji,
   the resolution clamp), each with a class in `text-matrix.cells.json`.
+  Classes that take a limit of their own: centred and right-aligned tagged
+  text, one class per family (`tagged-align-barlow`, `tagged-align-serif`,
+  `tagged-align-script`), since how far a tagged line's ink reaches past its
+  advance depends on the font; shadows whose blurred casts overlap
+  (`shadow-overlap`: neighbouring lines, spaced letters, a script's touching
+  glyphs); and shadows of tagged text (`tagged-shadow`).
 - `e2e/proof/documents/render-reference.json`: every shape kind, images,
   all nine generators, blur, shadow, rotation, scale, opacity and groups, in
   36 regions listed in `render-reference.cells.json`.
