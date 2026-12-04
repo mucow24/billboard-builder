@@ -74,7 +74,8 @@ describe('sharedField', () => {
     for (const item of everyKind()) {
       for (const section of sectionsFor(item, CANVAS)) {
         for (const field of section.fields) {
-          const id = `${section.key}:${field.key}:${field.widget}`;
+          // As resolveSections.ts matches them: a scoped field only within its scope.
+          const id = `${section.key}:${field.key}:${field.widget}:${field.scope ?? ''}`;
           byId.set(id, [...(byId.get(id) ?? []), field]);
         }
       }

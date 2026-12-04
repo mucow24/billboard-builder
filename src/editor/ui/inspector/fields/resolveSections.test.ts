@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   createEllipseItem,
+  createGeneratorItem,
   createLineItem,
   createNgonItem,
   createPolygonItem,
@@ -66,5 +67,37 @@ describe('Stroke of a mixed selection', () => {
       expect(states.stroke).toMatchObject({ mixed: true, value: null });
       expect(states.strokeWidth).toMatchObject({ mixed: true, value: null });
     }
+  });
+});
+
+describe('Generator settings of a mixed selection', () => {
+  const sectionKeys = (items: CanvasItem[]) => inspectSelection(items).map((section) => section.key);
+  const generatorSection = (items: CanvasItem[]) =>
+    inspectSelection(items).find((section) => section.key === 'generator');
+
+  // Burst and Flat Grid both have rotation and offsetX, in different units and ranges,
+  // and Shapes' rotation is a fraction of a turn: no field may write one number to both.
+  it.each([
+    ['burst', 'flatGrid'],
+    ['burst', 'shapes'],
+    ['zigzags', 'shapes'],
+  ] as const)('shows no generator setting for a %s and a %s, in either order', (first, second) => {
+    const one = createGeneratorItem(first, 1024, 1024);
+    const other = createGeneratorItem(second, 1024, 1024);
+
+    for (const selection of [[one, other], [other, one]]) {
+      expect(generatorSection(selection)).toBeUndefined();
+      expect(sectionKeys(selection)).toEqual(['blur']);
+    }
+  });
+
+  it('shares every setting between two generators of one kind', () => {
+    const one = createGeneratorItem('burst', 1024, 1024);
+    const other = createGeneratorItem('burst', 1024, 1024);
+
+    expect(generatorSection([one, other])?.fields.map((field) => field.key)).toEqual(
+      generatorSection([one])?.fields.map((field) => field.key),
+    );
+    expect(generatorSection([one, other])?.label).toBe(generatorSection([one])?.label);
   });
 });

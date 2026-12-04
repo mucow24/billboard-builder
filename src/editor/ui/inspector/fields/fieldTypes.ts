@@ -74,6 +74,13 @@ interface FieldBase {
    * line's stroke). Required wherever two tables differ; see sharedField.ts.
    */
   generic?: { label?: string; tooltip?: string };
+  /**
+   * Where a field of this key means one thing: a mixed selection shows it only
+   * when every item's field has the same scope. A generator's settings are
+   * scoped to its kind, since kinds reuse a key with another meaning (rotation
+   * is degrees in Burst and a fraction of a turn in Shapes).
+   */
+  scope?: string;
   /** Whether the field is greyed out, which depends on the whole selection. */
   disabled?: (items: readonly CanvasItem[]) => boolean;
 }

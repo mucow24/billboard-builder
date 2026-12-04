@@ -38,8 +38,9 @@ export interface ResolvedSection {
   fields: readonly ResolvedField[];
 }
 
-/** A field is the same in two tables when its section, key and widget are. */
-const fieldId = (section: Section, field: Field) => `${section.key}:${field.key}:${field.widget}`;
+/** A field is the same in two tables when its section, key, widget and scope are. */
+const fieldId = (section: Section, field: Field) =>
+  `${section.key}:${field.key}:${field.widget}${field.scope === undefined ? '' : `:${field.scope}`}`;
 
 function fieldsById(sections: readonly Section[]): Map<string, Field> {
   return new Map(sections.flatMap((section) => section.fields.map((field) => [fieldId(section, field), field])));

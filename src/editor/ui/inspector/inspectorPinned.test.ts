@@ -2,7 +2,8 @@
  * Pins what the selection inspector shows and what each of its writes commits,
  * as golden text files in src/test/fixtures/inspector/: one per single-item
  * fixture (the seven kinds of item and the nine generators) and one per
- * unordered pair of the eight kinds (the seven and one generator).
+ * unordered pair of the eight kinds (the seven and one generator), and one
+ * pair of two kinds of generator.
  *
  * A golden lists, in display order, each section and field with what it shows
  * (value, mixed, disabled, its parts and options) and its settings (limits,
@@ -109,6 +110,11 @@ const FIXTURES = createFixtures();
 const SINGLES = Object.keys(FIXTURES);
 const PAIR_KINDS = ['text', 'image', 'rectangle', 'ellipse', 'ngon', 'polygon', 'line', 'generator-bands'];
 const PAIRS = PAIR_KINDS.flatMap((first, index) => PAIR_KINDS.slice(index + 1).map((second) => [first, second]));
+/**
+ * Two kinds of generator that use the same keys (rotation, offsets, accent
+ * color) with different meanings and ranges: they share no generator setting.
+ */
+const GENERATOR_PAIRS = [['generator-burst', 'generator-flatGrid']];
 
 /** Numbers to 12 significant digits, keys sorted, and what JSON cannot hold spelled out. */
 function canonical(value: unknown): unknown {
@@ -249,7 +255,7 @@ function goldenText(names: string[]): string {
 
 const GOLDENS: [string, string[]][] = [
   ...SINGLES.map((name): [string, string[]] => [`single-${name}`, [name]]),
-  ...PAIRS.map((pair): [string, string[]] => [`pair-${pair.join('-')}`, pair]),
+  ...[...PAIRS, ...GENERATOR_PAIRS].map((pair): [string, string[]] => [`pair-${pair.join('-')}`, pair]),
 ];
 
 describe('inspector goldens', () => {
@@ -283,7 +289,7 @@ describe('inspector goldens', () => {
     expect(PAIRS).toHaveLength(28);
   });
 
-  it.each(PAIRS.flatMap(([first, second]) => [[first, second], [second, first]]))(
+  it.each([...PAIRS, ...GENERATOR_PAIRS].flatMap(([first, second]) => [[first, second], [second, first]]))(
     'a mixed field of %s and %s shows the first item\'s value as its first value',
     (first, second) => {
       for (const field of inspectSelection([FIXTURES[first], FIXTURES[second]], ENVIRONMENT).flatMap(

@@ -37,29 +37,22 @@ function hasOption(item: CanvasItem, key: string, optionKey: string): boolean {
 }
 
 /**
- * What a setting shows for a selection of generators of different kinds that
- * name it differently: the settings some kinds share by key. A kind's own
- * label stays wherever the kinds agree on it.
+ * A setting of one kind of generator. Kinds reuse keys with other meanings
+ * (`rotation` is degrees in Burst and Flat Grid and a fraction of a turn in
+ * Shapes; `offsetX` spans the canvas in Burst and one cell in Flat Grid), so a
+ * setting is scoped to its kind: a selection of generators of several kinds
+ * shares none of them.
  */
-const GENERIC_SETTINGS: Readonly<Record<string, { label?: string; tooltip: string }>> = {
-  accentColor: { label: 'Accent Color', tooltip: "The pattern's accent color. Each kind of generator uses it in its own way." },
-  bandColorA: { label: 'Color A', tooltip: "One of the pattern's colors. Each kind of generator uses it in its own way." },
-  bandColorB: { label: 'Color B', tooltip: "One of the pattern's colors. Each kind of generator uses it in its own way." },
-  count: { tooltip: 'Number of lines or shapes drawn.' },
-  intensity: { tooltip: 'Strength of the effect, from 0 (none) to 1 (strongest).' },
-  offsetX: { tooltip: 'Move the pattern left or right, in pixels.' },
-  offsetY: { tooltip: 'Move the pattern up or down, in pixels.' },
-  opacity: { tooltip: 'Transparency of the pattern, from 0 (invisible) to 1 (solid).' },
-  rotation: { tooltip: 'Turn the pattern. Each kind of generator measures it in its own way.' },
-  thickness: { tooltip: 'Width of the lines, in pixels.' },
-};
-
-function generatorField(field: GeneratorFieldSpec, bounds: GeneratorFieldBounds): Field {
+function generatorField(
+  generatorType: string,
+  field: GeneratorFieldSpec,
+  bounds: GeneratorFieldBounds,
+): Field {
   const base = {
     key: `gen_${field.key}`,
     label: field.label,
     tooltip: field.tooltip,
-    generic: GENERIC_SETTINGS[field.key],
+    scope: generatorType,
   };
 
   if (field.type === 'toggleGroup') {
@@ -129,6 +122,8 @@ export function generatorSections(
     canvasHeight: canvasSize.height,
     params: item.generatorParams,
   };
-  const fields = spec.fields.map((field) => generatorField(field, field.getBounds?.(boundsContext) ?? {}));
+  const fields = spec.fields.map((field) =>
+    generatorField(item.generatorParams.generatorType, field, field.getBounds?.(boundsContext) ?? {}),
+  );
   return [openSection('generator', spec.label, fields), BLUR_SECTION];
 }
