@@ -1,0 +1,110 @@
+# Selection: text, image
+[geometry] "Geometry"
+  x "X" number
+    shows {"disabled":false,"firstValue":100,"mixed":true,"value":null}
+    settings {"digits":1,"step":0.1,"tooltip":"Horizontal position of the item's top-left corner, in pixels from the left edge of the canvas."}
+    commit 0 to image: {"x":0}
+    commit 0 to text: {"x":0}
+    commit 37.5 to image: {"x":37.5}
+    commit 37.5 to text: {"x":37.5}
+    commit 250 to image: {"x":250}
+    commit 250 to text: {"x":250}
+  y "Y" number
+    shows {"disabled":false,"firstValue":80,"mixed":true,"value":null}
+    settings {"digits":1,"step":0.1,"tooltip":"Vertical position of the item's top-left corner, in pixels from the top edge of the canvas."}
+    commit 0 to image: {"y":0}
+    commit 0 to text: {"y":0}
+    commit 37.5 to image: {"y":37.5}
+    commit 37.5 to text: {"y":37.5}
+    commit 250 to image: {"y":250}
+    commit 250 to text: {"y":250}
+  dimensions "Dimensions" custom
+    shows {"disabled":false,"firstValue":400,"mixed":true,"parts":{"height":{"mixed":true,"value":null},"isImage":{"mixed":true,"value":null},"lockAspectRatio":{"mixed":false,"value":false},"originalHeight":{"mixed":true,"value":null},"originalWidth":{"mixed":true,"value":null},"scaleX":{"mixed":false,"value":1},"scaleY":{"mixed":false,"value":1}},"value":null}
+    settings {}
+    commit {"kind":"absWidth","value":300} to image: {"scaleX":1,"sourceTransform":{"height":180,"rotation":0,"width":337.5,"x":-18.75,"y":0},"width":300}
+    commit {"kind":"absWidth","value":300} to text: {"scaleX":1,"width":300}
+    commit {"kind":"absHeight","value":150} to image: {"height":150,"scaleY":1,"sourceTransform":{"height":150,"rotation":0,"width":360,"x":-20,"y":0}}
+    commit {"kind":"absHeight","value":150} to text: {"height":150,"scaleY":1}
+    commit {"kind":"pctWidth","value":50} to image: {"scaleX":0.5,"sourceTransform":{"height":180,"rotation":0,"width":180,"x":-10,"y":0}}
+    commit {"kind":"pctWidth","value":50} to text: {"scaleX":0.5}
+    commit {"kind":"pctHeight","value":200} to image: {"scaleY":2,"sourceTransform":{"height":360,"rotation":0,"width":360,"x":-20,"y":0}}
+    commit {"kind":"pctHeight","value":200} to text: {"scaleY":2}
+    commit {"kind":"setLock","value":true} to image: {"preserveAspectRatio":true}
+    commit {"kind":"setLock","value":true} to text: {"lockAspectRatio":true}
+    commit {"kind":"setLock","value":false} to image: {"preserveAspectRatio":false}
+    commit {"kind":"setLock","value":false} to text: {"lockAspectRatio":false}
+    commit {"kind":"resetOriginal"} to image: {"height":360,"scaleX":1,"scaleY":1,"sourceTransform":{"height":360,"rotation":0,"width":640,"x":0,"y":0},"width":640}
+    commit {"kind":"resetOriginal"} to text: {}
+  rotation "Rotation" number
+    shows {"disabled":false,"mixed":false,"value":0}
+    settings {"digits":0,"max":180,"min":-180,"slider":true,"sliderDetentThreshold":5,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"Angle of the item in degrees, turning around its center. Positive values turn clockwise."}
+    commit -180 to image: {"rotation":-180,"x":380,"y":220}
+    commit -180 to text: {"rotation":-180,"x":500,"y":200}
+    commit 0 to image: {"rotation":0,"x":60,"y":40}
+    commit 0 to text: {"rotation":0,"x":100,"y":80}
+    commit 180 to image: {"rotation":180,"x":380,"y":220}
+    commit 180 to text: {"rotation":180,"x":500,"y":200}
+    commit 360 to image: {"rotation":360,"x":60,"y":40}
+    commit 360 to text: {"rotation":360,"x":100,"y":80}
+[blur] "Blur"
+  blurRadius "Radius" number
+    shows {"disabled":false,"firstValue":2,"mixed":true,"value":null}
+    settings {"digits":0,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How much the item is blurred, in pixels. 0 is sharp."}
+    commit 0 to image: {"blurRadius":0}
+    commit 0 to text: {"blurRadius":0}
+    commit 50 to image: {"blurRadius":50}
+    commit 50 to text: {"blurRadius":50}
+    commit 100 to image: {"blurRadius":100}
+    commit 100 to text: {"blurRadius":100}
+    commit 200 to image: {"blurRadius":200}
+    commit 200 to text: {"blurRadius":200}
+[shadow] "Shadow"
+  opacity "Opacity" number
+    shows {"disabled":false,"mixed":false,"value":0.4}
+    settings {"digits":1,"max":1,"min":0,"slider":true,"step":0.1,"tooltip":"Transparency of the shadow, from 0 (no shadow) to 1 (solid)."}
+    commit 0 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0}}
+    commit 0 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0}}
+    commit 0.5 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.5}}
+    commit 0.5 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.5}}
+    commit 1 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":1}}
+    commit 1 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":1}}
+  color "Color" color
+    shows {"disabled":false,"mixed":false,"value":"#102030"}
+    settings {"tooltip":"Color of the drop shadow."}
+    commit "#123456" to image: {"shadow":{"blur":6,"color":"#123456","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit "#123456" to text: {"shadow":{"blur":6,"color":"#123456","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit "#abcdef80" to image: {"shadow":{"blur":6,"color":"#abcdef80","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit "#abcdef80" to text: {"shadow":{"blur":6,"color":"#abcdef80","offsetX":4,"offsetY":-3,"opacity":0.4}}
+  blur "Blur Radius" number
+    shows {"disabled":false,"mixed":false,"value":6}
+    settings {"digits":1,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How soft the shadow's edge is, in pixels. 0 gives a hard edge."}
+    commit 0 to image: {"shadow":{"blur":0,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 0 to text: {"shadow":{"blur":0,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 50 to image: {"shadow":{"blur":50,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 50 to text: {"shadow":{"blur":50,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 100 to image: {"shadow":{"blur":100,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 100 to text: {"shadow":{"blur":100,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 200 to image: {"shadow":{"blur":200,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 200 to text: {"shadow":{"blur":200,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+  offsetX "Offset X" number
+    shows {"disabled":false,"mixed":false,"value":4}
+    settings {"digits":1,"max":100,"min":-100,"slider":true,"sliderDetentThreshold":2,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"How far the shadow sits to the right of the item, in pixels. Negative values move it left."}
+    commit -100 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":-100,"offsetY":-3,"opacity":0.4}}
+    commit -100 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":-100,"offsetY":-3,"opacity":0.4}}
+    commit 0 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":0,"offsetY":-3,"opacity":0.4}}
+    commit 0 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":0,"offsetY":-3,"opacity":0.4}}
+    commit 100 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":100,"offsetY":-3,"opacity":0.4}}
+    commit 100 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":100,"offsetY":-3,"opacity":0.4}}
+    commit 200 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":200,"offsetY":-3,"opacity":0.4}}
+    commit 200 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":200,"offsetY":-3,"opacity":0.4}}
+  offsetY "Offset Y" number
+    shows {"disabled":false,"mixed":false,"value":-3}
+    settings {"digits":1,"max":100,"min":-100,"slider":true,"sliderDetentThreshold":2,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"How far the shadow sits below the item, in pixels. Negative values move it up."}
+    commit -100 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-100,"opacity":0.4}}
+    commit -100 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-100,"opacity":0.4}}
+    commit 0 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":0,"opacity":0.4}}
+    commit 0 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":0,"opacity":0.4}}
+    commit 100 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":100,"opacity":0.4}}
+    commit 100 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":100,"opacity":0.4}}
+    commit 200 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":200,"opacity":0.4}}
+    commit 200 to text: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":200,"opacity":0.4}}

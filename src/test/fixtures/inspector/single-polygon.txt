@@ -1,0 +1,83 @@
+# Selection: polygon
+[fill] "Fill"
+  gradientFill "Fill" custom
+    shows {"disabled":false,"mixed":false,"parts":{"gradientEnabled":{"mixed":false,"value":false},"secondaryFill":{"mixed":false,"value":"#0840e9"}},"value":"#445566"}
+    settings {}
+    commit {"kind":"primaryColor","value":"#123456"} to polygon: {"fill":"#123456"}
+    commit {"kind":"secondaryColor","value":"#654321"} to polygon: {"secondaryFill":"#654321"}
+    commit {"kind":"swap"} to polygon: {"fill":"#0840e9","secondaryFill":"#445566"}
+    commit {"kind":"toggleGradient","value":true} to polygon: {"gradientEnabled":true}
+    commit {"kind":"toggleGradient","value":false} to polygon: {"gradientEnabled":false}
+  gradientAngle "Gradient angle" number
+    shows {"disabled":true,"mixed":false,"value":90}
+    settings {"digits":0,"max":180,"min":-180,"slider":true,"sliderDetentThreshold":5,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"Direction of the gradient in degrees. 0 runs top to bottom and 90 left to right. Only available while the gradient is on."}
+    commit -180 to polygon: {"gradientAngle":-180}
+    commit 0 to polygon: {"gradientAngle":0}
+    commit 180 to polygon: {"gradientAngle":180}
+    commit 360 to polygon: {"gradientAngle":360}
+[stroke] "Stroke"
+  stroke "Color" color
+    shows {"disabled":false,"mixed":false,"value":"#aabbccff"}
+    settings {"tooltip":"Color of the outline."}
+    commit "#123456" to polygon: {"stroke":"#123456"}
+    commit "#abcdef80" to polygon: {"stroke":"#abcdef80"}
+  strokeWidth "Width" number
+    shows {"disabled":false,"mixed":false,"value":2}
+    settings {"digits":1,"max":50,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"Thickness of the outline in pixels. 0 removes it."}
+    commit 0 to polygon: {"strokeWidth":0}
+    commit 25 to polygon: {"strokeWidth":25}
+    commit 50 to polygon: {"strokeWidth":50}
+    commit 100 to polygon: {"strokeWidth":100}
+[polygon] "Polygon"
+  curveRadius "Curve radius" number
+    shows {"disabled":false,"mixed":false,"value":8}
+    settings {"digits":1,"max":500,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"Rounds every corner by this many pixels. 0 gives sharp corners. Corners next to a short side round less, as a curve never reaches past the middle of a side."}
+    commit 0 to polygon: {"curveRadius":0}
+    commit 250 to polygon: {"curveRadius":250}
+    commit 500 to polygon: {"curveRadius":500}
+    commit 1000 to polygon: {"curveRadius":1000}
+  mirror "Mirror" custom
+    shows {"disabled":false,"mixed":false,"value":null}
+    settings {"tooltip":"Flip the polygon left to right in place, gradient and all. Click again to flip it back."}
+    commit true to polygon: {"gradientAngle":-90,"vertices":[{"x":220,"y":10},{"x":20,"y":60},{"x":120,"y":210}]}
+[blur] "Blur"
+  blurRadius "Radius" number
+    shows {"disabled":false,"mixed":false,"value":1}
+    settings {"digits":0,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How much the item is blurred, in pixels. 0 is sharp."}
+    commit 0 to polygon: {"blurRadius":0}
+    commit 50 to polygon: {"blurRadius":50}
+    commit 100 to polygon: {"blurRadius":100}
+    commit 200 to polygon: {"blurRadius":200}
+[shadow] "Shadow"
+  opacity "Opacity" number
+    shows {"disabled":false,"mixed":false,"value":0.4}
+    settings {"digits":1,"max":1,"min":0,"slider":true,"step":0.1,"tooltip":"Transparency of the shadow, from 0 (no shadow) to 1 (solid)."}
+    commit 0 to polygon: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0}}
+    commit 0.5 to polygon: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.5}}
+    commit 1 to polygon: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":1}}
+  color "Color" color
+    shows {"disabled":false,"mixed":false,"value":"#102030"}
+    settings {"tooltip":"Color of the drop shadow."}
+    commit "#123456" to polygon: {"shadow":{"blur":6,"color":"#123456","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit "#abcdef80" to polygon: {"shadow":{"blur":6,"color":"#abcdef80","offsetX":4,"offsetY":-3,"opacity":0.4}}
+  blur "Blur Radius" number
+    shows {"disabled":false,"mixed":false,"value":6}
+    settings {"digits":1,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How soft the shadow's edge is, in pixels. 0 gives a hard edge."}
+    commit 0 to polygon: {"shadow":{"blur":0,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 50 to polygon: {"shadow":{"blur":50,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 100 to polygon: {"shadow":{"blur":100,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 200 to polygon: {"shadow":{"blur":200,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+  offsetX "Offset X" number
+    shows {"disabled":false,"mixed":false,"value":4}
+    settings {"digits":1,"max":100,"min":-100,"slider":true,"sliderDetentThreshold":2,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"How far the shadow sits to the right of the item, in pixels. Negative values move it left."}
+    commit -100 to polygon: {"shadow":{"blur":6,"color":"#102030","offsetX":-100,"offsetY":-3,"opacity":0.4}}
+    commit 0 to polygon: {"shadow":{"blur":6,"color":"#102030","offsetX":0,"offsetY":-3,"opacity":0.4}}
+    commit 100 to polygon: {"shadow":{"blur":6,"color":"#102030","offsetX":100,"offsetY":-3,"opacity":0.4}}
+    commit 200 to polygon: {"shadow":{"blur":6,"color":"#102030","offsetX":200,"offsetY":-3,"opacity":0.4}}
+  offsetY "Offset Y" number
+    shows {"disabled":false,"mixed":false,"value":-3}
+    settings {"digits":1,"max":100,"min":-100,"slider":true,"sliderDetentThreshold":2,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"How far the shadow sits below the item, in pixels. Negative values move it up."}
+    commit -100 to polygon: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-100,"opacity":0.4}}
+    commit 0 to polygon: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":0,"opacity":0.4}}
+    commit 100 to polygon: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":100,"opacity":0.4}}
+    commit 200 to polygon: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":200,"opacity":0.4}}

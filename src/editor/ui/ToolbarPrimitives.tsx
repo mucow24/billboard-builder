@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 
 import { joinClassNames } from './toolbarUtils';
 
@@ -22,7 +22,7 @@ interface ToolbarMenuActionProps {
   /** The action's keyboard shortcut, shown after the label. It is not part of the button's name. */
   hint?: string;
   label: string;
-  onSelect: () => void;
+  onSelect: (event: MouseEvent<HTMLButtonElement>) => void;
   pressed?: boolean;
   selected?: boolean;
 }

@@ -3,52 +3,28 @@ import { describe, expect, it } from 'vitest';
 import { resolveEditorRuntimeFlags } from './editorRuntimeFlags';
 
 describe('resolveEditorRuntimeFlags', () => {
-  it('disables debug mode by default', () => {
+  it('uses strict mode by default and in test runtime', () => {
     expect(resolveEditorRuntimeFlags({ mode: 'development', search: '' })).toEqual({
-      debugMode: false,
-      enableCanvasTestHooks: false,
+      exposeExportCapture: false,
       useStrictMode: true,
     });
-  });
-
-  it('enables debug mode in test runtime', () => {
     expect(resolveEditorRuntimeFlags({ mode: 'test', search: '' })).toEqual({
-      debugMode: true,
-      enableCanvasTestHooks: true,
+      exposeExportCapture: true,
       useStrictMode: true,
     });
   });
 
-  it('enables debug mode from the explicit query parameter', () => {
-    expect(
-      resolveEditorRuntimeFlags({
-        mode: 'development',
-        search: '?bb-test=1',
-      }),
-    ).toEqual({
-      debugMode: true,
-      enableCanvasTestHooks: true,
-      useStrictMode: true,
-    });
-  });
-
-  it('disables strict mode and test hooks in optimized runtime', () => {
-    expect(resolveEditorRuntimeFlags({ mode: 'optimized', search: '' })).toEqual({
-      debugMode: false,
-      enableCanvasTestHooks: false,
+  it('offers the proof kit capture when the page asks with ?bb-test=1, in any mode', () => {
+    expect(resolveEditorRuntimeFlags({ mode: 'development', search: '?bb-test=1' }).exposeExportCapture).toBe(true);
+    expect(resolveEditorRuntimeFlags({ mode: 'optimized', search: '?bb-test=1' })).toEqual({
+      exposeExportCapture: true,
       useStrictMode: false,
     });
   });
 
-  it('keeps the test harness available when explicitly requested in optimized runtime', () => {
-    expect(
-      resolveEditorRuntimeFlags({
-        mode: 'optimized',
-        search: '?bb-test=1',
-      }),
-    ).toEqual({
-      debugMode: true,
-      enableCanvasTestHooks: true,
+  it('disables strict mode in optimized runtime', () => {
+    expect(resolveEditorRuntimeFlags({ mode: 'optimized', search: '' })).toEqual({
+      exposeExportCapture: false,
       useStrictMode: false,
     });
   });

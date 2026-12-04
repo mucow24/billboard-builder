@@ -18,8 +18,32 @@ export interface CanvasPointerEvent {
   isCanvasSurface?: boolean;
 }
 
+/**
+ * A node of the drawn scene, as the e2e test harness reads it
+ * (`testHarness/sceneReader.ts`): a Pixi Container fits it. Positions are in
+ * the renderer's global coordinates, which are CSS pixels from the canvas's
+ * top-left corner.
+ */
+export interface SceneNode {
+  label: string | null;
+  visible: boolean;
+  parent: SceneNode | null;
+  children: readonly SceneNode[];
+  getBounds(): { x: number; y: number; width: number; height: number };
+  toGlobal(point: { x: number; y: number }): { x: number; y: number };
+}
+
 /** Abstraction over the renderer's stage/application. */
 export interface CanvasRendererHandle {
+  /** The root of the drawn scene, once the renderer has started. Read by the e2e test harness only. */
+  getSceneRoot(): SceneNode | null;
+
+  /**
+   * The node a press at a viewport point would reach, by the renderer's own
+   * hit test, or null. Read by the e2e test harness only.
+   */
+  pickSceneNode(viewportPoint: { x: number; y: number }): SceneNode | null;
+
   /** The DOM element containing the canvas (for getBoundingClientRect). */
   getContainerElement(): HTMLElement | null;
 

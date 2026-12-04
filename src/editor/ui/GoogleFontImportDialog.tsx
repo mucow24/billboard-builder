@@ -1,37 +1,15 @@
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 
-import {
-  loadGoogleFontPreview,
-  releaseGoogleFontPreviews,
-} from '../fonts/googleFonts/googleFontPreview';
+import { releaseGoogleFontPreviews } from '../fonts/googleFonts/googleFontPreview';
 import { loadGoogleFontCatalog, type GoogleFontFamily } from '../fonts/googleFonts/googleFontsApi';
 import { searchGoogleFonts } from '../fonts/googleFonts/googleFontSearch';
-import {
-  describeGoogleFontVariant,
-  googleFontEntryName,
-  type GoogleFontVariant,
-} from '../fonts/googleFonts/googleFontVariants';
+import { googleFontEntryName, type GoogleFontVariant } from '../fonts/googleFonts/googleFontVariants';
+import { GoogleFontSpecimen } from './GoogleFontSpecimen';
+import { GoogleFontSuggestion } from './GoogleFontSuggestion';
 import { useModalDialog } from './useModalDialog';
 
 /** How many families the list of suggestions shows at most. */
 const MAX_SUGGESTIONS = 12;
-/**
- * How long a suggestion must stay in the list before its typeface is fetched:
- * while a name is being typed, the suggestions of each letter come and go.
- */
-const SUGGESTION_PREVIEW_DELAY_MS = 150;
-/** The line each style of the picked family is shown in. */
-const SPECIMEN_LINE = 'Sphinx of black quartz, judge my vow';
-/** What a family of a single style is shown in: it has the room for the digits too. */
-const SPECIMEN_TEXT = `${SPECIMEN_LINE} 0123456789`;
-
-const CATEGORY_LABELS: Readonly<Record<string, string>> = {
-  'sans-serif': 'Sans serif',
-  serif: 'Serif',
-  display: 'Display',
-  handwriting: 'Handwriting',
-  monospace: 'Monospace',
-};
 
 export interface GoogleFontImportRequest {
   family: string;
@@ -78,178 +56,6 @@ type ImportState =
 
 function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
-}
-
-function describeFamily(family: GoogleFontFamily, alreadyImported: boolean) {
-  const parts = [CATEGORY_LABELS[family.category] ?? family.category];
-  if (alreadyImported) {
-    parts.push('in your fonts');
-  } else if (family.variants.length > 1) {
-    parts.push(`${family.variants.length} styles`);
-  }
-  return parts.filter(Boolean).join(' · ');
-}
-
-/**
- * The CSS font family that previews `family`, once it has loaded; null until
- * then, and for good when it cannot be had. `text` is what will be shown in it.
- * Nothing is asked for until `delayMs` have passed, nor at all if the preview is
- * no longer wanted by then.
- */
-function useGoogleFontPreview(
-  id: string,
-  family: GoogleFontFamily,
-  variants: readonly GoogleFontVariant[],
-  text: string,
-  asRegular: boolean,
-  delayMs: number,
-) {
-  const [loaded, setLoaded] = useState<{ id: string; cssFamily: string } | null>(null);
-
-  useEffect(() => {
-    let wanted = true;
-    const timer = window.setTimeout(() => {
-      loadGoogleFontPreview({ id, family: family.family, variants, text, asRegular }).then(
-        (preview) => {
-          if (wanted) {
-            setLoaded({ id, cssFamily: preview.cssFamily });
-          }
-        },
-        () => {
-          // No preview: the text stays in the dialog's own font.
-        },
-      );
-    }, delayMs);
-    return () => {
-      wanted = false;
-      window.clearTimeout(timer);
-    };
-    // `variants` is the family's own list or a part of it: the id says which.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, family, text, asRegular, delayMs]);
-
-  return loaded?.id === id ? loaded.cssFamily : null;
-}
-
-function previewStyle(cssFamily: string | null) {
-  return cssFamily ? { fontFamily: `${JSON.stringify(cssFamily)}, sans-serif` } : undefined;
-}
-
-interface SuggestionProps {
-  active: boolean;
-  alreadyImported: boolean;
-  family: GoogleFontFamily;
-  id: string;
-  onHover: () => void;
-  onPick: () => void;
-}
-
-/** One suggested family, its name set in the family itself. */
-function Suggestion({ active, alreadyImported, family, id, onHover, onPick }: SuggestionProps) {
-  // A family without a regular style is shown in the first style it has.
-  const variant =
-    family.variants.find((entry) => entry.weight === 400 && !entry.italic) ?? family.variants[0];
-  const previewVariants = useMemo(() => [variant], [variant]);
-  const cssFamily = useGoogleFontPreview(
-    `name:${family.family}`,
-    family,
-    previewVariants,
-    family.family,
-    true,
-    SUGGESTION_PREVIEW_DELAY_MS,
-  );
-
-  return (
-    <div
-      id={id}
-      aria-selected={active}
-      className={active ? 'google-font-suggestion active' : 'google-font-suggestion'}
-      data-preview-ready={cssFamily !== null}
-      role="option"
-      // Keeps the focus in the text box, so that typing carries on.
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={onPick}
-      onPointerMove={onHover}
-    >
-      <span className="google-font-suggestion-name" style={previewStyle(cssFamily)}>
-        {family.family}
-      </span>
-      <span className="google-font-suggestion-detail">
-        {describeFamily(family, alreadyImported)}
-      </span>
-    </div>
-  );
-}
-
-interface SpecimenProps {
-  /** The styles that cannot be added, because a bundled font has their name. */
-  bundledKeys: ReadonlySet<string>;
-  checkedKeys: ReadonlySet<string>;
-  disabled: boolean;
-  family: GoogleFontFamily;
-  onToggle: (key: string) => void;
-}
-
-/** The picked family: a line of text in each of its styles, each with a box to leave it out. */
-function Specimen({ bundledKeys, checkedKeys, disabled, family, onToggle }: SpecimenProps) {
-  const cssFamily = useGoogleFontPreview(
-    `specimen:${family.family}`,
-    family,
-    family.variants,
-    SPECIMEN_TEXT,
-    false,
-    0,
-  );
-  const single = family.variants.length === 1;
-
-  return (
-    <div
-      className={single ? 'google-font-specimen single' : 'google-font-specimen'}
-      data-preview-ready={cssFamily !== null}
-      data-testid="google-font-specimen"
-    >
-      {family.variants.map((variant) => {
-        const label = describeGoogleFontVariant(variant);
-        const sample = (
-          <span
-            className="google-font-specimen-sample"
-            style={{
-              ...previewStyle(cssFamily),
-              fontStyle: variant.italic ? 'italic' : 'normal',
-              fontWeight: variant.weight,
-            }}
-          >
-            {single ? SPECIMEN_TEXT : SPECIMEN_LINE}
-          </span>
-        );
-
-        if (single) {
-          return (
-            <div key={variant.key} className="google-font-specimen-row">
-              {sample}
-            </div>
-          );
-        }
-        const bundled = bundledKeys.has(variant.key);
-        return (
-          <label
-            key={variant.key}
-            className={bundled ? 'google-font-specimen-row bundled' : 'google-font-specimen-row'}
-            title={bundled ? 'Already a bundled font' : undefined}
-          >
-            <input
-              type="checkbox"
-              checked={checkedKeys.has(variant.key)}
-              disabled={disabled || bundled}
-              onChange={() => onToggle(variant.key)}
-            />
-            <span className="google-font-specimen-label">{label}</span>
-            {sample}
-          </label>
-        );
-      })}
-    </div>
-  );
 }
 
 /**
@@ -538,7 +344,7 @@ export function GoogleFontImportDialog({
               aria-label="Matching fonts"
             >
               {suggestions.map((family, index) => (
-                <Suggestion
+                <GoogleFontSuggestion
                   key={family.family}
                   id={`${listId}-${index}`}
                   active={family === activeSuggestion}
@@ -556,7 +362,7 @@ export function GoogleFontImportDialog({
         </div>
 
         {picked ? (
-          <Specimen
+          <GoogleFontSpecimen
             key={picked.family}
             bundledKeys={pickedBundledKeys}
             checkedKeys={checkedKeys}

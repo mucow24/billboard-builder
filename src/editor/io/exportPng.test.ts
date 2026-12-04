@@ -13,6 +13,8 @@ describe('downloadCanvasAsPng', () => {
       .mockImplementation((tagName: string) => (tagName === 'a' ? anchor : originalCreateElement(tagName)));
 
     const handle: CanvasRendererHandle = {
+      getSceneRoot: () => null,
+      pickSceneNode: () => null,
       getContainerElement: vi.fn(() => null),
       getPointerPosition: vi.fn(() => null),
       exportToDataURL: vi.fn(async () => 'data:image/png;base64,abc123'),
@@ -69,6 +71,8 @@ describe('copyCanvasToClipboard', () => {
     (globalThis as { ClipboardItem?: unknown }).ClipboardItem = ClipboardItemMock;
 
     const handle: CanvasRendererHandle = {
+      getSceneRoot: () => null,
+      pickSceneNode: () => null,
       getContainerElement: vi.fn(() => null),
       getPointerPosition: vi.fn(() => null),
       exportToDataURL: vi.fn(async () => 'data:image/png;base64,abc123'),

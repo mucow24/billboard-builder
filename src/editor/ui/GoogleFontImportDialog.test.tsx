@@ -9,6 +9,7 @@ import {
   type GoogleFontImportRequest,
   type GoogleFontImportResult,
 } from './GoogleFontImportDialog';
+import { findNestedInteractive } from '../../test/nestedInteractive';
 
 const { mockLoadCatalog, mockLoadPreview, mockReleasePreviews } = vi.hoisted(() => ({
   mockLoadCatalog: vi.fn(),
@@ -285,6 +286,20 @@ describe('GoogleFontImportDialog', () => {
     await user.click(suggestion('Play'));
     expect(screen.getByRole('status')).toHaveTextContent('Play is already a bundled font.');
     expect(screen.getByRole('button', { name: 'Add font' })).toBeDisabled();
+  });
+
+  it('holds no control inside another, in the suggestions or in the specimen', async () => {
+    const user = userEvent.setup();
+    const { input } = renderDialog();
+    const dialog = screen.getByRole('dialog', { name: 'Import font from Google' });
+
+    await user.type(input, 'play');
+    expect(screen.getAllByRole('option')).not.toHaveLength(0);
+    expect(findNestedInteractive(dialog)).toEqual([]);
+
+    await user.click(suggestion('Playfair Display'));
+    expect(screen.getAllByRole('checkbox')).not.toHaveLength(0);
+    expect(findNestedInteractive(dialog)).toEqual([]);
   });
 
   it('goes back to the suggestions when the name is edited', async () => {

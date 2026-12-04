@@ -1,0 +1,116 @@
+# Selection: image
+[image] "Image"
+  mirrorHorizontal "Mirror" custom
+    shows {"disabled":false,"mixed":false,"value":false}
+    settings {"tooltip":"Flip the image left to right."}
+    commit true to image: {"mirrorHorizontal":true,"sourceTransform":{"height":180,"rotation":0,"width":360,"x":-20,"y":0}}
+    commit false to image: {"mirrorHorizontal":false}
+  preserveAspectRatio "Preserve aspect ratio" boolean
+    shows {"disabled":false,"mixed":false,"value":false}
+    settings {"tooltip":"Keep the image's proportions however it is resized: by its handles on the canvas, with a group, or by typing a width or height. The lock beside W and H is this same setting."}
+    commit true to image: {"preserveAspectRatio":true}
+    commit false to image: {"preserveAspectRatio":false}
+  brightness "Brightness" number
+    shows {"disabled":false,"mixed":false,"value":120}
+    settings {"digits":0,"max":200,"min":0,"slider":true,"sliderDetentThreshold":3,"sliderDetentValue":100,"tooltip":"Lighten or darken the image. 100 leaves it unchanged."}
+    commit 0 to image: {"adjustments":{"brightness":0,"contrast":40,"tintColor":"#ff00aa","tintStrength":25}}
+    commit 100 to image: {"adjustments":{"brightness":100,"contrast":40,"tintColor":"#ff00aa","tintStrength":25}}
+    commit 200 to image: {"adjustments":{"brightness":200,"contrast":40,"tintColor":"#ff00aa","tintStrength":25}}
+  contrast "Contrast" number
+    shows {"disabled":false,"mixed":false,"value":40}
+    settings {"digits":0,"max":100,"min":0,"slider":true,"sliderDetentThreshold":2,"sliderDetentValue":50,"tooltip":"Difference between light and dark areas. 50 leaves the image unchanged."}
+    commit 0 to image: {"adjustments":{"brightness":120,"contrast":0,"tintColor":"#ff00aa","tintStrength":25}}
+    commit 50 to image: {"adjustments":{"brightness":120,"contrast":50,"tintColor":"#ff00aa","tintStrength":25}}
+    commit 100 to image: {"adjustments":{"brightness":120,"contrast":100,"tintColor":"#ff00aa","tintStrength":25}}
+  opacity "Opacity" number
+    shows {"disabled":false,"mixed":false,"value":0.8}
+    settings {"digits":1,"max":1,"min":0,"slider":true,"step":0.1,"tooltip":"Transparency of the image, from 0 (invisible) to 1 (solid)."}
+    commit 0 to image: {"opacity":0}
+    commit 0.5 to image: {"opacity":0.5}
+    commit 1 to image: {"opacity":1}
+  tintColor "Tint color" color
+    shows {"disabled":false,"mixed":false,"value":"#ff00aa"}
+    settings {"tooltip":"Color blended over the image. Has no effect while Tint strength is 0."}
+    commit "#123456" to image: {"adjustments":{"brightness":120,"contrast":40,"tintColor":"#123456","tintStrength":25}}
+    commit "#abcdef80" to image: {"adjustments":{"brightness":120,"contrast":40,"tintColor":"#abcdef80","tintStrength":25}}
+  tintStrength "Tint strength" number
+    shows {"disabled":false,"mixed":false,"value":25}
+    settings {"digits":0,"max":100,"min":0,"slider":true,"tooltip":"How strongly the tint color covers the image, from 0 (none) to 100 (solid color)."}
+    commit 0 to image: {"adjustments":{"brightness":120,"contrast":40,"tintColor":"#ff00aa","tintStrength":0}}
+    commit 50 to image: {"adjustments":{"brightness":120,"contrast":40,"tintColor":"#ff00aa","tintStrength":50}}
+    commit 100 to image: {"adjustments":{"brightness":120,"contrast":40,"tintColor":"#ff00aa","tintStrength":100}}
+  resetCrop "Reset crop" custom
+    shows {"disabled":false,"mixed":false,"value":true}
+    settings {"tooltip":"Undo the crop: fit the whole image into its current box, stretching it if the box has different proportions. Only available while the image is cropped."}
+    commit true to image: {"crop":{"height":360,"width":640,"x":0,"y":0},"sourceTransform":{"height":180,"rotation":0,"width":320,"x":0,"y":0}}
+[geometry] "Geometry"
+  x "X" number
+    shows {"disabled":false,"mixed":false,"value":60}
+    settings {"digits":1,"step":0.1,"tooltip":"Horizontal position of the item's top-left corner, in pixels from the left edge of the canvas."}
+    commit 0 to image: {"x":0}
+    commit 37.5 to image: {"x":37.5}
+    commit 250 to image: {"x":250}
+  y "Y" number
+    shows {"disabled":false,"mixed":false,"value":40}
+    settings {"digits":1,"step":0.1,"tooltip":"Vertical position of the item's top-left corner, in pixels from the top edge of the canvas."}
+    commit 0 to image: {"y":0}
+    commit 37.5 to image: {"y":37.5}
+    commit 250 to image: {"y":250}
+  dimensions "Dimensions" custom
+    shows {"disabled":false,"mixed":false,"parts":{"height":{"mixed":false,"value":180},"isImage":{"mixed":false,"value":true},"lockAspectRatio":{"mixed":false,"value":false},"originalHeight":{"mixed":false,"value":360},"originalWidth":{"mixed":false,"value":640},"scaleX":{"mixed":false,"value":1},"scaleY":{"mixed":false,"value":1}},"value":320}
+    settings {}
+    commit {"kind":"absWidth","value":300} to image: {"scaleX":1,"sourceTransform":{"height":180,"rotation":0,"width":337.5,"x":-18.75,"y":0},"width":300}
+    commit {"kind":"absHeight","value":150} to image: {"height":150,"scaleY":1,"sourceTransform":{"height":150,"rotation":0,"width":360,"x":-20,"y":0}}
+    commit {"kind":"pctWidth","value":50} to image: {"scaleX":0.5,"sourceTransform":{"height":180,"rotation":0,"width":180,"x":-10,"y":0}}
+    commit {"kind":"pctHeight","value":200} to image: {"scaleY":2,"sourceTransform":{"height":360,"rotation":0,"width":360,"x":-20,"y":0}}
+    commit {"kind":"setLock","value":true} to image: {"preserveAspectRatio":true}
+    commit {"kind":"setLock","value":false} to image: {"preserveAspectRatio":false}
+    commit {"kind":"resetOriginal"} to image: {"height":360,"scaleX":1,"scaleY":1,"sourceTransform":{"height":360,"rotation":0,"width":640,"x":0,"y":0},"width":640}
+  rotation "Rotation" number
+    shows {"disabled":false,"mixed":false,"value":0}
+    settings {"digits":0,"max":180,"min":-180,"slider":true,"sliderDetentThreshold":5,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"Angle of the item in degrees, turning around its center. Positive values turn clockwise."}
+    commit -180 to image: {"rotation":-180,"x":380,"y":220}
+    commit 0 to image: {"rotation":0,"x":60,"y":40}
+    commit 180 to image: {"rotation":180,"x":380,"y":220}
+    commit 360 to image: {"rotation":360,"x":60,"y":40}
+[blur] "Blur"
+  blurRadius "Radius" number
+    shows {"disabled":false,"mixed":false,"value":3}
+    settings {"digits":0,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How much the item is blurred, in pixels. 0 is sharp."}
+    commit 0 to image: {"blurRadius":0}
+    commit 50 to image: {"blurRadius":50}
+    commit 100 to image: {"blurRadius":100}
+    commit 200 to image: {"blurRadius":200}
+[shadow] "Shadow"
+  opacity "Opacity" number
+    shows {"disabled":false,"mixed":false,"value":0.4}
+    settings {"digits":1,"max":1,"min":0,"slider":true,"step":0.1,"tooltip":"Transparency of the shadow, from 0 (no shadow) to 1 (solid)."}
+    commit 0 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0}}
+    commit 0.5 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.5}}
+    commit 1 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":1}}
+  color "Color" color
+    shows {"disabled":false,"mixed":false,"value":"#102030"}
+    settings {"tooltip":"Color of the drop shadow."}
+    commit "#123456" to image: {"shadow":{"blur":6,"color":"#123456","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit "#abcdef80" to image: {"shadow":{"blur":6,"color":"#abcdef80","offsetX":4,"offsetY":-3,"opacity":0.4}}
+  blur "Blur Radius" number
+    shows {"disabled":false,"mixed":false,"value":6}
+    settings {"digits":1,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How soft the shadow's edge is, in pixels. 0 gives a hard edge."}
+    commit 0 to image: {"shadow":{"blur":0,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 50 to image: {"shadow":{"blur":50,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 100 to image: {"shadow":{"blur":100,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+    commit 200 to image: {"shadow":{"blur":200,"color":"#102030","offsetX":4,"offsetY":-3,"opacity":0.4}}
+  offsetX "Offset X" number
+    shows {"disabled":false,"mixed":false,"value":4}
+    settings {"digits":1,"max":100,"min":-100,"slider":true,"sliderDetentThreshold":2,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"How far the shadow sits to the right of the item, in pixels. Negative values move it left."}
+    commit -100 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":-100,"offsetY":-3,"opacity":0.4}}
+    commit 0 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":0,"offsetY":-3,"opacity":0.4}}
+    commit 100 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":100,"offsetY":-3,"opacity":0.4}}
+    commit 200 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":200,"offsetY":-3,"opacity":0.4}}
+  offsetY "Offset Y" number
+    shows {"disabled":false,"mixed":false,"value":-3}
+    settings {"digits":1,"max":100,"min":-100,"slider":true,"sliderDetentThreshold":2,"sliderDetentValue":0,"step":1,"textMax":"Infinity","textMin":"-Infinity","tooltip":"How far the shadow sits below the item, in pixels. Negative values move it up."}
+    commit -100 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":-100,"opacity":0.4}}
+    commit 0 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":0,"opacity":0.4}}
+    commit 100 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":100,"opacity":0.4}}
+    commit 200 to image: {"shadow":{"blur":6,"color":"#102030","offsetX":4,"offsetY":200,"opacity":0.4}}
