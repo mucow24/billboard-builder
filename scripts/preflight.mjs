@@ -18,6 +18,7 @@
  */
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const root = resolve(import.meta.dirname, "..");
 
@@ -160,7 +161,10 @@ async function interrupted() {
   process.exit(130);
 }
 
-if (import.meta.main) {
+// Run when executed, not when imported by the tests. (import.meta.main only
+// exists from Node 24.2; engines allows any 24.x, and a gate that silently
+// ran nothing would pass.)
+if (resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {
   for (const signal of ["SIGINT", "SIGTERM", "SIGBREAK"]) process.on(signal, interrupted);
   runGate(process.argv.slice(2)).then(
     (code) => process.exit(code),
