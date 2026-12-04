@@ -35,6 +35,8 @@ function errorMessage() {
 
 function rendererHandle(exportToDataURL: CanvasRendererHandle['exportToDataURL']): CanvasRendererHandle {
   return {
+    getSceneRoot: () => null,
+    pickSceneNode: () => null,
     getContainerElement: () => null,
     getPointerPosition: () => null,
     exportToDataURL,

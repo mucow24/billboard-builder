@@ -1,6 +1,9 @@
 export interface EditorRuntimeFlags {
-  debugMode: boolean;
-  enableCanvasTestHooks: boolean;
+  /**
+   * Offer the proof kit's capture on `window.__BB_TEST__` (docs/proof-kit.md):
+   * in Vitest, or when the page is opened with `?bb-test=1`.
+   */
+  exposeExportCapture: boolean;
   useStrictMode: boolean;
 }
 
@@ -13,16 +16,10 @@ function normalizeSearch(search = '') {
   return search.startsWith('?') ? search.slice(1) : search;
 }
 
-export function resolveEditorRuntimeFlags({
-  mode,
-  search,
-}: ResolveEditorRuntimeFlagsArgs): EditorRuntimeFlags {
+export function resolveEditorRuntimeFlags({ mode, search }: ResolveEditorRuntimeFlagsArgs): EditorRuntimeFlags {
   const params = new URLSearchParams(normalizeSearch(search));
-  const isTestHarnessMode = mode === 'test' || params.get('bb-test') === '1';
-
   return {
-    debugMode: isTestHarnessMode,
-    enableCanvasTestHooks: isTestHarnessMode,
+    exposeExportCapture: mode === 'test' || params.get('bb-test') === '1',
     useStrictMode: mode !== 'optimized',
   };
 }

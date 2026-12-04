@@ -36,7 +36,15 @@ const workers =
 // the font menu of a build that has a key. No spec reaches Google with it; the
 // specs that open the dialog answer its requests themselves (see
 // e2e/support/googleFonts.ts).
-const playwrightEnv: Record<string, string> = { ...process.env, VITE_GOOGLE_FONTS_API_KEY: 'e2e-placeholder-key' };
+//
+// VITE_BB_TEST=1 compiles the read-only test harness (window.__BB_TEST__.state
+// and .point, src/editor/rendering/testHarness) into the build under test;
+// no other build has it (scripts/check-bundle.mjs, run by `npm run build`).
+const playwrightEnv: Record<string, string> = {
+  ...process.env,
+  VITE_GOOGLE_FONTS_API_KEY: 'e2e-placeholder-key',
+  VITE_BB_TEST: '1',
+};
 
 // Playwright child processes set FORCE_COLOR, which makes Node warn if NO_COLOR is inherited too.
 delete playwrightEnv.NO_COLOR;

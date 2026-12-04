@@ -148,7 +148,6 @@ export const sizeLimits = [
 export const sizeDebt = [
   'src/editor/ui/GoogleFontImportDialog.tsx', // 361 of 300. TEMPORARY until 5.3: D6 moved three components out; the dialog itself needs a real split.
   'src/editor/rendering/stage/PixiItemLayer.tsx', // 1,170 of 500. TEMPORARY until 4.2.
-  'src/editor/rendering/stage/canvasTestApi.ts', // 534 of 500. TEMPORARY until C5.
   'src/editor/rendering/interaction/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.
   'src/editor/rendering/interaction/interactionGeometry.test.ts', // 1,213 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
 ];

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 
 import type {
   CanvasItem,
@@ -7,12 +7,10 @@ import type {
 import type { CanvasRendererHandle } from './renderer/canvasRendererTypes';
 import { useCanvasInteractionSession } from './interaction/useCanvasInteractionSession';
 import { PixiCanvasScene } from './stage/PixiCanvasScene';
-import { CanvasTestHooks } from './stage/CanvasTestHooks';
 import { CanvasViewportHud } from './stage/CanvasViewportHud';
 import { buildStageDerivedState } from './stage/stageDerived';
 import { buildStageSceneHandlers } from './stage/stageHandlers';
 import { resolveHoverOutline } from './stage/hoverOutline';
-import { useCanvasDebugSnapshot } from './stage/useCanvasDebugSnapshot';
 import { useLatestCallbacks } from './stage/useLatestCallbacks';
 import type { ItemPressMode } from './stage/PixiItemLayer';
 import { useCanvasViewport, type FitObstructionRefs } from './stage/useCanvasViewport';
@@ -20,12 +18,13 @@ import { useSettledZoom } from './stage/useSettledZoom';
 import { toOverlayStyle } from './stage/viewportMath';
 import { useEditorStore } from '../state/store';
 
-/** A stable do-nothing callback for when debug mode is off. */
-const NOOP = () => {};
+// The read-only e2e test harness, in a chunk of its own that only a build with
+// the switch on has (see `__BB_TEST_HARNESS__` in vite.config.ts).
+const TestHarness = __BB_TEST_HARNESS__ ? lazy(() => import('./testHarness/TestHarness')) : null;
 
 export interface CanvasStageProps {
-  debugMode?: boolean;
-  showCanvasTestHooks?: boolean;
+  // Offers the proof kit's capture on `window.__BB_TEST__` (docs/proof-kit.md).
+  exposeExportCapture?: boolean;
   showExportBoundsCue?: boolean;
   guides: GuideLine[];
   onGuidesChange: (guides: GuideLine[]) => void;
@@ -54,8 +53,7 @@ function commitFocusedField(event: React.PointerEvent<HTMLElement>) {
 }
 
 export function CanvasStage({
-  debugMode = false,
-  showCanvasTestHooks = false,
+  exposeExportCapture = false,
   showExportBoundsCue = false,
   guides,
   onGuidesChange,
@@ -95,7 +93,6 @@ export function CanvasStage({
     [dispatch],
   );
 
-  const [lastTestHookEvent, setLastTestHookEvent] = useState<string | null>(null);
   const [rendererReady, setRendererReady] = useState(false);
 
   // The item under the pointer, as the item layer reports it. It changes only
@@ -127,7 +124,6 @@ export function CanvasStage({
   });
 
   const {
-    beginGroupDrag,
     beginGroupResize,
     beginGroupRotate,
     commitCropSession,
@@ -208,13 +204,8 @@ export function CanvasStage({
     cropHandleViewportPoints,
     groupHandleViewportPoints,
     groupOverlayFrame,
-    groupOverlayViewportRect,
     groupRotaterViewportPoint,
-    marqueeViewportRect,
-    selectedItemViewportRect,
-    selectedLineHandleRects,
-    selectedShapeHandleRects,
-    showGroupInteractionHooks,
+    showGroupSelection,
   } = buildStageDerivedState({
     activeTool,
     canvasBounds,
@@ -311,7 +302,7 @@ export function CanvasStage({
         ref={stageRef}
         activeTool={activeTool}
         onRendererReady={() => setRendererReady(true)}
-        exposeExportCapture={debugMode}
+        exposeExportCapture={exposeExportCapture}
         beginCropFullResize={sceneHandlers.beginCropFullResize}
         beginCropFullRotate={sceneHandlers.beginCropFullRotate}
         beginCropPan={sceneHandlers.beginCropPan}
@@ -346,7 +337,7 @@ export function CanvasStage({
         hideTransformHandles={hideTransformHandles}
         session={session as never}
         showFocusVeil={showExportBoundsCue}
-        showGroupSelection={showGroupInteractionHooks}
+        showGroupSelection={showGroupSelection}
         size={viewport.viewportSize}
 
         spacebarHeld={viewport.spacebarHeld}
@@ -363,163 +354,35 @@ export function CanvasStage({
           style={toOverlayStyle(viewport.zoomBox)}
         />
       ) : null}
-      {debugMode ? (
-        <CanvasStageDebug
-          beginGroupDrag={beginGroupDrag}
-          beginGroupResize={beginGroupResize}
-          beginGroupRotate={beginGroupRotate}
-          cropFullImageHandleViewportPoints={cropFullImageHandleViewportPoints}
-          cropFullImageRotaterViewportPoint={cropFullImageRotaterViewportPoint}
-          cropHandleViewportPoints={cropHandleViewportPoints}
-          cropSession={cropSession as never}
-          groupHandleViewportPoints={groupHandleViewportPoints}
-          groupOverlayFrame={groupOverlayFrame}
-          guideCount={guides.length}
-          groupOverlayViewportRect={groupOverlayViewportRect}
-          groupRotaterViewportPoint={groupRotaterViewportPoint}
-          lastTestHookEvent={lastTestHookEvent}
-          lastDrilldownSource={lastDrilldownSource}
-          marqueeViewportRect={marqueeViewportRect}
-          pan={viewport.pan}
-          previewItem={previewItem}
-          rasterZoom={rasterZoom}
-          renderedItems={renderedItems}
-          renderedSelectedItems={renderedSelectedItems}
-          selectedDocumentItem={selectedDocumentItem}
-          selectedNodeIds={selectedNodeIds}
-          selectedItemViewportRect={selectedItemViewportRect}
-          selectedLineHandleRects={selectedLineHandleRects}
-          selectedRenderedItem={selectedRenderedItem}
-          selectedShapeHandleRects={selectedShapeHandleRects}
-          session={session as never}
-          rendererReady={rendererReady}
-          showGroupInteractionHooks={showGroupInteractionHooks}
-          stageRef={stageRef}
-          startPanDrag={viewport.startPanDrag}
-          subgroupOutlineFrames={subgroupOutlineFrames}
-          viewportRef={viewport.viewportRef}
-          viewportSize={viewport.viewportSize}
-          zoom={viewport.zoom}
-        />
-      ) : null}
-      {showCanvasTestHooks ? (
-        <CanvasTestHooks
-          beginCropFullResize={beginCropFullResize}
-          beginCropFullRotate={beginCropFullRotate}
-          beginCropPan={beginCropPan}
-          beginCropResize={beginCropResize}
-          beginGroupDrag={beginGroupDrag}
-          beginGroupResize={beginGroupResize}
-          beginGroupRotate={beginGroupRotate}
-          beginPolygonVertexHandle={beginPolygonVertexHandle}
-          beginResize={beginResize}
-          beginRotate={beginRotate}
-          cropFullImageHandleViewportPoints={cropFullImageHandleViewportPoints}
-          cropFullImageRotaterViewportPoint={cropFullImageRotaterViewportPoint}
-          cropHandleViewportPoints={cropHandleViewportPoints}
-          cropSession={cropSession as never}
-          getViewportPointerFromClient={viewport.getViewportPointerFromClient}
-          groupHandleViewportPoints={groupHandleViewportPoints}
-          groupOverlayFrame={groupOverlayFrame}
-          groupOverlayViewportRect={groupOverlayViewportRect}
-          groupRotaterViewportPoint={groupRotaterViewportPoint}
-          handleItemPointerDown={handleItemPointerDown}
-          marqueeViewportRect={marqueeViewportRect}
-          onTestEvent={debugMode ? setLastTestHookEvent : NOOP}
-          selectedItemViewportRect={selectedItemViewportRect}
-          selectedLineHandleRects={selectedLineHandleRects}
-          selectedRenderedItem={selectedRenderedItem}
-          selectedShapeHandleRects={selectedShapeHandleRects}
-          session={session as never}
-          showGroupInteractionHooks={showGroupInteractionHooks}
-          spacebarHeld={viewport.spacebarHeld}
-          startPanDrag={viewport.startPanDrag}
-          toCanvasPointer={viewport.toCanvasPointer}
-          toViewportRect={viewport.toViewportRect}
-        />
+      {TestHarness ? (
+        <Suspense fallback={null}>
+          <TestHarness
+            cropFullImageHandleViewportPoints={cropFullImageHandleViewportPoints}
+            cropFullImageRotaterViewportPoint={cropFullImageRotaterViewportPoint}
+            cropHandleViewportPoints={cropHandleViewportPoints}
+            cropSession={cropSession as never}
+            groupHandleViewportPoints={groupHandleViewportPoints}
+            groupOverlayFrame={groupOverlayFrame}
+            groupRotaterViewportPoint={groupRotaterViewportPoint}
+            guideCount={guides.length}
+            lastDrilldownSource={lastDrilldownSource}
+            pan={viewport.pan}
+            previewItem={previewItem}
+            rasterZoom={rasterZoom}
+            renderedItems={renderedItems}
+            renderedSelectedItems={renderedSelectedItems}
+            rendererReady={rendererReady}
+            selectedDocumentItem={selectedDocumentItem}
+            selectedNodeIds={selectedNodeIds}
+            session={session as never}
+            stageRef={stageRef}
+            subgroupOutlineFrames={subgroupOutlineFrames}
+            viewportSize={viewport.viewportSize}
+            zoom={viewport.zoom}
+          />
+        </Suspense>
       ) : null}
     </div>
   );
 }
 
-function CanvasStageDebug({
-  beginGroupDrag,
-  beginGroupResize,
-  beginGroupRotate,
-  cropFullImageHandleViewportPoints,
-  cropFullImageRotaterViewportPoint,
-  cropHandleViewportPoints,
-  cropSession,
-  groupHandleViewportPoints,
-  groupOverlayFrame,
-  groupOverlayViewportRect,
-  groupRotaterViewportPoint,
-  lastTestHookEvent,
-  lastDrilldownSource,
-  marqueeViewportRect,
-  pan,
-  previewItem,
-  rasterZoom,
-  renderedItems,
-  renderedSelectedItems,
-  selectedDocumentItem,
-  selectedNodeIds,
-  selectedItemViewportRect,
-  selectedLineHandleRects,
-  rendererReady,
-  selectedRenderedItem,
-  selectedShapeHandleRects,
-  session,
-  showGroupInteractionHooks,
-  stageRef,
-  startPanDrag,
-  subgroupOutlineFrames,
-  viewportRef,
-  viewportSize,
-  zoom,
-  guideCount,
-}: Parameters<typeof useCanvasDebugSnapshot>[0] & { guideCount: number }) {
-  const debugInfo = useCanvasDebugSnapshot({
-    beginGroupDrag,
-    beginGroupResize,
-    beginGroupRotate,
-    cropFullImageHandleViewportPoints,
-    cropFullImageRotaterViewportPoint,
-    cropHandleViewportPoints,
-    cropSession,
-    groupHandleViewportPoints,
-    groupOverlayFrame,
-    groupOverlayViewportRect,
-    groupRotaterViewportPoint,
-    lastTestHookEvent,
-    marqueeViewportRect,
-    pan,
-    previewItem,
-    rasterZoom,
-    renderedItems,
-    renderedSelectedItems,
-    rendererReady,
-    selectedDocumentItem,
-    lastDrilldownSource,
-    selectedNodeIds,
-    selectedItemViewportRect,
-    selectedLineHandleRects,
-    selectedRenderedItem,
-    selectedShapeHandleRects,
-    session,
-    showGroupInteractionHooks,
-    stageRef,
-    startPanDrag,
-    subgroupOutlineFrames,
-    viewportRef,
-    viewportSize,
-    zoom,
-  });
-
-  return (
-    <div className="canvas-debug" aria-hidden="true">
-      <pre data-testid="stage-debug">{JSON.stringify(debugInfo)}</pre>
-      <pre data-testid="guide-count">{guideCount}</pre>
-    </div>
-  );
-}

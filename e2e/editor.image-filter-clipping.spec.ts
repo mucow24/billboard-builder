@@ -1,15 +1,10 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  canvasPointsToPage,
-  createImageFixture,
-  createProjectDocument,
-  exportPngPixels,
-  openFreshEditor,
-  readStageDebug,
-  uploadProject,
-} from './support/editor';
+import { createImageFixture, createProjectDocument } from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { exportPngPixels, uploadProject } from './support/files';
+import { canvasPointsToPage, readState } from './support/harness';
 
 // An image's colour adjustments (brightness, contrast, tint) are Pixi filters
 // on its sprite, inside the blur and drop-shadow filters of the item around
@@ -45,15 +40,7 @@ async function screenPixels(page: Page, points: Array<{ x: number; y: number }>)
   const screenshot = await page.screenshot({ scale: 'css' });
   return page.evaluate(
     async ({ base64, samplePoints }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${base64}`;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('no 2d context');
-      context.drawImage(image, 0, 0);
+      const context = await window.__bbDecodeImage!(`data:image/png;base64,${base64}`);
       return samplePoints.map(({ x, y }) => {
         const [r, g, b] = context.getImageData(Math.round(x), Math.round(y), 1, 1).data;
         return { r, g, b };
@@ -87,7 +74,7 @@ test.describe('adjusted images under a blur or a drop shadow', () => {
     // At 100%, pan until the image's left 300 pixels, x 100..400, are past the
     // left edge of the canvas view: the part that casts the shadow at x 625.
     await page.getByRole('button', { name: 'Set zoom to 100%' }).click();
-    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBe(1);
+    await expect.poll(async () => (await readState(page)).viewport.zoom).toBe(1);
     const stage = await page.getByTestId('canvas-stage-root').boundingBox();
     if (!stage) throw new Error('no canvas stage');
     const middle = { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 };

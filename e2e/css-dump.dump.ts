@@ -14,7 +14,6 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 
 import {
-  addGenerator,
   createEllipseFixture,
   createGroupedProjectDocument,
   createGroupNodeFixture,
@@ -24,14 +23,16 @@ import {
   createPolygonFixture,
   createRectangleFixture,
   createTextFixture,
-  openEditorWithSavedCanvas,
+} from './support/fixtures';
+import { openEditorWithSavedCanvas, waitForBundledFonts } from './support/startup';
+import {
+  addGenerator,
   openFavoritesTab,
   openLayersTab,
   openLibrary,
   openPropertiesTab,
   openToolbarPopover,
-  waitForBundledFonts,
-} from './support/editor';
+} from './support/panels';
 import { mockGoogleFonts } from './support/googleFonts';
 import { expect, test } from './support/test';
 

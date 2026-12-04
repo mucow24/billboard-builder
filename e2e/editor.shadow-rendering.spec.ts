@@ -4,20 +4,17 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  captureDownload,
-  clickToolbarPopoverItem,
   createGroupedProjectDocument,
   createGroupNodeFixture,
   createImageFixture,
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
-  exportPngPixels,
-  openFreshEditor,
-  readStageDebug,
-  uploadProject,
-  waitForBundledFonts,
-} from './support/editor';
+} from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { clickToolbarPopoverItem } from './support/panels';
+import { captureDownload, exportPngPixels, uploadProject } from './support/files';
+import { readState } from './support/harness';
 
 /**
  * Drop shadows as the canvas draws them, read back from Export > PNG, the
@@ -41,15 +38,7 @@ async function darkestIn(page: Page, boxes: Box[]): Promise<number[]> {
   await fs.writeFile(test.info().outputPath('export.png'), png);
   return page.evaluate(
     async ({ base64, regions }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${base64}`;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('no 2d context');
-      context.drawImage(image, 0, 0);
+      const context = await window.__bbDecodeImage!(`data:image/png;base64,${base64}`);
       return regions.map((box) => {
         const { data } = context.getImageData(box.left, box.top, box.right - box.left, box.bottom - box.top);
         let darkest = 255;
@@ -67,7 +56,7 @@ test.describe('Drop shadow', () => {
   // Bug #26: the shadow filter of shapes, images and generators took its
   // offset in screen axes, so it stayed put while the item turned; a text's
   // shadow, and the SVG export's, turn with the item.
-  test('turns with a rotated shape, image or grouped item', async ({ page }) => {
+  test('PI-11b turns with a rotated shape, image or grouped item', async ({ page }) => {
     // Falling 40 px "down" in each item's own axes: turned 90 degrees, that
     // is 40 px to the item's left on the canvas.
     const shadow = { color: '#000000', blur: 0, offsetX: 0, offsetY: 40, opacity: 1 };
@@ -101,7 +90,7 @@ test.describe('Drop shadow', () => {
         background: '#ffffffff',
       }),
     );
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(3);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(3);
 
     // Beside each item on its left, and just below it.
     const samples = [
@@ -126,7 +115,7 @@ test.describe('Drop shadow', () => {
   // Bug #27: every canvas path drew the shadow with Opacity alone and dropped
   // the colour's own alpha, so a see-through colour came out fully opaque.
   // The SVG export multiplies the two.
-  test('draws a see-through shadow colour see-through, for shapes and every kind of text', async ({ page }) => {
+  test('PI-11a draws a see-through shadow colour see-through, for shapes and every kind of text', async ({ page }) => {
     // Black at 20%, Opacity 1, falling 120 px below each item and clear of it.
     const shadow = { color: '#00000033', blur: 0, offsetX: 0, offsetY: 120, opacity: 1 };
     const text = { fontFamily: 'Barlow', fontSize: 70, fill: '#ff0000', width: 240, height: 100, shadow };

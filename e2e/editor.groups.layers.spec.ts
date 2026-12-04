@@ -1,28 +1,28 @@
 import { expect, test } from './support/test';
 
 import {
-  clickLayerRow,
-  clickItem,
-  clickToolbarPopoverItem,
-  createGroupNodeFixture,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
   createImageFixture,
   createRectangleFixture,
   createTextFixture,
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickItem } from './support/canvas';
+import {
+  clickLayerRow,
+  clickToolbarPopoverItem,
   doubleClickLayerRow,
-  openFreshEditor,
+  dragLayerGrip,
   openLayersTab,
   openPropertiesTab,
-  saveAndReadProject,
-  setCanvasTestHooksEnabled,
-  uploadProject,
-  dragLayerGrip,
-} from './support/editor';
+} from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 test.describe('editor group layers and inspector flows', () => {
-  test('renders top-level layers from front to back in the Layers tab', async ({ page }) => {
+  test('LY-01 renders top-level layers from front to back in the Layers tab', async ({ page }) => {
     const document = createGroupedProjectDocument([
       createGroupNodeFixture([], {
         id: 'layers-order-back',
@@ -49,7 +49,7 @@ test.describe('editor group layers and inspector flows', () => {
     ]);
   });
 
-  test('selects a top-level item from Layers and surfaces its Properties state', async ({ page }) => {
+  test('LY-02 selects a top-level item from Layers and surfaces its Properties state', async ({ page }) => {
     const document = createGroupedProjectDocument([
       createRectangleFixture({
         id: 'layers-top-level-rect',
@@ -137,7 +137,7 @@ test.describe('editor group layers and inspector flows', () => {
     await expect(thumbnail).toHaveAttribute('src', /^data:image\/svg\+xml;base64,/);
   });
 
-  test('shows grouped hierarchy, toggles collapse, opens properties from layers, and persists group opacity edits', async ({
+  test('PI-02 PI-03 LY-03 LY-05 LY-06 LY-07 shows grouped hierarchy, toggles collapse, opens properties from layers, and persists group opacity edits', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([
@@ -213,7 +213,7 @@ test.describe('editor group layers and inspector flows', () => {
     await expect(page.getByRole('spinbutton', { name: 'Group Opacity value' })).toHaveValue('0.55');
   });
 
-  test('switches between child editing and multi-selection inspector state for grouped documents', async ({
+  test('LY-04 LY-08 switches between child editing and multi-selection inspector state for grouped documents', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([
@@ -278,7 +278,7 @@ test.describe('editor group layers and inspector flows', () => {
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toHaveCount(0);
   });
 
-  test('updates the canvas background from the Canvas menu and persists the new value', async ({ page }) => {
+  test('LY-12 updates the canvas background from the Canvas menu and persists the new value', async ({ page }) => {
     await openFreshEditor(page);
 
     await page.getByRole('button', { name: 'Canvas', exact: true }).click();
@@ -372,7 +372,7 @@ test.describe('editor group layers and inspector flows', () => {
     expect(savedProject.nodes).toEqual([]);
   });
 
-  test('deleting a grouped child from Layers collapses the singleton parent group', async ({ page }) => {
+  test('LY-09a deleting a grouped child from Layers collapses the singleton parent group', async ({ page }) => {
     const groupedDocument = createGroupedProjectDocument([
       createGroupNodeFixture(
         [
@@ -422,7 +422,7 @@ test.describe('editor group layers and inspector flows', () => {
     ]);
   });
 
-  test('deletes a single layer via its inline delete button', async ({ page }) => {
+  test('LY-09 deletes a single layer via its inline delete button', async ({ page }) => {
     const document = createGroupedProjectDocument([
       createRectangleFixture({
         id: 'keep-rect',
@@ -458,7 +458,7 @@ test.describe('editor group layers and inspector flows', () => {
     expect(savedNodes[0].id).toBe('keep-rect');
   });
 
-  test('reorders groups from the toolbar layer order controls as whole top-level nodes', async ({
+  test('LY-11 reorders groups from the toolbar layer order controls as whole top-level nodes', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([
@@ -536,7 +536,7 @@ test.describe('editor group layers and inspector flows', () => {
     ]);
   });
 
-  test('keeps group actions disabled for mixed-parent selections built through real browser interaction', async ({
+  test('GD-11 keeps group actions disabled for mixed-parent selections built through real browser interaction', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([
@@ -571,7 +571,6 @@ test.describe('editor group layers and inspector flows', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, groupedDocument, 'mixed-parent-group.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await openLayersTab(page);
     await clickLayerRow(page, 'Text');

@@ -3,18 +3,11 @@ import fs from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  captureDownload,
-  clickItem,
-  clickToolbarPopoverItem,
-  createProjectDocument,
-  createTextFixture,
-  openFreshEditor,
-  openPropertiesTab,
-  saveAndReadProject,
-  uploadProject,
-  waitForBundledFonts,
-} from './support/editor';
+import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { clickItem } from './support/canvas';
+import { clickToolbarPopoverItem, openPropertiesTab } from './support/panels';
+import { captureDownload, saveAndReadProject, uploadProject } from './support/files';
 
 /**
  * Bold text is drawn in a heavier weight of its typeface where the typeface
@@ -73,17 +66,7 @@ interface CellInk {
 async function inkOfCells(page: Page, src: string): Promise<Record<CaseId, CellInk>> {
   const cells = await page.evaluate(
     async ({ url, cell, count }) => {
-      const img = new Image();
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('failed to decode the exported image'));
-        img.src = url;
-      });
-      const canvas = document.createElement('canvas');
-      canvas.width = cell.width * count;
-      canvas.height = cell.height;
-      const ctx = canvas.getContext('2d')!;
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const ctx = await window.__bbDecodeImage!(url, { width: cell.width * count, height: cell.height });
       const background = ctx.getImageData(0, 0, 1, 1).data;
       return Array.from({ length: count }, (_, index) => {
         const { data } = ctx.getImageData(index * cell.width, 0, cell.width, cell.height);
@@ -108,7 +91,7 @@ async function inkOfCells(page: Page, src: string): Promise<Record<CaseId, CellI
 }
 
 test.describe('bold in a typeface with several weights', () => {
-  test('is drawn in the heavier weight, and faked where there is none', async ({ page }) => {
+  test('FL-18 is drawn in the heavier weight, and faked where there is none', async ({ page }) => {
     await openFreshEditor(page);
     await waitForBundledFonts(page);
     await uploadProject(page, boldWeightDocument());
@@ -142,7 +125,7 @@ test.describe('bold in a typeface with several weights', () => {
     expect(exported['single, bold'].ink).toBeGreaterThan(exported.single.ink * 1.03);
   });
 
-  test('the Bold button keeps the font the text is set in, and the document references the heavier weight', async ({
+  test('FL-18 the Bold button keeps the font the text is set in, and the document references the heavier weight', async ({
     page,
   }) => {
     await openFreshEditor(page);

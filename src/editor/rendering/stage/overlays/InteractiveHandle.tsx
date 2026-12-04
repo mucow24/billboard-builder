@@ -21,6 +21,8 @@ const HANDLE_CURSORS: Record<string, string> = {
 };
 
 export interface InteractiveHandleProps {
+  // The Pixi label: metadata only, read by the e2e test harness.
+  label: string;
   name: string;
   x: number;
   y: number;
@@ -47,6 +49,7 @@ export interface InteractiveHandleProps {
 
 /** A disc a press on the canvas can grab: a resize, rotate, vertex or edge handle. */
 export function InteractiveHandle({
+  label,
   name,
   x,
   y,
@@ -103,6 +106,7 @@ export function InteractiveHandle({
   }
   return (
     <pixiGraphics
+      label={label}
       x={x}
       y={y}
       draw={draw}
