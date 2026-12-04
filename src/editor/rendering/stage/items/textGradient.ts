@@ -1,5 +1,5 @@
-import { CanvasTextMetrics, Color, FillGradient, FillPattern, Matrix, TextStyle } from 'pixi.js';
-import type { Texture, TextStyleOptions } from 'pixi.js';
+import { CanvasTextMetrics, Color, FillGradient, Matrix, TextStyle } from 'pixi.js';
+import type { TextStyleOptions } from 'pixi.js';
 
 import type { GradientFillItem } from '../../../document/documentTypes';
 import { computeGradientEndpoints, computeGradientTextureMatrix } from '../../../geometry/gradientGeometry';
@@ -23,13 +23,17 @@ export function buildPixiGradient(
   origin: Point = { x: 0, y: 0 },
 ): FillGradient | null {
   const line = gradientLineOf(item, width, height, origin);
-  if (!line) return null;
+  return line ? pixiGradientAlong(line, item.fill, item.secondaryFill) : null;
+}
+
+/** `buildPixiGradient`'s gradient from `from` to `to` along `line`. */
+function pixiGradientAlong(line: GradientLine, from: string, to: string): FillGradient {
   // Pixi mirrors a gradient whose line runs right-and-up or left-and-down
   // when it builds the texture that shapes are filled with. So the texture is
   // built from a plain left-to-right line, which Pixi gets right, and then
   // laid along the real line with our own matrix. Text does not use the
   // texture: it reads `start` and `end`, which are set to the real line after.
-  const grad = new FillGradient(gradientOptions(item.fill, item.secondaryFill));
+  const grad = new FillGradient(gradientOptions(from, to));
   grad.buildGradient();
   grad.start = { x: line.x0, y: line.y0 };
   grad.end = { x: line.x1, y: line.y1 };
@@ -61,12 +65,14 @@ function gradientLineOf(item: GradientFillItem, width: number, height: number, o
 // ---------------------------------------------------------------------------
 
 /**
- * A text gradient with a see-through colour, as data: Pixi's canvas text
- * writes a `FillGradient`'s stops without their alpha
- * (`getCanvasFillStyle`), so such a gradient is drawn into a strip of its
- * own and given to the text as a `FillPattern` of it instead
- * (`gradientPatternFill`). The strip's texture is made and freed by
- * `PixiTextContent`, never in render.
+ * A text gradient with a see-through colour, as data. Pixi's canvas text
+ * writes a `FillGradient`'s stops without their alpha (`getCanvasFillStyle`),
+ * so such a text is drawn with the gradient's colours made opaque
+ * (`seeThroughColours`) and faded by an alpha mask: a sprite of a strip that
+ * holds the gradient's alpha as grey (`drawGradientStrip`), laid along the line
+ * (`gradientMaskTransform`). A pattern paint would keep the alpha too, but
+ * Chrome draws the soft edges of glyphs differently under it. The strip's
+ * texture is made and freed by `PixiTextContent`, never in render.
  */
 export interface SeeThroughGradient {
   kind: 'see-through-gradient';
@@ -91,9 +97,9 @@ const isSeeThrough = (color: string) => Color.shared.setValue(color).alpha < 1;
  * The fill of a text drawn with the gradient of `item` across a box `width`
  * by `height` starting at `origin` in its texture (see `buildPixiGradient`):
  * Pixi's own gradient where both colours are opaque, which draws exactly as
- * it always has, and a see-through gradient for `PixiTextContent` to make a
- * pattern of otherwise. `text`, `style` and `padding` are the text's, to
- * measure the texture the pattern must cover. Null without a gradient line.
+ * it always has, and a see-through gradient for `PixiTextContent` to mask
+ * otherwise. `text`, `style` and `padding` are the text's, to measure the
+ * texture the mask must cover. Null without a gradient line.
  */
 export function textGradientFill(
   item: GradientFillItem,
@@ -120,19 +126,23 @@ export function textGradientFill(
   };
 }
 
-/** Texels the strip keeps past each end of the texture's span, so that no corner samples where the repeat joins. */
+/** The colours of `gradient` made opaque, as Pixi's gradient along its line: what the masked text is filled with. */
+export function seeThroughColours(gradient: SeeThroughGradient): FillGradient {
+  const opaque = (color: string) => Color.shared.setValue(color).toHex();
+  return pixiGradientAlong(gradient.line, opaque(gradient.from), opaque(gradient.to));
+}
+
+/** Texels the strip keeps past each end of the texture's span. */
 const STRIP_MARGIN = 2;
 /** The longest strip, in texels: past it the strip has fewer texels than the screen has pixels along the line. */
 const MAX_STRIP_TEXELS = 16_384;
 
 /**
- * The strip of `gradient`, one texel high, `texels` long. Strip texel `u` (of
- * the endless repeat) lies on the line at `t = origin + u * step` (0 at the
- * line's start, 1 at its end), `step` being a device pixel along the line: the
- * pattern's texel 0 is at the texture's top left (see `gradientStripMatrix`).
- * The texture's corners lie between texels `start + STRIP_MARGIN` and
- * `start + texels - STRIP_MARGIN`, inside one repeat, so the repeat
- * (`'repeat'`, which Pixi hard-codes) never shows.
+ * The strip of `gradient`, one texel high, `texels` long. Its texel `u` lies
+ * on the line at `t = origin + (start + u) * step` (0 at the line's start, 1
+ * at its end), `step` being a device pixel along the line, and `origin` being
+ * where the texture's top left lies along it. The texture's corners project
+ * between texels `STRIP_MARGIN` and `texels - STRIP_MARGIN`.
  */
 export function gradientStrip(gradient: SeeThroughGradient): {
   origin: number;
@@ -162,7 +172,12 @@ export function gradientStrip(gradient: SeeThroughGradient): {
   return { origin, step, start, texels };
 }
 
-/** The strip of `gradient` drawn with the 2D canvas's own gradient, every stop with its alpha; null without a canvas. */
+/**
+ * The mask's strip of `gradient`: opaque grey, as light as the gradient is
+ * opaque, drawn with the 2D canvas's own gradient (which pads its ends); null
+ * without a canvas. Pixi's alpha mask multiplies by the mask's red channel
+ * times its alpha, so the strip is opaque and its grey is the alpha.
+ */
 export function drawGradientStrip(gradient: SeeThroughGradient): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
   const { origin, step, start, texels } = gradientStrip(gradient);
@@ -171,50 +186,43 @@ export function drawGradientStrip(gradient: SeeThroughGradient): HTMLCanvasEleme
   canvas.height = 1;
   const context = canvas.getContext('2d');
   if (!context) return null;
-  // In strip texels; the 2D gradient pads its end colours past the line by itself.
-  const ramp = context.createLinearGradient(-origin / step, 0, (1 - origin) / step, 0);
-  ramp.addColorStop(0, Color.shared.setValue(gradient.from).toHexa());
-  ramp.addColorStop(1, Color.shared.setValue(gradient.to).toHexa());
+  const grey = (color: string) => {
+    const level = Math.round(Color.shared.setValue(color).alpha * 255);
+    return `rgb(${level}, ${level}, ${level})`;
+  };
+  const ramp = context.createLinearGradient(-origin / step - start, 0, (1 - origin) / step - start, 0);
+  ramp.addColorStop(0, grey(gradient.from));
+  ramp.addColorStop(1, grey(gradient.to));
   context.fillStyle = ramp;
-  // Texel u of the repeat is canvas texel u mod texels: the texels from
-  // `start` on, drawn once each, wrapped round the canvas's end.
-  const wrap = ((start % texels) + texels) % texels;
-  for (const shift of [wrap - start, wrap - start - texels]) {
-    context.setTransform(1, 0, 0, 1, shift, 0);
-    context.fillRect(start, 0, texels, 1);
-  }
+  context.fillRect(0, 0, texels, 1);
   return canvas;
 }
 
 /**
- * The matrix that lays the strip of `gradient` along its line: strip texels
- * to px of the text's texture, texel 0 at the texture's top left. Across the
- * line the strip's one row repeats.
- *
- * It has no translation, because the pattern cannot be given one: Pixi hands
- * the 2D pattern its own `Matrix`, whose translation is `tx` and `ty`, and the
- * canvas reads a matrix's translation from `e` and `f` (pinned by
- * `textGradient.test.ts`).
+ * Where the mask's sprite goes, in px of the text's texture: strip texels
+ * along the line, the strip's one row stretched across it far enough to cover
+ * the whole texture.
  */
-export function gradientStripMatrix(gradient: SeeThroughGradient): Matrix {
-  const { step } = gradientStrip(gradient);
-  const { line } = gradient;
+export function gradientMaskTransform(gradient: SeeThroughGradient): {
+  x: number;
+  y: number;
+  rotation: number;
+  scaleX: number;
+  scaleY: number;
+} {
+  const { step, start } = gradientStrip(gradient);
+  const { line, width, height } = gradient;
   const dx = line.x1 - line.x0;
   const dy = line.y1 - line.y0;
   const length = Math.sqrt(dx * dx + dy * dy);
-  return new Matrix(step * dx, step * dy, -dy / length, dx / length, 0, 0);
-}
-
-/**
- * The fill that draws `gradient` on Pixi's canvas text: a pattern of its
- * strip, `strip` (the texture of `drawGradientStrip`'s canvas), laid along
- * the line. Pixi's canvas text hands the 2D pattern the inverse of the
- * matrix `setTransform` is given (pinned by `textGradient.test.ts`), so the
- * pattern is given the inverse of the matrix it is to have.
- */
-export function gradientPatternFill(gradient: SeeThroughGradient, strip: Texture): FillPattern {
-  const pattern = new FillPattern(strip);
-  pattern.setTransform(gradientStripMatrix(gradient).invert());
-  return pattern;
+  const across = 2 * Math.hypot(width, height);
+  // The strip's texel 0 at `start` along the line from the texture's top left; its row centred on that point.
+  return {
+    x: start * step * dx + (dy / length) * (across / 2),
+    y: start * step * dy - (dx / length) * (across / 2),
+    rotation: Math.atan2(dy, dx),
+    scaleX: step * length,
+    scaleY: across,
+  };
 }
 

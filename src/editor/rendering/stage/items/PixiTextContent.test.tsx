@@ -59,6 +59,27 @@ describe('PixiTextContent', () => {
     expect(container.querySelectorAll('pixigraphics')).toHaveLength(1);
   });
 
+  it('fades only the fill of a see-through gradient, by a mask, with its shadow and outline in texts of their own', () => {
+    const fading = {
+      ...item,
+      gradientEnabled: true,
+      fill: '#ff000080',
+      secondaryFill: '#0000ff',
+      gradientAngle: 135,
+      shadow: { ...shadow, opacity: 1 },
+    };
+    // Without an outline the fill's text casts the shadow: it moves into an unmasked text of its own.
+    const plain = render(show(fading)).container;
+    expect(propsOf(plain, 'pixitext').map((props) => [Boolean(props.mask), 'dropShadow' in (props.style as object)])).toEqual([
+      [false, true],
+      [true, false],
+    ]);
+    expect(plain.querySelectorAll('pixisprite')).toHaveLength(1);
+    // With an outline: shadow, outline and fill, only the fill masked.
+    const outlined = render(show({ ...fading, stroke: '#00ff00', strokeWidth: 4 })).container;
+    expect(propsOf(outlined, 'pixitext').map((props) => Boolean(props.mask))).toEqual([false, false, true]);
+  });
+
   it('casts the shadow of tagged text as one image, and frees every image but the one shown under strict mode', () => {
     const tagged = { ...item, text: 'Hel<b>lo</b>', shadow };
     const strict = (shown: TextCanvasItem, zoom = 1) => <StrictMode>{show(shown, zoom)}</StrictMode>;

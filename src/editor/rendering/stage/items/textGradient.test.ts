@@ -1,15 +1,13 @@
-import { FillGradient, Matrix, TextStyle, getCanvasFillStyle } from 'pixi.js';
-import type { ConvertedFillStyle } from 'pixi.js';
-import { describe, expect, it, vi } from 'vitest';
+import { FillGradient, Matrix } from 'pixi.js';
+import { describe, expect, it } from 'vitest';
 
 import { FakeCanvasGradient } from '../../../../test/fakeCanvasContext';
-import { canvasTexture } from './canvasTexture';
 import {
   drawGradientStrip,
-  gradientPatternFill,
+  gradientMaskTransform,
   gradientStrip,
-  gradientStripMatrix,
   isSeeThroughGradient,
+  seeThroughColours,
   textGradientFill,
 } from './textGradient';
 import type { SeeThroughGradient } from './textGradient';
@@ -20,8 +18,18 @@ const gradient = (fill: string, secondaryFill: string, gradientAngle = 45) =>
 
 const seeThrough = gradient('#ff000080', '#0000ff') as SeeThroughGradient;
 
-/** `matrix` applied to (x, y). */
-const apply = (matrix: Matrix, x: number, y: number) => matrix.apply({ x, y });
+/** The mask sprite's matrix: its texels (u, v in 0 to 1) to px of the text's texture. */
+function maskMatrix(gradientAt: SeeThroughGradient): Matrix {
+  const place = gradientMaskTransform(gradientAt);
+  const matrix = new Matrix();
+  matrix.scale(place.scaleX, place.scaleY).rotate(place.rotation).translate(place.x, place.y);
+  return matrix;
+}
+
+/** Where a point of the texture lies along the line: 0 at its start, 1 at its end. */
+const along = ({ line }: SeeThroughGradient, { x, y }: { x: number; y: number }) =>
+  ((x - line.x0) * (line.x1 - line.x0) + (y - line.y0) * (line.y1 - line.y0)) /
+  ((line.x1 - line.x0) ** 2 + (line.y1 - line.y0) ** 2);
 
 describe('textGradientFill', () => {
   it("keeps Pixi's own gradient where both colours are opaque, and makes a see-through one otherwise", () => {
@@ -32,71 +40,52 @@ describe('textGradientFill', () => {
     expect(seeThrough.line.x0 + seeThrough.line.x1).toBeCloseTo(200 + 32, 9);
     expect(seeThrough.line.y0 + seeThrough.line.y1).toBeCloseTo(60 + 20, 9);
   });
+
+  it("fills the masked text with the gradient's colours made opaque, along the same line", () => {
+    const fill = seeThroughColours(seeThrough);
+    expect(fill.colorStops.map((stop) => stop.color)).toEqual(['#ff0000ff', '#0000ffff']);
+    expect(fill.start).toEqual({ x: seeThrough.line.x0, y: seeThrough.line.y0 });
+    expect(fill.end).toEqual({ x: seeThrough.line.x1, y: seeThrough.line.y1 });
+  });
 });
 
-describe('the strip of a see-through gradient', () => {
-  it("covers the whole texture's span along the line in one repeat, a texel per device pixel, with a margin at both ends", () => {
+describe('the mask of a see-through gradient', () => {
+  it("covers the whole texture, a texel per device pixel along the line, with a margin at both ends", () => {
     for (const angle of [0, 45, 90, 135, 200, 300]) {
       const gradientAt = gradient('#ff000080', '#0000ff', angle) as SeeThroughGradient;
-      const { texels, step, start } = gradientStrip(gradientAt);
-      const toStrip = gradientStripMatrix(gradientAt).invert();
-      const along = [
+      const { texels, step } = gradientStrip(gradientAt);
+      const toStrip = maskMatrix(gradientAt).invert();
+      for (const [x, y] of [
         [0, 0],
         [gradientAt.width, 0],
         [0, gradientAt.height],
         [gradientAt.width, gradientAt.height],
-      ].map(([x, y]) => apply(toStrip, x, y).x);
-      expect(Math.min(...along), `${angle}`).toBeGreaterThanOrEqual(start + 2);
-      expect(Math.max(...along), `${angle}`).toBeLessThanOrEqual(start + texels - 2);
+      ]) {
+        const at = toStrip.apply({ x, y });
+        expect(at.x, `${angle}`).toBeGreaterThan(2 - 1e-9);
+        expect(at.x, `${angle}`).toBeLessThan(texels - 2 + 1e-9);
+        expect(at.y, `${angle}`).toBeGreaterThan(0);
+        expect(at.y, `${angle}`).toBeLessThan(1);
+      }
       const { line } = gradientAt;
       expect(step * Math.hypot(line.x1 - line.x0, line.y1 - line.y0) * gradientAt.resolution).toBeCloseTo(1, 9);
     }
   });
 
-  it("puts the gradient's ends on the line's ends, every stop with its alpha", () => {
-    const canvas = drawGradientStrip(seeThrough);
-    expect(canvas?.height).toBe(1);
-    const ramp = (canvas?.getContext('2d')?.fillStyle ?? null) as FakeCanvasGradient | null;
-    expect(ramp?.stops).toEqual([
-      [0, '#ff000080'],
-      [1, '#0000ffff'],
-    ]);
-    const toTexture = gradientStripMatrix(seeThrough);
-    const [u0 = NaN, , u1 = NaN] = ramp?.line ?? [];
-    const { line } = seeThrough;
-    // Where a point of the texture lies along the line: 0 at its start, 1 at its end.
-    const along = ({ x, y }: { x: number; y: number }) =>
-      ((x - line.x0) * (line.x1 - line.x0) + (y - line.y0) * (line.y1 - line.y0)) /
-      ((line.x1 - line.x0) ** 2 + (line.y1 - line.y0) ** 2);
-    expect(along(apply(toTexture, u0, 0))).toBeCloseTo(0, 9);
-    expect(along(apply(toTexture, u1, 0))).toBeCloseTo(1, 9);
-  });
-});
-
-describe("Pixi's canvas text and a FillPattern", () => {
-  // Pixi's canvas text (getCanvasFillStyle) gives the 2D pattern the inverse of
-  // the matrix FillPattern.setTransform was given, times the texture's size
-  // over its frame. gradientPatternFill relies on it: if a Pixi upgrade
-  // changes the convention, this fails, not a picture.
-  it('hands the 2D pattern the matrix that lays the strip along the line', () => {
-    const canvas = drawGradientStrip(seeThrough) as HTMLCanvasElement;
-    const strip = canvasTexture(canvas);
-    const setTransform = vi.fn();
-    const context = { createPattern: vi.fn(() => ({ setTransform })) } as unknown as CanvasRenderingContext2D;
-    const style = new TextStyle({ fill: gradientPatternFill(seeThrough, strip) });
-    getCanvasFillStyle(style._fill as ConvertedFillStyle, context);
-
-    expect(context.createPattern).toHaveBeenCalledWith(canvas, 'repeat');
-    const given = setTransform.mock.calls[0][0] as Matrix;
-    const wanted = gradientStripMatrix(seeThrough);
-    for (const field of ['a', 'b', 'c', 'd', 'tx', 'ty'] as const) {
-      expect(given[field]).toBeCloseTo(wanted[field], 9);
+  it("is opaque grey as light as the gradient is opaque, its ends on the line's ends", () => {
+    for (const angle of [45, 135]) {
+      const gradientAt = gradient('#ff000080', '#0000ff40', angle) as SeeThroughGradient;
+      const canvas = drawGradientStrip(gradientAt);
+      expect(canvas?.height).toBe(1);
+      const ramp = (canvas?.getContext('2d')?.fillStyle ?? null) as FakeCanvasGradient | null;
+      expect(ramp?.stops).toEqual([
+        [0, 'rgb(128, 128, 128)'],
+        [1, 'rgb(64, 64, 64)'],
+      ]);
+      const [u0 = NaN, , u1 = NaN] = ramp?.line ?? [];
+      const toTexture = maskMatrix(gradientAt);
+      expect(along(gradientAt, toTexture.apply({ x: u0, y: 0.5 }))).toBeCloseTo(0, 9);
+      expect(along(gradientAt, toTexture.apply({ x: u1, y: 0.5 }))).toBeCloseTo(1, 9);
     }
-    // It is Pixi's Matrix, whose translation (tx, ty) the canvas does not read:
-    // a DOMMatrix takes it from e and f. So the strip's matrix has none.
-    expect(given).toBeInstanceOf(Matrix);
-    expect('e' in given || 'f' in given).toBe(false);
-    expect([wanted.tx, wanted.ty]).toEqual([0, 0]);
-    strip.destroy(true);
   });
 });
