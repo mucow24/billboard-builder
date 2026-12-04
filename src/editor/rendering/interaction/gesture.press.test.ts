@@ -136,10 +136,16 @@ describe('step: a press on an item', () => {
     expect(last(results).state.gesture).toMatchObject({ kind: 'drag', itemId: 'sibling', pickup: true });
   });
 
-  it('starts nothing on an item that is gone, beyond recording the press', () => {
-    const [result] = play(noneSelected, [press(noneSelected, itemTarget('gone'), overlap, LEFT_PRESS)], IDLE_STATE);
-    expect(result.effects).toEqual([]);
-    expect(result.state).toEqual({ ...IDLE_STATE, lastItemPress: { itemId: 'gone', nodeId: 'gone' } });
+  it('records a press on an item the document no longer has, and may Alt-cycle, but selects and drags nothing (declared difference 4a)', () => {
+    const [plain] = playPure(noneSelected, [press(noneSelected, itemTarget('gone'), overlap, LEFT_PRESS)], IDLE_STATE);
+    expect(plain.effects).toEqual([]);
+    expect(plain.state).toEqual({ ...IDLE_STATE, lastItemPress: { itemId: 'gone', nodeId: 'gone' } });
+    // The cycle needs only the point: it reaches the items there now.
+    const [alt] = playPure(noneSelected, [press(noneSelected, itemTarget('gone'), overlap, { ...LEFT_PRESS, mods: ALT })], IDLE_STATE);
+    expect(alt.effects).toEqual([
+      { kind: 'select-vertex', selection: null },
+      { kind: 'select', nodeId: 'top' },
+    ]);
   });
 });
 
@@ -243,6 +249,16 @@ describe('step: an item\'s double-click', () => {
       IDLE_STATE,
     );
     expect(last(synthetic).state.crop).toBeNull();
+  });
+
+  it('enters no crop mode on an image the document has hidden or locked, whatever the scene drew (declared difference 4b)', () => {
+    for (const changed of [{ ...picture, hidden: true }, { ...picture, locked: true }]) {
+      const changedCtx = ctxOf(docOf([changed, sibling]), ['picture'], 1, 'select');
+      const [result] = play(changedCtx, [itemDoublePress('picture')], IDLE_STATE);
+      expect(result.state).toBe(IDLE_STATE);
+    }
+    const [shown] = playPure(pictureSelected, [itemDoublePress('picture')], IDLE_STATE);
+    expect(shown.state.crop?.itemId).toBe('picture');
   });
 
   it('does nothing in crop mode', () => {

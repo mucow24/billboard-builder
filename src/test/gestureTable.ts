@@ -79,7 +79,6 @@ export const release = (ctx: GestureContext, point: Point | null, mods: Modifier
 export const cancel: GestureEvent = { type: 'cancel' };
 export const escape = (inEditableField: boolean): GestureEvent => ({ type: 'key', key: 'Escape', inEditableField });
 export const contextChanged: GestureEvent = { type: 'context-changed' };
-export const cropEnter = (itemId: string): GestureEvent => ({ type: 'crop-enter', itemId });
 export const cropCommit: GestureEvent = { type: 'crop-commit' };
 
 /** An event, or a rerender with another editor from then on: play dispatches context-changed for it. */

@@ -1,7 +1,7 @@
 import type { GuideLine } from '../../document/documentTypes';
 import type { Point } from '../../geometry/transform2d';
 import { contextChanged, dropGesture, refitFrame } from './gestureContext';
-import { commitCrop, enterCrop, escapeCrop, moveCropDrag, releaseCropDrag } from './gestureCrop';
+import { commitCrop, escapeCrop, moveCropDrag, releaseCropDrag } from './gestureCrop';
 import { buildSelectedDrag, dragInputsOf } from './gestureDrags';
 import { itemDoublePress, press } from './gesturePress';
 import {
@@ -213,8 +213,6 @@ export function step(state: GestureState, event: GestureEvent, ctx: GestureConte
       const followed = contextChanged(state, ctx);
       return followed === state ? unchanged(state) : next(followed, []);
     }
-    case 'crop-enter':
-      return enterCrop(state, event.itemId, ctx);
     case 'item-double-press':
       return itemDoublePress(state, event.itemId, ctx);
     case 'crop-commit':

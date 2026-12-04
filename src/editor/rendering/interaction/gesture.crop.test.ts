@@ -7,7 +7,7 @@ import {
   begin,
   cancel,
   cropCommit,
-  cropEnter,
+  itemDoublePress,
   ctxOf,
   docOf,
   effectsOf,
@@ -170,19 +170,19 @@ describe('step: crop mode ends', () => {
   });
 });
 
-describe('step: crop-enter', () => {
+describe('step: crop mode entered by an image\'s double-click', () => {
   it('starts crop mode on the document\'s image, so Escape after a nudge writes nothing back (crop entered one render behind)', () => {
     // The scene drew the image before a nudge; the document already holds it nudged.
     const nudged = { ...picture, x: picture.x + 10 };
     const nudgedCtx: GestureContext = ctxOf(docOf([nudged, sibling]), ['picture'], 1, 'select');
-    const results = playPure(nudgedCtx, [cropEnter('picture'), escape(false)], IDLE_STATE);
+    const results = playPure(nudgedCtx, [itemDoublePress('picture'), escape(false)], IDLE_STATE);
     expect(results[0].state.crop?.originalItem.x).toBe(nudged.x);
     expect(last(results).consumed).toBe(true);
     expect(last(results).effects).toEqual([]);
   });
 
   it('starts nothing on an item that is not an image', () => {
-    const [result] = play(ctx, [cropEnter('sibling')], IDLE_STATE);
+    const [result] = play(ctxOf(doc, ['sibling'], 1, 'select'), [itemDoublePress('sibling')], IDLE_STATE);
     expect(result.state).toBe(IDLE_STATE);
   });
 });

@@ -49,6 +49,7 @@ function renderInCropDrag() {
       onGuidesChange: ignore,
       onSelectNode: ignore,
       onSelectNodes: ignore,
+      onToggleSelectNode: ignore,
       onUpdateItem: ignore,
       onAddItem: ignore,
       onSetActiveTool: ignore,

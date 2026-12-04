@@ -124,8 +124,6 @@ export type GestureEvent =
   | { type: 'context-changed' }
   // TRANSITIONAL, until E9: the press handlers still build their gesture.
   | { type: 'begin'; gesture: InteractionSession | PendingClick | PendingMarquee | CropDrag }
-  // TRANSITIONAL, until E8c: a double-click decides crop entry.
-  | { type: 'crop-enter'; itemId: string }
   // TRANSITIONAL, until 4.5: the scene pairs an item's two presses itself.
   | { type: 'item-double-press'; itemId: string }
   // TRANSITIONAL, until 4.5: the crop overlay pairs its own double-press.

@@ -1,47 +1,38 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { StagePointerEvent, StageHandle } from './stageTypes';
-import { isCreateTool } from './interactionGeometry';
 import type { ResizeHandle } from '../../geometry/handles';
 import { type Point } from '../../geometry/transform2d';
 import { buildSnapCandidates } from '../../geometry/snapping';
 import { getItemAABB } from './selectionGeometry';
 import {
   buildRenderedRenderables,
-  createCreateSession,
   createDragSession,
-  createGroupResizeSession,
-  createGroupRotateSession,
-  createPolygonEdgeInsertSession,
-  createPolygonVertexSession,
-  createResizeSession,
-  createRotateSession,
   type ShapeItem,
 } from './interactionSession';
 import { guidesOf, IDLE_STATE, NO_GUIDES, step } from './gesture';
-import { buildPickupDrag, buildSelectedDrag, selectionFramesOf, type DragInputs } from './gestureDrags';
-import { isCropDrag, isSession, type GestureContext, type GestureEffect, type GestureEvent, type GestureState, type PendingClick, type PointerSample } from './gestureTypes';
-import { modifiersOf } from './modifiers';
-import { beginCropDrag, toLegacyCropSession, type CropPressTarget } from './cropDrag';
+import { selectionFramesOf } from './gestureDrags';
+import {
+  isCropDrag,
+  isSession,
+  type GestureContext,
+  type GestureEffect,
+  type GestureEvent,
+  type GestureState,
+  type PointerSample,
+  type PressTarget,
+} from './gestureTypes';
+import { modifiersOf, NO_MODIFIERS } from './modifiers';
+import { toLegacyCropSession } from './cropDrag';
 import { isEditableTarget } from '../../input/domUtils';
 import { useInteractionDerivedState, useSubgroupOutlineFrames } from './useInteractionDerivedState';
 import {
-  getGroupDescendantAtPoint,
-  getItemsAtPoint,
-  getSelectionCycleTargetAtPoint,
-  resolveCoveredSelectionPress,
-} from './interactionHitTesting';
-import {
-  getNextDrilldownNodeId,
-  getNodeById,
   hasLockedAncestor,
   isCanvasItemNode,
-  isGroupNode,
   nodeHoldsLock,
 } from '../../document/sceneGraph';
 import type {
   CanvasItem,
-  ImageCanvasItem,
   CanvasTool,
   GuideLine,
   PolygonCanvasItem,
@@ -62,7 +53,8 @@ interface UseCanvasInteractionSessionParams {
   onSelectNode: (itemId?: string) => void;
   /** Replaces the selection with exactly these nodes. */
   onSelectNodes: (nodeIds: string[]) => void;
-  onToggleSelectNode?: (itemId: string) => void;
+  /** Adds the node to the selection or takes it out (a Shift press on an item). */
+  onToggleSelectNode: (itemId: string) => void;
   onUpdateItem: (itemId: string, changes: Partial<CanvasItem>) => void;
   onUpdateItems?: (changesById: Array<{ itemId: string; changes: Partial<CanvasItem> }>) => void;
   onAddItem: (item: CanvasItem) => void;
@@ -71,50 +63,110 @@ interface UseCanvasInteractionSessionParams {
   stageRef: React.RefObject<StageHandle | null>;
 }
 
+/**
+ * The native event of the last item press. Until 4.5 the stage may hear the
+ * same press again: it is then a press on nothing the stage names.
+ */
 interface HandledItemPointerEvent {
   nativeEvent: MouseEvent;
   timeStamp: number;
   clientX: number;
   clientY: number;
   button: number;
-  itemId: string;
-  selectionNodeId: string;
 }
 
-interface StageDescendantClickSample {
-  groupId: string;
-  itemId: string;
-  recordedAtMs: number;
-  clientX: number;
-  clientY: number;
-  button: number;
+/** The gesture machine as the hook sees it: the state the last render drew, the state now, and dispatch. */
+interface GestureMachine {
+  state: GestureState;
+  read: () => GestureState;
+  /** Steps the machine; true when step consumed the event. */
+  dispatch: (event: GestureEvent) => boolean;
 }
 
-const GROUP_DRILL_DOUBLE_CLICK_MS = 500;
-const GROUP_DRILL_DOUBLE_CLICK_MAX_POINTER_DELTA = 6;
+/**
+ * The gesture machine's store. Only dispatch writes its state: the state and
+ * its setter stay in here, out of reach of the hook's other code
+ * (useCanvasInteractionSession.dispatch.test.tsx checks it), and in
+ * development every step checks that it is handed the state step last
+ * returned. Not reentrant: an event raised while effects run is queued and
+ * stepped after them. `report` gets each new state, to show its guides, and
+ * its effects, to run them.
+ */
+function useGestureMachine(
+  ctxRef: React.RefObject<GestureContext | null>,
+  report: (state: GestureState, effects: readonly GestureEffect[]) => void,
+): GestureMachine {
+  const machineStateRef = useRef<GestureState>(IDLE_STATE);
+  const lastReturnedRef = useRef<GestureState>(IDLE_STATE);
+  const machineRafRef = useRef<number | null>(null);
+  const [drawnState, setMachineState] = useState<GestureState>(IDLE_STATE);
+  const dispatchingRef = useRef(false);
+  const queuedEventsRef = useRef<GestureEvent[]>([]);
 
-function isGroupDrillDoubleClick(
-  lastClick: StageDescendantClickSample | null,
-  groupId: string,
-  itemId: string,
-  currentButton: number,
-  currentTimeMs: number,
-  pointerDelta: number,
-): boolean {
-  return Boolean(
-    lastClick &&
-      lastClick.groupId === groupId &&
-      lastClick.itemId === itemId &&
-      lastClick.button === 0 &&
-      currentButton === 0 &&
-      currentTimeMs - lastClick.recordedAtMs <= GROUP_DRILL_DOUBLE_CLICK_MS &&
-      pointerDelta <= GROUP_DRILL_DOUBLE_CLICK_MAX_POINTER_DELTA,
-  );
-}
+  useEffect(() => {
+    return () => {
+      if (machineRafRef.current !== null) cancelAnimationFrame(machineRafRef.current);
+    };
+  }, []);
 
-/** Alt + primary button: cycle the selection through the items under the pointer. */
-function isSelectionCycleClick(nativeEvent: MouseEvent): boolean {
-  return Boolean(nativeEvent.altKey) && !nativeEvent.button;
+  /** Stores the next state, drawn now or, for a move within a session, on the next frame. */
+  const store = useCallback((nextState: GestureState, renderNow: boolean) => {
+    machineStateRef.current = nextState;
+    if (renderNow) {
+      if (machineRafRef.current !== null) {
+        cancelAnimationFrame(machineRafRef.current);
+        machineRafRef.current = null;
+      }
+      setMachineState(nextState);
+    } else if (machineRafRef.current === null) {
+      // A gesture under way: one React render per animation frame.
+      machineRafRef.current = requestAnimationFrame(() => {
+        machineRafRef.current = null;
+        setMachineState(machineStateRef.current);
+      });
+    }
+  }, []);
+
+  const dispatch = useCallback((event: GestureEvent): boolean => {
+    const ctx = ctxRef.current;
+    if (!ctx) return false;
+    if (dispatchingRef.current) {
+      queuedEventsRef.current.push(event);
+      return false;
+    }
+    let consumed = false;
+    dispatchingRef.current = true;
+    try {
+      let current: GestureEvent | undefined = event;
+      while (current) {
+        const previous = machineStateRef.current;
+        if (import.meta.env.DEV && previous !== lastReturnedRef.current) {
+          throw new Error('The gesture machine was written outside dispatch: step must see the state it last returned.');
+        }
+        const result = step(previous, current, ctxRef.current ?? ctx);
+        lastReturnedRef.current = result.state;
+        if (current === event) consumed = result.consumed;
+        if (result.state !== previous) {
+          // A move within one session draws on the next frame; every other
+          // change draws at once.
+          const coalesce =
+            current.type === 'move' &&
+            isSession(previous.gesture) &&
+            isSession(result.state.gesture) &&
+            previous.gesture.kind === result.state.gesture.kind;
+          store(result.state, !coalesce);
+          report(result.state, result.effects);
+        }
+        current = queuedEventsRef.current.shift();
+      }
+    } finally {
+      dispatchingRef.current = false;
+    }
+    return consumed;
+  }, [ctxRef, report, store]);
+
+  const read = useCallback(() => machineStateRef.current, []);
+  return { state: drawnState, read, dispatch };
 }
 
 export function useCanvasInteractionSession({
@@ -133,19 +185,12 @@ export function useCanvasInteractionSession({
   onSelectPolygonVertex,
   stageRef,
 }: UseCanvasInteractionSessionParams) {
-  // The gesture machine's state (gesture.ts). The ref is always current; the
-  // React state is what the last render drew.
-  const machineRef = useRef<GestureState>(IDLE_STATE);
-  const machineRafRef = useRef<number | null>(null);
-  const [machine, setMachine] = useState<GestureState>(IDLE_STATE);
   const guidesRef = useRef<GuideLine[]>(NO_GUIDES);
   const guidesRafRef = useRef<number | null>(null);
   const lastHandledItemPointerEventRef = useRef<HandledItemPointerEvent | null>(null);
-  const lastStageDescendantClickRef = useRef<StageDescendantClickSample | null>(null);
 
   useEffect(() => {
     return () => {
-      if (machineRafRef.current !== null) cancelAnimationFrame(machineRafRef.current);
       if (guidesRafRef.current !== null) cancelAnimationFrame(guidesRafRef.current);
     };
   }, []);
@@ -195,12 +240,63 @@ export function useCanvasInteractionSession({
     }
   }, [onGuidesChange]);
 
-  // The lines a gesture snaps to: the stage's, and those of the items it does
-  // not move. Built once, at the press, and carried in the session.
-  const snapCandidatesFor = useCallback(
-    (siblings: CanvasItem[]) => buildSnapCandidates(siblings.map(getItemAABB), stageBounds),
-    [stageBounds]
-  );
+  // What step reads of the editor, and the callbacks its effects call, as of
+  // the last render: a layout effect keeps them current, so a press right
+  // after a selection change sees it.
+  const ctxRef = useRef<GestureContext | null>(null);
+  const callbacksRef = useRef({ onSelectNode, onSelectNodes, onToggleSelectNode, onSelectPolygonVertex, onUpdateItem, onUpdateItems, onAddItem, onSetActiveTool, updateGuides });
+  useLayoutEffect(() => {
+    ctxRef.current = {
+      tool: activeTool,
+      document,
+      selectedNodeIds,
+      scene,
+      viewport: { zoom: viewport.zoom, pan: { x: viewport.panX, y: viewport.panY } },
+    };
+    callbacksRef.current = { onSelectNode, onSelectNodes, onToggleSelectNode, onSelectPolygonVertex, onUpdateItem, onUpdateItems, onAddItem, onSetActiveTool, updateGuides };
+  });
+
+  const runEffect = useCallback((effect: GestureEffect) => {
+    const callbacks = callbacksRef.current;
+    switch (effect.kind) {
+      case 'select':
+        callbacks.onSelectNode(effect.nodeId ?? undefined);
+        return;
+      case 'select-exactly':
+        callbacks.onSelectNodes(effect.nodeIds);
+        return;
+      case 'toggle-select':
+        callbacks.onToggleSelectNode(effect.nodeId);
+        return;
+      case 'select-vertex':
+        callbacks.onSelectPolygonVertex?.(effect.selection);
+        return;
+      case 'update-item':
+        callbacks.onUpdateItem(effect.itemId, effect.changes);
+        return;
+      case 'update-items':
+        if (callbacks.onUpdateItems) {
+          callbacks.onUpdateItems(effect.updates);
+        } else {
+          effect.updates.forEach(({ itemId, changes }) => callbacks.onUpdateItem(itemId, changes));
+        }
+        return;
+      case 'add-item':
+        callbacks.onAddItem(effect.item);
+        return;
+      case 'set-tool':
+        callbacks.onSetActiveTool(effect.tool);
+        return;
+    }
+  }, []);
+
+  // A new state's guides go out before its effects run, as they always have.
+  const report = useCallback((state: GestureState, effects: readonly GestureEffect[]) => {
+    callbacksRef.current.updateGuides(guidesOf(state));
+    effects.forEach(runEffect);
+  }, [runEffect]);
+
+  const { state: machine, read: readMachine, dispatch } = useGestureMachine(ctxRef, report);
 
   const session = isSession(machine.gesture) ? machine.gesture : null;
   // Crop mode, and the drag in it while the button is held.
@@ -228,7 +324,7 @@ export function useCanvasInteractionSession({
     [crop, renderables, session]
   );
 
-  const { renderedSelectedItems, renderedGroupBounds, renderedSelectionFrame, activeSelectionFrame } = useMemo(
+  const { renderedSelectedItems, renderedGroupBounds, renderedSelectionFrame } = useMemo(
     () => selectionFramesOf(scene, machine.frame, renderedItems),
     [machine.frame, renderedItems, scene],
   );
@@ -240,112 +336,6 @@ export function useCanvasInteractionSession({
   const selectedRenderedItem = renderedItems.find((item) => item.id === selectedItemId) ?? null;
   const subgroupOutlineFrames = useSubgroupOutlineFrames(document, selectedNodes, renderedItems);
 
-  // What step reads of the editor, and the callbacks its effects call, as of
-  // the last render: a layout effect keeps them current, so a press right
-  // after a selection change sees it.
-  const ctxRef = useRef<GestureContext | null>(null);
-  const callbacksRef = useRef({ onSelectNode, onSelectNodes, onToggleSelectNode, onSelectPolygonVertex, onUpdateItem, onUpdateItems, onAddItem, onSetActiveTool, updateGuides });
-  useLayoutEffect(() => {
-    ctxRef.current = {
-      tool: activeTool,
-      document,
-      selectedNodeIds,
-      scene,
-      viewport: { zoom: viewport.zoom, pan: { x: viewport.panX, y: viewport.panY } },
-    };
-    callbacksRef.current = { onSelectNode, onSelectNodes, onToggleSelectNode, onSelectPolygonVertex, onUpdateItem, onUpdateItems, onAddItem, onSetActiveTool, updateGuides };
-  });
-
-  /** Stores the machine's next state, drawn now or, for a move within a session, on the next frame. */
-  const storeState = useCallback((nextState: GestureState, renderNow: boolean) => {
-    machineRef.current = nextState;
-    if (renderNow) {
-      if (machineRafRef.current !== null) {
-        cancelAnimationFrame(machineRafRef.current);
-        machineRafRef.current = null;
-      }
-      setMachine(nextState);
-    } else if (machineRafRef.current === null) {
-      // A gesture under way: one React render per animation frame.
-      machineRafRef.current = requestAnimationFrame(() => {
-        machineRafRef.current = null;
-        setMachine(machineRef.current);
-      });
-    }
-  }, []);
-
-  const runEffect = useCallback((effect: GestureEffect) => {
-    const callbacks = callbacksRef.current;
-    switch (effect.kind) {
-      case 'select':
-        callbacks.onSelectNode(effect.nodeId ?? undefined);
-        return;
-      case 'select-exactly':
-        callbacks.onSelectNodes(effect.nodeIds);
-        return;
-      case 'toggle-select':
-        callbacks.onToggleSelectNode?.(effect.nodeId);
-        return;
-      case 'select-vertex':
-        callbacks.onSelectPolygonVertex?.(effect.selection);
-        return;
-      case 'update-item':
-        callbacks.onUpdateItem(effect.itemId, effect.changes);
-        return;
-      case 'update-items':
-        if (callbacks.onUpdateItems) {
-          callbacks.onUpdateItems(effect.updates);
-        } else {
-          effect.updates.forEach(({ itemId, changes }) => callbacks.onUpdateItem(itemId, changes));
-        }
-        return;
-      case 'add-item':
-        callbacks.onAddItem(effect.item);
-        return;
-      case 'set-tool':
-        callbacks.onSetActiveTool(effect.tool);
-        return;
-    }
-  }, []);
-
-  // Not reentrant: an event raised while effects run waits for them.
-  const dispatchingRef = useRef(false);
-  const queuedEventsRef = useRef<GestureEvent[]>([]);
-  const dispatch = useCallback((event: GestureEvent): boolean => {
-    const ctx = ctxRef.current;
-    if (!ctx) return false;
-    if (dispatchingRef.current) {
-      queuedEventsRef.current.push(event);
-      return false;
-    }
-    let consumed = false;
-    dispatchingRef.current = true;
-    try {
-      let current: GestureEvent | undefined = event;
-      while (current) {
-        const previous = machineRef.current;
-        const result = step(previous, current, ctxRef.current ?? ctx);
-        if (current === event) consumed = result.consumed;
-        if (result.state !== previous) {
-          // A move within one session draws on the next frame; every other
-          // change draws at once.
-          const coalesce =
-            current.type === 'move' &&
-            isSession(previous.gesture) &&
-            isSession(result.state.gesture) &&
-            previous.gesture.kind === result.state.gesture.kind;
-          storeState(result.state, !coalesce);
-          callbacksRef.current.updateGuides(guidesOf(result.state));
-          result.effects.forEach(runEffect);
-        }
-        current = queuedEventsRef.current.shift();
-      }
-    } finally {
-      dispatchingRef.current = false;
-    }
-    return consumed;
-  }, [runEffect, storeState]);
-
   // The editor changed under the machine: the tool, the document, the
   // selection or the viewport. Rules in gestureContext.ts; nothing is stored
   // when none of them runs.
@@ -353,44 +343,22 @@ export function useCanvasInteractionSession({
     dispatch({ type: 'context-changed' });
   }, [dispatch, activeTool, document, selectedNodeIds, viewport.zoom, viewport.panX, viewport.panY]);
 
-
-  /**
-   * TRANSITIONAL, until the press decisions move into step (E8c) and the
-   * frame refit into context-changed (E8b): a direct write of the state's
-   * frame or drill source, drawn at once.
-   */
-  const writeState = useCallback((update: (state: GestureState) => GestureState) => {
-    storeState(update(machineRef.current), true);
-  }, [storeState]);
-
-  const setLastDrilldownSource = useCallback((source: GestureState['drilldownSource']) => {
-    if (machineRef.current.drilldownSource !== source) {
-      writeState((state) => ({ ...state, drilldownSource: source }));
-    }
-  }, [writeState]);
-
-  const begin = useCallback((gesture: Extract<GestureEvent, { type: 'begin' }>['gesture']) => {
-    dispatch({ type: 'begin', gesture });
-  }, [dispatch]);
-
-  /** Ends the gesture under way without committing it, as a lost release does. */
-  const dropGesture = useCallback(() => {
-    dispatch({ type: 'cancel' });
-  }, [dispatch]);
-
-  /** Drops a pending click (the press handlers' old pending record), leaving any other gesture. */
-  const clearPendingItemGesture = useCallback(() => {
-    if (machineRef.current.gesture.kind === 'pending-click') {
-      dropGesture();
-    }
-  }, [dropGesture]);
-
   const sampleAtViewport = useCallback((viewportPoint: Point): PointerSample => ({
     viewport: viewportPoint,
     canvas: {
       x: (viewportPoint.x - viewport.panX) / viewport.zoom,
       y: (viewportPoint.y - viewport.panY) / viewport.zoom,
     },
+    timeMs: Date.now(),
+  }), [viewport.panX, viewport.panY, viewport.zoom]);
+
+  /** A sample at a canvas point (a press Pixi reports in canvas units): its viewport point from the viewport. */
+  const sampleAtCanvas = useCallback((canvasPoint: Point): PointerSample => ({
+    viewport: {
+      x: canvasPoint.x * viewport.zoom + viewport.panX,
+      y: canvasPoint.y * viewport.zoom + viewport.panY,
+    },
+    canvas: canvasPoint,
     timeMs: Date.now(),
   }), [viewport.panX, viewport.panY, viewport.zoom]);
 
@@ -424,16 +392,12 @@ export function useCanvasInteractionSession({
     return sampleAtClient(nativeEvent.clientX, nativeEvent.clientY);
   }, [sampleAtClient, sampleAtViewport]);
 
-  const getCanvasPointerFromStageEvent = useCallback(
-    (event: StagePointerEvent) => sampleFromStageEvent(event)?.canvas ?? null,
-    [sampleFromStageEvent],
-  );
-
   // A locked selection can be looked at and inspected, never transformed from
   // the canvas: its handles are not drawn and every transform entry point
-  // below refuses to start, a body drag included. A selection is locked when
-  // any lock sits on, under or around a selected node: on the node, on a leaf
-  // or a group nested in between, or on a group the node was drilled into.
+  // refuses to start (gesturePress.ts), a body drag included. A selection is
+  // locked when any lock sits on, under or around a selected node: on the
+  // node, on a leaf or a group nested in between, or on a group the node was
+  // drilled into.
   const selectionLocked = useMemo(
     () => selectedNodes.some(
       (node) => nodeHoldsLock(node) || hasLockedAncestor(document.nodes, node.id),
@@ -441,75 +405,44 @@ export function useCanvasInteractionSession({
     [document.nodes, selectedNodes],
   );
 
-  // Whether one item cannot be transformed on its own: it is locked, or it
-  // sits inside a locked group.
-  const isItemLocked = useCallback(
-    (item: { id: string; locked: boolean }) =>
-      item.locked || hasLockedAncestor(document.nodes, item.id),
-    [document.nodes],
-  );
-
   // A generator always fills the canvas: it has no position, size or rotation
   // of its own. A selection that contains one is treated like a locked one,
-  // outline only, with the same entry points refusing to start.
+  // outline only.
   const selectionHasGenerator = useMemo(
     () => selectedItems.some((item) => item.kind === 'generator'),
     [selectedItems],
   );
-  const selectionFixed = selectionLocked || selectionHasGenerator;
 
-  // Whether a press on `item`, which a click would select as
-  // `selectionNodeId`, lands on the current selection: on a selected node, or
-  // inside the one selected group.
-  const isPressOnSelection = useCallback((item: CanvasItem, selectionNodeId: string) => {
-    if (selectedIdSet.has(selectionNodeId)) {
-      return true;
-    }
-    if (selectedNodeIds.length !== 1) {
-      return false;
-    }
-    const selectedNode = getNodeById(document.nodes, selectedNodeIds[0]);
-    return Boolean(
-      selectedNode &&
-        isGroupNode(selectedNode) &&
-        renderableByLeafId.get(item.id)?.groupPath.includes(selectedNode.id),
-    );
-  }, [document.nodes, renderableByLeafId, selectedIdSet, selectedNodeIds]);
+  /**
+   * A press made without a native event (the begin* handlers; an item press a
+   * test makes without one): the left button, Shift as given and no other
+   * key. It records no item press and does not Alt-cycle.
+   */
+  const pressWithoutEvent = useCallback((target: PressTarget, pointer: Point, shiftKey: boolean) => {
+    dispatch({
+      type: 'press',
+      target,
+      at: sampleAtCanvas(pointer),
+      button: 0,
+      mods: { ...NO_MODIFIERS, shift: shiftKey },
+      native: false,
+      newItemId: crypto.randomUUID(),
+    });
+  }, [dispatch, sampleAtCanvas]);
 
-  const dragInputs = useMemo<DragInputs>(
-    () => ({ document, selectedNodeIds, scene, renderedItems, activeSelectionFrame, selectionFixed }),
-    [activeSelectionFrame, document, renderedItems, scene, selectedNodeIds, selectionFixed],
-  );
-
-  // TRANSITIONAL, until E8c (the double-click decides it): crop mode on the
-  // document's image of that id.
-  const startImageCropSession = useCallback((item: ImageCanvasItem) => {
-    dispatch({ type: 'crop-enter', itemId: item.id });
-  }, [dispatch]);
-
-  /** Writes crop mode's preview and leaves it (the crop overlay's double-press, or a press elsewhere). */
+  /** Writes crop mode's preview and leaves it (the crop overlay's double-press). */
   const commitCropSession = useCallback(() => {
-    if (!machineRef.current.crop) {
+    if (!readMachine().crop) {
       return false;
     }
     dispatch({ type: 'crop-commit' });
     return true;
-  }, [dispatch]);
+  }, [dispatch, readMachine]);
 
-  // A press in crop mode starts a drag, its snap lines (the stage's, and those
-  // of every item but the image) built once, here.
-  const beginCrop = useCallback((target: CropPressTarget, pointer: Point) => {
-    const current = machineRef.current.crop;
-    if (!current) {
-      return;
-    }
-    const siblingBoxes = orderedItems.filter((entry) => entry.id !== current.itemId).map(getItemAABB);
-    begin(beginCropDrag(current, target, pointer, { siblingBoxes, stageBounds }));
-  }, [begin, orderedItems, stageBounds]);
-  const beginCropResize = useCallback((handle: ResizeHandle, pointer: Point) => beginCrop({ kind: 'crop-frame-handle', handle }, pointer), [beginCrop]);
-  const beginCropPan = useCallback((pointer: Point) => beginCrop({ kind: 'crop-image' }, pointer), [beginCrop]);
-  const beginCropFullResize = useCallback((handle: ResizeHandle, pointer: Point) => beginCrop({ kind: 'crop-image-handle', handle }, pointer), [beginCrop]);
-  const beginCropFullRotate = useCallback((pointer: Point) => beginCrop({ kind: 'crop-image-handle', handle: 'rotater' }, pointer), [beginCrop]);
+  const beginCropResize = useCallback((handle: ResizeHandle, pointer: Point) => pressWithoutEvent({ kind: 'crop-frame-handle', handle }, pointer, false), [pressWithoutEvent]);
+  const beginCropPan = useCallback((pointer: Point) => pressWithoutEvent({ kind: 'crop-image' }, pointer, false), [pressWithoutEvent]);
+  const beginCropFullResize = useCallback((handle: ResizeHandle, pointer: Point) => pressWithoutEvent({ kind: 'crop-image-handle', handle }, pointer, false), [pressWithoutEvent]);
+  const beginCropFullRotate = useCallback((pointer: Point) => pressWithoutEvent({ kind: 'crop-image-handle', handle: 'rotater' }, pointer, false), [pressWithoutEvent]);
 
   // A gesture whose release never arrives (released outside the window, focus
   // taken by Alt+Tab, a pointercancel) is dropped as if it had not started:
@@ -517,12 +450,12 @@ export function useCanvasInteractionSession({
   // committed. A marquee keeps the selection it has made so far. Gestures
   // write to the document only on release, so no history step is left open.
   const cancelLostGesture = useCallback(() => {
-    if (machineRef.current.gesture.kind === 'idle') {
+    if (readMachine().gesture.kind === 'idle') {
       return false;
     }
-    dropGesture();
+    dispatch({ type: 'cancel' });
     return true;
-  }, [dropGesture]);
+  }, [dispatch, readMachine]);
 
   const handleWindowMouseMove = useEffectEvent((event: MouseEvent) => {
     // A move with no button held during a gesture: its release was lost.
@@ -538,7 +471,7 @@ export function useCanvasInteractionSession({
     // whole-pixel coordinates, and the rounded copy lands last. Only crop
     // interactions (all started from the crop overlay) are advanced here
     // alone, so they need the moves inside the stage too.
-    if (!isCropDrag(machineRef.current.gesture) && isClientPointInsideStage(event.clientX, event.clientY)) {
+    if (!isCropDrag(readMachine().gesture) && isClientPointInsideStage(event.clientX, event.clientY)) {
       return;
     }
     const sample = sampleAtClient(event.clientX, event.clientY);
@@ -643,136 +576,26 @@ export function useCanvasInteractionSession({
     };
   }, [dispatch]);
 
-  const beginCreate = useCallback((tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>, pointer: Point) => {
-    // The new item's id is minted here, once: the preview and the added item keep it.
-    begin(createCreateSession(tool, pointer, snapCandidatesFor(orderedItems), crypto.randomUUID()));
-  }, [begin, orderedItems, snapCandidatesFor]);
-
+  // The body drag of the hook test, which makes no selection decision: it
+  // has no press target, so it begins its session (until E9).
   const beginDrag = useCallback((item: CanvasItem, pointer: Point) => {
-    if (item.kind === 'generator' || isItemLocked(item)) return;
-    begin(createDragSession(item, pointer, snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id))));
-  }, [begin, isItemLocked, orderedItems, snapCandidatesFor]);
+    if (item.kind === 'generator' || item.locked || hasLockedAncestor(document.nodes, item.id)) return;
+    const siblings = orderedItems.filter((entry) => entry.id !== item.id);
+    dispatch({ type: 'begin', gesture: createDragSession(item, pointer, buildSnapCandidates(siblings.map(getItemAABB), stageBounds)) });
+  }, [dispatch, document.nodes, orderedItems, stageBounds]);
 
   // The handles are drawn by the Pixi scene, which commits after the DOM tree
   // (see useLatestCallbacks): a press on one right after a nudge or an undo
-  // hands in the item as the scene last drew it. A gesture on an item's
-  // handle starts from the item as it is now, and from nothing if it is gone.
-  const currentRenderedItem = useCallback(
-    <T extends CanvasItem>(item: T): T | undefined =>
-      renderedItems.find((entry) => entry.id === item.id && entry.kind === item.kind) as T | undefined,
-    [renderedItems],
-  );
+  // hands in the item as the scene last drew it. step starts a handle's
+  // gesture from the item by id, as it is now, and from nothing if it is gone.
+  const beginResize = useCallback((item: ShapeItem, handle: ResizeHandle, pointer: Point) => pressWithoutEvent({ kind: 'handle', owner: { itemId: item.id }, handle }, pointer, false), [pressWithoutEvent]);
+  const beginRotate = useCallback((item: ShapeItem, pointer: Point) => pressWithoutEvent({ kind: 'handle', owner: { itemId: item.id }, handle: 'rotater' }, pointer, false), [pressWithoutEvent]);
+  const beginGroupResize = useCallback((handle: ResizeHandle, pointer: Point) => pressWithoutEvent({ kind: 'handle', owner: 'selection', handle }, pointer, false), [pressWithoutEvent]);
+  const beginGroupRotate = useCallback((pointer: Point) => pressWithoutEvent({ kind: 'handle', owner: 'selection', handle: 'rotater' }, pointer, false), [pressWithoutEvent]);
+  const beginPolygonVertexHandle = useCallback((item: PolygonCanvasItem, vertexIndex: number, pointer: Point) => pressWithoutEvent({ kind: 'vertex', itemId: item.id, index: vertexIndex }, pointer, false), [pressWithoutEvent]);
+  const beginPolygonEdgeInsert = useCallback((item: PolygonCanvasItem, edgeIndex: number, pointer: Point) => pressWithoutEvent({ kind: 'edge', itemId: item.id, index: edgeIndex }, pointer, false), [pressWithoutEvent]);
 
-  const beginResize = useCallback((
-    pressedItem: ShapeItem,
-    handle: ResizeHandle,
-    pointer: Point,
-  ) => {
-    const item = currentRenderedItem(pressedItem);
-    if (!item || isItemLocked(item) || (item as CanvasItem).kind === 'generator') return;
-    begin(
-      createResizeSession(item, handle, pointer, snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id)))
-    );
-  }, [begin, currentRenderedItem, isItemLocked, orderedItems, snapCandidatesFor]);
-
-  const beginGroupResize = useCallback((
-    handle: ResizeHandle,
-    pointer: Point,
-  ) => {
-    if (selectionFixed) return;
-    const nextSession = createGroupResizeSession(handle, pointer, {
-      selectedItems,
-      snap: snapCandidatesFor(orderedItems.filter((entry) => !selectedLeafIdSet.has(entry.id))),
-      activeSelectionFrame,
-    });
-    if (nextSession) {
-      begin(nextSession);
-    }
-  }, [activeSelectionFrame, begin, orderedItems, snapCandidatesFor, selectedItems, selectedLeafIdSet, selectionFixed]);
-
-  const beginRotate = useCallback((pressedItem: ShapeItem, pointer: Point) => {
-    const item = currentRenderedItem(pressedItem);
-    if (!item || isItemLocked(item) || (item as CanvasItem).kind === 'generator') return;
-    begin(createRotateSession(item, pointer));
-  }, [begin, currentRenderedItem, isItemLocked]);
-
-  const beginGroupRotate = useCallback((pointer: Point) => {
-    if (selectionFixed) return;
-    const nextSession = createGroupRotateSession(pointer, {
-      selectedItems,
-      activeSelectionFrame,
-    });
-    if (nextSession) {
-      begin(nextSession);
-    }
-  }, [activeSelectionFrame, begin, selectedItems, selectionFixed]);
-
-  const beginPolygonVertexHandle = useCallback((
-    pressedItem: PolygonCanvasItem,
-    vertexIndex: number,
-    pointer: Point,
-  ) => {
-    const item = currentRenderedItem(pressedItem);
-    if (!item || isItemLocked(item)) return;
-    const nextSession = createPolygonVertexSession(
-      item,
-      vertexIndex,
-      pointer,
-      snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id)),
-    );
-    if (nextSession) {
-      begin(nextSession);
-    }
-  }, [begin, currentRenderedItem, isItemLocked, orderedItems, snapCandidatesFor]);
-
-  const beginPolygonEdgeInsert = useCallback((
-    pressedItem: PolygonCanvasItem,
-    edgeIndex: number,
-    pointer: Point,
-  ) => {
-    const item = currentRenderedItem(pressedItem);
-    if (!item || isItemLocked(item)) return;
-    const nextSession = createPolygonEdgeInsertSession(
-      item,
-      edgeIndex,
-      pointer,
-      snapCandidatesFor(orderedItems.filter((entry) => entry.id !== item.id)),
-    );
-    if (nextSession) {
-      begin(nextSession);
-    }
-  }, [begin, currentRenderedItem, isItemLocked, orderedItems, snapCandidatesFor]);
-
-  // Alt-click: select through the stack of items under the pointer, including
-  // locked and covered ones. Purely a selection gesture: it never starts a
-  // drag or a marquee. Returns false when nothing is under the pointer.
-  const cycleSelectionAtPointer = useCallback((pointer: Point) => {
-    const targetNodeId = getSelectionCycleTargetAtPoint(renderedItems, selectedNodeIds, pointer, viewport.zoom);
-    if (!targetNodeId) {
-      return false;
-    }
-    if (machineRef.current.crop) {
-      commitCropSession();
-    }
-    dropGesture();
-    updateGuides([]);
-    setLastDrilldownSource(null);
-    lastStageDescendantClickRef.current = null;
-    onSelectPolygonVertex?.(null);
-    onSelectNode(targetNodeId);
-    return true;
-  }, [
-    commitCropSession,
-    dropGesture,
-    onSelectNode,
-    onSelectPolygonVertex,
-    renderedItems,
-    selectedNodeIds,
-    setLastDrilldownSource,
-    updateGuides,
-    viewport.zoom,
-  ]);
-
+  /** A press on an item's body: step decides it (gesturePress.ts), the item read by id. */
   const handleItemPointerDown = useCallback((
     item: CanvasItem,
     selectionNodeId: string,
@@ -780,316 +603,77 @@ export function useCanvasInteractionSession({
     shiftKey: boolean,
     nativeEvent?: MouseEvent,
   ) => {
-    if (nativeEvent) {
-      lastHandledItemPointerEventRef.current = {
-        nativeEvent,
-        timeStamp: nativeEvent.timeStamp,
-        clientX: nativeEvent.clientX,
-        clientY: nativeEvent.clientY,
-        button: nativeEvent.button,
-        itemId: item.id,
-        selectionNodeId,
-      };
-    }
-    if (nativeEvent && isSelectionCycleClick(nativeEvent) && cycleSelectionAtPointer(pointer)) {
+    const target: PressTarget = { kind: 'item', itemId: item.id, nodeId: selectionNodeId };
+    if (!nativeEvent) {
+      pressWithoutEvent(target, pointer, shiftKey);
       return;
     }
-    // A plain press on an unselected item that covers the selection: a drag
-    // from here moves the selection, so an item reached with alt-click can be
-    // dragged from where it is covered. A release without a drag selects the
-    // pressed item, like any click. Both are decided on mouse-up, as for a
-    // shift-toggle. Shift and an open crop session address the pressed item.
-    if (!shiftKey && !machineRef.current.crop) {
-      const covered = resolveCoveredSelectionPress(renderedItems, selectedNodeIds, item.id, pointer, viewport.zoom);
-      const coveredItem = covered ? orderedItems.find((entry) => entry.id === covered.item.id) : undefined;
-      if (
-        covered &&
-        coveredItem &&
-        buildSelectedDrag(dragInputs, coveredItem, covered.nodeId, pointer)
-      ) {
-        setLastDrilldownSource(null);
-        begin({
-          kind: 'pending-click',
-          start: pointer,
-          click: { kind: 'select', nodeId: selectionNodeId },
-          dragOf: { item: coveredItem, nodeId: covered.nodeId },
-        });
-        return;
-      }
-    }
-    // Pressing the polygon body (not a handle) drops any vertex sub-selection,
-    // like clicking off a vertex in massimo.
-    if (item.kind === 'polygon') {
-      onSelectPolygonVertex?.(null);
-    }
-    const selectedSession = buildSelectedDrag(dragInputs, item, selectionNodeId, pointer);
-    if (machineRef.current.crop && machineRef.current.crop.itemId !== item.id) {
-      commitCropSession();
-    }
-    // Defer a toggle until the release, so a Shift-drag can still constrain
-    // the move: a pending click, whose drag is built if the slop is left.
-    const shiftToggle: PendingClick = {
-      kind: 'pending-click',
-      start: pointer,
-      click: { kind: 'toggle', nodeId: selectionNodeId },
-      dragOf: { item, nodeId: selectionNodeId },
+    lastHandledItemPointerEventRef.current = {
+      nativeEvent,
+      timeStamp: nativeEvent.timeStamp,
+      clientX: nativeEvent.clientX,
+      clientY: nativeEvent.clientY,
+      button: nativeEvent.button,
     };
-    if (selectedSession) {
-      setLastDrilldownSource(null);
-      if (shiftKey && onToggleSelectNode && selectedIdSet.has(selectionNodeId)) {
-        begin(shiftToggle);
-        return;
-      }
-      begin(selectedSession);
-      return;
-    }
-    // A press on a selection that cannot move (locked, or holding a
-    // generator) leaves it as it is, as a press on any selection does, and
-    // starts nothing. Shift still takes the pressed node out of the selection
-    // on release.
-    if (selectionFixed && isPressOnSelection(item, selectionNodeId)) {
-      setLastDrilldownSource(null);
-      if (shiftKey && onToggleSelectNode && selectedIdSet.has(selectionNodeId)) {
-        begin(shiftToggle);
-      } else {
-        dropGesture();
-      }
-      return;
-    }
-    if (shiftKey && onToggleSelectNode && !selectedIdSet.has(selectionNodeId)) {
-      clearPendingItemGesture();
-      setLastDrilldownSource(null);
-      onToggleSelectNode(selectionNodeId);
-      return;
-    }
-    // A pickup: the press selects the node, and a drag past the slop moves it.
-    const pickupSession = buildPickupDrag(dragInputs, item, selectionNodeId, pointer);
-    if (pickupSession) {
-      begin(pickupSession);
-    } else {
-      clearPendingItemGesture();
-    }
-    setLastDrilldownSource(null);
-    onSelectNode(selectionNodeId);
-  }, [
-    begin,
-    clearPendingItemGesture,
-    commitCropSession,
-    cycleSelectionAtPointer,
-    dragInputs,
-    dropGesture,
-    isPressOnSelection,
-    onSelectNode,
-    onSelectPolygonVertex,
-    onToggleSelectNode,
-    orderedItems,
-    renderedItems,
-    selectedIdSet,
-    selectedNodeIds,
-    selectionFixed,
-    setLastDrilldownSource,
-    viewport.zoom,
-  ]);
+    dispatch({
+      type: 'press',
+      target,
+      at: sampleAtCanvas(pointer),
+      button: nativeEvent.button,
+      mods: { ...modifiersOf(nativeEvent), shift: shiftKey },
+      native: true,
+      newItemId: crypto.randomUUID(),
+    });
+  }, [dispatch, pressWithoutEvent, sampleAtCanvas]);
 
+  /** An item's double-click, which the scene pairs (until 4.5): a drill, or crop mode on an image. */
   const handleItemDoubleClick = useCallback((item: CanvasItem) => {
-    if (machineRef.current.crop) {
-      return;
-    }
-    const latestHandledItemEvent = lastHandledItemPointerEventRef.current;
-    const currentSelectedNodeId = selectedNodeIds.length === 1 ? selectedNodeIds[0] : null;
-    const currentSelectionDrillTarget = currentSelectedNodeId
-      ? getNextDrilldownNodeId(document.nodes, currentSelectedNodeId, item.id)
-      : null;
-    const directItemHitNodeId =
-      latestHandledItemEvent &&
-      latestHandledItemEvent.itemId === item.id &&
-      latestHandledItemEvent.selectionNodeId === item.id
-        ? item.id
-        : null;
-    const effectiveSelectedNodeId =
-      currentSelectedNodeId &&
-      (currentSelectedNodeId === item.id || currentSelectionDrillTarget)
-        ? currentSelectedNodeId
-        : directItemHitNodeId;
-    if (!effectiveSelectedNodeId) {
-      return;
-    }
-    const nextNodeId = getNextDrilldownNodeId(document.nodes, effectiveSelectedNodeId, item.id);
-    if (nextNodeId && nextNodeId !== effectiveSelectedNodeId) {
-      setLastDrilldownSource('item-hit');
-      onSelectNode(nextNodeId);
-      return;
-    }
-    if (
-      effectiveSelectedNodeId === item.id &&
-      item.kind === 'image' &&
-      !isItemLocked(item) &&
-      !item.hidden
-    ) {
-      setLastDrilldownSource(null);
-      startImageCropSession(item);
-    }
-  }, [document.nodes, isItemLocked, onSelectNode, selectedNodeIds, setLastDrilldownSource, startImageCropSession]);
+    dispatch({ type: 'item-double-press', itemId: item.id });
+  }, [dispatch]);
 
+  /** A press on the stage: step decides it (gesturePress.ts). */
   const handleStageMouseDown = useCallback((event: StagePointerEvent) => {
-    const isCanvasSurface = event.isCanvasSurface;
     const nativeEvent = event.nativeEvent as MouseEvent;
-    const pointer = getCanvasPointerFromStageEvent(event);
-    // Locked items take no pointer events, so an alt-click over one arrives
-    // here as a canvas-surface press.
-    const cyclePointer =
-      pointer && isCanvasSurface && activeTool === 'select' && isSelectionCycleClick(nativeEvent)
-        ? pointer
-        : null;
-    if (machineRef.current.crop) {
-      if (cyclePointer && cycleSelectionAtPointer(cyclePointer)) {
-        return;
-      }
-      if (
-        pointer &&
-        isCanvasSurface &&
-        activeTool === 'select' &&
-        nativeEvent.button !== 1
-      ) {
-        commitCropSession();
-        onSelectNode(undefined);
-      }
-      return;
+    const handled = lastHandledItemPointerEventRef.current;
+    // The stage hearing an item's press again, outside crop mode, is a press
+    // on nothing it names: it only ends the item press a double-click would
+    // pair with (the timestamp dedupe, until 4.5).
+    const duplicate =
+      handled !== null &&
+      !readMachine().crop &&
+      (handled.nativeEvent === nativeEvent ||
+        (handled.timeStamp === nativeEvent.timeStamp &&
+          handled.clientX === nativeEvent.clientX &&
+          handled.clientY === nativeEvent.clientY &&
+          handled.button === nativeEvent.button));
+    const at = sampleFromStageEvent(event);
+    // Only in tests: every press in the app comes through normalizePixiEvent,
+    // which always gives a viewport pointer, so it always has a sample.
+    if (at) {
+      dispatch({
+        type: 'press',
+        target: { kind: 'canvas', surface: event.isCanvasSurface && !duplicate },
+        at,
+        button: nativeEvent.button,
+        mods: modifiersOf(nativeEvent),
+        native: true,
+        newItemId: crypto.randomUUID(),
+      });
     }
-    const { gesture } = machineRef.current;
-    if (gesture.kind === 'pending-click' || isSession(gesture)) {
-      return;
-    }
-    const handledItemEvent = lastHandledItemPointerEventRef.current;
-    if (
-      handledItemEvent &&
-      (
-        handledItemEvent.nativeEvent === nativeEvent ||
-        (
-          handledItemEvent.timeStamp === nativeEvent.timeStamp &&
-          handledItemEvent.clientX === nativeEvent.clientX &&
-          handledItemEvent.clientY === nativeEvent.clientY &&
-          handledItemEvent.button === nativeEvent.button
-        )
-      )
-    ) {
+    // The item press's native event goes with the state's record of it.
+    if (readMachine().lastItemPress === null) {
       lastHandledItemPointerEventRef.current = null;
-      return;
     }
-    lastHandledItemPointerEventRef.current = null;
-    if (cyclePointer && cycleSelectionAtPointer(cyclePointer)) {
-      return;
-    }
-    if (
-      pointer &&
-      isCanvasSurface &&
-      activeTool === 'select' &&
-      nativeEvent.button !== 1
-    ) {
-      const selectedNode = selectedNodeIds.length === 1 ? getNodeById(document.nodes, selectedNodeIds[0]) : null;
-      const selectedGroupId = selectedNode && isGroupNode(selectedNode) ? selectedNode.id : null;
-      const lastDescendantClick = lastStageDescendantClickRef.current;
-      // The second press of a double-click drills into the group the first
-      // press was in, though that press may have cleared the selection (see
-      // below).
-      const drillGroupId = selectedGroupId ?? lastDescendantClick?.groupId ?? null;
-      const drilledItem = drillGroupId
-        ? getGroupDescendantAtPoint(renderedItems, drillGroupId, pointer, viewport.zoom)
-        : null;
-      const nextNodeId = drillGroupId && drilledItem
-        ? getNextDrilldownNodeId(document.nodes, drillGroupId, drilledItem.id)
-        : null;
-      if (drillGroupId && drilledItem && nextNodeId && nextNodeId !== drillGroupId) {
-        const recordedAtMs = Date.now();
-        const pointerDelta = lastDescendantClick
-          ? Math.hypot(
-              nativeEvent.clientX - lastDescendantClick.clientX,
-              nativeEvent.clientY - lastDescendantClick.clientY,
-            )
-          : Number.POSITIVE_INFINITY;
-        const isStageSurfaceDoubleClick = isGroupDrillDoubleClick(
-          lastDescendantClick,
-          drillGroupId,
-          drilledItem.id,
-          nativeEvent.button,
-          recordedAtMs,
-          pointerDelta,
-        );
-        if (isStageSurfaceDoubleClick) {
-          clearPendingItemGesture();
-          updateGuides([]);
-          lastStageDescendantClickRef.current = null;
-          setLastDrilldownSource('stage-surface');
-          onSelectNode(nextNodeId);
-          return;
-        }
-        if (selectedGroupId) {
-          lastStageDescendantClickRef.current = {
-            groupId: selectedGroupId,
-            itemId: drilledItem.id,
-            recordedAtMs,
-            clientX: nativeEvent.clientX,
-            clientY: nativeEvent.clientY,
-            button: nativeEvent.button,
-          };
-          // A press on the descendant itself is a click on the group's
-          // content, which keeps the group selected. A press that only lands
-          // in a straight line's forgiving box, off its stroke, is on blank
-          // canvas: it clears the selection and can start a marquee like any
-          // other, and counts only towards a double-click.
-          if (getItemsAtPoint([drilledItem], pointer, viewport.zoom).length > 0) {
-            clearPendingItemGesture();
-            updateGuides([]);
-            return;
-          }
-        }
-      }
-    }
-    if (!pointer || !isCanvasSurface) return;
-    clearPendingItemGesture();
-    if (isCreateTool(activeTool)) {
-      setLastDrilldownSource(null);
-      beginCreate(activeTool, pointer);
-      return;
-    }
-    if (activeTool === 'select') {
-      setLastDrilldownSource(null);
-      updateGuides([]);
-      // Every marquee starts from an empty selection and selects exactly what
-      // it touches, Shift or not: toggling against the existing selection
-      // (CS-10 in docs/canvas-interaction-matrix.md) is not implemented.
-      onSelectNode(undefined);
-      begin({ kind: 'pending-marquee', start: pointer });
-      return;
-    }
-    setLastDrilldownSource(null);
-    updateGuides([]);
-    onSelectNode(undefined);
-  }, [
-    activeTool,
-    begin,
-    beginCreate,
-    clearPendingItemGesture,
-    commitCropSession,
-    cycleSelectionAtPointer,
-    document.nodes,
-    getCanvasPointerFromStageEvent,
-    updateGuides,
-    onSelectNode,
-    renderedItems,
-    selectedNodeIds,
-    setLastDrilldownSource,
-    viewport.zoom,
-  ]);
+  }, [dispatch, readMachine, sampleFromStageEvent]);
 
   const handleStageMouseUp = useCallback((event: StagePointerEvent) => {
     // A crop drag ends at the window's release, at its whole-pixel point.
-    if (isCropDrag(machineRef.current.gesture)) {
+    if (isCropDrag(readMachine().gesture)) {
       return;
     }
     const nativeEvent = event.nativeEvent as MouseEvent;
     dispatch({ type: 'release', at: sampleFromStageEvent(event), mods: modifiersOf(nativeEvent) });
-  }, [dispatch, sampleFromStageEvent]);
+  }, [dispatch, readMachine, sampleFromStageEvent]);
 
   const handleStagePointerMove = useCallback(
     (event: StagePointerEvent) => {
@@ -1099,7 +683,7 @@ export function useCanvasInteractionSession({
         return;
       }
       // A crop drag moves with the window's moves only.
-      if (isCropDrag(machineRef.current.gesture)) {
+      if (isCropDrag(readMachine().gesture)) {
         return;
       }
       const sample = sampleFromStageEvent(event);
@@ -1107,7 +691,7 @@ export function useCanvasInteractionSession({
         dispatch({ type: 'move', at: sample, buttons: nativeEvent.buttons, mods: modifiersOf(nativeEvent) });
       }
     },
-    [cancelLostGesture, dispatch, sampleFromStageEvent],
+    [cancelLostGesture, dispatch, readMachine, sampleFromStageEvent],
   );
 
   return {

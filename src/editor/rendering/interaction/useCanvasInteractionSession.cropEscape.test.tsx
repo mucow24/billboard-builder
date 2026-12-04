@@ -24,6 +24,7 @@ function useHookOnTheStore() {
     onGuidesChange: () => {},
     onSelectNode: () => {},
     onSelectNodes: () => {},
+    onToggleSelectNode: () => {},
     onUpdateItem: (itemId: string, changes: Partial<CanvasItem>) => dispatch({ type: 'update_node', itemId, changes }),
     onAddItem: () => {},
     onSetActiveTool: () => {},

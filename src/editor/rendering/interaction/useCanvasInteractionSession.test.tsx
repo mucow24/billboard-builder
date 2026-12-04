@@ -135,7 +135,7 @@ function createHookParamsBase() {
     onGuidesChange: vi.fn(),
     onSelectNode: vi.fn(),
     onSelectNodes: vi.fn(),
-    onToggleSelectNode: undefined as undefined | ReturnType<typeof vi.fn>,
+    onToggleSelectNode: vi.fn(),
     onUpdateItem: vi.fn(),
     onUpdateItems: undefined as undefined | ReturnType<typeof vi.fn>,
     onAddItem: vi.fn(),

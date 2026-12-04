@@ -40,6 +40,7 @@ function useCropAndPopover(popoverOpen: boolean, closePopover: () => void) {
     onGuidesChange: ignore,
     onSelectNode: ignore,
     onSelectNodes: ignore,
+    onToggleSelectNode: ignore,
     onUpdateItem,
     onAddItem: ignore,
     onSetActiveTool: ignore,
