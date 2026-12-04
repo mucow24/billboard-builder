@@ -330,8 +330,8 @@ Mipmaps on canvases that are not powers of two assume WebGL2 (`TextureSource.def
    was over its limit on `shadow-up-left` (57/255 against 18; see-through 24, its limit now 24):
    Chrome blurs a text shadow differently from an image shadow at a small blur, and the two treat
    a fractional offset differently. Decided: plain text casts from the glyphs (above); the limit
-   of 18 stands for the silhouette route. The shadow classes are re-run once the new shadow cells
-   are in the matrix. Export with the frame set to `todayQuad` is within 2/255 rotated and 7/255
+   of 18 stands for the silhouette route. Measured on the new route, every shadow class is within its limit
+   (plain blurred 6, outline with shadow 2, see-through 3, overlap 5, tagged 7 at resolution 6). Export with the frame set to `todayQuad` is within 2/255 rotated and 7/255
    minified (limits 1 and 3), with or without the texels outside the quad cleared; with our quad,
    which ships, up to 73/255 at quad edges and 51 minified.
 5. **The area cap is per canvas**, confirmed by the planning session: no working canvas is larger
