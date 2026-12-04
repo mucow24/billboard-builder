@@ -1,26 +1,22 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
 import {
-  canvasPointsToPage,
-  clickEmptyCanvas,
-  clickItem,
   collectLeafNodes,
-  copySelectionToClipboardPayload,
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
-  openFavoritesTab,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  openToolbarPopover,
+} from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { clickEmptyCanvas, clickItem } from './support/canvas';
+import { openFavoritesTab, openLayersTab, openPropertiesTab, openToolbarPopover } from './support/panels';
+import {
+  copySelectionToClipboardPayload,
   pasteClipboardPayloadOnActiveElement,
-  readRenderSnapshot,
-  readStageDebug,
   saveAndReadProject,
   uploadProject,
-  waitForBundledFonts,
-} from './support/editor';
+} from './support/files';
+import { canvasPointsToPage, readState } from './support/harness';
 import { mockGoogleFonts } from './support/googleFonts';
 
 /**
@@ -29,16 +25,16 @@ import { mockGoogleFonts } from './support/googleFonts';
  */
 
 async function selectedIds(page: Page) {
-  return ((await readStageDebug(page)).selectedItems ?? []).map((item) => item.id);
+  return ((await readState(page)).selectedItems ?? []).map((item) => item.id);
 }
 
 async function geometryOf(page: Page, id: string) {
-  const snapshot = await readRenderSnapshot(page);
+  const snapshot = await readState(page);
   const item = snapshot.selectedItems.find((candidate) => candidate.id === id);
   if (!item) {
     throw new Error(`${id} is not selected.`);
   }
-  const { x, y, width } = item.geometry;
+  const { x, y, width } = item;
   return { x: Math.round(x), y: Math.round(y), width: Math.round(width) };
 }
 
@@ -128,7 +124,7 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     });
   }
 
-  test('KB-15 Escape that closes the Favorites sort menu leaves the selection alone', async ({ page }) => {
+  test('KB-15 Escape on the Favorites sort select leaves the selection alone', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -139,13 +135,11 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     await expect(page.getByRole('status')).toHaveText('Added to favorites');
     await openFavoritesTab(page);
 
-    const sortTrigger = page.getByTestId('favorites-tab-body').locator('.inspector-rail-menu-trigger');
-    await sortTrigger.click();
-    const menu = page.getByRole('group', { name: 'Sort favorites' });
-    await expect(menu).toBeVisible();
-    await menu.getByRole('button').first().focus();
+    // A native select: its list is the browser's, and Escape there is the select's, not the canvas's.
+    const sortSelect = page.getByTestId('favorites-tab-body').getByRole('combobox', { name: 'Sort favorites' });
+    await sortSelect.focus();
     await page.keyboard.press('Escape');
-    await expect(menu).toHaveCount(0);
+    await expect(sortSelect).toBeFocused();
     expect(await selectedIds(page)).toEqual(['r1']);
   });
 
@@ -214,7 +208,7 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     await expect(selectTool(page)).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('KB-16 arrow keys in the Favorites sort menu do not reach the canvas', async ({ page }) => {
+  test('KB-16 arrow keys on the Favorites sort select do not reach the canvas', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -225,10 +219,11 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     await expect(page.getByRole('status')).toHaveText('Added to favorites');
     await openFavoritesTab(page);
 
-    const sortTrigger = page.getByTestId('favorites-tab-body').locator('.inspector-rail-menu-trigger');
-    await sortTrigger.focus();
+    const sortSelect = page.getByTestId('favorites-tab-body').getByRole('combobox', { name: 'Sort favorites' });
+    await sortSelect.focus();
+    // On Windows and Linux an arrow on a closed select picks the next option.
     await page.keyboard.press('ArrowDown');
-    await expect(page.getByRole('group', { name: 'Sort favorites' })).toBeVisible();
+    await expect(sortSelect).toHaveValue('name');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Shift+ArrowDown');
     await page.keyboard.press('ArrowUp');
@@ -342,7 +337,9 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     await expect(page.getByRole('button', { name: 'Load', exact: true })).toHaveCount(0);
   });
 
-  test('KB-19 Space on a focused Layers row button presses it, and on the row selects it', async ({ page }) => {
+  test('KB-19 Space on a focused Layers row button presses it, and on the row\'s select button selects it', async ({
+    page,
+  }) => {
     await openWithLayersTab(page);
 
     const row = page.getByTestId('layers-row-r1');
@@ -350,10 +347,11 @@ test.describe('keyboard routing between fields, menus and the canvas', () => {
     await page.keyboard.press('Space');
     await expect(row.getByRole('button', { name: 'Show layer' })).toBeVisible();
 
-    // The row itself takes Space as well: it selects its item.
-    await row.focus();
+    // The select button over the label takes Space as well: it selects the item.
+    const select = page.getByTestId('layers-row-select-r1');
+    await select.focus();
     await page.keyboard.press('Space');
-    await expect(row).toHaveAttribute('aria-pressed', 'true');
+    await expect(select).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('KB-17 Ctrl+Z during a canvas drag is ignored, so the history keeps every step', async ({ page }) => {

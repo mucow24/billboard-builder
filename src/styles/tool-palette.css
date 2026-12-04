@@ -8,23 +8,11 @@
   margin: 0;
   padding: 0.28rem 0.24rem;
   border-radius: var(--radius-full);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  border: 1px solid var(--slate-a14);
   background: rgba(8, 13, 25, 0.86);
-  box-shadow: 0 16px 32px rgba(2, 6, 23, 0.22);
+  box-shadow: 0 16px 32px var(--shadow-a22);
   /* Receives pointer events when used inside an overlay */
   pointer-events: auto;
-}
-
-.tool-palette-header {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  padding: 0.2rem 0.3rem 0.6rem;
-}
-
-.tool-palette-header h2 {
-  margin: 0;
-  font-size: 1.2rem;
 }
 
 .tool-button {
@@ -33,7 +21,24 @@
   width: 2.72rem;
   height: 2.72rem;
   padding: 0;
+  border: 1px solid var(--slate-a16);
   border-radius: var(--radius-full);
+  background: var(--surface-control);
+  color: var(--text-primary);
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    transform 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.tool-button:hover {
+  border-color: var(--indigo-a45);
+}
+
+.tool-button:focus-visible {
+  outline: 2px solid var(--blue-a85);
+  outline-offset: 2px;
 }
 
 .tool-button.active,
@@ -54,55 +59,10 @@
   font-weight: 700;
 }
 
-.tool-button-copy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-}
-
-.tool-button-copy > span {
-  font-weight: 700;
-}
-
-.tool-button small,
-.tool-hotkey {
-  color: #93a9cc;
-}
-
-.tool-hotkey {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 2rem;
-  height: 2rem;
-  padding: 0 0.55rem;
-  border-radius: var(--radius-full);
-  background: rgba(148, 163, 184, 0.1);
-  font-size: 0.76rem;
-  font-weight: 700;
-}
-
 .tool-palette-divider {
   width: 60%;
   height: 1px;
-  background: rgba(148, 163, 184, 0.18);
-}
-
-.tool-button-svg-icon {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-}
-
-.tool-button-svg-icon svg {
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  background: var(--slate-a18);
 }
 
 .tool-button-radix-icon {
@@ -134,7 +94,7 @@
   flex-direction: column;
   min-width: 160px;
   padding: 4px;
-  border: 1px solid rgba(148, 163, 184, 0.18);
+  border: 1px solid var(--slate-a18);
   border-radius: var(--radius-base);
   background: rgba(8, 13, 25, 0.96);
   box-shadow: 0 12px 28px rgba(2, 6, 23, 0.35);

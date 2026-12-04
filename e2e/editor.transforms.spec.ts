@@ -1,71 +1,32 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/test';
 
 import {
-  clickEmptyCanvas,
-  clickItem,
   collectLeafNodes,
-  dragEmptyCanvas,
-  dragHandle,
-  dragItemTo,
   createImageFixture,
   createLineFixture,
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
-  dragCanvasWithModifier,
-  dragCanvasHookToPoint,
-  middleDragCanvas,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  readStageDebug,
-  saveAndReadProject,
   savedLineEnds,
-  setCanvasTestHooksEnabled,
-  uploadProject,
-} from './support/editor';
-
-function rotatePoint(
-  point: { x: number; y: number },
-  origin: { x: number; y: number },
-  rotation: number
-) {
-  const radians = (rotation * Math.PI) / 180;
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
-  return {
-    x: origin.x + (point.x - origin.x) * cos - (point.y - origin.y) * sin,
-    y: origin.y + (point.x - origin.x) * sin + (point.y - origin.y) * cos,
-  };
-}
-
-function mapPointBetweenFrames(
-  point: { x: number; y: number },
-  fromFrame: { x: number; y: number; width: number; height: number; rotation: number },
-  toFrame: { x: number; y: number; width: number; height: number; rotation: number }
-) {
-  const fromCenter = {
-    x: fromFrame.x + fromFrame.width / 2,
-    y: fromFrame.y + fromFrame.height / 2,
-  };
-  const toCenter = {
-    x: toFrame.x + toFrame.width / 2,
-    y: toFrame.y + toFrame.height / 2,
-  };
-  const local = rotatePoint(point, fromCenter, -fromFrame.rotation);
-  const normalized = {
-    x: (local.x - fromFrame.x) / Math.max(fromFrame.width, 1),
-    y: (local.y - fromFrame.y) / Math.max(fromFrame.height, 1),
-  };
-  return rotatePoint(
-    {
-      x: toFrame.x + normalized.x * toFrame.width,
-      y: toFrame.y + normalized.y * toFrame.height,
-    },
-    toCenter,
-    toFrame.rotation
-  );
-}
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import {
+  clickEmptyCanvas,
+  clickItem,
+  dragCanvasWithModifier,
+  dragEmptyCanvas,
+  dragHandle,
+  dragHandleToCanvasPoint,
+  dragItemTo,
+  middleDragCanvas,
+  moveMouseToCanvasPoint,
+  pressHandle,
+  releaseMouse,
+} from './support/canvas';
+import { openLayersTab, openPropertiesTab } from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
+import { hasLineHandles, hasShapeHandles, isMounted, pointOf, readState } from './support/harness';
+import { mapPointBetweenFrames } from './support/rotatedGroups';
 
 test.describe('editor transforms', () => {
   test('ST-01 ST-02 drags and resizes a rectangle through real canvas interactions', async ({ page }) => {
@@ -79,7 +40,6 @@ test.describe('editor transforms', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([rectangle]), 'drag-resize-rect.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     await test.step('ST-01: drag', async () => {
       await clickItem(page, 'drag-resize-rect');
@@ -103,17 +63,8 @@ test.describe('editor transforms', () => {
     });
 
     await test.step('ST-02: resize', async () => {
-      // Re-enable hooks to locate the handle, then use real mouse drag
-      await setCanvasTestHooksEnabled(page, true);
-      const handleBox = await page.getByTestId('canvas-shape-handle-middle-right').boundingBox();
-      if (!handleBox) {
-        throw new Error('Expected shape handle to be visible for resize.');
-      }
-      await setCanvasTestHooksEnabled(page, false);
-      const handleCenter = {
-        x: handleBox.x + handleBox.width / 2,
-        y: handleBox.y + handleBox.height / 2,
-      };
+      // A real mouse drag from where the scene draws the handle.
+      const handleCenter = await pointOf(page, 'handle:middle-right');
       await page.mouse.move(handleCenter.x, handleCenter.y);
       await page.mouse.down();
       await page.mouse.move(handleCenter.x + 120, handleCenter.y, { steps: 18 });
@@ -142,12 +93,10 @@ test.describe('editor transforms', () => {
       width: 260,
       height: 92,
       text: 'Transform text',
-      zIndex: 0,
     });
 
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([text]), 'transform-text.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     // ST-04: Select and drag
     await clickItem(page, 'transform-text');
@@ -165,18 +114,8 @@ test.describe('editor transforms', () => {
     expect(Number(savedText?.x)).toBeGreaterThan(250);
     expect(Number(savedText?.y)).toBeGreaterThan(200);
 
-    // ST-05: Resize via middle-right handle (enable hooks to locate it, then use real drag)
-    await setCanvasTestHooksEnabled(page, true);
-    const handleBox = await page.getByTestId('canvas-shape-handle-middle-right').boundingBox();
-    if (!handleBox) {
-      throw new Error('Expected shape handle to be visible for resize.');
-    }
-    await setCanvasTestHooksEnabled(page, false);
-    // Drag from the handle's bounding box center in page coordinates
-    const handlePageCenter = {
-      x: handleBox.x + handleBox.width / 2,
-      y: handleBox.y + handleBox.height / 2,
-    };
+    // ST-05: Resize via the middle-right handle, a real drag from where the scene draws it
+    const handlePageCenter = await pointOf(page, 'handle:middle-right');
     await page.mouse.move(handlePageCenter.x, handlePageCenter.y);
     await page.mouse.down();
     await page.mouse.move(handlePageCenter.x + 100, handlePageCenter.y, { steps: 18 });
@@ -189,16 +128,7 @@ test.describe('editor transforms', () => {
     expect(Number(savedText?.width)).toBeGreaterThan(320);
 
     // ST-06: Rotate via rotater handle
-    await setCanvasTestHooksEnabled(page, true);
-    const rotaterBox = await page.getByTestId('canvas-shape-handle-rotater').boundingBox();
-    if (!rotaterBox) {
-      throw new Error('Expected rotater handle to be visible for rotation.');
-    }
-    await setCanvasTestHooksEnabled(page, false);
-    const rotaterPageCenter = {
-      x: rotaterBox.x + rotaterBox.width / 2,
-      y: rotaterBox.y + rotaterBox.height / 2,
-    };
+    const rotaterPageCenter = await pointOf(page, 'handle:rotater');
     await page.mouse.move(rotaterPageCenter.x, rotaterPageCenter.y);
     await page.mouse.down();
     await page.mouse.move(rotaterPageCenter.x + 120, rotaterPageCenter.y + 80, { steps: 18 });
@@ -209,6 +139,46 @@ test.describe('editor transforms', () => {
       (item) => item.id === 'transform-text'
     );
     expect(Math.abs(Number(savedText?.rotation))).toBeGreaterThan(10);
+  });
+
+  test('ST-03 rotates a selected rectangle by its rotater, showing the turn while it is dragged', async ({ page }) => {
+    const rectangle = createRectangleFixture({ id: 'rotate-rect', x: 140, y: 140, width: 200, height: 120 });
+    await openFreshEditor(page);
+    await uploadProject(page, createProjectDocument([rectangle]), 'rotate-rect.json');
+    await clickItem(page, 'rotate-rect');
+    await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
+
+    // Take the rotater, above the top edge, round to the right of the box.
+    await pressHandle(page, 'handle:rotater');
+    await moveMouseToCanvasPoint(page, { x: 520, y: 200 });
+    await expect.poll(async () => (await readState(page)).sessionKind).toBe('rotate');
+    // The preview turns before the release.
+    await expect.poll(async () => Math.abs((await readState(page)).previewItem?.rotation ?? 0)).toBeGreaterThan(45);
+    await releaseMouse(page);
+
+    const saved = collectLeafNodes((await saveAndReadProject(page)).nodes as Array<Record<string, unknown>>);
+    const rotated = saved.find((item) => item.id === 'rotate-rect');
+    expect(Math.abs(Number(rotated?.rotation))).toBeGreaterThan(45);
+    // Turning changes the turn alone, not the size.
+    expect(rotated).toMatchObject({ width: 200, height: 120 });
+  });
+
+  test('ST-14 a Shift-drag of a selected item keeps it on one axis', async ({ page }) => {
+    const rectangle = createRectangleFixture({ id: 'axis-rect', x: 140, y: 140, width: 200, height: 120 });
+    await openFreshEditor(page);
+    await uploadProject(page, createProjectDocument([rectangle]), 'axis-rect.json');
+    await clickItem(page, 'axis-rect');
+    await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
+
+    // Mostly to the right, a little down: Shift keeps the drag horizontal.
+    await dragItemTo(page, 'axis-rect', 240 + 300, 200 + 60, { shiftKey: true });
+
+    const saved = collectLeafNodes((await saveAndReadProject(page)).nodes as Array<Record<string, unknown>>);
+    const moved = saved.find((item) => item.id === 'axis-rect');
+    expect(Number(moved?.x)).toBeGreaterThan(140 + 200);
+    expect(Number(moved?.y)).toBe(140);
+    // The Shift press on the selected item did not take it out of the selection.
+    expect((await readState(page)).selectedNodeIds).toEqual(['axis-rect']);
   });
 
   test('ST-10 ST-11 ST-12 drags a line body and its endpoints through real canvas interactions', async ({
@@ -224,17 +194,15 @@ test.describe('editor transforms', () => {
       endY: 560,
       width: 240,
       height: 40,
-      zIndex: 0,
     });
 
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([line]), 'transform-line.json');
-    await setCanvasTestHooksEnabled(page, false);
 
     // ST-10: Select and drag the line body
     await clickItem(page, 'transform-line');
-    const stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasLineHandles).toBe(true);
+    const state = await readState(page);
+    expect(hasLineHandles(state)).toBe(true);
 
     // The line is too short on screen here to show the "+" that splits it, so
     // dragging it by its middle still moves it.
@@ -279,7 +247,6 @@ test.describe('editor transforms', () => {
       y: 280,
       width: 160,
       height: 90,
-      zIndex: 0,
     });
 
     await openFreshEditor(page);
@@ -287,30 +254,24 @@ test.describe('editor transforms', () => {
 
     // ST-07: Select and drag
     await clickItem(page, image.id);
-    await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+    await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
     await openPropertiesTab(page);
     await expect(page.getByLabel('Preserve aspect ratio')).toBeVisible();
 
     await dragItemTo(page, image.id, 720, 405);
 
     // ST-08: Resize via real handle bounding box
-    const resizeBox = await page.getByTestId('canvas-shape-handle-middle-right').boundingBox();
-    if (!resizeBox) {
-      throw new Error('Expected shape resize handle to have a bounding box.');
-    }
-    await page.mouse.move(resizeBox.x + resizeBox.width / 2, resizeBox.y + resizeBox.height / 2);
+    const resizeAt = await pointOf(page, 'handle:middle-right');
+    await page.mouse.move(resizeAt.x, resizeAt.y);
     await page.mouse.down();
-    await page.mouse.move(resizeBox.x + resizeBox.width / 2 + 120, resizeBox.y + resizeBox.height / 2, { steps: 18 });
+    await page.mouse.move(resizeAt.x + 120, resizeAt.y, { steps: 18 });
     await page.mouse.up();
 
     // ST-09: Rotate via real rotater bounding box
-    const rotaterBox = await page.getByTestId('canvas-shape-handle-rotater').boundingBox();
-    if (!rotaterBox) {
-      throw new Error('Expected rotater handle to have a bounding box.');
-    }
-    await page.mouse.move(rotaterBox.x + rotaterBox.width / 2, rotaterBox.y + rotaterBox.height / 2);
+    const rotaterAt = await pointOf(page, 'handle:rotater');
+    await page.mouse.move(rotaterAt.x, rotaterAt.y);
     await page.mouse.down();
-    await page.mouse.move(rotaterBox.x + rotaterBox.width / 2 + 140, rotaterBox.y + rotaterBox.height / 2 + 80, { steps: 18 });
+    await page.mouse.move(rotaterAt.x + 140, rotaterAt.y + 80, { steps: 18 });
     await page.mouse.up();
 
     // Verify selection survived all transforms
@@ -356,7 +317,6 @@ test.describe('editor transforms', () => {
       width: 200,
       height: 100,
       rotation: 45,
-      zIndex: 0,
     });
     const sibling = createRectangleFixture({
       id: 'snap-target',
@@ -366,7 +326,6 @@ test.describe('editor transforms', () => {
       height: 120,
       fill: '#0ea5e9',
       stroke: '#0369a1ff',
-      zIndex: 1,
     });
 
     const clickPoint = { x: 135, y: 406 };
@@ -375,13 +334,11 @@ test.describe('editor transforms', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, document, 'rotated-snap-enabled.json');
-    await setCanvasTestHooksEnabled(page, false);
     await dragEmptyCanvas(page, clickPoint, dragTarget);
     const snappedProject = await saveAndReadProject(page);
 
     await openFreshEditor(page);
     await uploadProject(page, document, 'rotated-snap-disabled.json');
-    await setCanvasTestHooksEnabled(page, false);
     await dragCanvasWithModifier(page, 'Control', clickPoint, dragTarget);
     const unsnappedProject = await saveAndReadProject(page);
 
@@ -407,7 +364,6 @@ test.describe('editor transforms', () => {
       y: 120,
       width: 240,
       height: 120,
-      zIndex: 0,
     });
     const sibling = createRectangleFixture({
       id: 'snap-sibling',
@@ -417,7 +373,6 @@ test.describe('editor transforms', () => {
       height: 120,
       fill: '#0ea5e9',
       stroke: '#0369a1ff',
-      zIndex: 1,
     });
 
     const document = createProjectDocument([movable, sibling]);
@@ -468,20 +423,19 @@ test.describe('editor transforms', () => {
       y: 160,
       width: 140,
       height: 100,
-      zIndex: 0,
     });
 
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([rectangle]), 'off-canvas-transform-rect.json');
 
     await clickItem(page, 'off-canvas-transform-rect');
-    let stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasShapeHandles).toBe(true);
+    let state = await readState(page);
+    expect(hasShapeHandles(state)).toBe(true);
 
     await dragHandle(page, 'off-canvas-transform-rect', 'middle-left', -80, 0);
 
-    stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasShapeHandles).toBe(true);
+    state = await readState(page);
+    expect(hasShapeHandles(state)).toBe(true);
 
     const savedProject = await saveAndReadProject(page);
     const savedItem = collectLeafNodes(savedProject.nodes as Array<Record<string, unknown>>).find(
@@ -501,29 +455,28 @@ test.describe('editor transforms', () => {
       y: 140,
       width: 200,
       height: 120,
-      zIndex: 0,
     });
 
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([rectangle]), 'middle-pan-selected-rect.json');
 
     await clickItem(page, 'middle-pan-selected-rect');
-    const initialDebug = await readStageDebug(page);
-    expect(initialDebug.hasShapeHandles).toBe(true);
+    const initialDebug = await readState(page);
+    expect(hasShapeHandles(initialDebug)).toBe(true);
 
     await middleDragCanvas(page, { x: 240, y: 200 }, { x: 320, y: 280 });
-    const afterBodyPan = await readStageDebug(page);
+    const afterBodyPan = await readState(page);
     expect(afterBodyPan.viewport.panX).not.toBe(initialDebug.viewport.panX);
     expect(afterBodyPan.viewport.panY).not.toBe(initialDebug.viewport.panY);
     expect(afterBodyPan.sessionKind).toBeNull();
-    expect(afterBodyPan.hasShapeHandles).toBe(true);
+    expect(hasShapeHandles(afterBodyPan)).toBe(true);
 
     await middleDragCanvas(page, { x: 340, y: 200 }, { x: 420, y: 260 });
-    const afterHandlePan = await readStageDebug(page);
+    const afterHandlePan = await readState(page);
     expect(afterHandlePan.viewport.panX).not.toBe(afterBodyPan.viewport.panX);
     expect(afterHandlePan.viewport.panY).not.toBe(afterBodyPan.viewport.panY);
     expect(afterHandlePan.sessionKind).toBeNull();
-    expect(afterHandlePan.hasShapeHandles).toBe(true);
+    expect(hasShapeHandles(afterHandlePan)).toBe(true);
 
     const savedProject = await saveAndReadProject(page);
     const savedItem = collectLeafNodes(savedProject.nodes as Array<Record<string, unknown>>).find(
@@ -549,12 +502,12 @@ test.describe('editor transforms', () => {
     await uploadProject(page, createProjectDocument([rectangle]), 'shift-toggle-rect.json');
 
     await clickItem(page, rectangle.id);
-    expect((await readStageDebug(page)).hasShapeHandles).toBe(true);
+    expect(hasShapeHandles(await readState(page))).toBe(true);
 
     await clickItem(page, rectangle.id, { shiftKey: true });
 
-    const debug = await readStageDebug(page);
-    expect(debug.hasShapeHandles).toBe(false);
+    const debug = await readState(page);
+    expect(hasShapeHandles(debug)).toBe(false);
     expect(debug.selectedItems ?? []).toHaveLength(0);
     await openLayersTab(page);
     await expect(page.locator('.layer-row.active')).toHaveCount(0);
@@ -576,7 +529,6 @@ test.describe('editor transforms', () => {
       y: 100,
       width: 80,
       height: 40,
-      zIndex: 0,
     });
     const second = createRectangleFixture({
       id: 'second',
@@ -586,28 +538,27 @@ test.describe('editor transforms', () => {
       height: 40,
       fill: '#0ea5e9',
       stroke: '#0369a1ff',
-      zIndex: 1,
     });
 
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([first, second]));
 
     await dragEmptyCanvas(page, { x: 80, y: 80 }, { x: 340, y: 220 });
-    await expect(page.getByTestId('canvas-group-rotater')).toBeAttached();
+    await expect.poll(() => isMounted(page, 'group-handle:rotater')).toBe(true);
 
-    const rotatedDebug = await readStageDebug(page);
+    const rotatedDebug = await readState(page);
     const initialFrame = rotatedDebug.groupFrame;
     if (!initialFrame) {
       throw new Error('Expected an initial group frame before rotation.');
     }
     const rotaterDistance = initialFrame.height / 2 + 50;
 
-    await dragCanvasHookToPoint(page, 'canvas-group-rotater', {
+    await dragHandleToCanvasPoint(page, 'group-handle:rotater', {
       x: initialFrame.x + initialFrame.width / 2 + rotaterDistance,
       y: initialFrame.y + initialFrame.height / 2,
     });
 
-    const afterRotateDebug = await readStageDebug(page);
+    const afterRotateDebug = await readState(page);
     expect(Math.abs(afterRotateDebug.groupFrame?.rotation ?? 0)).toBeGreaterThan(80);
     expect(Math.abs(afterRotateDebug.groupFrame?.rotation ?? 0)).toBeLessThan(100);
 
@@ -615,11 +566,11 @@ test.describe('editor transforms', () => {
     if (!rotatedFrame) {
       throw new Error('Expected a committed group frame after rotation.');
     }
-    await dragCanvasHookToPoint(page, 'canvas-group-handle-middle-right', {
+    await dragHandleToCanvasPoint(page, 'group-handle:middle-right', {
       x: rotatedFrame.x + rotatedFrame.width / 2,
       y: rotatedFrame.y + rotatedFrame.width / 2 + 100,
     });
-    const resizedDebug = await readStageDebug(page);
+    const resizedDebug = await readState(page);
     const resizedFrame = resizedDebug.groupFrame;
     const resizedSelection = resizedDebug.selectedItems;
     const rotatedSelection = afterRotateDebug.selectedItems;
@@ -649,11 +600,11 @@ test.describe('editor transforms', () => {
       expect(Number(savedItem?.y)).toBeCloseTo(resizedItem.y, 3);
     }
 
-    await dragCanvasHookToPoint(page, 'canvas-group-rotater', {
+    await dragHandleToCanvasPoint(page, 'group-handle:rotater', {
       x: rotatedFrame.x + rotatedFrame.width / 2,
       y: rotatedFrame.y + rotatedFrame.height / 2 + rotaterDistance,
     });
-    await dragCanvasHookToPoint(page, 'canvas-group-handle-bottom-right', { x: 360, y: 380 });
+    await dragHandleToCanvasPoint(page, 'group-handle:bottom-right', { x: 360, y: 380 });
 
     const finalProject = await saveAndReadProject(page);
 
@@ -670,7 +621,6 @@ test.describe('editor transforms', () => {
       text: 'Logo',
       fontSize: 40,
       letterSpacing: 3,
-      zIndex: 0,
     });
     const rule = createRectangleFixture({
       id: 'logo-rule',
@@ -679,24 +629,16 @@ test.describe('editor transforms', () => {
       width: 200,
       height: 20,
       strokeWidth: 4,
-      zIndex: 1,
     });
 
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([word, rule]), 'logo.json');
     await dragEmptyCanvas(page, { x: 80, y: 80 }, { x: 340, y: 220 });
-    await expect(page.getByTestId('canvas-group-rotater')).toBeAttached();
+    await expect.poll(() => isMounted(page, 'group-handle:rotater')).toBe(true);
 
-    // Find the corner handle through the hooks, then drag it with the real
-    // mouse while Alt is held. The pointer leaves the diagonal: Alt alone
+    // Drag the corner handle with the real mouse while Alt is held. The pointer leaves the diagonal: Alt alone
     // keeps the resize proportional.
-    await setCanvasTestHooksEnabled(page, true);
-    const handleBox = await page.getByTestId('canvas-group-handle-bottom-right').boundingBox();
-    if (!handleBox) {
-      throw new Error('Expected the group corner handle to be visible.');
-    }
-    await setCanvasTestHooksEnabled(page, false);
-    const start = { x: handleBox.x + handleBox.width / 2, y: handleBox.y + handleBox.height / 2 };
+    const start = await pointOf(page, 'group-handle:bottom-right');
     await page.keyboard.down('Alt');
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();

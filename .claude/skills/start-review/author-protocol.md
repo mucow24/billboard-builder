@@ -48,8 +48,14 @@ exactly.
    number,title,url,state,isDraft,headRefName,headRefOid,author,body`. Stop and
    say so if there is none, or it is closed or a draft.
 2. Check that the local branch is pushed and its HEAD equals `headRefOid`.
-3. Check CI on the head commit: `gh pr checks <number>`. If anything failed
-   or is still running, say so and stop. A review starts from green CI.
+3. Check both required checks on the head commit: `quality` (GitHub CI)
+   and `preflight` (the commit status `npm run preflight` posts after a
+   full local run). Read them with `gh pr view <number> --json
+   headRefOid,statusCheckRollup`: both must be there for `headRefOid`,
+   `quality` with conclusion `SUCCESS` and `preflight` with state
+   `SUCCESS`. (`gh api repos/{owner}/{repo}/commits/<headRefOid>/status`
+   shows `preflight` alone.) If either failed, is still running or pending,
+   or is missing, say so and stop. A review starts from both green.
 4. The PR description must open with a `## Problem` section: one or two
    sentences stating the problem, with no mention of the solution. The
    reviewer reads it before anything else to judge whether the change is
@@ -116,7 +122,10 @@ Then:
      decline it with your reason. Apply a `[suggestion]` when it is a clear
      and cheap improvement; otherwise decline it in a line.
   2. Keep the fixes to the findings. Do not widen the PR.
-  3. Commit and push (the preflight gate runs as usual). Never force-push.
+  3. Commit and push. Never force-push. Then run `npm run preflight` on the
+     pushed head and wait for it to pass; it posts `preflight` on that
+     commit. If it fails, fix, push and run it again. Post the response
+     only once it has passed.
   4. Post the response with `gh pr comment <number> --body-file <file>`:
 
      ```
@@ -141,9 +150,10 @@ anything but a clean APPROVE, it goes to Mike.
 
 ## 4. Merge on approval
 
-Merge only when every one of these holds. If the SHA does not match, go
-to step 4a. If one of the others does not hold, do not fix it up and try
-again; go to step 5 and say which one failed.
+Merge only when every one of these holds. If the SHA does not match, or
+the branch is behind main, go to step 4a. If one of the others does not
+hold, do not fix it up and try again; go to step 5 and say which one
+failed.
 
 - The verdict comment is the newest reviewer comment and its author is the
   PR's author.
@@ -151,9 +161,17 @@ again; go to step 5 and say which one failed.
   merge on an approval of an older commit.
 - `gh pr diff <number> --name-only` lists nothing under `.github/`,
   `.githooks/` or `.claude/`, and none of `CLAUDE.md`, `package.json`,
-  `package-lock.json` or `scripts/preflight*`. (The reviewer escalates
-  these itself; this is the second check.)
-- CI has not failed on that SHA, and GitHub reports no merge conflict.
+  `package-lock.json`, `scripts/preflight*`, `scripts/run-e2e.mjs`,
+  `scripts/e2eQueue.mjs`, or the gate's config files: `eslint.config.js`,
+  `tsconfig*.json`, `e2e/tsconfig.json`, `knip.json`, `playwright.config.ts`,
+  `vite.config.ts` and `.gitattributes`. (The reviewer escalates these
+  itself; this is the second check.)
+- `preflight` is green on that SHA (read it as in step 1.3), CI has not
+  failed on it, and GitHub reports no merge conflict.
+- The branch is up to date with main: `gh pr view <number> --json
+  mergeStateStatus` does not say `BEHIND`. Main requires branches to be
+  up to date, and an auto-merge on a branch behind main waits forever
+  with nothing to wake this session; `BEHIND` goes to step 4a.
 
 Then merge with the approved SHA pinned:
 
@@ -161,9 +179,10 @@ Then merge with the approved SHA pinned:
 gh pr merge <number> --squash --auto --match-head-commit <approved sha>
 ```
 
-Main requires the `quality` check, so GitHub does the waiting: with CI
-already green this merges at once; with CI still running it merges when
-`quality` passes. Do not wait for or poll CI yourself. The app does not
+Main requires the `quality` and `preflight` checks and a branch that is
+up to date, so GitHub does the waiting: with both checks already green
+this merges at once; with CI still running it merges when `quality`
+passes. Do not wait for or poll CI yourself. The app does not
 wake a session when CI goes green, only when it fails.
 
 Check `gh pr view <number> --json state`:
@@ -171,19 +190,21 @@ Check `gh pr view <number> --json state`:
 - `MERGED` → stage `Merged`, tell Mike, archive the reviewer session.
 - still `OPEN` → stage `Waiting for CI`. Tell Mike that the PR is approved
   and will merge by itself when CI passes, and end your turn. If you are
-  woken because CI failed or main now conflicts, that is step 4a.
+  woken because CI failed, main now conflicts or the branch has fallen
+  behind main, that is step 4a.
 
 ## 4a. The head moved after a verdict
 
 This applies whenever the branch gets a new commit after the reviewer's
-verdict: main was merged in to resolve a conflict, CI needed a fix, or
-anything else. Do not ask Mike whether to re-review or merge; the answer is
-always to re-review.
+verdict: main was merged in to resolve a conflict or because the branch
+was behind main, CI needed a fix, or anything else. Do not ask Mike
+whether to re-review or merge; the answer is always to re-review.
 
 1. Turn auto-merge off if it is on: `gh pr merge <number> --disable-auto`.
 2. Make the change if it is not made yet. Bring main in with a merge, never
    a rebase, and never force-push. Keep it to what is needed.
-3. Push, then post:
+3. Push, then run `npm run preflight` on the pushed head and wait for it
+   to pass (if it fails, fix, push and run it again). Only then post:
 
    ```
    ## 🤖 Author: head moved

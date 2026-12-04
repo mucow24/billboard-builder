@@ -1,42 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
-import {
-  addGenerator,
-  clickLayerRow,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  waitForEditor,
-} from './support/editor';
+import { openFreshEditor, waitForEditor } from './support/startup';
+import { addGenerator, clickLayerRow, openLayersTab, openPropertiesTab } from './support/panels';
+import { exportPngPixels, saveAndReadProject } from './support/files';
 import { readPersistedCanvasDocument } from './support/persistence';
 
 test.describe('generator layers', () => {
-  /**
-   * The slider's range, and the text box's. The text box has the slider's range
-   * unless `text` says otherwise: null for an end it does not limit.
-   */
-  async function expectRangeFieldBounds(
-    page: Page,
-    label: string,
-    bounds: { min: string; max: string; step: string },
-    text: { min?: string | null; max?: string | null } = {},
-  ) {
-    const slider = page.getByRole('slider', { name: label, exact: true });
-    const textBox = page.getByRole('spinbutton', { name: `${label} value`, exact: true });
-    await expect(slider).toHaveAttribute('min', bounds.min);
-    await expect(slider).toHaveAttribute('max', bounds.max);
-    await expect(slider).toHaveAttribute('step', bounds.step);
-    for (const end of ['min', 'max'] as const) {
-      const limit = text[end] === undefined ? bounds[end] : text[end];
-      if (limit === null) {
-        await expect(textBox).not.toHaveAttribute(end);
-      } else {
-        await expect(textBox).toHaveAttribute(end, limit);
-      }
-    }
-    await expect(textBox).toHaveAttribute('step', bounds.step);
-  }
-
   test('adds a Diagonal Bands generator from the toolbar and shows its properties', async ({ page }) => {
     await openFreshEditor(page);
 
@@ -51,62 +20,6 @@ test.describe('generator layers', () => {
     await expect(page.getByText('Band Color A')).toBeVisible();
     await expect(page.getByText('Band Count')).toBeVisible();
     await expect(page.getByText('Band Angle')).toBeVisible();
-  });
-
-  test('shows the updated generator slider bounds in the live inspector', async ({ page }) => {
-    await openFreshEditor(page);
-
-    await addGenerator(page, 'Diagonal Bands');
-    await openLayersTab(page);
-    await clickLayerRow(page, 'Diagonal Bands');
-    await openPropertiesTab(page);
-    await expectRangeFieldBounds(page, 'Band Width Jitter', { min: '0', max: '5', step: '0.01' }, { max: null });
-    await expectRangeFieldBounds(page, 'Skew Intensity', { min: '0', max: '3', step: '0.01' }, { max: null });
-
-    await addGenerator(page, 'Burst Rays');
-    await openLayersTab(page);
-    await clickLayerRow(page, 'Burst Rays');
-    await openPropertiesTab(page);
-    await expectRangeFieldBounds(page, 'Ray Count', { min: '1', max: '48', step: '1' }, { max: '1000000' });
-    // The sliders reach three quarters of the 2048 x 2048 default canvas, either way.
-    await expectRangeFieldBounds(page, 'Offset X', { min: '-1536', max: '1536', step: '1' }, { min: null, max: null });
-    await expectRangeFieldBounds(page, 'Offset Y', { min: '-1536', max: '1536', step: '1' }, { min: null, max: null });
-
-    await addGenerator(page, 'Zigzags');
-    await openLayersTab(page);
-    await clickLayerRow(page, 'Zigzags');
-    await openPropertiesTab(page);
-    await expectRangeFieldBounds(page, 'Count', { min: '1', max: '48', step: '1' }, { max: '1000000' });
-    await expectRangeFieldBounds(page, 'Thickness', { min: '1', max: '64', step: '1' }, { max: null });
-
-    await addGenerator(page, 'Flat Grid');
-    await openLayersTab(page);
-    await clickLayerRow(page, 'Flat Grid');
-    await openPropertiesTab(page);
-    await expectRangeFieldBounds(page, 'Thickness', { min: '1', max: '64', step: '1' }, { max: null });
-    // The grid repeats, so the offset sliders span one grid spacing and follow it.
-    const offsetXSlider = page.getByRole('slider', { name: 'Offset X', exact: true });
-    await expect(offsetXSlider).toHaveAttribute('min', '0');
-    await expect(offsetXSlider).toHaveAttribute('max', '40');
-    await page.getByLabel('Spacing X value').fill('10');
-    await page.getByLabel('Spacing X value').blur();
-    await expect(offsetXSlider).toHaveAttribute('max', '10');
-    await expect(page.getByRole('slider', { name: 'Offset Y', exact: true })).toHaveAttribute('max', '40');
-
-    await addGenerator(page, 'Noise');
-    await openLayersTab(page);
-    await clickLayerRow(page, 'Noise');
-    await openPropertiesTab(page);
-    await expectRangeFieldBounds(page, 'Intensity', { min: '0', max: '1', step: '0.001' });
-
-    await addGenerator(page, 'Shapes');
-    await openLayersTab(page);
-    await clickLayerRow(page, 'Shapes');
-    await openPropertiesTab(page);
-    await expectRangeFieldBounds(page, 'Count', { min: '1', max: '256', step: '1' }, { max: '1000000' });
-    await expectRangeFieldBounds(page, 'Min Size', { min: '1', max: '384', step: '1' }, { max: null });
-    await expectRangeFieldBounds(page, 'Max Size', { min: '1', max: '384', step: '1' }, { max: null });
-    await expectRangeFieldBounds(page, 'Rotation', { min: '0', max: '1', step: '0.01' });
   });
 
   test('text input accepts values beyond slider range but clamps to correctness bounds', async ({ page }) => {
@@ -169,7 +82,7 @@ test.describe('generator layers', () => {
     await expect(rays).toHaveValue('1');
   });
 
-  test('a decimal typed into a whole-number setting is stored as the whole number shown, and the canvas survives a reload', async ({ page }) => {
+  test('PI-18 a decimal typed into a whole-number setting is stored as the whole number shown, and the canvas survives a reload', async ({ page }) => {
     await openFreshEditor(page);
 
     await addGenerator(page, 'Diagonal Bands');
@@ -240,6 +153,45 @@ test.describe('generator layers', () => {
     // Toggle Circle back on
     await page.getByRole('button', { name: 'Circle', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Circle', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('a shape type toggled off is saved off, and the others stay on', async ({ page }) => {
+    await openFreshEditor(page);
+    await addGenerator(page, 'Shapes');
+    await openLayersTab(page);
+    await clickLayerRow(page, 'Shapes');
+    await openPropertiesTab(page);
+
+    await page.getByRole('button', { name: 'Circle', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Circle', exact: true })).toHaveAttribute('aria-pressed', 'false');
+
+    const [shapes] = (await saveAndReadProject(page)).nodes as Array<{ generatorParams?: Record<string, unknown> }>;
+    expect(shapes.generatorParams?.shapeTypes).toEqual({
+      rect: true,
+      diamond: true,
+      triangle: true,
+      circle: false,
+      bar: true,
+    });
+  });
+
+  test('Diagonal Bands draws its bands in the export, from Band Color A to Band Color B', async ({ page }) => {
+    await openFreshEditor(page);
+    await addGenerator(page, 'Diagonal Bands');
+
+    // A row across the middle of the canvas. The bands blend from #8d1fff
+    // (purple: red and blue well above green) to #30f2ff (cyan: green and
+    // blue well above red), so both kinds of pixel lie along it.
+    const { width, height } = (await saveAndReadProject(page)).canvas as { width: number; height: number };
+    const row = Array.from({ length: 128 }, (_, index) => ({
+      x: Math.floor(((index + 0.5) * width) / 128),
+      y: Math.floor(height / 2),
+    }));
+    const pixels = await exportPngPixels(page, row);
+    const purple = pixels.filter((p) => p.a === 255 && p.r > p.g + 60 && p.b > p.g + 60);
+    const cyan = pixels.filter((p) => p.a === 255 && p.g > p.r + 60 && p.b > p.r + 60);
+    expect(purple.length, 'pixels near Band Color A').toBeGreaterThan(0);
+    expect(cyan.length, 'pixels near Band Color B').toBeGreaterThan(0);
   });
 
   test('generator layer row shows G icon with primary and secondary colors', async ({ page }) => {

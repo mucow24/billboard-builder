@@ -1,7 +1,11 @@
-import type { NoiseGeneratorParams } from '../document/documentTypes';
-
-import { mulberry32 } from './colorUtils';
+import { mulberry32 } from './random';
 import type { GeneratorSpec } from './index';
+
+export type NoiseGeneratorParams = {
+  generatorType: 'noise';
+  intensity: number;
+  seedOverride: number | null;
+};
 
 let noiseCanvas: HTMLCanvasElement | null = null;
 let noiseCtx: CanvasRenderingContext2D | null = null;
@@ -10,7 +14,7 @@ export const noiseGeneratorSpec: GeneratorSpec<NoiseGeneratorParams> = {
   type: 'noise',
   label: 'Noise',
   fields: [
-    { key: 'intensity', label: 'Intensity', tooltip: 'Strength of the grain, from 0 (none) to 1 (strongest).', type: 'range', min: 0, max: 1, step: 0.001, textMin: 0, textMax: 1 },
+    { key: 'intensity', label: 'Intensity', tooltip: 'Strength of the grain, from 0 (none) to 1 (strongest).', type: 'range', min: 0, max: 1, step: 0.001, textMin: 0, textMax: 1, fileMin: 0, fileMax: 1 },
     { key: 'seedOverride', label: 'Seed Override', tooltip: "Fix the random pattern to a number of your choice. Leave at 0 to use the item's own random pattern.", type: 'optionalNumber', min: 0 },
   ],
   createDefaultParams(): NoiseGeneratorParams {

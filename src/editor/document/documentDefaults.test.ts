@@ -2,17 +2,17 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CANVAS_PRESETS,
-  DUPLICATE_ITEM_OFFSET,
+  DEFAULT_FONT_FAMILY,
   createDefaultProjectDocument,
   createEllipseItem,
   createGeneratorItem,
-  createGroupNode,
   createImageItem,
   createLineItem,
+  createPolygonItem,
   createRectangleItem,
   createTextItem,
 } from './documentDefaults';
-import { cloneCanvasNode } from './sceneGraph';
+import { cloneCanvasNode, createGroupNode, DUPLICATE_ITEM_OFFSET } from './sceneGraph';
 
 describe('document defaults', () => {
   it('creates an empty default project document', () => {
@@ -60,6 +60,23 @@ describe('document defaults', () => {
     expect(lineItem.vertices).toHaveLength(2);
     expect(lineItem.vertices[1].x).toBeGreaterThan(lineItem.vertices[0].x);
     expect(lineItem).toMatchObject({ x: lineItem.vertices[0].x, y: lineItem.vertices[0].y, width: 240, height: 24 });
+  });
+
+  it('starts a polygon placed by its position as a closed square ring', () => {
+    const polygon = createPolygonItem({ x: 50, y: 60 });
+
+    expect(polygon).toMatchObject({ kind: 'polygon', x: 50, y: 60, closed: true });
+    expect(polygon.vertices).toHaveLength(4);
+  });
+
+  // A system font such as Arial cannot be exported to SVG. That Barlow is a
+  // bundled family is checked with the startup that loads it (editorStartup.test.ts).
+  it('sets new text in Barlow Regular, a bundled font', () => {
+    const textItem = createTextItem();
+
+    expect(textItem.fontFamily).toBe(DEFAULT_FONT_FAMILY);
+    expect(DEFAULT_FONT_FAMILY).toBe('Barlow');
+    expect(textItem).toMatchObject({ fontWeight: 'normal', fontStyle: 'normal' });
   });
 
   it('defaults blurRadius to zero for all item types', () => {

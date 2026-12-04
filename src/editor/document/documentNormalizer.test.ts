@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   createEllipseItem,
   createGeneratorItem,
-  createGroupNode,
   createImageItem,
   createLineItem,
   createNgonItem,
@@ -13,12 +12,14 @@ import {
   MAX_CANVAS_DIMENSION,
   MIN_LINE_STROKE_WIDTH,
 } from './documentDefaults';
+import { createGroupNode } from './sceneGraph';
 import {
   normalizeProjectDocument,
 } from './documentNormalizer';
-import type { BandsGeneratorParams, GeneratorCanvasItem, ImageCanvasItem } from './documentTypes';
+import type { GeneratorCanvasItem, ImageCanvasItem } from './documentTypes';
 import { getAllGenerators } from '../generators';
-import { rgba } from '../generators/colorUtils';
+import type { BandsGeneratorParams } from '../generators/bandsGenerator';
+import { rgba } from '../color/colorUtils';
 
 describe('document normalizer', () => {
   describe('item scale', () => {
@@ -233,7 +234,6 @@ describe('document normalizer', () => {
       originalWidth: 40,
       originalHeight: 20,
     });
-    imageItem.zIndex = 3;
     imageItem.adjustments = {
       brightness: 250,
       contrast: -10,
@@ -249,14 +249,13 @@ describe('document normalizer', () => {
     imageItem.mirrorHorizontal = true;
 
     const textItem = createTextItem({
-      zIndex: 1,
       fontFamily: 'System Sans',
     });
     textItem.padding = { top: -4, right: Number.POSITIVE_INFINITY, bottom: 12, left: -2 };
 
     const group = createGroupNode([
       textItem,
-      createLineItem({ zIndex: 2 }),
+      createLineItem(),
     ]);
     group.opacity = 3;
 
@@ -264,7 +263,7 @@ describe('document normalizer', () => {
       version: 2,
       nodes: [
         {
-          ...createRectangleItem({ zIndex: 4 }),
+          ...createRectangleItem(),
           shadow: { color: '#000000ff' } as never,
         },
         imageItem,
@@ -301,7 +300,6 @@ describe('document normalizer', () => {
         tintStrength: 100,
       },
       mirrorHorizontal: true,
-      zIndex: 1,
     });
     expect(normalized.nodes[2]).toMatchObject({
       kind: 'group',
@@ -313,12 +311,10 @@ describe('document normalizer', () => {
     expect(normalized.nodes[2].children[0]).toMatchObject({
       kind: 'text',
       padding: { top: -4, right: 0, bottom: 12, left: -2 },
-      zIndex: 2,
     });
     expect(normalized.nodes[2].children[1]).toMatchObject({
       kind: 'polygon',
       closed: false,
-      zIndex: 3,
     });
     expect(normalized.fonts).toEqual([
       { family: 'System Sans', sourceName: 'system', kind: 'system' },
@@ -567,7 +563,6 @@ describe('document normalizer', () => {
       rotation: 0,
       scaleX: 1,
       scaleY: 1,
-      zIndex: 0,
       locked: true,
       lockAspectRatio: false,
       hidden: false,
@@ -614,6 +609,30 @@ describe('document normalizer', () => {
     }
     // Normalizing the result again changes nothing.
     expect(normalizeProjectDocument({ version: 2, nodes: [item], fonts: [] }).nodes[0]).toEqual(item);
+  });
+
+  // What happens today, recorded for PR 11's ledger and not yet changed: an
+  // old line opens at least 1 wide (its stroke goes through clampDimension),
+  // where a line saved as an open polygon keeps any width down to
+  // MIN_LINE_STROKE_WIDTH. The corpus file legacy-line.json records the same.
+  it('opens an old line thinner than 1 at 1, where a line saved as a polygon keeps its width', () => {
+    const oldLine = {
+      ...createRectangleItem({ id: 'thin-old-line', x: 10, y: 20, width: 90, height: 30 }),
+      kind: 'line',
+      stroke: '#ffffffff',
+      strokeWidth: 0.5,
+    };
+    const newLine = createLineItem({ id: 'thin-new-line', stroke: '#ffffffff', strokeWidth: 0.5 });
+
+    const [openedOld, openedNew] = normalizeProjectDocument({
+      version: 2,
+      nodes: [oldLine as never, newLine],
+      fonts: [],
+    }).nodes;
+
+    expect(openedOld).toMatchObject({ kind: 'polygon', closed: false, strokeWidth: 1 });
+    expect(openedNew).toMatchObject({ kind: 'polygon', closed: false, strokeWidth: 0.5 });
+    expect(MIN_LINE_STROKE_WIDTH).toBeLessThan(0.5);
   });
 
   it('falls back to the box of an old line that has no start and end points', () => {
@@ -737,11 +756,41 @@ describe('document normalizer', () => {
 
     const normalized = normalizeProjectDocument({ version: 2, nodes: [scanlines], fonts: [] });
 
-    expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({
-      scanlineColor: '#11223380',
-      opacity: 0.4,
-    });
+    // The same object, so the layer is not drawn again after every edit.
+    expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toBe(scanlines.generatorParams);
   });
+
+  it('pins a generator layer to the origin, unturned: it covers the canvas', () => {
+    // Duplicate and favourite inserts used to give a layer an offset, and a
+    // file may hold a position or a turn; the canvas never drew either.
+    const layer = { ...createGeneratorItem('noise', 1024, 1024), x: 24, y: -24, rotation: 10 };
+
+    const normalized = normalizeProjectDocument({ version: 2, nodes: [layer], fonts: [] });
+
+    expect(normalized.nodes[0]).toMatchObject({ x: 0, y: 0, rotation: 0 });
+  });
+
+  it('brings a scanlines opacity above 1 down to 1', () => {
+    const scanlines = createGeneratorItem('scanlines', 1024, 1024);
+    scanlines.generatorParams = { ...scanlines.generatorParams, opacity: 1.5 } as typeof scanlines.generatorParams;
+
+    const normalized = normalizeProjectDocument({ version: 2, nodes: [scanlines], fonts: [] });
+
+    expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({ opacity: 1 });
+  });
+
+  // The reducer normalizes the document on every edit, and a layer is drawn
+  // again whenever its settings are a new object.
+  it.each(getAllGenerators().map((spec) => ({ type: spec.type })))(
+    'keeps the settings object of a $type layer with its default settings',
+    ({ type }) => {
+      const layer = createGeneratorItem(type, 1024, 1024);
+
+      const normalized = normalizeProjectDocument({ version: 2, nodes: [layer], fonts: [] });
+
+      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toBe(layer.generatorParams);
+    },
+  );
 
   it('keeps diagonal bands saved before they were centered on their old layout', () => {
     const bands = createGeneratorItem('bands', 1024, 1024);
@@ -772,12 +821,33 @@ describe('document normalizer', () => {
     expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toBe(bands.generatorParams);
   });
 
-  // Every number setting of every generator, set to a decimal: the ones the
-  // inspector marks as whole numbers come back rounded, the others untouched.
+  it('turns off the Shape Types a Shapes layer lacks, and leaves a full set untouched', () => {
+    const shapes = createGeneratorItem('shapes', 1024, 1024);
+    const partial = {
+      ...shapes,
+      generatorParams: { ...shapes.generatorParams, shapeTypes: { circle: true } },
+    } as unknown as GeneratorCanvasItem;
+
+    const normalized = normalizeProjectDocument({ version: 2, nodes: [partial, shapes], fonts: [] });
+
+    expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({
+      shapeTypes: { rect: false, diamond: false, triangle: false, circle: true, bar: false },
+    });
+    expect((normalized.nodes[1] as GeneratorCanvasItem).generatorParams).toBe(shapes.generatorParams);
+  });
+
+  // Every number setting of every generator, set to a decimal its box accepts:
+  // the ones the inspector marks as whole numbers come back rounded, the
+  // others untouched.
   const numberFields = getAllGenerators().flatMap((spec) =>
     spec.fields
       .filter((field) => field.type === 'range')
-      .map((field) => ({ generatorType: spec.type, key: field.key, integer: Boolean(field.integer) })),
+      .map((field) => ({
+        generatorType: spec.type,
+        key: field.key,
+        integer: Boolean(field.integer),
+        decimal: Math.max(field.textMin ?? 0, 0) + 0.25,
+      })),
   );
 
   it.each(numberFields.filter((field) => field.integer))(
@@ -801,9 +871,9 @@ describe('document normalizer', () => {
 
   it.each(numberFields.filter((field) => !field.integer))(
     'leaves a decimal in the setting $key of a $generatorType layer',
-    ({ generatorType, key }) => {
+    ({ generatorType, key, decimal }) => {
       const layer = createGeneratorItem(generatorType, 1024, 1024);
-      const decimalParams = { ...layer.generatorParams, [key]: 0.25 };
+      const decimalParams = { ...layer.generatorParams, [key]: decimal };
 
       const normalized = normalizeProjectDocument({
         version: 2,
@@ -811,7 +881,7 @@ describe('document normalizer', () => {
         fonts: [],
       });
 
-      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({ [key]: 0.25 });
+      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({ [key]: decimal });
     },
   );
 
@@ -884,6 +954,44 @@ describe('document normalizer', () => {
       'zigzags.count',
     ]);
   });
+
+  // The normalizer builds a layer's settings from the keys of its defaults,
+  // each from its field: a field whose key the defaults lack would be dropped,
+  // and a default with no field is kept only by type.
+  it.each(getAllGenerators().map((spec) => ({ spec, type: spec.type })))(
+    'has a field for every setting of a $type layer, and only those',
+    ({ spec }) => {
+      const defaultKeys = Object.keys(spec.createDefaultParams());
+      const fieldKeys = spec.fields.map((field) => field.key);
+
+      expect(fieldKeys.filter((key) => !defaultKeys.includes(key))).toEqual([]);
+      expect(defaultKeys.filter((key) => !fieldKeys.includes(key))).toEqual(
+        spec.type === 'bands' ? ['generatorType', 'stripeCentered'] : ['generatorType'],
+      );
+    },
+  );
+
+  const rangeFields = getAllGenerators().flatMap((spec) =>
+    spec.fields
+      .filter((field) => field.type === 'range')
+      .map((field) => ({ generatorType: spec.type, key: field.key })),
+  );
+
+  it.each(rangeFields.flatMap((field) => [NaN, Infinity].map((value) => ({ ...field, value }))))(
+    'gives the setting $key of a $generatorType layer its default for $value',
+    ({ generatorType, key, value }) => {
+      const layer = createGeneratorItem(generatorType, 1024, 1024);
+      const params = { ...layer.generatorParams, [key]: value };
+
+      const normalized = normalizeProjectDocument({
+        version: 2,
+        nodes: [{ ...layer, generatorParams: params } as GeneratorCanvasItem],
+        fonts: [],
+      });
+
+      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toEqual(layer.generatorParams);
+    },
+  );
 
   it('keeps the locked and hidden state of a group', () => {
     const group = { ...createGroupNode([createRectangleItem()]), locked: true, hidden: true };

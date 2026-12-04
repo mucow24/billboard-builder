@@ -1,17 +1,13 @@
 import { promises as fs } from 'node:fs';
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
-import {
-  captureDownload,
-  clickToolbarPopoverItem,
-  createEllipseFixture,
-  createProjectDocument,
-  createRectangleFixture,
-  openFreshEditor,
-  readStageDebug,
-  uploadProject,
-} from './support/editor';
+import { createEllipseFixture, createProjectDocument, createRectangleFixture } from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickToolbarPopoverItem } from './support/panels';
+import { captureDownload, uploadProject } from './support/files';
+import { readState } from './support/harness';
 
 /** The solid colours used in the fixture; every inked pixel must be one of them. */
 const PALETTE = {
@@ -48,17 +44,8 @@ async function exportAndScanColours(page: Page): Promise<AlphaScan> {
 
   return page.evaluate(
     async ({ url, palette }) => {
-      const img = new Image();
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('failed to decode exported png'));
-        img.src = url;
-      });
-      const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
-      const ctx = canvas.getContext('2d')!;
-      ctx.drawImage(img, 0, 0);
+      const ctx = await window.__bbDecodeImage!(url);
+      const canvas = ctx.canvas;
       const { width, height } = canvas;
       const { data } = ctx.getImageData(0, 0, width, height);
 
@@ -115,7 +102,6 @@ test.describe('PNG export over a transparent background', () => {
         height: 200,
         fill: '#ff00ff',
         opacity: 0.5,
-        zIndex: 0,
       }),
       // Antialiased edge.
       createEllipseFixture({
@@ -126,7 +112,6 @@ test.describe('PNG export over a transparent background', () => {
         width: 240,
         height: 200,
         fill: '#00ff00',
-        zIndex: 1,
       }),
       // A halo that fades through every alpha level.
       createRectangleFixture({
@@ -138,7 +123,6 @@ test.describe('PNG export over a transparent background', () => {
         height: 240,
         fill: '#0000ff',
         blurRadius: 6,
-        zIndex: 2,
       }),
       // A translucent, soft drop shadow next to the opaque item casting it.
       createRectangleFixture({
@@ -150,7 +134,6 @@ test.describe('PNG export over a transparent background', () => {
         height: 200,
         fill: '#ff0000',
         shadow: { color: '#00ffff', blur: 0, offsetX: 60, offsetY: 60, opacity: 0.5 },
-        zIndex: 3,
       }),
     ];
 
@@ -158,7 +141,7 @@ test.describe('PNG export over a transparent background', () => {
     const project = createProjectDocument(items);
     expect(project.background).toBe('#ffffff00');
     await uploadProject(page, project, 'export-alpha.json');
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(4);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(4);
 
     const scan = await exportAndScanColours(page);
 

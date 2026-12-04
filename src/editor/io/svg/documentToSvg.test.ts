@@ -4,7 +4,6 @@ import {
   createDefaultProjectDocument,
   createEllipseItem,
   createGeneratorItem,
-  createGroupNode,
   createImageItem,
   createLineItem,
   createNgonItem,
@@ -12,10 +11,11 @@ import {
   createRectangleItem,
   createTextItem,
 } from '../../document/documentDefaults';
+import { createGroupNode } from '../../document/sceneGraph';
 import { normalizeProjectDocument } from '../../document/documentNormalizer';
 import type { CanvasNode, ImageCanvasItem, ProjectDocument, TextCanvasItem } from '../../document/documentTypes';
-import { fakeOutlineFont, makeSvgDeps, nullOutlineProvider } from '../../../test/svgExportFakes';
-import type { FontOutlineProvider, TextMeasurer } from './svgExportTypes';
+import { fakeMeasurer, fakeOutlineFont, makeSvgDeps, nullOutlineProvider } from '../../../test/svgExportFakes';
+import type { FontOutlineProvider, TextMeasure } from '../../text/types';
 import { documentToSvg } from './documentToSvg';
 
 /** Pull the pen-X start of every glyph out of the emitted `<path d>` (fake glyph encodes it as `M{penX} {baselineY}`). */
@@ -264,8 +264,8 @@ describe('documentToSvg — image', () => {
     const svg = svgOf([
       imageWith({ adjustments: { brightness: 120, contrast: 50, tintColor: '#ff0000', tintStrength: 50 } }),
     ]);
-    expect(framedImage(svg).picture?.filter).toBe('url(#adj-img)');
-    const filter = new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector('filter#adj-img');
+    const filterId = framedImage(svg).picture?.filter?.match(/^url\(#(adj-\d+)\)$/)?.[1];
+    const filter = new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector(`filter#${filterId}`);
     expect(filter?.getAttribute('color-interpolation-filters')).toBe('sRGB');
     const matrices = Array.from(filter?.querySelectorAll('feColorMatrix') ?? [], (m) => m.getAttribute('values'));
     // Brightness +0.2, then half way to red.
@@ -296,9 +296,9 @@ describe('documentToSvg — gradient fills', () => {
         strokeWidth: 0,
       }),
     ]);
-    expect(svg).toContain('<linearGradient id="grad-g1"');
+    const id = svg.match(/fill="url\(#(grad-\d+)\)"/)?.[1];
+    expect(svg).toContain(`<linearGradient id="${id}"`);
     expect(svg).toContain('gradientUnits="userSpaceOnUse"');
-    expect(svg).toContain('fill="url(#grad-g1)"');
     expect(svg).toContain('<stop offset="0" stop-color="#000000"');
     expect(svg).toContain('<stop offset="1" stop-color="#ffffff"');
   });
@@ -326,12 +326,12 @@ describe('documentToSvg — shadow / blur filters', () => {
         shadow: { color: '#000000', blur: 4, offsetX: 2, offsetY: 3, opacity: 0.5 },
       }),
     ]);
-    expect(svg).toContain('<filter id="fx-s1"');
+    const id = svg.match(/filter="url\(#(fx-\d+)\)"/)?.[1];
+    expect(svg).toContain(`<filter id="${id}"`);
     expect(svg).toMatch(/<feDropShadow[^>]*dx="2"[^>]*dy="3"/);
     // As soft as the canvas draws it: 0.905 times the blur, plus 1.5.
     expect(svg).toMatch(/<feDropShadow[^>]*stdDeviation="5.12"/);
     expect(svg).toContain('flood-opacity="0.5"');
-    expect(svg).toContain('filter="url(#fx-s1)"');
   });
 
   it('leaves a shadow without blur sharp', () => {
@@ -349,7 +349,8 @@ describe('documentToSvg — shadow / blur filters', () => {
     const svg = svgOf([createRectangleItem({ id: 'b1', blurRadius: 6 })]);
     // As far as the canvas blurs: a standard deviation of 1.355 times the radius.
     expect(svg).toMatch(/<feGaussianBlur[^>]*stdDeviation="8.13"/);
-    expect(svg).toContain('filter="url(#fx-b1)"');
+    const id = svg.match(/filter="url\(#(fx-\d+)\)"/)?.[1];
+    expect(svg).toContain(`<filter id="${id}"`);
   });
 });
 
@@ -651,7 +652,8 @@ describe('documentToSvg — text kerning', () => {
   // A font that kerns the pair "AV" 3px tighter. Every character advances 10px
   // on its own, as in the default fake; a text that contains "AV" measures 3px
   // narrower per occurrence, which is how canvas `measureText` reports kerning.
-  const kernedMeasurer: TextMeasurer = {
+  const kernedMeasurer: TextMeasure = {
+    ...fakeMeasurer,
     measureWidth: (_item, text) => text.length * 10 - 3 * (text.split('AV').length - 1),
     firstBaseline: () => 8,
   };
@@ -730,7 +732,7 @@ describe('documentToSvg — text line alignment', () => {
   const noPadding = { top: 0, right: 0, bottom: 0, left: 0 };
 
   /** Pen X of every glyph, one array per line from the top. */
-  function pensByLine(overrides: Partial<TextCanvasItem>, measurer?: TextMeasurer): number[][] {
+  function pensByLine(overrides: Partial<TextCanvasItem>, measurer?: TextMeasure): number[][] {
     const { svg } = documentToSvg(
       docWith({ nodes: [createTextItem(overrides)] }),
       makeSvgDeps(measurer ? { measurer } : {}),
@@ -931,7 +933,8 @@ describe('documentToSvg — text line alignment', () => {
     // advance, because the f leans out over the next character's space. Any other
     // line's ink is 2px narrower than its advance (ordinary side bearings). Pixi
     // aligns a line by whichever of the two widths is larger.
-    const leaningMeasurer: TextMeasurer = {
+    const leaningMeasurer: TextMeasure = {
+      ...fakeMeasurer,
       measureWidth: (_item, text) => text.length * 10,
       measureInkWidth: (_item, text) => text.length * 10 + (text.endsWith('f') ? 4 : -2),
       firstBaseline: () => 8,
@@ -942,6 +945,12 @@ describe('documentToSvg — text line alignment', () => {
       expect(pensByLine({ text: 'ABf', align: 'right' }, leaningMeasurer)).toEqual([[286, 296, 306]]);
       expect(pensByLine({ text: 'ABf', align: 'center' }, leaningMeasurer)).toEqual([[143, 153, 163]]);
       expect(pensByLine({ text: 'ABf', align: 'left' }, leaningMeasurer)).toEqual([[0, 10, 20]]);
+    });
+
+    it('aligns a tagged line by its ink width as well, where the same text sits without tags', () => {
+      // The first path only: "AB", before the tag.
+      expect(pensByLine({ text: 'AB<color=#f00>f</color>', align: 'right' }, leaningMeasurer)).toEqual([[286, 296]]);
+      expect(pensByLine({ text: 'ABf', align: 'center', underline: true }, leaningMeasurer)).toEqual([[143, 153, 163]]);
     });
 
     it('aligns a line by its advance where the ink is narrower', () => {
@@ -1084,13 +1093,92 @@ describe('documentToSvg — generator', () => {
     expect(rasterizer.rasterizeGenerator).not.toHaveBeenCalled();
   });
 
-  // The canvas draws a generator over the whole canvas from the origin, unrotated,
-  // whatever its x, y and rotation say. Duplicate and favorite inserts give a
-  // generator an offset, and so did arrow-key nudges before sweep bug #40.
-  it('draws the bitmap from the origin, unrotated, like the canvas, whatever x, y and rotation say', () => {
+  // The canvas draws a generator over the whole canvas from the origin,
+  // unrotated. A file, a favourite or an older Duplicate can give one a
+  // position or a turn; the normalizer pins it back.
+  it('draws the bitmap from the origin, unrotated, like the canvas, whatever x, y and rotation a file says', () => {
     const generator = { ...createGeneratorItem('scanlines', 800, 600), x: 37, y: -20, rotation: 15 };
-    const group = svgOf([generator]).match(/<g transform="([^"]*)"[^>]*><image/);
+    // As every document reaches the exporter: through the normalizer.
+    const doc = normalizeProjectDocument(docWith({ canvas: { width: 800, height: 600 }, nodes: [generator] }));
+    const group = documentToSvg(doc, makeSvgDeps()).svg.match(/<g transform="([^"]*)"[^>]*><image/);
 
     expect(group?.[1]).toBe('translate(0 0)');
+  });
+});
+
+describe('documentToSvg — definition ids', () => {
+  // An item id is any string, and two items can share one (a pasted file, a
+  // hand-edited one): none of it may reach an attribute.
+  const HOSTILE_ID = `a" onload="alert(1)" x='<&#)> b`;
+  const SHADOW = { color: '#000000', blur: 4, offsetX: 2, offsetY: 2, opacity: 0.5 };
+  const GRADIENT = { gradientEnabled: true, gradientAngle: 90, fill: '#ff000080', secondaryFill: '#0000ff' };
+  const OUTLINE = { stroke: '#00ff00ff', strokeWidth: 4 };
+
+  function hostileDocument(): ProjectDocument {
+    return docWith({
+      nodes: [
+        createRectangleItem({ id: HOSTILE_ID, ...GRADIENT, shadow: SHADOW, blurRadius: 2 }),
+        createRectangleItem({ id: HOSTILE_ID, ...GRADIENT, shadow: SHADOW }),
+        {
+          ...createImageItem({
+            src: 'data:image/png;base64,IMG',
+            mimeType: 'image/png',
+            originalWidth: 40,
+            originalHeight: 40,
+          }),
+          id: HOSTILE_ID,
+          adjustments: { brightness: 120, contrast: 50, tintColor: '#ff0000', tintStrength: 50 },
+        },
+        createTextItem({ id: HOSTILE_ID, text: 'AB', fontWeight: 'bold', ...GRADIENT, ...OUTLINE, shadow: SHADOW }),
+        createTextItem({
+          id: HOSTILE_ID,
+          text: 'a<b>b</b> <gradient start=#f00 end=#00f angle=90>cd</gradient>',
+          underline: true,
+          ...GRADIENT,
+          ...OUTLINE,
+          shadow: SHADOW,
+        }),
+      ],
+    });
+  }
+
+  function exportHostile() {
+    return documentToSvg(
+      hostileDocument(),
+      makeSvgDeps({
+        fontOutlines: {
+          getOutlineFont: () => ({ ok: true, font: fakeOutlineFont, synthetic: { bold: true, italic: false } }),
+        },
+      }),
+    ).svg;
+  }
+
+  it('numbers them, so an item id full of quotes and brackets reaches no attribute', () => {
+    const svg = exportHostile();
+    const parsed = new DOMParser().parseFromString(svg, 'image/svg+xml');
+
+    expect(parsed.querySelector('parsererror')).toBeNull();
+    expect(svg).not.toContain('onload');
+    expect(svg).not.toContain('alert');
+    const ids = Array.from(parsed.querySelectorAll('[id]'), (element) => element.id);
+    // Gradients, filters, image adjustments, faked-bold and outline masks.
+    expect(new Set(ids.map((id) => id.replace(/-\d+.*$/, '')))).toEqual(
+      new Set(['grad', 'fx', 'adj', 'bold', 'outline']),
+    );
+    for (const id of ids) expect(id).toMatch(/^[a-z]+-\d+(-[a-z]+)?$/);
+  });
+
+  it('keeps them unique when items share an id, and every reference finds its definition', () => {
+    const svg = exportHostile();
+    const ids = [...svg.matchAll(/ id="([^"]*)"/g)].map((match) => match[1]);
+
+    expect(new Set(ids).size).toBe(ids.length);
+    const references = [...svg.matchAll(/url\(#([^)]*)\)/g)].map((match) => match[1]);
+    expect(references.length).toBeGreaterThan(0);
+    for (const reference of references) expect(ids).toContain(reference);
+  });
+
+  it('starts again from 1 in every export', () => {
+    expect(exportHostile()).toBe(exportHostile());
   });
 });

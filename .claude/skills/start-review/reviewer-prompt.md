@@ -71,7 +71,10 @@ verdict if there is one, and the URL of the comment you posted.
 5. Run things only where it settles a question a careful read cannot:
    a targeted test, a quick measurement. A fresh worktree needs
    `npm install` first, and `git lfs checkout` if font files are pointer
-   stubs. Do not run the full e2e suite; CI already has.
+   stubs. Do not run the full e2e suite: the author's local gate ran it,
+   and the `preflight` status on the head commit says so. GitHub CI cannot
+   run e2e and must not be asked to.
+   Where e2e runs, and why: "Why e2e does not run in GitHub CI" in `CLAUDE.md`.
 6. Post the review comment and decide what happens next (see "Deciding").
 
 ## Topics
@@ -117,7 +120,7 @@ PR says how the change was checked. Flag a missing test only when a
 practical one clearly exists, and say which test you mean.
 
 **Documentation** (blocking). Are comments, `ARCHITECTURE.md`, `CLAUDE.md`,
-`docs/` and the README still true after this change?
+`AGENTS.md`, `docs/` and the README still true after this change?
 
 **Performance** (blocking if you expect a significant regression). Think
 through what the change costs under normal use: per frame, per pointer
@@ -127,6 +130,9 @@ when you believe there is something worth measuring.
 **Cleanliness** (non-blocking). Is the code readable? Is it too clever for
 its own good? Raise these as suggestions. Make one blocking only when the
 cleverness makes the code hard to verify.
+
+**Suppressions** (blocking). A new `eslint-disable`, `@ts-expect-error`,
+`@internal` tag or knip ignore is a blocking finding unless the PR says why.
 
 Do not pad the review. No praise section, no restating the diff, no style
 preferences the linter does not enforce. If a topic has no findings, it gets
@@ -160,7 +166,10 @@ If the PR changes any of these, the verdict is NEEDS MIKE however good the
 code is. Still do the full review so Mike has it.
 
 - `.github/` (CI and deployment)
-- `.githooks/`, `scripts/preflight*` and anything else the push gate runs
+- `.githooks/`, and the gate's own files: `scripts/preflight*`,
+  `scripts/run-e2e.mjs`, `scripts/e2eQueue.mjs`, `eslint.config.js`,
+  `tsconfig*.json`, `e2e/tsconfig.json`, `knip.json`, `playwright.config.ts`,
+  `vite.config.ts` and `.gitattributes`
 - `.claude/` and `CLAUDE.md`, which includes this file and `/start-review`
 - dependencies: `package.json` dependency sections and `package-lock.json`
 

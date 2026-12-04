@@ -1,18 +1,14 @@
 import fs from 'node:fs/promises';
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
-import {
-  captureDownload,
-  clickToolbarPopoverItem,
-  createProjectDocument,
-  createTextFixture,
-  openFreshEditor,
-  readStageDebug,
-  uploadProject,
-  waitForBundledFonts,
-  wheelAt,
-} from './support/editor';
+import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { clickItem, wheelAt } from './support/canvas';
+import { clickToolbarPopoverItem } from './support/panels';
+import { captureDownload, uploadProject } from './support/files';
+import { readState } from './support/harness';
 
 /**
  * The canvas rasterises a text layer into a texture sized from the advance box of
@@ -115,7 +111,6 @@ function buildDocument() {
         createTextFixture({
           id: `text-case-${index}`,
           name: entry.id,
-          zIndex: index + 1,
           text: entry.text,
           fontFamily: entry.fontFamily,
           fontStyle: entry.fontStyle,
@@ -176,7 +171,7 @@ async function waitForStartupAndFonts(
  * last drawn for, which follows the viewport's once that has held still.
  */
 async function textTexelsPerPx(page: Page): Promise<number> {
-  const { rasterZoom } = (await readStageDebug(page)).viewport;
+  const { rasterZoom } = (await readState(page)).viewport;
   return Math.max(1, rasterZoom) * (await page.evaluate(() => window.devicePixelRatio || 1));
 }
 
@@ -211,14 +206,7 @@ async function compareCanvasWithRoomyRender(page: Page): Promise<CaseReport[]> {
 
   return page.evaluate(
     async ({ pngBase64, placed, cell, boxOffset, boxWidth, lineHeightFactor, gradient, texelsPerPx }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${pngBase64}`;
-      await image.decode();
-      const exported = document.createElement('canvas');
-      exported.width = image.naturalWidth;
-      exported.height = image.naturalHeight;
-      const exportedContext = exported.getContext('2d', { willReadFrequently: true })!;
-      exportedContext.drawImage(image, 0, 0);
+      const exportedContext = await window.__bbDecodeImage!(`data:image/png;base64,${pngBase64}`, { willReadFrequently: true });
 
       const segmenter = new Intl.Segmenter();
       const graphemes = (text: string) => [...segmenter.segment(text)].map((part) => part.segment);
@@ -439,7 +427,6 @@ function buildShadowDocument() {
         createTextFixture({
           id: `shadow-case-${index}`,
           name: entry.id,
-          zIndex: index + 1,
           text: SHADOW_TEXT.text,
           fontFamily: SHADOW_TEXT.fontFamily,
           fontSize: SHADOW_TEXT.fontSize,
@@ -491,14 +478,7 @@ async function compareShadowsWithRoomyRender(page: Page): Promise<ShadowReport[]
 
   return page.evaluate(
     async ({ pngBase64, placed, cell, boxOffset, text, lineHeightFactor, texelsPerPx }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${pngBase64}`;
-      await image.decode();
-      const exported = document.createElement('canvas');
-      exported.width = image.naturalWidth;
-      exported.height = image.naturalHeight;
-      const exportedContext = exported.getContext('2d', { willReadFrequently: true })!;
-      exportedContext.drawImage(image, 0, 0);
+      const exportedContext = await window.__bbDecodeImage!(`data:image/png;base64,${pngBase64}`, { willReadFrequently: true });
 
       return placed.map((entry) => {
         const roomy = document.createElement('canvas');
@@ -645,7 +625,6 @@ function buildCentredDocument() {
         createTextFixture({
           id: `centred-${index}`,
           name: entry.fontFamily,
-          zIndex: index + 1,
           text: CENTRED_TEXT.text,
           fontFamily: entry.fontFamily,
           fontSize: CENTRED_TEXT.fontSize,
@@ -678,14 +657,7 @@ async function measureRoomAroundInk(page: Page): Promise<CentredReport[]> {
 
   return page.evaluate(
     async ({ pngBase64, placed, cell, boxTop, boxHeight }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${pngBase64}`;
-      await image.decode();
-      const exported = document.createElement('canvas');
-      exported.width = image.naturalWidth;
-      exported.height = image.naturalHeight;
-      const context = exported.getContext('2d', { willReadFrequently: true })!;
-      context.drawImage(image, 0, 0);
+      const context = await window.__bbDecodeImage!(`data:image/png;base64,${pngBase64}`, { willReadFrequently: true });
 
       return placed.map((entry) => {
         const pixels = context.getImageData(entry.cell.x, entry.cell.y, cell.width, cell.height).data;
@@ -755,7 +727,7 @@ test.describe('text rendering on the canvas', () => {
     await uploadProject(page, buildShadowDocument(), 'text-shadow.json');
 
     // The canvas fits the window below 100%, where text is rasterised at its own size.
-    expect((await readStageDebug(page)).viewport.zoom).toBeLessThanOrEqual(1);
+    expect((await readState(page)).viewport.zoom).toBeLessThanOrEqual(1);
 
     for (const report of await compareShadowsWithRoomyRender(page)) {
       const entry = SHADOW_CASES.find((candidate) => candidate.id === report.id)!;
@@ -788,7 +760,7 @@ test.describe('text rendering on the canvas', () => {
     await uploadProject(page, buildDocument(), 'text-ink.json');
 
     // The canvas fits the window below 100%, where text is rasterised at its own size.
-    expect((await readStageDebug(page)).viewport.zoom).toBeLessThanOrEqual(1);
+    expect((await readState(page)).viewport.zoom).toBeLessThanOrEqual(1);
 
     expectWholeAndInPlace(await compareCanvasWithRoomyRender(page), { pixelForPixel: true });
   });
@@ -800,19 +772,19 @@ test.describe('text rendering on the canvas', () => {
 
     // Past 100% the text is rasterised at the zoom level: a new texture at a
     // fractional scale.
-    expect((await readStageDebug(page)).viewport.rasterZoom).toBeLessThanOrEqual(1);
+    expect((await readState(page)).viewport.rasterZoom).toBeLessThanOrEqual(1);
     for (let attempt = 0; attempt < 12; attempt += 1) {
-      const { zoom } = (await readStageDebug(page)).viewport;
+      const { zoom } = (await readState(page)).viewport;
       if (zoom >= 1.5) break;
       await wheelAt(page, { x: CANVAS.width / 2, y: CANVAS.height / 2 }, -240);
-      await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(zoom);
+      await expect.poll(async () => (await readState(page)).viewport.zoom).toBeGreaterThan(zoom);
     }
-    const { zoom } = (await readStageDebug(page)).viewport;
+    const { zoom } = (await readState(page)).viewport;
     expect(zoom).toBeGreaterThanOrEqual(1.5);
     // The text is drawn for the new zoom once the zoom has held still for a
     // moment. Until then the export would show the texture of the old zoom.
     await expect
-      .poll(async () => (await readStageDebug(page)).viewport.rasterZoom, {
+      .poll(async () => (await readState(page)).viewport.rasterZoom, {
         message: 'waiting for text to be rasterised for the zoom',
       })
       .toBe(zoom);
@@ -821,5 +793,58 @@ test.describe('text rendering on the canvas', () => {
     // and hairlines by a fraction of a pixel: compare where the ink ends, not
     // every pixel of it.
     expectWholeAndInPlace(await compareCanvasWithRoomyRender(page), { pixelForPixel: false });
+  });
+
+  test('paint: a see-through gradient fades the text along its line, and follows an edit', async ({ page }) => {
+    // Opaque red at the left edge of the box, blue at 20% opacity at the right.
+    const box = { x: 100, y: 100, width: 800, height: 140 };
+    await openFreshEditor(page);
+    await waitForBundledFonts(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createTextFixture({
+          id: 'fade',
+          ...box,
+          text: 'HHHHHHHHHH',
+          fontSize: 100,
+          fill: '#ff0000ff',
+          secondaryFill: '#0000ff33',
+          gradientEnabled: true,
+          gradientAngle: 90,
+        }),
+      ]),
+      'see-through-gradient.json',
+    );
+    /** The most opaque pixel of Export > PNG at each end of the line: the box's first and last 80 px across. */
+    const alphaAtEnds = async () => {
+      const download = await captureDownload(page, () => clickToolbarPopoverItem(page, 'Export', 'PNG'));
+      const pngBase64 = (await fs.readFile(await download.path())).toString('base64');
+      return page.evaluate(
+        async ({ pngBase64, box }) => {
+          const context = await window.__bbDecodeImage!(`data:image/png;base64,${pngBase64}`, { willReadFrequently: true });
+          const most = (x: number) => {
+            const data = context.getImageData(x, box.y, 80, box.height).data;
+            let alpha = 0;
+            for (let i = 3; i < data.length; i += 4) alpha = Math.max(alpha, data[i]);
+            return alpha;
+          };
+          return { start: most(box.x), end: most(box.x + box.width - 160) };
+        },
+        { pngBase64, box },
+      );
+    };
+
+    const before = await alphaAtEnds();
+    expect(before.start, 'opaque at the start of the line').toBeGreaterThanOrEqual(240);
+    // About 25% opaque where the last letters stand (85 to 95% along the line).
+    expect(before.end, 'faded towards the end of the line').toBeGreaterThan(40);
+    expect(before.end, 'faded towards the end of the line').toBeLessThan(110);
+
+    await clickItem(page, 'fade');
+    await page.getByLabel('Text content').fill('HH');
+    const after = await alphaAtEnds();
+    expect(after.start, 'still opaque at the start').toBeGreaterThanOrEqual(240);
+    expect(after.end, 'the letters at the end are gone').toBe(0);
   });
 });

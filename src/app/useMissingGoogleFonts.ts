@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 
+import { reportFailure } from '../editor/actions/appStatus';
 import type { DocumentFontReference } from '../editor/document/documentTypes';
 import type { GoogleFontDownloadRequest } from '../editor/fonts/googleFonts/googleFontImport';
 import {
@@ -63,7 +64,9 @@ export function useMissingGoogleFonts({
     // canvas may be open by the time the catalog is in.
     const references = latestRef.current.documentFonts;
 
-    void (async () => {
+    // Each lookup and import catches its own failure, which nobody asked to
+    // see; anything else is a bug, and is shown.
+    (async () => {
       let imports;
       try {
         imports = planMissingGoogleFontImports(
@@ -86,6 +89,6 @@ export function useMissingGoogleFonts({
           }
         }),
       );
-    })();
+    })().catch(reportFailure('Failed to fetch missing fonts from Google Fonts'));
   }, [apiKey, missingFontFamilies]);
 }

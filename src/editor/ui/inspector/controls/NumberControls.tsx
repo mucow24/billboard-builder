@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useHistoryInteraction } from '../../../state/useHistoryInteraction';
 import { useWheelStep, wheelDisplayDigits } from '../../useWheelStep';
@@ -30,7 +30,6 @@ export interface BareNumberInputProps {
   integer?: boolean;
   label: string;
   max?: number;
-  mixed?: boolean;
   min?: number;
   onChange: (value: number) => void;
   step?: number;
@@ -38,6 +37,7 @@ export interface BareNumberInputProps {
 }
 
 interface NumberInputProps extends BareNumberInputProps {
+  mixed?: boolean;
   textMin?: number;
   textMax?: number;
   slider?: boolean;
@@ -183,7 +183,12 @@ export function BareNumberInput({
   );
 }
 
-export function NumberInput({
+/**
+ * A range input beside a number box. The box holds its draft through the one
+ * useDraftNumber call here, limited by textMin and textMax: a typed value past
+ * the slider's range is kept, and only the slider stays within min and max.
+ */
+function SliderNumberInput({
   disabled = false,
   digits: baseDigits = 1,
   integer = false,
@@ -194,7 +199,6 @@ export function NumberInput({
   textMin,
   textMax,
   onChange,
-  slider = false,
   sliderDetentThreshold,
   sliderDetentValue,
   step = 1,
@@ -206,7 +210,6 @@ export function NumberInput({
     value === null ? '' : formatDisplayedNumber(value, digits);
   const sliderValue =
     value === null ? min ?? sliderDetentValue ?? 0 : Number(displayedValue);
-  const sliderId = useId();
 
   const textBox = useDraftNumber(value, digits, textMin ?? min, textMax ?? max, onChange, step, integer);
 
@@ -216,61 +219,64 @@ export function NumberInput({
     onChange(clampNumberInputValue(nextValue, min, max));
   }
 
-  if (slider) {
-    return (
-      <FieldShell hint={mixed ? 'Mixed' : undefined} label={label} tooltip={tooltip}>
-        <div className="number-input-field number-input-field-with-slider">
-          <div className="number-input-slider-row">
-            <input
-              id={sliderId}
-              aria-label={label}
-              disabled={disabled}
-              max={max}
-              min={min}
-              step={step}
-              type="range"
-              value={sliderValue}
-              onPointerDown={startSliderInteraction}
-              onChange={(event) => {
-                const sliderValue = clampNumberInputValue(
-                  Number(event.target.value),
-                  min,
-                  max,
-                );
-                commitValue(
-                  applyDetent(
-                    sliderValue,
-                    sliderDetentValue,
-                    sliderDetentThreshold,
-                  ),
-                );
-              }}
-            />
-            <input
-              ref={textBox.inputRef}
-              aria-label={`${label} value`}
-              disabled={disabled}
-              max={Number.isFinite(textMax ?? max) ? (textMax ?? max) : undefined}
-              min={Number.isFinite(textMin ?? min) ? (textMin ?? min) : undefined}
-              step={step}
-              type="number"
-              value={textBox.draft}
-              onChange={textBox.handleChange}
-              onFocus={textBox.handleFocus}
-              onBlur={textBox.handleBlur}
-              onKeyDown={textBox.handleKeyDown}
-            />
-          </div>
+  return (
+    <FieldShell hint={mixed ? 'Mixed' : undefined} label={label} tooltip={tooltip}>
+      <div className="number-input-field number-input-field-with-slider">
+        <div className="number-input-slider-row">
+          <input
+            aria-label={label}
+            disabled={disabled}
+            max={max}
+            min={min}
+            step={step}
+            type="range"
+            value={sliderValue}
+            onPointerDown={startSliderInteraction}
+            onChange={(event) => {
+              const sliderValue = clampNumberInputValue(
+                Number(event.target.value),
+                min,
+                max,
+              );
+              commitValue(
+                applyDetent(
+                  sliderValue,
+                  sliderDetentValue,
+                  sliderDetentThreshold,
+                ),
+              );
+            }}
+          />
+          <input
+            ref={textBox.inputRef}
+            aria-label={`${label} value`}
+            disabled={disabled}
+            max={Number.isFinite(textMax ?? max) ? (textMax ?? max) : undefined}
+            min={Number.isFinite(textMin ?? min) ? (textMin ?? min) : undefined}
+            step={step}
+            type="number"
+            value={textBox.draft}
+            onChange={textBox.handleChange}
+            onFocus={textBox.handleFocus}
+            onBlur={textBox.handleBlur}
+            onKeyDown={textBox.handleKeyDown}
+          />
         </div>
-      </FieldShell>
-    );
-  }
+      </div>
+    </FieldShell>
+  );
+}
 
+export function NumberInput(props: NumberInputProps) {
+  if (props.slider) {
+    return <SliderNumberInput {...props} />;
+  }
+  const { disabled, digits, integer, label, max, min, mixed = false, onChange, step, tooltip, value } = props;
   return (
     <FieldShell hint={mixed ? 'Mixed' : undefined} label={label} tooltip={tooltip}>
       <BareNumberInput
         disabled={disabled}
-        digits={baseDigits}
+        digits={digits}
         integer={integer}
         label={label}
         max={max}

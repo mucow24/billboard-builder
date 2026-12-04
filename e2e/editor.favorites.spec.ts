@@ -1,21 +1,17 @@
 import path from 'node:path';
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/test';
 
 import {
-  clickEmptyCanvas,
-  clickItem,
-  createProjectDocument,
   createGroupedProjectDocument,
+  createProjectDocument,
   createRectangleFixture,
   createTextFixture,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  openFavoritesTab,
-  waitForEditor,
-  uploadProject,
-} from './support/editor';
+} from './support/fixtures';
+import { openFreshEditor, waitForEditor } from './support/startup';
+import { clickEmptyCanvas, clickItem } from './support/canvas';
+import { openFavoritesTab, openLayersTab, openPropertiesTab } from './support/panels';
+import { uploadProject } from './support/files';
 import {
   expectPersistedCanvasFontFiles,
   expectPersistedCanvasToReferenceFontFamily,
@@ -117,18 +113,16 @@ test.describe('editor favorite library flows', () => {
     await page.mouse.move(firstBox!.x + firstBox!.width / 2, firstBox!.y - 2, { steps: 5 });
     await page.mouse.up();
 
-    // Verify order reversed
-    const namesAfterDrag = await insertButtons.allInnerTexts();
-    expect(namesAfterDrag[0]).toBe(namesBefore[1]);
-    expect(namesAfterDrag[1]).toBe(namesBefore[0]);
+    // The new order is shown once it is stored, a moment after the drop:
+    // wait for it rather than read the list at once.
+    await expect.poll(() => insertButtons.allInnerTexts()).toEqual([namesBefore[1], namesBefore[0]]);
 
-    // Verify persistence after reload
+    // Verify persistence after reload. The favorites are read after the
+    // editor appears, so this waits for them too.
     await page.reload();
     await waitForEditor(page);
     await openFavoritesTab(page);
-    const namesAfterReload = await insertButtons.allInnerTexts();
-    expect(namesAfterReload[0]).toBe(namesBefore[1]);
-    expect(namesAfterReload[1]).toBe(namesBefore[0]);
+    await expect.poll(() => insertButtons.allInnerTexts()).toEqual([namesBefore[1], namesBefore[0]]);
   });
 
   test('TL-07 reorders favorites via keyboard and persists the new order', async ({ page }) => {
@@ -155,6 +149,7 @@ test.describe('editor favorite library flows', () => {
 
     await openFavoritesTab(page);
     const insertButtons = page.getByRole('button', { name: /^Insert / });
+    await expect(insertButtons).toHaveCount(2);
     const namesBefore = await insertButtons.allInnerTexts();
 
     // Focus first grip and press Alt+ArrowDown
@@ -162,18 +157,16 @@ test.describe('editor favorite library flows', () => {
     await firstGrip.focus();
     await page.keyboard.press('Alt+ArrowDown');
 
-    // Verify order swapped
-    const namesAfterKeyboard = await insertButtons.allInnerTexts();
-    expect(namesAfterKeyboard[0]).toBe(namesBefore[1]);
-    expect(namesAfterKeyboard[1]).toBe(namesBefore[0]);
+    // The new order is shown once it is stored, a moment after the key press:
+    // wait for it rather than read the list at once.
+    await expect.poll(() => insertButtons.allInnerTexts()).toEqual([namesBefore[1], namesBefore[0]]);
 
-    // Verify persistence
+    // Verify persistence. The favorites are read after the editor appears,
+    // so this waits for them too.
     await page.reload();
     await waitForEditor(page);
     await openFavoritesTab(page);
-    const namesAfterReload = await insertButtons.allInnerTexts();
-    expect(namesAfterReload[0]).toBe(namesBefore[1]);
-    expect(namesAfterReload[1]).toBe(namesBefore[0]);
+    await expect.poll(() => insertButtons.allInnerTexts()).toEqual([namesBefore[1], namesBefore[0]]);
   });
 
   test('TL-08 filter and sort toolbar filters, sorts, and gates manual drag', async ({ page }) => {
@@ -203,12 +196,14 @@ test.describe('editor favorite library flows', () => {
     await expect(toolbar).toBeVisible();
 
     const search = page.getByRole('searchbox', { name: /Filter favorites by name/ });
-    const sortTrigger = page.getByRole('button', { name: 'Manual sort' });
+    const sortSelect = page.getByRole('combobox', { name: 'Sort favorites' });
     const insertButtons = page.getByRole('button', { name: /^Insert Rectangle favorite/ });
     const grips = page.getByRole('button', { name: /^Reorder Rectangle favorite/ });
 
     await expect(insertButtons).toHaveCount(3);
-    await expect(sortTrigger).toBeVisible();
+    await expect(sortSelect).toHaveValue('manual');
+    // Manual order has no direction, so no order button.
+    await expect(toolbar.getByTitle('Reverse the order')).toHaveCount(0);
 
     // Filter: type "(3)" to isolate the third favorite
     await search.fill('(3)');
@@ -226,46 +221,38 @@ test.describe('editor favorite library flows', () => {
     await expect(search).toBeFocused();
     await expect(search).toHaveValue('');
 
-    // Switch to Name sort → trigger label updates, grips become inert
-    await sortTrigger.click();
-    await page.getByRole('group', { name: 'Sort favorites' }).getByRole('button', { name: 'Name' }).click();
-    await expect(page.getByRole('button', { name: 'Name (Asc)' })).toBeVisible();
+    // Switch to Name sort → the order button appears, grips become inert
+    await sortSelect.selectOption('name');
+    await expect(toolbar.getByRole('button', { name: 'A to Z' })).toBeVisible();
     const namesAscending = await insertButtons.allInnerTexts();
     expect(namesAscending).toEqual([...namesAscending].sort());
     for (let i = 0; i < 3; i += 1) {
       await expect(grips.nth(i)).toHaveAttribute('aria-disabled', 'true');
     }
 
-    // Change direction → order reverses
-    await page.getByRole('button', { name: 'Name (Asc)' }).click();
-    await page
-      .getByRole('group', { name: 'Sort favorites' })
-      .getByRole('button', { name: 'Descending' })
-      .click();
-    await expect(page.getByRole('button', { name: 'Name (Desc)' })).toBeVisible();
+    // Reverse the order → order reverses
+    await toolbar.getByRole('button', { name: 'A to Z' }).click();
+    await expect(toolbar.getByRole('button', { name: 'Z to A' })).toBeVisible();
     const namesDescending = await insertButtons.allInnerTexts();
     expect(namesDescending).toEqual([...namesAscending].reverse());
 
-    // Switch back to Manual → trigger label resets, grips re-enabled
-    await page.getByRole('button', { name: 'Name (Desc)' }).click();
-    await page
-      .getByRole('group', { name: 'Sort favorites' })
-      .getByRole('button', { name: 'Manual sort' })
-      .click();
-    await expect(page.getByRole('button', { name: 'Manual sort' })).toBeVisible();
+    // Switch back to Manual → the order button goes, grips re-enabled
+    await sortSelect.selectOption('manual');
+    await expect(sortSelect).toHaveValue('manual');
+    await expect(toolbar.getByTitle('Reverse the order')).toHaveCount(0);
     for (let i = 0; i < 3; i += 1) {
       await expect(grips.nth(i)).not.toHaveAttribute('aria-disabled', 'true');
     }
 
-    // Sort selection persists across reload; search resets
-    await page.getByRole('button', { name: 'Manual sort' }).click();
-    await page.getByRole('group', { name: 'Sort favorites' }).getByRole('button', { name: 'Name' }).click();
-    await expect(page.getByRole('button', { name: 'Name (Desc)' })).toBeVisible();
+    // Sort selection persists across reload (the direction was kept through Manual); search resets
+    await sortSelect.selectOption('name');
+    await expect(toolbar.getByRole('button', { name: 'Z to A' })).toBeVisible();
     await search.fill('favorite');
     await page.reload();
     await waitForEditor(page);
     await openFavoritesTab(page);
-    await expect(page.getByRole('button', { name: 'Name (Desc)' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Sort favorites' })).toHaveValue('name');
+    await expect(page.getByRole('button', { name: 'Z to A' })).toBeVisible();
     await expect(page.getByRole('searchbox', { name: /Filter favorites by name/ })).toHaveValue('');
   });
 

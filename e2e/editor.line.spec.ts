@@ -1,22 +1,12 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
-import {
-  clickItem,
-  clickLayerRow,
-  createLegacyLineFixture,
-  createLineFixture,
-  createProjectDocument,
-  dragEmptyCanvas,
-  dragHandle,
-  exportPngPixels,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  readStageDebug,
-  saveAndReadProject,
-  selectTool,
-  uploadProject,
-} from './support/editor';
+import { createLegacyLineFixture, createLineFixture, createProjectDocument } from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickItem, dragEmptyCanvas, dragHandle } from './support/canvas';
+import { clickLayerRow, openLayersTab, openPropertiesTab, selectTool } from './support/panels';
+import { exportPngPixels, saveAndReadProject, uploadProject } from './support/files';
+import { hasLineHandles, hasShapeHandles, readState } from './support/harness';
 
 // A line is an open polygon: two vertices when drawn, more once it is split
 // with the "+" on a segment. These flows cover what that adds; the line's
@@ -52,16 +42,16 @@ async function selectLineFromLayers(page: Page) {
 }
 
 test.describe('line flows', () => {
-  test('drags out a line with the Line tool and saves a two-vertex open polygon', async ({ page }) => {
+  test('ST-17 drags out a line with the Line tool and saves a two-vertex open polygon', async ({ page }) => {
     await openFreshEditor(page);
 
     await selectTool(page, 'Line');
     await dragEmptyCanvas(page, { x: 200, y: 300 }, { x: 620, y: 420 });
 
     // Selected like a line always was: two endpoint handles, no transform box.
-    const stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasLineHandles).toBe(true);
-    expect(stageDebug.hasShapeHandles).toBe(false);
+    const state = await readState(page);
+    expect(hasLineHandles(state)).toBe(true);
+    expect(hasShapeHandles(state)).toBe(false);
 
     await openLayersTab(page);
     await expect(
@@ -83,7 +73,7 @@ test.describe('line flows', () => {
     ]);
   });
 
-  test('opens a line saved in the old format as a two-vertex line', async ({ page }) => {
+  test('FL-17 opens a line saved in the old format as a two-vertex line', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -107,13 +97,13 @@ test.describe('line flows', () => {
     );
 
     await clickItem(page, 'old-line');
-    const stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasLineHandles).toBe(true);
-    expect(stageDebug.hasShapeHandles).toBe(false);
+    const state = await readState(page);
+    expect(hasLineHandles(state)).toBe(true);
+    expect(hasShapeHandles(state)).toBe(false);
 
     const saved = await saveAndReadProject(page);
     expect(saved.nodes).toHaveLength(1);
-    const savedLine = saved.nodes[0] as Record<string, unknown>;
+    const savedLine = (saved.nodes as unknown[])[0] as Record<string, unknown>;
     expect(savedLine).toEqual(
       expect.objectContaining({
         id: 'old-line',
@@ -134,7 +124,7 @@ test.describe('line flows', () => {
     expect(savedLine).not.toHaveProperty('endY');
   });
 
-  test('splits a line with the + on its middle and bends it there', async ({ page }) => {
+  test('ST-18 ST-21 splits a line with the + on its middle and bends it there', async ({ page }) => {
     await openFreshEditor(page);
     await uploadLineFixture(page);
 
@@ -144,9 +134,9 @@ test.describe('line flows', () => {
     await dragHandle(page, 'line-item', 'polygon-edge-0', 40, 160);
 
     // A bent line gets the transform box as well as its handles.
-    const stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasShapeHandles).toBe(true);
-    expect(stageDebug.hasLineHandles).toBe(true);
+    const state = await readState(page);
+    expect(hasShapeHandles(state)).toBe(true);
+    expect(hasLineHandles(state)).toBe(true);
 
     const saved = await saveAndReadProject(page);
     expect(saved.nodes).toEqual([
@@ -175,7 +165,7 @@ test.describe('line flows', () => {
     expect(inside.a).toBe(0);
   });
 
-  test('a click on the + adds no point; only dragging it does', async ({ page }) => {
+  test('ST-19 a click on the + adds no point; only dragging it does', async ({ page }) => {
     await openFreshEditor(page);
     await uploadLineFixture(page);
 
@@ -184,9 +174,9 @@ test.describe('line flows', () => {
     await dragHandle(page, 'line-item', 'polygon-edge-0', 0, 0);
 
     // Still a straight line: its two end handles and no transform box.
-    const stageDebug = await readStageDebug(page);
-    expect(stageDebug.hasLineHandles).toBe(true);
-    expect(stageDebug.hasShapeHandles).toBe(false);
+    const state = await readState(page);
+    expect(hasLineHandles(state)).toBe(true);
+    expect(hasShapeHandles(state)).toBe(false);
 
     let saved = await saveAndReadProject(page);
     expect(saved.nodes).toEqual([
@@ -204,7 +194,7 @@ test.describe('line flows', () => {
     expect(saved.nodes).toEqual([]);
   });
 
-  test('Delete removes the selected point of a bent line, then the line itself', async ({ page }) => {
+  test('ST-20 Delete removes the selected point of a bent line, then the line itself', async ({ page }) => {
     await openFreshEditor(page);
     await uploadLineFixture(page, {
       vertices: [
@@ -253,7 +243,7 @@ test.describe('line flows', () => {
     await openPropertiesTab(page);
     const properties = page.getByTestId('properties-tab-body');
 
-    await test.step('shows Stroke, then Line (open), and neither Fill nor Polygon nor Closed', async () => {
+    await test.step('PI-08a shows Stroke, then Line (open), and neither Fill nor Polygon nor Closed', async () => {
       await expect(properties.getByRole('button', { name: 'Line', exact: true })).toHaveAttribute(
         'aria-expanded',
         'true',
@@ -276,7 +266,7 @@ test.describe('line flows', () => {
       expect(corner).toMatchObject({ r: 255, g: 0, b: 0, a: 255 });
     });
 
-    await test.step('rounds the bend and saves the radius', async () => {
+    await test.step('PI-08a rounds the bend and saves the radius', async () => {
       const radius = page.getByRole('spinbutton', { name: 'Curve radius' });
       await expect(page.getByRole('slider', { name: 'Curve radius' })).toHaveAttribute('max', '500');
       await radius.fill('150');

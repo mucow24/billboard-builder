@@ -1,16 +1,13 @@
 import { promises as fs } from 'node:fs';
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
-import {
-  captureDownload,
-  clickToolbarPopoverItem,
-  createProjectDocument,
-  createRectangleFixture,
-  openFreshEditor,
-  readStageDebug,
-  uploadProject,
-} from './support/editor';
+import { createProjectDocument, createRectangleFixture } from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickToolbarPopoverItem } from './support/panels';
+import { captureDownload, uploadProject } from './support/files';
+import { readState } from './support/harness';
 
 interface InkBox {
   left: number;
@@ -44,17 +41,8 @@ async function exportAndScan(page: Page): Promise<ExportScan> {
   const dataUrl = `data:image/png;base64,${buffer.toString('base64')}`;
 
   return page.evaluate(async (url) => {
-    const img = new Image();
-    await new Promise<void>((resolve, reject) => {
-      img.onload = () => resolve();
-      img.onerror = () => reject(new Error('failed to decode exported png'));
-      img.src = url;
-    });
-    const canvas = document.createElement('canvas');
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
-    const ctx = canvas.getContext('2d')!;
-    ctx.drawImage(img, 0, 0);
+    const ctx = await window.__bbDecodeImage!(url);
+    const canvas = ctx.canvas;
     const { width, height } = canvas;
     const { data } = ctx.getImageData(0, 0, width, height);
 
@@ -118,7 +106,6 @@ test.describe('PNG export of filtered items', () => {
       height: 400,
       fill: '#ff00ff',
       blurRadius: 6,
-      zIndex: 0,
     });
     const shadowed = createRectangleFixture({
       id: 'shadowed-rect',
@@ -129,7 +116,6 @@ test.describe('PNG export of filtered items', () => {
       height: 200,
       fill: '#00ff00',
       shadow: { color: '#000000', blur: 0, offsetX: 40, offsetY: 30, opacity: 1 },
-      zIndex: 1,
     });
 
     await openFreshEditor(page);
@@ -139,7 +125,7 @@ test.describe('PNG export of filtered items', () => {
       { ...createProjectDocument([blurred, shadowed]), background: '#ffffffff' },
       'export-filters.json',
     );
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(2);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(2);
 
     const blurBox = { left: 520, top: 480, right: 880, bottom: 880 };
     const shadowBodyBox = { left: 120, top: 140, right: 360, bottom: 340 };
@@ -148,7 +134,7 @@ test.describe('PNG export of filtered items', () => {
 
     const scans: Array<{ zoom: number; scan: ExportScan }> = [];
     const record = async () => {
-      const zoom = (await readStageDebug(page)).viewport.zoom;
+      const zoom = (await readState(page)).viewport.zoom;
       scans.push({ zoom, scan: await exportAndScan(page) });
     };
 
@@ -198,17 +184,7 @@ async function exportAndSample(
 
   return page.evaluate(
     async ({ url, samplePoints }) => {
-      const img = new Image();
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('failed to decode exported png'));
-        img.src = url;
-      });
-      const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
-      const ctx = canvas.getContext('2d')!;
-      ctx.drawImage(img, 0, 0);
+      const ctx = await window.__bbDecodeImage!(url);
       return samplePoints.map(({ x, y }) => {
         const [r, g, b, a] = ctx.getImageData(x, y, 1, 1).data;
         return { r, g, b, a };
@@ -249,7 +225,6 @@ test.describe('PNG export of gradient fills', () => {
               secondaryFill: '#0000ff',
               gradientEnabled: true,
               gradientAngle: angle,
-              zIndex: index,
             }),
           ),
         ),
@@ -257,7 +232,7 @@ test.describe('PNG export of gradient fills', () => {
       },
       'export-gradient-angles.json',
     );
-    await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(boxes.length);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(boxes.length);
 
     // Near each corner and in the middle, as fractions of the box.
     const spots = [

@@ -1,15 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { rgba } from './colorUtils';
-import { scanlinesGeneratorSpec } from './scanlinesGenerator';
+import { createFakeContext2D } from '../../test/fakeCanvasContext';
+import { callsNamed, createRecorder } from '../../test/recorder';
+import { scanlinesGeneratorSpec, type ScanlinesGeneratorParams } from './scanlinesGenerator';
 
-function createMockContext() {
-  return {
-    fillRect: vi.fn(),
-    fillStyle: '',
-    restore: vi.fn(),
-    save: vi.fn(),
-  } as unknown as CanvasRenderingContext2D & { fillRect: ReturnType<typeof vi.fn>; fillStyle: string };
+/** The lines drawn, and the fill they were drawn in. */
+function draw(width: number, height: number, overrides: Partial<ScanlinesGeneratorParams> = {}) {
+  const { target: ctx, calls } = createRecorder(createFakeContext2D());
+  scanlinesGeneratorSpec.draw(ctx, width, height, { ...scanlinesGeneratorSpec.createDefaultParams(), ...overrides }, 0);
+  return { lines: callsNamed(calls, 'fillRect'), fills: callsNamed(calls, 'fillStyle').map(([style]) => style) };
 }
 
 describe('scanlinesGeneratorSpec', () => {
@@ -24,68 +23,42 @@ describe('scanlinesGeneratorSpec', () => {
   });
 
   it('draws default scanlines with 5px height and a 5px gap', () => {
-    const ctx = createMockContext();
+    const { lines, fills } = draw(8, 16);
 
-    scanlinesGeneratorSpec.draw(
-      ctx,
-      8,
-      16,
-      scanlinesGeneratorSpec.createDefaultParams(),
-      0,
-    );
-
-    expect(ctx.fillStyle).toBe(rgba('#000000', 1));
-    expect(ctx.fillStyle).toBe('rgba(0, 0, 0, 1)');
-    expect(ctx.fillRect).toHaveBeenCalledTimes(2);
-    expect(ctx.fillRect).toHaveBeenNthCalledWith(1, 0, 0, 8, 5);
-    expect(ctx.fillRect).toHaveBeenNthCalledWith(2, 0, 10, 8, 5);
+    expect(fills).toEqual(['rgba(0, 0, 0, 1)']);
+    expect(lines).toEqual([
+      [0, 0, 8, 5],
+      [0, 10, 8, 5],
+    ]);
   });
 
   it('draws taller scanlines with the configured gap', () => {
-    const ctx = createMockContext();
+    const { lines } = draw(12, 20, { opacity: 0.09, scanlineHeight: 3, scanlineSpacing: 4 });
 
-    scanlinesGeneratorSpec.draw(
-      ctx,
-      12,
-      20,
-      {
-        generatorType: 'scanlines',
-        scanlineColor: '#000000',
-        opacity: 0.09,
-        scanlineHeight: 3,
-        scanlineSpacing: 4,
-      },
-      0,
-    );
-
-    expect(ctx.fillRect).toHaveBeenCalledTimes(3);
-    expect(ctx.fillRect).toHaveBeenNthCalledWith(1, 0, 0, 12, 3);
-    expect(ctx.fillRect).toHaveBeenNthCalledWith(2, 0, 7, 12, 3);
-    expect(ctx.fillRect).toHaveBeenNthCalledWith(3, 0, 14, 12, 3);
+    expect(lines).toEqual([
+      [0, 0, 12, 3],
+      [0, 7, 12, 3],
+      [0, 14, 12, 3],
+    ]);
   });
 
   it('supports zero spacing and applies the opacity setting to the color', () => {
-    const ctx = createMockContext();
+    const { lines, fills } = draw(10, 7, { scanlineColor: '#112233', opacity: 0.5, scanlineHeight: 2, scanlineSpacing: 0 });
 
-    scanlinesGeneratorSpec.draw(
-      ctx,
-      10,
-      7,
-      {
-        generatorType: 'scanlines',
-        scanlineColor: '#112233',
-        opacity: 0.5,
-        scanlineHeight: 2,
-        scanlineSpacing: 0,
-      },
-      0,
-    );
+    expect(fills).toEqual(['rgba(17, 34, 51, 0.5)']);
+    expect(lines).toEqual([
+      [0, 0, 10, 2],
+      [0, 2, 10, 2],
+      [0, 4, 10, 2],
+      [0, 6, 10, 2],
+    ]);
+  });
 
-    expect(ctx.fillStyle).toBe('rgba(17, 34, 51, 0.5)');
-    expect(ctx.fillRect).toHaveBeenCalledTimes(4);
-    expect(ctx.fillRect).toHaveBeenNthCalledWith(1, 0, 0, 10, 2);
-    expect(ctx.fillRect).toHaveBeenNthCalledWith(2, 0, 2, 10, 2);
-    expect(ctx.fillRect).toHaveBeenNthCalledWith(3, 0, 4, 10, 2);
-    expect(ctx.fillRect).toHaveBeenNthCalledWith(4, 0, 6, 10, 2);
+  // Unlike the generators with an opacity that skip drawing at 0 (allGenerators.test.ts).
+  it('still draws its lines at opacity 0, fully transparent', () => {
+    const { lines, fills } = draw(8, 16, { opacity: 0 });
+
+    expect(fills).toEqual(['rgba(0, 0, 0, 0)']);
+    expect(lines).toHaveLength(2);
   });
 });

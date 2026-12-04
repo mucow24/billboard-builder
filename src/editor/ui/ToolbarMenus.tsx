@@ -1,326 +1,139 @@
-/* eslint-disable react-refresh/only-export-components -- GENERATOR_ICONS shared with ToolPalette */
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from 'react';
 
-import { CANVAS_PRESETS, MAX_CANVAS_DIMENSION } from '../document/documentDefaults';
-import type { CanvasSize } from '../document/documentTypes';
-import { useHistoryInteraction } from '../state/useHistoryInteraction';
+import { reportFailure } from '../actions/appStatus';
+import { copyDocument, newDocument, revertDocument, saveDocument } from '../actions/documentLibrary';
+import { saveToJson } from '../actions/fileActions';
+import { setBackground } from '../state/commands';
+import { useEditorStore } from '../state/store';
 import { ColorPickerControl } from './ColorPickerControl';
-import { ToolbarIcon, ToolbarMenuAction } from './ToolbarPrimitives';
+import { useUnsavedChanges } from './editorHooks';
+import { HoverGroupContext, useHoverGroup } from './popover/useHoverIntent';
+import { usePopover } from './popover/usePopover';
+import { SizeSubmenu } from './SizeSubmenu';
+import { ToolbarMenuAction } from './ToolbarPrimitives';
+import { ToolbarSubmenu } from './ToolbarSubmenu';
 import { joinClassNames, modKey } from './toolbarUtils';
-import { useWheelStep } from './useWheelStep';
 
-export const GENERATOR_ICONS: Record<string, ReactNode> = {
-  bands: (
-    <>
-      <path d="M4 6h12" />
-      <path d="M4 10h12" />
-      <path d="M4 14h12" />
-    </>
-  ),
-  burst: (
-    <>
-      <path d="M10 3v14" />
-      <path d="M3 10h14" />
-      <path d="M5.05 5.05l9.9 9.9" />
-      <path d="M14.95 5.05l-9.9 9.9" />
-    </>
-  ),
-  zigzags: (
-    <>
-      <path d="M3 7l3.5-3.5L10 7l3.5-3.5L17 7" />
-      <path d="M3 13l3.5-3.5L10 13l3.5-3.5L17 13" />
-    </>
-  ),
-  flatGrid: (
-    <>
-      <rect x="4" y="4" width="12" height="12" rx="1" />
-      <path d="M4 10h12" />
-      <path d="M10 4v12" />
-    </>
-  ),
-  perspectiveGrid: (
-    <>
-      <path d="M4 16L10 4l6 12" />
-      <path d="M5.5 13h9" />
-      <path d="M7 10h6" />
-    </>
-  ),
-  scanlines: (
-    <>
-      <path d="M4 5h12" />
-      <path d="M4 8h12" />
-      <path d="M4 11h12" />
-      <path d="M4 14h12" />
-    </>
-  ),
-  noise: (
-    <>
-      <circle cx="6" cy="7" r="1" />
-      <circle cx="14" cy="5" r="1" />
-      <circle cx="10" cy="11" r="1" />
-      <circle cx="15" cy="14" r="1" />
-      <circle cx="5" cy="14" r="1" />
-    </>
-  ),
-  vignette: (
-    <>
-      <rect x="3" y="3" width="14" height="14" rx="2" />
-      <ellipse cx="10" cy="10" rx="5" ry="5" />
-    </>
-  ),
-  shapes: (
-    <>
-      <rect x="3" y="3" width="6" height="6" rx="1" />
-      <circle cx="14" cy="6" r="3" />
-      <path d="M10 17L7 12h6z" />
-    </>
-  ),
-};
+/** Wraps a menu item's action: the menu closes first, then the action runs. */
+type Choose = (action: () => void) => (event: MouseEvent<HTMLButtonElement>) => void;
 
-interface ToolbarSubmenuProps {
-  /** The submenu's items, shown beside the trigger while it is open. */
-  children: ReactNode;
-  /** The paths of the trigger's icon. */
-  icon: ReactNode;
+interface ToolbarMenuProps {
+  /** The menu's items, given `choose` for their actions. */
+  children: (choose: Choose) => ReactNode;
+  isOpen: boolean;
+  /** A choice made from the keyboard gives the focus back to the trigger. */
+  keyboardChoiceFocusesTrigger: boolean;
   label: string;
   /** Accessible name of the group of items. */
-  panelLabel: string;
-  panelClassName?: string;
+  menuLabel: string;
+  onOpenChange: (open: boolean) => void;
+  /** Closing the menu by a click on its trigger takes the focus off the trigger. */
+  blurTriggerOnClickClose?: boolean;
+  triggerClassName: string;
+  triggerProps?: Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'onBlur' | 'onFocus' | 'onMouseEnter' | 'onMouseLeave'>;
 }
 
-/** A menu item that opens a further menu beside it, on hover or click. */
-function ToolbarSubmenu({ children, icon, label, panelLabel, panelClassName }: ToolbarSubmenuProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+/** A toolbar button and the menu it opens below it, a popover of its own. */
+function ToolbarMenu({
+  children,
+  isOpen,
+  keyboardChoiceFocusesTrigger,
+  label,
+  menuLabel,
+  onOpenChange,
+  blurTriggerOnClickClose = false,
+  triggerClassName,
+  triggerProps,
+}: ToolbarMenuProps) {
+  const menuId = useId();
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const close = () => onOpenChange(false);
+  const popover = usePopover({ isOpen, close, triggerRef, panelRef });
 
-  useEffect(() => {
-    return () => {
-      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
-    };
-  }, []);
+  // A click's event has a detail of 1 or more; Enter or Space on a button gives 0.
+  const choose: Choose = (action) => (event) => {
+    if (keyboardChoiceFocusesTrigger && event.detail === 0) {
+      popover.closeToTrigger();
+    } else {
+      close();
+    }
+    action();
+  };
 
   return (
-    <div
-      className="top-toolbar-submenu"
-      onMouseEnter={() => {
-        if (closeTimerRef.current) { clearTimeout(closeTimerRef.current); closeTimerRef.current = null; }
-        setIsOpen(true);
-      }}
-      onMouseLeave={() => {
-        closeTimerRef.current = setTimeout(() => setIsOpen(false), 250);
-      }}
-    >
+    <div className={joinClassNames('top-toolbar-popover', isOpen && 'open')}>
       <button
+        ref={triggerRef}
         type="button"
-        className="top-toolbar-menu-item top-toolbar-submenu-trigger"
+        className={`top-toolbar-button top-toolbar-control ${triggerClassName}`}
+        aria-controls={menuId}
         aria-expanded={isOpen}
-        onClick={() => setIsOpen(true)}
+        aria-haspopup="true"
+        {...triggerProps}
+        onClick={() => {
+          if (isOpen && blurTriggerOnClickClose) {
+            triggerRef.current?.blur();
+          }
+          onOpenChange(!isOpen);
+        }}
+        onKeyDown={popover.handleTriggerKeyDown}
       >
-        <ToolbarIcon>{icon}</ToolbarIcon>
         <span>{label}</span>
-        <span className="color-picker-submenu-arrow" aria-hidden="true" />
+        <span className="top-toolbar-menu-caret" aria-hidden="true">▼</span>
       </button>
       {isOpen ? (
         <div
-          className={joinClassNames('top-toolbar-popover-panel top-toolbar-submenu-panel', panelClassName)}
+          ref={panelRef}
+          id={menuId}
+          className="top-toolbar-popover-panel"
           role="group"
-          aria-label={panelLabel}
+          aria-label={menuLabel}
+          onKeyDown={popover.handlePanelKeyDown}
         >
-          {children}
+          {children(choose)}
         </div>
       ) : null}
     </div>
   );
 }
 
-interface CanvasSizeInputProps {
-  label: string;
-  onChange: (value: number) => void;
-  value: number;
-}
-
-/**
- * One of the two custom size boxes. It is a component of its own so that its
- * wheel listener is attached when the box mounts, which is when the Size
- * flyout opens, not when the menu around it first renders.
- *
- * A typed size goes to the canvas as typed; the document rounds it to whole
- * pixels and caps it at `MAX_CANVAS_DIMENSION`, and the box shows the result.
- */
-function CanvasSizeInput({ label, onChange, value }: CanvasSizeInputProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  // The box shows what is typed, so it can be empty (or hold a 0) while a new
-  // size is typed; only a size of at least 1 reaches the canvas. Leaving the
-  // box puts the canvas size back in it.
-  const [draft, setDraft] = useState(String(value));
-  useWheelStep(inputRef, {
-    digits: 0,
-    integer: true,
-    min: 1,
-    max: MAX_CANVAS_DIMENSION,
-    step: 1,
-    onStep: (next) => {
-      setDraft(String(next));
-      onChange(next);
-    },
-  });
-  // The canvas follows each keystroke, but one typed size is one undo step:
-  // the first size sent opens a history interaction, and leaving the box or
-  // pressing Enter closes it. Ctrl+Z in the box is the browser's own undo of
-  // the typing (the canvas shortcuts leave text fields alone), which stays
-  // inside the same step.
-  const { start: startTyping, end: endTyping } = useHistoryInteraction();
-
-  useEffect(() => {
-    setDraft((current) => (current !== '' && Number(current) === value ? current : String(value)));
-  }, [value]);
-
-  return (
-    <input
-      ref={inputRef}
-      className="top-toolbar-field top-toolbar-size-menu-input"
-      aria-label={label}
-      type="number"
-      min={1}
-      max={MAX_CANVAS_DIMENSION}
-      value={draft}
-      onBlur={() => {
-        setDraft(String(value));
-        endTyping();
-      }}
-      onChange={(event) => {
-        const text = event.target.value;
-        setDraft(text);
-        const size = Number(text);
-        if (text !== '' && Number.isFinite(size) && size >= 1) {
-          startTyping();
-          onChange(size);
-        }
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') endTyping();
-      }}
-    />
-  );
-}
-
-interface SizeSubmenuProps {
-  canvas: CanvasSize;
-  onCanvasSizeChange: (canvas: CanvasSize) => void;
-}
-
-function SizeSubmenu({ canvas, onCanvasSizeChange }: SizeSubmenuProps) {
-  const selectedPresetId = canvas.presetId ?? 'custom';
-
-  function handlePresetSelect(presetId: string) {
-    const preset = CANVAS_PRESETS.find((entry) => entry.id === presetId);
-    if (!preset) return;
-    onCanvasSizeChange({ width: preset.width, height: preset.height, presetId: preset.id });
-  }
-
-  function handleCustomWidthChange(width: number) {
-    onCanvasSizeChange({ width, height: canvas.height, presetId: undefined });
-  }
-
-  function handleCustomHeightChange(height: number) {
-    onCanvasSizeChange({ width: canvas.width, height, presetId: undefined });
-  }
-
-  return (
-    <ToolbarSubmenu
-      label="Size"
-      panelLabel="Canvas size"
-      panelClassName="top-toolbar-size-panel"
-      icon={
-        <>
-          <path d="M3.5 10h13" />
-          <path d="M5.5 8l-2 2 2 2" />
-          <path d="M14.5 8l2 2-2 2" />
-          <path d="M10 3.5v13" />
-          <path d="M8 5.5l2-2 2 2" />
-          <path d="M8 14.5l2 2 2-2" />
-        </>
-      }
-    >
-      {CANVAS_PRESETS.map((preset) => {
-        const maxDim = Math.max(preset.width, preset.height);
-        const w = (preset.width / maxDim) * 12;
-        const h = (preset.height / maxDim) * 12;
-        const x = 10 - w / 2;
-        const y = 10 - h / 2;
-        return (
-          <ToolbarMenuAction
-            key={preset.id}
-            label={preset.label}
-            selected={selectedPresetId === preset.id}
-            pressed={selectedPresetId === preset.id}
-            onSelect={() => handlePresetSelect(preset.id)}
-          >
-            <rect x={x} y={y} width={w} height={h} rx="1" />
-          </ToolbarMenuAction>
-        );
-      })}
-      <div className="top-toolbar-menu-divider" aria-hidden="true" />
-      <div className="top-toolbar-size-menu-row">
-        <span className="top-toolbar-size-menu-label">Custom:</span>
-        <div className="top-toolbar-size-menu-fields">
-          <CanvasSizeInput label="Canvas width" value={canvas.width} onChange={handleCustomWidthChange} />
-          <span className="top-toolbar-size-menu-separator" aria-hidden="true">x</span>
-          <CanvasSizeInput label="Canvas height" value={canvas.height} onChange={handleCustomHeightChange} />
-        </div>
-      </div>
-    </ToolbarSubmenu>
-  );
-}
-
 interface CanvasMenuProps {
-  background: string;
-  canvas: CanvasSize;
-  /** The document has unsaved changes and a saved version to go back to. */
-  canRevert: boolean;
-  /** The document has changes that are not in the library yet. */
-  canSave: boolean;
-  menuId: string;
-  onBackgroundChange: (background: string) => void;
-  onCanvasSizeChange: (canvas: CanvasSize) => void;
+  /** Canvas > Load > From JSON: opens the file picker, which the app owns. */
   onLoadFromJson: () => void;
+  /** Canvas > Load > From library: opens the library, which the app shows. */
   onLoadFromLibrary: () => void;
-  /** Canvas > Make a copy: saves the canvas as a new library canvas and opens it. */
-  onMakeCopy: () => void;
-  onRevert: () => void;
-  /** Canvas > Save > To library. */
-  onSave: () => void;
-  /** Canvas > Save > To JSON: downloads the canvas as a project file. */
-  onSaveToJson: () => void;
-  onNewProject: () => void;
-  createMenuActionHandler: (action: () => void) => () => void;
 }
 
-export function CanvasMenu({
-  background,
-  canvas,
-  canRevert,
-  canSave,
-  menuId,
-  onBackgroundChange,
-  onCanvasSizeChange,
-  onLoadFromJson,
-  onLoadFromLibrary,
-  onMakeCopy,
-  onRevert,
-  onSave,
-  onSaveToJson,
-  onNewProject,
-  createMenuActionHandler,
-}: CanvasMenuProps) {
+/** The items of the open Canvas menu. Load, Save, Color and Size are one hover group. */
+function CanvasMenuItems({ onLoadFromJson, onLoadFromLibrary, choose }: CanvasMenuProps & { choose: Choose }) {
+  const hoverGroup = useHoverGroup();
+  const background = useEditorStore((state) => state.editor.document.background);
+  const canvas = useEditorStore((state) => state.editor.document.canvas);
+  const onCanvasSizeChange = useEditorStore((state) => state.setCanvasSize);
+  const { hasUnsavedChanges, canRevert } = useUnsavedChanges();
+  // Each shows its own failures; a rejection would be a bug, shown all the same.
+  const onNewProject = () => {
+    newDocument().catch(reportFailure('Failed to start a new canvas'));
+  };
+  const onMakeCopy = () => {
+    copyDocument().catch(reportFailure('Failed to make a copy of the canvas'));
+  };
+  const onSave = () => {
+    saveDocument().catch(reportFailure('Failed to save the canvas'));
+  };
+  const onRevert = () => {
+    revertDocument().catch(reportFailure('Failed to revert the canvas'));
+  };
   return (
-    <div id={menuId} className="top-toolbar-popover-panel" role="group" aria-label="Canvas actions">
-      <ToolbarMenuAction label="New" onSelect={createMenuActionHandler(onNewProject)}>
+    <HoverGroupContext.Provider value={hoverGroup}>
+      <ToolbarMenuAction label="New" onSelect={choose(onNewProject)}>
         <path d="M6 4.5h8l2 2v9H4V4.5h2" />
         <path d="M8 7v4" />
         <path d="M6 9h4" />
       </ToolbarMenuAction>
-      <ToolbarMenuAction label="Make a copy" onSelect={createMenuActionHandler(onMakeCopy)}>
+      <ToolbarMenuAction label="Make a copy" onSelect={choose(onMakeCopy)}>
         <rect x="7" y="7" width="9" height="9" rx="1" />
         <path d="M4 13V4h9" />
       </ToolbarMenuAction>
@@ -334,13 +147,13 @@ export function CanvasMenu({
           </>
         }
       >
-        <ToolbarMenuAction label="From library..." onSelect={createMenuActionHandler(onLoadFromLibrary)}>
+        <ToolbarMenuAction label="From library..." onSelect={choose(onLoadFromLibrary)}>
           <rect x="3.5" y="4" width="5.5" height="5.5" rx="1" />
           <rect x="11" y="4" width="5.5" height="5.5" rx="1" />
           <rect x="3.5" y="11.5" width="5.5" height="5.5" rx="1" />
           <rect x="11" y="11.5" width="5.5" height="5.5" rx="1" />
         </ToolbarMenuAction>
-        <ToolbarMenuAction label="From JSON..." onSelect={createMenuActionHandler(onLoadFromJson)}>
+        <ToolbarMenuAction label="From JSON..." onSelect={choose(onLoadFromJson)}>
           <path d="M6 3.5h6l3 3v10H6z" />
           <path d="M12 3.5v3h3" />
         </ToolbarMenuAction>
@@ -356,23 +169,18 @@ export function CanvasMenu({
           </>
         }
       >
-        <ToolbarMenuAction
-          label="To library"
-          hint={`${modKey}+S`}
-          disabled={!canSave}
-          onSelect={createMenuActionHandler(onSave)}
-        >
+        <ToolbarMenuAction label="To library" hint={`${modKey}+S`} disabled={!hasUnsavedChanges} onSelect={choose(onSave)}>
           <rect x="3.5" y="4" width="5.5" height="5.5" rx="1" />
           <rect x="11" y="4" width="5.5" height="5.5" rx="1" />
           <rect x="3.5" y="11.5" width="5.5" height="5.5" rx="1" />
           <rect x="11" y="11.5" width="5.5" height="5.5" rx="1" />
         </ToolbarMenuAction>
-        <ToolbarMenuAction label="To JSON" onSelect={createMenuActionHandler(onSaveToJson)}>
+        <ToolbarMenuAction label="To JSON" onSelect={choose(saveToJson)}>
           <path d="M6 3.5h6l3 3v10H6z" />
           <path d="M12 3.5v3h3" />
         </ToolbarMenuAction>
       </ToolbarSubmenu>
-      <ToolbarMenuAction label="Revert" disabled={!canRevert} onSelect={createMenuActionHandler(onRevert)}>
+      <ToolbarMenuAction label="Revert" disabled={!canRevert} onSelect={choose(onRevert)}>
         <path d="M7.5 5 4 8.5 7.5 12" />
         <path d="M4.5 8.5h7a4 4 0 1 1 0 8H9" />
       </ToolbarMenuAction>
@@ -381,47 +189,93 @@ export function CanvasMenu({
         label="Canvas background"
         triggerLabel="Color"
         value={background}
-        onChange={onBackgroundChange}
+        onChange={setBackground}
         variant="menu-item"
         inline
       />
       <SizeSubmenu canvas={canvas} onCanvasSizeChange={onCanvasSizeChange} />
-    </div>
+    </HoverGroupContext.Provider>
+  );
+}
+
+/** The Canvas menu: new, copy, load, save, revert, and the canvas's colour and size. */
+export function CanvasMenu(props: CanvasMenuProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <ToolbarMenu
+      isOpen={isOpen}
+      keyboardChoiceFocusesTrigger
+      label="Canvas"
+      menuLabel="Canvas actions"
+      onOpenChange={setIsOpen}
+      triggerClassName="top-toolbar-menu-trigger"
+    >
+      {(choose) => <CanvasMenuItems {...props} choose={choose} />}
+    </ToolbarMenu>
   );
 }
 
 interface ExportMenuProps {
-  menuId: string;
   onExportPng: () => void;
   onExportSvg: () => void;
   onExportToClipboard: () => void;
-  createMenuActionHandler: (action: () => void) => () => void;
+  /** The export-bounds cue: on while the trigger is hovered or focused, or the menu is open. */
+  onExportIntentChange?: (active: boolean) => void;
 }
 
-export function ExportMenu({
-  menuId,
-  onExportPng,
-  onExportSvg,
-  onExportToClipboard,
-  createMenuActionHandler,
-}: ExportMenuProps) {
+/**
+ * The Export menu. A choice from the keyboard leaves the focus where the
+ * browser puts it, not on the trigger, where it would keep the cue lit.
+ */
+export function ExportMenu({ onExportPng, onExportSvg, onExportToClipboard, onExportIntentChange }: ExportMenuProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
+
+  useEffect(() => {
+    onExportIntentChange?.(isHovered || isFocused || isOpen);
+  }, [isOpen, isFocused, isHovered, onExportIntentChange]);
+
+  useEffect(() => () => onExportIntentChange?.(false), [onExportIntentChange]);
+
   return (
-    <div id={menuId} className="top-toolbar-popover-panel" role="group" aria-label="Export actions">
-      <ToolbarMenuAction label="PNG" onSelect={createMenuActionHandler(onExportPng)}>
-        <path d="M10 3v9" />
-        <path d="M6.5 8.5 10 12l3.5-3.5" />
-        <path d="M4 15.5h12" />
-      </ToolbarMenuAction>
-      <ToolbarMenuAction label="SVG" onSelect={createMenuActionHandler(onExportSvg)}>
-        <path d="M4 4.5h12v11H4z" />
-        <path d="M6.5 8l2 4 1.5-3 1.5 3 2-4" />
-      </ToolbarMenuAction>
-      <ToolbarMenuAction label="To clipboard" onSelect={createMenuActionHandler(onExportToClipboard)}>
-        <rect x="5" y="4.5" width="10" height="12" rx="1" />
-        <path d="M8 3.5h4v2H8z" />
-        <path d="M7.5 9h5" />
-        <path d="M7.5 12h5" />
-      </ToolbarMenuAction>
-    </div>
+    <ToolbarMenu
+      isOpen={isOpen}
+      keyboardChoiceFocusesTrigger={false}
+      label="Export"
+      menuLabel="Export actions"
+      onOpenChange={setIsOpen}
+      // Closing via click is the user signaling "I'm done." Drop the
+      // browser-default focus the click leaves behind so a subsequent
+      // mouse-leave actually clears the export-bounds cue.
+      blurTriggerOnClickClose
+      triggerClassName="top-toolbar-button-export"
+      triggerProps={{
+        onMouseEnter: () => setIsHovered(true),
+        onMouseLeave: () => setIsHovered(false),
+        onFocus: () => setIsFocused(true),
+        onBlur: () => setIsFocused(false),
+      }}
+    >
+      {(choose) => (
+        <>
+          <ToolbarMenuAction label="PNG" onSelect={choose(onExportPng)}>
+            <path d="M10 3v9" />
+            <path d="M6.5 8.5 10 12l3.5-3.5" />
+            <path d="M4 15.5h12" />
+          </ToolbarMenuAction>
+          <ToolbarMenuAction label="SVG" onSelect={choose(onExportSvg)}>
+            <path d="M4 4.5h12v11H4z" />
+            <path d="M6.5 8l2 4 1.5-3 1.5 3 2-4" />
+          </ToolbarMenuAction>
+          <ToolbarMenuAction label="To clipboard" onSelect={choose(onExportToClipboard)}>
+            <rect x="5" y="4.5" width="10" height="12" rx="1" />
+            <path d="M8 3.5h4v2H8z" />
+            <path d="M7.5 9h5" />
+            <path d="M7.5 12h5" />
+          </ToolbarMenuAction>
+        </>
+      )}
+    </ToolbarMenu>
   );
 }

@@ -6,23 +6,13 @@ import {
   writeSelectionToClipboardData,
 } from './clipboard';
 import { createRectangleItem } from '../editor/document/documentDefaults';
+import { makeClipboardData } from '../test/clipboard';
 
-function makeClipboardData(initialData: Record<string, string> = {}): DataTransfer {
-  const data = new Map(Object.entries(initialData));
-
-  return {
-    getData: (type: string) => data.get(type) ?? '',
-    setData: (type: string, value: string) => {
-      data.set(type, value);
-    },
-    items: [],
-    files: [],
-  } as unknown as DataTransfer;
-}
+const clipboardWith = (initialData: Record<string, string> = {}) => makeClipboardData({ initialData });
 
 describe('clipboard helpers', () => {
   it('writes a valid single-item selection payload', () => {
-    const clipboardData = makeClipboardData();
+    const clipboardData = clipboardWith();
     const item = createRectangleItem({ id: 'item-1' });
 
     const didWrite = writeSelectionToClipboardData(clipboardData, [item]);
@@ -36,7 +26,7 @@ describe('clipboard helpers', () => {
 
   it('reads a valid single-item selection payload', () => {
     const item = createRectangleItem({ id: 'item-1' });
-    const clipboardData = makeClipboardData({
+    const clipboardData = clipboardWith({
       [APP_CLIPBOARD_MIME_TYPE]: JSON.stringify({
         version: 2,
         nodes: [item],
@@ -48,8 +38,8 @@ describe('clipboard helpers', () => {
 
   it('reads a valid multi-item selection payload', () => {
     const firstItem = createRectangleItem({ id: 'item-1' });
-    const secondItem = createRectangleItem({ id: 'item-2', x: 320, y: 240, zIndex: 1 });
-    const clipboardData = makeClipboardData({
+    const secondItem = createRectangleItem({ id: 'item-2', x: 320, y: 240 });
+    const clipboardData = clipboardWith({
       [APP_CLIPBOARD_MIME_TYPE]: JSON.stringify({
         version: 2,
         nodes: [firstItem, secondItem],
@@ -68,7 +58,7 @@ describe('clipboard helpers', () => {
     ];
 
     for (const payload of invalidPayloads) {
-      const clipboardData = makeClipboardData({
+      const clipboardData = clipboardWith({
         [APP_CLIPBOARD_MIME_TYPE]: payload,
       });
 

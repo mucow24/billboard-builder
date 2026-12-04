@@ -1,4 +1,5 @@
-import { getFontRegistrationCount, getTypefaceRegistrationCount } from './fontRegistrations';
+import { EMOJI_FALLBACK_FAMILY, isEmojiFallbackFamily } from '../document/emojiFallbackFamily';
+import { getFontRegistrationCount, getTypefaceRegistrationCount } from './fontRegistry';
 
 /**
  * Emoji that a text's own font does not have are drawn from the bundled Noto
@@ -22,13 +23,11 @@ import { getFontRegistrationCount, getTypefaceRegistrationCount } from './fontRe
  * (Firefox 146; Chromium 145 and WebKit 26 draw it from Noto Emoji). There,
  * such emoji stay in colour on the canvas, and SVG export, which outlines Noto
  * Emoji's glyph, does not match them.
+ *
+ * The family's name, `EMOJI_FALLBACK_FAMILY`, is in
+ * src/editor/document/emojiFallbackFamily.ts, where the document's code can
+ * reach it.
  */
-export const EMOJI_FALLBACK_FAMILY = 'Noto Emoji';
-
-/** Whether `family` names the emoji fallback. The browser matches family names without regard to case. */
-export function isEmojiFallbackFamily(family: string): boolean {
-  return family.trim().toLowerCase() === EMOJI_FALLBACK_FAMILY.toLowerCase();
-}
 
 /**
  * The first character the emoji fallback's faces are used for, so that they

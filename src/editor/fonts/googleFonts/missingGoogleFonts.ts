@@ -10,7 +10,7 @@
  * Pure: no DOM, so it is testable on its own.
  */
 import type { DocumentFontReference } from '../../document/documentTypes';
-import { fontEntriesForFile } from '../fontModel';
+import { fontEntriesForFile } from '../../document/fontEntries';
 import type { GoogleFontFamily } from './googleFontsApi';
 import {
   sortGoogleFontVariants,

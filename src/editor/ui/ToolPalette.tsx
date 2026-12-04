@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { useRef, useState, type ComponentType } from 'react';
 import {
   CircleIcon,
   CursorArrowIcon,
@@ -14,7 +14,11 @@ import {
 
 import { getAllGenerators } from '../generators';
 import type { CanvasTool } from '../document/documentTypes';
-import { GENERATOR_ICONS } from './ToolbarMenus';
+import { GENERATOR_ICONS } from './generatorIcons';
+import { usePopover } from './popover/usePopover';
+import { TOOL_HOTKEYS } from '../core/toolHotkeys';
+import { addGenerator } from '../state/commands';
+import { useEditorStore } from '../state/store';
 
 type IconComponent = ComponentType<{ width?: number | string; height?: number | string }>;
 
@@ -46,53 +50,36 @@ function PolygonIcon({ width = 15, height = 15 }: { width?: number | string; hei
   );
 }
 
-const TOOLS: Array<{ id: CanvasTool; label: string; hotkey: string; Icon: IconComponent }> = [
-  { id: 'select', label: 'Select', hotkey: 'V', Icon: CursorArrowIcon },
-  { id: 'pan', label: 'Hand', hotkey: 'H', Icon: HandIcon },
-  { id: 'zoom', label: 'Zoom', hotkey: 'Z', Icon: MagnifyingGlassIcon },
-  { id: 'text', label: 'Text', hotkey: 'T', Icon: TextIcon },
-  { id: 'rectangle', label: 'Rect', hotkey: 'R', Icon: SquareIcon },
-  { id: 'ellipse', label: 'Ellipse', hotkey: 'O', Icon: CircleIcon },
-  { id: 'ngon', label: 'N-gon', hotkey: 'G', Icon: VercelLogoIcon },
-  { id: 'polygon', label: 'Polygon', hotkey: 'P', Icon: PolygonIcon },
-  { id: 'line', label: 'Line', hotkey: 'L', Icon: SlashIcon },
+const TOOLS: Array<{ id: CanvasTool; label: string; Icon: IconComponent }> = [
+  { id: 'select', label: 'Select', Icon: CursorArrowIcon },
+  { id: 'pan', label: 'Hand', Icon: HandIcon },
+  { id: 'zoom', label: 'Zoom', Icon: MagnifyingGlassIcon },
+  { id: 'text', label: 'Text', Icon: TextIcon },
+  { id: 'rectangle', label: 'Rect', Icon: SquareIcon },
+  { id: 'ellipse', label: 'Ellipse', Icon: CircleIcon },
+  { id: 'ngon', label: 'N-gon', Icon: VercelLogoIcon },
+  { id: 'polygon', label: 'Polygon', Icon: PolygonIcon },
+  { id: 'line', label: 'Line', Icon: SlashIcon },
 ];
 
 interface ToolPaletteProps {
-  activeTool: CanvasTool;
-  onChange: (tool: CanvasTool) => void;
+  /** Opens the image file picker, which the app owns. */
   onImageUpload: () => void;
-  onAddGenerator: (generatorType: string) => void;
 }
 
-export function ToolPalette({ activeTool, onChange, onImageUpload, onAddGenerator }: ToolPaletteProps) {
+/** The tools, the image button and the generators. It reads and sets the tool in the editor store. */
+export function ToolPalette({ onImageUpload }: ToolPaletteProps) {
+  const activeTool = useEditorStore((state) => state.editor.session.activeTool);
+  const onChange = useEditorStore((state) => state.setActiveTool);
   const [generatorOpen, setGeneratorOpen] = useState(false);
-  const generatorRef = useRef<HTMLDivElement | null>(null);
   const generatorTriggerRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    if (!generatorOpen) return;
-
-    function handlePointerDown(event: PointerEvent) {
-      if (!(event.target instanceof Node) || generatorRef.current?.contains(event.target)) return;
-      setGeneratorOpen(false);
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setGeneratorOpen(false);
-        window.requestAnimationFrame(() => generatorTriggerRef.current?.focus());
-      }
-    }
-
-    document.addEventListener('pointerdown', handlePointerDown, true);
-    document.addEventListener('keydown', handleKeyDown, true);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown, true);
-      document.removeEventListener('keydown', handleKeyDown, true);
-    };
-  }, [generatorOpen]);
+  const generatorPanelRef = useRef<HTMLDivElement | null>(null);
+  const popover = usePopover({
+    isOpen: generatorOpen,
+    close: () => setGeneratorOpen(false),
+    triggerRef: generatorTriggerRef,
+    panelRef: generatorPanelRef,
+  });
 
   return (
     <div className="tool-palette" role="toolbar" aria-label="Tools">
@@ -104,8 +91,8 @@ export function ToolPalette({ activeTool, onChange, onImageUpload, onAddGenerato
           onClick={() => {
             onChange(tool.id);
           }}
-          aria-label={`${tool.label} (${tool.hotkey})`}
-          title={`${tool.label} (${tool.hotkey})`}
+          aria-label={`${tool.label} (${TOOL_HOTKEYS[tool.id].toUpperCase()})`}
+          title={`${tool.label} (${TOOL_HOTKEYS[tool.id].toUpperCase()})`}
           aria-pressed={tool.id === activeTool}
         >
           <span className="tool-button-icon tool-button-radix-icon" aria-hidden="true">
@@ -131,7 +118,7 @@ export function ToolPalette({ activeTool, onChange, onImageUpload, onAddGenerato
 
       <div className="tool-palette-divider" aria-hidden="true" />
 
-      <div ref={generatorRef} className="tool-palette-popover">
+      <div className="tool-palette-popover">
         <button
           ref={generatorTriggerRef}
           type="button"
@@ -140,21 +127,33 @@ export function ToolPalette({ activeTool, onChange, onImageUpload, onAddGenerato
           title="Add generator"
           aria-expanded={generatorOpen}
           onClick={() => setGeneratorOpen((open) => !open)}
+          onKeyDown={popover.handleTriggerKeyDown}
         >
           <span className="tool-button-icon tool-button-radix-icon" aria-hidden="true">
             <MixIcon width={20} height={20} />
           </span>
         </button>
         {generatorOpen ? (
-          <div className="tool-palette-popup" role="group" aria-label="Generator types">
+          <div
+            ref={generatorPanelRef}
+            className="tool-palette-popup"
+            role="group"
+            aria-label="Generator types"
+            onKeyDown={popover.handlePanelKeyDown}
+          >
             {getAllGenerators().map((spec) => (
               <button
                 key={spec.type}
                 type="button"
                 className="tool-palette-popup-item"
-                onClick={() => {
-                  onAddGenerator(spec.type);
-                  setGeneratorOpen(false);
+                onClick={(event) => {
+                  addGenerator(spec.type);
+                  // A choice from the keyboard (a click of detail 0) gives the focus back to the trigger.
+                  if (event.detail === 0) {
+                    popover.closeToTrigger();
+                  } else {
+                    setGeneratorOpen(false);
+                  }
                 }}
               >
                 <span className="tool-palette-popup-icon" aria-hidden="true">

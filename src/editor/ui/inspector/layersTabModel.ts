@@ -1,4 +1,4 @@
-import { isCanvasItemNode, isGroupNode, type LayerRow } from '../../document/sceneGraph';
+import { isGroupNode, type LayerRow } from '../../document/sceneGraph';
 
 export type LayerRowVisualState =
   | 'default'
@@ -44,11 +44,6 @@ export function getLayerRowVisualState(
 
 export function formatImmediateChildCount(count: number) {
   return `${count} item${count === 1 ? '' : 's'}`;
-}
-
-export function getLayersMetaItemCount(rows: LayerRow[]) {
-  const itemCount = rows.filter((row) => isCanvasItemNode(row.node)).length;
-  return `${itemCount} item${itemCount === 1 ? '' : 's'}`;
 }
 
 export type LayerRowConnector = {
@@ -117,6 +112,16 @@ export function resolveDropDepth(
   const normalizedX = Math.max(0, relativeX - indentStart);
   const depthOffset = Math.min(depthRange, Math.floor(normalizedX / DEPTH_INDENT_PX));
   return minDepth + depthOffset;
+}
+
+/**
+ * The depth a row dropped into the gap before `gapIndex` takes, with the
+ * pointer `relativeX` pixels from the list's left edge.
+ */
+export function dropDepthAtGap(visibleRows: readonly LayerRow[], gapIndex: number, relativeX: number): number {
+  const rowAbove = gapIndex > 0 ? visibleRows[gapIndex - 1] : null;
+  const rowBelow = gapIndex < visibleRows.length ? visibleRows[gapIndex] : null;
+  return resolveDropDepth(rowAbove?.depth ?? 0, rowBelow?.depth ?? null, relativeX);
 }
 
 export interface LayerMoveTarget {

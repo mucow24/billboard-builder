@@ -1,19 +1,9 @@
 import type { UploadedFont } from '../document/documentTypes';
-import { EMOJI_FALLBACK_UNICODE_RANGE, isEmojiFallbackFamily } from './emojiFallback';
-import { announceFontRegistration } from './fontRegistrations';
-import {
-  fontEntriesForFile,
-  parseFontSourceName,
-  type ParsedFontMetadata,
-  type PersistedUploadedFont,
-} from './fontModel';
-
-/**
- * The font file behind each face this module added to `document.fonts`. A
- * `FontFace` does not expose its source, so this is the only way back from a face
- * to its file.
- */
-const registeredFontFiles = new WeakMap<FontFace, UploadedFont>();
+import { isEmojiFallbackFamily } from '../document/emojiFallbackFamily';
+import { fontEntriesForFile, type ParsedFontMetadata } from '../document/fontEntries';
+import { EMOJI_FALLBACK_UNICODE_RANGE } from './emojiFallback';
+import { addFailedFont, addRegisteredFont, findRegisteredFile, type FontSource } from './fontRegistry';
+import { parseFontSourceName, type PersistedUploadedFont } from './fontModel';
 
 const bundledFontUrls = import.meta.glob('../../assets/fonts/*.{ttf,otf,woff,woff2}', {
   query: '?url',
@@ -37,34 +27,61 @@ function toCssUrl(url: string): string {
 }
 
 /**
+ * How long a bundled file whose request failed waits before each new try: two
+ * more tries, the second after a longer wait.
+ */
+const FONT_RETRY_DELAYS_MS = [250, 1000];
+
+/**
+ * Whether `error`, a rejected `FontFace.load`, may be a dropped request rather
+ * than a file the browser cannot use. Browsers report both as a NetworkError.
+ */
+const mayBeTransient = (error: unknown) => error instanceof DOMException && error.name === 'NetworkError';
+
+/**
  * Create the `FontFace` for a font source and wait for it to load. The browser cannot render with it yet.
  * A face of the emoji fallback's family, bundled or uploaded, is used only for the characters the
  * fallback is meant for (`EMOJI_FALLBACK_UNICODE_RANGE`).
+ *
+ * A request for a bundled file can fail once and succeed the next time (a reset connection). Left
+ * out, the file would be missing for the rest of the page, and the browser would draw its variant
+ * with the family's nearest other face (regular text in the Bold file's 700). So a load of a served
+ * file that fails with a NetworkError is tried again with a new `FontFace`, a face being loaded once.
  */
 async function loadFontFace(
   metadata: ParsedFontMetadata,
   source: ArrayBuffer | string
 ): Promise<FontFace> {
-  const fontFace = new FontFace(metadata.family, typeof source === 'string' ? toCssUrl(source) : source, {
+  const descriptors = {
     weight: metadata.weight,
     style: metadata.style,
     ...(isEmojiFallbackFamily(metadata.family) ? { unicodeRange: EMOJI_FALLBACK_UNICODE_RANGE } : {}),
-  });
-  await fontFace.load();
-  return fontFace;
+  };
+  for (let attempt = 0; ; attempt += 1) {
+    const fontFace = new FontFace(metadata.family, typeof source === 'string' ? toCssUrl(source) : source, descriptors);
+    try {
+      await fontFace.load();
+      return fontFace;
+    } catch (error) {
+      const delay = FONT_RETRY_DELAYS_MS[attempt];
+      if (typeof source !== 'string' || delay === undefined || !mayBeTransient(error)) throw error;
+      await new Promise((retry) => setTimeout(retry, delay));
+    }
+  }
 }
 
 /**
  * Add a loaded face to `document.fonts`, which is what lets text render with it,
- * and remember its file. The order of these calls matters: among faces with the
- * same family, weight and style, text renders with the one added last.
+ * and its file to the registry (`fontRegistry`). The order of these calls
+ * matters: among faces with the same family, weight and style, text renders
+ * with the one added last.
  */
 function registerFontFace(
   fontFace: FontFace,
   metadata: ParsedFontMetadata,
-  kind: UploadedFont['kind']
+  kind: UploadedFont['kind'],
+  source: FontSource
 ): UploadedFont {
-  document.fonts.add(fontFace);
   const font: UploadedFont = {
     family: metadata.family,
     sourceName: metadata.sourceName,
@@ -72,37 +89,15 @@ function registerFontFace(
     style: metadata.style,
     kind,
   };
-  registeredFontFiles.set(fontFace, font);
+  // Registered already, from the same file: one face and one entry per file.
+  const registered = findRegisteredFile(font, source);
+  if (registered) {
+    return registered;
+  }
+  document.fonts.add(fontFace);
   // Text already on the canvas in this family was drawn without this face.
-  announceFontRegistration(metadata.family);
+  addRegisteredFont(font, source);
   return font;
-}
-
-/**
- * Every bundled and uploaded font file registered so far, in `document.fonts`
- * order. That is the order the browser matches faces in: among faces with the
- * same family, weight and style, the last one added is the one text renders with.
- *
- * It is not filename order. Bundled fonts load in parallel and join
- * `document.fonts` as each finishes, so the order differs from one page load to
- * the next. The exception is files with the same family, weight and style (e.g.
- * "Example Bold Italic.otf" and "Example Bold Oblique.otf"): `loadFontEntries`
- * registers those in filename order, so the same one comes last, and is rendered
- * with, on every page load. Resolve against this list, not a sorted one, to get
- * the file the canvas is actually using.
- */
-export function listRegisteredFonts(): UploadedFont[] {
-  if (typeof document === 'undefined' || !document.fonts) {
-    return [];
-  }
-  const fonts: UploadedFont[] = [];
-  for (const fontFace of document.fonts) {
-    const font = registeredFontFiles.get(fontFace);
-    if (font) {
-      fonts.push(font);
-    }
-  }
-  return fonts;
 }
 
 /**
@@ -118,38 +113,65 @@ function loadFontFaces(
 }
 
 /**
- * Register the faces `loadFontFaces` loaded for a file, and return the file's
- * own entry. The others need no return of their own: the font list derives them
- * from it, as this does.
+ * The file's own entry, if every entry the file from `source` stands for is
+ * registered already: it need not be loaded again.
+ */
+function registeredFile(
+  metadata: ParsedFontMetadata,
+  kind: UploadedFont['kind'],
+  source: ArrayBuffer | string
+): UploadedFont | undefined {
+  const fileSource: FontSource = typeof source === 'string' ? { url: source } : { bytes: source };
+  const entries = fontEntriesForFile(metadata).map((entry) => findRegisteredFile({ ...entry, kind }, fileSource));
+  return entries.every((entry) => entry !== undefined) ? entries[0] : undefined;
+}
+
+/**
+ * Register the faces `loadFontFaces` loaded for a file from `source`, and
+ * return the file's own entry. The others need no return of their own: the
+ * font list derives them from it, as this does. Every entry is registered with
+ * one source object, so the file is read for its outlines once.
  */
 function registerFontFaces(
   fontFaces: readonly FontFace[],
   metadata: ParsedFontMetadata,
-  kind: UploadedFont['kind']
+  kind: UploadedFont['kind'],
+  source: ArrayBuffer | string
 ): UploadedFont {
+  const fileSource: FontSource = typeof source === 'string' ? { url: source } : { bytes: source };
   const [font] = fontEntriesForFile(metadata).map((entry, index) =>
-    registerFontFace(fontFaces[index], entry, kind)
+    registerFontFace(fontFaces[index], entry, kind, fileSource)
   );
   return font;
 }
 
 export async function registerFontFile(file: File): Promise<UploadedFont> {
   const metadata = parseFontSourceName(file.name);
-  const fontFaces = await loadFontFaces(metadata, await file.arrayBuffer());
-  return registerFontFaces(fontFaces, metadata, 'uploaded');
+  const bytes = await file.arrayBuffer();
+  const registered = registeredFile(metadata, 'uploaded', bytes);
+  if (registered) {
+    return registered;
+  }
+  const fontFaces = await loadFontFaces(metadata, bytes);
+  return registerFontFaces(fontFaces, metadata, 'uploaded', bytes);
 }
 
 export async function registerUploadedFontBytes(
   record: PersistedUploadedFont,
 ): Promise<UploadedFont> {
-  return registerFontFaces(await loadFontFaces(record, record.bytes), record, 'uploaded');
+  const registered = registeredFile(record, 'uploaded', record.bytes);
+  if (registered) {
+    return registered;
+  }
+  return registerFontFaces(await loadFontFaces(record, record.bytes), record, 'uploaded', record.bytes);
 }
 
 export interface FontLoadOptions {
   /**
    * Families whose files load before any other: the rest are not requested until
    * these have been registered or have failed. Used for the families the saved
-   * canvas draws with, so that it waits for a handful of files and not for all.
+   * canvas draws with and the default family of new text, so that the editor
+   * waits for a handful of files and not for all.
    */
   first?: Iterable<string>;
   /**
@@ -198,9 +220,13 @@ export function loadFontEntriesInStages(
       const variant = JSON.stringify([metadata.family, metadata.weight, metadata.style]);
       const earlierRegistrations = registrationsByVariant.get(variant) ?? [];
       const registration = (async () => {
+        const registered = registeredFile(metadata, 'bundled', entry.url);
+        if (registered) {
+          return registered;
+        }
         const fontFaces = await loadFontFaces(metadata, entry.url);
         await Promise.allSettled(earlierRegistrations);
-        return registerFontFaces(fontFaces, metadata, 'bundled');
+        return registerFontFaces(fontFaces, metadata, 'bundled', entry.url);
       })();
       registrationsByVariant.set(variant, [...earlierRegistrations, registration]);
       const settled = registration.then(
@@ -209,6 +235,9 @@ export function loadFontEntriesInStages(
         },
         (reason) => {
           console.warn('Skipping bundled font that failed to load.', reason);
+          // Text in its weight and style is drawn with another face of the family
+          // now: the SVG export is told (`isVariantMissing`).
+          for (const font of fontEntriesForFile(metadata)) addFailedFont({ ...font, kind: 'bundled' });
         }
       );
       registrationsByFamily.set(metadata.family, [
@@ -248,22 +277,8 @@ export function loadFontEntriesInStages(
   };
 }
 
-export function loadFontEntries(fontEntries: Array<[string, string]>): Promise<UploadedFont[]> {
-  return loadFontEntriesInStages(fontEntries).all;
-}
-
 export function loadBundledFonts(options?: FontLoadOptions): FontLoad {
   // Vite emits the glob's files sorted by path, so entry order is filename order:
   // of several files for one family, weight and style, the last by name is used.
   return loadFontEntriesInStages(Object.entries(bundledFontUrls), options);
-}
-
-/** Resolve a bundled font file's served URL by its source filename, for re-fetching its raw bytes (e.g. SVG export). */
-export function getBundledFontUrl(sourceName: string): string | null {
-  for (const [path, url] of Object.entries(bundledFontUrls)) {
-    if (path === sourceName || path.endsWith(`/${sourceName}`)) {
-      return url;
-    }
-  }
-  return null;
 }

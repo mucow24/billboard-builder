@@ -7,24 +7,24 @@ import type {
   PolygonCanvasItem,
   RectangleCanvasItem,
 } from '../../document/documentTypes';
-import { computeNgonPoints } from '../../rendering/geometry/ngonGeometry';
-import { buildPolygonPathSegments } from '../../rendering/geometry/polygonGeometry';
+import { computeNgonPoints } from '../../geometry/ngonGeometry';
+import { buildPolygonPathSegments } from '../../geometry/polygonGeometry';
 import {
   brightnessContrastMatrix,
   tintMatrix,
   type ColorMatrix,
-} from '../../rendering/geometry/colorAdjustmentMatrix';
-import { getRenderableImageAdjustments } from '../../rendering/imageAdjustments';
-import { getImageNodePresentation } from '../../rendering/imagePresentation';
+} from '../../color/colorMatrix';
+import { getRenderableImageAdjustments } from '../../document/renderableImageAdjustments';
+import { getImageNodePresentation } from '../../geometry/imagePresentation';
 import {
   computeGradientEndpoints,
   type GradientEndpoints,
-} from '../../rendering/geometry/gradientGeometry';
+} from '../../geometry/gradientGeometry';
 import { paintAttrs, toSvgPaint } from './svgColor';
 import { escapeXml, fmt } from './svgEscape';
+import type { SvgIds } from './svgExportTypes';
 
 interface GradientCapable {
-  id: string;
   gradientEnabled: boolean;
   gradientAngle: number;
   fill: string;
@@ -182,13 +182,14 @@ function stopEl(offset: number, color: string): string {
 export function gradientOrSolidFill(
   item: GradientCapable,
   defs: string[],
+  ids: SvgIds,
   boxWidth: number,
   boxHeight: number,
 ): string {
   if (item.gradientEnabled) {
     const endpoints = computeGradientEndpoints(item, boxWidth, boxHeight);
     if (endpoints) {
-      const id = `grad-${item.id}`;
+      const id = ids.next('grad');
       defs.push(linearGradientDef(id, endpoints, item.fill, item.secondaryFill));
       return `fill="url(#${id})"`;
     }
@@ -219,7 +220,7 @@ export function itemFilterDef(
 ): string | null {
   // Shapes/lines/images route their shadow through this filter; text passes
   // includeShadow + its own (larger) sigma because Pixi renders text shadow
-  // through the text style rather than the container filter.
+  // via the text style rather than the container filter.
   const includeShadow = opts?.includeShadow ?? item.kind !== 'text';
   const shadowStdDevFactor = opts?.shadowStdDevFactor;
 
@@ -279,7 +280,7 @@ export function itemFilterDef(
  * matrices, pushed into `defs` as a filter on the picture alone, worked in
  * sRGB as the canvas works them.
  */
-export function imageShape(item: ImageCanvasItem, defs: string[]): string {
+export function imageShape(item: ImageCanvasItem, defs: string[], ids: SvgIds): string {
   const frameWidth = item.width * item.scaleX;
   const frameHeight = item.height * item.scaleY;
   const p = getImageNodePresentation(item.sourceTransform, item.mirrorHorizontal);
@@ -288,10 +289,11 @@ export function imageShape(item: ImageCanvasItem, defs: string[]): string {
   if (p.scaleX !== 1) transform.push(`scale(${fmt(p.scaleX)} 1)`);
 
   let filterAttr = '';
-  const adjustmentFilter = imageAdjustmentFilterDef(`adj-${item.id}`, item);
+  const adjustmentId = ids.next('adj');
+  const adjustmentFilter = imageAdjustmentFilterDef(adjustmentId, item);
   if (adjustmentFilter) {
     defs.push(adjustmentFilter);
-    filterAttr = ` filter="url(#adj-${item.id})"`;
+    filterAttr = ` filter="url(#${adjustmentId})"`;
   }
 
   return (

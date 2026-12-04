@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
 import type { TextCanvasItem } from '../../document/documentTypes';
+import { exportTextSvg } from '../../../test/exportTextSvg';
 import { fakeMeasurer, fakeOutlineFont, makeSvgDeps } from '../../../test/svgExportFakes';
 import { documentToSvg } from './documentToSvg';
-import type { GlyphPathStyle, SyntheticFontStyle, TextMeasurer, TextOutlineShape } from './svgExportTypes';
+import { getRenderBox } from '../../geometry/renderBox';
+import { layoutText } from '../../text/layoutText';
+import { outlineShapes } from '../../text/outlineText';
+import type { GlyphPathStyle, SyntheticFontStyle, TextMeasure, TextOutlineShape } from '../../text/types';
 
 /**
  * The outline of a text layer as `svgText` writes it. That it looks like the
@@ -12,19 +16,8 @@ import type { GlyphPathStyle, SyntheticFontStyle, TextMeasurer, TextOutlineShape
  * tests pin down what is written, and in which order.
  */
 
-function exportText(
-  overrides: Partial<TextCanvasItem>,
-  synthetic?: SyntheticFontStyle,
-  measurer: TextMeasurer = fakeMeasurer,
-): string {
-  const item = createTextItem({ id: 'layer', text: 'AB', fontSize: 64, ...overrides });
-  return documentToSvg(
-    { ...createDefaultProjectDocument(), nodes: [item] },
-    makeSvgDeps({
-      fontOutlines: { getOutlineFont: () => ({ ok: true, font: fakeOutlineFont, synthetic }) },
-      measurer,
-    }),
-  ).svg;
+function exportText(overrides: Partial<TextCanvasItem>, synthetic?: SyntheticFontStyle, measurer?: TextMeasure): string {
+  return exportTextSvg({ id: 'layer', text: 'AB', fontSize: 64, ...overrides }, { synthetic, measurer });
 }
 
 const pathTags = (svg: string): string[] => svg.match(/<path [^>]*>/g) ?? [];
@@ -110,7 +103,7 @@ describe('text with an outline', () => {
   // The widened stroke reaches further into the glyphs than the outline of the
   // bold does, which a see-through fill would show.
   describe('around faked bold with a see-through fill', () => {
-    const maskOf = (svg: string) => svg.match(/<mask id="outline-layer"[^>]*>(.*?)<\/mask>/s)?.[1];
+    const maskOf = (svg: string) => svg.match(/<mask id="outline-\d+"[^>]*>(.*?)<\/mask>/s)?.[1];
     const outlineOf = (svg: string) => pathTags(svg.replace(/<mask.*?<\/mask>/gs, '')).find(isOutline);
 
     it('leaves the stroke whole under an opaque fill', () => {
@@ -121,7 +114,7 @@ describe('text with an outline', () => {
     it('hides the inside of the bold, less the half of a wide outline that lies in it', () => {
       const svg = exportText({ ...OUTLINED, fill: '#33669900' }, { bold: true, italic: false });
       expect(outlineOf(svg)).toContain('stroke-width="10"');
-      expect(outlineOf(svg)).toContain('mask="url(#outline-layer)"');
+      expect(outlineOf(svg)).toMatch(/mask="url\(#outline-\d+\)"/);
       const hidden = pathTags(maskOf(svg) ?? '');
       expect(hidden).toHaveLength(2);
       expect(hidden[0]).toContain('fill="#000"');
@@ -141,7 +134,7 @@ describe('text with an outline', () => {
   // Firefox fakes bold by smearing the glyph sideways: the stroke runs around
   // every copy, inside the smear too.
   describe('around smeared bold with a see-through fill', () => {
-    const smearing: TextMeasurer = { ...fakeMeasurer, syntheticBoldAdvance: () => 2 };
+    const smearing: TextMeasure = { ...fakeMeasurer, syntheticBoldAdvance: () => 2 };
     const exported = (fill: string) => exportText({ ...OUTLINED, fill }, { bold: true, italic: false }, smearing);
 
     it('leaves the stroke whole under an opaque fill', () => {
@@ -150,16 +143,16 @@ describe('text with an outline', () => {
 
     it('hides one copy made smaller by half the outline, at every place the glyph is smeared to', () => {
       const svg = exported('#33669900');
-      const copy = svg.match(/<mask id="outline-layer-copy"[^>]*>(.*?)<\/mask>/s)?.[1] ?? '';
+      const copy = svg.match(/<mask id="outline-\d+-copy"[^>]*>(.*?)<\/mask>/s)?.[1] ?? '';
       expect(copy).toContain('fill="#fff" stroke="#000" stroke-width="8" stroke-linejoin="round"');
-      const hidden = svg.match(/<mask id="outline-layer"[^>]*>(.*?)<\/mask>/s)?.[1] ?? '';
-      const places = [...hidden.matchAll(/<g transform="translate\(([\d.]+) 0\)"><rect [^>]*mask="url\(#outline-layer-copy\)"/g)];
+      const hidden = svg.match(/<mask id="outline-\d+"[^>]*>(.*?)<\/mask>/s)?.[1] ?? '';
+      const places = [...hidden.matchAll(/<g transform="translate\(([\d.]+) 0\)"><rect [^>]*mask="url\(#outline-\d+-copy\)"/g)];
       expect(places.length).toBeGreaterThanOrEqual(3);
       expect(Number(places[0][1])).toBe(0);
       expect(Number(places[places.length - 1][1])).toBe(2);
       const outline = pathTags(svg.replace(/<mask.*?<\/mask>/gs, '')).find(isOutline);
       expect(outline).toContain('stroke-width="8"');
-      expect(outline).toContain('mask="url(#outline-layer)"');
+      expect(outline).toMatch(/mask="url\(#outline-\d+\)"/);
     });
   });
 
@@ -168,21 +161,11 @@ describe('text with an outline', () => {
     const shapesOf = (
       overrides: Partial<TextCanvasItem>,
       synthetic?: SyntheticFontStyle,
-      measurer: TextMeasurer = fakeMeasurer,
+      measurer: TextMeasure = fakeMeasurer,
     ): TextOutlineShape[] => {
-      const shapes: TextOutlineShape[] = [];
       const item = createTextItem({ id: 'layer', text: 'AB', fontSize: 64, ...overrides });
-      documentToSvg(
-        { ...createDefaultProjectDocument(), nodes: [item] },
-        {
-          ...makeSvgDeps({
-            fontOutlines: { getOutlineFont: () => ({ ok: true, font: fakeOutlineFont, synthetic }) },
-            measurer,
-          }),
-          onTextOutline: (shape) => shapes.push(shape),
-        },
-      );
-      return shapes;
+      const fonts = { getOutlineFont: () => ({ ok: true as const, font: fakeOutlineFont, synthetic }) };
+      return outlineShapes(item, layoutText(item, getRenderBox(item), measurer), fonts, measurer) ?? [];
     };
 
     it('tells nothing for a text without an outline', () => {
@@ -202,7 +185,7 @@ describe('text with an outline', () => {
       const [grown] = shapesOf({ ...OUTLINED, fill: '#336699' }, { bold: true, italic: false });
       expect(grown.bold).toEqual({ kind: 'stroke', width: 2 });
 
-      const smearing: TextMeasurer = { ...fakeMeasurer, syntheticBoldAdvance: () => 2 };
+      const smearing: TextMeasure = { ...fakeMeasurer, syntheticBoldAdvance: () => 2 };
       const [smeared] = shapesOf(OUTLINED, { bold: true, italic: false }, smearing);
       expect(smeared.bold?.kind).toBe('smear');
       // Every copy is in the path; the glyphs at their pen positions are a part of it.
@@ -216,7 +199,7 @@ describe('text with an outline', () => {
       ...OUTLINED,
       shadow: { color: '#000000', blur: 4, offsetX: 3, offsetY: 3, opacity: 0.5 },
     });
-    const filtered = svg.match(/<g[^>]* filter="url\(#fx-layer\)"[^>]*>(.*?)<\/g>/s)?.[1] ?? '';
+    const filtered = svg.match(/<g[^>]* filter="url\(#fx-\d+\)"[^>]*>(.*?)<\/g>/s)?.[1] ?? '';
     expect(pathTags(filtered).map(isOutline)).toEqual([true, false]);
   });
 });

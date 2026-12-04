@@ -1,17 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  createGroupNode,
   createRectangleItem,
   createTextItem,
 } from '../../document/documentDefaults';
-import { flattenLayerRows } from '../../document/sceneGraph';
+import { createGroupNode, flattenLayerRows } from '../../document/sceneGraph';
 
 import {
   computeLayerMoveTarget,
+  dropDepthAtGap,
   formatImmediateChildCount,
   getLayerRowVisualState,
-  getLayersMetaItemCount,
   getVisibleLayerRows,
   resolveDropDepth,
 } from './layersTabModel';
@@ -51,17 +50,9 @@ describe('layersTabModel', () => {
     );
   });
 
-  it('formats immediate child counts and footer meta counts', () => {
-    const first = createRectangleItem({ id: 'first' });
-    const second = createTextItem({ id: 'second' });
-    const group = createGroupNode([first, second], 'Hero Group');
-    group.id = 'group-1';
-
-    const rows = flattenLayerRows([group]);
-
+  it('formats immediate child counts', () => {
     expect(formatImmediateChildCount(1)).toBe('1 item');
     expect(formatImmediateChildCount(2)).toBe('2 items');
-    expect(getLayersMetaItemCount(rows)).toBe('2 items');
   });
 });
 
@@ -93,6 +84,23 @@ describe('resolveDropDepth', () => {
     // rowAbove depth 2, rowBelow null (end of list) — valid range [0, 2]
     expect(resolveDropDepth(2, null, 0)).toBe(0);
     expect(resolveDropDepth(2, null, 999)).toBe(2);
+  });
+});
+
+describe('dropDepthAtGap', () => {
+  it('reads the rows on either side of the gap', () => {
+    const child = createRectangleItem({ id: 'child' });
+    const loose = createRectangleItem({ id: 'loose' });
+    const rows = flattenLayerRows([loose, createGroupNode([child], 'Group')]);
+    // rows: [group (0), child (1), loose (0)]
+
+    expect(dropDepthAtGap(rows, 0, 999)).toBe(0);
+    expect(dropDepthAtGap(rows, 1, 999)).toBe(1);
+    // Between the child and the loose row, the pointer picks the depth.
+    expect(dropDepthAtGap(rows, 2, 0)).toBe(0);
+    expect(dropDepthAtGap(rows, 2, 999)).toBe(1);
+    // After the last row.
+    expect(dropDepthAtGap(rows, 3, 999)).toBe(0);
   });
 });
 

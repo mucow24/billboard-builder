@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/test';
 
-import { openFreshEditor, openToolbarPopover } from './support/editor';
+import { openFreshEditor } from './support/startup';
+import { openToolbarPopover } from './support/panels';
 
 test.describe('a short window', () => {
   test('keeps the Canvas background picker inside the window, alpha slider included', async ({ page }) => {

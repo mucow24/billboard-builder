@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectDocument } from '../editor/document/documentTypes';
 import { defaultCanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
 
+import { resetAppStatus, useAppStatus } from '../editor/actions/appStatus';
 import { useCanvasPersistence } from './useCanvasPersistence';
 
 const firstDocument = { id: 'first' } as unknown as ProjectDocument;
@@ -17,6 +18,7 @@ function setVisibility(state: DocumentVisibilityState) {
 describe('useCanvasPersistence', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    resetAppStatus({ setAside: [] });
   });
 
   afterEach(() => {
@@ -76,6 +78,64 @@ describe('useCanvasPersistence', () => {
     window.dispatchEvent(new Event('pagehide'));
 
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('saves nothing while autosave is off, not even when the page is hidden', () => {
+    const save = vi.spyOn(defaultCanvasPersistenceService, 'save').mockResolvedValue();
+    const view = renderHook(
+      ({ document }) => useCanvasPersistence({ document, documentId: 'canvas', enabled: false }),
+      { initialProps: { document: firstDocument } },
+    );
+    view.rerender({ document: secondDocument });
+    vi.advanceTimersByTime(1000);
+    window.dispatchEvent(new Event('pagehide'));
+    setVisibility('hidden');
+    window.document.dispatchEvent(new Event('visibilitychange'));
+
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  describe('records how it went, for the top bar and the banner', () => {
+    const autosave = () => useAppStatus.getState().autosave;
+
+    it('is pending while a change waits, and stored once it is written', async () => {
+      const { save } = renderEditedDocument();
+      expect(autosave()).toEqual({ state: 'pending' });
+
+      await vi.advanceTimersByTimeAsync(100);
+
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(autosave()).toEqual({ state: 'stored' });
+    });
+
+    it('stays failed through later changes until a write succeeds', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { save, view } = renderEditedDocument();
+      save.mockRejectedValueOnce(new Error('The quota has been exceeded.'));
+
+      await vi.advanceTimersByTimeAsync(100);
+      expect(autosave()).toEqual({ state: 'failed', reason: 'The quota has been exceeded.' });
+
+      view.rerender({ document: firstDocument });
+      expect(autosave()).toEqual({ state: 'failed', reason: 'The quota has been exceeded.' });
+
+      await vi.advanceTimersByTimeAsync(200);
+      expect(save).toHaveBeenLastCalledWith(firstDocument, 'canvas');
+      expect(autosave()).toEqual({ state: 'stored' });
+    });
+
+    it('is still pending when a write succeeds after another change came in', async () => {
+      let finishWrite: () => void = () => {};
+      const { save, view } = renderEditedDocument();
+      save.mockImplementationOnce(() => new Promise<void>((resolve) => (finishWrite = resolve)));
+      await vi.advanceTimersByTimeAsync(100);
+
+      view.rerender({ document: firstDocument });
+      finishWrite();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(autosave()).toEqual({ state: 'pending' });
+    });
   });
 
   it('does not save when the page becomes visible', () => {

@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 
 import App from './App';
 import { readEditorRuntimeFlags } from './app/editorRuntimeFlags';
+import { listenForUncaughtErrors } from './app/uncaughtErrors';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/shared-controls.css';
@@ -19,6 +20,7 @@ import './styles/layers.css';
 import './styles/library.css';
 import './styles/google-fonts.css';
 
+listenForUncaughtErrors();
 const runtimeFlags = readEditorRuntimeFlags();
 const app = <App />;
 

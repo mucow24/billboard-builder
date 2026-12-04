@@ -14,7 +14,6 @@ export interface SessionState {
   activeTool: CanvasTool;
   availableFonts: UploadedFont[];
   missingFontFamilies: string[];
-  exportScale: number;
   selectedNodeIds: string[];
   selectedPolygonVertex: PolygonVertexSelection | null;
 }
@@ -36,7 +35,6 @@ export function createDefaultSessionState(): SessionState {
     activeTool: 'select',
     availableFonts: [],
     missingFontFamilies: [],
-    exportScale: 1,
     selectedNodeIds: [],
     selectedPolygonVertex: null,
   };

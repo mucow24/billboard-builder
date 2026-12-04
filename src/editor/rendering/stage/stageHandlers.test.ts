@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { CanvasPointerEvent } from '../renderer/canvasRendererTypes';
+import type { StagePointerEvent } from '../interaction/stageTypes';
 
 import { buildStageSceneHandlers } from './stageHandlers';
 
@@ -22,7 +22,7 @@ function wheel(deltaX: number, deltaY: number) {
   handlers.onStageWheel({
     nativeEvent,
     viewportPointer: { x: 10, y: 20 },
-  } as unknown as CanvasPointerEvent);
+  } as unknown as StagePointerEvent);
   return { zoomInFromWheel, defaultPrevented: nativeEvent.defaultPrevented };
 }
 
@@ -38,9 +38,14 @@ describe('onStageWheel', () => {
     [120, 10],
     [0, 0],
   ])('does not zoom with a sideways wheel (deltaX %d, deltaY %d)', (deltaX, deltaY) => {
-    const { zoomInFromWheel, defaultPrevented } = wheel(deltaX, deltaY);
-    expect(zoomInFromWheel).not.toHaveBeenCalled();
-    // Still kept from the page, which must not scroll or swipe back.
-    expect(defaultPrevented).toBe(true);
+    expect(wheel(deltaX, deltaY).zoomInFromWheel).not.toHaveBeenCalled();
+  });
+
+  it('leaves keeping the wheel from the page to the canvas', () => {
+    // Pixi calls this handler from a passive listener, where cancelling does
+    // nothing but log an error: the canvas's own listener does it
+    // (keepWheelFromPage.test.ts), for a sideways wheel as well.
+    expect(wheel(0, 100).defaultPrevented).toBe(false);
+    expect(wheel(100, 0).defaultPrevented).toBe(false);
   });
 });

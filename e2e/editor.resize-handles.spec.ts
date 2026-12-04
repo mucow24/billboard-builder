@@ -1,29 +1,18 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
 import {
-  canvasPointToPage,
-  clickItem,
   collectLeafNodes,
   createImageFixture,
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
-  openFreshEditor,
-  readStageDebug,
-  saveAndReadProject,
-  setCanvasTestHooksEnabled,
-  uploadProject,
-} from './support/editor';
-
-type ResizeHandleName =
-  | 'top-left'
-  | 'top-center'
-  | 'top-right'
-  | 'middle-left'
-  | 'middle-right'
-  | 'bottom-left'
-  | 'bottom-center'
-  | 'bottom-right';
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickItem } from './support/canvas';
+import { saveAndReadProject, uploadProject } from './support/files';
+import { canvasPointToPage, hasShapeHandles, pointOf, readState } from './support/harness';
+import type { ResizeHandle as ResizeHandleName } from '../src/editor/geometry/handles';
 
 interface Box {
   x: number;
@@ -33,9 +22,8 @@ interface Box {
 }
 
 /**
- * Drag a resize handle of the selected item with the real mouse. The test hook
- * over the handle is only used to find where the handle is on the page; it is
- * hidden again before the press, so the press lands on the canvas itself.
+ * Drag a resize handle of the selected item with the real mouse, from where
+ * the scene draws it.
  * `to` is the canvas point the pointer ends on, measured from the handle's
  * centre when given as a delta.
  *
@@ -52,19 +40,11 @@ async function dragSelectedItemHandle(
   to: { x: number; y: number } | { dx: number; dy: number },
   modifier?: 'Shift' | 'Control' | 'Alt',
 ) {
-  await setCanvasTestHooksEnabled(page, true);
-  const box = await page.getByTestId(`canvas-shape-handle-${handle}`).boundingBox();
-  await setCanvasTestHooksEnabled(page, false);
-  if (!box) {
-    throw new Error(`Expected the ${handle} handle to be on the page.`);
-  }
-  const start = {
-    x: Math.round(box.x + box.width / 2),
-    y: Math.round(box.y + box.height / 2),
-  };
+  const at = await pointOf(page, `handle:${handle}`);
+  const start = { x: Math.round(at.x), y: Math.round(at.y) };
   let end: { x: number; y: number };
   if ('dx' in to) {
-    const { zoom } = (await readStageDebug(page)).viewport;
+    const { zoom } = (await readState(page)).viewport;
     end = { x: start.x + Math.round(to.dx * zoom), y: start.y + Math.round(to.dy * zoom) };
   } else {
     const target = await canvasPointToPage(page, to);
@@ -81,7 +61,6 @@ async function dragSelectedItemHandle(
   if (modifier) {
     await page.keyboard.up(modifier);
   }
-  await setCanvasTestHooksEnabled(page, true);
 }
 
 async function readSavedBox(page: Page, id: string): Promise<Box> {
@@ -112,7 +91,6 @@ test.describe('single-item resize handles', () => {
       y: 650,
       width: 200,
       height: 100,
-      zIndex: 4,
     });
 
     await openFreshEditor(page);
@@ -120,13 +98,13 @@ test.describe('single-item resize handles', () => {
 
     await test.step('image, no modifier', async () => {
       await clickItem(page, 'flip-image');
-      await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+      await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
 
       // Bottom-right handle, from (600,400) to 60 px up and left of the fixed
       // top-left corner (400,300).
       await dragSelectedItemHandle(page, 'bottom-right', { x: 340, y: 240 });
 
-      await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+      await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
       const box = await readSavedBox(page, 'flip-image');
       // The box lies up and left of the fixed corner, which is now its
       // bottom-right corner, and it is still 2:1.
@@ -139,7 +117,7 @@ test.describe('single-item resize handles', () => {
 
     await test.step('rectangle, Shift held', async () => {
       await clickItem(page, 'flip-rect');
-      await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+      await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
 
       // Top-left handle, from (500,650) to past the fixed bottom-right corner
       // (700,750).
@@ -164,7 +142,6 @@ test.describe('single-item resize handles', () => {
       width: 320,
       height: 96,
       text: 'Top handle',
-      zIndex: 0,
     });
     const wrapping = createTextFixture({
       id: 'narrow-text',
@@ -173,7 +150,6 @@ test.describe('single-item resize handles', () => {
       width: 320,
       height: 200,
       text: 'One two three four five six seven eight',
-      zIndex: 1,
     });
 
     await openFreshEditor(page);
@@ -181,7 +157,7 @@ test.describe('single-item resize handles', () => {
 
     await test.step('top-center dragged down to 16 px above the bottom edge', async () => {
       await clickItem(page, 'top-text');
-      await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+      await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
 
       await dragSelectedItemHandle(page, 'top-center', { dx: 0, dy: 80 });
 
@@ -195,7 +171,7 @@ test.describe('single-item resize handles', () => {
 
     await test.step('top-left dragged sideways until the text wraps taller than its box', async () => {
       await clickItem(page, 'narrow-text');
-      await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+      await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
 
       await dragSelectedItemHandle(page, 'top-left', { dx: 200, dy: 0 });
 
@@ -217,7 +193,6 @@ test.describe('single-item resize handles', () => {
       y: 120,
       width: 240,
       height: 120,
-      zIndex: 0,
     });
     const sibling = createRectangleFixture({
       id: 'snap-sibling',
@@ -226,7 +201,6 @@ test.describe('single-item resize handles', () => {
       width: 240,
       height: 120,
       fill: '#0ea5e9',
-      zIndex: 1,
     });
     const document = createProjectDocument([movable, sibling]);
 
@@ -236,14 +210,14 @@ test.describe('single-item resize handles', () => {
     await openFreshEditor(page);
     await uploadProject(page, document, 'resize-snap-enabled.json');
     await clickItem(page, 'snap-resize');
-    await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+    await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
     await dragSelectedItemHandle(page, 'middle-right', { dx: 66, dy: 0 });
     const snapped = await readSavedBox(page, 'snap-resize');
 
     await openFreshEditor(page);
     await uploadProject(page, document, 'resize-snap-disabled.json');
     await clickItem(page, 'snap-resize');
-    await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+    await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
     await dragSelectedItemHandle(page, 'middle-right', { dx: 66, dy: 0 }, 'Control');
     const unsnapped = await readSavedBox(page, 'snap-resize');
 
@@ -262,7 +236,7 @@ test.describe('single-item resize handles', () => {
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([image]), 'side-handle-image.json');
     await clickItem(page, 'side-image');
-    await expect.poll(async () => (await readStageDebug(page)).hasShapeHandles).toBe(true);
+    await expect.poll(async () => hasShapeHandles(await readState(page))).toBe(true);
 
     await test.step('middle-right', async () => {
       await dragSelectedItemHandle(page, 'middle-right', { dx: 80, dy: 0 });

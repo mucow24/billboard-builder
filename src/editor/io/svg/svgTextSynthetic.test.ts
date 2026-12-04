@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
 import type { TextCanvasItem } from '../../document/documentTypes';
-import { fakeMeasurer, fakeOutlineFont, makeSvgDeps } from '../../../test/svgExportFakes';
-import { documentToSvg } from './documentToSvg';
-import type { GlyphPathStyle, OutlineFont, SyntheticFontStyle, TextMeasurer } from './svgExportTypes';
+import { exportTextSvg } from '../../../test/exportTextSvg';
+import { fakeMeasurer, fakeOutlineFont } from '../../../test/svgExportFakes';
+import type { GlyphPathStyle, OutlineFont, SyntheticFontStyle, TextMeasure } from '../../text/types';
 
 /**
  * Bold and italic the browser fakes for want of a font file, as `svgText` writes
@@ -15,18 +14,9 @@ import type { GlyphPathStyle, OutlineFont, SyntheticFontStyle, TextMeasurer } fr
 function exportText(
   overrides: Partial<TextCanvasItem>,
   synthetic: SyntheticFontStyle | undefined,
-  options: { font?: OutlineFont; measurer?: TextMeasurer } = {},
+  options: { font?: OutlineFont; measurer?: TextMeasure } = {},
 ): string {
-  const item = createTextItem({ id: 'layer', text: 'AB', fontSize: 64, ...overrides });
-  return documentToSvg(
-    { ...createDefaultProjectDocument(), nodes: [item] },
-    makeSvgDeps({
-      fontOutlines: {
-        getOutlineFont: () => ({ ok: true, font: options.font ?? fakeOutlineFont, synthetic }),
-      },
-      measurer: options.measurer ?? fakeMeasurer,
-    }),
-  ).svg;
+  return exportTextSvg({ id: 'layer', text: 'AB', fontSize: 64, ...overrides }, { ...options, synthetic });
 }
 
 /** The attributes of the one `<path>` that holds the text's glyphs. */
@@ -43,12 +33,12 @@ function penPositions(svg: string): number[] {
 
 const BOLD = { bold: true, italic: false };
 const ITALIC = { bold: false, italic: true };
-const SMEARING: TextMeasurer = { ...fakeMeasurer, syntheticBoldAdvance: () => 2 };
+const SMEARING: TextMeasure = { ...fakeMeasurer, syntheticBoldAdvance: () => 2 };
 
 /** The style each glyph of "AB" is asked for when exported with `synthetic` faked. */
 function stylesAskedFor(
   synthetic: SyntheticFontStyle | undefined,
-  measurer?: TextMeasurer,
+  measurer?: TextMeasure,
 ): Array<GlyphPathStyle | undefined> {
   const styles: Array<GlyphPathStyle | undefined> = [];
   const glyphPath = (ch: string | number, size: number, penX: number, baselineY: number, style?: GlyphPathStyle) => {
@@ -93,7 +83,7 @@ describe('text whose bold the browser fakes by growing the outline', () => {
   // A stroke follows the contour as written. Left open, a contour has no stroke
   // on its closing edge and a notch at the corner it starts from.
   it('asks for closed contours, which only stroked glyphs need', () => {
-    const closed = (synthetic: SyntheticFontStyle | undefined, measurer?: TextMeasurer) =>
+    const closed = (synthetic: SyntheticFontStyle | undefined, measurer?: TextMeasure) =>
       stylesAskedFor(synthetic, measurer).map((style) => style?.closed);
 
     expect(closed(BOLD)).toEqual([true, true]);
@@ -111,7 +101,7 @@ describe('text whose bold the browser fakes by growing the outline', () => {
   // Chromium with a file that is itself heavy: the family has no bold file, and
   // the browser draws its bold as its regular all the same.
   it('adds no stroke, and asks for no closed contours, when the browser draws the bold as regular', () => {
-    const unfaked: TextMeasurer = { ...fakeMeasurer, drawsBoldAsRegular: () => true };
+    const unfaked: TextMeasure = { ...fakeMeasurer, drawsBoldAsRegular: () => true };
     const svg = exportText({ fontWeight: 'bold' }, BOLD, { measurer: unfaked });
     expect(glyphPathTag(svg)).not.toContain('stroke');
     expect(svg).toBe(exportText({ fontWeight: 'bold' }, undefined));
@@ -133,7 +123,8 @@ describe('text whose bold the browser fakes by growing the outline', () => {
       { gradientEnabled: true, gradientAngle: 90, fill: '#ff0000', secondaryFill: '#0000ff' },
       BOLD,
     );
-    expect(glyphPathTag(svg)).toContain('fill="url(#grad-layer)" stroke="url(#grad-layer)" stroke-width="2"');
+    const id = svg.match(/<linearGradient id="([^"]+)"/)?.[1];
+    expect(glyphPathTag(svg)).toContain(`fill="url(#${id})" stroke="url(#${id})" stroke-width="2"`);
     expect(svg).not.toContain('<mask');
   });
 
@@ -144,13 +135,14 @@ describe('text whose bold the browser fakes by growing the outline', () => {
     );
 
     // The mask holds the glyphs, filled and stroked in white.
-    const mask = svg.match(/<mask id="bold-layer" maskUnits="userSpaceOnUse" ([^>]*)>(.*?)<\/mask>/);
+    const mask = svg.match(/<mask id="(bold-\d+)" maskUnits="userSpaceOnUse" ([^>]*)>(.*?)<\/mask>/);
+    const gradient = svg.match(/<linearGradient id="([^"]+)"/)?.[1];
     expect(mask).not.toBeNull();
-    expect(mask![2]).toMatch(/^<path d="[^"]+" fill="#fff" stroke="#fff" stroke-width="2" /);
+    expect(mask![3]).toMatch(/^<path d="[^"]+" fill="#fff" stroke="#fff" stroke-width="2" /);
     // The gradient is painted once, over the same area as the mask covers...
-    expect(svg).toContain(`<rect ${mask![1]} fill="url(#grad-layer)" mask="url(#bold-layer)"/>`);
+    expect(svg).toContain(`<rect ${mask![2]} fill="url(#${gradient})" mask="url(#${mask![1]})"/>`);
     // ...which is the item's box with a font size of room on every side.
-    expect(mask![1]).toBe('x="-64" y="-64" width="428" height="228"');
+    expect(mask![2]).toBe('x="-64" y="-64" width="428" height="228"');
   });
 });
 

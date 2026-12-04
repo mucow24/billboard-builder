@@ -10,7 +10,7 @@ const { mockApiKey, mockLoadCatalog } = vi.hoisted(() => ({
   mockLoadCatalog: vi.fn(),
 }));
 
-vi.mock('../editor/fonts/googleFonts/googleFontsApi', () => ({
+vi.mock(import('../editor/fonts/googleFonts/googleFontsApi'), () => ({
   getGoogleFontsApiKey: mockApiKey,
   loadGoogleFontCatalog: mockLoadCatalog,
 }));

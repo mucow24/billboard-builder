@@ -1,12 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
 import type { TextCanvasItem } from '../../document/documentTypes';
+import { registerTestFont } from '../../../test/registerTestFont';
 import { fakeMeasurer, fakeOutlineFont, makeSvgDeps, fakeRasterizer } from '../../../test/svgExportFakes';
-import { textDecorationLine } from '../../rendering/textDecoration';
+import { textDecorationLine } from '../../text/textDecoration';
 import { documentToSvg } from './documentToSvg';
 import { exportToSvg } from './exportToSvg';
-import type { OutlineResult } from './svgExportTypes';
+import type { OutlineResult } from '../../text/types';
 
 /**
  * Text with tags, as `svgText` writes it. That it looks like the canvas is proven
@@ -66,20 +67,22 @@ describe('text with tags exported to SVG', () => {
     const gradients = [...svg.matchAll(/<linearGradient id="([^"]+)"[^>]* x1="([^"]+)" y1="([^"]+)" x2="([^"]+)" y2="([^"]+)"/g)].map(
       (match) => [match[1], ...match.slice(2).map(Number)],
     );
-    expect(gradients).toEqual([
-      ['grad-layer-1', 30, 10, 70, 10],
-      ['grad-layer-2', 0, 30, 40, 30],
+    expect(gradients.map(([, ...coordinates]) => coordinates)).toEqual([
+      [30, 10, 70, 10],
+      [0, 30, 40, 30],
     ]);
+    const [first, second] = gradients.map(([id]) => id);
+    expect(first).not.toBe(second);
     expect(pathTags(svg).map((tag) => tag.match(/fill="([^"]+)"/)?.[1])).toEqual([
       '#ffffff',
-      'url(#grad-layer-1)',
-      'url(#grad-layer-2)',
+      `url(#${first})`,
+      `url(#${second})`,
     ]);
   });
 
   it('runs a gradient without an angle from the top of the line box to its bottom', () => {
     const { svg } = exportLayer({ text: '<gradient start=#f00 end=#00f>ab</gradient>' });
-    expect(svg).toMatch(/<linearGradient id="grad-layer-0"[^>]* x1="10" y1="0" x2="10" y2="20">/);
+    expect(svg).toMatch(/<linearGradient id="grad-\d+"[^>]* x1="10" y1="0" x2="10" y2="20">/);
   });
 
   it('defines the layer\'s own gradient once and fills every untagged fragment with it', () => {
@@ -91,10 +94,11 @@ describe('text with tags exported to SVG', () => {
       secondaryFill: '#0000ff',
     });
     expect(svg.match(/<linearGradient /g)).toHaveLength(1);
+    const id = svg.match(/<linearGradient id="([^"]+)"/)?.[1];
     expect(pathTags(svg).map((tag) => tag.match(/fill="([^"]+)"/)?.[1])).toEqual([
-      'url(#grad-layer)',
-      'url(#grad-layer)',
-      'url(#grad-layer)',
+      `url(#${id})`,
+      `url(#${id})`,
+      `url(#${id})`,
     ]);
   });
 
@@ -186,18 +190,20 @@ describe('text with tags exported to SVG', () => {
   });
 
   it('loads the font file of every run before exporting', async () => {
-    const loaded: string[] = [];
-    await exportToSvg(
-      { ...createDefaultProjectDocument(), nodes: [layer({ text: 'a<b>b</b><i>c</i>' })] },
-      {
-        loadFontBytes: async (item) => {
-          loaded.push(`${item.fontWeight} ${item.fontStyle}`);
-          return { kind: 'bundled', bytes: null };
-        },
-        measurer: fakeMeasurer,
-        rasterizer: fakeRasterizer,
-      },
-    );
-    expect(loaded).toEqual(['normal normal', 'bold normal', 'normal italic']);
+    const family = layer({}).fontFamily;
+    registerTestFont(family, { sourceName: 'regular.ttf' });
+    registerTestFont(family, { sourceName: 'bold.ttf', weight: '700' });
+    registerTestFont(family, { sourceName: 'italic.ttf', style: 'italic' });
+    const fetched = vi.fn(async (url: string) => ({ ok: false, url }));
+    vi.stubGlobal('fetch', fetched);
+    try {
+      await exportToSvg(
+        { ...createDefaultProjectDocument(), nodes: [layer({ text: 'a<b>b</b><i>c</i>' })] },
+        { measurer: fakeMeasurer, rasterizer: fakeRasterizer },
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(fetched.mock.calls.map(([url]) => url)).toEqual(['/fonts/regular.ttf', '/fonts/bold.ttf', '/fonts/italic.ttf']);
   });
 });

@@ -1,20 +1,14 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 import opentype from 'opentype.js';
 
-import {
-  addGenerator,
-  captureDownload,
-  clickToolbarPopoverItem,
-  createProjectDocument,
-  createTextFixture,
-  openFreshEditor,
-  readDownloadedSvg,
-  uploadProject,
-  waitForBundledFonts,
-} from './support/editor';
+import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { addGenerator, clickToolbarPopoverItem } from './support/panels';
+import { captureDownload, readDownloadedSvg, uploadProject } from './support/files';
 
 /**
  * Vertical bounds of each top-level `<g transform="translate(x y)">…<path>` (one
@@ -117,9 +111,7 @@ async function compareShapesWithCanvas(
   return page.evaluate(
     async ({ svg, pngBase64, canvasWidth, boxes, reach }) => {
       const load = async (src: string) => {
-        const image = new Image();
-        image.src = src;
-        await image.decode();
+        const image = await window.__bbLoadImage!(src);
         return image;
       };
       const canvasImage = await load(`data:image/png;base64,${pngBase64}`);
@@ -195,9 +187,7 @@ test.describe('SVG export', () => {
 
     // The exported SVG parses and renders as an image in the browser.
     const naturalWidth = await page.evaluate(async (markup) => {
-      const img = new Image();
-      img.src = `data:image/svg+xml;utf8,${encodeURIComponent(markup)}`;
-      await img.decode();
+      const img = await window.__bbLoadImage!(`data:image/svg+xml;utf8,${encodeURIComponent(markup)}`);
       return img.naturalWidth;
     }, svg);
     expect(naturalWidth).toBeGreaterThan(0);
@@ -238,7 +228,7 @@ test.describe('SVG export', () => {
     }));
     const doc = {
       ...createProjectDocument(
-        layers.map((layer, index) =>
+        layers.map((layer) =>
           createTextFixture({
             id: layer.id,
             name: layer.id,
@@ -250,7 +240,6 @@ test.describe('SVG export', () => {
             y: layer.y,
             width: layer.width,
             height: layer.height,
-            zIndex: index + 1,
           }),
         ),
       ),
@@ -263,6 +252,12 @@ test.describe('SVG export', () => {
         await clickToolbarPopoverItem(page, 'Export', 'SVG');
       }),
     );
+    // How long the text shaper took to load, fetch to ready: the gate's summary reports it.
+    const shaperLoad = await page.evaluate(
+      () => performance.getEntriesByName('text shaper loaded')[0]?.duration ?? null,
+    );
+    expect(shaperLoad).not.toBeNull();
+    test.info().annotations.push({ type: 'shaper-load', description: `${Math.round(shaperLoad!)} ms` });
     const pngDownload = await captureDownload(page, async () => {
       await clickToolbarPopoverItem(page, 'Export', 'PNG');
     });
@@ -277,7 +272,7 @@ test.describe('SVG export', () => {
     // canvas joins the letters, the two letters where it does not.
     const commandsOf = (d: string) => d.match(/[MLCQZ][^MLCQZ]*/g) ?? [];
     layers.forEach((layer, index) => {
-      let rest = commandsOf(exportedPaths[index]);
+      let rest: string[] = commandsOf(exportedPaths[index]);
       for (const ch of layer.glyphs) {
         const expected = bundledGlyphOutline(layer.font.file, ch, fontSize);
         const count = commandsOf(expected).length;
@@ -401,7 +396,6 @@ test.describe('SVG export', () => {
             y: 40,
             width: 160,
             height: 160,
-            zIndex: index + 1,
           }),
         ),
       ),
@@ -449,14 +443,13 @@ test.describe('SVG export', () => {
     ];
     const doc = {
       ...createProjectDocument(
-        layers.map((layer, index) =>
+        layers.map((layer) =>
           createTextFixture({
             ...layer,
             name: layer.id,
             text: 'AVATAR Toy',
             fontFamily: 'Albertus MT Std',
             fontSize: 120,
-            zIndex: index + 1,
           }),
         ),
       ),
@@ -491,6 +484,57 @@ test.describe('SVG export', () => {
     }
   });
 
+  // A TrueType glyph's left side bearing (hmtx) can differ from where its glyf
+  // coordinates start (xMin). Browsers draw it by the bearing; the export, which
+  // takes the outlines from opentype.js, drew it by the coordinates: Rahkshi
+  // Font's B 125 px left of the canvas at 200 px, Sarina's Y 7 px.
+  test('places TrueType glyphs by their left side bearing, as the canvas does', async ({ page }) => {
+    await openFreshEditor(page);
+    await waitForBundledFonts(page);
+
+    const layers = [
+      { id: 'rahkshi-b', text: 'B', fontFamily: 'Rahkshi Font', y: 40 },
+      { id: 'sarina-y', text: 'Y', fontFamily: 'Sarina', y: 340 },
+    ].map((layer) => ({ ...layer, x: 300, width: 500, height: 280 }));
+    const doc = {
+      ...createProjectDocument(
+        layers.map((layer) => createTextFixture({ ...layer, name: layer.id, fontSize: 200, fill: '#000000' })),
+      ),
+      canvas: { width: 1000, height: 660 },
+      fonts: [
+        { family: 'Rahkshi Font', sourceName: 'Rahkshi Font.ttf', kind: 'bundled' },
+        { family: 'Sarina', sourceName: 'Sarina-Regular.ttf', kind: 'bundled' },
+      ],
+    };
+    await uploadProject(page, doc, 'side-bearings.json');
+
+    const svg = await readDownloadedSvg(
+      await captureDownload(page, async () => {
+        await clickToolbarPopoverItem(page, 'Export', 'SVG');
+      }),
+    );
+    const pngDownload = await captureDownload(page, async () => {
+      await clickToolbarPopoverItem(page, 'Export', 'PNG');
+    });
+    const png = readFileSync(await pngDownload.path()).toString('base64');
+
+    // Compared across the whole width: the glyph drawn the other way lands
+    // outside its box.
+    const rows = layers.map((layer) => ({ x: 0, y: layer.y, width: doc.canvas.width, height: layer.height }));
+    const compared = await compareInkWithCanvas(page, svg, png, doc.canvas.width, rows);
+    for (const [index, layer] of compared.entries()) {
+      const { id } = layers[index];
+      expect.soft(layer.canvas.pixels, `${id}: the canvas draws the glyph`).toBeGreaterThan(2_000);
+      expect
+        .soft(layer.exported.left - layer.canvas.left, `${id}: the export's left edge, less the canvas's`)
+        .toBeLessThanOrEqual(1);
+      expect
+        .soft(layer.canvas.left - layer.exported.left, `${id}: the canvas's left edge, less the export's`)
+        .toBeLessThanOrEqual(1);
+      expect.soft(Math.abs(layer.exported.right - layer.canvas.right), `${id}: right edges apart`).toBeLessThanOrEqual(1);
+    }
+  });
+
   // A family with a single regular file has no bold or italic of its own, so the
   // browser fakes them on the canvas: it leans the glyphs, and grows their
   // outlines. The export outlines the regular file and has to fake the same.
@@ -498,7 +542,7 @@ test.describe('SVG export', () => {
   // canvas itself (Export > PNG). Letter spacing takes the character-by-character
   // drawing path, hence the spaced layer. The last layer fakes nothing: it shows
   // how closely plain outlines match the canvas, which the faked ones are held to.
-  test('fakes bold and italic the way the canvas does for a family without those files', async ({ page, browserName }) => {
+  test('fakes bold and italic the way the canvas does for a family without those files', async ({ page }) => {
     await openFreshEditor(page);
     // The bundled fonts have to be in first: see the kerning test above.
     await waitForBundledFonts(page);
@@ -513,14 +557,13 @@ test.describe('SVG export', () => {
     ];
     const doc = {
       ...createProjectDocument(
-        layers.map((layer, index) =>
+        layers.map((layer) =>
           createTextFixture({
             ...layer,
             name: layer.id,
             text: 'AVATAR Toy',
             fontFamily: 'Albertus MT Std',
             fontSize: 120,
-            zIndex: index + 1,
           }),
         ),
       ),
@@ -538,11 +581,9 @@ test.describe('SVG export', () => {
     });
     const png = readFileSync(await pngDownload.path()).toString('base64');
 
-    // Bold is a stroke on the glyphs, except in Firefox, which smears them and
-    // gets copies of the outlines instead; italic adds no stroke.
+    // Bold is a stroke on the glyphs; italic adds no stroke.
     const strokes = [...svg.matchAll(/<path d="[^"]+"([^>]*)>/g)].map((match) => / stroke-width="/.test(match[1]));
-    const stroked = browserName !== 'firefox';
-    expect(strokes).toEqual([stroked, false, stroked, stroked, false]);
+    expect(strokes).toEqual([true, false, true, true, false]);
     // A stroke follows the contours as written, so each has to be closed (as many
     // Zs as Ms): an open one has no stroke on its closing edge and a notch at the
     // corner it starts from.
@@ -602,14 +643,13 @@ test.describe('SVG export', () => {
     ];
     const doc = {
       ...createProjectDocument(
-        layers.map((layer, index) =>
+        layers.map((layer) =>
           createTextFixture({
             ...layer,
             name: layer.id,
             text: 'Hamburg',
             fontFamily: 'Barlow Black',
             fontSize: 120,
-            zIndex: index + 1,
           }),
         ),
       ),
@@ -692,7 +732,6 @@ test.describe('SVG export', () => {
           text: 'Double-click to edit',
           fontFamily: 'Albertus MT Std',
           fontSize: 70,
-          zIndex: 1,
         }),
       ]),
       fonts: [{ family: 'Albertus MT Std', sourceName: 'Albertus MT Std Regular.otf', kind: 'bundled' }],
@@ -835,8 +874,8 @@ test.describe('SVG export', () => {
       { x: 20, tagged: false },
       { x: 520, tagged: true },
     ];
-    const prepared = columns.flatMap((column, columnIndex) =>
-      layers.map(({ lines, emptyLines = [], tagged, ...layer }, index) => {
+    const prepared = columns.flatMap((column) =>
+      layers.map(({ lines, emptyLines = [], tagged, ...layer }) => {
         const id = column.tagged ? `${layer.id}-tagged` : layer.id;
         // The text fixture's line height is 1.1 x the font size.
         const lineHeight = layer.fontSize * 1.1;
@@ -848,7 +887,6 @@ test.describe('SVG export', () => {
             text: column.tagged ? tagged : layer.text,
             x: column.x,
             height: Math.ceil(lines * lineHeight),
-            zIndex: columnIndex * layers.length + index + 1,
           }),
           lineBoxes: Array.from({ length: lines }, (_, line) => ({
             name: `${id}, line ${line + 1}`,
@@ -939,7 +977,21 @@ test.describe('SVG export', () => {
 
     const albertus = { fontFamily: 'Albertus MT Std', fontSize: 70 };
     const wrapping = { ...albertus, text: 'To AVATAR Ty Toy', lines: 2 };
-    const layers = [
+    // `reach` widens a layer's line boxes past the box; most layers have none.
+    const layers: Array<{
+      id: string;
+      text: string;
+      lines: number;
+      align: string;
+      x: number;
+      y: number;
+      width: number;
+      fontFamily: string;
+      fontSize: number;
+      fontStyle?: string;
+      letterSpacing?: number;
+      reach?: number;
+    }> = [
       { id: 'wrapped-right', ...wrapping, align: 'right', x: 20, y: 30, width: 420 },
       { id: 'wrapped-centred-spaced', ...wrapping, align: 'center', letterSpacing: 6, x: 520, y: 30, width: 460 },
       // Left-aligned lines were right before and must stay where they are.
@@ -971,7 +1023,7 @@ test.describe('SVG export', () => {
         width: 980,
       },
     ];
-    const prepared = layers.map(({ lines, reach, ...layer }, index) => {
+    const prepared = layers.map(({ lines, reach, ...layer }) => {
       // The text fixture's line height is 1.1 x the font size.
       const lineHeight = layer.fontSize * 1.1;
       return {
@@ -979,7 +1031,6 @@ test.describe('SVG export', () => {
           ...layer,
           name: layer.id,
           height: Math.ceil(lines * lineHeight),
-          zIndex: index + 1,
         }),
         lineBoxes: Array.from({ length: lines }, (_, line) => ({
           name: `${layer.id}, line ${line + 1}`,
@@ -1051,7 +1102,7 @@ test.describe('SVG export', () => {
     }));
     const doc = {
       ...createProjectDocument(
-        layers.map(({ cell, id, ...layer }, index) =>
+        layers.map(({ cell, id, ...layer }) =>
           createTextFixture({
             ...layer,
             id,
@@ -1064,7 +1115,6 @@ test.describe('SVG export', () => {
             y: cell.y + 300,
             width: 300,
             height: 140,
-            zIndex: index + 1,
           }),
         ),
       ),
@@ -1122,9 +1172,7 @@ async function compareInkWithCanvas(
   return page.evaluate(
     async ({ svg, pngBase64, canvasWidth, boxes }) => {
       const load = async (src: string) => {
-        const image = new Image();
-        image.src = src;
-        await image.decode();
+        const image = await window.__bbLoadImage!(src);
         return image;
       };
       const canvasImage = await load(`data:image/png;base64,${pngBase64}`);

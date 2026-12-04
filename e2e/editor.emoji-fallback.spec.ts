@@ -1,17 +1,11 @@
 import fs from 'node:fs/promises';
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/test';
 
-import {
-  captureDownload,
-  clickToolbarPopoverItem,
-  createProjectDocument,
-  createTextFixture,
-  openFreshEditor,
-  readDownloadedSvg,
-  uploadProject,
-  waitForBundledFonts,
-} from './support/editor';
+import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { clickToolbarPopoverItem } from './support/panels';
+import { captureDownload, readDownloadedSvg, uploadProject } from './support/files';
 
 /**
  * Emoji that the font of a text layer lacks are drawn from the bundled Noto
@@ -54,7 +48,6 @@ function buildDocument() {
       createTextFixture({
         id: `emoji-case-${index}`,
         name: entry.id,
-        zIndex: index + 1,
         text: entry.text,
         // Barlow has none of these emoji.
         fontFamily: 'Barlow',
@@ -102,9 +95,7 @@ test.describe('emoji fallback', () => {
     const reports: CellReport[] = await page.evaluate(
       async ({ pngBase64, svgText, cases, row, fontSize }) => {
         const decode = async (src: string) => {
-          const image = new Image();
-          image.src = src;
-          await image.decode();
+          const image = await window.__bbLoadImage!(src);
           return image;
         };
         const pixelsOf = (image: HTMLImageElement, width: number, height: number) => {
@@ -209,7 +200,6 @@ test.describe('emoji fallback', () => {
         createTextFixture({
           id: 'spaced-emoji',
           name: 'spaced emoji',
-          zIndex: 1,
           text: `A${thumbsUpMediumSkin}B${family}C`,
           fontFamily: 'Barlow',
           fontSize: 80,
@@ -238,9 +228,7 @@ test.describe('emoji fallback', () => {
     const { canvas, svg: exported } = await page.evaluate(
       async ({ pngBase64, svgText }) => {
         const decode = async (src: string) => {
-          const image = new Image();
-          image.src = src;
-          await image.decode();
+          const image = await window.__bbLoadImage!(src);
           return image;
         };
         const pngImage = await decode(`data:image/png;base64,${pngBase64}`);

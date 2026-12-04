@@ -1,110 +1,89 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PropertiesPanel } from './PropertiesPanel';
 import {
-  createGroupNode,
   createRectangleItem,
   createTextItem,
 } from '../document/documentDefaults';
-import { flattenLayerRows } from '../document/sceneGraph';
+import { createGroupNode } from '../document/sceneGraph';
+import { useEditorStore } from '../state/store';
+import { putInEditor } from '../../test/renderInspector';
+import { deleteFavorite, insertFavorite, renameFavorite, useFavorites } from '../actions/favorites';
+import type { StoredFavorite } from '../persistence/favoriteLibraryService';
+import { collapseGroups } from './shellStore';
 
-const baseProps = {
-  availableFonts: [] as [],
-  fonts: [] as [],
-  missingFontFamilies: [] as string[],
-  onGroupOpacityChange: vi.fn(),
-  onDeleteNode: vi.fn(),
-  onItemChange: vi.fn(),
-  onSelectNode: vi.fn(),
-  onReorder: vi.fn(),
-  onToggleNode: vi.fn(),
-  onToggleNodeLocked: vi.fn(),
-  onToggleNodeHidden: vi.fn(),
-  selectedNodeIds: [] as string[],
-};
+vi.mock(import('../actions/favorites'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  deleteFavorite: vi.fn(async () => true),
+  insertFavorite: vi.fn(async () => {}),
+  renameFavorite: vi.fn(async () => true),
+}));
+
+/** Shows the Favorites tab with `favorite` read from storage. */
+function renderFavorites(favorite: StoredFavorite) {
+  putInEditor({ nodes: [] });
+  useFavorites.setState({ favorites: [favorite], favoritesReady: true, favoritesComplete: true });
+  vi.mocked(deleteFavorite).mockClear();
+  vi.mocked(insertFavorite).mockClear();
+  vi.mocked(renameFavorite).mockClear();
+  return render(<PropertiesPanel activeTab="favorites" />);
+}
 
 describe('PropertiesPanel', () => {
   it('shows the missing font warning on the properties tab', () => {
-    const item = createRectangleItem();
+    putInEditor({ nodes: [createRectangleItem()], missingFontFamilies: ['Ghost Sans'] });
 
-    render(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="properties"
-        layerRows={flattenLayerRows([item])}
-        missingFontFamilies={['Ghost Sans']}
-      />,
-    );
+    render(<PropertiesPanel activeTab="properties" />);
 
     expect(screen.getByText('Ghost Sans')).toBeInTheDocument();
     expect(screen.getByTestId('properties-tab-body')).toHaveClass('rail-tab-body');
   });
 
   it('renders the layers tab body when activeTab is layers', () => {
-    const item = createRectangleItem();
+    putInEditor({ nodes: [createRectangleItem()] });
 
-    render(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="layers"
-        layerRows={flattenLayerRows([item])}
-      />,
-    );
+    render(<PropertiesPanel activeTab="layers" />);
 
     expect(screen.getByTestId('layers-tab-body')).toHaveClass('rail-tab-body');
   });
 
   it('renders the favorites tab body when activeTab is favorites', () => {
-    render(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="favorites"
-        layerRows={[]}
-      />,
-    );
+    putInEditor({ nodes: [] });
+
+    render(<PropertiesPanel activeTab="favorites" />);
 
     expect(screen.getByTestId('favorites-tab-body')).toHaveClass('rail-tab-body');
     expect(screen.getByText('No favorites yet')).toBeInTheDocument();
   });
 
   it('calls onOpenProperties when a layer is double-clicked', () => {
-    const item = createTextItem({ zIndex: 1 });
+    const item = createTextItem();
     const onOpenProperties = vi.fn();
+    putInEditor({ nodes: [item], selectedNodeIds: [item.id] });
 
-    render(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="layers"
-        layerRows={flattenLayerRows([item])}
-        selectedItem={item}
-        selectedNodeIds={[item.id]}
-        onOpenProperties={onOpenProperties}
-      />,
-    );
+    render(<PropertiesPanel activeTab="layers" onOpenProperties={onOpenProperties} />);
 
     fireEvent.doubleClick(screen.getByRole('button', { name: 'Text' }));
     expect(onOpenProperties).toHaveBeenCalled();
   });
 
   it('passes the properties tab through to the selection inspector', () => {
-    render(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="properties"
-        availableFonts={[
-          {
-            family: 'Session Sans',
-            sourceName: 'SessionSans.ttf',
-            weight: '400',
-            style: 'normal',
-            kind: 'uploaded',
-          },
-        ]}
-        layerRows={[]}
-      />,
-    );
+    putInEditor({
+      nodes: [],
+      availableFonts: [
+        {
+          family: 'Session Sans',
+          sourceName: 'SessionSans.ttf',
+          weight: '400',
+          style: 'normal',
+          kind: 'uploaded',
+        },
+      ],
+    });
+
+    render(<PropertiesPanel activeTab="properties" />);
 
     expect(screen.getByText('Nothing selected')).toBeInTheDocument();
     expect(screen.getByText('1 uploaded font(s) ready in this session.')).toBeInTheDocument();
@@ -112,24 +91,17 @@ describe('PropertiesPanel', () => {
 
   it('derives the properties lock button state from the selected nodes', async () => {
     const user = userEvent.setup();
-    const onSelectionLockedChange = vi.fn();
     const free = createRectangleItem({ id: 'free' });
     const pinned = createRectangleItem({ id: 'pinned', locked: true });
     const group = createGroupNode([free, pinned], 'Content Group');
     group.id = 'group-1';
     const other = createRectangleItem({ id: 'other' });
-    const layerRows = flattenLayerRows([group, other]);
+    const nodes = [group, other];
+    putInEditor({ nodes, selectedNodeIds: [other.id] });
+    const onSelectionLockedChange = vi.fn();
+    useEditorStore.setState({ setSelectionLocked: onSelectionLockedChange });
 
-    const { rerender } = render(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="properties"
-        layerRows={layerRows}
-        onSelectionLockedChange={onSelectionLockedChange}
-        selectedItem={other}
-        selectedNodeIds={[other.id]}
-      />,
-    );
+    render(<PropertiesPanel activeTab="properties" />);
 
     expect(screen.getByRole('button', { name: 'Lock selection' })).toHaveAttribute(
       'aria-pressed',
@@ -137,17 +109,7 @@ describe('PropertiesPanel', () => {
     );
 
     // A group holding one locked and one free item is only partly locked.
-    rerender(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="properties"
-        layerRows={layerRows}
-        onSelectionLockedChange={onSelectionLockedChange}
-        selectedGroup={group}
-        selectedItems={[free, pinned]}
-        selectedNodeIds={[group.id]}
-      />,
-    );
+    act(() => useEditorStore.getState().dispatch({ type: 'select_nodes', nodeIds: [group.id] }));
 
     const mixedButton = screen.getByRole('button', { name: 'Lock selection' });
     expect(mixedButton).toHaveAttribute('aria-pressed', 'mixed');
@@ -155,16 +117,7 @@ describe('PropertiesPanel', () => {
     await user.click(mixedButton);
     expect(onSelectionLockedChange).toHaveBeenLastCalledWith(true);
 
-    rerender(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="properties"
-        layerRows={layerRows}
-        onSelectionLockedChange={onSelectionLockedChange}
-        selectedItem={pinned}
-        selectedNodeIds={[pinned.id]}
-      />,
-    );
+    act(() => useEditorStore.getState().dispatch({ type: 'select_nodes', nodeIds: [pinned.id] }));
 
     await user.click(screen.getByRole('button', { name: 'Unlock selection' }));
     expect(onSelectionLockedChange).toHaveBeenLastCalledWith(false);
@@ -174,84 +127,44 @@ describe('PropertiesPanel', () => {
     const child = createRectangleItem({ id: 'child-1' });
     const group = createGroupNode([child], 'Content Group');
     group.id = 'group-1';
+    putInEditor({ nodes: [group] });
 
-    const { rerender } = render(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="layers"
-        layerRows={flattenLayerRows([group])}
-      />,
-    );
+    const { rerender } = render(<PropertiesPanel activeTab="layers" />);
 
     // Collapse the group
     fireEvent.click(screen.getByRole('button', { name: 'Collapse Content Group' }));
     expect(screen.queryByRole('button', { name: 'Rectangle' })).not.toBeInTheDocument();
 
     // Switch away and back — group should stay collapsed
-    rerender(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="properties"
-        layerRows={flattenLayerRows([group])}
-      />,
-    );
-    rerender(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="layers"
-        layerRows={flattenLayerRows([group])}
-      />,
-    );
+    rerender(<PropertiesPanel activeTab="properties" />);
+    rerender(<PropertiesPanel activeTab="layers" />);
     expect(screen.queryByRole('button', { name: 'Rectangle' })).not.toBeInTheDocument();
 
     // Select the child — ancestor group should auto-expand
-    rerender(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="layers"
-        layerRows={flattenLayerRows([group])}
-        selectedItem={child}
-        selectedNodeIds={[child.id]}
-      />,
-    );
+    act(() => useEditorStore.getState().dispatch({ type: 'select_nodes', nodeIds: [child.id] }));
     expect(screen.getByRole('button', { name: 'Rectangle' })).toBeInTheDocument();
   });
 
-  it('collapses groups specified by pendingCollapsedGroupIds', () => {
+  it('shows the groups a duplicate collapsed folded away', () => {
     const child = createRectangleItem({ id: 'child-1' });
     const group = createGroupNode([child], 'Poster Group');
     group.id = 'group-dup';
-    const onClear = vi.fn();
+    putInEditor({ nodes: [group] });
 
-    render(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="layers"
-        layerRows={flattenLayerRows([group])}
-        pendingCollapsedGroupIds={[group.id]}
-        onClearPendingCollapsedGroupIds={onClear}
-      />,
-    );
+    render(<PropertiesPanel activeTab="layers" />);
+    expect(screen.getByRole('button', { name: 'Rectangle' })).toBeInTheDocument();
+
+    act(() => collapseGroups([group.id]));
 
     // Group should be collapsed — child should not be visible
     expect(screen.queryByRole('button', { name: 'Rectangle' })).not.toBeInTheDocument();
-    // Clear callback should have been called
-    expect(onClear).toHaveBeenCalled();
   });
 
   it('preserves per-tab scroll positions across tab switches', () => {
-    const item = createTextItem({ zIndex: 1 });
+    const item = createTextItem();
+    putInEditor({ nodes: [item], selectedNodeIds: [item.id] });
 
-    const { rerender } = render(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="properties"
-
-        layerRows={flattenLayerRows([item])}
-        selectedItem={item}
-        selectedNodeIds={[item.id]}
-      />,
-    );
+    const { rerender } = render(<PropertiesPanel activeTab="properties" />);
 
     const propertiesBody = screen.getByTestId('properties-tab-body');
     Object.defineProperty(propertiesBody, 'scrollTop', {
@@ -261,16 +174,7 @@ describe('PropertiesPanel', () => {
     });
 
     // Switch to layers
-    rerender(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="layers"
-
-        layerRows={flattenLayerRows([item])}
-        selectedItem={item}
-        selectedNodeIds={[item.id]}
-      />,
-    );
+    rerender(<PropertiesPanel activeTab="layers" />);
 
     const layersBody = screen.getByTestId('layers-tab-body');
     Object.defineProperty(layersBody, 'scrollTop', {
@@ -280,47 +184,20 @@ describe('PropertiesPanel', () => {
     });
 
     // Switch to favorites
-    rerender(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="favorites"
-
-        layerRows={flattenLayerRows([item])}
-        selectedItem={item}
-        selectedNodeIds={[item.id]}
-      />,
-    );
+    rerender(<PropertiesPanel activeTab="favorites" />);
 
     // Switch back to properties — scroll should be restored
-    rerender(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="properties"
-
-        layerRows={flattenLayerRows([item])}
-        selectedItem={item}
-        selectedNodeIds={[item.id]}
-      />,
-    );
+    rerender(<PropertiesPanel activeTab="properties" />);
     expect(screen.getByTestId('properties-tab-body').scrollTop).toBe(140);
 
     // Switch back to layers
-    rerender(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="layers"
-
-        layerRows={flattenLayerRows([item])}
-        selectedItem={item}
-        selectedNodeIds={[item.id]}
-      />,
-    );
+    rerender(<PropertiesPanel activeTab="layers" />);
     expect(screen.getByTestId('layers-tab-body').scrollTop).toBe(84);
   });
 
   it('renders favorites as thin rows with swatch, name, count, and action buttons', () => {
     const rect = createRectangleItem({ fill: '#ef4444' });
-    const text = createTextItem({ zIndex: 1 });
+    const text = createTextItem();
     const favorite = {
       id: 'fav-1',
       name: 'Hero banner',
@@ -331,15 +208,7 @@ describe('PropertiesPanel', () => {
       updatedAt: '2026-03-25T12:00:00.000Z',
     };
 
-    render(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="favorites"
-
-        layerRows={flattenLayerRows([rect])}
-        favorites={[favorite]}
-      />,
-    );
+    renderFavorites(favorite);
 
     expect(screen.getByText('Hero banner')).toBeInTheDocument();
     expect(screen.getByText('2 items')).toBeInTheDocument();
@@ -350,7 +219,6 @@ describe('PropertiesPanel', () => {
   it('enters edit mode when pencil button is clicked and saves on Enter', async () => {
     const user = userEvent.setup();
     const rect = createRectangleItem();
-    const onRenameFavorite = vi.fn();
     const favorite = {
       id: 'fav-1',
       name: 'Old name',
@@ -361,16 +229,7 @@ describe('PropertiesPanel', () => {
       updatedAt: '2026-03-25T12:00:00.000Z',
     };
 
-    render(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="favorites"
-
-        layerRows={flattenLayerRows([rect])}
-        favorites={[favorite]}
-        onRenameFavorite={onRenameFavorite}
-      />,
-    );
+    renderFavorites(favorite);
 
     await user.click(screen.getByRole('button', { name: 'Rename Old name' }));
 
@@ -380,13 +239,12 @@ describe('PropertiesPanel', () => {
     await user.clear(input);
     await user.type(input, 'New name{Enter}');
 
-    expect(onRenameFavorite).toHaveBeenCalledWith('fav-1', 'New name');
+    expect(renameFavorite).toHaveBeenCalledWith('fav-1', 'New name');
   });
 
-  it('cancels rename on Escape without calling onRenameFavorite', async () => {
+  it('cancels rename on Escape without renaming it', async () => {
     const user = userEvent.setup();
     const rect = createRectangleItem();
-    const onRenameFavorite = vi.fn();
     const favorite = {
       id: 'fav-1',
       name: 'Keep this',
@@ -397,28 +255,18 @@ describe('PropertiesPanel', () => {
       updatedAt: '2026-03-25T12:00:00.000Z',
     };
 
-    render(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="favorites"
-
-        layerRows={flattenLayerRows([rect])}
-        favorites={[favorite]}
-        onRenameFavorite={onRenameFavorite}
-      />,
-    );
+    renderFavorites(favorite);
 
     await user.click(screen.getByRole('button', { name: 'Rename Keep this' }));
     await user.type(screen.getByDisplayValue('Keep this'), 'Changed{Escape}');
 
-    expect(onRenameFavorite).not.toHaveBeenCalled();
+    expect(renameFavorite).not.toHaveBeenCalled();
     expect(screen.getByText('Keep this')).toBeInTheDocument();
   });
 
   it('reverts to the original name when the input is cleared and blurred', async () => {
     const user = userEvent.setup();
     const rect = createRectangleItem();
-    const onRenameFavorite = vi.fn();
     const favorite = {
       id: 'fav-1',
       name: 'Do not lose',
@@ -429,16 +277,7 @@ describe('PropertiesPanel', () => {
       updatedAt: '2026-03-25T12:00:00.000Z',
     };
 
-    render(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="favorites"
-
-        layerRows={flattenLayerRows([rect])}
-        favorites={[favorite]}
-        onRenameFavorite={onRenameFavorite}
-      />,
-    );
+    renderFavorites(favorite);
 
     await user.click(screen.getByRole('button', { name: 'Rename Do not lose' }));
 
@@ -446,17 +285,15 @@ describe('PropertiesPanel', () => {
     await user.clear(input);
     await user.tab(); // blur
 
-    expect(onRenameFavorite).not.toHaveBeenCalled();
+    expect(renameFavorite).not.toHaveBeenCalled();
     await waitFor(() => {
       expect(screen.getByText('Do not lose')).toBeInTheDocument();
     });
   });
 
-  it('calls onDeleteFavorite when the delete button is clicked', async () => {
+  it('deletes the favorite when the delete button is clicked', async () => {
     const user = userEvent.setup();
     const rect = createRectangleItem();
-    const onDeleteFavorite = vi.fn();
-    const onInsertFavorite = vi.fn();
     const favorite = {
       id: 'fav-1',
       name: 'Doomed',
@@ -467,21 +304,11 @@ describe('PropertiesPanel', () => {
       updatedAt: '2026-03-25T12:00:00.000Z',
     };
 
-    render(
-      <PropertiesPanel
-        {...baseProps}
-        activeTab="favorites"
-
-        layerRows={flattenLayerRows([rect])}
-        favorites={[favorite]}
-        onDeleteFavorite={onDeleteFavorite}
-        onInsertFavorite={onInsertFavorite}
-      />,
-    );
+    renderFavorites(favorite);
 
     await user.click(screen.getByRole('button', { name: 'Delete favorite Doomed' }));
 
-    expect(onDeleteFavorite).toHaveBeenCalledWith('fav-1');
-    expect(onInsertFavorite).not.toHaveBeenCalled();
+    expect(deleteFavorite).toHaveBeenCalledWith('fav-1');
+    expect(insertFavorite).not.toHaveBeenCalled();
   });
 });

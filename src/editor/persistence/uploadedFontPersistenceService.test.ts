@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { DocumentFontReference, UploadedFont } from '../document/documentTypes';
-import type { PersistedUploadedFont } from '../fonts';
+import type { PersistedUploadedFont } from '../fonts/fontModel';
 import { UploadedFontPersistenceService } from './uploadedFontPersistenceService';
 
 interface MockUploadedFontStore {
@@ -9,6 +9,7 @@ interface MockUploadedFontStore {
   delete: ReturnType<typeof vi.fn>;
   keys: ReturnType<typeof vi.fn>;
   read: ReturnType<typeof vi.fn>;
+  setAsideIfUnreadable: ReturnType<typeof vi.fn>;
   write: ReturnType<typeof vi.fn>;
 }
 
@@ -60,6 +61,7 @@ function createMockStore(): MockUploadedFontStore {
     delete: vi.fn().mockResolvedValue(undefined),
     keys: vi.fn().mockResolvedValue([]),
     read: vi.fn().mockResolvedValue(null),
+    setAsideIfUnreadable: vi.fn().mockResolvedValue(false),
     write: vi.fn().mockResolvedValue(undefined),
   };
 }
@@ -216,15 +218,12 @@ describe('UploadedFontPersistenceService', () => {
     expect(store.clear).toHaveBeenCalledOnce();
   });
 
-  it('ignores corrupt and mismatched stored records during load', async () => {
+  it('sets aside corrupt and mismatched stored records during load', async () => {
+    const corrupt = { nope: true };
+    const mismatched = createPersistedUploadedFont({ sourceName: 'Unexpected.ttf' });
     const store = createMockStore();
-    store.read
-      .mockResolvedValueOnce({ nope: true })
-      .mockResolvedValueOnce(
-        createPersistedUploadedFont({
-          sourceName: 'Unexpected.ttf',
-        }),
-      );
+    store.read.mockResolvedValueOnce(corrupt).mockResolvedValueOnce(mismatched);
+    store.setAsideIfUnreadable.mockResolvedValue(true);
     const service = new UploadedFontPersistenceService(store);
 
     const loaded = await service.loadByReferences([
@@ -236,6 +235,19 @@ describe('UploadedFontPersistenceService', () => {
     ]);
 
     expect(loaded).toEqual([]);
+    expect(store.setAsideIfUnreadable.mock.calls.map(([key]) => key as string)).toEqual([
+      'uploaded:SessionSans-Regular.ttf',
+      'uploaded:Mismatch.ttf',
+    ]);
+    // Each is set aside only if, as it is stored then, it still cannot be read.
+    const [[, firstReason], [, secondReason]] = store.setAsideIfUnreadable.mock.calls as [
+      [string, (value: unknown) => string | null],
+      [string, (value: unknown) => string | null],
+    ];
+    expect(firstReason(corrupt)).toEqual(expect.any(String));
+    expect(firstReason(createPersistedUploadedFont())).toBeNull();
+    expect(secondReason(mismatched)).toContain('uploaded:Unexpected.ttf');
+    expect(secondReason(undefined)).toBeNull();
   });
 
   it('rejects attempts to persist non-uploaded fonts', async () => {

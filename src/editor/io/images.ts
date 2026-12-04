@@ -41,31 +41,54 @@ export function getFirstImageFileFromClipboardData(data: DataTransfer | null): F
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error(`Failed to read file: ${file.name}`));
+    reader.onerror = () => reject(unreadableFileError(file));
     reader.onload = () => resolve(String(reader.result));
     reader.readAsDataURL(file);
   });
 }
 
-function readFileAsText(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error(`Failed to read file: ${file.name}`));
-    reader.onload = () => resolve(String(reader.result));
-    reader.readAsText(file);
-  });
+async function readFileAsText(file: File): Promise<string> {
+  try {
+    return await file.text();
+  } catch {
+    throw unreadableFileError(file);
+  }
 }
 
-function getImageDimensions(src: string): Promise<{ width: number; height: number }> {
+function unreadableFileError(file: File) {
+  return new Error(`“${file.name}” could not be read.`);
+}
+
+/**
+ * How long an imported image may fire neither load nor error before the import
+ * fails. The same as the canvas's `IMAGE_LOAD_DEADLINE_MS` (image store), which
+ * this layer may not import.
+ */
+export const IMPORT_IMAGE_LOAD_DEADLINE_MS = 10_000;
+
+function getImageDimensions(file: File, src: string): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
     const image = new Image();
+    const settle = () => {
+      clearTimeout(deadline);
+      image.onload = null;
+      image.onerror = null;
+    };
+    const deadline = setTimeout(() => {
+      settle();
+      reject(new Error(`“${file.name}” did not finish loading within ${IMPORT_IMAGE_LOAD_DEADLINE_MS / 1000} s.`));
+    }, IMPORT_IMAGE_LOAD_DEADLINE_MS);
     image.onload = () => {
+      settle();
       resolve({
         width: image.naturalWidth,
         height: image.naturalHeight,
       });
     };
-    image.onerror = () => reject(new Error('Failed to load image preview'));
+    image.onerror = () => {
+      settle();
+      reject(new Error(`“${file.name}” is not an image the browser can open.`));
+    };
     image.src = src;
   });
 }
@@ -76,7 +99,7 @@ export async function importImageFile(file: File): Promise<ImportedImageAsset> {
   }
 
   const src = await readFileAsDataUrl(file);
-  const dimensions = await getImageDimensions(src);
+  const dimensions = await getImageDimensions(file, src);
 
   return {
     src,
@@ -93,7 +116,7 @@ export async function importImageFile(file: File): Promise<ImportedImageAsset> {
 async function importSvgImageFile(file: File): Promise<ImportedImageAsset> {
   const normalized = normalizeSvgForImport(await readFileAsText(file));
   const src = svgTextToDataUrl(normalized.svgText);
-  await getImageDimensions(src);
+  await getImageDimensions(file, src);
 
   return {
     src,

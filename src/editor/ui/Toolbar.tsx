@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -11,247 +11,120 @@ import {
   StarFilledIcon,
 } from '@radix-ui/react-icons';
 
-import type { CanvasSize, ReorderMode } from '../document/documentTypes';
-import type { InspectorTab } from './inspector/types';
+import { reportFailure, selectAutosaveIndicator, useAppStatus } from '../actions/appStatus';
+import { saveSelectionAsFavorite, useFavorites } from '../actions/favorites';
+import { exportSvg } from '../actions/fileActions';
+import { selectCanRedo, selectCanUndo, selectSelectedNode } from '../core/selectors';
+import { canGroupNodes, canReorderNodes, canUngroupNode, resolveActionNodeIds } from '../document/sceneGraph';
+import { setCanvasName } from '../state/commands';
+import { useEditorStore, type EditorStoreState } from '../state/store';
+import { AutosaveStatus } from './AutosaveStatus';
+import { useLayerCount, useUnsavedChanges } from './editorHooks';
+import { toggleInspectorTab, useShellStore } from './shellStore';
 import { ToolbarActionButton } from './ToolbarPrimitives';
 import { CanvasNameField } from './CanvasNameField';
 import { joinClassNames, modKey } from './toolbarUtils';
 import { CanvasMenu, ExportMenu } from './ToolbarMenus';
+import { useStatusToast } from './useStatusToast';
 
 interface ToolbarProps {
-  background: string;
-  canvas: CanvasSize;
-  canDelete: boolean;
-  canUndo: boolean;
-  canRedo: boolean;
-  canGroup: boolean;
-  canReorder: boolean;
-  /** The document has unsaved changes and a saved version to go back to. */
-  canRevert: boolean;
-  canSaveFavorite: boolean;
-  canUngroup: boolean;
-  /** The document has changes that are not in the library yet. */
-  hasUnsavedChanges: boolean;
-  canvasName: string;
-  onCanvasNameChange: (name: string) => void;
   canvasFocusActive: boolean;
   onCanvasFocusToggle: () => void;
-  favoriteStatusFading?: boolean;
-  favoriteStatusMessage?: string | null;
-  clipboardStatusFading?: boolean;
-  clipboardStatusMessage?: string | null;
-  onBackgroundChange: (background: string) => void;
-  onCanvasSizeChange: (canvas: CanvasSize) => void;
-  onDelete: () => void;
-  onExport: () => void;
-  /** Canvas > Save > To JSON: downloads the canvas as a project file. */
-  onSaveToJson: () => void;
-  onExportSvg: () => void;
-  onExportToClipboard: () => void;
+  /** Export > PNG: the app draws it from the stage it holds. */
+  onExportPng: () => Promise<unknown>;
+  /** Export > Copy to clipboard: resolves with whether it was copied. */
+  onExportToClipboard: () => Promise<boolean>;
   onExportIntentChange?: (active: boolean) => void;
-  onGroup: () => void;
   onLoadFromJson: () => void;
   onLoadFromLibrary: () => void;
-  onMakeCopy: () => void;
-  onNewProject: () => void;
-  onRedo: () => void;
-  onReorder: (mode: ReorderMode) => void;
-  onRevert: () => void;
-  onSave: () => void;
-  onSaveFavorite: () => void;
-  onUndo: () => void;
-  onUngroup: () => void;
-  activeInspectorTab: InspectorTab;
-  panelCollapsed: boolean;
-  onInspectorTabChange: (tab: InspectorTab) => void;
-  itemCount: number;
-  favoriteCount: number;
   inspectorPanel?: ReactNode;
   inspectorPanelRef?: Ref<HTMLDivElement>;
 }
 
+// Flags of the selection the store's group and reorder actions work on: a
+// button and its shortcut agree. Each is a primitive, so a change elsewhere
+// in the store does not draw the toolbar again.
+function selectActionNodeIds(state: EditorStoreState) {
+  const { document, session } = state.editor;
+  return resolveActionNodeIds(document.nodes, session.selectedNodeIds);
+}
+const selectCanGroup = (state: EditorStoreState) =>
+  canGroupNodes(state.editor.document.nodes, selectActionNodeIds(state));
+const selectCanReorder = (state: EditorStoreState) =>
+  canReorderNodes(state.editor.document.nodes, selectActionNodeIds(state));
+function selectCanUngroup(state: EditorStoreState) {
+  const node = selectSelectedNode(state.editor.document, state.editor);
+  return node?.kind === 'group' && canUngroupNode(state.editor.document.nodes, node.id);
+}
+
+/** The top bar. It reads the editor, the library and the shell stores, and calls their actions. */
 export function Toolbar({
-  background,
-  canvas,
-  canDelete,
-  canUndo,
-  canRedo,
-  canGroup,
-  canReorder,
-  canRevert,
-  canSaveFavorite,
-  canUngroup,
-  hasUnsavedChanges,
-  canvasName,
-  onCanvasNameChange,
   canvasFocusActive,
   onCanvasFocusToggle,
-  favoriteStatusFading = false,
-  favoriteStatusMessage = null,
-  clipboardStatusFading = false,
-  clipboardStatusMessage = null,
-  onBackgroundChange,
-  onCanvasSizeChange,
-  onDelete,
-  onExport,
-  onSaveToJson,
-  onExportSvg,
+  onExportPng,
   onExportToClipboard,
   onExportIntentChange,
-  onGroup,
   onLoadFromJson,
   onLoadFromLibrary,
-  onMakeCopy,
-  onNewProject,
-  onRedo,
-  onReorder,
-  onRevert,
-  onSave,
-  onSaveFavorite,
-  onUndo,
-  onUngroup,
-  activeInspectorTab,
-  panelCollapsed,
-  onInspectorTabChange,
-  itemCount,
-  favoriteCount,
   inspectorPanel,
   inspectorPanelRef,
 }: ToolbarProps) {
-  const rootRef = useRef<HTMLElement | null>(null);
-  const canvasPopoverRef = useRef<HTMLDivElement | null>(null);
-  const canvasTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const exportPopoverRef = useRef<HTMLDivElement | null>(null);
-  const exportTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const [openMenu, setOpenMenu] = useState<'canvas' | 'export' | null>(null);
-  const [isExportHovered, setIsExportHovered] = useState(false);
-  const [isExportFocused, setIsExportFocused] = useState(false);
-  const canvasMenuId = useId();
-  const exportMenuId = useId();
-  const exportMenuOpen = openMenu === 'export';
+  const canvasName = useEditorStore((state) => state.editor.document.name);
+  const canUndo = useEditorStore((state) => selectCanUndo(state.editor.history));
+  const canRedo = useEditorStore((state) => selectCanRedo(state.editor.history));
+  const hasSelection = useEditorStore((state) => state.editor.session.selectedNodeIds.length > 0);
+  const canGroup = useEditorStore(selectCanGroup);
+  const canReorder = useEditorStore(selectCanReorder);
+  const canUngroup = useEditorStore(selectCanUngroup);
+  const onUndo = useEditorStore((state) => state.undo);
+  const onRedo = useEditorStore((state) => state.redo);
+  const onDelete = useEditorStore((state) => state.deleteSelectedNodes);
+  const onGroup = useEditorStore((state) => state.groupSelectedNodes);
+  const onUngroup = useEditorStore((state) => state.ungroupSelectedNode);
+  const onReorder = useEditorStore((state) => state.reorderSelectedNode);
+  const itemCount = useLayerCount();
+  const favoriteCount = useFavorites((state) => state.favorites.length);
+  const { hasUnsavedChanges } = useUnsavedChanges();
+  const autosave = useAppStatus(selectAutosaveIndicator);
+  const { tab: activeInspectorTab, collapsed: panelCollapsed } = useShellStore((state) => state.inspector);
+  const favoriteStatus = useStatusToast();
+  const clipboardStatus = useStatusToast();
+  const { message: favoriteStatusMessage, fading: favoriteStatusFading } = favoriteStatus;
+  const { message: clipboardStatusMessage, fading: clipboardStatusFading } = clipboardStatus;
 
-  useEffect(() => {
-    onExportIntentChange?.(isExportHovered || isExportFocused || exportMenuOpen);
-  }, [exportMenuOpen, isExportFocused, isExportHovered, onExportIntentChange]);
-
-  useEffect(() => () => onExportIntentChange?.(false), [onExportIntentChange]);
-
-  useEffect(() => {
-    if (!openMenu) {
-      return;
-    }
-
-    function handlePointerDown(event: PointerEvent) {
-      if (!(event.target instanceof Node) || rootRef.current?.contains(event.target)) {
-        return;
-      }
-      setOpenMenu(null);
-    }
-
-    document.addEventListener('pointerdown', handlePointerDown, true);
-    return () => document.removeEventListener('pointerdown', handlePointerDown, true);
-  }, [openMenu]);
-
-  useEffect(() => {
-    if (!openMenu) {
-      return;
-    }
-
-    const openPopoverRef = openMenu === 'export' ? exportPopoverRef : canvasPopoverRef;
-    const openTriggerRef = openMenu === 'export' ? exportTriggerRef : canvasTriggerRef;
-
-    // The menu's own controls, not the trigger button that opens it.
-    function isInsideOpenMenu(node: EventTarget | null) {
-      return (
-        node instanceof Node &&
-        node !== openTriggerRef.current &&
-        Boolean(openPopoverRef.current?.contains(node))
-      );
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setOpenMenu(null);
-        window.requestAnimationFrame(() => openTriggerRef.current?.focus());
-        return;
-      }
-
-      // Tab from a control inside the menu (canvas size fields, color picker)
-      // moves focus as usual; handleKeyUp closes the menu once focus has left it.
-      if (event.key === 'Tab' && !isInsideOpenMenu(event.target)) {
-        setOpenMenu(null);
-      }
-    }
-
-    function handleKeyUp(event: KeyboardEvent) {
-      if (event.key === 'Tab' && !isInsideOpenMenu(document.activeElement)) {
-        setOpenMenu(null);
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown, true);
-    document.addEventListener('keyup', handleKeyUp, true);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown, true);
-      document.removeEventListener('keyup', handleKeyUp, true);
-    };
-  }, [openMenu]);
-
-  function toggleMenu(menu: 'canvas' | 'export') {
-    setOpenMenu((current) => (current === menu ? null : menu));
-  }
-
-  function closeMenu() {
-    setOpenMenu(null);
-  }
-
-  function createMenuActionHandler(action: () => void) {
-    return () => {
-      closeMenu();
-      action();
-    };
-  }
+  const saveFavorite = () => {
+    saveSelectionAsFavorite()
+      .then((saved) => {
+        if (saved) {
+          favoriteStatus.show('Added to favorites');
+        }
+      })
+      .catch(reportFailure('Failed to save favorite'));
+  };
+  const copyToClipboard = () => {
+    onExportToClipboard()
+      .then((copied) => {
+        if (copied) {
+          clipboardStatus.show('Copied to clipboard');
+        }
+      })
+      .catch(reportFailure('Failed to copy to clipboard'));
+  };
 
   return (
-    <header ref={rootRef} className="top-toolbar">
+    <header className="top-toolbar">
       <div className="top-toolbar-row" role="toolbar" aria-label="Project toolbar">
         <div className="top-toolbar-status-anchor">
-          <div ref={exportPopoverRef} className={joinClassNames('top-toolbar-popover', exportMenuOpen && 'open')}>
-            <button
-              ref={exportTriggerRef}
-              type="button"
-              className="top-toolbar-button top-toolbar-control top-toolbar-button-export"
-              aria-controls={exportMenuId}
-              aria-expanded={exportMenuOpen}
-              aria-haspopup="true"
-              onClick={() => {
-                // Closing via click is the user signaling "I'm done." Drop the
-                // browser-default focus the click leaves behind so a subsequent
-                // mouse-leave actually clears the export-bounds cue.
-                if (exportMenuOpen) {
-                  exportTriggerRef.current?.blur();
-                }
-                toggleMenu('export');
-              }}
-              onMouseEnter={() => setIsExportHovered(true)}
-              onMouseLeave={() => setIsExportHovered(false)}
-              onFocus={() => setIsExportFocused(true)}
-              onBlur={() => setIsExportFocused(false)}
-            >
-              <span>Export</span>
-              <span className="top-toolbar-menu-caret" aria-hidden="true">▼</span>
-            </button>
-            {exportMenuOpen ? (
-              <ExportMenu
-                menuId={exportMenuId}
-                onExportPng={onExport}
-                onExportSvg={onExportSvg}
-                onExportToClipboard={onExportToClipboard}
-                createMenuActionHandler={createMenuActionHandler}
-              />
-            ) : null}
-          </div>
+          <ExportMenu
+            onExportPng={() => {
+              onExportPng().catch(reportFailure('Failed to export PNG'));
+            }}
+            onExportSvg={() => {
+              exportSvg().catch(reportFailure('Failed to export SVG'));
+            }}
+            onExportToClipboard={copyToClipboard}
+            onExportIntentChange={onExportIntentChange}
+          />
           {clipboardStatusMessage ? (
             <div
               className={
@@ -266,41 +139,9 @@ export function Toolbar({
           ) : null}
         </div>
 
-        <div ref={canvasPopoverRef} className={openMenu === 'canvas' ? 'top-toolbar-popover open' : 'top-toolbar-popover'}>
-          <button
-            ref={canvasTriggerRef}
-            type="button"
-            className="top-toolbar-button top-toolbar-control top-toolbar-menu-trigger"
-            aria-controls={canvasMenuId}
-            aria-expanded={openMenu === 'canvas'}
-            aria-haspopup="true"
-            onClick={() => toggleMenu('canvas')}
-          >
-            <span>Canvas</span>
-            <span className="top-toolbar-menu-caret" aria-hidden="true">▼</span>
-          </button>
-          {openMenu === 'canvas' ? (
-            <CanvasMenu
-              background={background}
-              canvas={canvas}
-              canRevert={canRevert}
-              canSave={hasUnsavedChanges}
-              menuId={canvasMenuId}
-              onBackgroundChange={onBackgroundChange}
-              onCanvasSizeChange={onCanvasSizeChange}
-              onLoadFromJson={onLoadFromJson}
-              onLoadFromLibrary={onLoadFromLibrary}
-              onMakeCopy={onMakeCopy}
-              onRevert={onRevert}
-              onSave={onSave}
-              onSaveToJson={onSaveToJson}
-              onNewProject={onNewProject}
-              createMenuActionHandler={createMenuActionHandler}
-            />
-          ) : null}
-        </div>
+        <CanvasMenu onLoadFromJson={onLoadFromJson} onLoadFromLibrary={onLoadFromLibrary} />
 
-        <CanvasNameField name={canvasName} onChange={onCanvasNameChange} />
+        <CanvasNameField name={canvasName} onChange={setCanvasName} />
         {hasUnsavedChanges ? (
           <span
             className="top-toolbar-dirty-dot"
@@ -310,6 +151,7 @@ export function Toolbar({
             title="Unsaved changes"
           />
         ) : null}
+        <AutosaveStatus state={autosave} />
 
         <div className="top-toolbar-section-divider" aria-hidden="true" />
 
@@ -343,7 +185,7 @@ export function Toolbar({
             label="Delete"
             shortcut="Del"
             onClick={onDelete}
-            disabled={!canDelete}
+            disabled={!hasSelection}
             icon={<Cross2Icon width={16} height={16} />}
           />
           <ToolbarActionButton
@@ -363,8 +205,8 @@ export function Toolbar({
           <div className="top-toolbar-status-anchor">
             <ToolbarActionButton
               label="Save as favorite"
-              onClick={onSaveFavorite}
-              disabled={!canSaveFavorite}
+              onClick={saveFavorite}
+              disabled={!hasSelection}
               icon={<StarFilledIcon width={16} height={16} />}
             />
             {favoriteStatusMessage ? (
@@ -433,7 +275,7 @@ export function Toolbar({
                     isConnected && 'active',
                     isConnected && 'connected',
                   )}
-                  onClick={() => onInspectorTabChange(tab)}
+                  onClick={() => toggleInspectorTab(tab)}
                 >
                   <span>{tab === 'properties' ? 'Properties' : tab === 'layers' ? 'Layers' : 'Favorites'}</span>
                   {tab === 'layers' && <span className="top-toolbar-inspector-badge">{itemCount}</span>}

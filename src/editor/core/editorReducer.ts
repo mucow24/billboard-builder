@@ -1,15 +1,6 @@
-import {
-  createDefaultProjectDocument,
-  createEllipseItem,
-  createLineItem,
-  createNgonItem,
-  createPolygonItem,
-  createRectangleItem,
-  createTextItem,
-} from '../document/documentDefaults';
 import { normalizeCanvasDimension, normalizeProjectDocument } from '../document/documentNormalizer';
-import { drawnFontFamiliesOf } from '../fonts/boldWeight';
-import { fontEntriesForFile } from '../fonts/fontModel';
+import { drawnFontFamiliesOf } from '../document/boldWeight';
+import { keepIfSame } from '../document/keepIdentity';
 import { isStraightLine } from '../document/polygonVertices';
 import {
   collectLeafItems,
@@ -27,31 +18,32 @@ import {
   updateItemNode,
 } from '../document/sceneGraph';
 import type {
-  CanvasItem,
-  CanvasLeafKind,
   DocumentFontReference,
-  EditorCommand,
   ProjectDocument,
   UploadedFont,
 } from '../document/documentTypes';
 import {
-  createDefaultEditorState,
   createDefaultHistoryState,
   createDefaultSessionState,
   type EditorState,
   type SessionState,
 } from './editorState';
 import { normalizeSelectionForNodes } from './selectionOps';
-import {
-  toEditorAction,
-  type DocumentAction,
-  type DocumentCommand,
-  type EditorAction,
-  type InteractionAction,
-  type SelectionAction,
-  type SessionAction,
-  type TransactionAction,
-} from './editorActions';
+import type { EditorAction, TransactionStep } from './editorActions';
+
+type SelectionAction = Extract<EditorAction, { type: 'select_nodes' }>;
+type SessionAction = Extract<
+  EditorAction,
+  { type: 'set_active_tool' | 'set_available_fonts' | 'set_missing_font_families' | 'set_selected_polygon_vertex' }
+>;
+type HistoryAction = Extract<EditorAction, { type: 'undo' | 'redo' }>;
+type InteractionAction = Extract<EditorAction, { type: 'begin_interaction' | 'commit_interaction' }>;
+type TransactionAction = Extract<EditorAction, { type: 'transaction' }>;
+/** Every other action changes the document. */
+type DocumentAction = Exclude<
+  EditorAction,
+  SelectionAction | SessionAction | HistoryAction | InteractionAction | TransactionAction
+>;
 
 function normalizeSelectionForDocument(
   selectedNodeIds: string[],
@@ -87,27 +79,14 @@ function isFontReferenced(
   );
 }
 
-export function applyDocumentCommand(
-  document: ProjectDocument,
-  command: DocumentCommand
-): ProjectDocument {
-  return applyDocumentCommandWithEffects(document, command).nextDocument;
-}
-
 function applyDocumentCommandWithEffects(
   document: ProjectDocument,
-  command: DocumentCommand
+  command: DocumentAction
 ): DocumentCommandResult {
   const currentDocument = normalizeProjectDocument(document);
   let result: DocumentCommandResult;
 
   switch (command.type) {
-    case 'add_node':
-      result = {
-        nextDocument: replaceDocumentNodes(currentDocument, [...currentDocument.nodes, command.item]),
-        selectionOverride: [command.item.id],
-      };
-      break;
     case 'insert_nodes':
       result = {
         nextDocument: replaceDocumentNodes(
@@ -193,14 +172,6 @@ function applyDocumentCommandWithEffects(
         },
       };
       break;
-    case 'reorder_node':
-      result = {
-        nextDocument: replaceDocumentNodes(
-          currentDocument,
-          reorderNodes(currentDocument.nodes, [command.nodeId], command.mode)
-        ),
-      };
-      break;
     case 'reorder_nodes':
       result = {
         nextDocument: replaceDocumentNodes(
@@ -229,33 +200,22 @@ function applyDocumentCommandWithEffects(
       break;
     case 'load_document':
       result = {
-        nextDocument: normalizeProjectDocument(command.document as ProjectDocument),
+        nextDocument: normalizeProjectDocument(command.document),
+      };
+      break;
+    case 'replace_document':
+      result = {
+        nextDocument: normalizeProjectDocument(command.document),
+        selectionOverride: [],
       };
       break;
   }
 
+  // A command that changed nothing gives back the document it was given.
   return {
     ...result,
-    nextDocument: normalizeProjectDocument(result.nextDocument),
+    nextDocument: keepIfSame(document, normalizeProjectDocument(result.nextDocument)),
   };
-}
-
-/**
- * Adds a registered font file to the font list, as every entry the font loader
- * registered it as: a Bold file is also its family's "<Family> Bold" entry
- * (`fontEntriesForFile`).
- */
-function registerAvailableFont(session: SessionState, font: UploadedFont): SessionState {
-  const added = fontEntriesForFile(font).filter(
-    (entry) =>
-      !session.availableFonts.some(
-        (available) =>
-          available.family === entry.family && available.sourceName === entry.sourceName
-      )
-  );
-  return added.length === 0
-    ? session
-    : { ...session, availableFonts: [...session.availableFonts, ...added] };
 }
 
 function applyDocumentSelectionEffects(
@@ -272,11 +232,17 @@ function applyDocumentSelectionEffects(
 }
 
 /**
- * Whether two documents hold the same values. Commands rebuild the document
- * even when they change nothing (the normalizer copies it), so identity cannot
- * tell an edit that left everything as it was, such as the preset that is
- * already selected or typing that ends at the text it started from. Such an
- * edit records no undo step. A key set to `undefined` equals a missing one.
+ * Whether two documents hold the same values. A command that changes nothing
+ * returns the document it was given, but identity cannot tell an edit that
+ * went somewhere and came back, such as typing that ends at the text it
+ * started from, or a transaction whose steps undo each other. Such an edit
+ * records no undo step. A key set to `undefined` equals a missing one.
+ *
+ * Not `isSameValue` (`document/keepIdentity.ts`), which decides whether the
+ * normalizer and the scene-graph operations may hand back the old object: that
+ * one counts key order and a key holding `undefined`, and tells 0 from -0;
+ * this one does none of the three. So an edit that only reorders keys makes a
+ * new object but no undo step. Merging the two would change one or the other.
  */
 function sameValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -300,14 +266,8 @@ function sameValue(a: unknown, b: unknown): boolean {
   return true;
 }
 
-function isHistoryWorthyDocumentCommand(command: DocumentCommand): boolean {
+function isHistoryWorthyDocumentCommand(command: DocumentAction): boolean {
   return command.type !== 'register_font';
-}
-
-function containsHistoryWorthyDocumentAction(actions: Array<DocumentAction | SelectionAction | SessionAction>): boolean {
-  return actions.some(
-    (action) => action.family === 'document' && isHistoryWorthyDocumentCommand(action.command)
-  );
 }
 
 function reduceDocumentAction(
@@ -315,10 +275,10 @@ function reduceDocumentAction(
   action: DocumentAction,
   options: { suppressHistory?: boolean } = {}
 ): EditorState {
-  const commandResult = applyDocumentCommandWithEffects(state.document, action.command);
+  const commandResult = applyDocumentCommandWithEffects(state.document, action);
   const nextSession = applyDocumentSelectionEffects(state.session, commandResult);
 
-  if (!options.suppressHistory && action.command.type === 'load_document') {
+  if (action.type === 'load_document') {
     return {
       document: commandResult.nextDocument,
       session: { ...createDefaultSessionState(), availableFonts: state.session.availableFonts },
@@ -336,7 +296,7 @@ function reduceDocumentAction(
     history:
       options.suppressHistory ||
       suppressForInteraction ||
-      !isHistoryWorthyDocumentCommand(action.command) ||
+      !isHistoryWorthyDocumentCommand(action) ||
       sameValue(state.document, commandResult.nextDocument)
         ? state.history
         : {
@@ -351,12 +311,7 @@ function reduceSelectionAction(state: EditorState, action: SelectionAction): Edi
     ...state,
     session: {
       ...state.session,
-      selectedNodeIds: normalizeSelectionForDocument(
-        action.command.type === 'select_nodes'
-          ? action.command.nodeIds
-          : [],
-        state.document
-      ),
+      selectedNodeIds: normalizeSelectionForDocument(action.nodeIds, state.document),
     },
   };
 }
@@ -368,20 +323,15 @@ function reduceSessionAction(state: EditorState, action: SessionAction): EditorS
         ...state,
         session: { ...state.session, activeTool: action.tool },
       };
-    case 'register_available_font':
-      return {
-        ...state,
-        session: registerAvailableFont(state.session, action.font),
-      };
+    case 'set_available_fonts':
+      // The font registry's list (`fontList`), replaced whole when it changes.
+      return action.fonts === state.session.availableFonts
+        ? state
+        : { ...state, session: { ...state.session, availableFonts: action.fonts } };
     case 'set_missing_font_families':
       return {
         ...state,
         session: { ...state.session, missingFontFamilies: action.families },
-      };
-    case 'set_export_scale':
-      return {
-        ...state,
-        session: { ...state.session, exportScale: action.scale },
       };
     case 'set_selected_polygon_vertex':
       return {
@@ -391,39 +341,46 @@ function reduceSessionAction(state: EditorState, action: SessionAction): EditorS
   }
 }
 
-function reduceTransactionAction(state: EditorState, action: TransactionAction): EditorState {
-  const nextState = action.actions.reduce<EditorState>((currentState, currentAction) => {
-    switch (currentAction.family) {
-      case 'document':
-        return reduceDocumentAction(currentState, currentAction, { suppressHistory: true });
-      case 'selection':
-        return reduceSelectionAction(currentState, currentAction);
-      case 'session':
-        return reduceSessionAction(currentState, currentAction);
-    }
-  }, state);
-
-  const historyMode = action.historyMode ?? 'single';
-  if (historyMode === 'none') {
-    return nextState;
+/**
+ * One action that is not a history, interaction or transaction action; a
+ * document change records no undo step of its own with `suppressHistory`.
+ * `historyWorthy` says whether it is a document change worth an undo step.
+ */
+function reduceStep(
+  state: EditorState,
+  action: TransactionStep | Extract<EditorAction, { type: 'load_document' }>,
+  options: { suppressHistory?: boolean } = {}
+): { state: EditorState; historyWorthy: boolean } {
+  switch (action.type) {
+    case 'select_nodes':
+      return { state: reduceSelectionAction(state, action), historyWorthy: false };
+    case 'set_active_tool':
+    case 'set_available_fonts':
+    case 'set_missing_font_families':
+    case 'set_selected_polygon_vertex':
+      return { state: reduceSessionAction(state, action), historyWorthy: false };
+    default:
+      return {
+        state: reduceDocumentAction(state, action, options),
+        historyWorthy: isHistoryWorthyDocumentCommand(action),
+      };
   }
+}
 
-  if (historyMode === 'reset') {
-    return {
-      ...nextState,
-      history: createDefaultHistoryState(),
-      interactionSnapshot: null,
-    };
+function reduceTransactionAction(state: EditorState, action: TransactionAction): EditorState {
+  let nextState = state;
+  let historyWorthy = false;
+  for (const step of action.actions) {
+    const result = reduceStep(nextState, step, { suppressHistory: true });
+    nextState = result.state;
+    historyWorthy ||= result.historyWorthy;
   }
 
   if (state.interactionSnapshot !== null) {
     return nextState;
   }
 
-  if (
-    !containsHistoryWorthyDocumentAction(action.actions) ||
-    sameValue(state.document, nextState.document)
-  ) {
+  if (!historyWorthy || sameValue(state.document, nextState.document)) {
     return nextState;
   }
 
@@ -438,14 +395,14 @@ function reduceTransactionAction(state: EditorState, action: TransactionAction):
 
 function reduceInteractionAction(state: EditorState, action: InteractionAction): EditorState {
   switch (action.type) {
-    case 'begin': {
+    case 'begin_interaction': {
       // Double-begin guard: if already mid-interaction, keep the original snapshot.
       if (state.interactionSnapshot !== null) {
         return state;
       }
       return { ...state, interactionSnapshot: state.document };
     }
-    case 'commit': {
+    case 'commit_interaction': {
       const snapshot = state.interactionSnapshot;
       if (snapshot === null) {
         return state;
@@ -461,24 +418,6 @@ function reduceInteractionAction(state: EditorState, action: InteractionAction):
           past: [...state.history.past, snapshot],
           future: [],
         },
-      };
-    }
-    case 'cancel': {
-      const snapshot = state.interactionSnapshot;
-      if (snapshot === null) {
-        return state;
-      }
-      return {
-        ...state,
-        document: snapshot,
-        session: {
-          ...state.session,
-          selectedNodeIds: normalizeSelectionForDocument(
-            state.session.selectedNodeIds,
-            snapshot
-          ),
-        },
-        interactionSnapshot: null,
       };
     }
   }
@@ -595,7 +534,9 @@ export function reduceEditorState(state: EditorState, action: EditorAction): Edi
   const next = reduceEditorStateForAction(state, action);
   return reconcilePolygonVertexSelection(
     reconcileFontReferences(
-      action.family === 'history' ? dropVertexSelectionOnCountChange(state, next) : next
+      action.type === 'undo' || action.type === 'redo'
+        ? dropVertexSelectionOnCountChange(state, next)
+        : next
     )
   );
 }
@@ -623,103 +564,68 @@ function dropVertexSelectionOnCountChange(previous: EditorState, next: EditorSta
 }
 
 function reduceEditorStateForAction(state: EditorState, action: EditorAction): EditorState {
-  switch (action.family) {
-    case 'document':
-      return reduceDocumentAction(state, action);
-    case 'selection':
-      return reduceSelectionAction(state, action);
-    case 'session':
-      return reduceSessionAction(state, action);
+  switch (action.type) {
     case 'transaction':
       return reduceTransactionAction(state, action);
-    case 'interaction':
+    case 'begin_interaction':
+    case 'commit_interaction':
       return reduceInteractionAction(state, action);
-    case 'history':
-      // Undo/redo while mid-interaction would corrupt the snapshot's meaning —
-      // silently ignore so the drag can complete normally.
-      if (state.interactionSnapshot !== null && (action.type === 'undo' || action.type === 'redo')) {
+    case 'undo':
+    case 'redo':
+      return reduceHistoryAction(state, action);
+    default:
+      return reduceStep(state, action).state;
+  }
+}
+
+function reduceHistoryAction(state: EditorState, action: HistoryAction): EditorState {
+  // Undo/redo while mid-interaction would corrupt the snapshot's meaning —
+  // silently ignore so the drag can complete normally.
+  if (state.interactionSnapshot !== null) {
+    return state;
+  }
+  switch (action.type) {
+    case 'undo': {
+      const previousDocument = state.history.past.at(-1);
+      if (!previousDocument) {
         return state;
       }
-      switch (action.type) {
-        case 'undo': {
-          const previousDocument = state.history.past.at(-1);
-          if (!previousDocument) {
-            return state;
-          }
-          return {
-            ...state,
-            document: previousDocument,
-            session: {
-              ...state.session,
-              selectedNodeIds: normalizeSelectionForDocument(
-                state.session.selectedNodeIds,
-                previousDocument
-              ),
-            },
-            history: {
-              past: state.history.past.slice(0, -1),
-              future: [state.document, ...state.history.future],
-            },
-          };
-        }
-        case 'redo': {
-          const nextDocument = state.history.future[0];
-          if (!nextDocument) {
-            return state;
-          }
-          return {
-            ...state,
-            document: nextDocument,
-            session: {
-              ...state.session,
-              selectedNodeIds: normalizeSelectionForDocument(
-                state.session.selectedNodeIds,
-                nextDocument
-              ),
-            },
-            history: {
-              past: [...state.history.past, state.document],
-              future: state.history.future.slice(1),
-            },
-          };
-        }
-        case 'reset_editor':
-          return createDefaultEditorState(createDefaultProjectDocument());
+      return {
+        ...state,
+        document: previousDocument,
+        session: {
+          ...state.session,
+          selectedNodeIds: normalizeSelectionForDocument(
+            state.session.selectedNodeIds,
+            previousDocument
+          ),
+        },
+        history: {
+          past: state.history.past.slice(0, -1),
+          future: [state.document, ...state.history.future],
+        },
+      };
+    }
+    case 'redo': {
+      const nextDocument = state.history.future[0];
+      if (!nextDocument) {
+        return state;
       }
+      return {
+        ...state,
+        document: nextDocument,
+        session: {
+          ...state.session,
+          selectedNodeIds: normalizeSelectionForDocument(
+            state.session.selectedNodeIds,
+            nextDocument
+          ),
+        },
+        history: {
+          past: [...state.history.past, state.document],
+          future: state.history.future.slice(1),
+        },
+      };
+    }
   }
 }
-
-export function createItemForKind(
-  // 'line' is not a kind of its own: it creates an open polygon.
-  kind: Exclude<CanvasLeafKind, 'image' | 'generator'> | 'line',
-  x: number,
-  y: number
-): CanvasItem {
-  const position = { x, y };
-  switch (kind) {
-    case 'text':
-      return createTextItem(position);
-    case 'rectangle':
-      return createRectangleItem(position);
-    case 'ellipse':
-      return createEllipseItem(position);
-    case 'ngon':
-      return createNgonItem(position);
-    case 'polygon':
-      return createPolygonItem(position);
-    case 'line':
-      return createLineItem(position);
-  }
-}
-
-export function ensureFontRegistered(
-  document: ProjectDocument,
-  font: DocumentFontReference
-): ProjectDocument {
-  return applyDocumentCommand(document, { type: 'register_font', font });
-}
-
-export function applyEditorCommand(document: ProjectDocument, command: EditorCommand): ProjectDocument {
-  return reduceEditorState(createDefaultEditorState(document), toEditorAction(command)).document;
-}
-

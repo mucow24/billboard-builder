@@ -1,44 +1,18 @@
 import type { CanvasItem } from '../../document/documentTypes';
-import { isLineItem } from '../../document/polygonVertices';
-import {
-  localToStage,
-  RESIZE_HANDLE_NAMES,
-} from '../interactionGeometry';
-import { normalizeRectFromPoints, rotateGroupPointerDelta } from '../interactionSession';
-import {
-  getGroupResizeFrame,
-  getRenderBox,
-  getSelectionFrameForRotation,
-} from '../transformGeometry';
+import { handlePointsForBox, RESIZE_HANDLE_NAMES } from '../../geometry/handles';
+import { rotateGroupPointerDelta, type InteractionSession } from '../interaction/interactionSession';
+import { getGroupResizeFrame } from '../interaction/groupTransforms';
+import { constrain } from '../interaction/modifiers';
+import { getSelectionFrameForRotation } from '../interaction/selectionGeometry';
+import type { CropMode } from '../interaction/cropDrag';
 import {
   getCanvasOverlayMetrics,
-  getResizeHandleViewportRects,
+  getGroupTransformBox,
   getShapeOverlayHandlePoints,
-  getViewportHandleRect,
-  hasTransformBox,
-} from './overlayGeometry';
-
-interface RotationSession {
-  bounds: { x: number; y: number; width: number; height: number };
-  currentPointer: { x: number; y: number };
-  frameRotation: number;
-  pointerStart: { x: number; y: number };
-  previewItems: CanvasItem[];
-}
-
-interface GroupResizeSession extends RotationSession {
-  handle: string;
-  lockRatio?: boolean;
-}
+} from './overlays/overlayGeometry';
 
 interface StageViewportAdapter {
   toViewportPoint: (point: { x: number; y: number }) => { x: number; y: number };
-  toViewportRect: (rect: {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  }) => { left: number; top: number; width: number; height: number };
 }
 
 function getGroupOverlayFrame(params: {
@@ -47,63 +21,36 @@ function getGroupOverlayFrame(params: {
     bounds: { x: number; y: number; width: number; height: number };
     rotation: number;
   } | null;
-  session: {
-    kind: string;
-    bounds?: { x: number; y: number; width: number; height: number };
-    currentPointer?: { x: number; y: number };
-    frameRotation?: number;
-    handle?: string;
-    lockRatio?: boolean;
-    pointerStart?: { x: number; y: number };
-    previewItems?: CanvasItem[];
-    shiftConstrain?: boolean;
-  } | null;
+  session: InteractionSession | null;
 }) {
-  const baseGroupFrame =
+  const { session } = params;
+  switch (session?.kind) {
+    case 'group-rotate':
+      return getSelectionFrameForRotation(
+        session.previewItems,
+        session.frameRotation +
+          rotateGroupPointerDelta(
+            session.bounds,
+            session.pointerStart,
+            session.currentPointer,
+            constrain(session.modifiers),
+          ),
+      );
+    case 'group-drag':
+      return getSelectionFrameForRotation(session.previewItems, session.frameRotation);
+    case 'group-resize':
+      return getGroupResizeFrame(
+        session.bounds,
+        session.handle,
+        session.currentPointer,
+        session.frameRotation,
+        session.lockRatio,
+      );
+  }
+  return (
     params.renderedSelectionFrame ??
-    (params.renderedGroupBounds
-      ? { bounds: params.renderedGroupBounds, rotation: 0 }
-      : null);
-  const rotationSession =
-    params.session?.kind === 'group-rotate' ? (params.session as RotationSession) : null;
-  const dragSession =
-    params.session?.kind === 'group-drag' ? (params.session as RotationSession) : null;
-  const resizeSession =
-    params.session?.kind === 'group-resize'
-      ? (params.session as GroupResizeSession)
-      : null;
-
-  if (rotationSession) {
-    return getSelectionFrameForRotation(
-      rotationSession.previewItems,
-      rotationSession.frameRotation +
-        rotateGroupPointerDelta(
-          rotationSession.bounds,
-          rotationSession.pointerStart,
-          rotationSession.currentPointer,
-          Boolean(params.session?.shiftConstrain),
-        ),
-    );
-  }
-
-  if (dragSession) {
-    return getSelectionFrameForRotation(
-      dragSession.previewItems,
-      dragSession.frameRotation,
-    );
-  }
-
-  if (resizeSession) {
-    return getGroupResizeFrame(
-      resizeSession.bounds,
-      resizeSession.handle as never,
-      resizeSession.currentPointer,
-      resizeSession.frameRotation,
-      resizeSession.lockRatio,
-    );
-  }
-
-  return baseGroupFrame;
+    (params.renderedGroupBounds ? { bounds: params.renderedGroupBounds, rotation: 0 } : null)
+  );
 }
 
 export function buildStageDerivedState(params: {
@@ -121,26 +68,12 @@ export function buildStageDerivedState(params: {
    * or group, or a marquee is still selecting it.
    */
   hideTransformHandles?: boolean;
-  cropSession?: {
-    previewItem: CanvasItem;
-    fullImageItem: CanvasItem;
-  } | null;
-  session: {
-    kind: string;
-    currentPointer?: { x: number; y: number };
-    frameRotation?: number;
-    handle?: string;
-    lockRatio?: boolean;
-    pointerStart?: { x: number; y: number };
-    previewItem?: CanvasItem;
-    previewItems?: CanvasItem[];
-    tool?: string;
-    bounds?: { x: number; y: number; width: number; height: number };
-  } | null;
+  cropMode: CropMode | null;
+  session: InteractionSession | null;
   zoom: number;
   viewport: StageViewportAdapter;
 }) {
-  const cropSession = params.cropSession ?? null;
+  const { cropMode } = params;
   const overlayMetrics = getCanvasOverlayMetrics(params.zoom);
   const groupOverlayFrame = getGroupOverlayFrame({
     renderedGroupBounds: params.renderedGroupBounds,
@@ -148,131 +81,50 @@ export function buildStageDerivedState(params: {
     session: params.session,
   });
   const hideTransformHandles = params.hideTransformHandles ?? false;
-  const selectedShapeHandleRects =
-    !cropSession &&
-    !hideTransformHandles &&
-    params.renderedSelectedItems.length <= 1 &&
-    params.selectedRenderedItem &&
-    // Polygons and bent lines get the resize box in addition to their vertex
-    // handles; only a straight line (endpoint handles) opts out of it.
-    hasTransformBox(params.selectedRenderedItem)
-      ? getResizeHandleViewportRects(
-          getShapeOverlayHandlePoints(params.selectedRenderedItem, params.zoom),
-          params.viewport.toViewportPoint,
-        )
-      : null;
-  // A line is an open polygon; its two ends are its first and last vertex.
-  const selectedLine =
-    params.selectedRenderedItem && isLineItem(params.selectedRenderedItem)
-      ? params.selectedRenderedItem
-      : null;
-  const selectedLineHandleRects =
-    !cropSession &&
-    !hideTransformHandles &&
-    params.renderedSelectedItems.length <= 1 &&
-    selectedLine
-      ? {
-          start: getViewportHandleRect(
-            params.viewport.toViewportPoint(selectedLine.vertices[0]),
-          ),
-          end: getViewportHandleRect(
-            params.viewport.toViewportPoint(
-              selectedLine.vertices[selectedLine.vertices.length - 1],
-            ),
-          ),
-        }
-      : null;
-  const marqueeViewportRect =
-    params.session?.kind === 'marquee' &&
-    params.session.pointerStart &&
-    params.session.currentPointer
-      ? (() => {
-          const rect = normalizeRectFromPoints(
-            params.session.pointerStart,
-            params.session.currentPointer,
-          );
-          return params.viewport.toViewportRect(rect);
-        })()
-      : null;
-  const groupOverlayViewportRect = groupOverlayFrame
-    ? params.viewport.toViewportRect(groupOverlayFrame.bounds)
+  const groupHandlePoints = groupOverlayFrame && !hideTransformHandles
+    ? handlePointsForBox(getGroupTransformBox(groupOverlayFrame), overlayMetrics.rotateHandleOffset)
     : null;
-  const selectedItemViewportRect =
-    params.renderedSelectedItems.length <= 1 && params.selectedRenderedItem
-      ? params.viewport.toViewportRect(getRenderBox(params.selectedRenderedItem))
-      : null;
-  const groupHandleViewportPoints = groupOverlayFrame && !hideTransformHandles
+  const groupHandleViewportPoints = groupHandlePoints
     ? Object.fromEntries(
-        RESIZE_HANDLE_NAMES.map((handle) => {
-          const width = groupOverlayFrame.bounds.width;
-          const height = groupOverlayFrame.bounds.height;
-          const localPoint = {
-            x: handle.includes('left')
-              ? -width / 2
-              : handle.includes('right')
-                ? width / 2
-                : 0,
-            y: handle.includes('top')
-              ? -height / 2
-              : handle.includes('bottom')
-                ? height / 2
-                : 0,
-          };
-          const center = {
-            x: groupOverlayFrame.bounds.x + width / 2,
-            y: groupOverlayFrame.bounds.y + height / 2,
-          };
-          return [
-            handle,
-            params.viewport.toViewportPoint(
-              localToStage(localPoint, center, groupOverlayFrame.rotation),
-            ),
-          ] as const;
-        }),
+        RESIZE_HANDLE_NAMES.map((handle) => [
+          handle,
+          params.viewport.toViewportPoint(groupHandlePoints[handle]),
+        ] as const),
       )
     : null;
-  const groupRotaterViewportPoint = groupOverlayFrame && !hideTransformHandles
-    ? params.viewport.toViewportPoint(
-        localToStage(
-          { x: 0, y: -(groupOverlayFrame.bounds.height / 2) - overlayMetrics.rotateHandleOffset },
-          {
-            x: groupOverlayFrame.bounds.x + groupOverlayFrame.bounds.width / 2,
-            y: groupOverlayFrame.bounds.y + groupOverlayFrame.bounds.height / 2,
-          },
-          groupOverlayFrame.rotation,
-        ),
-      )
+  const groupRotaterViewportPoint = groupHandlePoints
+    ? params.viewport.toViewportPoint(groupHandlePoints.rotater)
     : null;
-  const cropHandleViewportPoints = cropSession
+  const cropHandleViewportPoints = cropMode
     ? Object.fromEntries(
         RESIZE_HANDLE_NAMES.map((handle) => [
           handle,
           params.viewport.toViewportPoint(
             getShapeOverlayHandlePoints(
-              cropSession.previewItem as CanvasItem,
+              cropMode.previewItem,
               params.zoom,
             )[handle],
           ),
         ]),
       )
     : null;
-  const cropFullImageHandleViewportPoints = cropSession
+  const cropFullImageHandleViewportPoints = cropMode
     ? Object.fromEntries(
         RESIZE_HANDLE_NAMES.map((handle) => [
           handle,
           params.viewport.toViewportPoint(
             getShapeOverlayHandlePoints(
-              cropSession.fullImageItem as CanvasItem,
+              cropMode.fullImageItem,
               params.zoom,
             )[handle],
           ),
         ]),
       )
     : null;
-  const cropFullImageRotaterViewportPoint = cropSession
+  const cropFullImageRotaterViewportPoint = cropMode
     ? params.viewport.toViewportPoint(
         getShapeOverlayHandlePoints(
-          cropSession.fullImageItem as CanvasItem,
+          cropMode.fullImageItem,
           params.zoom,
         ).rotater,
       )
@@ -284,12 +136,7 @@ export function buildStageDerivedState(params: {
     cropHandleViewportPoints,
     groupHandleViewportPoints,
     groupOverlayFrame,
-    groupOverlayViewportRect,
     groupRotaterViewportPoint,
-    marqueeViewportRect,
-    selectedItemViewportRect,
-    selectedLineHandleRects,
-    selectedShapeHandleRects,
-    showGroupInteractionHooks: params.renderedSelectedItems.length > 1 && params.activeTool === 'select',
+    showGroupSelection: params.renderedSelectedItems.length > 1 && params.activeTool === 'select',
   };
 }

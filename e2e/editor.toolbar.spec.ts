@@ -1,42 +1,34 @@
 import path from 'node:path';
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
 import {
-  canvasPointsToPage,
-  chooseCanvasPreset,
-  clickEmptyCanvas,
-  clickItem,
-  clickToolbarPopoverItem,
-  createGroupNodeFixture,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
-  dragEmptyCanvas,
-  openEditorWithSavedCanvas,
-  openFreshEditor,
+} from './support/fixtures';
+import { openEditorWithSavedCanvas, openFreshEditor } from './support/startup';
+import { clickEmptyCanvas, clickItem, dragEmptyCanvas } from './support/canvas';
+import {
+  chooseCanvasPreset,
+  clickToolbarPopoverItem,
   openLayersTab,
   openPropertiesTab,
   openToolbarPopover,
-  saveAndReadProject,
-  startProjectFileChooser,
-  uploadProject,
-} from './support/editor';
+} from './support/panels';
+import { saveAndReadProject, startProjectFileChooser, uploadProject } from './support/files';
+import { canvasPointsToPage } from './support/harness';
 
 // The largest difference in any colour channel between two same-sized PNGs.
 async function maxChannelDifference(page: Page, a: Buffer, b: Buffer): Promise<number> {
   return page.evaluate(
     async ([first, second]) => {
       const decode = async (base64: string) => {
-        const img = new Image();
-        img.src = `data:image/png;base64,${base64}`;
-        await img.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = img.naturalWidth;
-        canvas.height = img.naturalHeight;
-        const ctx = canvas.getContext('2d')!;
-        ctx.drawImage(img, 0, 0);
+        const ctx = await window.__bbDecodeImage!(`data:image/png;base64,${base64}`);
+        const canvas = ctx.canvas;
         return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
       };
       const [pixelsA, pixelsB] = await Promise.all([decode(first!), decode(second!)]);
@@ -99,7 +91,7 @@ test.describe('editor toolbar flows', () => {
 
   // The canvas is whole pixels, at most 16384 on a side: past that the editor's
   // own drawing grows with the area until the page stops responding.
-  test('rounds a typed canvas size to whole pixels and caps it at 16384', async ({ page }) => {
+  test('PI-24 rounds a typed canvas size to whole pixels and caps it at 16384', async ({ page }) => {
     await openFreshEditor(page);
     await chooseCanvasPreset(page, '1024 x 1024');
     const width = page.getByLabel('Canvas width');
@@ -117,7 +109,7 @@ test.describe('editor toolbar flows', () => {
     expect(saved.canvas).toMatchObject({ width: 641, height: 16384 });
   });
 
-  test('opens a saved canvas with a huge or fractional size at the capped, whole size', async ({ page }) => {
+  test('PI-24 opens a saved canvas with a huge or fractional size at the capped, whole size', async ({ page }) => {
     await openEditorWithSavedCanvas(page, {
       ...createProjectDocument([createRectangleFixture({ id: 'huge-canvas-rect' })]),
       canvas: { width: 1e6, height: 480.4 },
@@ -230,7 +222,7 @@ test.describe('editor toolbar flows', () => {
     await expect(undoButton).toBeDisabled();
   });
 
-  test('shows the export-bounds cue over the items outside the canvas, never over the canvas or the selection', async ({ page }) => {
+  test('FL-10 shows the export-bounds cue over the items outside the canvas, never over the canvas or the selection', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -373,7 +365,6 @@ test.describe('editor toolbar flows', () => {
       y: 140,
       width: 180,
       height: 120,
-      zIndex: 0,
     });
     const second = createRectangleFixture({
       id: 'toolbar-second',
@@ -383,7 +374,6 @@ test.describe('editor toolbar flows', () => {
       height: 120,
       fill: '#0ea5e9',
       stroke: '#0369a1ff',
-      zIndex: 1,
     });
 
     await openFreshEditor(page);
@@ -488,7 +478,6 @@ test.describe('editor toolbar flows', () => {
             y: 180,
             width: 200,
             height: 120,
-            zIndex: 0,
           }),
         ],
         {

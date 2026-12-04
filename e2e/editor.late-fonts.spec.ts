@@ -1,21 +1,14 @@
 import fs from 'node:fs/promises';
 
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
-import {
-  captureDownload,
-  clickItem,
-  clickToolbarPopoverItem,
-  createProjectDocument,
-  createTextFixture,
-  gotoEditor,
-  holdBundledFonts,
-  openPropertiesTab,
-  readStageDebug,
-  uploadProject,
-  waitForEditor,
-  waitForBundledFonts,
-} from './support/editor';
+import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { gotoEditor, holdBundledFonts, waitForBundledFonts, waitForEditor } from './support/startup';
+import { clickItem } from './support/canvas';
+import { clickToolbarPopoverItem, openPropertiesTab } from './support/panels';
+import { captureDownload, uploadProject } from './support/files';
+import { readState } from './support/harness';
 import { bundledFontPath, fontRequestPattern, hasFontFamily, waitForFontFamily } from './support/fonts';
 import { expectPersistedCanvasFontFiles, uploadNamedFontFromPath } from './support/persistence';
 
@@ -55,7 +48,6 @@ function layer(index: number, name: string, overrides: Record<string, unknown>):
     item: createTextFixture({
       id: `late-font-layer-${index}`,
       name,
-      zIndex: index + 1,
       x: cell.x + 120,
       y: cell.y + 60,
       width: 240,
@@ -88,7 +80,7 @@ const controlLayer = (index: number) =>
   layer(index, 'Control', { text: CONTROL_TEXT, fontFamily: CONTROL_FAMILY, fontSize: 64 });
 
 async function exportPng(page: Page): Promise<Buffer> {
-  expect((await readStageDebug(page)).viewport.zoom).toBeLessThanOrEqual(1);
+  expect((await readState(page)).viewport.zoom).toBeLessThanOrEqual(1);
   const download = await captureDownload(page, async () => {
     await clickToolbarPopoverItem(page, 'Export', 'PNG');
   });
@@ -106,14 +98,7 @@ async function differingPixels(
     async ({ images, cells }) => {
       const [left, right] = await Promise.all(
         images.map(async (base64) => {
-          const image = new Image();
-          image.src = `data:image/png;base64,${base64}`;
-          await image.decode();
-          const canvas = document.createElement('canvas');
-          canvas.width = image.naturalWidth;
-          canvas.height = image.naturalHeight;
-          const context = canvas.getContext('2d', { willReadFrequently: true })!;
-          context.drawImage(image, 0, 0);
+          const context = await window.__bbDecodeImage!(`data:image/png;base64,${base64}`, { willReadFrequently: true });
           return context;
         }),
       );
@@ -207,7 +192,7 @@ async function selectLayer(page: Page, entry: Layer) {
 }
 
 test.describe('text drawn before its font arrived', () => {
-  test('is redrawn when its bundled font finishes loading', async ({ browser, page }) => {
+  test('FL-15 is redrawn when its bundled font finishes loading', async ({ browser, page }) => {
     // Every glyph of this font is one em wide, far wider than any fallback font.
     const lateFile = 'PressStart-2P-Regular.ttf';
     const lateFamily = 'Press Start 2P';
@@ -275,7 +260,7 @@ test.describe('text drawn before its font arrived', () => {
     );
   });
 
-  test('is redrawn when its uploaded font is imported, and drawn the same after a reload', async ({
+  test('FL-16 is redrawn when its uploaded font is imported, and drawn the same after a reload', async ({
     browser,
     page,
   }) => {

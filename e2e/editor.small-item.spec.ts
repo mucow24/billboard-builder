@@ -1,20 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
-import {
-  clickEmptyCanvas,
-  clickItem,
-  collectLeafNodes,
-  createGroupedProjectDocument,
-  createImageFixture,
-  dragEmptyCanvas,
-  dragHandle,
-  dragItemTo,
-  openFreshEditor,
-  readStageDebug,
-  saveAndReadProject,
-  setCanvasTestHooksEnabled,
-  uploadProject,
-} from './support/editor';
+import { collectLeafNodes, createGroupedProjectDocument, createImageFixture } from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickEmptyCanvas, clickItem, dragEmptyCanvas, dragHandle, dragItemTo } from './support/canvas';
+import { saveAndReadProject, uploadProject } from './support/files';
+import { hasGroupOverlay, hasShapeHandles, readState } from './support/harness';
 
 // Selection handles take presses within 12px of their centres. These items
 // are a few pixels across at the zoom the editor opens at, so every handle of
@@ -22,7 +13,7 @@ import {
 const HANDLE_REACH_PX = 12;
 
 async function expectSmallOnScreen(page: Page, width: number, height: number) {
-  const { zoom } = (await readStageDebug(page)).viewport;
+  const { zoom } = (await readState(page)).viewport;
   expect(width * zoom).toBeLessThan(HANDLE_REACH_PX);
   expect(height * zoom).toBeLessThan(HANDLE_REACH_PX);
 }
@@ -53,13 +44,13 @@ async function readSavedItems(page: Page) {
 }
 
 async function expectCropModeFor(page: Page, id: string) {
-  await expect.poll(async () => (await readStageDebug(page)).sessionKind ?? null).toBe('image-crop');
-  expect((await readStageDebug(page)).selectedItems?.map((item) => item.id)).toEqual([id]);
+  await expect.poll(async () => (await readState(page)).sessionKind ?? null).toBe('image-crop');
+  expect((await readState(page)).selectedItems?.map((item) => item.id)).toEqual([id]);
 }
 
 async function leaveCropMode(page: Page) {
   await page.keyboard.press('Escape');
-  await expect.poll(async () => (await readStageDebug(page)).cropSession ?? null).toBeNull();
+  await expect.poll(async () => (await readState(page)).cropSession ?? null).toBeNull();
 }
 
 test.describe('editor items small on screen', () => {
@@ -77,11 +68,10 @@ test.describe('editor items small on screen', () => {
 
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([image]), 'small-image.json');
-    await setCanvasTestHooksEnabled(page, false);
     await expectSmallOnScreen(page, 24, 18);
 
     // Not selected: the first click selects it and brings up its handles.
-    expect((await readStageDebug(page)).selectedItems ?? []).toEqual([]);
+    expect((await readState(page)).selectedItems ?? []).toEqual([]);
     await slowDoubleClickItem(page, 'small-image');
     await expectCropModeFor(page, 'small-image');
     await leaveCropMode(page);
@@ -89,7 +79,7 @@ test.describe('editor items small on screen', () => {
     // Already selected, handles up from the start.
     await clickEmptyCanvas(page, { x: 120, y: 120 });
     await clickItem(page, 'small-image');
-    expect((await readStageDebug(page)).hasShapeHandles).toBe(true);
+    expect(hasShapeHandles(await readState(page))).toBe(true);
     await slowDoubleClickItem(page, 'small-image');
     await expectCropModeFor(page, 'small-image');
     await leaveCropMode(page);
@@ -110,20 +100,19 @@ test.describe('editor items small on screen', () => {
 
   test('a small multi-selection is dragged by its middle', async ({ page }) => {
     // Overlapping, so that the middle of their shared box is on an item.
-    const left = createImageFixture({ id: 'small-left', name: 'Small Left', x: 520, y: 320, width: 14, height: 18, zIndex: 0 });
-    const right = createImageFixture({ id: 'small-right', name: 'Small Right', x: 530, y: 320, width: 14, height: 18, zIndex: 1 });
+    const left = createImageFixture({ id: 'small-left', name: 'Small Left', x: 520, y: 320, width: 14, height: 18 });
+    const right = createImageFixture({ id: 'small-right', name: 'Small Right', x: 530, y: 320, width: 14, height: 18 });
 
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([left, right]), 'small-pair.json');
-    await setCanvasTestHooksEnabled(page, false);
     await expectSmallOnScreen(page, 24, 18);
 
     // Marquee around both.
     await dragEmptyCanvas(page, { x: 400, y: 250 }, { x: 700, y: 450 });
     await expect
-      .poll(async () => (await readStageDebug(page)).selectedItems?.map((item) => item.id).sort())
+      .poll(async () => (await readState(page)).selectedItems?.map((item) => item.id).sort())
       .toEqual(['small-left', 'small-right']);
-    expect((await readStageDebug(page)).hasGroupOverlay).toBe(true);
+    expect(hasGroupOverlay(await readState(page))).toBe(true);
 
     await dragEmptyCanvas(page, { x: 532, y: 329 }, { x: 832, y: 529 });
 

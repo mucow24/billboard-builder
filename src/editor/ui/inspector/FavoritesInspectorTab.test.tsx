@@ -3,10 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  createGroupNode,
   createRectangleItem,
   createTextItem,
 } from '../../document/documentDefaults';
+import { createGroupNode } from '../../document/sceneGraph';
+import { isEditableTarget } from '../../input/domUtils';
 
 import type { StoredFavorite } from '../../persistence/favoriteLibraryService';
 import { FavoritesInspectorTab } from './FavoritesInspectorTab';
@@ -159,7 +160,37 @@ describe('FavoritesInspectorTab', () => {
     grip.focus();
     await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
 
-    expect(onReorderFavorite).toHaveBeenCalledWith(0, 1);
+    // To the end: there is no favorite to put it before.
+    expect(onReorderFavorite).toHaveBeenCalledWith('fav-1', null);
+  });
+
+  it('names the moved favorite, and the one it goes before, by id', async () => {
+    const onReorderFavorite = vi.fn();
+    render(
+      <FavoritesInspectorTab
+        onDeleteFavorite={vi.fn()}
+        onInsertFavorite={vi.fn()}
+        onRenameFavorite={vi.fn()}
+        onRecolorFavorite={vi.fn()}
+        onReorderFavorite={onReorderFavorite}
+        favorites={[
+          makeFavorite({ id: 'fav-1', name: 'Alpha' }),
+          makeFavorite({ id: 'fav-2', name: 'Bravo' }),
+          makeFavorite({ id: 'fav-3', name: 'Charlie' }),
+        ]}
+      />,
+    );
+    const grips = screen.getAllByRole('button', { name: /Reorder/ });
+
+    grips[0].focus();
+    await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    grips[2].focus();
+    await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
+
+    expect(onReorderFavorite.mock.calls).toEqual([
+      ['fav-1', 'fav-3'],
+      ['fav-3', 'fav-2'],
+    ]);
   });
 
   it('does not fire onInsertFavorite when grip is clicked', async () => {
@@ -209,13 +240,17 @@ describe('FavoritesInspectorTab', () => {
         .map((btn) => (btn.textContent ?? '').trim().replace(/\d+ items?$/, '').trim());
     }
 
+    function getSortSelect(): HTMLSelectElement {
+      return screen.getByRole('combobox', { name: 'Sort favorites' });
+    }
+
     it('does not render the toolbar when the favorites list is empty', () => {
       renderTab([]);
       expect(screen.queryByRole('toolbar', { name: /Favorites filter and sort/ })).toBeNull();
       expect(screen.queryByRole('searchbox')).toBeNull();
     });
 
-    it('renders the toolbar with a search box and a sort trigger when favorites exist', () => {
+    it('renders the toolbar with a search box and a native sort select when favorites exist', () => {
       renderTab();
       expect(screen.getByRole('toolbar', { name: /Favorites filter and sort/ })).toHaveClass(
         'inspector-rail-toolbar',
@@ -223,9 +258,15 @@ describe('FavoritesInspectorTab', () => {
       expect(screen.getByRole('searchbox', { name: /Filter favorites by name/ })).toHaveClass(
         'inspector-rail-text-input',
       );
-      expect(screen.getByRole('button', { name: 'Manual sort' })).toHaveClass(
-        'inspector-rail-menu-trigger',
-      );
+      const select = getSortSelect();
+      expect(select.tagName).toBe('SELECT');
+      expect(select).toHaveClass('inspector-rail-select');
+      expect(Array.from(select.options).map((option) => [option.value, option.text])).toEqual([
+        ['manual', 'Manual sort'],
+        ['name', 'Name'],
+        ['color', 'Color'],
+        ['parts', 'Parts'],
+      ]);
     });
 
     it('filters rendered rows by name as the user types (case-insensitive)', async () => {
@@ -257,50 +298,67 @@ describe('FavoritesInspectorTab', () => {
       expect(screen.getByText(/No matching favorites/i)).toBeInTheDocument();
     });
 
-    it('defaults to Manual sort', () => {
+    it('defaults to Manual sort, with no order button', () => {
       renderTab();
-      expect(screen.getByRole('button', { name: 'Manual sort' })).toBeInTheDocument();
+      expect(getSortSelect()).toHaveValue('manual');
+      expect(screen.queryByRole('button', { name: 'A to Z' })).toBeNull();
+      expect(screen.queryByTitle('Reverse the order')).toBeNull();
     });
 
     it('sorts favorites alphabetically when Name is selected', async () => {
       const user = userEvent.setup();
       renderTab();
-      await user.click(screen.getByRole('button', { name: 'Manual sort' }));
-      await user.click(screen.getByRole('button', { name: 'Name' }));
-      expect(screen.getByRole('button', { name: 'Name (Asc)' })).toBeInTheDocument();
+      await user.selectOptions(getSortSelect(), 'name');
+      expect(getSortSelect()).toHaveValue('name');
+      expect(screen.getByRole('button', { name: 'A to Z' })).toBeInTheDocument();
       expect(getRenderedFavoriteNames()).toEqual(['Alpha', 'Bravo', 'Charlie']);
     });
 
-    it('reverses name sort when direction is toggled', async () => {
+    it('reverses name sort with the order button', async () => {
       const user = userEvent.setup();
       renderTab();
-      await user.click(screen.getByRole('button', { name: 'Manual sort' }));
-      await user.click(screen.getByRole('button', { name: 'Name' }));
-      await user.click(screen.getByRole('button', { name: 'Name (Asc)' }));
-      await user.click(screen.getByRole('button', { name: 'Descending' }));
-      expect(screen.getByRole('button', { name: 'Name (Desc)' })).toBeInTheDocument();
+      await user.selectOptions(getSortSelect(), 'name');
+      await user.click(screen.getByRole('button', { name: 'A to Z' }));
+      expect(screen.getByRole('button', { name: 'Z to A' })).toBeInTheDocument();
       expect(getRenderedFavoriteNames()).toEqual(['Charlie', 'Bravo', 'Alpha']);
+      await user.click(screen.getByRole('button', { name: 'Z to A' }));
+      expect(getRenderedFavoriteNames()).toEqual(['Alpha', 'Bravo', 'Charlie']);
+    });
+
+    it('keeps the order when another field is picked, and names it for that field', async () => {
+      const user = userEvent.setup();
+      renderTab();
+      await user.selectOptions(getSortSelect(), 'name');
+      await user.click(screen.getByRole('button', { name: 'A to Z' }));
+      await user.selectOptions(getSortSelect(), 'parts');
+      expect(screen.getByRole('button', { name: 'Most first' })).toBeInTheDocument();
+      await user.selectOptions(getSortSelect(), 'color');
+      expect(screen.getByRole('button', { name: 'Vivid first' })).toBeInTheDocument();
+    });
+
+    it('leaves the select\'s keys (arrows, Escape) to it: the canvas shortcuts skip a select', () => {
+      renderTab();
+      // jsdom does not run a select's own keyboard; the browser does (e2e KB-15, KB-16).
+      expect(isEditableTarget(getSortSelect())).toBe(true);
     });
 
     it('persists the sort field and direction across unmount via localStorage', async () => {
       const user = userEvent.setup();
       const { unmount } = renderTab();
-      await user.click(screen.getByRole('button', { name: 'Manual sort' }));
-      await user.click(screen.getByRole('button', { name: 'Name' }));
-      await user.click(screen.getByRole('button', { name: 'Name (Asc)' }));
-      await user.click(screen.getByRole('button', { name: 'Descending' }));
+      await user.selectOptions(getSortSelect(), 'name');
+      await user.click(screen.getByRole('button', { name: 'A to Z' }));
       unmount();
 
       renderTab();
-      expect(screen.getByRole('button', { name: 'Name (Desc)' })).toBeInTheDocument();
+      expect(getSortSelect()).toHaveValue('name');
+      expect(screen.getByRole('button', { name: 'Z to A' })).toBeInTheDocument();
       expect(getRenderedFavoriteNames()).toEqual(['Charlie', 'Bravo', 'Alpha']);
     });
 
     it('disables the drag grip when a non-manual sort is active', async () => {
       const user = userEvent.setup();
       renderTab();
-      await user.click(screen.getByRole('button', { name: 'Manual sort' }));
-      await user.click(screen.getByRole('button', { name: 'Name' }));
+      await user.selectOptions(getSortSelect(), 'name');
       const grips = screen.getAllByRole('button', { name: /Reorder/ });
       grips.forEach((grip) => {
         expect(grip).toHaveAttribute('aria-disabled', 'true');
@@ -323,10 +381,8 @@ describe('FavoritesInspectorTab', () => {
     it('re-enables the drag grip when switching back to Manual mode with an empty query', async () => {
       const user = userEvent.setup();
       renderTab();
-      await user.click(screen.getByRole('button', { name: 'Manual sort' }));
-      await user.click(screen.getByRole('button', { name: 'Name' }));
-      await user.click(screen.getByRole('button', { name: 'Name (Asc)' }));
-      await user.click(screen.getByRole('button', { name: 'Manual sort' }));
+      await user.selectOptions(getSortSelect(), 'name');
+      await user.selectOptions(getSortSelect(), 'manual');
       const grips = screen.getAllByRole('button', { name: /Reorder/ });
       grips.forEach((grip) => {
         expect(grip).not.toHaveAttribute('aria-disabled');
@@ -337,8 +393,7 @@ describe('FavoritesInspectorTab', () => {
       const user = userEvent.setup();
       const onReorderFavorite = vi.fn();
       renderTab(threeFavorites, { onReorderFavorite });
-      await user.click(screen.getByRole('button', { name: 'Manual sort' }));
-      await user.click(screen.getByRole('button', { name: 'Name' }));
+      await user.selectOptions(getSortSelect(), 'name');
       const firstGrip = screen.getAllByRole('button', { name: /Reorder/ })[0];
       firstGrip.focus();
       await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');

@@ -3,28 +3,16 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDefaultEditorState } from '../../../core/editorState';
-import { selectSelectedItem, selectSelectedItems } from '../../../core/selectors';
 import { createTextItem } from '../../../document/documentDefaults';
 import { useEditorStore } from '../../../state/store';
 import { SelectionInspector } from '../SelectionInspector';
 import { TextInput } from './TextControls';
 
+/** The inspector reads and writes the store, as in the app. */
 function WiredInspector() {
-  const editor = useEditorStore((s) => s.editor);
-  const updateSelectionItems = useEditorStore((s) => s.updateSelectionItems);
-  const items = selectSelectedItems(editor.document, editor);
-  const item = selectSelectedItem(editor.document, editor);
   return (
     <>
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={updateSelectionItems}
-        selectedItem={item ?? undefined}
-        selectedNodeCount={items.length}
-        selectedItems={items}
-      />
+      <SelectionInspector />
       <button type="button">elsewhere</button>
     </>
   );
@@ -44,8 +32,8 @@ describe('TextInput history', () => {
     const user = userEvent.setup();
     const text = createTextItem({ text: 'Hi' });
     const store = useEditorStore.getState();
-    store.dispatch({ type: 'add_node', item: text });
-    store.applyTransaction([{ family: 'selection', command: { type: 'select_nodes', nodeIds: [text.id] } }]);
+    store.dispatch({ type: 'insert_nodes', nodes: [text] });
+    store.dispatch({ type: 'transaction', actions: [{ type: 'select_nodes', nodeIds: [text.id] }] });
     const before = useEditorStore.getState().editor.history.past.length;
 
     render(<WiredInspector />);

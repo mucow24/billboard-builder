@@ -1,26 +1,21 @@
-import { ColorPickerControl } from '../ColorPickerControl';
+import { useMemo } from 'react';
 
 import type { SelectionLockState } from '../../core/selectionLock';
 import { DEFAULT_GROUP_NAME } from '../../document/sceneGraph';
+import { selectGroupChildren } from '../../state/commands';
+import { useEditorStore } from '../../state/store';
+import { useSelection } from '../editorHooks';
+import { FieldRenderer } from './FieldRenderer';
+import { LockIcon } from './icons';
+import { resolveSections } from './fields/resolveSections';
 import {
+  buildFontOptions,
   getInspectorHeadingSubtitle,
   getItemGlyph,
   getLayerPrimaryLabel,
 } from './inspectorModel';
-import {
-  buildInspectorEnvironment,
-  buildSelectionInspectorSections,
-  type ResolvedInspectorField,
-} from './selectionInspectorModel';
-import type { SelectionInspectorProps } from './types';
-import {
-  CheckboxInput,
-  FieldShell,
-  NumberInput,
-  SectionBlock,
-  SelectInput,
-  TextInput,
-} from './inspectorControls';
+import { NumberInput } from './controls/NumberControls';
+import { SectionBlock } from './controls/SectionBlock';
 
 const LOCK_BUTTON_TITLES: Record<SelectionLockState, string> = {
   locked: 'Unlock',
@@ -49,12 +44,8 @@ function SelectionLockButton({
       title={LOCK_BUTTON_TITLES[state]}
       onClick={() => onLockedChange(state !== 'locked')}
     >
-      <svg viewBox="0 0 12 12" aria-hidden="true">
-        <rect x="2.5" y="5.5" width="7" height="5" rx="1" />
-        {/* The shackle stays open only while nothing is locked. */}
-        <path d={state === 'unlocked' ? 'M4 5.5V4a2 2 0 0 1 4 0' : 'M4 5.5V4a2 2 0 0 1 4 0v1.5'} />
-        {state === 'mixed' ? <path d="M4.5 8h3" /> : null}
-      </svg>
+      {/* The shackle stays open only while nothing is locked. */}
+      <LockIcon shut={state !== 'unlocked'} mixed={state === 'mixed'} />
     </button>
   );
 }
@@ -68,7 +59,7 @@ function SelectionHeading({
 }: {
   kind: string;
   lockState?: SelectionLockState | null;
-  onLockedChange?: (locked: boolean) => void;
+  onLockedChange: (locked: boolean) => void;
   subtitle?: string | null;
   title: string;
 }) {
@@ -81,127 +72,32 @@ function SelectionHeading({
         <h2>{title}</h2>
         {subtitle ? <span className="slim-item-subtitle">{subtitle}</span> : null}
       </div>
-      {lockState && onLockedChange ? (
+      {lockState ? (
         <SelectionLockButton state={lockState} onLockedChange={onLockedChange} />
       ) : null}
     </div>
   );
 }
 
-function FieldRenderer({
-  field,
-  onItemChange,
-}: {
-  field: ResolvedInspectorField;
-  onItemChange: SelectionInspectorProps['onItemChange'];
-}) {
-  function commitValue(nextValue: boolean | number | string | unknown) {
-    onItemChange((item) =>
-      field.descriptor.buildChange({ item }, nextValue as never)
-    );
-  }
-
-  switch (field.descriptor.controlKind) {
-    case 'number':
-      return (
-        <NumberInput
-          disabled={field.disabled}
-          digits={field.descriptor.digits}
-          integer={field.descriptor.integer}
-          label={field.descriptor.label}
-          tooltip={field.descriptor.tooltip}
-          max={field.descriptor.max}
-          mixed={field.state.isMixed}
-          min={field.descriptor.min}
-          textMin={field.descriptor.textMin}
-          textMax={field.descriptor.textMax}
-          slider={field.descriptor.slider}
-          sliderDetentThreshold={field.descriptor.sliderDetentThreshold}
-          sliderDetentValue={field.descriptor.sliderDetentValue}
-          step={field.descriptor.step}
-          value={typeof field.state.value === 'number' ? field.state.value : null}
-          onChange={commitValue}
-        />
-      );
-    case 'text':
-      return (
-        <TextInput
-          disabled={field.disabled}
-          label={field.descriptor.label}
-          tooltip={field.descriptor.tooltip}
-          mixed={field.state.isMixed}
-          multiline={field.descriptor.multiline}
-          value={typeof field.state.value === 'string' ? field.state.value : null}
-          onChange={commitValue}
-        />
-      );
-    case 'boolean':
-      return (
-        <CheckboxInput
-          checked={typeof field.state.value === 'boolean' ? field.state.value : null}
-          disabled={field.disabled}
-          label={field.descriptor.label}
-          tooltip={field.descriptor.tooltip}
-          mixed={field.state.isMixed}
-          onChange={commitValue}
-        />
-      );
-    case 'color':
-      return (
-        <FieldShell
-          hint={field.state.isMixed ? 'Mixed' : undefined}
-          label={field.descriptor.label}
-          tooltip={field.descriptor.tooltip}
-        >
-          <ColorPickerControl
-            disabled={field.disabled}
-            label={field.descriptor.label}
-            mixed={field.state.isMixed}
-            value={String(field.state.firstValue ?? '#000000')}
-            variant="compact"
-            onChange={commitValue}
-          />
-        </FieldShell>
-      );
-    case 'select':
-      return (
-        <SelectInput
-          disabled={field.disabled}
-          label={field.descriptor.label}
-          tooltip={field.descriptor.tooltip}
-          mixed={field.state.isMixed}
-          options={field.options}
-          value={typeof field.state.value === 'string' ? field.state.value : null}
-          onChange={commitValue}
-        />
-      );
-    case 'custom':
-      return field.descriptor.render({
-        field,
-        onCommit: commitValue,
-      });
-    default:
-      return null;
-  }
-}
-
-export function SelectionInspector({
-  availableFonts,
-  canvasSize,
-  fonts,
-  onGroupOpacityChange,
-  onItemChange,
-  onSelectGroupChildren,
-  onSelectionLockedChange,
-  selectedGroup,
-  selectedItem,
-  selectionLockState,
-  selectedNodeCount,
-  selectedItems,
-}: SelectionInspectorProps) {
+/** The Properties tab: what is selected, and its fields. It reads the editor store. */
+export function SelectionInspector() {
+  const availableFonts = useEditorStore((state) => state.editor.session.availableFonts);
+  const canvasSize = useEditorStore((state) => state.editor.document.canvas);
+  const fonts = useEditorStore((state) => state.editor.document.fonts);
+  const onGroupOpacityChange = useEditorStore((state) => state.updateSelectedGroup);
+  const onItemChange = useEditorStore((state) => state.updateSelectionItems);
+  const onSelectionLockedChange = useEditorStore((state) => state.setSelectionLocked);
+  const {
+    group: selectedGroup,
+    item: selectedItem,
+    items: selectedItems,
+    lockState: selectionLockState,
+    selectedNodeIds,
+  } = useSelection();
+  const selectedNodeCount = selectedNodeIds.length;
   const isMultiNodeSelection = selectedNodeCount > 1;
-  const environment = buildInspectorEnvironment(availableFonts, fonts, canvasSize);
-  const sections = buildSelectionInspectorSections(selectedItems, environment);
+  // A couple of hundred fonts, read on every frame of a drag: built only when they change.
+  const fontOptions = useMemo(() => buildFontOptions(availableFonts, fonts), [availableFonts, fonts]);
 
   if (selectedGroup && !isMultiNodeSelection) {
     return (
@@ -227,16 +123,14 @@ export function SelectionInspector({
             value={selectedGroup.opacity}
             onChange={onGroupOpacityChange}
           />
-          {onSelectGroupChildren ? (
-            <button
-              type="button"
-              className="inspector-action-button"
-              title="Select the items inside this group instead of the group itself."
-              onClick={onSelectGroupChildren}
-            >
-              Select children
-            </button>
-          ) : null}
+          <button
+            type="button"
+            className="inspector-action-button"
+            title="Select the items inside this group instead of the group itself."
+            onClick={selectGroupChildren}
+          >
+            Select children
+          </button>
         </SectionBlock>
       </div>
     );
@@ -258,6 +152,7 @@ export function SelectionInspector({
 
   const isMultiSelection = isMultiNodeSelection || selectedItems.length > 1;
   const primaryItem = selectedItem ?? selectedItems[0];
+  const sections = resolveSections(selectedItems, { canvasSize, fontOptions });
 
   return (
     <div className="selection-inspector">
@@ -293,21 +188,16 @@ export function SelectionInspector({
         {sections.map((section) => (
           <SectionBlock
             key={section.key}
-            defaultExpanded={
-              section.key !== 'advancedText' &&
-              section.key !== 'blur' &&
-              section.key !== 'geometry' &&
-              section.key !== 'shadow'
-            }
+            defaultExpanded={section.startsOpen}
             title={section.label}
           >
             <div className="inspector-section-fields" data-section={section.key}>
-              {section.fields.map((field) => (
+              {section.fields.map((resolved) => (
                 <div
-                  key={field.key}
-                  className={field.disabled ? 'inspector-field-shell disabled' : 'inspector-field-shell'}
+                  key={resolved.field.key}
+                  className={resolved.disabled ? 'inspector-field-shell disabled' : 'inspector-field-shell'}
                 >
-                  <FieldRenderer field={field} onItemChange={onItemChange} />
+                  <FieldRenderer resolved={resolved} onItemChange={onItemChange} />
                 </div>
               ))}
             </div>

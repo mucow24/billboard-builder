@@ -1,0 +1,1336 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the font list from the registry > references the recorded file of every bundled family, whatever order the files load in 1`] = `
+{
+  "AKONY": [
+    {
+      "family": "AKONY",
+      "kind": "bundled",
+      "sourceName": "AKONY.ttf",
+    },
+  ],
+  "AROW": [
+    {
+      "family": "AROW",
+      "kind": "bundled",
+      "sourceName": "AROW.otf",
+    },
+  ],
+  "Albertus MT Std": [
+    {
+      "family": "Albertus MT Std",
+      "kind": "bundled",
+      "sourceName": "Albertus MT Std Regular.otf",
+    },
+  ],
+  "Aldrich": [
+    {
+      "family": "Aldrich",
+      "kind": "bundled",
+      "sourceName": "Aldrich-Regular.ttf",
+    },
+  ],
+  "Arizonia": [
+    {
+      "family": "Arizonia",
+      "kind": "bundled",
+      "sourceName": "Arizonia-Regular.ttf",
+    },
+  ],
+  "Aronder": [
+    {
+      "family": "Aronder",
+      "kind": "bundled",
+      "sourceName": "Aronder.ttf",
+    },
+  ],
+  "Audiowide": [
+    {
+      "family": "Audiowide",
+      "kind": "bundled",
+      "sourceName": "Audiowide-Regular.ttf",
+    },
+  ],
+  "Azonix": [
+    {
+      "family": "Azonix",
+      "kind": "bundled",
+      "sourceName": "Azonix.otf",
+    },
+  ],
+  "BBH Bartle": [
+    {
+      "family": "BBH Bartle",
+      "kind": "bundled",
+      "sourceName": "BBH-Bartle-Regular.ttf",
+    },
+  ],
+  "BONG GIO": [
+    {
+      "family": "BONG GIO",
+      "kind": "bundled",
+      "sourceName": "BONG GIO.ttf",
+    },
+  ],
+  "Bagel Fat One": [
+    {
+      "family": "Bagel Fat One",
+      "kind": "bundled",
+      "sourceName": "BagelFatOne-Regular.ttf",
+    },
+  ],
+  "Barlow": [
+    {
+      "family": "Barlow",
+      "kind": "bundled",
+      "sourceName": "Barlow-Bold.ttf",
+    },
+  ],
+  "Barlow Black": [
+    {
+      "family": "Barlow Black",
+      "kind": "bundled",
+      "sourceName": "Barlow-Black.ttf",
+    },
+  ],
+  "Barlow Bold": [
+    {
+      "family": "Barlow Bold",
+      "kind": "bundled",
+      "sourceName": "Barlow-Bold.ttf",
+    },
+  ],
+  "Barlow Extra Light": [
+    {
+      "family": "Barlow Extra Light",
+      "kind": "bundled",
+      "sourceName": "Barlow-ExtraLight.ttf",
+    },
+  ],
+  "Barlow Extrabold": [
+    {
+      "family": "Barlow Extrabold",
+      "kind": "bundled",
+      "sourceName": "Barlow-Extrabold.ttf",
+    },
+  ],
+  "Barlow Light": [
+    {
+      "family": "Barlow Light",
+      "kind": "bundled",
+      "sourceName": "Barlow-Light.ttf",
+    },
+  ],
+  "Barlow Medium": [
+    {
+      "family": "Barlow Medium",
+      "kind": "bundled",
+      "sourceName": "Barlow-Medium.ttf",
+    },
+  ],
+  "Barlow Semibold": [
+    {
+      "family": "Barlow Semibold",
+      "kind": "bundled",
+      "sourceName": "Barlow-Semibold.ttf",
+    },
+  ],
+  "Barlow Thin": [
+    {
+      "family": "Barlow Thin",
+      "kind": "bundled",
+      "sourceName": "Barlow-Thin.ttf",
+    },
+  ],
+  "Big Shoulders": [
+    {
+      "family": "Big Shoulders",
+      "kind": "bundled",
+      "sourceName": "BigShoulders-Bold.ttf",
+    },
+  ],
+  "Big Shoulders Black": [
+    {
+      "family": "Big Shoulders Black",
+      "kind": "bundled",
+      "sourceName": "BigShoulders-Black.ttf",
+    },
+  ],
+  "Big Shoulders Bold": [
+    {
+      "family": "Big Shoulders Bold",
+      "kind": "bundled",
+      "sourceName": "BigShoulders-Bold.ttf",
+    },
+  ],
+  "Big Shoulders Extra Light": [
+    {
+      "family": "Big Shoulders Extra Light",
+      "kind": "bundled",
+      "sourceName": "BigShoulders-ExtraLight.ttf",
+    },
+  ],
+  "Big Shoulders ExtraBold": [
+    {
+      "family": "Big Shoulders ExtraBold",
+      "kind": "bundled",
+      "sourceName": "BigShoulders-ExtraBold.ttf",
+    },
+  ],
+  "Big Shoulders Inline": [
+    {
+      "family": "Big Shoulders Inline",
+      "kind": "bundled",
+      "sourceName": "BigShouldersInline-Bold.ttf",
+    },
+  ],
+  "Big Shoulders Inline Black": [
+    {
+      "family": "Big Shoulders Inline Black",
+      "kind": "bundled",
+      "sourceName": "BigShouldersInline-Black.ttf",
+    },
+  ],
+  "Big Shoulders Inline Bold": [
+    {
+      "family": "Big Shoulders Inline Bold",
+      "kind": "bundled",
+      "sourceName": "BigShouldersInline-Bold.ttf",
+    },
+  ],
+  "Big Shoulders Inline Extra Light": [
+    {
+      "family": "Big Shoulders Inline Extra Light",
+      "kind": "bundled",
+      "sourceName": "BigShouldersInline-ExtraLight.ttf",
+    },
+  ],
+  "Big Shoulders Inline ExtraBold": [
+    {
+      "family": "Big Shoulders Inline ExtraBold",
+      "kind": "bundled",
+      "sourceName": "BigShouldersInline-ExtraBold.ttf",
+    },
+  ],
+  "Big Shoulders Inline Light": [
+    {
+      "family": "Big Shoulders Inline Light",
+      "kind": "bundled",
+      "sourceName": "BigShouldersInline-Light.ttf",
+    },
+  ],
+  "Big Shoulders Inline Medium": [
+    {
+      "family": "Big Shoulders Inline Medium",
+      "kind": "bundled",
+      "sourceName": "BigShouldersInline-Medium.ttf",
+    },
+  ],
+  "Big Shoulders Inline SemiBold": [
+    {
+      "family": "Big Shoulders Inline SemiBold",
+      "kind": "bundled",
+      "sourceName": "BigShouldersInline-SemiBold.ttf",
+    },
+  ],
+  "Big Shoulders Inline Thin": [
+    {
+      "family": "Big Shoulders Inline Thin",
+      "kind": "bundled",
+      "sourceName": "BigShouldersInline-Thin.ttf",
+    },
+  ],
+  "Big Shoulders Light": [
+    {
+      "family": "Big Shoulders Light",
+      "kind": "bundled",
+      "sourceName": "BigShoulders-Light.ttf",
+    },
+  ],
+  "Big Shoulders Medium": [
+    {
+      "family": "Big Shoulders Medium",
+      "kind": "bundled",
+      "sourceName": "BigShoulders-Medium.ttf",
+    },
+  ],
+  "Big Shoulders SemiBold": [
+    {
+      "family": "Big Shoulders SemiBold",
+      "kind": "bundled",
+      "sourceName": "BigShoulders-SemiBold.ttf",
+    },
+  ],
+  "Big Shoulders Thin": [
+    {
+      "family": "Big Shoulders Thin",
+      "kind": "bundled",
+      "sourceName": "BigShoulders-Thin.ttf",
+    },
+  ],
+  "Bionicle": [
+    {
+      "family": "Bionicle",
+      "kind": "bundled",
+      "sourceName": "Bionicle.ttf",
+    },
+  ],
+  "Bitcount Grid Single": [
+    {
+      "family": "Bitcount Grid Single",
+      "kind": "bundled",
+      "sourceName": "BitcountGridSingle-Bold.ttf",
+    },
+  ],
+  "Bitcount Grid Single Black": [
+    {
+      "family": "Bitcount Grid Single Black",
+      "kind": "bundled",
+      "sourceName": "BitcountGridSingle-Black.ttf",
+    },
+  ],
+  "Bitcount Grid Single Bold": [
+    {
+      "family": "Bitcount Grid Single Bold",
+      "kind": "bundled",
+      "sourceName": "BitcountGridSingle-Bold.ttf",
+    },
+  ],
+  "Bitcount Grid Single Extra Light": [
+    {
+      "family": "Bitcount Grid Single Extra Light",
+      "kind": "bundled",
+      "sourceName": "BitcountGridSingle-ExtraLight.ttf",
+    },
+  ],
+  "Bitcount Grid Single ExtraBold": [
+    {
+      "family": "Bitcount Grid Single ExtraBold",
+      "kind": "bundled",
+      "sourceName": "BitcountGridSingle-ExtraBold.ttf",
+    },
+  ],
+  "Bitcount Grid Single Light": [
+    {
+      "family": "Bitcount Grid Single Light",
+      "kind": "bundled",
+      "sourceName": "BitcountGridSingle-Light.ttf",
+    },
+  ],
+  "Bitcount Grid Single Medium": [
+    {
+      "family": "Bitcount Grid Single Medium",
+      "kind": "bundled",
+      "sourceName": "BitcountGridSingle-Medium.ttf",
+    },
+  ],
+  "Bitcount Grid Single SemiBold": [
+    {
+      "family": "Bitcount Grid Single SemiBold",
+      "kind": "bundled",
+      "sourceName": "BitcountGridSingle-SemiBold.ttf",
+    },
+  ],
+  "Bitcount Grid Single Thin": [
+    {
+      "family": "Bitcount Grid Single Thin",
+      "kind": "bundled",
+      "sourceName": "BitcountGridSingle-Thin.ttf",
+    },
+  ],
+  "Bitcount Single": [
+    {
+      "family": "Bitcount Single",
+      "kind": "bundled",
+      "sourceName": "BitcountSingle-Bold.ttf",
+    },
+  ],
+  "Bitcount Single Black": [
+    {
+      "family": "Bitcount Single Black",
+      "kind": "bundled",
+      "sourceName": "BitcountSingle-Black.ttf",
+    },
+  ],
+  "Bitcount Single Bold": [
+    {
+      "family": "Bitcount Single Bold",
+      "kind": "bundled",
+      "sourceName": "BitcountSingle-Bold.ttf",
+    },
+  ],
+  "Bitcount Single Extra Light": [
+    {
+      "family": "Bitcount Single Extra Light",
+      "kind": "bundled",
+      "sourceName": "BitcountSingle-ExtraLight.ttf",
+    },
+  ],
+  "Bitcount Single ExtraBold": [
+    {
+      "family": "Bitcount Single ExtraBold",
+      "kind": "bundled",
+      "sourceName": "BitcountSingle-ExtraBold.ttf",
+    },
+  ],
+  "Bitcount Single Light": [
+    {
+      "family": "Bitcount Single Light",
+      "kind": "bundled",
+      "sourceName": "BitcountSingle-Light.ttf",
+    },
+  ],
+  "Bitcount Single Medium": [
+    {
+      "family": "Bitcount Single Medium",
+      "kind": "bundled",
+      "sourceName": "BitcountSingle-Medium.ttf",
+    },
+  ],
+  "Bitcount Single SemiBold": [
+    {
+      "family": "Bitcount Single SemiBold",
+      "kind": "bundled",
+      "sourceName": "BitcountSingle-SemiBold.ttf",
+    },
+  ],
+  "Bitcount Single Thin": [
+    {
+      "family": "Bitcount Single Thin",
+      "kind": "bundled",
+      "sourceName": "BitcountSingle-Thin.ttf",
+    },
+  ],
+  "Black Ops One": [
+    {
+      "family": "Black Ops One",
+      "kind": "bundled",
+      "sourceName": "BlackOpsOne-Regular.ttf",
+    },
+  ],
+  "Boldness Outline": [
+    {
+      "family": "Boldness Outline",
+      "kind": "bundled",
+      "sourceName": "Boldness Outline.otf",
+    },
+  ],
+  "Boldonse": [
+    {
+      "family": "Boldonse",
+      "kind": "bundled",
+      "sourceName": "Boldonse-Regular.ttf",
+    },
+  ],
+  "Broadway BT": [
+    {
+      "family": "Broadway BT",
+      "kind": "bundled",
+      "sourceName": "Broadway BT.ttf",
+    },
+  ],
+  "Broke": [
+    {
+      "family": "Broke",
+      "kind": "bundled",
+      "sourceName": "Broke.otf",
+    },
+  ],
+  "Bungee Hairline": [
+    {
+      "family": "Bungee Hairline",
+      "kind": "bundled",
+      "sourceName": "BungeeHairline-Regular.ttf",
+    },
+  ],
+  "Bungee Inline": [
+    {
+      "family": "Bungee Inline",
+      "kind": "bundled",
+      "sourceName": "BungeeInline-Regular.ttf",
+    },
+  ],
+  "Bungee Outline": [
+    {
+      "family": "Bungee Outline",
+      "kind": "bundled",
+      "sourceName": "BungeeOutline-Regular.ttf",
+    },
+  ],
+  "Bungee Shade": [
+    {
+      "family": "Bungee Shade",
+      "kind": "bundled",
+      "sourceName": "BungeeShade-Regular.ttf",
+    },
+  ],
+  "COSMO": [
+    {
+      "family": "COSMO",
+      "kind": "bundled",
+      "sourceName": "COSMO.otf",
+    },
+  ],
+  "Cal Sans": [
+    {
+      "family": "Cal Sans",
+      "kind": "bundled",
+      "sourceName": "CalSans-Regular.ttf",
+    },
+  ],
+  "Clickuper": [
+    {
+      "family": "Clickuper",
+      "kind": "bundled",
+      "sourceName": "Clickuper.ttf",
+    },
+  ],
+  "Codystar": [
+    {
+      "family": "Codystar",
+      "kind": "bundled",
+      "sourceName": "Codystar-Regular.ttf",
+    },
+  ],
+  "Codystar Light": [
+    {
+      "family": "Codystar Light",
+      "kind": "bundled",
+      "sourceName": "Codystar-Light.ttf",
+    },
+  ],
+  "Creepster": [
+    {
+      "family": "Creepster",
+      "kind": "bundled",
+      "sourceName": "Creepster-Regular.ttf",
+    },
+  ],
+  "DASH Early": [
+    {
+      "family": "DASH Early",
+      "kind": "bundled",
+      "sourceName": "DASH-Early.ttf",
+    },
+  ],
+  "Decolmax n AZz4": [
+    {
+      "family": "Decolmax n AZz4",
+      "kind": "bundled",
+      "sourceName": "DecolmaxRegular-nAZz4.ttf",
+    },
+  ],
+  "Draco": [
+    {
+      "family": "Draco",
+      "kind": "bundled",
+      "sourceName": "Draco.otf",
+    },
+  ],
+  "Droid": [
+    {
+      "family": "Droid",
+      "kind": "bundled",
+      "sourceName": "Droid.otf",
+    },
+  ],
+  "Dune Rise": [
+    {
+      "family": "Dune Rise",
+      "kind": "bundled",
+      "sourceName": "Dune_Rise.otf",
+    },
+  ],
+  "EP Boxi Bi": [
+    {
+      "family": "EP Boxi Bi",
+      "kind": "bundled",
+      "sourceName": "EP-Boxi-Bi.otf",
+    },
+  ],
+  "Elianto": [
+    {
+      "family": "Elianto",
+      "kind": "bundled",
+      "sourceName": "Elianto.ttf",
+    },
+  ],
+  "Elite Hacker Corroded": [
+    {
+      "family": "Elite Hacker Corroded",
+      "kind": "bundled",
+      "sourceName": "Elite Hacker (Corroded).ttf",
+    },
+  ],
+  "En Garde": [
+    {
+      "family": "En Garde",
+      "kind": "bundled",
+      "sourceName": "En Garde.ttf",
+    },
+  ],
+  "Faster One": [
+    {
+      "family": "Faster One",
+      "kind": "bundled",
+      "sourceName": "FasterOne-Regular.ttf",
+    },
+  ],
+  "GENAU": [
+    {
+      "family": "GENAU",
+      "kind": "bundled",
+      "sourceName": "GENAU.otf",
+    },
+  ],
+  "Gabana": [
+    {
+      "family": "Gabana",
+      "kind": "bundled",
+      "sourceName": "Gabana.ttf",
+    },
+  ],
+  "Gajraj One": [
+    {
+      "family": "Gajraj One",
+      "kind": "bundled",
+      "sourceName": "GajrajOne-Regular.ttf",
+    },
+  ],
+  "Halfomania": [
+    {
+      "family": "Halfomania",
+      "kind": "bundled",
+      "sourceName": "Halfomania.ttf",
+    },
+  ],
+  "Instrument Serif": [
+    {
+      "family": "Instrument Serif",
+      "kind": "bundled",
+      "sourceName": "InstrumentSerif-Italic.ttf",
+    },
+  ],
+  "JUD": [
+    {
+      "family": "JUD",
+      "kind": "bundled",
+      "sourceName": "JUD.otf",
+    },
+  ],
+  "Jersey 10 Charted": [
+    {
+      "family": "Jersey 10 Charted",
+      "kind": "bundled",
+      "sourceName": "Jersey-10-Charted-Regular.ttf",
+    },
+  ],
+  "Kemlyn": [
+    {
+      "family": "Kemlyn",
+      "kind": "bundled",
+      "sourceName": "Kemlyn.ttf",
+    },
+  ],
+  "Kodchasan": [
+    {
+      "family": "Kodchasan",
+      "kind": "bundled",
+      "sourceName": "Kodchasan-Bold.ttf",
+    },
+  ],
+  "Kodchasan Bold": [
+    {
+      "family": "Kodchasan Bold",
+      "kind": "bundled",
+      "sourceName": "Kodchasan-Bold.ttf",
+    },
+  ],
+  "Kodchasan Extra Light": [
+    {
+      "family": "Kodchasan Extra Light",
+      "kind": "bundled",
+      "sourceName": "Kodchasan-ExtraLight.ttf",
+    },
+  ],
+  "Kodchasan Light": [
+    {
+      "family": "Kodchasan Light",
+      "kind": "bundled",
+      "sourceName": "Kodchasan-Light.ttf",
+    },
+  ],
+  "Kodchasan Medium": [
+    {
+      "family": "Kodchasan Medium",
+      "kind": "bundled",
+      "sourceName": "Kodchasan-Medium.ttf",
+    },
+  ],
+  "Kodchasan Semibold": [
+    {
+      "family": "Kodchasan Semibold",
+      "kind": "bundled",
+      "sourceName": "Kodchasan-Semibold.ttf",
+    },
+  ],
+  "Kosmos": [
+    {
+      "family": "Kosmos",
+      "kind": "bundled",
+      "sourceName": "Kosmos.otf",
+    },
+  ],
+  "LLDEtechno Glitch GX": [
+    {
+      "family": "LLDEtechno Glitch GX",
+      "kind": "bundled",
+      "sourceName": "LLDEtechnoGlitchGX.ttf",
+    },
+  ],
+  "LLDEtechno Twist GX": [
+    {
+      "family": "LLDEtechno Twist GX",
+      "kind": "bundled",
+      "sourceName": "LLDEtechnoTwistGX.ttf",
+    },
+  ],
+  "Labyrinth NF": [
+    {
+      "family": "Labyrinth NF",
+      "kind": "bundled",
+      "sourceName": "LabyrinthNF.ttf",
+    },
+  ],
+  "Lacquer": [
+    {
+      "family": "Lacquer",
+      "kind": "bundled",
+      "sourceName": "Lacquer-Regular.ttf",
+    },
+  ],
+  "Lexa": [
+    {
+      "family": "Lexa",
+      "kind": "bundled",
+      "sourceName": "Lexa.otf",
+    },
+  ],
+  "Libre Barcode 128 Text": [
+    {
+      "family": "Libre Barcode 128 Text",
+      "kind": "bundled",
+      "sourceName": "LibreBarcode-128-Text-Regular.ttf",
+    },
+  ],
+  "Linefont": [
+    {
+      "family": "Linefont",
+      "kind": "bundled",
+      "sourceName": "Linefont-Bold.ttf",
+    },
+  ],
+  "Linefont Black": [
+    {
+      "family": "Linefont Black",
+      "kind": "bundled",
+      "sourceName": "Linefont-Black.ttf",
+    },
+  ],
+  "Linefont Bold": [
+    {
+      "family": "Linefont Bold",
+      "kind": "bundled",
+      "sourceName": "Linefont-Bold.ttf",
+    },
+  ],
+  "Linefont Extra Black": [
+    {
+      "family": "Linefont Extra Black",
+      "kind": "bundled",
+      "sourceName": "Linefont-ExtraBlack.ttf",
+    },
+  ],
+  "Linefont Extra Light": [
+    {
+      "family": "Linefont Extra Light",
+      "kind": "bundled",
+      "sourceName": "Linefont-ExtraLight.ttf",
+    },
+  ],
+  "Linefont ExtraBold": [
+    {
+      "family": "Linefont ExtraBold",
+      "kind": "bundled",
+      "sourceName": "Linefont-ExtraBold.ttf",
+    },
+  ],
+  "Linefont Light": [
+    {
+      "family": "Linefont Light",
+      "kind": "bundled",
+      "sourceName": "Linefont-Light.ttf",
+    },
+  ],
+  "Linefont Medium": [
+    {
+      "family": "Linefont Medium",
+      "kind": "bundled",
+      "sourceName": "Linefont-Medium.ttf",
+    },
+  ],
+  "Linefont SemiBold": [
+    {
+      "family": "Linefont SemiBold",
+      "kind": "bundled",
+      "sourceName": "Linefont-SemiBold.ttf",
+    },
+  ],
+  "Linefont Thin": [
+    {
+      "family": "Linefont Thin",
+      "kind": "bundled",
+      "sourceName": "Linefont-Thin.ttf",
+    },
+  ],
+  "M290": [
+    {
+      "family": "M290",
+      "kind": "bundled",
+      "sourceName": "M290.ttf",
+    },
+  ],
+  "Major Mono Display": [
+    {
+      "family": "Major Mono Display",
+      "kind": "bundled",
+      "sourceName": "MajorMonoDisplay-Regular.ttf",
+    },
+  ],
+  "Meow Script": [
+    {
+      "family": "Meow Script",
+      "kind": "bundled",
+      "sourceName": "MeowScript-Regular.ttf",
+    },
+  ],
+  "Metro Retro NF": [
+    {
+      "family": "Metro Retro NF",
+      "kind": "bundled",
+      "sourceName": "MetroRetroNF.ttf",
+    },
+  ],
+  "Michroma": [
+    {
+      "family": "Michroma",
+      "kind": "bundled",
+      "sourceName": "Michroma-Regular.ttf",
+    },
+  ],
+  "Mistral": [
+    {
+      "family": "Mistral",
+      "kind": "bundled",
+      "sourceName": "Mistral Regular.ttf",
+    },
+  ],
+  "Modernia": [
+    {
+      "family": "Modernia",
+      "kind": "bundled",
+      "sourceName": "Modernia.otf",
+    },
+  ],
+  "Monobloco": [
+    {
+      "family": "Monobloco",
+      "kind": "bundled",
+      "sourceName": "Monobloco.otf",
+    },
+  ],
+  "Monofett": [
+    {
+      "family": "Monofett",
+      "kind": "bundled",
+      "sourceName": "Monofett-Regular.ttf",
+    },
+  ],
+  "Monoton": [
+    {
+      "family": "Monoton",
+      "kind": "bundled",
+      "sourceName": "Monoton-Regular.ttf",
+    },
+  ],
+  "Morena": [
+    {
+      "family": "Morena",
+      "kind": "bundled",
+      "sourceName": "Morena.otf",
+    },
+  ],
+  "NIKEA": [
+    {
+      "family": "NIKEA",
+      "kind": "bundled",
+      "sourceName": "NIKEA.otf",
+    },
+  ],
+  "New Rocker": [
+    {
+      "family": "New Rocker",
+      "kind": "bundled",
+      "sourceName": "NewRocker-Regular.ttf",
+    },
+  ],
+  "Newyorkcity": [
+    {
+      "family": "Newyorkcity",
+      "kind": "bundled",
+      "sourceName": "Newyorkcity.ttf",
+    },
+  ],
+  "Night At The Opera NF": [
+    {
+      "family": "Night At The Opera NF",
+      "kind": "bundled",
+      "sourceName": "NightAtTheOperaNF.ttf",
+    },
+  ],
+  "Noto Emoji": [
+    {
+      "family": "Noto Emoji",
+      "kind": "bundled",
+      "sourceName": "NotoEmoji-Regular.ttf",
+    },
+  ],
+  "Orbitron": [
+    {
+      "family": "Orbitron",
+      "kind": "bundled",
+      "sourceName": "Orbitron-Bold.ttf",
+    },
+  ],
+  "Orbitron Black": [
+    {
+      "family": "Orbitron Black",
+      "kind": "bundled",
+      "sourceName": "Orbitron-Black.ttf",
+    },
+  ],
+  "Orbitron Bold": [
+    {
+      "family": "Orbitron Bold",
+      "kind": "bundled",
+      "sourceName": "Orbitron-Bold.ttf",
+    },
+  ],
+  "Orbitron ExtraBold": [
+    {
+      "family": "Orbitron ExtraBold",
+      "kind": "bundled",
+      "sourceName": "Orbitron-ExtraBold.ttf",
+    },
+  ],
+  "Orbitron Medium": [
+    {
+      "family": "Orbitron Medium",
+      "kind": "bundled",
+      "sourceName": "Orbitron-Medium.ttf",
+    },
+  ],
+  "Orbitron SemiBold": [
+    {
+      "family": "Orbitron SemiBold",
+      "kind": "bundled",
+      "sourceName": "Orbitron-SemiBold.ttf",
+    },
+  ],
+  "Overglow Font Demo": [
+    {
+      "family": "Overglow Font Demo",
+      "kind": "bundled",
+      "sourceName": "OverglowFont-Demo.otf",
+    },
+  ],
+  "PAPYRUS": [
+    {
+      "family": "PAPYRUS",
+      "kind": "bundled",
+      "sourceName": "PAPYRUS.ttf",
+    },
+  ],
+  "Park Lane NF": [
+    {
+      "family": "Park Lane NF",
+      "kind": "bundled",
+      "sourceName": "ParkLaneNF.ttf",
+    },
+  ],
+  "Permanent Marker": [
+    {
+      "family": "Permanent Marker",
+      "kind": "bundled",
+      "sourceName": "PermanentMarker-Regular.ttf",
+    },
+  ],
+  "Pinyon Script": [
+    {
+      "family": "Pinyon Script",
+      "kind": "bundled",
+      "sourceName": "PinyonScript-Regular.ttf",
+    },
+  ],
+  "Piraka": [
+    {
+      "family": "Piraka",
+      "kind": "bundled",
+      "sourceName": "Piraka.ttf",
+    },
+  ],
+  "Piraka Theory GF": [
+    {
+      "family": "Piraka Theory GF",
+      "kind": "bundled",
+      "sourceName": "Piraka Theory GF.ttf",
+    },
+  ],
+  "Plaster": [
+    {
+      "family": "Plaster",
+      "kind": "bundled",
+      "sourceName": "Plaster-Regular.ttf",
+    },
+  ],
+  "Playfair Display SC": [
+    {
+      "family": "Playfair Display SC",
+      "kind": "bundled",
+      "sourceName": "PlayfairDisplaySC-Bold.ttf",
+    },
+  ],
+  "Playfair Display SC Black": [
+    {
+      "family": "Playfair Display SC Black",
+      "kind": "bundled",
+      "sourceName": "PlayfairDisplaySC-Black.ttf",
+    },
+  ],
+  "Playfair Display SC Bold": [
+    {
+      "family": "Playfair Display SC Bold",
+      "kind": "bundled",
+      "sourceName": "PlayfairDisplaySC-Bold.ttf",
+    },
+  ],
+  "Plena": [
+    {
+      "family": "Plena",
+      "kind": "bundled",
+      "sourceName": "Plena.otf",
+    },
+  ],
+  "Poiret One": [
+    {
+      "family": "Poiret One",
+      "kind": "bundled",
+      "sourceName": "PoiretOne-Regular.ttf",
+    },
+  ],
+  "Press Start 2P": [
+    {
+      "family": "Press Start 2P",
+      "kind": "bundled",
+      "sourceName": "PressStart-2P-Regular.ttf",
+    },
+  ],
+  "Project Space": [
+    {
+      "family": "Project Space",
+      "kind": "bundled",
+      "sourceName": "Project Space.ttf",
+    },
+  ],
+  "Quantum": [
+    {
+      "family": "Quantum",
+      "kind": "bundled",
+      "sourceName": "Quantum.otf",
+    },
+  ],
+  "Racing Sans One": [
+    {
+      "family": "Racing Sans One",
+      "kind": "bundled",
+      "sourceName": "RacingSansOne-Regular.ttf",
+    },
+  ],
+  "Rahkshi Font": [
+    {
+      "family": "Rahkshi Font",
+      "kind": "bundled",
+      "sourceName": "Rahkshi Font.ttf",
+    },
+  ],
+  "Raleway Dots": [
+    {
+      "family": "Raleway Dots",
+      "kind": "bundled",
+      "sourceName": "RalewayDots-Regular.ttf",
+    },
+  ],
+  "Righteous": [
+    {
+      "family": "Righteous",
+      "kind": "bundled",
+      "sourceName": "Righteous-Regular.ttf",
+    },
+  ],
+  "Rubik Vinyl": [
+    {
+      "family": "Rubik Vinyl",
+      "kind": "bundled",
+      "sourceName": "RubikVinyl-Regular.ttf",
+    },
+  ],
+  "Ryomen": [
+    {
+      "family": "Ryomen",
+      "kind": "bundled",
+      "sourceName": "Ryomen.ttf",
+    },
+  ],
+  "SHADOW60": [
+    {
+      "family": "SHADOW60",
+      "kind": "bundled",
+      "sourceName": "SHADOW60.otf",
+    },
+  ],
+  "Santa Claus 2Ol LW": [
+    {
+      "family": "Santa Claus 2Ol LW",
+      "kind": "bundled",
+      "sourceName": "SantaClausRegular-2OlLW.ttf",
+    },
+  ],
+  "Santa Claus Standard vm5a Z": [
+    {
+      "family": "Santa Claus Standard vm5a Z",
+      "kind": "bundled",
+      "sourceName": "SantaClausStandardRegular-vm5aZ.ttf",
+    },
+  ],
+  "Sapphiresativa 0v J9": [
+    {
+      "family": "Sapphiresativa 0v J9",
+      "kind": "bundled",
+      "sourceName": "Sapphiresativa-0vJ9.ttf",
+    },
+  ],
+  "Sarina": [
+    {
+      "family": "Sarina",
+      "kind": "bundled",
+      "sourceName": "Sarina-Regular.ttf",
+    },
+  ],
+  "Sedgwick Ave Display": [
+    {
+      "family": "Sedgwick Ave Display",
+      "kind": "bundled",
+      "sourceName": "SedgwickAveDisplay-Regular.ttf",
+    },
+  ],
+  "Shape": [
+    {
+      "family": "Shape",
+      "kind": "bundled",
+      "sourceName": "Shape.otf",
+    },
+  ],
+  "Showtime R9Ke": [
+    {
+      "family": "Showtime R9Ke",
+      "kind": "bundled",
+      "sourceName": "Showtime-R9Ke.ttf",
+    },
+  ],
+  "Sixtyfour": [
+    {
+      "family": "Sixtyfour",
+      "kind": "bundled",
+      "sourceName": "Sixtyfour-Regular.ttf",
+    },
+  ],
+  "Skyscraper Y5Ao": [
+    {
+      "family": "Skyscraper Y5Ao",
+      "kind": "bundled",
+      "sourceName": "Skyscraper-Y5Ao.ttf",
+    },
+  ],
+  "Space": [
+    {
+      "family": "Space",
+      "kind": "bundled",
+      "sourceName": "Space.otf",
+    },
+  ],
+  "Square Glyphs": [
+    {
+      "family": "Square Glyphs",
+      "kind": "bundled",
+      "sourceName": "SquareGlyphs-Regular.ttf",
+    },
+  ],
+  "Sulphur Point": [
+    {
+      "family": "Sulphur Point",
+      "kind": "bundled",
+      "sourceName": "SulphurPoint-Bold.ttf",
+    },
+  ],
+  "Sulphur Point Bold": [
+    {
+      "family": "Sulphur Point Bold",
+      "kind": "bundled",
+      "sourceName": "SulphurPoint-Bold.ttf",
+    },
+  ],
+  "Sulphur Point Light": [
+    {
+      "family": "Sulphur Point Light",
+      "kind": "bundled",
+      "sourceName": "SulphurPoint-Light.ttf",
+    },
+  ],
+  "Super16Bit": [
+    {
+      "family": "Super16Bit",
+      "kind": "bundled",
+      "sourceName": "Super16Bit-Bold.ttf",
+    },
+  ],
+  "Super16Bit Bold": [
+    {
+      "family": "Super16Bit Bold",
+      "kind": "bundled",
+      "sourceName": "Super16Bit-Bold.ttf",
+    },
+  ],
+  "Ticketing": [
+    {
+      "family": "Ticketing",
+      "kind": "bundled",
+      "sourceName": "Ticketing.otf",
+    },
+  ],
+  "Trick Shot": [
+    {
+      "family": "Trick Shot",
+      "kind": "bundled",
+      "sourceName": "TrickShot.ttf",
+    },
+  ],
+  "Vla Shu": [
+    {
+      "family": "Vla Shu",
+      "kind": "bundled",
+      "sourceName": "VlaShu.ttf",
+    },
+  ],
+  "Voya Nui": [
+    {
+      "family": "Voya Nui",
+      "kind": "bundled",
+      "sourceName": "Voya Nui.ttf",
+    },
+  ],
+  "WAVY": [
+    {
+      "family": "WAVY",
+      "kind": "bundled",
+      "sourceName": "WAVY.otf",
+    },
+  ],
+  "Warnes": [
+    {
+      "family": "Warnes",
+      "kind": "bundled",
+      "sourceName": "Warnes-Regular.ttf",
+    },
+  ],
+  "Workbench": [
+    {
+      "family": "Workbench",
+      "kind": "bundled",
+      "sourceName": "Workbench-Regular.ttf",
+    },
+  ],
+  "Zen Dots": [
+    {
+      "family": "Zen Dots",
+      "kind": "bundled",
+      "sourceName": "ZenDots-Regular.ttf",
+    },
+  ],
+  "Zen Tokyo Zoo": [
+    {
+      "family": "Zen Tokyo Zoo",
+      "kind": "bundled",
+      "sourceName": "ZenTokyoZoo-Regular.ttf",
+    },
+  ],
+  "Zero G": [
+    {
+      "family": "Zero G",
+      "kind": "bundled",
+      "sourceName": "Zero-G.otf",
+    },
+  ],
+  "comic": [
+    {
+      "family": "comic",
+      "kind": "bundled",
+      "sourceName": "comic.ttf",
+    },
+  ],
+  "dredd": [
+    {
+      "family": "dredd",
+      "kind": "bundled",
+      "sourceName": "dredd.otf",
+    },
+  ],
+  "edusong big5": [
+    {
+      "family": "edusong big5",
+      "kind": "bundled",
+      "sourceName": "edusong-big5.ttf",
+    },
+  ],
+  "skyer": [
+    {
+      "family": "skyer",
+      "kind": "bundled",
+      "sourceName": "skyer.otf",
+    },
+  ],
+  "terminator real nfi": [
+    {
+      "family": "terminator real nfi",
+      "kind": "bundled",
+      "sourceName": "terminator real nfi.otf",
+    },
+  ],
+  "vector line": [
+    {
+      "family": "vector line",
+      "kind": "bundled",
+      "sourceName": "vector line.ttf",
+    },
+  ],
+}
+`;

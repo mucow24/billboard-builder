@@ -1,13 +1,105 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { UploadedFont } from '../document/documentTypes';
+import { registerTestFont } from '../../test/registerTestFont';
 import {
-  familySupportsStyle,
-  familySupportsVariant,
-  familySupportsWeight,
+  addFailedFont,
+  failedFonts,
   findFontForVariant,
   findMissingFonts,
+  fontList,
+  isVariantMissing,
+  listAvailableFont,
+  getFontRegistrationCount,
+  getTypefaceRegistrationCount,
+  perFontsVersion,
+  registeredFonts,
+  resetFontRegistry,
+  subscribeToFonts,
+  subscribeToFontList,
 } from './fontRegistry';
+
+describe('the font registry', () => {
+  it('lists the registered files in registration order, in a new array each time', () => {
+    const before = registeredFonts();
+    const regular = registerTestFont('Listed Sans');
+    const bold = registerTestFont('Listed Sans', { sourceName: 'ListedSans-Bold.ttf', weight: '700' });
+
+    expect(registeredFonts()).toEqual([regular, bold]);
+    expect(before).toEqual([]);
+  });
+
+  it('counts registrations per family', () => {
+    expect(getFontRegistrationCount('Counted Sans')).toBe(0);
+
+    registerTestFont('Counted Sans');
+    registerTestFont('Counted Sans', { weight: '700' });
+
+    expect(getFontRegistrationCount('Counted Sans')).toBe(2);
+  });
+
+  it('leaves the count of every other family alone', () => {
+    registerTestFont('Arriving Serif');
+
+    expect(getFontRegistrationCount('Bystander Serif')).toBe(0);
+  });
+
+  it('treats family names that differ only in case as one family, as the browser does', () => {
+    registerTestFont('Mixed Case');
+
+    expect(getFontRegistrationCount('MIXED CASE')).toBe(1);
+    expect(getFontRegistrationCount('mixed case')).toBe(1);
+  });
+
+  it('counts registrations per typeface, every weight of it together', () => {
+    registerTestFont('Weighted Light');
+    registerTestFont('Weighted SemiBold');
+    registerTestFont('Weighted Extra');
+
+    expect(getTypefaceRegistrationCount('Weighted')).toBe(2);
+    expect(getTypefaceRegistrationCount('Weighted Black')).toBe(2);
+    expect(getFontRegistrationCount('Weighted Light')).toBe(1);
+  });
+
+  it('makes a cached value anew once a font has been registered since, and only then', () => {
+    const create = vi.fn(() => new Map<string, number>());
+    const cache = perFontsVersion(create);
+
+    cache().set('kept', 1);
+    expect(cache().get('kept')).toBe(1);
+    expect(create).toHaveBeenCalledTimes(1);
+
+    registerTestFont('Invalidating Sans');
+    expect(cache().get('kept')).toBeUndefined();
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it('notifies subscribers after the registration, until they unsubscribe', () => {
+    const seen: number[] = [];
+    const listener = vi.fn(() => seen.push(getFontRegistrationCount('Notified Mono')));
+    const unsubscribe = subscribeToFonts(listener);
+
+    registerTestFont('Notified Mono');
+    expect(seen).toEqual([1]);
+
+    unsubscribe();
+    registerTestFont('Notified Mono');
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets every registration on reset, and every cache with them', () => {
+    const cache = perFontsVersion(() => ({ made: Symbol('made') }));
+    registerTestFont('Forgotten Sans');
+    const made = cache();
+
+    resetFontRegistry();
+
+    expect(registeredFonts()).toEqual([]);
+    expect(getFontRegistrationCount('Forgotten Sans')).toBe(0);
+    expect(getTypefaceRegistrationCount('Forgotten Sans')).toBe(0);
+    expect(cache()).not.toBe(made);
+  });
+});
 
 function font(
   sourceName: string,
@@ -22,6 +114,53 @@ const regular = font('PosterSans-Regular.ttf', '400', 'normal');
 const bold = font('PosterSans-Bold.ttf', '700', 'normal');
 const italic = font('PosterSans-Italic.ttf', '400', 'italic');
 const boldItalic = font('PosterSans-BoldItalic.ttf', '700', 'italic');
+
+describe('the font list', () => {
+  const regularFile: UploadedFont = {
+    family: 'Poster Sans', sourceName: 'PosterSans-Regular.ttf', weight: '400', style: 'normal', kind: 'uploaded',
+  };
+  const boldFile: UploadedFont = { ...regularFile, sourceName: 'PosterSans-Bold.ttf', weight: '700' };
+
+  it('lists a Bold file as the bold face of its family and as "<Family> Bold", once however often it is listed', () => {
+    listAvailableFont(boldFile);
+    listAvailableFont(regularFile);
+    listAvailableFont(boldFile);
+
+    expect(fontList()).toEqual([
+      boldFile,
+      { ...boldFile, family: 'Poster Sans Bold', weight: '400' },
+      regularFile,
+    ]);
+  });
+
+  it('is a new array when a file joins it, the same one otherwise, and tells its subscribers then only', () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeToFontList(listener);
+    listAvailableFont(regularFile);
+    const listed = fontList();
+
+    listAvailableFont(regularFile);
+    expect(fontList()).toBe(listed);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    unsubscribe();
+    listAvailableFont(boldFile);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds only what was listed: a registered file waits until it is', () => {
+    registerTestFont('Waiting Sans');
+
+    expect(fontList()).toEqual([]);
+  });
+
+  it('is emptied by a reset', () => {
+    listAvailableFont(regularFile);
+    resetFontRegistry();
+
+    expect(fontList()).toEqual([]);
+  });
+});
 
 describe('findFontForVariant', () => {
   it('picks the file whose weight and style match, whatever order the files registered in', () => {
@@ -102,20 +241,13 @@ describe('font registry', () => {
     },
   ];
 
-  it('detects supported weights, styles, and variants', () => {
-    expect(familySupportsWeight(availableFonts, 'Poster Sans', '400')).toBe(true);
-    expect(familySupportsStyle(availableFonts, 'Session Sans', 'italic')).toBe(true);
-    expect(familySupportsVariant(availableFonts, 'Poster Sans', '700', 'italic')).toBe(true);
-    expect(familySupportsVariant(availableFonts, 'Poster Sans', '700', 'normal')).toBe(false);
-  });
-
   it('finds missing non-system fonts by family and provenance', () => {
     expect(
       findMissingFonts(
         [
           { family: 'Arial', sourceName: 'Arial', kind: 'system' },
           { family: 'Poster Sans', sourceName: 'PosterSans-Regular.ttf', kind: 'bundled' },
-          { family: 'Session Sans', sourceName: 'SessionSans.ttf', kind: 'uploaded' },
+          { family: 'Session Sans', sourceName: 'SessionSans-Italic.ttf', kind: 'uploaded' },
           { family: 'Ghost Font', sourceName: 'GhostFont.ttf', kind: 'uploaded' },
           { family: 'Ghost Font', sourceName: 'GhostFont.ttf', kind: 'uploaded' },
           { family: 'Missing Bundle', sourceName: 'MissingBundle.ttf', kind: 'bundled' },
@@ -140,7 +272,7 @@ describe('font registry', () => {
     ).toEqual(['Kept']);
   });
 
-  it('reports a family the document references by several files once, and only when none of them is available', () => {
+  it('reports a family the document references by several files once, and when any one of them is not available', () => {
     const ghostFiles = [
       { family: 'Ghost Font', sourceName: 'GhostFont-Bold.ttf', kind: 'uploaded' as const },
       { family: 'Ghost Font', sourceName: 'GhostFont-Regular.ttf', kind: 'uploaded' as const },
@@ -150,6 +282,56 @@ describe('font registry', () => {
       { family: 'Session Sans', sourceName: 'SessionSans-Italic.ttf', kind: 'uploaded' as const },
     ];
 
-    expect(findMissingFonts([...ghostFiles, ...sessionFiles], availableFonts)).toEqual(['Ghost Font']);
+    // Session Sans has its italic file, but not the bold one a reference names:
+    // bold text in it would be drawn from the italic, or faked.
+    expect(findMissingFonts([...ghostFiles, ...sessionFiles], availableFonts)).toEqual(['Ghost Font', 'Session Sans']);
+    expect(findMissingFonts(sessionFiles.slice(1), availableFonts)).toEqual([]);
+  });
+});
+
+describe('a font whose own file did not load', () => {
+  const barlowBold: UploadedFont = { family: 'Barlow', sourceName: 'Barlow-Bold.ttf', weight: '700', style: 'normal', kind: 'bundled' };
+  const barlowRegular: UploadedFont = { ...barlowBold, sourceName: 'Barlow-Regular.ttf', weight: '400' };
+  const barlowRef = { family: 'Barlow', sourceName: 'Barlow-Bold.ttf', kind: 'bundled' as const };
+  const regular = { family: 'Barlow', weight: '400', style: 'normal' } as const;
+
+  // Seen in a proof capture: Barlow-Regular.ttf failed to load, and regular
+  // Barlow text was drawn with the Bold file's 700 face.
+  it('counts as missing where a bundled file failed although another file of the family loaded', () => {
+    expect(isVariantMissing(regular, [barlowRef], [barlowBold], [barlowRegular])).toBe(true);
+    expect(isVariantMissing({ ...regular, weight: '700' }, [barlowRef], [barlowBold], [barlowRegular])).toBe(false);
+  });
+
+  it('does not count where another file has the failed file\'s weight and style', () => {
+    const book: UploadedFont = { ...barlowRegular, sourceName: 'Barlow-Book.ttf' };
+    expect(isVariantMissing(regular, [barlowRef], [barlowBold, book], [barlowRegular])).toBe(false);
+  });
+
+  it('counts as missing where the file a reference names did not register although another did', () => {
+    const regularRef = { ...barlowRef, sourceName: 'Barlow-Regular.ttf' };
+    expect(findMissingFonts([regularRef], [barlowBold])).toEqual(['Barlow']);
+    expect(isVariantMissing(regular, [regularRef], [barlowBold], [])).toBe(true);
+    // A variant nothing names, and nothing failed for, is faked or matched by the browser as ever.
+    expect(isVariantMissing({ ...regular, style: 'italic' }, [regularRef], [barlowBold], [])).toBe(false);
+  });
+
+  // Seen in review: a failed Barlow-Italic.ttf had a Google Barlow Regular
+  // downloaded, registered over the bundled one and stored. The document's
+  // missing fonts count only the variants its references name; SVG export
+  // checks the failed files for each variant it draws.
+  it('does not make the family missing for a failed file of a variant no reference names', () => {
+    const regularRef = { ...barlowRef, sourceName: 'Barlow-Regular.ttf' };
+    addFailedFont({ ...barlowRegular, sourceName: 'Barlow-Italic.ttf', style: 'italic' });
+    addFailedFont(barlowRegular);
+    expect(findMissingFonts([regularRef], [barlowRegular, barlowBold])).toEqual([]);
+    expect(findMissingFonts([barlowRef], [barlowBold])).toEqual([]);
+    expect(isVariantMissing(regular, [barlowRef], [barlowBold])).toBe(true);
+  });
+
+  it('keeps the bundled files that failed until the registry is reset', () => {
+    addFailedFont(barlowRegular);
+    expect(failedFonts()).toEqual([barlowRegular]);
+    resetFontRegistry();
+    expect(failedFonts()).toEqual([]);
   });
 });

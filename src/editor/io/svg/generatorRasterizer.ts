@@ -1,5 +1,5 @@
-import type { GeneratorCanvasItem, GeneratorParams } from '../../document/documentTypes';
-import { getGenerator } from '../../generators';
+import type { GeneratorCanvasItem } from '../../document/documentTypes';
+import { getGenerator, type GeneratorParams } from '../../generators';
 import type { NodeRasterizer } from './svgExportTypes';
 
 interface GeneratorSpecLike {
@@ -24,7 +24,7 @@ interface RasterizerDeps {
 /**
  * Rasterize a generator by replaying the SAME pure `draw(ctx, …)` the editor uses
  * (so the embedded bitmap matches what's on screen), then exporting a PNG data URL.
- * Mirrors `useGeneratorCanvas`'s physical-pixel scaling.
+ * Mirrors the canvas's physical-pixel scaling (`PixiGeneratorContent`).
  */
 export function createGeneratorRasterizer(deps: RasterizerDeps = {}): NodeRasterizer {
   const createCanvas = deps.createCanvas ?? (() => document.createElement('canvas'));

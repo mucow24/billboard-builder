@@ -1,8 +1,28 @@
-import type { BandsGeneratorParams } from '../document/documentTypes';
-
-import { mixColor, mulberry32, rgba } from './colorUtils';
+import { mixColor, rgba } from '../color/colorUtils';
+import { mulberry32 } from './random';
 import { MAX_GENERATOR_COUNT } from './generatorLimits';
 import type { GeneratorSpec } from './index';
+
+export type BandsGeneratorParams = {
+  generatorType: 'bands';
+  bandColorA: string;
+  bandColorB: string;
+  shadowColor: string;
+  stripeCount: number;
+  stripeAngle: number;
+  stripeThickness: number;
+  stripeSpacingJitter: number;
+  stripeOffset: number;
+  stripeSkew: number;
+  stripeContrast: number;
+  stripeGlow: number;
+  seedOverride: number | null;
+  /**
+   * False only for layers saved before the bands were centered on the item.
+   * Those keep their old layout, so they look the same. Not a setting.
+   */
+  stripeCentered: boolean;
+};
 
 /** The narrowest band drawn, and so the smallest Band Thickness accepted. */
 const MIN_BAND_THICKNESS = 4;
@@ -89,14 +109,14 @@ export const bandsGeneratorSpec: GeneratorSpec<BandsGeneratorParams> = {
     { key: 'bandColorA', label: 'Band Color A', tooltip: 'Color of the first band. Bands blend from this color to Band Color B.', type: 'color' },
     { key: 'bandColorB', label: 'Band Color B', tooltip: 'Color of the last band.', type: 'color' },
     { key: 'shadowColor', label: 'Shadow Color', tooltip: 'Color of the thin shadow along the edge of each band.', type: 'color' },
-    { key: 'stripeCount', label: 'Band Count', tooltip: 'Number of bands drawn.', type: 'range', min: 2, max: 64, step: 1, integer: true, textMin: 1, textMax: MAX_GENERATOR_COUNT },
+    { key: 'stripeCount', label: 'Band Count', tooltip: 'Number of bands drawn.', type: 'range', min: 2, max: 64, step: 1, integer: true, textMin: 1, textMax: MAX_GENERATOR_COUNT, fileMin: 1, fileMax: MAX_GENERATOR_COUNT },
     { key: 'stripeAngle', label: 'Band Angle', tooltip: 'Tilt of the bands in degrees. 0 is vertical.', type: 'range', min: -90, max: 90, step: 1, textMin: -Infinity, textMax: Infinity },
-    { key: 'stripeThickness', label: 'Band Thickness', tooltip: 'Typical width of a band, in pixels.', type: 'range', min: 8, max: 220, step: 1, textMin: MIN_BAND_THICKNESS, textMax: Infinity },
-    { key: 'stripeSpacingJitter', label: 'Band Width Jitter', tooltip: 'How much band widths vary at random. 0 makes every band the same width.', type: 'range', min: 0, max: 5, step: 0.01, textMin: 0, textMax: Infinity },
+    { key: 'stripeThickness', label: 'Band Thickness', tooltip: 'Typical width of a band, in pixels.', type: 'range', min: 8, max: 220, step: 1, textMin: MIN_BAND_THICKNESS, textMax: Infinity, fileMin: 1 },
+    { key: 'stripeSpacingJitter', label: 'Band Width Jitter', tooltip: 'How much band widths vary at random. 0 makes every band the same width.', type: 'range', min: 0, max: 5, step: 0.01, textMin: 0, textMax: Infinity, fileMin: 0 },
     { key: 'stripeOffset', label: 'Band Offset', tooltip: 'Slide the whole set of bands sideways.', type: 'range', min: -1, max: 1, step: 0.001, textMin: -Infinity, textMax: Infinity },
-    { key: 'stripeSkew', label: 'Skew Intensity', tooltip: 'How much each band slants at random, making it wedge-shaped. 0 keeps bands parallel.', type: 'range', min: 0, max: 3, step: 0.01, textMin: 0, textMax: Infinity },
-    { key: 'stripeContrast', label: 'Color Contrast', tooltip: 'How evenly the bands blend from Band Color A to Band Color B. Lower values reach Band Color B sooner.', type: 'range', min: 0, max: 1, step: 0.01, textMin: 0, textMax: 1 },
-    { key: 'stripeGlow', label: 'Glow', tooltip: 'Strength of the soft glow around each band. 0 turns it off.', type: 'range', min: 0, max: 1, step: 0.01, textMin: 0, textMax: 1 },
+    { key: 'stripeSkew', label: 'Skew Intensity', tooltip: 'How much each band slants at random, making it wedge-shaped. 0 keeps bands parallel.', type: 'range', min: 0, max: 3, step: 0.01, textMin: 0, textMax: Infinity, fileMin: 0 },
+    { key: 'stripeContrast', label: 'Color Contrast', tooltip: 'How evenly the bands blend from Band Color A to Band Color B. Lower values reach Band Color B sooner.', type: 'range', min: 0, max: 1, step: 0.01, textMin: 0, textMax: 1, fileMin: 0, fileMax: 1 },
+    { key: 'stripeGlow', label: 'Glow', tooltip: 'Strength of the soft glow around each band. 0 turns it off.', type: 'range', min: 0, max: 1, step: 0.01, textMin: 0, textMax: 1, fileMin: 0, fileMax: 1 },
     { key: 'seedOverride', label: 'Seed Override', tooltip: "Fix the random pattern to a number of your choice. Leave at 0 to use the item's own random pattern.", type: 'optionalNumber', min: 0 },
   ],
   createDefaultParams(): BandsGeneratorParams {

@@ -1,0 +1,13 @@
+# Selection: generator-burst, generator-flatGrid
+[blur] "Blur"
+  blurRadius "Radius" number
+    shows {"disabled":false,"mixed":false,"value":4}
+    settings {"digits":0,"max":100,"min":0,"slider":true,"step":1,"textMax":"Infinity","tooltip":"How much the item is blurred, in pixels. 0 is sharp."}
+    commit 0 to generator-burst: {"blurRadius":0}
+    commit 0 to generator-flatGrid: {"blurRadius":0}
+    commit 50 to generator-burst: {"blurRadius":50}
+    commit 50 to generator-flatGrid: {"blurRadius":50}
+    commit 100 to generator-burst: {"blurRadius":100}
+    commit 100 to generator-flatGrid: {"blurRadius":100}
+    commit 200 to generator-burst: {"blurRadius":200}
+    commit 200 to generator-flatGrid: {"blurRadius":200}

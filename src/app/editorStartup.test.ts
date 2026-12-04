@@ -1,13 +1,18 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { runEditorStartup, type EditorStartupDeps } from './editorStartup';
 import {
+  DEFAULT_FONT_FAMILY,
   createDefaultProjectDocument,
   createRectangleItem,
   createTextItem,
 } from '../editor/document/documentDefaults';
 import type { ProjectDocument, UploadedFont } from '../editor/document/documentTypes';
-import type { FontLoadOptions } from '../editor/fonts';
+import type { FontLoadOptions } from '../editor/fonts/browserFontLoader';
+import { parseFontSourceName } from '../editor/fonts/fontModel';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -68,9 +73,11 @@ function startStartup(overrides: Partial<EditorStartupDeps> = {}) {
       events.push(`restore uploaded fonts: ${references.map((font) => font.family).join(', ')}`);
       return uploadedFonts.promise;
     },
-    // The library is in place at once unless a test says otherwise.
+    // The library and the set-aside list are in place at once unless a test says otherwise.
     loadLibrarySession: () => Promise.resolve(),
-    registerAvailableFont: (font) => events.push(`register ${font.family}`),
+    loadSetAside: () => Promise.resolve(),
+    onSavedCanvasReadFailed: () => events.push('saved canvas read failed'),
+    listAvailableFont: (font) => events.push(`register ${font.family}`),
     loadDocument: (document) => events.push(`load document with ${document.nodes.length} nodes`),
     onCanvasReady: () => events.push('canvas ready'),
     onFontsReady: () => events.push('fonts ready'),
@@ -135,7 +142,25 @@ describe('runEditorStartup', () => {
     startup.savedCanvas.resolve(savedCanvas);
     await settle();
 
-    expect(startup.events[0]).toBe('load bundled fonts, first: Barlow Light, Barlow SemiBold');
+    expect(startup.events[0]).toBe('load bundled fonts, first: Barlow Light, Barlow SemiBold, Barlow');
+  });
+
+  it('has a bundled file for the default font of new text, which is its regular face', () => {
+    expect(existsSync(resolve('src/assets/fonts/Barlow-Regular.ttf'))).toBe(true);
+    expect(parseFontSourceName('Barlow-Regular.ttf')).toEqual({
+      family: DEFAULT_FONT_FAMILY,
+      sourceName: 'Barlow-Regular.ttf',
+      weight: '400',
+      style: 'normal',
+    });
+  });
+
+  it('asks first for the default font of new text too, which the canvas need not use', async () => {
+    const startup = startStartup();
+    startup.savedCanvas.resolve(savedCanvasSetIn('Cal Sans', 'Arial'));
+    await settle();
+
+    expect(startup.events[0]).toBe('load bundled fonts, first: Cal Sans, Arial, Barlow');
   });
 
   it('puts the saved canvas in the editor only once its bundled and uploaded fonts are registered', async () => {
@@ -191,16 +216,30 @@ describe('runEditorStartup', () => {
     expect(startup.events.at(-1)).toBe('fonts ready');
   });
 
-  it('starts with an empty canvas when nothing is saved: no document is loaded and no font goes first', async () => {
+  it('starts with an empty canvas when nothing is saved: no document is loaded and only the default font goes first', async () => {
     const startup = startStartup();
     startup.savedCanvas.resolve(null);
     startup.firstFonts.resolve();
     await settle();
 
-    expect(startup.events).toEqual(['load bundled fonts, first: none', 'canvas ready']);
+    expect(startup.events).toEqual(['load bundled fonts, first: Barlow', 'canvas ready']);
   });
 
-  it('starts with an empty canvas when the saved one cannot be read', async () => {
+  // New text is set in it: drawn before it arrived, the text would be laid out
+  // in a fallback font, and again once it did.
+  it('holds the editor back until the default font of new text is in, even when nothing is saved', async () => {
+    const startup = startStartup();
+    startup.savedCanvas.resolve(null);
+    await settle();
+    expect(startup.events).toEqual(['load bundled fonts, first: Barlow']);
+
+    startup.familyLoaded(bundledFont('Barlow'));
+    startup.firstFonts.resolve();
+    await settle();
+    expect(startup.events).toEqual(['load bundled fonts, first: Barlow', 'register Barlow', 'canvas ready']);
+  });
+
+  it('starts with an empty canvas, and says so, when storage fails to read the saved one', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const startup = startStartup();
     startup.savedCanvas.reject(new Error('storage is unavailable'));
@@ -208,8 +247,64 @@ describe('runEditorStartup', () => {
     startup.allFonts.resolve([]);
     await startup.finished;
 
-    expect(startup.events).toEqual(['load bundled fonts, first: none', 'canvas ready', 'fonts ready']);
+    // Reported before the editor appears: it must not autosave over what may still be stored.
+    expect(startup.events).toEqual([
+      'saved canvas read failed',
+      'load bundled fonts, first: Barlow',
+      'canvas ready',
+      'fonts ready',
+    ]);
     expect(warn).toHaveBeenCalled();
+  });
+
+  it('does not report a failed read for a run that was cancelled meanwhile', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const startup = startStartup();
+    startup.cancel();
+    startup.savedCanvas.reject(new Error('storage is unavailable'));
+    await startup.finished;
+
+    expect(startup.events).toEqual([]);
+  });
+
+  describe('what is set aside', () => {
+    function startStartupWithSetAside() {
+      const setAside = deferred<void>();
+      const startup = startStartup({
+        loadSetAside: () => {
+          startup.events.push('list set aside');
+          return setAside.promise;
+        },
+      });
+      return { startup, setAside };
+    }
+
+    it('is listed once the saved canvas was read, which may set it aside, and holds the editor back till then', async () => {
+      const { startup, setAside } = startStartupWithSetAside();
+      await settle();
+      expect(startup.events).toEqual([]);
+
+      startup.savedCanvas.resolve(null);
+      startup.firstFonts.resolve();
+      await settle();
+      expect(startup.events).toEqual(['load bundled fonts, first: Barlow', 'list set aside']);
+
+      setAside.resolve();
+      await settle();
+      expect(startup.events.at(-1)).toBe('canvas ready');
+    });
+
+    it('does not keep the editor from starting when it cannot be listed', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { startup, setAside } = startStartupWithSetAside();
+      startup.savedCanvas.resolve(null);
+      startup.firstFonts.resolve();
+      setAside.reject(new Error('database gone'));
+      await settle();
+
+      expect(startup.events.at(-1)).toBe('canvas ready');
+      expect(warn).toHaveBeenCalled();
+    });
   });
 
   it('still shows the saved canvas when its uploaded fonts cannot be restored', async () => {

@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { copyCanvasToClipboard, downloadCanvasAsPng } from './exportPng';
-import type { CanvasRendererHandle } from '../rendering/renderer/canvasRendererTypes';
+import { copyPngToClipboard, downloadPng } from './exportPng';
 
-describe('downloadCanvasAsPng', () => {
-  it('downloads a PNG via the renderer handle', async () => {
+describe('downloadPng', () => {
+  it('downloads the PNG under the name given', () => {
     const originalCreateElement = document.createElement.bind(document);
     const anchor = originalCreateElement('a');
     const anchorClick = vi.spyOn(anchor, 'click').mockImplementation(() => {});
@@ -12,20 +11,8 @@ describe('downloadCanvasAsPng', () => {
       .spyOn(document, 'createElement')
       .mockImplementation((tagName: string) => (tagName === 'a' ? anchor : originalCreateElement(tagName)));
 
-    const handle: CanvasRendererHandle = {
-      getContainerElement: vi.fn(() => null),
-      getPointerPosition: vi.fn(() => null),
-      exportToDataURL: vi.fn(async () => 'data:image/png;base64,abc123'),
-    };
+    downloadPng('data:image/png;base64,abc123', 'bb-export.png');
 
-    await downloadCanvasAsPng(handle, 1024, 512, 2, 'bb-export.png');
-
-    expect(handle.exportToDataURL).toHaveBeenCalledWith({
-      contentWidth: 1024,
-      contentHeight: 512,
-      pixelRatio: 2,
-      mimeType: 'image/png',
-    });
     expect(anchor.href).toBe('data:image/png;base64,abc123');
     expect(anchor.download).toBe('bb-export.png');
     expect(anchorClick).toHaveBeenCalledOnce();
@@ -34,7 +21,7 @@ describe('downloadCanvasAsPng', () => {
   });
 });
 
-describe('copyCanvasToClipboard', () => {
+describe('copyPngToClipboard', () => {
   const originalClipboard = navigator.clipboard;
   const originalClipboardItem = (globalThis as { ClipboardItem?: unknown }).ClipboardItem;
   const originalFetch = globalThis.fetch;
@@ -48,7 +35,7 @@ describe('copyCanvasToClipboard', () => {
     globalThis.fetch = originalFetch;
   });
 
-  it('writes the rendered canvas to the system clipboard as image/png', async () => {
+  it('writes the PNG to the system clipboard as image/png', async () => {
     const blob = new Blob(['png-bytes'], { type: 'image/png' });
     globalThis.fetch = vi.fn(async () => ({ blob: async () => blob })) as unknown as typeof fetch;
 
@@ -68,20 +55,8 @@ describe('copyCanvasToClipboard', () => {
     }) as unknown as ClipboardItemCtor;
     (globalThis as { ClipboardItem?: unknown }).ClipboardItem = ClipboardItemMock;
 
-    const handle: CanvasRendererHandle = {
-      getContainerElement: vi.fn(() => null),
-      getPointerPosition: vi.fn(() => null),
-      exportToDataURL: vi.fn(async () => 'data:image/png;base64,abc123'),
-    };
+    await copyPngToClipboard('data:image/png;base64,abc123');
 
-    await copyCanvasToClipboard(handle, 800, 600, 1);
-
-    expect(handle.exportToDataURL).toHaveBeenCalledWith({
-      contentWidth: 800,
-      contentHeight: 600,
-      pixelRatio: 1,
-      mimeType: 'image/png',
-    });
     expect(globalThis.fetch).toHaveBeenCalledWith('data:image/png;base64,abc123');
     expect(write).toHaveBeenCalledOnce();
     const items = writes[0] as Array<{ types: string[]; data: Record<string, Blob> }>;

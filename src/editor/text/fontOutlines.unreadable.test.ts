@@ -1,0 +1,46 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createTextItem } from '../document/documentDefaults';
+import { loadBundledFontBytes } from '../../test/bundledFonts';
+import { registerTestFont } from '../../test/registerTestFont';
+
+// A real font file that HarfBuzz cannot take: parsing it goes past opentype.js's
+// own parse, which `parseOutlineFont` catches, into the shaper's font, which
+// is made from whatever file was uploaded.
+const createShapingFont = vi.fn((): never => {
+  throw new Error('A face HarfBuzz cannot make');
+});
+vi.mock(import('./shape'), async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./shape')>()),
+  createShapingFont: () => createShapingFont(),
+}));
+
+import { _resetFontOutlines, fontOutlinesSettled, loadRunOutline, peekRunOutline, requestRunOutline } from './fontOutlines';
+
+beforeEach(() => {
+  _resetFontOutlines();
+  createShapingFont.mockClear();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('the outlines of a text whose font file throws while it is read', () => {
+  it('are an unreadable font, and the read settles, for the export and the canvas alike', async () => {
+    registerTestFont('Barlow', { sourceName: 'Barlow-Regular.ttf' }, { bytes: loadBundledFontBytes('Barlow-Regular.ttf') });
+    const run = createTextItem({ id: 'layer', text: 'AB', fontFamily: 'Barlow' });
+    const unreadable = { outline: { ok: false, reason: 'parse-failed', fontFamily: 'Barlow' }, fallbackUnavailable: false };
+
+    await expect(loadRunOutline(run)).resolves.toEqual(unreadable);
+    // What a PNG export waits on before it draws.
+    await expect(fontOutlinesSettled()).resolves.toBe(false);
+    expect(peekRunOutline(run)).toEqual(unreadable);
+
+    // Kept as unreadable: the canvas does not read it again.
+    requestRunOutline(run);
+    await expect(loadRunOutline(run)).resolves.toEqual(unreadable);
+    expect(createShapingFont).toHaveBeenCalledTimes(1);
+  });
+});

@@ -1,13 +1,15 @@
 import fs from 'node:fs/promises';
 
-import { expect, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
+import { expect } from './test';
 
 
 
 export async function readPersistedCanvasDocument(page: Page) {
   return page.evaluate(async () => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('billboard-builder', 2);
+      const request = indexedDB.open('billboard-builder', 3);
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });
@@ -26,6 +28,30 @@ export async function readPersistedCanvasDocument(page: Page) {
       }
 
       return JSON.parse(serializedDocument) as Record<string, unknown>;
+    } finally {
+      database.close();
+    }
+  });
+}
+
+/** The records of what was set aside because it could not be read (`unreadable:<id>`), as stored. */
+export async function readSetAsideRecords(page: Page) {
+  return page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('billboard-builder', 3);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
+
+    try {
+      return await new Promise<Array<Record<string, unknown>>>((resolve, reject) => {
+        const transaction = database.transaction('canvas', 'readonly');
+        const request = transaction
+          .objectStore('canvas')
+          .getAll(IDBKeyRange.bound('unreadable:', `unreadable:${String.fromCharCode(0xffff)}`));
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve(request.result as Array<Record<string, unknown>>);
+      });
     } finally {
       database.close();
     }
@@ -113,7 +139,7 @@ export async function expectPersistedCanvasFontFiles(page: Page, expectedSourceN
 export async function readStoredUploadedFontFiles(page: Page): Promise<string[]> {
   return page.evaluate(async () => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('billboard-builder', 2);
+      const request = indexedDB.open('billboard-builder', 3);
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });

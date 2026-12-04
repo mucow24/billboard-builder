@@ -1,16 +1,15 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
 import {
-  clickItem,
-  createGroupNodeFixture,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
   createRectangleFixture,
-  openFavoritesTab,
-  openFreshEditor,
-  openLayersTab,
-  saveAndReadProject,
-  uploadProject,
-} from './support/editor';
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { clickItem } from './support/canvas';
+import { openFavoritesTab, openLayersTab } from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
 
 test.describe('layer drag autoscroll', () => {
   test('dropping after autoscrolling with a still pointer lands at the gap under the pointer', async ({ page }) => {
@@ -22,7 +21,6 @@ test.describe('layer drag autoscroll', () => {
         y: 20,
         width: 40,
         height: 40,
-        zIndex: index,
       }),
     );
     await openFreshEditor(page);
@@ -114,7 +112,7 @@ test.describe('favorite rename', () => {
 async function openGroupProject(page: Page) {
   const document = createGroupedProjectDocument([
     createGroupNodeFixture(
-      [createRectangleFixture({ id: 'kb-rect', x: 180, y: 200, width: 200, height: 120, zIndex: 0 })],
+      [createRectangleFixture({ id: 'kb-rect', x: 180, y: 200, width: 200, height: 120 })],
       { id: 'kb-group', name: 'Keyboard Group' },
     ),
   ]);
@@ -127,8 +125,9 @@ test.describe('layer row buttons', () => {
   test('Enter on a row button activates it instead of selecting the row', async ({ page }) => {
     await openGroupProject(page);
     const groupRow = page.getByTestId('layers-row-kb-group');
+    const groupSelect = page.getByTestId('layers-row-select-kb-group');
     const rectRow = page.getByTestId('layers-row-kb-rect');
-    await expect(groupRow).toHaveAttribute('aria-pressed', 'false');
+    await expect(groupSelect).toHaveAttribute('aria-pressed', 'false');
 
     await rectRow.getByRole('button', { name: 'Lock layer' }).focus();
     await page.keyboard.press('Enter');
@@ -149,19 +148,19 @@ test.describe('layer row buttons', () => {
     await expect(rectRow).toHaveCount(0);
 
     // None of those activations selected a row.
-    await expect(groupRow).toHaveAttribute('aria-pressed', 'false');
+    await expect(groupSelect).toHaveAttribute('aria-pressed', 'false');
 
     await groupRow.getByRole('button', { name: 'Delete layer' }).focus();
     await page.keyboard.press('Enter');
     await expect(groupRow).toHaveCount(0);
   });
 
-  test('Enter on the row itself still selects it', async ({ page }) => {
+  test('Enter on the select button over the row\'s label selects it', async ({ page }) => {
     await openGroupProject(page);
-    const groupRow = page.getByTestId('layers-row-kb-group');
-    await groupRow.focus();
+    const groupSelect = page.getByTestId('layers-row-select-kb-group');
+    await groupSelect.focus();
     await page.keyboard.press('Enter');
-    await expect(groupRow).toHaveAttribute('aria-pressed', 'true');
+    await expect(groupSelect).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('double-clicking inside the rename field selects a word and keeps the rename going', async ({ page }) => {

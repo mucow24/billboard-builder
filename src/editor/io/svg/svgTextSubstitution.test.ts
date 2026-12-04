@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
 import type { TextCanvasItem } from '../../document/documentTypes';
-import { fakeOutlineFont, makeSvgDeps } from '../../../test/svgExportFakes';
-import { documentToSvg } from './documentToSvg';
-import type { OutlineFont, SubstituteGlyph, TextSubstitutions } from './svgExportTypes';
+import { exportTextSvg } from '../../../test/exportTextSvg';
+import { fakeOutlineFont } from '../../../test/svgExportFakes';
+import type { OutlineFont, SubstituteGlyph, TextSubstitutions } from '../../text/types';
 
 // The fake measurer gives every character 10px, so character i of a line starts
 // at 10 * i (plus i * letterSpacing). The fake glyphs below are boxes whose width
@@ -32,6 +31,7 @@ function substitutingFont(calls: Calls = []): OutlineFont {
       const width = typeof glyph === 'number' ? glyph : 10;
       return `M${penX} ${baselineY}h${width}v-10h-${width}Z`;
     },
+    hasGlyph: () => true,
     substitutions(text): TextSubstitutions | null {
       calls.push(text);
       const chars = [...text];
@@ -39,20 +39,20 @@ function substitutingFont(calls: Calls = []): OutlineFont {
       let any = false;
       chars.forEach((ch, index) => {
         if (ch === 'f' && chars[index + 1] === 'i') {
-          out[index] = [{ glyph: FI, advance: 0.5 }];
+          out[index] = [{ glyph: FI, x: 0, y: 0 }];
           out[index + 1] = [];
           any = true;
         } else if (ch === 's') {
-          out[index] = [{ glyph: LONG_S, advance: 0.25 }];
+          out[index] = [{ glyph: LONG_S, x: 0, y: 0 }];
           any = true;
         } else if (ch === 'x') {
           out[index] = [
-            { glyph: HALF_A, advance: 0.5 },
-            { glyph: HALF_B, advance: 0.25 },
+            { glyph: HALF_A, x: 0, y: 0 },
+            { glyph: HALF_B, x: 0.5, y: 0 },
           ];
           any = true;
         } else if (ch === 'q') {
-          out[index] = [{ glyph: NO_OUTLINE, advance: 0.5 }];
+          out[index] = [{ glyph: NO_OUTLINE, x: 0, y: 0 }];
           any = true;
         }
       });
@@ -62,8 +62,7 @@ function substitutingFont(calls: Calls = []): OutlineFont {
 }
 
 function exportText(font: OutlineFont, overrides: Partial<TextCanvasItem>): string {
-  const doc = { ...createDefaultProjectDocument(), nodes: [createTextItem(overrides)] };
-  return documentToSvg(doc, makeSvgDeps({ fontOutlines: { getOutlineFont: () => ({ ok: true, font }) } })).svg;
+  return exportTextSvg(overrides, { font });
 }
 
 /** Every glyph box of the exported text: where it starts and how wide it is. */

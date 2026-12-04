@@ -107,8 +107,18 @@ export function useListReorder(
     }
   }, []);
 
-  // Clean up autoscroll on unmount
-  useEffect(() => stopAutoscroll, [stopAutoscroll]);
+  // Removes the listeners of the drag under way, if any.
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  // Clean up autoscroll and the drag's listeners (Escape's on the document
+  // among them) on unmount, as a list can go mid-drag.
+  useEffect(
+    () => () => {
+      stopAutoscroll();
+      dragCleanupRef.current?.();
+    },
+    [stopAutoscroll],
+  );
 
   const cancelDrag = useCallback(() => {
     const session = dragSessionRef.current;
@@ -211,7 +221,11 @@ export function useListReorder(
           target.removeEventListener('pointerup', onUp);
           target.removeEventListener('lostpointercapture', onLostCapture);
           document.removeEventListener('keydown', handleKeyDownGlobal);
+          if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null;
         };
+        // A press that starts while another is held: drop the old one's listeners.
+        dragCleanupRef.current?.();
+        dragCleanupRef.current = cleanup;
 
         target.addEventListener('pointermove', onMove);
         target.addEventListener('pointerup', onUp);

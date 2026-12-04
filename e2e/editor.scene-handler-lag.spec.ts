@@ -1,20 +1,16 @@
-import { expect, test, type ElementHandle, type Page } from '@playwright/test';
+import type { ElementHandle, Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
 import {
-  canvasPointsToPage,
   collectLeafNodes,
   createPolygonFixture,
   createProjectDocument,
   createRectangleFixture,
-  openFreshEditor,
-  openLayersTab,
-  readRenderSnapshot,
-  readStageDebug,
-  saveAndReadProject,
-  selectTool,
-  setCanvasTestHooksEnabled,
-  uploadProject,
-} from './support/editor';
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { openLayersTab, selectTool } from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
+import { canvasPointsToPage, readState } from './support/harness';
 
 // @pixi/react renders the Pixi scene in a React root of its own. The DOM tree
 // commits in a microtask after a press; the Pixi root's reconciler has no
@@ -30,9 +26,6 @@ import {
 // the press after a gesture always meets the scene as it was. The events go
 // to the element under the point, as the browser's would: the Pixi canvas,
 // whose event system takes them like real ones.
-//
-// The DOM test hooks sit above a selected item in ?bb-test mode and would take
-// these presses, so they are turned off.
 
 type Point = { x: number; y: number };
 type PointerStep = {
@@ -146,9 +139,8 @@ async function savedItems(page: Page) {
 }
 
 test.describe('a press right after a gesture sees the state that gesture left', () => {
-  test('drawing a rectangle, then at once clicking blank canvas, draws one rectangle', async ({ page }) => {
+  test('CT-05 drawing a rectangle, then at once clicking blank canvas, draws one rectangle', async ({ page }) => {
     await openFreshEditor(page);
-    await setCanvasTestHooksEnabled(page, false);
     await selectTool(page, 'Rect');
     const [from, to, blank] = rounded(
       await canvasPointsToPage(page, [{ x: 120, y: 120 }, { x: 340, y: 280 }, { x: 760, y: 800 }]),
@@ -163,14 +155,13 @@ test.describe('a press right after a gesture sees the state that gesture left', 
     ]);
 
     await expect(toolButton(page, 'Select')).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(async () => (await readRenderSnapshot(page)).selectedNodeIds).toEqual([]);
+    await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual([]);
     await openLayersTab(page);
     await expect(page.locator('.layer-row')).toHaveCount(1);
   });
 
-  test('choosing the Rectangle tool, then at once dragging on the canvas, draws a rectangle', async ({ page }) => {
+  test('CT-06 choosing the Rectangle tool, then at once dragging on the canvas, draws a rectangle', async ({ page }) => {
     await openFreshEditor(page);
-    await setCanvasTestHooksEnabled(page, false);
     const [from, to] = rounded(await canvasPointsToPage(page, [{ x: 120, y: 120 }, { x: 340, y: 280 }]));
     const rectangleButton = await toolButton(page, 'Rect').elementHandle();
 
@@ -181,7 +172,7 @@ test.describe('a press right after a gesture sees the state that gesture left', 
     await expect(page.getByRole('button', { name: 'Rectangle', exact: true })).toBeVisible();
   });
 
-  test('dragging a multi-selection, then at once resizing it by a handle, keeps the drag', async ({ page }) => {
+  test('CT-07 dragging a multi-selection, then at once resizing it by a handle, keeps the drag', async ({ page }) => {
     await openFreshEditor(page);
     // Clear of the canvas edges and centre lines, before and after each
     // gesture, so no snap moves anything.
@@ -192,9 +183,8 @@ test.describe('a press right after a gesture sees the state that gesture left', 
         createRectangleFixture({ id: 'right', x: 300, y: 640, width: 100, height: 100 }),
       ]),
     );
-    await setCanvasTestHooksEnabled(page, false);
     await page.keyboard.press('ControlOrMeta+a');
-    await expect.poll(async () => (await readRenderSnapshot(page)).selectedNodeIds.sort()).toEqual(['left', 'right']);
+    await expect.poll(async () => (await readState(page)).selectedNodeIds.sort()).toEqual(['left', 'right']);
 
     // The selection spans x 100..400. Dragged 200 to the right, its east
     // handle is at (600, 690); that handle is then dragged 100 further.
@@ -212,7 +202,7 @@ test.describe('a press right after a gesture sees the state that gesture left', 
     await dispatchPointerSteps(page, [...dragSteps(grab, drop), ...dragSteps(eastHandle, eastEnd)]);
 
     // Frame 300..600 stretched to 300..700: the left item stays at 300.
-    await expect.poll(async () => (await readRenderSnapshot(page)).sessionKind ?? null).toBeNull();
+    await expect.poll(async () => (await readState(page)).sessionKind ?? null).toBeNull();
     const saved = await savedItems(page);
     expect(saved.left.x).toBeGreaterThan(290);
     expect(saved.left.x).toBeLessThan(310);
@@ -225,13 +215,12 @@ test.describe('a press right after a gesture sees the state that gesture left', 
 test.describe('a press on an item or a handle right after a change sees that change', () => {
   const shiftRight: KeyStroke = { key: 'ArrowRight', code: 'ArrowRight', shiftKey: true };
 
-  test('choosing the Rectangle tool, then at once dragging on an item, draws a rectangle over it', async ({ page }) => {
+  test('CT-08 choosing the Rectangle tool, then at once dragging on an item, draws a rectangle over it', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
       createProjectDocument([createRectangleFixture({ id: 'existing', x: 100, y: 600, width: 300, height: 300 })]),
     );
-    await setCanvasTestHooksEnabled(page, false);
     const [from, to] = rounded(await canvasPointsToPage(page, [{ x: 180, y: 680 }, { x: 340, y: 840 }]));
     const rectangleButton = await toolButton(page, 'Rect').elementHandle();
 
@@ -243,13 +232,12 @@ test.describe('a press on an item or a handle right after a change sees that cha
     expect(saved.existing).toEqual({ x: 100, y: 600, width: 300 });
   });
 
-  test('pressing Space, then at once dragging on an item, pans the view and leaves the item', async ({ page }) => {
+  test('CT-09 pressing Space, then at once dragging on an item, pans the view and leaves the item', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
       createProjectDocument([createRectangleFixture({ id: 'existing', x: 100, y: 600, width: 300, height: 300 })]),
     );
-    await setCanvasTestHooksEnabled(page, false);
     const [originBefore] = await canvasPointsToPage(page, [{ x: 0, y: 0 }]);
     const [from, to] = rounded(await canvasPointsToPage(page, [{ x: 200, y: 700 }, { x: 360, y: 860 }]));
 
@@ -262,13 +250,12 @@ test.describe('a press on an item or a handle right after a change sees that cha
     expect(saved.existing).toEqual({ x: 100, y: 600, width: 300 });
   });
 
-  test('drawing a rectangle, then at once clicking an item, selects the item', async ({ page }) => {
+  test('CT-10 drawing a rectangle, then at once clicking an item, selects the item', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
       createProjectDocument([createRectangleFixture({ id: 'existing', x: 640, y: 100, width: 200, height: 200 })]),
     );
-    await setCanvasTestHooksEnabled(page, false);
     await selectTool(page, 'Rect');
     const [from, to, onItem] = rounded(
       await canvasPointsToPage(page, [{ x: 120, y: 620 }, { x: 340, y: 780 }, { x: 740, y: 200 }]),
@@ -282,20 +269,19 @@ test.describe('a press on an item or a handle right after a change sees that cha
       { kind: 'up', at: onItem },
     ]);
 
-    await expect.poll(async () => (await readRenderSnapshot(page)).selectedNodeIds).toEqual(['existing']);
+    await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['existing']);
     await openLayersTab(page);
     await expect(page.locator('.layer-row')).toHaveCount(2);
   });
 
-  test('nudging an item, then at once resizing it by a handle, keeps the nudge', async ({ page }) => {
+  test('CT-11 nudging an item, then at once resizing it by a handle, keeps the nudge', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
       createProjectDocument([createRectangleFixture({ id: 'box', x: 100, y: 640, width: 200, height: 100 })]),
     );
-    await setCanvasTestHooksEnabled(page, false);
     await page.keyboard.press('ControlOrMeta+a');
-    await expect.poll(async () => (await readRenderSnapshot(page)).selectedNodeIds).toEqual(['box']);
+    await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['box']);
     // The scene still draws the east handle where it was before the nudge.
     const [eastHandle, eastEnd] = rounded(await canvasPointsToPage(page, [{ x: 300, y: 690 }, { x: 400, y: 690 }]));
 
@@ -304,22 +290,21 @@ test.describe('a press on an item or a handle right after a change sees that cha
       keys: [shiftRight, shiftRight, shiftRight, shiftRight],
     });
 
-    await expect.poll(async () => (await readRenderSnapshot(page)).sessionKind ?? null).toBeNull();
+    await expect.poll(async () => (await readState(page)).sessionKind ?? null).toBeNull();
     const saved = await savedItems(page);
     expect(saved.box.x).toBeGreaterThan(115);
     expect(saved.box.x).toBeLessThan(125);
     expect(saved.box.width).toBeGreaterThan(250);
   });
 
-  test('pressing Space, then at once dragging a handle, pans the view and leaves the item', async ({ page }) => {
+  test('CT-13 pressing Space, then at once dragging a handle, pans the view and leaves the item', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
       createProjectDocument([createRectangleFixture({ id: 'box', x: 100, y: 640, width: 200, height: 100 })]),
     );
-    await setCanvasTestHooksEnabled(page, false);
     await page.keyboard.press('ControlOrMeta+a');
-    await expect.poll(async () => (await readRenderSnapshot(page)).selectedNodeIds).toEqual(['box']);
+    await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['box']);
     const [originBefore] = await canvasPointsToPage(page, [{ x: 0, y: 0 }]);
     const [eastHandle, eastEnd] = rounded(await canvasPointsToPage(page, [{ x: 300, y: 690 }, { x: 400, y: 690 }]));
 
@@ -332,12 +317,11 @@ test.describe('a press on an item or a handle right after a change sees that cha
     expect(saved.box).toEqual({ x: 100, y: 640, width: 200 });
   });
 
-  test('nudging a polygon, then at once dragging one of its vertices, keeps the nudge', async ({ page }) => {
+  test('CT-12 nudging a polygon, then at once dragging one of its vertices, keeps the nudge', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([createPolygonFixture({ id: 'poly' })]));
-    await setCanvasTestHooksEnabled(page, false);
     await page.keyboard.press('ControlOrMeta+a');
-    await expect.poll(async () => (await readRenderSnapshot(page)).selectedNodeIds).toEqual(['poly']);
+    await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['poly']);
     // The scene still draws the first vertex where it was before the nudge.
     const [vertex, vertexEnd] = rounded(await canvasPointsToPage(page, [{ x: 200, y: 200 }, { x: 150, y: 150 }]));
 
@@ -345,7 +329,7 @@ test.describe('a press on an item or a handle right after a change sees that cha
       keys: [shiftRight, shiftRight, shiftRight, shiftRight],
     });
 
-    await expect.poll(async () => (await readRenderSnapshot(page)).sessionKind ?? null).toBeNull();
+    await expect.poll(async () => (await readState(page)).sessionKind ?? null).toBeNull();
     const project = (await saveAndReadProject(page)) as { nodes: Array<Record<string, unknown>> };
     const [polygon] = collectLeafNodes(project.nodes);
     const vertices = polygon.vertices as Point[];
@@ -364,15 +348,14 @@ test.describe('a press on a selection handle right after a tool change sees that
   async function openWithBoxSelected(page: Page) {
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([createRectangleFixture(box)]));
-    await setCanvasTestHooksEnabled(page, false);
     await page.keyboard.press('ControlOrMeta+a');
-    await expect.poll(async () => (await readRenderSnapshot(page)).selectedNodeIds).toEqual(['box']);
+    await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['box']);
     // The east handle, and a point 100 canvas pixels to its right.
     return rounded(await canvasPointsToPage(page, [{ x: 300, y: 690 }, { x: 400, y: 690 }]));
   }
 
   async function expectBoxUntouched(page: Page) {
-    await expect.poll(async () => (await readRenderSnapshot(page)).sessionKind ?? null).toBeNull();
+    await expect.poll(async () => (await readState(page)).sessionKind ?? null).toBeNull();
     const saved = await savedItems(page);
     expect(saved.box).toEqual({ x: box.x, y: box.y, width: box.width });
   }
@@ -383,7 +366,7 @@ test.describe('a press on a selection handle right after a tool change sees that
     expect(originAfter.y - originBefore.y).toBeCloseTo(to.y - from.y, 0);
   }
 
-  test('choosing the Hand tool, then at once dragging a handle, pans the view and leaves the item', async ({ page }) => {
+  test('CT-14 choosing the Hand tool, then at once dragging a handle, pans the view and leaves the item', async ({ page }) => {
     const [eastHandle, eastEnd] = await openWithBoxSelected(page);
     const [originBefore] = await canvasPointsToPage(page, [{ x: 0, y: 0 }]);
     const handButton = await toolButton(page, 'Hand').elementHandle();
@@ -394,9 +377,9 @@ test.describe('a press on a selection handle right after a tool change sees that
     await expectBoxUntouched(page);
   });
 
-  test('choosing the Zoom tool, then at once clicking a handle, zooms in and leaves the item', async ({ page }) => {
+  test('CT-14 choosing the Zoom tool, then at once clicking a handle, zooms in and leaves the item', async ({ page }) => {
     const [eastHandle] = await openWithBoxSelected(page);
-    const zoomBefore = (await readStageDebug(page)).viewport.zoom;
+    const zoomBefore = (await readState(page)).viewport.zoom;
     const zoomButton = await toolButton(page, 'Zoom').elementHandle();
 
     await dispatchPointerSteps(
@@ -408,19 +391,19 @@ test.describe('a press on a selection handle right after a tool change sees that
       { click: zoomButton ?? undefined },
     );
 
-    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(zoomBefore);
+    await expect.poll(async () => (await readState(page)).viewport.zoom).toBeGreaterThan(zoomBefore);
     await expectBoxUntouched(page);
   });
 
-  test('going from the Hand tool back to Select, then at once dragging a handle, resizes the item', async ({ page }) => {
+  test('CT-15 going from the Hand tool back to Select, then at once dragging a handle, resizes the item', async ({ page }) => {
     const [eastHandle, eastEnd] = await openWithBoxSelected(page);
     await selectTool(page, 'Hand');
-    await expect.poll(async () => (await readRenderSnapshot(page)).selectedNodeIds).toEqual(['box']);
+    await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['box']);
     const selectButton = await toolButton(page, 'Select').elementHandle();
 
     await dispatchPointerSteps(page, dragSteps(eastHandle, eastEnd), { click: selectButton ?? undefined });
 
-    await expect.poll(async () => (await readRenderSnapshot(page)).sessionKind ?? null).toBeNull();
+    await expect.poll(async () => (await readState(page)).sessionKind ?? null).toBeNull();
     const saved = await savedItems(page);
     expect(saved.box.x).toBe(box.x);
     expect(saved.box.width).toBeGreaterThan(250);

@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { createGroupNode, createRectangleItem } from '../document/documentDefaults';
+import { createRectangleItem } from '../document/documentDefaults';
+import { createGroupNode } from '../document/sceneGraph';
 import type { GroupNode } from '../document/documentTypes';
 
 import {
   buildSelectionLockCommands,
   getNodeLockState,
   getSelectionLockState,
+  isNodePinned,
 } from './selectionLock';
 
 function group(id: string, children: GroupNode['children'], locked = false): GroupNode {
@@ -115,5 +117,27 @@ describe('buildSelectionLockCommands', () => {
 
     expect(buildSelectionLockCommands([pinned], true)).toEqual([]);
     expect(buildSelectionLockCommands([free, group('g', [free])], false)).toEqual([]);
+  });
+});
+
+describe('isNodePinned', () => {
+  const free = createRectangleItem({ id: 'free' });
+  const own = createRectangleItem({ id: 'own', locked: true });
+  const deep = createRectangleItem({ id: 'deep' });
+  const inner = group('inner', [deep]);
+  const outer = group('outer', [inner], true);
+  const loose = group('loose', [createRectangleItem({ id: 'child' })]);
+  const tree = [free, own, outer, loose];
+
+  it.each([
+    ['a free item', false, free],
+    ['an item locked itself', true, own],
+    ['a locked group', true, outer],
+    ['a group inside a locked group', true, inner],
+    ['an item two groups inside a locked group', true, deep],
+    ['an unlocked group', false, loose],
+    ['a child of an unlocked group', false, loose.children[0]],
+  ])('%s: pinned %s', (_label, pinned, node) => {
+    expect(isNodePinned(tree, node)).toBe(pinned);
   });
 });

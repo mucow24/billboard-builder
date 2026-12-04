@@ -1,0 +1,98 @@
+import { test as base, expect, type ConsoleMessage } from '@playwright/test';
+
+import { installImageDecoder } from './pixels';
+
+export { expect };
+
+/**
+ * The `test` every spec uses (lint requires it): Playwright's, with an
+ * automatic check of what the app reported while the test ran.
+ *
+ * - An uncaught error in any page of the test's browser context (Playwright's
+ *   `pageerror`, collected for the whole context as `weberror`) fails the test
+ *   when it ends, listing the errors. A test that feeds the app input meant to
+ *   make it throw calls `allowPageErrors(pattern)` first, with a comment saying
+ *   why; errors matching an allowed pattern do not fail it.
+ * - Console messages of type `error` do not fail the test. Each distinct one
+ *   is recorded on it as a `console-error` annotation, which the gate's e2e
+ *   summary counts, so a full run shows which tests produce them before
+ *   deciding whether they should fail too.
+ */
+interface ErrorCheckFixtures {
+  /** Lets uncaught page errors whose `Name: message` matches `pattern` pass. */
+  allowPageErrors: (pattern: RegExp) => void;
+  /** Automatic: collects page and console errors; yields the allowed patterns. */
+  pageErrorCheck: RegExp[];
+  /** Automatic: the shared image decoder (`support/pixels.ts`) in every page. */
+  imageDecoder: void;
+}
+
+/** At most this many console-error annotations per test, each at most this long. */
+const MAX_CONSOLE_ERRORS = 20;
+const MAX_MESSAGE_LENGTH = 300;
+/** Stack lines listed per uncaught error. */
+const STACK_LINES = 5;
+
+interface PageError {
+  /** `Name: message`, which allowed patterns are matched against. */
+  summary: string;
+  /** The summary with the top of the stack and the page's address. */
+  detail: string;
+}
+
+// The fixtures' callback is named `run`, not Playwright's usual `use`, which
+// lint would take for a React hook.
+export const test = base.extend<ErrorCheckFixtures>({
+  pageErrorCheck: [
+    async ({ context }, run, testInfo) => {
+      const allowed: RegExp[] = [];
+      const pageErrors: PageError[] = [];
+      const consoleErrors = new Set<string>();
+      context.on('weberror', (webError) => {
+        const error = webError.error();
+        const summary = `${error.name}: ${error.message}`;
+        const stack = (error.stack ?? '').split('\n').slice(1, 1 + STACK_LINES).join('\n');
+        const url = webError.page()?.url();
+        pageErrors.push({ summary, detail: [summary, stack, url ? `    in ${url}` : ''].filter(Boolean).join('\n') });
+      });
+      context.on('console', (message) => {
+        if (message.type() === 'error') consoleErrors.add(describeConsoleError(message));
+      });
+
+      await run(allowed);
+
+      for (const description of [...consoleErrors].slice(0, MAX_CONSOLE_ERRORS)) {
+        testInfo.annotations.push({ type: 'console-error', description });
+      }
+      const unexpected = pageErrors.filter(({ summary }) => !allowed.some((pattern) => summary.search(pattern) >= 0));
+      if (unexpected.length > 0) {
+        throw new Error(
+          `${unexpected.length} uncaught page error${unexpected.length === 1 ? '' : 's'} during the test ` +
+            '(allowPageErrors(pattern) is only for input meant to make the app throw):\n\n' +
+            unexpected.map(({ detail }) => detail).join('\n\n'),
+        );
+      }
+    },
+    { auto: true },
+  ],
+  imageDecoder: [
+    async ({ context }, run) => {
+      await context.addInitScript(installImageDecoder);
+      await run();
+    },
+    { auto: true },
+  ],
+  allowPageErrors: async ({ pageErrorCheck }, run) => {
+    await run((pattern) => {
+      pageErrorCheck.push(pattern);
+    });
+  },
+});
+
+/** The message, and where it came from without the run's own origin, shortened. */
+function describeConsoleError(message: ConsoleMessage) {
+  const { url, lineNumber } = message.location();
+  const source = url ? ` (${url.replace(/^https?:\/\/[^/]+/, '')}:${lineNumber})` : '';
+  const text = `${message.text()}${source}`;
+  return text.length > MAX_MESSAGE_LENGTH ? `${text.slice(0, MAX_MESSAGE_LENGTH - 3)}...` : text;
+}

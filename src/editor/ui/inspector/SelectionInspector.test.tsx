@@ -1,18 +1,18 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  createGroupNode,
   createImageItem,
   createLineItem,
   createPolygonItem,
   createRectangleItem,
   createTextItem,
 } from '../../document/documentDefaults';
+import { createGroupNode } from '../../document/sceneGraph';
 import type { CanvasItem } from '../../document/documentTypes';
 
-import { SelectionInspector } from './SelectionInspector';
+import { renderSelectionInspector, setInspectorSelection } from '../../../test/renderInspector';
 
 function expectLatestChange(
   onItemChange: ReturnType<typeof vi.fn>,
@@ -25,24 +25,18 @@ function expectLatestChange(
 
 describe('SelectionInspector', () => {
   it('shows the empty state and uploaded font count with no selection', () => {
-    render(
-      <SelectionInspector
-        availableFonts={[
-          {
-            family: 'Session Sans',
-            sourceName: 'SessionSans.ttf',
-            weight: '400',
-            style: 'normal',
-            kind: 'uploaded',
-          },
-        ]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={vi.fn()}
-        selectedNodeCount={0}
-        selectedItems={[]}
-      />
-    );
+    renderSelectionInspector({
+      availableFonts: [
+        {
+          family: 'Session Sans',
+          sourceName: 'SessionSans.ttf',
+          weight: '400',
+          style: 'normal',
+          kind: 'uploaded',
+        },
+      ],
+      selectedItems: [],
+    });
 
     expect(screen.getByText('Nothing selected')).toBeInTheDocument();
     expect(screen.getByText('1 uploaded font(s) ready in this session.')).toBeInTheDocument();
@@ -57,45 +51,41 @@ describe('SelectionInspector', () => {
       fontWeight: 'normal',
     });
 
-    render(
-      <SelectionInspector
-        availableFonts={[
-          {
-            family: 'Custom Family',
-            sourceName: 'CustomFamily-Regular.ttf',
-            weight: '400',
-            style: 'normal',
-            kind: 'uploaded',
-          },
-          {
-            family: 'Custom Family',
-            sourceName: 'CustomFamily-Italic.ttf',
-            weight: '400',
-            style: 'italic',
-            kind: 'uploaded',
-          },
-          {
-            family: 'Custom Family',
-            sourceName: 'CustomFamily-Bold.ttf',
-            weight: '700',
-            style: 'normal',
-            kind: 'uploaded',
-          },
-        ]}
-        fonts={[
-          {
-            family: 'Custom Family',
-            sourceName: 'CustomFamily-Regular.ttf',
-            kind: 'uploaded',
-          },
-        ]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={onItemChange}
-        selectedItem={textItem}
-        selectedNodeCount={1}
-        selectedItems={[textItem]}
-      />
-    );
+    renderSelectionInspector({
+      availableFonts: [
+        {
+          family: 'Custom Family',
+          sourceName: 'CustomFamily-Regular.ttf',
+          weight: '400',
+          style: 'normal',
+          kind: 'uploaded',
+        },
+        {
+          family: 'Custom Family',
+          sourceName: 'CustomFamily-Italic.ttf',
+          weight: '400',
+          style: 'italic',
+          kind: 'uploaded',
+        },
+        {
+          family: 'Custom Family',
+          sourceName: 'CustomFamily-Bold.ttf',
+          weight: '700',
+          style: 'normal',
+          kind: 'uploaded',
+        },
+      ],
+      fonts: [
+        {
+          family: 'Custom Family',
+          sourceName: 'CustomFamily-Regular.ttf',
+          kind: 'uploaded',
+        },
+      ],
+      onItemChange,
+      selectedItem: textItem,
+      selectedItems: [textItem],
+    });
 
     expect(screen.getByRole('heading', { name: 'Text' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Font' })).toHaveTextContent('Custom Family');
@@ -142,32 +132,27 @@ describe('SelectionInspector', () => {
       fontFamily: 'Verdana',
     });
 
-    render(
-      <SelectionInspector
-        availableFonts={[
-          {
-            family: 'Zulu Display',
-            sourceName: 'ZuluDisplay.ttf',
-            weight: '400',
-            style: 'normal',
-            kind: 'uploaded',
-          },
-          {
-            family: 'Alpha Sans',
-            sourceName: 'AlphaSans.ttf',
-            weight: '400',
-            style: 'normal',
-            kind: 'uploaded',
-          },
-        ]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={onItemChange}
-        selectedItem={textItem}
-        selectedNodeCount={1}
-        selectedItems={[textItem]}
-      />
-    );
+    renderSelectionInspector({
+      availableFonts: [
+        {
+          family: 'Zulu Display',
+          sourceName: 'ZuluDisplay.ttf',
+          weight: '400',
+          style: 'normal',
+          kind: 'uploaded',
+        },
+        {
+          family: 'Alpha Sans',
+          sourceName: 'AlphaSans.ttf',
+          weight: '400',
+          style: 'normal',
+          kind: 'uploaded',
+        },
+      ],
+      onItemChange,
+      selectedItem: textItem,
+      selectedItems: [textItem],
+    });
 
     await user.click(screen.getByRole('button', { name: 'Next font' }));
     await user.click(screen.getByRole('button', { name: 'Previous font' }));
@@ -190,17 +175,10 @@ describe('SelectionInspector', () => {
       height: 110,
     });
 
-    render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={vi.fn()}
-        selectedItem={rectangleItem}
-        selectedNodeCount={1}
-        selectedItems={[rectangleItem]}
-      />
-    );
+    renderSelectionInspector({
+      selectedItem: rectangleItem,
+      selectedItems: [rectangleItem],
+    });
 
     const geometryToggle = screen.getByRole('button', { name: 'Geometry' });
     const xField = screen.getByRole('spinbutton', { hidden: true, name: 'X' });
@@ -239,17 +217,11 @@ describe('SelectionInspector', () => {
     });
     imageItem.opacity = 0.4;
 
-    const { rerender } = render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={onItemChange}
-        selectedItem={lineItem}
-        selectedNodeCount={1}
-        selectedItems={[lineItem]}
-      />
-    );
+    renderSelectionInspector({
+      onItemChange,
+      selectedItem: lineItem,
+      selectedItems: [lineItem],
+    });
 
     fireEvent.change(screen.getByLabelText('Width'), {
       target: { value: '0' },
@@ -269,17 +241,12 @@ describe('SelectionInspector', () => {
       },
     });
 
-    rerender(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={onItemChange}
-        selectedItem={imageItem}
-        selectedNodeCount={1}
-        selectedItems={[imageItem]}
-      />
-    );
+    act(() => {
+      setInspectorSelection({
+        onItemChange,
+        selectedItem: imageItem,
+        selectedItems: [imageItem],});
+    });
 
     await user.click(screen.getByRole('button', { name: 'Tint color' }));
     fireEvent.change(screen.getByLabelText('Tint color hex'), {
@@ -327,17 +294,11 @@ describe('SelectionInspector', () => {
       gradientEnabled: true,
     });
 
-    render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={onItemChange}
-        selectedItem={rectangleItem}
-        selectedNodeCount={1}
-        selectedItems={[rectangleItem]}
-      />
-    );
+    renderSelectionInspector({
+      onItemChange,
+      selectedItem: rectangleItem,
+      selectedItems: [rectangleItem],
+    });
 
     expect(screen.getByLabelText('Fill')).toBeEnabled();
     expect(screen.getByLabelText('Secondary fill')).toBeEnabled();
@@ -365,17 +326,11 @@ describe('SelectionInspector', () => {
       gradientEnabled: false,
     });
 
-    render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={onItemChange}
-        selectedItem={rectangleItem}
-        selectedNodeCount={1}
-        selectedItems={[rectangleItem]}
-      />
-    );
+    renderSelectionInspector({
+      onItemChange,
+      selectedItem: rectangleItem,
+      selectedItems: [rectangleItem],
+    });
 
     const toggleBtn = screen.getByRole('button', { name: 'Toggle gradient' });
     expect(toggleBtn).toHaveAttribute('aria-pressed', 'false');
@@ -419,16 +374,10 @@ describe('SelectionInspector', () => {
       },
     });
 
-    render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={onItemChange}
-        selectedNodeCount={2}
-        selectedItems={[first, second]}
-      />
-    );
+    renderSelectionInspector({
+      onItemChange,
+      selectedItems: [first, second],
+    });
 
     expect(screen.getByRole('heading', { name: '2 items selected' })).toBeInTheDocument();
     expect(screen.getByLabelText('Text content')).toHaveValue('');
@@ -470,16 +419,10 @@ describe('SelectionInspector', () => {
     const onItemChange = vi.fn();
     const textItem = createTextItem({ fontWeight: 'bold', strikethrough: true });
 
-    render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={onItemChange}
-        selectedNodeCount={1}
-        selectedItems={[textItem]}
-      />
-    );
+    renderSelectionInspector({
+      onItemChange,
+      selectedItems: [textItem],
+    });
 
     const group = screen.getByRole('group', { name: 'Formatting' });
     const buttons = within(group).getAllByRole('button');
@@ -510,16 +453,10 @@ describe('SelectionInspector', () => {
     const first = createTextItem({ underline: true, fontStyle: 'italic' });
     const second = createTextItem({ underline: false, fontStyle: 'italic' });
 
-    render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={onItemChange}
-        selectedNodeCount={2}
-        selectedItems={[first, second]}
-      />
-    );
+    renderSelectionInspector({
+      onItemChange,
+      selectedItems: [first, second],
+    });
 
     const underline = screen.getByLabelText('Underline');
     expect(underline).toHaveClass('mixed');
@@ -536,16 +473,9 @@ describe('SelectionInspector', () => {
     const rectangle = createRectangleItem({ fill: '#ff0000', secondaryFill: '#112233', gradientEnabled: true });
     const text = createTextItem({ fill: '#00ff00', secondaryFill: '#112233', gradientEnabled: true });
 
-    render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={vi.fn()}
-        selectedNodeCount={2}
-        selectedItems={[rectangle, text]}
-      />
-    );
+    renderSelectionInspector({
+      selectedItems: [rectangle, text],
+    });
 
     expect(screen.getByText('Fill', { selector: '.property-block-toggle span' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Geometry' })).toBeInTheDocument();
@@ -574,16 +504,10 @@ describe('SelectionInspector', () => {
     const lockedRectangle = createRectangleItem({ width: 200, height: 100, lockAspectRatio: true });
     const onItemChange = vi.fn();
 
-    render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={onItemChange}
-        selectedNodeCount={3}
-        selectedItems={[image, rectangle, lockedRectangle]}
-      />
-    );
+    renderSelectionInspector({
+      onItemChange,
+      selectedItems: [image, rectangle, lockedRectangle],
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'Geometry' }));
     expect(screen.getByRole('button', { name: 'Lock aspect ratio' })).toHaveAttribute(
@@ -615,17 +539,10 @@ describe('SelectionInspector', () => {
       originalHeight: 600,
     });
 
-    render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={vi.fn()}
-        selectedItem={image}
-        selectedNodeCount={1}
-        selectedItems={[image]}
-      />
-    );
+    renderSelectionInspector({
+      selectedItem: image,
+      selectedItems: [image],
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'Geometry' }));
     expect(screen.getByRole('button', { name: 'Lock aspect ratio' }).title).toContain(
@@ -638,17 +555,10 @@ describe('SelectionInspector', () => {
     const second = createRectangleItem();
     const group = createGroupNode([first, second], 'Hero Group');
 
-    render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={vi.fn()}
-        selectedGroup={group}
-        selectedNodeCount={1}
-        selectedItems={[first, second]}
-      />
-    );
+    renderSelectionInspector({
+      selectedGroup: group,
+      selectedItems: [first, second],
+    });
 
     expect(screen.getByRole('heading', { name: 'Hero Group' })).toBeInTheDocument();
     expect(screen.getByLabelText('Group Opacity')).toBeInTheDocument();
@@ -659,17 +569,10 @@ describe('SelectionInspector', () => {
     const child = createRectangleItem();
     const group = createGroupNode([child]);
 
-    const { container } = render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={vi.fn()}
-        selectedGroup={group}
-        selectedNodeCount={1}
-        selectedItems={[child]}
-      />
-    );
+    const { container } = renderSelectionInspector({
+      selectedGroup: group,
+      selectedItems: [child],
+    });
 
     expect(screen.getByRole('heading', { name: 'Group' })).toBeInTheDocument();
     expect(container.querySelector('.slim-item-subtitle')).toBeNull();
@@ -678,17 +581,10 @@ describe('SelectionInspector', () => {
   it('renders single rectangle heading without subtitle', () => {
     const rect = createRectangleItem();
 
-    const { container } = render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={vi.fn()}
-        selectedItem={rect}
-        selectedNodeCount={1}
-        selectedItems={[rect]}
-      />
-    );
+    const { container } = renderSelectionInspector({
+      selectedItem: rect,
+      selectedItems: [rect],
+    });
 
     expect(screen.getByRole('heading', { name: 'Rectangle' })).toBeInTheDocument();
     expect(container.querySelector('.slim-item-subtitle')).toBeNull();
@@ -697,17 +593,10 @@ describe('SelectionInspector', () => {
   it('renders single text heading without subtitle', () => {
     const text = createTextItem();
 
-    const { container } = render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={vi.fn()}
-        selectedItem={text}
-        selectedNodeCount={1}
-        selectedItems={[text]}
-      />
-    );
+    const { container } = renderSelectionInspector({
+      selectedItem: text,
+      selectedItems: [text],
+    });
 
     expect(screen.getByRole('heading', { name: 'Text' })).toBeInTheDocument();
     expect(container.querySelector('.slim-item-subtitle')).toBeNull();
@@ -720,17 +609,10 @@ describe('SelectionInspector', () => {
       gradientEnabled: true,
     });
 
-    render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={vi.fn()}
-        selectedItem={rectangleItem}
-        selectedNodeCount={1}
-        selectedItems={[rectangleItem]}
-      />
-    );
+    renderSelectionInspector({
+      selectedItem: rectangleItem,
+      selectedItems: [rectangleItem],
+    });
 
     const fillToggle = screen.getByRole('button', { name: 'Fill', expanded: true });
     const fillSection = fillToggle.closest('section')!;
@@ -753,17 +635,11 @@ describe('SelectionInspector', () => {
       gradientEnabled: true,
     });
 
-    render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={onItemChange}
-        selectedItem={rectangleItem}
-        selectedNodeCount={1}
-        selectedItems={[rectangleItem]}
-      />
-    );
+    renderSelectionInspector({
+      onItemChange,
+      selectedItem: rectangleItem,
+      selectedItems: [rectangleItem],
+    });
 
     await user.click(screen.getByRole('button', { name: 'Swap fill colors' }));
 
@@ -780,17 +656,10 @@ describe('SelectionInspector', () => {
       gradientEnabled: false,
     });
 
-    render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={vi.fn()}
-        selectedItem={rectangleItem}
-        selectedNodeCount={1}
-        selectedItems={[rectangleItem]}
-      />
-    );
+    renderSelectionInspector({
+      selectedItem: rectangleItem,
+      selectedItems: [rectangleItem],
+    });
 
     expect(screen.getByRole('button', { name: 'Swap fill colors' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Secondary fill' })).toBeDisabled();
@@ -805,31 +674,18 @@ describe('SelectionInspector', () => {
     const gradientItem = createRectangleItem({ gradientEnabled: true });
     const solidItem = createRectangleItem({ gradientEnabled: false });
 
-    const { rerender } = render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={vi.fn()}
-        selectedItem={gradientItem}
-        selectedNodeCount={1}
-        selectedItems={[gradientItem]}
-      />
-    );
+    renderSelectionInspector({
+      selectedItem: gradientItem,
+      selectedItems: [gradientItem],
+    });
 
     expect(screen.getByRole('button', { name: 'Swap fill colors' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Secondary fill' })).toBeEnabled();
 
-    rerender(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={vi.fn()}
-        selectedNodeCount={2}
-        selectedItems={[gradientItem, solidItem]}
-      />
-    );
+    act(() => {
+      setInspectorSelection({
+        selectedItems: [gradientItem, solidItem],});
+    });
 
     expect(screen.getByRole('button', { name: 'Swap fill colors' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Secondary fill' })).toBeEnabled();
@@ -838,17 +694,10 @@ describe('SelectionInspector', () => {
   it('explains a property when the pointer rests on its label', () => {
     const textItem = createTextItem();
 
-    render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={vi.fn()}
-        selectedItem={textItem}
-        selectedNodeCount={1}
-        selectedItems={[textItem]}
-      />
-    );
+    renderSelectionInspector({
+      selectedItem: textItem,
+      selectedItems: [textItem],
+    });
 
     expect(screen.getByText('Size:')).toHaveAttribute('title', 'Font size in pixels.');
     // computeGradientEndpoints: 0 runs top to bottom, 90 left to right.
@@ -873,19 +722,12 @@ describe('SelectionInspector', () => {
       height: 100,
       sourceTransform: { x: 0, y: 0, width: 200, height: 100, rotation: 0 },
     };
-    const renderWith = (item: typeof imageItem) => (
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={onItemChange}
-        selectedItem={item}
-        selectedNodeCount={1}
-        selectedItems={[item]}
-      />
-    );
+    const selectionOf = (item: typeof imageItem) => ({
+      onItemChange,
+      selectedItem: item,
+    });
 
-    const { rerender } = render(renderWith(imageItem));
+    renderSelectionInspector(selectionOf(imageItem));
 
     const resetButton = screen.getByRole('button', { name: 'Reset crop' });
     expect(resetButton).toBeDisabled();
@@ -896,7 +738,7 @@ describe('SelectionInspector', () => {
 
     // Cropped to its left half.
     const croppedItem = { ...imageItem, width: 100 };
-    rerender(renderWith(croppedItem));
+    act(() => setInspectorSelection(selectionOf(croppedItem)));
     expect(resetButton).toBeEnabled();
 
     await user.click(resetButton);
@@ -917,17 +759,11 @@ describe('SelectionInspector', () => {
       ],
     });
 
-    render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={onItemChange}
-        selectedItem={polygonItem}
-        selectedNodeCount={1}
-        selectedItems={[polygonItem]}
-      />
-    );
+    renderSelectionInspector({
+      onItemChange,
+      selectedItem: polygonItem,
+      selectedItems: [polygonItem],
+    });
 
     expect(screen.getByRole('button', { name: 'Polygon' })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('slider', { name: 'Curve radius' })).toBeVisible();
@@ -963,17 +799,11 @@ describe('SelectionInspector', () => {
       gradientEnabled: true,
     });
 
-    render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={onItemChange}
-        selectedItem={textItem}
-        selectedNodeCount={1}
-        selectedItems={[textItem]}
-      />
-    );
+    renderSelectionInspector({
+      onItemChange,
+      selectedItem: textItem,
+      selectedItems: [textItem],
+    });
 
     await user.click(screen.getByRole('button', { name: 'Swap fill colors' }));
 
@@ -988,45 +818,26 @@ describe('SelectionInspector', () => {
     const second = createRectangleItem({ opacity: 0.7 });
     const group = createGroupNode([first], 'Hero Group');
 
-    render(
-      <SelectionInspector
-        availableFonts={[]}
-        fonts={[]}
-        onGroupOpacityChange={vi.fn()}
-        onItemChange={vi.fn()}
-        selectedGroup={group}
-        selectedNodeCount={2}
-        selectedItems={[first, second]}
-      />
-    );
+    renderSelectionInspector({
+      selectedGroup: group,
+      selectedItems: [first, second],
+    });
 
     expect(screen.getByText('2 items selected')).toBeInTheDocument();
     expect(screen.queryByLabelText('Group Opacity')).not.toBeInTheDocument();
   });
 
   describe('selection lock button', () => {
-    const inspectorProps = {
-      availableFonts: [] as [],
-      fonts: [] as [],
-      onGroupOpacityChange: vi.fn(),
-      onItemChange: vi.fn(),
-    };
-
     it('locks an unlocked item from the item header', async () => {
       const user = userEvent.setup();
       const onSelectionLockedChange = vi.fn();
       const item = createRectangleItem();
 
-      render(
-        <SelectionInspector
-          {...inspectorProps}
-          onSelectionLockedChange={onSelectionLockedChange}
-          selectedItem={item}
-          selectedNodeCount={1}
-          selectedItems={[item]}
-          selectionLockState="unlocked"
-        />
-      );
+      renderSelectionInspector({
+        onSelectionLockedChange,
+        selectedItem: item,
+        selectedItems: [item],
+      });
 
       const button = screen.getByRole('button', { name: 'Lock selection' });
       expect(button).toHaveAttribute('aria-pressed', 'false');
@@ -1043,16 +854,11 @@ describe('SelectionInspector', () => {
       const child = createRectangleItem();
       const group = { ...createGroupNode([child], 'Hero Group'), locked: true };
 
-      render(
-        <SelectionInspector
-          {...inspectorProps}
-          onSelectionLockedChange={onSelectionLockedChange}
-          selectedGroup={group}
-          selectedNodeCount={1}
-          selectedItems={[child]}
-          selectionLockState="locked"
-        />
-      );
+      renderSelectionInspector({
+        onSelectionLockedChange,
+        selectedGroup: group,
+        selectedItems: [child],
+      });
 
       const button = screen.getByRole('button', { name: 'Unlock selection' });
       expect(button).toHaveAttribute('aria-pressed', 'true');
@@ -1068,16 +874,11 @@ describe('SelectionInspector', () => {
       const first = createRectangleItem({ locked: true });
       const second = createRectangleItem();
 
-      render(
-        <SelectionInspector
-          {...inspectorProps}
-          onSelectionLockedChange={onSelectionLockedChange}
-          selectedItem={first}
-          selectedNodeCount={2}
-          selectedItems={[first, second]}
-          selectionLockState="mixed"
-        />
-      );
+      renderSelectionInspector({
+        onSelectionLockedChange,
+        selectedItem: first,
+        selectedItems: [first, second],
+      });
 
       const button = screen.getByRole('button', { name: 'Lock selection' });
       expect(button).toHaveAttribute('aria-pressed', 'mixed');
@@ -1089,15 +890,10 @@ describe('SelectionInspector', () => {
     });
 
     it('is absent with nothing selected', () => {
-      render(
-        <SelectionInspector
-          {...inspectorProps}
-          onSelectionLockedChange={vi.fn()}
-          selectedNodeCount={0}
-          selectedItems={[]}
-          selectionLockState={null}
-        />
-      );
+      renderSelectionInspector({
+        onSelectionLockedChange: vi.fn(),
+        selectedItems: [],
+      });
 
       expect(screen.queryByRole('button', { name: /lock selection/i })).not.toBeInTheDocument();
     });

@@ -5,10 +5,8 @@ import type { ProjectDocument } from '../document/documentTypes';
 import { createDefaultEditorState } from './editorState';
 import { collectLeafItems } from '../document/sceneGraph';
 import {
-  selectAvailableFonts,
   selectCanRedo,
   selectCanUndo,
-  selectMissingFontFamilies,
   selectPrimarySelectedNodeId,
   selectSelectedItem,
   selectSelectedItems,
@@ -61,20 +59,5 @@ describe('selectors', () => {
     state.history.future.push(createDefaultProjectDocument());
     expect(selectCanUndo(state.history)).toBe(true);
     expect(selectCanRedo(state.history)).toBe(true);
-  });
-
-  it('selects available fonts and missing font families from session', () => {
-    const state = createDefaultEditorState();
-    state.session.availableFonts.push({
-      family: 'Example Sans',
-      sourceName: 'ExampleSans-Regular.ttf',
-      weight: '400',
-      style: 'normal',
-      kind: 'uploaded',
-    });
-    state.session.missingFontFamilies = ['Missing One', 'Missing Two'];
-
-    expect(selectAvailableFonts(state.session)).toEqual(state.session.availableFonts);
-    expect(selectMissingFontFamilies(state.session)).toEqual(['Missing One', 'Missing Two']);
   });
 });

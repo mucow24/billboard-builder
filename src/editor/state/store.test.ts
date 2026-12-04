@@ -2,279 +2,38 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   createGeneratorItem,
-  createGroupNode,
   createDefaultProjectDocument,
   createLineItem,
   createPolygonItem,
   createRectangleItem,
   createTextItem,
-  MAX_CANVAS_DIMENSION,
-  MIN_LINE_STROKE_WIDTH,
 } from '../document/documentDefaults';
-import { parseProjectDocument, serializeProjectDocument } from '../document/documentSchema';
 import {
   canGroupNodes,
   canReorderNodes,
   collectLeafItems,
+  createGroupNode,
   getNodeById,
   resolveActionNodeIds,
 } from '../document/sceneGraph';
 import { insertPolygonVertex } from '../document/polygonVertices';
-import { applyEditorCommand, useEditorStore } from './store';
+import { selectCanRedo, selectCanUndo } from '../core/selectors';
+import { useEditorStore } from './store';
 import { resetEditorStore } from '../../test/editorStore';
 
 function getEditorState() {
   return useEditorStore.getState().editor;
 }
 
-describe('editor command reducer', () => {
-  it('adds an item and selects it immediately', () => {
-    const baseDocument = createDefaultProjectDocument();
-    const item = createRectangleItem();
-
-    const nextDocument = applyEditorCommand(baseDocument, {
-      type: 'add_node',
-      item,
-    });
-
-    expect(nextDocument.nodes.flatMap(collectLeafItems)).toHaveLength(1);
-  });
-
-  it('reorders items and renormalizes z-indices', () => {
-    const firstItem = createTextItem({ zIndex: 0 });
-    const secondItem = createRectangleItem({ zIndex: 1 });
-    const document = {
-      ...createDefaultProjectDocument(),
-      nodes: [firstItem, secondItem],
-    };
-
-    const nextDocument = applyEditorCommand(document, {
-      type: 'reorder_node',
-      nodeId: firstItem.id,
-      mode: 'front',
-    });
-
-    const items = nextDocument.nodes.flatMap(collectLeafItems);
-    expect(items.map((item) => item.id)).toEqual([
-      secondItem.id,
-      firstItem.id,
-    ]);
-    expect(items.map((item) => item.zIndex)).toEqual([0, 1]);
-  });
-
-  it('updates canvas settings, selection state, and registered fonts', () => {
-    const item = createTextItem({
-      fontFamily: 'Test Sans',
-    });
-    const documentWithItem = applyEditorCommand(createDefaultProjectDocument(), {
-      type: 'add_node',
-      item,
-    });
-    const resizedDocument = applyEditorCommand(documentWithItem, {
-      type: 'set_canvas_size',
-      canvas: { width: 640, height: 480, presetId: 'custom' },
-    });
-    const recoloredDocument = applyEditorCommand(resizedDocument, {
-      type: 'set_background',
-      background: '#101010',
-    });
-    const selectedDocument = applyEditorCommand(recoloredDocument, {
-      type: 'clear_selection',
-    });
-    const fontDocument = applyEditorCommand(selectedDocument, {
-      type: 'register_font',
-      font: {
-        family: 'Test Sans',
-        sourceName: 'TestSans.ttf',
-        kind: 'uploaded',
-      },
-    });
-
-    expect(fontDocument.canvas).toEqual({
-      width: 640,
-      height: 480,
-      presetId: 'custom',
-    });
-    expect(fontDocument.background).toBe('#101010');
-    expect(getEditorState().session.selectedNodeIds).toEqual([]);
-    expect(fontDocument.fonts).toHaveLength(1);
-  });
-
-  it('sizes the canvas and its generators to the rounded, capped size', () => {
-    const generator = createGeneratorItem('bands', 1920, 1080);
-    const doc = { ...createDefaultProjectDocument(), nodes: [generator] };
-
-    const resized = applyEditorCommand(doc, {
-      type: 'set_canvas_size',
-      canvas: { width: 640.5, height: 1e6 },
-    });
-
-    expect(resized.canvas).toMatchObject({ width: 641, height: MAX_CANVAS_DIMENSION });
-    const gen = resized.nodes.flatMap(collectLeafItems).find((i) => i.kind === 'generator')!;
-    expect(gen.width).toBe(641);
-    expect(gen.height).toBe(MAX_CANVAS_DIMENSION);
-  });
-
-  it('updates generator item dimensions when canvas is resized', () => {
-    const generator = createGeneratorItem('bands', 1920, 1080);
-    const rect = createRectangleItem();
-    const doc = { ...createDefaultProjectDocument(), nodes: [generator, rect] };
-
-    const resized = applyEditorCommand(doc, {
-      type: 'set_canvas_size',
-      canvas: { width: 640, height: 480 },
-    });
-
-    const items = resized.nodes.flatMap(collectLeafItems);
-    const gen = items.find((i) => i.kind === 'generator')!;
-    const r = items.find((i) => i.kind === 'rectangle')!;
-
-    expect(gen.width).toBe(640);
-    expect(gen.height).toBe(480);
-    expect(r.width).toBe(rect.width);
-    expect(r.height).toBe(rect.height);
-  });
-
-  it('updates generator dimensions inside groups when canvas is resized', () => {
-    const generator = createGeneratorItem('bands', 1920, 1080);
-    const rect = createRectangleItem();
-    const group = createGroupNode([generator, rect]);
-    const doc = { ...createDefaultProjectDocument(), nodes: [group] };
-
-    const resized = applyEditorCommand(doc, {
-      type: 'set_canvas_size',
-      canvas: { width: 800, height: 600 },
-    });
-
-    const items = resized.nodes.flatMap(collectLeafItems);
-    const gen = items.find((i) => i.kind === 'generator')!;
-
-    expect(gen.width).toBe(800);
-    expect(gen.height).toBe(600);
-  });
-
-  it('deletes selected items and can replace the whole document', () => {
-    const firstItem = createTextItem();
-    const secondItem = createRectangleItem();
-    const seededDocument = {
-      ...createDefaultProjectDocument(),
-      nodes: [firstItem, secondItem],
-    };
-    const prunedDocument = applyEditorCommand(seededDocument, {
-      type: 'delete_nodes',
-      nodeIds: [firstItem.id],
-    });
-    const loadedDocument = applyEditorCommand(prunedDocument, {
-      type: 'load_document',
-      document: createDefaultProjectDocument(),
-    });
-
-    expect(prunedDocument.nodes.flatMap(collectLeafItems)).toHaveLength(1);
-    expect(loadedDocument.nodes.flatMap(collectLeafItems)).toHaveLength(0);
-  });
-
-  it('recomputes line geometry from endpoint updates', () => {
-    const item = createLineItem({
-      vertices: [{ x: 10, y: 20 }, { x: 110, y: 60 }],
-    });
-    const document = {
-      ...createDefaultProjectDocument(),
-      nodes: [item],
-    };
-
-    const nextDocument = applyEditorCommand(document, {
-      type: 'update_node',
-      itemId: item.id,
-      changes: { vertices: [item.vertices[0], { x: 160, y: 90 }] },
-    });
-    const nextItem = nextDocument.nodes.flatMap(collectLeafItems)[0];
-
-    expect(nextItem.width).toBe(150);
-    expect(nextItem.height).toBe(70);
-    expect(nextItem.x).toBe(10);
-    expect(nextItem.y).toBe(20);
-  });
-
-  it('clamps runtime values back into the persisted document invariants', () => {
-    const rectangleItem = createRectangleItem({
-      opacity: 1,
-      shadow: {
-        color: '#000000',
-        blur: 2,
-        offsetX: 4,
-        offsetY: 5,
-        opacity: 0.4,
-      },
-    });
-    const document = {
-      ...createDefaultProjectDocument(),
-      nodes: [rectangleItem],
-    };
-
-    const nextDocument = applyEditorCommand(document, {
-      type: 'update_node',
-      itemId: rectangleItem.id,
-      changes: {
-        width: 0,
-        height: Number.NaN,
-        opacity: 2,
-        shadow: {
-          ...rectangleItem.shadow,
-          blur: -10,
-          opacity: -0.5,
-        },
-      },
-    });
-    const nextItem = nextDocument.nodes.flatMap(collectLeafItems)[0];
-
-    expect(nextItem.width).toBe(1);
-    expect(nextItem.height).toBe(1);
-    expect(nextItem.opacity).toBe(1);
-    expect(nextItem.shadow.blur).toBe(0);
-    expect(nextItem.shadow.opacity).toBe(0);
-    expect(() =>
-      parseProjectDocument(JSON.parse(serializeProjectDocument(nextDocument)))
-    ).not.toThrow();
-  });
-
-  it('keeps line stroke width positive and derives line bounds from its vertices', () => {
-    const lineItem = createLineItem({
-      vertices: [{ x: 40, y: 50 }, { x: 20, y: 10 }],
-      strokeWidth: 6,
-    });
-    const document = {
-      ...createDefaultProjectDocument(),
-      nodes: [lineItem],
-    };
-
-    const nextDocument = applyEditorCommand(document, {
-      type: 'update_node',
-      itemId: lineItem.id,
-      changes: {
-        vertices: [lineItem.vertices[0], { x: 5, y: 0 }],
-        strokeWidth: -3,
-      },
-    });
-    const nextLine = nextDocument.nodes.flatMap(collectLeafItems)[0];
-
-    // A line is an open polygon.
-    if (nextLine.kind !== 'polygon') {
-      throw new Error('Expected normalized line item.');
-    }
-    expect(nextLine.closed).toBe(false);
-    // A line is only its stroke, so its width never drops below 1.
-    expect(nextLine.strokeWidth).toBe(MIN_LINE_STROKE_WIDTH);
-    expect(nextLine.x).toBe(5);
-    expect(nextLine.y).toBe(0);
-    expect(nextLine.width).toBe(35);
-    expect(nextLine.height).toBe(50);
+describe('editor store history', () => {
+  beforeEach(() => {
+    resetEditorStore();
   });
 
   it('normalizes loaded documents through the same invariant gate as command updates', () => {
-    const liveItem = createRectangleItem({ zIndex: 0 });
+    const liveItem = createRectangleItem();
     const orphanedSelection = createRectangleItem({
       id: 'loaded-1',
-      zIndex: 5,
       opacity: 4,
       shadow: {
         color: '#000000',
@@ -286,7 +45,6 @@ describe('editor command reducer', () => {
     });
     const secondItem = createTextItem({
       id: 'loaded-2',
-      zIndex: 2,
       shadow: undefined as never,
     });
     const loadedDocument = {
@@ -294,14 +52,13 @@ describe('editor command reducer', () => {
       nodes: [orphanedSelection, secondItem],
     };
 
-    useEditorStore.getState().dispatch({ type: 'add_node', item: liveItem });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [liveItem] });
     useEditorStore.getState().loadDocument(loadedDocument);
 
     const document = getEditorState().document;
     const items = document.nodes.flatMap(collectLeafItems);
 
     expect(items.map((item) => item.id)).toEqual(['loaded-1', 'loaded-2']);
-    expect(items.map((item) => item.zIndex)).toEqual([0, 1]);
     expect(getEditorState().session.selectedNodeIds).toEqual([]);
     expect(items[1].shadow).toEqual({
       color: '#000000',
@@ -312,19 +69,13 @@ describe('editor command reducer', () => {
     });
     expect(items[0].opacity).toBe(1);
     expect(items[0].shadow.opacity).toBe(1);
-    expect(useEditorStore.getState().canUndo()).toBe(false);
-  });
-});
-
-describe('editor store history', () => {
-  beforeEach(() => {
-    resetEditorStore({ session: { exportScale: 2 } });
+    expect(selectCanUndo(getEditorState().history)).toBe(false);
   });
 
   it('records undo and redo history for document mutations', () => {
     const item = createRectangleItem();
 
-    useEditorStore.getState().dispatch({ type: 'add_node', item });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [item] });
     expect(getEditorState().document.nodes.flatMap(collectLeafItems)).toHaveLength(1);
 
     useEditorStore.getState().undo();
@@ -336,36 +87,49 @@ describe('editor store history', () => {
 
   it('updates only the selected item through the convenience action', () => {
     const item = createRectangleItem();
-    useEditorStore.getState().dispatch({ type: 'add_node', item });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [item] });
 
-    useEditorStore.getState().updateSelectedItem({ width: 512, height: 256 });
+    useEditorStore.getState().updateSelectionItems({ width: 512, height: 256 });
 
     const updatedItem = getEditorState().document.nodes.flatMap(collectLeafItems)[0];
     expect(updatedItem.width).toBe(512);
     expect(updatedItem.height).toBe(256);
   });
 
-  it('supports convenience actions for selection, reorder and export scale', () => {
-    const firstItem = createTextItem({ zIndex: 0 });
-    const secondItem = createRectangleItem({ zIndex: 1 });
+  it('updates the one item of a selected group that holds only it, as one undo step', () => {
+    // The editor cannot make such a group, but a file, a paste or a
+    // favourite can hold one.
+    const item = createRectangleItem({ id: 'only' });
+    const group = createGroupNode([item], 'Single');
+    useEditorStore.getState().loadDocument({ ...createDefaultProjectDocument(), nodes: [group] });
+    useEditorStore.getState().selectSingleNode(group.id);
 
-    useEditorStore.getState().dispatch({ type: 'add_node', item: firstItem });
-    useEditorStore.getState().dispatch({ type: 'add_node', item: secondItem });
+    useEditorStore.getState().updateSelectionItems({ width: 512 });
+
+    expect(getNodeById(getEditorState().document.nodes, 'only')).toMatchObject({ width: 512 });
+    useEditorStore.getState().undo();
+    expect(getNodeById(getEditorState().document.nodes, 'only')).toMatchObject({ width: item.width });
+  });
+
+  it('supports convenience actions for selection, reorder and missing fonts', () => {
+    const firstItem = createTextItem();
+    const secondItem = createRectangleItem();
+
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [firstItem] });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [secondItem] });
 
     useEditorStore.getState().selectSingleNode(firstItem.id);
     useEditorStore.getState().reorderSelectedNode('front');
     useEditorStore.getState().setCanvasSize({ width: 800, height: 600 });
-    useEditorStore.getState().setExportScale(4);
     useEditorStore.getState().setMissingFontFamilies(['Ghost Font']);
 
     expect(getEditorState().document.nodes.flatMap(collectLeafItems).at(-1)?.id).toBe(firstItem.id);
     expect(getEditorState().document.canvas.width).toBe(800);
-    expect(getEditorState().session.exportScale).toBe(4);
     expect(getEditorState().session.missingFontFamilies).toEqual(['Ghost Font']);
-    expect(useEditorStore.getState().canUndo()).toBe(true);
+    expect(selectCanUndo(useEditorStore.getState().editor.history)).toBe(true);
   });
 
-  it('deduplicates available fonts and supports explicit document loading', () => {
+  it('takes the font list and supports explicit document loading', () => {
     const uploadedFont = {
       family: 'Session Sans',
       sourceName: 'SessionSans.ttf',
@@ -378,23 +142,20 @@ describe('editor store history', () => {
       background: '#222222',
     };
 
-    useEditorStore.getState().registerAvailableFont(uploadedFont);
-    useEditorStore.getState().registerAvailableFont(uploadedFont);
+    useEditorStore.getState().setAvailableFonts([uploadedFont]);
     useEditorStore.getState().loadDocument(loadedDocument);
 
     expect(getEditorState().session.availableFonts).toEqual([uploadedFont]);
     expect(getEditorState().document.background).toBe('#222222');
-    expect(useEditorStore.getState().canUndo()).toBe(false);
+    expect(selectCanUndo(useEditorStore.getState().editor.history)).toBe(false);
   });
 
-  it('creates items by kind and can delete the current selection', () => {
-    useEditorStore.getState().setActiveTool('polygon');
-    useEditorStore.getState().createItemAt('polygon', 10, 20);
+  it('deletes the current selection', () => {
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [createPolygonItem({ x: 10, y: 20 })] });
     useEditorStore.getState().deleteSelectedNodes();
 
     expect(getEditorState().document.nodes.flatMap(collectLeafItems)).toHaveLength(0);
     expect(getEditorState().history.past.length).toBeGreaterThan(0);
-    expect(getEditorState().session.activeTool).toBe('select');
   });
 
   it('selects the parent group of the current node when requested', () => {
@@ -580,6 +341,19 @@ describe('editor store history', () => {
     expect(nextItems.find((item) => item.id === line.id)).toMatchObject({
       vertices: [{ x: 15, y: 12 }, { x: 115, y: 42 }],
     });
+  });
+
+  it('leaves a nudged generator at the origin, with no undo step', () => {
+    const generator = createGeneratorItem('noise', 2048, 2048);
+    resetEditorStore({
+      document: { ...createDefaultProjectDocument(), nodes: [generator] },
+      session: { selectedNodeIds: [generator.id] },
+    });
+
+    useEditorStore.getState().nudgeSelectedNodes(5, -3);
+
+    expect(getNodeById(getEditorState().document.nodes, generator.id)).toMatchObject({ x: 0, y: 0 });
+    expect(selectCanUndo(getEditorState().history)).toBe(false);
   });
 
   it('nudges a selected group while leaving a locked group nested inside it in place (#39)', () => {
@@ -925,11 +699,11 @@ describe('editor store history', () => {
   });
 
   it('deletes a specific item by id while preserving unrelated selection and undo history', () => {
-    const firstItem = createRectangleItem({ zIndex: 0 });
-    const secondItem = createTextItem({ zIndex: 1 });
+    const firstItem = createRectangleItem();
+    const secondItem = createTextItem();
 
-    useEditorStore.getState().dispatch({ type: 'add_node', item: firstItem });
-    useEditorStore.getState().dispatch({ type: 'add_node', item: secondItem });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [firstItem] });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [secondItem] });
     useEditorStore.getState().selectSingleNode(secondItem.id);
 
     useEditorStore.getState().deleteNode(firstItem.id);
@@ -937,7 +711,7 @@ describe('editor store history', () => {
     expect(getEditorState().document.nodes.flatMap(collectLeafItems)).toHaveLength(1);
     expect(getEditorState().document.nodes.flatMap(collectLeafItems)[0].id).toBe(secondItem.id);
     expect(getEditorState().session.selectedNodeIds).toEqual([secondItem.id]);
-    expect(useEditorStore.getState().canUndo()).toBe(true);
+    expect(selectCanUndo(useEditorStore.getState().editor.history)).toBe(true);
 
     useEditorStore.getState().undo();
 
@@ -947,12 +721,12 @@ describe('editor store history', () => {
   it('treats empty undo, redo, and selection convenience actions as no-ops', () => {
     useEditorStore.getState().undo();
     useEditorStore.getState().redo();
-    useEditorStore.getState().updateSelectedItem({ width: 320 });
+    useEditorStore.getState().updateSelectionItems({ width: 320 });
     useEditorStore.getState().deleteSelectedNodes();
     useEditorStore.getState().reorderSelectedNode('front');
 
     expect(getEditorState().document).toEqual(createDefaultProjectDocument());
-    expect(useEditorStore.getState().canRedo()).toBe(false);
+    expect(selectCanRedo(useEditorStore.getState().editor.history)).toBe(false);
   });
 
   it('clears the redo stack after a new mutation and deduplicates document fonts', () => {
@@ -961,12 +735,12 @@ describe('editor store history', () => {
       fontFamily: 'Poster Sans',
     });
 
-    useEditorStore.getState().dispatch({ type: 'add_node', item: firstItem });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [firstItem] });
     useEditorStore.getState().undo();
-    expect(useEditorStore.getState().canRedo()).toBe(true);
+    expect(selectCanRedo(useEditorStore.getState().editor.history)).toBe(true);
 
-    useEditorStore.getState().dispatch({ type: 'add_node', item: secondItem });
-    expect(useEditorStore.getState().canRedo()).toBe(false);
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [secondItem] });
+    expect(selectCanRedo(useEditorStore.getState().editor.history)).toBe(false);
 
     useEditorStore.getState().dispatch({
       type: 'register_font',
@@ -1005,7 +779,7 @@ describe('polygon vertex sub-selection', () => {
 
   function addSelectedPolygon(overrides: Parameters<typeof createPolygonItem>[0] = {}) {
     const item = createPolygonItem({ vertices: squareVertices, ...overrides });
-    useEditorStore.getState().dispatch({ type: 'add_node', item });
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [item] });
     return item;
   }
 
@@ -1017,15 +791,6 @@ describe('polygon vertex sub-selection', () => {
 
   beforeEach(() => {
     resetEditorStore();
-  });
-
-  it('creates a polygon via createItemAt with a starter square ring', () => {
-    useEditorStore.getState().createItemAt('polygon', 50, 60);
-
-    const [node] = getEditorState().document.nodes;
-    expect(node).toMatchObject({ kind: 'polygon', x: 50, y: 60, closed: true });
-    if (node.kind !== 'polygon') throw new Error('expected polygon node');
-    expect(node.vertices).toHaveLength(4);
   });
 
   it('deletes the selected vertex and clears the sub-selection', () => {
@@ -1126,7 +891,7 @@ describe('polygon vertex sub-selection', () => {
     it(`drops the sub-selection when ${widen} widens the selection, so arrows and Delete act on every item (#35)`, () => {
       const item = addSelectedPolygon();
       const rect = createRectangleItem({ id: 'rect', x: 400, y: 400 });
-      useEditorStore.getState().dispatch({ type: 'add_node', item: rect });
+      useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [rect] });
       useEditorStore.getState().selectSingleNode(item.id);
       useEditorStore.getState().setSelectedPolygonVertex({ itemId: item.id, vertexIndex: 0 });
 
@@ -1193,5 +958,59 @@ describe('polygon vertex sub-selection', () => {
 
     expect(getPolygon(item.id).vertices).toHaveLength(4);
     expect(getEditorState().session.selectedPolygonVertex).toBeNull();
+  });
+});
+
+describe('editor store', () => {
+  beforeEach(() => {
+    resetEditorStore();
+    useEditorStore.getState().setCanvasGestureActive(false);
+  });
+
+  it('says whether a canvas gesture is under way, notifying only when that changes', () => {
+    let notifications = 0;
+    const unsubscribe = useEditorStore.subscribe(() => {
+      notifications += 1;
+    });
+
+    useEditorStore.getState().setCanvasGestureActive(true);
+    useEditorStore.getState().setCanvasGestureActive(true);
+    expect(useEditorStore.getState().canvasGestureActive).toBe(true);
+    useEditorStore.getState().setCanvasGestureActive(false);
+    unsubscribe();
+
+    expect(useEditorStore.getState().canvasGestureActive).toBe(false);
+    expect(notifications).toBe(2);
+  });
+
+  it('moves a node into a group, as the layers panel drags one', () => {
+    const loose = createRectangleItem({ id: 'loose' });
+    const group = { ...createGroupNode([createRectangleItem({ id: 'a' }), createRectangleItem({ id: 'b' })]), id: 'group' };
+    useEditorStore.getState().dispatch({ type: 'insert_nodes', nodes: [loose, group] });
+
+    useEditorStore.getState().moveNode('loose', 'group', 1);
+
+    const moved = getNodeById(getEditorState().document.nodes, 'group');
+    expect(moved?.kind === 'group' ? moved.children.map(({ id }) => id) : []).toEqual(['a', 'loose', 'b']);
+  });
+
+  it('sets the tool, updates items by id, a selected group\'s opacity and the selected text\'s style', () => {
+    const store = useEditorStore.getState();
+    const text = createTextItem({ id: 'text' });
+    const group = { ...createGroupNode([createRectangleItem({ id: 'a' }), createRectangleItem({ id: 'b' })]), id: 'group' };
+    store.dispatch({ type: 'insert_nodes', nodes: [text, group] });
+
+    store.setActiveTool('pan');
+    store.updateSelectedItems([{ itemId: 'a', changes: { x: 7 } }]);
+    store.selectSingleNode('group');
+    store.updateSelectedGroup(0.25);
+    store.selectSingleNode('text');
+    store.toggleSelectionTextStyle('underline');
+
+    const { document, session } = getEditorState();
+    expect(session.activeTool).toBe('pan');
+    expect(getNodeById(document.nodes, 'a')).toMatchObject({ x: 7 });
+    expect(getNodeById(document.nodes, 'group')).toMatchObject({ opacity: 0.25 });
+    expect(getNodeById(document.nodes, 'text')).toMatchObject({ underline: true });
   });
 });

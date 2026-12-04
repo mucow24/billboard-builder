@@ -1,23 +1,19 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
+import { createProjectDocument, createRectangleFixture, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForEditor } from './support/startup';
+import { clickItem } from './support/canvas';
 import {
-  captureDownload,
-  clickItem,
   clickCanvasSaveItem,
   clickToolbarPopoverItem,
-  createProjectDocument,
-  createRectangleFixture,
-  createTextFixture,
-  openFreshEditor,
   openLayersTab,
   openLibrary,
-  readDownloadedJson,
   saveToLibrary,
   unsavedChangesPrompt,
-  uploadProject,
-  waitForEditor,
   waitForLibraryIdle,
-} from './support/editor';
+} from './support/panels';
+import { captureDownload, readDownloadedJson, uploadProject } from './support/files';
 import { readPersistedCanvasDocument } from './support/persistence';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
@@ -43,6 +39,12 @@ async function expectSaveAndRevert(page: Page, expected: { save: boolean; revert
   const revert = menu.getByRole('button', { name: 'Revert', exact: true });
   await (expected.save ? expect(save).toBeEnabled() : expect(save).toBeDisabled());
   await (expected.revert ? expect(revert).toBeEnabled() : expect(revert).toBeDisabled());
+  // The click left focus on the Save trigger, so Escape closes the Save
+  // flyout alone and the next one the Canvas menu (docs/design/d4-popover-table.md,
+  // table 2, Escape).
+  await page.keyboard.press('Escape');
+  await expect(save).toBeHidden();
+  await expect(menu).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
 }
@@ -302,7 +304,7 @@ test.describe('document library', () => {
 
     const sample = await preview.evaluate(async (image: HTMLImageElement) => {
       await image.decode();
-      const canvas = document.createElement('canvas');
+      const canvas = window.document.createElement('canvas');
       canvas.width = image.naturalWidth;
       canvas.height = image.naturalHeight;
       const context = canvas.getContext('2d');

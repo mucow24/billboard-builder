@@ -1,16 +1,12 @@
 import fs from 'node:fs/promises';
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
-import {
-  captureDownload,
-  clickToolbarPopoverItem,
-  createProjectDocument,
-  createTextFixture,
-  openFreshEditor,
-  uploadProject,
-  waitForBundledFonts,
-} from './support/editor';
+import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { clickToolbarPopoverItem } from './support/panels';
+import { captureDownload, uploadProject } from './support/files';
 
 /**
  * A text layer's outline is a stroke centred on the edge of its glyphs and drawn
@@ -86,7 +82,6 @@ function buildDocument(withStroke: boolean) {
         createTextFixture({
           id: `stroke-case-${index}`,
           name: entry.id,
-          zIndex: index + 1,
           text: entry.text,
           // A family with files for bold and italic, so that neither is faked.
           fontFamily: 'Barlow',
@@ -142,14 +137,7 @@ async function compareExports(page: Page, plainBase64: string, strokedBase64: st
   return page.evaluate(
     async ({ plainBase64, strokedBase64, placed, cell }) => {
       const pixelsOf = async (base64: string) => {
-        const image = new Image();
-        image.src = `data:image/png;base64,${base64}`;
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const context = canvas.getContext('2d', { willReadFrequently: true })!;
-        context.drawImage(image, 0, 0);
+        const context = await window.__bbDecodeImage!(`data:image/png;base64,${base64}`, { willReadFrequently: true });
         return context;
       };
       const plain = await pixelsOf(plainBase64);
@@ -252,14 +240,7 @@ async function compareSvgWithCanvas(page: Page, svg: string, pngBase64: string):
   return page.evaluate(
     async ({ svg, pngBase64, placed, cell }) => {
       const pixelsOf = async (src: string) => {
-        const image = new Image();
-        image.src = src;
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const context = canvas.getContext('2d', { willReadFrequently: true })!;
-        context.drawImage(image, 0, 0);
+        const context = await window.__bbDecodeImage!(src, { willReadFrequently: true });
         return context;
       };
       const fromSvg = await pixelsOf(`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`);
@@ -402,7 +383,6 @@ test.describe('shadow of text with tags', () => {
           createTextFixture({
             id: `flat-shadow-${index}`,
             name: entry.id,
-            zIndex: index + 1,
             text: entry.text,
             fontFamily: 'Barlow',
             fontSize: 70,
@@ -427,14 +407,7 @@ test.describe('shadow of text with tags', () => {
 
     const reports = await page.evaluate(
       async ({ base64, count, cell }) => {
-        const image = new Image();
-        image.src = `data:image/png;base64,${base64}`;
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const context = canvas.getContext('2d', { willReadFrequently: true })!;
-        context.drawImage(image, 0, 0);
+        const context = await window.__bbDecodeImage!(`data:image/png;base64,${base64}`, { willReadFrequently: true });
         return Array.from({ length: count }, (_, index) => {
           const data = context.getImageData(index * cell.width, 0, cell.width, cell.height).data;
           // The shadow where it shows alone, in its own colour: its most
@@ -494,7 +467,6 @@ test.describe('outline of faked bold', () => {
           createTextFixture({
             id: `faked-bold-${index}`,
             name: entry.id,
-            zIndex: index + 1,
             text: entry.text,
             fontFamily: 'Poiret One',
             fontWeight: entry.fontWeight,
@@ -529,14 +501,7 @@ test.describe('outline of faked bold', () => {
     const bandsOf = (src: string) =>
       page.evaluate(
         async ({ source, count, cell }) => {
-          const image = new Image();
-          image.src = source;
-          await image.decode();
-          const canvas = document.createElement('canvas');
-          canvas.width = image.naturalWidth;
-          canvas.height = image.naturalHeight;
-          const context = canvas.getContext('2d', { willReadFrequently: true })!;
-          context.drawImage(image, 0, 0);
+          const context = await window.__bbDecodeImage!(source, { willReadFrequently: true });
           return Array.from({ length: count }, (_, index) => {
             const { data, width, height } = context.getImageData(index * cell.width, 0, cell.width, cell.height);
             const outlineAt = (x: number, y: number) => {
@@ -586,5 +551,66 @@ test.describe('outline of faked bold', () => {
         }
       }
     }
+  });
+
+  // The outline is drawn from the glyph's contours (`vectorTextOutline`), the
+  // fill by the browser. Where a TrueType glyph's left side bearing differs from
+  // where its coordinates start, the browser draws it by the bearing, and so
+  // must the contours: Rahkshi Font's B was outlined 125 px left of its fill.
+  test('sits on the fill of a glyph drawn by its left side bearing', async ({ page }) => {
+    await openFreshEditor(page);
+    await waitForBundledFonts(page);
+    const cell = { width: 700, height: 320 };
+    await uploadProject(page, {
+      ...createProjectDocument([
+        createTextFixture({
+          id: 'faked-bold-bearing',
+          text: 'B',
+          fontFamily: 'Rahkshi Font',
+          fontWeight: 'bold',
+          fontSize: 200,
+          fill: '#ffffff40',
+          x: 250,
+          y: 40,
+          width: 400,
+          height: 240,
+          stroke: STROKE,
+          strokeWidth: STROKE_WIDTH,
+        }),
+      ]),
+      canvas: cell,
+    });
+    const pngDownload = await captureDownload(page, async () => {
+      await clickToolbarPopoverItem(page, 'Export', 'PNG');
+    });
+    const png = await fs.readFile(await pngDownload.path());
+    await fs.writeFile(test.info().outputPath('faked-bold-bearing.png'), png);
+
+    // Left and right edges of the outline (red: the fill over it leaves it red)
+    // and of the fill seen alone (light), across the whole canvas.
+    const edges = await page.evaluate(async (source) => {
+      const context = await window.__bbDecodeImage!(source, { willReadFrequently: true });
+      const { data, width, height } = context.getImageData(0, 0, context.canvas.width, context.canvas.height);
+      const outline = { left: Infinity, right: -Infinity };
+      const fill = { left: Infinity, right: -Infinity };
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const at = (y * width + x) * 4;
+          if (data[at + 3] < 32) continue;
+          const edge = data[at + 1] < 128 ? outline : fill;
+          edge.left = Math.min(edge.left, x);
+          edge.right = Math.max(edge.right, x);
+        }
+      }
+      return { outline, fill };
+    }, `data:image/png;base64,${png.toString('base64')}`);
+
+    // The outline reaches past the fill by as much on the left as on the right.
+    const left = edges.fill.left - edges.outline.left;
+    const right = edges.outline.right - edges.fill.right;
+    expect(Number.isFinite(left) && Number.isFinite(right), `edges ${JSON.stringify(edges)}`).toBe(true);
+    expect(Math.abs(left - right), `outline past the fill: ${left} px on the left, ${right} px on the right`).toBeLessThanOrEqual(1.5);
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(left).toBeLessThanOrEqual(STROKE_WIDTH + 2);
   });
 });

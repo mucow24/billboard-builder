@@ -1,7 +1,13 @@
+import { CaretSortIcon } from '@radix-ui/react-icons';
 import { useRef } from 'react';
 
-import type { FavoritesSortDirection, FavoritesSortField } from './favoritesSort';
-import { FavoritesSortMenu } from './FavoritesSortMenu';
+import {
+  FAVORITES_SORT_FIELD_LABELS,
+  FAVORITES_SORT_FIELDS,
+  favoritesSortDirectionLabel,
+  type FavoritesSortDirection,
+  type FavoritesSortField,
+} from './favoritesSort';
 
 const CLEAR_ICON = (
   <svg viewBox="0 0 12 12">
@@ -69,12 +75,33 @@ export function FavoritesToolbar({
         )}
       </div>
 
-      <FavoritesSortMenu
-        sortField={sortField}
-        sortDirection={sortDirection}
-        onSortFieldChange={onSortFieldChange}
-        onSortDirectionChange={onSortDirectionChange}
-      />
+      {/* A native select and a button that reverses the order, as in the library dialog. */}
+      <div className="inspector-rail-select-wrap">
+        <select
+          className="inspector-rail-select"
+          aria-label="Sort favorites"
+          title="Sort by"
+          value={sortField}
+          onChange={(e) => onSortFieldChange(e.target.value as FavoritesSortField)}
+        >
+          {FAVORITES_SORT_FIELDS.map((field) => (
+            <option key={field} value={field}>
+              {FAVORITES_SORT_FIELD_LABELS[field]}
+            </option>
+          ))}
+        </select>
+      </div>
+      {sortField !== 'manual' ? (
+        <button
+          type="button"
+          className="inspector-rail-button"
+          title="Reverse the order"
+          onClick={() => onSortDirectionChange(sortDirection === 'asc' ? 'desc' : 'asc')}
+        >
+          <CaretSortIcon width={14} height={14} aria-hidden />
+          {favoritesSortDirectionLabel(sortField, sortDirection)}
+        </button>
+      ) : null}
     </div>
   );
 }

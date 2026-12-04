@@ -1,18 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
 import type { TextCanvasItem } from '../../document/documentTypes';
-import { fakeMeasurer, makeSvgDeps } from '../../../test/svgExportFakes';
-import { documentToSvg } from './documentToSvg';
+import { exportTextSvg } from '../../../test/exportTextSvg';
+import { fakeMeasurer } from '../../../test/svgExportFakes';
 import type {
   FallbackOutline,
   GlyphPathStyle,
   OutlineFont,
   SubstituteGlyph,
   SyntheticFontStyle,
-  TextMeasurer,
+  TextMeasure,
   TextSubstitutions,
-} from './svgExportTypes';
+} from '../../text/types';
 
 // The fake measurer gives every character (UTF-16 unit) 10px. The text's own
 // font draws 10px boxes; the fallback draws 20px boxes for characters and boxes
@@ -48,6 +47,7 @@ function ownFont(calls: GlyphCall[] = []): OutlineFont {
       return glyph === ' ' ? null : `M${penX} ${baselineY}h10v-10h-10Z`;
     },
     hasGlyph: (ch: string) => (ch.codePointAt(0) ?? 0) < 0x2000 || ch === POINTING_UP,
+    substitutions: () => null,
   };
 }
 
@@ -72,7 +72,7 @@ function fallbackFont(calls: GlyphCall[] = [], asked: string[] = []): OutlineFon
       let any = false;
       list.forEach((ch, index) => {
         if (ch === MAN && list[index + 1] === ZWJ && list[index + 2] === WOMAN) {
-          out[index] = [{ glyph: FAMILY_GLYPH, advance: 1 }];
+          out[index] = [{ glyph: FAMILY_GLYPH, x: 0, y: 0 }];
           out[index + 1] = [];
           out[index + 2] = [];
           any = true;
@@ -86,25 +86,13 @@ function fallbackFont(calls: GlyphCall[] = [], asked: string[] = []): OutlineFon
 function exportText(
   overrides: Partial<TextCanvasItem>,
   fonts: { own?: OutlineFont; synthetic?: SyntheticFontStyle; fallback?: FallbackOutline | null } = {},
-  measurer: TextMeasurer = fakeMeasurer,
+  measurer?: TextMeasure,
 ): string {
-  const doc = { ...createDefaultProjectDocument(), nodes: [createTextItem({ id: 'text', ...overrides })] };
-  const font = fonts.own ?? ownFont();
   const fallback = fonts.fallback === undefined ? { font: fallbackFont() } : fonts.fallback;
-  return documentToSvg(
-    doc,
-    makeSvgDeps({
-      measurer,
-      fontOutlines: {
-        getOutlineFont: () => ({
-          ok: true,
-          font,
-          ...(fonts.synthetic ? { synthetic: fonts.synthetic } : {}),
-          ...(fallback ? { fallback } : {}),
-        }),
-      },
-    }),
-  ).svg;
+  return exportTextSvg(
+    { id: 'text', ...overrides },
+    { font: fonts.own ?? ownFont(), synthetic: fonts.synthetic, fallback: fallback ?? undefined, measurer },
+  );
 }
 
 /** The `<path>` elements of the export, each with its glyph boxes as [penX, width]. */
@@ -135,15 +123,10 @@ describe('svgText with the emoji fallback', () => {
     ]);
   });
 
-  it('draws everything from the item font when there is no fallback', () => {
-    const paths = pathElements(exportText({ ...left, text: `Hi ${SMILE}` }, { fallback: null }));
-
-    expect(paths).toHaveLength(1);
-    expect(paths[0].boxes).toEqual([
-      [0, 10],
-      [10, 10],
-      [30, 10],
-    ]);
+  // Decision 13: it drew the item font's missing-glyph box before.
+  it('refuses a character the item font lacks when there is no fallback', () => {
+    expect(pathElements(exportText({ ...left, text: `Hi ${SMILE}` }, { fallback: null }))).toEqual([]);
+    expect(pathElements(exportText({ ...left, text: 'Hi' }, { fallback: null }))).toHaveLength(1);
   });
 
   it('applies the fallback font\'s substitutions to the run it draws, joining an emoji sequence', () => {
@@ -178,17 +161,11 @@ describe('svgText with the emoji fallback', () => {
     ]);
   });
 
-  it('keeps a grapheme in the item font when the fallback lacks part of it too', () => {
-    // A with an enclosing circle: the fallback has the circle but not the A.
-    const svg = exportText({ ...left, text: `A${ENCLOSING_CIRCLE} A` });
-
-    expect(pathElements(svg).map((path) => path.boxes)).toEqual([
-      [
-        [0, 10],
-        [10, 10],
-        [30, 10],
-      ],
-    ]);
+  // A with an enclosing circle: the fallback has the circle but not the A, so
+  // the grapheme stays in the item font, which lacks the circle. The canvas
+  // takes it from a font of the system; the export refuses it (decision 13).
+  it('refuses a grapheme that neither the item font nor the fallback has whole', () => {
+    expect(pathElements(exportText({ ...left, text: `A${ENCLOSING_CIRCLE} A` }))).toEqual([]);
   });
 
   it('draws a keycap from the fallback as the one private-use character the canvas is given', () => {
@@ -257,12 +234,12 @@ describe('svgText with the emoji fallback', () => {
       { synthetic: { bold: true, italic: false }, fallback: { font: fallbackFont(), synthetic: { bold: true, italic: false } } },
     );
 
-    expect([...svg.matchAll(/<mask id="([^"]+)"/g)].map((match) => match[1])).toEqual([
-      'bold-text',
-      'bold-text-fallback',
-    ]);
-    expect(svg).toContain('mask="url(#bold-text)"');
-    expect(svg).toContain('mask="url(#bold-text-fallback)"');
+    const masks = [...svg.matchAll(/<mask id="([^"]+)"/g)].map((match) => match[1]);
+    expect(masks).toHaveLength(2);
+    expect(masks[0]).toMatch(/^bold-\d+$/);
+    expect(masks[1]).toBe(`${masks[0]}-fallback`);
+    expect(svg).toContain(`mask="url(#${masks[0]})"`);
+    expect(svg).toContain(`mask="url(#${masks[1]})"`);
   });
 
   it('asks the fallback about each grapheme on its own when the text is letter spaced', () => {

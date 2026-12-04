@@ -1,14 +1,16 @@
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
-import { gotoEditor, waitForEditor } from './support/editor';
+import { gotoEditor, waitForEditor } from './support/startup';
 import { fontRequestPattern } from './support/fonts';
 
-// One bundled file, and the family, weight and style its name parses to.
-const HELD_FILE = 'Barlow-Regular.ttf';
-const HELD_FAMILY = 'Barlow';
+// One bundled file, and the family, weight and style its name parses to. Not a
+// file of the default font for new text: the editor waits for that one.
+const HELD_FILE = 'CalSans-Regular.ttf';
+const HELD_FAMILY = 'Cal Sans';
 
 /** Whether the held file's face is registered with the browser. */
 function heldFaceRegistered(page: Page): Promise<boolean> {
@@ -16,7 +18,8 @@ function heldFaceRegistered(page: Page): Promise<boolean> {
     (family) =>
       [...document.fonts].some(
         (face) =>
-          face.family === family &&
+          // Chrome reports a family with spaces in quotes.
+          face.family.replace(/^["']|["']$/g, '') === family &&
           face.weight === '400' &&
           face.style === 'normal' &&
           face.status === 'loaded',

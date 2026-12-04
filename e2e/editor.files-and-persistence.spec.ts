@@ -1,43 +1,51 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
 import {
-  addGenerator,
-  captureDownload,
-  clickItem,
-  clickCanvasSaveItem,
-  clickLayerRow,
-  clickToolbarPopoverItem,
-  createGroupNodeFixture,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
   createProjectDocument,
   createRectangleFixture,
   createSimpleGroupFixture,
   createTextFixture,
+} from './support/fixtures';
+import {
   holdBundledFonts,
   openEditorWithSavedCanvas,
   openFreshEditor,
+  waitForBundledFonts,
+  waitForEditor,
+} from './support/startup';
+import { clickItem } from './support/canvas';
+import {
+  addGenerator,
+  clickCanvasSaveItem,
+  clickLayerRow,
+  clickToolbarPopoverItem,
   openLayersTab,
   openPropertiesTab,
+  waitForLibraryIdle,
+} from './support/panels';
+import {
+  captureDownload,
   readDownloadedJson,
   readDownloadedPngSize,
-  readStageDebug,
+  readDownloadedSvg,
   saveAndReadProject,
-  setCanvasTestHooksEnabled,
   startProjectFileChooser,
   uploadFont,
   uploadProject,
   uploadSvgImage,
-  waitForBundledFonts,
-  waitForEditor,
-  waitForLibraryIdle,
-} from './support/editor';
+} from './support/files';
+import { readState } from './support/harness';
 import {
   expectPersistedCanvasFontFiles,
   expectPersistedCanvasToReferenceFontFamily,
   readPersistedCanvasDocument,
+  readSetAsideRecords,
   uploadNamedFontFromPath,
 } from './support/persistence';
 
@@ -45,7 +53,7 @@ import {
 async function readUploadedFontKeys(page: Page) {
   return page.evaluate(async () => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('billboard-builder', 2);
+      const request = indexedDB.open('billboard-builder', 3);
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });
@@ -163,9 +171,7 @@ async function expectPersistProbeFamilyRestored(
 }
 
 test.describe('editor file and persistence flows', () => {
-  test.describe.configure({ mode: 'serial' });
-
-  test('uploads images and fonts through the real hidden file inputs', async ({ page }) => {
+  test('FL-05 uploads images and fonts through the real hidden file inputs', async ({ page }) => {
     await openFreshEditor(page);
 
     await uploadSvgImage(page);
@@ -199,7 +205,7 @@ test.describe('editor file and persistence flows', () => {
     // viewBox rather than the browser-dependent natural size.
     await expect
       .poll(async () => {
-        const debug = await readStageDebug(page);
+        const debug = await readState(page);
         return (debug.selectedItems ?? []).map((item) => ({
           kind: item.kind,
           width: item.width,
@@ -209,7 +215,7 @@ test.describe('editor file and persistence flows', () => {
       .toEqual([{ kind: 'image', width: 320, height: 180 }]);
   });
 
-  test('reload restores uploaded fonts used by the persisted canvas without showing a missing-font warning', async ({ page }) => {
+  test('FL-06 FL-08 reload restores uploaded fonts used by the persisted canvas without showing a missing-font warning', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -241,7 +247,7 @@ test.describe('editor file and persistence flows', () => {
     await expectUploadedFontRecordCount(page, 1);
   });
 
-  test('reload purges persisted uploaded fonts once neither canvas nor favorites reference them', async ({ page }) => {
+  test('FL-08 reload purges persisted uploaded fonts once neither canvas nor favorites reference them', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -281,7 +287,7 @@ test.describe('editor file and persistence flows', () => {
   // Regression: the canvas referenced only the first file of an uploaded family,
   // so a reload restored that one and deleted the others. Text in a lost weight
   // was then drawn with the remaining file, without any missing-font warning.
-  test('reload keeps every file of an uploaded font family that the canvas uses', async ({ page }) => {
+  test('FL-12 reload keeps every file of an uploaded font family that the canvas uses', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -306,7 +312,7 @@ test.describe('editor file and persistence flows', () => {
     await expectPersistProbeFamilyRestored(page, widthsBeforeReload);
   });
 
-  test('reload keeps a font file imported after its family was already in use', async ({ page }) => {
+  test('FL-13 reload keeps a font file imported after its family was already in use', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -340,7 +346,7 @@ test.describe('editor file and persistence flows', () => {
   // for the bundled fonts while the editor was already usable, and a font
   // imported in the meantime was deleted as unused: it was missing after the next
   // reload.
-  test('reload keeps a font that was imported while the bundled fonts were still loading', async ({ page }) => {
+  test('FL-14 reload keeps a font that was imported while the bundled fonts were still loading', async ({ page }) => {
     const project = createProjectDocument([createTextFixture({ id: 'early-import-text' })]);
     await openFreshEditor(page);
     await uploadProject(page, project, 'early-import-project.json');
@@ -383,7 +389,7 @@ test.describe('editor file and persistence flows', () => {
     expect(await readUploadedFontKeys(page)).toEqual(['uploaded:Early-Import-Regular.otf']);
   });
 
-  test('round-trips project save/open and exports a PNG with the canvas dimensions', async ({ page }) => {
+  test('FL-01 FL-02 FL-04 round-trips project save/open and exports a PNG with the canvas dimensions', async ({ page }) => {
     const document = createProjectDocument([
       createRectangleFixture({ id: 'roundtrip-rect', x: 120, y: 140, width: 240, height: 140 }),
       createTextFixture({ id: 'roundtrip-text', x: 460, y: 160, text: 'Round trip' }),
@@ -423,7 +429,7 @@ test.describe('editor file and persistence flows', () => {
     expect(pngSize).toEqual({ width: 1024, height: 1024 });
   });
 
-  test('writes the canvas to the system clipboard as image/png from the Export menu', async ({ page }) => {
+  test('FL-11 writes the canvas to the system clipboard as image/png from the Export menu', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(
       page,
@@ -484,7 +490,7 @@ test.describe('editor file and persistence flows', () => {
     expect(captures[0].payloads['image/png']).toBe('iVBORw0KGgo=');
   });
 
-  test('resets to a new empty project through the real toolbar flow', async ({ page }) => {
+  test('FL-03 resets to a new empty project through the real toolbar flow', async ({ page }) => {
     const document = createProjectDocument([
       createRectangleFixture({ id: 'new-project-rect', x: 140, y: 140, width: 180, height: 120 }),
     ]);
@@ -506,7 +512,7 @@ test.describe('editor file and persistence flows', () => {
     expect(savedProject.nodes).toEqual([]);
   });
 
-  test('restores valid persisted state and safely clears corrupt persisted state on reload', async ({ page }) => {
+  test('FL-08 FL-09 restores valid persisted state, and sets aside a saved canvas it cannot read until it is discarded', async ({ page }) => {
     const persistedDocument = createProjectDocument([
       createRectangleFixture({ id: 'persisted-rect', x: 200, y: 220, width: 180, height: 120 }),
     ]);
@@ -514,7 +520,7 @@ test.describe('editor file and persistence flows', () => {
     await openFreshEditor(page);
     await openEditorWithSavedCanvas(page, persistedDocument);
     await expect
-      .poll(async () => (await readStageDebug(page)).renderedItemCount, {
+      .poll(async () => (await readState(page)).renderedItemCount, {
         message: 'waiting for persisted item to render after reload',
         timeout: 30_000,
       })
@@ -525,11 +531,33 @@ test.describe('editor file and persistence flows', () => {
     await openEditorWithSavedCanvas(page, '{not-valid-json');
     await openLayersTab(page);
     await expect(page.locator('.layer-row')).toHaveCount(0);
+
+    // Set aside under a key of its own, never deleted, and offered in a banner.
+    const banner = page.getByRole('region', { name: 'Data that could not be read' });
+    await expect(banner).toContainText('The canvas stored in this browser could not be read');
+    expect(await readSetAsideRecords(page)).toEqual([
+      expect.objectContaining({ source: 'working-copy', raw: '{not-valid-json' }),
+    ]);
+    expect(await readPersistedCanvasDocument(page)).toBeNull();
+
+    const download = await captureDownload(page, async () => {
+      await banner.getByRole('button', { name: 'Download the canvas' }).click();
+    });
+    expect(download.suggestedFilename()).toMatch(/^unreadable-canvas-.+\.txt$/);
+    expect(await readDownloadedSvg(download)).toBe('{not-valid-json');
+
+    // Still there at the next start, until it is discarded.
+    await page.reload();
+    await waitForEditor(page);
+    await expect(banner).toBeVisible();
+    await banner.getByRole('button', { name: 'Discard the canvas' }).click();
+    await expect(banner).toHaveCount(0);
+    expect(await readSetAsideRecords(page)).toEqual([]);
   });
 
   // A decimal typed into a count box used to be stored as typed, and a canvas
   // holding one was then refused, and the saved canvas cleared.
-  test('opens a saved canvas and a project file that hold a decimal in a whole-number generator setting', async ({ page }) => {
+  test('FL-20 opens a saved canvas and a project file that hold a decimal in a whole-number generator setting', async ({ page }) => {
     await openFreshEditor(page);
     await addGenerator(page, 'Diagonal Bands');
     const project = await saveAndReadProject(page);
@@ -553,7 +581,7 @@ test.describe('editor file and persistence flows', () => {
     await expectBandsWithSixBands();
   });
 
-  test('a locked, hidden group stays locked and hidden through a reload and a saved file', async ({ page }) => {
+  test('FL-21 a locked, hidden group stays locked and hidden through a reload and a saved file', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(page, createSimpleGroupFixture(), 'locked-hidden-group.json');
 
@@ -566,7 +594,7 @@ test.describe('editor file and persistence flows', () => {
       await expect(groupRow.getByRole('button', { name: 'Unlock layer' })).toBeVisible();
       await expect(groupRow.getByRole('button', { name: 'Show layer' })).toBeVisible();
       // A hidden group draws none of its items.
-      await expect.poll(async () => (await readStageDebug(page)).renderedItemCount).toBe(0);
+      await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(0);
     };
     await expectGroupLockedAndHidden();
 
@@ -637,7 +665,7 @@ test.describe('editor file and persistence flows', () => {
     expect(renamedDownload.suggestedFilename()).toBe('Loaded Project.png');
   });
 
-  test('round-trips grouped documents through save/open and restores grouped persistence on reload', async ({ page }) => {
+  test('FL-07 round-trips grouped documents through save/open and restores grouped persistence on reload', async ({ page }) => {
     const groupedDocument = createGroupedProjectDocument([
       createGroupNodeFixture(
         [
@@ -648,7 +676,6 @@ test.describe('editor file and persistence flows', () => {
             y: 220,
             width: 180,
             height: 120,
-            zIndex: 0,
           }),
           createTextFixture({
             id: 'persisted-group-text',
@@ -658,7 +685,6 @@ test.describe('editor file and persistence flows', () => {
             width: 220,
             height: 80,
             text: 'Persisted group',
-            zIndex: 1,
           }),
         ],
         {
@@ -704,7 +730,6 @@ test.describe('editor file and persistence flows', () => {
     await expect(page.getByRole('button', { name: 'Rectangle', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Text', exact: true })).toBeVisible();
 
-    await setCanvasTestHooksEnabled(page, false);
     await clickItem(page, 'persisted-group-rect');
     await openPropertiesTab(page);
     await expect(page.getByRole('spinbutton', { name: 'Group Opacity value' })).toHaveValue('0.72');
@@ -712,7 +737,6 @@ test.describe('editor file and persistence flows', () => {
     await openEditorWithSavedCanvas(page, savedGroupedDocument);
     await openLayersTab(page);
     await expect(page.getByRole('button', { name: 'Persisted Group', exact: true })).toBeVisible();
-    await setCanvasTestHooksEnabled(page, false);
     await clickItem(page, 'persisted-group-rect');
     await openPropertiesTab(page);
     await expect(page.getByRole('spinbutton', { name: 'Group Opacity value' })).toHaveValue('0.72');
@@ -743,7 +767,7 @@ test.describe('imported SVGs under a dark-mode viewer', () => {
         '<rect class="p" width="200" height="200"/></svg>',
     );
     await expect
-      .poll(async () => (await readStageDebug(page)).renderedItemCount)
+      .poll(async () => (await readState(page)).renderedItemCount)
       .toBeGreaterThanOrEqual(1);
 
     const download = await captureDownload(page, async () => {
@@ -754,17 +778,8 @@ test.describe('imported SVGs under a dark-mode viewer', () => {
 
     // The exported item pixels must be the light magenta, not the dark black.
     const scan = await page.evaluate(async (url) => {
-      const img = new Image();
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('failed to decode exported png'));
-        img.src = url;
-      });
-      const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
-      const ctx = canvas.getContext('2d')!;
-      ctx.drawImage(img, 0, 0);
+      const ctx = await window.__bbDecodeImage!(url);
+      const canvas = ctx.canvas;
       const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
       let magenta = 0;
       let opaqueBlack = 0;

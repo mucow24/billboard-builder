@@ -1,36 +1,35 @@
 import path from 'node:path';
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/test';
 
 import {
-  APP_CLIPBOARD_MIME_TYPE,
-  captureDownload,
-  clickItem,
-  clickLayerRow,
-  clickToolbarPopoverItem,
-  copySelectionToClipboardPayload,
-  createGroupNodeFixture,
+  collectLeafNodes,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
   createLineFixture,
   createProjectDocument,
   createRectangleFixture,
   createSimpleGroupFixture,
   createTextFixture,
+} from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts, waitForEditor } from './support/startup';
+import { clickItem, dragEmptyCanvas } from './support/canvas';
+import { clickLayerRow, clickToolbarPopoverItem, openLayersTab, openPropertiesTab } from './support/panels';
+import {
+  APP_CLIPBOARD_MIME_TYPE,
+  captureDownload,
+  copySelectionToClipboardPayload,
   cutSelectionToClipboardPayload,
-  dragEmptyCanvas,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
+  pasteClipboardPayload,
   pasteClipboardPayloadOnActiveElement,
   pasteClipboardPayloadWithImageFile,
-  pasteClipboardPayload,
   pasteImageClipboardFile,
   readDownloadedSvg,
   saveAndReadProject,
   uploadProject,
-  waitForEditor,
-  waitForBundledFonts,
-} from './support/editor';
+} from './support/files';
+import { isMounted } from './support/harness';
 import {
   expectPersistedCanvasFontFiles,
   expectStoredUploadedFontFiles,
@@ -159,7 +158,7 @@ test.describe('editor shortcuts', () => {
     });
   });
 
-  test('nudges, duplicates, deletes, undoes, redoes, and ignores invalid group shortcuts on a single rectangle', async ({ page }) => {
+  test('KB-02 KB-03 KB-06 KB-07 KB-12 GD-12 GD-13 nudges, duplicates, deletes, undoes, redoes, and ignores invalid group shortcuts on a single rectangle', async ({ page }) => {
     const rectangle = createRectangleFixture({
       id: 'nudge-shape',
       x: 180,
@@ -219,7 +218,6 @@ test.describe('editor shortcuts', () => {
       y: 100,
       width: 80,
       height: 40,
-      zIndex: 0,
     });
     const second = createRectangleFixture({
       id: 'second',
@@ -229,7 +227,6 @@ test.describe('editor shortcuts', () => {
       height: 60,
       fill: '#0ea5e9',
       stroke: '#0369a1ff',
-      zIndex: 1,
     });
 
     await openFreshEditor(page);
@@ -239,13 +236,13 @@ test.describe('editor shortcuts', () => {
     });
 
     await page.keyboard.press(`${modifier}+A`);
-    await expect(page.getByTestId('canvas-group-rotater')).toBeAttached();
+    await expect.poll(() => isMounted(page, 'group-handle:rotater')).toBe(true);
 
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('canvas-group-rotater')).toHaveCount(0);
+    await expect.poll(() => isMounted(page, 'group-handle:rotater')).toBe(false);
 
     await dragEmptyCanvas(page, { x: 80, y: 80 }, { x: 380, y: 320 });
-    await expect(page.getByTestId('canvas-group-rotater')).toBeAttached();
+    await expect.poll(() => isMounted(page, 'group-handle:rotater')).toBe(true);
   });
 
   test('KB-10 Cmd/Ctrl+A leaves hidden layers out, so Delete keeps them (#41)', async ({ page }) => {
@@ -253,8 +250,8 @@ test.describe('editor shortcuts', () => {
     await uploadProject(
       page,
       createProjectDocument([
-        createRectangleFixture({ id: 'shown', name: 'Shown', zIndex: 0 }),
-        createRectangleFixture({ id: 'hidden', name: 'Hidden', x: 500, hidden: true, zIndex: 1 }),
+        createRectangleFixture({ id: 'shown', name: 'Shown' }),
+        createRectangleFixture({ id: 'hidden', name: 'Hidden', x: 500, hidden: true }),
       ]),
     );
     await openLayersTab(page);
@@ -276,9 +273,9 @@ test.describe('editor shortcuts', () => {
     await uploadProject(
       page,
       createProjectDocument([
-        createRectangleFixture({ id: 'a', name: 'A', x: 100, y: 100, width: 200, height: 120, zIndex: 0 }),
-        createRectangleFixture({ id: 'b', name: 'B', x: 400, y: 100, width: 200, height: 120, zIndex: 1 }),
-        createRectangleFixture({ id: 'c', name: 'C', x: 700, y: 100, width: 200, height: 120, zIndex: 2 }),
+        createRectangleFixture({ id: 'a', name: 'A', x: 100, y: 100, width: 200, height: 120 }),
+        createRectangleFixture({ id: 'b', name: 'B', x: 400, y: 100, width: 200, height: 120 }),
+        createRectangleFixture({ id: 'c', name: 'C', x: 700, y: 100, width: 200, height: 120 }),
       ]),
     );
     await openLayersTab(page);
@@ -319,8 +316,8 @@ test.describe('editor shortcuts', () => {
       await uploadProject(
         page,
         createProjectDocument([
-          createRectangleFixture({ id: 'bottom', name: 'Bottom', zIndex: 0 }),
-          createTextFixture({ id: 'top', name: 'Top', zIndex: 1 }),
+          createRectangleFixture({ id: 'bottom', name: 'Bottom' }),
+          createTextFixture({ id: 'top', name: 'Top' }),
         ]),
       );
       await openLayersTab(page);
@@ -350,7 +347,7 @@ test.describe('editor shortcuts', () => {
 
   test('KB-13 toggles bold and italic on the selected text with Cmd/Ctrl+B and Cmd/Ctrl+I', async ({ page }) => {
     const text = createTextFixture({ id: 'styled-text', x: 180, y: 180 });
-    const shape = createRectangleFixture({ id: 'plain-shape', x: 600, y: 400, zIndex: 2 });
+    const shape = createRectangleFixture({ id: 'plain-shape', x: 600, y: 400 });
 
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([text, shape]));
@@ -386,7 +383,7 @@ test.describe('editor shortcuts', () => {
     ]);
   });
 
-  test('nudges, duplicates, deletes, undoes, and redoes grouped nodes as whole subtrees', async ({
+  test('KB-02 KB-03 KB-06 KB-07 KB-12 GD-12 GD-13 nudges, duplicates, deletes, undoes, and redoes grouped nodes as whole subtrees', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([
@@ -398,7 +395,6 @@ test.describe('editor shortcuts', () => {
             y: 180,
             width: 180,
             height: 120,
-            zIndex: 0,
           }),
           createLineFixture({
             id: 'shortcut-group-line',
@@ -410,7 +406,6 @@ test.describe('editor shortcuts', () => {
             endY: 318,
             width: 210,
             height: 58,
-            zIndex: 1,
           }),
         ],
         {
@@ -482,7 +477,7 @@ test.describe('editor shortcuts', () => {
     await expect(page.getByRole('button', { name: 'Shortcut Group', exact: true })).toHaveCount(1);
   });
 
-  test('reorders selected groups as units and surfaces grouped multi-selection in properties', async ({
+  test('KB-09 reorders selected groups as units and surfaces grouped multi-selection in properties', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([
@@ -494,7 +489,6 @@ test.describe('editor shortcuts', () => {
             y: 180,
             width: 180,
             height: 120,
-            zIndex: 0,
           }),
         ],
         {
@@ -511,7 +505,6 @@ test.describe('editor shortcuts', () => {
         height: 120,
         fill: '#0ea5e9',
         stroke: '#0369a1ff',
-        zIndex: 1,
       }),
     ]);
 
@@ -561,10 +554,10 @@ test.describe('editor shortcuts', () => {
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toHaveCount(0);
 
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('canvas-group-rotater')).toHaveCount(0);
+    await expect.poll(() => isMounted(page, 'group-handle:rotater')).toBe(false);
   });
 
-  test('copies, cuts, and pastes grouped subtrees through browser clipboard events', async ({
+  test('CB-01 CB-02 CB-03 CB-05 copies, cuts, and pastes grouped subtrees through browser clipboard events', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([
@@ -576,7 +569,6 @@ test.describe('editor shortcuts', () => {
             y: 180,
             width: 180,
             height: 120,
-            zIndex: 0,
           }),
           createRectangleFixture({
             id: 'clipboard-group-rect-2',
@@ -586,7 +578,6 @@ test.describe('editor shortcuts', () => {
             height: 96,
             fill: '#22c55e',
             stroke: '#15803dff',
-            zIndex: 1,
           }),
         ],
         {
@@ -629,6 +620,34 @@ test.describe('editor shortcuts', () => {
     expect(groupedNodes).toHaveLength(2);
   });
 
+  test('CB-04 pasting the same payload again puts each clone a further step off the original', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([createRectangleFixture({ id: 'repeat-rect', name: 'Repeat Rectangle', x: 180, y: 180 })]),
+      'repeat-paste.json',
+    );
+    await clickItem(page, 'repeat-rect');
+    await openLayersTab(page);
+    const copied = await copySelectionToClipboardPayload(page);
+
+    // Each paste of the same payload lands 24 canvas units further on, so the
+    // clones do not cover one another.
+    for (let paste = 1; paste <= 2; paste += 1) {
+      expect((await pasteClipboardPayload(page, copied.payload)).defaultPrevented).toBe(true);
+      await expect(page.locator('.layer-row')).toHaveCount(1 + paste);
+    }
+
+    const positions = collectLeafNodes((await saveAndReadProject(page)).nodes as Array<Record<string, unknown>>)
+      .map((node) => ({ x: Number(node.x), y: Number(node.y) }))
+      .sort((a, b) => a.x - b.x);
+    expect(positions).toEqual([
+      { x: 180, y: 180 },
+      { x: 204, y: 204 },
+      { x: 228, y: 228 },
+    ]);
+  });
+
   test('CB-12 a copied group that is locked and hidden is pasted locked and hidden', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(page, createSimpleGroupFixture(), 'clipboard-locked-group.json');
@@ -668,7 +687,6 @@ test.describe('editor shortcuts', () => {
       y: 180,
       width: 200,
       height: 120,
-      zIndex: 0,
     });
 
     await openFreshEditor(page);
