@@ -24,6 +24,7 @@
     "proof:capture": "node scripts/proof.mjs capture",
     "proof:compare": "node scripts/proof.mjs compare",
     "proof:text-cells": "node scripts/proof.mjs text-cells",
+    "proof:perf": "node scripts/proof.mjs perf",
     "prepare": "node scripts/install-hooks.mjs"
   },
   "dependencies": {

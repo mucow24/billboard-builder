@@ -7,6 +7,8 @@ import {
   clampRect,
   comparePictures,
   differenceImage,
+  numericLeaves,
+  perfAgreement,
   premultiply,
   rectInCapture,
   regionsInCapture,
@@ -191,5 +193,30 @@ describe("sameBytes", () => {
   it("tells equal files from different ones", () => {
     expect(sameBytes(Buffer.from([1, 2]), Buffer.from([1, 2]))).toBe(true);
     expect(sameBytes(Buffer.from([1, 2]), Buffer.from([1, 3]))).toBe(false);
+  });
+});
+
+describe("perfAgreement", () => {
+  it("lists every number by its path and leaves out the samples", () => {
+    expect(numericLeaves({ drag: { frameMs: 3, samples: [1, 2] }, largest: null, shows: true, count: 0 })).toEqual({
+      "drag.frameMs": 3,
+      count: 0,
+    });
+  });
+
+  it("measures the spread of each against its median", () => {
+    const rows = perfAgreement([{ a: 100, b: 0 }, { a: 110, b: 0 }, { a: 120, b: 0 }], 0.15);
+    expect(rows).toEqual([
+      { path: "a", values: [100, 110, 120], spread: 20 / 110, agrees: false },
+      { path: "b", values: [0, 0, 0], spread: 0, agrees: true },
+    ]);
+    expect(perfAgreement([{ a: 100 }, { a: 110 }], 0.15)[0].agrees).toBe(true);
+  });
+
+  it("fails a measure that a run lacks, or that moves about zero", () => {
+    expect(perfAgreement([{ a: 1, b: 0 }, { b: 0 }, { b: 1 }], 0.15)).toEqual([
+      { path: "a", values: [1, null, null], spread: null, agrees: false },
+      { path: "b", values: [0, 0, 1], spread: Infinity, agrees: false },
+    ]);
   });
 });

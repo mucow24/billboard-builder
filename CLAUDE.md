@@ -209,10 +209,23 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   `TextCellRasteriser` (`src/editor/rendering/stage/textCellRaster.ts`),
   given as `npm run proof:text-cells -- --ours <module>`. Without one it is
   Pixi's generator again, which must show no difference.
+- `npm run proof:perf` measures today's text path on the integrated GPU
+  (Chromium's own choice of GPU: its config, `playwright.perf.config.ts`,
+  drops `--force_high_performance_gpu`), three times, and fails when a measure
+  (a time is the best of its repeats) spreads more than 15% across the runs:
+  the frame in which a zoom to 200%
+  settles, a keystroke, a drag and a resize of a text item, the textures and
+  GPU process memory text takes, the clamp-test headline at 600%, and the
+  largest canvas the GPU shows. `--runs <n>` changes the count. It writes a
+  summary.json into the git-ignored tmp/proof/perf folder; the baseline is
+  `docs/spikes/0.12-text-perf-baseline.md`. The page side is
+  `rendererStats.ts` in the stage, offered as `window.__BB_TEST__.rendererStats`
+  with `?bb-test=1`. About ten minutes.
 
 `--cells <regex>` limits a capture or text-cells run to matching cell ids.
 The runs use their own config, `playwright.proof.config.ts`, and their files
-in `e2e/proof/` end in .proof.ts, not .spec.ts: `npm run e2e` and the gate never run them. That config draws 2D
+in `e2e/proof/` end in .proof.ts (the performance probe's in .perf.ts), not
+.spec.ts: `npm run e2e` and the gate never run them. That config draws 2D
 canvases (Pixi's text, the generators)
 in software (Chrome's --disable-accelerated-2d-canvas): on the GPU, Chrome's glyphs
 of about 180 to 220 px depend on what the page drew before, and two captures
