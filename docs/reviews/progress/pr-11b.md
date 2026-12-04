@@ -30,7 +30,7 @@ When the canvas cannot load an image, it draws a faint red crossed box that is e
 ## What changed
 
 - **Marker.** A broken image is drawn with a red tint, a thick red outline inside its bounds and a red cross from corner to corner, each line 4 screen pixels with a 1 pixel white edge, at every zoom, selected or not. It replaces the faint red crossed box (`imagePlaceholder.ts`, in `PixiImageContent`'s existing placeholder path). It is drawn at full strength whatever the item's opacity, blur, shadow or colour adjustments: a broken image's container in `PixiItemView` takes alpha 1 and no filters until the image loads. So the marker casts no shadow, and an image at opacity 0 shows it (and, being shown, blocks the export).
-- **Dialog in place of the banner.** Export > PNG, Copy to clipboard and Export > SVG open a dialog when the canvas shows a broken image. It names the images, says they are shown on the canvas as a red box with a cross (with a small drawing of the marker), and that nothing can be exported until they are removed or replaced. Buttons: "Remove N broken image(s) and export" and "Cancel".
+- **Dialog in place of the banner.** Export > PNG, Copy to clipboard and Export > SVG open a dialog when the canvas shows a broken image. It names the images, says they are shown on the canvas as a red box with a cross (with a small drawing of the marker), and that nothing can be exported until they are removed (the app cannot replace an image; the dialog says to add the file again to show the picture). Buttons: "Remove N broken image(s) and export" and "Cancel".
 - **Remove and export.** Removes the named images in one step that undo takes back (the existing `delete_nodes` action), then runs the export the user asked for. Cancel selects the broken images.
 - **Retry.** Before the dialog opens, each broken image is tried once more.
 - **Diagnostics.** The console line for a broken image now says whether the browser fired an error or nothing within 10 s, and whether the source is a data URL, of what type and how many bytes.
@@ -52,9 +52,13 @@ When the canvas cannot load an image, it draws a faint red crossed box that is e
 6. Each broken image is reported once on the console with its reason; and the question below is answered from the code.
 7. The marker at full strength whatever the item's opacity and blur (no shadow, shown at opacity 0), by dropping the item's alpha and filters from a broken image's container.
 
+## Decided by Mike, 2026-12-04
+
+- A broken image inside a faded group: leave it as is. As built, a parent group's opacity does not dim the marker: groups have no container or filters of their own, their opacity is multiplied into each item's (`buildRenderableCanvasItems`), and a broken image's container ignores it. A broken image in a group at opacity 0 shows the marker and blocks the export. The dialog's Cancel also selects the image, which shows where it is.
+
 ## What the retry costs
 
-An image that failed outright is decoded once more: a few milliseconds for a data URL. An image that timed out gets the 10 s deadline again, since its first load may still finish. So the user waits at most 10 s before the dialog, and only when an image timed out. Hidden images are loaded once, under the same deadline, only when the dialog is about to open.
+An image that failed outright is decoded once more: a few milliseconds for a data URL. An image that timed out gets the 10 s deadline again, since its first load may still finish. Hidden images are loaded once, in the same go, only when a shown image is broken. So the user waits at most 10 s before the dialog (one deadline), and only when an image times out.
 
 ## Is a file the browser cannot decode refused when it is added?
 
@@ -71,3 +75,15 @@ Earlier figures, kept for the record:
 Production (src, scripts, CSS, ARCHITECTURE.md): +435 / -79 lines (src alone +427 / -78, net +349, much of it comments). Tests: +403 / -44 (unit) and +63 (e2e).
 
 Clipboard toast fix: production +50 / -31 (brokenImages.ts, fileActions.ts), tests +65 / -19. Proof documents: script +2 / -1, test +25, text-matrix.json -25.
+
+## Review round (#267)
+
+| Point | Commit | Test that failed first | Done |
+| --- | --- | --- | --- |
+| 1. Overlapping requests strand the first export | 2a5ead5 | brokenImages.test.ts, two exports asking at once | The newer request replaces the open one, and the earlier export resolves false: the dialog runs the export the user asked for last. |
+| 2. Up to about 20 s before the dialog | 2a5ead5 | fileActions.test.ts, fake timers: dialog by 10 s, one retryImages call | `retryBrokenImages` loads the hidden images in the same `retryImages` call as the shown broken ones; `askToRemoveBrokenImages` loads nothing. |
+| 3. White edge on one side of the outline | 33807b6 | imagePlaceholder.test.ts | Made 1 px on each side (alignment 5/6 at 4 px); the outline now reaches 1 screen px past the bounds. |
+| 4. "removed or replaced" | e2f312a | BrokenImagesDialog.test.tsx | "removed", plus one line: to show the picture, add its file again. |
+| 5. Console line for a hidden image only checked | 2947d84 | imageStore.test.tsx | Its own line; the "drawn" line follows once an item shows it. |
+| 6. proof-kit.md | f2a07ee | (docs test) | The broken image in the render reference, and `scripts/proofDocuments.test.mjs`. |
+| Group at opacity 0 | 48319c0 | (new tests, passing at once: the behaviour was already so) | Blocks the export; Cancel selects exactly the broken images; the marker is at full strength (groups have no container). |
