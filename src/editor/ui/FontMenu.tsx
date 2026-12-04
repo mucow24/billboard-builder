@@ -12,15 +12,18 @@ import { useFontMenuData } from './FontMenuContext';
 import {
   buildMenuRows,
   findRow,
-  getMemberDomId,
+  getActiveDescendantId,
   getOpenFamily,
   getRowDomId,
+  getSectionListId,
   menuKey,
   openSubmenu,
 } from './fontMenuModel';
 import type { Entry, MenuKeyContext, MenuKeyResult, MenuKeyState, MenuRow } from './fontMenuModel';
 import { FontMenuImports, FontMenuSection } from './FontMenuSection';
 import { FontWeightSubmenu } from './FontWeightSubmenu';
+import { useFontMenuFocus } from './useFontMenuFocus';
+import type { TabOutDirection } from './useFontMenuFocus';
 import { useFontMenuPlacement } from './useFontMenuPlacement';
 import { useFontPreviewsInView } from './useFontPreviewsInView';
 import { useSubmenuHoverIntent } from './useSubmenuHoverIntent';
@@ -33,7 +36,6 @@ interface FontMenuProps {
   anchorRef: RefObject<HTMLDivElement | null>;
   collapsedSections: ReadonlySet<string>;
   entries: readonly Entry[];
-  labelId: string;
   menuId: string;
   /** The font the text is set in, when the menu lists it; null otherwise, and for mixed fonts. */
   selectedFamily: string | null;
@@ -44,6 +46,8 @@ interface FontMenuProps {
   triggerRef: RefObject<HTMLButtonElement | null>;
   onClose: (restoreFocus: boolean) => void;
   onSelect: (fontIndex: number) => void;
+  /** Tab past the first or the last of the menu's Tab stops: the menu closes, and the focus goes back to the control. */
+  onTabOut: (direction: TabOutDirection) => void;
   onToggleSection: (sectionId: string) => void;
 }
 
@@ -56,7 +60,6 @@ export function FontMenu({
   anchorRef,
   collapsedSections,
   entries,
-  labelId,
   menuId,
   selectedFamily,
   selectedEntryIndex,
@@ -64,6 +67,7 @@ export function FontMenu({
   triggerRef,
   onClose,
   onSelect,
+  onTabOut,
   onToggleSection,
 }: FontMenuProps) {
   const popoverRef = useRef<HTMLDivElement | null>(null);
@@ -87,13 +91,22 @@ export function FontMenu({
     () => buildMenuRows(sections, collapsedSections, entries),
     [sections, collapsedSections, entries],
   );
-  const keyContext: MenuKeyContext = { rows, entries, selectedFontIndex };
+  const keyContext: MenuKeyContext = {
+    rows,
+    entries,
+    selectedFontIndex,
+    hasStars: favoriteNameSet !== null,
+  };
 
   // The menu opens on the first row of the selected font: in "In this canvas",
-  // when the menu has that section.
+  // when the menu has that section. Its list takes the focus.
   const [initialRow] = useState(() => {
     const row = rows.find((candidate) => candidate.entryIndex === selectedEntryIndex) ?? rows[0];
-    return { key: row?.key ?? null, domId: row ? getRowDomId(menuId, row, entries) : null };
+    return {
+      key: row?.key ?? null,
+      domId: row ? getRowDomId(menuId, row, entries) : null,
+      listId: row ? getSectionListId(menuId, row.sectionId) : null,
+    };
   });
   const [keyState, setKeyState] = useState<MenuKeyState>({
     activeRowKey: initialRow.key,
@@ -105,6 +118,11 @@ export function FontMenu({
   const openRow = openFamily ? findRow(rows, keyState.openRowKey) : undefined;
   const openRowDomId = openRow ? getRowDomId(menuId, openRow, entries) : null;
   const activeRow = findRow(rows, keyState.activeRowKey);
+  // The one list in the order of Tab: the active row's, else the first.
+  const tabbableSectionId =
+    activeRow?.sectionId ??
+    rows[0]?.sectionId ??
+    sections.find((section) => !collapsedSections.has(section.id))?.id;
 
   const hover = useSubmenuHoverIntent({
     openRowKey: openRow?.key ?? null,
@@ -117,28 +135,25 @@ export function FontMenu({
     setKeyState((current) => ({ ...current, openRowKey: null }));
   }
 
-  function showSubmenu(row: MenuRow) {
-    const next = openSubmenu(keyState, row, keyContext);
-    if (next) {
-      hover.clearSwitchTimer();
-      setKeyState(next);
-    }
-  }
-
-  function followRow(rowKey: string | null) {
-    const row = findRow(rows, rowKey);
+  /** Opens the submenu of `row`, if it is a family. Returns whether it did. */
+  function showSubmenu(row: MenuRow | undefined) {
     const next = row ? openSubmenu(keyState, row, keyContext) : null;
     if (next) {
       hover.clearSwitchTimer();
       setKeyState(next);
-    } else {
+    }
+    return next !== null;
+  }
+
+  function followRow(rowKey: string | null) {
+    if (!showSubmenu(findRow(rows, rowKey))) {
       closeSubmenu();
     }
   }
 
-  function scrollRowIntoView(row: MenuRow | undefined) {
-    if (row) {
-      document.getElementById(getRowDomId(menuId, row, entries))?.scrollIntoView({ block: 'nearest' });
+  function scrollIntoView(domId: string | undefined) {
+    if (domId) {
+      document.getElementById(domId)?.scrollIntoView({ block: 'nearest' });
     }
   }
 
@@ -147,15 +162,25 @@ export function FontMenu({
     popoverRef,
     scrollerRef,
     submenuRef,
-    focusId: menuId,
+    focusId: initialRow.listId,
     scrollToId: initialRow.domId,
     onClose,
   });
 
   // After the menu is placed and its selected row scrolled to.
   const showFontPreviewsInView = useFontPreviewsInView(scrollerRef);
+  const focus = useFontMenuFocus({
+    anchorRef,
+    popoverRef,
+    scrollerRef,
+    submenuRef,
+    activeListId: activeRow ? getSectionListId(menuId, activeRow.sectionId) : null,
+    onClose,
+    onTabOut,
+  });
 
   function toggleSection(sectionId: string) {
+    focus.moveFocusOutOfSection(`${menuId}-${sectionId}-header`, `${menuId}-${sectionId}-body`);
     hover.clearSwitchTimer();
     closeSubmenu();
     onToggleSection(sectionId);
@@ -169,19 +194,14 @@ export function FontMenu({
     setKeyState(state);
     switch (effect?.kind) {
       case 'scrollToRow':
-        scrollRowIntoView(findRow(rows, effect.rowKey));
+      case 'scrollToMember':
+        scrollIntoView(getActiveDescendantId(menuId, state, keyContext));
         break;
-      case 'scrollToMember': {
-        const member = openFamily?.members[effect.memberIndex];
-        if (member) {
-          document
-            .getElementById(getMemberDomId(menuId, member.index))
-            ?.scrollIntoView({ block: 'nearest' });
-        }
-        break;
-      }
       case 'select':
         onSelect(effect.fontIndex);
+        break;
+      case 'toggleFavorite':
+        menuData?.toggleFavorite(effect.name);
         break;
       case 'close':
         onClose(true);
@@ -189,12 +209,19 @@ export function FontMenu({
     }
   }
 
-  function handleListboxKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+  /** The keys of a list go to `menuKey`; Escape anywhere in the menu closes it. */
+  function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Tab') {
-      onClose(false);
+      focus.handleTab(event);
       return;
     }
-    const result = menuKey(keyState, event.key, keyContext);
+    const inList = event.target instanceof Element && event.target.getAttribute('role') === 'listbox';
+    let result: MenuKeyResult | null = null;
+    if (inList) {
+      result = menuKey(keyState, event.key, keyContext);
+    } else if (event.key === 'Escape') {
+      result = { state: keyState, effect: { kind: 'close' } };
+    }
     if (result) {
       event.preventDefault();
       event.stopPropagation();
@@ -221,28 +248,19 @@ export function FontMenu({
     }
   }
 
-  /** Clicking a header or a star must not take the focus, and the keys, from the list. */
-  function keepFocusOnList(event: ReactMouseEvent<HTMLElement>) {
-    if (event.target instanceof Element && event.target.closest('button')) {
-      event.preventDefault();
-    }
-  }
-
-  const activeMember = openFamily?.members[keyState.activeMemberIndex];
-  let activeDescendantId: string | undefined;
-  if (activeMember) {
-    activeDescendantId = getMemberDomId(menuId, activeMember.index);
-  } else if (activeRow) {
-    activeDescendantId = getRowDomId(menuId, activeRow, entries);
-  }
+  const activeDescendantId = getActiveDescendantId(menuId, keyState, keyContext);
 
   return (
     <>
       {createPortal(
         <div
           ref={popoverRef}
+          id={menuId}
           className="font-family-picker-popover"
           data-editor-interactive="true"
+          onBlur={focus.handleBlur}
+          onKeyDown={handleKeyDown}
+          onMouseDown={focus.handleMouseDown}
           onPointerLeave={hover.handleMenuPointerLeave}
         >
           <div
@@ -264,32 +282,25 @@ export function FontMenu({
                 onToggle={() => toggleSection(IMPORT_SECTION_ID)}
               />
             ) : null}
-            <div
-              id={menuId}
-              aria-activedescendant={activeDescendantId}
-              aria-labelledby={labelId}
-              aria-owns={openFamily ? submenuId : undefined}
-              className="font-family-picker-listbox"
-              data-testid="font-family-picker-listbox"
-              role="listbox"
-              tabIndex={0}
-              onClick={handleListClick}
-              onKeyDown={handleListboxKeyDown}
-              onMouseDown={keepFocusOnList}
-              onPointerMove={hover.handleListPointerMove}
-            >
+            {/* One click and one pointer handler for all the rows, which have none of their own. */}
+            <div onClick={handleListClick} onPointerMove={hover.handleListPointerMove}>
               {sections.map((section) => (
                 <FontMenuSection
                   key={section.id}
+                  activeDescendantId={
+                    section.id === activeRow?.sectionId ? activeDescendantId : undefined
+                  }
                   activeRowKey={openFamily ? null : keyState.activeRowKey}
                   collapsed={collapsedSections.has(section.id)}
                   entries={entries}
                   favoriteNames={favoriteNameSet}
                   menuId={menuId}
                   openRowKey={openRow?.key ?? null}
+                  ownsSubmenu={openRow?.sectionId === section.id}
                   section={section}
                   selectedEntryIndex={selectedFamily === null ? null : selectedEntryIndex}
                   submenuId={submenuId}
+                  tabbable={section.id === tabbableSectionId}
                   onToggle={() => toggleSection(section.id)}
                 />
               ))}

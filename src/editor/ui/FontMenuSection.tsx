@@ -3,7 +3,7 @@ import type { RefObject } from 'react';
 import { fontMenuEntryName } from '../fonts/fontMenuSections';
 import type { FontMenuSection as Section } from '../fonts/fontMenuSections';
 import type { FontImportActions } from './FontImportContext';
-import { getRowDomId, toMenuRow } from './fontMenuModel';
+import { getRowDomId, getSectionListId, toMenuRow } from './fontMenuModel';
 import type { Entry } from './fontMenuModel';
 import { FontMenuRow } from './FontMenuRow';
 
@@ -19,7 +19,7 @@ interface SectionHeaderProps {
   onToggle: () => void;
 }
 
-/** The header of a section, which closes and opens it. */
+/** The header of a section, which closes and opens it. A Tab stop, outside the section's list. */
 function SectionHeader({ bodyId, expanded, headerId, title, onToggle }: SectionHeaderProps) {
   return (
     <button
@@ -28,7 +28,6 @@ function SectionHeader({ bodyId, expanded, headerId, title, onToggle }: SectionH
       aria-controls={bodyId}
       aria-expanded={expanded}
       className="property-block-toggle font-menu-section-toggle"
-      tabIndex={-1}
       onClick={onToggle}
     >
       <span>{title}</span>
@@ -62,12 +61,6 @@ export function FontMenuImports({
     <section
       className={collapsed ? 'font-menu-section collapsed' : 'font-menu-section expanded'}
       data-testid="font-menu-section-import"
-      onMouseDown={(event) => {
-        // The header only: the import buttons take the focus themselves.
-        if (event.target instanceof Element && event.target.closest('.font-menu-section-toggle')) {
-          event.preventDefault();
-        }
-      }}
     >
       <SectionHeader
         bodyId={bodyId}
@@ -116,6 +109,8 @@ export function FontMenuImports({
 }
 
 interface FontMenuSectionProps {
+  /** The row, or the weight in its submenu, the keyboard is on, when it is in this section. */
+  activeDescendantId: string | undefined;
   /** The row the keyboard is on, or null while a submenu has the keys. */
   activeRowKey: string | null;
   collapsed: boolean;
@@ -125,50 +120,58 @@ interface FontMenuSectionProps {
   menuId: string;
   /** The row whose submenu is open, or null. */
   openRowKey: string | null;
+  /** Whether the open submenu belongs to a row of this section. */
+  ownsSubmenu: boolean;
   section: Section;
   /** The row of "All fonts" of the selected font, or null when it is not in the menu. */
   selectedEntryIndex: number | null;
   submenuId: string;
+  /** Whether the section's list is the menu's Tab stop: the one the keyboard is in. */
+  tabbable: boolean;
   onToggle: () => void;
 }
 
-/** A section of fonts: its header, and its rows or what it says when it has none. */
+/**
+ * A section of fonts: its header, and the list of its rows, with what it says
+ * when it has none. The list is there even then, so that a list with the
+ * focus does not go when its last row does.
+ */
 export function FontMenuSection({
+  activeDescendantId,
   activeRowKey,
   collapsed,
   entries,
   favoriteNames,
   menuId,
   openRowKey,
+  ownsSubmenu,
   section,
   selectedEntryIndex,
   submenuId,
+  tabbable,
   onToggle,
 }: FontMenuSectionProps) {
   const headerId = `${menuId}-${section.id}-header`;
   const bodyId = `${menuId}-${section.id}-body`;
-  let body = null;
-  if (!collapsed && section.entryIndexes.length === 0) {
-    body = <div className="font-menu-section-empty">{section.emptyText}</div>;
-  } else if (!collapsed) {
-    body = section.entryIndexes.map((entryIndex) => {
-      const entry = entries[entryIndex];
-      const row = toMenuRow(section.id, entryIndex, entries);
-      return (
-        <FontMenuRow
-          key={row.key}
-          domId={getRowDomId(menuId, row, entries)}
-          entry={entry}
-          favorite={favoriteNames ? favoriteNames.has(fontMenuEntryName(entry)) : null}
-          isActive={row.key === activeRowKey}
-          isSelected={entryIndex === selectedEntryIndex}
-          isSubmenuOpen={row.key === openRowKey}
-          rowKey={row.key}
-          submenuId={submenuId}
-        />
-      );
-    });
-  }
+  const rows = collapsed
+    ? null
+    : section.entryIndexes.map((entryIndex) => {
+        const entry = entries[entryIndex];
+        const row = toMenuRow(section.id, entryIndex, entries);
+        return (
+          <FontMenuRow
+            key={row.key}
+            domId={getRowDomId(menuId, row, entries)}
+            entry={entry}
+            favorite={favoriteNames ? favoriteNames.has(fontMenuEntryName(entry)) : null}
+            isActive={row.key === activeRowKey}
+            isSelected={entryIndex === selectedEntryIndex}
+            isSubmenuOpen={row.key === openRowKey}
+            rowKey={row.key}
+            submenuId={submenuId}
+          />
+        );
+      });
   return (
     <div
       aria-labelledby={headerId}
@@ -185,7 +188,20 @@ export function FontMenuSection({
       />
       {collapsed ? null : (
         <div id={bodyId} className="font-menu-section-body">
-          {body}
+          {section.entryIndexes.length === 0 ? (
+            <div className="font-menu-section-empty">{section.emptyText}</div>
+          ) : null}
+          <div
+            id={getSectionListId(menuId, section.id)}
+            aria-activedescendant={activeDescendantId}
+            aria-labelledby={headerId}
+            aria-owns={ownsSubmenu ? submenuId : undefined}
+            className="font-family-picker-listbox"
+            role="listbox"
+            tabIndex={tabbable ? 0 : -1}
+          >
+            {rows}
+          </div>
         </div>
       )}
     </div>

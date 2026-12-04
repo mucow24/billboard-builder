@@ -209,3 +209,14 @@ On macOS, Cmd works wherever Ctrl is listed for a key.
 | 1 / 2 / 3 | Open the Properties / Layers / Favorites tab, or collapse it when it is already open |
 | Hold Space | Pan by dragging, with any tool |
 | Hold F | Dim everything outside the canvas, to show what an export covers |
+
+### Font menu
+
+| Key | Action |
+|---|---|
+| Up / Down, Home / End | Move through the fonts of every section |
+| Enter / Space | Pick the font, or open a typeface's weights |
+| Left / Right | Open a typeface's weights / go back from them |
+| * | Star the font, or take its star away |
+| Tab / Shift+Tab | Move between the section headers, the import commands and the fonts; past either end, leave the menu |
+| Escape | Close the weights, then the menu |

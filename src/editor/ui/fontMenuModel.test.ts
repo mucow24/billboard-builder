@@ -5,6 +5,7 @@ import { buildFontMenuSections } from '../fonts/fontMenuSections';
 import {
   buildEntryIndexByFontIndex,
   buildMenuRows,
+  getActiveDescendantId,
   getInitialMemberIndex,
   getRowDomId,
   getSelectedFontIndex,
@@ -30,7 +31,7 @@ const ARIAL = 'all|bundled-Arial';
 const FAMILY = 'all|family-Barlow';
 const GEORGIA = 'all|bundled-Georgia';
 
-const MENU: MenuKeyContext = { rows: ROWS, entries: ENTRIES, selectedFontIndex: 0 };
+const MENU: MenuKeyContext = { rows: ROWS, entries: ENTRIES, selectedFontIndex: 0, hasStars: true };
 
 const onRow = (activeRowKey: string | null): MenuKeyState => ({
   activeRowKey,
@@ -106,6 +107,12 @@ describe('menuKey', () => {
       { state: onRow(ARIAL), effect: { kind: 'close' } }],
     ['Tab is not the menu\'s', onRow(ARIAL), 'Tab', null],
     ['a letter is not the menu\'s', onRow(ARIAL), 'a', null],
+    // Starring.
+    ['* stars a font', onRow(ARIAL), '*',
+      { state: onRow(ARIAL), effect: { kind: 'toggleFavorite', name: 'Arial' } }],
+    ['* stars a family', onRow(FAMILY), '*',
+      { state: onRow(FAMILY), effect: { kind: 'toggleFavorite', name: 'Barlow' } }],
+    ['* with no row active does nothing', onRow(null), '*', { state: onRow(null) }],
     // Within a family's submenu.
     ['ArrowDown moves to the next weight', inSubmenu(1), 'ArrowDown',
       { state: inSubmenu(2), effect: { kind: 'scrollToMember', memberIndex: 2 } }],
@@ -127,6 +134,7 @@ describe('menuKey', () => {
       { state: { ...inSubmenu(2), openRowKey: null } }],
     ['ArrowLeft in the submenu does nothing', inSubmenu(1), 'ArrowLeft', { state: inSubmenu(1) }],
     ['Tab is not the submenu\'s', inSubmenu(1), 'Tab', null],
+    ['* is not the submenu\'s', inSubmenu(1), '*', null],
   ])('%s', (_, state, key, result) => {
     expect(menuKey(state, key, MENU)).toEqual(result);
   });
@@ -143,6 +151,19 @@ describe('menuKey', () => {
       state: { ...inSubmenu(1), activeRowKey: CANVAS_GEORGIA },
       effect: { kind: 'scrollToRow', rowKey: CANVAS_GEORGIA },
     });
+  });
+
+  it('leaves * to the browser when the menu has no stars', () => {
+    expect(menuKey(onRow(ARIAL), '*', { ...MENU, hasStars: false })).toBeNull();
+  });
+
+  it.each<[string, MenuKeyState, string | undefined]>([
+    ['a font row', onRow(ARIAL), 'menu-all-option-0'],
+    ['a family row', onRow(FAMILY), 'menu-all-family-1'],
+    ['the weight in the open submenu', inSubmenu(2), 'menu-member-2'],
+    ['nothing when no row is active', onRow(null), undefined],
+  ])('names %s as the active descendant', (_, state, id) => {
+    expect(getActiveDescendantId('menu', state, MENU)).toBe(id);
   });
 
   it('moves nowhere in a menu with no rows', () => {

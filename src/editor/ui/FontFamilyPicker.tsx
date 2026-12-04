@@ -3,6 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 import { groupFontOptions } from '../fonts/fontFamilyGroups';
 import { FontMenu } from './FontMenu';
+import type { TabOutDirection } from './useFontMenuFocus';
 import {
   buildEntryIndexByFontIndex,
   getFontPreviewFamily,
@@ -39,6 +40,10 @@ interface FontFamilyPickerProps {
  * `groupFontOptions`); the arrow buttons step through the flat list, one
  * weight after another. Left arrow, Enter or hovering opens a family's
  * submenu, which appears to its left; Right arrow or Escape leaves it.
+ *
+ * Every command is in reach of the keyboard: the arrows walk the fonts of all
+ * sections, * stars the one they are on, and the section headers and import
+ * commands are Tab stops (see `useFontMenuFocus`).
  */
 export function FontFamilyPicker({
   disabled = false,
@@ -50,6 +55,7 @@ export function FontFamilyPicker({
 }: FontFamilyPickerProps) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const nextButtonRef = useRef<HTMLButtonElement | null>(null);
   const menuId = useId();
   const [isOpen, setIsOpen] = useState(false);
   // Kept here, not in the menu, so that the sections stay as they were left
@@ -76,6 +82,13 @@ export function FontFamilyPicker({
     if (restoreFocus) {
       window.requestAnimationFrame(() => triggerRef.current?.focus());
     }
+  }, []);
+
+  // The menu comes after the control in the order of Tab: leaving it
+  // backwards goes to the control, and forwards to what follows the control.
+  const leaveMenu = useCallback((direction: TabOutDirection) => {
+    setIsOpen(false);
+    (direction === 'backward' ? triggerRef : nextButtonRef).current?.focus();
   }, []);
 
   function selectFont(index: number) {
@@ -178,6 +191,7 @@ export function FontFamilyPicker({
         </span>
       </button>
       <button
+        ref={nextButtonRef}
         aria-label="Next font"
         className="font-family-picker-cycle-button"
         disabled={disabled}
@@ -192,7 +206,6 @@ export function FontFamilyPicker({
           anchorRef={rootRef}
           collapsedSections={collapsedSections}
           entries={entries}
-          labelId={labelId}
           menuId={menuId}
           selectedEntryIndex={entryIndexByFontIndex[selectedIndex] ?? 0}
           selectedFamily={selectedFontIsListed ? value : null}
@@ -200,6 +213,7 @@ export function FontFamilyPicker({
           triggerRef={triggerRef}
           onClose={closePicker}
           onSelect={selectFont}
+          onTabOut={leaveMenu}
           onToggleSection={toggleSection}
         />
       ) : null}

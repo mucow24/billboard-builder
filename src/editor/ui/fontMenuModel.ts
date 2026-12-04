@@ -8,6 +8,7 @@
  */
 
 import type { FontMenuEntry } from '../fonts/fontFamilyGroups';
+import { fontMenuEntryName } from '../fonts/fontMenuSections';
 import type { FontMenuSection, FontMenuSectionId } from '../fonts/fontMenuSections';
 
 export interface FontOption {
@@ -101,6 +102,11 @@ export function getRowDomId(menuId: string, row: MenuRow, entries: readonly Entr
     : `${menuId}-${row.sectionId}-option-${entry.index}`;
 }
 
+/** The list of a section's rows, one per section. */
+export function getSectionListId(menuId: string, sectionId: FontMenuSectionId) {
+  return `${menuId}-${sectionId}-list`;
+}
+
 export function getMemberDomId(menuId: string, fontIndex: number) {
   return `${menuId}-member-${fontIndex}`;
 }
@@ -120,6 +126,8 @@ export interface MenuKeyContext {
   entries: readonly Entry[];
   /** The selected font in the flat list, or -1 when there is none (mixed fonts). */
   selectedFontIndex: number;
+  /** Whether the rows have stars: the menu keeps favorites. */
+  hasStars: boolean;
 }
 
 /** What the menu does besides taking the new state. */
@@ -127,6 +135,8 @@ export type MenuKeyEffect =
   | { kind: 'scrollToRow'; rowKey: string }
   | { kind: 'scrollToMember'; memberIndex: number }
   | { kind: 'select'; fontIndex: number }
+  /** Stars the row called `name`, or takes its star away. */
+  | { kind: 'toggleFavorite'; name: string }
   | { kind: 'close' };
 
 export interface MenuKeyResult {
@@ -159,6 +169,22 @@ export function openSubmenu(
         ? state.activeMemberIndex
         : getInitialMemberIndex(entry, selectedFontIndex),
   };
+}
+
+/**
+ * The key that stars the active row, or takes its star away: a star, and not
+ * a letter, so that letters stay free to jump to fonts by name.
+ */
+export const STAR_KEY = '*';
+
+/** The DOM id of what the keyboard is on: the weight in the open submenu, or the active row. */
+export function getActiveDescendantId(menuId: string, state: MenuKeyState, menu: MenuKeyContext) {
+  const member = getOpenFamily(state, menu)?.members[state.activeMemberIndex];
+  if (member) {
+    return getMemberDomId(menuId, member.index);
+  }
+  const row = findRow(menu.rows, state.activeRowKey);
+  return row ? getRowDomId(menuId, row, menu.entries) : undefined;
 }
 
 const clamp = (index: number, count: number) => Math.max(0, Math.min(index, count - 1));
@@ -233,6 +259,13 @@ function listKey(state: MenuKeyState, key: string, menu: MenuKeyContext): MenuKe
     }
     case 'Escape':
       return { state, effect: { kind: 'close' } };
+    case STAR_KEY:
+      if (!menu.hasStars) {
+        return null;
+      }
+      return activeEntry
+        ? { state, effect: { kind: 'toggleFavorite', name: fontMenuEntryName(activeEntry) } }
+        : { state };
     default:
       return null;
   }

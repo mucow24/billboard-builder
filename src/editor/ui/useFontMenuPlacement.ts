@@ -12,7 +12,7 @@ interface FontMenuPlacementOptions {
   scrollerRef: RefObject<HTMLElement | null>;
   /** The submenu, when one is open: neither a press nor a scroll in it is outside the menu. */
   submenuRef: RefObject<HTMLElement | null>;
-  /** The element that takes the focus when the menu opens. */
+  /** The element that takes the focus when the menu opens; else the menu's first list, or its first header. */
   focusId: string | null;
   /** The row brought into view when the menu opens. */
   scrollToId: string | null;
@@ -84,9 +84,12 @@ export function useFontMenuPlacement({
     placePopover();
     // With the menu in place, and before it is first painted: the keys go to
     // the list, and the row of the selected font is brought into view.
-    if (focusId) {
-      document.getElementById(focusId)?.focus({ preventScroll: true });
-    }
+    const popover = popoverRef.current;
+    const focusTarget =
+      (focusId ? document.getElementById(focusId) : null) ??
+      popover?.querySelector<HTMLElement>('[role="listbox"]') ??
+      popover?.querySelector<HTMLElement>('button');
+    focusTarget?.focus({ preventScroll: true });
     if (scrollToId) {
       document.getElementById(scrollToId)?.scrollIntoView({ block: 'nearest' });
     }
