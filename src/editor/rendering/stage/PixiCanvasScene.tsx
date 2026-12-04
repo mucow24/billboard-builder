@@ -22,6 +22,7 @@ import { PixiItemLayer } from './PixiItemLayer';
 import type { ItemPressMode } from './PixiItemLayer';
 import { CHECKERBOARD_ALPHA, CHECKERBOARD_TILE_SCALE, getCheckerboardTile } from './checkerboardTile';
 import { trackPresses, type ItemPress } from './itemDoubleClick';
+import { useWheelKeptFromPage } from './keepWheelFromPage';
 import { PixiHoverOutline, PixiSelectionOverlay } from './PixiSelectionOverlay';
 import type { HoverOutline } from './hoverOutline';
 import { BACKDROP_SIZE, CANVAS_SURFACE_FILL } from './renderConstants';
@@ -216,6 +217,7 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
     const lastClickRef = useRef<ItemPress | null>(null);
     const pressSerialRef = useRef(0);
     useEffect(() => trackPresses(window, lastClickRef, pressSerialRef), []);
+    useWheelKeptFromPage(appRef, rendererReady);
 
     // --- Federated event wrappers -------------------------------------------
     // @pixi/react sets event handlers as `container.onwheel = fn` properties.
