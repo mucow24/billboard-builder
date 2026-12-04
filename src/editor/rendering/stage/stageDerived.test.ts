@@ -6,6 +6,8 @@ import {
   createRectangleItem,
 } from '../../document/documentDefaults';
 
+import { buildSnapCandidates } from '../../geometry/snapping';
+import { createGroupDragSession } from '../interaction/interactionSession';
 import { hasTransformBox } from './overlays/overlayGeometry';
 import { buildStageDerivedState } from './stageDerived';
 
@@ -24,6 +26,7 @@ describe('stageDerived', () => {
       renderedSelectedItems: [first, second],
       renderedSelectionFrame: groupFrame,
       selectedRenderedItem: first,
+      cropMode: null,
       session: null,
       zoom: 1,
       viewport,
@@ -32,16 +35,12 @@ describe('stageDerived', () => {
   }
 
   it('derives the frame and handles of a multi-selection, during a group drag too', () => {
-    const grouped = multiSelection({
-      session: {
-        kind: 'group-drag',
-        previewItems: [first, second],
-        frameRotation: 15,
-        bounds: groupFrame.bounds,
-        pointerStart: { x: 110, y: 70 },
-        currentPointer: { x: 150, y: 110 },
-      },
+    const session = createGroupDragSession({ x: 110, y: 70 }, {
+      selectedItems: [first, second],
+      snap: buildSnapCandidates([], canvasBounds),
+      activeSelectionFrame: { bounds: groupFrame.bounds, rotation: 15 },
     });
+    const grouped = multiSelection({ session });
 
     expect(grouped.groupOverlayFrame).not.toBeNull();
     expect(Object.keys(grouped.groupHandleViewportPoints ?? {})).toHaveLength(8);

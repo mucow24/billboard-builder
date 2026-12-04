@@ -135,7 +135,8 @@ export function CanvasStage({
     beginPolygonVertexHandle,
     beginResize,
     beginRotate,
-    cropSession,
+    cropDrag,
+    cropMode,
     handleItemDoubleClick,
     handleItemPointerDown,
     handleStageMouseDown,
@@ -174,7 +175,7 @@ export function CanvasStage({
   // started from when it ends: an undo in the middle of it would be written
   // over. Crop mode itself is not a gesture: each crop drag is an undo step
   // of its own, and the session follows the document after an undo.
-  const canvasGestureActive = session !== null || Boolean(cropSession?.activeInteraction);
+  const canvasGestureActive = session !== null || cropDrag !== null;
   useEffect(() => {
     setCanvasGestureActive(canvasGestureActive);
   }, [canvasGestureActive, setCanvasGestureActive]);
@@ -214,8 +215,8 @@ export function CanvasStage({
     renderedSelectionFrame,
     selectedRenderedItem,
     hideTransformHandles,
-    session: session as never,
-    cropSession: cropSession as never,
+    session,
+    cropMode,
     zoom: viewport.zoom,
     viewport,
   });
@@ -230,7 +231,7 @@ export function CanvasStage({
     canvasBounds,
     activeTool,
     gestureInProgress: Boolean(session),
-    cropping: Boolean(cropSession),
+    cropping: cropMode !== null,
     marqueeInProgress,
     panKeyHeld: viewport.spacebarHeld,
   });
@@ -315,7 +316,7 @@ export function CanvasStage({
         selectedPolygonVertexIndex={selectedPolygonVertexIndex}
         beginResize={sceneHandlers.beginResize}
         beginRotate={sceneHandlers.beginRotate}
-        cropSession={cropSession as never}
+        cropMode={cropMode}
         document={document}
         groupOverlayFrame={groupOverlayFrame}
         guides={guides}
@@ -335,7 +336,7 @@ export function CanvasStage({
         renderedSelectedItems={renderedSelectedItems}
         selectedRenderedItem={selectedRenderedItem}
         hideTransformHandles={hideTransformHandles}
-        session={session as never}
+        session={session}
         showFocusVeil={showExportBoundsCue}
         showGroupSelection={showGroupSelection}
         size={viewport.viewportSize}
@@ -360,7 +361,7 @@ export function CanvasStage({
             cropFullImageHandleViewportPoints={cropFullImageHandleViewportPoints}
             cropFullImageRotaterViewportPoint={cropFullImageRotaterViewportPoint}
             cropHandleViewportPoints={cropHandleViewportPoints}
-            cropSession={cropSession as never}
+            cropMode={cropMode}
             groupHandleViewportPoints={groupHandleViewportPoints}
             groupOverlayFrame={groupOverlayFrame}
             groupRotaterViewportPoint={groupRotaterViewportPoint}
@@ -374,7 +375,7 @@ export function CanvasStage({
             rendererReady={rendererReady}
             selectedDocumentItem={selectedDocumentItem}
             selectedNodeIds={selectedNodeIds}
-            session={session as never}
+            session={session}
             stageRef={stageRef}
             subgroupOutlineFrames={subgroupOutlineFrames}
             viewportSize={viewport.viewportSize}

@@ -26,11 +26,9 @@ import type { Point } from '../../geometry/transform2d';
 import {
   buildCropPanSnapCandidates,
   buildCropResizeSnapCandidates,
-  buildCroppedImagePreviewItem,
   buildFullImageTransformItem,
   buildImageCropCommitChanges,
   buildImagePreviewItem,
-  buildSourceTransformFromFullImageItem,
   panImageUnderCrop,
   resizeImageCrop,
 } from './imageCropGeometry';
@@ -43,6 +41,7 @@ import {
   createGroupDragSession,
   createGroupResizeSession,
   createGroupRotateSession,
+  createMarqueeSession,
   createPolygonEdgeInsertSession,
   createPolygonVertexSession,
   createResizeSession,
@@ -50,10 +49,13 @@ import {
   resolveInteractionSession,
   type InteractionCommit,
   type InteractionSession,
+  type ResizeSession,
+  type RotateSession,
   type SelectionFrame,
-  type SessionWithModifiers,
   type ShapeItem,
 } from './interactionSession';
+import { NO_MODIFIERS } from './modifiers';
+import { resolveCropDrag, startCropMode, type CropDrag } from './cropDrag';
 import { getItemAABB, getSelectionRenderBounds } from './selectionGeometry';
 import { buildSnapCandidates, SNAP_THRESHOLD, type SnapCandidates } from '../../geometry/snapping';
 
@@ -79,8 +81,9 @@ import { buildSnapCandidates, SNAP_THRESHOLD, type SnapCandidates } from '../../
  * - The harness may change when the functions it calls change their
  *   signatures; the golden files may not. A change to a golden file is a
  *   change of behaviour and is reviewed as one.
- * - The crop full-image resize and rotate are not one pure function yet: the
- *   harness repeats useCropSession's switch for them (runCropFull below).
+ * - The crop full-image resize and rotate run through resolveCropDrag with
+ *   every key of the variant, Alt included, so the Alt rows check that crop
+ *   masks it (runCropFull below).
  *
  * To re-record, after a reviewed behaviour change only:
  *   Bash:        GESTURE_GOLDEN=record npx vitest run src/editor/rendering/interaction/gestureGolden.test.ts
@@ -276,6 +279,13 @@ function variants(modifiers: Array<keyof Keys>): Variant[] {
   ];
 }
 
+/** Rotations never snap, so they run at zoom 1 only: free, Shift, and Ctrl (which must change nothing). */
+const ROTATE_VARIANTS: Variant[] = [
+  { name: 'free', zoom: 1, keys: NO_KEYS },
+  { name: 'shift', zoom: 1, keys: { ...NO_KEYS, shift: true } },
+  { name: 'ctrl', zoom: 1, keys: { ...NO_KEYS, ctrl: true } },
+];
+
 const add = (point: Point, x: number, y: number): Point => ({ x: point.x + x, y: point.y + y });
 
 /** A press, a move half way and a move to the end, released there. */
@@ -286,25 +296,15 @@ function path(press: Point, x: number, y: number): Point[] {
 // ---------------------------------------------------------------------------
 // The harness: what the interaction hook does with a session
 
-const SNAP_KINDS = new Set(['create', 'drag', 'resize', 'polygon-vertex', 'group-drag', 'group-resize']);
-
 function runSession(start: InteractionSession, moves: Point[], { zoom, keys }: Variant) {
   const context = { zoom };
   let session = start;
   for (const pointer of moves) {
-    session = resolveInteractionSession(
-      {
-        ...session,
-        snapDisabled: SNAP_KINDS.has(session.kind) ? keys.ctrl : session.snapDisabled,
-        shiftConstrain: keys.shift,
-        scaleContents: keys.alt,
-      } as SessionWithModifiers,
-      pointer,
-      context,
-    );
+    session = resolveInteractionSession(session, pointer, keys, context);
   }
   const release = moves[moves.length - 1];
-  const resolved = resolveInteractionSession(session, release, context);
+  // A release resolves with the keys of the last move, which the session stored.
+  const resolved = resolveInteractionSession(session, release, session.modifiers, context);
   const commit = buildInteractionCommit(resolved, { nodes: NODES, pointer: release, canvasBounds: STAGE, zoom });
   return { resolved, commit };
 }
@@ -374,7 +374,7 @@ function recordSingleItems(golden: Golden) {
 
   for (const item of SUBJECTS) {
     const press = handlePoint(item, 'rotater');
-    for (const variant of [{ name: 'free', zoom: 1, keys: NO_KEYS }, { name: 'shift', zoom: 1, keys: { ...NO_KEYS, shift: true } }]) {
+    for (const variant of ROTATE_VARIANTS) {
       for (const [pathName, x, y] of [['a', 80, 45], ['b', -120, 160]] as const) {
         const start = createRotateSession(item, press);
         golden.add(`rotate | ${item.id} | ${variant.name} | ${pathName}`, itemRow(item, start, path(press, x, y), variant));
@@ -462,8 +462,7 @@ function recordCreateAndMarquee(golden: Golden) {
     [{ x: 900, y: 700 }, { x: 440, y: 330 }],
   ];
   for (const [start, end] of marquees) {
-    const session: InteractionSession = { kind: 'marquee', pointerStart: start, currentPointer: start, guides: [] };
-    const resolved = resolveInteractionSession(session, end, { zoom: 1 });
+    const resolved = resolveInteractionSession(createMarqueeSession(start), end, NO_MODIFIERS, { zoom: 1 });
     const commit = buildInteractionCommit(resolved, { nodes, pointer: end, canvasBounds: STAGE, zoom: 1 });
     golden.add(`marquee | ${start.x},${start.y} to ${end.x},${end.y}`, { commit: serializeCommit(commit) });
   }
@@ -540,7 +539,7 @@ function recordGroups(golden: Golden) {
       }
     }
     const rotater = { x: frame.bounds.x + frame.bounds.width / 2, y: frame.bounds.y - 50 };
-    for (const variant of [{ name: 'free', zoom: 1, keys: NO_KEYS }, { name: 'shift', zoom: 1, keys: { ...NO_KEYS, shift: true } }]) {
+    for (const variant of ROTATE_VARIANTS) {
       for (const [pathName, x, y] of [['a', 80, 45], ['b', -120, 160]] as const) {
         const start = createGroupRotateSession(rotater, args);
         golden.add(`group-rotate | ${name} | ${variant.name} | ${pathName}`, groupRow(items, start, path(rotater, x, y), variant));
@@ -581,23 +580,14 @@ function cropRow(
   };
 }
 
-/** useCropSession's 'full-resize' and 'full-rotate' cases, move by move. */
-function runCropFull(preview: ImageCanvasItem, start: InteractionSession, moves: Point[], variant: Variant) {
-  let full = buildFullImageTransformItem(preview);
-  let guides: unknown = [];
-  let nextPreview = preview;
+/** A resize or turn of the whole picture under the crop, move by move. */
+function runCropFull(preview: ImageCanvasItem, start: ResizeSession | RotateSession, moves: Point[], variant: Variant) {
+  let mode = startCropMode(preview);
+  let drag: CropDrag = { kind: 'crop-image', base: preview, session: start, guides: [] };
   for (const pointer of moves) {
-    const resolved = resolveInteractionSession(
-      { ...start, snapDisabled: variant.keys.ctrl, shiftConstrain: variant.keys.shift } as SessionWithModifiers,
-      pointer,
-      { zoom: variant.zoom },
-    );
-    if (!('previewItem' in resolved) || resolved.previewItem?.kind !== 'image') continue;
-    guides = start.kind === 'rotate' ? [] : resolved.guides;
-    full = resolved.previewItem;
-    nextPreview = buildCroppedImagePreviewItem(preview, buildSourceTransformFromFullImageItem(preview, full));
+    ({ mode, drag } = resolveCropDrag(mode, drag, pointer, variant.keys, { zoom: variant.zoom }));
   }
-  return { guides, previewItem: nextPreview, fullImageItem: full };
+  return { guides: drag.guides, previewItem: mode.previewItem, fullImageItem: mode.fullImageItem };
 }
 
 function recordCrop(golden: Golden) {
@@ -648,14 +638,15 @@ function recordCrop(golden: Golden) {
     const full = buildFullImageTransformItem(preview);
     for (const handle of RESIZE_HANDLE_NAMES) {
       const press = add(handlePoint(full, handle), 2, -1);
-      for (const variant of variants(['shift', 'ctrl'])) {
+      // Alt: crop reads only Ctrl and Shift, so an Alt row equals its no-key row.
+      for (const variant of variants(['shift', 'alt', 'ctrl'])) {
         const start = createResizeSession(full, handle, press, buildSnapCandidates(siblingBoxes, STAGE));
         const next = runCropFull(preview, start, path(press, 37, 23), variant);
         golden.add(`crop-full-resize | ${name} | ${handle} | ${variant.name}`, cropRow(documentItem, preview, next));
       }
     }
     const rotater = handlePoint(full, 'rotater');
-    for (const variant of [{ name: 'free', zoom: 1, keys: NO_KEYS }, { name: 'shift', zoom: 1, keys: { ...NO_KEYS, shift: true } }]) {
+    for (const variant of ROTATE_VARIANTS) {
       for (const [pathName, x, y] of [['a', 80, 45], ['b', -120, 160]] as const) {
         const start = createRotateSession(full, rotater);
         const next = runCropFull(preview, start, path(rotater, x, y), variant);
