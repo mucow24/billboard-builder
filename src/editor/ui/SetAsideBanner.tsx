@@ -13,6 +13,7 @@ const SUBJECTS: Record<SetAsideSummary['source'], { sentence: string; name: stri
   favorites: { sentence: 'Your favorites', name: 'the favorites' },
   'legacy-favorites': { sentence: 'Your favorites', name: 'the favorites' },
   'favorite-fonts': { sentence: 'Your favorite fonts', name: 'the favorite fonts' },
+  'crashed-working-copy': { sentence: 'The canvas open when the editor stopped working', name: 'the canvas' },
 };
 
 function formatDate(at: string): string {
@@ -22,6 +23,9 @@ function formatDate(at: string): string {
 /** The sentence that says what happened to `record`, and what follows from it. */
 function describeSetAside(record: SetAsideSummary): string {
   const subject = SUBJECTS[record.source].sentence;
+  if (record.source === 'crashed-working-copy') {
+    return `${subject} was set aside on ${formatDate(record.at)}, when you chose Start blank.`;
+  }
   const verb = record.source === 'working-copy' ? 'it was' : 'they were';
   const consequence =
     record.source === 'working-copy' ? ' Until you discard it, changes are not autosaved.' : '';

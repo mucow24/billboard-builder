@@ -2,6 +2,8 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { CanvasRendererHandle } from './editor/rendering/renderer/canvasRendererTypes';
 
+import { useAppStatus } from './app/appStatus';
+import { EditorErrorBoundary } from './app/EditorErrorBoundary';
 import { readEditorRuntimeFlags } from './app/editorRuntimeFlags';
 import { useEditorController } from './app/useEditorController';
 import { useEditorStartup } from './app/useEditorStartup';
@@ -10,6 +12,7 @@ import { useStatusToast } from './app/useStatusToast';
 import { removeBootShell } from './bootstrapShell';
 import { CanvasStage } from './editor/rendering/CanvasStage';
 import { getGoogleFontsApiKey } from './editor/fonts/googleFonts/googleFontsApi';
+import { AlertBanner } from './editor/ui/AlertBanner';
 import { DocumentLibraryDialog } from './editor/ui/DocumentLibraryDialog';
 import { GoogleFontImportDialog } from './editor/ui/GoogleFontImportDialog';
 import { SetAsideBanner } from './editor/ui/SetAsideBanner';
@@ -35,7 +38,8 @@ import {
  * The editor appears once startup has put the saved canvas in place, and the
  * boot spinner stays up until then. Before that there is nothing to use, so
  * nothing can be done that the saved canvas would replace, and nothing is
- * autosaved over it.
+ * autosaved over it. If the editor throws while rendering, the error screen
+ * takes its place (`EditorErrorBoundary`).
  */
 export default function App() {
   const { canvasReady, fontsReady } = useEditorStartup();
@@ -46,7 +50,11 @@ export default function App() {
     }
   }, [canvasReady]);
 
-  return canvasReady ? <Editor fontsReady={fontsReady} /> : null;
+  return canvasReady ? (
+    <EditorErrorBoundary>
+      <Editor fontsReady={fontsReady} />
+    </EditorErrorBoundary>
+  ) : null;
 }
 
 function Editor({ fontsReady }: { fontsReady: boolean }) {
@@ -78,6 +86,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
   const importFontFromFile = useCallback(() => fontInputRef.current?.click(), []);
   const openGoogleFontDialog = useCallback(() => setGoogleFontDialogOpen(true), []);
   const closeGoogleFontDialog = useCallback(() => setGoogleFontDialogOpen(false), []);
+  const uncaughtError = useAppStatus((status) => status.uncaughtError);
 
   const {
     actions: {
@@ -391,15 +400,28 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
               </div>
             ) : null}
 
-            <SetAsideBanner
-              records={setAsideRecords}
-              onDownload={(id) => {
-                void downloadSetAside(id);
-              }}
-              onDiscard={(id) => {
-                void discardSetAside(id);
-              }}
-            />
+            <div className="overlay-banners">
+              {uncaughtError ? (
+                <AlertBanner
+                  label="Something went wrong"
+                  message={`Something went wrong (${uncaughtError}). The canvas may have stopped responding: save it to JSON, then reload.`}
+                  actions={[
+                    { label: 'Save to JSON', onClick: handleExportJson },
+                    { label: 'Reload', onClick: () => window.location.reload() },
+                  ]}
+                  testId="uncaught-error-banner"
+                />
+              ) : null}
+              <SetAsideBanner
+                records={setAsideRecords}
+                onDownload={(id) => {
+                  void downloadSetAside(id);
+                }}
+                onDiscard={(id) => {
+                  void discardSetAside(id);
+                }}
+              />
+            </div>
 
             <div ref={toolPaletteRef} className="overlay-tools">
               <ToolPalette

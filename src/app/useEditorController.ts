@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { setErrorMessage, useAppStatus } from './appStatus';
 import { useCanvasPersistence } from './useCanvasPersistence';
 import {
   useDocumentLibraryController,
@@ -62,7 +63,8 @@ export function useEditorController({
   fontsReady,
   getRendererHandle,
 }: UseEditorControllerArgs) {
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // The app's error surface, which the window's uncaught-error listeners share.
+  const errorMessage = useAppStatus((status) => status.errorMessage);
   const [libraryOpen, setLibraryOpen] = useState(false);
   // The question put to the user before a document with unsaved changes is
   // replaced, while it waits for an answer.

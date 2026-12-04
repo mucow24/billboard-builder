@@ -85,7 +85,7 @@ Everything lives in the `canvas` object store of the `billboard-builder` Indexed
 | `library-entry:<id>` | Name, dates and fonts of a library document. Small, read at startup. |
 | `library-document:<id>` | The saved version, serialized. Read when the document is opened or exported. |
 | `library-preview:<id>` | The preview image. Read when the library dialog opens. |
-| `unreadable:<id>` | Something stored that could not be read, set aside (`src/editor/persistence/setAsideStore.ts`): the value exactly as stored, where it was (the working copy, with its `current-library-id`; the favorites; the legacy templates key; the favorite fonts), when and why. Kept until the user discards it. |
+| `unreadable:<id>` | Something stored that could not be read, set aside (`src/editor/persistence/setAsideStore.ts`): the value exactly as stored, where it was (the working copy, with its `current-library-id`; the favorites; the legacy templates key; the favorite fonts), when and why. Start blank on the error screen sets a readable working copy aside the same way (`crashed-working-copy`). Kept until the user discards it. |
 
 The favorites (`billboard-builder:favorites:v1`, and `billboard-builder:templates:v1` from older builds) and the favorite fonts (`billboard-builder:favorite-fonts:v1`) are in localStorage.
 
@@ -103,6 +103,7 @@ Every read and write goes through `runTransaction` (`src/editor/persistence/inde
 - The entry's name is authoritative. Renaming is immediate, is written straight to the entry, and is not an unsaved change; the name inside a stored document is ignored.
 - Stored uploaded fonts are pruned only when the library is fully known (`entriesKnown`). An entry that cannot be read is left out of the list, but its document may be the only user of a font. For the same reason nothing is pruned in a session that could not read the saved canvas, the favorites or the favorite fonts, nor while anything is set aside (`selectAllStorageRead`).
 - Startup reads the library, and lists what is set aside, before the editor is shown (`runEditorStartup`), because the editor autosaves and prunes fonts from its first render.
+- An editor that throws while rendering is replaced by an error screen (`EditorErrorBoundary` in `src/app`) with Reload, Download working copy and Start blank. Start blank sets the working copy aside, never deletes it, and reloads; the editor, and with it autosave, is unmounted by then, so nothing writes the canvas back. Errors thrown outside rendering, such as from the canvas's drawing loop, which stops after one, and unhandled rejections are shown by `listenForUncaughtErrors`.
 
 ## Shell rules
 

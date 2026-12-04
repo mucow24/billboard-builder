@@ -8,6 +8,7 @@ import {
   type SetAsideRecord,
   type SetAsideSummary,
 } from '../editor/persistence/setAsideStore';
+import { getErrorMessage } from './errorUtils';
 
 /**
  * What the app knows about the state of its storage, apart from the editor
@@ -26,10 +27,20 @@ export interface AppStatusState {
    * stored, so nothing is autosaved over it this session.
    */
   workingCopyReadFailed: boolean;
+  /**
+   * What the app's error surface shows (the alert at the top of the canvas):
+   * the last failure the user should know of. Null when there is none.
+   */
+  errorMessage: string | null;
+  /**
+   * An error nothing caught (a window `error` event), such as one thrown from
+   * the canvas's drawing loop, which then stops: shown until the page reloads.
+   */
+  uncaughtError: string | null;
 }
 
 function createInitialState(): AppStatusState {
-  return { setAside: null, workingCopyReadFailed: false };
+  return { setAside: null, workingCopyReadFailed: false, errorMessage: null, uncaughtError: null };
 }
 
 export const useAppStatus = create<AppStatusState>(createInitialState);
@@ -37,6 +48,23 @@ export const useAppStatus = create<AppStatusState>(createInitialState);
 /** Forgets the status, as if the app had just started; `state` overrides it. For tests. */
 export function resetAppStatus(state: Partial<AppStatusState> = {}) {
   useAppStatus.setState({ ...createInitialState(), ...state });
+}
+
+/** Puts `message` on the app's error surface, or clears it with null. */
+export function setErrorMessage(message: string | null) {
+  useAppStatus.setState({ errorMessage: message });
+}
+
+/**
+ * A rejection handler that puts the failure on the app's error surface as
+ * "`what`: <its message>", and logs it: the one way a promise's failure is
+ * caught where nothing else handles it.
+ */
+export function reportFailure(what: string): (error: unknown) => void {
+  return (error) => {
+    console.error(`${what}.`, error);
+    setErrorMessage(`${what}: ${getErrorMessage(error, 'Unknown error.')}`);
+  };
 }
 
 /** Lists what is set aside again. A list that cannot be read leaves the last one known. */
@@ -74,6 +102,7 @@ const FILE_LABELS: Record<SetAsideRecord['source'], string> = {
   favorites: 'favorites',
   'legacy-favorites': 'favorites',
   'favorite-fonts': 'favorite-fonts',
+  'crashed-working-copy': 'canvas',
 };
 
 /** The name of the file a set-aside record downloads as: JSON when it is JSON, text otherwise. */

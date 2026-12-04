@@ -7,6 +7,8 @@ import {
   createDefaultRawCanvasStore,
   IndexedDbCanvasStore,
   NoopCanvasStore,
+  readStoredWorkingCopy,
+  setAsideWorkingCopy,
 } from './indexedDbCanvasStore';
 import { EDITOR_DATABASE_NAME } from './indexedDbEditorDatabase';
 import { listSetAside, readSetAside } from './setAsideStore';
@@ -104,6 +106,35 @@ describe('indexedDbCanvasStore', () => {
     await expect(store.readWorkingCopy(asText)).resolves.toEqual({ kind: 'ok', value: 'saved' });
     await expect(store.readDocumentId()).resolves.toBe('document-1');
     await expect(deleteDatabase(EDITOR_DATABASE_NAME)).resolves.toBe('deleted');
+  });
+
+  it('sets a readable working copy aside for Start blank, with its id, and removes both in one go', async () => {
+    const store = new IndexedDbCanvasStore();
+    await store.write('{"fine":true}', 'document-1');
+
+    const setAside = await setAsideWorkingCopy('The editor stopped working: boom');
+
+    expect(setAside).toMatchObject({
+      source: 'crashed-working-copy',
+      documentId: 'document-1',
+      reason: 'The editor stopped working: boom',
+    });
+    await expect(store.readWorkingCopy(asText)).resolves.toEqual({ kind: 'none' });
+    await expect(store.readDocumentId()).resolves.toBeNull();
+    await expect(readSetAside(setAside!.id)).resolves.toMatchObject({ raw: '{"fine":true}' });
+    await expect(deleteDatabase(EDITOR_DATABASE_NAME)).resolves.toBe('deleted');
+  });
+
+  it('sets nothing aside for Start blank when no working copy is stored', async () => {
+    await expect(setAsideWorkingCopy('boom')).resolves.toBeNull();
+    await expect(listSetAside()).resolves.toEqual([]);
+  });
+
+  it('reads the working copy exactly as stored', async () => {
+    await expect(readStoredWorkingCopy()).resolves.toBeUndefined();
+    await new IndexedDbCanvasStore().write('{oops', 'document-1');
+
+    await expect(readStoredWorkingCopy()).resolves.toBe('{oops');
   });
 
   it('rejects when the database cannot be opened', async () => {

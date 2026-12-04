@@ -13,7 +13,7 @@ function record(source: SetAsideSummary['source']): SetAsideSummary {
 }
 
 function status(state: Partial<AppStatusState>): AppStatusState {
-  return { setAside: [], workingCopyReadFailed: false, ...state };
+  return { setAside: [], workingCopyReadFailed: false, errorMessage: null, uncaughtError: null, ...state };
 }
 
 describe('appStatus', () => {

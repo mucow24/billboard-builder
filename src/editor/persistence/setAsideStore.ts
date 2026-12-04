@@ -5,13 +5,21 @@ import { CANVAS_STORE_NAME, hasIndexedDb, runTransaction } from './indexedDbEdit
  * - `working-copy`: the autosaved canvas (`current`, with `current-library-id`);
  * - `favorites`: the favorites library in localStorage;
  * - `legacy-favorites`: the favorites library of older builds, which called them templates;
- * - `favorite-fonts`: the fonts starred in the font menu, in localStorage.
+ * - `favorite-fonts`: the fonts starred in the font menu, in localStorage;
+ * - `crashed-working-copy`: the working copy too, but readable: it was set
+ *   aside from the error screen (Start blank), in case it is what broke the editor.
  */
-export type SetAsideSource = 'working-copy' | 'favorites' | 'legacy-favorites' | 'favorite-fonts';
+export type SetAsideSource =
+  | 'working-copy'
+  | 'favorites'
+  | 'legacy-favorites'
+  | 'favorite-fonts'
+  | 'crashed-working-copy';
 
 /**
- * A stored value that could not be read, moved out of the way instead of
- * deleted. It is kept until the user discards it.
+ * A stored value that could not be read (or, for `crashed-working-copy`, that
+ * the user moved out of the way), set aside instead of deleted. It is kept
+ * until the user discards it.
  */
 export interface SetAsideRecord {
   id: string;

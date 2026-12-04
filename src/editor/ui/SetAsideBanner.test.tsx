@@ -35,6 +35,21 @@ describe('SetAsideBanner', () => {
     expect(banner).toHaveTextContent('imported fonts are kept even if nothing uses them');
   });
 
+  it('says that a canvas set aside from the error screen was set aside by Start blank', () => {
+    render(
+      <SetAsideBanner
+        records={[record('crashed-working-copy', 'crashed')]}
+        onDownload={vi.fn()}
+        onDiscard={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('region')).toHaveTextContent(
+      /^The canvas open when the editor stopped working was set aside on .+, when you chose Start blank\./,
+    );
+    expect(screen.getByRole('button', { name: 'Download the canvas' })).toBeInTheDocument();
+  });
+
   it('downloads and discards each record by its id', async () => {
     const onDownload = vi.fn();
     const onDiscard = vi.fn();
