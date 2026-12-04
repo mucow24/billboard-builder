@@ -375,6 +375,27 @@ describe('FontFamilyPicker families', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
+  it('closes a submenu when Tab takes the focus off the list', async () => {
+    const user = userEvent.setup();
+    const { onChange, trigger } = renderFamilyPicker();
+
+    await user.click(trigger);
+    const menu = screen.getByRole('listbox', { name: 'All fonts' });
+    await user.keyboard('{ArrowDown}{ArrowLeft}');
+    expect(screen.getByRole('listbox', { name: 'Barlow weights' })).toBeInTheDocument();
+
+    await user.tab({ shift: true });
+    expect(screen.getByRole('button', { name: 'All fonts' })).toHaveFocus();
+    expect(screen.queryByRole('listbox', { name: 'Barlow weights' })).not.toBeInTheDocument();
+    expect(menu.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Barlow' }).id);
+
+    // Back on the list, the arrows move between its rows.
+    await user.tab();
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(onChange).toHaveBeenCalledWith('Georgia');
+    expect(trigger).toBeInTheDocument();
+  });
+
   it('opens a submenu when the pointer comes onto its family', async () => {
     const user = userEvent.setup();
     const { trigger } = renderFamilyPicker();

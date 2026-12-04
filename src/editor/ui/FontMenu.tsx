@@ -94,12 +94,7 @@ export function FontMenu({
     () => buildMenuRows(sections, collapsedSections, entries),
     [sections, collapsedSections, entries],
   );
-  const keyContext: MenuKeyContext = {
-    rows,
-    entries,
-    selectedFontIndex,
-    hasStars: favoriteNameSet !== null,
-  };
+  const keyContext: MenuKeyContext = { rows, entries, selectedFontIndex, hasStars: favoriteNameSet !== null };
 
   // The menu opens on the first row of the selected font: in "In this canvas",
   // when the menu has that section. Its list takes the focus.
@@ -225,11 +220,15 @@ export function FontMenu({
    * Escape and Tab are the popover's first (`useEscapeStack`, `usePopover`).
    */
   function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const inList = event.target instanceof Element && event.target.getAttribute('role') === 'listbox';
+    // The list drives the submenu: Tab takes the focus, and the keys, off it.
+    if (inList && event.key === 'Tab' && openFamily) {
+      applyMenuKey({ state: { ...keyState, openRowKey: null } });
+    }
     onPopoverKeyDown(event);
     if (event.defaultPrevented) {
       return;
     }
-    const inList = event.target instanceof Element && event.target.getAttribute('role') === 'listbox';
     let result: MenuKeyResult | null = null;
     if (inList) {
       result = menuKey(keyState, event.key, keyContext);
