@@ -30,7 +30,7 @@ export function useCanvasTexture(makeCanvas: () => HTMLCanvasElement | null, dep
       canvas.width = 0;
       canvas.height = 0;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- deps stand for everything makeCanvas reads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deps are the caller's, which lint checks at each call (additionalHooks).
   }, deps);
   return texture;
 }
