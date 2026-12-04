@@ -10,6 +10,7 @@ import {
   createRectangleItem,
   createTextItem,
 } from '../../document/documentDefaults';
+import { normalizeCanvasItem } from '../../document/documentNormalizer';
 import type { CanvasItem } from '../../document/documentTypes';
 import { MAX_GENERATOR_COUNT } from '../../generators/generatorLimits';
 import { rotateVector } from '../../rendering/interactionGeometry';
@@ -466,6 +467,20 @@ describe('selectionInspectorModel', () => {
     expect(mixedFieldKeys).toContain('stroke:stroke');
   });
 
+  it('keeps a typed side count past the slider, and the document makes it whole and at least 3', () => {
+    const ngon = createNgonItem({ sides: 8 });
+    const sidesField = buildSelectionInspectorSections([ngon], buildInspectorEnvironment([], []))
+      .flatMap((section) => section.fields)
+      .find((field) => field.descriptor.propertyKey === 'sides');
+    const sidesAfter = (typed: number) =>
+      normalizeCanvasItem({ ...ngon, ...sidesField?.descriptor.buildChange({ item: ngon }, typed as never) } as CanvasItem);
+
+    expect(sidesField?.descriptor).toMatchObject({ max: 12, min: 3, textMax: Infinity });
+    expect(sidesAfter(40)).toMatchObject({ sides: 40 });
+    expect(sidesAfter(4.7)).toMatchObject({ sides: 4 });
+    expect(sidesAfter(1)).toMatchObject({ sides: 3 });
+  });
+
   it('gives Sides a section of its own, placed right after Stroke', () => {
     const sections = buildSelectionInspectorSections(
       [createNgonItem({ sides: 8 })],
@@ -911,7 +926,10 @@ describe('polygon descriptors', () => {
 
     const radiusField = fields.find((field) => field.descriptor.propertyKey === 'curveRadius');
     expect(radiusField?.state.value).toBe(12);
-    expect(radiusField?.descriptor.buildChange({ item: polygon }, -5 as never)).toEqual({ curveRadius: 0 });
+    // The commit passes the number on; the document keeps the radius at 0 or more.
+    const change = radiusField?.descriptor.buildChange({ item: polygon }, -5 as never);
+    expect(change).toEqual({ curveRadius: -5 });
+    expect(normalizeCanvasItem({ ...polygon, ...change } as CanvasItem)).toMatchObject({ curveRadius: 0 });
   });
 
   it('gives Curve radius and Mirror a Polygon section of their own, placed right after Stroke', () => {
@@ -968,7 +986,8 @@ describe('polygon descriptors', () => {
     expect(radiusField?.descriptor).not.toHaveProperty('textMin');
     expect(radiusField?.descriptor.buildChange({ item: line }, 320 as never)).toEqual({ curveRadius: 320 });
     expect(radiusField?.descriptor.buildChange({ item: line }, 100000 as never)).toEqual({ curveRadius: 100000 });
-    expect(radiusField?.descriptor.buildChange({ item: line }, -5 as never)).toEqual({ curveRadius: 0 });
+    const negative = radiusField?.descriptor.buildChange({ item: line }, -5 as never);
+    expect(normalizeCanvasItem({ ...line, ...negative } as CanvasItem)).toMatchObject({ curveRadius: 0 });
   });
 
   it("keeps a line's stroke at least 1 pixel wide on the slider", () => {
@@ -1025,11 +1044,13 @@ describe('polygon descriptors', () => {
       slider: true,
       textMax: Infinity,
     });
-    // A radius cannot be negative, so the typed value stops at 0.
+    // A radius cannot be negative: the box stops a typed value at min (0), and
+    // the document keeps whatever is committed at 0 or more.
     expect(descriptor).not.toHaveProperty('textMin');
     expect(descriptor?.buildChange({ item: polygon }, 100000 as never)).toEqual({ curveRadius: 100000 });
     expect(descriptor?.buildChange({ item: polygon }, 320 as never)).toEqual({ curveRadius: 320 });
-    expect(descriptor?.buildChange({ item: polygon }, -5 as never)).toEqual({ curveRadius: 0 });
+    const negative = descriptor?.buildChange({ item: polygon }, -5 as never);
+    expect(normalizeCanvasItem({ ...polygon, ...negative } as CanvasItem)).toMatchObject({ curveRadius: 0 });
   });
 
   it('mirrors the polygon and its gradient on every click, and a second click flips them back', () => {

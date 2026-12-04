@@ -161,6 +161,32 @@ describe('NumberInput commits only a change', () => {
   });
 });
 
+describe('NumberInput limits', () => {
+  it('keeps a value typed past the slider, while the slider stays in its range', async () => {
+    const onChange = vi.fn();
+    render(
+      <NumberInput label="Sides" slider integer digits={0} min={3} max={12} textMax={Infinity} value={6} onChange={onChange} />,
+    );
+    const box = screen.getByLabelText('Sides value') as HTMLInputElement;
+    await userEvent.click(box);
+    await userEvent.clear(box);
+    await userEvent.type(box, '40{Enter}');
+    expect(onChange.mock.calls).toEqual([[40]]);
+    expect(box.value).toBe('40');
+    expect((screen.getByLabelText('Sides') as HTMLInputElement).max).toBe('12');
+  });
+
+  it('holds a box without a slider to min and max', async () => {
+    const onChange = vi.fn();
+    render(<NumberInput label="Size" min={0} max={10} value={5} onChange={onChange} />);
+    const box = screen.getByLabelText('Size') as HTMLInputElement;
+    await userEvent.click(box);
+    await userEvent.clear(box);
+    await userEvent.type(box, '40{Enter}');
+    expect(onChange.mock.calls).toEqual([[10]]);
+  });
+});
+
 describe('NumberInput text box', () => {
   it('commits a typed value when the box is left', () => {
     const onChange = vi.fn();
