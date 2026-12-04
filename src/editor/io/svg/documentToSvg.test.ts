@@ -108,6 +108,26 @@ describe('documentToSvg — ellipse', () => {
     const svg = svgOf([createEllipseItem({ x: 0, y: 0, width: 100, height: 60, strokeWidth: 0 })]);
     expect(svg).toContain('<ellipse cx="50" cy="30" rx="50" ry="30"');
   });
+
+  it('emits a wedge as a closed <path> with round joins, as the canvas draws it', () => {
+    const svg = svgOf([
+      createEllipseItem({ x: 0, y: 0, width: 100, height: 60, fill: '#ff0000', stroke: '#0000ff', strokeWidth: 4, arcLength: 90 }),
+    ]);
+    expect(svg).toContain('<path d="M50 30 L50 0 A50 30 0 0 1 100 30 Z" fill="#ff0000"');
+    expect(svg).toContain('stroke-linejoin="round"');
+    expect(svg).not.toContain('<ellipse');
+  });
+
+  it('emits an open arc as the curve alone, unfilled, and an open whole ellipse as an unfilled ring', () => {
+    const arc = svgOf([
+      createEllipseItem({ x: 0, y: 0, width: 100, height: 100, stroke: '#0000ff', strokeWidth: 4, arcLength: 90, arcClosed: false }),
+    ]);
+    expect(arc).toContain('<path d="M50 0 A50 50 0 0 1 100 50" fill="none"');
+    expect(arc).not.toContain('stroke-linejoin');
+
+    const ring = svgOf([createEllipseItem({ x: 0, y: 0, width: 100, height: 100, arcClosed: false })]);
+    expect(ring).toContain('<ellipse cx="50" cy="50" rx="50" ry="50" fill="none"');
+  });
 });
 
 describe('documentToSvg — ngon', () => {

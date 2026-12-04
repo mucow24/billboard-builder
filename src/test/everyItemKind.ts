@@ -215,6 +215,8 @@ export function everyItemKindItems(): CanvasItem[] {
       id: 'ellipse',
       stroke: '#223344ff',
       strokeWidth: 5,
+      arcLength: 270,
+      arcClosed: false,
     },
     {
       ...createNgonItem(),

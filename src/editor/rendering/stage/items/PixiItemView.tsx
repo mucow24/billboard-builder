@@ -19,6 +19,7 @@ import {
 import { PixiTextContent } from './PixiTextContent';
 import { configureZoomScaledFilter, registerZoomScaledFilter } from '../filters/zoomScaledFilters';
 import { pairPress, type ItemPress } from './itemDoubleClick';
+import { ellipseArcHitTest } from '../../../geometry/ellipseArcGeometry';
 import { openChainHitPad } from '../../interaction/interactionHitTesting';
 import { polygonHitTest } from './itemHitArea';
 import { buildImageAdjustmentFilters } from './imageAdjustmentFilters';
@@ -277,10 +278,24 @@ export const PixiItemView = memo(function PixiItemView({
     [canvasWidth, canvasHeight],
   );
 
-  // Polygons are hit tested exactly (`polygonHitTest`), in their own box.
+  // Polygons, wedges and arcs are hit tested exactly (`polygonHitTest`,
+  // `ellipseArcHitTest`), in their own box.
   const openChainPad =
-    item.kind === 'polygon' && !item.closed ? openChainHitPad(item.strokeWidth, zoom) : null;
+    (item.kind === 'polygon' && !item.closed) || (item.kind === 'ellipse' && !item.arcClosed)
+      ? openChainHitPad(item.strokeWidth, zoom)
+      : null;
   const polygonHitArea = useMemo(() => {
+    if (item.kind === 'ellipse') {
+      const contains = ellipseArcHitTest({
+        width: renderBox.width,
+        height: renderBox.height,
+        arcLength: item.arcLength,
+        arcClosed: item.arcClosed,
+        strokeWidth: item.strokeWidth,
+        openChainPad: openChainPad ?? 0,
+      });
+      return contains ? { contains } : null;
+    }
     if (item.kind !== 'polygon') return null;
     const polygon = item as RenderableCanvasItem & { kind: 'polygon' };
     const localVertices = polygon.vertices.map((v) => ({
@@ -295,7 +310,7 @@ export const PixiItemView = memo(function PixiItemView({
         openChainPad: openChainPad ?? 0,
       }),
     };
-  }, [item, openChainPad]);
+  }, [item, openChainPad, renderBox.width, renderBox.height]);
 
   // Generators render a full-canvas pattern at origin (different layout from other items).
   if (item.kind === 'generator') {

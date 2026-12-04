@@ -383,6 +383,27 @@ describe('document normalizer', () => {
     expect(fontsOf({})).toEqual([light]);
   });
 
+  it('opens an ellipse saved before arcs whole and closed, and keeps its arc length between 0.1 and 360', () => {
+    const older: Partial<ReturnType<typeof createEllipseItem>> = createEllipseItem();
+    delete older.arcLength;
+    delete older.arcClosed;
+    const nodesOf = (...nodes: unknown[]) =>
+      normalizeProjectDocument({ version: 2, nodes: nodes as never[], fonts: [] }).nodes;
+
+    expect(nodesOf(older)[0]).toMatchObject({ arcLength: 360, arcClosed: true });
+    expect(
+      nodesOf(
+        createEllipseItem({ arcLength: 0, arcClosed: false }),
+        createEllipseItem({ arcLength: 400 }),
+        createEllipseItem({ arcLength: 90 }),
+      ),
+    ).toEqual([
+      expect.objectContaining({ arcLength: 0.1, arcClosed: false }),
+      expect.objectContaining({ arcLength: 360 }),
+      expect.objectContaining({ arcLength: 90 }),
+    ]);
+  });
+
   it('defaults missing blurRadius to zero and preserves valid values', () => {
     const rectangle = createRectangleItem();
     const withBlur = { ...rectangle, blurRadius: 10 };

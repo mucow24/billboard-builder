@@ -1,4 +1,5 @@
 import { MIN_LINE_STROKE_WIDTH } from '../../../document/documentDefaults';
+import { FULL_ARC_LENGTH, MIN_ARC_LENGTH } from '../../../document/ellipseArc';
 import { mirrorPolygonVerticesHorizontally } from '../../../document/polygonVertices';
 import { mirrorGradientAngleHorizontally } from '../../../geometry/gradientGeometry';
 import {
@@ -137,6 +138,36 @@ const SHAPE_GEOMETRY_FIELDS = [POSITION_X_FIELD, POSITION_Y_FIELD, DIMENSIONS_FI
 export const ELLIPSE_SECTIONS: readonly Section[] = [
   FILL_SECTION,
   OUTLINE_SECTION,
+  // Like N-gon's Sides, the arc shapes the ellipse, so it gets a section of
+  // its own that starts open.
+  openSection('arc', 'Arc', [
+    {
+      widget: 'number',
+      key: 'arcLength',
+      label: 'Arc length',
+      tooltip:
+        "How much of the ellipse is drawn, in degrees, clockwise from 12 o'clock: 360 is the whole ellipse, 180 a half, 90 a quarter. Rotate the ellipse to move where the arc starts.",
+      digits: 1,
+      max: FULL_ARC_LENGTH,
+      min: 1,
+      slider: true,
+      step: 1,
+      textMax: FULL_ARC_LENGTH,
+      textMin: MIN_ARC_LENGTH,
+      get: (item) => (item.kind === 'ellipse' ? item.arcLength : FULL_ARC_LENGTH),
+      // The normalizer keeps it from MIN_ARC_LENGTH to 360 (documentNormalizer.ts).
+      set: (_item, arcLength) => ({ arcLength }),
+    },
+    {
+      widget: 'checkbox',
+      key: 'arcClosed',
+      label: 'Closed',
+      tooltip:
+        'Ticked, the arc is a wedge: filled, with its outline running back through the center. Unticked, only the curved edge is drawn, as a line with square-cut ends, and the ellipse has no fill.',
+      get: (item) => item.kind !== 'ellipse' || item.arcClosed,
+      set: (_item, arcClosed) => ({ arcClosed }),
+    },
+  ]),
   closedSection('geometry', 'Geometry', SHAPE_GEOMETRY_FIELDS),
   BLUR_SECTION,
   SHADOW_SECTION,

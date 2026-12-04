@@ -11,6 +11,7 @@ import {
   MAX_CANVAS_DIMENSION,
   MIN_LINE_STROKE_WIDTH,
 } from './documentDefaults';
+import { FULL_ARC_LENGTH, MIN_ARC_LENGTH } from './ellipseArc';
 import { normalizeImageAdjustments } from './imageAdjustments';
 import { keepIfSame } from './keepIdentity';
 import type {
@@ -504,6 +505,9 @@ function normalizeEllipse(item: FileEllipseItem, note: NoteClamped): EllipseCanv
     kind: 'ellipse',
     stroke: item.stroke,
     strokeWidth: clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0),
+    // A file saved before arcs has neither: a whole, closed ellipse.
+    arcLength: clampNoted(note, 'arcLength', item.arcLength, FULL_ARC_LENGTH, MIN_ARC_LENGTH, FULL_ARC_LENGTH),
+    arcClosed: item.arcClosed !== false,
   };
 }
 

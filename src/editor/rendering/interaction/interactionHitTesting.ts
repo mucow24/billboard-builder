@@ -4,6 +4,7 @@ import {
   pointInPolygonVertices,
 } from '../../geometry/polygonGeometry';
 import { isLineItem, isStraightLine } from '../../document/polygonVertices';
+import { ellipseArcHitTest } from '../../geometry/ellipseArcGeometry';
 import { getRenderBox } from '../../geometry/renderBox';
 import type { RenderableCanvasItem } from './renderAdapter';
 
@@ -56,6 +57,19 @@ export function pointHitsRenderableItem(item: RenderableCanvasItem, point: Point
 
   const renderBox = getRenderBox(item);
   const local = stageToLocal(point, { x: renderBox.x, y: renderBox.y }, item.rotation);
+  if (item.kind === 'ellipse') {
+    // A wedge or an arc hits on what it draws, as its Pixi hit area does; a
+    // whole, closed ellipse on its box, below.
+    const hits = ellipseArcHitTest({
+      width: renderBox.width,
+      height: renderBox.height,
+      arcLength: item.arcLength,
+      arcClosed: item.arcClosed,
+      strokeWidth: item.strokeWidth,
+      openChainPad: openChainHitPad(item.strokeWidth, zoom),
+    });
+    if (hits) return hits(local.x, local.y);
+  }
   return (
     local.x >= 0 &&
     local.x <= renderBox.width &&
@@ -88,7 +102,8 @@ function pointHitsItemHitRegion(item: RenderableCanvasItem, point: Point, zoom: 
   if (isLineItem(item)) {
     return pointHitsOpenChainCorridor(item, point, zoom);
   }
-  return pointHitsRenderableItem(item, point);
+  // `zoom` sizes an open arc's corridor, as it does a line's.
+  return pointHitsRenderableItem(item, point, zoom);
 }
 
 /**

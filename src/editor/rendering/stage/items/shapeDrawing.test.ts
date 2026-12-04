@@ -69,6 +69,26 @@ describe('drawShape', () => {
     ]);
   });
 
+  it('traces a wedge from the centre with Pixi\'s elliptical arcs, and an open arc without the centre', () => {
+    expect(
+      record({ outline: { type: 'ellipseArc', rx: 40, ry: 20, arcLength: 90, closed: true }, fill: solid, stroke: null }),
+    ).toEqual([
+      ['clear'],
+      ['moveTo', 40, 20],
+      ['lineTo', 40, 0],
+      ['arcToSvg', 40, 20, 0, 0, 1, 80, 20],
+      ['closePath'],
+      ['fill', '#ff0000'],
+    ]);
+    const open = record({
+      outline: { type: 'ellipseArc', rx: 40, ry: 20, arcLength: 180, closed: false },
+      fill: null,
+      stroke: { ...stroke, join: 'round' },
+    });
+    expect(open.map(([name]) => name)).toEqual(['clear', 'moveTo', 'arcToSvg', 'arcToSvg', 'stroke']);
+    expect(open[1]).toEqual(['moveTo', 40, 0]);
+  });
+
   it('only clears for a shape with nothing to draw, or a gradient whose strip is not made yet', () => {
     expect(record(null)).toEqual([['clear']]);
     const line = { x0: 0, y0: 0, x1: 1, y1: 0 };

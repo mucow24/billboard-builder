@@ -1,4 +1,5 @@
 import { getGenerator } from '../generators';
+import { FULL_ARC_LENGTH } from './ellipseArc';
 import { DEFAULT_IMAGE_ADJUSTMENTS } from './imageAdjustments';
 import { DEFAULT_TEXT_PADDING } from './textPadding';
 
@@ -188,6 +189,8 @@ export function createEllipseItem(
     gradientAngle: 0,
     stroke: '#0369a1ff',
     strokeWidth: 0,
+    arcLength: FULL_ARC_LENGTH,
+    arcClosed: true,
     ...position,
   };
 }
