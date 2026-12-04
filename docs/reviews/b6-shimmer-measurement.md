@@ -1,6 +1,6 @@
 # B6: the diagonal shimmer, measured (2026-12-04)
 
-B6 in the programme's bug follow-up list was "blurred and effect items shimmer at fit and 25% zoom". The measurement below replaced that statement with this one: on one graphics card, any textured quad drawn into the multisampled canvas flickers along its diagonal. The planning session recommends leaving it as it is, and the decision is Mike's. Nothing was built.
+B6 in the programme's bug follow-up list (`docs/reviews/bug-followups.md`) was "blurred and effect items shimmer at fit and 25% zoom". The measurement below replaced that statement with this one: on one graphics card, any textured quad drawn into the multisampled canvas flickers along its diagonal. **Decision: Mike, 2026-12-04, "leave it".** The flicker stays, recorded as the NVIDIA card's behaviour; no fix was built.
 
 ## What was run
 
@@ -68,6 +68,13 @@ The proof kit forces the NVIDIA card, so its screen captures and readbacks carry
 
 - `stableScreen` keeps reading the screen until three readbacks in a row are identical, and fails after 60 s;
 - `SCREEN_VIEWS` leaves out the render reference at fit and at 25%, where no two readbacks agree.
+
+## Exports
+
+These figures come from the export-fidelity measurement, not from this one:
+
+- **Consecutive exports are byte-identical on both GPUs.** Sixteen PNG exports of one document were identical on the NVIDIA card and on the Intel GPU, so the flicker is on screen only. B19 in the bug list asked whether exports carry it, and was closed as not a bug.
+- **The two GPUs export slightly different pictures.** PNG exports of the same document from the NVIDIA card and from the Intel GPU differ in 204,511 pixels, by up to 23 levels, spread across every cell. That is ordinary rasterisation by different GPUs, not a bug, and it has no number.
 
 ## The leftover after Escape
 
