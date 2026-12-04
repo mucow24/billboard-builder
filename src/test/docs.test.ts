@@ -18,6 +18,11 @@ const NOT_PATHS = new Map<string, string>([
   ['@uiw/react-drag-event-interactive/esm/index.js', "the colour wheel's library in node_modules, which the D4 popover table cites"],
   ['NotoEmoji[wght].ttf', "Google's upstream font file, the input of scripts/patch-noto-emoji-keycaps.py"],
   ['test-results/e2e-report.json', 'written by every e2e run, git-ignored'],
+  // The F1 spike record names the App test files of its day, which step F3
+  // replaced with src/App.startup, App.editing and App.files tests.
+  ['src/App.test.tsx', 'deleted by step F3; named in docs/spikes/f1-pixi-stub.md'],
+  ['src/App.integration.test.tsx', 'deleted by step F3; named in docs/spikes/f1-pixi-stub.md'],
+  ['App.integration.test.tsx', 'deleted by step F3; named in docs/spikes/f1-pixi-stub.md'],
 ]);
 
 /**

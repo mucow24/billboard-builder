@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { Texture } from 'pixi.js';
 
+import { setImageBroken } from '../../../state/imageLoadStatus';
 import { beginImageLoad } from './pendingImages';
 
 /**
@@ -93,6 +94,7 @@ function settle(entry: Entry): void {
 
 function publish(entry: Entry, snapshot: LoadedImage): void {
   entry.snapshot = snapshot;
+  setImageBroken(entry.src, snapshot.status === 'error');
   settle(entry);
   for (const listener of [...entry.listeners]) listener();
 }
@@ -145,6 +147,7 @@ function createEntry(src: string): Entry {
 
 function drop(entry: Entry): void {
   entries.delete(entry.src);
+  setImageBroken(entry.src, false);
   if (entry.deadline) clearTimeout(entry.deadline);
   entry.element.onload = null;
   entry.element.onerror = null;
@@ -185,15 +188,6 @@ function snapshotOf(src: string): LoadedImage {
   return entries.get(src)?.snapshot ?? LOADING;
 }
 
-/**
- * Whether the image at `src` is broken: it failed to load, fired nothing
- * within `IMAGE_LOAD_DEADLINE_MS`, or has no source. The canvas draws such an
- * image as a red crossed box, and the exports refuse to write one
- * (`brokenImageNames` in src/app). An image no item has shown yet is not.
- */
-export function isImageBroken(src: string): boolean {
-  return snapshotOf(src).status === 'error';
-}
 /** The image at `src`, loading, ready or in error; its caller counts as a user of it while mounted. */
 export function useLoadedImage(src: string): LoadedImage {
   const subscribeToSource = useCallback((listener: () => void) => subscribe(src, listener), [src]);

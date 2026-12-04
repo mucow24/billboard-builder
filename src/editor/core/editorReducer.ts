@@ -1,6 +1,5 @@
 import { normalizeCanvasDimension, normalizeProjectDocument } from '../document/documentNormalizer';
 import { drawnFontFamiliesOf } from '../document/boldWeight';
-import { fontEntriesForFile } from '../document/fontEntries';
 import { keepIfSame } from '../document/keepIdentity';
 import { isStraightLine } from '../document/polygonVertices';
 import {
@@ -35,7 +34,7 @@ import type { EditorAction, TransactionStep } from './editorActions';
 type SelectionAction = Extract<EditorAction, { type: 'select_nodes' }>;
 type SessionAction = Extract<
   EditorAction,
-  { type: 'set_active_tool' | 'register_available_font' | 'set_missing_font_families' | 'set_selected_polygon_vertex' }
+  { type: 'set_active_tool' | 'set_available_fonts' | 'set_missing_font_families' | 'set_selected_polygon_vertex' }
 >;
 type HistoryAction = Extract<EditorAction, { type: 'undo' | 'redo' }>;
 type InteractionAction = Extract<EditorAction, { type: 'begin_interaction' | 'commit_interaction' }>;
@@ -219,24 +218,6 @@ function applyDocumentCommandWithEffects(
   };
 }
 
-/**
- * Adds a registered font file to the font list, as every entry the font loader
- * registered it as: a Bold file is also its family's "<Family> Bold" entry
- * (`fontEntriesForFile`).
- */
-function registerAvailableFont(session: SessionState, font: UploadedFont): SessionState {
-  const added = fontEntriesForFile(font).filter(
-    (entry) =>
-      !session.availableFonts.some(
-        (available) =>
-          available.family === entry.family && available.sourceName === entry.sourceName
-      )
-  );
-  return added.length === 0
-    ? session
-    : { ...session, availableFonts: [...session.availableFonts, ...added] };
-}
-
 function applyDocumentSelectionEffects(
   session: SessionState,
   commandResult: DocumentCommandResult
@@ -342,11 +323,11 @@ function reduceSessionAction(state: EditorState, action: SessionAction): EditorS
         ...state,
         session: { ...state.session, activeTool: action.tool },
       };
-    case 'register_available_font':
-      return {
-        ...state,
-        session: registerAvailableFont(state.session, action.font),
-      };
+    case 'set_available_fonts':
+      // The font registry's list (`fontList`), replaced whole when it changes.
+      return action.fonts === state.session.availableFonts
+        ? state
+        : { ...state, session: { ...state.session, availableFonts: action.fonts } };
     case 'set_missing_font_families':
       return {
         ...state,
@@ -374,7 +355,7 @@ function reduceStep(
     case 'select_nodes':
       return { state: reduceSelectionAction(state, action), historyWorthy: false };
     case 'set_active_tool':
-    case 'register_available_font':
+    case 'set_available_fonts':
     case 'set_missing_font_families':
     case 'set_selected_polygon_vertex':
       return { state: reduceSessionAction(state, action), historyWorthy: false };

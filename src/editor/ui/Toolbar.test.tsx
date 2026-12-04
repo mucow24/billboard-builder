@@ -1,10 +1,34 @@
 import type { ComponentProps } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { copyDocument, newDocument, revertDocument, saveDocument } from '../actions/documentLibrary';
+import { resetDocumentLibrarySession, useDocumentLibrarySession } from '../actions/documentLibrarySession';
+import { saveSelectionAsFavorite } from '../actions/favorites';
+import { exportSvg, saveToJson } from '../actions/fileActions';
+import { createDefaultProjectDocument, createRectangleItem } from '../document/documentDefaults';
+import type { CanvasNode, ProjectDocument } from '../document/documentTypes';
+import { useEditorStore, type EditorStoreState } from '../state/store';
+import { putInEditor } from '../../test/renderInspector';
 import { Toolbar } from './Toolbar';
-import type { InspectorTab } from './inspector/types';
+
+vi.mock(import('../actions/documentLibrary'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  copyDocument: vi.fn(async () => true),
+  newDocument: vi.fn(async () => true),
+  revertDocument: vi.fn(async () => true),
+  saveDocument: vi.fn(async () => true),
+}));
+vi.mock(import('../actions/favorites'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  saveSelectionAsFavorite: vi.fn(async () => true),
+}));
+vi.mock(import('../actions/fileActions'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  exportSvg: vi.fn(async () => true),
+  saveToJson: vi.fn(),
+}));
 
 vi.mock('@uiw/react-color', async () => {
   const actual =
@@ -30,47 +54,46 @@ vi.mock('@uiw/react-color', async () => {
   };
 });
 
-function renderToolbar(overrides: Partial<ComponentProps<typeof Toolbar>> = {}) {
+interface ToolbarSetup extends Partial<ComponentProps<typeof Toolbar>> {
+  /** The document's nodes, and those selected. */
+  nodes?: CanvasNode[];
+  selectedNodeIds?: string[];
+  canvasName?: string;
+  /** How the document stands with the library: never saved, saved as it is, or with changes since. */
+  saved?: 'never' | 'as-is' | 'changed';
+  /** Store actions replaced by stand-ins until the end of the test. */
+  actions?: Partial<EditorStoreState>;
+}
+
+/** Renders the toolbar over the stores, set up as `setup` says. */
+function renderToolbar({
+  nodes = [],
+  selectedNodeIds = [],
+  canvasName = 'Untitled canvas',
+  saved = 'as-is',
+  actions = {},
+  ...overrides
+}: ToolbarSetup = {}) {
+  putInEditor({ nodes, selectedNodeIds, canvasSize: { width: 2048, height: 1024, presetId: 'landscape' } });
+  const document: ProjectDocument = { ...useEditorStore.getState().editor.document, name: canvasName };
+  useEditorStore.setState((state) => ({ ...state, ...actions, editor: { ...state.editor, document } }));
+  const savedDocument =
+    saved === 'never' ? null : saved === 'as-is' ? document : { ...createDefaultProjectDocument(), nodes: [createRectangleItem()] };
+  useDocumentLibrarySession.setState({ savedDocument });
+  onTestFinished(() => resetDocumentLibrarySession());
+  vi.mocked(copyDocument).mockClear();
+  vi.mocked(newDocument).mockClear();
+  vi.mocked(revertDocument).mockClear();
+  vi.mocked(saveDocument).mockClear();
+  vi.mocked(exportSvg).mockClear();
+  vi.mocked(saveToJson).mockClear();
   const props: ComponentProps<typeof Toolbar> = {
-    activeInspectorTab: 'properties' satisfies InspectorTab,
-    background: '#ffffff00',
-    canvas: { width: 2048, height: 1024, presetId: 'landscape' },
-    canDelete: false,
-    canGroup: false,
-    canRedo: false,
-    canReorder: false,
-    canSaveFavorite: false,
-    canUndo: false,
-    canUngroup: false,
     canvasFocusActive: false,
-    canvasName: 'Untitled canvas',
-    onCanvasNameChange: vi.fn(),
-    favoriteCount: 0,
-    itemCount: 0,
     onCanvasFocusToggle: vi.fn(),
-    onBackgroundChange: vi.fn(),
-    onCanvasSizeChange: vi.fn(),
-    onDelete: vi.fn(),
-    onExport: vi.fn(),
-    onExportSvg: vi.fn(),
-    onExportToClipboard: vi.fn(),
-    onGroup: vi.fn(),
-    onInspectorTabChange: vi.fn(),
+    onExportPng: vi.fn(async () => true),
+    onExportToClipboard: vi.fn(async () => true),
     onLoadFromJson: vi.fn(),
     onLoadFromLibrary: vi.fn(),
-    onMakeCopy: vi.fn(),
-    onRevert: vi.fn(),
-    onSaveToJson: vi.fn(),
-    canRevert: false,
-    hasUnsavedChanges: false,
-    onNewProject: vi.fn(),
-    onRedo: vi.fn(),
-    onReorder: vi.fn(),
-    onSave: vi.fn(),
-    onSaveFavorite: vi.fn(),
-    onUndo: vi.fn(),
-    onUngroup: vi.fn(),
-    panelCollapsed: false,
     ...overrides,
   };
 
@@ -79,6 +102,12 @@ function renderToolbar(overrides: Partial<ComponentProps<typeof Toolbar>> = {}) 
     props,
   };
 }
+
+/** Two loose rectangles, the first selected: they can be reordered, and a selection is there to delete or star. */
+const twoRectangles = () => ({
+  nodes: [createRectangleItem({ id: 'a' }), createRectangleItem({ id: 'b', x: 300 })],
+  selectedNodeIds: ['a'],
+});
 
 describe('Toolbar', () => {
   it('renders the redesigned toolbar controls and always-visible action icons', () => {
@@ -97,9 +126,9 @@ describe('Toolbar', () => {
 
   it('places the layer order buttons after Save as favorite and routes each to its reorder mode', async () => {
     const user = userEvent.setup();
-    const onReorder = vi.fn();
+    const reorderSelectedNode = vi.fn();
 
-    renderToolbar({ canReorder: true, onReorder });
+    renderToolbar({ ...twoRectangles(), actions: { reorderSelectedNode } });
 
     const orderControls = screen.getByRole('group', { name: 'Layer order controls' });
     const labels = within(orderControls)
@@ -122,21 +151,21 @@ describe('Toolbar', () => {
     await user.click(screen.getByRole('button', { name: /^Move up/ }));
     await user.click(screen.getByRole('button', { name: /^Move down/ }));
     await user.click(screen.getByRole('button', { name: /^Move to bottom/ }));
-    expect(onReorder.mock.calls).toEqual([['front'], ['forward'], ['backward'], ['back']]);
+    expect(reorderSelectedNode.mock.calls).toEqual([['front'], ['forward'], ['backward'], ['back']]);
   });
 
   it('disables the layer order buttons when the selection cannot be reordered', async () => {
     const user = userEvent.setup();
-    const onReorder = vi.fn();
+    const reorderSelectedNode = vi.fn();
 
-    renderToolbar({ canReorder: false, onReorder });
+    renderToolbar({ nodes: twoRectangles().nodes, actions: { reorderSelectedNode } });
 
     const orderControls = screen.getByRole('group', { name: 'Layer order controls' });
     for (const button of within(orderControls).getAllByRole('button')) {
       expect(button).toBeDisabled();
       await user.click(button);
     }
-    expect(onReorder).not.toHaveBeenCalled();
+    expect(reorderSelectedNode).not.toHaveBeenCalled();
   });
 
   it('lists Make a copy directly under New in the Canvas menu', async () => {
@@ -153,27 +182,12 @@ describe('Toolbar', () => {
     );
   });
 
-  it('routes canvas popover actions through the existing callbacks', async () => {
+  it('routes canvas popover actions to the library, the file actions and the app', async () => {
     const user = userEvent.setup();
     const onLoadFromJson = vi.fn();
     const onLoadFromLibrary = vi.fn();
-    const onRevert = vi.fn();
-    const onSave = vi.fn();
-    const onSaveToJson = vi.fn();
-    const onNewProject = vi.fn();
-    const onMakeCopy = vi.fn();
 
-    renderToolbar({
-      canRevert: true,
-      hasUnsavedChanges: true,
-      onMakeCopy,
-      onSaveToJson,
-      onLoadFromJson,
-      onLoadFromLibrary,
-      onNewProject,
-      onRevert,
-      onSave,
-    });
+    renderToolbar({ saved: 'changed', onLoadFromJson, onLoadFromLibrary });
 
     await user.click(screen.getByRole('button', { name: 'Canvas' }));
     await user.click(screen.getByRole('button', { name: 'Load' }));
@@ -189,34 +203,31 @@ describe('Toolbar', () => {
     await user.click(screen.getByRole('button', { name: 'Canvas' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await user.click(screen.getByRole('button', { name: 'To library' }));
-    expect(onSave).toHaveBeenCalledOnce();
+    expect(saveDocument).toHaveBeenCalledOnce();
     expect(screen.queryByRole('group', { name: 'Canvas actions' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Canvas' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await user.click(screen.getByRole('button', { name: 'To JSON' }));
-    expect(onSaveToJson).toHaveBeenCalledOnce();
+    expect(saveToJson).toHaveBeenCalledOnce();
 
     await user.click(screen.getByRole('button', { name: 'Canvas' }));
     await user.click(screen.getByRole('button', { name: 'Revert' }));
-    expect(onRevert).toHaveBeenCalledOnce();
+    expect(revertDocument).toHaveBeenCalledOnce();
 
     await user.click(screen.getByRole('button', { name: 'Canvas' }));
     await user.click(screen.getByRole('button', { name: 'Make a copy' }));
-    expect(onMakeCopy).toHaveBeenCalledOnce();
+    expect(copyDocument).toHaveBeenCalledOnce();
     expect(screen.queryByRole('group', { name: 'Canvas actions' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Canvas' }));
     await user.click(screen.getByRole('button', { name: 'New' }));
-    expect(onNewProject).toHaveBeenCalledOnce();
+    expect(newDocument).toHaveBeenCalledOnce();
   });
 
   it('greys out Save and Revert and hides the unsaved-changes dot when nothing is unsaved', async () => {
     const user = userEvent.setup();
-    const onRevert = vi.fn();
-    const onSave = vi.fn();
-
-    renderToolbar({ canRevert: false, hasUnsavedChanges: false, onRevert, onSave });
+    renderToolbar({ saved: 'as-is' });
 
     expect(screen.queryByRole('img', { name: 'Unsaved changes' })).not.toBeInTheDocument();
 
@@ -230,14 +241,14 @@ describe('Toolbar', () => {
     expect(revert).toBeDisabled();
     await user.click(save);
     await user.click(revert);
-    expect(onSave).not.toHaveBeenCalled();
-    expect(onRevert).not.toHaveBeenCalled();
+    expect(saveDocument).not.toHaveBeenCalled();
+    expect(revertDocument).not.toHaveBeenCalled();
   });
 
   it('shows the unsaved-changes dot beside the name, and keeps Revert greyed out for a canvas that was never saved', async () => {
     const user = userEvent.setup();
 
-    renderToolbar({ canRevert: false, hasUnsavedChanges: true });
+    renderToolbar({ nodes: [createRectangleItem()], saved: 'never' });
 
     expect(screen.getByRole('img', { name: 'Unsaved changes' })).toBeVisible();
 
@@ -312,10 +323,10 @@ describe('Toolbar', () => {
 
   it('routes export menu items through the matching callbacks', async () => {
     const user = userEvent.setup();
-    const onExport = vi.fn();
-    const onExportToClipboard = vi.fn();
+    const onExport = vi.fn(async () => true);
+    const onExportToClipboard = vi.fn(async () => true);
 
-    renderToolbar({ onExport, onExportToClipboard });
+    renderToolbar({ onExportPng: onExport, onExportToClipboard });
 
     const exportTrigger = screen.getByRole('button', { name: /^Export/ });
 
@@ -330,29 +341,37 @@ describe('Toolbar', () => {
     await user.click(exportTrigger);
     await user.click(screen.getByRole('button', { name: 'To clipboard' }));
     expect(onExportToClipboard).toHaveBeenCalledOnce();
+
+    await user.click(exportTrigger);
+    await user.click(screen.getByRole('button', { name: 'SVG' }));
+    expect(exportSvg).toHaveBeenCalledOnce();
   });
 
-  it('renders the clipboard status bubble next to the export trigger', () => {
-    renderToolbar({ clipboardStatusMessage: 'Copied to clipboard' });
+  it('says next to the export trigger that the canvas was copied, and nothing when it was not', async () => {
+    const user = userEvent.setup();
+    const onExportToClipboard = vi.fn(async () => false);
+    renderToolbar({ onExportToClipboard });
 
-    const bubble = screen.getByText('Copied to clipboard');
+    await user.click(screen.getByRole('button', { name: /^Export/ }));
+    await user.click(screen.getByRole('button', { name: 'To clipboard' }));
+    expect(screen.queryByText('Copied to clipboard')).not.toBeInTheDocument();
+
+    onExportToClipboard.mockResolvedValue(true);
+    await user.click(screen.getByRole('button', { name: /^Export/ }));
+    await user.click(screen.getByRole('button', { name: 'To clipboard' }));
+    // How the message fades and goes is useStatusToast's (useStatusToast.test.ts).
+    const bubble = await screen.findByText('Copied to clipboard');
     expect(bubble).toHaveClass('top-toolbar-status-bubble');
-  });
-
-  it('applies the fading state to the clipboard status bubble', () => {
-    renderToolbar({
-      clipboardStatusFading: true,
-      clipboardStatusMessage: 'Copied to clipboard',
-    });
-
-    expect(screen.getByText('Copied to clipboard')).toHaveClass('fading');
+    expect(bubble.closest('.top-toolbar-status-anchor')).toContainElement(
+      screen.getByRole('button', { name: /^Export/ }),
+    );
   });
 
   it('updates preset and custom canvas dimensions through the canvas menu size submenu', async () => {
     const user = userEvent.setup();
-    const onCanvasSizeChange = vi.fn();
+    const setCanvasSize = vi.fn();
 
-    renderToolbar({ onCanvasSizeChange });
+    renderToolbar({ actions: { setCanvasSize } });
 
     await user.click(screen.getByRole('button', { name: 'Canvas' }));
     await user.hover(await screen.findByRole('button', { name: 'Size' }));
@@ -368,17 +387,17 @@ describe('Toolbar', () => {
       target: { value: '480' },
     });
 
-    expect(onCanvasSizeChange).toHaveBeenCalledWith({
+    expect(setCanvasSize).toHaveBeenCalledWith({
       width: 1024,
       height: 1024,
       presetId: 'square-sm',
     });
-    expect(onCanvasSizeChange).toHaveBeenCalledWith({
+    expect(setCanvasSize).toHaveBeenCalledWith({
       width: 640,
       height: 1024,
       presetId: undefined,
     });
-    expect(onCanvasSizeChange).toHaveBeenCalledWith({
+    expect(setCanvasSize).toHaveBeenCalledWith({
       width: 2048,
       height: 480,
       presetId: undefined,
@@ -387,9 +406,9 @@ describe('Toolbar', () => {
 
   it('steps the custom canvas size boxes with the wheel once the size flyout is open', async () => {
     const user = userEvent.setup();
-    const onCanvasSizeChange = vi.fn();
+    const setCanvasSize = vi.fn();
 
-    renderToolbar({ onCanvasSizeChange });
+    renderToolbar({ actions: { setCanvasSize } });
 
     await user.click(screen.getByRole('button', { name: 'Canvas' }));
     await user.hover(await screen.findByRole('button', { name: 'Size' }));
@@ -397,14 +416,14 @@ describe('Toolbar', () => {
     const width = screen.getByLabelText('Canvas width');
     width.focus();
     fireEvent.wheel(width, { deltaY: -100 });
-    expect(onCanvasSizeChange).toHaveBeenLastCalledWith({ width: 2049, height: 1024, presetId: undefined });
+    expect(setCanvasSize).toHaveBeenLastCalledWith({ width: 2049, height: 1024, presetId: undefined });
 
     // A whole number of pixels: Ctrl moves it by 1, and the page does not zoom.
     const height = screen.getByLabelText('Canvas height');
     height.focus();
     const notCancelled = fireEvent.wheel(height, { deltaY: 100, ctrlKey: true });
     expect(notCancelled).toBe(false);
-    expect(onCanvasSizeChange).toHaveBeenLastCalledWith({ width: 2048, height: 1023, presetId: undefined });
+    expect(setCanvasSize).toHaveBeenLastCalledWith({ width: 2048, height: 1023, presetId: undefined });
   });
 
   it('shows keyboard shortcuts in action button tooltips', () => {
@@ -418,20 +437,31 @@ describe('Toolbar', () => {
     expect(screen.getByRole('button', { name: 'Save as favorite' })).toHaveAttribute('title', 'Save as favorite');
   });
 
-  it('renders the favorite status bubble beside the save action when present', () => {
-    renderToolbar({ favoriteStatusMessage: 'Added to favorites' });
+  it('says beside Save as favorite that the selection was added, and nothing when it was not', async () => {
+    const user = userEvent.setup();
+    const onSaveFavorite = vi.mocked(saveSelectionAsFavorite).mockResolvedValue(false);
+    renderToolbar(twoRectangles());
 
-    expect(screen.getByRole('status')).toHaveTextContent('Added to favorites');
+    await user.click(screen.getByRole('button', { name: 'Save as favorite' }));
+    expect(onSaveFavorite).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    onSaveFavorite.mockResolvedValue(true);
+    await user.click(screen.getByRole('button', { name: 'Save as favorite' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Added to favorites');
     expect(screen.getByRole('status')).toHaveClass('top-toolbar-status-bubble');
   });
 
-  it('applies the fading state to the favorite status bubble', () => {
-    renderToolbar({
-      favoriteStatusFading: true,
-      favoriteStatusMessage: 'Added to favorites',
-    });
+  it('enables Delete and Save as favorite with a selection, and deletes it', async () => {
+    const user = userEvent.setup();
+    const deleteSelectedNodes = vi.fn();
+    renderToolbar({ ...twoRectangles(), actions: { deleteSelectedNodes } });
 
-    expect(screen.getByRole('status')).toHaveClass('fading');
+    expect(screen.getByRole('button', { name: 'Save as favorite' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: /^Delete/ }));
+
+    expect(deleteSelectedNodes).toHaveBeenCalledOnce();
   });
 
   describe('canvas name', () => {
@@ -461,53 +491,51 @@ describe('Toolbar', () => {
 
     it('commits a non-empty value on Enter', async () => {
       const user = userEvent.setup();
-      const onCanvasNameChange = vi.fn();
-      renderToolbar({ canvasName: 'Untitled canvas', onCanvasNameChange });
+      renderToolbar({ canvasName: 'Untitled canvas' });
 
       await user.click(screen.getByTestId('canvas-name-display'));
       const input = screen.getByTestId('canvas-name-input');
       await user.clear(input);
       await user.type(input, 'My Banner{Enter}');
 
-      expect(onCanvasNameChange).toHaveBeenCalledWith('My Banner');
+      expect(useEditorStore.getState().editor.document.name).toBe('My Banner');
     });
 
     it('falls back to "Untitled canvas" when the user commits an empty value', async () => {
       const user = userEvent.setup();
-      const onCanvasNameChange = vi.fn();
-      renderToolbar({ canvasName: 'My Banner', onCanvasNameChange });
+      renderToolbar({ canvasName: 'My Banner' });
 
       await user.click(screen.getByTestId('canvas-name-display'));
       const input = screen.getByTestId('canvas-name-input');
       await user.clear(input);
       await user.type(input, '{Enter}');
 
-      expect(onCanvasNameChange).toHaveBeenCalledWith('Untitled canvas');
+      expect(useEditorStore.getState().editor.document.name).toBe('Untitled canvas');
     });
 
     it('does not fire onChange when the committed value matches the current name', async () => {
       const user = userEvent.setup();
-      const onCanvasNameChange = vi.fn();
-      renderToolbar({ canvasName: 'My Banner', onCanvasNameChange });
+      renderToolbar({ canvasName: 'My Banner' });
+      const before = useEditorStore.getState().editor;
 
       await user.click(screen.getByTestId('canvas-name-display'));
       const input = screen.getByTestId('canvas-name-input');
       await user.type(input, '{Enter}');
 
-      expect(onCanvasNameChange).not.toHaveBeenCalled();
+      expect(useEditorStore.getState().editor).toBe(before);
     });
 
     it('cancels the edit on Escape without firing onChange', async () => {
       const user = userEvent.setup();
-      const onCanvasNameChange = vi.fn();
-      renderToolbar({ canvasName: 'My Banner', onCanvasNameChange });
+      renderToolbar({ canvasName: 'My Banner' });
+      const before = useEditorStore.getState().editor;
 
       await user.click(screen.getByTestId('canvas-name-display'));
       const input = screen.getByTestId('canvas-name-input');
       await user.clear(input);
       await user.type(input, 'Discarded{Escape}');
 
-      expect(onCanvasNameChange).not.toHaveBeenCalled();
+      expect(useEditorStore.getState().editor).toBe(before);
       expect(screen.getByTestId('canvas-name-display')).toHaveTextContent('My Banner');
     });
   });
@@ -575,11 +603,10 @@ describe('Toolbar', () => {
     expect(screen.getByLabelText(fieldLabel)).toHaveFocus();
   });
 
-  it('shows a background color picker in the canvas menu and fires onBackgroundChange', async () => {
+  it('shows a background color picker in the canvas menu and sets the background', async () => {
     const user = userEvent.setup();
-    const onBackgroundChange = vi.fn();
 
-    renderToolbar({ onBackgroundChange });
+    renderToolbar();
 
     await user.click(screen.getByRole('button', { name: 'Canvas' }));
     expect(screen.getByText('Color')).toBeVisible();
@@ -590,6 +617,6 @@ describe('Toolbar', () => {
 
     await user.clear(screen.getByLabelText('Canvas background hex'));
     await user.type(screen.getByLabelText('Canvas background hex'), '#11223344{Enter}');
-    expect(onBackgroundChange).toHaveBeenCalledWith('#11223344');
+    expect(useEditorStore.getState().editor.document.background).toBe('#11223344');
   });
 });

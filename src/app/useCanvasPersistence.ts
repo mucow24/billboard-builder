@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
-import { reportFailure } from './appStatus';
-import { autosaveWorkingCopy, markAutosavePending } from './autosave';
+import { reportFailure } from '../editor/actions/appStatus';
+import { autosaveWorkingCopy, markAutosavePending } from '../editor/actions/autosave';
 import type { ProjectDocument } from '../editor/document/documentTypes';
 
 interface UseCanvasPersistenceArgs {
@@ -25,7 +25,7 @@ interface UseCanvasPersistenceArgs {
  *
  * This is the working copy, which survives a reload with its unsaved changes.
  * The library version of the document is a separate thing, written only by
- * `useDocumentLibraryController`.
+ * `documentLibrary`.
  */
 export function useCanvasPersistence({
   document,

@@ -91,6 +91,40 @@ describe('browser font loader', () => {
     );
   });
 
+  // StrictMode runs startup twice in development: the second load of each file is not a second face.
+  it('registers a bundled file loaded twice, at once or later, as one entry and one face', async () => {
+    const entries: Array<[string, string]> = [['/fonts/Twice-Regular.ttf', '/fonts/Twice-Regular.ttf']];
+
+    const [first, second] = await Promise.all([loadFontEntries(entries), loadFontEntries(entries)]);
+    const again = await loadFontEntries(entries);
+
+    expect(registeredFonts().map((font) => font.sourceName)).toEqual(['Twice-Regular.ttf']);
+    expect(document.fonts.add).toHaveBeenCalledTimes(1);
+    expect(second).toEqual(first);
+    expect(again[0]).toBe(first[0]);
+  });
+
+  it('registers the same imported bytes once, and a changed file of the same name anew', async () => {
+    const record = (bytes: number[]): PersistedUploadedFont => ({
+      family: 'Once Sans',
+      sourceName: 'OnceSans-Regular.ttf',
+      weight: '400',
+      style: 'normal',
+      kind: 'uploaded',
+      bytes: new Uint8Array(bytes).buffer,
+    });
+
+    const font = await registerUploadedFontBytes(record([1, 2, 3]));
+    expect(await registerUploadedFontBytes(record([1, 2, 3]))).toBe(font);
+    expect(registeredFonts()).toHaveLength(1);
+    expect(document.fonts.add).toHaveBeenCalledTimes(1);
+
+    // Imported again after a change: the browser draws with the newer face, as it always has.
+    await registerUploadedFontBytes(record([1, 2, 4]));
+    expect(registeredFonts()).toHaveLength(2);
+    expect(document.fonts.add).toHaveBeenCalledTimes(2);
+  });
+
   it('loads the bundled fonts in filename order', async () => {
     const sourceNames = (await loadBundledFonts().all).map((font) => font.sourceName);
 
