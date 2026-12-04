@@ -5,9 +5,10 @@ import {
   createGroupResizeSession,
   createResizeSession,
   resolveInteractionSession,
+  type InteractionSession,
   type SelectionFrame,
-  type SessionWithModifiers,
 } from './interactionSession';
+import { NO_MODIFIERS, type Modifiers } from './modifiers';
 import { buildSnapCandidates } from '../../geometry/snapping';
 import { getItemAABB } from './selectionGeometry';
 import { createRectangleItem, createTextItem } from '../../document/documentDefaults';
@@ -47,8 +48,8 @@ function groupSession(
   return session;
 }
 
-function commitGroup(session: SessionWithModifiers, pointer: { x: number; y: number }, items: CanvasItem[]) {
-  const resolved = resolveInteractionSession(session, pointer, { zoom: 1 });
+function commitGroup(session: InteractionSession, modifiers: Modifiers, pointer: { x: number; y: number }, items: CanvasItem[]) {
+  const resolved = resolveInteractionSession(session, pointer, modifiers, { zoom: 1 });
   const commit = buildInteractionCommit(resolved, { nodes: items, pointer, canvasBounds });
   if (commit.kind !== 'group') throw new Error('Expected group commit.');
   return commit;
@@ -68,7 +69,7 @@ describe('scaling resize (Alt-drag on a corner)', () => {
     const session = groupSession('bottom-right', items, frame, { x: 400, y: 200 });
 
     // The pointer goes well off the diagonal; the frame still doubles.
-    const commit = commitGroup({ ...session, scaleContents: true }, { x: 700, y: 230 }, items);
+    const commit = commitGroup(session, { ...NO_MODIFIERS, alt: true }, { x: 700, y: 230 }, items);
 
     expect(commit.selectionFrame?.bounds).toMatchObject({ x: 100, y: 100, width: 600, height: 200 });
     const [word, line] = commit.updates.map((update) => update.changes as Record<string, unknown>);
@@ -89,7 +90,7 @@ describe('scaling resize (Alt-drag on a corner)', () => {
   it('keeps fractional font sizes', () => {
     const items = [logoText(), rule()];
     const session = groupSession('bottom-right', items, frame, { x: 400, y: 200 });
-    const commit = commitGroup({ ...session, scaleContents: true }, { x: 437, y: 0 }, items);
+    const commit = commitGroup(session, { ...NO_MODIFIERS, alt: true }, { x: 437, y: 0 }, items);
     const fontSize = (commit.updates[0].changes as Partial<TextCanvasItem>).fontSize;
     expect(fontSize).toBeCloseTo(40 * (337 / 300), 6);
   });
@@ -97,8 +98,8 @@ describe('scaling resize (Alt-drag on a corner)', () => {
   it('leaves the settings alone in a plain or Shift resize', () => {
     const items = [logoText(), rule()];
     const session = groupSession('bottom-right', items, frame, { x: 400, y: 200 });
-    for (const modifiers of [{}, { shiftConstrain: true }]) {
-      const commit = commitGroup({ ...session, ...modifiers }, { x: 700, y: 300 }, items);
+    for (const modifiers of [NO_MODIFIERS, { ...NO_MODIFIERS, shift: true }]) {
+      const commit = commitGroup(session, modifiers, { x: 700, y: 300 }, items);
       expect(commit.updates[0].changes).not.toHaveProperty('fontSize');
       expect(commit.updates[1].changes).not.toHaveProperty('strokeWidth');
     }
@@ -107,7 +108,7 @@ describe('scaling resize (Alt-drag on a corner)', () => {
   it('does nothing on a side handle, like Shift', () => {
     const items = [logoText(), rule()];
     const session = groupSession('middle-right', items, frame, { x: 400, y: 150 });
-    const commit = commitGroup({ ...session, scaleContents: true }, { x: 700, y: 150 }, items);
+    const commit = commitGroup(session, { ...NO_MODIFIERS, alt: true }, { x: 700, y: 150 }, items);
     expect(commit.selectionFrame?.bounds).toMatchObject({ width: 600, height: 100 });
     expect(commit.updates[0].changes).not.toHaveProperty('fontSize');
   });
@@ -116,7 +117,7 @@ describe('scaling resize (Alt-drag on a corner)', () => {
     const items = [logoText(), rule()];
     const rotated: SelectionFrame = { bounds: frame.bounds, rotation: 30 };
     const session = groupSession('bottom-right', items, rotated, { x: 400, y: 200 });
-    const commit = commitGroup({ ...session, scaleContents: true }, { x: 520, y: 330 }, items);
+    const commit = commitGroup(session, { ...NO_MODIFIERS, alt: true }, { x: 520, y: 330 }, items);
     const word = commit.updates[0].changes as Partial<TextCanvasItem>;
     const factor = word.fontSize! / 40;
     expect(factor).toBeGreaterThan(1.05);
@@ -132,7 +133,7 @@ describe('scaling resize (Alt-drag on a corner)', () => {
     const items = [logoText(), rule()];
     const rotated: SelectionFrame = { bounds: frame.bounds, rotation: 30 };
     const session = groupSession('bottom-right', items, rotated, { x: 400, y: 200 });
-    const commit = commitGroup({ ...session, shiftConstrain: true }, { x: 520, y: 330 }, items);
+    const commit = commitGroup(session, { ...NO_MODIFIERS, shift: true }, { x: 520, y: 330 }, items);
     const b = commit.selectionFrame!.bounds;
     expect(b.width).toBeGreaterThan(315);
     expect(b.width / b.height).toBeCloseTo(3, 6);
@@ -146,8 +147,9 @@ describe('scaling resize (Alt-drag on a corner)', () => {
     const session = createResizeSession(word, 'bottom-right', { x: 300, y: 160 }, snapAmong([], canvasBounds));
     const pointer = { x: 500, y: 170 };
     const resolved = resolveInteractionSession(
-      { ...session, scaleContents: true, snapDisabled: true } as SessionWithModifiers,
+      session,
       pointer,
+      { ...NO_MODIFIERS, alt: true, ctrl: true },
       { zoom: 1 },
     );
     const commit = buildInteractionCommit(resolved, { nodes: [word], pointer, canvasBounds });
@@ -167,8 +169,9 @@ describe('scaling resize (Alt-drag on a corner)', () => {
     const session = createResizeSession(word, 'bottom-right', { x: 300, y: 160 }, snapAmong([], canvasBounds));
     const pointer = { x: 500, y: 220 };
     const resolved = resolveInteractionSession(
-      { ...session, snapDisabled: true } as SessionWithModifiers,
+      session,
       pointer,
+      { ...NO_MODIFIERS, ctrl: true },
       { zoom: 1 },
     );
     const commit = buildInteractionCommit(resolved, { nodes: [word], pointer, canvasBounds });

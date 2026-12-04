@@ -1,67 +1,33 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { getShapeHandlePoints } from './interactionGeometry';
 import type { ResizeHandle } from '../../geometry/handles';
 import { type Point } from '../../geometry/transform2d';
 import {
-  createResizeSession,
-  createRotateSession,
-  type InteractionSession,
-  type SessionWithModifiers,
-} from './interactionSession';
-import {
-  buildCropPanSnapCandidates,
-  buildCropResizeSnapCandidates,
-  buildCroppedImagePreviewItem,
-  buildFullImageTransformItem,
-  buildImageCropCommitChanges,
-  buildSourceTransformFromFullImageItem,
-  panImageUnderCrop,
-  resizeImageCrop,
-} from './imageCropGeometry';
+  beginCropDrag,
+  cancelCropDrag,
+  cropCommitChanges,
+  cropEscapeChanges,
+  cropFollowsDocument,
+  resolveCropDrag,
+  startCropMode,
+  toLegacyCropSession,
+  type CropDrag,
+  type CropMode,
+  type CropPressTarget,
+} from './cropDrag';
+import type { Modifiers } from './modifiers';
 import { getItemAABB } from './selectionGeometry';
-import { buildSnapCandidates, SNAP_THRESHOLD, type SnapCandidates } from '../../geometry/snapping';
 import { isEditableTarget } from '../../input/domUtils';
 import type {
   CanvasItem,
   GuideLine,
   ImageCanvasItem,
-  ImageCropRect,
 } from '../../document/documentTypes';
-import { bakeItemScale } from '../../document/itemScale';
 
-type CropInteraction =
-  | {
-      kind: 'crop-resize';
-      handle: ResizeHandle;
-      pointerOffset: Point;
-      initialPreviewItem: ImageCanvasItem;
-      snap: SnapCandidates;
-    }
-  | {
-      kind: 'image-pan';
-      pointerStart: Point;
-      initialPreviewItem: ImageCanvasItem;
-      snap: SnapCandidates;
-    }
-  | {
-      kind: 'full-resize';
-      resizeSession: ReturnType<typeof createResizeSession>;
-      initialPreviewItem: ImageCanvasItem;
-    }
-  | {
-      kind: 'full-rotate';
-      rotateSession: ReturnType<typeof createRotateSession>;
-      initialPreviewItem: ImageCanvasItem;
-    };
-
-export interface ImageCropSessionState {
-  itemId: string;
-  originalItem: ImageCanvasItem;
-  previewItem: ImageCanvasItem;
-  fullImageItem: ImageCanvasItem;
-  crop: ImageCropRect;
-  activeInteraction: CropInteraction | null;
+/** Crop mode, and the drag in it while the button is held. */
+interface CropState {
+  mode: CropMode;
+  drag: CropDrag | null;
 }
 
 interface UseCropSessionParams {
@@ -70,22 +36,6 @@ interface UseCropSessionParams {
   zoom: number;
   onUpdateItem: (itemId: string, changes: Partial<CanvasItem>) => void;
   updateGuides: (guides: GuideLine[]) => void;
-  resolveSession: (current: InteractionSession, pointer: Point) => InteractionSession;
-}
-
-/** Everything about an image that crop mode can change. */
-function getCropGeometry(item: ImageCanvasItem): Partial<ImageCanvasItem> {
-  return {
-    x: item.x,
-    y: item.y,
-    width: item.width,
-    height: item.height,
-    rotation: item.rotation,
-    crop: item.crop,
-    sourceTransform: item.sourceTransform,
-    scaleX: item.scaleX,
-    scaleY: item.scaleY,
-  };
 }
 
 export function useCropSession({
@@ -94,129 +44,91 @@ export function useCropSession({
   zoom,
   onUpdateItem,
   updateGuides,
-  resolveSession,
 }: UseCropSessionParams) {
-  const cropSessionRef = useRef<ImageCropSessionState | null>(null);
-  const cropSessionRafRef = useRef<number | null>(null);
-  const [cropSession, setCropSession] = useState<ImageCropSessionState | null>(null);
+  const cropRef = useRef<CropState | null>(null);
+  const [crop, setCrop] = useState<CropState | null>(null);
 
-  useEffect(() => {
-    return () => {
-      if (cropSessionRafRef.current !== null) cancelAnimationFrame(cropSessionRafRef.current);
-    };
-  }, []);
-
-  const updateCropSession = useCallback((nextSession: ImageCropSessionState | null) => {
-    cropSessionRef.current = nextSession;
-    if (cropSessionRafRef.current !== null) {
-      cancelAnimationFrame(cropSessionRafRef.current);
-      cropSessionRafRef.current = null;
-    }
-    // Update React state synchronously.  React's auto-batching coalesces
-    // multiple updates per event-handler call, so we don't need the rAF
-    // batching that was here previously — and that rAF prevented the
-    // state-driven `useEffect` (which registers the window mousemove
-    // listener for crop drags) from running in time during e2e tests
-    // where headless Chromium throttles requestAnimationFrame.
-    setCropSession(nextSession);
+  // React state is updated synchronously: its auto-batching coalesces the
+  // updates of one event handler, and the effect that adds the window
+  // listeners for a crop drag must run in time for the drag's first move.
+  const updateCrop = useCallback((next: CropState | null) => {
+    cropRef.current = next;
+    setCrop(next);
   }, []);
 
   const startCropSession = useCallback((item: ImageCanvasItem) => {
-    // The session works on the box as drawn; originalItem stays the
-    // document's item.
-    const previewItem = bakeItemScale(item);
-    updateCropSession({
-      itemId: item.id,
-      originalItem: item,
-      previewItem,
-      fullImageItem: buildFullImageTransformItem(previewItem),
-      crop: item.crop,
-      activeInteraction: null,
-    });
-  }, [updateCropSession]);
+    updateCrop({ mode: startCropMode(item), drag: null });
+  }, [updateCrop]);
 
-  // The document's copy of the image being cropped. Each crop gesture is
-  // written to the document as it ends, so between gestures this is what the
-  // session shows, and the properties panel sees the crop as it stands.
-  const documentItem = cropSession
-    ? orderedItems.find((entry) => entry.id === cropSession.itemId)
-    : undefined;
+  const findDocumentItem = useCallback(
+    (itemId: string) => orderedItems.find((entry) => entry.id === itemId) ?? null,
+    [orderedItems],
+  );
 
-  const writePreviewToDocument = useCallback((current: ImageCropSessionState) => {
-    const inDocument = orderedItems.find((entry) => entry.id === current.itemId);
-    // The preview is the box as drawn; the document's copy keeps its own
-    // scale, so the changes are worked out against that copy.
-    const changes = buildImageCropCommitChanges(
-      inDocument?.kind === 'image' ? inDocument : current.originalItem,
-      current.previewItem,
-    );
+  // The document's copy of the image being cropped. Each crop drag is
+  // written to the document as it ends, so between drags this is what crop
+  // mode shows, and the properties panel sees the crop as it stands.
+  const documentItem = crop ? findDocumentItem(crop.mode.itemId) : null;
+
+  const writePreviewToDocument = useCallback((mode: CropMode) => {
+    const changes = cropCommitChanges(mode, findDocumentItem(mode.itemId));
     if (changes) {
-      onUpdateItem(current.itemId, changes);
+      onUpdateItem(mode.itemId, changes);
     }
-  }, [orderedItems, onUpdateItem]);
+  }, [findDocumentItem, onUpdateItem]);
 
-  // When the document's copy changes under the session (a finished gesture
+  // When the document's copy changes under crop mode (a finished drag
   // landing, an edit in the properties panel, undo), carry on from it.
   useEffect(() => {
-    const current = cropSessionRef.current;
+    const current = cropRef.current;
     if (
       !current ||
-      current.activeInteraction ||
+      current.drag ||
       documentItem?.kind !== 'image' ||
-      documentItem === current.previewItem
+      documentItem === current.mode.previewItem
     ) {
       return;
     }
-    // The session works on the box as drawn.
-    const previewItem = bakeItemScale(documentItem);
-    updateCropSession({
-      ...current,
-      previewItem,
-      fullImageItem: buildFullImageTransformItem(previewItem),
-      crop: previewItem.crop,
-    });
-  }, [documentItem, updateCropSession]);
+    updateCrop({ ...current, mode: cropFollowsDocument(current.mode, documentItem) });
+  }, [documentItem, updateCrop]);
 
-  // The image left the canvas under the session (deleted, cut, its insert
+  // The image left the canvas under crop mode (deleted, cut, its insert
   // undone, hidden): crop mode ends with it. There is nothing to write back.
   useEffect(() => {
-    if (cropSession && documentItem?.kind !== 'image') {
+    if (crop && documentItem?.kind !== 'image') {
       updateGuides([]);
-      updateCropSession(null);
+      updateCrop(null);
     }
-  }, [cropSession, documentItem, updateGuides, updateCropSession]);
+  }, [crop, documentItem, updateGuides, updateCrop]);
 
   const commitCropSession = useCallback(() => {
-    const current = cropSessionRef.current;
+    const current = cropRef.current;
     if (!current) {
       return false;
     }
     updateGuides([]);
-    writePreviewToDocument(current);
-    updateCropSession(null);
+    writePreviewToDocument(current.mode);
+    updateCrop(null);
     return true;
-  }, [updateGuides, writePreviewToDocument, updateCropSession]);
+  }, [updateGuides, writePreviewToDocument, updateCrop]);
 
   /** Leaves crop mode with the image as it was on the way in. */
   const cancelCropSession = useCallback(() => {
-    const current = cropSessionRef.current;
+    const current = cropRef.current;
     if (!current) {
       return false;
     }
     updateGuides([]);
-    const inDocument = orderedItems.find((entry) => entry.id === current.itemId);
-    if (inDocument?.kind === 'image' && inDocument !== current.originalItem) {
-      const original = getCropGeometry(current.originalItem);
-      if (JSON.stringify(getCropGeometry(inDocument)) !== JSON.stringify(original)) {
-        onUpdateItem(current.itemId, original);
-      }
+    const changes = cropEscapeChanges(current.mode, findDocumentItem(current.mode.itemId));
+    if (changes) {
+      onUpdateItem(current.mode.itemId, changes);
     }
-    updateCropSession(null);
+    updateCrop(null);
     return true;
-  }, [orderedItems, onUpdateItem, updateGuides, updateCropSession]);
+  }, [findDocumentItem, onUpdateItem, updateGuides, updateCrop]);
 
   useEffect(() => {
-    if (!cropSession) {
+    if (!crop) {
       return;
     }
 
@@ -225,7 +137,7 @@ export function useCropSession({
         return;
       }
       // Escape in a text field (an inspector input, the HUD zoom field)
-      // belongs to that field, not to the crop session.
+      // belongs to that field, not to crop mode.
       if (isEditableTarget(event.target)) {
         return;
       }
@@ -238,233 +150,83 @@ export function useCropSession({
     return () => {
       window.document.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [cancelCropSession, cropSession]);
+  }, [cancelCropSession, crop]);
 
-  // The bounds of every item but the image, which a gesture's snap lines are
-  // built from at its press.
-  const siblingBoxes = useCallback(
-    (itemId: string) => orderedItems.filter((entry) => entry.id !== itemId).map(getItemAABB),
-    [orderedItems],
-  );
-
-  const beginCropResize = useCallback((
-    handle: ResizeHandle,
-    pointer: Point,
-  ) => {
-    const current = cropSessionRef.current;
+  // A press starts a drag. The lines it snaps to (the stage's, and those of
+  // every item but the image) are built once, here.
+  const beginDrag = useCallback((target: CropPressTarget, pointer: Point) => {
+    const current = cropRef.current;
     if (!current) {
       return;
     }
-    const handlePoint = getShapeHandlePoints(current.previewItem)[handle];
-    updateCropSession({
+    const siblingBoxes = orderedItems.filter((entry) => entry.id !== current.mode.itemId).map(getItemAABB);
+    updateCrop({
       ...current,
-      activeInteraction: {
-        kind: 'crop-resize',
-        handle,
-        pointerOffset: {
-          x: pointer.x - handlePoint.x,
-          y: pointer.y - handlePoint.y,
-        },
-        initialPreviewItem: current.previewItem,
-        snap: buildCropResizeSnapCandidates(current.previewItem, siblingBoxes(current.itemId), stageBounds),
-      },
+      drag: beginCropDrag(current.mode, target, pointer, { siblingBoxes, stageBounds }),
     });
-  }, [siblingBoxes, stageBounds, updateCropSession]);
+  }, [orderedItems, stageBounds, updateCrop]);
+
+  const beginCropResize = useCallback((handle: ResizeHandle, pointer: Point) => {
+    beginDrag({ kind: 'crop-frame-handle', handle }, pointer);
+  }, [beginDrag]);
 
   const beginCropPan = useCallback((pointer: Point) => {
-    const current = cropSessionRef.current;
-    if (!current) {
-      return;
-    }
-    updateCropSession({
-      ...current,
-      activeInteraction: {
-        kind: 'image-pan',
-        pointerStart: pointer,
-        initialPreviewItem: current.previewItem,
-        snap: buildCropPanSnapCandidates(current.previewItem, siblingBoxes(current.itemId), stageBounds),
-      },
-    });
-  }, [siblingBoxes, stageBounds, updateCropSession]);
+    beginDrag({ kind: 'crop-image' }, pointer);
+  }, [beginDrag]);
 
-  const beginCropFullResize = useCallback((
-    handle: ResizeHandle,
-    pointer: Point,
-  ) => {
-    const current = cropSessionRef.current;
-    if (!current) {
-      return;
-    }
-    updateCropSession({
-      ...current,
-      activeInteraction: {
-        kind: 'full-resize',
-        resizeSession: createResizeSession(
-          current.fullImageItem,
-          handle,
-          pointer,
-          buildSnapCandidates(siblingBoxes(current.itemId), stageBounds),
-        ),
-        initialPreviewItem: current.previewItem,
-      },
-    });
-  }, [siblingBoxes, stageBounds, updateCropSession]);
+  const beginCropFullResize = useCallback((handle: ResizeHandle, pointer: Point) => {
+    beginDrag({ kind: 'crop-image-handle', handle }, pointer);
+  }, [beginDrag]);
 
   const beginCropFullRotate = useCallback((pointer: Point) => {
-    const current = cropSessionRef.current;
-    if (!current) {
+    beginDrag({ kind: 'crop-image-handle', handle: 'rotater' }, pointer);
+  }, [beginDrag]);
+
+  const advanceCropInteractionAtPointer = useCallback((pointer: Point | null, modifiers: Modifiers) => {
+    const current = cropRef.current;
+    if (!current?.drag || !pointer) {
       return;
     }
-    updateCropSession({
-      ...current,
-      activeInteraction: {
-        kind: 'full-rotate',
-        rotateSession: createRotateSession(current.fullImageItem, pointer),
-        initialPreviewItem: current.previewItem,
-      },
-    });
-  }, [updateCropSession]);
-
-  const advanceCropInteractionAtPointer = useCallback((
-    pointer: Point | null,
-    modifiers: { ctrlKey: boolean; shiftKey: boolean },
-  ) => {
-    const current = cropSessionRef.current;
-    if (!current?.activeInteraction || !pointer) {
+    const next = resolveCropDrag(current.mode, current.drag, pointer, modifiers, { zoom });
+    if (next.mode === current.mode && next.drag === current.drag) {
       return;
     }
-    // Ctrl turns snapping off; the threshold is screen pixels at this move's zoom.
-    const snapTo = (candidates: SnapCandidates) =>
-      modifiers.ctrlKey ? null : { candidates, threshold: SNAP_THRESHOLD / zoom };
-
-    switch (current.activeInteraction.kind) {
-      case 'crop-resize': {
-        const next = resizeImageCrop({
-          baseItem: current.activeInteraction.initialPreviewItem,
-          handle: current.activeInteraction.handle,
-          pointer,
-          pointerOffset: current.activeInteraction.pointerOffset,
-          snap: snapTo(current.activeInteraction.snap),
-        });
-        updateGuides(next.guides);
-        updateCropSession({
-          ...current,
-          crop: next.crop,
-          previewItem: next.previewItem,
-          fullImageItem: next.fullImageItem,
-        });
-        return;
-      }
-      case 'image-pan': {
-        const next = panImageUnderCrop({
-          baseItem: current.activeInteraction.initialPreviewItem,
-          pointerStart: current.activeInteraction.pointerStart,
-          pointer,
-          snap: snapTo(current.activeInteraction.snap),
-        });
-        updateGuides(next.guides);
-        updateCropSession({
-          ...current,
-          crop: next.crop,
-          previewItem: next.previewItem,
-          fullImageItem: next.fullImageItem,
-        });
-        return;
-      }
-      case 'full-resize': {
-        const resolved = resolveSession({
-          ...current.activeInteraction.resizeSession,
-          snapDisabled: modifiers.ctrlKey,
-          shiftConstrain: modifiers.shiftKey,
-        } as SessionWithModifiers, pointer);
-        const nextFullImageItem = 'previewItem' in resolved ? resolved.previewItem : null;
-        if (!nextFullImageItem || nextFullImageItem.kind !== 'image') {
-          return;
-        }
-        updateGuides(resolved.guides);
-        const nextSourceTransform = buildSourceTransformFromFullImageItem(
-          current.activeInteraction.initialPreviewItem,
-          nextFullImageItem,
-        );
-        const nextPreviewItem = buildCroppedImagePreviewItem(
-          current.activeInteraction.initialPreviewItem,
-          nextSourceTransform,
-        );
-        updateCropSession({
-          ...current,
-          fullImageItem: nextFullImageItem,
-          previewItem: nextPreviewItem,
-          crop: nextPreviewItem.crop,
-        });
-        return;
-      }
-      case 'full-rotate': {
-        const resolved = resolveSession({
-          ...current.activeInteraction.rotateSession,
-          snapDisabled: modifiers.ctrlKey,
-          shiftConstrain: modifiers.shiftKey,
-        } as SessionWithModifiers, pointer);
-        const nextFullImageItem = 'previewItem' in resolved ? resolved.previewItem : null;
-        if (!nextFullImageItem || nextFullImageItem.kind !== 'image') {
-          return;
-        }
-        updateGuides([]);
-        const nextSourceTransform = buildSourceTransformFromFullImageItem(
-          current.activeInteraction.initialPreviewItem,
-          nextFullImageItem,
-        );
-        const nextPreviewItem = buildCroppedImagePreviewItem(
-          current.activeInteraction.initialPreviewItem,
-          nextSourceTransform,
-        );
-        updateCropSession({
-          ...current,
-          fullImageItem: nextFullImageItem,
-          previewItem: nextPreviewItem,
-          crop: nextPreviewItem.crop,
-        });
-      }
-    }
-  }, [updateGuides, resolveSession, updateCropSession, zoom]);
+    updateGuides(next.drag.guides);
+    updateCrop(next);
+  }, [updateGuides, updateCrop, zoom]);
 
   const endCropInteraction = useCallback(() => {
-    const current = cropSessionRef.current;
-    if (!current || !current.activeInteraction) {
+    const current = cropRef.current;
+    if (!current?.drag) {
       return false;
     }
     updateGuides([]);
-    updateCropSession({
-      ...current,
-      activeInteraction: null,
-    });
-    writePreviewToDocument(current);
+    updateCrop({ mode: current.mode, drag: null });
+    writePreviewToDocument(current.mode);
     return true;
-  }, [updateGuides, updateCropSession, writePreviewToDocument]);
+  }, [updateGuides, updateCrop, writePreviewToDocument]);
 
-  /** Drops the gesture in progress: crop mode stays, as it was before the press. */
+  /** Drops the drag in progress: crop mode stays, as it was before the press. */
   const cancelCropInteraction = useCallback(() => {
-    const current = cropSessionRef.current;
-    if (!current || !current.activeInteraction) {
+    const current = cropRef.current;
+    if (!current?.drag) {
       return false;
     }
-    const previewItem = current.activeInteraction.initialPreviewItem;
     updateGuides([]);
-    updateCropSession({
-      ...current,
-      previewItem,
-      fullImageItem: buildFullImageTransformItem(previewItem),
-      crop: previewItem.crop,
-      activeInteraction: null,
-    });
+    updateCrop({ mode: cancelCropDrag(current.mode, current.drag), drag: null });
     return true;
-  }, [updateGuides, updateCropSession]);
+  }, [updateGuides, updateCrop]);
+
+  // TEMPORARY, until E9 ports the hook tests that read it: crop mode in the
+  // shape the hook returned before E7.
+  const cropSession = useMemo(() => (crop ? toLegacyCropSession(crop.mode, crop.drag) : null), [crop]);
 
   return {
+    crop,
+    cropRef,
     cropSession,
-    cropSessionRef,
     startCropSession,
     commitCropSession,
-    cancelCropSession,
     beginCropResize,
     beginCropPan,
     beginCropFullResize,
