@@ -9,8 +9,8 @@
  * The rule uses one measurement, the height of the font's own "H", so the same
  * text sits at the same height whichever font it is set in. The font's ascent
  * and descent are left out on purpose: display fonts declare them loosely, and
- * the ink of accented capitals, which Pixi goes by, has nothing to do with
- * where unaccented text looks centred.
+ * the ink of accented capitals has nothing to do with where unaccented text
+ * looks centred.
  *
  * The canvas and the SVG export both take the baseline from here.
  */
@@ -32,13 +32,12 @@ export function capCentredBaseline(lineHeight: number, capHeight: number): numbe
 }
 
 /**
- * Distance from the top of a Pixi text to its first baseline
- * (`CanvasTextGenerator._renderTextToCanvas`): the ascent of the font as
- * `CanvasTextMetrics.measureFont` reports it, the ink of "|ÉqÅM", plus half of
+ * Distance from the top of a glyph run's texture to its first baseline: the
+ * ascent of the font, the ink of "|ÉqÅM" (`FONT_METRICS_TEXT`), plus half of
  * whatever the line box has left over once that ink's ascent and descent are
  * taken out. A line box shorter than the ink leaves the baseline at the ascent.
  */
-export function pixiFirstBaseline(ascent: number, descent: number, lineHeight: number): number {
+export function textureFirstBaseline(ascent: number, descent: number, lineHeight: number): number {
   return ascent + Math.max(0, (lineHeight - (ascent + descent)) / 2);
 }
 

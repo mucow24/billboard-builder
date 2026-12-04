@@ -28,7 +28,7 @@ describe('textStrokeOf', () => {
 });
 
 describe('strokedTextPlacement', () => {
-  it('moves the text back by half the stroke, which Pixi draws it further in by', () => {
+  it('moves the text back by half the stroke, which it is drawn further in by', () => {
     expect(strokedTextPlacement(0, 12, 1).offset).toBe(-6);
     expect(strokedTextPlacement(40, 5, 2).offset).toBe(-2.5);
   });

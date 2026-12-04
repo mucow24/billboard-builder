@@ -62,7 +62,7 @@ describe('textRasterGeometry', () => {
     expect(textRasterGeometry(contentOf({ text: '' }), RASTER)).toBeNull();
   });
 
-  it("starts where today's texture of the first run starts when the ink fits in it, sides in whole blocks of 16", () => {
+  it("starts where the texture of the first run starts when the ink fits in it, sides in whole blocks of 16", () => {
     // Ink from 2 px into the texture: inside it, with the spare texel.
     const content = bare(200, 40, { ink: { x: 2, y: 2, width: 200, height: 40 }, top: 3.3, baselineShift: 1.37 });
     for (const resolution of [1, 1.25, 1.875, 3]) {
@@ -76,14 +76,14 @@ describe('textRasterGeometry', () => {
     }
   });
 
-  it("holds today's texture, as `todayQuad`, so that a sprite can show exactly today's quad", () => {
+  it("holds the texture, as `textureQuad`, so that a sprite can show exactly that quad", () => {
     const geometry = textRasterGeometry(contentOf({ text: 'ab', align: 'center', width: 300 }), { ...RASTER, requestedResolution: 1.5 });
-    const quad = geometry?.todayQuad;
+    const quad = geometry?.textureQuad;
     expect(quad).not.toBeNull();
-    // Centred plain text: today's texture is as wide as the box's content.
+    // Centred plain text: the texture is as wide as the box's content.
     expect(quad?.width).toBeGreaterThanOrEqual(Math.ceil(300 * 0.9 * 1.5) - 2);
     expect((quad?.x ?? 0) + (quad?.width ?? 0)).toBeLessThanOrEqual(geometry?.width ?? 0);
-    expect(textRasterGeometry(contentOf({ text: 'a<b>b</b>' }), RASTER)?.todayQuad).toBeNull();
+    expect(textRasterGeometry(contentOf({ text: 'a<b>b</b>' }), RASTER)?.textureQuad).toBeNull();
   });
 
   it('grows up and left in whole blocks of 16 for an outline or a shadow, keeping the first run on its texels', () => {

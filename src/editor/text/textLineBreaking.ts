@@ -1,5 +1,5 @@
 /**
- * Where a line of text breaks and what a line ends in, as Pixi has it. Plain
+ * Where a line of text breaks and what a line ends in. Plain
  * text (`textMeasurement`), rich text (`richTextLayout`) and the SVG export
  * (`io/svg/svgText`) all go by these, so that each wraps and trims lines as the
  * canvas does, and tagging a text does not re-wrap it.
@@ -7,11 +7,10 @@
 import type { TextCanvasItem } from '../document/documentTypes';
 
 /**
- * The spaces Pixi breaks lines at, by character code (`BREAKING_SPACES` in
- * pixi.js `scene/text/canvas/utils/textTokenization`); it also takes them off
- * the end of every line. No-break spaces (U+00A0, U+2007, U+202F) are not among
- * them: Pixi keeps the words on either side together, and leaves the space on
- * the line, where it keeps its width.
+ * The spaces a line breaks at, by character code; they are also taken off the
+ * end of every line. No-break spaces (U+00A0, U+2007, U+202F) are not among
+ * them: the words on either side stay together, and the space stays on the
+ * line, where it keeps its width.
  */
 export const BREAKING_SPACES: ReadonlySet<number> = new Set([
   0x0009, // tab
@@ -31,8 +30,7 @@ export const BREAKING_SPACES: ReadonlySet<number> = new Set([
 ]);
 
 /**
- * The characters Pixi starts a new line at, by character code (`NEWLINES` in
- * pixi.js `scene/text/canvas/utils/textTokenization`). A carriage return
+ * The characters a new line starts at, by character code. A carriage return
  * followed by a line feed is one line break.
  */
 const NEWLINES: ReadonlySet<number> = new Set([
@@ -43,8 +41,7 @@ const CARRIAGE_RETURN = String.fromCharCode(0x000d);
 const LINE_FEED = String.fromCharCode(0x000a);
 
 /**
- * The characters Pixi may break a line after, by character code
- * (`BREAK_AFTER_CHARS` in pixi.js `scene/text/canvas/utils/textTokenization`).
+ * The characters a line may break after, by character code.
  */
 const BREAK_AFTER_CHARS: ReadonlySet<number> = new Set([
   0x002d, // hyphen-minus
@@ -65,14 +62,13 @@ function isNewline(text: string | undefined): boolean {
 }
 
 /**
- * Split a text into the tokens Pixi wraps (`tokenize` in pixi.js
- * `scene/text/canvas/utils/textTokenization`): each breaking space and each
- * line break on its own, a carriage return followed by a line feed being one,
+ * Split a text into the tokens lines are broken between: each breaking space
+ * and each line break on its own, a carriage return followed by a line feed being one,
  * and the text between them, which is also split after each hyphen or dash that
  * has more of the word behind it. "Double-click" is "Double-" and "click", so a
  * line can end at the hyphen. The tokens, joined, are the text.
  */
-export function tokenizeLikePixi(text: string): string[] {
+export function tokenize(text: string): string[] {
   const tokens: string[] = [];
   let word = '';
   for (let index = 0; index < text.length; index += 1) {
@@ -99,16 +95,16 @@ export function tokenizeLikePixi(text: string): string[] {
   return tokens;
 }
 
-/** What a token from `tokenizeLikePixi` is to the line breaker. */
-export type PixiTokenKind = 'newline' | 'space' | 'word';
+/** What a token from `tokenize` is to the line breaker. */
+export type TokenKind = 'newline' | 'space' | 'word';
 
-export function pixiTokenKind(token: string): PixiTokenKind {
+export function tokenKind(token: string): TokenKind {
   if (isNewline(token)) return 'newline';
   if (isBreakingSpace(token)) return 'space';
   return 'word';
 }
 
-/** The two widths of a text, letter spacing left out, that Pixi wraps it by. */
+/** The two widths of a text, letter spacing left out, that it is wrapped by. */
 export interface TextWidths {
   /** How far the text advances the pen: canvas `measureText(text).width`. */
   advance: number;
@@ -117,60 +113,56 @@ export interface TextWidths {
 }
 
 /**
- * How much of a line Pixi's `wordWrap` takes a token of `graphemeCount`
- * graphemes to fill, given its widths. As in `CanvasTextMetrics._measureText`
- * it is the larger of the advance and the ink width, so a word whose last letter
- * leans past its advance takes up its ink, plus the letter spacing between its
- * graphemes, which is added only to a token that advances at all; `wordWrap`
- * adds one more letter spacing, after the last grapheme.
+ * How much of a line a token of `graphemeCount` graphemes takes up, given its
+ * widths: the larger of the advance and the ink width, so a word whose last
+ * letter leans past its advance takes up its ink, plus the letter spacing
+ * between its graphemes, which is added only to a token that advances at all,
+ * and one more letter spacing, after the last grapheme.
  */
-export function pixiTokenWidth(widths: TextWidths, graphemeCount: number, letterSpacing: number): number {
+export function tokenWidth(widths: TextWidths, graphemeCount: number, letterSpacing: number): number {
   const between = widths.advance > 0 ? (graphemeCount - 1) * letterSpacing : 0;
   return Math.max(widths.advance, widths.ink) + between + letterSpacing;
 }
 
-/** What `breakLinesLikePixi` returns. */
-export interface PixiWrap<T = string> {
-  /** The lines Pixi draws, each a list of tokens. */
+/** What `breakLines` returns. */
+export interface Wrap<T = string> {
+  /** The lines the canvas draws, each a list of tokens. */
   lines: T[][];
   /**
-   * The tokens of the last paragraph when the text has a line break before it,
-   * the paragraph has nothing on it but spaces, and Pixi therefore drew no line
-   * for it (it drops such a last line); otherwise null.
+   * The tokens of the last paragraph when the text has a line break before it
+   * and the paragraph has nothing on it but spaces, so that the canvas draws no
+   * line for it (such a last line is dropped); otherwise null.
    */
   blankLastParagraph: T[] | null;
 }
 
 /**
- * Break a text, cut into Pixi's tokens (`tokenizeLikePixi`), into the lines the
- * canvas draws, each a list of tokens. This is a port of Pixi's `wordWrap`
- * (pixi.js `scene/text/canvas/utils/wordWrap`) for the style the canvas drew
- * text with before it drew text itself: `whiteSpace: 'pre'` and no
- * `breakWords`. It no longer follows Pixi: it is the document format's rule
- * for where lines break, frozen by the corpus of `textLineBreaking.test.ts`.
+ * Break a text, cut into tokens (`tokenize`), into the lines the canvas draws,
+ * each a list of tokens. It is the document format's rule for where lines
+ * break, frozen by the corpus of `textLineBreaking.test.ts`.
  *
  * The tokens may be anything that `kindOf` can tell apart; `widthOf` gives how
- * much of a line a token takes up, letter spacing included (`pixiTokenWidth`).
+ * much of a line a token takes up, letter spacing included (`tokenWidth`).
  * A line may run to `contentWidth` plus one letter spacing, so it fits when it
  * fits as drawn, spacing between all its graphemes included.
  *
- * A line keeps the spaces it ends with (Pixi takes them off before it measures
- * and draws it, and so must callers), except one that would have run past the
- * box: Pixi drops those, as it drops the spaces a wrapped line would start with.
+ * A line keeps the spaces it ends with (they are taken off before the line is
+ * measured and drawn, which callers do), except one that would have run past
+ * the box: those are dropped, as are the spaces a wrapped line would start with.
  */
-export function breakLinesLikePixi<T>(
+export function breakLines<T>(
   tokens: Iterable<T>,
   contentWidth: number,
   letterSpacing: number,
-  kindOf: (token: T) => PixiTokenKind,
+  kindOf: (token: T) => TokenKind,
   widthOf: (token: T) => number,
-): PixiWrap<T> {
+): Wrap<T> {
   const wrapWidth = contentWidth + letterSpacing;
   const lines: T[][] = [];
   let line: T[] = [];
   let width = 0;
-  // Under `whiteSpace: 'pre'` a paragraph keeps the spaces it starts with; a
-  // line that wrapping starts does not.
+  // A paragraph keeps the spaces it starts with; a line that wrapping starts
+  // does not.
   let canPrependSpaces = true;
   // For `blankLastParagraph`: whether a line break came before the paragraph
   // being laid out, and whether wrapping has ended a line inside it.
@@ -192,10 +184,10 @@ export function breakLinesLikePixi<T>(
       continue;
     }
 
-    const tokenWidth = widthOf(token);
-    if (tokenWidth > wrapWidth) {
-      // Wider than the box: a line of its own, as Pixi breaks no word here. Even
-      // a line break right after it then starts an empty line.
+    const taken = widthOf(token);
+    if (taken > wrapWidth) {
+      // Wider than the box: a line of its own, as no word is broken. Even a
+      // line break right after it then starts an empty line.
       if (line.length > 0) endLine();
       lines.push([token]);
       canPrependSpaces = false;
@@ -203,18 +195,18 @@ export function breakLinesLikePixi<T>(
       continue;
     }
 
-    if (tokenWidth + width > wrapWidth) {
+    if (taken + width > wrapWidth) {
       canPrependSpaces = false;
       endLine();
       paragraphHasLine = true;
     }
     if (line.length > 0 || kind !== 'space' || canPrependSpaces) {
       line.push(token);
-      width += tokenWidth;
+      width += taken;
     }
   }
 
-  // Pixi keeps the last line only if there is more on it than spaces, so text
+  // The last line is kept only if there is more on it than spaces, so text
   // that ends in a line break has no empty line after it; and text with nothing
   // to draw is one empty line.
   const blankLastLine = line.every((token) => kindOf(token) === 'space');
@@ -227,14 +219,14 @@ export function breakLinesLikePixi<T>(
 
 /**
  * The lines the app lays a text out in: the lines the canvas draws
- * (`breakLinesLikePixi`), and one difference on purpose. A line break at the end
- * of the text, followed by nothing but spaces, still starts a line, a blank one
- * that Pixi does not draw. The measured height counts it, so middle- and
+ * (`breakLines`), and one difference on purpose. A line break at the end of the
+ * text, followed by nothing but spaces, still starts a line, a blank one that
+ * the canvas does not draw. The measured height counts it, so middle- and
  * bottom-aligned text that ends in a line break sits that blank line higher, as
  * it always has, and the box keeps room for it. Plain text (`layoutWrappedText`)
  * and tagged text (`layoutRichText`) both take their lines from here.
  */
-export function withBlankLastParagraph<T>({ lines, blankLastParagraph }: PixiWrap<T>): T[][] {
+export function withBlankLastParagraph<T>({ lines, blankLastParagraph }: Wrap<T>): T[][] {
   return blankLastParagraph ? [...lines, blankLastParagraph] : lines;
 }
 
@@ -264,10 +256,9 @@ export function textBlockTop(
 /**
  * Left end of a line `lineWidth` wide, from the left of the item's box: after
  * the padding, and further right where the item's alignment puts it in
- * `alignWidth`. Pixi aligns lines inside the box, or inside the widest line when
- * one does not fit the box (`alignWidth` in
- * `CanvasTextGenerator._renderTextToCanvas`), so `alignWidth` is the larger of
- * the content width and the widest line.
+ * `alignWidth`. Lines are aligned inside the box, or inside the widest line
+ * when one does not fit the box, so `alignWidth` is the larger of the content
+ * width and the widest line.
  */
 export function alignedLineLeft(
   item: Pick<TextCanvasItem, 'padding' | 'align'>,

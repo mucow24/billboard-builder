@@ -1,12 +1,10 @@
 /**
- * Split a text the way Pixi does before it draws character by character
- * (`CanvasTextMetrics.graphemeSegmenter`): into what a reader sees as one
- * character, where the browser can tell, into code points otherwise.
+ * Split a text the way the canvas does before it draws character by character:
+ * into what a reader sees as one character, where the browser can tell, into
+ * code points otherwise.
  *
- * Pixi adds letter spacing once per grapheme, both when it measures a text
- * (`CanvasTextMetrics._measureText`) and when it draws one
- * (`CanvasTextGenerator._drawLetterSpacing`), so anything that reproduces its
- * layout counts graphemes with this, not UTF-16 units or code points. An emoji
+ * Letter spacing is added once per grapheme, both when a text is measured and
+ * when it is drawn, so anything that reproduces the layout counts graphemes with this, not UTF-16 units or code points. An emoji
  * with a skin tone, or a family of joined emoji, is one grapheme.
  */
 export function graphemes(text: string): string[] {
@@ -38,9 +36,8 @@ export interface GraphemePen {
  * keeps the kerning, plus the spacing. `widthOf` measures a text in the line's
  * font, letter spacing left out (`TextMeasure.measureWidth`).
  *
- * The advances are worked out exactly as Pixi works them out, and the drawing
- * adds them to the pen one by one as Pixi does, so that every grapheme lands on
- * the same fraction of a texel. The SVG export places glyphs per code point
+ * The drawing adds the advances to the pen one by one, in this order, so that
+ * every grapheme lands on the same fraction of a texel as it always has. The SVG export places glyphs per code point
  * instead (`outlineText`); at the start of every grapheme the two agree.
  */
 export function graphemePenOffsets(

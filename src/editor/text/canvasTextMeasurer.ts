@@ -36,7 +36,7 @@ const drawn = (font: string, sample: string): Uint8ClampedArray | null => {
 };
 
 /**
- * Canvas-2D backed measurer — the SAME engine Pixi rasterizes text with, so widths
+ * Canvas-2D backed measurer — the SAME engine the text rasteriser draws with, so widths
  * (kerning included) match what's on screen by construction, and the baseline
  * comes from the function the canvas places its text by. Throws where there is
  * no 2D context to measure with. The app measures with one of these,

@@ -115,7 +115,7 @@ describe('rasteriseText', () => {
     expect(set('miterLimit')).toContain(10);
   });
 
-  it("fills each line at Pixi's pen in px of the run's texture, under the resolution and whole texels", () => {
+  it("fills each line at its pen in px of the run's texture, under the resolution and whole texels", () => {
     const { content, resolution } = FIXTURES[1];
     const recording = createRasterRecording();
     const geometry = rasteriseText(content, raster(resolution), recording.context, recording.env);
@@ -149,7 +149,7 @@ describe('rasteriseText', () => {
         event.transform.forEach((value, index) => expect(value).toBeCloseTo(itemTransform[index], 9));
       }
       for (const event of eventsNamed(recording.events, 'fillText')) {
-        // Whole texels: the glyphs keep the fractions of a texel of today's texture.
+        // Whole texels: the glyphs keep the fractions of a texel of the run's texture.
         expect(Number.isInteger(event.transform[4])).toBe(true);
         expect(Number.isInteger(event.transform[5])).toBe(true);
       }
@@ -170,7 +170,7 @@ describe('rasteriseText', () => {
     const alpha = main.slice(0, composite).filter((event) => event.name === 'globalAlpha').pop();
     expect(alpha?.args[0]).toBeCloseTo(128 / 255);
     expect(main.findIndex((event) => event.name === 'fillText')).toBeGreaterThan(composite);
-    // Stroked in the outline's own texture, as Pixi's outline text is.
+    // Stroked in the outline's own texture.
     const run = content.runs[0];
     const frame = textRunFrame(run, resolution, 6);
     expect(eventsNamed(layer, 'strokeText')[0].args).toEqual([run.lines[0].draws[0].text, ...Object.values(textLinePen(run, run.lines[0], frame))]);

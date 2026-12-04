@@ -135,7 +135,7 @@ export interface TextRasterGeometry {
   anchor: { x: number; y: number };            // texel where the first run's texture starts
   glyphBaselineOffset: number;                 // snap(shift) - shift of the first run, px
   inkBounds: TextRasterBox;                    // content.ink grown by the shadow's reach
-  todayQuad: TexelRect | null;                 // today's texture of plain text, in this canvas's texels
+  textureQuad: TexelRect | null;               // the texture of plain text, in this canvas's texels
 }
 
 export function textRasterInput(item: TextCanvasItem, layout: TextLayout, measure: TextMeasure, outline: TextRasterOutline): TextRasterContent;
@@ -154,7 +154,7 @@ the compiler checks that a real context is one. `null` from geometry and drawing
 
 **Measuring (`TextMeasure`).** It gains one required member, `measureInk(item, text): TextInk`
 (the four actualBoundingBox values of the canvas's `measureText`), implemented in `canvasTextMeasurer` and the fake.
-From it come Pixi's ascent and descent of `PIXI_METRICS_TEXT` (`|ÉqÅM`), the cap height, the ink of
+From it come Pixi's ascent and descent of `FONT_METRICS_TEXT` (`|ÉqÅM`), the cap height, the ink of
 every draw, and the overhangs that give today's padding (`measureInkOverhang`,
 `rasterPaddingForOverhang`). `canvasTextMeasurer` keeps no cache of it, so there is nothing to
 invalidate; the stage's subscription that cleared Pixi's metrics was deleted in A7.
@@ -277,7 +277,7 @@ is drawn after the source is made (or the source is given resolution 1 and the s
 is what A7's `drawTextRaster` does).
 
 **The quad.** The texture can show the whole canvas (all ink, nothing cut at the old texture's
-edge) or, for plain text, exactly today's quad: `todayQuad` is today's texture in the canvas's
+edge) or, for plain text, exactly today's quad: `textureQuad` is today's texture in the canvas's
 texels, a frame for the texture. Which one the stage shows was to be decided by the Export > PNG
 check in `docs/spikes/a6-proof.md`; the planning session chose the whole canvas, and A7 shows it.
 
@@ -333,7 +333,7 @@ Mipmaps on canvases that are not powers of two assume WebGL2 (`TextureSource.def
    Chrome blurs a text shadow differently from an image shadow at a small blur, and the two treat
    a fractional offset differently. Decided: plain text casts from the glyphs (above); the limit
    of 18 stands for the silhouette route. Measured on the new route, every shadow class is within its limit
-   (plain blurred 6, outline with shadow 2, see-through 3, overlap 5, tagged 7 at resolution 6). Export with the frame set to `todayQuad` is within 2/255 rotated and 7/255
+   (plain blurred 6, outline with shadow 2, see-through 3, overlap 5, tagged 7 at resolution 6). Export with the frame set to `textureQuad` is within 2/255 rotated and 7/255
    minified (limits 1 and 3), with or without the texels outside the quad cleared; with our quad,
    which ships, up to 73/255 at quad edges and 51 minified.
 5. **The area cap is per canvas**, confirmed by the planning session: no working canvas is larger

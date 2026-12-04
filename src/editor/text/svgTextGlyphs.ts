@@ -6,11 +6,11 @@ import type { GlyphPathStyle, OutlineFont, SubstituteGlyph, TextSubstitutions } 
  * The glyphs a font substitutes in a line, as the canvas draws that line: one
  * entry per character (code point), null where there are none at all.
  *
- * With letter spacing 0, Pixi draws a line with one `fillText`, so the browser
- * shapes it as a whole and neighbouring characters can join (ligatures). With
- * any other letter spacing Pixi draws each character with a `fillText` of its
- * own, so a character only gets what the font does to it standing alone.
- * (`CanvasTextGenerator._drawLetterSpacing`, Pixi 8.)
+ * With letter spacing 0, the canvas draws a line with one `fillText`, so the
+ * browser shapes it as a whole and neighbouring characters can join
+ * (ligatures). With any other letter spacing it draws each character with a
+ * `fillText` of its own, so a character only gets what the font does to it
+ * standing alone.
  */
 export function lineSubstitutions(font: OutlineFont, line: string, letterSpacing: number): TextSubstitutions | null {
   if (letterSpacing === 0) return font.substitutions(line);

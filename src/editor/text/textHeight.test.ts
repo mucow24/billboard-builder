@@ -163,9 +163,9 @@ describe('text measurement', () => {
     expect(paddedHeight).toBe(baseHeight - 30);
   });
 
-  // Pixi takes a word to be as wide as its ink where that reaches past its
-  // advance, as an italic's last letter does. Here "leaf" advances 40px and its
-  // ink is 46px wide: "leaf leaf" is 102px wide to Pixi, 90px by advance.
+  // A word is as wide as its ink where that reaches past its advance, as an
+  // italic's last letter does. Here "leaf" advances 40px and its ink is 46px
+  // wide: "leaf leaf" is 102px wide to the line breaker, 90px by advance.
   it('wraps a word by its ink where that is wider than its advance', () => {
     const measure = measureOf((text) => ({
       width: text.length * 10,

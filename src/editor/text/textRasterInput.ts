@@ -1,17 +1,15 @@
 /**
  * A text item and its layout (`layoutText`) as the text rasteriser's content
- * (`TextRasterContent`): its glyph runs with the pens today's Pixi texts draw
- * them at, the paints, outline, shadow, underlines and strikethroughs, and the
+ * (`TextRasterContent`): its glyph runs with the pens they are drawn at, the paints, outline, shadow, underlines and strikethroughs, and the
  * box all of its ink stays inside. Nothing here depends on the resolution;
  * `textRasterGeometry` and `rasteriseText` take it from there.
  *
- * Every run stands for one of today's Pixi texts (`PixiItemLayer`): all of
- * plain text, or one fragment of tagged text. What Pixi works out for such a
- * text is worked out here the way Pixi does it, from the same measurements
- * (`TextMeasure`): its ascent from the ink of "|ÉqÅM", its line height and the
- * shift that centres the font in it, each line's alignment, the steps of a
- * letter-spaced line, and the padding its texture gets (`measureInkOverhang`),
- * which places the texture on the texel grid.
+ * Every run is all of plain text, or one fragment of tagged text, with a texture
+ * of its own that places it on the texel grid. Each is worked out from the
+ * measurements (`TextMeasure`): its ascent from the ink of "|ÉqÅM", its line
+ * height and the shift that centres the font in it, each line's alignment, the
+ * steps of a letter-spaced line, and the padding its texture gets
+ * (`measureInkOverhang`).
  *
  * Like `layoutText`, it reads the font registry through the font declaration
  * (`getRenderableCanvasFontDeclaration`): the raster key counts the typeface's
@@ -23,7 +21,7 @@ import { getRenderableCanvasFontDeclaration } from '../fonts/fontStyles';
 import { outlineBox } from './contourOutline';
 import { graphemePenOffsets, graphemes } from './graphemes';
 import type { TextLayout } from './layoutText';
-import { capCentredBaseline, capHeightOf, pixiFirstBaseline } from './textBaseline';
+import { capCentredBaseline, capHeightOf, textureFirstBaseline } from './textBaseline';
 import type { TextDecorationBox } from './textDecoration';
 import {
   INK_MARGIN_PER_FONT_SIZE,
@@ -32,7 +30,7 @@ import {
   rasterPaddingForOverhang,
 } from './textInkOverhang';
 import type { RasterShadow, RasterTextLayout, TextRunMetrics } from './textInkOverhang';
-import { richTextRunItem, wrapLikePixi } from './textMeasurement';
+import { richTextRunItem, wrapText } from './textMeasurement';
 import { resolveTextPaint } from './textPaint';
 import type { ResolvedTextPaint } from './textPaint';
 import type {
@@ -51,16 +49,16 @@ import type {
 import type { TextMeasure } from './types';
 
 /**
- * Decision 14, off: glyph gradients are painted with opaque stops, as Pixi
- * paints them today (its text gradients drop the stops' alpha), while the
- * gradients of underlines and strikethroughs keep it. On, glyph stops keep
+ * Decision 14, off: glyph gradients are painted with opaque stops, as they were
+ * before the text rasteriser, while the gradients of underlines and
+ * strikethroughs keep the stops' alpha. On, glyph stops keep
  * their alpha too. Turning it on changes saved documents with see-through
  * glyph gradients; it is the owner's to flip.
  */
 export const TEXT_GRADIENT_STOP_ALPHA = false;
 
-/** Pixi's `CanvasTextMetrics.METRICS_STRING + BASELINE_SYMBOL` ("|ÉqÅM"): the ink it takes a font's ascent and descent from. */
-export const PIXI_METRICS_TEXT = String.fromCharCode(0x7c, 0xc9, 0x71, 0xc5, 0x4d);
+/** "|ÉqÅM": the text whose ink gives a font's ascent and descent (`textureFirstBaseline`). */
+export const FONT_METRICS_TEXT = String.fromCharCode(0x7c, 0xc9, 0x71, 0xc5, 0x4d);
 
 /** The capital whose ink measures the cap height (see `textBaseline`). */
 const CAP_HEIGHT_GLYPH = 'H';
@@ -85,22 +83,22 @@ function rasterPaint(paint: ResolvedTextPaint, stopAlpha: boolean): TextRasterPa
   return { kind: 'linear', from: paint.from, to: paint.to, start: stop(paint.start), end: stop(paint.end) };
 }
 
-/** The ascent and descent Pixi places a font's lines by (`CanvasTextMetrics.measureFont`, `measureText`). */
-interface PixiFont {
+/** The ascent and descent a run's texture places the font's lines by. */
+interface FontMetrics {
   ascent: number;
   descent: number;
   fontSize: number;
 }
 
-function pixiFont(item: TextCanvasItem, measure: TextMeasure): PixiFont {
-  const ink = measure.measureInk(item, PIXI_METRICS_TEXT);
+function fontMetricsOf(item: TextCanvasItem, measure: TextMeasure): FontMetrics {
+  const ink = measure.measureInk(item, FONT_METRICS_TEXT);
   // A font that measures as nothing counts as all ascent.
   if (ink.ascent + ink.descent === 0) return { ascent: item.fontSize, descent: 0, fontSize: item.fontSize };
   return { ascent: ink.ascent, descent: ink.descent, fontSize: ink.ascent + ink.descent };
 }
 
-/** The width Pixi aligns a line by (`CanvasTextMetrics._measureText`): its advance or its ink, whichever is wider, with the letter spacing. */
-function pixiLineWidth(item: TextCanvasItem, text: string, measure: TextMeasure): number {
+/** The width a line is aligned by: its advance or its ink, whichever is wider, with the letter spacing. */
+function lineAlignWidth(item: TextCanvasItem, text: string, measure: TextMeasure): number {
   let advance = measure.measureWidth(item, text);
   let ink = measure.measureInkWidth(item, text);
   if (advance > 0) {
@@ -111,7 +109,7 @@ function pixiLineWidth(item: TextCanvasItem, text: string, measure: TextMeasure)
   return Math.max(advance, ink);
 }
 
-/** How far Pixi moves a line right to align it (`CanvasTextGenerator._getAlignmentOffset`). */
+/** How far a line is moved right to align it. */
 function alignmentOffset(lineWidth: number, alignWidth: number, align: string): number {
   if (align === 'right') return alignWidth - lineWidth;
   if (align === 'center') return (alignWidth - lineWidth) / 2;
@@ -124,8 +122,8 @@ function drawsOf(item: TextCanvasItem, text: string, measure: TextMeasure): Text
   return graphemePenOffsets(text, item.letterSpacing, (part) => measure.measureWidth(item, part));
 }
 
-/** Today's text shadow as Pixi's text style has it (angle and distance), or null without one (`pixiDropShadowOf`). */
-function textShadowOf(item: TextCanvasItem): (TextRasterShadow & { pixi: RasterShadow; distance: number }) | null {
+/** The item's text shadow, and the same as an angle and a distance, which the texture grows by; null without one. */
+function textShadowOf(item: TextCanvasItem): (TextRasterShadow & { cast: RasterShadow; distance: number }) | null {
   const s = item.shadow;
   const paint = s ? shadowPaintOf(s) : null;
   if (!s || !paint || !(s.blur > 0 || s.offsetX !== 0 || s.offsetY !== 0) || !(paint.alpha > 0)) return null;
@@ -136,30 +134,29 @@ function textShadowOf(item: TextCanvasItem): (TextRasterShadow & { pixi: RasterS
     offsetX: s.offsetX,
     offsetY: s.offsetY,
     blur: s.blur,
-    pixi: { offsetX: Math.cos(angle) * distance, offsetY: Math.sin(angle) * distance, blur: s.blur },
+    cast: { offsetX: Math.cos(angle) * distance, offsetY: Math.sin(angle) * distance, blur: s.blur },
     distance,
   };
 }
 
-/** One of today's Pixi texts, as `measureTextRasterPadding` sees it. */
-interface PixiText {
+/** The text of one run, as its texture is measured. */
+interface RunText {
   item: TextCanvasItem;
   lines: string[];
   lineWidths: number[];
-  font: PixiFont;
+  font: FontMetrics;
   lineHeight: number;
   align: 'left' | 'center' | 'right';
-  wordWrap: boolean;
-  wordWrapWidth: number;
+  wraps: boolean;
+  wrapWidth: number;
 }
 
 /**
- * The size Pixi measures `text` at with an outline `strokeWidth` wide and a
- * shadow `shadowDistance` from it (`CanvasTextMetrics.measureText`), and the
- * padding it then gets (`measureTextRasterPadding`).
+ * The size of the texture of `text` with an outline `strokeWidth` wide and a
+ * shadow `shadowDistance` from it, and the padding it then gets.
  */
-function pixiTexture(
-  text: PixiText,
+function runTexture(
+  text: RunText,
   strokeWidth: number,
   shadow: RasterShadow | undefined,
   shadowDistance: number,
@@ -167,7 +164,7 @@ function pixiTexture(
 ): { width: number; height: number; room: number } {
   const maxLineWidth = Math.max(0, ...text.lineWidths);
   const alignWidth =
-    text.wordWrap && text.align !== 'left' ? Math.max(maxLineWidth, text.wordWrapWidth) : maxLineWidth;
+    text.wraps && text.align !== 'left' ? Math.max(maxLineWidth, text.wrapWidth) : maxLineWidth;
   const width = alignWidth + strokeWidth + shadowDistance;
   const height =
     Math.max(text.lineHeight, text.font.fontSize + strokeWidth) +
@@ -193,8 +190,8 @@ function pixiTexture(
     width,
     height,
     align: text.align,
-    wordWrap: text.wordWrap,
-    wordWrapWidth: text.wordWrapWidth,
+    wraps: text.wraps,
+    wrapWidth: text.wrapWidth,
     letterSpacing: text.item.letterSpacing,
     strokeWidth,
   };
@@ -241,7 +238,7 @@ export function textRasterInput(
     ? { color: shadowed.color, offsetX: shadowed.offsetX, offsetY: shadowed.offsetY, blur: shadowed.blur }
     : null;
 
-  // Pixi reads a line height of 0 as "the font's own"; the stage gives it the smallest that is not.
+  // A line height of 0 would read as "the font's own": the smallest that is not stands for it.
   const lineHeight = item.fontSize * item.lineHeight || Number.EPSILON;
   const capHeight = capHeightOf(
     { actualBoundingBoxAscent: measure.measureInk(item, CAP_HEIGHT_GLYPH).ascent },
@@ -258,7 +255,7 @@ export function textRasterInput(
   /** A run of `runItem`, with the ink of its draws added to `ink`. */
   const addRun = (
     runItem: TextCanvasItem,
-    text: PixiText,
+    text: RunText,
     placement: { left: number; snapLeft: boolean; top: number },
     lines: TextRasterLine[],
     paint: TextRasterPaint,
@@ -267,15 +264,15 @@ export function textRasterInput(
     const { font } = text;
     const lineShift = lineHeight - font.fontSize < 0 ? 0 : (lineHeight - font.fontSize) / 2;
     const baselineShift =
-      capCentredBaseline(lineHeight, capHeight) - pixiFirstBaseline(font.ascent, font.descent, lineHeight);
-    const fill = pixiTexture(
+      capCentredBaseline(lineHeight, capHeight) - textureFirstBaseline(font.ascent, font.descent, lineHeight);
+    const fill = runTexture(
       text,
       0,
-      fillShadow ? shadowed?.pixi : undefined,
+      fillShadow ? shadowed?.cast : undefined,
       fillShadow ? (shadowed?.distance ?? 0) : 0,
       measure,
     );
-    const strokeRoom = stroke ? pixiTexture(text, strokeWidth, undefined, 0, measure).room : null;
+    const strokeRoom = stroke ? runTexture(text, strokeWidth, undefined, 0, measure).room : null;
 
     // The ink of every draw, from where the run is placed: its left, and the
     // top of its line box moved down by the baseline shift.
@@ -322,12 +319,12 @@ export function textRasterInput(
   let texture: TextRasterContent['texture'] = null;
 
   if (layout.rule === 'plain') {
-    // Pixi draws no line for a blank last paragraph, which the layout counts.
+    // No line is drawn for a blank last paragraph, which the layout counts.
     let count = layout.lines.length;
     const last = layout.lines[count - 1];
     if (count > 1 && last.fragments.length === 0) {
       const widths = (text: string) => ({ advance: measure.measureWidth(item, text), ink: measure.measureInkWidth(item, text) });
-      if (wrapLikePixi(item, contentWidth, widths).blankLastParagraph !== null) count -= 1;
+      if (wrapText(item, contentWidth, widths).blankLastParagraph !== null) count -= 1;
     }
     const drawn = layout.lines.slice(0, count);
     if (drawn.some((line) => line.fragments.length > 0)) {
@@ -338,20 +335,20 @@ export function textRasterInput(
         if (!fragment) return [];
         return [{ index, offset: alignmentOffset(line.width, alignWidth, item.align), draws: drawsOf(item, fragment.text, measure) }];
       });
-      const pixiText: PixiText = {
+      const runText: RunText = {
         item,
         lines: drawn.map((line) => line.fragments[0]?.text ?? ''),
         lineWidths,
-        font: pixiFont(item, measure),
+        font: fontMetricsOf(item, measure),
         lineHeight,
-        align: item.align as PixiText['align'],
-        wordWrap: true,
-        wordWrapWidth: contentWidth,
+        align: item.align as RunText['align'],
+        wraps: true,
+        wrapWidth: contentWidth,
       };
       // Without an outline, the shadow is cast inside the fill's own texture, which grows for it.
       texture = addRun(
         item,
-        pixiText,
+        runText,
         { left: item.padding.left, snapLeft: false, top: layout.lines[0].top },
         lines,
         rasterPaint(resolveTextPaint(item, null, itemBox), TEXT_GRADIENT_STOP_ALPHA),
@@ -376,12 +373,12 @@ export function textRasterInput(
           {
             item: runItem,
             lines: [fragment.text],
-            lineWidths: [pixiLineWidth(runItem, fragment.text, measure)],
-            font: pixiFont(runItem, measure),
+            lineWidths: [lineAlignWidth(runItem, fragment.text, measure)],
+            font: fontMetricsOf(runItem, measure),
             lineHeight,
             align: 'left',
-            wordWrap: false,
-            wordWrapWidth: contentWidth,
+            wraps: false,
+            wrapWidth: contentWidth,
           },
           { left: line.left + fragment.x, snapLeft: true, top: line.top },
           [{ index: 0, offset: 0, draws: drawsOf(runItem, fragment.text, measure) }],
@@ -395,7 +392,7 @@ export function textRasterInput(
   const decorations: TextRasterRect[] = layout.decorations.map((rect) => {
     const paint = rect.paint ? resolveTextPaint(item, rect.paint, rect.paintBox) : resolveTextPaint(item, null, itemBox);
     ink.box = union(ink.box, grown(rect, halfStroke));
-    // Decoration gradients keep their stops' alpha, as Pixi's Graphics do.
+    // Decoration gradients keep their stops' alpha.
     return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, paint: rasterPaint(paint, true) };
   });
 
@@ -411,7 +408,7 @@ export function textRasterInput(
     decorations,
     stroke,
     shadow,
-    // Plain text casts its blurred shadow from the glyphs, tagged and decorated text once from all of its ink: as today.
+    // Plain text casts its blurred shadow from the glyphs, tagged and decorated text once from all of its ink: as before A7.
     shadowCast: layout.rule === 'plain' ? 'glyphs' : 'silhouette',
     ink: runs.length > 0 && ink.box ? grown(ink.box, INK_MARGIN_PX + INK_MARGIN_PER_FONT_SIZE * item.fontSize) : null,
     texture: layout.rule === 'plain' ? texture : null,
