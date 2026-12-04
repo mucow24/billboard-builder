@@ -59,16 +59,36 @@ function unreadableFileError(file: File) {
   return new Error(`“${file.name}” could not be read.`);
 }
 
+/**
+ * How long an imported image may fire neither load nor error before the import
+ * fails. The same as the canvas's `IMAGE_LOAD_DEADLINE_MS` (image store), which
+ * this layer may not import.
+ */
+export const IMPORT_IMAGE_LOAD_DEADLINE_MS = 10_000;
+
 function getImageDimensions(file: File, src: string): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
     const image = new Image();
+    const settle = () => {
+      clearTimeout(deadline);
+      image.onload = null;
+      image.onerror = null;
+    };
+    const deadline = setTimeout(() => {
+      settle();
+      reject(new Error(`“${file.name}” did not finish loading within ${IMPORT_IMAGE_LOAD_DEADLINE_MS / 1000} s.`));
+    }, IMPORT_IMAGE_LOAD_DEADLINE_MS);
     image.onload = () => {
+      settle();
       resolve({
         width: image.naturalWidth,
         height: image.naturalHeight,
       });
     };
-    image.onerror = () => reject(new Error(`“${file.name}” is not an image the browser can open.`));
+    image.onerror = () => {
+      settle();
+      reject(new Error(`“${file.name}” is not an image the browser can open.`));
+    };
     image.src = src;
   });
 }
