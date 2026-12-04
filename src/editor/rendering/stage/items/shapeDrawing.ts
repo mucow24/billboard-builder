@@ -1,29 +1,17 @@
-import { FillGradient, Matrix, type Graphics } from 'pixi.js';
+import { FillGradient, Matrix, type Graphics, type Texture } from 'pixi.js';
 
 import { computeGradientTextureMatrix } from '../../../geometry/gradientGeometry';
 import type { ShapeDrawing, ShapeFill, ShapeOutline } from '../../../geometry/shapeDrawing';
+import { GRADIENT_TEXTURE_SIZE, gradientOptions } from './useGradientStrip';
 
-/** Length in texels of the colour strip a gradient is sampled from (Pixi's default). */
-const GRADIENT_TEXTURE_SIZE = 256;
-
-/** A gradient fill as Pixi draws it, in the shape's own box. */
-function buildPixiGradient(fill: ShapeFill & { type: 'gradient' }): FillGradient {
-  // Pixi mirrors a gradient whose line runs right-and-up or left-and-down
-  // when it builds the texture that shapes are filled with. So the texture is
-  // built from a plain left-to-right line, which Pixi gets right, and then
-  // laid along the real line with our own matrix.
-  const grad = new FillGradient({
-    type: 'linear',
-    start: { x: 0, y: 0 },
-    end: { x: 1, y: 0 },
-    colorStops: [
-      { offset: 0, color: fill.from },
-      { offset: 1, color: fill.to },
-    ],
-    textureSpace: 'global',
-    textureSize: GRADIENT_TEXTURE_SIZE,
-  });
-  grad.buildGradient();
+/**
+ * A gradient fill as Pixi draws it, in the shape's own box: the colour strip
+ * of its two colours (`useGradientStrip`), borrowed, laid along the line with
+ * our own matrix.
+ */
+function pixiGradientOf(fill: ShapeFill & { type: 'gradient' }, strip: Texture): FillGradient {
+  const grad = new FillGradient(gradientOptions(fill.from, fill.to));
+  grad.texture = strip;
   const m = computeGradientTextureMatrix(fill.line, GRADIENT_TEXTURE_SIZE);
   grad.transform = new Matrix(m.a, m.b, m.c, m.d, m.tx, m.ty);
   return grad;
@@ -60,12 +48,20 @@ function traceOutline(g: Graphics, outline: ShapeOutline): void {
   }
 }
 
-/** Draws a shape (`buildShapeDrawing`) into `g`, in place of what it held. */
-export function drawShape(g: Graphics, drawing: ShapeDrawing | null): void {
+/**
+ * Draws a shape (`buildShapeDrawing`) into `g`, in place of what it held. A
+ * gradient fill needs the strip of its colours; until there is one (the
+ * render before `useGradientStrip`'s layout effect, never painted) the shape
+ * is left empty.
+ */
+export function drawShape(g: Graphics, drawing: ShapeDrawing | null, strip: Texture | null): void {
   g.clear();
   if (!drawing) return;
+  if (drawing.fill?.type === 'gradient' && !strip) return;
   traceOutline(g, drawing.outline);
-  if (drawing.fill) g.fill(drawing.fill.type === 'solid' ? drawing.fill.color : buildPixiGradient(drawing.fill));
+  if (drawing.fill) {
+    g.fill(drawing.fill.type === 'solid' ? drawing.fill.color : pixiGradientOf(drawing.fill, strip as Texture));
+  }
   if (drawing.stroke) {
     g.stroke({ color: drawing.stroke.color, width: drawing.stroke.width, join: drawing.stroke.join });
   }

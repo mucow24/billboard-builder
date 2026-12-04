@@ -1,4 +1,4 @@
-import { FillGradient, Graphics } from 'pixi.js';
+import { FillGradient, Graphics, Texture } from 'pixi.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { computeGradientEndpoints, computeGradientTextureMatrix } from '../../../geometry/gradientGeometry';
@@ -7,11 +7,11 @@ import { callsNamed, createRecorder } from '../../../../test/recorder';
 import { drawShape } from './shapeDrawing';
 
 const made: Graphics[] = [];
-function record(drawing: ShapeDrawing | null) {
+function record(drawing: ShapeDrawing | null, strip: Texture | null = null) {
   const graphics = new Graphics();
   made.push(graphics);
   const { target, calls } = createRecorder(graphics);
-  drawShape(target, drawing);
+  drawShape(target, drawing, strip);
   return calls;
 }
 afterEach(() => {
@@ -69,20 +69,25 @@ describe('drawShape', () => {
     ]);
   });
 
-  it('only clears for a shape with nothing to draw', () => {
+  it('only clears for a shape with nothing to draw, or a gradient whose strip is not made yet', () => {
     expect(record(null)).toEqual([['clear']]);
+    const line = { x0: 0, y0: 0, x1: 1, y1: 0 };
+    const gradient = { type: 'gradient', from: '#ff0000', to: '#0000ff', line } as const;
+    expect(record({ outline: { type: 'rect', width: 8, height: 4 }, fill: gradient, stroke })).toEqual([['clear']]);
   });
 
-  it('fills a gradient from a left-to-right strip laid along the line with its own matrix', () => {
+  it('fills a gradient with the borrowed strip, laid along the line with its own matrix', () => {
     const line = computeGradientEndpoints({ gradientEnabled: true, gradientAngle: 120 }, 80, 40);
     if (!line) throw new Error('no line');
+    const strip = new Texture();
     const calls = record({
       outline: { type: 'rect', width: 80, height: 40 },
       fill: { type: 'gradient', from: '#ff0000', to: '#0000ff', line },
       stroke: null,
-    });
+    }, strip);
     const [[gradient]] = callsNamed(calls, 'fill') as [[FillGradient]];
     expect(gradient).toBeInstanceOf(FillGradient);
+    expect(gradient.texture).toBe(strip);
     expect(gradient.colorStops).toEqual([
       { offset: 0, color: '#ff0000ff' },
       { offset: 1, color: '#0000ffff' },
