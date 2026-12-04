@@ -16,7 +16,10 @@
     // Started by path, not imported: the child process e2eQueue.test.mjs spawns.
     "scripts/e2eQueue.testChild.mjs",
     // Linted by path in lintGuards.test.ts; nothing imports them, on purpose.
-    "src/test/lintGuardFixtures/*.ts"
+    "src/test/lintGuardFixtures/*.ts",
+    // Started by path, not imported: `node scripts/proof-documents.mjs` (see
+    // docs/proof-kit.md).
+    "scripts/proof-documents.mjs"
   ],
   "project": ["src/**/*.{ts,tsx}!", "!src/**/*.test.{ts,tsx}!", "!src/test/**!", "e2e/**/*.ts", "scripts/*.mjs"],
   "ignoreExportsUsedInFile": true,
@@ -27,6 +30,13 @@
   "ignoreBinaries": ["vite!"],
   // playwright.config.ts throws unless the e2e queue started it (it refuses a
   // bare `npx playwright test`), so knip cannot load it. Name its specs here,
-  // and the style dump that playwright.css-dump.config.ts runs.
-  "playwright": { "config": [], "entry": ["e2e/**/*.spec.ts", "e2e/**/*.dump.ts"] }
+  // and the style dump that playwright.css-dump.config.ts runs, and the proof
+  // kit's specs that playwright.proof.config.ts and playwright.perf.config.ts
+  // run (they too start only through the queue, from scripts/proof.mjs).
+  "playwright": { "config": [], "entry": ["e2e/**/*.spec.ts", "e2e/**/*.dump.ts", "e2e/**/*.proof.ts", "e2e/**/*.perf.ts"] },
+  // TEMPORARY until A6 is on this lane: registerRasteriserCanvas in
+  // rendererStats.ts (PR 2) is the seam step A6's rasteriser calls where it
+  // makes a canvas, so the performance probe counts it; nothing calls it
+  // before then. Remove this entry in the merge that brings A6.
+  "ignoreIssues": { "src/editor/rendering/stage/rendererStats.ts": ["exports"] }
 }
