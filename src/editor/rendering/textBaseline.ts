@@ -72,12 +72,8 @@ let measuringContext: CanvasRenderingContext2D | null | undefined;
 
 function getMeasuringContext(): CanvasRenderingContext2D | null {
   if (measuringContext === undefined) {
-    // jsdom has no 2D context and logs an error when asked for one.
-    const isJsdom = typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent);
     measuringContext =
-      typeof document !== 'undefined' && !isJsdom
-        ? document.createElement('canvas').getContext('2d')
-        : null;
+      typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
   }
   return measuringContext;
 }

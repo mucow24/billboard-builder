@@ -161,12 +161,8 @@ export function measureWordWrappedTextBlockHeight(
   const verticalPadding = item.padding.top + item.padding.bottom;
   const fallbackLineHeight = Math.ceil(item.fontSize * item.lineHeight);
   const rich = parseRichText(item.text);
-  const isJsdom =
-    typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent);
   const context =
-    typeof document !== 'undefined' && !isJsdom
-      ? document.createElement('canvas').getContext('2d')
-      : null;
+    typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
 
   if (!context) {
     // A rough estimate where there is no canvas to measure with: its paragraphs,

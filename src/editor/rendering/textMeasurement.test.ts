@@ -327,16 +327,9 @@ describe('text measurement', () => {
       height: 96,
       text: 'alpha beta gamma delta epsilon zeta',
     });
-    const originalNavigator = globalThis.navigator;
     const originalCreateElement = document.createElement.bind(document);
     const measureText = vi.fn((text: string) => ({ width: text.length * 14 }));
 
-    Object.defineProperty(globalThis, 'navigator', {
-      configurable: true,
-      value: {
-        userAgent: 'Mozilla/5.0',
-      },
-    });
     vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) => {
       if (tagName === 'canvas') {
         return {
@@ -355,11 +348,6 @@ describe('text measurement', () => {
     const canvasElement = document.createElement('canvas');
     void canvasElement;
     expect(height).toBeGreaterThan(item.height);
-
-    Object.defineProperty(globalThis, 'navigator', {
-      configurable: true,
-      value: originalNavigator,
-    });
   });
 
   it('stacks lines upwards for a negative line height, and still sizes a box at least 1 high', () => {
@@ -369,13 +357,8 @@ describe('text measurement', () => {
       lineHeight: -2,
       padding: { top: 0, right: 0, bottom: 0, left: 0 },
     });
-    const originalNavigator = globalThis.navigator;
     const originalCreateElement = document.createElement.bind(document);
 
-    Object.defineProperty(globalThis, 'navigator', {
-      configurable: true,
-      value: { userAgent: 'Mozilla/5.0' },
-    });
     vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) => {
       if (tagName === 'canvas') {
         return {
@@ -389,11 +372,6 @@ describe('text measurement', () => {
     expect(measureWordWrappedTextBlockHeight(item, 320)).toBe(-60);
     expect(measureWordWrappedTextBlockHeight({ ...item, lineHeight: 0 }, 320)).toBe(0);
     expect(measureWordWrappedTextHeight(item, 320)).toBe(1);
-
-    Object.defineProperty(globalThis, 'navigator', {
-      configurable: true,
-      value: originalNavigator,
-    });
   });
 
 
@@ -536,9 +514,7 @@ describe('text measurement', () => {
 
 /** Runs `run` as in a browser whose canvas measures text with `measureText`. */
 function withCanvasMeasurement<T>(measureText: (text: string) => Partial<TextMetrics>, run: () => T): T {
-  const originalNavigator = globalThis.navigator;
   const originalCreateElement = document.createElement.bind(document);
-  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'Mozilla/5.0' } });
   const createElement = vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) =>
     tagName === 'canvas'
       ? ({ getContext: () => ({ font: '', measureText }) } as unknown as HTMLCanvasElement)
@@ -547,6 +523,5 @@ function withCanvasMeasurement<T>(measureText: (text: string) => Partial<TextMet
     return run();
   } finally {
     createElement.mockRestore();
-    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: originalNavigator });
   }
 }
