@@ -215,8 +215,8 @@ function selectAll(initialItems: CanvasItem[]) {
       renderedSelectedItems: rendered(),
       renderedSelectionFrame: selectionFrame(),
       selectedRenderedItem: null,
-      // Cast as CanvasStage casts it: a rotate session's handle is 'rotater'.
-      session: session as never,
+      cropSession: null,
+      session,
       zoom: ZOOM,
       viewport,
     });

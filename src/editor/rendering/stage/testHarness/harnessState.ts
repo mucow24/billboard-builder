@@ -2,6 +2,8 @@ import type { CanvasItem } from '../../../document/documentTypes';
 import { getItemDisplayKind, isLineItem } from '../../../document/polygonVertices';
 import { getRenderBox } from '../../../geometry/renderBox';
 import { localToStage, type Point } from '../../../geometry/transform2d';
+import type { InteractionSession } from '../../interaction/interactionSession';
+import type { ImageCropSessionState } from '../../interaction/useCropSession';
 import { getShapeOverlayHandlePoints } from '../overlays/overlayGeometry';
 import type { BBTestBox, BBTestSelectedItem, BBTestState, BBTestTurnedBox } from './types';
 
@@ -15,9 +17,9 @@ export interface HarnessInputs {
   pan: Point;
   // The stage's size in CSS pixels.
   viewportSize: { width: number; height: number };
-  session: { kind: string; handle?: string } | null;
+  session: InteractionSession | null;
   previewItem: CanvasItem | null;
-  cropSession: { crop: Rect; fullImageItem: CanvasItem; previewItem: CanvasItem } | null;
+  cropSession: ImageCropSessionState | null;
   selectedNodeIds: string[];
   renderedItems: CanvasItem[];
   renderedSelectedItems: CanvasItem[];
@@ -63,7 +65,18 @@ function selectedItem(item: CanvasItem): BBTestSelectedItem {
   return { ...box(item), outlinePoints: corners.map((corner) => localToStage(corner, { x, y }, item.rotation)) };
 }
 
-const HANDLED_SESSIONS = new Set(['resize', 'rotate', 'group-resize', 'group-rotate']);
+/** The handle a resize or rotation is dragging; null for every other gesture. */
+function sessionHandle(session: InteractionSession | null): string | null {
+  switch (session?.kind) {
+    case 'resize':
+    case 'rotate':
+    case 'group-resize':
+    case 'group-rotate':
+      return session.handle;
+    default:
+      return null;
+  }
+}
 
 export function buildHarnessState(inputs: HarnessInputs, scene: SceneFacts): BBTestState {
   const { cropSession, groupOverlayFrame, session } = inputs;
@@ -72,7 +85,7 @@ export function buildHarnessState(inputs: HarnessInputs, scene: SceneFacts): BBT
     viewport: { zoom: inputs.zoom, rasterZoom: inputs.rasterZoom, panX: inputs.pan.x, panY: inputs.pan.y },
     stageSize: { width: inputs.viewportSize.width, height: inputs.viewportSize.height },
     sessionKind: cropSession ? 'image-crop' : (session?.kind ?? null),
-    sessionHandle: session && HANDLED_SESSIONS.has(session.kind) ? (session.handle ?? null) : null,
+    sessionHandle: sessionHandle(session),
     selectedNodeIds: [...inputs.selectedNodeIds],
     renderedItemCount: inputs.renderedItems.length,
     documentItem: inputs.selectedDocumentItem ? box(inputs.selectedDocumentItem) : null,

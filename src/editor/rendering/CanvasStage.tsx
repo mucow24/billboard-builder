@@ -213,8 +213,8 @@ export function CanvasStage({
     renderedSelectionFrame,
     selectedRenderedItem,
     hideTransformHandles,
-    session: session as never,
-    cropSession: cropSession as never,
+    session,
+    cropSession,
     zoom: viewport.zoom,
     viewport,
   });
@@ -314,7 +314,7 @@ export function CanvasStage({
         selectedPolygonVertexIndex={selectedPolygonVertexIndex}
         beginResize={sceneHandlers.beginResize}
         beginRotate={sceneHandlers.beginRotate}
-        cropSession={cropSession as never}
+        cropSession={cropSession}
         document={document}
         groupOverlayFrame={groupOverlayFrame}
         guides={guides}
@@ -334,7 +334,7 @@ export function CanvasStage({
         renderedSelectedItems={renderedSelectedItems}
         selectedRenderedItem={selectedRenderedItem}
         hideTransformHandles={hideTransformHandles}
-        session={session as never}
+        session={session}
         showFocusVeil={showExportBoundsCue}
         showGroupSelection={showGroupSelection}
         size={viewport.viewportSize}
@@ -359,7 +359,7 @@ export function CanvasStage({
             cropFullImageHandleViewportPoints={cropFullImageHandleViewportPoints}
             cropFullImageRotaterViewportPoint={cropFullImageRotaterViewportPoint}
             cropHandleViewportPoints={cropHandleViewportPoints}
-            cropSession={cropSession as never}
+            cropSession={cropSession}
             groupHandleViewportPoints={groupHandleViewportPoints}
             groupOverlayFrame={groupOverlayFrame}
             groupRotaterViewportPoint={groupRotaterViewportPoint}
@@ -373,7 +373,7 @@ export function CanvasStage({
             rendererReady={rendererReady}
             selectedDocumentItem={selectedDocumentItem}
             selectedNodeIds={selectedNodeIds}
-            session={session as never}
+            session={session}
             stageRef={stageRef}
             subgroupOutlineFrames={subgroupOutlineFrames}
             viewportSize={viewport.viewportSize}

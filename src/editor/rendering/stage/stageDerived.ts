@@ -1,28 +1,15 @@
 import type { CanvasItem } from '../../document/documentTypes';
-import { handlePointsForBox, RESIZE_HANDLE_NAMES, type ResizeHandle } from '../../geometry/handles';
-import { rotateGroupPointerDelta } from '../interaction/interactionSession';
+import { handlePointsForBox, RESIZE_HANDLE_NAMES } from '../../geometry/handles';
+import { rotateGroupPointerDelta, type InteractionSession } from '../interaction/interactionSession';
 import { getGroupResizeFrame } from '../interaction/groupTransforms';
-import { constrain, type Modifiers } from '../interaction/modifiers';
+import { constrain } from '../interaction/modifiers';
 import { getSelectionFrameForRotation } from '../interaction/selectionGeometry';
+import type { ImageCropSessionState } from '../interaction/useCropSession';
 import {
   getCanvasOverlayMetrics,
   getGroupTransformBox,
   getShapeOverlayHandlePoints,
 } from './overlays/overlayGeometry';
-
-interface RotationSession {
-  bounds: { x: number; y: number; width: number; height: number };
-  currentPointer: { x: number; y: number };
-  frameRotation: number;
-  pointerStart: { x: number; y: number };
-  previewItems: CanvasItem[];
-  modifiers: Modifiers;
-}
-
-interface GroupResizeSession extends RotationSession {
-  handle: ResizeHandle;
-  lockRatio?: boolean;
-}
 
 interface StageViewportAdapter {
   toViewportPoint: (point: { x: number; y: number }) => { x: number; y: number };
@@ -34,63 +21,36 @@ function getGroupOverlayFrame(params: {
     bounds: { x: number; y: number; width: number; height: number };
     rotation: number;
   } | null;
-  session: {
-    kind: string;
-    bounds?: { x: number; y: number; width: number; height: number };
-    currentPointer?: { x: number; y: number };
-    frameRotation?: number;
-    handle?: ResizeHandle;
-    lockRatio?: boolean;
-    pointerStart?: { x: number; y: number };
-    previewItems?: CanvasItem[];
-    modifiers?: Modifiers;
-  } | null;
+  session: InteractionSession | null;
 }) {
-  const baseGroupFrame =
+  const { session } = params;
+  switch (session?.kind) {
+    case 'group-rotate':
+      return getSelectionFrameForRotation(
+        session.previewItems,
+        session.frameRotation +
+          rotateGroupPointerDelta(
+            session.bounds,
+            session.pointerStart,
+            session.currentPointer,
+            constrain(session.modifiers),
+          ),
+      );
+    case 'group-drag':
+      return getSelectionFrameForRotation(session.previewItems, session.frameRotation);
+    case 'group-resize':
+      return getGroupResizeFrame(
+        session.bounds,
+        session.handle,
+        session.currentPointer,
+        session.frameRotation,
+        session.lockRatio,
+      );
+  }
+  return (
     params.renderedSelectionFrame ??
-    (params.renderedGroupBounds
-      ? { bounds: params.renderedGroupBounds, rotation: 0 }
-      : null);
-  const rotationSession =
-    params.session?.kind === 'group-rotate' ? (params.session as RotationSession) : null;
-  const dragSession =
-    params.session?.kind === 'group-drag' ? (params.session as RotationSession) : null;
-  const resizeSession =
-    params.session?.kind === 'group-resize'
-      ? (params.session as GroupResizeSession)
-      : null;
-
-  if (rotationSession) {
-    return getSelectionFrameForRotation(
-      rotationSession.previewItems,
-      rotationSession.frameRotation +
-        rotateGroupPointerDelta(
-          rotationSession.bounds,
-          rotationSession.pointerStart,
-          rotationSession.currentPointer,
-          constrain(rotationSession.modifiers),
-        ),
-    );
-  }
-
-  if (dragSession) {
-    return getSelectionFrameForRotation(
-      dragSession.previewItems,
-      dragSession.frameRotation,
-    );
-  }
-
-  if (resizeSession) {
-    return getGroupResizeFrame(
-      resizeSession.bounds,
-      resizeSession.handle,
-      resizeSession.currentPointer,
-      resizeSession.frameRotation,
-      resizeSession.lockRatio,
-    );
-  }
-
-  return baseGroupFrame;
+    (params.renderedGroupBounds ? { bounds: params.renderedGroupBounds, rotation: 0 } : null)
+  );
 }
 
 export function buildStageDerivedState(params: {
@@ -108,26 +68,12 @@ export function buildStageDerivedState(params: {
    * or group, or a marquee is still selecting it.
    */
   hideTransformHandles?: boolean;
-  cropSession?: {
-    previewItem: CanvasItem;
-    fullImageItem: CanvasItem;
-  } | null;
-  session: {
-    kind: string;
-    currentPointer?: { x: number; y: number };
-    frameRotation?: number;
-    handle?: ResizeHandle;
-    lockRatio?: boolean;
-    pointerStart?: { x: number; y: number };
-    previewItem?: CanvasItem;
-    previewItems?: CanvasItem[];
-    tool?: string;
-    bounds?: { x: number; y: number; width: number; height: number };
-  } | null;
+  cropSession: ImageCropSessionState | null;
+  session: InteractionSession | null;
   zoom: number;
   viewport: StageViewportAdapter;
 }) {
-  const cropSession = params.cropSession ?? null;
+  const { cropSession } = params;
   const overlayMetrics = getCanvasOverlayMetrics(params.zoom);
   const groupOverlayFrame = getGroupOverlayFrame({
     renderedGroupBounds: params.renderedGroupBounds,
@@ -155,7 +101,7 @@ export function buildStageDerivedState(params: {
           handle,
           params.viewport.toViewportPoint(
             getShapeOverlayHandlePoints(
-              cropSession.previewItem as CanvasItem,
+              cropSession.previewItem,
               params.zoom,
             )[handle],
           ),
@@ -168,7 +114,7 @@ export function buildStageDerivedState(params: {
           handle,
           params.viewport.toViewportPoint(
             getShapeOverlayHandlePoints(
-              cropSession.fullImageItem as CanvasItem,
+              cropSession.fullImageItem,
               params.zoom,
             )[handle],
           ),
@@ -178,7 +124,7 @@ export function buildStageDerivedState(params: {
   const cropFullImageRotaterViewportPoint = cropSession
     ? params.viewport.toViewportPoint(
         getShapeOverlayHandlePoints(
-          cropSession.fullImageItem as CanvasItem,
+          cropSession.fullImageItem,
           params.zoom,
         ).rotater,
       )

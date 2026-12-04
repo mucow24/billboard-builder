@@ -12,8 +12,10 @@ import type {
 } from '../../document/documentTypes';
 import type { ResizeHandle } from '../../geometry/handles';
 import { localToStage, type Point } from '../../geometry/transform2d';
+import type { InteractionSession } from '../interaction/interactionSession';
 import type { RenderableCanvasItem } from '../interaction/renderAdapter';
 import type { StagePointerEvent, StageHandle } from '../interaction/stageTypes';
+import type { ImageCropSessionState } from '../interaction/useCropSession';
 import { normalizePixiEvent } from './normalizePixiEvent';
 import { createStageHandle } from './stageHandle';
 
@@ -74,11 +76,7 @@ interface PixiCanvasSceneProps {
     pointer: Point,
   ) => void;
   commitCropSession: () => boolean;
-  cropSession: {
-    itemId: string;
-    previewItem: Extract<CanvasItem, { kind: 'image' }>;
-    fullImageItem: Extract<CanvasItem, { kind: 'image' }>;
-  } | null;
+  cropSession: ImageCropSessionState | null;
   document: ProjectDocument;
   groupOverlayFrame: {
     bounds: { x: number; y: number; width: number; height: number };
@@ -116,19 +114,7 @@ interface PixiCanvasSceneProps {
   hideTransformHandles: boolean;
   /** Blur and darken the items outside the canvas (canvas focus). */
   showFocusVeil?: boolean;
-  session: {
-    kind: string;
-    tool?: string;
-    pointerStart?: { x: number; y: number };
-    currentPointer?: { x: number; y: number };
-    previewItem?: {
-      kind: string;
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    };
-  } | null;
+  session: InteractionSession | null;
   showGroupSelection: boolean;
   size: { width: number; height: number };
   spacebarHeld: boolean;
