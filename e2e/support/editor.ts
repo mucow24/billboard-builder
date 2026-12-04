@@ -1640,10 +1640,16 @@ async function writeSavedCanvas(page: Page, payload: string | Record<string, unk
     await new Promise<void>((resolve, reject) => {
       const request = indexedDB.open('billboard-builder', version);
       request.onerror = () => reject(request.error);
+      // Create every store the app's database has: the app creates its stores
+      // only when it upgrades the database, so a store missing here stays
+      // missing for the whole test.
       request.onupgradeneeded = () => {
         const database = request.result;
         if (!database.objectStoreNames.contains('canvas')) {
           database.createObjectStore('canvas');
+        }
+        if (!database.objectStoreNames.contains('uploaded-fonts')) {
+          database.createObjectStore('uploaded-fonts');
         }
       };
       request.onsuccess = () => {
