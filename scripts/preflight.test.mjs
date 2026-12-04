@@ -118,6 +118,7 @@ describe("runGate", () => {
     const { exec, calls } = fakeRunner();
     expect(await runGate(["--skip-e2e"], exec)).toBe(0);
     expect(calls.filter((c) => /^np[mx] /.test(c))).toEqual([
+      "npm run check-matrix",
       "npm run lint",
       "npx knip",
       "npx knip --production",
