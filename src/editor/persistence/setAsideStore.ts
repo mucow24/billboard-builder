@@ -10,7 +10,8 @@ import { CANVAS_STORE_NAME, runTransaction } from './indexedDbEditorDatabase';
  *   aside from the error screen (Start blank), in case it is what broke the editor;
  * - `favorite-record`: one favorite, a `favorite:<id>` record in IndexedDB;
  * - `favorite-font-record`: one favorite font, a `favorite-font:<name>` record in IndexedDB;
- * - `favorite-order-record`: the order of the favorites, the `favorite-order` record in IndexedDB.
+ * - `favorite-order-record`: the order of the favorites, the `favorite-order` record in IndexedDB;
+ * - `uploaded-font-record`: one imported font file, an `uploaded:<file name>` record in IndexedDB.
  */
 export type SetAsideSource =
   | 'working-copy'
@@ -20,7 +21,8 @@ export type SetAsideSource =
   | 'crashed-working-copy'
   | 'favorite-record'
   | 'favorite-font-record'
-  | 'favorite-order-record';
+  | 'favorite-order-record'
+  | 'uploaded-font-record';
 
 /**
  * A stored value that could not be read (or, for `crashed-working-copy`, that
@@ -36,7 +38,7 @@ export interface SetAsideRecord {
   reason: string;
   /** For a working copy: the id of the library document it was a working copy of, if stored. */
   documentId: string | null;
-  /** What the user knows it by, when its key says: the name of a favorite font. */
+  /** What the user knows it by, when its key says: the name of a favorite font, or of an imported font file. */
   name?: string;
   /** The value exactly as it was stored: usually a string. */
   raw: unknown;

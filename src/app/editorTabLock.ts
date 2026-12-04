@@ -9,6 +9,8 @@ export const EDITOR_TAB_LOCK_NAME = 'billboard-builder-editor';
 export const OTHER_TAB_NOTICE_DELAY_MS = 300;
 
 const granted = new WeakMap<LockManager, Promise<void>>();
+// What every call gets where the browser has no Web Locks.
+let withoutLocks: Promise<void> | null = null;
 
 /**
  * Resolves once this tab holds the editor's lock, which it then keeps until
@@ -20,9 +22,23 @@ const granted = new WeakMap<LockManager, Promise<void>>();
  * for this very tab. Both mounts get the same promise.
  *
  * When the request itself fails, it resolves with a warning: an editor that
- * never starts would be worse than two tabs.
+ * never starts would be worse than two tabs. So it does, with one warning,
+ * where the browser has no Web Locks: `navigator.locks` is undefined outside
+ * a secure context, such as the dev server opened over http by LAN address.
  */
-export function holdEditorTabLock(locks: LockManager = navigator.locks): Promise<void> {
+export function holdEditorTabLock(
+  // Undefined outside a secure context, whatever the DOM types say.
+  locks: LockManager | undefined = navigator.locks as LockManager | undefined,
+): Promise<void> {
+  if (!locks) {
+    if (!withoutLocks) {
+      console.warn(
+        'The editor started without the lock that keeps it to one tab: this browser has no Web Locks here.',
+      );
+      withoutLocks = Promise.resolve();
+    }
+    return withoutLocks;
+  }
   let held = granted.get(locks);
   if (!held) {
     held = new Promise<void>((resolve) => {
