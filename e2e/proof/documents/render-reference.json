@@ -1406,6 +1406,55 @@
       ]
     },
     {
+      "id": "image-broken",
+      "kind": "image",
+      "name": "image-broken",
+      "x": 288,
+      "y": 1200,
+      "width": 48,
+      "height": 48,
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false,
+      "lockAspectRatio": false,
+      "hidden": false,
+      "opacity": 1,
+      "shadow": {
+        "color": "#000000",
+        "blur": 0,
+        "offsetX": 0,
+        "offsetY": 0,
+        "opacity": 0
+      },
+      "blurRadius": 0,
+      "src": "data:image/png;base64,AAAA",
+      "mimeType": "image/png",
+      "originalWidth": 64,
+      "originalHeight": 48,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 64,
+        "height": 48
+      },
+      "mirrorHorizontal": false,
+      "preserveAspectRatio": true,
+      "adjustments": {
+        "brightness": 100,
+        "contrast": 50,
+        "tintColor": "#ffffff",
+        "tintStrength": 0
+      },
+      "sourceTransform": {
+        "x": 0,
+        "y": 0,
+        "width": 48,
+        "height": 48,
+        "rotation": 0
+      }
+    },
+    {
       "id": "group-nested",
       "kind": "group",
       "name": "group-nested",
