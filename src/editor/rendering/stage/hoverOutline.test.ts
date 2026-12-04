@@ -6,7 +6,7 @@ import {
   createTextItem,
 } from '../../document/documentDefaults';
 import type { CanvasItem } from '../../document/documentTypes';
-import type { RenderableCanvasItem } from '../renderAdapter';
+import type { RenderableCanvasItem } from '../interaction/renderAdapter';
 
 import { resolveHoverOutline } from './hoverOutline';
 

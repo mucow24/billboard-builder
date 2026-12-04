@@ -15,7 +15,7 @@ import {
   setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
-import type { ResizeHandle as ResizeHandleName } from '../src/editor/rendering/interactionGeometry';
+import type { ResizeHandle as ResizeHandleName } from '../src/editor/geometry/handles';
 
 interface Box {
   x: number;
@@ -104,7 +104,6 @@ test.describe('single-item resize handles', () => {
       y: 650,
       width: 200,
       height: 100,
-      zIndex: 4,
     });
 
     await openFreshEditor(page);
@@ -156,7 +155,6 @@ test.describe('single-item resize handles', () => {
       width: 320,
       height: 96,
       text: 'Top handle',
-      zIndex: 0,
     });
     const wrapping = createTextFixture({
       id: 'narrow-text',
@@ -165,7 +163,6 @@ test.describe('single-item resize handles', () => {
       width: 320,
       height: 200,
       text: 'One two three four five six seven eight',
-      zIndex: 1,
     });
 
     await openFreshEditor(page);
@@ -209,7 +206,6 @@ test.describe('single-item resize handles', () => {
       y: 120,
       width: 240,
       height: 120,
-      zIndex: 0,
     });
     const sibling = createRectangleFixture({
       id: 'snap-sibling',
@@ -218,7 +214,6 @@ test.describe('single-item resize handles', () => {
       width: 240,
       height: 120,
       fill: '#0ea5e9',
-      zIndex: 1,
     });
     const document = createProjectDocument([movable, sibling]);
 

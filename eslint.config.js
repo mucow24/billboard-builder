@@ -34,10 +34,6 @@ export const layerTable = {
 // only shrink: src/test/lintGuards.test.ts fails when an entry no longer
 // excuses an import, so the step that removes an import removes its entry.
 export const layerDebt = {
-  generators: [
-    'document/documentTypes.ts', // TEMPORARY until B2: every generator, index.ts, useGeneratorCanvas.ts and two tests.
-    'document/documentDefaults.ts', // TEMPORARY until B2: useGeneratorCanvas.test.tsx.
-  ],
   fonts: [
     'ui/inspector/inspectorModel.ts', // TEMPORARY until B6: fontModel.test.ts reads the font list from ui.
   ],
@@ -89,11 +85,45 @@ export const sizeDebt = [
   'src/editor/ui/inspector/inspectorFieldHelpers.ts', // 364 of 300. TEMPORARY until D3.
   'src/editor/ui/ColorPickerControl.tsx', // 351 of 300. TEMPORARY until D4.
   'src/editor/rendering/stage/PixiItemLayer.tsx', // 1,170 of 500. TEMPORARY until 4.2.
-  'src/editor/rendering/stage/PixiSelectionOverlay.tsx', // 711 of 500. TEMPORARY until 5.3.
   'src/editor/rendering/stage/canvasTestApi.ts', // 534 of 500. TEMPORARY until C5.
-  'src/editor/rendering/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.
-  'src/editor/rendering/interactionGeometry.test.ts', // 1,241 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
+  'src/editor/rendering/interaction/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.
+  'src/editor/rendering/interaction/interactionGeometry.test.ts', // 1,213 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
 ];
+
+// Syntax no file may contain: see the block that uses it below.
+const testSyntaxGuards = [
+  {
+    selector: "CallExpression[callee.property.name='only']",
+    message: 'Remove .only before committing: it skips every other test.',
+  },
+  {
+    selector:
+      "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.value=/^\\./]",
+    message: "Mock a relative module as vi.mock(import('./path')), so a stale path fails the type-check.",
+  },
+];
+
+// The directories where no parameter, destructured field or member is
+// optional or defaulted, each from the step of the plan to A that created or
+// rewrote it: geometry and the stage's overlays from E4; crop mode's geometry
+// from E5, which moved snapping into geometry and rewrote crop's snapping, until
+// the rule covers the whole of interaction/.
+export const requiredParameterDirectories = [
+  'src/editor/geometry/**/*.{ts,tsx}',
+  'src/editor/rendering/stage/overlays/**/*.{ts,tsx}',
+  'src/editor/rendering/interaction/imageCropGeometry.ts',
+];
+
+const requiredParameterMessage =
+  'Make it required: a caller passes every value it means, so no parameter, field or member here is optional or defaulted.';
+const requiredParameterGuards = [
+  ':function > AssignmentPattern',
+  ':function > ObjectPattern AssignmentPattern',
+  'Identifier[optional=true]',
+  'TSPropertySignature[optional=true]',
+  'TSMethodSignature[optional=true]',
+  'PropertyDefinition[optional=true]',
+].map((selector) => ({ selector, message: requiredParameterMessage }));
 
 export function sizeLimitConfigs({ exemptions = sizeDebt } = {}) {
   return sizeLimits.map(({ files, ignores = [], max }) => ({
@@ -219,18 +249,18 @@ export default tseslint.config(
     // path is type-checked. Packages may stay strings.
     files: ['src/**/*.{ts,tsx}', 'e2e/**/*.ts', 'scripts/**/*.test.mjs'],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: "CallExpression[callee.property.name='only']",
-          message: 'Remove .only before committing: it skips every other test.',
-        },
-        {
-          selector:
-            "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.value=/^\\./]",
-          message: "Mock a relative module as vi.mock(import('./path')), so a stale path fails the type-check.",
-        },
-      ],
+      'no-restricted-syntax': ['error', ...testSyntaxGuards],
+    },
+  },
+  {
+    // Every caller says what it means: no parameter, destructured field or
+    // member may be optional or have a default. On for each directory from
+    // the step that creates or rewrites it. A later block replaces a rule's
+    // options rather than adding to them, so this one repeats the guards
+    // above.
+    files: requiredParameterDirectories,
+    rules: {
+      'no-restricted-syntax': ['error', ...testSyntaxGuards, ...requiredParameterGuards],
     },
   },
   {

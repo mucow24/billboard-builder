@@ -1,10 +1,10 @@
 export function clampFinite(
-  value: number,
+  value: number | undefined,
   fallback: number,
   min?: number,
   max?: number,
 ): number {
-  let nextValue = Number.isFinite(value) ? value : fallback;
+  let nextValue = value !== undefined && Number.isFinite(value) ? value : fallback;
   if (min !== undefined) {
     nextValue = Math.max(min, nextValue);
   }

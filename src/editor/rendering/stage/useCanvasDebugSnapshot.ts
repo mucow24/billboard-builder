@@ -2,11 +2,11 @@ import { useEffect, useMemo } from 'react';
 
 import type { CanvasItem } from '../../document/documentTypes';
 import { getItemDisplayKind, isLineItem } from '../../document/polygonVertices';
+import { getPolygonVertexHandleRects } from '../interaction/interactionGeometry';
 import {
-  getPolygonVertexHandleRects,
   RESIZE_HANDLE_NAMES,
   type ResizeHandle,
-} from '../interactionGeometry';
+} from '../../geometry/handles';
 import { localToStage, type Point } from '../../geometry/transform2d';
 import type { CanvasRendererHandle } from '../renderer/canvasRendererTypes';
 import { getRenderBox } from '../../geometry/renderBox';

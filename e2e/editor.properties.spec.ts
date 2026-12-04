@@ -85,7 +85,6 @@ test.describe('editor properties flows', () => {
       y: 160,
       width: 160,
       height: 100,
-      zIndex: 0,
     });
     const second = createRectangleFixture({
       id: 'multi-opacity-second',
@@ -96,7 +95,6 @@ test.describe('editor properties flows', () => {
       height: 110,
       fill: '#0ea5e9',
       stroke: '#0369a1ff',
-      zIndex: 1,
     });
 
     await openFreshEditor(page);
@@ -137,7 +135,6 @@ test.describe('editor properties flows', () => {
         offsetY: 4,
         opacity: 0.3,
       },
-      zIndex: 0,
     });
     const text = createTextFixture({
       id: 'shared-text',
@@ -154,7 +151,6 @@ test.describe('editor properties flows', () => {
         offsetY: 9,
         opacity: 0.6,
       },
-      zIndex: 1,
     });
 
     await openFreshEditor(page);
@@ -299,7 +295,6 @@ test.describe('editor properties flows', () => {
       y: 140,
       width: 180,
       height: 120,
-      zIndex: 0,
     });
     const line = createLineFixture({
       id: 'properties-line',
@@ -312,7 +307,6 @@ test.describe('editor properties flows', () => {
       endY: 560,
       width: 280,
       height: 40,
-      zIndex: 1,
     });
     const image = createImageFixture({
       id: 'properties-image',
@@ -321,7 +315,6 @@ test.describe('editor properties flows', () => {
       y: 180,
       width: 160,
       height: 90,
-      zIndex: 2,
     });
 
     await openFreshEditor(page);
@@ -410,7 +403,6 @@ test.describe('editor properties flows', () => {
       y: 180,
       width: 200,
       height: 140,
-      zIndex: 0,
     });
 
     await openFreshEditor(page);
@@ -516,7 +508,6 @@ test.describe('editor properties flows', () => {
       width: 200,
       height: 140,
       cornerRadius: 0,
-      zIndex: 0,
     });
 
     await openFreshEditor(page);
@@ -571,7 +562,7 @@ test.describe('editor properties flows', () => {
     await uploadProject(
       page,
       createProjectDocument([
-        createRectangleFixture({ id: 'wheel-rect', x: 100, y: 100, width: 200, height: 100, zIndex: 0 }),
+        createRectangleFixture({ id: 'wheel-rect', x: 100, y: 100, width: 200, height: 100 }),
       ]),
       'colour-wheel-release.json',
     );
@@ -648,7 +639,6 @@ test.describe('editor properties flows', () => {
           width: 200,
           height: 100,
           cornerRadius: 30,
-          zIndex: 0,
         }),
       ]),
       'slider-release.json',
@@ -694,7 +684,6 @@ test.describe('editor properties flows', () => {
       y: 160,
       width: 180,
       height: 120,
-      zIndex: 0,
     });
     const text = createTextFixture({
       id: 'slider-text',
@@ -703,7 +692,6 @@ test.describe('editor properties flows', () => {
       y: 160,
       width: 280,
       height: 96,
-      zIndex: 1,
     });
     const image = createImageFixture({
       id: 'slider-image',
@@ -712,7 +700,6 @@ test.describe('editor properties flows', () => {
       y: 380,
       width: 160,
       height: 90,
-      zIndex: 2,
     });
 
     await openFreshEditor(page);
@@ -759,7 +746,6 @@ test.describe('editor properties flows', () => {
       y: 160,
       width: 180,
       height: 120,
-      zIndex: 0,
     });
     const ellipse = createEllipseFixture({
       id: 'lock-ellipse',
@@ -769,7 +755,6 @@ test.describe('editor properties flows', () => {
       width: 180,
       height: 120,
       locked: true,
-      zIndex: 1,
     });
 
     await openFreshEditor(page);

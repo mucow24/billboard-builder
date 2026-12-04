@@ -1,3 +1,5 @@
+import type { GeneratorParams } from '../generators';
+
 export type CanvasTool =
   | 'select'
   | 'pan'
@@ -87,8 +89,6 @@ export interface BaseCanvasItem {
   rotation: number;
   scaleX: number;
   scaleY: number;
-  // Derived runtime ordering for leaf helpers that still assume flat items.
-  zIndex: number;
   locked: boolean;
   // The chain beside W and H in the inspector: a typed width or height moves
   // the other. Not read for an image, whose one ratio lock is
@@ -187,136 +187,6 @@ export interface PolygonCanvasItem extends BaseCanvasItem, GradientFillItem {
   curveRadius: number;
 }
 
-/**
- * How lines were saved before they became open polygons. Only the schema and
- * the normalizer know this shape: the normalizer turns it into a two-vertex
- * open polygon, so nothing past loading ever sees one.
- */
-export interface LegacyLineCanvasItem extends Omit<BaseCanvasItem, 'kind'> {
-  kind: 'line';
-  stroke: string;
-  strokeWidth: number;
-  startX: number;
-  startY: number;
-  endX: number;
-  endY: number;
-}
-
-export interface BandsGeneratorParams {
-  generatorType: 'bands';
-  bandColorA: string;
-  bandColorB: string;
-  shadowColor: string;
-  stripeCount: number;
-  stripeAngle: number;
-  stripeThickness: number;
-  stripeSpacingJitter: number;
-  stripeOffset: number;
-  stripeSkew: number;
-  stripeContrast: number;
-  stripeGlow: number;
-  seedOverride: number | null;
-  /**
-   * False only for layers saved before the bands were centered on the item.
-   * Those keep their old layout, so they look the same. Not a setting.
-   */
-  stripeCentered: boolean;
-}
-
-export interface BurstGeneratorParams {
-  generatorType: 'burst';
-  accentColor: string;
-  bandColorB: string;
-  burstRays: number;
-  burstScale: number;
-  opacity: number;
-  offsetX: number;
-  offsetY: number;
-  rotation: number;
-}
-
-export interface ZigzagsGeneratorParams {
-  generatorType: 'zigzags';
-  accentColor: string;
-  bandColorA: string;
-  count: number;
-  zigzagAmplitude: number;
-  thickness: number;
-  opacity: number;
-  seedOverride: number | null;
-}
-
-export interface FlatGridGeneratorParams {
-  generatorType: 'flatGrid';
-  accentColor: string;
-  gridSpacingX: number;
-  gridSpacingY: number;
-  thickness: number;
-  offsetX: number;
-  offsetY: number;
-  rotation: number;
-}
-
-export interface PerspectiveGridGeneratorParams {
-  generatorType: 'perspectiveGrid';
-  bandColorB: string;
-  perspectiveHorizon: number;
-  perspectiveDepth: number;
-  perspectiveNear: number;
-  perspectiveExtent: number;
-  thickness: number;
-  perspectiveThicknessFalloff: number;
-  perspectiveRows: number;
-}
-
-export interface ScanlinesGeneratorParams {
-  generatorType: 'scanlines';
-  scanlineColor: string;
-  opacity: number;
-  scanlineHeight: number;
-  scanlineSpacing: number;
-}
-
-export interface NoiseGeneratorParams {
-  generatorType: 'noise';
-  intensity: number;
-  seedOverride: number | null;
-}
-
-export interface VignetteGeneratorParams {
-  generatorType: 'vignette';
-  intensity: number;
-}
-
-export type ShapeTypeKey = 'rect' | 'diamond' | 'triangle' | 'circle' | 'bar';
-
-export interface ShapesGeneratorParams {
-  generatorType: 'shapes';
-  accentColor: string;
-  bandColorA: string;
-  bandColorB: string;
-  shapeTypes: Record<ShapeTypeKey, boolean>;
-  count: number;
-  shapeMinSize: number;
-  shapeMaxSize: number;
-  rotation: number;
-  opacity: number;
-  shapeOutline: number;
-  shapeMix: number;
-  seedOverride: number | null;
-}
-
-export type GeneratorParams =
-  | BandsGeneratorParams
-  | BurstGeneratorParams
-  | ZigzagsGeneratorParams
-  | FlatGridGeneratorParams
-  | PerspectiveGridGeneratorParams
-  | ScanlinesGeneratorParams
-  | NoiseGeneratorParams
-  | VignetteGeneratorParams
-  | ShapesGeneratorParams;
-
 export interface GeneratorCanvasItem extends BaseCanvasItem {
   kind: 'generator';
   seed: number;
@@ -358,25 +228,6 @@ export interface ProjectDocument {
 }
 
 export type ReorderMode = 'forward' | 'backward' | 'front' | 'back';
-
-export type EditorCommand =
-  | { type: 'add_node'; item: CanvasItem }
-  | { type: 'insert_nodes'; nodes: CanvasNode[]; parentId?: string; index?: number }
-  | { type: 'delete_nodes'; nodeIds: string[] }
-  | { type: 'select_nodes'; nodeIds: string[] }
-  | { type: 'clear_selection' }
-  | { type: 'update_node'; itemId: string; changes: Partial<CanvasItem> }
-  | { type: 'update_group'; groupId: string; changes: Partial<Pick<GroupNode, 'name' | 'opacity' | 'locked' | 'hidden'>> }
-  | { type: 'group_nodes'; nodeIds: string[] }
-  | { type: 'ungroup_node'; groupId: string }
-  | { type: 'set_canvas_size'; canvas: CanvasSize }
-  | { type: 'set_canvas_name'; name: string }
-  | { type: 'set_background'; background: string }
-  | { type: 'reorder_node'; nodeId: string; mode: ReorderMode }
-  | { type: 'reorder_nodes'; nodeIds: string[]; mode: ReorderMode }
-  | { type: 'move_node'; nodeId: string; targetParentId: string | null; targetIndex: number }
-  | { type: 'register_font'; font: DocumentFontReference }
-  | { type: 'load_document'; document: ProjectDocument };
 
 export interface UploadedFont {
   family: string;

@@ -43,3 +43,30 @@ export function localToStage(
     y: origin.y + rotated.y,
   };
 }
+
+/** A stage point turned by `degrees` about `center`, as a group rotate turns its items. */
+export function rotatePoint(point: Point, center: Point, degrees: number): Point {
+  const radians = toRadians(degrees);
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const dx = point.x - center.x;
+  const dy = point.y - center.y;
+  return {
+    x: center.x + dx * cos - dy * sin,
+    y: center.y + dx * sin + dy * cos,
+  };
+}
+
+/** Maps a point proportionally from one axis-aligned rect into another. */
+export function scaleRectPoint(
+  point: Point,
+  from: { x: number; y: number; width: number; height: number },
+  to: { x: number; y: number; width: number; height: number }
+): Point {
+  const safeWidth = Math.max(from.width, 1);
+  const safeHeight = Math.max(from.height, 1);
+  return {
+    x: to.x + ((point.x - from.x) / safeWidth) * to.width,
+    y: to.y + ((point.y - from.y) / safeHeight) * to.height,
+  };
+}

@@ -51,7 +51,7 @@ import {
 import { brightnessContrastMatrix, tintMatrix } from '../../color/colorMatrix';
 import { getImageNodePresentation } from '../../geometry/imagePresentation';
 import type { Point } from '../../geometry/transform2d';
-import type { RenderableCanvasItem } from '../renderAdapter';
+import type { RenderableCanvasItem } from '../interaction/renderAdapter';
 import { parseRichText } from '../../document/richText';
 import type { RichTextRun } from '../../document/richText';
 import { measureFirstBaseline, snapOffsetToTexels } from '../../text/textBaseline';
@@ -63,7 +63,7 @@ import { strokedTextPlacement, TEXT_STROKE_JOIN, textStrokeOf } from '../../text
 import type { TextStrokePaint } from '../../text/textStroke';
 import { layoutRichTextRuns, richTextRunItem } from '../../text/textMeasurement';
 import { measureTextTop } from '../../text/textHeight';
-import { useGeneratorCanvas } from '../../generators/useGeneratorCanvas';
+import { useGeneratorCanvas } from './useGeneratorCanvas';
 import { bakeItemScale } from '../../document/itemScale';
 import { getRenderBox } from '../../geometry/renderBox';
 import { useImageElement } from '../useImageElement';
@@ -87,7 +87,7 @@ import { measureTextBaselineShift } from './textBaselineShift';
 import { getTextMeasuringContext, measureTextRasterPadding } from './textRasterPadding';
 import { configureZoomScaledFilter, registerZoomScaledFilter } from './zoomScaledFilters';
 import { pairPress, type ItemPress } from './itemDoubleClick';
-import { openChainHitPad } from '../interactionHitTesting';
+import { openChainHitPad } from '../interaction/interactionHitTesting';
 
 // Stable reference so `pivot` prop doesn't trigger reconciliation every render.
 const ZERO_PIVOT = { x: 0, y: 0 } as const;

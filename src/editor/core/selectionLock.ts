@@ -1,15 +1,25 @@
 import { getNodeEntry, hasLockedAncestor, isGroupNode } from '../document/sceneGraph';
-import type { CanvasNode, EditorCommand } from '../document/documentTypes';
+import type { CanvasNode } from '../document/documentTypes';
+import type { EditorAction } from './editorActions';
 
 export type SelectionLockState = 'locked' | 'unlocked' | 'mixed';
 
-type LockCommand = Extract<EditorCommand, { type: 'update_node' | 'update_group' }>;
+type LockCommand = Extract<EditorAction, { type: 'update_node' | 'update_group' }>;
 
 function combineLockStates(states: SelectionLockState[]): SelectionLockState {
   if (states.every((state) => state === 'locked')) {
     return 'locked';
   }
   return states.every((state) => state === 'unlocked') ? 'unlocked' : 'mixed';
+}
+
+/**
+ * Whether `node` is pinned where it is: locked itself, or inside a locked
+ * group at any depth (`rootNodes` is the layer tree it comes from). Nudging,
+ * moving a vertex and deleting a vertex all leave a pinned node alone.
+ */
+export function isNodePinned(rootNodes: CanvasNode[], node: CanvasNode): boolean {
+  return node.locked || hasLockedAncestor(rootNodes, node.id);
 }
 
 /**
