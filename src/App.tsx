@@ -309,9 +309,11 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
             onRevert={handleRevert}
             onSave={handleSave}
             onSaveFavorite={() => {
-              if (saveSelectionAsFavorite()) {
-                favoriteStatus.show('Added to favorites');
-              }
+              void saveSelectionAsFavorite().then((saved) => {
+                if (saved) {
+                  favoriteStatus.show('Added to favorites');
+                }
+              });
             }}
             onUndo={undo}
             onUngroup={ungroupSelectedNode}

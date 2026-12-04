@@ -1685,8 +1685,11 @@ async function writeSavedCanvas(page: Page, payload: string | Record<string, unk
 
 async function clearPersistence(page: Page) {
   await page.evaluate(async (version) => {
+    // Where older builds kept the favorites and favorite fonts: a page that
+    // finds them copies them into IndexedDB.
     window.localStorage.removeItem('billboard-builder:favorites:v1');
     window.localStorage.removeItem('billboard-builder:templates:v1');
+    window.localStorage.removeItem('billboard-builder:favorite-fonts:v1');
     window.localStorage.removeItem('billboard-builder:library-sort:v1');
     await new Promise<void>((resolve, reject) => {
       const request = indexedDB.open('billboard-builder', version);
@@ -1703,7 +1706,9 @@ async function clearPersistence(page: Page) {
       request.onsuccess = () => {
         const database = request.result;
         const transaction = database.transaction(['canvas', 'uploaded-fonts'], 'readwrite');
-        // The saved canvas and the document library.
+        // Every key of the store: the saved canvas, the document library, the
+        // favorites (`favorite:<id>`, `favorite-order`), the favorite fonts
+        // (`favorite-font:<name>`) and what is set aside (`unreadable:<id>`).
         transaction.objectStore('canvas').clear();
         transaction.objectStore('uploaded-fonts').clear();
         transaction.onerror = () => reject(transaction.error);

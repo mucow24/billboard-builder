@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UploadedFont } from '../editor/document/documentTypes';
 import {
   FAVORITE_FONTS_STORAGE_KEY,
-  loadFavoriteFonts,
   readFavoriteFonts,
-  saveFavoriteFonts,
+  removeFavoriteFont,
+  saveFavoriteFont,
 } from '../editor/persistence/favoriteFontsService';
+import { CANVAS_STORE_NAME, runTransaction } from '../editor/persistence/indexedDbEditorDatabase';
 import { listSetAside, readSetAside } from '../editor/persistence/setAsideStore';
 import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
 import { useEditorStore } from '../editor/state/store';
@@ -28,6 +29,28 @@ const AVAILABLE_FONTS: UploadedFont[] = [
   { family: 'Cal Sans Bold', sourceName: 'CalSans-Bold.ttf', weight: '400', style: 'normal', kind: 'uploaded' },
   { family: 'Other', sourceName: 'Other.ttf', weight: '400', style: 'normal', kind: 'uploaded' },
 ];
+
+/** The names of the stored favorite fonts, by name. */
+async function storedNames(): Promise<string[]> {
+  return (await readFavoriteFonts()).fonts.map((favorite) => favorite.name);
+}
+
+function renderController(registerAvailableFont = vi.fn(), setErrorMessage = vi.fn()) {
+  return renderHook(() =>
+    useFavoriteFontsController({
+      availableFonts: useEditorStore.getState().editor.session.availableFonts,
+      registerAvailableFont,
+      setErrorMessage,
+    }),
+  );
+}
+
+/** Renders the controller and waits for it to have read the stored favorites. */
+async function renderReadController(registerAvailableFont = vi.fn(), setErrorMessage = vi.fn()) {
+  const rendered = renderController(registerAvailableFont, setErrorMessage);
+  await waitFor(() => expect(rendered.result.current.favoriteFontsReady).toBe(true));
+  return rendered;
+}
 
 describe('favorite fonts', () => {
   beforeEach(() => {
@@ -80,36 +103,27 @@ describe('favorite fonts', () => {
     expect(addImportedFontFiles(next, AVAILABLE_FONTS)).toBe(next);
   });
 
-  it('reads stored favorites, and keeps a payload it cannot read, saving nothing over it', () => {
-    saveFavoriteFonts([{ name: 'Arial', files: [] }]);
-    expect(loadFavoriteFonts()).toEqual([{ name: 'Arial', files: [] }]);
-
-    window.localStorage.setItem(FAVORITE_FONTS_STORAGE_KEY, '{"version":7}');
-    expect(loadFavoriteFonts()).toEqual([]);
-    expect(window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY)).toBe('{"version":7}');
-    expect(readFavoriteFonts()).toEqual({
-      fonts: [],
-      complete: false,
-      unreadable: { raw: '{"version":7}', reason: expect.any(String) },
-    });
-
-    expect(() => saveFavoriteFonts([{ name: 'Arial', files: [] }])).toThrow('could not be read');
-    expect(window.localStorage.getItem(FAVORITE_FONTS_STORAGE_KEY)).toBe('{"version":7}');
-  });
-
-  describe('a stored payload that cannot be read', () => {
+  describe('in the browser', () => {
     freshIndexedDbPerTest();
 
-    it('is set aside when the editor appears, and fonts can be starred again after', async () => {
+    it('shows no stars until the stored favorites have been read', async () => {
+      await saveFavoriteFont({ name: 'Arial', files: [] });
+      const { result } = renderController();
+
+      expect(result.current.favoriteFontNames).toBeNull();
+      expect(result.current.favoriteFontsReady).toBe(false);
+      // Nothing to click yet: a toggle changes nothing.
+      act(() => result.current.toggleFavoriteFont('Arial'));
+
+      await waitFor(() => expect(result.current.favoriteFontNames).toEqual(['Arial']));
+      expect(result.current.favoriteFontsComplete).toBe(true);
+      await expect(storedNames()).resolves.toEqual(['Arial']);
+    });
+
+    it('sets aside an older build\'s payload it cannot read, and fonts can be starred after', async () => {
       window.localStorage.setItem(FAVORITE_FONTS_STORAGE_KEY, '{oops');
       const setErrorMessage = vi.fn();
-      const { result } = renderHook(() =>
-        useFavoriteFontsController({
-          availableFonts: [],
-          registerAvailableFont: vi.fn(),
-          setErrorMessage,
-        }),
-      );
+      const { result } = await renderReadController(vi.fn(), setErrorMessage);
       expect(result.current.favoriteFontsComplete).toBe(false);
 
       await waitFor(() =>
@@ -122,92 +136,92 @@ describe('favorite fonts', () => {
       });
 
       act(() => result.current.toggleFavoriteFont('Arial'));
-      expect(loadFavoriteFonts()).toEqual([{ name: 'Arial', files: [] }]);
+      await waitFor(async () => expect(await storedNames()).toEqual(['Arial']));
       expect(setErrorMessage).not.toHaveBeenCalledWith(expect.any(String));
     });
-  });
 
-  it('keeps the favorites in the browser, with the imported files of each', () => {
-    for (const font of AVAILABLE_FONTS) {
-      useEditorStore.getState().registerAvailableFont(font);
-    }
-    const { result, unmount } = renderHook(() =>
-      useFavoriteFontsController({
-        availableFonts: useEditorStore.getState().editor.session.availableFonts,
-        registerAvailableFont: vi.fn(),
-        setErrorMessage: vi.fn(),
-      }),
-    );
-    expect(result.current.favoriteFontNames).toEqual([]);
+    it('keeps the favorites in the browser, with the imported files of each', async () => {
+      for (const font of AVAILABLE_FONTS) {
+        useEditorStore.getState().registerAvailableFont(font);
+      }
+      const { result, unmount } = await renderReadController();
+      expect(result.current.favoriteFontNames).toEqual([]);
 
-    act(() => result.current.toggleFavoriteFont('Other'));
-    act(() => result.current.toggleFavoriteFont('Arial'));
+      act(() => result.current.toggleFavoriteFont('Other'));
+      act(() => result.current.toggleFavoriteFont('Arial'));
 
-    expect(result.current.favoriteFontNames).toEqual(['Other', 'Arial']);
-    expect(result.current.favoriteFontFiles).toEqual([
-      { family: 'Other', sourceName: 'Other.ttf', kind: 'uploaded' },
-    ]);
-    unmount();
+      expect(result.current.favoriteFontNames).toEqual(['Other', 'Arial']);
+      expect(result.current.favoriteFontFiles).toEqual([
+        { family: 'Other', sourceName: 'Other.ttf', kind: 'uploaded' },
+      ]);
+      await waitFor(async () => expect(await storedNames()).toEqual(['Arial', 'Other']));
+      unmount();
 
-    // Another visit starts from what was stored.
-    const next = renderHook(() =>
-      useFavoriteFontsController({
-        availableFonts: useEditorStore.getState().editor.session.availableFonts,
-        registerAvailableFont: vi.fn(),
-        setErrorMessage: vi.fn(),
-      }),
-    );
-    expect(next.result.current.favoriteFontNames).toEqual(['Other', 'Arial']);
+      // Another visit starts from what was stored.
+      const next = await renderReadController();
+      expect(next.result.current.favoriteFontNames).toEqual(['Arial', 'Other']);
 
-    act(() => next.result.current.toggleFavoriteFont('Other'));
-    expect(loadFavoriteFonts()).toEqual([{ name: 'Arial', files: [] }]);
-  });
+      act(() => next.result.current.toggleFavoriteFont('Other'));
+      await waitFor(async () =>
+        expect((await readFavoriteFonts()).fonts).toEqual([{ name: 'Arial', files: [] }]),
+      );
+    });
 
-  it('keeps what another tab starred when a font is starred or unstarred here', () => {
-    const { result } = renderHook(() =>
-      useFavoriteFontsController({
-        availableFonts: [],
-        registerAvailableFont: vi.fn(),
-        setErrorMessage: vi.fn(),
-      }),
-    );
-    act(() => result.current.toggleFavoriteFont('Arial'));
+    it('shows what another tab starred once a font is starred or unstarred here', async () => {
+      const { result } = await renderReadController();
+      act(() => result.current.toggleFavoriteFont('Arial'));
+      await waitFor(async () => expect(await storedNames()).toEqual(['Arial']));
 
-    // Another tab, which read the same favorites, stars Barlow and unstars Arial.
-    saveFavoriteFonts([{ name: 'Barlow', files: [] }]);
+      // Another tab, which read the same favorites, stars Barlow and unstars Arial.
+      await saveFavoriteFont({ name: 'Barlow', files: [] });
+      await removeFavoriteFont('Arial');
 
-    act(() => result.current.toggleFavoriteFont('Georgia'));
-    expect(loadFavoriteFonts().map((favorite) => favorite.name)).toEqual(['Barlow', 'Georgia']);
-    expect(result.current.favoriteFontNames).toEqual(['Barlow', 'Georgia']);
+      act(() => result.current.toggleFavoriteFont('Georgia'));
+      await waitFor(() => expect(result.current.favoriteFontNames).toEqual(['Barlow', 'Georgia']));
+      await expect(storedNames()).resolves.toEqual(['Barlow', 'Georgia']);
 
-    // Barlow shows as starred here now: unstarring it removes it.
-    act(() => result.current.toggleFavoriteFont('Barlow'));
-    expect(loadFavoriteFonts().map((favorite) => favorite.name)).toEqual(['Georgia']);
+      // Barlow shows as starred here now: unstarring it removes it.
+      act(() => result.current.toggleFavoriteFont('Barlow'));
+      await waitFor(() => expect(result.current.favoriteFontNames).toEqual(['Georgia']));
 
-    // Georgia was unstarred in the other tab already: unstarring it here changes nothing.
-    saveFavoriteFonts([]);
-    act(() => result.current.toggleFavoriteFont('Georgia'));
-    expect(loadFavoriteFonts()).toEqual([]);
-    expect(result.current.favoriteFontNames).toEqual([]);
-  });
+      // Georgia was unstarred in the other tab already: unstarring it here changes nothing.
+      await removeFavoriteFont('Georgia');
+      act(() => result.current.toggleFavoriteFont('Georgia'));
+      await waitFor(() => expect(result.current.favoriteFontNames).toEqual([]));
+      await expect(storedNames()).resolves.toEqual([]);
+    });
 
-  it('brings back the imported fonts of the stored favorites when the editor appears', async () => {
-    const files = [{ family: 'Gone', sourceName: 'Gone.ttf', kind: 'uploaded' as const }];
-    saveFavoriteFonts([{ name: 'Gone', files }]);
-    const restore = vi
-      .spyOn(uploadedFontPersistence, 'restoreUploadedFontsForReferences')
-      .mockResolvedValue(new Set());
-    const registerAvailableFont = vi.fn();
+    it('says so when a star cannot be stored, and shows the favorites as stored', async () => {
+      const setErrorMessage = vi.fn();
+      const { result } = await renderReadController(vi.fn(), setErrorMessage);
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      // Arial is stored by another build in a form this one cannot read.
+      await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
+        store.put({ version: 7 }, 'favorite-font:Arial');
+      });
 
-    renderHook(() =>
-      useFavoriteFontsController({
-        availableFonts: [],
-        registerAvailableFont,
-        setErrorMessage: vi.fn(),
-      }),
-    );
+      act(() => result.current.toggleFavoriteFont('Arial'));
 
-    await waitFor(() => expect(restore).toHaveBeenCalledTimes(1));
-    expect(restore.mock.calls[0][0]).toMatchObject({ references: files, registerAvailableFont });
+      await waitFor(() =>
+        expect(setErrorMessage).toHaveBeenCalledWith(
+          'The favorite fonts could not be saved in this browser.',
+        ),
+      );
+      await waitFor(() => expect(result.current.favoriteFontNames).toEqual([]));
+    });
+
+    it('brings back the imported fonts of the stored favorites when they have been read', async () => {
+      const files = [{ family: 'Gone', sourceName: 'Gone.ttf', kind: 'uploaded' as const }];
+      await saveFavoriteFont({ name: 'Gone', files });
+      const restore = vi
+        .spyOn(uploadedFontPersistence, 'restoreUploadedFontsForReferences')
+        .mockResolvedValue(new Set());
+      const registerAvailableFont = vi.fn();
+
+      await renderReadController(registerAvailableFont);
+
+      await waitFor(() => expect(restore).toHaveBeenCalledTimes(1));
+      expect(restore.mock.calls[0][0]).toMatchObject({ references: files, registerAvailableFont });
+    });
   });
 });

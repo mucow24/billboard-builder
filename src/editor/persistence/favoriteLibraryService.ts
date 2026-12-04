@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { parseCanvasNodes } from '../document/documentSchema';
 import type { CanvasNode, DocumentFontReference } from '../document/documentTypes';
+import { CANVAS_STORE_NAME, runTransaction } from './indexedDbEditorDatabase';
 import { describeUnreadable, moveAside } from './setAsideStore';
 
 export interface StoredFavorite {
@@ -14,18 +15,11 @@ export interface StoredFavorite {
   updatedAt: string;
 }
 
-export interface RawFavoriteLibraryStore {
-  read: () => string | null;
-  write: (value: string) => void;
-  remove: () => void;
-}
-
-interface RawLegacyFavoriteLibraryStore {
-  read: () => string | null;
-  remove: () => void;
-}
-
-/** A stored favorites payload that could not be read. It stays stored until it is set aside. */
+/**
+ * A favorites payload that an older build kept in localStorage, and that
+ * could not all be read. Whatever in it could be read has been copied into
+ * IndexedDB; the payload stays where it was until it is set aside.
+ */
 export interface UnreadableFavorites {
   source: 'favorites' | 'legacy-favorites';
   raw: string;
@@ -33,14 +27,56 @@ export interface UnreadableFavorites {
 }
 
 export interface FavoriteLibraryRead {
-  /** The stored favorites: none when the payload could not be read. */
+  /** The stored favorites that could be read, in their order. */
   favorites: StoredFavorite[];
-  /** The payload that could not be read, if any: pass it to `setAside`. */
-  unreadable: UnreadableFavorites | null;
+  /**
+   * How many stored favorites could not be read. They are skipped and left
+   * exactly as they are stored: nothing is ever written over them.
+   */
+  skipped: number;
+  /** The payloads of older builds that could not all be read: pass each to `setAside`. */
+  unreadable: UnreadableFavorites[];
 }
 
-const STORAGE_KEY = 'billboard-builder:favorites:v1';
-const LEGACY_STORAGE_KEY = 'billboard-builder:templates:v1';
+/** What a change to the favorites stores, in one transaction. */
+export interface FavoritesChange {
+  /** Favorites to store: new ones, and changed ones, each in its own record. */
+  put?: readonly StoredFavorite[];
+  /** The ids of favorites to delete. */
+  remove?: readonly string[];
+  /** The order of the favorites, by id. Left as stored when not given. */
+  order?: readonly string[];
+}
+
+// Each favorite is a record of its own in the `canvas` object store, beside
+// the working copy and the library, for the reason given in
+// documentLibraryStore.ts. A change writes only the favorites it changes, and
+// a favorite that cannot be read is skipped and never written over. The order
+// is a small record of its own, so reordering writes no favorite.
+const FAVORITE_KEY_PREFIX = 'favorite:';
+const ORDER_KEY = 'favorite-order';
+
+/**
+ * Where older builds kept the favorites, as one payload in localStorage. Each
+ * is copied into IndexedDB once, at startup, and removed only once the copy
+ * has committed.
+ */
+const LEGACY_STORAGE_KEYS: Record<UnreadableFavorites['source'], string> = {
+  favorites: 'billboard-builder:favorites:v1',
+  // Favorites were called templates before that.
+  'legacy-favorites': 'billboard-builder:templates:v1',
+};
+
+const LEGACY_PAYLOADS = [
+  { source: 'favorites', storageKey: LEGACY_STORAGE_KEYS.favorites, listField: 'favorites' },
+  {
+    source: 'legacy-favorites',
+    storageKey: LEGACY_STORAGE_KEYS['legacy-favorites'],
+    listField: 'templates',
+  },
+] as const;
+
+type LegacyPayload = (typeof LEGACY_PAYLOADS)[number];
 
 const fontReferenceSchema = z.object({
   family: z.string(),
@@ -58,17 +94,28 @@ const storedFavoriteSchema = z.object({
   updatedAt: z.string(),
 });
 
-const storedFavoriteLibrarySchema = z.object({
+const favoriteRecordSchema = storedFavoriteSchema.extend({ version: z.literal(1) });
+
+const orderRecordSchema = z.object({
   version: z.literal(1),
-  favorites: z.array(storedFavoriteSchema),
+  ids: z.array(z.string()),
 });
 
-const legacyStoredFavoriteLibrarySchema = z.object({
-  version: z.literal(1),
-  templates: z.array(storedFavoriteSchema),
-});
+const legacyPayloadSchemas = {
+  favorites: z.object({ version: z.literal(1), favorites: z.array(z.unknown()) }),
+  templates: z.object({ version: z.literal(1), templates: z.array(z.unknown()) }),
+};
 
-function normalizeStoredFavorite(input: z.infer<typeof storedFavoriteSchema>): StoredFavorite {
+function favoriteKey(id: string): string {
+  return `${FAVORITE_KEY_PREFIX}${id}`;
+}
+
+/** Every favorite's key: U+FFFF sorts after any character an id holds. */
+function favoriteKeys(): IDBKeyRange {
+  return IDBKeyRange.bound(FAVORITE_KEY_PREFIX, `${FAVORITE_KEY_PREFIX}${String.fromCharCode(0xffff)}`);
+}
+
+function toStoredFavorite(input: z.infer<typeof storedFavoriteSchema>): StoredFavorite {
   return {
     id: input.id,
     name: input.name,
@@ -80,8 +127,9 @@ function normalizeStoredFavorite(input: z.infer<typeof storedFavoriteSchema>): S
   };
 }
 
-function serializeStoredFavorite(favorite: StoredFavorite) {
+function toRecord(favorite: StoredFavorite) {
   return {
+    version: 1,
     id: favorite.id,
     name: favorite.name,
     color: favorite.color,
@@ -92,127 +140,188 @@ function serializeStoredFavorite(favorite: StoredFavorite) {
   };
 }
 
-function parseFavorites(serialized: string): StoredFavorite[] {
-  return storedFavoriteLibrarySchema.parse(JSON.parse(serialized)).favorites.map(normalizeStoredFavorite);
+function toOrderRecord(ids: readonly string[]) {
+  return { version: 1, ids: [...ids] };
 }
 
-function parseLegacyFavorites(serialized: string): StoredFavorite[] {
-  return legacyStoredFavoriteLibrarySchema
-    .parse(JSON.parse(serialized))
-    .templates.map(normalizeStoredFavorite);
+/** The ids in a stored order record; null when there is none, or it cannot be read. */
+function readOrder(value: unknown): string[] | null {
+  const parsed = orderRecordSchema.safeParse(value);
+  return parsed.success ? parsed.data.ids : null;
 }
 
-export function createDefaultRawFavoriteLibraryStore(): RawFavoriteLibraryStore {
-  return {
-    read: () => window.localStorage.getItem(STORAGE_KEY),
-    write: (value) => {
-      window.localStorage.setItem(STORAGE_KEY, value);
-    },
-    remove: () => {
-      window.localStorage.removeItem(STORAGE_KEY);
-    },
-  };
+/**
+ * `favorites` in the stored order. Favorites the order does not list (stored
+ * by another tab since, say) follow, oldest first.
+ */
+function sortByOrder(favorites: StoredFavorite[], order: readonly string[]): StoredFavorite[] {
+  const positions = new Map(order.map((id, index) => [id, index]));
+  return favorites.slice().sort((a, b) => {
+    const positionA = positions.get(a.id) ?? Infinity;
+    const positionB = positions.get(b.id) ?? Infinity;
+    if (positionA !== positionB) {
+      return positionA - positionB;
+    }
+    return a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+  });
 }
 
-function createDefaultRawLegacyFavoriteLibraryStore(): RawLegacyFavoriteLibraryStore {
-  return {
-    read: () => window.localStorage.getItem(LEGACY_STORAGE_KEY),
-    remove: () => {
-      window.localStorage.removeItem(LEGACY_STORAGE_KEY);
-    },
-  };
-}
-
-export class FavoriteLibraryService {
-  private readonly store: RawFavoriteLibraryStore;
-  private readonly legacyStore: RawLegacyFavoriteLibraryStore;
-
-  constructor(
-    store: RawFavoriteLibraryStore = createDefaultRawFavoriteLibraryStore(),
-    legacyStore: RawLegacyFavoriteLibraryStore = createDefaultRawLegacyFavoriteLibraryStore(),
-  ) {
-    this.store = store;
-    this.legacyStore = legacyStore;
+/**
+ * The favorites of an older build's payload, each read on its own: one that
+ * cannot be read does not cost the others. `failure` says why the payload,
+ * or the first favorite in it, could not be read; null when all could.
+ */
+function parseLegacyPayload(
+  raw: string,
+  legacy: LegacyPayload,
+): { favorites: StoredFavorite[]; failure: string | null } {
+  let entries: unknown[];
+  try {
+    const payload: unknown = JSON.parse(raw);
+    entries =
+      legacy.listField === 'favorites'
+        ? legacyPayloadSchemas.favorites.parse(payload).favorites
+        : legacyPayloadSchemas.templates.parse(payload).templates;
+  } catch (error) {
+    return { favorites: [], failure: describeUnreadable(error) };
   }
 
-  /**
-   * Reads the stored favorites. A payload that cannot be read is left where it
-   * is and reported as `unreadable`, never deleted: set it aside with
-   * `setAside`. Throws when storage itself refuses to be read.
-   */
-  load(): FavoriteLibraryRead {
-    const serializedFavorites = this.store.read();
-    if (serializedFavorites) {
-      try {
-        return { favorites: parseFavorites(serializedFavorites), unreadable: null };
-      } catch (error) {
-        return {
-          favorites: [],
-          unreadable: { source: 'favorites', raw: serializedFavorites, reason: describeUnreadable(error) },
-        };
-      }
-    }
-
-    const serializedLegacyFavorites = this.legacyStore.read();
-    if (!serializedLegacyFavorites) {
-      return { favorites: [], unreadable: null };
-    }
-
-    let favorites: StoredFavorite[];
+  const favorites: StoredFavorite[] = [];
+  let failure: string | null = null;
+  for (const [index, entry] of entries.entries()) {
     try {
-      favorites = parseLegacyFavorites(serializedLegacyFavorites);
+      favorites.push(toStoredFavorite(storedFavoriteSchema.parse(entry)));
     } catch (error) {
-      return {
-        favorites: [],
-        unreadable: {
-          source: 'legacy-favorites',
-          raw: serializedLegacyFavorites,
-          reason: describeUnreadable(error),
-        },
-      };
+      failure ??= describeUnreadable(
+        `Favorite ${index + 1} of ${entries.length} could not be read: ${describeUnreadable(error)}`,
+      );
     }
-    try {
-      this.save(favorites);
-    } catch {
-      return { favorites, unreadable: null };
-    }
-    this.legacyStore.remove();
-    return { favorites, unreadable: null };
   }
-
-  /**
-   * Moves an unreadable payload into a set-aside record (`setAsideStore`),
-   * removing it from where it was only once the record is stored. Until then
-   * `save` refuses to write over it.
-   */
-  setAside(unreadable: UnreadableFavorites): Promise<void> {
-    const store = unreadable.source === 'favorites' ? this.store : this.legacyStore;
-    return moveAside(
-      { source: unreadable.source, raw: unreadable.raw, documentId: null, reason: unreadable.reason },
-      () => store.read(),
-      () => store.remove(),
-    );
-  }
-
-  /** Stores `favorites`. Throws, storing nothing, while the stored payload cannot be read. */
-  save(favorites: readonly StoredFavorite[]): void {
-    const stored = this.store.read();
-    if (stored) {
-      try {
-        parseFavorites(stored);
-      } catch {
-        throw new Error(
-          'The stored favorites could not be read. They are kept, and nothing is saved over them.',
-        );
-      }
-    }
-    this.store.write(
-      JSON.stringify({
-        version: 1,
-        favorites: favorites.map(serializeStoredFavorite),
-      }),
-    );
-  }
+  return { favorites, failure };
 }
 
-export const defaultFavoriteLibraryService = new FavoriteLibraryService();
+/**
+ * Stores `favorites`, each where no favorite of its id is stored yet, and adds
+ * them to the end of the order. A favorite already stored, readable or not,
+ * is left as it is: a copy that ran before, and whose payload could not be
+ * removed, is not run over what has been done since.
+ */
+function copyIntoRecords(favorites: readonly StoredFavorite[]): Promise<void> {
+  return runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
+    const keysRequest = store.getAllKeys(favoriteKeys());
+    const orderRequest = store.get(ORDER_KEY);
+    // Requests complete in order: the keys have been read by now.
+    orderRequest.onsuccess = () => {
+      const storedKeys = new Set(keysRequest.result.map(String));
+      const copied = favorites.filter((favorite) => !storedKeys.has(favoriteKey(favorite.id)));
+      if (copied.length === 0) {
+        return;
+      }
+      for (const favorite of copied) {
+        store.put(toRecord(favorite), favoriteKey(favorite.id));
+      }
+      const order = readOrder(orderRequest.result) ?? [];
+      const known = new Set(order);
+      store.put(
+        toOrderRecord([...order, ...copied.map((favorite) => favorite.id).filter((id) => !known.has(id))]),
+        ORDER_KEY,
+      );
+    };
+  });
+}
+
+/**
+ * Copies an older build's payload into IndexedDB. The payload is removed once
+ * the copy has committed, and only if it is still the one copied. A payload
+ * that could not all be read is returned instead, kept where it is: it is
+ * removed only by being set aside.
+ */
+async function copyLegacyPayload(legacy: LegacyPayload): Promise<UnreadableFavorites | null> {
+  const raw = window.localStorage.getItem(legacy.storageKey);
+  if (!raw) {
+    return null;
+  }
+  const { favorites, failure } = parseLegacyPayload(raw, legacy);
+  if (favorites.length > 0) {
+    await copyIntoRecords(favorites);
+  }
+  if (failure !== null) {
+    return { source: legacy.source, raw, reason: failure };
+  }
+  if (window.localStorage.getItem(legacy.storageKey) === raw) {
+    window.localStorage.removeItem(legacy.storageKey);
+  }
+  return null;
+}
+
+async function readRecords(): Promise<{ favorites: StoredFavorite[]; skipped: number }> {
+  const [values, orderValue] = await runTransaction<[unknown[], unknown]>(
+    CANVAS_STORE_NAME,
+    'readonly',
+    (store) => {
+      const valuesRequest = store.getAll(favoriteKeys());
+      const orderRequest = store.get(ORDER_KEY);
+      return () => [valuesRequest.result, orderRequest.result];
+    },
+  );
+  const favorites: StoredFavorite[] = [];
+  let skipped = 0;
+  for (const value of values) {
+    try {
+      favorites.push(toStoredFavorite(favoriteRecordSchema.parse(value)));
+    } catch {
+      skipped += 1;
+    }
+  }
+  return { favorites: sortByOrder(favorites, readOrder(orderValue) ?? []), skipped };
+}
+
+/**
+ * Reads the stored favorites, first copying in those an older build kept in
+ * localStorage. A favorite that cannot be read is skipped and left as it is
+ * stored. Rejects when storage fails, the copy included: an older build's
+ * payload then stays where it is.
+ */
+async function load(): Promise<FavoriteLibraryRead> {
+  const unreadable: UnreadableFavorites[] = [];
+  for (const legacy of LEGACY_PAYLOADS) {
+    const found = await copyLegacyPayload(legacy);
+    if (found) {
+      unreadable.push(found);
+    }
+  }
+  const { favorites, skipped } = await readRecords();
+  return { favorites, skipped, unreadable };
+}
+
+/** Stores `change` in one transaction: all of it or nothing. */
+async function save(change: FavoritesChange): Promise<void> {
+  await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
+    for (const favorite of change.put ?? []) {
+      store.put(toRecord(favorite), favoriteKey(favorite.id));
+    }
+    for (const id of change.remove ?? []) {
+      store.delete(favoriteKey(id));
+    }
+    if (change.order) {
+      store.put(toOrderRecord(change.order), ORDER_KEY);
+    }
+  });
+}
+
+/**
+ * Moves an older build's payload that could not all be read into a set-aside
+ * record (`setAsideStore`), removing it from localStorage only once the record
+ * is stored.
+ */
+function setAside(unreadable: UnreadableFavorites): Promise<void> {
+  const storageKey = LEGACY_STORAGE_KEYS[unreadable.source];
+  return moveAside(
+    { source: unreadable.source, raw: unreadable.raw, documentId: null, reason: unreadable.reason },
+    () => window.localStorage.getItem(storageKey),
+    () => window.localStorage.removeItem(storageKey),
+  );
+}
+
+/** The favorite objects, one IndexedDB record each. */
+export const defaultFavoriteLibraryService = { load, save, setAside };
