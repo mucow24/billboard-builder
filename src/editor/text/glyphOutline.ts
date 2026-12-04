@@ -1,7 +1,7 @@
 import * as opentype from 'opentype.js';
 
-import { createTextSubstitutions } from './glyphSubstitution';
-import type { GlyphPathStyle, OutlineFont } from './types';
+import { shapeText, type ShapingFont } from './shape';
+import type { GlyphPathStyle, OutlineFont, TextSubstitutions } from './types';
 
 type OutlineCommand = opentype.PathCommand;
 type DrawCommand = Exclude<OutlineCommand, { type: 'Z' }>;
@@ -11,13 +11,16 @@ type DrawCommand = Exclude<OutlineCommand, { type: 'Z' }>;
  * purely as a SHAPE source — `glyphPath` returns a glyph contour placed at the
  * caller's pen position; advances/kerning come from canvas measurement upstream.
  * `substitutions` tells which glyphs the canvas draws in place of the characters'
- * own (ligatures and the like, see glyphSubstitution).
+ * own (ligatures and the like), from HarfBuzz (see `shape`; `shapingFont` is
+ * asked for once the bytes have parsed). Without `shapingFont` there are none:
+ * every character is outlined with its own glyph, for callers that need only
+ * the contours.
  *
  * Returns null when the bytes cannot be parsed (corrupt, unsupported, or e.g. a
  * woff2 face opentype.js cannot decompress), so the caller can fall back to the
  * block+warn path instead of throwing.
  */
-export function parseOutlineFont(bytes: ArrayBuffer): OutlineFont | null {
+export function parseOutlineFont(bytes: ArrayBuffer, shapingFont?: () => ShapingFont): OutlineFont | null {
   let font: opentype.Font;
   try {
     font = opentype.parse(bytes);
@@ -29,7 +32,7 @@ export function parseOutlineFont(bytes: ArrayBuffer): OutlineFont | null {
 
   return {
     unitsPerEm: font.unitsPerEm,
-    substitutions: createTextSubstitutions(font),
+    substitutions: substitutionsOf(shapingFont),
     hasGlyph: (ch: string) => font.hasChar(ch),
     // `ch` is a character, or the index of a glyph `substitutions` named.
     // `style.slant` is the lean of faked italic. Both leans are about the baseline,
@@ -43,6 +46,21 @@ export function parseOutlineFont(bytes: ArrayBuffer): OutlineFont | null {
       return outlinePathData(lean === 0 ? outline : slantOutline(outline, lean, baselineY), style.closed);
     },
   };
+}
+
+/**
+ * `OutlineFont.substitutions`: see `parseOutlineFont`. A font that chains its
+ * glyphs with cursive attachment (`ShapingFont.chainsGlyphs`, the bundled
+ * Linefont) gets none: the exporter puts each character's glyphs where the
+ * canvas measures it and has no such move, so its characters' own glyphs are
+ * closer to the canvas.
+ */
+function substitutionsOf(shapingFont: (() => ShapingFont) | undefined): (text: string) => TextSubstitutions | null {
+  if (!shapingFont) return () => null;
+  const shaping = shapingFont();
+  if (shaping.chainsGlyphs) return () => null;
+  // In no language, as the canvas draws: see `shapeText`.
+  return (text) => shapeText(shaping, text);
 }
 
 /**

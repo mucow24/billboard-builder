@@ -206,8 +206,9 @@ function* reportTests(suites, describes) {
 /**
  * The gate's summary of a Playwright JSON report, as lines: wall time and
  * outcome counts, the `slowest` slowest tests (every attempt counted), the
- * tests that passed only on retry, and how many tests logged console errors,
- * with the `consoleMessages` most frequent messages.
+ * tests that passed only on retry, how many tests logged console errors,
+ * with the `consoleMessages` most frequent messages, and how long the text
+ * shaper took to load where a test recorded it.
  */
 export function summarizeE2eReport(report, { slowest = 10, consoleMessages = 10 } = {}) {
   const { stats = {} } = report;
@@ -252,6 +253,14 @@ export function summarizeE2eReport(report, { slowest = 10, consoleMessages = 10 
         .slice(0, consoleMessages)
         .map(([message, count]) => `    ${String(count).padStart(4)} tests  ${message}`),
     );
+  }
+
+  // e2e/editor.export-svg.spec.ts records how long the text shaper (HarfBuzz)
+  // took to load, fetch to ready, as a `shaper-load` annotation.
+  for (const { test, title, file } of tests) {
+    const annotations = [test.annotations ?? [], ...(test.results ?? []).map((r) => r.annotations ?? [])].flat();
+    const load = annotations.filter((a) => a.type === "shaper-load").at(-1);
+    if (load) lines.push(`  Text shaper load: ${load.description}, in ${title}  (${file})`);
   }
   return lines;
 }

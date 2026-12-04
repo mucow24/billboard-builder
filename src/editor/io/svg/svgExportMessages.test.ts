@@ -80,6 +80,10 @@ describe('formatSvgExportWarnings', () => {
       'parse-failed': true,
       'font-missing': true,
       'fallback-unavailable': true,
+      'shaper-unavailable': true,
+      'shaper-needs-reload': true,
+      'right-to-left': true,
+      'missing-glyphs': true,
     } satisfies Record<OutlineUnavailableReason, true>) as OutlineUnavailableReason[];
 
     for (const reason of reasons) {
@@ -92,6 +96,26 @@ describe('formatSvgExportWarnings', () => {
     }
     expect(formatSvgExportWarnings(reasons.map((reason) => warning(reason, 'Acme', reason)))).toMatch(
       /[^.]\. You can still export as PNG\.$/,
+    );
+  });
+
+  it('says once that the text shaper did not load, and that trying again may help', () => {
+    const message = formatSvgExportWarnings([
+      warning('Headline', 'Barlow', 'shaper-unavailable'),
+      warning('Price', 'Albertus', 'shaper-unavailable'),
+    ]);
+
+    expect(message).toBe(
+      "Can't export to SVG. The text shaper SVG export needs could not be loaded: check your connection and " +
+        'export again. You can still export as PNG.',
+    );
+  });
+
+  // The browser does not import a module again that failed to import, before a reload.
+  it('says to reload the page when the shaper failed in a way only a reload tries again', () => {
+    expect(formatSvgExportWarnings([warning('Headline', 'Barlow', 'shaper-needs-reload')])).toBe(
+      "Can't export to SVG. The text shaper SVG export needs could not be loaded: check your connection and " +
+        'reload the page. You can still export as PNG.',
     );
   });
 

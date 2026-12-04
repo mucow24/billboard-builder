@@ -39,20 +39,20 @@ function substitutingFont(calls: Calls = []): OutlineFont {
       let any = false;
       chars.forEach((ch, index) => {
         if (ch === 'f' && chars[index + 1] === 'i') {
-          out[index] = [{ glyph: FI, advance: 0.5 }];
+          out[index] = [{ glyph: FI, x: 0, y: 0 }];
           out[index + 1] = [];
           any = true;
         } else if (ch === 's') {
-          out[index] = [{ glyph: LONG_S, advance: 0.25 }];
+          out[index] = [{ glyph: LONG_S, x: 0, y: 0 }];
           any = true;
         } else if (ch === 'x') {
           out[index] = [
-            { glyph: HALF_A, advance: 0.5 },
-            { glyph: HALF_B, advance: 0.25 },
+            { glyph: HALF_A, x: 0, y: 0 },
+            { glyph: HALF_B, x: 0.5, y: 0 },
           ];
           any = true;
         } else if (ch === 'q') {
-          out[index] = [{ glyph: NO_OUTLINE, advance: 0.5 }];
+          out[index] = [{ glyph: NO_OUTLINE, x: 0, y: 0 }];
           any = true;
         }
       });
