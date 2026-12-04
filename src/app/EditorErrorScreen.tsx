@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { downloadWorkingCopy, startBlank } from './editorRecovery';
-import { getErrorMessage } from './errorUtils';
+import { getErrorMessage } from '../editor/actions/errorUtils';
 
 /**
  * What `EditorErrorBoundary` shows in place of the editor that threw `error`.

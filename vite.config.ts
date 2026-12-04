@@ -103,6 +103,13 @@ export default defineConfig(({ mode }) => ({
   // 'production' for both `vite build` and `vite preview`), so the Playwright e2e
   // suite, which drives the preview server at '/', is unaffected.
   base: mode === 'production' ? './' : '/',
+  // The e2e test harness (src/editor/rendering/testHarness) is compiled in only
+  // on the dev server, in Vitest, and in a build made with VITE_BB_TEST=1, as
+  // `npm run e2e` makes it (playwright.config.ts). A literal, so any other
+  // build drops the harness's chunk; scripts/check-bundle.mjs proves it.
+  define: {
+    __BB_TEST_HARNESS__: JSON.stringify(mode !== 'production' || process.env.VITE_BB_TEST === '1'),
+  },
   // BB_PROOF_OURS_MODULE is set only by `npm run proof:text-cells -- --ours`.
   plugins: [react(), proofPlugIn(process.env.BB_PROOF_OURS_MODULE), lazyOnly(LAZY_ONLY_MODULES)],
   // harfbuzzjs finds its WASM file next to itself (new URL(..., import.meta.url));
@@ -131,6 +138,8 @@ export default defineConfig(({ mode }) => ({
         'src/editor/state/**': { statements: 95, branches: 96, functions: 93, lines: 95 },
         'src/editor/persistence/**': { statements: 84, branches: 89, functions: 69, lines: 84 },
         'src/editor/generators/**': { statements: 100, branches: 95, functions: 100, lines: 100 },
+        'src/app/**': { statements: 97, branches: 95, functions: 98, lines: 97 },
+        'src/editor/actions/**': { statements: 95, branches: 93, functions: 98, lines: 95 },
       },
     },
   },

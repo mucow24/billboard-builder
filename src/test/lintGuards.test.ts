@@ -18,8 +18,12 @@ interface LintConfig {
   appDebt: string[];
   pixiDebt: string[];
   pixiPackages: string[];
+  pixiTextDebt: string[];
+  pixiTextNames: string[];
   documentListenerDebt: string[];
   documentListenerSelectors: string[];
+  windowCaptureListenerDebt: string[];
+  windowCaptureListenerSelectors: string[];
   layerZones(options: { debt: Record<string, string[]>; appExceptions: string[] }): unknown[];
   sizeDebt: string[];
   sizeLimitConfigs(options: { exemptions: string[] }): Linter.Config[];
@@ -129,8 +133,55 @@ describe('lint guards', { timeout: 60_000 }, () => {
     );
   });
 
+  it('reports a capture-phase window listener outside the popover folder and the listed files, and only there', async () => {
+    const code = [
+      "window.addEventListener('pointerup', () => {}, true);",
+      "window.addEventListener('resize', () => {});",
+      "window.addEventListener('scroll', () => {}, { passive: true });",
+      "window.addEventListener('keydown', () => {}, { capture: true, passive: true });",
+      "window.addEventListener('keyup', () => {}, { capture });",
+      "window.addEventListener('focus', () => {}, { capture: false });",
+      '',
+    ].join('\n');
+    const count = async (filePath: string) =>
+      (await ruleIdsFor(code, filePath)).filter((ruleId) => ruleId === 'no-restricted-syntax').length;
+    expect(await count('src/editor/ui/ToolPalette.tsx')).toBe(3);
+    expect(await count('src/app/editorStartup.ts')).toBe(3);
+    expect(await count('src/editor/geometry/handles.ts')).toBe(3);
+    expect(await count('src/editor/ui/popover/PopoverPortal.tsx')).toBe(0);
+    expect(await count('src/editor/input/pointerFocus.ts')).toBe(0);
+    expect(await count('src/editor/ui/Toolbar.test.tsx')).toBe(0);
+    // A file allowed document listeners is still held to this ban, and the other way round.
+    expect(await count('src/app/editorShortcuts.ts')).toBe(3);
+    expect(
+      (await ruleIdsFor("document.addEventListener('keydown', () => {});\n", 'src/editor/input/pointerFocus.ts')).filter(
+        (ruleId) => ruleId === 'no-restricted-syntax',
+      ),
+    ).toHaveLength(1);
+  });
+
   it('reports Pixi imported outside the stage', async () => {
     expect(await ruleIdsFor("import 'pixi.js';\n", 'src/editor/document/documentNormalizer.ts')).toContain('no-restricted-imports');
+  });
+
+  it("reports Pixi's text imported where Pixi may be, tests and types included, and nothing else of Pixi", async () => {
+    const stage = 'src/editor/rendering/stage/PixiItemLayer.tsx';
+    for (const [code, filePath] of [
+      ["import { Text } from 'pixi.js';\n", stage],
+      ["import { CanvasTextMetrics, Sprite } from 'pixi.js';\n", 'src/editor/rendering/stage/zoomScaledFilters.test.ts'],
+      ["import type { TextStyle } from 'pixi.js';\n", 'src/editor/rendering/renderer/pixiRendererHandle.ts'],
+    ]) {
+      expect(await ruleIdsFor(code, filePath), `${code} in ${filePath}`).toContain('no-restricted-imports');
+    }
+    expect(await ruleIdsFor("import { Sprite, Texture } from 'pixi.js';\n", stage)).not.toContain('no-restricted-imports');
+  });
+
+  it("reports Pixi's text elements in JSX", async () => {
+    const code = (element: string) => `export const view = <${element} eventMode="none" />;\n`;
+    const stage = 'src/editor/rendering/stage/PixiTextSprite.tsx';
+    expect(await ruleIdsFor(code('pixiText'), stage)).toContain('no-restricted-syntax');
+    expect(await ruleIdsFor(code('pixiBitmapText'), stage)).toContain('no-restricted-syntax');
+    expect(await ruleIdsFor(code('pixiSprite'), stage)).not.toContain('no-restricted-syntax');
   });
 
   it('reports optional and defaulted parameters, fields and members where they are ruled out, and only there', async () => {
@@ -171,6 +222,14 @@ describe('lint guards', { timeout: 60_000 }, () => {
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name);
     expect(directories.filter((directory) => !(directory in layerTable))).toEqual([]);
+  });
+
+  it('lets actions import io, never io import actions nor actions import rendering, and ui import actions', async () => {
+    const { layerTable } = await loadLintConfig();
+    expect(layerTable.actions).toContain('io');
+    expect(layerTable.io).not.toContain('actions');
+    expect(layerTable.actions).not.toContain('rendering');
+    expect(layerTable.ui).toContain('actions');
   });
 
   // The allowances may only shrink: one that no longer excuses an import must
@@ -227,6 +286,22 @@ describe('lint guards', { timeout: 60_000 }, () => {
     expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
   });
 
+  it("lists only Pixi text allowances that still import Pixi's text", async () => {
+    const { pixiTextDebt, pixiTextNames } = await loadLintConfig();
+    const textBan = new ESLint({
+      cwd: repoRoot,
+      overrideConfig: {
+        files: ['**/*.{ts,tsx}'],
+        rules: { 'no-restricted-imports': ['error', { paths: [{ name: 'pixi.js', importNames: pixiTextNames }] }] },
+      },
+      ruleFilter: ({ ruleId }) => ruleId === 'no-restricted-imports',
+    });
+    const results = await textBan.lintFiles(pixiTextDebt);
+    expect(results).toHaveLength(pixiTextDebt.length);
+    const stale = results.filter((result) => result.messages.length === 0);
+    expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
+  });
+
   it('lists only document listener allowances that still listen on the document', async () => {
     const { documentListenerDebt, documentListenerSelectors } = await loadLintConfig();
     expect(documentListenerDebt.filter((path) => !existsSync(join(repoRoot, path)))).toEqual([]);
@@ -240,6 +315,23 @@ describe('lint guards', { timeout: 60_000 }, () => {
     });
     const results = await listenerBan.lintFiles(documentListenerDebt);
     expect(results).toHaveLength(documentListenerDebt.length);
+    const stale = results.filter((result) => result.messages.length === 0);
+    expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
+  });
+
+  it('lists only window capture-listener allowances that still listen on the window in the capture phase', async () => {
+    const { windowCaptureListenerDebt, windowCaptureListenerSelectors } = await loadLintConfig();
+    expect(windowCaptureListenerDebt.filter((path) => !existsSync(join(repoRoot, path)))).toEqual([]);
+    const listenerBan = new ESLint({
+      cwd: repoRoot,
+      overrideConfig: {
+        files: ['src/**/*.{ts,tsx}'],
+        rules: { 'no-restricted-syntax': ['error', ...windowCaptureListenerSelectors] },
+      },
+      ruleFilter: ({ ruleId }) => ruleId === 'no-restricted-syntax',
+    });
+    const results = await listenerBan.lintFiles(windowCaptureListenerDebt);
+    expect(results).toHaveLength(windowCaptureListenerDebt.length);
     const stale = results.filter((result) => result.messages.length === 0);
     expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);
   });

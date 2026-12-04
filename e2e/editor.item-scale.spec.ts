@@ -2,8 +2,6 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  canvasPointToPage,
-  canvasPointsToPage,
   collectLeafNodes,
   createEllipseFixture,
   createImageFixture,
@@ -13,20 +11,18 @@ import {
   createProjectDocument,
   createRectangleFixture,
   createTextFixture,
-  exportPngPixels,
-  openFreshEditor,
-  openPropertiesTab,
-  readRenderSnapshot,
-  saveAndReadProject,
-  uploadProject,
-} from './support/editor';
+} from './support/fixtures';
+import { openFreshEditor } from './support/startup';
+import { openPropertiesTab } from './support/panels';
+import { exportPngPixels, saveAndReadProject, uploadProject } from './support/files';
+import { canvasPointsToPage, canvasPointToPage, readState } from './support/harness';
 
 // Width % and Height % in the inspector set an item's scaleX and scaleY. An
 // item is drawn width * scaleX by height * scaleY, whatever its kind, and
 // that is the size of its selection frame and of its hit area too.
 //
 // Polygons and lines have no W, H or % boxes: their size is their vertices,
-// and a scale found in a file is dropped (SCL-06).
+// and a scale found in a file is dropped (PI-15).
 
 type Point = { x: number; y: number };
 type SavedItem = Record<string, unknown>;
@@ -95,12 +91,12 @@ const drawnSize = (item: SavedItem) => ({
 // A click reaches the editor's state a frame or so after the mouse comes up,
 // so what is selected is polled for, never read once.
 async function expectSelection(page: Page, ids: string[]) {
-  await expect.poll(async () => (await readRenderSnapshot(page)).selectedNodeIds).toEqual(ids);
+  await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(ids);
 }
 
 async function selectedFrame(page: Page) {
-  await expect.poll(async () => (await readRenderSnapshot(page)).selectedItems.length).toBe(1);
-  return (await readRenderSnapshot(page)).selectedItems[0].geometry;
+  await expect.poll(async () => (await readState(page)).selectedItems.length).toBe(1);
+  return (await readState(page)).selectedItems[0];
 }
 
 /** Whether the exported PNG has ink at each canvas point. */
@@ -114,7 +110,7 @@ const KINDS: Array<{ name: string; item: Record<string, unknown>; press: Point; 
   {
     name: 'image',
     // Unticked, so that Width % stretches it: a ticked image would take
-    // Height % 200 as well (DIM-09).
+    // Height % 200 as well (PI-25).
     item: createImageFixture({
       id: 'item',
       x: 200,
@@ -154,7 +150,7 @@ const KINDS: Array<{ name: string; item: Record<string, unknown>; press: Point; 
 
 test.describe('items scaled with Width % and Height %', () => {
   for (const kind of KINDS) {
-    test(`SCL-01 a ${kind.name} at Width % 200 keeps its drawn size through a drag and a click`, async ({ page }) => {
+    test(`ST-28 a ${kind.name} at Width % 200 keeps its drawn size through a drag and a click`, async ({ page }) => {
       await openFreshEditor(page);
       await uploadProject(page, createProjectDocument([kind.item]), 'scl-01.json');
 
@@ -222,7 +218,7 @@ test.describe('items scaled with Width % and Height %', () => {
   ];
 
   for (const shape of SHAPES) {
-    test(`SCL-02 a ${shape.name} at Width % 50 is drawn, framed and hit at half its width`, async ({ page }) => {
+    test(`PI-12 a ${shape.name} at Width % 50 is drawn, framed and hit at half its width`, async ({ page }) => {
       await openFreshEditor(page);
       await uploadProject(page, createProjectDocument([shape.item]), 'scl-02.json');
       expect(await inkAt(page, [shape.inside, shape.outside])).toEqual([true, true]);
@@ -248,7 +244,7 @@ test.describe('items scaled with Width % and Height %', () => {
     });
   }
 
-  test('SCL-03 a document saved with scaled shapes opens with each drawn as its frame', async ({ page }) => {
+  test('PI-15 a document saved with scaled shapes opens with each drawn as its frame', async ({ page }) => {
     // The state Width % 50 used to leave: the box unchanged, scaleX 0.5.
     const rect = createRectangleFixture({ id: 'rect', x: 200, y: 200, width: 200, height: 100, scaleX: 0.5 });
     const ellipse = createEllipseFixture({ id: 'ellipse', x: 200, y: 400, width: 200, height: 100, scaleX: 0.5 });
@@ -271,7 +267,7 @@ test.describe('items scaled with Width % and Height %', () => {
     await expect(numberBox(page, 'Width')).toHaveValue('100');
   });
 
-  test('SCL-06 a polygon or line saved with a scale is drawn, framed and hit by its vertices', async ({ page }) => {
+  test('PI-15 a polygon or line saved with a scale is drawn, framed and hit by its vertices', async ({ page }) => {
     // No control gives these a scale, but a file can hold one. It used to
     // halve the frame and the hit area and leave the shape as it was.
     const polygon = createPolygonFixture({
@@ -323,7 +319,7 @@ test.describe('items scaled with Width % and Height %', () => {
     ).toEqual([true, false]);
   });
 
-  test('SCL-04 focusing and leaving W or H of a scaled image changes nothing', async ({ page }) => {
+  test('PI-13 focusing and leaving W or H of a scaled image changes nothing', async ({ page }) => {
     // "Preserve aspect ratio" is ticked (the fixture's default), which is the
     // image's ratio lock for typed sizes too.
     const image = createImageFixture({
@@ -357,7 +353,7 @@ test.describe('items scaled with Width % and Height %', () => {
     await expect(numberBox(page, 'Width')).toHaveValue('200');
   });
 
-  test('SCL-05 typing W on a scaled rectangle sets the width it is drawn at', async ({ page }) => {
+  test('PI-14 typing W on a scaled rectangle sets the width it is drawn at', async ({ page }) => {
     const rect = createRectangleFixture({ id: 'item', x: 200, y: 200, width: 200, height: 100 });
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([rect]), 'scl-05.json');

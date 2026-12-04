@@ -4,34 +4,32 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
-  APP_CLIPBOARD_MIME_TYPE,
-  captureDownload,
-  clickItem,
-  clickLayerRow,
-  clickToolbarPopoverItem,
-  copySelectionToClipboardPayload,
-  createGroupNodeFixture,
+  collectLeafNodes,
   createGroupedProjectDocument,
+  createGroupNodeFixture,
   createLineFixture,
   createProjectDocument,
   createRectangleFixture,
   createSimpleGroupFixture,
   createTextFixture,
+} from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts, waitForEditor } from './support/startup';
+import { clickItem, dragEmptyCanvas } from './support/canvas';
+import { clickLayerRow, clickToolbarPopoverItem, openLayersTab, openPropertiesTab } from './support/panels';
+import {
+  APP_CLIPBOARD_MIME_TYPE,
+  captureDownload,
+  copySelectionToClipboardPayload,
   cutSelectionToClipboardPayload,
-  dragEmptyCanvas,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
+  pasteClipboardPayload,
   pasteClipboardPayloadOnActiveElement,
   pasteClipboardPayloadWithImageFile,
-  pasteClipboardPayload,
   pasteImageClipboardFile,
   readDownloadedSvg,
   saveAndReadProject,
   uploadProject,
-  waitForEditor,
-  waitForBundledFonts,
-} from './support/editor';
+} from './support/files';
+import { isMounted } from './support/harness';
 import {
   expectPersistedCanvasFontFiles,
   expectStoredUploadedFontFiles,
@@ -160,7 +158,7 @@ test.describe('editor shortcuts', () => {
     });
   });
 
-  test('nudges, duplicates, deletes, undoes, redoes, and ignores invalid group shortcuts on a single rectangle', async ({ page }) => {
+  test('KB-02 KB-03 KB-06 KB-07 KB-12 GD-12 GD-13 nudges, duplicates, deletes, undoes, redoes, and ignores invalid group shortcuts on a single rectangle', async ({ page }) => {
     const rectangle = createRectangleFixture({
       id: 'nudge-shape',
       x: 180,
@@ -238,13 +236,13 @@ test.describe('editor shortcuts', () => {
     });
 
     await page.keyboard.press(`${modifier}+A`);
-    await expect(page.getByTestId('canvas-group-rotater')).toBeAttached();
+    await expect.poll(() => isMounted(page, 'group-handle:rotater')).toBe(true);
 
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('canvas-group-rotater')).toHaveCount(0);
+    await expect.poll(() => isMounted(page, 'group-handle:rotater')).toBe(false);
 
     await dragEmptyCanvas(page, { x: 80, y: 80 }, { x: 380, y: 320 });
-    await expect(page.getByTestId('canvas-group-rotater')).toBeAttached();
+    await expect.poll(() => isMounted(page, 'group-handle:rotater')).toBe(true);
   });
 
   test('KB-10 Cmd/Ctrl+A leaves hidden layers out, so Delete keeps them (#41)', async ({ page }) => {
@@ -385,7 +383,7 @@ test.describe('editor shortcuts', () => {
     ]);
   });
 
-  test('nudges, duplicates, deletes, undoes, and redoes grouped nodes as whole subtrees', async ({
+  test('KB-02 KB-03 KB-06 KB-07 KB-12 GD-12 GD-13 nudges, duplicates, deletes, undoes, and redoes grouped nodes as whole subtrees', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([
@@ -479,7 +477,7 @@ test.describe('editor shortcuts', () => {
     await expect(page.getByRole('button', { name: 'Shortcut Group', exact: true })).toHaveCount(1);
   });
 
-  test('reorders selected groups as units and surfaces grouped multi-selection in properties', async ({
+  test('KB-09 reorders selected groups as units and surfaces grouped multi-selection in properties', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([
@@ -556,10 +554,10 @@ test.describe('editor shortcuts', () => {
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toHaveCount(0);
 
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('canvas-group-rotater')).toHaveCount(0);
+    await expect.poll(() => isMounted(page, 'group-handle:rotater')).toBe(false);
   });
 
-  test('copies, cuts, and pastes grouped subtrees through browser clipboard events', async ({
+  test('CB-01 CB-02 CB-03 CB-05 copies, cuts, and pastes grouped subtrees through browser clipboard events', async ({
     page,
   }) => {
     const groupedDocument = createGroupedProjectDocument([
@@ -620,6 +618,34 @@ test.describe('editor shortcuts', () => {
     clipboardProject = await saveAndReadProject(page);
     groupedNodes = (clipboardProject.nodes as SavedNode[]).filter((node) => node.kind === 'group');
     expect(groupedNodes).toHaveLength(2);
+  });
+
+  test('CB-04 pasting the same payload again puts each clone a further step off the original', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([createRectangleFixture({ id: 'repeat-rect', name: 'Repeat Rectangle', x: 180, y: 180 })]),
+      'repeat-paste.json',
+    );
+    await clickItem(page, 'repeat-rect');
+    await openLayersTab(page);
+    const copied = await copySelectionToClipboardPayload(page);
+
+    // Each paste of the same payload lands 24 canvas units further on, so the
+    // clones do not cover one another.
+    for (let paste = 1; paste <= 2; paste += 1) {
+      expect((await pasteClipboardPayload(page, copied.payload)).defaultPrevented).toBe(true);
+      await expect(page.locator('.layer-row')).toHaveCount(1 + paste);
+    }
+
+    const positions = collectLeafNodes((await saveAndReadProject(page)).nodes as Array<Record<string, unknown>>)
+      .map((node) => ({ x: Number(node.x), y: Number(node.y) }))
+      .sort((a, b) => a.x - b.x);
+    expect(positions).toEqual([
+      { x: 180, y: 180 },
+      { x: 204, y: 204 },
+      { x: 228, y: 228 },
+    ]);
   });
 
   test('CB-12 a copied group that is locked and hidden is pasted locked and hidden', async ({ page }) => {

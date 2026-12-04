@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import { gotoEditor, waitForEditor } from './support/editor';
+import { gotoEditor, waitForEditor } from './support/startup';
 import { fontRequestPattern } from './support/fonts';
 
 // One bundled file, and the family, weight and style its name parses to. Not a

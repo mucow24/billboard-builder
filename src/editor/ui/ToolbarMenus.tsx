@@ -1,8 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from 'react';
 
-import type { CanvasSize } from '../document/documentTypes';
+import { reportFailure } from '../actions/appStatus';
+import { copyDocument, newDocument, revertDocument, saveDocument } from '../actions/documentLibrary';
+import { saveToJson } from '../actions/fileActions';
+import { setBackground } from '../state/commands';
+import { useEditorStore } from '../state/store';
 import { ColorPickerControl } from './ColorPickerControl';
+import { useUnsavedChanges } from './editorHooks';
 import { HoverGroupContext, useHoverGroup } from './popover/useHoverIntent';
 import { usePopover } from './popover/usePopover';
 import { SizeSubmenu } from './SizeSubmenu';
@@ -95,44 +100,32 @@ function ToolbarMenu({
 }
 
 interface CanvasMenuProps {
-  background: string;
-  canvas: CanvasSize;
-  /** The document has unsaved changes and a saved version to go back to. */
-  canRevert: boolean;
-  /** The document has changes that are not in the library yet. */
-  hasUnsavedChanges: boolean;
-  onBackgroundChange: (background: string) => void;
-  onCanvasSizeChange: (canvas: CanvasSize) => void;
+  /** Canvas > Load > From JSON: opens the file picker, which the app owns. */
   onLoadFromJson: () => void;
+  /** Canvas > Load > From library: opens the library, which the app shows. */
   onLoadFromLibrary: () => void;
-  /** Canvas > Make a copy: saves the canvas as a new library canvas and opens it. */
-  onMakeCopy: () => void;
-  onRevert: () => void;
-  /** Canvas > Save > To library. */
-  onSave: () => void;
-  /** Canvas > Save > To JSON: downloads the canvas as a project file. */
-  onSaveToJson: () => void;
-  onNewProject: () => void;
 }
 
 /** The items of the open Canvas menu. Load, Save, Color and Size are one hover group. */
-function CanvasMenuItems({
-  background,
-  canvas,
-  canRevert,
-  hasUnsavedChanges,
-  onBackgroundChange,
-  onCanvasSizeChange,
-  onLoadFromJson,
-  onLoadFromLibrary,
-  onMakeCopy,
-  onRevert,
-  onSave,
-  onSaveToJson,
-  onNewProject,
-  choose,
-}: CanvasMenuProps & { choose: Choose }) {
+function CanvasMenuItems({ onLoadFromJson, onLoadFromLibrary, choose }: CanvasMenuProps & { choose: Choose }) {
   const hoverGroup = useHoverGroup();
+  const background = useEditorStore((state) => state.editor.document.background);
+  const canvas = useEditorStore((state) => state.editor.document.canvas);
+  const onCanvasSizeChange = useEditorStore((state) => state.setCanvasSize);
+  const { hasUnsavedChanges, canRevert } = useUnsavedChanges();
+  // Each shows its own failures; a rejection would be a bug, shown all the same.
+  const onNewProject = () => {
+    newDocument().catch(reportFailure('Failed to start a new canvas'));
+  };
+  const onMakeCopy = () => {
+    copyDocument().catch(reportFailure('Failed to make a copy of the canvas'));
+  };
+  const onSave = () => {
+    saveDocument().catch(reportFailure('Failed to save the canvas'));
+  };
+  const onRevert = () => {
+    revertDocument().catch(reportFailure('Failed to revert the canvas'));
+  };
   return (
     <HoverGroupContext.Provider value={hoverGroup}>
       <ToolbarMenuAction label="New" onSelect={choose(onNewProject)}>
@@ -182,7 +175,7 @@ function CanvasMenuItems({
           <rect x="3.5" y="11.5" width="5.5" height="5.5" rx="1" />
           <rect x="11" y="11.5" width="5.5" height="5.5" rx="1" />
         </ToolbarMenuAction>
-        <ToolbarMenuAction label="To JSON" onSelect={choose(onSaveToJson)}>
+        <ToolbarMenuAction label="To JSON" onSelect={choose(saveToJson)}>
           <path d="M6 3.5h6l3 3v10H6z" />
           <path d="M12 3.5v3h3" />
         </ToolbarMenuAction>
@@ -196,7 +189,7 @@ function CanvasMenuItems({
         label="Canvas background"
         triggerLabel="Color"
         value={background}
-        onChange={onBackgroundChange}
+        onChange={setBackground}
         variant="menu-item"
         inline
       />

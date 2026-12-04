@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectDocument } from '../editor/document/documentTypes';
 import { defaultCanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
 
-import { resetAppStatus, useAppStatus } from './appStatus';
+import { resetAppStatus, useAppStatus } from '../editor/actions/appStatus';
 import { useCanvasPersistence } from './useCanvasPersistence';
 
 const firstDocument = { id: 'first' } as unknown as ProjectDocument;

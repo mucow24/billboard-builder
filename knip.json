@@ -20,10 +20,6 @@
     // Run by hand (`node scripts/proof-documents.mjs`) to write the proof
     // kit's reference documents; nothing imports it.
     "scripts/proof-documents.mjs",
-    // Dead until A7 (2026-12-04): registerRasteriserCanvas, which the text
-    // rasteriser calls once A7 wires it (docs/spikes/0.12-text-perf-baseline.md).
-    // A7 removes this entry.
-    "src/editor/rendering/stage/rendererStats.ts",
     // Loaded by path through Vite's SSR loader by scripts/harfbuzz-diff.mjs
     // (`npm run harfbuzz:diff`), which writes docs/spikes/a10-harfbuzz-diff.md.
     "src/test/harfbuzzDiffReport.ts"

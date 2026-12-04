@@ -259,8 +259,8 @@ const NEGLIGIBLE_OVERHANG = 0.01;
  * Over every bundled and web-safe family in Chromium and Firefox the difference
  * stayed within this many px plus this share of the font size.
  */
-const INK_MARGIN_PX = 3;
-const INK_MARGIN_PER_FONT_SIZE = 0.02;
+export const INK_MARGIN_PX = 3;
+export const INK_MARGIN_PER_FONT_SIZE = 0.02;
 
 /**
  * The room, in px, a Pixi text style needs as `padding` so that none of

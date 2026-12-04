@@ -11,9 +11,12 @@ git push
 npm run preflight
 ```
 
-This runs, in order: clean-tree check, lint, dead-code check (knip, with
-and without tests: see "Dead code" in `ARCHITECTURE.md`), typecheck,
-unit/integration tests with coverage, and e2e tests. `scripts/preflight.mjs` is the only list of these steps:
+This runs, in order: clean-tree check, the interaction matrix check
+(`npm run check-matrix`: every row of `docs/canvas-interaction-matrix.md` is
+in a test title or marked as a gap, and every id in a test title is a row), lint,
+dead-code check (knip, with and without tests: see "Dead code" in
+`ARCHITECTURE.md`), typecheck, unit/integration tests with coverage, and e2e
+tests. `scripts/preflight.mjs` is the only list of these steps:
 GitHub CI runs the same script with `--skip-e2e` (see "Why e2e does not run
 in GitHub CI" below). The e2e step passes `--forbid-only` to Playwright, so a
 committed `test.only` fails the gate; a focused run through `npm run e2e`
@@ -82,8 +85,8 @@ History: while the canvas was drawn with Canvas2D, before Pixi.js, CI ran e2e in
 The Pixi.js migration (commit 12c22dc, PR #82) deleted that job in the same
 pull request that added the local gate. The gate is the deliberate
 substitute, not a gap to fill: GitHub CI runs `node scripts/preflight.mjs
---skip-e2e` (clean tree, lint, dead code, typecheck, unit tests, production build) and
-nothing more.
+--skip-e2e` (clean tree, the interaction matrix check, lint, dead code,
+typecheck, unit tests, production build) and nothing more.
 
 Do not propose e2e in GitHub CI, a software renderer such as SwiftShader, or
 a self-hosted runner (the repository is public, so a self-hosted runner would
@@ -116,6 +119,13 @@ Its `test` fails a test in which a page threw an uncaught error, unless the
 test called `allowPageErrors(pattern)` for input meant to make the app throw.
 Console errors do not fail a test yet: each is recorded on it as a
 `console-error` annotation.
+
+Specs read the editor through its read-only test harness,
+`window.__BB_TEST__.state()` and `.point()`, by `readState` and `pointOf` in
+`e2e/support/harness.ts`. The build under test is made with `VITE_BB_TEST=1`
+(set in `playwright.config.ts`), which compiles the harness in; the dev server
+has it too, and no other build does: `npm run build` ends with
+`scripts/check-bundle.mjs`, which fails a build that holds it unasked for.
 
 ### One run at a time
 

@@ -40,7 +40,7 @@ import type { SvgExportDeps, SvgExportWarning, SvgIds } from './svgExportTypes';
  * outlined from the fallback, as the canvas draws them, in a path of their own.
  *
  * The canvas draws the outline of faked bold from the same layout and glyphs
- * (`outlineShapes`, `rendering/stage/vectorTextOutline`), so a change to them
+ * (`outlineShapes`, `text/vectorTextOutline`), so a change to them
  * moves it on the canvas.
  */
 export function textSvg(
@@ -204,7 +204,7 @@ function glyphGroupElements(
  * all of the text's ink; `maskId` is unique in the SVG.
  *
  * The canvas draws the outline of faked bold from the same glyphs
- * (`outlineShapes`, `rendering/stage/vectorTextOutline`), and decides by the
+ * (`outlineShapes`, `text/vectorTextOutline`), and decides by the
  * same test of `paint` whether to: a change to when the stroke is masked
  * changes what is on the canvas too.
  */

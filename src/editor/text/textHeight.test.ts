@@ -8,7 +8,6 @@ import { inkWidthOf } from './textMeasurement';
 import { layoutText } from './layoutText';
 import {
   measureTextBlockHeight,
-  measureTextTop,
   measureWordWrappedTextBlockHeight,
   measureWordWrappedTextHeight,
 } from './textHeight';
@@ -215,17 +214,15 @@ describe('text measurement', () => {
         padding: { top: 0, right: 0, bottom: 0, left: 0 },
         ...overrides,
       });
-    const topOf = (item: TextCanvasItem) => measureTextTop(item, box, fakeMeasurer);
+    const topOf = (item: TextCanvasItem) => layoutText(item, box, fakeMeasurer).lines[0].top;
 
     expect(topOf(text({ verticalAlign: 'top' }))).toBe(0);
     expect(topOf(text({ verticalAlign: 'middle' }))).toBeCloseTo(32.75, 9);
     expect(topOf(text({ verticalAlign: 'bottom' }))).toBeCloseTo(65.5, 9);
     // With padding, inside it.
     expect(topOf(text({ verticalAlign: 'bottom', padding: { top: 4, right: 0, bottom: 6, left: 0 } }))).toBeCloseTo(59.5, 9);
-    // Where the SVG export puts the first line, tagged or not.
-    for (const item of [text({ verticalAlign: 'middle' }), text({ verticalAlign: 'bottom', text: 'a\n<b>b</b>\nc' })]) {
-      expect(topOf(item)).toBe(layoutText(item, box, fakeMeasurer).lines[0].top);
-    }
+    // Tagged or not.
+    expect(topOf(text({ verticalAlign: 'bottom', text: 'a\n<b>b</b>\nc' }))).toBeCloseTo(65.5, 9);
   });
 
   // Underlined text is laid out as tagged text is, and breaks into the same lines.

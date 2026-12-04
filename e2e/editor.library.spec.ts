@@ -1,24 +1,19 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
+import { createProjectDocument, createRectangleFixture, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForEditor } from './support/startup';
+import { clickItem } from './support/canvas';
 import {
-  captureDownload,
-  clickItem,
   clickCanvasSaveItem,
   clickToolbarPopoverItem,
-  createProjectDocument,
-  createRectangleFixture,
-  createTextFixture,
-  openFreshEditor,
   openLayersTab,
   openLibrary,
-  readDownloadedJson,
   saveToLibrary,
   unsavedChangesPrompt,
-  uploadProject,
-  waitForEditor,
   waitForLibraryIdle,
-} from './support/editor';
+} from './support/panels';
+import { captureDownload, readDownloadedJson, uploadProject } from './support/files';
 import { readPersistedCanvasDocument } from './support/persistence';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';

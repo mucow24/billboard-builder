@@ -18,7 +18,7 @@ import {
 import { DimensionsWidget } from './DimensionsWidget';
 import type { FieldState, ResolvedField } from './fields/resolveSections';
 import { GradientFillWidget } from './GradientFillWidget';
-import type { SelectionInspectorProps } from './types';
+import type { SelectionItemChange } from './types';
 
 const TEXT_FORMATTING_BUTTONS: Record<TextStyleToggle, { ariaLabel: string; icon: ReactNode; tooltip: string }> = {
   bold: { ariaLabel: 'Bold', icon: <strong>B</strong>, tooltip: `Bold (${modKey}+B)` },
@@ -50,7 +50,7 @@ export function FieldRenderer({
   onItemChange,
 }: {
   resolved: ResolvedField;
-  onItemChange: SelectionInspectorProps['onItemChange'];
+  onItemChange: (changes: SelectionItemChange) => void;
 }) {
   const { disabled, field, options, parts, state } = resolved;
   const commit = (value: unknown) => onItemChange((item) => resolved.commit(item, value));

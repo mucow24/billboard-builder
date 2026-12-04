@@ -3,20 +3,12 @@ import fs from 'node:fs/promises';
 import type { Browser, Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import {
-  captureDownload,
-  clickItem,
-  clickToolbarPopoverItem,
-  createProjectDocument,
-  createTextFixture,
-  gotoEditor,
-  holdBundledFonts,
-  openPropertiesTab,
-  readStageDebug,
-  uploadProject,
-  waitForEditor,
-  waitForBundledFonts,
-} from './support/editor';
+import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { gotoEditor, holdBundledFonts, waitForBundledFonts, waitForEditor } from './support/startup';
+import { clickItem } from './support/canvas';
+import { clickToolbarPopoverItem, openPropertiesTab } from './support/panels';
+import { captureDownload, uploadProject } from './support/files';
+import { readState } from './support/harness';
 import { bundledFontPath, fontRequestPattern, hasFontFamily, waitForFontFamily } from './support/fonts';
 import { expectPersistedCanvasFontFiles, uploadNamedFontFromPath } from './support/persistence';
 
@@ -28,7 +20,7 @@ import { expectPersistedCanvasFontFiles, uploadNamedFontFromPath } from './suppo
  * afterwards. The canvas has to end up exactly as it does when the font was
  * there from the start.
  *
- * Export > PNG is the canvas as Pixi drew it, so the checks compare exports.
+ * Export > PNG is the canvas as Pixi shows it, so the checks compare exports.
  */
 
 interface Layer {
@@ -88,7 +80,7 @@ const controlLayer = (index: number) =>
   layer(index, 'Control', { text: CONTROL_TEXT, fontFamily: CONTROL_FAMILY, fontSize: 64 });
 
 async function exportPng(page: Page): Promise<Buffer> {
-  expect((await readStageDebug(page)).viewport.zoom).toBeLessThanOrEqual(1);
+  expect((await readState(page)).viewport.zoom).toBeLessThanOrEqual(1);
   const download = await captureDownload(page, async () => {
     await clickToolbarPopoverItem(page, 'Export', 'PNG');
   });
@@ -106,14 +98,7 @@ async function differingPixels(
     async ({ images, cells }) => {
       const [left, right] = await Promise.all(
         images.map(async (base64) => {
-          const image = new Image();
-          image.src = `data:image/png;base64,${base64}`;
-          await image.decode();
-          const canvas = document.createElement('canvas');
-          canvas.width = image.naturalWidth;
-          canvas.height = image.naturalHeight;
-          const context = canvas.getContext('2d', { willReadFrequently: true })!;
-          context.drawImage(image, 0, 0);
+          const context = await window.__bbDecodeImage!(`data:image/png;base64,${base64}`, { willReadFrequently: true });
           return context;
         }),
       );
@@ -156,25 +141,39 @@ async function expectCanvasToMatch(page: Page, layers: Layer[], reference: Buffe
 }
 
 /**
- * Records every text the page draws on a 2D canvas, which is how Pixi
- * rasterises a text layer: one `fillText` per line.
+ * Records, for every text the page fills on a 2D canvas, which canvases it was
+ * filled on. The text rasteriser draws every raster of a text layer on a
+ * canvas of its own, with one `fillText` per line (a layer without a shadow,
+ * as these are, fills nothing anywhere else), so the number of canvases a
+ * line was filled on is the number of times its layer was rasterised.
  */
-async function recordDrawnText(page: Page) {
+async function recordRasterisedText(page: Page) {
   await page.addInitScript(() => {
-    const drawn: string[] = [];
-    (window as unknown as { __drawnText: string[] }).__drawnText = drawn;
+    const canvasIds = new WeakMap<object, number>();
+    let canvasCount = 0;
+    const canvasesByText = new Map<string, Set<number>>();
+    (window as unknown as { __rasterisedText: Map<string, Set<number>> }).__rasterisedText = canvasesByText;
     const fillText = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (text: string, ...rest: [number, number, number?]) {
-      drawn.push(text);
+      let id = canvasIds.get(this.canvas);
+      if (id === undefined) {
+        canvasCount += 1;
+        id = canvasCount;
+        canvasIds.set(this.canvas, id);
+      }
+      const canvases = canvasesByText.get(text) ?? new Set<number>();
+      canvases.add(id);
+      canvasesByText.set(text, canvases);
       return fillText.call(this, text, ...rest);
     };
   });
 }
 
-function timesDrawn(page: Page, text: string): Promise<number> {
+/** How many times the layer with the line `text` has been rasterised (see `recordRasterisedText`). */
+function timesRasterised(page: Page, text: string): Promise<number> {
   return page.evaluate(
     (wanted) =>
-      (window as unknown as { __drawnText: string[] }).__drawnText.filter((entry) => entry === wanted).length,
+      (window as unknown as { __rasterisedText: Map<string, Set<number>> }).__rasterisedText.get(wanted)?.size ?? 0,
     text,
   );
 }
@@ -207,7 +206,7 @@ async function selectLayer(page: Page, entry: Layer) {
 }
 
 test.describe('text drawn before its font arrived', () => {
-  test('is redrawn when its bundled font finishes loading', async ({ browser, page }) => {
+  test('FL-15 is redrawn when its bundled font finishes loading', async ({ browser, page }) => {
     // Every glyph of this font is one em wide, far wider than any fallback font.
     const lateFile = 'PressStart-2P-Regular.ttf';
     const lateFamily = 'Press Start 2P';
@@ -238,7 +237,7 @@ test.describe('text drawn before its font arrived', () => {
       return exportPng(referencePage);
     });
 
-    await recordDrawnText(page);
+    await recordRasterisedText(page);
     const lateFont = await holdBundledFonts(page, fontRequestPattern(lateFile));
     await gotoEditor(page);
     await waitForEditor(page);
@@ -253,19 +252,20 @@ test.describe('text drawn before its font arrived', () => {
     }
     expect(whileLoading.Control, 'Control: its font was there already').toBe(0);
 
-    const lateDrawsBefore = await timesDrawn(page, 'Late');
-    const controlDrawsBefore = await timesDrawn(page, CONTROL_TEXT);
-    expect(controlDrawsBefore).toBeGreaterThan(0);
+    const lateRastersBefore = await timesRasterised(page, 'Late');
+    const controlRastersBefore = await timesRasterised(page, CONTROL_TEXT);
+    expect(lateRastersBefore).toBeGreaterThan(0);
+    expect(controlRastersBefore).toBeGreaterThan(0);
 
     lateFont.release();
     await waitForFontFamily(page, lateFamily);
 
-    // Nobody touches the canvas: the layer is drawn again on its own...
+    // Nobody touches the canvas: the layer is rasterised again on its own...
     await expect
-      .poll(() => timesDrawn(page, 'Late'), { message: 'the late layer is drawn again once its font is registered' })
-      .toBeGreaterThan(lateDrawsBefore);
-    // ...and only the layers whose font arrived.
-    expect(await timesDrawn(page, CONTROL_TEXT), 'the control layer is not drawn again').toBe(controlDrawsBefore);
+      .poll(() => timesRasterised(page, 'Late'), {
+        message: 'the late layer is rasterised again once its font is registered',
+      })
+      .toBeGreaterThan(lateRastersBefore);
 
     await expectCanvasToMatch(
       page,
@@ -273,9 +273,15 @@ test.describe('text drawn before its font arrived', () => {
       reference,
       'the canvas ends up as it is when the project is loaded after startup',
     );
+    // ...once, for the one registration of its typeface...
+    expect(await timesRasterised(page, 'Late'), 'the late layer is rasterised once more').toBe(lateRastersBefore + 1);
+    // ...and only the layers whose font arrived.
+    expect(await timesRasterised(page, CONTROL_TEXT), 'the control layer is not rasterised again').toBe(
+      controlRastersBefore,
+    );
   });
 
-  test('is redrawn when its uploaded font is imported, and drawn the same after a reload', async ({
+  test('FL-16 is redrawn when its uploaded font is imported, and drawn the same after a reload', async ({
     browser,
     page,
   }) => {

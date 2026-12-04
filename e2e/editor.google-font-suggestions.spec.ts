@@ -1,14 +1,9 @@
 import { expect, test } from './support/test';
 
-import {
-  createProjectDocument,
-  createTextFixture,
-  openFreshEditor,
-  openLayersTab,
-  openPropertiesTab,
-  uploadProject,
-  waitForBundledFonts,
-} from './support/editor';
+import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { openLayersTab, openPropertiesTab } from './support/panels';
+import { uploadProject } from './support/files';
 import { mockGoogleFonts, type GoogleFontFixture } from './support/googleFonts';
 
 // More matches than the list shows at once.

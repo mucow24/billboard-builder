@@ -3,7 +3,7 @@
  * file, and put together for a text as the canvas draws it: its own font, and
  * the emoji fallback for the characters its own font lacks. The SVG export
  * outlines its text from these, and the canvas draws the outline of faked bold
- * from them (`rendering/stage/vectorTextOutline`).
+ * from them (`text/vectorTextOutline`).
  *
  * What a text is drawn with is decided by the registry (`fonts/fontRegistry`)
  * as it is at the moment of asking (`drawnFontFile`), so a file registered

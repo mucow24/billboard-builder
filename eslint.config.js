@@ -7,10 +7,14 @@ import tseslint from 'typescript-eslint';
 
 // The layer table: each directory of src/editor, and the directories of
 // src/editor its files may import. Read as an order: color, generators,
-// document, geometry, core, state, fonts, persistence, text and actions; then
-// io, rendering and ui side by side, never importing each other; then src/app,
-// which may import everything. input is a leaf that only rendering, ui and app
-// use. Lint enforces it with the zones built below, test files included.
+// document, geometry, core, state, fonts, persistence and text; then io; then
+// actions, which may import io (export, import, library previews) and which io
+// never imports; then rendering and ui side by side, never importing each
+// other, ui importing actions; then src/app, which may import everything.
+// actions never imports rendering: a rendering handle an action needs, such as
+// the stage the PNG export draws from, is passed to it as an argument. input
+// is a leaf that only rendering, ui and app use. Lint enforces it with the
+// zones built below, test files included.
 export const layerTable = {
   color: [],
   generators: ['color'],
@@ -22,7 +26,7 @@ export const layerTable = {
   persistence: ['document', 'fonts'],
   text: ['color', 'document', 'geometry', 'fonts', 'persistence'],
   input: [],
-  actions: ['color', 'generators', 'document', 'geometry', 'core', 'state', 'fonts', 'persistence', 'text'],
+  actions: ['color', 'generators', 'document', 'geometry', 'core', 'state', 'fonts', 'persistence', 'text', 'io'],
   io: ['color', 'generators', 'document', 'geometry', 'fonts', 'persistence', 'text'],
   rendering: ['color', 'generators', 'document', 'geometry', 'core', 'state', 'fonts', 'text', 'input'],
   ui: ['color', 'generators', 'document', 'geometry', 'core', 'state', 'fonts', 'persistence', 'input', 'actions'],
@@ -40,10 +44,6 @@ export const layerDebt = {
   io: [
     'rendering/renderer/canvasRendererTypes.ts', // TEMPORARY until 4.4: exportPng.ts, documentPreview.ts and exportPng.test.ts.
   ],
-  rendering: [
-    'io/svg/exportToSvg.ts', // TEMPORARY until A7: stage/vectorTextOutline.ts (textItemsOf), which A7 deletes.
-    'io/svg/svgColor.ts', // TEMPORARY until A7: stage/vectorTextOutline.ts (toSvgPaint), which A7 deletes.
-  ],
 };
 
 // The same for imports of src/app from src/editor, relative to src/app.
@@ -55,10 +55,47 @@ export const pixiDebt = [
   'src/editor/rendering/renderer/pixiRendererHandle.ts', // TEMPORARY until 4.4.
   'src/editor/rendering/renderer/straightAlphaExtract.ts', // TEMPORARY until 4.4.
   'src/editor/rendering/renderer/normalizePixiEvent.ts', // TEMPORARY until 4.5.
-  'src/editor/text/textMeasurement.test.ts', // TEMPORARY until A7: compares with Pixi's wordWrap.
 ];
 
 export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
+
+// Files that still import Pixi's text (pixiTextNames), relative to the
+// repository root. The list may only shrink, as above.
+export const pixiTextDebt = [
+  // TEMPORARY until A7's proof report is taken: the proof kit's text-cells
+  // reference, Pixi's generator drawing the Pixi texts of a checkout from
+  // before A7 (docs/proof-kit.md). Since A7 the stage has none to draw.
+  'src/editor/rendering/stage/exportCapture.ts',
+  'src/editor/rendering/stage/textCellRaster.ts',
+];
+
+// Pixi's text: its text objects, their styles, metrics and layout helpers. Text
+// is drawn by the text rasteriser (src/editor/text/textRaster.ts) and shown as
+// a sprite (stage/PixiTextSprite.tsx), so nothing imports these, even where
+// Pixi may be imported. Their JSX elements are banned below as well.
+export const pixiTextNames = [
+  'AbstractBitmapFont',
+  'AbstractSplitText',
+  'AbstractText',
+  'BitmapFont',
+  'BitmapFontManager',
+  'BitmapText',
+  'CanvasTextGenerator',
+  'CanvasTextMetrics',
+  'DynamicBitmapFont',
+  'HTMLText',
+  'HTMLTextStyle',
+  'SplitBitmapText',
+  'SplitText',
+  'Text',
+  'TextStyle',
+  'fontStringFromTextStyle',
+  'measureHtmlText',
+  'measureTaggedText',
+  'parseTaggedText',
+  'textStyleToCSS',
+  'wordWrap',
+];
 
 // A listener on the document belongs to the popover hooks in
 // src/editor/ui/popover (step D4): one capture-phase pointerdown and focusin
@@ -68,7 +105,7 @@ export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
 // adds no document listener any more.
 export const documentListenerDebt = [
   'src/app/useCanvasPersistence.ts', // Stays: visibilitychange is fired only at the document.
-  'src/app/useEditorShortcuts.ts', // Stays: the canvas shortcuts' own listener, which B6 makes one module listener.
+  'src/app/editorShortcuts.ts', // Stays: the canvas shortcuts' own listener, installed once (B6).
   'src/editor/rendering/interaction/useCropSession.ts', // TEMPORARY until E8: useCropSession goes into the interaction machine.
   'src/editor/ui/inspector/useListReorder.ts', // Stays: Escape cancels a row drag, which is no popover.
   'src/editor/ui/useModalDialog.ts', // Stays: a modal dialog's Escape and focus, from outside the dialog too.
@@ -81,6 +118,33 @@ export const documentListenerSelectors = [
 const documentListenerBan = documentListenerSelectors.map((selector) => ({
   selector,
   message: 'Listen on the document only through the popover hooks in src/editor/ui/popover.',
+}));
+
+// A capture-phase listener on the window (`window.addEventListener(type,
+// handler, true)`, or with `{ capture: true }`) hears every event of its type before anything on the page
+// can stop it: the popover folder (src/editor/ui/popover) may add them, since
+// a popover must see presses, focus and scrolling anywhere to close or move
+// (PopoverPortal.tsx re-places a portaled panel on any scroll). The files
+// below, relative to the repository root, add their own. The list may only
+// shrink: lintGuards.test.ts fails when a listed file adds none any more.
+export const windowCaptureListenerDebt = [
+  'src/editor/input/pointerFocus.ts', // Stays: whether a pointer press put focus on a control (Space-to-pan); a handler that stops the press must not hide it.
+  'src/editor/state/useHistoryInteraction.ts', // Stays: a slider or wheel drag ends its undo step wherever the pointer is let go, even where a handler stops the release.
+  'src/editor/rendering/stage/canvasTestApi.ts', // Stays, test only: mirrors held modifiers and buttons for the in-page test API, which only the test harness mounts (under __BB_TEST_HARNESS__).
+  'src/editor/rendering/testHarness/TestHarness.tsx', // Stays, test only: notes the node a press lands on before the scene handles it; mounted only under __BB_TEST_HARNESS__.
+  'src/editor/rendering/interaction/useCanvasInteractionSession.ts', // TEMPORARY until E8 (added 2026-12-04): a canvas gesture's release or lost release outside the canvas, which the gesture machine takes over.
+];
+
+// The third argument as `true`, as `{ capture: true }`, or as `{ capture }`
+// (whatever the variable holds: say it as a literal or not at all).
+export const windowCaptureListenerSelectors = [
+  "CallExpression[callee.property.name='addEventListener'][callee.object.name='window'][arguments.2.value=true]",
+  "CallExpression[callee.property.name='addEventListener'][callee.object.name='window'] > ObjectExpression > Property[key.name='capture'][value.value=true]",
+  "CallExpression[callee.property.name='addEventListener'][callee.object.name='window'] > ObjectExpression > Property[key.name='capture'][shorthand=true]",
+];
+const windowCaptureListenerBan = windowCaptureListenerSelectors.map((selector) => ({
+  selector,
+  message: 'Listen on the window in the capture phase only in src/editor/ui/popover, or with an entry in windowCaptureListenerDebt.',
 }));
 
 // A committed .only would silently skip every other test: Vitest's it.only
@@ -97,6 +161,15 @@ const testHygieneSyntax = [
     selector:
       "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.value=/^\\./]",
     message: "Mock a relative module as vi.mock(import('./path')), so a stale path fails the type-check.",
+  },
+];
+
+// Pixi's text elements in JSX (see pixiTextNames): banned beside the test
+// hygiene rules, in every block that spreads them.
+const pixiTextSyntax = [
+  {
+    selector: 'JSXOpeningElement[name.name=/^pixi(Text|BitmapText|HTMLText|SplitText|SplitBitmapText)$/]',
+    message: 'Text is drawn by the text rasteriser and shown by PixiTextSprite, never by a Pixi text.',
   },
 ];
 
@@ -117,8 +190,7 @@ export const sizeLimits = [
 // brings a file under removes its entry.
 export const sizeDebt = [
   'src/editor/ui/GoogleFontImportDialog.tsx', // 361 of 300. TEMPORARY until 5.3: D6 moved three components out; the dialog itself needs a real split.
-  'src/editor/rendering/stage/PixiItemLayer.tsx', // 1,170 of 500. TEMPORARY until 4.2.
-  'src/editor/rendering/stage/canvasTestApi.ts', // 534 of 500. TEMPORARY until C5.
+  'src/editor/rendering/stage/PixiItemLayer.tsx', // 682 of 500. TEMPORARY until 4.2.
   'src/editor/rendering/interaction/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.
   'src/editor/rendering/interaction/interactionGeometry.test.ts', // 1,213 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
 ];
@@ -247,7 +319,7 @@ export default tseslint.config(
     // src and the configs, e2e/tsconfig.json for e2e). A promise is awaited,
     // returned, or caught; `void` does not drop one (ignoreVoid: false), since
     // a rejection dropped that way reaches no one. A caught failure belongs on
-    // the app's error surface (`reportFailure` in src/app/appStatus.ts), not in
+    // the app's error surface (`reportFailure` in src/editor/actions/appStatus.ts), not in
     // an empty catch: lint cannot check that, review does.
     files: ['**/*.{ts,tsx}'],
     languageOptions: {
@@ -264,7 +336,7 @@ export default tseslint.config(
   {
     files: ['src/**/*.{ts,tsx}', 'e2e/**/*.ts', 'scripts/**/*.test.mjs'],
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax],
     },
   },
   {
@@ -272,9 +344,22 @@ export default tseslint.config(
     // this one repeats the test hygiene above. Tests may listen on the
     // document, to see what reached it.
     files: ['src/**/*.{ts,tsx}'],
-    ignores: ['src/**/*.test.{ts,tsx}', 'src/editor/ui/popover/**', ...documentListenerDebt],
+    ignores: ['src/**/*.test.{ts,tsx}', 'src/editor/ui/popover/**', ...documentListenerDebt, ...windowCaptureListenerDebt],
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...documentListenerBan],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...documentListenerBan, ...windowCaptureListenerBan],
+    },
+  },
+  {
+    // A file allowed one kind of listener is still held to the other ban.
+    files: documentListenerDebt.filter((path) => !windowCaptureListenerDebt.includes(path)),
+    rules: {
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...windowCaptureListenerBan],
+    },
+  },
+  {
+    files: windowCaptureListenerDebt.filter((path) => !documentListenerDebt.includes(path)),
+    rules: {
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...documentListenerBan],
     },
   },
   {
@@ -283,18 +368,25 @@ export default tseslint.config(
     // the step that creates or rewrites it. A later block replaces a rule's
     // options rather than adding to them, so this one repeats the guards
     // above: the test hygiene, and for files that are not tests the
-    // document-listener ban.
+    // document-listener and window-capture bans.
     files: requiredParameterDirectories,
     ignores: ['src/**/*.test.{ts,tsx}'],
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...documentListenerBan, ...requiredParameterGuards],
+      'no-restricted-syntax': [
+        'error',
+        ...testHygieneSyntax,
+        ...pixiTextSyntax,
+        ...documentListenerBan,
+        ...windowCaptureListenerBan,
+        ...requiredParameterGuards,
+      ],
     },
   },
   {
     // The tests in those directories: an inner list of globs means all of them.
     files: requiredParameterDirectories.map((directory) => [directory, 'src/**/*.test.{ts,tsx}']),
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...requiredParameterGuards],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...requiredParameterGuards],
     },
   },
   {
@@ -376,6 +468,25 @@ export default tseslint.config(
             name,
             message: 'Only src/editor/rendering/stage may import Pixi.',
           })),
+        },
+      ],
+    },
+  },
+  {
+    // Where Pixi may be imported, its text may not (see pixiTextNames).
+    files: ['src/editor/rendering/stage/**', ...pixiDebt],
+    ignores: pixiTextDebt,
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'pixi.js',
+              importNames: pixiTextNames,
+              message: 'Text is drawn by the text rasteriser (text/textRaster.ts) and shown by PixiTextSprite, never by Pixi.',
+            },
+          ],
         },
       ],
     },

@@ -2,16 +2,10 @@ import fs from 'node:fs/promises';
 
 import { expect, test } from './support/test';
 
-import {
-  captureDownload,
-  clickToolbarPopoverItem,
-  createProjectDocument,
-  createTextFixture,
-  openFreshEditor,
-  readDownloadedSvg,
-  uploadProject,
-  waitForBundledFonts,
-} from './support/editor';
+import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { clickToolbarPopoverItem } from './support/panels';
+import { captureDownload, readDownloadedSvg, uploadProject } from './support/files';
 
 /**
  * Emoji that the font of a text layer lacks are drawn from the bundled Noto
@@ -101,9 +95,7 @@ test.describe('emoji fallback', () => {
     const reports: CellReport[] = await page.evaluate(
       async ({ pngBase64, svgText, cases, row, fontSize }) => {
         const decode = async (src: string) => {
-          const image = new Image();
-          image.src = src;
-          await image.decode();
+          const image = await window.__bbLoadImage!(src);
           return image;
         };
         const pixelsOf = (image: HTMLImageElement, width: number, height: number) => {
@@ -236,9 +228,7 @@ test.describe('emoji fallback', () => {
     const { canvas, svg: exported } = await page.evaluate(
       async ({ pngBase64, svgText }) => {
         const decode = async (src: string) => {
-          const image = new Image();
-          image.src = src;
-          await image.decode();
+          const image = await window.__bbLoadImage!(src);
           return image;
         };
         const pngImage = await decode(`data:image/png;base64,${pngBase64}`);
