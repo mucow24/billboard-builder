@@ -766,11 +766,89 @@ describe('a generator layer opened from its field list', () => {
   });
 
   it.each(settingFields)(
-    'opens a $type layer whose $key is not of its type with its default',
+    'opens a $type layer whose $key is not of its type with its default, and says so',
     ({ type, key, defaults }) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
       expect(openedSettings(savedSettings(type, { [key]: true }))).toEqual(defaults);
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn.mock.calls[0]?.[0]).toMatch(
+        new RegExp(`^Opened with 1 setting of the wrong type, each read as missing: generator ".+" generatorParams\\.${key}\\.$`),
+      );
     },
   );
+
+  it('names a wrong-typed setting in a line of its own, beside the values moved into range', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const shapes = createGeneratorItem('shapes', 1024, 1024);
+    const defaults: Record<string, unknown> = { ...shapes.generatorParams };
+
+    const opened = openedSettings(
+      fileWith({ ...shapes, name: 'Confetti', generatorParams: { ...shapes.generatorParams, count: '7', opacity: 3 } }),
+    );
+
+    expect(opened).toMatchObject({ count: defaults.count, opacity: 1 });
+    expect(warn.mock.calls).toEqual([
+      ['Opened with 1 value out of range, each moved into range: generator "Confetti" generatorParams.opacity.'],
+      ['Opened with 1 setting of the wrong type, each read as missing: generator "Confetti" generatorParams.count.'],
+    ]);
+  });
+
+  it('names a Shape Types set that is not one, or an option in it that is not on or off, but not a missing option', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const layer = createGeneratorItem('shapes', 1024, 1024);
+    const named = (shapeTypes: unknown) =>
+      fileWith({ ...layer, name: 'Confetti', generatorParams: { ...layer.generatorParams, shapeTypes } });
+
+    openedSettings(named('circle'));
+    openedSettings(named({ rect: true, diamond: 'yes', triangle: false, circle: 1, bar: false }));
+    openedSettings(named({ circle: true }));
+
+    expect(warn.mock.calls).toEqual([
+      ['Opened with 1 setting of the wrong type, each read as missing: generator "Confetti" generatorParams.shapeTypes.'],
+      [
+        'Opened with 2 settings of the wrong type, each read as missing: generator "Confetti" ' +
+          'generatorParams.shapeTypes.diamond; generator "Confetti" generatorParams.shapeTypes.circle.',
+      ],
+    ]);
+  });
+
+  it('names a wrong-typed setting an older file lacks, which opens as a file without it does', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const bands = createGeneratorItem('bands', 1024, 1024);
+    const scanlines = createGeneratorItem('scanlines', 1024, 1024);
+
+    const [openedBands, openedScanlines] = parseProjectDocument(
+      fileWith(
+        { ...bands, name: 'Stripes', generatorParams: { ...bands.generatorParams, stripeCentered: 'yes' } },
+        {
+          ...scanlines,
+          name: 'Lines',
+          generatorParams: { ...scanlines.generatorParams, scanlineColor: '#00000080', opacity: '0.5' },
+        },
+      ),
+    ).nodes;
+
+    expect(openedBands).toMatchObject({ generatorParams: { stripeCentered: false } });
+    expect(openedScanlines).toMatchObject({ generatorParams: { scanlineColor: '#000000' } });
+    expect(warn.mock.calls).toEqual([
+      [
+        'Opened with 2 settings of the wrong type, each read as missing: generator "Stripes" ' +
+          'generatorParams.stripeCentered; generator "Lines" generatorParams.opacity.',
+      ],
+    ]);
+  });
+
+  it('says nothing of a setting an older file lacks', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const bands = createGeneratorItem('bands', 1024, 1024);
+    const { stripeCentered: ignoredStripeCentered, ...withoutCentered } = { ...bands.generatorParams, stripeCentered: true };
+    void ignoredStripeCentered;
+
+    parseProjectDocument(fileWith({ ...bands, generatorParams: withoutCentered }));
+
+    expect(warn).not.toHaveBeenCalled();
+  });
 
   it.each(fields.filter(({ field }) => field.fileMin !== undefined))(
     'opens a $type layer whose $key is below its range at the bottom of it, and says so',

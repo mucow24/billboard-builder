@@ -261,6 +261,8 @@ export type FileDocument = z.infer<typeof ProjectFileSchema>;
  * Opens a document: a project file, the saved canvas or one in the library.
  * Throws when it is not one. A value out of range does not stop it; it is
  * moved into range, and the values that were are listed in one console line.
+ * A generator setting of the wrong type does not stop it either: it is read as
+ * missing, and such settings are listed in a second line.
  */
 export function parseProjectDocument(input: unknown): ProjectDocument {
   const file = ProjectFileSchema.parse(input);
@@ -275,10 +277,16 @@ export function parseCanvasNodes(input: unknown): CanvasNode[] {
 
 function reportingClamps<T>(open: (note: NoteClamped) => T): T {
   const clamped: string[] = [];
-  const opened = open((field) => clamped.push(field));
+  const wrongType: string[] = [];
+  const opened = open((field, repair) => (repair === 'wrongType' ? wrongType : clamped).push(field));
   if (clamped.length > 0) {
     console.warn(
       `Opened with ${clamped.length} ${clamped.length === 1 ? 'value' : 'values'} out of range, each moved into range: ${clamped.join('; ')}.`,
+    );
+  }
+  if (wrongType.length > 0) {
+    console.warn(
+      `Opened with ${wrongType.length} ${wrongType.length === 1 ? 'setting' : 'settings'} of the wrong type, each read as missing: ${wrongType.join('; ')}.`,
     );
   }
   return opened;

@@ -63,8 +63,12 @@ import {
  * stops: opening a file lists them in one console line (decision 16 of the
  * plan to A; see `parseProjectDocument`). The editor's own documents pass
  * `ignoreClamps`.
+ *
+ * `repair` is `'wrongType'` for a generator setting the file holds with a
+ * value of the wrong type, which is read as missing (see
+ * `normalizeParamField`); opening the file lists those in a line of their own.
  */
-export type NoteClamped = (field: string) => void;
+export type NoteClamped = (field: string, repair?: 'wrongType') => void;
 
 const ignoreClamps: NoteClamped = () => {};
 
@@ -250,18 +254,25 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
  *   used to write only the option it turned as the whole set, and an option
  *   left out was not drawn, so off keeps the layer as it looked.
  *
- * Anything else takes `fallback`, the setting's default, unnoted. A value
- * already right comes back as it is: the same set object, so a layer whose
- * settings did not change is not drawn again (see `normalizeGeneratorParams`).
+ * Anything else takes `fallback`, the setting's default, as if it were
+ * missing. A missing setting is not noted; one the file holds with a value of
+ * the wrong type is (`'wrongType'`), and so is an on/off option that is neither
+ * on nor off. A value already right comes back as it is: the same set object,
+ * so a layer whose settings did not change is not drawn again (see
+ * `normalizeGeneratorParams`).
  */
 function normalizeParamField(field: GeneratorFieldSpec, value: unknown, fallback: unknown, note: NoteClamped): unknown {
+  const wrongType = (): unknown => {
+    if (value !== undefined) note(`generatorParams.${field.key}`, 'wrongType');
+    return fallback;
+  };
   switch (field.type) {
     case 'color':
-      return typeof value === 'string' ? value : fallback;
+      return typeof value === 'string' ? value : wrongType();
     case 'optionalNumber':
-      return value === null || isFiniteNumber(value) ? value : fallback;
+      return value === null || isFiniteNumber(value) ? value : wrongType();
     case 'range': {
-      if (!isFiniteNumber(value)) return fallback;
+      if (!isFiniteNumber(value)) return wrongType();
       const rounded = field.integer ? Math.round(value) : value;
       const moved = Math.max(field.fileMin ?? -Infinity, Math.min(field.fileMax ?? Infinity, rounded));
       if (moved !== rounded) note(`generatorParams.${field.key}`);
@@ -269,7 +280,12 @@ function normalizeParamField(field: GeneratorFieldSpec, value: unknown, fallback
     }
     case 'toggleGroup': {
       const options = field.options ?? [];
+      if (value !== undefined && !isRecord(value)) wrongType();
       const set = isRecord(value) ? value : {};
+      for (const option of options) {
+        const on = set[option.key];
+        if (on !== undefined && typeof on !== 'boolean') note(`generatorParams.${field.key}.${option.key}`, 'wrongType');
+      }
       const whole =
         Object.keys(set).length === options.length && options.every((option) => typeof set[option.key] === 'boolean');
       return whole ? set : Object.fromEntries(options.map((option) => [option.key, set[option.key] === true]));
@@ -290,12 +306,17 @@ function isFiniteNumber(value: unknown): value is number {
  * Scanlines used to carry their transparency in the color's alpha digits.
  * Opacity is now a setting of its own, so a layer saved without one takes its
  * opacity from that alpha and keeps the color opaque: it looks the same.
+ *
+ * Either setting held with a value of the wrong type is read as missing, and
+ * noted (see `normalizeParamField`).
  */
-function withLegacySettings(params: FileGeneratorParams): FileGeneratorParams {
+function withLegacySettings(params: FileGeneratorParams, note: NoteClamped): FileGeneratorParams {
   if (params.generatorType === 'bands' && typeof params.stripeCentered !== 'boolean') {
+    if (params.stripeCentered !== undefined) note('generatorParams.stripeCentered', 'wrongType');
     return { ...params, stripeCentered: false };
   }
   if (params.generatorType === 'scanlines' && !isFiniteNumber(params.opacity) && typeof params.scanlineColor === 'string') {
+    if (params.opacity !== undefined) note('generatorParams.opacity', 'wrongType');
     const { alpha, color } = splitColorAlpha(params.scanlineColor);
     return { ...params, scanlineColor: color, opacity: alpha };
   }
@@ -315,15 +336,18 @@ function normalizeGeneratorParams(saved: FileGeneratorParams, note: NoteClamped)
   const generator = generatorOfType(saved.generatorType);
   const defaults = generator.createDefaultParams();
   const fields = new Map(generator.fields.map((field) => [field.key, field]));
-  const values = withLegacySettings(saved);
+  const values = withLegacySettings(saved, note);
   const params: Record<string, unknown> = {};
   for (const [key, fallback] of Object.entries(defaults)) {
     const field = fields.get(key);
     const value = values[key];
     if (field) {
       params[key] = normalizeParamField(field, value, fallback, note);
+    } else if (typeof value === typeof fallback) {
+      params[key] = value;
     } else {
-      params[key] = typeof value === typeof fallback ? value : fallback;
+      if (value !== undefined) note(`generatorParams.${key}`, 'wrongType');
+      params[key] = fallback;
     }
   }
   if (!isParamsLike(params, defaults)) {
@@ -593,7 +617,9 @@ function normalizeGenerator(item: FileGeneratorItem, note: NoteClamped): Generat
 
 /** Notes for one node: each field is named after it, as `rectangle "Logo" opacity`. */
 function noteFor(node: { kind: string; name: string }, note: NoteClamped): NoteClamped {
-  return note === ignoreClamps ? ignoreClamps : (field) => note(`${node.kind} ${JSON.stringify(node.name)} ${field}`);
+  return note === ignoreClamps
+    ? ignoreClamps
+    : (field, repair) => note(`${node.kind} ${JSON.stringify(node.name)} ${field}`, repair);
 }
 
 /**
