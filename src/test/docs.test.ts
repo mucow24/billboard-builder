@@ -136,7 +136,7 @@ function pathExists(path: string): boolean {
   if (repoEntries.has(target)) {
     return true;
   }
-  // A short form (a file name, or rendering/textDecoration.ts) names the one
+  // A short form (a file name, or text/textDecoration.ts) names the one
   // file it ends; one that starts at a top-level directory must be exact.
   if (target.includes('/') && topLevelEntries.has(target.split('/')[0])) {
     return false;

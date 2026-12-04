@@ -34,7 +34,6 @@ const rectangleGroupFixture = createProjectDocument([
     y: 140,
     width: 120,
     height: 64,
-    zIndex: 0,
   }),
   createRectangleFixture({
     id: 'second',
@@ -44,7 +43,6 @@ const rectangleGroupFixture = createProjectDocument([
     height: 58,
     fill: '#0ea5e9',
     stroke: '#0369a1ff',
-    zIndex: 1,
   }),
 ]);
 

@@ -110,7 +110,6 @@ test.describe('adjusted images under a blur or a drop shadow', () => {
       width: 400,
       height: 300,
       shadow: { color: '#000000', blur: 0, offsetX: 350, offsetY: 0, opacity: 1 },
-      zIndex: 1,
     });
     // Covers x 900..1300, across the right edge of the canvas at 1024. Blurred,
     // the image is still solid there: the edge of the canvas is not its edge.
@@ -121,7 +120,6 @@ test.describe('adjusted images under a blur or a drop shadow', () => {
       width: 400,
       height: 300,
       blurRadius: 20,
-      zIndex: 2,
     });
 
     await openFreshEditor(page);

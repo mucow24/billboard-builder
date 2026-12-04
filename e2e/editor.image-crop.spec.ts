@@ -65,7 +65,6 @@ test.describe('editor image crop', () => {
       y: 320,
       width: 160,
       height: 90,
-      zIndex: 0,
     });
 
     await openFreshEditor(page);
@@ -97,7 +96,6 @@ test.describe('editor image crop', () => {
       name: 'One Gesture Image',
       x: 520,
       y: 320,
-      zIndex: 0,
     });
 
     await openFreshEditor(page);
@@ -126,7 +124,6 @@ test.describe('editor image crop', () => {
       name: 'Grouped Image',
       x: 520,
       y: 320,
-      zIndex: 0,
     });
     const groupedDocument = createGroupedProjectDocument([
       createGroupNodeFixture([groupedImage], {
@@ -173,7 +170,6 @@ test.describe('editor image crop', () => {
         width: 100,
         height: 60,
       },
-      zIndex: 0,
     });
     const rectangle = createRectangleFixture({
       id: 'crop-switch-rect',
@@ -182,7 +178,6 @@ test.describe('editor image crop', () => {
       y: 180,
       width: 180,
       height: 120,
-      zIndex: 1,
     });
 
     await openFreshEditor(page);
@@ -270,7 +265,6 @@ test.describe('editor image crop', () => {
         width: 100,
         height: 60,
       },
-      zIndex: 0,
     });
     const rectangle = createRectangleFixture({
       id: 'crop-snap-rect',
@@ -279,7 +273,6 @@ test.describe('editor image crop', () => {
       y: 220,
       width: 100,
       height: 180,
-      zIndex: 1,
     });
     const project = createGroupedProjectDocument([image, rectangle]);
 
@@ -387,7 +380,6 @@ test.describe('editor image crop', () => {
       originalHeight: 270,
       rotation,
       crop: { x: 60, y: 30, width: 300, height: 180 },
-      zIndex: 0,
     });
     const axis = {
       x: Math.cos((rotation * Math.PI) / 180),
@@ -454,7 +446,6 @@ test.describe('editor image crop', () => {
         width: 100,
         height: 60,
       },
-      zIndex: 0,
     });
     const rectangle = createRectangleFixture({
       id: 'crop-pan-snap-rect',
@@ -463,7 +454,6 @@ test.describe('editor image crop', () => {
       y: 100,
       width: 100,
       height: 100,
-      zIndex: 1,
     });
     const project = createGroupedProjectDocument([image, rectangle]);
     const cropCenter = { x: 500, y: 440 };
@@ -527,7 +517,6 @@ test.describe('editor image crop', () => {
       height: 360,
       crop: { x: 55, y: 0, width: 50, height: 90 },
       preserveAspectRatio: false,
-      zIndex: 0,
     });
     const drawnBox = { x: 300, y: 200, width: 400, height: 360 };
     const widthPercent = page.getByRole('spinbutton', { name: 'Width %' });
@@ -1109,7 +1098,7 @@ test.describe('Image removed during crop mode', () => {
   for (const removal of ['Delete', 'Backspace', 'Cut'] as const) {
     test(`IC-25 ${removal} ends crop mode along with the image`, async ({ page }) => {
       const box = { x: 520, y: 320, width: 160, height: 90 };
-      const image = createImageFixture({ id: 'crop-removed-image', ...box, zIndex: 0 });
+      const image = createImageFixture({ id: 'crop-removed-image', ...box });
       await openFreshEditor(page);
       await uploadProject(page, { ...createGroupedProjectDocument([image]), background: '#ffffffff' }, 'crop-removed.json');
       await openLayersTab(page);

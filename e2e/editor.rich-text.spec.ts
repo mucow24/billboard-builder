@@ -86,7 +86,6 @@ function buildDocument() {
         createTextFixture({
           id: `rich-${index}`,
           name: entry.id,
-          zIndex: index + 1,
           text: entry.text,
           fontFamily: 'Barlow',
           fontSize: 80,
@@ -271,7 +270,6 @@ test.describe('rich text on the canvas', () => {
       createTextFixture({
         id,
         name: id,
-        zIndex: row + 1,
         text,
         fontFamily: 'Barlow',
         fontSize: 80,
@@ -336,7 +334,6 @@ test.describe('rich text on the canvas', () => {
       createTextFixture({
         id,
         name: id,
-        zIndex: row + 1,
         text: 'HH HH',
         fontFamily: 'Barlow',
         fontSize: 80,
@@ -565,7 +562,7 @@ test.describe('rich text on the canvas', () => {
     await uploadProject(
       page,
       {
-        ...createProjectDocument([layer('plain', WORDS, 40), { ...layer('tagged', COLOURED, 420), zIndex: 2 }]),
+        ...createProjectDocument([layer('plain', WORDS, 40), layer('tagged', COLOURED, 420)]),
         canvas: { width: CANVAS_WIDTH, height: 800 },
       },
       'rich-text-height.json',
@@ -602,7 +599,6 @@ test.describe('rich text on the canvas', () => {
             createTextFixture({
               id: `aligned-${index}`,
               name: `aligned-${index}`,
-              zIndex: index + 1,
               text: row.text,
               align: row.align,
               fontFamily: 'Barlow',
@@ -671,7 +667,7 @@ test.describe('rich text on the canvas', () => {
       });
       // Two lines of capitals at least.
       expect.soft(inkRows, `${align}: pixel rows with ink`).toBeGreaterThan(40);
-      expect.soft(furthest, `${align}: furthest a line end is from where it is without tags, in px`).toBeLessThanOrEqual(2);
+      expect.soft(furthest, `${align}: furthest a line end is from where it is without tags, in px`).toBeLessThanOrEqual(1);
     }
   });
 });

@@ -457,9 +457,7 @@ export function useCanvasInteractionSession({
       return null;
     }
 
-    const groupItems = collectLeafItems(node)
-      .slice()
-      .sort((left, right) => left.zIndex - right.zIndex);
+    const groupItems = collectLeafItems(node);
     const groupLeafIds = new Set(groupItems.map((groupItem) => groupItem.id));
     const groupRenderBounds = getSelectionRenderBounds(
       renderedItems.filter((renderedItem) => groupLeafIds.has(renderedItem.id)),
@@ -935,7 +933,10 @@ export function useCanvasInteractionSession({
       window.removeEventListener('blur', handleLostRelease);
       window.removeEventListener('pointercancel', handleLostRelease, true);
     };
-  }, [cancelLostGesture, hasActiveSession, hasCropInteraction, handleWindowMouseMove, handleWindowMouseUp, handleWindowPointerUp, hasPendingItemGesture, hasPendingMarquee]);
+    // Not the effect-event handlers: a new one each render, they would have
+    // every listener removed and added again on each render of a gesture.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- this version of the rule does not know useEffectEvent.
+  }, [cancelLostGesture, hasActiveSession, hasCropInteraction, hasPendingItemGesture, hasPendingMarquee]);
 
   const beginCreate = useCallback((tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>, pointer: Point) => {
     updateSession(createCreateSession(tool, pointer, snapCandidatesFor(orderedItems)));

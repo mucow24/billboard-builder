@@ -36,7 +36,7 @@ import {
   type ResizeHandle,
 } from '../../geometry/handles';
 import { getSnappedRect, isMultipleOf90, snapValue, type Snap } from '../../geometry/snapping';
-import { measureWordWrappedTextHeight } from '../textMeasurement';
+import { measureWordWrappedTextHeight } from '../../text/textHeight';
 
 export interface InteractionItemPreview {
   item: CanvasItem;

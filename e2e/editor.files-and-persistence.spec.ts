@@ -676,7 +676,6 @@ test.describe('editor file and persistence flows', () => {
             y: 220,
             width: 180,
             height: 120,
-            zIndex: 0,
           }),
           createTextFixture({
             id: 'persisted-group-text',
@@ -686,7 +685,6 @@ test.describe('editor file and persistence flows', () => {
             width: 220,
             height: 80,
             text: 'Persisted group',
-            zIndex: 1,
           }),
         ],
         {

@@ -296,6 +296,23 @@ describe('useCanvasInteractionSession', () => {
     expect(result.current.session).toBeNull();
   });
 
+  it('adds its window listeners once for a gesture, not again on each render of it', () => {
+    const item = createRectangleItem({ x: 200, y: 120, width: 240, height: 120 });
+    const params = createHookParams({ document: createDocument([item]) });
+    const { result, rerender } = renderHook(() => useCanvasInteractionSession(params));
+    const addListener = vi.spyOn(window, 'addEventListener');
+
+    act(() => {
+      result.current.beginDrag(item, { x: 300, y: 180 });
+    });
+    rerender();
+    rerender();
+
+    const added = (type: string) => addListener.mock.calls.filter(([added]) => added === type).length;
+    expect(added('mousemove')).toBe(1);
+    expect(added('pointerup')).toBe(1);
+  });
+
   it('commits resize geometry using the solver output', () => {
     const item = createRectangleItem({
       x: 200,

@@ -100,8 +100,8 @@ test.describe('editor items small on screen', () => {
 
   test('a small multi-selection is dragged by its middle', async ({ page }) => {
     // Overlapping, so that the middle of their shared box is on an item.
-    const left = createImageFixture({ id: 'small-left', name: 'Small Left', x: 520, y: 320, width: 14, height: 18, zIndex: 0 });
-    const right = createImageFixture({ id: 'small-right', name: 'Small Right', x: 530, y: 320, width: 14, height: 18, zIndex: 1 });
+    const left = createImageFixture({ id: 'small-left', name: 'Small Left', x: 520, y: 320, width: 14, height: 18 });
+    const right = createImageFixture({ id: 'small-right', name: 'Small Right', x: 530, y: 320, width: 14, height: 18 });
 
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([left, right]), 'small-pair.json');

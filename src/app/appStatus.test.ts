@@ -3,9 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   CANVAS_STORE_NAME,
   EDITOR_DATABASE_NAME,
+  UPLOADED_FONT_STORE_NAME,
   runTransaction,
 } from '../editor/persistence/indexedDbEditorDatabase';
 import type { SetAsideSummary } from '../editor/persistence/setAsideStore';
+import { defaultUploadedFontPersistenceService } from '../editor/persistence/uploadedFontPersistenceService';
 import { createDatabase, freshIndexedDbPerTest } from '../test/fakeIndexedDb';
 import {
   resetAppStatus,
@@ -13,6 +15,7 @@ import {
   selectAutosaveEnabled,
   selectAutosaveHeldBy,
   setAsideFileName,
+  setAsideText,
   useAppStatus,
   type AppStatusState,
 } from './appStatus';
@@ -78,6 +81,42 @@ describe('appStatus', () => {
     expect(setAsideFileName(record('favorite-order-record'), 'not an order')).toBe(
       'unreadable-favorite-order-2026-12-03T10-05-09.txt',
     );
+    expect(setAsideFileName(record('uploaded-font-record'), '{"sourceName":"A.ttf"}')).toBe(
+      'unreadable-imported-font-2026-12-03T10-05-09.json',
+    );
+  });
+
+  it('downloads a value as it was stored: a string as it is, anything else as JSON, with its bytes', () => {
+    expect(setAsideText('{oops')).toBe('{oops');
+    expect(setAsideText({ version: 7 })).toBe('{"version":7}');
+    // An imported font's file, which JSON would write as {}.
+    expect(JSON.parse(setAsideText({ sourceName: 'A.ttf', bytes: new Uint8Array([104, 105]).buffer }))).toEqual({
+      sourceName: 'A.ttf',
+      bytes: { base64: 'aGk=' },
+    });
+  });
+});
+
+describe('an imported font set aside', () => {
+  // Real timers: fake-indexeddb completes requests on macrotasks.
+  freshIndexedDbPerTest();
+
+  it('is listed once it has been set aside, wherever it was read', async () => {
+    await runTransaction(UPLOADED_FONT_STORE_NAME, 'readwrite', (store) => {
+      store.put({ sourceName: 'A.ttf' }, 'uploaded:A.ttf');
+    });
+    resetAppStatus({ setAside: [] });
+
+    await defaultUploadedFontPersistenceService.loadByReferences([
+      { family: 'A', sourceName: 'A.ttf', kind: 'uploaded' },
+    ]);
+
+    await vi.waitFor(() =>
+      expect(useAppStatus.getState().setAside).toEqual([
+        expect.objectContaining({ source: 'uploaded-font-record', name: 'A.ttf' }),
+      ]),
+    );
+    resetAppStatus();
   });
 });
 

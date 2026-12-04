@@ -35,29 +35,14 @@ export const layerTable = {
 // excuses an import, so the step that removes an import removes its entry.
 export const layerDebt = {
   fonts: [
-    'io/svg/glyphOutline.ts', // TEMPORARY until A3: emojiKeycapFont.test.ts moves to text with glyphOutline.
     'ui/inspector/inspectorModel.ts', // TEMPORARY until B6: fontModel.test.ts reads the font list from ui.
   ],
   io: [
     'rendering/renderer/canvasRendererTypes.ts', // TEMPORARY until 4.4: exportPng.ts, documentPreview.ts and exportPng.test.ts.
-    'rendering/graphemes.ts', // TEMPORARY until A3: svg/svgText.ts, svg/svgTextGlyphs.ts and svg/syntheticFontStyle.ts.
-    'rendering/richTextLayout.ts', // TEMPORARY until A3: svg/svgText.ts.
-    'rendering/textBaseline.ts', // TEMPORARY until A3: svg/canvasTextMeasurer.ts.
-    'rendering/textDecoration.ts', // TEMPORARY until A3: svg/svgText.ts and svg/svgRichText.test.ts.
-    'rendering/textLineBreaking.ts', // TEMPORARY until A3: svg/svgText.ts.
-    'rendering/textMeasurement.ts', // TEMPORARY until A3: svg/canvasTextMeasurer.ts, svg/exportToSvg.ts and svg/svgText.ts.
-    'rendering/textStroke.ts', // TEMPORARY until A3: svg/svgText.ts.
   ],
   rendering: [
-    'io/svg/canvasTextMeasurer.ts', // TEMPORARY until A3: stage/vectorTextOutline.ts.
-    'io/svg/documentFontBytes.ts', // TEMPORARY until A3: stage/vectorTextOutline.ts.
-    'io/svg/fontOutlineProvider.ts', // TEMPORARY until A3: stage/vectorTextOutline.ts.
-    'io/svg/svgTextGlyphs.ts', // TEMPORARY until A3: stage/vectorTextOutline.ts.
-    'io/svg/browserSvgExport.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
-    'io/svg/exportToSvg.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts and its test.
-    'io/svg/svgColor.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
-    'io/svg/svgExportTypes.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts, its test and stage/PixiItemLayer.tsx.
-    'io/svg/svgText.ts', // TEMPORARY until A4: stage/vectorTextOutline.ts.
+    'io/svg/exportToSvg.ts', // TEMPORARY until A7: stage/vectorTextOutline.ts (textItemsOf), which A7 deletes.
+    'io/svg/svgColor.ts', // TEMPORARY until A7: stage/vectorTextOutline.ts (toSvgPaint), which A7 deletes.
   ],
 };
 
@@ -70,7 +55,7 @@ export const pixiDebt = [
   'src/editor/rendering/renderer/pixiRendererHandle.ts', // TEMPORARY until 4.4.
   'src/editor/rendering/renderer/straightAlphaExtract.ts', // TEMPORARY until 4.4.
   'src/editor/rendering/renderer/normalizePixiEvent.ts', // TEMPORARY until 4.5.
-  'src/editor/rendering/textMeasurement.test.ts', // TEMPORARY until A7: compares with Pixi's wordWrap.
+  'src/editor/text/textMeasurement.test.ts', // TEMPORARY until A7: compares with Pixi's wordWrap.
 ];
 
 export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
@@ -192,6 +177,9 @@ export default tseslint.config(
       'coverage',
       'playwright-report',
       'test-results',
+      'tmp',
+      // Spike records, frozen as they were measured: in no tsconfig, not checked.
+      'docs/spikes/**',
     ],
   },
   {

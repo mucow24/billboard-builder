@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { TextCanvasItem } from '../../document/documentTypes';
 import { exportTextSvg } from '../../../test/exportTextSvg';
 import { fakeMeasurer, fakeOutlineFont } from '../../../test/svgExportFakes';
-import type { GlyphPathStyle, OutlineFont, SyntheticFontStyle, TextMeasurer } from './svgExportTypes';
+import type { GlyphPathStyle, OutlineFont, SyntheticFontStyle, TextMeasure } from '../../text/types';
 
 /**
  * Bold and italic the browser fakes for want of a font file, as `svgText` writes
@@ -14,7 +14,7 @@ import type { GlyphPathStyle, OutlineFont, SyntheticFontStyle, TextMeasurer } fr
 function exportText(
   overrides: Partial<TextCanvasItem>,
   synthetic: SyntheticFontStyle | undefined,
-  options: { font?: OutlineFont; measurer?: TextMeasurer } = {},
+  options: { font?: OutlineFont; measurer?: TextMeasure } = {},
 ): string {
   return exportTextSvg({ id: 'layer', text: 'AB', fontSize: 64, ...overrides }, { ...options, synthetic });
 }
@@ -33,12 +33,12 @@ function penPositions(svg: string): number[] {
 
 const BOLD = { bold: true, italic: false };
 const ITALIC = { bold: false, italic: true };
-const SMEARING: TextMeasurer = { ...fakeMeasurer, syntheticBoldAdvance: () => 2 };
+const SMEARING: TextMeasure = { ...fakeMeasurer, syntheticBoldAdvance: () => 2 };
 
 /** The style each glyph of "AB" is asked for when exported with `synthetic` faked. */
 function stylesAskedFor(
   synthetic: SyntheticFontStyle | undefined,
-  measurer?: TextMeasurer,
+  measurer?: TextMeasure,
 ): Array<GlyphPathStyle | undefined> {
   const styles: Array<GlyphPathStyle | undefined> = [];
   const glyphPath = (ch: string | number, size: number, penX: number, baselineY: number, style?: GlyphPathStyle) => {
@@ -83,7 +83,7 @@ describe('text whose bold the browser fakes by growing the outline', () => {
   // A stroke follows the contour as written. Left open, a contour has no stroke
   // on its closing edge and a notch at the corner it starts from.
   it('asks for closed contours, which only stroked glyphs need', () => {
-    const closed = (synthetic: SyntheticFontStyle | undefined, measurer?: TextMeasurer) =>
+    const closed = (synthetic: SyntheticFontStyle | undefined, measurer?: TextMeasure) =>
       stylesAskedFor(synthetic, measurer).map((style) => style?.closed);
 
     expect(closed(BOLD)).toEqual([true, true]);
@@ -101,7 +101,7 @@ describe('text whose bold the browser fakes by growing the outline', () => {
   // Chromium with a file that is itself heavy: the family has no bold file, and
   // the browser draws its bold as its regular all the same.
   it('adds no stroke, and asks for no closed contours, when the browser draws the bold as regular', () => {
-    const unfaked: TextMeasurer = { ...fakeMeasurer, drawsBoldAsRegular: () => true };
+    const unfaked: TextMeasure = { ...fakeMeasurer, drawsBoldAsRegular: () => true };
     const svg = exportText({ fontWeight: 'bold' }, BOLD, { measurer: unfaked });
     expect(glyphPathTag(svg)).not.toContain('stroke');
     expect(svg).toBe(exportText({ fontWeight: 'bold' }, undefined));

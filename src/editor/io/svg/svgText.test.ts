@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
 import { loadBundledFontBytes } from '../../../test/bundledFonts';
+import { registerTestFont } from '../../../test/registerTestFont';
 import { fakeMeasurer, fakeRasterizer } from '../../../test/svgExportFakes';
 import { parsePathData } from '../../../test/svgPathData';
 import { exportToSvg } from './exportToSvg';
@@ -23,16 +24,12 @@ describe('text layers exported as glyph outlines', () => {
     { file: 'Barlow-Regular.ttf', fontSize: 100 },
     { file: 'Modernia.otf', fontSize: 42 },
   ])('writes a path that reads to its end for $file at $fontSize px', async ({ file, fontSize }) => {
-    const bytes = loadBundledFontBytes(file);
+    registerTestFont('Bundled', {}, { bytes: loadBundledFontBytes(file) });
     const layer = createTextItem({ text: PRINTABLE_ASCII, fontFamily: 'Bundled', fontSize });
 
     const { svg, warnings } = await exportToSvg(
       { ...createDefaultProjectDocument(), nodes: [layer] },
-      {
-        loadFontBytes: async () => ({ kind: 'bundled', bytes }),
-        measurer: fakeMeasurer,
-        rasterizer: fakeRasterizer,
-      },
+      { measurer: fakeMeasurer, rasterizer: fakeRasterizer },
     );
 
     expect(warnings).toEqual([]);

@@ -50,8 +50,8 @@ async function openImageBesideRectangle(page: Page, imageOverrides: Record<strin
   await uploadProject(
     page,
     createProjectDocument([
-      createImageFixture({ id: 'picture', x: 150, y: 150, width: 160, height: 90, zIndex: 0, ...imageOverrides }),
-      createRectangleFixture({ id: 'box', x: 350, y: 200, width: 100, height: 100, zIndex: 1 }),
+      createImageFixture({ id: 'picture', x: 150, y: 150, width: 160, height: 90, ...imageOverrides }),
+      createRectangleFixture({ id: 'box', x: 350, y: 200, width: 100, height: 100 }),
     ]),
     'group-resize-aspect.json',
   );

@@ -108,7 +108,6 @@ const leafPickupCases: LeafPickupCase[] = [
       endY: 560,
       width: 280,
       height: 40,
-      zIndex: 0,
     }),
     from: { x: 220, y: 540 },
     to: { x: 340, y: 620 },
@@ -162,7 +161,6 @@ test.describe('editor canvas entrypoints', () => {
       y: 120,
       width: 160,
       height: 96,
-      zIndex: 0,
     });
     const ellipse = createEllipseFixture({
       id: 'entry-ellipse',
@@ -171,7 +169,6 @@ test.describe('editor canvas entrypoints', () => {
       y: 120,
       width: 150,
       height: 110,
-      zIndex: 1,
     });
     const text = createTextFixture({
       id: 'entry-text',
@@ -181,7 +178,6 @@ test.describe('editor canvas entrypoints', () => {
       width: 260,
       height: 84,
       text: 'Entry text',
-      zIndex: 2,
     });
     const image = createImageFixture({
       id: 'entry-image',
@@ -190,7 +186,6 @@ test.describe('editor canvas entrypoints', () => {
       y: 320,
       width: 160,
       height: 90,
-      zIndex: 3,
     });
     const line = createLineFixture({
       id: 'entry-line',
@@ -203,7 +198,6 @@ test.describe('editor canvas entrypoints', () => {
       endY: 560,
       width: 280,
       height: 40,
-      zIndex: 4,
     });
     const locked = createRectangleFixture({
       id: 'locked-rect',
@@ -213,7 +207,6 @@ test.describe('editor canvas entrypoints', () => {
       width: 140,
       height: 96,
       locked: true,
-      zIndex: 5,
     });
     const hidden = createRectangleFixture({
       id: 'hidden-rect',
@@ -223,7 +216,6 @@ test.describe('editor canvas entrypoints', () => {
       width: 140,
       height: 96,
       hidden: true,
-      zIndex: 6,
     });
 
     await openFreshEditor(page);
@@ -308,7 +300,6 @@ test.describe('editor canvas entrypoints', () => {
       width: 500,
       height: 400,
       locked: true,
-      zIndex: 0,
     });
     const middle = createRectangleFixture({
       id: 'cycle-middle',
@@ -317,7 +308,6 @@ test.describe('editor canvas entrypoints', () => {
       y: 180,
       width: 300,
       height: 240,
-      zIndex: 1,
     });
     // An image on top makes the test sensitive to double-click handling: a
     // double-click on a selected image would open crop mode instead of cycling.
@@ -328,7 +318,6 @@ test.describe('editor canvas entrypoints', () => {
       y: 240,
       width: 140,
       height: 120,
-      zIndex: 2,
     });
     const elsewhere = createRectangleFixture({
       id: 'cycle-elsewhere',
@@ -337,7 +326,6 @@ test.describe('editor canvas entrypoints', () => {
       y: 700,
       width: 120,
       height: 120,
-      zIndex: 3,
     });
     const allThree = { x: 350, y: 300 };
     const lockedOnly = { x: 130, y: 130 };
@@ -419,7 +407,6 @@ test.describe('editor canvas entrypoints', () => {
       y: 100,
       width: 500,
       height: 400,
-      zIndex: 0,
     });
     const group = createGroupNodeFixture(
       [
@@ -430,7 +417,6 @@ test.describe('editor canvas entrypoints', () => {
           y: 180,
           width: 300,
           height: 240,
-          zIndex: 1,
         }),
         createRectangleFixture({
           id: 'group-cycle-child-b',
@@ -439,7 +425,6 @@ test.describe('editor canvas entrypoints', () => {
           y: 240,
           width: 140,
           height: 120,
-          zIndex: 2,
         }),
       ],
       { id: 'group-cycle-group', name: 'Cycle Group' },
@@ -485,7 +470,6 @@ test.describe('editor canvas entrypoints', () => {
       y: 100,
       width: 500,
       height: 400,
-      zIndex: 0,
     });
     const top = createRectangleFixture({
       id: 'keep-top',
@@ -494,7 +478,6 @@ test.describe('editor canvas entrypoints', () => {
       y: 240,
       width: 140,
       height: 120,
-      zIndex: 1,
     });
     const overlap = { x: 350, y: 300 };
 
@@ -556,7 +539,6 @@ test.describe('editor canvas entrypoints', () => {
       width: 300,
       height: 200,
       locked: true,
-      zIndex: 0,
     });
     const inside = { x: 350, y: 300 };
     const blank = { x: 900, y: 900 };
@@ -612,7 +594,6 @@ test.describe('editor canvas entrypoints', () => {
       y: 140,
       width: 120,
       height: 120,
-      zIndex: 0,
     });
     const edgeOverflow = createRectangleFixture({
       id: 'edge-click-rect',
@@ -623,7 +604,6 @@ test.describe('editor canvas entrypoints', () => {
       height: 120,
       fill: '#0ea5e9',
       stroke: '#0369a1ff',
-      zIndex: 1,
     });
 
     await openFreshEditor(page);
@@ -656,7 +636,6 @@ test.describe('editor canvas entrypoints', () => {
       y: 160,
       width: 180,
       height: 110,
-      zIndex: 0,
     });
 
     await openFreshEditor(page);
@@ -701,7 +680,6 @@ test.describe('editor canvas entrypoints', () => {
       y: 140,
       width: 120,
       height: 120,
-      zIndex: 0,
     });
     const partlyVisible = createRectangleFixture({
       id: 'edge-marquee-partial',
@@ -710,7 +688,6 @@ test.describe('editor canvas entrypoints', () => {
       y: 360,
       width: 180,
       height: 120,
-      zIndex: 1,
     });
     const edgeOutside = createRectangleFixture({
       id: 'edge-marquee-outside',
@@ -721,7 +698,6 @@ test.describe('editor canvas entrypoints', () => {
       height: 120,
       fill: '#0ea5e9',
       stroke: '#0369a1ff',
-      zIndex: 2,
     });
 
     await openFreshEditor(page);
@@ -765,7 +741,6 @@ test.describe('editor canvas entrypoints', () => {
           y: 120,
           width: 140,
           height: 90,
-          zIndex: 0,
         }),
         createRectangleFixture({
           id: 'live-group-right',
@@ -774,7 +749,6 @@ test.describe('editor canvas entrypoints', () => {
           y: 120,
           width: 140,
           height: 90,
-          zIndex: 1,
         }),
       ],
       { id: 'live-group', name: 'Live Group' },
@@ -786,7 +760,6 @@ test.describe('editor canvas entrypoints', () => {
       y: 360,
       width: 140,
       height: 90,
-      zIndex: 2,
     });
 
     await openFreshEditor(page);
@@ -832,7 +805,6 @@ test.describe('editor canvas entrypoints', () => {
       y: 180,
       width: 120,
       height: 120,
-      zIndex: 0,
     });
 
     await openFreshEditor(page);
@@ -926,7 +898,6 @@ test.describe('editor canvas entrypoints', () => {
         y: 40,
         width: 120,
         height: 80,
-        zIndex: 0,
       });
 
       await openFreshEditor(page);
@@ -936,7 +907,6 @@ test.describe('editor canvas entrypoints', () => {
           alreadySelected,
           {
             ...pickupCase.item,
-            zIndex: 1,
           },
         ]),
         `${pickupCase.id}.json`,

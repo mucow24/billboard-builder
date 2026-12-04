@@ -41,23 +41,60 @@ function getEditableGroupId(document: ProjectDocument, selectedNodeIds: string[]
   return selectedEntry.parent.id;
 }
 
+/**
+ * The last renderable made from each item. A renderable is the item plus three
+ * values that come from around it, so when the item is the same object and
+ * those three are equal, the renderable it got last time is still right, and
+ * giving it back lets the memoised item views skip the item (no redraw, and no
+ * new raster for a text). Weak, so an item no document holds any more takes
+ * its renderable with it.
+ */
+const renderableByItem = new WeakMap<CanvasItem, RenderableCanvasItem>();
+
+function sameGroupPath(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((id, index) => id === b[index]);
+}
+
+function renderableOf(
+  item: CanvasItem,
+  groupPath: string[],
+  opacity: number,
+  selectableNodeId: string
+): RenderableCanvasItem {
+  const last = renderableByItem.get(item);
+  if (
+    last &&
+    last.opacity === opacity &&
+    last.selectableNodeId === selectableNodeId &&
+    sameGroupPath(last.groupPath, groupPath)
+  ) {
+    return last;
+  }
+  const renderable = { ...item, groupPath, opacity, selectableNodeId };
+  renderableByItem.set(item, renderable);
+  return renderable;
+}
+
+/**
+ * The visible items, back to front, each with its effective opacity, the
+ * groups around it and the node a click on it selects. An item that is the
+ * same object as last time, with those three unchanged, comes back as the
+ * same renderable (see `renderableByItem`).
+ */
 export function buildRenderableCanvasItems(
   document: ProjectDocument,
   selectedNodeIds: string[] = []
 ): RenderableCanvasItem[] {
   const editableGroupId = getEditableGroupId(document, selectedNodeIds);
 
-  return flattenVisibleLeafNodes(document.nodes).map((entry) => ({
-    ...entry.item,
-    groupPath: entry.groupPath,
-    opacity: entry.effectiveOpacity,
-    selectableNodeId:
+  return flattenVisibleLeafNodes(document.nodes).map((entry) =>
+    renderableOf(
+      entry.item,
+      entry.groupPath,
+      entry.effectiveOpacity,
       editableGroupId && entry.groupPath.includes(editableGroupId)
-        ? (() => {
-            const editableGroupIndex = entry.groupPath.indexOf(editableGroupId);
-            const nextGroupId = entry.groupPath[editableGroupIndex + 1];
-            return nextGroupId ?? entry.item.id;
-          })()
-        : entry.selectableNodeId,
-  }));
+        ? (entry.groupPath[entry.groupPath.indexOf(editableGroupId) + 1] ?? entry.item.id)
+        : entry.selectableNodeId
+    )
+  );
 }

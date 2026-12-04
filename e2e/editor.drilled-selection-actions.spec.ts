@@ -13,15 +13,15 @@ import { saveAndReadProject, uploadProject } from './support/files';
 
 type SavedNode = { id: string; kind?: string; x?: number; y?: number; children?: SavedNode[] };
 
-function rectangle(id: string, x: number, zIndex: number) {
-  return createRectangleFixture({ id, name: id, x, y: 200, width: 120, height: 100, zIndex });
+function rectangle(id: string, x: number) {
+  return createRectangleFixture({ id, name: id, x, y: 200, width: 120, height: 100 });
 }
 
 /** A group of three side-by-side rectangles, `child-a` at the bottom of the stack. */
 function threeChildGroup() {
   return createGroupedProjectDocument([
     createGroupNodeFixture(
-      [rectangle('child-a', 120, 0), rectangle('child-b', 300, 1), rectangle('child-c', 640, 2)],
+      [rectangle('child-a', 120), rectangle('child-b', 300), rectangle('child-c', 640)],
       { id: 'outer-group', name: 'Outer Group' },
     ),
   ]);

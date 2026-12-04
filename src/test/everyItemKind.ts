@@ -43,7 +43,7 @@ export const DEFAULT_IMAGE_PARAMS = {
 
 const SHADOW: CanvasShadow = { color: '#123456', blur: 7, offsetX: 3, offsetY: -5, opacity: 0.4 };
 
-/** Fields every item has (see `BaseCanvasItem`), except id, kind and zIndex. */
+/** Fields every item has (see `BaseCanvasItem`), except id and kind. */
 function baseFields(name: string) {
   return {
     name,
@@ -178,7 +178,7 @@ function generatorItem(generatorType: GeneratorParams['generatorType'], index: n
 
 /** The items of the fixture, one of each kind and one per generator. */
 export function everyItemKindItems(): CanvasItem[] {
-  const items: CanvasItem[] = [
+  return [
     {
       ...createTextItem(),
       ...baseFields('Every text'),
@@ -276,7 +276,6 @@ export function everyItemKindItems(): CanvasItem[] {
     },
     ...getAllGenerators().map((spec, index) => generatorItem(spec.type, index)),
   ];
-  return items.map((item, zIndex) => ({ ...item, zIndex }));
 }
 
 /** The group around the fixture's items, with every group field set. */

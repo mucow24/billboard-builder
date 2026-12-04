@@ -82,7 +82,6 @@ function buildDocument(withStroke: boolean) {
         createTextFixture({
           id: `stroke-case-${index}`,
           name: entry.id,
-          zIndex: index + 1,
           text: entry.text,
           // A family with files for bold and italic, so that neither is faked.
           fontFamily: 'Barlow',
@@ -384,7 +383,6 @@ test.describe('shadow of text with tags', () => {
           createTextFixture({
             id: `flat-shadow-${index}`,
             name: entry.id,
-            zIndex: index + 1,
             text: entry.text,
             fontFamily: 'Barlow',
             fontSize: 70,
@@ -469,7 +467,6 @@ test.describe('outline of faked bold', () => {
           createTextFixture({
             id: `faked-bold-${index}`,
             name: entry.id,
-            zIndex: index + 1,
             text: entry.text,
             fontFamily: 'Poiret One',
             fontWeight: entry.fontWeight,

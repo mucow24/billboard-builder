@@ -21,6 +21,7 @@ import { cloneCanvasNode, collectLeafItems, createGroupNode } from '../document/
 import { createDefaultEditorState, type EditorState } from './editorState';
 import { reduceEditorState } from './editorReducer';
 import type { EditorAction } from './editorActions';
+import { everyItemKindDocument } from '../../test/everyItemKind';
 
 /** The document after one command, from a fresh editor holding `document`. */
 function applyCommand(document: ProjectDocument, command: EditorAction): ProjectDocument {
@@ -246,9 +247,9 @@ describe('editor reducer', () => {
     expect(nextItem.generatorParams).toMatchObject({ stripeCount: 6, stripeThickness: 5.5 });
   });
 
-  it('reorders items and renormalizes z-indices', () => {
-    const firstItem = createTextItem({ zIndex: 0 });
-    const secondItem = createRectangleItem({ zIndex: 1 });
+  it('reorders items', () => {
+    const firstItem = createTextItem();
+    const secondItem = createRectangleItem();
     const document = {
       ...createDefaultProjectDocument(),
       nodes: [firstItem, secondItem],
@@ -265,7 +266,6 @@ describe('editor reducer', () => {
       secondItem.id,
       firstItem.id,
     ]);
-    expect(items.map((item) => item.zIndex)).toEqual([0, 1]);
   });
 
   it('updates canvas settings and registered fonts', () => {
@@ -988,5 +988,69 @@ describe('font references of the families text is set in', () => {
       expect(imported.document.fonts).toEqual([reference(regular)]);
       expect(imported.history).toBe(state.history);
     });
+  });
+});
+
+// Item identity (step B5 of the plan to A): a command leaves every item it
+// does not change the same object, so nothing keyed on an item draws it again.
+describe('editor reducer item identity', () => {
+  function loadedState(): EditorState {
+    return reduceEditorState(createDefaultEditorState(), { type: 'load_document', document: everyItemKindDocument() });
+  }
+
+  function leavesOf(state: EditorState) {
+    return state.document.nodes.flatMap(collectLeafItems);
+  }
+
+  it('keeps every other item the same object after an edit to one item', () => {
+    const state = loadedState();
+    const before = leavesOf(state);
+    const edited = before.find(({ kind }) => kind === 'text')!;
+
+    const next = reduceEditorState(state, {
+      type: 'update_node',
+      itemId: edited.id,
+      changes: { x: edited.x + 10, opacity: 0.5 },
+    });
+
+    const after = leavesOf(next);
+    expect(after.map(({ id }) => id)).toEqual(before.map(({ id }) => id));
+    after.forEach((item, index) => {
+      if (item.id === edited.id) expect(item).toMatchObject({ x: edited.x + 10, opacity: 0.5 });
+      else expect(item, item.id).toBe(before[index]);
+    });
+    expect(next.document.canvas).toBe(state.document.canvas);
+    expect(next.document.fonts).toBe(state.document.fonts);
+  });
+
+  it('keeps every item the same object through a selection change, and every other one through a transaction', () => {
+    const state = loadedState();
+    const before = leavesOf(state);
+    const [first, second] = before;
+
+    const selected = reduceEditorState(state, { type: 'select_nodes', nodeIds: [first!.id] });
+    const moved = reduceEditorState(selected, {
+      type: 'transaction',
+      actions: [
+        { type: 'update_node', itemId: first!.id, changes: { y: first!.y + 5 } },
+        { type: 'update_node', itemId: second!.id, changes: { y: second!.y + 5 } },
+      ],
+    });
+
+    expect(selected.document).toBe(state.document);
+    expect(leavesOf(moved).slice(2)).toEqual(before.slice(2));
+    leavesOf(moved)
+      .slice(2)
+      .forEach((item, index) => expect(item, item.id).toBe(before[index + 2]));
+  });
+
+  it('returns the same document, and records no undo step, for an edit that changes nothing', () => {
+    const state = loadedState();
+    const item = leavesOf(state)[0]!;
+
+    const next = reduceEditorState(state, { type: 'update_node', itemId: item.id, changes: { x: item.x } });
+
+    expect(next.document).toBe(state.document);
+    expect(next.history).toBe(state.history);
   });
 });

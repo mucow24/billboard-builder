@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { refreshSetAside, reportFailure } from './appStatus';
+import { refreshSetAside } from './appStatus';
 import {
   buildDefaultFavoriteName,
   instantiateFavoriteNodes,
@@ -44,13 +44,28 @@ export function useFavoritesController({
   // The favorites as stored: what the next change starts from. Changes run one
   // at a time, after the favorites have been read (`queueRef`), and each is
   // shown only once it is stored, so none starts from a list that is not.
-  const storedRef = useRef<StoredFavorite[]>([]);
+  // Null while they have not been read, and for good when they could not be:
+  // a change then would store an order over the one that was never read.
+  const storedRef = useRef<StoredFavorite[] | null>(null);
+  // Why the favorites could not be read: said again when a change is refused.
+  const loadErrorRef = useRef<string | null>(null);
   const queueRef = useRef<Promise<unknown>>(Promise.resolve());
+  // The listing of what was set aside, asked for by the read that set it aside.
+  const listedRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     let cancelled = false;
     queueRef.current = defaultFavoriteLibraryService.load().then(
-      ({ favorites: storedFavorites, skipped, unreadable }) => {
+      async ({ favorites: storedFavorites, skipped, unreadable }) => {
+        if (skipped > 0) {
+          // Set aside as they were read: list them for the banner, even when
+          // this read is cancelled (StrictMode's first mount), as the read
+          // that is kept finds nothing left to set aside. They are listed
+          // before the favorites count as read, which lets the prune of
+          // imported fonts run.
+          listedRef.current = refreshSetAside();
+        }
+        await listedRef.current;
         if (cancelled) {
           return;
         }
@@ -58,14 +73,14 @@ export function useFavoritesController({
         setFavorites(storedFavorites);
         setFavoritesComplete(skipped === 0 && unreadable.length === 0);
         setFavoritesReady(true);
-        if (skipped > 0) {
-          // Set aside as they were read: list them for the banner.
-          refreshSetAside().catch(reportFailure('Failed to list what was set aside'));
-        }
         // Never deleted: set aside, and kept until the user discards it.
         for (const payload of unreadable) {
           defaultFavoriteLibraryService.setAside(payload).then(refreshSetAside, (error: unknown) => {
+            // Kept where it was, and still not copied over.
             console.warn('The favorites that could not be read could not be set aside.', error);
+            setErrorMessage(
+              `Favorites that could not be read could not be set aside: ${getErrorMessage(error, 'Unknown error.')}`,
+            );
           });
         }
       },
@@ -73,9 +88,8 @@ export function useFavoritesController({
         if (cancelled) {
           return;
         }
-        setErrorMessage(
-          `Failed to load favorites library: ${getErrorMessage(error, 'Unknown error.')}`,
-        );
+        loadErrorRef.current = `Failed to load favorites library: ${getErrorMessage(error, 'Unknown error.')}`;
+        setErrorMessage(loadErrorRef.current);
         setFavoritesReady(true);
       },
     );
@@ -88,16 +102,22 @@ export function useFavoritesController({
    * Runs `change`, once the changes before it are done, on the favorites as
    * stored: it returns the favorites it makes and what to store for them.
    * They are shown once stored. Resolves with false when they could not be
-   * stored, after saying so with `failure`.
+   * stored, after saying so with `failure`, and refuses every change after
+   * the favorites failed to load, saying that again.
    */
   function changeFavorites(
     change: (stored: StoredFavorite[]) => { next: StoredFavorite[]; stored: FavoritesChange } | null,
     failure: string,
   ): Promise<boolean> {
     const run = queueRef.current.then(async () => {
+      const stored = storedRef.current;
+      if (stored === null) {
+        setErrorMessage(loadErrorRef.current);
+        return false;
+      }
       let planned: ReturnType<typeof change>;
       try {
-        planned = change(storedRef.current);
+        planned = change(stored);
         if (!planned) {
           return false;
         }
@@ -225,17 +245,27 @@ export function useFavoritesController({
     );
   }
 
-  function reorderFavorite(fromIndex: number, toIndex: number): Promise<boolean> {
-    if (fromIndex === toIndex) {
+  /**
+   * Moves the favorite `favoriteId` to just before `beforeId`, or to the end
+   * when that is null or no longer stored. Named by id, not by position: a
+   * change queued before this one may not be on screen yet, so the positions
+   * the user saw need not be the stored ones, and would move the wrong one.
+   */
+  function reorderFavorite(favoriteId: string, beforeId: string | null): Promise<boolean> {
+    if (favoriteId === beforeId) {
       return Promise.resolve(false);
     }
     return changeFavorites((stored) => {
-      const next = stored.slice();
-      const [moved] = next.splice(fromIndex, 1);
+      const moved = stored.find((favorite) => favorite.id === favoriteId);
       if (!moved) {
         return null;
       }
-      next.splice(toIndex, 0, moved);
+      const next = stored.filter((favorite) => favorite !== moved);
+      const beforeIndex = next.findIndex((favorite) => favorite.id === beforeId);
+      next.splice(beforeIndex === -1 ? next.length : beforeIndex, 0, moved);
+      if (next.every((favorite, index) => favorite === stored[index])) {
+        return null;
+      }
       return { next, stored: { order: next.map((favorite) => favorite.id) } };
     }, 'Failed to reorder favorites');
   }

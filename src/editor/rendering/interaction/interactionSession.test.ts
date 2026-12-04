@@ -719,6 +719,16 @@ describe('interactionSession', () => {
     expect(resolved.guides).toEqual([]);
   });
 
+  it('clears the guides a create session showed once Ctrl is held, as a drag does', () => {
+    const session = createCreateSession('rectangle', { x: 50, y: 50 }, snapAmong([], canvasBounds));
+    const snapped = resolveInteractionSession(session, { x: 515, y: 200 }, { zoom: 1 });
+    expect(snapped.guides).not.toEqual([]);
+
+    const held = resolveInteractionSession({ ...snapped, snapDisabled: true }, { x: 530, y: 220 }, { zoom: 1 });
+
+    expect(held.guides).toEqual([]);
+  });
+
   it('constrains create rectangle to square when shiftConstrain is true', () => {
     const session = {
       ...createCreateSession('rectangle', { x: 100, y: 100 }, snapAmong([], canvasBounds)),

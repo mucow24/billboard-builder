@@ -152,7 +152,6 @@ test.describe('editor groups', () => {
       y: 140,
       width: 160,
       height: 96,
-      zIndex: 0,
     });
     const beta = createRectangleFixture({
       id: 'beta-rect',
@@ -163,7 +162,6 @@ test.describe('editor groups', () => {
       height: 88,
       fill: '#0ea5e9',
       stroke: '#0369a1ff',
-      zIndex: 1,
     });
 
     await openFreshEditor(page);
@@ -278,7 +276,6 @@ test.describe('editor groups', () => {
             y: 140,
             width: 140,
             height: 90,
-            zIndex: 0,
           }),
           createGroupNodeFixture(
             [
@@ -291,7 +288,6 @@ test.describe('editor groups', () => {
                 height: 76,
                 fill: '#22c55e',
                 stroke: '#15803dff',
-                zIndex: 1,
               }),
             ],
             {
@@ -383,7 +379,6 @@ test.describe('editor groups', () => {
             y: 180,
             width: 220,
             height: 140,
-            zIndex: 0,
           }),
           createTextFixture({
             id: 'text-drill-child',
@@ -393,7 +388,6 @@ test.describe('editor groups', () => {
             width: 260,
             height: 90,
             text: 'Grouped text child',
-            zIndex: 1,
           }),
         ],
         {
@@ -457,7 +451,6 @@ test.describe('editor groups', () => {
             y: 180,
             width: 120,
             height: 80,
-            zIndex: 0,
           }),
           createRectangleFixture({
             id: 'visible-group-child',
@@ -468,7 +461,6 @@ test.describe('editor groups', () => {
             height: 90,
             fill: '#0ea5e9',
             stroke: '#0369a1ff',
-            zIndex: 1,
           }),
         ],
         {
@@ -510,7 +502,6 @@ test.describe('editor groups', () => {
             y: 160,
             width: 120,
             height: 60,
-            zIndex: 0,
           }),
           createLineFixture({
             id: 'fallback-line',
@@ -523,7 +514,6 @@ test.describe('editor groups', () => {
             endY: 280,
             width: 260,
             height: 60,
-            zIndex: 1,
           }),
         ],
         {
@@ -580,7 +570,6 @@ test.describe('editor groups', () => {
                 y: 120,
                 width: 120,
                 height: 80,
-                zIndex: 0,
               }),
               createLineFixture({
                 id: 'pad-line',
@@ -590,7 +579,6 @@ test.describe('editor groups', () => {
                 endX: lineEnd.x,
                 endY: lineEnd.y,
                 strokeWidth: 1,
-                zIndex: 1,
               }),
             ],
             { id: 'pad-group', name: 'Pad Group' },
@@ -667,7 +655,6 @@ test.describe('editor groups', () => {
             y: 160,
             width: 140,
             height: 96,
-            zIndex: 0,
           }),
           createRectangleFixture({
             id: 'beta-child',
@@ -678,7 +665,6 @@ test.describe('editor groups', () => {
             height: 90,
             fill: '#0ea5e9',
             stroke: '#0369a1ff',
-            zIndex: 1,
           }),
         ],
         {
@@ -743,7 +729,6 @@ test.describe('editor groups', () => {
             y: 170,
             width: 160,
             height: 100,
-            zIndex: 0,
           }),
           createRectangleFixture({
             id: 'sibling-child',
@@ -754,7 +739,6 @@ test.describe('editor groups', () => {
             height: 90,
             fill: '#22c55e',
             stroke: '#15803dff',
-            zIndex: 1,
           }),
         ],
         {
@@ -826,7 +810,6 @@ test.describe('editor groups', () => {
             y: 130,
             width: 120,
             height: 90,
-            zIndex: 0,
           }),
           createGroupNodeFixture(
             [
@@ -839,7 +822,6 @@ test.describe('editor groups', () => {
                 height: 92,
                 fill: '#0ea5e9',
                 stroke: '#0369a1ff',
-                zIndex: 1,
               }),
               createRectangleFixture({
                 id: 'inner-right-leaf',
@@ -850,7 +832,6 @@ test.describe('editor groups', () => {
                 height: 80,
                 fill: '#22c55e',
                 stroke: '#15803dff',
-                zIndex: 2,
               }),
             ],
             {
@@ -940,7 +921,6 @@ test.describe('editor groups', () => {
             y: 160,
             width: 120,
             height: 60,
-            zIndex: 0,
           }),
           createLineFixture({
             id: 'line-child',
@@ -953,7 +933,6 @@ test.describe('editor groups', () => {
             endY: 300,
             width: 260,
             height: 60,
-            zIndex: 1,
           }),
         ],
         {
@@ -1027,7 +1006,6 @@ test.describe('editor groups', () => {
             y: 180,
             width: 180,
             height: 120,
-            zIndex: 0,
           }),
           createRectangleFixture({
             id: 'undo-sibling',
@@ -1038,7 +1016,6 @@ test.describe('editor groups', () => {
             height: 96,
             fill: '#22c55e',
             stroke: '#15803dff',
-            zIndex: 1,
           }),
         ],
         {
@@ -1112,7 +1089,6 @@ test.describe('editor groups', () => {
             y: 180,
             width: 160,
             height: 100,
-            zIndex: 0,
           }),
           createRectangleFixture({
             id: 'transform-group-right',
@@ -1123,7 +1099,6 @@ test.describe('editor groups', () => {
             height: 96,
             fill: '#0ea5e9',
             stroke: '#0369a1ff',
-            zIndex: 1,
           }),
         ],
         {
@@ -1317,15 +1292,15 @@ test.describe('editor groups', () => {
       createGroupedProjectDocument([
         createGroupNodeFixture(
           [
-            createRectangleFixture({ id: 'turned-left', x: 100, y: 100, width: 80, height: 40, zIndex: 0 }),
-            createRectangleFixture({ id: 'turned-right', x: 220, y: 100, width: 80, height: 40, zIndex: 1 }),
+            createRectangleFixture({ id: 'turned-left', x: 100, y: 100, width: 80, height: 40 }),
+            createRectangleFixture({ id: 'turned-right', x: 220, y: 100, width: 80, height: 40 }),
           ],
           { id: 'turned-group', name: 'Turned Group' },
         ),
         createGroupNodeFixture(
           [
-            createRectangleFixture({ id: 'upright-top', x: 100, y: 400, width: 200, height: 50, zIndex: 2 }),
-            createRectangleFixture({ id: 'upright-bottom', x: 100, y: 500, width: 200, height: 50, zIndex: 3 }),
+            createRectangleFixture({ id: 'upright-top', x: 100, y: 400, width: 200, height: 50 }),
+            createRectangleFixture({ id: 'upright-bottom', x: 100, y: 500, width: 200, height: 50 }),
           ],
           { id: 'upright-group', name: 'Upright Group' },
         ),
@@ -1391,9 +1366,9 @@ test.describe('editor groups', () => {
     await uploadProject(
       page,
       createProjectDocument([
-        createRectangleFixture({ id: 'pair-left', x: 100, y: 100, width: 80, height: 40, zIndex: 0 }),
-        createRectangleFixture({ id: 'pair-right', x: 220, y: 100, width: 80, height: 40, zIndex: 1 }),
-        createRectangleFixture({ id: 'far-away', x: 500, y: 500, width: 120, height: 60, zIndex: 2 }),
+        createRectangleFixture({ id: 'pair-left', x: 100, y: 100, width: 80, height: 40 }),
+        createRectangleFixture({ id: 'pair-right', x: 220, y: 100, width: 80, height: 40 }),
+        createRectangleFixture({ id: 'far-away', x: 500, y: 500, width: 120, height: 60 }),
       ]),
       'select-all-frame-rotation.json',
     );
@@ -1439,8 +1414,8 @@ test.describe('editor groups', () => {
     await uploadProject(
       page,
       createProjectDocument([
-        createRectangleFixture({ id: 'pair-left', x: 100, y: 100, width: 80, height: 160, zIndex: 0 }),
-        createRectangleFixture({ id: 'pair-right', x: 220, y: 100, width: 80, height: 160, zIndex: 1 }),
+        createRectangleFixture({ id: 'pair-left', x: 100, y: 100, width: 80, height: 160 }),
+        createRectangleFixture({ id: 'pair-right', x: 220, y: 100, width: 80, height: 160 }),
       ]),
       'undo-frame-rotation.json',
     );
@@ -1514,8 +1489,8 @@ test.describe('editor groups', () => {
     await uploadProject(
       page,
       createProjectDocument([
-        createRectangleFixture({ id: 'pair-left', x: 100, y: 100, width: 80, height: 40, zIndex: 0 }),
-        createRectangleFixture({ id: 'pair-right', x: 220, y: 100, width: 80, height: 40, zIndex: 1 }),
+        createRectangleFixture({ id: 'pair-left', x: 100, y: 100, width: 80, height: 40 }),
+        createRectangleFixture({ id: 'pair-right', x: 220, y: 100, width: 80, height: 40 }),
       ]),
       'typed-rotation-frame.json',
     );
@@ -1552,8 +1527,8 @@ test.describe('editor groups', () => {
   test('does not pair two quick presses on an item into a double-click when another item is pressed in between', async ({
     page,
   }) => {
-    const first = createRectangleFixture({ id: 'pair-first', x: 140, y: 240, width: 140, height: 80, zIndex: 0 });
-    const second = createRectangleFixture({ id: 'pair-second', x: 560, y: 240, width: 140, height: 80, zIndex: 1 });
+    const first = createRectangleFixture({ id: 'pair-first', x: 140, y: 240, width: 140, height: 80 });
+    const second = createRectangleFixture({ id: 'pair-second', x: 560, y: 240, width: 140, height: 80 });
 
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([first, second]), 'double-click-pairing.json');

@@ -26,7 +26,6 @@
       "originalWidth": 800,
       "originalHeight": 600,
       "preserveAspectRatio": true,
-      "zIndex": 0,
       "lockAspectRatio": false,
       "shadow": {
         "color": "#000000",
@@ -83,7 +82,6 @@
       },
       "mirrorHorizontal": true,
       "preserveAspectRatio": false,
-      "zIndex": 1,
       "lockAspectRatio": false,
       "shadow": {
         "color": "#000000",

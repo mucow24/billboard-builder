@@ -81,7 +81,7 @@ test.describe('canvas hover outline', () => {
     const lockedBox = { x: 100, y: 500, width: 300, height: 100 };
     const left = createTextFixture({ id: 'left-text', ...leftBox, text: 'L' });
     const right = createTextFixture({ id: 'right-text', ...rightBox, text: 'R' });
-    const locked = createTextFixture({ id: 'locked-text', ...lockedBox, text: 'K', locked: true, zIndex: 2 });
+    const locked = createTextFixture({ id: 'locked-text', ...lockedBox, text: 'K', locked: true });
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([left, right, locked]), 'hover.json');
     // The upload leaves the mouse where its menu item was, which can be over an

@@ -1,6 +1,7 @@
 import { normalizeCanvasDimension, normalizeProjectDocument } from '../document/documentNormalizer';
 import { drawnFontFamiliesOf } from '../document/boldWeight';
 import { fontEntriesForFile } from '../document/fontEntries';
+import { keepIfSame } from '../document/keepIdentity';
 import { isStraightLine } from '../document/polygonVertices';
 import {
   collectLeafItems,
@@ -200,20 +201,21 @@ function applyDocumentCommandWithEffects(
       break;
     case 'load_document':
       result = {
-        nextDocument: normalizeProjectDocument(command.document as ProjectDocument),
+        nextDocument: normalizeProjectDocument(command.document),
       };
       break;
     case 'replace_document':
       result = {
-        nextDocument: normalizeProjectDocument(command.document as ProjectDocument),
+        nextDocument: normalizeProjectDocument(command.document),
         selectionOverride: [],
       };
       break;
   }
 
+  // A command that changed nothing gives back the document it was given.
   return {
     ...result,
-    nextDocument: normalizeProjectDocument(result.nextDocument),
+    nextDocument: keepIfSame(document, normalizeProjectDocument(result.nextDocument)),
   };
 }
 
@@ -249,11 +251,17 @@ function applyDocumentSelectionEffects(
 }
 
 /**
- * Whether two documents hold the same values. Commands rebuild the document
- * even when they change nothing (the normalizer copies it), so identity cannot
- * tell an edit that left everything as it was, such as the preset that is
- * already selected or typing that ends at the text it started from. Such an
- * edit records no undo step. A key set to `undefined` equals a missing one.
+ * Whether two documents hold the same values. A command that changes nothing
+ * returns the document it was given, but identity cannot tell an edit that
+ * went somewhere and came back, such as typing that ends at the text it
+ * started from, or a transaction whose steps undo each other. Such an edit
+ * records no undo step. A key set to `undefined` equals a missing one.
+ *
+ * Not `isSameValue` (`document/keepIdentity.ts`), which decides whether the
+ * normalizer and the scene-graph operations may hand back the old object: that
+ * one counts key order and a key holding `undefined`, and tells 0 from -0;
+ * this one does none of the three. So an edit that only reorders keys makes a
+ * new object but no undo step. Merging the two would change one or the other.
  */
 function sameValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;

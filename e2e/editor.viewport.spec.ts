@@ -316,6 +316,41 @@ test.describe('wheel zoom', () => {
     await page.getByRole('button', { name: 'Zoom out' }).click();
     await expect.poll(async () => (await readState(page)).viewport.zoom).toBeGreaterThan(0.05);
   });
+
+  test('VP-22 Control+wheel and a pinch over the canvas zoom the canvas, never the page', async ({ page }) => {
+    // A passive listener that calls preventDefault cannot cancel the wheel,
+    // and Chrome says so in this error: the page would then zoom too.
+    const passiveErrors: string[] = [];
+    page.on('console', (message) => {
+      if (/Unable to preventDefault inside passive event listener/.test(message.text())) {
+        passiveErrors.push(message.text());
+      }
+    });
+    await openEditor(page);
+    const target = await canvasPointToPage(page, { x: 300, y: 300 });
+    await page.mouse.move(target.x, target.y);
+    const before = (await readStageDebug(page)).viewport.zoom;
+
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -100);
+    await page.keyboard.up('Control');
+    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(before);
+    const afterWheel = (await readStageDebug(page)).viewport.zoom;
+
+    // Chrome turns a pinch into Control+wheel events for the page, and zooms
+    // the page only when they are not cancelled.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.synthesizePinchGesture', {
+      x: target.x,
+      y: target.y,
+      scaleFactor: 2,
+      gestureSourceType: 'mouse',
+    });
+    await expect.poll(async () => (await readStageDebug(page)).viewport.zoom).toBeGreaterThan(afterWheel);
+
+    expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
+    expect(passiveErrors).toEqual([]);
+  });
 });
 
 test.describe('device pixel ratio', () => {

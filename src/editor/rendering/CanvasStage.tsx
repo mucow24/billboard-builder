@@ -299,6 +299,7 @@ export function CanvasStage({
         ref={stageRef}
         activeTool={activeTool}
         onRendererReady={() => setRendererReady(true)}
+        exposeExportCapture={debugMode}
         beginCropFullResize={sceneHandlers.beginCropFullResize}
         beginCropFullRotate={sceneHandlers.beginCropFullRotate}
         beginCropPan={sceneHandlers.beginCropPan}

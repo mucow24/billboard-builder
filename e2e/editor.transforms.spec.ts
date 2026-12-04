@@ -93,7 +93,6 @@ test.describe('editor transforms', () => {
       width: 260,
       height: 92,
       text: 'Transform text',
-      zIndex: 0,
     });
 
     await openFreshEditor(page);
@@ -195,7 +194,6 @@ test.describe('editor transforms', () => {
       endY: 560,
       width: 240,
       height: 40,
-      zIndex: 0,
     });
 
     await openFreshEditor(page);
@@ -249,7 +247,6 @@ test.describe('editor transforms', () => {
       y: 280,
       width: 160,
       height: 90,
-      zIndex: 0,
     });
 
     await openFreshEditor(page);
@@ -320,7 +317,6 @@ test.describe('editor transforms', () => {
       width: 200,
       height: 100,
       rotation: 45,
-      zIndex: 0,
     });
     const sibling = createRectangleFixture({
       id: 'snap-target',
@@ -330,7 +326,6 @@ test.describe('editor transforms', () => {
       height: 120,
       fill: '#0ea5e9',
       stroke: '#0369a1ff',
-      zIndex: 1,
     });
 
     const clickPoint = { x: 135, y: 406 };
@@ -369,7 +364,6 @@ test.describe('editor transforms', () => {
       y: 120,
       width: 240,
       height: 120,
-      zIndex: 0,
     });
     const sibling = createRectangleFixture({
       id: 'snap-sibling',
@@ -379,7 +373,6 @@ test.describe('editor transforms', () => {
       height: 120,
       fill: '#0ea5e9',
       stroke: '#0369a1ff',
-      zIndex: 1,
     });
 
     const document = createProjectDocument([movable, sibling]);
@@ -430,7 +423,6 @@ test.describe('editor transforms', () => {
       y: 160,
       width: 140,
       height: 100,
-      zIndex: 0,
     });
 
     await openFreshEditor(page);
@@ -463,7 +455,6 @@ test.describe('editor transforms', () => {
       y: 140,
       width: 200,
       height: 120,
-      zIndex: 0,
     });
 
     await openFreshEditor(page);
@@ -538,7 +529,6 @@ test.describe('editor transforms', () => {
       y: 100,
       width: 80,
       height: 40,
-      zIndex: 0,
     });
     const second = createRectangleFixture({
       id: 'second',
@@ -548,7 +538,6 @@ test.describe('editor transforms', () => {
       height: 40,
       fill: '#0ea5e9',
       stroke: '#0369a1ff',
-      zIndex: 1,
     });
 
     await openFreshEditor(page);
@@ -632,7 +621,6 @@ test.describe('editor transforms', () => {
       text: 'Logo',
       fontSize: 40,
       letterSpacing: 3,
-      zIndex: 0,
     });
     const rule = createRectangleFixture({
       id: 'logo-rule',
@@ -641,7 +629,6 @@ test.describe('editor transforms', () => {
       width: 200,
       height: 20,
       strokeWidth: 4,
-      zIndex: 1,
     });
 
     await openFreshEditor(page);

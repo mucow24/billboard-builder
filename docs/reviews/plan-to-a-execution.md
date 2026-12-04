@@ -14,7 +14,7 @@ They land strictly in this order, one at a time. The order satisfies every row o
 | 2 | **Proof kit and baselines.** Reference documents, capture and compare commands, the text spike's result, the performance baseline. | 0.2a, 0.2b, 0.11, 0.12 | Decisions 8 to 11, from the spike's numbers |
 | 3 | **Safe.** No path deletes data it cannot read; autosave, crash and second-tab handling; the Shape Types, crop and model bugs; export messages; Barlow as default. | 1.1 to 1.12 | A few real project files, if you have them |
 | 4 | **Delete and move.** Dead code and a check that keeps it dead; pure colour and geometry modules to their final homes; typed mock paths; shared test helpers, the fake 2D context and the Pixi-stub spike for stage tests. | 2.1 to 2.6, 3.0, F0, F1 | Nothing |
-| 5 | **Text layer.** One font registry and outline loader; `src/editor/text/`; frozen line-break corpus; layout as data; the two rule changes; one SVG text serializer. | B2 (fonts half), A2 to A5, A9 | Decision 13 |
+| 5 | **Text layer.** One font registry and outline loader; `src/editor/text/`; frozen line-break corpus; layout as data; the two rule changes; one SVG text serializer. | B2 (fonts half: done in PR 7, `50fae46`), A2 to A5, A9 | Decision 13 |
 | 6 | **Text switch.** Our rasteriser; one sprite per text item; Pixi Text deleted. | A6 to A8 | A look at the diff images; decision 14 |
 | 7 | **Model and geometry.** Typed document pipeline; item identity; rules out of the store; one geometry and snapping home; golden gesture table; generators as a leaf. | E1 to E5, B1 to B5, F2 | Decision 16 |
 | 8 | **UI.** Static inspector tables; one popover; font picker split; keyboard reach; CSS rules. | D8, D1 to D7 | Decision 18 (the popover table) |

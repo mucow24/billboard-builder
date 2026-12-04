@@ -21,7 +21,7 @@ import {
   getSelectionFrameForRotation,
   getSelectionRenderBounds,
 } from './selectionGeometry';
-import { measureWordWrappedTextHeight } from '../textMeasurement';
+import { measureWordWrappedTextHeight } from '../../text/textHeight';
 import type { Point, RenderBox } from '../../geometry/renderBox';
 import { localToStage, rotatePoint } from '../../geometry/transform2d';
 import type { ResizeHandle } from '../../geometry/handles';

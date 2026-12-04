@@ -256,7 +256,7 @@ const CASES: FilterCase[] = [
 
 const PLACED = CASES.map((entry, index) => {
   const cell = { x: (index % COLUMNS) * CELL.width, y: Math.floor(index / COLUMNS) * CELL.height };
-  return { id: entry.id, cell, item: { ...entry.build(cell.x + AT.dx, cell.y + AT.dy), id: `filter-case-${index}`, zIndex: index } };
+  return { id: entry.id, cell, item: { ...entry.build(cell.x + AT.dx, cell.y + AT.dy), id: `filter-case-${index}` } };
 });
 
 const CANVAS = { width: COLUMNS * CELL.width, height: Math.ceil(CASES.length / COLUMNS) * CELL.height };

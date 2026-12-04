@@ -194,6 +194,15 @@ exits 1 if there is one. Extra arguments go to Playwright, so `-g menu-`
 dumps only the menus, and `--repeat-each=2` writes two dumps of one build in
 one run (`<file>` and `<file>.1`, before `.json`), which compare equal.
 
+## Proof kit
+
+A rendering change is proven by drawing two committed reference documents
+before and after it, on this machine, and comparing the pixels:
+`npm run proof:capture`, `npm run proof:compare`, `npm run proof:text-cells`
+and `npm run proof:perf`. None of them is part of `npm run e2e` or the gate.
+What they draw, how to run a before and after, and what each needs:
+`docs/proof-kit.md`.
+
 ## Google Fonts
 
 "Import font from Google…" in the font menu calls the Google Fonts Developer

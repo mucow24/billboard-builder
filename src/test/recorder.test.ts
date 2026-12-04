@@ -52,6 +52,13 @@ describe('createRecorder', () => {
 
     expect(calls).toEqual([['clear'], ['rect', 0, 0, 10, 20]]);
   });
+
+  it('is not a thenable, so awaiting it settles and records nothing', async () => {
+    const { target, calls } = createRecorder<object>();
+
+    await expect(Promise.resolve(target)).resolves.toBe(target);
+    expect(calls).toEqual([]);
+  });
 });
 
 // A real Pixi Graphics under the recorder: graphicsRecorder.test.ts in

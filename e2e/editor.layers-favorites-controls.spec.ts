@@ -21,7 +21,6 @@ test.describe('layer drag autoscroll', () => {
         y: 20,
         width: 40,
         height: 40,
-        zIndex: index,
       }),
     );
     await openFreshEditor(page);
@@ -113,7 +112,7 @@ test.describe('favorite rename', () => {
 async function openGroupProject(page: Page) {
   const document = createGroupedProjectDocument([
     createGroupNodeFixture(
-      [createRectangleFixture({ id: 'kb-rect', x: 180, y: 200, width: 200, height: 120, zIndex: 0 })],
+      [createRectangleFixture({ id: 'kb-rect', x: 180, y: 200, width: 200, height: 120 })],
       { id: 'kb-group', name: 'Keyboard Group' },
     ),
   ]);

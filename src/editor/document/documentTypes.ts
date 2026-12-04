@@ -89,8 +89,6 @@ export interface BaseCanvasItem {
   rotation: number;
   scaleX: number;
   scaleY: number;
-  // Derived runtime ordering for leaf helpers that still assume flat items.
-  zIndex: number;
   locked: boolean;
   // The chain beside W and H in the inspector: a typed width or height moves
   // the other. Not read for an image, whose one ratio lock is
@@ -116,7 +114,7 @@ export interface TextCanvasItem extends BaseCanvasItem, GradientFillItem {
   fontSize: number;
   fontStyle: 'normal' | 'italic';
   fontWeight: 'normal' | 'bold';
-  /** A line under all of the text, and one through it (see `rendering/textDecoration`). */
+  /** A line under all of the text, and one through it (see `text/textDecoration`). */
   underline: boolean;
   strikethrough: boolean;
   align: TextAlign;
@@ -187,21 +185,6 @@ export interface PolygonCanvasItem extends BaseCanvasItem, GradientFillItem {
   // Corner-rounding radius in canvas units; 0 = sharp corners. Each corner's
   // trim is clamped to half its shorter adjacent edge, so any value is safe.
   curveRadius: number;
-}
-
-/**
- * How lines were saved before they became open polygons. Only the schema and
- * the normalizer know this shape: the normalizer turns it into a two-vertex
- * open polygon, so nothing past loading ever sees one.
- */
-export interface LegacyLineCanvasItem extends Omit<BaseCanvasItem, 'kind'> {
-  kind: 'line';
-  stroke: string;
-  strokeWidth: number;
-  startX: number;
-  startY: number;
-  endX: number;
-  endY: number;
 }
 
 export interface GeneratorCanvasItem extends BaseCanvasItem {
