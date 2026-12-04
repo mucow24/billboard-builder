@@ -8,6 +8,6 @@
 | the language table | 1 | 1 | 2 | 0 | 0 | 0 | 2 | 0 |
 | marks now at their anchors | 58 | 2 | 190 | 190 | 0 | 0 | 0 | 0 |
 | no ink | 169 | 12 | 3266 | 0 | 3266 | 0 | 0 | 0 |
-| right-to-left context | 14 | 6 | 29 | 0 | 0 | 25 | 0 | 4 |
+| other scripts | 14 | 6 | 29 | 0 | 0 | 25 | 0 | 4 |
 | a mark the font lacks | 8 | 2 | 15 | 15 | 0 | 0 | 0 | 0 |
 | UNDECLARED | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |

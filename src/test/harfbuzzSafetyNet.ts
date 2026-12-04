@@ -27,7 +27,27 @@ import type { OutlineFont, TextSubstitutions } from '../editor/text/types';
 import { bundledFontFiles, type Category, corpusOf, showText } from './harfbuzzDiff';
 import { fakeMeasurer } from './svgExportFakes';
 
-/** The classes a difference may fall in; anything else is `UNDECLARED`. */
+/**
+ * The classes a difference may fall in; anything else is `UNDECLARED`:
+ *
+ * - composed accents: HarfBuzz composes a base and its mark into the font's
+ *   precomposed glyph, or decomposes a letter the font lacks into a base and
+ *   a mark it has; the port does neither;
+ * - Devanagari: conjuncts and reordered vowel signs, which the port leaves out;
+ * - U+034F: HarfBuzz joins letters across the combining grapheme joiner, which
+ *   the port never looks past;
+ * - the language table: HarfBuzz knows a language the port's table lacks;
+ * - marks now at their anchors: the same glyphs, a mark placed by HarfBuzz at
+ *   its anchor where the port put it one advance on;
+ * - no ink: the port draws the own glyph of a character that leaves no ink
+ *   (.notdef, a soft hyphen), alone or inside a ligature, where HarfBuzz
+ *   draws nothing (the bug PR 6b fixes on the port's side);
+ * - other scripts: text in a script the port leaves alone (Thai, Hebrew), or
+ *   digits and spaces after it, which HarfBuzz shapes;
+ * - a mark the font lacks: HarfBuzz leaves the mark's whole cluster to
+ *   another font, base included, where the port joins the base into a
+ *   ligature.
+ */
 export const DECLARED_CLASSES = [
   'composed accents',
   'Devanagari',
@@ -35,7 +55,7 @@ export const DECLARED_CLASSES = [
   'the language table',
   'marks now at their anchors',
   'no ink',
-  'right-to-left context',
+  'other scripts',
   'a mark the font lacks',
 ] as const;
 export type DifferenceClass = (typeof DECLARED_CLASSES)[number] | 'UNDECLARED';
@@ -121,7 +141,7 @@ function classify(
     return 'U+034F';
   }
   if (placed.some((index) => DEVANAGARI.test(chars[index]))) return 'Devanagari';
-  if (placed.some((index) => !portScript[index])) return 'right-to-left context';
+  if (placed.some((index) => !portScript[index])) return 'other scripts';
   const sameSequence = (inked: boolean) =>
     JSON.stringify(ids(before, inked).flat()) === JSON.stringify(ids(after, inked).flat());
   if (chars.some((ch) => NO_INK.test(ch)) && differing.length > 0 && sameSequence(true)) return 'no ink';
