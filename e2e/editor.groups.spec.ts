@@ -221,9 +221,9 @@ test.describe('editor groups', () => {
     await openPropertiesTab(page);
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toBeVisible();
 
-    const stageDebug = await readState(page);
-    expect(hasGroupOverlay(stageDebug)).toBe(true);
-    expect(hasShapeHandles(stageDebug)).toBe(false);
+    const state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(true);
+    expect(hasShapeHandles(state)).toBe(false);
 
     const savedProject = await saveAndReadProject(page);
     expect(Number(expectSavedNode(savedProject, 'group-rect-1').x)).toBeGreaterThan(240);
@@ -315,12 +315,12 @@ test.describe('editor groups', () => {
     // rotater) and no child's own handles. Canvas affordances have no DOM, so
     // the debug state is the check: the handle and rotater points are null
     // when the overlay is drawn as an outline only.
-    const groupStageDebug = await readState(page);
-    expect(hasGroupOverlay(groupStageDebug)).toBe(true);
-    expect(Object.keys(groupStageDebug.groupHandleViewportPoints ?? {})).toHaveLength(8);
-    expect(groupStageDebug.groupRotaterViewportPoint).toBeTruthy();
-    expect(hasShapeHandles(groupStageDebug)).toBe(false);
-    expect(hasLineHandles(groupStageDebug)).toBe(false);
+    const groupState = await readState(page);
+    expect(hasGroupOverlay(groupState)).toBe(true);
+    expect(Object.keys(groupState.groupHandleViewportPoints ?? {})).toHaveLength(8);
+    expect(groupState.groupRotaterViewportPoint).toBeTruthy();
+    expect(hasShapeHandles(groupState)).toBe(false);
+    expect(hasLineHandles(groupState)).toBe(false);
 
     await doubleClickItem(page, 'inner-rect');
     await openLayersTab(page);
@@ -337,14 +337,14 @@ test.describe('editor groups', () => {
     await expect(page.getByLabel('Fill', { exact: true })).toBeVisible();
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toHaveCount(0);
     // subgroupOutlineFrames is only verifiable via debug state (no DOM element)
-    const stageDebug = await readState(page);
-    expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+    const state = await readState(page);
+    expect(state.subgroupOutlineFrames ?? []).toHaveLength(1);
     // UI-04: the nested child gets its own handles, the group overlay is gone,
     // and the one outline is its parent's (Inner Group, from x 340), not the
     // outer group's (from x 120).
-    expect(hasShapeHandles(stageDebug)).toBe(true);
-    expect(hasGroupOverlay(stageDebug)).toBe(false);
-    expect(stageDebug.subgroupOutlineFrames?.[0]?.x ?? 0).toBeGreaterThan(300);
+    expect(hasShapeHandles(state)).toBe(true);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(state.subgroupOutlineFrames?.[0]?.x ?? 0).toBeGreaterThan(300);
 
     await clickEmptyCanvas(page, { x: 40, y: 40 });
     await expect(page.locator('.layer-row.active')).toHaveCount(0);
@@ -410,11 +410,11 @@ test.describe('editor groups', () => {
     await expect(page.getByLabel('Text content')).toBeVisible();
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toHaveCount(0);
 
-    const stageDebug = await readState(page);
-    expect(hasGroupOverlay(stageDebug)).toBe(false);
-    expect(hasShapeHandles(stageDebug)).toBe(true);
-    expect(hasLineHandles(stageDebug)).toBe(false);
-    expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+    const state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasShapeHandles(state)).toBe(true);
+    expect(hasLineHandles(state)).toBe(false);
+    expect(state.subgroupOutlineFrames ?? []).toHaveLength(1);
   });
 
   test('GD-09 UI-02 drills into a grouped child through the direct item-hit path', async ({ page }) => {
@@ -426,18 +426,18 @@ test.describe('editor groups', () => {
     await expectActiveLayerLabel(page, 'Simple Group');
 
     await doubleClickItem(page, 'group-rect-1');
-    const stageDebug = await readState(page);
+    const state = await readState(page);
 
     await openLayersTab(page);
     await expectActiveLayerLabel(page, 'Rectangle');
     await openPropertiesTab(page);
     await expect(page.getByLabel('Fill', { exact: true })).toBeVisible();
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toHaveCount(0);
-    expect(hasGroupOverlay(stageDebug)).toBe(false);
-    expect(hasShapeHandles(stageDebug)).toBe(true);
-    expect(stageDebug.lastDrilldownSource).toBe('item-hit');
-    expect(hasLineHandles(stageDebug)).toBe(false);
-    expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasShapeHandles(state)).toBe(true);
+    expect(state.lastDrilldownSource).toBe('item-hit');
+    expect(hasLineHandles(state)).toBe(false);
+    expect(state.subgroupOutlineFrames ?? []).toHaveLength(1);
   });
 
   test('GD-14 drills into a grouped child through the direct item-hit path when the child hit is fully off-canvas', async ({ page }) => {
@@ -478,17 +478,17 @@ test.describe('editor groups', () => {
     await expectActiveLayerLabel(page, 'Off Canvas Group');
 
     await doubleClickItem(page, 'off-canvas-group-child');
-    const stageDebug = await readState(page);
+    const state = await readState(page);
 
     await openPropertiesTab(page);
     await expect(page.getByLabel('Fill', { exact: true })).toBeVisible();
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toHaveCount(0);
-    expect(stageDebug.selectedItems?.map((item) => item.id)).toEqual(['off-canvas-group-child']);
-    expect(stageDebug.lastDrilldownSource).toBe('item-hit');
-    expect(hasGroupOverlay(stageDebug)).toBe(false);
-    expect(hasShapeHandles(stageDebug)).toBe(true);
-    expect(hasLineHandles(stageDebug)).toBe(false);
-    expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+    expect(state.selectedItems?.map((item) => item.id)).toEqual(['off-canvas-group-child']);
+    expect(state.lastDrilldownSource).toBe('item-hit');
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasShapeHandles(state)).toBe(true);
+    expect(hasLineHandles(state)).toBe(false);
+    expect(state.subgroupOutlineFrames ?? []).toHaveLength(1);
   });
 
   test('GD-10 drills into a grouped child through the stage-surface fallback path', async ({ page }) => {
@@ -536,17 +536,17 @@ test.describe('editor groups', () => {
     // press and the stage-surface drill-in path owns it. (320,228), 24 units
     // off, was inside the corridor and went through the item-hit path.
     await doubleClickCanvas(page, { x: 190, y: 278 });
-    const stageDebug = await readState(page);
-    expect(stageDebug.lastDrilldownSource).toBe('stage-surface');
+    const state = await readState(page);
+    expect(state.lastDrilldownSource).toBe('stage-surface');
 
     await openLayersTab(page);
     await expectActiveLayerLabel(page, 'Line');
     await openPropertiesTab(page);
     await expect(page.getByRole('slider', { name: 'Group Opacity' })).toHaveCount(0);
-    expect(hasGroupOverlay(stageDebug)).toBe(false);
-    expect(hasShapeHandles(stageDebug)).toBe(false);
-    expect(hasLineHandles(stageDebug)).toBe(true);
-    expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasShapeHandles(state)).toBe(false);
+    expect(hasLineHandles(state)).toBe(true);
+    expect(state.subgroupOutlineFrames ?? []).toHaveLength(1);
   });
 
   test.describe('GD-18 a double-click drills into a grouped line from the same screen distance at any zoom', () => {
@@ -683,19 +683,19 @@ test.describe('editor groups', () => {
     await openPropertiesTab(page);
     await expect(page.getByLabel('Fill', { exact: true })).toBeVisible();
 
-    let stageDebug = await readState(page);
-    expect(hasGroupOverlay(stageDebug)).toBe(false);
-    expect(hasShapeHandles(stageDebug)).toBe(true);
-    expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+    let state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasShapeHandles(state)).toBe(true);
+    expect(state.subgroupOutlineFrames ?? []).toHaveLength(1);
 
     await clickItem(page, 'beta-child');
     await openLayersTab(page);
     await expectActiveLayerLabel(page, 'Rectangle');
     await dragItemTo(page, 'beta-child', 505, 345);
 
-    stageDebug = await readState(page);
-    expect(hasGroupOverlay(stageDebug)).toBe(false);
-    expect(hasShapeHandles(stageDebug)).toBe(true);
+    state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasShapeHandles(state)).toBe(true);
 
     const savedProject = await saveAndReadProject(page);
     expect(expectSavedNode(savedProject, 'alpha-child')).toEqual(
@@ -756,19 +756,19 @@ test.describe('editor groups', () => {
     await openPropertiesTab(page);
     await expect(page.getByLabel('Fill', { exact: true })).toBeVisible();
 
-    let stageDebug = await readState(page);
-    expect(hasGroupOverlay(stageDebug)).toBe(false);
-    expect(hasShapeHandles(stageDebug)).toBe(true);
-    expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+    let state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasShapeHandles(state)).toBe(true);
+    expect(state.subgroupOutlineFrames ?? []).toHaveLength(1);
     const preManipulationProject = await saveAndReadProject(page);
     const siblingBefore = expectSavedNode(preManipulationProject, 'sibling-child');
 
     await dragHandleToCanvasPoint(page, 'handle:middle-right', { x: 420, y: 220 });
     await dragHandleToCanvasPoint(page, 'handle:rotater', { x: 420, y: 360 });
 
-    stageDebug = await readState(page);
-    expect(hasGroupOverlay(stageDebug)).toBe(false);
-    expect(hasShapeHandles(stageDebug)).toBe(true);
+    state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasShapeHandles(state)).toBe(true);
 
     // Visible assertion: properties panel still shows the drilled-in child (not group) after transforms
     await openPropertiesTab(page);
@@ -860,19 +860,19 @@ test.describe('editor groups', () => {
 
     // UI-03: the group overlay frames the inner group (from x 320), not the
     // outer group around it (from x 100), and no child has its own handles.
-    let stageDebug = await readState(page);
-    expect(hasGroupOverlay(stageDebug)).toBe(true);
-    expect(hasShapeHandles(stageDebug)).toBe(false);
-    expect(stageDebug.groupFrame?.x ?? 0).toBeGreaterThan(280);
+    let state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(true);
+    expect(hasShapeHandles(state)).toBe(false);
+    expect(state.groupFrame?.x ?? 0).toBeGreaterThan(280);
 
     // Dragged as a user drags it: by one of its items.
     await dragSelectionFrameTo(page, 'inner-left-leaf', { x: 470, y: 330 });
     await dragHandleToCanvasPoint(page, 'group-handle:middle-right', { x: 560, y: 330 });
     await dragHandleToCanvasPoint(page, 'group-handle:rotater', { x: 560, y: 440 });
 
-    stageDebug = await readState(page);
-    expect(hasGroupOverlay(stageDebug)).toBe(true);
-    expect(hasShapeHandles(stageDebug)).toBe(false);
+    state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(true);
+    expect(hasShapeHandles(state)).toBe(false);
 
     // Visible assertion: properties panel still shows the inner group (not a child shape) after transforms
     await openPropertiesTab(page);
@@ -958,11 +958,11 @@ test.describe('editor groups', () => {
     await openLayersTab(page);
     await expectActiveLayerLabel(page, 'Line');
 
-    let stageDebug = await readState(page);
-    expect(hasGroupOverlay(stageDebug)).toBe(false);
-    expect(hasShapeHandles(stageDebug)).toBe(false);
-    expect(hasLineHandles(stageDebug)).toBe(true);
-    expect(stageDebug.subgroupOutlineFrames ?? []).toHaveLength(1);
+    let state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasShapeHandles(state)).toBe(false);
+    expect(hasLineHandles(state)).toBe(true);
+    expect(state.subgroupOutlineFrames ?? []).toHaveLength(1);
 
     // Drag line start handle (now at 180,240 — clear of the rectangle's bottom edge at y=220)
     await dragEmptyCanvas(page, { x: 180, y: 240 }, { x: 260, y: 280 });
@@ -970,9 +970,9 @@ test.describe('editor groups', () => {
     // screen here to show the "+" that splits it, so its middle is still body.
     await dragEmptyCanvas(page, { x: 350, y: 290 }, { x: 470, y: 360 });
 
-    stageDebug = await readState(page);
-    expect(hasGroupOverlay(stageDebug)).toBe(false);
-    expect(hasLineHandles(stageDebug)).toBe(true);
+    state = await readState(page);
+    expect(hasGroupOverlay(state)).toBe(false);
+    expect(hasLineHandles(state)).toBe(true);
 
     const savedProject = await saveAndReadProject(page);
     expect(expectSavedNode(savedProject, 'line-parent-rect')).toEqual(
@@ -1113,20 +1113,20 @@ test.describe('editor groups', () => {
 
     await clickItem(page, 'transform-group-left');
 
-    let stageDebug = await readState(page);
-    const initialFrame = stageDebug.groupFrame;
+    let state = await readState(page);
+    const initialFrame = state.groupFrame;
     expect(initialFrame).not.toBeNull();
     if (!initialFrame) {
       throw new Error('Expected an initial true group frame.');
     }
-    expect(hasGroupOverlay(stageDebug)).toBe(true);
-    expect(hasShapeHandles(stageDebug)).toBe(false);
+    expect(hasGroupOverlay(state)).toBe(true);
+    expect(hasShapeHandles(state)).toBe(false);
 
     const resizeStart = pointForHandle(initialFrame, 'middle-right', { x: 0, y: 0 });
     await dragEmptyCanvas(page, resizeStart, { x: resizeStart.x + 90, y: resizeStart.y });
 
-    stageDebug = await readState(page);
-    const resizedFrame = stageDebug.groupFrame;
+    state = await readState(page);
+    const resizedFrame = state.groupFrame;
     expect(resizedFrame).not.toBeNull();
     if (!resizedFrame) {
       throw new Error('Expected a committed resized true group frame.');
@@ -1158,8 +1158,8 @@ test.describe('editor groups', () => {
 
     await clickItem(page, 'line-group-rect');
 
-    const stageDebug = await readState(page);
-    const initialFrame = stageDebug.groupFrame;
+    const state = await readState(page);
+    const initialFrame = state.groupFrame;
     expect(initialFrame).not.toBeNull();
     if (!initialFrame) {
       throw new Error('Expected an initial true group frame for the mixed line-and-shape group.');

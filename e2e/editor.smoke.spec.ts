@@ -27,17 +27,17 @@ function expectAlignedZoom(zoom: number, devicePixelRatio: number) {
 }
 
 async function expectVisibleAlignedZoom(page: Page) {
-  const [devicePixelRatio, stageDebug] = await Promise.all([
+  const [devicePixelRatio, state] = await Promise.all([
     page.evaluate(() => window.devicePixelRatio),
     readState(page),
   ]);
 
   await expect(page.getByTestId('viewport-zoom')).toContainText(
-    `Zoom: ${Math.round(stageDebug.viewport.zoom * 100)}%`,
+    `Zoom: ${Math.round(state.viewport.zoom * 100)}%`,
   );
-  expectAlignedZoom(stageDebug.viewport.zoom, devicePixelRatio);
+  expectAlignedZoom(state.viewport.zoom, devicePixelRatio);
 
-  return stageDebug;
+  return state;
 }
 
 test.describe('editor smoke flows', () => {

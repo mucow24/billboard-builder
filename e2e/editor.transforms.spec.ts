@@ -201,8 +201,8 @@ test.describe('editor transforms', () => {
 
     // ST-10: Select and drag the line body
     await clickItem(page, 'transform-line');
-    const stageDebug = await readState(page);
-    expect(hasLineHandles(stageDebug)).toBe(true);
+    const state = await readState(page);
+    expect(hasLineHandles(state)).toBe(true);
 
     // The line is too short on screen here to show the "+" that splits it, so
     // dragging it by its middle still moves it.
@@ -429,13 +429,13 @@ test.describe('editor transforms', () => {
     await uploadProject(page, createProjectDocument([rectangle]), 'off-canvas-transform-rect.json');
 
     await clickItem(page, 'off-canvas-transform-rect');
-    let stageDebug = await readState(page);
-    expect(hasShapeHandles(stageDebug)).toBe(true);
+    let state = await readState(page);
+    expect(hasShapeHandles(state)).toBe(true);
 
     await dragHandle(page, 'off-canvas-transform-rect', 'middle-left', -80, 0);
 
-    stageDebug = await readState(page);
-    expect(hasShapeHandles(stageDebug)).toBe(true);
+    state = await readState(page);
+    expect(hasShapeHandles(state)).toBe(true);
 
     const savedProject = await saveAndReadProject(page);
     const savedItem = collectLeafNodes(savedProject.nodes as Array<Record<string, unknown>>).find(

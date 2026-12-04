@@ -49,11 +49,11 @@ async function expectCropMode(page: Page) {
   await expect
     .poll(async () => (await readState(page)).cropSession ?? null)
     .not.toBeNull();
-  const stageDebug = await readState(page);
-  expect(stageDebug.sessionKind).toBe('image-crop');
-  expect(hasShapeHandles(stageDebug)).toBe(false);
-  expect(hasLineHandles(stageDebug)).toBe(false);
-  return stageDebug.cropSession!;
+  const state = await readState(page);
+  expect(state.sessionKind).toBe('image-crop');
+  expect(hasShapeHandles(state)).toBe(false);
+  expect(hasLineHandles(state)).toBe(false);
+  return state.cropSession!;
 }
 
 test.describe('editor image crop', () => {
