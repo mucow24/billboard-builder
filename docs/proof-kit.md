@@ -5,9 +5,15 @@ before and after it, on this machine, and comparing the pixels. Nothing is
 compared with stored pictures: glyph and filter pixels depend on the GPU, its
 driver and the Chrome build.
 
-- `e2e/proof/documents/text-matrix.json`: 143 text cells (fonts, sizes,
+- `e2e/proof/documents/text-matrix.json`: 168 text cells (fonts, sizes,
   wrapping, alignment, spacing, outlines, shadows, gradients, tags, emoji,
   the resolution clamp), each with a class in `text-matrix.cells.json`.
+  Classes that take a limit of their own: centred and right-aligned tagged
+  text, one class per family (`tagged-align-barlow`, `tagged-align-serif`,
+  `tagged-align-script`), since how far a tagged line's ink reaches past its
+  advance depends on the font; shadows whose blurred casts overlap
+  (`shadow-overlap`: neighbouring lines, spaced letters, a script's touching
+  glyphs); and shadows of tagged text (`tagged-shadow`).
 - `e2e/proof/documents/render-reference.json`: every shape kind, images,
   all nine generators, blur, shadow, rotation, scale, opacity and groups, in
   36 regions listed in `render-reference.cells.json`.
@@ -45,7 +51,10 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   texel. The second is a plug-in: a module exporting `rasteriseTextCell`, a
   `TextCellRasteriser` (`src/editor/rendering/stage/textCellRaster.ts`),
   given as `npm run proof:text-cells -- --ours <module>`. Without one it is
-  Pixi's generator again, which must show no difference.
+  Pixi's generator again, which must show no difference. The run's build
+  takes the module into the page (`proofPlugIn` in `vite.config.ts`), so
+  what it imports from `src/` (Pixi, the font registry, the text layout) is
+  the page's one copy, in the state the page left it.
 - `npm run proof:perf` measures today's text path on the integrated GPU
   (Chromium's own choice of GPU: its config, `playwright.perf.config.ts`,
   drops `--force_high_performance_gpu`), three times: the frame in which a

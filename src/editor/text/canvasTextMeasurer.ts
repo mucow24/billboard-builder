@@ -1,9 +1,9 @@
-import type { TextCanvasItem } from '../../document/documentTypes';
-import { subscribeToFontRegistrations } from '../../fonts/fontRegistrations';
-import { getRenderableCanvasFontDeclaration } from '../../fonts/fontStyles';
-import { measureFirstBaseline } from '../../rendering/textBaseline';
-import { inkWidthOf } from '../../rendering/textMeasurement';
-import type { TextMeasurer } from './svgExportTypes';
+import type { TextCanvasItem } from '../document/documentTypes';
+import { perFontsVersion } from '../fonts/fontRegistry';
+import { getRenderableCanvasFontDeclaration } from '../fonts/fontStyles';
+import { measureFirstBaseline } from './textBaseline';
+import { inkLeftOf, inkWidthOf } from './textMeasurement';
+import type { TextMeasure } from './types';
 
 /**
  * The size `drawsBoldAsRegular` draws its sample at, and the side of the canvas
@@ -16,8 +16,7 @@ const BOLD_PROBE_CANVAS_SIZE = BOLD_PROBE_FONT_SIZE * 2;
 // What `drawsBoldAsRegular` has drawn and compared, by the bold declaration
 // and the sample. A file registered later may be the one the browser draws
 // with from then on, so a registration forgets all of it.
-const drawnAsRegular = new Map<string, boolean>();
-subscribeToFontRegistrations(() => drawnAsRegular.clear());
+const drawnAsRegular = perFontsVersion(() => new Map<string, boolean>());
 let probe: CanvasRenderingContext2D | null | undefined;
 /** The pixels of `sample` drawn with `font`, on a canvas of its own. */
 const drawn = (font: string, sample: string): Uint8ClampedArray | null => {
@@ -37,25 +36,28 @@ const drawn = (font: string, sample: string): Uint8ClampedArray | null => {
 /**
  * Canvas-2D backed measurer — the SAME engine Pixi rasterizes text with, so widths
  * (kerning included) match what's on screen by construction, and the baseline
- * comes from the function the canvas places its text by. Falls back to rough
- * estimates when no 2D context is available (e.g. jsdom).
+ * comes from the function the canvas places its text by. Throws where there is
+ * no 2D context to measure with. The app measures with one of these,
+ * `canvasTextMeasure`.
  */
-export function createCanvasTextMeasurer(): TextMeasurer {
+export function createCanvasTextMeasurer(): TextMeasure {
   const ctx = document.createElement('canvas').getContext('2d');
+  if (!ctx) throw new Error('There is no 2D canvas context to measure text with.');
 
   return {
     measureWidth(item: TextCanvasItem, text: string): number {
-      if (!ctx) return text.length * item.fontSize * 0.6;
       ctx.font = getRenderableCanvasFontDeclaration(item);
       return ctx.measureText(text).width;
     },
     measureInkWidth(item: TextCanvasItem, text: string): number {
-      if (!ctx) return text.length * item.fontSize * 0.6;
       ctx.font = getRenderableCanvasFontDeclaration(item);
       return inkWidthOf(ctx.measureText(text));
     },
+    measureInkLeft(item: TextCanvasItem, text: string): number {
+      ctx.font = getRenderableCanvasFontDeclaration(item);
+      return inkLeftOf(ctx.measureText(text));
+    },
     syntheticBoldAdvance(item: TextCanvasItem, sample: string): number {
-      if (!ctx) return 0;
       ctx.font = getRenderableCanvasFontDeclaration(item);
       const bold = ctx.measureText(sample).width;
       ctx.font = getRenderableCanvasFontDeclaration({ ...item, fontWeight: 'normal' });
@@ -66,7 +68,8 @@ export function createCanvasTextMeasurer(): TextMeasurer {
       const probed = { ...item, fontSize: BOLD_PROBE_FONT_SIZE };
       const bold = getRenderableCanvasFontDeclaration(probed);
       const key = `${bold}\n${sample}`;
-      let same = drawnAsRegular.get(key);
+      const kept = drawnAsRegular();
+      let same = kept.get(key);
       if (same === undefined) {
         const boldPixels = drawn(bold, sample);
         const regularPixels = drawn(getRenderableCanvasFontDeclaration({ ...probed, fontWeight: 'normal' }), sample);
@@ -77,7 +80,7 @@ export function createCanvasTextMeasurer(): TextMeasurer {
           regularPixels !== null &&
           regularPixels.some((value) => value !== 0) &&
           boldPixels.every((value, index) => value === regularPixels[index]);
-        drawnAsRegular.set(key, same);
+        kept.set(key, same);
       }
       return same;
     },
@@ -86,4 +89,12 @@ export function createCanvasTextMeasurer(): TextMeasurer {
       return measureFirstBaseline(item);
     },
   };
+}
+
+let shared: TextMeasure | null = null;
+
+/** The text measure of the app: one `createCanvasTextMeasurer`, made when first asked for. */
+export function canvasTextMeasure(): TextMeasure {
+  shared ??= createCanvasTextMeasurer();
+  return shared;
 }

@@ -1,4 +1,5 @@
-import type { OutlineUnavailableReason, SvgExportWarning } from './svgExportTypes';
+import type { OutlineUnavailableReason } from '../../text/types';
+import type { SvgExportWarning } from './svgExportTypes';
 
 /** How many layers a sentence names before it counts the rest. */
 const MAX_NAMED_LAYERS = 4;
@@ -31,12 +32,20 @@ function reasonSentence(reason: OutlineUnavailableReason, warnings: readonly Svg
         : `${layers} use system fonts, which cannot be put into an SVG: switch them to bundled or uploaded fonts.`;
     case 'no-bytes':
       return one
-        ? `The font file of ${layers} could not be loaded: upload the font again, or switch to another.`
-        : `The font files of ${layers} could not be loaded: upload the fonts again, or switch to others.`;
+        ? `The font file of ${layers} could not be loaded: export again to try once more, or switch to another font.`
+        : `The font files of ${layers} could not be loaded: export again to try once more, or switch to other fonts.`;
     case 'parse-failed':
       return one
         ? `The font file of ${layers} could not be read: switch it to another font.`
         : `The font files of ${layers} could not be read: switch them to other fonts.`;
+    case 'font-missing':
+      return one
+        ? `The font of ${layers} did not load in this session: reload the page or upload the font again, or switch to another font.`
+        : `The fonts of ${layers} did not load in this session: reload the page or upload the fonts again, or switch to other fonts.`;
+    case 'fallback-unavailable':
+      return one
+        ? `${layers} has characters only the emoji font can draw, and it did not load: reload the page, or take those characters out.`
+        : `${layers} have characters only the emoji font can draw, and it did not load: reload the page, or take those characters out.`;
     default: {
       const unhandled: never = reason;
       return unhandled;

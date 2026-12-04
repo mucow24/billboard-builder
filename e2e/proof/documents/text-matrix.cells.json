@@ -1573,6 +1573,281 @@
         "width": 2712,
         "height": 304
       }
+    },
+    {
+      "id": "tagged-align-barlow-italic-center-24",
+      "class": "tagged-align-barlow",
+      "fontSize": 24,
+      "rect": {
+        "x": 0,
+        "y": 7960,
+        "width": 280,
+        "height": 160
+      }
+    },
+    {
+      "id": "tagged-align-barlow-italic-center-48",
+      "class": "tagged-align-barlow",
+      "fontSize": 48,
+      "rect": {
+        "x": 280,
+        "y": 7960,
+        "width": 512,
+        "height": 264
+      }
+    },
+    {
+      "id": "tagged-align-barlow-italic-right-24",
+      "class": "tagged-align-barlow",
+      "fontSize": 24,
+      "rect": {
+        "x": 792,
+        "y": 7960,
+        "width": 280,
+        "height": 160
+      }
+    },
+    {
+      "id": "tagged-align-barlow-italic-right-48",
+      "class": "tagged-align-barlow",
+      "fontSize": 48,
+      "rect": {
+        "x": 1072,
+        "y": 7960,
+        "width": 512,
+        "height": 264
+      }
+    },
+    {
+      "id": "tagged-align-barlow-pangram-center-24",
+      "class": "tagged-align-barlow",
+      "fontSize": 24,
+      "rect": {
+        "x": 1584,
+        "y": 7960,
+        "width": 280,
+        "height": 160
+      }
+    },
+    {
+      "id": "tagged-align-barlow-pangram-center-48",
+      "class": "tagged-align-barlow",
+      "fontSize": 48,
+      "rect": {
+        "x": 1864,
+        "y": 7960,
+        "width": 512,
+        "height": 264
+      }
+    },
+    {
+      "id": "tagged-align-barlow-pangram-right-24",
+      "class": "tagged-align-barlow",
+      "fontSize": 24,
+      "rect": {
+        "x": 2376,
+        "y": 7960,
+        "width": 280,
+        "height": 160
+      }
+    },
+    {
+      "id": "tagged-align-barlow-pangram-right-48",
+      "class": "tagged-align-barlow",
+      "fontSize": 48,
+      "rect": {
+        "x": 0,
+        "y": 8224,
+        "width": 512,
+        "height": 264
+      }
+    },
+    {
+      "id": "tagged-align-serif-center-24",
+      "class": "tagged-align-serif",
+      "fontSize": 24,
+      "rect": {
+        "x": 512,
+        "y": 8224,
+        "width": 280,
+        "height": 160
+      }
+    },
+    {
+      "id": "tagged-align-serif-center-48",
+      "class": "tagged-align-serif",
+      "fontSize": 48,
+      "rect": {
+        "x": 792,
+        "y": 8224,
+        "width": 512,
+        "height": 264
+      }
+    },
+    {
+      "id": "tagged-align-serif-right-24",
+      "class": "tagged-align-serif",
+      "fontSize": 24,
+      "rect": {
+        "x": 1304,
+        "y": 8224,
+        "width": 280,
+        "height": 160
+      }
+    },
+    {
+      "id": "tagged-align-serif-right-48",
+      "class": "tagged-align-serif",
+      "fontSize": 48,
+      "rect": {
+        "x": 1584,
+        "y": 8224,
+        "width": 512,
+        "height": 264
+      }
+    },
+    {
+      "id": "tagged-align-script-center-24",
+      "class": "tagged-align-script",
+      "fontSize": 24,
+      "rect": {
+        "x": 2096,
+        "y": 8224,
+        "width": 280,
+        "height": 160
+      }
+    },
+    {
+      "id": "tagged-align-script-center-48",
+      "class": "tagged-align-script",
+      "fontSize": 48,
+      "rect": {
+        "x": 0,
+        "y": 8488,
+        "width": 512,
+        "height": 264
+      }
+    },
+    {
+      "id": "tagged-align-script-right-24",
+      "class": "tagged-align-script",
+      "fontSize": 24,
+      "rect": {
+        "x": 512,
+        "y": 8488,
+        "width": 280,
+        "height": 160
+      }
+    },
+    {
+      "id": "tagged-align-script-right-48",
+      "class": "tagged-align-script",
+      "fontSize": 48,
+      "rect": {
+        "x": 792,
+        "y": 8488,
+        "width": 512,
+        "height": 264
+      }
+    },
+    {
+      "id": "shadow-blur2-offset6-48",
+      "class": "shadow",
+      "fontSize": 48,
+      "rect": {
+        "x": 1304,
+        "y": 8488,
+        "width": 552,
+        "height": 160
+      }
+    },
+    {
+      "id": "shadow-blur2-offset3-48",
+      "class": "shadow",
+      "fontSize": 48,
+      "rect": {
+        "x": 1856,
+        "y": 8488,
+        "width": 552,
+        "height": 160
+      }
+    },
+    {
+      "id": "shadow-blur2-see-through-up-left-48",
+      "class": "shadow",
+      "fontSize": 48,
+      "rect": {
+        "x": 0,
+        "y": 8752,
+        "width": 552,
+        "height": 160
+      }
+    },
+    {
+      "id": "shadow-overlap-lines-48",
+      "class": "shadow-overlap",
+      "fontSize": 48,
+      "rect": {
+        "x": 552,
+        "y": 8752,
+        "width": 512,
+        "height": 264
+      }
+    },
+    {
+      "id": "shadow-spaced-48",
+      "class": "shadow",
+      "fontSize": 48,
+      "rect": {
+        "x": 1064,
+        "y": 8752,
+        "width": 736,
+        "height": 160
+      }
+    },
+    {
+      "id": "shadow-overlap-spaced-48",
+      "class": "shadow-overlap",
+      "fontSize": 48,
+      "rect": {
+        "x": 1800,
+        "y": 8752,
+        "width": 736,
+        "height": 160
+      }
+    },
+    {
+      "id": "shadow-overlap-script-48",
+      "class": "shadow-overlap",
+      "fontSize": 48,
+      "rect": {
+        "x": 0,
+        "y": 9016,
+        "width": 528,
+        "height": 160
+      }
+    },
+    {
+      "id": "tagged-shadow-opaque-48",
+      "class": "tagged-shadow",
+      "fontSize": 48,
+      "rect": {
+        "x": 528,
+        "y": 9016,
+        "width": 672,
+        "height": 160
+      }
+    },
+    {
+      "id": "tagged-shadow-see-through-48",
+      "class": "tagged-shadow",
+      "fontSize": 48,
+      "rect": {
+        "x": 1200,
+        "y": 9016,
+        "width": 672,
+        "height": 160
+      }
     }
   ]
 }

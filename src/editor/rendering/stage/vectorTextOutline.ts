@@ -12,7 +12,7 @@
  *
  * The browser does not hand out the edge of the bold shape, and working it
  * out as a path would take path offsetting. Drawing it takes neither: the SVG
- * export already has the glyphs' contours (`io/svg/svgText`), and the same two
+ * export already has the glyphs' contours (`text/outlineText`), and the same two
  * steps that make the outline there make it here, on a 2D canvas, with the
  * canvas's own path drawing:
  *
@@ -29,39 +29,20 @@
  * Under an opaque fill the rings do not show, and the outline stays the
  * browser's, as the SVG export leaves its stroke unmasked there.
  */
+import { drawnFontOf } from '../../document/boldWeight';
 import type { TextCanvasItem } from '../../document/documentTypes';
 import { parseRichText } from '../../document/richText';
-import { EMOJI_FALLBACK_FAMILY } from '../../document/emojiFallbackFamily';
-import { listRegisteredFonts } from '../../fonts/browserFontLoader';
-import {
-  drawnText,
-  getTextFontRegistrationCount,
-  isInEmojiFallbackRange,
-} from '../../fonts/emojiFallback';
-import { toFontReference } from '../../fonts/fontModel';
-import { subscribeToFontRegistrations } from '../../fonts/fontRegistrations';
-import { drawnFontOf } from '../../document/boldWeight';
-import { findFontForVariant } from '../../fonts/fontRegistry';
-import { browserFontDeps } from '../../io/svg/browserSvgExport';
-import { createCanvasTextMeasurer } from '../../io/svg/canvasTextMeasurer';
-import { syntheticStyle } from '../../io/svg/documentFontBytes';
+import { drawnText, isInEmojiFallbackRange } from '../../fonts/emojiFallback';
+import { registeredFonts } from '../../fonts/fontRegistry';
 import { textItemsOf } from '../../io/svg/exportToSvg';
-import type { FontBytes } from '../../io/svg/exportToSvg';
-import { fontVariantKey, resolveOutline } from '../../io/svg/fontOutlineProvider';
 import { toSvgPaint } from '../../io/svg/svgColor';
-import type {
-  FontOutlineProvider,
-  OutlineFont,
-  OutlineResult,
-  OutlineUnavailableReason,
-  SvgExportWarning,
-  SyntheticFontStyle,
-  TextMeasurer,
-  TextOutlineShape,
-} from '../../io/svg/svgExportTypes';
-import { createSvgIds } from '../../io/svg/svgExportTypes';
-import { textSvg } from '../../io/svg/svgText';
-import { emojiFallbackOutline, hasGlyphsFor } from '../../io/svg/svgTextGlyphs';
+import { canvasTextMeasure } from '../../text/canvasTextMeasurer';
+import { drawnFontFile } from '../../text/drawnFontFile';
+import { fontOutlineProvider, peekRunOutline, requestRunOutline } from '../../text/fontOutlines';
+import type { FontOutlineProvider, OutlineResult, TextOutlineShape } from '../../text/types';
+import { layoutText } from '../../text/layoutText';
+import { outlineShapes } from '../../text/outlineText';
+import { getRenderBox } from '../../geometry/renderBox';
 import { clampRasterResolution, getMaxTextureSize } from '../../geometry/rasterCaps';
 
 /** Whether the emoji fallback may draw any of `text` (see `fonts/emojiFallback`). */
@@ -72,21 +53,17 @@ const mayUseFallback = (text: string) => [...drawnText(text)].some(isInEmojiFall
  * of one of its tagged runs, or of the emoji fallback where the text may use
  * it. Told from the files registered for the families, without reading any or
  * drawing anything, so it is also true for bold in a file that is itself heavy,
- * which Chromium does not fake (see `io/svg/syntheticFontStyle`). That is found
+ * which Chromium does not fake (see `text/syntheticFontStyle`). That is found
  * out when the outline is laid out: `textOutlineShapes` then has no faked bold
  * and leaves the outline to the browser.
  */
 export function hasFakedBold(item: TextCanvasItem): boolean {
-  const registered = listRegisteredFonts();
+  const fonts = registeredFonts();
   return textItemsOf(item).some((run) => {
     // Bold that a heavier weight of the typeface draws is not faked.
-    const drawn = drawnFontOf(run, registered);
-    if (drawn.fontWeight !== 'bold') return false;
-    const families = [drawn.fontFamily, ...(mayUseFallback(run.text) ? [EMOJI_FALLBACK_FAMILY] : [])];
-    return families.some((family) => {
-      const file = findFontForVariant(registered, family, '700', drawn.fontStyle);
-      return file ? syntheticStyle(drawn, file)?.bold === true : false;
-    });
+    if (drawnFontOf(run, fonts).fontWeight !== 'bold') return false;
+    const which = mayUseFallback(run.text) ? (['own', 'fallback'] as const) : (['own'] as const);
+    return which.some((font) => drawnFontFile(run, font, fonts)?.synthetic?.bold === true);
   });
 }
 
@@ -118,180 +95,38 @@ export function wantsVectorOutline(item: TextCanvasItem): boolean {
 // The fonts' contours
 // ---------------------------------------------------------------------------
 //
-// A font's file is read and parsed once, and kept by the font: its family,
-// weight and style, and how many files have been registered for the family,
-// so that a file registered later is read anew. The emoji fallback is a font
-// like any other here. What an item is drawn with is put together from these
-// each time it is asked for, by the item's text as it then is: changing the
-// text or its tags reads nothing that has been read, and an item never waits
-// for a font another item already has.
-
-/** One font as read: its contours, or why there are none. */
-type ReadFont =
-  | { ok: true; font: OutlineFont; synthetic?: SyntheticFontStyle }
-  | { ok: false; reason: OutlineUnavailableReason };
-
-interface KeptFont {
-  /** The family whose registrations the entry goes by, and their number when it was read. */
-  family: string;
-  registrations: number;
-  read: ReadFont;
-}
-
-const fonts = new Map<string, KeptFont>();
-/** Reads under way, by the same keys. */
-const reading = new Map<string, Promise<void>>();
-/** Everything an item is still waiting for: a font, and the fallback it may turn out to need after it. */
-const waiting = new Set<Promise<void>>();
-const listeners = new Set<() => void>();
-let version = 0;
-
-const ownKey = (run: TextCanvasItem) =>
-  `own|${fontVariantKey(run)}|${getTextFontRegistrationCount(run.fontFamily)}`;
-// The fallback is asked for in the weight the run is drawn in, which is regular
-// where a heavier weight of its typeface draws its bold (`drawnFontOf`): two
-// bold runs may need the fallback in different weights.
-const fallbackKey = (run: TextCanvasItem) =>
-  `fallback|${drawnFontOf(run, listRegisteredFonts()).fontWeight}|${run.fontStyle}|${getTextFontRegistrationCount(EMOJI_FALLBACK_FAMILY)}`;
-
-function changed(): void {
-  version += 1;
-  for (const listener of [...listeners]) listener();
-}
-
-// A file registered for a family may be the one the browser now draws with:
-// what was read for the family before is dropped.
-subscribeToFontRegistrations(() => {
-  let dropped = false;
-  for (const [key, kept] of fonts) {
-    if (kept.registrations === getTextFontRegistrationCount(kept.family)) continue;
-    fonts.delete(key);
-    dropped = true;
-  }
-  if (dropped) changed();
-});
-
-/** Whether `run`'s text has a character `font` lacks that the emoji fallback may draw. */
-function needsFallback(font: OutlineFont, run: TextCanvasItem): boolean {
-  return !hasGlyphsFor(font, [...drawnText(run.text)].filter(isInEmojiFallbackRange).join(''));
-}
-
-/** Calls `listener` whenever what has been read changes. Returns the unsubscribe function. */
-export function subscribeToFontOutlines(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-/** A number that changes whenever what has been read changes: what `peekFontOutlines` answers by. */
-export function fontOutlinesVersion(): number {
-  return version;
-}
+// Read once per font file, and kept, by `text/fontOutlines`, which the SVG
+// export reads them through as well. What an item is drawn with is put
+// together from them each time it is asked for, by the item's text as it then
+// is and the fonts registered then: changing the text or its tags reads
+// nothing that has been read, and a file registered later is read when an item
+// comes to be drawn with it.
 
 /**
  * The contours of the fonts `item` is drawn with as its text now is, or null
- * while one of them has not been read.
+ * while one of them has not been read. Where the emoji fallback is needed and
+ * has no contours, the item's own font outlines those characters, as it did
+ * before the fallback was there.
  */
 export function peekFontOutlines(item: TextCanvasItem): FontOutlineProvider | null {
-  const results = new Map<string, OutlineResult>();
+  const fonts = registeredFonts();
+  const runs: { run: TextCanvasItem; outline: OutlineResult }[] = [];
   for (const run of textItemsOf(item)) {
-    const own = fonts.get(ownKey(run))?.read;
-    if (!own) return null;
-    const variant = fontVariantKey(run);
-    let result: OutlineResult = results.get(variant) ?? own;
-    if (own.ok && needsFallback(own.font, run)) {
-      const fallback = fonts.get(fallbackKey(run))?.read;
-      if (!fallback) return null;
-      if (fallback.ok && result.ok) {
-        result = {
-          ...result,
-          fallback: { font: fallback.font, ...(fallback.synthetic ? { synthetic: fallback.synthetic } : {}) },
-        };
-      }
-    }
-    results.set(variant, result);
+    const read = peekRunOutline(run, fonts);
+    if (!read) return null;
+    runs.push({ run, outline: read.outline });
   }
-  return { getOutlineFont: (run) => results.get(fontVariantKey(run)) ?? { ok: false, reason: 'no-bytes' } };
-}
-
-/** Read the font kept under `key`, unless it has been or is being read. */
-function ensureRead(
-  key: string,
-  family: string,
-  load: () => Promise<FontBytes>,
-  as: (font: OutlineFont) => OutlineFont = (font) => font,
-): Promise<void> {
-  if (fonts.has(key)) return Promise.resolve();
-  const underWay = reading.get(key);
-  if (underWay) return underWay;
-  const registrations = getTextFontRegistrationCount(family);
-  const keep = (read: ReadFont) => {
-    fonts.set(key, { family, registrations, read });
-  };
-  const done = load()
-    .then(({ kind, bytes, synthetic }) => {
-      const outline = resolveOutline(kind, bytes);
-      keep(outline.ok ? { ok: true, font: as(outline.font), ...(synthetic ? { synthetic } : {}) } : outline);
-    })
-    // A font that cannot be read is kept as that: the text keeps the browser's stroke.
-    .catch(() => keep({ ok: false, reason: 'no-bytes' }))
-    .finally(() => {
-      reading.delete(key);
-      changed();
-    });
-  reading.set(key, done);
-  return done;
+  return fontOutlineProvider(runs);
 }
 
 /** Start reading whatever fonts of `item` have not been read, the fallback included where its text needs it. */
 export function requestFontOutlines(item: TextCanvasItem): void {
-  for (const run of textItemsOf(item)) {
-    const own = fonts.get(ownKey(run))?.read;
-    if (own && (!own.ok || !needsFallback(own.font, run) || fonts.has(fallbackKey(run)))) continue;
-
-    // Every registered family has a file, which is all the document's own font list says.
-    const deps = browserFontDeps(listRegisteredFonts().map(toFontReference));
-    const all = ensureRead(ownKey(run), run.fontFamily, () => deps.loadFontBytes(run))
-      .then(() => {
-        const read = fonts.get(ownKey(run))?.read;
-        const loadFallback = deps.loadFallbackFontBytes;
-        if (!read?.ok || !loadFallback || !needsFallback(read.font, run)) return undefined;
-        return ensureRead(fallbackKey(run), EMOJI_FALLBACK_FAMILY, () => loadFallback(run), emojiFallbackOutline);
-      })
-      .finally(() => {
-        waiting.delete(all);
-      });
-    waiting.add(all);
-  }
-}
-
-/**
- * Resolves once no font's contours are being read, with whether any were: for
- * an export that must not catch the text half-way.
- */
-export async function fontOutlinesSettled(): Promise<boolean> {
-  const waited = waiting.size > 0;
-  while (waiting.size > 0) await Promise.all([...waiting]);
-  return waited;
-}
-
-/**
- * Visible for tests: forget everything read.
- * @internal
- */
-export function _resetFontOutlines(): void {
-  fonts.clear();
-  reading.clear();
-  waiting.clear();
-  version = 0;
+  for (const run of textItemsOf(item)) requestRunOutline(run);
 }
 
 // ---------------------------------------------------------------------------
 // The outline's shapes
 // ---------------------------------------------------------------------------
-
-let measurer: TextMeasurer | null = null;
 
 /**
  * The pieces of `item`'s outline, laid out as the SVG export lays them out,
@@ -300,25 +135,9 @@ let measurer: TextMeasurer | null = null;
  * contours to be had (a system font).
  */
 export function textOutlineShapes(item: TextCanvasItem, fontOutlines: FontOutlineProvider): TextOutlineShape[] | null {
-  measurer ??= createCanvasTextMeasurer();
-  const shapes: TextOutlineShape[] = [];
-  const warnings: SvgExportWarning[] = [];
-  textSvg(
-    item,
-    1,
-    {
-      fontOutlines,
-      measurer,
-      // Text has nothing to rasterise.
-      rasterizer: { rasterizeGenerator: () => '' },
-      onTextOutline: (shape) => shapes.push(shape),
-    },
-    [],
-    createSvgIds(),
-    warnings,
-  );
-  if (warnings.length > 0 || !shapes.some((shape) => shape.bold)) return null;
-  return shapes;
+  const measure = canvasTextMeasure();
+  const shapes = outlineShapes(item, layoutText(item, getRenderBox(item), measure), fontOutlines, measure);
+  return shapes?.some((shape) => shape.bold) ? shapes : null;
 }
 
 // ---------------------------------------------------------------------------

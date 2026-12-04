@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
-import { loadBundledFontBytes } from '../../../test/bundledFonts';
-import { drawnText } from '../../fonts/emojiFallback';
+import { loadBundledFontBytes } from '../../test/bundledFonts';
+import { drawnText } from '../fonts/emojiFallback';
 import { parseOutlineFont } from './glyphOutline';
-import type { OutlineFont } from './svgExportTypes';
+import type { OutlineFont } from './types';
 import { emojiFallbackOutline, hasGlyphsFor, lineGlyphs } from './svgTextGlyphs';
 
 function loadFont(file: string): OutlineFont {

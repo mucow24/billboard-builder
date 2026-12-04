@@ -1,22 +1,14 @@
-import type { TextCanvasItem, UploadedFont } from '../document/documentTypes';
+import type { TextCanvasItem } from '../document/documentTypes';
 import { inBoldFont, resolveBoldFont } from '../document/boldWeight';
-import { listRegisteredFonts } from './browserFontLoader';
 import { textFontFamilies } from './emojiFallback';
-import { subscribeToFontRegistrations } from './fontRegistrations';
+import { perFontsVersion, registeredFonts } from './fontRegistry';
 
 export type CombinedFontStyle = 'normal' | 'bold' | 'italic' | 'bold italic';
 
-const fontVariantSupportCache = new WeakMap<FontFaceSet, Map<string, boolean>>();
-const subscribedFontSets = new WeakSet<FontFaceSet>();
-
-// The font set's own `loadingdone` covers faces that load while they are in the
-// set. This app adds its faces already loaded, which fires no event, so the font
-// loader's announcement is what says a cached answer may be out of date.
-subscribeToFontRegistrations(() => {
-  if (typeof document !== 'undefined' && document.fonts) {
-    fontVariantSupportCache.get(document.fonts)?.clear();
-  }
-});
+// The browser's answers on which variants it can draw, by family, weight and
+// style. A file registered later may change them, so they are asked anew after
+// every registration.
+const fontVariantSupport = perFontsVersion(() => new Map<string, boolean>());
 
 function quoteFontFamily(fontFamily: string): string {
   return JSON.stringify(fontFamily);
@@ -28,25 +20,6 @@ function getFontVariantCacheKey(
   style: TextCanvasItem['fontStyle']
 ) {
   return `${family}::${weight}::${style}`;
-}
-
-function ensureFontVariantCache(fonts: FontFaceSet) {
-  let cache = fontVariantSupportCache.get(fonts);
-  if (!cache) {
-    cache = new Map<string, boolean>();
-    fontVariantSupportCache.set(fonts, cache);
-  }
-
-  if (!subscribedFontSets.has(fonts) && typeof fonts.addEventListener === 'function') {
-    const clearCache = () => {
-      cache?.clear();
-    };
-    fonts.addEventListener('loadingdone', clearCache);
-    fonts.addEventListener('loadingerror', clearCache);
-    subscribedFontSets.add(fonts);
-  }
-
-  return cache;
 }
 
 function canUseFontVariant(
@@ -61,7 +34,7 @@ function canUseFontVariant(
   if (typeof fonts.check !== 'function') {
     return true;
   }
-  const cache = ensureFontVariantCache(fonts);
+  const cache = fontVariantSupport();
   const cacheKey = getFontVariantCacheKey(family, weight, style);
   const cached = cache.get(cacheKey);
   if (cached !== undefined) {
@@ -74,16 +47,8 @@ function canUseFontVariant(
   return supported;
 }
 
-/** The registered font files, or none where the browser's font set cannot be listed (as `canUseFontVariant` is permissive there). */
-function registeredFonts(): UploadedFont[] {
-  const fonts = typeof document === 'undefined' ? undefined : (document.fonts as Partial<FontFaceSet> | undefined);
-  return typeof fonts?.[Symbol.iterator] === 'function' ? listRegisteredFonts() : [];
-}
-
-const drawnBoldFonts = new Map<string, ReturnType<typeof resolveBoldFont>>();
-
 // A file registered for any weight of a typeface may be what its bold text is now drawn with.
-subscribeToFontRegistrations(() => drawnBoldFonts.clear());
+const drawnBoldFonts = perFontsVersion(() => new Map<string, ReturnType<typeof resolveBoldFont>>());
 
 /**
  * `item` as the browser is asked to draw it: itself, or, where it is bold and
@@ -96,10 +61,11 @@ export function getDrawnFontItem<T extends Pick<TextCanvasItem, 'fontFamily' | '
 ): T {
   if (item.fontWeight !== 'bold') return item;
   const key = `${item.fontFamily}::${item.fontStyle}`;
-  let bold = drawnBoldFonts.get(key);
+  const kept = drawnBoldFonts();
+  let bold = kept.get(key);
   if (bold === undefined) {
     bold = resolveBoldFont(item.fontFamily, item.fontStyle, registeredFonts());
-    drawnBoldFonts.set(key, bold);
+    kept.set(key, bold);
   }
   return inBoldFont(item, bold);
 }

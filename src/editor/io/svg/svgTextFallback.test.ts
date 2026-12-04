@@ -9,9 +9,9 @@ import type {
   OutlineFont,
   SubstituteGlyph,
   SyntheticFontStyle,
-  TextMeasurer,
+  TextMeasure,
   TextSubstitutions,
-} from './svgExportTypes';
+} from '../../text/types';
 
 // The fake measurer gives every character (UTF-16 unit) 10px. The text's own
 // font draws 10px boxes; the fallback draws 20px boxes for characters and boxes
@@ -47,6 +47,7 @@ function ownFont(calls: GlyphCall[] = []): OutlineFont {
       return glyph === ' ' ? null : `M${penX} ${baselineY}h10v-10h-10Z`;
     },
     hasGlyph: (ch: string) => (ch.codePointAt(0) ?? 0) < 0x2000 || ch === POINTING_UP,
+    substitutions: () => null,
   };
 }
 
@@ -85,7 +86,7 @@ function fallbackFont(calls: GlyphCall[] = [], asked: string[] = []): OutlineFon
 function exportText(
   overrides: Partial<TextCanvasItem>,
   fonts: { own?: OutlineFont; synthetic?: SyntheticFontStyle; fallback?: FallbackOutline | null } = {},
-  measurer?: TextMeasurer,
+  measurer?: TextMeasure,
 ): string {
   const fallback = fonts.fallback === undefined ? { font: fallbackFont() } : fonts.fallback;
   return exportTextSvg(

@@ -1,47 +1,29 @@
 import type { ProjectDocument, TextCanvasItem } from '../../document/documentTypes';
+import { drawnFontOf } from '../../document/boldWeight';
+import { EMOJI_FALLBACK_FAMILY } from '../../document/emojiFallbackFamily';
+import { isVariantMissing, registeredFonts } from '../../fonts/fontRegistry';
 import { parseRichText } from '../../document/richText';
 import { isCanvasItemNode, visitNodes } from '../../document/sceneGraph';
-import { drawnText, isInEmojiFallbackRange } from '../../fonts/emojiFallback';
-import { richTextRunItem } from '../../rendering/textMeasurement';
+import { richTextRunItem } from '../../text/textMeasurement';
 import { documentToSvg } from './documentToSvg';
-import { emojiFallbackOutline, hasGlyphsFor } from './svgTextGlyphs';
-import { fontVariantKey, resolveOutline, type FontKind } from './fontOutlineProvider';
-import type {
-  FontOutlineProvider,
-  NodeRasterizer,
-  OutlineResult,
-  SvgExportResult,
-  SyntheticFontStyle,
-  TextMeasurer,
-} from './svgExportTypes';
-
-export interface FontBytes {
-  kind: FontKind;
-  bytes: ArrayBuffer | null;
-  /** What the browser fakes when it draws the item with these bytes; nothing when left out. */
-  synthetic?: SyntheticFontStyle;
-}
+import { fontOutlineProvider, loadRunOutline, type RunOutline } from '../../text/fontOutlines';
+import type { NodeRasterizer, SvgExportResult } from './svgExportTypes';
+import type { FontOutlineProvider, OutlineResult, TextMeasure } from '../../text/types';
 
 export interface ExportToSvgDeps {
-  /** Resolve a text item's font kind and bytes. Async byte loading (fetch/IndexedDB) lives here. */
-  loadFontBytes: (item: TextCanvasItem) => Promise<FontBytes>;
-  /**
-   * The same for the emoji fallback the canvas draws a text item's missing
-   * characters with (see `fonts/emojiFallback`). Asked only for items that have
-   * such characters. Without it, they are outlined from the item's own font.
-   */
-  loadFallbackFontBytes?: (item: TextCanvasItem) => Promise<FontBytes>;
-  measurer: TextMeasurer;
+  measurer: TextMeasure;
   rasterizer: NodeRasterizer;
 }
 
 /**
- * Browser entry point: pre-resolve every distinct text font (the only async part)
- * into a synchronous lookup, then run the pure serializer. Returns the SVG plus
+ * Browser entry point: read the outlines of every text's fonts (the only async
+ * part) into a synchronous lookup, then run the pure serializer. Which file a
+ * text is outlined from is decided by the fonts registered now, as what the
+ * canvas draws it with is (`text/fontOutlines`). Returns the SVG plus
  * any unvectorizable-text warnings for the controller's block decision.
  */
 export async function exportToSvg(doc: ProjectDocument, deps: ExportToSvgDeps): Promise<SvgExportResult> {
-  const fontOutlines = await resolveFontOutlines(collectTextItems(doc), deps);
+  const fontOutlines = await resolveFontOutlines(doc, collectTextItems(doc));
 
   return documentToSvg(doc, {
     fontOutlines,
@@ -51,45 +33,38 @@ export async function exportToSvg(doc: ProjectDocument, deps: ExportToSvgDeps): 
 }
 
 /**
- * The outline fonts of `items`, the items of `textItemsOf`: every distinct font
- * among them loaded and parsed (the only async part), as a synchronous lookup.
+ * The outline fonts of `items`, the items of `textItemsOf` of `doc`, read in
+ * full: each text's own font, and the emoji fallback where its text needs it.
  */
-export async function resolveFontOutlines(
-  items: TextCanvasItem[],
-  deps: Pick<ExportToSvgDeps, 'loadFontBytes' | 'loadFallbackFontBytes'>,
-): Promise<FontOutlineProvider> {
-  const resolved = new Map<string, OutlineResult>();
-  // Font variants whose fallback has been asked for, whether it came or not.
-  const fallbackAsked = new Set<string>();
-  for (const item of items) {
-    const key = fontVariantKey(item);
-    let outline = resolved.get(key);
-    if (!outline) {
-      const { kind, bytes, synthetic } = await deps.loadFontBytes(item);
-      const own = resolveOutline(kind, bytes);
-      outline = own.ok && synthetic ? { ...own, synthetic } : own;
-      resolved.set(key, outline);
-    }
+async function resolveFontOutlines(doc: ProjectDocument, items: TextCanvasItem[]): Promise<FontOutlineProvider> {
+  const runs = await Promise.all(
+    items.map(async (run) => ({ run, outline: exportedOutline(doc, run, await loadRunOutline(run)) })),
+  );
+  return fontOutlineProvider(runs);
+}
 
-    // The fallback is resolved per font variant, as the item's own font is, and
-    // only once an item in that variant turns out to lack a character the
-    // fallback could be used for.
-    if (!outline.ok || !deps.loadFallbackFontBytes || fallbackAsked.has(key)) continue;
-    if (hasGlyphsFor(outline.font, [...drawnText(item.text)].filter(isInEmojiFallbackRange).join(''))) continue;
-    fallbackAsked.add(key);
-    const { kind, bytes, synthetic } = await deps.loadFallbackFontBytes(item);
-    const fallback = resolveOutline(kind, bytes);
-    if (fallback.ok) {
-      resolved.set(key, {
-        ...outline,
-        fallback: { font: emojiFallbackOutline(fallback.font), ...(synthetic ? { synthetic } : {}) },
-      });
-    }
+/**
+ * What the export makes of a text's outlines (`read`): the canvas draws the
+ * text, but the export refuses whatever it would draw wrongly (decision 13 of
+ * docs/reviews/plan-to-a-2026-12-03.md: block, as for system fonts). A family
+ * that has no registered file is drawn by a system font, unless `doc` stores a
+ * file of it, which then did not register: the font is missing. So is the
+ * file of `run`'s own weight and style where another file of the family draws
+ * it in its place (`isVariantMissing`). Characters only the emoji fallback
+ * draws cannot be outlined without it.
+ */
+function exportedOutline(doc: ProjectDocument, run: TextCanvasItem, read: RunOutline): OutlineResult {
+  const { outline } = read;
+  if (!outline.ok) {
+    const family = outline.fontFamily;
+    const stored = doc.fonts.some((font) => font.family === family && font.kind !== 'system');
+    return outline.reason === 'system-font' && stored ? { ...outline, reason: 'font-missing' } : outline;
   }
-
-  return {
-    getOutlineFont: (item) => resolved.get(fontVariantKey(item)) ?? { ok: false, reason: 'no-bytes' },
-  };
+  const fonts = registeredFonts();
+  const drawn = drawnFontOf(run, fonts);
+  const variant = { family: drawn.fontFamily, weight: drawn.fontWeight === 'bold' ? '700' : '400', style: drawn.fontStyle } as const;
+  if (isVariantMissing(variant, doc.fonts, fonts)) return { ok: false, reason: 'font-missing', fontFamily: drawn.fontFamily };
+  return read.fallbackUnavailable ? { ok: false, reason: 'fallback-unavailable', fontFamily: EMOJI_FALLBACK_FAMILY } : outline;
 }
 
 /** The items of `textItemsOf` for every text item of `doc`. */

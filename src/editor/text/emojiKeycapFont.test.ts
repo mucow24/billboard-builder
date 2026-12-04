@@ -3,8 +3,8 @@ import opentype from 'opentype.js';
 import { describe, expect, it } from 'vitest';
 
 import { loadBundledFontBytes } from '../../test/bundledFonts';
-import { parseOutlineFont } from '../io/svg/glyphOutline';
-import { FIRST_KEYCAP_CODE_POINT, KEYCAP_BASES } from './emojiFallback';
+import { parseOutlineFont } from './glyphOutline';
+import { FIRST_KEYCAP_CODE_POINT, KEYCAP_BASES } from '../fonts/emojiFallback';
 
 /**
  * The bundled Noto Emoji is patched (scripts/patch-noto-emoji-keycaps.py) so
@@ -23,7 +23,7 @@ describe('the bundled Noto Emoji', () => {
     expect(outline?.substitutions).toBeDefined();
 
     [...KEYCAP_BASES].forEach((base, index) => {
-      const ligature = outline!.substitutions!(`${base}${String.fromCodePoint(0x20e3)}`);
+      const ligature = outline!.substitutions(`${base}${String.fromCodePoint(0x20e3)}`);
       // The base becomes the keycap glyph; the mark becomes nothing.
       expect(ligature?.[1], base).toEqual([]);
       const keycapGlyph = ligature?.[0]?.[0]?.glyph;

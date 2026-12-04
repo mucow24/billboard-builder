@@ -2,8 +2,8 @@
 import * as opentype from 'opentype.js';
 import { describe, expect, it, vi } from 'vitest';
 
-import { loadBundledFontBytes } from '../../../test/bundledFonts';
-import { parsePathData } from '../../../test/svgPathData';
+import { loadBundledFontBytes } from '../../test/bundledFonts';
+import { parsePathData } from '../../test/svgPathData';
 import { outlinePathData, parseOutlineFont } from './glyphOutline';
 
 // No bundled font leans its outlines with its CFF font matrix, so the tests of that

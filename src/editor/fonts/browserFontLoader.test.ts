@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PersistedUploadedFont } from './fontModel';
-import { getFontRegistrationCount, subscribeToFontRegistrations } from './fontRegistrations';
+import { failedFonts, getFontRegistrationCount, registeredFonts, subscribeToFonts } from './fontRegistry';
 import {
-  listRegisteredFonts,
   loadBundledFonts,
   loadFontEntriesInStages,
   registerFontFile,
@@ -17,6 +16,12 @@ function loadFontEntries(fontEntries: Array<[string, string]>) {
 
 /** Font loads a test wants to finish or fail by hand, keyed by source URL. */
 const pendingLoads = new Map<string, { finish: () => void; fail: (reason: Error) => void }>();
+
+/** Source URLs whose next load fails as a dropped request does, and whose loads after that succeed. */
+const failingOnce = new Set<string>();
+
+/** Source URLs whose every load fails as a dropped request does, with how many loads were tried. */
+const failingAlways = new Map<string, number>();
 
 class MockFontFace {
   family: string;
@@ -32,6 +37,16 @@ class MockFontFace {
   async load() {
     if (this.family.includes('Broken')) {
       throw new Error('Failed to load font');
+    }
+    const always = [...failingAlways.keys()].find((url) => typeof this.source === 'string' && this.source.includes(url));
+    if (always) {
+      failingAlways.set(always, (failingAlways.get(always) ?? 0) + 1);
+      throw new DOMException('A network error occurred.', 'NetworkError');
+    }
+    const failing = [...failingOnce].find((url) => typeof this.source === 'string' && this.source.includes(url));
+    if (failing) {
+      failingOnce.delete(failing);
+      throw new DOMException('A network error occurred.', 'NetworkError');
     }
     if (typeof this.source === 'string' && this.source.includes('/deferred/')) {
       const source = this.source;
@@ -237,7 +252,7 @@ describe('browser font loader', () => {
   // browser sends no event for a face that joins the font set already loaded.
   it('announces a font once the browser can render with it, and not before', async () => {
     const registeredWhenAnnounced: number[] = [];
-    const unsubscribe = subscribeToFontRegistrations(() => {
+    const unsubscribe = subscribeToFonts(() => {
       registeredWhenAnnounced.push(vi.mocked(document.fonts.add).mock.calls.length);
     });
     try {
@@ -435,6 +450,52 @@ describe('browser font loader', () => {
         warnSpy.mockRestore();
       }
     });
+
+    // Seen in a proof capture: one request for Barlow-Regular.ttf failed, the
+    // file was skipped for the rest of the page, and the browser drew regular
+    // Barlow text with the Bold file's 700 face, the nearest weight it had.
+    it('retries a bundled file whose request failed once, so that its face is not left out for the page', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        failingOnce.add('/fonts/barlow-regular.ttf');
+        await loadFontEntriesInStages(
+          [
+            ['src/assets/fonts/Barlow-Bold.ttf', '/fonts/barlow-bold.ttf'],
+            ['src/assets/fonts/Barlow-Regular.ttf', '/fonts/barlow-regular.ttf'],
+          ],
+          { first: ['Barlow'] },
+        ).first;
+
+        expect(registeredFonts()).toContainEqual(
+          expect.objectContaining({ family: 'Barlow', sourceName: 'Barlow-Regular.ttf', weight: '400', style: 'normal' }),
+        );
+      } finally {
+        failingOnce.clear();
+        warnSpy.mockRestore();
+      }
+    });
+
+    it('gives a bundled file whose requests keep failing up after two more tries', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      vi.useFakeTimers();
+      try {
+        failingAlways.set('/fonts/gone.ttf', 0);
+        const loading = loadFontEntriesInStages([['src/assets/fonts/Gone.ttf', '/fonts/gone.ttf']]).all;
+        await vi.advanceTimersByTimeAsync(2000);
+
+        expect(await loading).toEqual([]);
+        expect(failingAlways.get('/fonts/gone.ttf')).toBe(3);
+        // Text in its weight and style is now drawn with another face: the file is missing.
+        expect(failedFonts()).toEqual([
+          { family: 'Gone', sourceName: 'Gone.ttf', weight: '400', style: 'normal', kind: 'bundled' },
+        ]);
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+        failingAlways.clear();
+        warnSpy.mockRestore();
+      }
+    });
   });
 
   describe('bundled font registration order', () => {
@@ -521,7 +582,7 @@ describe('browser font loader', () => {
     });
   });
 
-  describe('listRegisteredFonts', () => {
+  describe('the registry', () => {
     beforeEach(stubFontSet);
 
     it('lists registered files in the order their faces joined document.fonts, not filename order', async () => {
@@ -530,12 +591,12 @@ describe('browser font loader', () => {
       // Nothing is listed until its face has loaded and been added. The Bold
       // file is listed twice: as Poster's bold face and as "Poster Bold".
       const boldOnly = ['Poster Bold.otf', 'Poster Bold.otf'];
-      expect(listRegisteredFonts().map((font) => font.sourceName)).toEqual(boldOnly);
+      expect(registeredFonts().map((font) => font.sourceName)).toEqual(boldOnly);
 
       // The later of the two regular files finishes loading first. It is not
       // listed yet: its face waits for the earlier file's.
       await finishLoad('/deferred/poster-regular.ttf');
-      expect(listRegisteredFonts().map((font) => font.sourceName)).toEqual(boldOnly);
+      expect(registeredFonts().map((font) => font.sourceName)).toEqual(boldOnly);
       await finishLoad('/deferred/poster-book.otf');
       const fonts = await loading;
 
@@ -546,7 +607,7 @@ describe('browser font loader', () => {
         'Poster Bold.otf',
       ]);
       // ...while the registry reports the order the browser matches faces in.
-      expect(listRegisteredFonts()).toEqual([
+      expect(registeredFonts()).toEqual([
         { family: 'Poster', sourceName: 'Poster Bold.otf', weight: '700', style: 'normal', kind: 'bundled' },
         { family: 'Poster Bold', sourceName: 'Poster Bold.otf', weight: '400', style: 'normal', kind: 'bundled' },
         { family: 'Poster', sourceName: 'Poster Book.otf', weight: '400', style: 'normal', kind: 'bundled' },
@@ -565,7 +626,7 @@ describe('browser font loader', () => {
         bytes: new Uint8Array([1]).buffer,
       });
 
-      expect(listRegisteredFonts()).toEqual([
+      expect(registeredFonts()).toEqual([
         { family: 'Good One', sourceName: 'Good-One.ttf', weight: '400', style: 'normal', kind: 'bundled' },
         { family: 'Good One', sourceName: 'GoodOne-Bold.ttf', weight: '700', style: 'normal', kind: 'uploaded' },
         { family: 'Good One Bold', sourceName: 'GoodOne-Bold.ttf', weight: '400', style: 'normal', kind: 'uploaded' },
@@ -581,16 +642,10 @@ describe('browser font loader', () => {
           ['src/assets/fonts/Good-One.ttf', '/fonts/good-one.ttf'],
         ]);
 
-        expect(listRegisteredFonts().map((font) => font.sourceName)).toEqual(['Good-One.ttf']);
+        expect(registeredFonts().map((font) => font.sourceName)).toEqual(['Good-One.ttf']);
       } finally {
         warnSpy.mockRestore();
       }
-    });
-
-    it('lists nothing where the browser has no font set', () => {
-      Object.defineProperty(document, 'fonts', { configurable: true, value: undefined });
-
-      expect(listRegisteredFonts()).toEqual([]);
     });
   });
 });

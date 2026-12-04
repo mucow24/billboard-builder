@@ -4,48 +4,15 @@ import {
   getRenderableCanvasFontDeclaration,
   getRenderableCombinedFontStyle,
 } from './fontStyles';
-import { announceFontRegistration } from './fontRegistrations';
+import { registerTestFont } from '../../test/registerTestFont';
 import { createTextItem } from '../document/documentDefaults';
 
-interface FontSetMock {
-  addEventListener: ReturnType<typeof vi.fn>;
-  check?: ReturnType<typeof vi.fn>;
-  dispatch: (eventName: string) => void;
-}
-
-function createFontSetMock(mockCheck?: ReturnType<typeof vi.fn>): FontSetMock {
-  const listeners = new Map<string, Set<() => void>>();
-
-  return {
-    addEventListener: vi.fn((eventName: string, listener: () => void) => {
-      const current = listeners.get(eventName) ?? new Set<() => void>();
-      current.add(listener);
-      listeners.set(eventName, current);
-    }),
-    check: mockCheck,
-    dispatch(eventName: string) {
-      listeners.get(eventName)?.forEach((listener) => listener());
-    },
-  };
-}
-
+/** A font set whose `check` is `mockCheck`, or that has no `check` at all. */
 function setFontCheck(mockCheck?: ReturnType<typeof vi.fn>) {
-  if (!mockCheck) {
-    Object.defineProperty(document, 'fonts', {
-      configurable: true,
-      value: {},
-    });
-    return null;
-  }
-
-  const fontSet = createFontSetMock(mockCheck);
-
   Object.defineProperty(document, 'fonts', {
     configurable: true,
-    value: fontSet,
+    value: mockCheck ? { check: mockCheck } : {},
   });
-
-  return fontSet;
 }
 
 describe('fontStyles', () => {
@@ -138,26 +105,6 @@ describe('fontStyles', () => {
     expect(check).toHaveBeenCalledTimes(1);
   });
 
-  it('clears cached font variant checks when the font set finishes loading', () => {
-    const check = vi.fn().mockReturnValue(true);
-    const fontSet = setFontCheck(check);
-    const item = createTextItem({
-      fontFamily: 'Poster Sans',
-      fontStyle: 'italic',
-      fontWeight: 'bold',
-    });
-
-    expect(getRenderableCombinedFontStyle(item)).toBe('bold italic');
-    expect(getRenderableCombinedFontStyle(item)).toBe('bold italic');
-    expect(check).toHaveBeenCalledTimes(1);
-
-    fontSet?.dispatch('loadingdone');
-
-    expect(getRenderableCombinedFontStyle(item)).toBe('bold italic');
-    expect(check).toHaveBeenCalledTimes(2);
-  });
-
-  // The app adds its faces to the font set already loaded, which fires no event.
   it('asks again once the font loader has registered a font', () => {
     const check = vi.fn().mockReturnValue(false);
     setFontCheck(check);
@@ -168,7 +115,7 @@ describe('fontStyles', () => {
     check.mockReturnValue(true);
     expect(getRenderableCombinedFontStyle(item)).toBe('normal');
 
-    announceFontRegistration('Poster Sans');
+    registerTestFont('Poster Sans');
 
     expect(getRenderableCombinedFontStyle(item)).toBe('bold');
   });

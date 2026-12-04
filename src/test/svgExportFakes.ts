@@ -1,10 +1,5 @@
-import type {
-  FontOutlineProvider,
-  NodeRasterizer,
-  OutlineFont,
-  SvgExportDeps,
-  TextMeasurer,
-} from '../editor/io/svg/svgExportTypes';
+import type { NodeRasterizer, SvgExportDeps } from '../editor/io/svg/svgExportTypes';
+import type { FontOutlineProvider, OutlineFont, TextMeasure } from '../editor/text/types';
 
 /**
  * Deterministic injected fakes for SVG-export unit tests. The test canvas
@@ -15,8 +10,14 @@ import type {
  */
 
 // 10px per char advance, 8px ascent => every glyph position is exactly predictable.
-export const fakeMeasurer: TextMeasurer = {
+// No ink reaches past the advance, so lines align by their advance width; bold
+// is faked by a grown outline wherever the font fakes it.
+export const fakeMeasurer: TextMeasure = {
   measureWidth: (_item, text) => text.length * 10,
+  measureInkWidth: () => 0,
+  measureInkLeft: () => 0,
+  syntheticBoldAdvance: () => 0,
+  drawsBoldAsRegular: () => false,
   firstBaseline: () => 8,
 };
 
@@ -26,6 +27,9 @@ export const fakeOutlineFont: OutlineFont = {
   unitsPerEm: 1000,
   glyphPath: (ch: string | number, _size: number, penX: number, baselineY: number) =>
     ch === ' ' ? null : `M${penX} ${baselineY}h10v-10h-10Z`,
+  // Draws every character with its own glyph, and has a glyph for each.
+  substitutions: () => null,
+  hasGlyph: () => true,
 };
 
 export const fakeOutlineProvider: FontOutlineProvider = {

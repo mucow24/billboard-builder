@@ -2,7 +2,7 @@
 import * as opentype from 'opentype.js';
 import { describe, expect, it } from 'vitest';
 
-import { loadBundledFontBytes } from '../../../test/bundledFonts';
+import { loadBundledFontBytes } from '../../test/bundledFonts';
 import { createGlyphSubstituter, createTextSubstitutions } from './glyphSubstitution';
 
 // Characters that are invisible, combine with their neighbour or read right to left,

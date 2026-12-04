@@ -21,6 +21,7 @@ function lineOf(runs: RichTextRun[], gap = 0): RichTextLine {
     run: fragmentRun,
     x: index * (20 + gap),
     width: 20,
+    advance: 20,
   }));
   return { fragments, width: runs.length * 20 + Math.max(runs.length - 1, 0) * gap };
 }
