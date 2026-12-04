@@ -12,6 +12,9 @@
  * not be parsed is kept as that too, and is not parsed again. A file that
  * could not be fetched is kept as that only until the next export, which
  * fetches it again (`loadRunOutline`): the failure may have been the network's.
+ * The same goes for the text shaper (`shaper`), which every file waits for
+ * before it is parsed: a file read while it could not be loaded is kept as
+ * that until the next export, which loads it again.
  * The canvas, which asks on every redraw (`requestRunOutline`), does not, or
  * it would fetch in a loop while the network is down.
  *
@@ -26,11 +29,16 @@ import { drawnText, isInEmojiFallbackRange } from '../fonts/emojiFallback';
 import { fontSourceOf, registeredFonts, type FontSource } from '../fonts/fontRegistry';
 import { drawnFontFile } from './drawnFontFile';
 import { parseOutlineFont } from './glyphOutline';
+import { createShapingFont } from './shape';
+import { type HarfBuzz, loadShaper, ShaperReloadNeeded } from './shaper';
 import { emojiFallbackOutline, hasGlyphsFor } from './svgTextGlyphs';
 import type { FontOutlineProvider, OutlineFont, OutlineResult } from './types';
+import { isWoff, woffToSfnt } from './woff';
 
 /** One font file as read: its contours, or why there are none. */
-type FileOutline = { ok: true; font: OutlineFont } | { ok: false; reason: 'no-bytes' | 'parse-failed' };
+type FileOutline =
+  | { ok: true; font: OutlineFont }
+  | { ok: false; reason: 'no-bytes' | 'parse-failed' | 'shaper-unavailable' | 'shaper-needs-reload' };
 
 /** What a text (a plain item, or one run of a tagged one) is drawn with, as far as its outlines go. */
 export interface RunOutline {
@@ -87,32 +95,54 @@ async function fetchBytes(url: string): Promise<ArrayBuffer | null> {
  * are worked out from the file as it is parsed, outside opentype.js's own
  * parse, on whatever file was uploaded: whatever they throw makes the file
  * unreadable too.
+ *
+ * HarfBuzz gets the file once, here, and keeps it for as long as the parsed
+ * font is kept, that is for as long as the registry has the file: its memory
+ * does not shrink, so it must never get a file per export or per text.
  */
-function parseFile(file: UploadedFont, bytes: ArrayBuffer): OutlineFont | null {
+async function parseFile(file: UploadedFont, bytes: ArrayBuffer, hb: HarfBuzz): Promise<OutlineFont | null> {
   try {
-    return parseOutlineFont(bytes);
+    const sfnt = isWoff(bytes) ? await woffToSfnt(bytes) : bytes;
+    return parseOutlineFont(bytes, () => createShapingFont(hb, sfnt));
   } catch (error) {
     console.warn(`The font file ${file.sourceName} could not be read for its outlines.`, error);
     return null;
   }
 }
 
+/** What has gone wrong for good, and what an export tries again: a fetch, or the shaper's load. */
+const triedAgain = (kept: FileOutline) =>
+  !kept.ok && (kept.reason === 'no-bytes' || kept.reason === 'shaper-unavailable' || kept.reason === 'shaper-needs-reload');
+
 /**
  * Read and parse `file`, unless it has been or is being read; `refetch` fetches
- * a file again whose fetch failed (`loadRunOutline`). Never rejects.
+ * a file again whose fetch failed, and loads the shaper again where it did not
+ * load (`loadRunOutline`). Never rejects.
  */
 function readFile(file: UploadedFont, refetch = false): Promise<void> {
   const source = fontSourceOf(file);
   if (!source) return Promise.resolve();
   const kept = read.get(source);
-  if (kept && !(refetch && !kept.ok && kept.reason === 'no-bytes')) return Promise.resolve();
+  if (kept && !(refetch && triedAgain(kept))) return Promise.resolve();
   const underWay = reading.get(source);
   if (underWay) return underWay;
   const done = (async () => {
     try {
       const bytes = 'bytes' in source ? source.bytes : await fetchBytes(source.url);
-      const font = bytes ? parseFile(file, bytes) : null;
-      read.set(source, font ? { ok: true, font } : { ok: false, reason: bytes ? 'parse-failed' : 'no-bytes' });
+      if (!bytes) {
+        read.set(source, { ok: false, reason: 'no-bytes' });
+        return;
+      }
+      let hb: HarfBuzz;
+      try {
+        hb = await loadShaper();
+      } catch (error) {
+        console.warn('The text shaper could not be loaded.', error);
+        read.set(source, { ok: false, reason: error instanceof ShaperReloadNeeded ? 'shaper-needs-reload' : 'shaper-unavailable' });
+        return;
+      }
+      const font = await parseFile(file, bytes, hb);
+      read.set(source, font ? { ok: true, font } : { ok: false, reason: 'parse-failed' });
     } finally {
       reading.delete(source);
       changed();

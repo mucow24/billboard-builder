@@ -235,16 +235,20 @@ describe('exportToSvg', () => {
     });
   });
 
-  it('outlines ASCII the font lacks from the font, never from the fallback', async () => {
+  // The fallback is never used for ASCII, so ASCII the font lacks has no glyph
+  // anywhere: the export refuses it (decision 13), where it drew boxes before.
+  it('never takes ASCII the font lacks from the fallback, and refuses it', async () => {
     registerBundled('DASH Early', 'DASH-Early.ttf');
     registerBundled(EMOJI_FALLBACK_FAMILY, 'NotoEmoji-Regular.ttf');
-    // The emoji's path, the last one, for text whose font lacks its first two characters or has them.
-    const emojiPath = async (text: string) =>
-      paths((await exportToSvg(docWith([createTextItem({ id: 'text', text, fontFamily: 'DASH Early' })]), deps)).svg).at(-1);
+    const exported = async (text: string) =>
+      exportToSvg(docWith([createTextItem({ id: 'text', text, fontFamily: 'DASH Early' })]), deps);
 
-    const afterDigits = await emojiPath(`50 ${smile}`);
-    expect(afterDigits).toBeDefined();
-    expect(afterDigits).toBe(await emojiPath(`SA ${smile}`));
+    expect((await exported(`50 ${smile}`)).warnings).toEqual([
+      expect.objectContaining({ itemId: 'text', fontFamily: 'DASH Early', reason: 'missing-glyphs' }),
+    ]);
+    const { svg, warnings } = await exported(`SA ${smile}`);
+    expect(warnings).toEqual([]);
+    expect(paths(svg)).toHaveLength(2);
   });
 
   it('outlines a keycap as the keycap glyph of Noto Emoji', async () => {

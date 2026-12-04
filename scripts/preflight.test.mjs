@@ -219,6 +219,17 @@ describe("summarizeE2eReport", () => {
     ]);
   });
 
+  it("reports the text shaper's load time where a test recorded it", () => {
+    const exporting = {
+      title: "exports the ligatures",
+      file: "editor.export-svg.spec.ts",
+      line: 204,
+      tests: [{ status: "expected", results: [{ ...result("passed", 5_000), annotations: [{ type: "shaper-load", description: "142 ms" }] }] }],
+    };
+    const lines = summarizeE2eReport({ ...REPORT, suites: [{ title: "editor.export-svg.spec.ts", file: "editor.export-svg.spec.ts", specs: [exporting] }] });
+    expect(lines.at(-1)).toBe("  Text shaper load: 142 ms, in exports the ligatures  (editor.export-svg.spec.ts:204)");
+  });
+
   it("lists ten slowest by default and says when nothing was flaky or logged a console error", () => {
     const quiet = { title: "quiet", file: "a.spec.ts", line: 1, tests: [{ status: "expected", results: [result("passed", 1_000)] }] };
     const lines = summarizeE2eReport({ ...REPORT, suites: [{ title: "a.spec.ts", file: "a.spec.ts", specs: [quiet, quiet] }] });

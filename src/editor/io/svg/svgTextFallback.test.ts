@@ -72,7 +72,7 @@ function fallbackFont(calls: GlyphCall[] = [], asked: string[] = []): OutlineFon
       let any = false;
       list.forEach((ch, index) => {
         if (ch === MAN && list[index + 1] === ZWJ && list[index + 2] === WOMAN) {
-          out[index] = [{ glyph: FAMILY_GLYPH, advance: 1 }];
+          out[index] = [{ glyph: FAMILY_GLYPH, x: 0, y: 0 }];
           out[index + 1] = [];
           out[index + 2] = [];
           any = true;
@@ -123,15 +123,10 @@ describe('svgText with the emoji fallback', () => {
     ]);
   });
 
-  it('draws everything from the item font when there is no fallback', () => {
-    const paths = pathElements(exportText({ ...left, text: `Hi ${SMILE}` }, { fallback: null }));
-
-    expect(paths).toHaveLength(1);
-    expect(paths[0].boxes).toEqual([
-      [0, 10],
-      [10, 10],
-      [30, 10],
-    ]);
+  // Decision 13: it drew the item font's missing-glyph box before.
+  it('refuses a character the item font lacks when there is no fallback', () => {
+    expect(pathElements(exportText({ ...left, text: `Hi ${SMILE}` }, { fallback: null }))).toEqual([]);
+    expect(pathElements(exportText({ ...left, text: 'Hi' }, { fallback: null }))).toHaveLength(1);
   });
 
   it('applies the fallback font\'s substitutions to the run it draws, joining an emoji sequence', () => {
@@ -166,17 +161,11 @@ describe('svgText with the emoji fallback', () => {
     ]);
   });
 
-  it('keeps a grapheme in the item font when the fallback lacks part of it too', () => {
-    // A with an enclosing circle: the fallback has the circle but not the A.
-    const svg = exportText({ ...left, text: `A${ENCLOSING_CIRCLE} A` });
-
-    expect(pathElements(svg).map((path) => path.boxes)).toEqual([
-      [
-        [0, 10],
-        [10, 10],
-        [30, 10],
-      ],
-    ]);
+  // A with an enclosing circle: the fallback has the circle but not the A, so
+  // the grapheme stays in the item font, which lacks the circle. The canvas
+  // takes it from a font of the system; the export refuses it (decision 13).
+  it('refuses a grapheme that neither the item font nor the fallback has whole', () => {
+    expect(pathElements(exportText({ ...left, text: `A${ENCLOSING_CIRCLE} A` }))).toEqual([]);
   });
 
   it('draws a keycap from the fallback as the one private-use character the canvas is given', () => {
