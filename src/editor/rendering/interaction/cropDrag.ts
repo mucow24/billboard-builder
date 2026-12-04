@@ -43,6 +43,8 @@ export interface CropMode {
   previewItem: ImageCanvasItem;
   /** The whole picture, of which the frame shows a part. */
   fullImageItem: ImageCanvasItem;
+  /** The document's item crop mode last followed: it follows the document again only when that changes. */
+  sourceItem: ImageCanvasItem;
 }
 
 /** A drag in crop mode. Each starts from `base`, the preview at the press. */
@@ -78,6 +80,7 @@ export function startCropMode(item: ImageCanvasItem): CropMode {
     originalItem: item,
     previewItem,
     fullImageItem: buildFullImageTransformItem(previewItem),
+    sourceItem: item,
   };
 }
 
@@ -196,7 +199,7 @@ export function cancelCropDrag(mode: CropMode, drag: CropDrag): CropMode {
  */
 export function cropFollowsDocument(mode: CropMode, documentItem: ImageCanvasItem): CropMode {
   const previewItem = bakeItemScale(documentItem);
-  return { ...mode, previewItem, fullImageItem: buildFullImageTransformItem(previewItem) };
+  return { ...mode, previewItem, fullImageItem: buildFullImageTransformItem(previewItem), sourceItem: documentItem };
 }
 
 /**

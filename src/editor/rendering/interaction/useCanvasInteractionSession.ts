@@ -20,18 +20,9 @@ import {
   type InteractionSession,
   type ShapeItem,
 } from './interactionSession';
-import {
-  buildPickupDrag,
-  buildSelectedDrag,
-  guidesOf,
-  IDLE_STATE,
-  isSession,
-  NO_GUIDES,
-  selectionFramesOf,
-  step,
-  type DragInputs,
-} from './gesture';
-import type { GestureContext, GestureEffect, GestureEvent, GestureState, PendingClick, PointerSample } from './gestureTypes';
+import { guidesOf, IDLE_STATE, NO_GUIDES, step } from './gesture';
+import { buildPickupDrag, buildSelectedDrag, selectionFramesOf, type DragInputs } from './gestureDrags';
+import { isSession, type GestureContext, type GestureEffect, type GestureEvent, type GestureState, type PendingClick, type PointerSample } from './gestureTypes';
 import { modifiersOf } from './modifiers';
 import { useCropSession } from './useCropSession';
 import { useInteractionDerivedState, useSubgroupOutlineFrames } from './useInteractionDerivedState';

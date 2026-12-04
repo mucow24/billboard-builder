@@ -1,0 +1,98 @@
+import { expect } from 'vitest';
+
+import { createDefaultProjectDocument } from '../editor/document/documentDefaults';
+import type { CanvasItem, CanvasTool, ProjectDocument } from '../editor/document/documentTypes';
+import { buildSnapCandidates } from '../editor/geometry/snapping';
+import type { Point } from '../editor/geometry/transform2d';
+import { step } from '../editor/rendering/interaction/gesture';
+import type { GestureContext, GestureEvent, GestureState, StepResult } from '../editor/rendering/interaction/gestureTypes';
+import type { Modifiers } from '../editor/rendering/interaction/modifiers';
+import { getItemAABB } from '../editor/rendering/interaction/selectionGeometry';
+import { deriveScene } from '../editor/rendering/interaction/useInteractionDerivedState';
+
+/*
+ * The helpers of the gesture machine's table tests (interaction/gesture.*.test.ts):
+ * a context, pointer samples, the events, and play, which folds step. No
+ * parameter is optional or defaulted: a row says everything it means.
+ */
+
+export const docOf = (items: CanvasItem[]): ProjectDocument => ({ ...createDefaultProjectDocument(), nodes: items });
+
+export function ctxOf(document: ProjectDocument, selectedNodeIds: string[], zoom: number, tool: CanvasTool): GestureContext {
+  return {
+    tool,
+    document,
+    selectedNodeIds,
+    scene: deriveScene(document, selectedNodeIds),
+    viewport: { zoom, pan: { x: 0, y: 0 } },
+    cropPreview: null,
+  };
+}
+
+/** A sample at a canvas point, with the context's zoom and no pan. */
+export const at = (ctx: GestureContext, point: Point) => ({
+  viewport: { x: point.x * ctx.viewport.zoom, y: point.y * ctx.viewport.zoom },
+  canvas: point,
+  timeMs: 0,
+});
+
+export const begin = (gesture: Extract<GestureEvent, { type: 'begin' }>['gesture']): GestureEvent => ({ type: 'begin', gesture });
+
+export const move = (ctx: GestureContext, point: Point, mods: Modifiers, buttons: number): GestureEvent => ({
+  type: 'move',
+  at: at(ctx, point),
+  buttons,
+  mods,
+});
+
+export const release = (ctx: GestureContext, point: Point | null, mods: Modifiers): GestureEvent => ({
+  type: 'release',
+  at: point ? at(ctx, point) : null,
+  mods,
+});
+
+export const cancel: GestureEvent = { type: 'cancel' };
+export const escape = (inEditableField: boolean): GestureEvent => ({ type: 'key', key: 'Escape', inEditableField });
+export const contextChanged: GestureEvent = { type: 'context-changed' };
+export const cropEnter = (itemId: string): GestureEvent => ({ type: 'crop-enter', itemId });
+export const cropCommit: GestureEvent = { type: 'crop-commit' };
+
+/** An event, or a rerender with another editor from then on: play dispatches context-changed for it. */
+export type Script = Array<GestureEvent | { ctx: GestureContext }>;
+
+/** Folds step over a script and returns each entry's result. */
+export function play(ctx: GestureContext, script: Script, from: GestureState): StepResult[] {
+  let state = from;
+  let current = ctx;
+  const results: StepResult[] = [];
+  for (const entry of script) {
+    let event: GestureEvent;
+    if ('ctx' in entry) {
+      current = entry.ctx;
+      event = contextChanged;
+    } else {
+      event = entry;
+    }
+    const result = step(state, event, current);
+    results.push(result);
+    state = result.state;
+  }
+  return results;
+}
+
+/** Plays a script twice and requires the same states and effects: step is pure. */
+export function playPure(ctx: GestureContext, script: Script, from: GestureState): StepResult[] {
+  const first = play(ctx, script, from);
+  expect(play(ctx, script, from)).toEqual(first);
+  return first;
+}
+
+export const effectsOf = (results: StepResult[]) => results.map((result) => result.effects);
+export const last = (results: StepResult[]) => results[results.length - 1];
+
+/** The lines a gesture on `ids` snaps to: every other item's and the canvas's. */
+export const snapOf = (document: ProjectDocument, ids: string[]) =>
+  buildSnapCandidates(
+    document.nodes.filter((node) => !ids.includes(node.id)).map((node) => getItemAABB(node as CanvasItem)),
+    { x: 0, y: 0, width: document.canvas.width, height: document.canvas.height },
+  );

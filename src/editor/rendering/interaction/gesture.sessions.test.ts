@@ -1,11 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
-import { createDefaultProjectDocument, createRectangleItem } from '../../document/documentDefaults';
+import { createRectangleItem } from '../../document/documentDefaults';
 import type { CanvasItem, ProjectDocument } from '../../document/documentTypes';
-import { buildSnapCandidates } from '../../geometry/snapping';
 import type { Point } from '../../geometry/transform2d';
-import { IDLE_STATE, step } from './gesture';
-import type { GestureContext, GestureEffect, GestureEvent, GestureState, PendingClick, StepResult } from './gestureTypes';
+import {
+  begin,
+  cancel,
+  ctxOf,
+  docOf,
+  effectsOf,
+  last,
+  move,
+  play,
+  playPure,
+  release,
+  snapOf,
+} from '../../../test/gestureTable';
+import { IDLE_STATE } from './gesture';
+import type { GestureEffect, GestureState, PendingClick } from './gestureTypes';
 import {
   createCreateSession,
   createDragSession,
@@ -14,96 +26,19 @@ import {
   type InteractionSession,
 } from './interactionSession';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
-import { getItemAABB } from './selectionGeometry';
-import { deriveScene } from './useInteractionDerivedState';
 
-// ---------------------------------------------------------------------------
-// The table's helpers: a context, pointer samples, and play, which folds step.
-
-function ctxOf(document: ProjectDocument, selectedNodeIds: string[], zoom = 1): GestureContext {
-  return {
-    tool: 'select',
-    document,
-    selectedNodeIds,
-    scene: deriveScene(document, selectedNodeIds),
-    viewport: { zoom, pan: { x: 0, y: 0 } },
-    cropPreview: null,
-  };
-}
-
-const docOf = (items: CanvasItem[]): ProjectDocument => ({ ...createDefaultProjectDocument(), nodes: items });
-
-/** A sample at a canvas point, with the context's zoom and no pan. */
-const at = (ctx: GestureContext, x: number, y: number) => ({
-  viewport: { x: x * ctx.viewport.zoom, y: y * ctx.viewport.zoom },
-  canvas: { x, y },
-  timeMs: 0,
-});
+// The gesture machine's rows for sessions and pending presses (E8a).
 
 const CTRL: Modifiers = { ...NO_MODIFIERS, ctrl: true };
 
-const begin = (gesture: Extract<GestureEvent, { type: 'begin' }>['gesture']): GestureEvent => ({ type: 'begin', gesture });
-const move = (ctx: GestureContext, point: Point, mods = NO_MODIFIERS, buttons = 1): GestureEvent => ({
-  type: 'move',
-  at: at(ctx, point.x, point.y),
-  buttons,
-  mods,
-});
-const release = (ctx: GestureContext, point: Point | null): GestureEvent => ({
-  type: 'release',
-  at: point ? at(ctx, point.x, point.y) : null,
-  mods: NO_MODIFIERS,
-});
-const cancel: GestureEvent = { type: 'cancel' };
-
-type Script = Array<GestureEvent | { ctx: GestureContext }>;
-
-/**
- * Folds step over a script and returns each event's result; a `{ ctx }`
- * entry stands for a rerender with another editor state from then on.
- */
-function play(ctx: GestureContext, script: Script, from: GestureState = IDLE_STATE): StepResult[] {
-  let state = from;
-  let current = ctx;
-  const results: StepResult[] = [];
-  for (const entry of script) {
-    if ('ctx' in entry) {
-      current = entry.ctx;
-      results.push({ state, effects: [], consumed: false });
-      continue;
-    }
-    const result = step(state, entry, current);
-    results.push(result);
-    state = result.state;
-  }
-  return results;
-}
-
-/** Plays a script twice and requires the same states and effects: step is pure. */
-function playPure(ctx: GestureContext, script: Script, from: GestureState = IDLE_STATE) {
-  const first = play(ctx, script, from);
-  expect(play(ctx, script, from)).toEqual(first);
-  return first;
-}
-
-const effectsOf = (results: StepResult[]) => results.map((result) => result.effects);
-const last = (results: StepResult[]) => results[results.length - 1];
-
-// ---------------------------------------------------------------------------
-// The scene: a rectangle, a sibling 120 to its right, and a pair for groups.
+// The scene: a rectangle, a sibling 120 to its right, and one more item for multi-selections.
 
 const rect = createRectangleItem({ id: 'rect', x: 300, y: 300, width: 200, height: 120 });
 const sibling = createRectangleItem({ id: 'sibling', x: 620, y: 300, width: 100, height: 80 });
 const other = createRectangleItem({ id: 'other', x: 100, y: 600, width: 80, height: 60 });
 const doc = docOf([rect, sibling, other]);
 
-const snapOf = (document: ProjectDocument, ids: string[]) =>
-  buildSnapCandidates(
-    document.nodes.filter((node) => !ids.includes(node.id)).map((node) => getItemAABB(node as CanvasItem)),
-    { x: 0, y: 0, width: document.canvas.width, height: document.canvas.height },
-  );
-
-const dragOf = (item: CanvasItem, press: Point, document = doc) => createDragSession(item, press, snapOf(document, [item.id]));
+const dragOf = (item: CanvasItem, start: Point) => createDragSession(item, start, snapOf(doc, [item.id]));
 const press = { x: 320, y: 330 };
 
 function shiftToggle(document: ProjectDocument, item: CanvasItem, start: Point): PendingClick {
@@ -114,18 +49,18 @@ function shiftToggle(document: ProjectDocument, item: CanvasItem, start: Point):
 
 describe('step: begin', () => {
   it('replaces a pending click without its click: a release inside the slop toggles nothing', () => {
-    const ctx = ctxOf(doc, ['rect', 'sibling']);
+    const ctx = ctxOf(doc, ['rect', 'sibling'], 1, 'select');
     const results = playPure(ctx, [
       begin(shiftToggle(doc, rect, press)),
       begin(dragOf(rect, press)),
-      release(ctx, { x: press.x + 1, y: press.y }),
-    ]);
+      release(ctx, { x: press.x + 1, y: press.y }, NO_MODIFIERS),
+    ], IDLE_STATE);
     expect(effectsOf(results)).toEqual([[], [], []]);
     expect(last(results).state.gesture).toEqual({ kind: 'idle' });
   });
 
   it('leaves the frame and the drill source as they were', () => {
-    const ctx = ctxOf(doc, ['rect']);
+    const ctx = ctxOf(doc, ['rect'], 1, 'select');
     const from: GestureState = { ...IDLE_STATE, drilldownSource: 'item-hit' };
     const [result] = playPure(ctx, [begin(dragOf(rect, press))], from);
     expect(result.state).toEqual({ ...from, gesture: dragOf(rect, press) });
@@ -133,10 +68,10 @@ describe('step: begin', () => {
 });
 
 describe('step: release, one rule per gesture kind', () => {
-  const ctx = ctxOf(doc, ['rect']);
+  const ctx = ctxOf(doc, ['rect'], 1, 'select');
 
   it('commits a session resolved at the release point', () => {
-    const results = playPure(ctx, [begin(dragOf(rect, press)), release(ctx, { x: press.x + 40, y: press.y + 10 })]);
+    const results = playPure(ctx, [begin(dragOf(rect, press)), release(ctx, { x: press.x + 40, y: press.y + 10 }, NO_MODIFIERS)], IDLE_STATE);
     expect(effectsOf(results)[1]).toEqual([
       { kind: 'update-item', itemId: 'rect', changes: expect.objectContaining({ x: 340, y: 310 }) },
     ]);
@@ -144,7 +79,7 @@ describe('step: release, one rule per gesture kind', () => {
   });
 
   it('commits a session at its press point when the release has no point', () => {
-    const results = playPure(ctx, [begin(dragOf(rect, press)), move(ctx, { x: 360, y: 340 }), release(ctx, null)]);
+    const results = playPure(ctx, [begin(dragOf(rect, press)), move(ctx, { x: 360, y: 340 }, NO_MODIFIERS, 1), release(ctx, null, NO_MODIFIERS)], IDLE_STATE);
     // Resolved back at the press: a drag that went back inside its slop commits where it is.
     expect(effectsOf(results)[2]).toEqual([
       { kind: 'update-item', itemId: 'rect', changes: expect.objectContaining({ x: 300, y: 300 }) },
@@ -153,7 +88,7 @@ describe('step: release, one rule per gesture kind', () => {
 
   it('runs a pending click when the release stays inside the slop, or has no point', () => {
     for (const point of [{ x: press.x + 2, y: press.y }, null]) {
-      const results = playPure(ctx, [begin(shiftToggle(doc, rect, press)), release(ctx, point)]);
+      const results = playPure(ctx, [begin(shiftToggle(doc, rect, press)), release(ctx, point, NO_MODIFIERS)], IDLE_STATE);
       expect(effectsOf(results)[1]).toEqual([{ kind: 'toggle-select', nodeId: 'rect' }]);
       expect(last(results).state.gesture).toEqual({ kind: 'idle' });
     }
@@ -161,7 +96,7 @@ describe('step: release, one rule per gesture kind', () => {
 
   it('selects the pressed node of a covered press, and forgets the drill source', () => {
     const covered: PendingClick = { kind: 'pending-click', start: press, click: { kind: 'select', nodeId: 'other' }, dragOf: { item: rect, nodeId: 'rect' } };
-    const results = playPure(ctx, [begin(covered), release(ctx, press)], { ...IDLE_STATE, drilldownSource: 'item-hit' });
+    const results = playPure(ctx, [begin(covered), release(ctx, press, NO_MODIFIERS)], { ...IDLE_STATE, drilldownSource: 'item-hit' });
     expect(effectsOf(results)[1]).toEqual([
       { kind: 'select-vertex', selection: null },
       { kind: 'select', nodeId: 'other' },
@@ -170,7 +105,7 @@ describe('step: release, one rule per gesture kind', () => {
   });
 
   it('commits the drag of a pending click released past the slop without a move', () => {
-    const results = playPure(ctx, [begin(shiftToggle(doc, rect, press)), release(ctx, { x: press.x + 40, y: press.y })]);
+    const results = playPure(ctx, [begin(shiftToggle(doc, rect, press)), release(ctx, { x: press.x + 40, y: press.y }, NO_MODIFIERS)], IDLE_STATE);
     expect(effectsOf(results)[1]).toEqual([
       { kind: 'update-item', itemId: 'rect', changes: expect.objectContaining({ x: 340, y: 300 }) },
     ]);
@@ -178,7 +113,7 @@ describe('step: release, one rule per gesture kind', () => {
 
   it('ends a pending marquee with nothing, at a point or without one', () => {
     for (const point of [{ x: 50, y: 50 }, null]) {
-      const results = playPure(ctx, [begin({ kind: 'pending-marquee', start: { x: 40, y: 40 } }), release(ctx, point)]);
+      const results = playPure(ctx, [begin({ kind: 'pending-marquee', start: { x: 40, y: 40 } }), release(ctx, point, NO_MODIFIERS)], IDLE_STATE);
       expect(effectsOf(results)[1]).toEqual([]);
       expect(last(results).state.gesture).toEqual({ kind: 'idle' });
     }
@@ -186,7 +121,7 @@ describe('step: release, one rule per gesture kind', () => {
 
   it('returns the same state for a release with nothing held', () => {
     for (const point of [press, null]) {
-      const [result] = play(ctx, [release(ctx, point)]);
+      const [result] = play(ctx, [release(ctx, point, NO_MODIFIERS)], IDLE_STATE);
       expect(result.state).toBe(IDLE_STATE);
       expect(result.effects).toEqual([]);
     }
@@ -194,11 +129,11 @@ describe('step: release, one rule per gesture kind', () => {
 });
 
 describe('step: a lost release drops the gesture', () => {
-  const ctx = ctxOf(doc, []);
+  const ctx = ctxOf(doc, [], 1, 'select');
 
   it('commits nothing for a move with no button held, or a cancel', () => {
     for (const lost of [move(ctx, { x: 500, y: 500 }, NO_MODIFIERS, 0), cancel]) {
-      const results = playPure(ctx, [begin(dragOf(rect, press)), move(ctx, { x: 380, y: 340 }), lost]);
+      const results = playPure(ctx, [begin(dragOf(rect, press)), move(ctx, { x: 380, y: 340 }, NO_MODIFIERS, 1), lost], IDLE_STATE);
       expect(effectsOf(results)[2]).toEqual([]);
       expect(last(results).state.gesture).toEqual({ kind: 'idle' });
     }
@@ -207,38 +142,38 @@ describe('step: a lost release drops the gesture', () => {
   it('keeps the selection a marquee has made: dropping it selects nothing more', () => {
     const results = playPure(ctx, [
       begin({ kind: 'pending-marquee', start: { x: 250, y: 250 } }),
-      move(ctx, { x: 520, y: 450 }),
+      move(ctx, { x: 520, y: 450 }, NO_MODIFIERS, 1),
       cancel,
-    ]);
+    ], IDLE_STATE);
     expect(effectsOf(results)).toEqual([[], [{ kind: 'select-exactly', nodeIds: ['rect'] }], []]);
   });
 
   it('returns the same state when nothing is held', () => {
-    expect(play(ctx, [cancel])[0].state).toBe(IDLE_STATE);
-    expect(play(ctx, [move(ctx, press, NO_MODIFIERS, 0)])[0].state).toBe(IDLE_STATE);
+    expect(play(ctx, [cancel], IDLE_STATE)[0].state).toBe(IDLE_STATE);
+    expect(play(ctx, [move(ctx, press, NO_MODIFIERS, 0)], IDLE_STATE)[0].state).toBe(IDLE_STATE);
   });
 });
 
 describe('step: moves', () => {
   it('makes the marquee on the first move, and selects only when what it touches changes', () => {
-    const ctx = ctxOf(doc, []);
+    const ctx = ctxOf(doc, [], 1, 'select');
     const results = playPure(ctx, [
       begin({ kind: 'pending-marquee', start: { x: 250, y: 250 } }),
-      move(ctx, { x: 520, y: 450 }),
-      { ctx: ctxOf(doc, ['rect']) },
-      move(ctxOf(doc, ['rect']), { x: 530, y: 460 }),
-    ]);
+      move(ctx, { x: 520, y: 450 }, NO_MODIFIERS, 1),
+      { ctx: ctxOf(doc, ['rect'], 1, 'select') },
+      move(ctxOf(doc, ['rect'], 1, 'select'), { x: 530, y: 460 }, NO_MODIFIERS, 1),
+    ], IDLE_STATE);
     expect(effectsOf(results)).toEqual([[], [{ kind: 'select-exactly', nodeIds: ['rect'] }], [], []]);
     expect(last(results).state.gesture).toMatchObject({ kind: 'marquee', pointerStart: { x: 250, y: 250 }, currentPointer: { x: 530, y: 460 } });
   });
 
   it('holds a pending click until the slop is left, then drags', () => {
-    const ctx = ctxOf(doc, ['rect']);
+    const ctx = ctxOf(doc, ['rect'], 1, 'select');
     const results = playPure(ctx, [
       begin(shiftToggle(doc, rect, press)),
-      move(ctx, { x: press.x + 2, y: press.y }),
-      move(ctx, { x: press.x + 30, y: press.y }),
-    ]);
+      move(ctx, { x: press.x + 2, y: press.y }, NO_MODIFIERS, 1),
+      move(ctx, { x: press.x + 30, y: press.y }, NO_MODIFIERS, 1),
+    ], IDLE_STATE);
     expect(results[1].state).toBe(results[0].state);
     expect(last(results).state.gesture).toMatchObject({ kind: 'drag', itemId: 'rect', pickup: false });
   });
@@ -246,8 +181,8 @@ describe('step: moves', () => {
   it('leaves a pending click idle when its drag cannot be built (a locked item)', () => {
     const locked = { ...rect, locked: true };
     const lockedDoc = docOf([locked, sibling]);
-    const ctx = ctxOf(lockedDoc, ['rect']);
-    const results = playPure(ctx, [begin(shiftToggle(lockedDoc, locked, press)), move(ctx, { x: press.x + 30, y: press.y })]);
+    const ctx = ctxOf(lockedDoc, ['rect'], 1, 'select');
+    const results = playPure(ctx, [begin(shiftToggle(lockedDoc, locked, press)), move(ctx, { x: press.x + 30, y: press.y }, NO_MODIFIERS, 1)], IDLE_STATE);
     expect(last(results).state.gesture).toEqual({ kind: 'idle' });
     expect(effectsOf(results)).toEqual([[], []]);
   });
@@ -257,12 +192,12 @@ describe('step: moves', () => {
     const before = docOf([moved, sibling, other]);
     const undone = doc;
     const pair = ['rect', 'other'];
-    const results = playPure(ctxOf(before, pair), [
+    const results = playPure(ctxOf(before, pair, 1, 'select'), [
       begin(shiftToggle(before, moved, press)),
-      { ctx: ctxOf(undone, pair) },
-      move(ctxOf(undone, pair), { x: press.x + 30, y: press.y }),
-      release(ctxOf(undone, pair), { x: press.x + 30, y: press.y }),
-    ]);
+      { ctx: ctxOf(undone, pair, 1, 'select') },
+      move(ctxOf(undone, pair, 1, 'select'), { x: press.x + 30, y: press.y }, NO_MODIFIERS, 1),
+      release(ctxOf(undone, pair, 1, 'select'), { x: press.x + 30, y: press.y }, NO_MODIFIERS),
+    ], IDLE_STATE);
     expect(effectsOf(results)[3]).toEqual([
       {
         kind: 'update-items',
@@ -276,20 +211,20 @@ describe('step: moves', () => {
 });
 
 describe('step: the pickup rule', () => {
-  const ctx = ctxOf(doc, ['rect']);
+  const ctx = ctxOf(doc, ['rect'], 1, 'select');
   const pickup = { ...dragOf(rect, press), pickup: true };
   const far = { x: press.x + 113, y: press.y - 6 };
 
   it('changes nothing for a move inside the slop, keys included: the release resolves with no key', () => {
-    const results = playPure(ctx, [begin(pickup), move(ctx, { x: press.x + 1, y: press.y }, CTRL), release(ctx, far)]);
+    const results = playPure(ctx, [begin(pickup), move(ctx, { x: press.x + 1, y: press.y }, CTRL, 1), release(ctx, far, NO_MODIFIERS)], IDLE_STATE);
     expect(results[1].state).toBe(results[0].state);
-    const withoutTheMove = play(ctx, [begin(pickup), release(ctx, far)]);
+    const withoutTheMove = play(ctx, [begin(pickup), release(ctx, far, NO_MODIFIERS)], IDLE_STATE);
     expect(effectsOf(results)[2]).toEqual(last(withoutTheMove).effects);
   });
 
   it('stores the keys of a move outside the slop, and the release resolves with them', () => {
-    const snapped = last(play(ctx, [begin(pickup), release(ctx, far)])).effects;
-    const results = playPure(ctx, [begin(pickup), move(ctx, { x: press.x + 40, y: press.y }, CTRL), release(ctx, far)]);
+    const snapped = last(play(ctx, [begin(pickup), release(ctx, far, NO_MODIFIERS)], IDLE_STATE)).effects;
+    const results = playPure(ctx, [begin(pickup), move(ctx, { x: press.x + 40, y: press.y }, CTRL, 1), release(ctx, far, NO_MODIFIERS)], IDLE_STATE);
     // Ctrl, stored by the move, turns snapping off at the release.
     expect(effectsOf(results)[2]).toEqual([
       { kind: 'update-item', itemId: 'rect', changes: expect.objectContaining({ x: 413, y: 294 }) },
@@ -298,16 +233,16 @@ describe('step: the pickup rule', () => {
   });
 
   it('resolves a plain drag inside the slop, storing the keys', () => {
-    const results = playPure(ctx, [begin(dragOf(rect, press)), move(ctx, { x: press.x + 1, y: press.y }, CTRL)]);
+    const results = playPure(ctx, [begin(dragOf(rect, press)), move(ctx, { x: press.x + 1, y: press.y }, CTRL, 1)], IDLE_STATE);
     expect(last(results).state.gesture).toMatchObject({ kind: 'drag', modifiers: CTRL });
   });
 });
 
 describe('step: commits', () => {
   it('adds a created item under the id minted at its press', () => {
-    const ctx = { ...ctxOf(doc, []), tool: 'rectangle' as const };
+    const ctx = ctxOf(doc, [], 1, 'rectangle');
     const create = createCreateSession('rectangle', { x: 40, y: 40 }, snapOf(doc, []), 'minted-id');
-    const results = playPure(ctx, [begin(create), move(ctx, { x: 140, y: 120 }), release(ctx, { x: 140, y: 120 })]);
+    const results = playPure(ctx, [begin(create), move(ctx, { x: 140, y: 120 }, NO_MODIFIERS, 1), release(ctx, { x: 140, y: 120 }, NO_MODIFIERS)], IDLE_STATE);
     const [added, tool] = effectsOf(results)[2] as GestureEffect[];
     expect(added).toMatchObject({ kind: 'add-item', item: { id: 'minted-id', kind: 'rectangle' } });
     expect(tool).toEqual({ kind: 'set-tool', tool: 'select' });
@@ -315,26 +250,33 @@ describe('step: commits', () => {
     expect(preview?.id).toBe('minted-id');
   });
 
-  it('keeps the frame a group commit leaves, waiting for the document to hold its items', () => {
-    const ctx = ctxOf(doc, ['rect', 'other']);
+  it('fits the frame to the moved items once the document holds them', () => {
+    const ctx = ctxOf(doc, ['rect', 'other'], 1, 'select');
     const group = createGroupDragSession(press, {
       selectedItems: ctx.scene.selectedItems,
       snap: snapOf(doc, ['rect', 'other']),
       activeSelectionFrame: { bounds: { x: 100, y: 300, width: 400, height: 360 }, rotation: 0 },
     });
     if (!group) throw new Error('Expected a group drag.');
-    const results = playPure(ctx, [begin(group), move(ctx, { x: 360, y: 330 }, CTRL), release(ctx, { x: 360, y: 330 })]);
-    expect(last(results).state.frame).toMatchObject({
+    const results = playPure(ctx, [begin(group), move(ctx, { x: 360, y: 330 }, CTRL, 1), release(ctx, { x: 360, y: 330 }, NO_MODIFIERS)], IDLE_STATE);
+    const [update] = effectsOf(results)[2] as GestureEffect[];
+    if (update.kind !== 'update-items') throw new Error('Expected the group commit.');
+    // The store applies the commit, and the rerender follows the document.
+    const committed = docOf(doc.nodes.map((node) => {
+      const changes = update.updates.find((entry) => entry.itemId === node.id)?.changes;
+      return { ...node, ...changes } as CanvasItem;
+    }));
+    const [followed] = play(ctxOf(committed, ['rect', 'other'], 1, 'select'), [{ ctx: ctxOf(committed, ['rect', 'other'], 1, 'select') }], last(results).state);
+    expect(followed.state.frame).toMatchObject({
       frame: { bounds: { x: 140, y: 300, width: 400, height: 360 }, rotation: 0 },
-      awaitsCommit: true,
+      awaitsCommit: false,
     });
-    expect(effectsOf(results)[2]).toEqual([{ kind: 'update-items', updates: expect.any(Array) }]);
   });
 
   it('selects all a marquee touches at its release, even when the selection already matches', () => {
-    const ctx = ctxOf(doc, ['rect']);
+    const ctx = ctxOf(doc, ['rect'], 1, 'select');
     const marquee = { ...createMarqueeSession({ x: 250, y: 250 }), currentPointer: { x: 520, y: 450 } };
-    const results = playPure(ctx, [begin(marquee), release(ctx, { x: 520, y: 450 })]);
+    const results = playPure(ctx, [begin(marquee), release(ctx, { x: 520, y: 450 }, NO_MODIFIERS)], IDLE_STATE);
     expect(effectsOf(results)[1]).toEqual([{ kind: 'select-exactly', nodeIds: ['rect'] }]);
   });
 });

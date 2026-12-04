@@ -190,7 +190,9 @@ export const requiredParameterDirectories = [
   // E6 onwards: each new file of the gesture machine, from the commit that creates it.
   'src/editor/rendering/interaction/modifiers.ts',
   'src/editor/rendering/interaction/cropDrag.ts',
-  'src/editor/rendering/interaction/{gestureTypes.ts,gesture.ts,slop.ts}',
+  'src/editor/rendering/interaction/{gesture,gestureTypes,gestureDrags,gestureCrop,gestureContext,slop}.ts',
+  'src/editor/rendering/interaction/gesture.*.test.ts',
+  'src/test/gestureTable.ts',
 ];
 
 const requiredParameterMessage =
