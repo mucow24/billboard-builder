@@ -7,21 +7,32 @@ import type {
 import { createPortal } from 'react-dom';
 
 import { groupFontOptions } from '../fonts/fontFamilyGroups';
-import type { FontMenuEntry } from '../fonts/fontFamilyGroups';
 import { buildFontMenuSections, fontMenuEntryName } from '../fonts/fontMenuSections';
 import type { FontMenuSectionId } from '../fonts/fontMenuSections';
 import { useFontImport } from './FontImportContext';
 import { useFontMenuData } from './FontMenuContext';
 import {
+  buildEntryIndexByFontIndex,
+  buildMenuRows,
+  findRow,
+  getFontPreviewFamily,
+  getInitialMemberIndex,
+  getMemberDomId,
+  getOpenFamily,
+  getRowDomId as getMenuRowDomId,
+  getSelectedFontIndex,
+  menuKey,
+  openSubmenu as openSubmenuState,
+  toMenuRow as toMenuRowOf,
+} from './fontMenuModel';
+import type { Entry, FontOption, MenuKeyContext, MenuKeyResult, MenuRow } from './fontMenuModel';
+import { placeFontMenu, placeFontSubmenu } from './fontMenuPlacement';
+import {
   loadCollapsedFontMenuSections,
   saveCollapsedFontMenuSections,
 } from './fontMenuPreferences';
 
-export interface FontOption {
-  family: string;
-  sourceName: string;
-  kind: 'system' | 'bundled' | 'uploaded';
-}
+export type { FontOption } from './fontMenuModel';
 
 interface FontFamilyPickerProps {
   disabled?: boolean;
@@ -32,17 +43,6 @@ interface FontFamilyPickerProps {
   value: string;
 }
 
-type Entry = FontMenuEntry<FontOption>;
-type FamilyEntry = Extract<Entry, { kind: 'family' }>;
-
-/** One row of the open menu. A font is a row in each section that lists it. */
-interface MenuRow {
-  /** Names the row among all rows, and stays the same while the list of fonts changes around it. */
-  key: string;
-  sectionId: FontMenuSectionId;
-  entryIndex: number;
-}
-
 /** The section of the import commands, which is not a list of fonts. */
 const IMPORT_SECTION_ID = 'import';
 
@@ -51,16 +51,6 @@ const IMPORT_SECTION_ID = 'import';
  * across other rows, before the submenu closes or follows it.
  */
 const SUBMENU_SWITCH_DELAY_MS = 200;
-/** The least distance kept between a submenu and the edge of the window. */
-const SUBMENU_WINDOW_MARGIN = 8;
-/** The gap between a submenu and the menu it belongs to. */
-const SUBMENU_GAP = 2;
-/** How wide the menu is, in widths of the font control it hangs from. */
-const MENU_WIDTH_RATIO = 2.25;
-/** The least distance kept between the menu and the edge of the window. */
-const MENU_WINDOW_MARGIN = 8;
-/** The least height the menu's list is given, however little room is under the font control. */
-const MENU_MIN_LIST_HEIGHT = 160;
 /** Why "Import font from Google…" is greyed out, as its tooltip. */
 const GOOGLE_IMPORT_UNAVAILABLE_HINT =
   'Not available: this build has no Google Fonts API key (VITE_GOOGLE_FONTS_API_KEY in .env.local).';
@@ -77,33 +67,6 @@ const FONT_PREVIEW_MARGIN = 400;
  */
 function rowHasMoved(rowElement: Element, top: number) {
   return Math.abs(rowElement.getBoundingClientRect().top - top) > 0.5;
-}
-
-function getFontPreviewFamily(family: string) {
-  return `${JSON.stringify(family)}, "Trebuchet MS", sans-serif`;
-}
-
-function getSelectedFontIndex(fonts: readonly FontOption[], value: string) {
-  const selectedIndex = fonts.findIndex((font) => font.family === value);
-  return selectedIndex >= 0 ? selectedIndex : 0;
-}
-
-/** The member a family's submenu opens on: the selected font if it is one of them, else the regular weight. */
-function getInitialMemberIndex(entry: FamilyEntry, selectedFontIndex: number) {
-  const selectedMember = entry.members.findIndex((member) => member.index === selectedFontIndex);
-  if (selectedMember >= 0) {
-    return selectedMember;
-  }
-  const regularMember = entry.members.findIndex(
-    (member) => member.option.family.toLowerCase() === entry.label.toLowerCase(),
-  );
-  return Math.max(regularMember, 0);
-}
-
-function getEntryKey(entry: Entry) {
-  return entry.kind === 'family'
-    ? `family-${entry.label}`
-    : `${entry.option.kind}-${entry.option.family}`;
 }
 
 function StarIcon() {
@@ -257,20 +220,7 @@ export function FontFamilyPicker({
     .join('\n');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const entries = useMemo(() => groupFontOptions(fonts), [fontsSignature]);
-  // Which row of "All fonts" each font of the flat list is in.
-  const entryIndexByFontIndex = useMemo(() => {
-    const result: number[] = [];
-    entries.forEach((entry, entryIndex) => {
-      if (entry.kind === 'font') {
-        result[entry.index] = entryIndex;
-      } else {
-        entry.members.forEach((member) => {
-          result[member.index] = entryIndex;
-        });
-      }
-    });
-    return result;
-  }, [entries]);
+  const entryIndexByFontIndex = useMemo(() => buildEntryIndexByFontIndex(entries), [entries]);
 
   const canvasFamilies = menuData?.canvasFamilies ?? null;
   const favoriteNames = menuData?.favoriteNames ?? null;
@@ -286,25 +236,12 @@ export function FontFamilyPicker({
   const [collapsedSections, setCollapsedSections] = useState<ReadonlySet<string>>(
     () => new Set(loadCollapsedFontMenuSections()),
   );
-  // The rows the keyboard moves through: those of the open sections, top to bottom.
-  const rows = useMemo<MenuRow[]>(
-    () =>
-      sections.flatMap((section) =>
-        collapsedSections.has(section.id)
-          ? []
-          : section.entryIndexes.map((entryIndex) => ({
-              key: `${section.id}|${getEntryKey(entries[entryIndex])}`,
-              sectionId: section.id,
-              entryIndex,
-            })),
-      ),
+  const rows = useMemo(
+    () => buildMenuRows(sections, collapsedSections, entries),
     [sections, collapsedSections, entries],
   );
-  const toMenuRow = (sectionId: FontMenuSectionId, entryIndex: number): MenuRow => ({
-    key: `${sectionId}|${getEntryKey(entries[entryIndex])}`,
-    sectionId,
-    entryIndex,
-  });
+  const toMenuRow = (sectionId: FontMenuSectionId, entryIndex: number) =>
+    toMenuRowOf(sectionId, entryIndex, entries);
 
   const selectedIndex = getSelectedFontIndex(fonts, value);
   const selectedEntryIndex = entryIndexByFontIndex[selectedIndex] ?? 0;
@@ -315,17 +252,18 @@ export function FontFamilyPicker({
   const [openRowKey, setOpenRowKey] = useState<string | null>(null);
   const [activeMemberIndex, setActiveMemberIndex] = useState(0);
 
+  const keyState = { activeRowKey, openRowKey, activeMemberIndex };
+  const keyContext: MenuKeyContext = {
+    rows,
+    entries,
+    selectedFontIndex: mixed ? -1 : selectedIndex,
+  };
   const activeRowIndex = activeRowKey === null ? -1 : rows.findIndex((row) => row.key === activeRowKey);
-  const openRow =
-    isOpen && openRowKey !== null ? (rows.find((row) => row.key === openRowKey) ?? null) : null;
-  const openRowEntry = openRow ? entries[openRow.entryIndex] : undefined;
-  const openFamily = openRowEntry?.kind === 'family' ? openRowEntry : null;
+  const openRow = isOpen ? (findRow(rows, openRowKey) ?? null) : null;
+  const openFamily = isOpen ? getOpenFamily(keyState, keyContext) : null;
 
   function getRowDomId(row: MenuRow) {
-    const entry = entries[row.entryIndex];
-    return entry.kind === 'family'
-      ? `${listboxId}-${row.sectionId}-family-${row.entryIndex}`
-      : `${listboxId}-${row.sectionId}-option-${entry.index}`;
+    return getMenuRowDomId(listboxId, row, entries);
   }
 
   function scrollRowIntoView(row: MenuRow | undefined) {
@@ -372,19 +310,13 @@ export function FontFamilyPicker({
       if (!root || !popover) {
         return;
       }
-      const rootRect = root.getBoundingClientRect();
-      const width = Math.min(
-        rootRect.width * MENU_WIDTH_RATIO,
-        window.innerWidth - 2 * MENU_WINDOW_MARGIN,
-      );
-      const top = rootRect.bottom - 1;
-      const chrome = popover.offsetHeight - (scrollerRef.current?.offsetHeight ?? 0);
-      const listRoom = Math.max(
-        MENU_MIN_LIST_HEIGHT,
-        window.innerHeight - top - chrome - MENU_WINDOW_MARGIN,
+      const { left, top, width, listRoom } = placeFontMenu(
+        root.getBoundingClientRect(),
+        popover.offsetHeight - (scrollerRef.current?.offsetHeight ?? 0),
+        { width: window.innerWidth, height: window.innerHeight },
       );
       popover.style.width = `${width}px`;
-      popover.style.left = `${Math.max(MENU_WINDOW_MARGIN, rootRect.right - width)}px`;
+      popover.style.left = `${left}px`;
       popover.style.top = `${top}px`;
       popover.style.setProperty('--font-menu-list-room', `${listRoom}px`);
     }
@@ -478,16 +410,15 @@ export function FontFamilyPicker({
       }
       const rowRect = row.getBoundingClientRect();
       openRowTopRef.current = rowRect.top;
-      const listRect = scroller.getBoundingClientRect();
-      // The menu's own box, border included, is the scrolling list's parent.
-      const menuRect = (scroller.parentElement ?? scroller).getBoundingClientRect();
-      const { width, height } = submenu.getBoundingClientRect();
-      const left = Math.max(SUBMENU_WINDOW_MARGIN, menuRect.left - SUBMENU_GAP - width);
-      const lowestTop = window.innerHeight - height - SUBMENU_WINDOW_MARGIN;
-      // Level with its row, as far as the menu's own edges and the window allow.
-      const top = Math.max(
-        SUBMENU_WINDOW_MARGIN,
-        Math.min(Math.max(rowRect.top, listRect.top), listRect.bottom, lowestTop),
+      const { left, top } = placeFontSubmenu(
+        {
+          row: rowRect,
+          list: scroller.getBoundingClientRect(),
+          // The menu's own box, border included, is the scrolling list's parent.
+          menu: (scroller.parentElement ?? scroller).getBoundingClientRect(),
+          submenu: submenu.getBoundingClientRect(),
+        },
+        { width: window.innerWidth, height: window.innerHeight },
       );
       submenu.style.left = `${left}px`;
       submenu.style.top = `${top}px`;
@@ -522,16 +453,14 @@ export function FontFamilyPicker({
   }
 
   function openSubmenu(row: MenuRow) {
-    const entry = entries[row.entryIndex];
-    if (entry?.kind !== 'family') {
+    const next = openSubmenuState(keyState, row, keyContext);
+    if (!next) {
       return;
     }
     clearSwitchTimer();
-    if (openRowKey !== row.key) {
-      setActiveMemberIndex(getInitialMemberIndex(entry, mixed ? -1 : selectedIndex));
-    }
-    setActiveRowKey(row.key);
-    setOpenRowKey(row.key);
+    setActiveMemberIndex(next.activeMemberIndex);
+    setActiveRowKey(next.activeRowKey);
+    setOpenRowKey(next.openRowKey);
   }
 
   function closePicker(restoreFocus: boolean) {
@@ -613,92 +542,27 @@ export function FontFamilyPicker({
     }
   }
 
-  function moveActiveRow(rowIndex: number) {
-    const nextIndex = Math.max(0, Math.min(rowIndex, rows.length - 1));
-    const row = rows[nextIndex];
-    if (!row) {
-      return;
+  /** Takes the state a key leads to, and does what else it asks for. */
+  function applyMenuKey({ state, effect }: MenuKeyResult) {
+    if (state.openRowKey !== openRowKey) {
+      clearSwitchTimer();
     }
-    setActiveRowKey(row.key);
-    scrollRowIntoView(row);
-  }
-
-  function moveActiveMember(family: FamilyEntry, memberIndex: number) {
-    const nextIndex = Math.max(0, Math.min(memberIndex, family.members.length - 1));
-    setActiveMemberIndex(nextIndex);
-    memberRefs.current[nextIndex]?.scrollIntoView({ block: 'nearest' });
-  }
-
-  /** Keys while a family's submenu is open: they move within it. Returns whether the key was one of them. */
-  function handleSubmenuKey(key: string, family: FamilyEntry): boolean {
-    switch (key) {
-      case 'ArrowDown':
-        moveActiveMember(family, activeMemberIndex + 1);
-        return true;
-      case 'ArrowUp':
-        moveActiveMember(family, activeMemberIndex - 1);
-        return true;
-      case 'Home':
-        moveActiveMember(family, 0);
-        return true;
-      case 'End':
-        moveActiveMember(family, family.members.length - 1);
-        return true;
-      case 'Enter':
-      case ' ': {
-        const member = family.members[activeMemberIndex];
-        if (member) {
-          selectIndex(member.index);
-        }
-        return true;
-      }
-      case 'ArrowRight':
-      case 'Escape':
-        closeSubmenu();
-        return true;
-      case 'ArrowLeft':
-        return true;
-      default:
-        return false;
-    }
-  }
-
-  /** Keys in the menu itself. Returns whether the key was one of them. */
-  function handleMenuKey(key: string): boolean {
-    const activeRow = rows[activeRowIndex];
-    const activeEntry = activeRow ? entries[activeRow.entryIndex] : undefined;
-    switch (key) {
-      case 'ArrowDown':
-        moveActiveRow(activeRowIndex + 1);
-        return true;
-      case 'ArrowUp':
-        moveActiveRow(activeRowIndex - 1);
-        return true;
-      case 'Home':
-        moveActiveRow(0);
-        return true;
-      case 'End':
-        moveActiveRow(rows.length - 1);
-        return true;
-      case 'ArrowLeft':
-        if (!activeRow || activeEntry?.kind !== 'family') {
-          return false;
-        }
-        openSubmenu(activeRow);
-        return true;
-      case 'Enter':
-      case ' ':
-        if (activeRow && activeEntry?.kind === 'family') {
-          openSubmenu(activeRow);
-        } else if (activeEntry?.kind === 'font') {
-          selectIndex(activeEntry.index);
-        }
-        return true;
-      case 'Escape':
+    setActiveRowKey(state.activeRowKey);
+    setOpenRowKey(state.openRowKey);
+    setActiveMemberIndex(state.activeMemberIndex);
+    switch (effect?.kind) {
+      case 'scrollToRow':
+        scrollRowIntoView(findRow(rows, effect.rowKey));
+        break;
+      case 'scrollToMember':
+        memberRefs.current[effect.memberIndex]?.scrollIntoView({ block: 'nearest' });
+        break;
+      case 'select':
+        selectIndex(effect.fontIndex);
+        break;
+      case 'close':
         closePicker(true);
-        return true;
-      default:
-        return false;
+        break;
     }
   }
 
@@ -707,10 +571,11 @@ export function FontFamilyPicker({
       closePicker(false);
       return;
     }
-    const handled = openFamily ? handleSubmenuKey(event.key, openFamily) : handleMenuKey(event.key);
-    if (handled) {
+    const result = menuKey(keyState, event.key, keyContext);
+    if (result) {
       event.preventDefault();
       event.stopPropagation();
+      applyMenuKey(result);
     }
   }
 
@@ -819,7 +684,7 @@ export function FontFamilyPicker({
   const activeMember = openFamily?.members[activeMemberIndex];
   let activeDescendantId: string | undefined;
   if (activeMember) {
-    activeDescendantId = `${listboxId}-member-${activeMember.index}`;
+    activeDescendantId = getMemberDomId(listboxId, activeMember.index);
   } else if (activeRow) {
     activeDescendantId = getRowDomId(activeRow);
   }
@@ -1063,7 +928,7 @@ export function FontFamilyPicker({
                 return (
                   <div
                     key={`${member.option.kind}-${member.option.family}`}
-                    id={`${listboxId}-member-${member.index}`}
+                    id={getMemberDomId(listboxId, member.index)}
                     ref={(element) => {
                       memberRefs.current[memberIndex] = element;
                     }}
