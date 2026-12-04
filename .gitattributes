@@ -22,3 +22,7 @@ src/test/fixtures/documents/** text eol=lf
 # The inspector goldens are written by a test with LF line endings: keep them
 # LF in the working tree, as with snapshots above.
 src/test/fixtures/inspector/** text eol=lf
+
+# The gesture golden table (src/editor/rendering/interaction/gestureGolden.test.ts)
+# is written with LF line endings: keep it LF in every checkout.
+src/editor/rendering/interaction/gestureGolden/*.json text eol=lf

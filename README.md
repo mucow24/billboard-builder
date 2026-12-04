@@ -154,8 +154,8 @@ src/
   editor/
     core/               # Reducer, actions, selectors
     document/           # Types, schema, normalization, defaults
-    geometry/           # Pure geometry shared by rendering, export and the inspector
-    rendering/          # Pixi canvas, geometry, snapping
+    geometry/           # Pure geometry and snapping, shared by rendering, export and the inspector
+    rendering/          # Pixi canvas and pointer interaction
     ui/                 # Toolbar, inspector, layer panel
     input/              # Keyboard and pointer-focus helpers
     generators/         # 9 procedural pattern generators

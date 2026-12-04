@@ -114,7 +114,6 @@ function createBaseItem<TKind extends CanvasLeafKind>(
     rotation: 0,
     scaleX: 1,
     scaleY: 1,
-    zIndex: 0,
     locked: false,
     lockAspectRatio: false,
     hidden: false,

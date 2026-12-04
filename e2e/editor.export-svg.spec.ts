@@ -239,7 +239,7 @@ test.describe('SVG export', () => {
     }));
     const doc = {
       ...createProjectDocument(
-        layers.map((layer, index) =>
+        layers.map((layer) =>
           createTextFixture({
             id: layer.id,
             name: layer.id,
@@ -251,7 +251,6 @@ test.describe('SVG export', () => {
             y: layer.y,
             width: layer.width,
             height: layer.height,
-            zIndex: index + 1,
           }),
         ),
       ),
@@ -402,7 +401,6 @@ test.describe('SVG export', () => {
             y: 40,
             width: 160,
             height: 160,
-            zIndex: index + 1,
           }),
         ),
       ),
@@ -450,14 +448,13 @@ test.describe('SVG export', () => {
     ];
     const doc = {
       ...createProjectDocument(
-        layers.map((layer, index) =>
+        layers.map((layer) =>
           createTextFixture({
             ...layer,
             name: layer.id,
             text: 'AVATAR Toy',
             fontFamily: 'Albertus MT Std',
             fontSize: 120,
-            zIndex: index + 1,
           }),
         ),
       ),
@@ -514,14 +511,13 @@ test.describe('SVG export', () => {
     ];
     const doc = {
       ...createProjectDocument(
-        layers.map((layer, index) =>
+        layers.map((layer) =>
           createTextFixture({
             ...layer,
             name: layer.id,
             text: 'AVATAR Toy',
             fontFamily: 'Albertus MT Std',
             fontSize: 120,
-            zIndex: index + 1,
           }),
         ),
       ),
@@ -601,14 +597,13 @@ test.describe('SVG export', () => {
     ];
     const doc = {
       ...createProjectDocument(
-        layers.map((layer, index) =>
+        layers.map((layer) =>
           createTextFixture({
             ...layer,
             name: layer.id,
             text: 'Hamburg',
             fontFamily: 'Barlow Black',
             fontSize: 120,
-            zIndex: index + 1,
           }),
         ),
       ),
@@ -691,7 +686,6 @@ test.describe('SVG export', () => {
           text: 'Double-click to edit',
           fontFamily: 'Albertus MT Std',
           fontSize: 70,
-          zIndex: 1,
         }),
       ]),
       fonts: [{ family: 'Albertus MT Std', sourceName: 'Albertus MT Std Regular.otf', kind: 'bundled' }],
@@ -834,8 +828,8 @@ test.describe('SVG export', () => {
       { x: 20, tagged: false },
       { x: 520, tagged: true },
     ];
-    const prepared = columns.flatMap((column, columnIndex) =>
-      layers.map(({ lines, emptyLines = [], tagged, ...layer }, index) => {
+    const prepared = columns.flatMap((column) =>
+      layers.map(({ lines, emptyLines = [], tagged, ...layer }) => {
         const id = column.tagged ? `${layer.id}-tagged` : layer.id;
         // The text fixture's line height is 1.1 x the font size.
         const lineHeight = layer.fontSize * 1.1;
@@ -847,7 +841,6 @@ test.describe('SVG export', () => {
             text: column.tagged ? tagged : layer.text,
             x: column.x,
             height: Math.ceil(lines * lineHeight),
-            zIndex: columnIndex * layers.length + index + 1,
           }),
           lineBoxes: Array.from({ length: lines }, (_, line) => ({
             name: `${id}, line ${line + 1}`,
@@ -984,7 +977,7 @@ test.describe('SVG export', () => {
         width: 980,
       },
     ];
-    const prepared = layers.map(({ lines, reach, ...layer }, index) => {
+    const prepared = layers.map(({ lines, reach, ...layer }) => {
       // The text fixture's line height is 1.1 x the font size.
       const lineHeight = layer.fontSize * 1.1;
       return {
@@ -992,7 +985,6 @@ test.describe('SVG export', () => {
           ...layer,
           name: layer.id,
           height: Math.ceil(lines * lineHeight),
-          zIndex: index + 1,
         }),
         lineBoxes: Array.from({ length: lines }, (_, line) => ({
           name: `${layer.id}, line ${line + 1}`,
@@ -1064,7 +1056,7 @@ test.describe('SVG export', () => {
     }));
     const doc = {
       ...createProjectDocument(
-        layers.map(({ cell, id, ...layer }, index) =>
+        layers.map(({ cell, id, ...layer }) =>
           createTextFixture({
             ...layer,
             id,
@@ -1077,7 +1069,6 @@ test.describe('SVG export', () => {
             y: cell.y + 300,
             width: 300,
             height: 140,
-            zIndex: index + 1,
           }),
         ),
       ),

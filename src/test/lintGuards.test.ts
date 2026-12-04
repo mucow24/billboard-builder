@@ -95,7 +95,7 @@ describe('lint guards', { timeout: 60_000 }, () => {
   });
 
   it('reports an import that breaks the layer table', async () => {
-    const code = "import '../rendering/snapping';\n";
+    const code = "import '../rendering/interaction/selectionGeometry';\n";
     expect(await ruleIdsFor(code, 'src/editor/document/documentNormalizer.ts')).toContain('import/no-restricted-paths');
   });
 
@@ -131,6 +131,24 @@ describe('lint guards', { timeout: 60_000 }, () => {
 
   it('reports Pixi imported outside the stage', async () => {
     expect(await ruleIdsFor("import 'pixi.js';\n", 'src/editor/document/documentNormalizer.ts')).toContain('no-restricted-imports');
+  });
+
+  it('reports optional and defaulted parameters, fields and members where they are ruled out, and only there', async () => {
+    const code = [
+      'export function defaulted(x = 1) { return x; }',
+      'export function optional(x?: number) { return x; }',
+      'export function destructured({ x = 1 }: { x: number }) { return x; }',
+      'export interface Members { x?: number; f?(): void }',
+      'export class Fields { x?: number; }',
+      '',
+    ].join('\n');
+    const count = async (filePath: string) =>
+      (await ruleIdsFor(code, filePath)).filter((ruleId) => ruleId === 'no-restricted-syntax').length;
+    expect(await count('src/editor/geometry/transform2d.ts')).toBe(6);
+    expect(await count('src/editor/rendering/stage/overlays/TransformBoxOverlay.tsx')).toBe(6);
+    expect(await count('src/editor/rendering/interaction/imageCropGeometry.ts')).toBe(6);
+    expect(await count('src/editor/rendering/interaction/interactionGeometry.ts')).toBe(0);
+    expect(await count('src/editor/document/documentNormalizer.ts')).toBe(0);
   });
 
   // Blank lines and comments do not count, so a file of exactly the limit

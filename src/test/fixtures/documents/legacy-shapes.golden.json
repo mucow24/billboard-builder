@@ -38,7 +38,6 @@
           "y": 260
         }
       ],
-      "zIndex": 0,
       "secondaryFill": "#f97316",
       "gradientEnabled": false,
       "gradientAngle": 0,
@@ -72,7 +71,6 @@
       "stroke": "#c2410cff",
       "strokeWidth": 0,
       "cornerRadius": 8,
-      "zIndex": 1,
       "secondaryFill": "#f97316",
       "gradientEnabled": false,
       "gradientAngle": 0,
@@ -103,7 +101,6 @@
       "fill": "#22c55e",
       "stroke": "#0369a1ff",
       "strokeWidth": 1,
-      "zIndex": 2,
       "secondaryFill": "#22c55e",
       "gradientEnabled": false,
       "gradientAngle": 0,
@@ -135,7 +132,6 @@
       "stroke": "#6d28d9ff",
       "strokeWidth": 0,
       "sides": 5,
-      "zIndex": 3,
       "secondaryFill": "#a855f7",
       "gradientEnabled": false,
       "gradientAngle": 0,

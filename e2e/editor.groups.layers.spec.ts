@@ -57,7 +57,6 @@ test.describe('editor group layers and inspector flows', () => {
         y: 180,
         width: 200,
         height: 120,
-        zIndex: 0,
       }),
     ]);
 
@@ -81,7 +80,6 @@ test.describe('editor group layers and inspector flows', () => {
         y: 180,
         width: 200,
         height: 120,
-        zIndex: 0,
       }),
       createTextFixture({
         id: 'layers-lock-text',
@@ -89,7 +87,6 @@ test.describe('editor group layers and inspector flows', () => {
         y: 180,
         width: 280,
         height: 84,
-        zIndex: 1,
       }),
     ]);
 
@@ -126,7 +123,6 @@ test.describe('editor group layers and inspector flows', () => {
     const document = createGroupedProjectDocument([
       createImageFixture({
         id: 'layers-image-preview',
-        zIndex: 0,
       }),
     ]);
 
@@ -154,7 +150,6 @@ test.describe('editor group layers and inspector flows', () => {
             y: 180,
             width: 220,
             height: 120,
-            zIndex: 0,
           }),
           createTextFixture({
             id: 'layers-text',
@@ -164,7 +159,6 @@ test.describe('editor group layers and inspector flows', () => {
             width: 240,
             height: 72,
             text: 'Layer group text',
-            zIndex: 1,
           }),
         ],
         {
@@ -232,7 +226,6 @@ test.describe('editor group layers and inspector flows', () => {
             y: 180,
             width: 220,
             height: 132,
-            zIndex: 0,
           }),
           createTextFixture({
             id: 'inspector-text',
@@ -242,7 +235,6 @@ test.describe('editor group layers and inspector flows', () => {
             width: 280,
             height: 84,
             text: 'Inspector text child',
-            zIndex: 1,
           }),
         ],
         {
@@ -259,7 +251,6 @@ test.describe('editor group layers and inspector flows', () => {
         height: 120,
         fill: '#0ea5e9',
         stroke: '#0369a1ff',
-        zIndex: 2,
       }),
     ]);
 
@@ -314,7 +305,6 @@ test.describe('editor group layers and inspector flows', () => {
                 y: 220,
                 width: 180,
                 height: 120,
-                zIndex: 0,
               }),
             ],
             {
@@ -329,7 +319,6 @@ test.describe('editor group layers and inspector flows', () => {
             width: 220,
             height: 72,
             text: 'Outer sibling text',
-            zIndex: 1,
           }),
         ],
         {
@@ -361,7 +350,6 @@ test.describe('editor group layers and inspector flows', () => {
             y: 200,
             width: 200,
             height: 120,
-            zIndex: 0,
           }),
         ],
         {
@@ -394,7 +382,6 @@ test.describe('editor group layers and inspector flows', () => {
             y: 200,
             width: 200,
             height: 120,
-            zIndex: 0,
           }),
           createRectangleFixture({
             id: 'collapse-second-rect',
@@ -404,7 +391,6 @@ test.describe('editor group layers and inspector flows', () => {
             height: 110,
             fill: '#0ea5e9',
             stroke: '#0369a1ff',
-            zIndex: 1,
           }),
         ],
         {
@@ -444,7 +430,6 @@ test.describe('editor group layers and inspector flows', () => {
         y: 100,
         width: 100,
         height: 100,
-        zIndex: 0,
       }),
       createTextFixture({
         id: 'delete-text',
@@ -452,7 +437,6 @@ test.describe('editor group layers and inspector flows', () => {
         y: 100,
         width: 200,
         height: 50,
-        zIndex: 1,
       }),
     ]);
 
@@ -485,7 +469,6 @@ test.describe('editor group layers and inspector flows', () => {
         y: 160,
         width: 140,
         height: 90,
-        zIndex: 0,
       }),
       createGroupNodeFixture(
         [
@@ -495,7 +478,6 @@ test.describe('editor group layers and inspector flows', () => {
             y: 180,
             width: 180,
             height: 120,
-            zIndex: 1,
           }),
         ],
         {
@@ -512,7 +494,6 @@ test.describe('editor group layers and inspector flows', () => {
         height: 110,
         fill: '#0ea5e9',
         stroke: '#0369a1ff',
-        zIndex: 2,
       }),
     ]);
 
@@ -569,7 +550,6 @@ test.describe('editor group layers and inspector flows', () => {
             width: 240,
             height: 80,
             text: 'Child inside group',
-            zIndex: 0,
           }),
         ],
         {
@@ -586,7 +566,6 @@ test.describe('editor group layers and inspector flows', () => {
         height: 120,
         fill: '#0ea5e9',
         stroke: '#0369a1ff',
-        zIndex: 1,
       }),
     ]);
 
@@ -617,7 +596,6 @@ test.describe('editor group layers and inspector flows', () => {
             y: 200,
             width: 200,
             height: 120,
-            zIndex: 0,
           }),
         ],
         {
@@ -663,7 +641,6 @@ test.describe('editor group layers and inspector flows', () => {
             y: 200,
             width: 200,
             height: 120,
-            zIndex: 0,
           }),
         ],
         {
@@ -701,9 +678,9 @@ test.describe('editor group layers and inspector flows', () => {
     // Data order is back-to-front: [A=back, B=middle, C=front]
     // Visual order is front-to-back: [C, B, A]
     const document = createGroupedProjectDocument([
-      createRectangleFixture({ id: 'drag-a', name: 'Alpha', x: 100, y: 100, width: 80, height: 80, zIndex: 0 }),
-      createRectangleFixture({ id: 'drag-b', name: 'Beta', x: 200, y: 100, width: 80, height: 80, zIndex: 1 }),
-      createRectangleFixture({ id: 'drag-c', name: 'Charlie', x: 300, y: 100, width: 80, height: 80, zIndex: 2 }),
+      createRectangleFixture({ id: 'drag-a', name: 'Alpha', x: 100, y: 100, width: 80, height: 80 }),
+      createRectangleFixture({ id: 'drag-b', name: 'Beta', x: 200, y: 100, width: 80, height: 80 }),
+      createRectangleFixture({ id: 'drag-c', name: 'Charlie', x: 300, y: 100, width: 80, height: 80 }),
     ]);
 
     await openFreshEditor(page);
@@ -731,9 +708,9 @@ test.describe('editor group layers and inspector flows', () => {
     const document = createGroupedProjectDocument([
       createGroupNodeFixture(
         [
-          createRectangleFixture({ id: 'child-a', name: 'Child A', x: 100, y: 100, width: 80, height: 80, zIndex: 0 }),
-          createRectangleFixture({ id: 'child-b', name: 'Child B', x: 200, y: 100, width: 80, height: 80, zIndex: 1 }),
-          createRectangleFixture({ id: 'child-c', name: 'Child C', x: 300, y: 100, width: 80, height: 80, zIndex: 2 }),
+          createRectangleFixture({ id: 'child-a', name: 'Child A', x: 100, y: 100, width: 80, height: 80 }),
+          createRectangleFixture({ id: 'child-b', name: 'Child B', x: 200, y: 100, width: 80, height: 80 }),
+          createRectangleFixture({ id: 'child-c', name: 'Child C', x: 300, y: 100, width: 80, height: 80 }),
         ],
         { id: 'reorder-group', name: 'Reorder Group' },
       ),
@@ -763,11 +740,11 @@ test.describe('editor group layers and inspector flows', () => {
     const document = createGroupedProjectDocument([
       createGroupNodeFixture(
         [
-          createRectangleFixture({ id: 'inside-rect', name: 'Inside', x: 100, y: 100, width: 80, height: 80, zIndex: 0 }),
+          createRectangleFixture({ id: 'inside-rect', name: 'Inside', x: 100, y: 100, width: 80, height: 80 }),
         ],
         { id: 'target-group', name: 'Target Group' },
       ),
-      createRectangleFixture({ id: 'outside-rect', name: 'Outside', x: 300, y: 100, width: 80, height: 80, zIndex: 1 }),
+      createRectangleFixture({ id: 'outside-rect', name: 'Outside', x: 300, y: 100, width: 80, height: 80 }),
     ]);
 
     await openFreshEditor(page);
@@ -799,13 +776,13 @@ test.describe('editor group layers and inspector flows', () => {
     const document = createGroupedProjectDocument([
       createGroupNodeFixture(
         [
-          createRectangleFixture({ id: 'escape-rect', name: 'Escape', x: 100, y: 100, width: 80, height: 80, zIndex: 0 }),
-          createRectangleFixture({ id: 'stay-rect', name: 'Stay', x: 200, y: 100, width: 80, height: 80, zIndex: 1 }),
-          createRectangleFixture({ id: 'stay-rect-2', name: 'Stay2', x: 250, y: 100, width: 80, height: 80, zIndex: 2 }),
+          createRectangleFixture({ id: 'escape-rect', name: 'Escape', x: 100, y: 100, width: 80, height: 80 }),
+          createRectangleFixture({ id: 'stay-rect', name: 'Stay', x: 200, y: 100, width: 80, height: 80 }),
+          createRectangleFixture({ id: 'stay-rect-2', name: 'Stay2', x: 250, y: 100, width: 80, height: 80 }),
         ],
         { id: 'source-group', name: 'Source Group' },
       ),
-      createRectangleFixture({ id: 'bottom-rect', name: 'Bottom', x: 300, y: 100, width: 80, height: 80, zIndex: 3 }),
+      createRectangleFixture({ id: 'bottom-rect', name: 'Bottom', x: 300, y: 100, width: 80, height: 80 }),
     ]);
 
     await openFreshEditor(page);
@@ -830,15 +807,15 @@ test.describe('editor group layers and inspector flows', () => {
 
   test('drags a flat item past an expanded group with children', async ({ page }) => {
     const document = createGroupedProjectDocument([
-      createRectangleFixture({ id: 'top-rect', name: 'Top', x: 100, y: 100, width: 80, height: 80, zIndex: 0 }),
+      createRectangleFixture({ id: 'top-rect', name: 'Top', x: 100, y: 100, width: 80, height: 80 }),
       createGroupNodeFixture(
         [
-          createRectangleFixture({ id: 'g-child-a', name: 'GChild A', x: 200, y: 100, width: 80, height: 80, zIndex: 1 }),
-          createRectangleFixture({ id: 'g-child-b', name: 'GChild B', x: 300, y: 100, width: 80, height: 80, zIndex: 2 }),
+          createRectangleFixture({ id: 'g-child-a', name: 'GChild A', x: 200, y: 100, width: 80, height: 80 }),
+          createRectangleFixture({ id: 'g-child-b', name: 'GChild B', x: 300, y: 100, width: 80, height: 80 }),
         ],
         { id: 'middle-group', name: 'Middle Group' },
       ),
-      createRectangleFixture({ id: 'bot-rect', name: 'Bot', x: 400, y: 100, width: 80, height: 80, zIndex: 3 }),
+      createRectangleFixture({ id: 'bot-rect', name: 'Bot', x: 400, y: 100, width: 80, height: 80 }),
     ]);
 
     await openFreshEditor(page);

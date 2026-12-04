@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { fontEntriesForFile } from '../document/fontEntries';
 import {
-  fontEntriesForFile,
   parseFontSourceName,
   toFontReference,
 } from './fontModel';

@@ -46,8 +46,7 @@
         "stripeGlow": 0,
         "seedOverride": null,
         "stripeCentered": true
-      },
-      "zIndex": 0
+      }
     },
     {
       "id": "bands-decimal",
@@ -88,8 +87,7 @@
         "stripeGlow": 0.14,
         "seedOverride": 0,
         "stripeCentered": true
-      },
-      "zIndex": 1
+      }
     },
     {
       "id": "burst-decimal",
@@ -125,8 +123,7 @@
         "offsetX": 0,
         "offsetY": 0,
         "rotation": 0
-      },
-      "zIndex": 2
+      }
     },
     {
       "id": "zigzags-lower",
@@ -161,8 +158,7 @@
         "thickness": 0,
         "opacity": 0,
         "seedOverride": null
-      },
-      "zIndex": 3
+      }
     },
     {
       "id": "zigzags-decimal",
@@ -197,8 +193,7 @@
         "thickness": 8,
         "opacity": 0.85,
         "seedOverride": null
-      },
-      "zIndex": 4
+      }
     },
     {
       "id": "flatgrid-lower",
@@ -233,8 +228,7 @@
         "offsetX": -3.5,
         "offsetY": 1000000,
         "rotation": 0
-      },
-      "zIndex": 5
+      }
     },
     {
       "id": "perspective-lower",
@@ -270,8 +264,7 @@
         "thickness": 0,
         "perspectiveThicknessFalloff": 0,
         "perspectiveRows": 0
-      },
-      "zIndex": 6
+      }
     },
     {
       "id": "perspective-decimal",
@@ -307,8 +300,7 @@
         "thickness": 2,
         "perspectiveThicknessFalloff": 0.5,
         "perspectiveRows": 0
-      },
-      "zIndex": 7
+      }
     },
     {
       "id": "scanlines-decimal",
@@ -340,8 +332,7 @@
         "opacity": 1,
         "scanlineHeight": 3,
         "scanlineSpacing": 2
-      },
-      "zIndex": 8
+      }
     },
     {
       "id": "scanlines-lower",
@@ -373,8 +364,7 @@
         "opacity": 0,
         "scanlineHeight": 1,
         "scanlineSpacing": 0
-      },
-      "zIndex": 9
+      }
     },
     {
       "id": "noise-lower",
@@ -404,8 +394,7 @@
         "generatorType": "noise",
         "intensity": 0,
         "seedOverride": null
-      },
-      "zIndex": 10
+      }
     },
     {
       "id": "vignette-lower",
@@ -434,8 +423,7 @@
       "generatorParams": {
         "generatorType": "vignette",
         "intensity": 0
-      },
-      "zIndex": 11
+      }
     },
     {
       "id": "shapes-lower",
@@ -481,8 +469,7 @@
         "shapeOutline": 0,
         "shapeMix": 0,
         "seedOverride": null
-      },
-      "zIndex": 12
+      }
     },
     {
       "id": "shapes-decimal",
@@ -528,8 +515,7 @@
         "shapeOutline": 6,
         "shapeMix": 0.7,
         "seedOverride": null
-      },
-      "zIndex": 13
+      }
     }
   ],
   "fonts": []

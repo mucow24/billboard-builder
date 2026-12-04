@@ -44,8 +44,8 @@ describe('TextInput history', () => {
     const user = userEvent.setup();
     const text = createTextItem({ text: 'Hi' });
     const store = useEditorStore.getState();
-    store.dispatch({ type: 'add_node', item: text });
-    store.applyTransaction([{ family: 'selection', command: { type: 'select_nodes', nodeIds: [text.id] } }]);
+    store.dispatch({ type: 'insert_nodes', nodes: [text] });
+    store.dispatch({ type: 'transaction', actions: [{ type: 'select_nodes', nodeIds: [text.id] }] });
     const before = useEditorStore.getState().editor.history.past.length;
 
     render(<WiredInspector />);

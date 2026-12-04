@@ -47,7 +47,6 @@ function boldWeightDocument() {
         createTextFixture({
           id: `bold-weight-${index}`,
           name: entry.id,
-          zIndex: index + 1,
           text: entry.text,
           fontFamily: entry.fontFamily,
           fontWeight: entry.fontWeight,

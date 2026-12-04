@@ -18,8 +18,8 @@ describe('LayersInspectorTab', () => {
     const user = userEvent.setup();
     const onSelectNode = vi.fn();
     const onDeleteNode = vi.fn();
-    const backItem = createRectangleItem({ zIndex: 0 });
-    const frontItem = createTextItem({ zIndex: 1 });
+    const backItem = createRectangleItem();
+    const frontItem = createTextItem();
 
     render(
       <LayersInspectorTab
@@ -260,7 +260,7 @@ describe('LayersInspectorTab', () => {
     const child = createRectangleItem({ id: 'child-1' });
     const group = createGroupNode([child], 'Hero Group');
     group.id = 'group-1';
-    const topLevelItem = createTextItem({ zIndex: 1 });
+    const topLevelItem = createTextItem();
 
     render(
       <LayersInspectorTab
@@ -489,9 +489,9 @@ describe('LayersInspectorTab', () => {
   it('moves the row whose grip has Alt+Arrow, not the selection, and keeps the key from the canvas (#44)', () => {
     const onReorder = vi.fn();
     const onDocumentKeyDown = vi.fn();
-    const back = createRectangleItem({ name: 'Back', zIndex: 0 });
-    const middle = createRectangleItem({ name: 'Middle', zIndex: 1 });
-    const front = createRectangleItem({ name: 'Front', zIndex: 2 });
+    const back = createRectangleItem({ name: 'Back' });
+    const middle = createRectangleItem({ name: 'Middle' });
+    const front = createRectangleItem({ name: 'Front' });
 
     render(
       <LayersInspectorTab

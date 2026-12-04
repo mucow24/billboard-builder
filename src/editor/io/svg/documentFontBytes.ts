@@ -4,8 +4,8 @@ import type {
   TextCanvasItem,
   UploadedFont,
 } from '../../document/documentTypes';
-import { drawnFontOf } from '../../fonts/boldWeight';
-import { EMOJI_FALLBACK_FAMILY } from '../../fonts/emojiFallback';
+import { drawnFontOf } from '../../document/boldWeight';
+import { EMOJI_FALLBACK_FAMILY } from '../../document/emojiFallbackFamily';
 import { toFontReference } from '../../fonts/fontModel';
 import { findFontForVariant } from '../../fonts/fontRegistry';
 import { getRenderableCombinedFontStyle } from '../../fonts/fontStyles';

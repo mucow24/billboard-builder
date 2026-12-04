@@ -3,11 +3,11 @@ import { Graphics, Rectangle } from 'pixi.js';
 import type { FederatedPointerEvent } from 'pixi.js';
 
 import type { ImageCanvasItem } from '../../document/documentTypes';
+import { getSelectionOutlinePoints } from '../interaction/interactionGeometry';
 import {
-  getSelectionOutlinePoints,
   RESIZE_HANDLE_NAMES,
   type ResizeHandle,
-} from '../interactionGeometry';
+} from '../../geometry/handles';
 import { type Point } from '../../geometry/transform2d';
 import { getRenderBox } from '../../geometry/renderBox';
 

@@ -7,7 +7,7 @@ import type {
   DocumentFontReference,
   UploadedFont,
 } from '../../document/documentTypes';
-import { isEmojiFallbackFamily } from '../../fonts/emojiFallback';
+import { isEmojiFallbackFamily } from '../../document/emojiFallbackFamily';
 import type { FontOption } from '../FontFamilyPicker';
 
 export function formatDisplayedNumber(value: number, digits = 1): string {

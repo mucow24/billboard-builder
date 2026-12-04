@@ -15,8 +15,8 @@ function renderController(setErrorMessage = vi.fn(), options: { strict?: boolean
   return renderHook(
     () =>
       useFavoritesController({
-        applyTransaction: vi.fn(),
         availableFonts: [],
+        dispatch: vi.fn(),
         document: { ...createDefaultProjectDocument(), nodes: [rectangle] },
         registerAvailableFont: vi.fn(),
         selectedNodeIds: [rectangle.id],

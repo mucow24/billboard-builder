@@ -116,7 +116,6 @@ test.describe('PNG export over a transparent background', () => {
         height: 200,
         fill: '#ff00ff',
         opacity: 0.5,
-        zIndex: 0,
       }),
       // Antialiased edge.
       createEllipseFixture({
@@ -127,7 +126,6 @@ test.describe('PNG export over a transparent background', () => {
         width: 240,
         height: 200,
         fill: '#00ff00',
-        zIndex: 1,
       }),
       // A halo that fades through every alpha level.
       createRectangleFixture({
@@ -139,7 +137,6 @@ test.describe('PNG export over a transparent background', () => {
         height: 240,
         fill: '#0000ff',
         blurRadius: 6,
-        zIndex: 2,
       }),
       // A translucent, soft drop shadow next to the opaque item casting it.
       createRectangleFixture({
@@ -151,7 +148,6 @@ test.describe('PNG export over a transparent background', () => {
         height: 200,
         fill: '#ff0000',
         shadow: { color: '#00ffff', blur: 0, offsetX: 60, offsetY: 60, opacity: 0.5 },
-        zIndex: 3,
       }),
     ];
 

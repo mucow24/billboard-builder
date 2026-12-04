@@ -77,8 +77,8 @@ test.describe('group resize through the selection frame', () => {
     await uploadProject(
       page,
       createProjectDocument([
-        createRectangleFixture({ id: 'first', x: 150, y: 150, width: 200, height: 150, zIndex: 0 }),
-        createRectangleFixture({ id: 'second', x: 450, y: 250, width: 200, height: 150, zIndex: 1 }),
+        createRectangleFixture({ id: 'first', x: 150, y: 150, width: 200, height: 150 }),
+        createRectangleFixture({ id: 'second', x: 450, y: 250, width: 200, height: 150 }),
       ]),
       'group-resize-grab-offset.json',
     );
@@ -143,8 +143,8 @@ test.describe('group resize through the selection frame', () => {
     await uploadProject(
       page,
       createProjectDocument([
-        createRectangleFixture({ id: 'upper', x: 300, y: 300, width: 300, height: 100, zIndex: 0 }),
-        createRectangleFixture({ id: 'lower', x: 300, y: 500, width: 300, height: 100, zIndex: 1 }),
+        createRectangleFixture({ id: 'upper', x: 300, y: 300, width: 300, height: 100 }),
+        createRectangleFixture({ id: 'lower', x: 300, y: 500, width: 300, height: 100 }),
       ]),
       'rotated-group-resize-grab-offset.json',
     );
@@ -193,8 +193,8 @@ test.describe('group resize through the selection frame', () => {
     await uploadProject(
       page,
       createProjectDocument([
-        createRectangleFixture({ id: 'upper', x: 300, y: 300, width: 300, height: 100, zIndex: 0 }),
-        createRectangleFixture({ id: 'lower', x: 300, y: 500, width: 300, height: 100, zIndex: 1 }),
+        createRectangleFixture({ id: 'upper', x: 300, y: 300, width: 300, height: 100 }),
+        createRectangleFixture({ id: 'lower', x: 300, y: 500, width: 300, height: 100 }),
       ]),
       'rotated-group-resize-flip.json',
     );

@@ -56,7 +56,6 @@ function layer(index: number, name: string, overrides: Record<string, unknown>):
     item: createTextFixture({
       id: `late-font-layer-${index}`,
       name,
-      zIndex: index + 1,
       x: cell.x + 120,
       y: cell.y + 60,
       width: 240,

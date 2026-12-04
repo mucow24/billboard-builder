@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { refreshSetAside, reportFailure } from './appStatus';
 import { restoreUploadedFontsForReferences } from './uploadedFontPersistence';
 import type { DocumentFontReference, UploadedFont } from '../editor/document/documentTypes';
-import { splitFontFamilyVariant } from '../editor/fonts/fontFamilyGroups';
+import { splitFontFamilyVariant } from '../editor/document/fontFamilyVariant';
 import { toFontReference } from '../editor/fonts/fontModel';
 import {
   loadFavoriteFonts,

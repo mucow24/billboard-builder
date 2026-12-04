@@ -34,17 +34,6 @@ export const layerTable = {
 // only shrink: src/test/lintGuards.test.ts fails when an entry no longer
 // excuses an import, so the step that removes an import removes its entry.
 export const layerDebt = {
-  generators: [
-    'document/documentTypes.ts', // TEMPORARY until B2: every generator, index.ts, useGeneratorCanvas.ts and two tests.
-    'document/documentDefaults.ts', // TEMPORARY until B2: useGeneratorCanvas.test.tsx.
-  ],
-  document: [
-    'fonts/boldWeight.ts', // TEMPORARY until B2: documentNormalizer.ts and favoriteLibrary.ts.
-  ],
-  core: [
-    'fonts/boldWeight.ts', // TEMPORARY until B2: editorReducer.ts.
-    'fonts/fontModel.ts', // TEMPORARY until B2: editorReducer.ts.
-  ],
   fonts: [
     'io/svg/glyphOutline.ts', // TEMPORARY until A3: emojiKeycapFont.test.ts moves to text with glyphOutline.
     'ui/inspector/inspectorModel.ts', // TEMPORARY until B6: fontModel.test.ts reads the font list from ui.
@@ -104,6 +93,10 @@ export const documentListenerSelectors = [
   "CallExpression[callee.property.name='addEventListener'][callee.object.name='document']",
   "CallExpression[callee.property.name='addEventListener'][callee.object.property.name='document']",
 ];
+const documentListenerBan = documentListenerSelectors.map((selector) => ({
+  selector,
+  message: 'Listen on the document only through the popover hooks in src/editor/ui/popover.',
+}));
 
 // A committed .only would silently skip every other test: Vitest's it.only
 // and describe.only, Playwright's test.only and test.describe.only alike.
@@ -140,11 +133,32 @@ export const sizeLimits = [
 export const sizeDebt = [
   'src/editor/ui/GoogleFontImportDialog.tsx', // 361 of 300. TEMPORARY until 5.3: D6 moved three components out; the dialog itself needs a real split.
   'src/editor/rendering/stage/PixiItemLayer.tsx', // 1,170 of 500. TEMPORARY until 4.2.
-  'src/editor/rendering/stage/PixiSelectionOverlay.tsx', // 711 of 500. TEMPORARY until 5.3.
   'src/editor/rendering/stage/canvasTestApi.ts', // 534 of 500. TEMPORARY until C5.
-  'src/editor/rendering/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.
-  'src/editor/rendering/interactionGeometry.test.ts', // 1,241 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
+  'src/editor/rendering/interaction/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.
+  'src/editor/rendering/interaction/interactionGeometry.test.ts', // 1,213 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
 ];
+
+// The directories where no parameter, destructured field or member is
+// optional or defaulted, each from the step of the plan to A that created or
+// rewrote it: geometry and the stage's overlays from E4; crop mode's geometry
+// from E5, which moved snapping into geometry and rewrote crop's snapping, until
+// the rule covers the whole of interaction/.
+export const requiredParameterDirectories = [
+  'src/editor/geometry/**/*.{ts,tsx}',
+  'src/editor/rendering/stage/overlays/**/*.{ts,tsx}',
+  'src/editor/rendering/interaction/imageCropGeometry.ts',
+];
+
+const requiredParameterMessage =
+  'Make it required: a caller passes every value it means, so no parameter, field or member here is optional or defaulted.';
+const requiredParameterGuards = [
+  ':function > AssignmentPattern',
+  ':function > ObjectPattern AssignmentPattern',
+  'Identifier[optional=true]',
+  'TSPropertySignature[optional=true]',
+  'TSMethodSignature[optional=true]',
+  'PropertyDefinition[optional=true]',
+].map((selector) => ({ selector, message: requiredParameterMessage }));
 
 export function sizeLimitConfigs({ exemptions = sizeDebt } = {}) {
   return sizeLimits.map(({ files, ignores = [], max }) => ({
@@ -275,14 +289,27 @@ export default tseslint.config(
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/**/*.test.{ts,tsx}', 'src/editor/ui/popover/**', ...documentListenerDebt],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        ...testHygieneSyntax,
-        ...documentListenerSelectors.map((selector) => ({
-          selector,
-          message: 'Listen on the document only through the popover hooks in src/editor/ui/popover.',
-        })),
-      ],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...documentListenerBan],
+    },
+  },
+  {
+    // Every caller says what it means: no parameter, destructured field or
+    // member may be optional or have a default. On for each directory from
+    // the step that creates or rewrites it. A later block replaces a rule's
+    // options rather than adding to them, so this one repeats the guards
+    // above: the test hygiene, and for files that are not tests the
+    // document-listener ban.
+    files: requiredParameterDirectories,
+    ignores: ['src/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...documentListenerBan, ...requiredParameterGuards],
+    },
+  },
+  {
+    // The tests in those directories: an inner list of globs means all of them.
+    files: requiredParameterDirectories.map((directory) => [directory, 'src/**/*.test.{ts,tsx}']),
+    rules: {
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...requiredParameterGuards],
     },
   },
   {
