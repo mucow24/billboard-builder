@@ -185,6 +185,8 @@ export default tseslint.config(
       'playwright-report',
       'test-results',
       'tmp',
+      // Spike records, frozen as they were measured: in no tsconfig, not checked.
+      'docs/spikes/**',
     ],
   },
   {

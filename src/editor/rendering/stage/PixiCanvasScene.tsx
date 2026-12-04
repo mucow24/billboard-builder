@@ -1,7 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Application, extend, type ApplicationRef } from '@pixi/react';
 import { Container, Graphics, Rectangle, Sprite, Text, TextureSource, TilingSprite } from 'pixi.js';
-import type { Container as PixiContainer, FederatedPointerEvent, FederatedWheelEvent } from 'pixi.js';
+import type { Container as PixiContainer, FederatedPointerEvent } from 'pixi.js';
 
 import type {
   CanvasItem,
@@ -25,6 +25,7 @@ import { useExportCapture } from './exportCapture';
 import { useRendererStats } from './rendererStats';
 import { trackPresses, type ItemPress } from './itemDoubleClick';
 import { useWheelKeptFromPage } from './keepWheelFromPage';
+import { useBubblePhaseHandler } from './useBubblePhaseHandler';
 import { PixiHoverOutline, PixiSelectionOverlay } from './PixiSelectionOverlay';
 import type { HoverOutline } from './hoverOutline';
 import { BACKDROP_SIZE, CANVAS_SURFACE_FILL } from './renderConstants';
@@ -224,40 +225,11 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
     useEffect(() => trackPresses(window, lastClickRef, pressSerialRef), []);
     useWheelKeptFromPage(appRef, rendererReady);
 
-    // --- Federated event wrappers -------------------------------------------
-    // @pixi/react sets event handlers as `container.onwheel = fn` properties.
-    // PixiJS calls these properties during ALL propagation phases (capture,
-    // at-target, bubble).  When the cursor is over a child display object the
-    // handler fires twice — once in capture and once in bubble.  Skip the
-    // capture phase so every handler fires exactly once.
-    const handleMouseDown = useCallback(
-      (e: FederatedPointerEvent) => {
-        if (e.eventPhase === e.CAPTURING_PHASE) return;
-        onStageMouseDown(normalizePixiEvent(e));
-      },
-      [onStageMouseDown],
-    );
-    const handleMouseMove = useCallback(
-      (e: FederatedPointerEvent) => {
-        if (e.eventPhase === e.CAPTURING_PHASE) return;
-        onStageMouseMove(normalizePixiEvent(e));
-      },
-      [onStageMouseMove],
-    );
-    const handleMouseUp = useCallback(
-      (e: FederatedPointerEvent) => {
-        if (e.eventPhase === e.CAPTURING_PHASE) return;
-        onStageMouseUp(normalizePixiEvent(e));
-      },
-      [onStageMouseUp],
-    );
-    const handleWheel = useCallback(
-      (e: FederatedWheelEvent) => {
-        if (e.eventPhase === e.CAPTURING_PHASE) return;
-        onStageWheel(normalizePixiEvent(e));
-      },
-      [onStageWheel],
-    );
+    // --- Federated event wrappers (see `useBubblePhaseHandler`) -------------
+    const handleMouseDown = useBubblePhaseHandler(onStageMouseDown);
+    const handleMouseMove = useBubblePhaseHandler(onStageMouseMove);
+    const handleMouseUp = useBubblePhaseHandler(onStageMouseUp);
+    const handleWheel = useBubblePhaseHandler(onStageWheel);
     // A press on an item under another tool than Select is the canvas's:
     // the stage handler gets it as a press on the canvas surface.
     const handleItemCanvasPress = useCallback(
