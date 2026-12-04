@@ -15,7 +15,7 @@ import { getErrorMessage } from './errorUtils';
 /*
  * Bringing images in and getting the canvas out as a file: each works on the
  * document in the editor as it is when called. Opening, starting and saving
- * documents is the library's business: `useDocumentLibraryController`. Each
+ * documents is the library's business: `documentLibrary`. Each
  * clears the app's error message as it begins and shows its own failure there.
  */
 

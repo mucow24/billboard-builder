@@ -3,6 +3,21 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CanvasRendererHandle } from './editor/rendering/renderer/canvasRendererTypes';
 
 import { clearError, reportFailure, useAppStatus } from './app/appStatus';
+import {
+  answerLeaveRequest,
+  copyDocument,
+  deleteLibraryDocument,
+  duplicateLibraryDocument,
+  exportLibraryDocument,
+  importProjectFile,
+  loadLibraryPreviews,
+  newDocument,
+  openLibraryDocument,
+  renameLibraryDocument,
+  revertDocument,
+  saveDocument,
+} from './app/documentLibrary';
+import { useDocumentLibrarySession } from './app/documentLibrarySession';
 import { EditorErrorBoundary } from './app/EditorErrorBoundary';
 import { readEditorRuntimeFlags } from './app/editorRuntimeFlags';
 import { copyPngToClipboard, exportPng, exportSvg, importImageFiles, saveToJson } from './app/fileActions';
@@ -27,6 +42,7 @@ import { PropertiesPanel } from './editor/ui/PropertiesPanel';
 import { createGeneratorItem } from './editor/document/documentDefaults';
 import { FontImportProvider } from './editor/ui/FontImportContext';
 import { FontMenuProvider } from './editor/ui/FontMenuContext';
+import { hasUnsavedChanges as differsFromSaved } from './editor/document/documentComparison';
 import type { GuideLine } from './editor/document/documentTypes';
 import {
   canGroupNodes,
@@ -99,19 +115,22 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
   const importFontFromFile = useCallback(() => fontInputRef.current?.click(), []);
   const openGoogleFontDialog = useCallback(() => setGoogleFontDialogOpen(true), []);
   const closeGoogleFontDialog = useCallback(() => setGoogleFontDialogOpen(false), []);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const openLibrary = useCallback(() => {
+    setLibraryOpen(true);
+    loadLibraryPreviews().catch(reportFailure('Failed to read the library previews'));
+  }, []);
+  const closeLibrary = useCallback(() => setLibraryOpen(false), []);
   const uncaughtError = useAppStatus((status) => status.uncaughtError);
+  const savedDocument = useDocumentLibrarySession((session) => session.savedDocument);
+  const libraryEntries = useDocumentLibrarySession((session) => session.entries);
+  const libraryEntriesKnown = useDocumentLibrarySession((session) => session.entriesKnown);
+  const libraryPreviews = useDocumentLibrarySession((session) => session.previews);
+  const libraryBusy = useDocumentLibrarySession((session) => session.busy);
+  const leaveRequest = useDocumentLibrarySession((session) => session.leaveRequest);
 
   const {
     actions: {
-      answerLeavePrompt,
-      closeLibrary,
-      deleteLibraryDocument,
-      duplicateLibraryDocument,
-      exportLibraryDocument,
-      handleRevert,
-      openLibrary,
-      openLibraryDocument,
-      renameLibraryDocument,
       deleteFavorite,
       deleteNode,
       deleteSelectedNodes,
@@ -122,11 +141,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
       reorderFavorite,
       dispatch,
       groupSelectedNodes,
-      handleMakeCopy,
-      handleNewProject,
-      handleOpenProject,
       clearPendingCollapsedGroupIds,
-      handleSave,
       moveNode,
       redo,
       reorderSelectedNode,
@@ -151,21 +166,13 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
       autosaveHeldBy,
       availableFonts,
       canRedo,
-      canRevert,
       canUndo,
       document,
       documentId,
       errorMessage,
       favoriteFontNames,
-      hasUnsavedChanges,
       inspectorPanel: { tab: inspectorTab, collapsed: panelCollapsed },
       layerRows,
-      leavePrompt,
-      libraryBusy,
-      libraryEntries,
-      libraryEntriesKnown,
-      libraryOpen,
-      libraryPreviews,
       missingFontFamilies,
       pendingCollapsedGroupIds,
       selectedGroup,
@@ -177,10 +184,14 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
       setAsideRecords,
     },
   } = useEditorController({
-    dialogOpen: googleFontDialogOpen && googleFontsApiKey !== null,
+    dialogOpen: libraryOpen || (googleFontDialogOpen && googleFontsApiKey !== null),
     fontsReady,
     getRendererHandle,
   });
+
+  // The name of the open document is not part of its unsaved changes.
+  const hasUnsavedChanges = useMemo(() => differsFromSaved(document, savedDocument), [document, savedDocument]);
+  const canRevert = hasUnsavedChanges && savedDocument !== null;
 
   // The selection the store's group and reorder actions work on: the toolbar
   // enables their buttons from it, so a button and its shortcut agree.
@@ -322,14 +333,20 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
             onGroup={groupSelectedNodes}
             onLoadFromJson={() => openInputRef.current?.click()}
             onLoadFromLibrary={openLibrary}
-            onMakeCopy={handleMakeCopy}
+            onMakeCopy={() => {
+              copyDocument().catch(reportFailure('Failed to make a copy of the canvas'));
+            }}
             onNewProject={() => {
-              handleNewProject().catch(reportFailure('Failed to start a new canvas'));
+              newDocument().catch(reportFailure('Failed to start a new canvas'));
             }}
             onRedo={redo}
             onReorder={reorderSelectedNode}
-            onRevert={handleRevert}
-            onSave={handleSave}
+            onRevert={() => {
+              revertDocument().catch(reportFailure('Failed to revert the canvas'));
+            }}
+            onSave={() => {
+              saveDocument().catch(reportFailure('Failed to save the canvas'));
+            }}
             onSaveFavorite={() => {
               saveSelectionAsFavorite()
                 .then((saved) => {
@@ -520,12 +537,12 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
         />
       ) : null}
       {libraryBusy ? <div className="library-busy-overlay" aria-hidden="true" /> : null}
-      {leavePrompt ? (
+      {leaveRequest ? (
         <UnsavedChangesDialog
-          canvasName={leavePrompt.documentName}
-          neverSaved={leavePrompt.neverSaved}
-          forCopy={leavePrompt.forCopy}
-          onAnswer={answerLeavePrompt}
+          canvasName={leaveRequest.documentName}
+          neverSaved={leaveRequest.neverSaved}
+          forCopy={leaveRequest.forCopy}
+          onAnswer={answerLeaveRequest}
         />
       ) : null}
 
@@ -558,7 +575,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
         type="file"
         accept="application/json,.json"
         onChange={(event) => {
-          handleOpenProject(event.target.files).catch(reportFailure('Failed to open project'));
+          importProjectFile(event.target.files).catch(reportFailure('Failed to open project'));
           event.currentTarget.value = '';
         }}
       />

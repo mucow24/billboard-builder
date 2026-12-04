@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { copyPngToClipboard, exportPng, importImageFiles, saveToJson } from './fileActions';
 import { uploadFont } from './fontActions';
+import { answerLeaveRequest, importProjectFile, newDocument } from './documentLibrary';
+import { useDocumentLibrarySession } from './documentLibrarySession';
 import { useEditorController } from './useEditorController';
 import { useEditorStartup } from './useEditorStartup';
 import type { CanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
@@ -120,18 +122,16 @@ vi.mock(import('../editor/fonts/browserFontLoader'), async () => {
 const getRendererHandle = () => null;
 
 /** Canvas > New on a canvas with unsaved changes, answering the question with Discard. */
-async function startNewCanvasDiscardingChanges(result: {
-  current: ReturnType<typeof useEditorController>;
-}) {
-  let started: Promise<void> = Promise.resolve();
+async function startNewCanvasDiscardingChanges() {
+  let started: Promise<boolean> = Promise.resolve(false);
   act(() => {
-    started = result.current.actions.handleNewProject();
+    started = newDocument();
   });
   await waitFor(() => {
-    expect(result.current.state.leavePrompt).not.toBeNull();
+    expect(useDocumentLibrarySession.getState().leaveRequest).not.toBeNull();
   });
   await act(async () => {
-    result.current.actions.answerLeavePrompt('discard');
+    answerLeaveRequest('discard');
     await started;
   });
 }
@@ -202,7 +202,6 @@ describe('useEditorController', () => {
 
     expect(result.current.state.selectedItem?.id).toBe(rectangleItem.id);
     expect(result.current.state.canUndo).toBe(true);
-    expect(typeof result.current.actions.handleNewProject).toBe('function');
   });
 
   it('imports uploaded images and clears any prior error state', async () => {
@@ -262,7 +261,7 @@ describe('useEditorController', () => {
     });
 
     await act(async () => {
-      await result.current.actions.handleOpenProject(makeFileList(projectFile));
+      await importProjectFile(makeFileList(projectFile));
     });
     await waitFor(() => {
       expect(result.current.state.errorMessage).toBe('Failed to open project: project nope');
@@ -342,20 +341,20 @@ describe('useEditorController', () => {
     // The canvas has unsaved changes by now: opening a file over it asks first.
     let opened: Promise<boolean> = Promise.resolve(false);
     act(() => {
-      opened = result.current.actions.handleOpenProject(makeFileList(new File(['{}'], 'project.json')));
+      opened = importProjectFile(makeFileList(new File(['{}'], 'project.json')));
     });
     await waitFor(() => {
-      expect(result.current.state.leavePrompt).toEqual({
+      expect(useDocumentLibrarySession.getState().leaveRequest).toEqual({
         documentName: 'Untitled canvas',
         neverSaved: true,
         forCopy: false,
       });
     });
     await act(async () => {
-      result.current.actions.answerLeavePrompt('discard');
+      answerLeaveRequest('discard');
       await opened;
     });
-    expect(result.current.state.leavePrompt).toBeNull();
+    expect(useDocumentLibrarySession.getState().leaveRequest).toBeNull();
     mockCopyCanvasToClipboard.mockResolvedValue(undefined);
     let clipboardOk: boolean | undefined;
     let clipboardNoHandle: boolean | undefined;
@@ -602,7 +601,7 @@ describe('useEditorController', () => {
     await act(async () => {
       await result.current.actions.saveSelectionAsFavorite();
     });
-    await startNewCanvasDiscardingChanges(result);
+    await startNewCanvasDiscardingChanges();
 
     const savedFavoriteId = result.current.state.favorites[0]!.id;
 
@@ -943,7 +942,7 @@ describe('useEditorController', () => {
       await act(async () => {
         await result.current.actions.saveSelectionAsFavorite();
       });
-      await startNewCanvasDiscardingChanges(result);
+      await startNewCanvasDiscardingChanges();
       const favorite = result.current.state.favorites[0]!;
       expect(favorite.fonts).toEqual([boldReference, regularReference]);
       expect(result.current.state.document.fonts).toEqual([]);

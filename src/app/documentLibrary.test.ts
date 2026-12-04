@@ -1,13 +1,11 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetAppStatus, useAppStatus } from './appStatus';
-import { useDocumentLibrarySession } from './documentLibrarySession';
-import {
-  nameForCopy,
-  useDocumentLibraryController,
-  type LeaveChoice,
-} from './useDocumentLibraryController';
+import * as library from './documentLibrary';
+import { answerLeaveRequest, nameForCopy, startDocumentLibrary } from './documentLibrary';
+import { useDocumentLibrarySession, type LeaveChoice, type LeaveRequest } from './documentLibrarySession';
+import { hasUnsavedChanges } from '../editor/document/documentComparison';
 import {
   createDefaultProjectDocument,
   createRectangleItem,
@@ -34,12 +32,33 @@ vi.mock(import('../editor/io/projectFile'), () => ({
 
 const capturePreview = vi.fn(async (): Promise<string | null> => 'data:image/png;base64,PREVIEW');
 /** The user's answer when asked what to do with unsaved changes. "Save" unless a test says otherwise. */
-const confirmLeave = vi.fn(async (): Promise<LeaveChoice> => 'save');
+const confirmLeave = vi.fn<(request: LeaveRequest) => Promise<LeaveChoice>>(async () => 'save');
 
-function renderController() {
-  return renderHook(() => {
-    const document = useEditorStore((state) => state.editor.document);
-    return useDocumentLibraryController({ document, capturePreview, confirmLeave });
+/** What the library shows of itself: the session store, and whether the document in the editor differs from its saved version. */
+function libraryState() {
+  const session = useDocumentLibrarySession.getState();
+  const unsaved = hasUnsavedChanges(editorDocument(), session.savedDocument);
+  return {
+    documentId: session.currentId,
+    entries: session.entries,
+    previews: session.previews,
+    hasUnsavedChanges: unsaved,
+    canRevert: unsaved && session.savedDocument !== null,
+    busy: session.busy,
+  };
+}
+
+/** The library's functions, and its state as it is when read. */
+function libraryHarness() {
+  return { result: { get current() { return { actions: library, state: libraryState() }; } } };
+}
+
+/** Answers each question put to the user (`leaveRequest`) with what `confirmLeave` resolves to. */
+function answerLeaveRequestsWithConfirmLeave() {
+  return useDocumentLibrarySession.subscribe((state, previous) => {
+    if (state.leaveRequest && state.leaveRequest !== previous.leaveRequest) {
+      confirmLeave(state.leaveRequest).then(answerLeaveRequest, () => {});
+    }
   });
 }
 
@@ -69,7 +88,7 @@ function renameCanvas(name: string) {
 }
 
 
-type Controller = ReturnType<typeof renderController>['result'];
+type Controller = ReturnType<typeof libraryHarness>['result'];
 
 async function save(result: Controller) {
   let saved = false;
@@ -79,7 +98,9 @@ async function save(result: Controller) {
   return saved;
 }
 
-describe('useDocumentLibraryController', () => {
+describe('documentLibrary', () => {
+  let stops: Array<() => void> = [];
+
   beforeEach(async () => {
     await clearDocumentLibrary();
     resetEditorStore();
@@ -90,15 +111,18 @@ describe('useDocumentLibraryController', () => {
     confirmLeave.mockResolvedValue('save');
     mockDownloadProject.mockReset();
     mockReadProjectFile.mockReset();
+    // As the editor does when it mounts.
+    stops = [startDocumentLibrary(capturePreview), answerLeaveRequestsWithConfirmLeave()];
   });
 
   afterEach(() => {
+    stops.forEach((stop) => stop());
     vi.restoreAllMocks();
   });
 
   describe('unsaved changes', () => {
     it('reports none for a blank canvas that was never saved', () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
 
       expect(result.current.state.hasUnsavedChanges).toBe(false);
       expect(result.current.state.canRevert).toBe(false);
@@ -106,7 +130,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('reports them once a canvas that was never saved has something on it, with nothing to revert to', () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
 
       addRectangle('first');
 
@@ -115,7 +139,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('clears them on save and reports them again on the next change', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
 
       expect(await save(result)).toBe(true);
@@ -130,7 +154,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('clears them when the change is undone back to the saved version', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
       await save(result);
       addRectangle('second');
@@ -145,7 +169,7 @@ describe('useDocumentLibraryController', () => {
 
   describe('saving', () => {
     it('puts the document in the library with its name, a preview and its fonts', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       renameCanvas('Poster');
       addRectangle('first');
 
@@ -167,7 +191,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('does nothing when there are no unsaved changes', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       const saveToLibrary = vi.spyOn(defaultDocumentLibraryService, 'save');
 
       expect(await save(result)).toBe(true);
@@ -178,7 +202,7 @@ describe('useDocumentLibraryController', () => {
 
     it('keeps the creation and opening dates and updates the saved date on a later save', async () => {
       const now = vi.spyOn(Date, 'now');
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
       now.mockReturnValue(1_000);
       await save(result);
@@ -198,7 +222,7 @@ describe('useDocumentLibraryController', () => {
 
     it('saves without a preview when none can be drawn, keeping an earlier one', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
       const id = result.current.state.documentId;
       capturePreview.mockResolvedValueOnce(null);
@@ -220,7 +244,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('keeps the changes unsaved and says why when the library cannot be written', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       renameCanvas('Poster');
       addRectangle('first');
       vi.spyOn(defaultDocumentLibraryService, 'save').mockRejectedValueOnce(new Error('disk full'));
@@ -235,7 +259,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('is busy while the save is under way and ignores a second request meanwhile', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
       let finishPreview: (preview: string) => void = () => {};
       capturePreview.mockReturnValueOnce(
@@ -267,7 +291,7 @@ describe('useDocumentLibraryController', () => {
 
   describe('renaming', () => {
     it('does not count a new name as an unsaved change, and lists the document under it at once', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       renameCanvas('Before');
       addRectangle('first');
       await save(result);
@@ -283,7 +307,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('renames the open document in the editor when it is renamed in the library', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
       await save(result);
 
@@ -298,7 +322,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('renames another library document without touching the open one', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       renameCanvas('First');
       addRectangle('first');
       await act(async () => {
@@ -320,7 +344,7 @@ describe('useDocumentLibraryController', () => {
 
   describe('reverting', () => {
     it('goes back to the saved version, keeps the current name, and can be undone', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       renameCanvas('Saved name');
       addRectangle('first');
       await save(result);
@@ -347,7 +371,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('does nothing for a document that was never saved', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
 
       let reverted = true;
@@ -362,7 +386,7 @@ describe('useDocumentLibraryController', () => {
 
   describe('starting a new document', () => {
     it('saves the open document to the library first when the user chooses to', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       renameCanvas('Poster');
       addRectangle('first');
       const posterId = result.current.state.documentId;
@@ -383,7 +407,7 @@ describe('useDocumentLibraryController', () => {
     // used to bring the previous document back.
     it('stores the new document as the working copy before it is done', async () => {
       const saveWorkingCopy = vi.spyOn(defaultCanvasPersistenceService, 'save');
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
 
       await act(async () => {
@@ -400,7 +424,7 @@ describe('useDocumentLibraryController', () => {
     it('stores nothing as the working copy while autosave is off', async () => {
       resetAppStatus({ workingCopyReadFailed: true });
       const saveWorkingCopy = vi.spyOn(defaultCanvasPersistenceService, 'save');
-      const { result } = renderController();
+      const { result } = libraryHarness();
 
       try {
         await act(async () => {
@@ -414,7 +438,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('adds nothing to the library for a blank canvas', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
 
       await act(async () => {
         await result.current.actions.newDocument();
@@ -425,7 +449,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('stays on the open document when it cannot be saved', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
       const openId = result.current.state.documentId;
       vi.spyOn(defaultDocumentLibraryService, 'save').mockRejectedValueOnce(new Error('disk full'));
@@ -444,7 +468,7 @@ describe('useDocumentLibraryController', () => {
 
   describe('leaving a document with unsaved changes', () => {
     it('asks what to do with them, naming the document and saying whether it was ever saved', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       renameCanvas('Poster');
       addRectangle('first');
 
@@ -473,7 +497,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('does not ask when nothing is unsaved', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       await act(async () => {
         await result.current.actions.newDocument();
       });
@@ -488,7 +512,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('drops the changes on Discard and leaves the saved version as it was', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
       await save(result);
       const [savedEntry] = result.current.state.entries;
@@ -510,7 +534,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('adds nothing to the library when a document that was never saved is discarded', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('scratch');
       confirmLeave.mockResolvedValue('discard');
 
@@ -523,7 +547,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('stays on the document on Cancel, with its changes still unsaved', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
       const openId = result.current.state.documentId;
       confirmLeave.mockResolvedValue('cancel');
@@ -547,7 +571,7 @@ describe('useDocumentLibraryController', () => {
 
     // A library that cannot be written used to block New and Load for good.
     it('can still be left by discarding after a save has failed', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
       vi.spyOn(defaultDocumentLibraryService, 'save').mockRejectedValue(new Error('disk full'));
 
@@ -569,7 +593,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('is busy while it waits for the answer', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
       let answer: (choice: LeaveChoice) => void = () => {};
       confirmLeave.mockReturnValueOnce(
@@ -596,7 +620,7 @@ describe('useDocumentLibraryController', () => {
 
   describe('previews', () => {
     it('are read from storage on request, as after a reload', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
       await save(result);
       const id = result.current.state.documentId;
@@ -614,7 +638,7 @@ describe('useDocumentLibraryController', () => {
 
     it('stay as they are when storage cannot be read', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
       await save(result);
       vi.spyOn(defaultDocumentLibraryService, 'loadPreviews').mockRejectedValueOnce(new Error('gone'));
@@ -641,7 +665,7 @@ describe('useDocumentLibraryController', () => {
     }
 
     it('saves the open document, then opens the other one with no unsaved changes', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       const { firstId, secondId } = await createTwoDocuments(result);
 
       let opened = false;
@@ -667,7 +691,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('records when the document was opened, for sorting the library by it', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       const { firstId, secondId } = await createTwoDocuments(result);
       await save(result);
       const now = vi.spyOn(Date, 'now').mockReturnValue(9_000_000_000_000);
@@ -688,7 +712,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('still opens the document when its date of opening cannot be stored', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       const { firstId } = await createTwoDocuments(result);
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       vi.spyOn(defaultDocumentLibraryService, 'updateEntry').mockRejectedValue(new Error('full'));
@@ -704,7 +728,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('leaves the names of both documents alone while switching', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       const { firstId, secondId } = await createTwoDocuments(result);
 
       await act(async () => {
@@ -721,7 +745,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('has nothing to do for the document that is already open', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
       await save(result);
       addRectangle('unsaved');
@@ -737,7 +761,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('stays on the open document and drops the entry when the document is gone from the library', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       const { firstId } = await createTwoDocuments(result);
       // Its entry is still stored, but the document behind it is not.
       vi.spyOn(defaultDocumentLibraryService, 'loadDocument').mockResolvedValueOnce(null);
@@ -756,7 +780,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('stays on the open document when the other one cannot be read', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       const { firstId } = await createTwoDocuments(result);
       vi.spyOn(defaultDocumentLibraryService, 'loadDocument').mockRejectedValueOnce(new Error('corrupt'));
 
@@ -775,7 +799,7 @@ describe('useDocumentLibraryController', () => {
 
   describe('opening a JSON file', () => {
     it('saves the open document, then opens the file as a new document with unsaved changes', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       renameCanvas('Poster');
       addRectangle('first');
       const posterId = result.current.state.documentId;
@@ -800,7 +824,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('changes nothing when the file cannot be read', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
       mockReadProjectFile.mockRejectedValue(new Error('Broken project'));
 
@@ -816,7 +840,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('ignores an empty file selection', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
 
       await expect(result.current.actions.importProjectFile(null)).resolves.toBe(false);
       expect(mockReadProjectFile).not.toHaveBeenCalled();
@@ -833,7 +857,7 @@ describe('useDocumentLibraryController', () => {
     }
 
     it('adds a copy of the saved version with its preview, newest first, and leaves the editor alone', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       renameCanvas('Poster');
       addRectangle('first');
       await save(result);
@@ -863,7 +887,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('copies the stored preview when it has not been read yet, as after a reload', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
       await save(result);
       act(() => {
@@ -881,7 +905,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('says why when the copy cannot be stored, and adds nothing', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       renameCanvas('Poster');
       addRectangle('first');
       await save(result);
@@ -919,7 +943,7 @@ describe('useDocumentLibraryController', () => {
     }
 
     it('saves the canvas as a new library document named after it and opens that', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       renameCanvas('Poster');
       addRectangle('first');
       await save(result);
@@ -950,7 +974,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('numbers the copy when the library already has one', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       renameCanvas('Poster');
       addRectangle('first');
       await save(result);
@@ -963,7 +987,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('puts unsaved changes in the copy and, when the user discards them, not in the original', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       renameCanvas('Poster');
       addRectangle('first');
       await save(result);
@@ -987,7 +1011,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('saves unsaved changes to the original too when the user says so', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       renameCanvas('Poster');
       addRectangle('first');
 
@@ -1012,7 +1036,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('stays on the original when the user cancels', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       renameCanvas('Poster');
       addRectangle('first');
       const originalId = result.current.state.documentId;
@@ -1026,7 +1050,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('says why when the copy cannot be stored, and stays on the original', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       renameCanvas('Poster');
       addRectangle('first');
       await save(result);
@@ -1044,7 +1068,7 @@ describe('useDocumentLibraryController', () => {
 
   describe('deleting and exporting', () => {
     it('deletes another document from the library', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
       const firstId = result.current.state.documentId;
       await act(async () => {
@@ -1063,7 +1087,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('starts a blank document when the open one is deleted, without saving it back', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       addRectangle('first');
       await save(result);
       addRectangle('unsaved');
@@ -1080,7 +1104,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('keeps the document when it cannot be deleted', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       renameCanvas('Poster');
       addRectangle('first');
       await save(result);
@@ -1098,7 +1122,7 @@ describe('useDocumentLibraryController', () => {
     });
 
     it('exports the saved version of a library document as JSON, named after it', async () => {
-      const { result } = renderController();
+      const { result } = libraryHarness();
       renameCanvas('My: Poster');
       addRectangle('first');
       await save(result);
@@ -1119,7 +1143,7 @@ describe('useDocumentLibraryController', () => {
   });
 
   it('keeps the session in step with the editor: the saved version is the document in the editor', async () => {
-    const { result } = renderController();
+    const { result } = libraryHarness();
     addRectangle('first');
     await save(result);
 

@@ -2,11 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 
 import { reportFailure, useAppStatus, type AutosaveStatus } from './appStatus';
 import { useCanvasPersistence } from './useCanvasPersistence';
-import {
-  useDocumentLibraryController,
-  type LeaveChoice,
-  type LeaveRequest,
-} from './useDocumentLibraryController';
+import { saveDocument, startDocumentLibrary } from './documentLibrary';
+import { useDocumentLibrarySession } from './documentLibrarySession';
 import { installEditorShortcuts } from './editorShortcuts';
 import { importImage } from './fileActions';
 import { importGoogleFont } from './fontActions';
@@ -24,7 +21,6 @@ import {
   selectSelectedItems,
   selectSelectedNode,
 } from '../editor/core/selectors';
-import type { ProjectDocument } from '../editor/document/documentTypes';
 import { flattenLayerRows } from '../editor/document/sceneGraph';
 import { captureDocumentPreview } from '../editor/io/documentPreview';
 import type { CanvasRendererHandle } from '../editor/rendering/renderer/canvasRendererTypes';
@@ -45,9 +41,9 @@ interface UseEditorControllerArgs {
   /** The renderer showing the canvas, used to draw library previews; null while there is none. */
   getRendererHandle: () => CanvasRendererHandle | null;
   /**
-   * A modal dialog the app opened is up (the Google font import). Like the
-   * library's dialogs, it suspends the shortcuts: cut, copy and paste in it
-   * must not act on the canvas behind it.
+   * A modal dialog the app opened is up (the library, the Google font
+   * import). It suspends the shortcuts, as a library operation under way does:
+   * cut, copy and paste in it must not act on the canvas behind it.
    */
   dialogOpen?: boolean;
 }
@@ -66,24 +62,9 @@ export function useEditorController({
   // The app's error surface, which the window's uncaught-error listeners share.
   const errorMessage = useAppStatus((status) => status.errorMessage);
   const autosave = useAppStatus((status) => status.autosave);
-  const [libraryOpen, setLibraryOpen] = useState(false);
-  // The question put to the user before a document with unsaved changes is
-  // replaced, while it waits for an answer.
-  const [leavePrompt, setLeavePrompt] = useState<LeaveRequest | null>(null);
-  const answerLeaveRef = useRef<((choice: LeaveChoice) => void) | null>(null);
-  const confirmLeave = useCallback(
-    (request: LeaveRequest) =>
-      new Promise<LeaveChoice>((resolve) => {
-        answerLeaveRef.current = resolve;
-        setLeavePrompt(request);
-      }),
-    [],
-  );
-  const answerLeavePrompt = useCallback((choice: LeaveChoice) => {
-    answerLeaveRef.current?.(choice);
-    answerLeaveRef.current = null;
-    setLeavePrompt(null);
-  }, []);
+  const documentId = useDocumentLibrarySession((state) => state.currentId);
+  const libraryEntries = useDocumentLibrarySession((state) => state.entries);
+  const libraryEntriesKnown = useDocumentLibrarySession((state) => state.entriesKnown);
   const [pendingCollapsedGroupIds, setPendingCollapsedGroupIds] = useState<string[]>([]);
   const [inspectorPanel, setInspectorPanel] = useState<InspectorPanelState>({
     tab: 'properties',
@@ -180,40 +161,17 @@ export function useEditorController({
     registerAvailableFont,
   });
 
-  const capturePreview = useCallback(
-    (previewDocument: ProjectDocument) =>
-      captureDocumentPreview(getRendererHandle(), previewDocument.canvas),
+  useEffect(
+    () =>
+      startDocumentLibrary((previewDocument) =>
+        captureDocumentPreview(getRendererHandle(), previewDocument.canvas),
+      ),
     [getRendererHandle],
   );
-  const { actions: library, state: libraryState } = useDocumentLibraryController({
-    document,
-    capturePreview,
-    confirmLeave,
-  });
   const libraryFonts = useMemo(
-    () => libraryState.entries.flatMap((entry) => entry.fonts),
-    [libraryState.entries],
+    () => libraryEntries.flatMap((entry) => entry.fonts),
+    [libraryEntries],
   );
-
-  // Each of these shows its own failures; a rejection would be a bug, and is
-  // shown on the error surface all the same.
-  const handleSave = useCallback(() => {
-    library.saveDocument().catch(reportFailure('Failed to save the canvas'));
-  }, [library]);
-  const handleRevert = useCallback(() => {
-    library.revertDocument().catch(reportFailure('Failed to revert the canvas'));
-  }, [library]);
-  const handleNewProject = useCallback(async () => {
-    await library.newDocument();
-  }, [library]);
-  const handleMakeCopy = useCallback(() => {
-    library.copyDocument().catch(reportFailure('Failed to make a copy of the canvas'));
-  }, [library]);
-  const openLibrary = useCallback(() => {
-    setLibraryOpen(true);
-    library.loadLibraryPreviews().catch(reportFailure('Failed to read the library previews'));
-  }, [library]);
-  const closeLibrary = useCallback(() => setLibraryOpen(false), []);
 
   useEffect(() => {
     if (!fontsReady) {
@@ -233,7 +191,7 @@ export function useEditorController({
   const autosaveState: AutosaveStatus['state'] | 'off' = setAside.autosaveEnabled ? autosave.state : 'off';
   useCanvasPersistence({
     document,
-    documentId: libraryState.documentId,
+    documentId,
     enabled: setAside.autosaveEnabled,
   });
   useUploadedFontPersistence({
@@ -243,26 +201,29 @@ export function useEditorController({
     // Both kinds of favorite keep fonts: nothing is pruned before both are read.
     favoritesReady: favoritesReady && favoriteFontsReady,
     libraryFonts,
-    libraryReady: libraryState.entriesKnown,
+    libraryReady: libraryEntriesKnown,
     storageRead: setAside.allStorageRead && favoritesComplete && favoriteFontsComplete,
   });
 
   // Read at each key: the shortcuts are installed once, when the editor mounts.
-  const shortcutsSuspended = libraryOpen || libraryState.busy || dialogOpen;
-  const shortcutsSuspendedRef = useRef(shortcutsSuspended);
+  const dialogOpenRef = useRef(dialogOpen);
   useLayoutEffect(() => {
-    shortcutsSuspendedRef.current = shortcutsSuspended;
-  }, [shortcutsSuspended]);
+    dialogOpenRef.current = dialogOpen;
+  }, [dialogOpen]);
   useEffect(
     () =>
       installEditorShortcuts({
-        isSuspended: () => shortcutsSuspendedRef.current,
+        isSuspended: () => dialogOpenRef.current || useDocumentLibrarySession.getState().busy,
         onDuplicate: wrappedDuplicateSelectedNodes,
         onPasteImageFile: importImage,
-        onSave: handleSave,
+        onSave: () => {
+          // It shows its own failures; a rejection would be a bug, and is
+          // shown on the error surface all the same.
+          saveDocument().catch(reportFailure('Failed to save the canvas'));
+        },
         toggleInspectorTab,
       }),
-    [handleSave, toggleInspectorTab, wrappedDuplicateSelectedNodes],
+    [toggleInspectorTab, wrappedDuplicateSelectedNodes],
   );
 
   return {
@@ -280,19 +241,6 @@ export function useEditorController({
       clearPendingCollapsedGroupIds,
       duplicateSelectedNodes: wrappedDuplicateSelectedNodes,
       groupSelectedNodes,
-      handleMakeCopy,
-      handleNewProject,
-      handleOpenProject: library.importProjectFile,
-      handleRevert,
-      handleSave,
-      answerLeavePrompt,
-      openLibrary,
-      closeLibrary,
-      openLibraryDocument: library.openLibraryDocument,
-      renameLibraryDocument: library.renameLibraryDocument,
-      deleteLibraryDocument: library.deleteLibraryDocument,
-      duplicateLibraryDocument: library.duplicateLibraryDocument,
-      exportLibraryDocument: library.exportLibraryDocument,
       moveNode,
       nudgeSelectedNodes,
       redo,
@@ -317,23 +265,15 @@ export function useEditorController({
       activeTool,
       availableFonts,
       canRedo,
-      canRevert: libraryState.canRevert,
       canUndo,
       autosave: autosaveState,
       autosaveFailure: setAside.autosaveEnabled && autosave.state === 'failed' ? autosave.reason : null,
       autosaveHeldBy: setAside.autosaveHeldBy,
       document,
-      documentId: libraryState.documentId,
+      documentId,
       errorMessage,
       favoriteFontNames,
-      hasUnsavedChanges: libraryState.hasUnsavedChanges,
       inspectorPanel,
-      leavePrompt,
-      libraryBusy: libraryState.busy,
-      libraryEntries: libraryState.entries,
-      libraryEntriesKnown: libraryState.entriesKnown,
-      libraryOpen,
-      libraryPreviews: libraryState.previews,
       layerRows,
       pendingCollapsedGroupIds,
       missingFontFamilies,
