@@ -32,7 +32,7 @@ import {
   setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
-import { rotatePoint } from './support/rotatedGroups';
+import { frameCenter, localToStage, pointForHandle } from './support/rotatedGroups';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
@@ -76,25 +76,6 @@ function expectSavedNode(project: Record<string, unknown>, nodeId: string): Save
   return found;
 }
 
-function frameCenter(frame: NonNullable<Awaited<ReturnType<typeof readStageDebug>>['groupFrame']>) {
-  return {
-    x: frame.x + frame.width / 2,
-    y: frame.y + frame.height / 2,
-  };
-}
-
-function groupHandlePoint(
-  frame: NonNullable<Awaited<ReturnType<typeof readStageDebug>>['groupFrame']>,
-  handle: 'middle-right' | 'bottom-right',
-) {
-  const center = frameCenter(frame);
-  const local =
-    handle === 'middle-right'
-      ? { x: frame.x + frame.width, y: frame.y + frame.height / 2 }
-      : { x: frame.x + frame.width, y: frame.y + frame.height };
-  return rotatePoint(local, center, frame.rotation);
-}
-
 /** A real mouse click at a point given in canvas coordinates. */
 async function clickCanvasPoint(page: Page, point: { x: number; y: number }) {
   const [target] = await canvasPointsToPage(page, [point]);
@@ -115,7 +96,7 @@ async function dragGroupRotaterTo(page: Page, degrees: number) {
   }
   const center = frameCenter(frame);
   const [destination] = await canvasPointsToPage(page, [
-    rotatePoint({ x: center.x, y: center.y - frame.height / 2 - 60 }, center, degrees),
+    localToStage({ x: 0, y: -frame.height / 2 - 60 }, center, degrees),
   ]);
   await page.mouse.move(stageRoot.x + rotater.x, stageRoot.y + rotater.y);
   await page.mouse.down();
@@ -1167,7 +1148,7 @@ test.describe('editor groups', () => {
     expect(stageDebug.hasGroupOverlay).toBe(true);
     expect(stageDebug.hasShapeHandles).toBe(false);
 
-    const resizeStart = groupHandlePoint(initialFrame, 'middle-right');
+    const resizeStart = pointForHandle(initialFrame, 'middle-right', { x: 0, y: 0 });
     await dragEmptyCanvas(page, resizeStart, { x: resizeStart.x + 90, y: resizeStart.y });
 
     stageDebug = await readStageDebug(page);
@@ -1211,7 +1192,7 @@ test.describe('editor groups', () => {
       throw new Error('Expected an initial true group frame for the mixed line-and-shape group.');
     }
 
-    const resizeStart = groupHandlePoint(initialFrame, 'middle-right');
+    const resizeStart = pointForHandle(initialFrame, 'middle-right', { x: 0, y: 0 });
     await dragEmptyCanvas(page, resizeStart, { x: resizeStart.x + 90, y: resizeStart.y });
 
     const savedProject = await saveAndReadProject(page);
@@ -1235,6 +1216,99 @@ test.describe('editor groups', () => {
     expect(savedLineEndPoints.endX).toBeGreaterThan(440);
     expect(savedLineEndPoints.endY).toBeCloseTo(280, 0);
     expect(savedLineEndPoints.endX - savedLineEndPoints.startX).toBeGreaterThan(290);
+  });
+
+  // How the items follow the frame through each of these gestures, at many
+  // angles and on every handle, is checked in Vitest
+  // (src/editor/rendering/interactionSession.groupResize.test.ts). This test
+  // proves the real pointer reaches those gestures and the saved file holds
+  // their result.
+  test('GT-06 GT-07 GT-08 rotates a true group by its rotater, then drags and resizes it turned, with the real mouse', async ({
+    page,
+  }) => {
+    await openFreshEditor(page);
+    await uploadProject(page, createSimpleGroupFixture(), 'rotated-group-gestures.json');
+    await setCanvasTestHooksEnabled(page, false);
+
+    const centerOf = (node: SavedNode) =>
+      localToStage(
+        { x: Number(node.width) / 2, y: Number(node.height) / 2 },
+        { x: Number(node.x), y: Number(node.y) },
+        Number(node.rotation ?? 0),
+      );
+    const realDrag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+      const [start, end] = await canvasPointsToPage(page, [from, to]);
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.mouse.move(end.x, end.y, { steps: 12 });
+      await page.mouse.up();
+    };
+
+    // A click on a child selects the group.
+    await clickCanvasPoint(page, { x: 210, y: 200 });
+    await expect
+      .poll(async () => (await readRenderSnapshot(page)).selectedNodeIds)
+      .toEqual(['simple-group']);
+
+    // GT-06: the rotater turns both children with the group, as one body.
+    await dragGroupRotaterTo(page, 30);
+    await expect
+      .poll(async () => (await readStageDebug(page)).groupFrame?.rotation ?? 0)
+      .toBeGreaterThan(25);
+    const rotated = await saveAndReadProject(page);
+    const turnedLeft = expectSavedNode(rotated, 'group-rect-1');
+    const turnedRight = expectSavedNode(rotated, 'group-rect-2');
+    const turn = Number(turnedLeft.rotation);
+    expect(turn).toBeGreaterThan(25);
+    expect(turn).toBeLessThan(35);
+    expect(Number(turnedRight.rotation)).toBeCloseTo(turn, 3);
+    expect(Number(turnedLeft.width)).toBeCloseTo(140, 3);
+    expect(Number(turnedRight.height)).toBeCloseTo(72, 3);
+    // The children's centres were (210,200) and (400,256): a turn keeps them as far apart.
+    const turnedSpan = Math.hypot(
+      centerOf(turnedRight).x - centerOf(turnedLeft).x,
+      centerOf(turnedRight).y - centerOf(turnedLeft).y,
+    );
+    expect(turnedSpan).toBeCloseTo(Math.hypot(190, 56), 1);
+
+    // GT-07: dragging the turned group by its other child moves both children
+    // by the same distance and leaves them turned.
+    const pressAt = centerOf(turnedRight);
+    await realDrag(pressAt, { x: pressAt.x + 150, y: pressAt.y + 100 });
+    const dragged = await saveAndReadProject(page);
+    const movedLeft = expectSavedNode(dragged, 'group-rect-1');
+    const movedRight = expectSavedNode(dragged, 'group-rect-2');
+    const moveX = Number(movedLeft.x) - Number(turnedLeft.x);
+    const moveY = Number(movedLeft.y) - Number(turnedLeft.y);
+    expect(moveX).toBeGreaterThan(100);
+    expect(moveY).toBeGreaterThan(50);
+    expect(Number(movedRight.x) - Number(turnedRight.x)).toBeCloseTo(moveX, 3);
+    expect(Number(movedRight.y) - Number(turnedRight.y)).toBeCloseTo(moveY, 3);
+    for (const node of [movedLeft, movedRight]) {
+      expect(Number(node.rotation), `${node.id} rotation after the drag`).toBeCloseTo(turn, 3);
+    }
+    expect(Number(movedLeft.width)).toBeCloseTo(140, 3);
+
+    // GT-08: the turned frame's right-hand handle, pulled 120 further along the
+    // frame, stretches both children along it by the same factor and keeps
+    // them turned.
+    const frame = await readGroupFrame(page);
+    expect(frame.rotation).toBeCloseTo(turn, 1);
+    await realDrag(
+      pointForHandle(frame, 'middle-right', { x: 0, y: 0 }),
+      pointForHandle(frame, 'middle-right', { x: 120, y: 0 }),
+    );
+    const resized = await saveAndReadProject(page);
+    const stretchedLeft = expectSavedNode(resized, 'group-rect-1');
+    const stretchedRight = expectSavedNode(resized, 'group-rect-2');
+    const stretch = Number(stretchedLeft.width) / 140;
+    expect(stretch).toBeCloseTo((frame.width + 120) / frame.width, 1);
+    expect(Number(stretchedRight.width) / 120).toBeCloseTo(stretch, 2);
+    expect(Number(stretchedLeft.height)).toBeCloseTo(80, 1);
+    expect(Number(stretchedRight.height)).toBeCloseTo(72, 1);
+    for (const node of [stretchedLeft, stretchedRight]) {
+      expect(Number(node.rotation), `${node.id} rotation after the resize`).toBeCloseTo(turn, 3);
+    }
   });
 
   test('GT-12 gives a group clicked straight after rotating another group an upright frame', async ({

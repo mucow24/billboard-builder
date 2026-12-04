@@ -49,64 +49,7 @@ const rectangleGroupFixture = createProjectDocument([
   }),
 ]);
 
-const resizeCases = [
-  { handle: 'top-left', delta: { x: -50, y: -40 } },
-  { handle: 'top-center', delta: { x: 0, y: -70 } },
-  { handle: 'top-right', delta: { x: 40, y: -50 } },
-  { handle: 'middle-left', delta: { x: -90, y: 0 } },
-  { handle: 'middle-right', delta: { x: 90, y: 0 } },
-  { handle: 'bottom-left', delta: { x: -50, y: 50 } },
-  { handle: 'bottom-center', delta: { x: 0, y: 75 } },
-  { handle: 'bottom-right', delta: { x: 60, y: 55 } },
-] as const;
-
 test.describe('grouped manipulation regressions', () => {
-  test('keeps rotated group resize previews aligned for every handle', async ({ page }) => {
-    await openFreshEditor(page);
-    await uploadProject(page, rectangleGroupFixture, 'grouped-regression-resize.json');
-    await dragEmptyCanvas(page, { x: 90, y: 110 }, { x: 470, y: 300 });
-
-    let baseline = await rotateRenderedGroupTo(page, 33);
-
-    for (const resizeCase of resizeCases) {
-      const destination = pointForRenderedHandle(
-        requireRenderGroupFrame(baseline, `${resizeCase.handle} baseline`),
-        resizeCase.handle,
-        resizeCase.delta
-      );
-      await beginGroupHandleDrag(page, resizeCase.handle);
-      const preview = await moveGroupResizeToPointer(
-        page,
-        baseline,
-        resizeCase.handle,
-        destination,
-        `${resizeCase.handle} preview`
-      );
-      assertRenderSelectionUiVisible(preview, `${resizeCase.handle} preview`);
-      assertRenderItemsMatchResizePointer(
-        baseline,
-        preview,
-        resizeCase.handle,
-        destination,
-        `${resizeCase.handle} preview`
-      );
-      assertRenderedResizeMatchesPointer(
-        baseline,
-        preview,
-        resizeCase.handle,
-        destination,
-        `${resizeCase.handle} preview`,
-        5
-      );
-      assertRenderFrameTightlyWrapsItems(preview, `${resizeCase.handle} preview`);
-
-      await releasePointer(page);
-      baseline = await readSettledGroupSnapshot(page, `${resizeCase.handle} commit`);
-      assertRenderSelectionUiVisible(baseline, `${resizeCase.handle} commit`);
-      assertRenderFrameTightlyWrapsItems(baseline, `${resizeCase.handle} commit`);
-    }
-  });
-
   test('drops stale capture when switching directly from one resize handle to another', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(page, rectangleGroupFixture, 'grouped-regression-switch.json');

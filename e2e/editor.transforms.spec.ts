@@ -24,35 +24,7 @@ import {
   setCanvasTestHooksEnabled,
   uploadProject,
 } from './support/editor';
-import { rotatePoint } from './support/rotatedGroups';
-
-function mapPointBetweenFrames(
-  point: { x: number; y: number },
-  fromFrame: { x: number; y: number; width: number; height: number; rotation: number },
-  toFrame: { x: number; y: number; width: number; height: number; rotation: number }
-) {
-  const fromCenter = {
-    x: fromFrame.x + fromFrame.width / 2,
-    y: fromFrame.y + fromFrame.height / 2,
-  };
-  const toCenter = {
-    x: toFrame.x + toFrame.width / 2,
-    y: toFrame.y + toFrame.height / 2,
-  };
-  const local = rotatePoint(point, fromCenter, -fromFrame.rotation);
-  const normalized = {
-    x: (local.x - fromFrame.x) / Math.max(fromFrame.width, 1),
-    y: (local.y - fromFrame.y) / Math.max(fromFrame.height, 1),
-  };
-  return rotatePoint(
-    {
-      x: toFrame.x + normalized.x * toFrame.width,
-      y: toFrame.y + normalized.y * toFrame.height,
-    },
-    toCenter,
-    toFrame.rotation
-  );
-}
+import { mapPointBetweenFrames } from './support/rotatedGroups';
 
 test.describe('editor transforms', () => {
   test('ST-01 ST-02 drags and resizes a rectangle through real canvas interactions', async ({ page }) => {
