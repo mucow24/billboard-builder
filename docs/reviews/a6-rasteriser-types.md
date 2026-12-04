@@ -7,7 +7,7 @@ Design for step A6 of `docs/reviews/plan-to-a-2026-12-03.md`, read against
 2026-12-04 to the planning session's required changes, then kept true as A6 was built on
 `claude/plan-a-06-text-switch` (PR 5's lane with A9). The planning session's decisions taken after
 step 0.11 (canvas sides, placement, shadows, tolerances, the area cap) override the approved text
-where they differ; each such place says so. The proof run is in `docs/spikes/a6-proof.md`.
+where they differ; each such place says so. The proof run is in `docs/reviews/a6-proof.md`.
 
 ## Shape in one paragraph
 
@@ -105,7 +105,7 @@ without them every canvas would move by whole texels against its glyphs, which r
 texels zoomed out. The remainder comes off in `textLinePen` instead: the pen is the layout's
 baseline (`TextRasterGlyphRun.baseline`) less the texture's whole-texel shift, so every line
 stands on the layout's baseline exactly and only glyphs move, vertically, by one texel or less
-(`docs/spikes/a8-report.md`). The pens across stay pinned to the 0.11 prototype to the last bit;
+(`docs/reviews/a8-report.md`). The pens across stay pinned to the 0.11 prototype to the last bit;
 down they are pinned less the remainder.
 
 - **Faked bold.** On the fill side the browser fakes bold (and italic) inside `fillText` from the
@@ -227,7 +227,7 @@ canvases alive) is not applied. No cell of the text matrix is capped at any of i
 
    `B` is freed. The shadow is cast from all ink whichever layers are drawn. Step A6's proof
    measured the silhouette route at up to 57/255 against Pixi's per-line cast on plain text at a
-   small blur (`docs/spikes/a6-proof.md`), which is why plain text now casts from the glyphs.
+   small blur (`docs/reviews/a6-proof.md`), which is why plain text now casts from the glyphs.
 3. **`S` composited** at `globalAlpha = stroke.alpha`, then freed.
 4. **Glyph fills,** then **decoration fills**.
 
@@ -291,7 +291,7 @@ is what A7's `drawTextRaster` does).
 **The quad.** The texture can show the whole canvas (all ink, nothing cut at the old texture's
 edge) or, for plain text, exactly today's quad: `textureQuad` is today's texture in the canvas's
 texels, a frame for the texture. Which one the stage shows was to be decided by the Export > PNG
-check in `docs/spikes/a6-proof.md`; the planning session chose the whole canvas, and A7 shows it.
+check in `docs/reviews/a6-proof.md`; the planning session chose the whole canvas, and A7 shows it.
 
 Mipmaps on canvases that are not powers of two assume WebGL2 (`TextureSource.defaultOptions` has
 `autoGenerateMipmaps` on in `PixiCanvasScene`).
@@ -340,7 +340,7 @@ Mipmaps on canvases that are not powers of two assume WebGL2 (`TextureSource.def
    `registerRasteriserCanvas` (rendererStats.ts in the stage) is called for the main canvas and every
    `TextRasterEnv.scratch` canvas, in A7's `createTextRasterCanvas`, so that A7's memory measures
    see them.
-4. **Two results with the planning session** (`docs/spikes/a6-proof.md`). The silhouette cast
+4. **Two results with the planning session** (`docs/reviews/a6-proof.md`). The silhouette cast
    was over its limit on `shadow-up-left` (57/255 against 18; see-through 24, its limit now 24):
    Chrome blurs a text shadow differently from an image shadow at a small blur, and the two treat
    a fractional offset differently. Decided: plain text casts from the glyphs (above); the limit

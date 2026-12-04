@@ -3,7 +3,7 @@
 > **Superseded.** This report describes the switch to the text rasteriser (step A7, PR 262). The text switch was reverted by R1 (`docs/reviews/revert-text-switch-steps.md`, ledger `docs/reviews/progress/revert-r1.md`): Pixi's text draws text again, as at `807fe44d^`. This record is kept as it was written; the code it names is gone.
 
 Plan: `docs/reviews/plan-to-a-2026-12-03.md`, track A, step A7. Design:
-`docs/design/a6-rasteriser-types.md`. Before it: `docs/spikes/a6-proof.md`
+`docs/reviews/a6-rasteriser-types.md`. Before it: `docs/reviews/a6-proof.md`
 (the rasteriser against Pixi's generator, cell by cell). The limits, guards
 and declarations below are the planning session's answers to this report's
 first draft, taken under Mike's delegation; where an answer corrects a
@@ -631,10 +631,10 @@ screen; they are recorded as such, not as classes of their own.
 
 The worst strip of each view (before, after, their difference times four,
 enlarged as the file name says):
-- `docs/spikes/a7-report/zoom0_25_low-dpr1-faked-bold-outline-48_x4.png`
+- `docs/reviews/a7-report/zoom0_25_low-dpr1-faked-bold-outline-48_x4.png`
   (96);
-- `docs/spikes/a7-report/zoom0_5_low-dpr1-tag-gradient-24_x3.png` (77);
-- `docs/spikes/a7-report/zoom0_5_lower-dpr1.25-tagged-align-barlow-pangram-right-24_x3.png`
+- `docs/reviews/a7-report/zoom0_5_low-dpr1-tag-gradient-24_x3.png` (77);
+- `docs/reviews/a7-report/zoom0_5_lower-dpr1.25-tagged-align-barlow-pangram-right-24_x3.png`
   (78).
 
 The whole-view difference images, largest first, are in

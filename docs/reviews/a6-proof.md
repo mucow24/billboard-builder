@@ -3,7 +3,7 @@
 > **Superseded.** This proof compares the text rasteriser (step A6, PR 262) with Pixi's generator. The text switch was reverted by R1 (`docs/reviews/revert-text-switch-steps.md`, ledger `docs/reviews/progress/revert-r1.md`): Pixi's text draws text again, as at `807fe44d^`. This record is kept as it was written; the code it names is gone.
 
 Plan: `docs/reviews/plan-to-a-2026-12-03.md`, track A, step A6. Design:
-`docs/design/a6-rasteriser-types.md`. Tolerances: decision 8 as the planning
+`docs/reviews/a6-rasteriser-types.md`. Tolerances: decision 8 as the planning
 session set them after step 0.11.
 
 ## Verdict
@@ -35,7 +35,7 @@ quad".
 ## Method
 
 - **Rasteriser:** `rasteriseTextLayers` (`src/editor/text/textRaster.ts`) at
-  `27a3b42`, called by the plug-in `docs/spikes/a6-proof/rasteriseTextCell.ts`
+  `27a3b42`, called by the plug-in `docs/reviews/a6-proof/rasteriseTextCell.ts`
   through the proof kit's text-cells command (with --ours, on PR 2's lane), over all 143 cells of
   the text matrix at its ten resolutions (1430 cell-resolutions). Real
   `TEXT_RASTER_MAX_TEXELS` (4096 x 4096) and the GPU's largest texture side.
@@ -181,7 +181,7 @@ the ink again at the offset, are identical.
 
 One text-cells run at `e96526d` with the kit of `7e3691c` (which draws tagged
 text's shadow sprite on Pixi's side), the plug-in
-`docs/spikes/a6-proof/rasteriseTextCell.ts`, over the 23 cells of the shadow,
+`docs/reviews/a6-proof/rasteriseTextCell.ts`, over the 23 cells of the shadow,
 shadow-overlap, tagged-shadow and outline-with-shadow classes at all ten
 resolutions (230 cell-resolutions, none missing; same machine). Largest
 difference out of 255:

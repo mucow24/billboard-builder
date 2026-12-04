@@ -7,7 +7,7 @@ baseline remainder), two bounded looks the planning session asked for, and the n
 capture. Every capture here was made with `npm run proof:capture` on one machine (Chrome
 145.0.7632.6, NVIDIA RTX 5090 Laptop GPU, D3D11) and compared with `npm run proof:compare`.
 Strips are before on top, after below, split by a magenta line, scaled nearest-neighbour; they
-are in `docs/spikes/a8-strips/`.
+are in `docs/reviews/a8-strips/`.
 
 ## Decision 10: the baseline remainder (`caf6442`)
 
