@@ -19,7 +19,7 @@ export interface TestHarnessProps extends HarnessInputs {
 }
 
 function getCanvas(stageRef: TestHarnessProps['stageRef']): HTMLCanvasElement | null {
-  const node = stageRef.current?.getContainerElement() ?? null;
+  const node = stageRef.current?.getCanvasElement() ?? null;
   return node instanceof HTMLCanvasElement ? node : null;
 }
 
@@ -83,8 +83,9 @@ export default function TestHarness(props: TestHarnessProps) {
       const canvas = getCanvas(stageRef);
       const handle = stageRef.current;
       if (!canvas || !handle || event.target !== canvas) return;
-      const viewportPoint = handle.getPointerPosition(event);
-      lastPressTarget = viewportPoint ? nearestLabel(handle.pickSceneNode(viewportPoint)) : null;
+      // The press in viewport px: the canvas is the viewport.
+      const rect = canvas.getBoundingClientRect();
+      lastPressTarget = nearestLabel(handle.pickSceneNode({ x: event.clientX - rect.left, y: event.clientY - rect.top }));
     };
 
     const harness: BBTestHarness = {
