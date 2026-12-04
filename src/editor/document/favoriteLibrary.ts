@@ -92,21 +92,15 @@ export function summarizeFavoriteNodes(nodes: readonly CanvasNode[]): FavoriteNo
 
     if (isLineItem(item)) {
       // A line paints only its stroke.
-      if (item.kind === 'polygon') {
-        pushPreviewColor(item.stroke);
-      }
+      pushPreviewColor(item.stroke);
       continue;
     }
 
     switch (item.kind) {
       case 'rectangle':
       case 'ellipse':
+      case 'ngon':
       case 'polygon':
-        pushPreviewColor(item.fill);
-        if (item.strokeWidth > 0) {
-          pushPreviewColor(item.stroke);
-        }
-        break;
       case 'text':
         pushPreviewColor(item.fill);
         if (item.strokeWidth > 0) {

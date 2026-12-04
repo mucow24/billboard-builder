@@ -177,6 +177,21 @@ describe('document schema', () => {
     });
   });
 
+  it('opens text saved without a vertical alignment aligned to the top', () => {
+    const { verticalAlign: ignoredVerticalAlign, ...legacyPayload } = createTextItem();
+    void ignoredVerticalAlign;
+
+    const parsed = parseProjectDocument({
+      version: 2,
+      canvas: { width: 1024, height: 1024 },
+      background: '#ffffff00',
+      fonts: [],
+      nodes: [legacyPayload],
+    });
+
+    expect(parsed.nodes[0]).toHaveProperty('verticalAlign', 'top');
+  });
+
   it('does not serialize selection into saved project files', () => {
     const document = createDefaultProjectDocument();
     document.nodes = [createRectangleItem({ id: 'selected-item' })];

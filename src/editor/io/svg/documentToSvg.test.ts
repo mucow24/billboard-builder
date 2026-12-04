@@ -1084,12 +1084,14 @@ describe('documentToSvg — generator', () => {
     expect(rasterizer.rasterizeGenerator).not.toHaveBeenCalled();
   });
 
-  // The canvas draws a generator over the whole canvas from the origin, unrotated,
-  // whatever its x, y and rotation say. Duplicate and favorite inserts give a
-  // generator an offset, and so did arrow-key nudges before sweep bug #40.
-  it('draws the bitmap from the origin, unrotated, like the canvas, whatever x, y and rotation say', () => {
+  // The canvas draws a generator over the whole canvas from the origin,
+  // unrotated. A file, a favourite or an older Duplicate can give one a
+  // position or a turn; the normalizer pins it back.
+  it('draws the bitmap from the origin, unrotated, like the canvas, whatever x, y and rotation a file says', () => {
     const generator = { ...createGeneratorItem('scanlines', 800, 600), x: 37, y: -20, rotation: 15 };
-    const group = svgOf([generator]).match(/<g transform="([^"]*)"[^>]*><image/);
+    // As every document reaches the exporter: through the normalizer.
+    const doc = normalizeProjectDocument(docWith({ canvas: { width: 800, height: 600 }, nodes: [generator] }));
+    const group = documentToSvg(doc, makeSvgDeps()).svg.match(/<g transform="([^"]*)"[^>]*><image/);
 
     expect(group?.[1]).toBe('translate(0 0)');
   });
