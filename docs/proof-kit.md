@@ -49,7 +49,7 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
 - `npm run proof:text-cells` draws each text cell with Pixi's text generator
   and with a second rasteriser and compares the two canvases texel for
   texel. The second is a plug-in: a module exporting `rasteriseTextCell`, a
-  `TextCellRasteriser` (`src/editor/rendering/stage/textCellRaster.ts`),
+  `TextCellRasteriser` (`src/editor/rendering/stage/testHarness/textCellRaster.ts`),
   given as `npm run proof:text-cells -- --ours <module>`. Without one it is
   Pixi's generator again, which must show no difference. The run's build
   takes the module into the page (`proofPlugIn` in `vite.config.ts`), so

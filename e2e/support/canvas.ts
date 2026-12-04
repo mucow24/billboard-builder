@@ -39,7 +39,7 @@ export async function flushCanvasFrames(page: Page) {
 // These thunk through `window.__BB_TEST__` (set up by `useCanvasTestApi`)
 // so coordinate computation and event dispatch happen atomically inside
 // one `page.evaluate` callback.  No two-RPC race against viewport / layout
-// shifts.  See `src/editor/rendering/stage/canvasTestApi.ts`.
+// shifts.  See `src/editor/rendering/stage/testHarness/canvasTestApi.ts`.
 
 /** Modifier keys and mouse button of a press: the canvas helpers' own options. */
 export interface ClickOpts {

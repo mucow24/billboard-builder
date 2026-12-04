@@ -33,7 +33,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 
-import type { CanvasLimitResult, MemoryPeak, TextureStats } from '../../src/editor/rendering/stage/rendererStats';
+import type { CanvasLimitResult, MemoryPeak, TextureStats } from '../../src/editor/rendering/stage/testHarness/rendererStats';
 import { beginCanvasDrag, clickItem, movePointerToCanvasPoint, releasePointer } from '../support/canvas';
 import { readState } from '../support/harness';
 import { expect, test } from '../support/test';

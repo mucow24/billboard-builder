@@ -7,7 +7,7 @@ import {
   getCanvasOverlayMetrics,
   getGroupTransformBox,
   getShapeOverlayHandlePoints,
-} from './overlayGeometry';
+} from './overlays/overlayGeometry';
 
 interface RotationSession {
   bounds: { x: number; y: number; width: number; height: number };

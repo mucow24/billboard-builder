@@ -1,0 +1,105 @@
+import type {
+  EllipseCanvasItem,
+  NgonCanvasItem,
+  PolygonCanvasItem,
+  RectangleCanvasItem,
+} from '../document/documentTypes';
+import { computeGradientEndpoints, type GradientEndpoints } from './gradientGeometry';
+import { computeNgonPoints } from './ngonGeometry';
+import { buildPolygonPathSegments, type PolygonPathSegment } from './polygonGeometry';
+
+/** The items the canvas draws as a path with a fill and a stroke. */
+export type ShapeItem = RectangleCanvasItem | EllipseCanvasItem | NgonCanvasItem | PolygonCanvasItem;
+
+/** The outline of a shape, in its own box from (0, 0). */
+export type ShapeOutline =
+  | { type: 'rect'; width: number; height: number }
+  | { type: 'roundRect'; width: number; height: number; radius: number }
+  | { type: 'ellipse'; rx: number; ry: number }
+  | { type: 'path'; segments: PolygonPathSegment[] };
+
+/** A gradient runs from `from` to `to` along `line`, in the shape's own box. */
+export type ShapeFill =
+  | { type: 'solid'; color: string }
+  | { type: 'gradient'; from: string; to: string; line: GradientEndpoints };
+
+export interface ShapeStroke {
+  color: string;
+  width: number;
+  join: 'miter' | 'round';
+}
+
+/**
+ * What the canvas draws for a shape: its outline, then its fill, then its
+ * stroke, in that order. No fill is an open polygon (a line); no stroke is a
+ * width of 0 or a colour that shows nothing.
+ */
+export interface ShapeDrawing {
+  outline: ShapeOutline;
+  fill: ShapeFill | null;
+  stroke: ShapeStroke | null;
+}
+
+function fillOf(item: ShapeItem): ShapeFill {
+  const line = computeGradientEndpoints(item, item.width, item.height);
+  return line ? { type: 'gradient', from: item.fill, to: item.secondaryFill, line } : { type: 'solid', color: item.fill };
+}
+
+function strokeOf(item: ShapeItem, join: ShapeStroke['join']): ShapeStroke | null {
+  if (item.strokeWidth > 0 && item.stroke && item.stroke !== 'transparent') {
+    return { color: item.stroke, width: item.strokeWidth, join };
+  }
+  return null;
+}
+
+function outlineOf(item: ShapeItem): ShapeOutline | null {
+  switch (item.kind) {
+    case 'rectangle':
+      return item.cornerRadius > 0
+        ? { type: 'roundRect', width: item.width, height: item.height, radius: item.cornerRadius }
+        : { type: 'rect', width: item.width, height: item.height };
+    case 'ellipse':
+      return { type: 'ellipse', rx: item.width / 2, ry: item.height / 2 };
+    case 'ngon': {
+      const points = computeNgonPoints(item.width, item.height, item.sides);
+      if (points.length === 0) return null;
+      return {
+        type: 'path',
+        segments: [
+          ...points.map(({ x, y }, index): PolygonPathSegment => ({ type: index === 0 ? 'move' : 'line', x, y })),
+          { type: 'close' },
+        ],
+      };
+    }
+    case 'polygon': {
+      // Vertices are absolute; the item's container sits at the corner of its
+      // box, so the path is in the box's own space, as gradients and filters
+      // are.
+      const local = item.vertices.map((v) => ({ x: v.x - item.x, y: v.y - item.y }));
+      const segments = buildPolygonPathSegments(local, item.curveRadius, item.closed);
+      return segments.length === 0 ? null : { type: 'path', segments };
+    }
+  }
+}
+
+/**
+ * The drawing of a shape whose scale is folded into its size (`bakeItemScale`),
+ * or null where it has nothing to draw (an n-gon without corners, a polygon
+ * without a path).
+ *
+ * Ellipses and polygons join their stroke round, the others mitred. Pixi
+ * draws an ellipse as a polygon with the same number of corners per quarter
+ * turn whatever its proportions, so the corners at the two ends of a flat
+ * ellipse are sharp: mitred, a wide stroke would stick out past the ellipse
+ * there (4 px for 200x8 with a 24 px stroke); rounded, it stays half a stroke
+ * width from the outline, as in the SVG export. On a polygon round joins keep
+ * thin corners clean, and a line's ends stay square-cut (the default butt
+ * cap), stopping exactly at its first and last vertex.
+ */
+export function buildShapeDrawing(item: ShapeItem): ShapeDrawing | null {
+  const outline = outlineOf(item);
+  if (!outline) return null;
+  const join = item.kind === 'ellipse' || item.kind === 'polygon' ? 'round' : 'miter';
+  const filled = item.kind !== 'polygon' || item.closed;
+  return { outline, fill: filled ? fillOf(item) : null, stroke: strokeOf(item, join) };
+}

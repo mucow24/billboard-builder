@@ -41,9 +41,6 @@ export const layerDebt = {
   fonts: [
     'ui/inspector/inspectorModel.ts', // TEMPORARY until B6: fontModel.test.ts reads the font list from ui.
   ],
-  io: [
-    'rendering/renderer/canvasRendererTypes.ts', // TEMPORARY until 4.4: exportPng.ts, documentPreview.ts and exportPng.test.ts.
-  ],
 };
 
 // The same for imports of src/app from src/editor, relative to src/app.
@@ -51,11 +48,7 @@ export const appDebt = [];
 
 // Files outside src/editor/rendering/stage that still import Pixi, relative to
 // the repository root. The list may only shrink, as above.
-export const pixiDebt = [
-  'src/editor/rendering/renderer/pixiRendererHandle.ts', // TEMPORARY until 4.4.
-  'src/editor/rendering/renderer/straightAlphaExtract.ts', // TEMPORARY until 4.4.
-  'src/editor/rendering/renderer/normalizePixiEvent.ts', // TEMPORARY until 4.5.
-];
+export const pixiDebt = [];
 
 export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
 
@@ -65,13 +58,13 @@ export const pixiTextDebt = [
   // TEMPORARY until A7's proof report is taken: the proof kit's text-cells
   // reference, Pixi's generator drawing the Pixi texts of a checkout from
   // before A7 (docs/proof-kit.md). Since A7 the stage has none to draw.
-  'src/editor/rendering/stage/exportCapture.ts',
-  'src/editor/rendering/stage/textCellRaster.ts',
+  'src/editor/rendering/stage/testHarness/exportCapture.ts',
+  'src/editor/rendering/stage/testHarness/textCellRaster.ts',
 ];
 
 // Pixi's text: its text objects, their styles, metrics and layout helpers. Text
 // is drawn by the text rasteriser (src/editor/text/textRaster.ts) and shown as
-// a sprite (stage/PixiTextSprite.tsx), so nothing imports these, even where
+// a sprite (stage/items/PixiTextSprite.tsx), so nothing imports these, even where
 // Pixi may be imported. Their JSX elements are banned below as well.
 export const pixiTextNames = [
   'AbstractBitmapFont',
@@ -130,8 +123,8 @@ const documentListenerBan = documentListenerSelectors.map((selector) => ({
 export const windowCaptureListenerDebt = [
   'src/editor/input/pointerFocus.ts', // Stays: whether a pointer press put focus on a control (Space-to-pan); a handler that stops the press must not hide it.
   'src/editor/state/useHistoryInteraction.ts', // Stays: a slider or wheel drag ends its undo step wherever the pointer is let go, even where a handler stops the release.
-  'src/editor/rendering/stage/canvasTestApi.ts', // Stays, test only: mirrors held modifiers and buttons for the in-page test API, which only the test harness mounts (under __BB_TEST_HARNESS__).
-  'src/editor/rendering/testHarness/TestHarness.tsx', // Stays, test only: notes the node a press lands on before the scene handles it; mounted only under __BB_TEST_HARNESS__.
+  'src/editor/rendering/stage/testHarness/canvasTestApi.ts', // Stays, test only: mirrors held modifiers and buttons for the in-page test API, which only the test harness mounts (under __BB_TEST_HARNESS__).
+  'src/editor/rendering/stage/testHarness/TestHarness.tsx', // Stays, test only: notes the node a press lands on before the scene handles it; mounted only under __BB_TEST_HARNESS__.
   'src/editor/rendering/interaction/useCanvasInteractionSession.ts', // TEMPORARY until E8 (added 2026-12-04): a canvas gesture's release or lost release outside the canvas, which the gesture machine takes over.
 ];
 
@@ -190,19 +183,19 @@ export const sizeLimits = [
 // brings a file under removes its entry.
 export const sizeDebt = [
   'src/editor/ui/GoogleFontImportDialog.tsx', // 361 of 300. TEMPORARY until 5.3: D6 moved three components out; the dialog itself needs a real split.
-  'src/editor/rendering/stage/PixiItemLayer.tsx', // 682 of 500. TEMPORARY until 4.2.
   'src/editor/rendering/interaction/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.
   'src/editor/rendering/interaction/interactionGeometry.test.ts', // 1,213 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
 ];
 
 // The directories where no parameter, destructured field or member is
 // optional or defaulted, each from the step of the plan to A that created or
-// rewrote it: geometry and the stage's overlays from E4; crop mode's geometry
+// rewrote it: geometry and the stage's overlays from E4 (the files E4 wrote: the
+// overlays 4.1 moved in beside them come under it when S4 rewrites them); crop mode's geometry
 // from E5, which moved snapping into geometry and rewrote crop's snapping, until
 // the rule covers the whole of interaction/.
 export const requiredParameterDirectories = [
   'src/editor/geometry/**/*.{ts,tsx}',
-  'src/editor/rendering/stage/overlays/**/*.{ts,tsx}',
+  'src/editor/rendering/stage/overlays/{InteractiveHandle.tsx,TransformBoxOverlay.tsx,overlayStyle.ts}',
   'src/editor/rendering/interaction/imageCropGeometry.ts',
 ];
 
@@ -245,6 +238,14 @@ export function layerZones({ debt = layerDebt, appExceptions = appDebt } = {}) {
       target: './src/editor',
       from: ['./src/App.tsx', './src/main.tsx'],
       message: 'src/editor may not import the app shell.',
+    },
+    {
+      // Interaction (sessions, hit tests, the stage's types) knows nothing of
+      // Pixi's scene: the stage imports it, never the other way. Its tests may
+      // check a session against what the stage derives from it.
+      target: './src/editor/rendering/interaction/**/!(*.test).{ts,tsx}',
+      from: './src/editor/rendering/stage',
+      message: 'src/editor/rendering/interaction may not import the stage.',
     },
     {
       // Only tests may import the test helpers; the helpers may import each other.
@@ -302,6 +303,8 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      // useCanvasTexture takes a callback and its deps as useMemo does.
+      'react-hooks/exhaustive-deps': ['warn', { additionalHooks: '^useCanvasTexture$' }],
       'react-refresh/only-export-components': [
         'warn',
         { allowConstantExport: true },
