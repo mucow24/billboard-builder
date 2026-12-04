@@ -1,8 +1,10 @@
 import type {
+  CanvasItem,
   ImageCanvasItem,
   ImageCropRect,
   ImageSourceTransform,
 } from '../document/documentTypes';
+import { getDrawnSize } from '../document/itemScale';
 
 const MIN_SCALE = 0.0001;
 
@@ -88,6 +90,45 @@ export function scaleImageSourceTransform(
     width: sourceTransform.width * scale,
     height: sourceTransform.height * scale,
   };
+}
+
+/**
+ * A size to draw an item at, along each axis it changes: a drawn size that
+ * goes into the box at scale 1 ('size', as W and H give it) or a scale to draw
+ * the box at ('scale', as Width % and Height % give it). An axis left out
+ * keeps its box and its scale.
+ */
+export interface SizeTarget {
+  mode: 'size' | 'scale';
+  width?: number;
+  height?: number;
+}
+
+/** The factor that takes `previous` to `next`; 1 where there is nothing to scale. */
+const growth = (next: number, previous: number) => (previous > 0 ? next / previous : 1);
+
+/**
+ * The change that draws `item` at `target`. An image's picture is stretched
+ * with its frame, along each axis by as much as the frame's drawn size grows.
+ */
+export function resizeItemTo(item: CanvasItem, target: SizeTarget): Partial<CanvasItem> {
+  const drawn = getDrawnSize(item);
+  const change: { height?: number; scaleX?: number; scaleY?: number; width?: number } = {};
+  const ratio = { width: 1, height: 1 };
+  for (const [size, scale] of [['width', 'scaleX'], ['height', 'scaleY']] as const) {
+    const value = target[size];
+    if (value === undefined) continue;
+    if (target.mode === 'size') {
+      change[size] = value;
+      change[scale] = 1;
+      ratio[size] = growth(value, drawn[size]);
+    } else {
+      change[scale] = value;
+      ratio[size] = growth(value, item[scale]);
+    }
+  }
+  if (item.kind !== 'image') return change;
+  return { ...change, sourceTransform: scaleImageSourceTransform(item.sourceTransform, ratio.width, ratio.height) };
 }
 
 /** Slack, in canvas pixels, for the rounding left behind by resizes. */
