@@ -29,58 +29,76 @@ export interface InteractionDerivedState {
   stageBounds: { x: number; y: number; width: number; height: number };
 }
 
+// Each piece of the scene, as one pure function: the hook memoises them one by
+// one, so a piece keeps its identity while its inputs do, and deriveScene
+// composes them for the gesture machine and its tests.
+const orderedItemsOf = (renderables: InteractionDerivedState['renderables']) =>
+  renderables.map(({ selectableNodeId, ...item }) => {
+    void selectableNodeId;
+    return item;
+  });
+
+const selectedNodesOf = (nodes: CanvasNode[], selectedNodeIds: readonly string[]) =>
+  selectedNodeIds
+    .map((nodeId) => getNodeById(nodes, nodeId))
+    .filter((node): node is CanvasNode => Boolean(node));
+
+// In stacking order, which is the order of the document, however the
+// selection was made: items clicked top first come out bottom first.
+function selectedItemsOf(nodes: CanvasNode[], selectedNodes: CanvasNode[]) {
+  const selectedLeafIds = new Set(selectedNodes.flatMap(collectLeafItems).map((item) => item.id));
+  return nodes.flatMap(collectLeafItems).filter((item) => selectedLeafIds.has(item.id));
+}
+
+const stageBoundsOf = (width: number, height: number) => ({ x: 0, y: 0, width, height });
+
+/** The scene of a document and a selection, as the gesture machine reads it. */
+export function deriveScene(document: ProjectDocument, selectedNodeIds: string[]): InteractionDerivedState {
+  const renderables = buildRenderableCanvasItems(document, selectedNodeIds);
+  const selectedNodes = selectedNodesOf(document.nodes, selectedNodeIds);
+  const selectedItems = selectedItemsOf(document.nodes, selectedNodes);
+  return {
+    selectedIdSet: new Set(selectedNodeIds),
+    renderables,
+    orderedItems: orderedItemsOf(renderables),
+    renderableByLeafId: new Map(renderables.map((item) => [item.id, item])),
+    selectedNodes,
+    selectedItems,
+    selectedLeafIdSet: new Set(selectedItems.map((item) => item.id)),
+    groupBounds: getSelectionRenderBounds(selectedItems),
+    stageBounds: stageBoundsOf(document.canvas.width, document.canvas.height),
+  };
+}
+
 export function useInteractionDerivedState(
   document: ProjectDocument,
   selectedNodeIds: string[],
 ): InteractionDerivedState {
   const selectedIdSet = useMemo(() => new Set(selectedNodeIds), [selectedNodeIds]);
-
   const renderables = useMemo(
     () => buildRenderableCanvasItems(document, selectedNodeIds),
     [document, selectedNodeIds],
   );
-
-  const orderedItems = useMemo(
-    () =>
-      renderables.map(({ selectableNodeId, ...item }) => {
-        void selectableNodeId;
-        return item;
-      }),
-    [renderables],
-  );
-
+  const orderedItems = useMemo(() => orderedItemsOf(renderables), [renderables]);
   const renderableByLeafId = useMemo(
     () => new Map(renderables.map((item) => [item.id, item])),
     [renderables],
   );
-
   const selectedNodes = useMemo(
-    () =>
-      selectedNodeIds
-        .map((nodeId) => getNodeById(document.nodes, nodeId))
-        .filter((node): node is CanvasNode => Boolean(node)),
+    () => selectedNodesOf(document.nodes, selectedNodeIds),
     [document.nodes, selectedNodeIds],
   );
-
-  // In stacking order, which is the order of the document, however the
-  // selection was made: items clicked top first come out bottom first.
-  const selectedItems = useMemo(() => {
-    const selectedLeafIds = new Set(selectedNodes.flatMap(collectLeafItems).map((item) => item.id));
-    return document.nodes.flatMap(collectLeafItems).filter((item) => selectedLeafIds.has(item.id));
-  }, [document.nodes, selectedNodes]);
-
+  const selectedItems = useMemo(() => selectedItemsOf(document.nodes, selectedNodes), [document.nodes, selectedNodes]);
   const selectedLeafIdSet = useMemo(
     () => new Set(selectedItems.map((item) => item.id)),
     [selectedItems],
   );
-
   const groupBounds = useMemo(
     () => getSelectionRenderBounds(selectedItems),
     [selectedItems],
   );
-
   const stageBounds = useMemo(
-    () => ({ x: 0, y: 0, width: document.canvas.width, height: document.canvas.height }),
+    () => stageBoundsOf(document.canvas.width, document.canvas.height),
     [document.canvas.height, document.canvas.width],
   );
 

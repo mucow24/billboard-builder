@@ -82,6 +82,7 @@ describe('interactionSession', () => {
       modifiers: NO_MODIFIERS,
       axisLock: null,
       leftClickSlop: false,
+      pickup: false,
     });
 
     expect(rendered[0]).toBe(firstRenderable);
@@ -112,6 +113,7 @@ describe('interactionSession', () => {
     const rendered = buildRenderedRenderables(renderables, {
       kind: 'create',
       tool: 'rectangle',
+      itemId: 'created',
       pointerStart: { x: 10, y: 20 },
       previewItem: createPreview,
       snap: snapAmong([], canvasBounds),
@@ -145,7 +147,7 @@ describe('interactionSession', () => {
   });
 
   it('uses the final pointer to build a create commit when there is no preview item yet', () => {
-    const session = createCreateSession('rectangle', { x: 100, y: 120 }, snapAmong([], canvasBounds));
+    const session = createCreateSession('rectangle', { x: 100, y: 120 }, snapAmong([], canvasBounds), 'created');
     const commit = buildInteractionCommit(session, {
       nodes: [],
       pointer: { x: 180, y: 200 },
@@ -170,7 +172,7 @@ describe('interactionSession', () => {
     // 1x1 preview; a click must still drop the full default-size item centered
     // on the click, not the degenerate preview.
     const start = { x: 500, y: 400 };
-    const session = createCreateSession('polygon', start, snapAmong([], canvasBounds));
+    const session = createCreateSession('polygon', start, snapAmong([], canvasBounds), 'created');
     const moved = resolveInteractionSession(
       session,
       start,
@@ -197,7 +199,7 @@ describe('interactionSession', () => {
   });
 
   it('keeps a real drag preview when the pointer traveled past the click threshold', () => {
-    const session = createCreateSession('rectangle', { x: 100, y: 120 }, snapAmong([], canvasBounds));
+    const session = createCreateSession('rectangle', { x: 100, y: 120 }, snapAmong([], canvasBounds), 'created');
     const dragged = resolveInteractionSession(
       session,
       { x: 260, y: 300 },
@@ -217,7 +219,7 @@ describe('interactionSession', () => {
 
   describe('the create click-vs-drag threshold is in screen pixels', () => {
     const createAt = (zoom: number, start: { x: number; y: number }, end: { x: number; y: number }, move = true) => {
-      const session = createCreateSession('rectangle', start, snapAmong([], canvasBounds));
+      const session = createCreateSession('rectangle', start, snapAmong([], canvasBounds), 'created');
       const resolved = move
         ? resolveInteractionSession(session, end, { ...NO_MODIFIERS, ctrl: true }, { zoom })
         : session;
@@ -652,7 +654,7 @@ describe('interactionSession', () => {
 
   it('snaps create session preview to stage guides', () => {
     const session = {
-      ...createCreateSession('rectangle', { x: 50, y: 50 }, snapAmong([], canvasBounds)),
+      ...createCreateSession('rectangle', { x: 50, y: 50 }, snapAmong([], canvasBounds), 'created'),
     };
     // Pointer x=515 is 3px from canvas center (512) — within snap threshold
     const resolved = resolveInteractionSession(session, { x: 515, y: 200 }, NO_MODIFIERS, {
@@ -670,7 +672,7 @@ describe('interactionSession', () => {
 
   it('snaps create session line endpoint to stage guides', () => {
     const session = {
-      ...createCreateSession('line', { x: 100, y: 100 }, snapAmong([], canvasBounds)),
+      ...createCreateSession('line', { x: 100, y: 100 }, snapAmong([], canvasBounds), 'created'),
     };
     // Pointer y=515 is 3px from canvas center (512)
     const resolved = resolveInteractionSession(session, { x: 400, y: 515 }, NO_MODIFIERS, {
@@ -684,7 +686,7 @@ describe('interactionSession', () => {
 
   it('does not snap create session when Ctrl is held', () => {
     const session = {
-      ...createCreateSession('rectangle', { x: 50, y: 50 }, snapAmong([], canvasBounds)),
+      ...createCreateSession('rectangle', { x: 50, y: 50 }, snapAmong([], canvasBounds), 'created'),
     };
     const resolved = resolveInteractionSession(session, { x: 515, y: 200 }, { ...NO_MODIFIERS, ctrl: true }, {
       zoom: 1,
@@ -694,7 +696,7 @@ describe('interactionSession', () => {
   });
 
   it('clears the guides a create session showed once Ctrl is held, as a drag does', () => {
-    const session = createCreateSession('rectangle', { x: 50, y: 50 }, snapAmong([], canvasBounds));
+    const session = createCreateSession('rectangle', { x: 50, y: 50 }, snapAmong([], canvasBounds), 'created');
     const snapped = resolveInteractionSession(session, { x: 515, y: 200 }, NO_MODIFIERS, { zoom: 1 });
     expect(snapped.guides).not.toEqual([]);
 
@@ -705,7 +707,7 @@ describe('interactionSession', () => {
 
   it('constrains create rectangle to square when Shift is held', () => {
     const session = {
-      ...createCreateSession('rectangle', { x: 100, y: 100 }, snapAmong([], canvasBounds)),
+      ...createCreateSession('rectangle', { x: 100, y: 100 }, snapAmong([], canvasBounds), 'created'),
     };
     const resolved = resolveInteractionSession(session, { x: 250, y: 180 }, { ...NO_MODIFIERS, shift: true }, {
       zoom: 1,
@@ -721,7 +723,7 @@ describe('interactionSession', () => {
 
   it('constrains create ellipse to circle when Shift is held', () => {
     const session = {
-      ...createCreateSession('ellipse', { x: 100, y: 100 }, snapAmong([], canvasBounds)),
+      ...createCreateSession('ellipse', { x: 100, y: 100 }, snapAmong([], canvasBounds), 'created'),
     };
     const resolved = resolveInteractionSession(session, { x: 200, y: 260 }, { ...NO_MODIFIERS, shift: true }, {
       zoom: 1,
@@ -738,7 +740,7 @@ describe('interactionSession', () => {
 
   it('does not constrain create line with Shift held', () => {
     const session = {
-      ...createCreateSession('line', { x: 100, y: 100 }, snapAmong([], canvasBounds)),
+      ...createCreateSession('line', { x: 100, y: 100 }, snapAmong([], canvasBounds), 'created'),
     };
     const resolved = resolveInteractionSession(session, { x: 250, y: 180 }, { ...NO_MODIFIERS, shift: true }, {
       zoom: 1,
@@ -1080,6 +1082,7 @@ describe('selectionFrameFor', () => {
     selectionSignature: currentSelectionSetSignature(['a', 'b']),
     outline: [],
     itemRotations: [],
+    awaitsCommit: false,
   };
 
   it('returns the frame for the items it was made for, in any order', () => {
@@ -1115,6 +1118,7 @@ describe('nextOwnedSelectionFrame', () => {
       selectionSignature: currentSelectionSetSignature(items.map((item) => item.id)),
       outline: selectionOutline(turnTogether(items, degrees)),
       itemRotations: selectionItemRotations(turnTogether(items, degrees)),
+      awaitsCommit: false,
     };
   }
 
@@ -1133,6 +1137,7 @@ describe('nextOwnedSelectionFrame', () => {
       selectionSignature: currentSelectionSetSignature(['left', 'right']),
       outline: selectionOutline(pair),
       itemRotations: [0, 0],
+      awaitsCommit: false,
     });
     expect(nextOwnedSelectionFrame(null, [])).toBeNull();
   });

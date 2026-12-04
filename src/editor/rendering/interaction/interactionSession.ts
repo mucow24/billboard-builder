@@ -1,6 +1,5 @@
 import {
   buildCreatedItem,
-  CREATE_CLICK_THRESHOLD,
   getCreatePreview,
   getShapeHandlePoints,
   getUniformScale,
@@ -39,6 +38,7 @@ import {
   type SnapCandidates,
 } from '../../geometry/snapping';
 import { constrain, NO_MODIFIERS, scaleContents, snapOff, type Modifiers } from './modifiers';
+import { createStayedClick, lineTapStayed, reachesAxisLock, stayedClick } from './slop';
 import type { RenderableCanvasItem } from './renderAdapter';
 import type {
   CanvasItem,
@@ -86,6 +86,8 @@ interface SnappingSession {
 
 export interface CreateSession extends InteractionSessionBase, SnappingSession {
   kind: 'create';
+  /** The new item's id, minted once at the press: the preview and the added item keep it. */
+  itemId: string;
   tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>;
   previewItem: CanvasItem | null;
 }
@@ -99,6 +101,11 @@ interface ItemSession extends InteractionSessionBase {
 
 export interface DragSession extends ItemSession, SnappingSession {
   kind: 'drag';
+  /**
+   * A press on an unselected item selects it and picks it up: until the
+   * pointer leaves the click slop, a move changes nothing (see step).
+   */
+  pickup: boolean;
   axisLock: 'x' | 'y' | null;
   /** Set once the pointer has left the click slop; see `withinClickSlop`. */
   leftClickSlop: boolean;
@@ -141,6 +148,8 @@ interface GroupSessionBase extends InteractionSessionBase {
 
 export interface GroupDragSession extends GroupSessionBase, SnappingSession {
   kind: 'group-drag';
+  /** As DragSession's: a pickup of an unselected group. */
+  pickup: boolean;
   currentPointer: Point;
   /** Set once the pointer has left the click slop; see `withinClickSlop`. */
   leftClickSlop: boolean;
@@ -197,14 +206,6 @@ function isScalingResize(session: InteractionSession): boolean {
   );
 }
 
-// Pointer travel (screen pixels) up to which a press-and-release on an item or
-// handle is a click rather than a drag. Divide by the zoom to compare it with
-// canvas-unit travel.
-export const PICKUP_DRAG_THRESHOLD = 3;
-
-// Pointer travel (screen pixels) after which a Shift-drag locks to its axis.
-const SHIFT_AXIS_LOCK_DISTANCE = 6;
-
 export type InteractionCommit =
   // The gesture changes nothing (a click on an item, a tap on a line's "+").
   | { kind: 'none' }
@@ -240,7 +241,7 @@ export interface OwnedSelectionFrame {
    * with the document once: the commit's items may reach the document only
    * with the next change.
    */
-  awaitsCommit?: boolean;
+  awaitsCommit: boolean;
 }
 
 /**
@@ -314,7 +315,7 @@ export function nextOwnedSelectionFrame(
     }
   }
   const frame = getSelectionFrameForRotation(selectedItems, rotation);
-  return frame ? { frame, selectionSignature, outline, itemRotations } : null;
+  return frame ? { frame, selectionSignature, outline, itemRotations, awaitsCommit: false } : null;
 }
 
 /**
@@ -592,10 +593,12 @@ export function createCreateSession(
   tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>,
   pointer: Point,
   snap: SnapCandidates,
+  itemId: string,
 ): CreateSession {
   return {
     kind: 'create',
     tool,
+    itemId,
     pointerStart: pointer,
     previewItem: null,
     snap,
@@ -620,6 +623,7 @@ export function createDragSession(
     modifiers: NO_MODIFIERS,
     axisLock: null,
     leftClickSlop: false,
+    pickup: false,
   };
 }
 
@@ -746,6 +750,7 @@ export function createGroupDragSession(
     modifiers: NO_MODIFIERS,
     axisLock: null,
     leftClickSlop: false,
+    pickup: false,
   };
 }
 
@@ -853,9 +858,7 @@ function getGroupResizeAnchor(bounds: RenderBox, handle: ResizeHandle): Point | 
  */
 function withinClickSlop(session: DragSession | GroupDragSession, pointer: Point, zoom: number) {
   return (
-    !session.leftClickSlop &&
-    Math.hypot(pointer.x - session.pointerStart.x, pointer.y - session.pointerStart.y) <
-      PICKUP_DRAG_THRESHOLD / zoom
+    !session.leftClickSlop && stayedClick(session.pointerStart, pointer, zoom)
   );
 }
 
@@ -882,7 +885,7 @@ export function resolveInteractionSession(
       const shouldSquare = constrain(modifiers) && current.tool !== 'line';
       if (snapOff(modifiers)) {
         const resolved = shouldSquare ? constrainToSquare(current.pointerStart, pointer) : pointer;
-        return { ...current, previewItem: getCreatePreview(current.tool, current.pointerStart, resolved), guides: [] };
+        return { ...current, previewItem: getCreatePreview(current.tool, current.itemId, current.pointerStart, resolved), guides: [] };
       }
       const snapped = getSnappedRect(
         { x: pointer.x, y: pointer.y, width: 0, height: 0 },
@@ -892,7 +895,7 @@ export function resolveInteractionSession(
       const resolved = shouldSquare ? constrainToSquare(current.pointerStart, snappedPointer) : snappedPointer;
       return {
         ...current,
-        previewItem: getCreatePreview(current.tool, current.pointerStart, resolved),
+        previewItem: getCreatePreview(current.tool, current.itemId, current.pointerStart, resolved),
         guides: snapped.guides,
       };
     }
@@ -905,7 +908,7 @@ export function resolveInteractionSession(
       const deltaX = pointer.x - current.pointerStart.x;
       const deltaY = pointer.y - current.pointerStart.y;
       if (constrain(modifiers)) {
-        if (!axisLock && Math.hypot(deltaX, deltaY) >= SHIFT_AXIS_LOCK_DISTANCE / zoom) {
+        if (!axisLock && reachesAxisLock({ x: deltaX, y: deltaY }, zoom)) {
           axisLock = Math.abs(deltaX) >= Math.abs(deltaY) ? 'x' : 'y';
         }
         if (axisLock === 'x') {
@@ -971,7 +974,7 @@ export function resolveInteractionSession(
       // Shift locks the drag to an axis, as for a single item ('drag' above).
       let axisLock = current.axisLock;
       if (constrain(modifiers)) {
-        if (!axisLock && Math.hypot(dragDeltaX, dragDeltaY) >= SHIFT_AXIS_LOCK_DISTANCE / zoom) {
+        if (!axisLock && reachesAxisLock({ x: dragDeltaX, y: dragDeltaY }, zoom)) {
           axisLock = Math.abs(dragDeltaX) >= Math.abs(dragDeltaY) ? 'x' : 'y';
         }
         if (axisLock === 'x') {
@@ -1137,13 +1140,9 @@ export function buildInteractionCommit(
     // move — even a sub-threshold one — so committing the preview here would
     // turn a click with 1px of jitter into a 1x1 shape, and made the outcome
     // depend on whether any move event happened to be processed at all.
-    const travel = Math.hypot(
-      pointer.x - resolved.pointerStart.x,
-      pointer.y - resolved.pointerStart.y,
-    );
     const item =
-      !resolved.previewItem || travel <= CREATE_CLICK_THRESHOLD / zoom
-        ? buildCreatedItem(resolved.tool, resolved.pointerStart, pointer, zoom)
+      !resolved.previewItem || createStayedClick(resolved.pointerStart, pointer, zoom)
+        ? buildCreatedItem(resolved.tool, resolved.itemId, resolved.pointerStart, pointer, zoom)
         : resolved.previewItem;
     return {
       kind: 'create',
@@ -1221,8 +1220,7 @@ export function buildInteractionCommit(
     resolved.kind === 'polygon-vertex' &&
     resolved.insertedVertex &&
     isLineItem(resolved.previewItem) &&
-    Math.hypot(pointer.x - resolved.pointerStart.x, pointer.y - resolved.pointerStart.y) <=
-      PICKUP_DRAG_THRESHOLD / zoom
+    lineTapStayed(resolved.pointerStart, pointer, zoom)
   ) {
     return { kind: 'none' };
   }

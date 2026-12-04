@@ -1,0 +1,39 @@
+import type { Point } from '../../geometry/transform2d';
+
+/*
+ * The click slops: how far the pointer may travel before a press stops being
+ * a click. One named function per place a slop is read, each with today's
+ * comparator, so that no site changes at exactly the threshold. Thresholds
+ * are screen pixels, compared with canvas-unit travel by dividing by the zoom.
+ */
+
+/** Travel, in screen pixels, up to which a press and release on an item or handle is a click. */
+export const PICKUP_DRAG_THRESHOLD = 3;
+
+/** Travel, in screen pixels, up to which a press with a create tool drops the default item. */
+export const CREATE_CLICK_THRESHOLD = 4;
+
+/** Travel, in screen pixels, after which a Shift-drag locks to its axis. */
+const SHIFT_AXIS_LOCK_DISTANCE = 6;
+
+const travel = (from: Point, to: Point) => Math.hypot(to.x - from.x, to.y - from.y);
+
+/** A pending press has left its slop: its drag starts. */
+export const leftSlop = (from: Point, to: Point, zoom: number) => travel(from, to) >= PICKUP_DRAG_THRESHOLD / zoom;
+
+/** A pending press released here stayed a click; a drag that has never left its slop is still one. */
+export const stayedClick = (from: Point, to: Point, zoom: number) => travel(from, to) < PICKUP_DRAG_THRESHOLD / zoom;
+
+/** A press on a vertex handle moved it, so the release does not select the vertex. */
+export const vertexMoved = (from: Point, to: Point, zoom: number) => travel(from, to) > PICKUP_DRAG_THRESHOLD / zoom;
+
+/** A tap on a line's "+" stayed a tap, which inserts nothing. */
+export const lineTapStayed = (from: Point, to: Point, zoom: number) => travel(from, to) <= PICKUP_DRAG_THRESHOLD / zoom;
+
+/** A create press stayed a click, which drops the default item centred on it. */
+export const createStayedClick = (from: Point, to: Point, zoom: number) =>
+  travel(from, to) <= CREATE_CLICK_THRESHOLD / zoom;
+
+/** A Shift-drag has gone far enough to lock to an axis. */
+export const reachesAxisLock = (delta: Point, zoom: number) =>
+  Math.hypot(delta.x, delta.y) >= SHIFT_AXIS_LOCK_DISTANCE / zoom;

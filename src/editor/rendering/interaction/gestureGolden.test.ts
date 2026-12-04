@@ -425,7 +425,7 @@ function recordCreateAndMarquee(golden: Golden) {
   ];
   for (const tool of CREATE_TOOLS) {
     for (const [pathName, variant, moves] of createVariants) {
-      const { resolved, commit } = runSession(createCreateSession(tool, press, snapOf([])), moves, variant);
+      const { resolved, commit } = runSession(createCreateSession(tool, press, snapOf([]), 'created'), moves, variant);
       golden.add(`create | ${tool} | ${variant.name} | ${pathName}`, {
         commit: serializeCommit(commit),
         guides: resolved.guides,

@@ -19,6 +19,7 @@ import { polygonBounds, translatePolygonVertices } from '../../document/polygonV
 import { translateItem } from '../../document/translateItem';
 import { scaleImageSourceTransform } from '../../geometry/imagePresentation';
 import { getItemAABB } from './selectionGeometry';
+import { createStayedClick } from './slop';
 import { getRenderBox } from '../../geometry/renderBox';
 import {
   localToStage,
@@ -44,10 +45,6 @@ export interface InteractionItemPreview {
 }
 
 const ROTATE_HANDLE_OFFSET = 50;
-// Pointer travel (screen pixels) at or below this is a click, not a drag:
-// create tools drop the default-size item centered on the click instead of a
-// drag-sized one. Divide by the zoom to compare with canvas-unit travel.
-export const CREATE_CLICK_THRESHOLD = 4;
 
 /**
  * For a local edge at 90-degree-multiple rotations, returns the stage-space
@@ -697,35 +694,34 @@ export function isCreateTool(
 
 export function buildCreatedItem(
   tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>,
+  /** The new item's id, minted once for the whole gesture. */
+  itemId: string,
   startPointer: Point,
   currentPointer: Point,
   /** The viewport zoom, so that the click threshold is in screen pixels. */
   zoom = 1
 ): CanvasItem {
-  const deltaX = currentPointer.x - startPointer.x;
-  const deltaY = currentPointer.y - startPointer.y;
-  const distance = Math.hypot(deltaX, deltaY);
-
-  if (distance <= CREATE_CLICK_THRESHOLD / zoom) {
+  // A click drops the default-size item centred on it, not a drag-sized one.
+  if (createStayedClick(startPointer, currentPointer, zoom)) {
     switch (tool) {
       case 'text':
-        return finalizeCreatedItem(centerDefaultItem(createTextItem(), startPointer));
+        return finalizeCreatedItem(centerDefaultItem(createTextItem({ id: itemId }), startPointer));
       case 'rectangle':
-        return centerDefaultItem(createRectangleItem(), startPointer);
+        return centerDefaultItem(createRectangleItem({ id: itemId }), startPointer);
       case 'ellipse':
-        return centerDefaultItem(createEllipseItem(), startPointer);
+        return centerDefaultItem(createEllipseItem({ id: itemId }), startPointer);
       case 'ngon':
-        return centerDefaultItem(createNgonItem(), startPointer);
+        return centerDefaultItem(createNgonItem({ id: itemId }), startPointer);
       case 'polygon':
-        return centerDefaultItem(createPolygonItem(), startPointer);
+        return centerDefaultItem(createPolygonItem({ id: itemId }), startPointer);
       case 'line':
-        return centerDefaultItem(createLineItem(), startPointer);
+        return centerDefaultItem(createLineItem({ id: itemId }), startPointer);
     }
   }
 
   if (tool === 'line') {
     // A line is dragged out from its first vertex to its second.
-    return withPolygonGeometry(createLineItem(), [
+    return withPolygonGeometry(createLineItem({ id: itemId }), [
       { x: startPointer.x, y: startPointer.y },
       { x: currentPointer.x, y: currentPointer.y },
     ]);
@@ -741,28 +737,30 @@ export function buildCreatedItem(
 
   switch (tool) {
     case 'text':
-      return finalizeCreatedItem(createTextItem(rect));
+      return finalizeCreatedItem(createTextItem({ ...rect, id: itemId }));
     case 'rectangle':
-      return createRectangleItem(rect);
+      return createRectangleItem({ ...rect, id: itemId });
     case 'ellipse':
-      return createEllipseItem(rect);
+      return createEllipseItem({ ...rect, id: itemId });
     case 'ngon':
-      return createNgonItem(rect);
+      return createNgonItem({ ...rect, id: itemId });
     case 'polygon':
       // The factory turns the drag rect into a 4-vertex rectangle ring —
       // massimo's "start from a square", sized by the drag.
-      return createPolygonItem(rect);
+      return createPolygonItem({ ...rect, id: itemId });
   }
 }
 
 export function getCreatePreview(
   tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>,
+  /** The new item's id, minted once for the whole gesture. */
+  itemId: string,
   startPointer: Point,
   currentPointer: Point
 ) {
   if (tool === 'line') {
     // A line is dragged out from its first vertex to its second.
-    return withPolygonGeometry(createLineItem(), [
+    return withPolygonGeometry(createLineItem({ id: itemId }), [
       { x: startPointer.x, y: startPointer.y },
       { x: currentPointer.x, y: currentPointer.y },
     ]);
@@ -778,16 +776,16 @@ export function getCreatePreview(
 
   switch (tool) {
     case 'text':
-      return finalizeCreatedItem(createTextItem(rect));
+      return finalizeCreatedItem(createTextItem({ ...rect, id: itemId }));
     case 'rectangle':
-      return createRectangleItem(rect);
+      return createRectangleItem({ ...rect, id: itemId });
     case 'ellipse':
-      return createEllipseItem(rect);
+      return createEllipseItem({ ...rect, id: itemId });
     case 'ngon':
-      return createNgonItem(rect);
+      return createNgonItem({ ...rect, id: itemId });
     case 'polygon':
       // The factory turns the drag rect into a 4-vertex rectangle ring —
       // massimo's "start from a square", sized by the drag.
-      return createPolygonItem(rect);
+      return createPolygonItem({ ...rect, id: itemId });
   }
 }

@@ -37,7 +37,7 @@ function snapAmong(siblings: CanvasItem[], stageRect: SnapRect, threshold = SNAP
 
 describe('interaction geometry', () => {
   it('creates normalized rectangle bounds regardless of drag direction', () => {
-    const item = buildCreatedItem('rectangle', { x: 320, y: 240 }, { x: 120, y: 140 });
+    const item = buildCreatedItem('rectangle', 'created', { x: 320, y: 240 }, { x: 120, y: 140 });
 
     expect(item).toMatchObject({
       kind: 'rectangle',
@@ -49,7 +49,7 @@ describe('interaction geometry', () => {
   });
 
   it('creates a centered default item for click-without-drag', () => {
-    const item = buildCreatedItem('text', { x: 400, y: 240 }, { x: 401, y: 241 });
+    const item = buildCreatedItem('text', 'created', { x: 400, y: 240 }, { x: 401, y: 241 });
 
     expect(item.kind).toBe('text');
     expect(item.x + item.width / 2).toBeCloseTo(400, 0);
@@ -57,7 +57,7 @@ describe('interaction geometry', () => {
   });
 
   it('keeps the create preview anchored to the drag origin before click fallback applies', () => {
-    const item = getCreatePreview('rectangle', { x: 400, y: 240 }, { x: 402, y: 242 });
+    const item = getCreatePreview('rectangle', 'created', { x: 400, y: 240 }, { x: 402, y: 242 });
 
     expect(item).toMatchObject({
       kind: 'rectangle',
@@ -1087,7 +1087,7 @@ describe('interaction geometry', () => {
   });
 
   it('creates an ngon with default sides when dragged out', () => {
-    const item = buildCreatedItem('ngon', { x: 100, y: 100 }, { x: 300, y: 250 });
+    const item = buildCreatedItem('ngon', 'created', { x: 100, y: 100 }, { x: 300, y: 250 });
 
     expect(item).toMatchObject({
       kind: 'ngon',
@@ -1100,7 +1100,7 @@ describe('interaction geometry', () => {
   });
 
   it('creates a centered default ngon for click-without-drag', () => {
-    const item = buildCreatedItem('ngon', { x: 400, y: 240 }, { x: 401, y: 241 });
+    const item = buildCreatedItem('ngon', 'created', { x: 400, y: 240 }, { x: 401, y: 241 });
 
     expect(item.kind).toBe('ngon');
     expect(item.x + item.width / 2).toBeCloseTo(400, 0);
@@ -1108,7 +1108,7 @@ describe('interaction geometry', () => {
   });
 
   it('generates an ngon preview anchored to the drag origin', () => {
-    const item = getCreatePreview('ngon', { x: 200, y: 200 }, { x: 350, y: 300 });
+    const item = getCreatePreview('ngon', 'created', { x: 200, y: 200 }, { x: 350, y: 300 });
 
     expect(item).toMatchObject({
       kind: 'ngon',
@@ -1132,7 +1132,7 @@ describe('polygon interactions', () => {
     });
 
   it('creates a polygon spanning the drag rect as a 4-vertex ring', () => {
-    const item = buildCreatedItem('polygon', { x: 300, y: 350 }, { x: 100, y: 150 });
+    const item = buildCreatedItem('polygon', 'created', { x: 300, y: 350 }, { x: 100, y: 150 });
 
     expect(item).toMatchObject({ kind: 'polygon', x: 100, y: 150, width: 200, height: 200 });
     if (item.kind !== 'polygon') throw new Error('expected polygon');
@@ -1147,7 +1147,7 @@ describe('polygon interactions', () => {
   });
 
   it('creates a centered default polygon for click-without-drag', () => {
-    const item = buildCreatedItem('polygon', { x: 500, y: 420 }, { x: 501, y: 421 });
+    const item = buildCreatedItem('polygon', 'created', { x: 500, y: 420 }, { x: 501, y: 421 });
 
     expect(item.kind).toBe('polygon');
     expect(item.x + item.width / 2).toBeCloseTo(500, 0);
@@ -1252,7 +1252,7 @@ describe('polygon interactions', () => {
   });
 
   it('drags a line out from its first vertex to its second', () => {
-    const created = buildCreatedItem('line', { x: 320, y: 240 }, { x: 120, y: 140 });
+    const created = buildCreatedItem('line', 'created', { x: 320, y: 240 }, { x: 120, y: 140 });
     expect(created).toMatchObject({
       kind: 'polygon',
       name: 'Line',
@@ -1266,7 +1266,7 @@ describe('polygon interactions', () => {
       width: 200,
       height: 100,
     });
-    expect(getCreatePreview('line', { x: 320, y: 240 }, { x: 120, y: 140 })).toMatchObject({
+    expect(getCreatePreview('line', 'created', { x: 320, y: 240 }, { x: 120, y: 140 })).toMatchObject({
       closed: false,
       vertices: [
         { x: 320, y: 240 },
@@ -1276,7 +1276,7 @@ describe('polygon interactions', () => {
   });
 
   it('drops a centered default line for click-without-drag', () => {
-    const created = buildCreatedItem('line', { x: 300, y: 200 }, { x: 301, y: 200 });
+    const created = buildCreatedItem('line', 'created', { x: 300, y: 200 }, { x: 301, y: 200 });
     expect(created).toMatchObject({ kind: 'polygon', closed: false, width: 240, height: 24 });
     if (created.kind !== 'polygon') throw new Error('Expected a line.');
     expect(created.vertices).toEqual([

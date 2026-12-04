@@ -8,7 +8,6 @@ import { buildSnapCandidates } from '../../geometry/snapping';
 import { getItemAABB, getSelectionRenderBounds } from './selectionGeometry';
 import {
   buildInteractionCommit,
-  PICKUP_DRAG_THRESHOLD,
   buildRenderedRenderables,
   createCreateSession,
   createDragSession,
@@ -31,6 +30,7 @@ import {
   type ShapeItem,
 } from './interactionSession';
 import { modifiersOf, type Modifiers } from './modifiers';
+import { PICKUP_DRAG_THRESHOLD } from './slop';
 import { useCropSession } from './useCropSession';
 import { useInteractionDerivedState, useSubgroupOutlineFrames } from './useInteractionDerivedState';
 import {
@@ -904,7 +904,8 @@ export function useCanvasInteractionSession({
   }, [cancelLostGesture, hasActiveSession, hasCropInteraction, hasPendingItemGesture, hasPendingMarquee]);
 
   const beginCreate = useCallback((tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>, pointer: Point) => {
-    updateSession(createCreateSession(tool, pointer, snapCandidatesFor(orderedItems)));
+    // The new item's id is minted here, once: the preview and the added item keep it.
+    updateSession(createCreateSession(tool, pointer, snapCandidatesFor(orderedItems), crypto.randomUUID()));
   }, [orderedItems, snapCandidatesFor, updateSession]);
 
   const beginDrag = useCallback((item: CanvasItem, pointer: Point) => {
