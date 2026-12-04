@@ -4,7 +4,9 @@ import { CanvasSource, Texture } from 'pixi.js';
  * Textures of the canvases the stage draws itself (an SVG image's raster, a
  * generator's pattern, a tagged text's shadow, a faked-bold outline) have one
  * owner: the component that shows them, through `useCanvasTexture` or
- * `useCanvasImage`. Pixi's texts own theirs, decoded images the image store,
+ * `useCanvasImage`. The mask strips of see-through text gradients are owned by
+ * `useGradientStrips`, which unloads them rather than destroys them (Pixi's
+ * pooled mask filter keeps the last one). Pixi's texts own theirs, decoded images the image store,
  * and the checkerboard tile lives as long as the page. Nothing else destroys a
  * texture.
  *
