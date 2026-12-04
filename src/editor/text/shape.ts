@@ -93,9 +93,28 @@ const WHITE_SPACE = /\p{White_Space}/u;
 const ASCII_WHITESPACE = /[\t\n\f\r]/g;
 
 /**
+ * Opening brackets by the closing bracket that pairs with them: ASCII's, the
+ * guillemets, the CJK corner brackets and the full-width parentheses.
+ */
+const OPENING_BRACKETS = new Map(
+  [
+    [0x28, 0x29],
+    [0x5b, 0x5d],
+    [0x7b, 0x7d],
+    [0xab, 0xbb],
+    [0x2039, 0x203a],
+    [0x300c, 0x300d],
+    [0x300e, 0x300f],
+    [0xff08, 0xff09],
+  ].map(([opening, closing]) => [String.fromCodePoint(closing), String.fromCodePoint(opening)]),
+);
+
+/**
  * The script of each character, as an index into `SCRIPTS` (`UNKNOWN_SCRIPT`
  * for a letter of none of them): neutral characters take the script of the
- * letter before them, or of the first letter for those leading the text.
+ * letter before them, or of the first letter for those leading the text. A
+ * closing bracket takes the script of the bracket it closes, as in Chromium:
+ * in "abc (" + Cyrillic + ") xyz" both brackets go with the Latin text.
  */
 export function scriptsOf(chars: readonly string[]): number[] {
   const own = chars.map((ch) => {
@@ -104,7 +123,24 @@ export function scriptsOf(chars: readonly string[]): number[] {
     return index < 0 ? UNKNOWN_SCRIPT : index;
   });
   let current = own.find((script) => script !== undefined) ?? 0;
-  return own.map((script) => (current = script ?? current));
+  const open: { bracket: string; script: number }[] = [];
+  return own.map((script, index) => {
+    current = script ?? current;
+    const ch = chars[index];
+    const opening = OPENING_BRACKETS.get(ch);
+    if (opening) {
+      let at = open.length - 1;
+      while (at >= 0 && open[at].bracket !== opening) at -= 1;
+      if (at >= 0) {
+        const paired = open[at].script;
+        open.length = at;
+        return paired;
+      }
+    } else if ([...OPENING_BRACKETS.values()].includes(ch)) {
+      open.push({ bracket: ch, script: current });
+    }
+    return current;
+  });
 }
 
 /** A font file as HarfBuzz shapes it. */

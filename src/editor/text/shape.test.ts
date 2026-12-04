@@ -202,6 +202,16 @@ describe('shapeText', () => {
 });
 
 describe('scriptsOf', () => {
+  // As Chromium's script runs pair them: the closing bracket goes with its opening one.
+  it('gives a closing bracket the script of the bracket it closes', () => {
+    const chars = [...`abc (${cp(0x433, 0x434, 0x435)}) xyz`];
+    const scripts = scriptsOf(chars);
+    expect(scripts[4]).toBe(scripts[0]);
+    expect(scripts[5]).not.toBe(scripts[0]);
+    expect(scripts[8]).toBe(scripts[0]);
+    expect(scripts[10]).toBe(scripts[0]);
+  });
+
   it('puts digits, spaces and marks in the run of the letter before them, or of the first letter', () => {
     const scripts = scriptsOf([...`12 ab ${cp(0x5d0)}${cp(0x5d1)} 34`]);
     expect(new Set(scripts.slice(0, 5)).size).toBe(1);
