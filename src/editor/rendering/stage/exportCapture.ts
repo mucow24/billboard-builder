@@ -1,0 +1,169 @@
+/**
+ * The proof kit's capture (CLAUDE.md "Proof kit"): exports any rectangle of
+ * the canvas at any pixel ratio through the export path Export > PNG takes
+ * (`CanvasRendererHandle.exportToDataURL`), without the download, and draws a
+ * text item's Pixi texts with Pixi's generator for the third command
+ * (`textCellRaster`).
+ *
+ * The page offers it as `window.__BB_TEST__.proof`, in the test harness only
+ * (`?bb-test=1`). It is a module of its own, registered by one hook in
+ * `PixiCanvasScene`, so that the rest of the harness can change around it.
+ */
+import { useEffect, useRef } from 'react';
+import type { ApplicationRef } from '@pixi/react';
+import { CanvasTextGenerator, Graphics, Sprite, Text, type Container } from 'pixi.js';
+
+import type { CanvasItem, TextCanvasItem } from '../../document/documentTypes';
+import { createPixiRendererHandle } from '../renderer/pixiRendererHandle';
+import type { BBTestApi } from './canvasTestApi';
+import { getMaxTextureSize } from './rasterCaps';
+import { pairOnOneGrid, pixiGeneratorRasteriser, type TextCellPair, type TextCellInput } from './textCellRaster';
+
+/** An area of the canvas, in canvas px. */
+export interface CaptureRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** One text item, drawn by Pixi's generator and by the plug-in, ready to compare. */
+export interface TextCellCapture extends TextCellPair {
+  /** Which rasteriser drew `ours`: the plug-in's name, or Pixi's generator. */
+  oursName: string;
+  /** The resolution the stage asked for, and the one each Pixi text has after the clamp. */
+  requestedResolution: number;
+  textResolutions: number[];
+  /** What else the item draws, which neither side has: sprites and graphics. */
+  notCompared: string[];
+}
+
+export interface ExportCaptureApi {
+  /**
+   * `rect` exported at `pixelRatio` as a PNG data URL: what Export > PNG
+   * writes for that area of the canvas. Refuses an area the GPU cannot hold.
+   */
+  capture(options: { rect: CaptureRect; pixelRatio: number }): Promise<string>;
+  /** The largest texture side the GPU takes. */
+  maxTextureSize(): number;
+  /** The text item `itemId` drawn by both rasterisers (see `textCellRaster`). */
+  textCell(itemId: string): Promise<TextCellCapture>;
+}
+
+declare module './canvasTestApi' {
+  interface BBTestApi {
+    proof?: ExportCaptureApi;
+  }
+}
+
+declare global {
+  interface Window {
+    /** The Pixi names a plug-in rasteriser may use (see `textCellRaster`). */
+    __BB_PROOF_PIXI__?: { CanvasTextGenerator: typeof CanvasTextGenerator };
+  }
+}
+
+interface UseExportCaptureParams {
+  /** Whether the page offers the capture: in the test harness only. */
+  enabled: boolean;
+  appRef: React.RefObject<ApplicationRef | null>;
+  exportContainerRef: React.RefObject<Container | null>;
+  items: readonly CanvasItem[];
+  /** The zoom text is rasterised for (`useSettledZoom`), and the device pixel ratio. */
+  rasterZoom: number;
+  devicePixelRatio: number;
+}
+
+function textCellInput(
+  container: Container | null,
+  items: readonly CanvasItem[],
+  itemId: string,
+  requestedResolution: number,
+): { input: TextCellInput; notCompared: string[] } {
+  const item = items.find((candidate): candidate is TextCanvasItem => candidate.id === itemId && candidate.kind === 'text');
+  const itemContainer = container?.getChildByLabel(itemId, true);
+  if (!item || !itemContainer) throw new Error(`proof kit: no text item "${itemId}" on the stage`);
+  const texts = itemContainer.children.filter((child): child is Text => child instanceof Text);
+  return {
+    input: {
+      item,
+      requestedResolution,
+      pixiTexts: texts.map((text) => ({
+        text: text.text,
+        style: text.style,
+        x: text.x,
+        y: text.y,
+        alpha: text.alpha,
+        resolution: text.resolution,
+      })),
+    },
+    notCompared: itemContainer.children
+      .filter((child) => !(child instanceof Text))
+      .map((child) => (child instanceof Sprite ? 'sprite' : child instanceof Graphics ? 'graphics' : 'container')),
+  };
+}
+
+export function useExportCapture({
+  enabled,
+  appRef,
+  exportContainerRef,
+  items,
+  rasterZoom,
+  devicePixelRatio,
+}: UseExportCaptureParams): void {
+  const latest = useRef({ items, rasterZoom, devicePixelRatio });
+  latest.current = { items, rasterZoom, devicePixelRatio };
+
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const handle = createPixiRendererHandle(appRef, exportContainerRef);
+
+    const api: ExportCaptureApi = {
+      async capture({ rect, pixelRatio }) {
+        if (!(pixelRatio > 0) || !(rect.width > 0) || !(rect.height > 0)) {
+          throw new Error(`proof kit: nothing to capture in ${JSON.stringify({ rect, pixelRatio })}`);
+        }
+        const largest = Math.ceil(Math.max(rect.width, rect.height) * pixelRatio);
+        if (largest > getMaxTextureSize()) {
+          throw new Error(`proof kit: ${largest} texels is more than the GPU's ${getMaxTextureSize()}`);
+        }
+        const dataUrl = await handle.exportToDataURL({
+          x: rect.x,
+          y: rect.y,
+          contentWidth: rect.width,
+          contentHeight: rect.height,
+          pixelRatio,
+          mimeType: 'image/png',
+        });
+        if (!dataUrl) throw new Error('proof kit: the renderer is not ready');
+        return dataUrl;
+      },
+      maxTextureSize: getMaxTextureSize,
+      async textCell(itemId) {
+        const { items: current, rasterZoom: zoom, devicePixelRatio: ratio } = latest.current;
+        const requestedResolution = Math.max(1, zoom) * ratio;
+        const { input, notCompared } = textCellInput(exportContainerRef.current, current, itemId, requestedResolution);
+        const plugIn = window.__BB_PROOF_OURS__;
+        const pixi = pixiGeneratorRasteriser(input);
+        const ours = await (plugIn ?? pixiGeneratorRasteriser)(input);
+        return {
+          ...pairOnOneGrid(pixi, ours),
+          oursName: plugIn ? plugIn.name || 'plug-in' : 'pixi-generator',
+          requestedResolution,
+          textResolutions: input.pixiTexts.map((text) => text.resolution),
+          notCompared,
+        };
+      },
+    };
+
+    window.__BB_PROOF_PIXI__ = { CanvasTextGenerator };
+    window.__BB_TEST__ = { ...window.__BB_TEST__, proof: api } satisfies BBTestApi;
+    return () => {
+      delete window.__BB_PROOF_PIXI__;
+      const current = window.__BB_TEST__;
+      if (!current) return;
+      delete current.proof;
+      if (Object.keys(current).length === 0) delete window.__BB_TEST__;
+    };
+  }, [enabled, appRef, exportContainerRef]);
+}

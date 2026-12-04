@@ -21,6 +21,7 @@ import { PixiImageCropContent, PixiImageCropOverlay } from './PixiImageCropOverl
 import { PixiItemLayer } from './PixiItemLayer';
 import type { ItemPressMode } from './PixiItemLayer';
 import { CHECKERBOARD_ALPHA, CHECKERBOARD_TILE_SCALE, getCheckerboardTile } from './checkerboardTile';
+import { useExportCapture } from './exportCapture';
 import { PixiHoverOutline, PixiSelectionOverlay } from './PixiSelectionOverlay';
 import type { HoverOutline } from './hoverOutline';
 import { BACKDROP_SIZE, CANVAS_SURFACE_FILL } from './renderConstants';
@@ -137,6 +138,8 @@ interface PixiCanvasSceneProps {
   zoom: number;
   /** The zoom that text, SVG images and generators are rasterised for (see `useSettledZoom`). */
   rasterZoom: number;
+  /** Offer the proof kit's capture on `window.__BB_TEST__` (see `exportCapture`): the test harness only. */
+  exposeExportCapture?: boolean;
 }
 
 export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneProps>(
@@ -185,6 +188,7 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
       viewportPan,
       zoom,
       rasterZoom,
+      exposeExportCapture = false,
     },
     ref,
   ) {
@@ -275,6 +279,14 @@ export const PixiCanvasScene = forwardRef<CanvasRendererHandle, PixiCanvasSceneP
     const sceneItems = cropSession
       ? renderedItems.filter((item) => item.id !== cropSession.itemId)
       : renderedItems;
+    useExportCapture({
+      enabled: exposeExportCapture,
+      appRef,
+      exportContainerRef,
+      items: sceneItems,
+      rasterZoom,
+      devicePixelRatio,
+    });
 
     // --- Drawing callbacks ------------------------------------------------
     const canvasWidth = doc.canvas.width;
