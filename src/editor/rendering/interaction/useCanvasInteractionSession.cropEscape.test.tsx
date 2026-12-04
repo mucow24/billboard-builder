@@ -3,6 +3,7 @@ import type { RefObject } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { resetEditorStore } from '../../../test/editorStore';
+import { doubleClickThroughHook } from '../../../test/scenePress';
 import { createDefaultProjectDocument, createImageItem } from '../../document/documentDefaults';
 import type { CanvasItem, ImageCanvasItem } from '../../document/documentTypes';
 import { useEditorStore } from '../../state/store';
@@ -54,9 +55,7 @@ describe('Escape in crop mode and the undo stack', () => {
 
   function enterCropMode() {
     const hook = renderHook(() => useHookOnTheStore());
-    act(() => {
-      hook.result.current.handleItemDoubleClick(theImage());
-    });
+    doubleClickThroughHook(() => hook.result.current.press, { kind: 'item', itemId: theImage().id, nodeId: theImage().id }, { x: 50, y: 50 });
     expect(hook.result.current.cropMode?.itemId).toBe('picture');
     return hook;
   }

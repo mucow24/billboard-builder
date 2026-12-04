@@ -111,8 +111,8 @@ export interface GestureState {
   drillClick: DrillClick | null;
   /**
    * The press a double-click may pair with (itemDoubleClick.ts): the last
-   * press with a native event on an item, or on crop mode's picture, that no
-   * Alt, drag or other press has ended since.
+   * press on an item, or on crop mode's picture, that no Alt, drag or other
+   * press has ended since.
    */
   lastItemPress: ItemPress | null;
 }
@@ -141,12 +141,12 @@ export type PressTarget =
 
 export type GestureEvent =
   /**
-   * `native` is false for a press made without a native event (until 4.5):
-   * it records no item press and does not Alt-cycle. `newItemId` is minted at
-   * the listener and read only when the press starts a create session.
-   * `serial` is the press's place among every pointerdown on the page,
-   * counted at the window's listener: a press anywhere in between, on the
-   * canvas or off it, breaks a double-click.
+   * A press the scene reports, from its target's `mousedown`, with the native
+   * event's button and keys. `newItemId` is minted at the listener and read
+   * only when the press starts a create session. `serial` is the press's
+   * place among every pointerdown on the page, counted at the window's
+   * listener: a press anywhere in between, on the canvas or off it, breaks a
+   * double-click.
    */
   | {
       type: 'press';
@@ -154,7 +154,6 @@ export type GestureEvent =
       at: PointerSample;
       button: number;
       mods: Modifiers;
-      native: boolean;
       newItemId: string;
       serial: number;
     }
@@ -171,11 +170,13 @@ export type GestureEvent =
    */
   | { type: 'key'; key: 'Escape'; inEditableField: boolean; heldElsewhere: boolean }
   /** The tool, the document, the selection or the viewport changed (dispatched from one layout effect). */
-  | { type: 'context-changed' }
-  // TRANSITIONAL, until 4.5: the scene pairs an item's two presses itself.
-  | { type: 'item-double-press'; itemId: string }
-  // TRANSITIONAL, until 4.5: the crop overlay pairs its own double-press.
-  | { type: 'crop-commit' };
+  | { type: 'context-changed' };
+
+/**
+ * How the scene reports a press: what it landed on, the native event of its
+ * `mousedown`, and the point in the viewport where Pixi placed it.
+ */
+export type ScenePress = (target: PressTarget, nativeEvent: MouseEvent, viewportPoint: Point) => void;
 
 export type GestureEffect =
   | { kind: 'select'; nodeId: string | null }

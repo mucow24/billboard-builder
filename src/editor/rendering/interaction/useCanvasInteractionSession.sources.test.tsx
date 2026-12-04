@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { countedPress, doubleClickThroughHook, leftDown } from '../../../test/scenePress';
 import type { StagePointerEvent, StageHandle } from './stageTypes';
 import { useCanvasInteractionSession } from './useCanvasInteractionSession';
 import { getShapeHandlePoints } from './interactionGeometry';
@@ -139,7 +140,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     const addListener = vi.spyOn(window, 'addEventListener');
 
     act(() => {
-      result.current.handleItemPointerDown(item, item.id, { x: 300, y: 180 }, false);
+      result.current.press({ kind: 'item', itemId: item.id, nodeId: item.id }, leftDown(), { x: 300, y: 180 });
     });
     rerender();
     rerender();
@@ -173,7 +174,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     const { result } = renderHook(() => useCanvasInteractionSession(params));
 
     act(() => {
-      result.current.handleItemPointerDown(item, item.id, { x: 300, y: 180 }, false);
+      result.current.press({ kind: 'item', itemId: item.id, nodeId: item.id }, leftDown(), { x: 300, y: 180 });
     });
 
     params.onGuidesChange.mockClear();
@@ -236,7 +237,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
         const { result } = renderWithLiveSelection(createDocument([first]));
 
         act(() => {
-          result.current.handleStageMouseDown(makeStageEvent({ x: 90, y: 90 }));
+          result.current.press({ kind: 'canvas', surface: true }, leftDown(), { x: 90, y: 90 });
         });
         expect(result.current.marqueeInProgress).toBe(true);
 
@@ -281,7 +282,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     };
 
     act(() => {
-      result.current.handleItemPointerDown(item, item.id, { x: 220, y: 140 }, false);
+      result.current.press({ kind: 'item', itemId: item.id, nodeId: item.id }, leftDown(), { x: 220, y: 140 });
     });
     // A browser follows each pointer move with a mouse move at whole-pixel
     // coordinates. Only the stage's precise move may count.
@@ -326,7 +327,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     };
 
     act(() => {
-      result.current.beginResize(item, 'middle-right', handlePoint);
+      result.current.press({ kind: 'handle', owner: { itemId: item.id }, handle: 'middle-right' }, leftDown(), handlePoint);
     });
     act(() => {
       window.dispatchEvent(
@@ -359,27 +360,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     });
     const { result } = renderHook(() => useCanvasInteractionSession(params));
 
-    act(() => {
-      result.current.handleItemPointerDown(
-        image,
-        image.id,
-        { x: 140, y: 140 },
-        false,
-        new MouseEvent('mousedown', { button: 0, clientX: 140, clientY: 140 }),
-      );
-    });
-    act(() => {
-      result.current.handleItemPointerDown(
-        image,
-        image.id,
-        { x: 140, y: 140 },
-        false,
-        new MouseEvent('mousedown', { button: 0, clientX: 140, clientY: 140 }),
-      );
-    });
-    act(() => {
-      result.current.handleItemDoubleClick(image);
-    });
+    doubleClickThroughHook(() => result.current.press, { kind: 'item', itemId: image.id, nodeId: image.id }, { x: 40, y: 40 });
 
     expect(result.current.cropMode).not.toBeNull();
 
@@ -405,9 +386,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     });
     const { result } = renderHook(() => useCanvasInteractionSession(params));
 
-    act(() => {
-      result.current.handleItemDoubleClick(image);
-    });
+    doubleClickThroughHook(() => result.current.press, { kind: 'item', itemId: image.id, nodeId: image.id }, { x: 40, y: 40 });
     expect(result.current.cropMode).not.toBeNull();
 
     const input = window.document.createElement('input');
@@ -461,11 +440,9 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     });
     const { result } = renderHook(() => useCanvasInteractionSession(params));
 
+    doubleClickThroughHook(() => result.current.press, { kind: 'item', itemId: image.id, nodeId: image.id }, { x: 60, y: 30 });
     act(() => {
-      result.current.handleItemDoubleClick(image);
-    });
-    act(() => {
-      result.current.beginCropResize('middle-right', { x: 120, y: 35 });
+      countedPress(result.current.press, { kind: 'crop-frame-handle', handle: 'middle-right' }, { x: 120, y: 35 }, leftDown());
     });
     // The fixture's stage spans 0 to 100 on both axes.
     act(() => {
@@ -484,7 +461,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       });
       const { result } = renderHook(() => useCanvasInteractionSession(params));
       act(() => {
-        result.current.handleItemPointerDown(rect, rect.id, { x: 220, y: 140 }, false);
+        result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, leftDown(), { x: 220, y: 140 });
       });
       act(() => {
         result.current.handleStagePointerMove(makeStageEvent({ x: 260, y: 160 }, 'item'));
@@ -501,7 +478,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       });
       expect(result.current.session).toBeNull();
       act(() => {
-        result.current.handleStageMouseDown(makeStageEvent({ x: 700, y: 600 }));
+        result.current.press({ kind: 'canvas', surface: true }, leftDown(), { x: 700, y: 600 });
       });
       act(() => {
         result.current.handleStageMouseUp(makeStageEvent({ x: 700, y: 600 }, 'canvas-background', { buttons: 0 }));
@@ -566,12 +543,10 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       });
       const hook = renderHook(() => useCanvasInteractionSession(params));
       const { result } = hook;
-      act(() => {
-        result.current.handleItemDoubleClick(image);
-      });
+      doubleClickThroughHook(() => result.current.press, { kind: 'item', itemId: image.id, nodeId: image.id }, { x: 50, y: 50 });
       const before = result.current.cropMode?.previewItem;
       act(() => {
-        result.current.beginCropPan({ x: 200, y: 150 });
+        countedPress(result.current.press, { kind: 'crop-image' }, { x: 200, y: 150 }, leftDown());
       });
       act(() => {
         window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 260, clientY: 170, ctrlKey: true }));
@@ -609,7 +584,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       });
       const hook = renderHook(() => useCanvasInteractionSession(params));
       act(() => {
-        hook.result.current.handleItemPointerDown(rect, rect.id, { x: 220, y: 140 }, false);
+        hook.result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, leftDown(), { x: 220, y: 140 });
       });
       act(() => {
         window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 300, clientY: 180, ctrlKey: true }));
@@ -640,7 +615,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       });
       const { result } = renderHook(() => useCanvasInteractionSession(params));
       act(() => {
-        result.current.handleItemPointerDown(rect, rect.id, { x: 220, y: 140 }, false);
+        result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, leftDown(), { x: 220, y: 140 });
       });
       act(() => {
         result.current.handleStageMouseUp(makeStageEvent({ x: 260.5, y: 160.5 }, 'item', { ctrlKey: true }));
@@ -668,7 +643,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     });
     const { result } = renderHook(() => useCanvasInteractionSession(params));
     act(() => {
-      result.current.handleItemPointerDown(rect, rect.id, { x: 220, y: 140 }, false);
+      result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, leftDown(), { x: 220, y: 140 });
     });
     // The right button goes down: a move, no Shift.
     act(() => {

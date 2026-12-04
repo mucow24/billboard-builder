@@ -149,14 +149,14 @@ export const sizeDebt = [
 // the rule covers the whole of interaction/.
 export const requiredParameterDirectories = [
   'src/editor/geometry/**/*.{ts,tsx}',
-  'src/editor/rendering/stage/overlays/{InteractiveHandle.tsx,TransformBoxOverlay.tsx,overlayStyle.ts}',
+  'src/editor/rendering/stage/overlays/{InteractiveHandle.tsx,TransformBoxOverlay.tsx,overlayStyle.ts,PixiSelectionOverlay.tsx,PixiImageCropOverlay.tsx}',
   'src/editor/rendering/interaction/imageCropGeometry.ts',
   // E6 onwards: each new file of the gesture machine, from the commit that creates it.
   'src/editor/rendering/interaction/modifiers.ts',
   'src/editor/rendering/interaction/cropDrag.ts',
   'src/editor/rendering/interaction/{gesture,gestureTypes,gestureDrags,gestureCrop,gestureContext,gesturePress,gestureViewport,itemDoubleClick,slop}.ts',
   'src/editor/rendering/interaction/gesture.*.test.ts',
-  'src/test/gestureTable.ts',
+  'src/test/{gestureTable,scenePress}.ts',
 ];
 
 const requiredParameterMessage =

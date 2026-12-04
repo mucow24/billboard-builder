@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { StrictMode, useLayoutEffect, useState, type RefObject } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { leftDown, mouseDown } from '../../../test/scenePress';
 import { toggleSelectionNode } from '../../core/selectionOps';
 import { createDefaultProjectDocument, createRectangleItem } from '../../document/documentDefaults';
 import type { CanvasTool, ProjectDocument } from '../../document/documentTypes';
@@ -98,7 +99,7 @@ describe('the hook and step', () => {
 
     // A press on the unselected item: a pickup, which selects it.
     act(() => {
-      result.current.handleItemPointerDown(a, 'a', { x: 150, y: 150 }, false);
+      result.current.press({ kind: 'item', itemId: 'a', nodeId: 'a' }, leftDown(), { x: 150, y: 150 });
     });
     expect(steppedOfType('press')).toBe(1);
     expect(calls.onSelectNode.mock.calls).toEqual([['a']]);
@@ -155,7 +156,7 @@ describe('the hook and step', () => {
       // The next step returns a new state with every kind of effect.
       stepped.mockImplementationOnce((state) => ({ state: { ...state }, effects, consumed: false }));
       act(() => {
-        result.current.handleItemDoubleClick(a);
+        result.current.press({ kind: 'item', itemId: 'a', nodeId: 'a' }, leftDown(), { x: 150, y: 150 });
       });
       return log;
     };
@@ -177,7 +178,7 @@ describe('the hook and step', () => {
   it('calls onSelectNodes once per change of what a marquee touches, across consecutive moves', () => {
     const { result, calls } = renderEditor([], 'select', undefined);
     act(() => {
-      result.current.handleStageMouseDown({ ...stageEvent(50, 50, 1, true), nativeEvent: new MouseEvent('mousedown', { button: 0, buttons: 1, clientX: 50, clientY: 50 }) });
+      result.current.press({ kind: 'canvas', surface: true }, leftDown(), { x: 50, y: 50 });
     });
     expect(result.current.marqueeInProgress).toBe(true);
     // Touches a; still a; a and b; still a and b.
@@ -196,7 +197,7 @@ describe('the hook and step', () => {
     // with the old selection, it would add the item to the selection at once.
     select(['a']);
     act(() => {
-      result.current.handleItemPointerDown(a, 'a', { x: 150, y: 150 }, true);
+      result.current.press({ kind: 'item', itemId: 'a', nodeId: 'a' }, mouseDown(0, { shiftKey: true, altKey: false }), { x: 150, y: 150 });
     });
     expect(calls.onToggleSelectNode).not.toHaveBeenCalled();
     act(() => {

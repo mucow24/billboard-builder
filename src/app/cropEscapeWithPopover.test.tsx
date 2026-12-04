@@ -3,6 +3,8 @@ import { useCallback, useRef, useState, type RefObject } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetEditorStore } from '../test/editorStore';
+import { countedPress, doubleClickThroughHook, leftDown } from '../test/scenePress';
+import type { PressTarget } from '../editor/rendering/interaction/gestureTypes';
 import { createDefaultProjectDocument, createImageItem, createRectangleItem } from '../editor/document/documentDefaults';
 import type { CanvasItem, ImageCanvasItem } from '../editor/document/documentTypes';
 import type { StageHandle } from '../editor/rendering/interaction/stageTypes';
@@ -63,6 +65,7 @@ function pressEscape() {
 }
 
 const picture = () => useEditorStore.getState().editor.document.nodes[0] as ImageCanvasItem;
+const onPicture = (): PressTarget => ({ kind: 'item', itemId: picture().id, nodeId: picture().id });
 
 /** The capture-phase keydown listeners added to the document, in order. */
 function keydownCaptureListeners(spy: { mock: { calls: unknown[][] } }) {
@@ -100,9 +103,7 @@ describe('Escape in crop mode with a popover open', () => {
   }
 
   function enterCrop(hook: { result: { current: ReturnType<typeof useCropAndPopover> } }) {
-    act(() => {
-      hook.result.current.interaction.handleItemDoubleClick(picture());
-    });
+    doubleClickThroughHook(() => hook.result.current.interaction.press, onPicture(), { x: 50, y: 50 });
     expect(hook.result.current.interaction.cropMode?.itemId).toBe('picture');
   }
 
@@ -164,8 +165,13 @@ describe('Escape in crop mode with a popover open', () => {
   // crop mode found no listener yet (PR 10's C5 row).
   it('with nothing open, hears an Escape in the same task as the event that entered crop mode', () => {
     const { result } = renderHook(() => useCropAndPopover(false));
+    const point = { x: 50, y: 50 };
+    act(() => countedPress(result.current.interaction.press, onPicture(), point, leftDown()));
     act(() => {
-      result.current.interaction.handleItemDoubleClick(picture());
+      window.dispatchEvent(new MouseEvent('mouseup', { clientX: point.x, clientY: point.y }));
+    });
+    act(() => {
+      countedPress(result.current.interaction.press, onPicture(), point, leftDown());
       window.document.body.dispatchEvent(escapeEvent());
     });
     expect(result.current.interaction.cropMode).toBeNull();

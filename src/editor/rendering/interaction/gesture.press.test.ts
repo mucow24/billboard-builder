@@ -76,18 +76,9 @@ describe('step: a press on an item', () => {
     expect(result.state.gesture).toMatchObject({ kind: 'drag', itemId: 'top', pickup: true });
   });
 
-  it('records the press for a double-click only when it has a native event, and Alt-cycles only then', () => {
-    const [native] = playPure(noneSelected, [press(noneSelected, itemTarget('top'), overlap, LEFT_PRESS)], IDLE_STATE);
-    expect(native.state.lastItemPress).toEqual({ itemId: 'top', nodeId: 'top', at: 0, clientX: 150, clientY: 150, pressSerial: 0 });
-    // Without a native event the adapter sends no Alt, but step does not cycle even with it.
-    const [synthetic] = playPure(
-      noneSelected,
-      [press(noneSelected, itemTarget('top'), overlap, { ...LEFT_PRESS, mods: ALT, native: false })],
-      IDLE_STATE,
-    );
-    expect(synthetic.state.lastItemPress).toBeNull();
-    expect(synthetic.effects).toEqual([{ kind: 'select', nodeId: 'top' }]);
-    expect(synthetic.state.gesture).toMatchObject({ kind: 'drag', pickup: true });
+  it('records every press on an item for a double-click (4.5 (3a): every press comes with its native event)', () => {
+    const [plainPress] = playPure(noneSelected, [press(noneSelected, itemTarget('top'), overlap, LEFT_PRESS)], IDLE_STATE);
+    expect(plainPress.state.lastItemPress).toEqual({ itemId: 'top', nodeId: 'top', at: 0, clientX: 150, clientY: 150, pressSerial: 0 });
   });
 
   // A middle press pans before any item rule (4.5 commit 1), so the other
@@ -230,7 +221,7 @@ describe('step: an item\'s double-click', () => {
     expect(result.state.drilldownSource).toBe('item-hit');
   });
 
-  it('enters crop mode on an image the press just landed on, though the selection has not caught up, and only after a native press', () => {
+  it('enters crop mode on an image the press just landed on, though the selection has not caught up', () => {
     // play applies the press's selection; the `{ ctx }` entry puts the editor
     // back as it was, the selection not yet caught up when the double-click lands.
     const native = playPure(
@@ -245,17 +236,6 @@ describe('step: an item\'s double-click', () => {
     );
     expect(last(native).state.crop?.itemId).toBe('picture');
     expect(last(native).state.gesture).toEqual({ kind: 'idle' });
-    const synthetic = playPure(
-      pictureUnselected,
-      [
-        press(pictureUnselected, itemTarget('picture'), { x: 400, y: 375 }, { ...LEFT_PRESS, native: false, serial: 1 }),
-        release(pictureUnselected, { x: 400, y: 375 }, NO_MODIFIERS),
-        { ctx: pictureUnselected },
-        press(pictureUnselected, itemTarget('picture'), { x: 400, y: 375 }, { ...LEFT_PRESS, serial: 2, timeMs: 100 }),
-      ],
-      IDLE_STATE,
-    );
-    expect(last(synthetic).state.crop).toBeNull();
   });
 
   it('enters no crop mode on an image the document has hidden or locked, whatever the scene drew (declared difference 4b)', () => {

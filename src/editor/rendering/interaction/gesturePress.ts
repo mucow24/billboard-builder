@@ -139,12 +139,11 @@ const withoutItemPress = (state: GestureState): GestureState => (state.lastItemP
 function pressItem(state: GestureState, target: Extract<PressTarget, { kind: 'item' }>, event: PressEvent, ctx: GestureContext): StepResult {
   const point = event.at.canvas;
   const { itemId, nodeId } = target;
-  // Only a press with a native event is one half of a double-click. An
-  // Alt-click cycles the selection: rapid ones must each count, never pair.
-  let next: GestureState = state;
-  if (event.native && event.mods.alt) {
+  // An Alt-click cycles the selection: rapid ones must each count, never pair.
+  let next: GestureState;
+  if (event.mods.alt) {
     next = withoutItemPress(state);
-  } else if (event.native) {
+  } else {
     const paired = pairPress(state.lastItemPress, itemPressOf(itemId, nodeId, event));
     if (paired.isDouble) {
       // The second press of a double-click is only that: no selection, pickup or drill record.
@@ -152,7 +151,7 @@ function pressItem(state: GestureState, target: Extract<PressTarget, { kind: 'it
     }
     next = { ...state, lastItemPress: paired.last };
   }
-  if (event.native && cyclesSelection(event.mods, event.button)) {
+  if (cyclesSelection(event.mods, event.button)) {
     const cycled = cycleSelection(next, point, ctx);
     if (cycled) {
       return cycled;
@@ -382,7 +381,7 @@ function pressPolygon(state: GestureState, target: Extract<PressTarget, { kind: 
 /**
  * A press in crop mode on the frame's handles, the picture's handles or the
  * picture: a crop drag, its snap lines built now. A double-click on the
- * picture (a native press on it paired as an item's) commits crop mode instead.
+ * picture (a press on it paired as an item's) commits crop mode instead.
  */
 function pressCrop(
   state: GestureState,
@@ -395,7 +394,7 @@ function pressCrop(
     return unchanged(state);
   }
   let next = state;
-  if (target.kind === 'crop-image' && event.native) {
+  if (target.kind === 'crop-image') {
     const paired = pairPress(state.lastItemPress, itemPressOf(crop.itemId, crop.itemId, event));
     if (paired.isDouble) {
       return commitCrop(withoutItemPress(state), ctx);
@@ -406,7 +405,32 @@ function pressCrop(
   return starting(next, beginCropDrag(crop, target, event.at.canvas, { siblingBoxes, stageBounds: ctx.scene.stageBounds }));
 }
 
-/** What a press starts. */
+const LEFT_BUTTON = 0;
+
+/**
+ * The target a press is decided on. A press on an item under another tool
+ * than Select is a press on the canvas surface, as if the item were not
+ * there. A press with any button but the left on a handle, a vertex, an edge
+ * or a crop target is a press on nothing the stage names: those targets take
+ * only the left button (the middle one pans first, gestureViewport.ts).
+ */
+export function pressTargetOf(target: PressTarget, button: number, tool: GestureContext['tool']): PressTarget {
+  switch (target.kind) {
+    case 'canvas':
+      return target;
+    case 'item':
+      return tool === 'select' ? target : { kind: 'canvas', surface: true };
+    case 'handle':
+    case 'vertex':
+    case 'edge':
+    case 'crop-frame-handle':
+    case 'crop-image-handle':
+    case 'crop-image':
+      return button === LEFT_BUTTON ? target : { kind: 'canvas', surface: false };
+  }
+}
+
+/** What a press starts, on the target `pressTargetOf` gave. */
 export function press(state: GestureState, event: PressEvent, ctx: GestureContext): StepResult {
   const { target } = event;
   switch (target.kind) {
@@ -457,13 +481,4 @@ function doubleClickItem(state: GestureState, itemId: string, first: ItemPress |
     return enterCrop({ ...state, drilldownSource: null }, itemId, ctx);
   }
   return unchanged(state);
-}
-
-/**
- * TRANSITIONAL until 4.5's step 3a: an item's double-click the scene paired
- * itself. Its first press is the one the state keeps, used up as step's own
- * pairing would.
- */
-export function itemDoublePress(state: GestureState, itemId: string, ctx: GestureContext): StepResult {
-  return doubleClickItem(withoutItemPress(state), itemId, state.lastItemPress, ctx);
 }

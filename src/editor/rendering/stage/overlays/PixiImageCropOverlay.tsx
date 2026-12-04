@@ -8,10 +8,9 @@ import {
   RESIZE_HANDLE_NAMES,
   type ResizeHandle,
 } from '../../../geometry/handles';
-import { type Point } from '../../../geometry/transform2d';
 import { getRenderBox } from '../../../geometry/renderBox';
 
-import { pairPress, type ItemPress } from '../../interaction/itemDoubleClick';
+import type { PressTarget, ScenePress } from '../../interaction/gestureTypes';
 import {
   getCanvasOverlayMetrics,
   getShapeOverlayHandlePoints,
@@ -27,19 +26,22 @@ const CROP_OUTLINE_UNDERLAY = 0xffffff;
 // ── Types ──────────────────────────────────────────────────────────────────
 
 interface PixiImageCropOverlayProps {
-  beginCropFullResize: (handle: ResizeHandle, pointer: Point) => void;
-  beginCropFullRotate: (pointer: Point) => void;
-  beginCropPan: (pointer: Point) => void;
-  beginCropResize: (handle: ResizeHandle, pointer: Point) => void;
-  commitCropSession: () => boolean;
   fullImageItem: ImageCanvasItem;
-  /** Shared with the item layer; see PixiCanvasScene. */
-  lastClickRef: { current: ItemPress | null };
-  pressSerialRef: { readonly current: number };
+  /**
+   * Every press on the frame's handles, the picture's handles and the
+   * picture, with any button: the gesture machine decides what it is for (a
+   * double-click on the picture commits crop mode).
+   */
+  onPress: ScenePress;
   previewItem: ImageCanvasItem;
-  toCanvasPointer: (pointer: Point) => Point;
   zoom: number;
 }
+
+/** A press handler that reports a press on `target`, kept from the stage. */
+const pressOn = (onPress: ScenePress, target: PressTarget) => (e: FederatedPointerEvent) => {
+  e.stopPropagation();
+  onPress(target, e.nativeEvent as MouseEvent, { x: e.global.x, y: e.global.y });
+};
 
 // ── Crop handle visual points (L-shapes at corners, bars at edges) ─────────
 
@@ -137,16 +139,9 @@ export function PixiImageCropContent({
 // ── Component ──────────────────────────────────────────────────────────────
 
 export function PixiImageCropOverlay({
-  beginCropFullResize,
-  beginCropFullRotate,
-  beginCropPan,
-  beginCropResize,
-  commitCropSession,
   fullImageItem,
-  lastClickRef,
-  pressSerialRef,
+  onPress,
   previewItem,
-  toCanvasPointer,
   zoom,
 }: PixiImageCropOverlayProps) {
   const m = getCanvasOverlayMetrics(zoom);
@@ -167,32 +162,7 @@ export function PixiImageCropOverlay({
     [fullRenderBox.width, fullRenderBox.height],
   );
 
-  const handlePanMouseDown = useCallback(
-    (e: FederatedPointerEvent) => {
-      const nativeEvent = e.nativeEvent as MouseEvent;
-      if (nativeEvent.button !== 0) return;
-      e.stopPropagation();
-
-      // A double-click on the image commits the crop: two presses paired as
-      // on an item, so a press, a pan drag and a press are not one.
-      const { last, isDouble } = pairPress(lastClickRef.current, {
-        itemId: fullImageItem.id,
-        nodeId: fullImageItem.id,
-        at: Date.now(),
-        clientX: nativeEvent.clientX,
-        clientY: nativeEvent.clientY,
-        pressSerial: pressSerialRef.current,
-      });
-      lastClickRef.current = last;
-      if (isDouble) {
-        commitCropSession();
-        return;
-      }
-
-      beginCropPan(toCanvasPointer({ x: e.global.x, y: e.global.y }));
-    },
-    [beginCropPan, commitCropSession, fullImageItem.id, lastClickRef, pressSerialRef, toCanvasPointer],
-  );
+  const handlePanMouseDown = useMemo(() => pressOn(onPress, { kind: 'crop-image' }), [onPress]);
 
   // ── Full image outline (blue closed polyline) ─────────────────────────
   const drawFullOutline = useCallback(
@@ -231,16 +201,9 @@ export function PixiImageCropOverlay({
 
   const fullHandleMouseDownMap = useMemo(
     () => Object.fromEntries(
-      RESIZE_HANDLE_NAMES.map((handle) => [
-        handle,
-        (e: FederatedPointerEvent) => {
-          if ((e.nativeEvent as MouseEvent).button !== 0) return;
-          e.stopPropagation();
-          beginCropFullResize(handle, toCanvasPointer({ x: e.global.x, y: e.global.y }));
-        },
-      ]),
+      RESIZE_HANDLE_NAMES.map((handle) => [handle, pressOn(onPress, { kind: 'crop-image-handle', handle })]),
     ) as Record<ResizeHandle, (e: FederatedPointerEvent) => void>,
-    [beginCropFullResize, toCanvasPointer],
+    [onPress],
   );
 
   const fullHandleHitArea = useMemo(
@@ -264,13 +227,9 @@ export function PixiImageCropOverlay({
     [fullRenderBox.width, fullRenderBox.height],
   );
 
-  const handleRotateMouseDown = useCallback(
-    (e: FederatedPointerEvent) => {
-      if ((e.nativeEvent as MouseEvent).button !== 0) return;
-      e.stopPropagation();
-      beginCropFullRotate(toCanvasPointer({ x: e.global.x, y: e.global.y }));
-    },
-    [beginCropFullRotate, toCanvasPointer],
+  const handleRotateMouseDown = useMemo(
+    () => pressOn(onPress, { kind: 'crop-image-handle', handle: 'rotater' }),
+    [onPress],
   );
 
   // ── Crop outline (white underlay + black overlay) ─────────────────────
@@ -304,16 +263,9 @@ export function PixiImageCropOverlay({
   // ── Hit areas for crop handles (invisible, interactive) ───────────────
   const cropHandleMouseDownMap = useMemo(
     () => Object.fromEntries(
-      RESIZE_HANDLE_NAMES.map((handle) => [
-        handle,
-        (e: FederatedPointerEvent) => {
-          if ((e.nativeEvent as MouseEvent).button !== 0) return;
-          e.stopPropagation();
-          beginCropResize(handle, toCanvasPointer({ x: e.global.x, y: e.global.y }));
-        },
-      ]),
+      RESIZE_HANDLE_NAMES.map((handle) => [handle, pressOn(onPress, { kind: 'crop-frame-handle', handle })]),
     ) as Record<ResizeHandle, (e: FederatedPointerEvent) => void>,
-    [beginCropResize, toCanvasPointer],
+    [onPress],
   );
 
   return (

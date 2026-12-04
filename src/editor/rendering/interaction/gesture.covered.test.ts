@@ -102,5 +102,16 @@ describe('step: pressing an unselected item that covers the selection', () => {
     );
     expect(effectsOf(results)[1]).toContainEqual(select('top'));
     expect(last(results).state.crop?.itemId).toBe('top');
+    // Condition 1 of 4.5's check: the record of the first press is kept
+    // through the press itself (a covered press is a pending click, and no
+    // second step of the press clears it) and through its release, which
+    // selects; the second press uses it up. Each moment is read apart, so a
+    // clear at the press and a clear at the release fail different lines.
+    const firstPress = { itemId: 'top', nodeId: 'top', at: 0, clientX: 150, clientY: 150, pressSerial: 1 };
+    expect(results[0].state.gesture.kind).toBe('pending-click');
+    expect(results[0].state.lastItemPress).toEqual(firstPress);
+    expect(results[1].state.gesture.kind).toBe('idle');
+    expect(results[1].state.lastItemPress).toEqual(firstPress);
+    expect(last(results).state.lastItemPress).toBeNull();
   });
 });

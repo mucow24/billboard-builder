@@ -4,7 +4,6 @@ import {
   dropIfDragged,
   isItemDoubleClick,
   pairPress,
-  trackPresses,
   type ItemPress,
 } from './itemDoubleClick';
 import { pairDragged } from './slop';
@@ -78,32 +77,6 @@ describe('dropIfDragged', () => {
     ['keeps it while only the right button is held', first, { buttons: 2, clientX: 500, clientY: 100 }, first],
   ])('%s', (_case, last, move, kept) => {
     expect(dropIfDragged(last, move)).toBe(kept);
-  });
-});
-
-describe('trackPresses', () => {
-  const pointer = (type: string, init: { buttons: number; clientX: number; clientY: number }) =>
-    Object.assign(new Event(type), init);
-
-  it('counts every press and drops a press that turns into a drag, until stopped', () => {
-    const target = new EventTarget();
-    const lastClickRef = { current: first as ItemPress | null };
-    const pressSerialRef = { current: 7 };
-    const stop = trackPresses(target, lastClickRef, pressSerialRef);
-
-    target.dispatchEvent(pointer('pointerdown', { buttons: 1, clientX: 0, clientY: 0 }));
-    expect(pressSerialRef.current).toBe(8);
-    target.dispatchEvent(pointer('pointermove', { buttons: 1, clientX: 202, clientY: 100 }));
-    expect(lastClickRef.current).toBe(first);
-    target.dispatchEvent(pointer('pointermove', { buttons: 1, clientX: 203, clientY: 100 }));
-    expect(lastClickRef.current).toBeNull();
-
-    stop();
-    lastClickRef.current = first;
-    target.dispatchEvent(pointer('pointerdown', { buttons: 1, clientX: 0, clientY: 0 }));
-    target.dispatchEvent(pointer('pointermove', { buttons: 1, clientX: 500, clientY: 100 }));
-    expect(pressSerialRef.current).toBe(8);
-    expect(lastClickRef.current).toBe(first);
   });
 });
 

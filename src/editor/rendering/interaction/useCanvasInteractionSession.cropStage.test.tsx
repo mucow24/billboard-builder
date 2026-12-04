@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { RefObject } from 'react';
 import { describe, expect, it } from 'vitest';
 
+import { countedPress, doubleClickThroughHook, leftDown } from '../../../test/scenePress';
 import { createDefaultProjectDocument, createImageItem } from '../../document/documentDefaults';
 import type { StagePointerEvent, StageHandle } from './stageTypes';
 import { useCanvasInteractionSession } from './useCanvasInteractionSession';
@@ -56,11 +57,9 @@ function renderInCropDrag() {
       stageRef,
     }),
   );
+  doubleClickThroughHook(() => hook.result.current.press, { kind: 'item', itemId: 'picture', nodeId: 'picture' }, { x: 300, y: 200 });
   act(() => {
-    hook.result.current.handleItemDoubleClick(picture);
-  });
-  act(() => {
-    hook.result.current.beginCropPan({ x: 400, y: 300 });
+    countedPress(hook.result.current.press, { kind: 'crop-image' }, { x: 400, y: 300 }, leftDown());
   });
   expect(hook.result.current.cropDrag?.kind).toBe('crop-pan');
   return hook;

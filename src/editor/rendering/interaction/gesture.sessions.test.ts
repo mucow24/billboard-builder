@@ -27,7 +27,7 @@ import { NO_MODIFIERS, type Modifiers } from './modifiers';
 
 const CTRL: Modifiers = { ...NO_MODIFIERS, ctrl: true };
 const CMD: Modifiers = { ...NO_MODIFIERS, command: true };
-const NATIVELESS: PressInput = { button: 0, mods: NO_MODIFIERS, native: false, timeMs: 0, serial: 0 };
+const NATIVELESS: PressInput = { button: 0, mods: NO_MODIFIERS, timeMs: 0, serial: 0 };
 const SHIFT_PRESS: PressInput = { ...NATIVELESS, mods: { ...NO_MODIFIERS, shift: true } };
 
 // The scene: a rectangle, a sibling 120 to its right, and one more item for multi-selections.

@@ -13,7 +13,7 @@ import { NO_MODIFIERS } from './modifiers';
 // state's drilldownSource; an item's double-click is `item-double-press`,
 // which the scene pairs until 4.5.
 
-const plain: PressInput = { button: 0, mods: NO_MODIFIERS, native: false, timeMs: 0, serial: 0 };
+const plain: PressInput = { button: 0, mods: NO_MODIFIERS, timeMs: 0, serial: 0 };
 const surfaceAt = (timeMs: number): PressInput => ({ ...LEFT_PRESS, timeMs });
 const blankCanvas: PressTarget = { kind: 'canvas', surface: true };
 const on = (itemId: string, nodeId: string): PressTarget => ({ kind: 'item', itemId, nodeId });

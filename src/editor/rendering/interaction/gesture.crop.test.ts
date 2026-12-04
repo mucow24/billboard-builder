@@ -210,7 +210,7 @@ describe('step: crop mode entered by an image\'s double-click', () => {
 // old tests entered crop mode by the item's double-click and pressed the crop
 // overlay without a native event.
 
-const overlayPress: PressInput = { button: 0, mods: NO_MODIFIERS, native: false, timeMs: 0, serial: 0 };
+const overlayPress: PressInput = { button: 0, mods: NO_MODIFIERS, timeMs: 0, serial: 0 };
 const anImage = (id: string, place: Partial<ImageCanvasItem>): ImageCanvasItem => ({
   ...createImageItem({ src: 'data:image/png;base64,AAA', mimeType: 'image/png', originalWidth: 160, originalHeight: 90 }),
   ...place,

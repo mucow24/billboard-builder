@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { useState, type RefObject } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { leftDown } from '../../../test/scenePress';
 import { createDefaultProjectDocument, createRectangleItem } from '../../document/documentDefaults';
 import type { GuideLine } from '../../document/documentTypes';
 import type { StageHandle } from './stageTypes';
@@ -57,7 +58,7 @@ describe('the hook draws the machine state', () => {
     const { result } = renderOnHeldFrames();
 
     act(() => {
-      result.current.handleItemPointerDown(item, item.id, { x: 300, y: 180 }, false);
+      result.current.press({ kind: 'item', itemId: item.id, nodeId: item.id }, leftDown(), { x: 300, y: 180 });
     });
 
     expect(result.current.session?.kind).toBe('drag');
@@ -66,7 +67,7 @@ describe('the hook draws the machine state', () => {
   it('draws a move within the session on the next frame', () => {
     const { result, runFrames } = renderOnHeldFrames();
     act(() => {
-      result.current.handleItemPointerDown(item, item.id, { x: 300, y: 180 }, false);
+      result.current.press({ kind: 'item', itemId: item.id, nodeId: item.id }, leftDown(), { x: 300, y: 180 });
     });
 
     act(() => {
@@ -110,7 +111,7 @@ describe('guides after a gesture ends', () => {
       isCanvasSurface: false,
     });
     act(() => {
-      hook.result.current.handleItemPointerDown(item, item.id, { x: 300, y: 180 }, false);
+      hook.result.current.press({ kind: 'item', itemId: item.id, nodeId: item.id }, leftDown(), { x: 300, y: 180 });
     });
     // 57 to the right: the right edge lands 3 short of the sibling's left edge.
     act(() => {
@@ -183,7 +184,7 @@ describe('the empty guides a session reports', () => {
     const rendersBefore = ownerRenders;
 
     act(() => {
-      result.current.handleItemPointerDown(item, item.id, { x: 300, y: 180 }, false);
+      result.current.press({ kind: 'item', itemId: item.id, nodeId: item.id }, leftDown(), { x: 300, y: 180 });
     });
     // The report lands in the render that draws the session.
     expect(ownerRenders - rendersBefore).toBe(1);

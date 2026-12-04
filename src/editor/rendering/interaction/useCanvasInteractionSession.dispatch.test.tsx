@@ -5,15 +5,16 @@ import { act, renderHook } from '@testing-library/react';
 import type { RefObject } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { leftDown, mouseDown } from '../../../test/scenePress';
 import { createDefaultProjectDocument, createRectangleItem } from '../../document/documentDefaults';
 import type { ProjectDocument } from '../../document/documentTypes';
+import type { PressTarget } from './gestureTypes';
 import type { StageHandle, StagePointerEvent } from './stageTypes';
 import * as hookModule from './useCanvasInteractionSession';
 import { useCanvasInteractionSession } from './useCanvasInteractionSession';
 
 // How the hook feeds the gesture machine (E8c): only dispatch writes the
-// machine's state, an event raised while effects run waits for them, and a
-// stage press with nothing to place it on is not dispatched.
+// machine's state, and an event raised while effects run waits for them.
 
 const bounds = { left: 0, top: 0, right: 1000, bottom: 800, width: 1000, height: 800, x: 0, y: 0, toJSON: () => ({}) };
 const withCanvas: RefObject<StageHandle | null> = {
@@ -24,7 +25,7 @@ const withCanvas: RefObject<StageHandle | null> = {
     exportToDataURL: async () => '',
   },
 };
-const withoutCanvas: RefObject<StageHandle | null> = { current: null };
+const blankCanvas: PressTarget = { kind: 'canvas', surface: true };
 
 const bottom = createRectangleItem({ id: 'bottom', x: 0, y: 0, width: 300, height: 300 });
 const top = createRectangleItem({ id: 'top', x: 100, y: 100, width: 100, height: 100 });
@@ -63,11 +64,11 @@ describe('the hook dispatches to the gesture machine', () => {
     const { result } = renderWith(withCanvas, (nodeId) => selected.push(nodeId), () => pressFromEffect());
     pressFromEffect = () => {
       pressFromEffect = () => {};
-      result.current.handleStageMouseDown(stagePress({ x: 600, y: 600 }, false));
+      result.current.press(blankCanvas, leftDown(), { x: 600, y: 600 });
     };
 
     act(() => {
-      result.current.handleStageMouseDown(stagePress({ x: 150, y: 150 }, true));
+      result.current.press(blankCanvas, mouseDown(0, { shiftKey: false, altKey: true }), { x: 150, y: 150 });
     });
 
     // The cycle selects the top item; the blank press, queued behind it, clears the selection and starts a marquee.
@@ -81,7 +82,7 @@ describe('the hook dispatches to the gesture machine', () => {
       try {
         const { result } = renderWith(withCanvas, () => {}, () => {});
         act(() => {
-          result.current.handleItemPointerDown(top, 'top', { x: 150, y: 150 }, false);
+          result.current.press({ kind: 'item', itemId: top.id, nodeId: 'top' }, leftDown(), { x: 150, y: 150 });
         });
         const metaMove = { ...stagePress({ x: 190, y: 150 }, false).nativeEvent, metaKey: true } as MouseEvent;
         act(() => {
@@ -94,18 +95,6 @@ describe('the hook dispatches to the gesture machine', () => {
     };
     expect(commandOf('MacIntel')).toBe(true);
     expect(commandOf('Win32')).toBe(false);
-  });
-
-  it('dispatches no stage press without a viewport pointer or a canvas element (tests only: every app press has both)', () => {
-    const onSelectNode = vi.fn();
-    const { result } = renderWith(withoutCanvas, onSelectNode, () => {});
-
-    act(() => {
-      result.current.handleStageMouseDown(stagePress(null, false));
-    });
-
-    expect(onSelectNode).not.toHaveBeenCalled();
-    expect(result.current.marqueeInProgress).toBe(false);
   });
 });
 

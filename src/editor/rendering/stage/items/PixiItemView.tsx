@@ -6,7 +6,6 @@ import { ClampingBlurFilter } from '../filters/clampingBlurFilter';
 import { DownsampledDropShadowFilter } from '../filters/downsampledDropShadowFilter';
 import { getMaxTextureSize } from '../../../geometry/rasterCaps';
 import type { GeneratorCanvasItem, ImageCanvasItem } from '../../../document/documentTypes';
-import type { Point } from '../../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../../interaction/renderAdapter';
 import { getRenderBox } from '../../../geometry/renderBox';
 import {
@@ -18,7 +17,6 @@ import {
 } from './itemFilterSettings';
 import { PixiTextContent } from './PixiTextContent';
 import { configureZoomScaledFilter, registerZoomScaledFilter } from '../filters/zoomScaledFilters';
-import { pairPress, type ItemPress } from '../../interaction/itemDoubleClick';
 import { openChainHitPad } from '../../interaction/interactionHitTesting';
 import { polygonHitTest } from './itemHitArea';
 import { buildImageAdjustmentFilters } from './imageAdjustmentFilters';
@@ -36,19 +34,10 @@ interface PixiItemViewProps {
   canvasHeight: number;
   devicePixelRatio: PixiItemLayerProps['devicePixelRatio'];
   item: RenderableCanvasItem;
-  /** Shared by the layer's items and the crop overlay; see PixiCanvasScene. */
-  lastClickRef: { current: ItemPress | null };
-  /** How many presses the page has seen, this one included while it is handled. */
-  pressSerialRef: { readonly current: number };
-  onItemPointerDown: PixiItemLayerProps['onItemPointerDown'];
-  onItemDoubleClick: PixiItemLayerProps['onItemDoubleClick'];
-  onCanvasPress: PixiItemLayerProps['onCanvasPress'];
-  readItemPressMode: PixiItemLayerProps['readItemPressMode'];
+  onPress: PixiItemLayerProps['onPress'];
   onItemHoverChange: PixiItemLayerProps['onItemHoverChange'];
   /** The zoom the item's content is rasterised for: `zoom`, once it has settled. */
   rasterZoom: number;
-  startPanDrag: (pointer: Point) => void;
-  toCanvasPointer: (pointer: Point) => Point;
   /** The zoom on screen, which the item's filters follow step by step. */
   zoom: number;
 }
@@ -58,90 +47,31 @@ export const PixiItemView = memo(function PixiItemView({
   canvasHeight,
   devicePixelRatio,
   item,
-  lastClickRef,
-  pressSerialRef,
-  onItemPointerDown,
-  onItemDoubleClick,
-  onCanvasPress,
-  readItemPressMode,
+  onPress,
   onItemHoverChange,
   rasterZoom,
-  startPanDrag,
-  toCanvasPointer,
   zoom,
 }: PixiItemViewProps) {
+  // Every press, whatever the tool or button: the gesture machine decides what
+  // it is for (gesturePress.ts), as the editor is now.
+  const itemId = item.id;
+  const nodeId = item.selectableNodeId;
   const handleMouseDown = useCallback(
     (e: FederatedPointerEvent) => {
-      if (item.locked) return;
-      const pressMode = readItemPressMode();
-      if (pressMode === 'canvas') {
-        e.stopPropagation();
-        onCanvasPress(e);
-        return;
-      }
-      const viewportPointer = { x: e.global.x, y: e.global.y };
-      const nativeEvent = e.nativeEvent as MouseEvent;
-
-      // Pan gesture: middle-click or spacebar held
-      if (nativeEvent.button === 1 || pressMode === 'pan') {
-        e.stopPropagation();
-        startPanDrag(viewportPointer);
-        return;
-      }
-
-      if (nativeEvent.altKey) {
-        // Alt-clicks cycle the selection through the items under the pointer.
-        // Rapid ones must each count, never pair up into a double-click.
-        lastClickRef.current = null;
-      } else {
-        const press: ItemPress = {
-          itemId: item.id,
-          nodeId: item.selectableNodeId,
-          at: Date.now(),
-          clientX: nativeEvent.clientX,
-          clientY: nativeEvent.clientY,
-          pressSerial: pressSerialRef.current,
-        };
-        const { last, isDouble } = pairPress(lastClickRef.current, press);
-        lastClickRef.current = last;
-        if (isDouble) {
-          e.stopPropagation();
-          onItemDoubleClick(item);
-          return;
-        }
-      }
-
       e.stopPropagation();
-      onItemPointerDown(
-        item,
-        item.selectableNodeId,
-        toCanvasPointer(viewportPointer),
-        nativeEvent.shiftKey,
-        nativeEvent,
-      );
+      onPress({ kind: 'item', itemId, nodeId }, e.nativeEvent as MouseEvent, { x: e.global.x, y: e.global.y });
     },
-    [
-      item,
-      lastClickRef,
-      onCanvasPress,
-      onItemDoubleClick,
-      onItemPointerDown,
-      pressSerialRef,
-      readItemPressMode,
-      startPanDrag,
-      toCanvasPointer,
-    ],
+    [itemId, nodeId, onPress],
   );
 
   // Under every tool, not only Select: whether a press is the item's is
-  // decided when it comes (see ItemPressMode). An eventMode that followed the
-  // tool would lag behind it by the scene's late commit, and a press on an
-  // item right after a drawing would miss the item.
+  // decided when it comes. An eventMode that followed the tool would lag
+  // behind it by the scene's late commit, and a press on an item right after
+  // a drawing would miss the item.
   const eventMode = item.locked ? 'none' as const : 'static' as const;
 
   // Hover follows the item a press would land on: Pixi reports over and out
   // for the topmost item that takes events, by the same hit areas as a press.
-  const itemId = item.id;
   // Bound to both "over" and "move" on purpose. A move counts as coming over
   // too: Pixi sends "over" once per item, and not again for an item that the
   // pointer never left while it took no events.

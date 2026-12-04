@@ -1,9 +1,9 @@
 import type { GuideLine } from '../../document/documentTypes';
 import type { Point } from '../../geometry/transform2d';
 import { contextChanged, dropGesture, refitFrame } from './gestureContext';
-import { commitCrop, escapeCrop, moveCropDrag, releaseCropDrag } from './gestureCrop';
+import { escapeCrop, moveCropDrag, releaseCropDrag } from './gestureCrop';
 import { buildSelectedDrag, dragInputsOf } from './gestureDrags';
-import { itemDoublePress, press } from './gesturePress';
+import { press, pressTargetOf } from './gesturePress';
 import { moveViewport, pressViewport, releaseViewport } from './gestureViewport';
 import {
   isCropDrag,
@@ -208,15 +208,42 @@ function withPairingMoved(state: GestureState, event: Extract<GestureEvent, { ty
   return kept === state.lastItemPress ? state : { ...state, lastItemPress: kept };
 }
 
+type PressEvent = Extract<GestureEvent, { type: 'press' }>;
+
+/** The right button presses nothing (Pixi reports it as `rightdown`, which no target listens to). */
+const RIGHT_BUTTON = 2;
+
+/** The press on the target it is decided on (pressTargetOf). */
+const decided = (event: PressEvent, ctx: GestureContext): PressEvent => ({
+  ...event,
+  target: pressTargetOf(event.target, event.button, ctx.tool),
+});
+
+/**
+ * TRANSITIONAL until 4.5's one event source (3b): the press as the viewport
+ * takes it (a pan, a zoom box, or the Zoom tool's other buttons, which do
+ * nothing), or null when it is not the viewport's. The hook hands such a
+ * press to the viewport hook, which still runs pan and the zoom box, and does
+ * not dispatch it.
+ */
+export function viewportPressOf(state: GestureState, event: PressEvent, ctx: GestureContext): StepResult | null {
+  if (event.button === RIGHT_BUTTON) return null;
+  const { target, at, button, mods } = decided(event, ctx);
+  return pressViewport(state, target, at, button, mods.alt, ctx);
+}
+
 /**
  * The next state of the gesture machine for one event, and the effects to
  * run on the editor, in order, after the state is stored.
  */
 export function step(state: GestureState, event: GestureEvent, ctx: GestureContext): StepResult {
   switch (event.type) {
-    case 'press':
+    case 'press': {
+      if (event.button === RIGHT_BUTTON) return unchanged(state);
+      const pressed = decided(event, ctx);
       // A press the viewport takes (pan, the zoom box) goes no further.
-      return pressViewport(state, event.target, event.at, event.button, event.mods.alt, ctx) ?? press(state, event, ctx);
+      return pressViewport(state, pressed.target, pressed.at, pressed.button, pressed.mods.alt, ctx) ?? press(state, pressed, ctx);
+    }
     case 'move': {
       const moved = withPairingMoved(state, event);
       // A move with no button held: the release was lost.
@@ -232,9 +259,5 @@ export function step(state: GestureState, event: GestureEvent, ctx: GestureConte
       const followed = contextChanged(state, ctx);
       return followed === state ? unchanged(state) : next(followed, []);
     }
-    case 'item-double-press':
-      return itemDoublePress(state, event.itemId, ctx);
-    case 'crop-commit':
-      return commitCrop(state, ctx);
   }
 }

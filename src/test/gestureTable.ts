@@ -40,17 +40,16 @@ export const at = (ctx: GestureContext, point: Point) => ({
 /** The id every press of these rows mints for the item a create session would add. */
 export const NEW_ITEM_ID = 'new-item';
 
-/** How a press was made: its button and keys, whether it had a native event, when, and its place among the page's presses. */
+/** How a press was made: its button and keys, when, and its place among the page's presses. */
 export interface PressInput {
   button: number;
   mods: Modifiers;
-  native: boolean;
   timeMs: number;
   serial: number;
 }
 
-/** A plain left press with a native event, at time 0, numbered 0: two of them never pair into a double-click. */
-export const LEFT_PRESS: PressInput = { button: 0, mods: NO_MODIFIERS, native: true, timeMs: 0, serial: 0 };
+/** A plain left press at time 0, numbered 0: two of them never pair into a double-click. */
+export const LEFT_PRESS: PressInput = { button: 0, mods: NO_MODIFIERS, timeMs: 0, serial: 0 };
 
 export const press = (ctx: GestureContext, target: PressTarget, point: Point, input: PressInput): GestureEvent => ({
   type: 'press',
@@ -58,7 +57,6 @@ export const press = (ctx: GestureContext, target: PressTarget, point: Point, in
   at: { ...at(ctx, point), timeMs: input.timeMs },
   button: input.button,
   mods: input.mods,
-  native: input.native,
   newItemId: NEW_ITEM_ID,
   serial: input.serial,
 });

@@ -37,16 +37,9 @@ const view = (item: RenderableCanvasItem) => (
     canvasHeight={1000}
     devicePixelRatio={1}
     item={item}
-    lastClickRef={{ current: null }}
-    pressSerialRef={{ current: 0 }}
-    onItemPointerDown={vi.fn()}
-    onItemDoubleClick={vi.fn()}
-    onCanvasPress={vi.fn()}
-    readItemPressMode={() => 'item'}
+    onPress={vi.fn()}
     onItemHoverChange={vi.fn()}
     rasterZoom={1}
-    startPanDrag={vi.fn()}
-    toCanvasPointer={(point) => point}
     zoom={1}
   />
 );

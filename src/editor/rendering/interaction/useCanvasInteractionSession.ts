@@ -1,13 +1,9 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { StagePointerEvent, StageHandle } from './stageTypes';
-import type { ResizeHandle } from '../../geometry/handles';
 import { type Point } from '../../geometry/transform2d';
-import {
-  buildRenderedRenderables,
-  type ShapeItem,
-} from './interactionSession';
-import { guidesOf, IDLE_STATE, NO_GUIDES, step } from './gesture';
+import { buildRenderedRenderables } from './interactionSession';
+import { guidesOf, IDLE_STATE, NO_GUIDES, step, viewportPressOf } from './gesture';
 import { selectionFramesOf } from './gestureDrags';
 import {
   isCropDrag,
@@ -19,7 +15,7 @@ import {
   type PointerSample,
   type PressTarget,
 } from './gestureTypes';
-import { modifiersOf, NO_MODIFIERS } from './modifiers';
+import { modifiersOf } from './modifiers';
 import { isEditableTarget } from '../../input/domUtils';
 import { escapeStackOpen } from '../../input/escapeStackOpen';
 import { isMacPlatform } from '../../input/platform';
@@ -33,7 +29,6 @@ import type {
   CanvasItem,
   CanvasTool,
   GuideLine,
-  PolygonCanvasItem,
   ProjectDocument,
 } from '../../document/documentTypes';
 
@@ -59,18 +54,12 @@ interface UseCanvasInteractionSessionParams {
   onSetActiveTool: (tool: CanvasTool) => void;
   onSelectPolygonVertex?: (selection: PolygonVertexSelection | null) => void;
   stageRef: React.RefObject<StageHandle | null>;
-}
-
-/**
- * The native event of the last item press. Until 4.5 the stage may hear the
- * same press again: it is then a press on nothing the stage names.
- */
-interface HandledItemPointerEvent {
-  nativeEvent: MouseEvent;
-  timeStamp: number;
-  clientX: number;
-  clientY: number;
-  button: number;
+  // TRANSITIONAL until 4.5's one event source (3b): pan and the zoom box run
+  // in the viewport hook, which a press step gives the viewport starts.
+  /** Space is held (a press pans unless a session is under way). */
+  spaceHeld?: boolean;
+  startPan?: (viewportPoint: Point) => void;
+  startZoomBox?: (viewportPoint: Point, zoomOut: boolean) => void;
 }
 
 /** The gesture machine as the hook sees it: the state the last render drew, the state now, and dispatch. */
@@ -182,10 +171,12 @@ export function useCanvasInteractionSession({
   onSetActiveTool,
   onSelectPolygonVertex,
   stageRef,
+  spaceHeld = false,
+  startPan,
+  startZoomBox,
 }: UseCanvasInteractionSessionParams) {
   const guidesRef = useRef<GuideLine[]>(NO_GUIDES);
   const guidesRafRef = useRef<number | null>(null);
-  const lastHandledItemPointerEventRef = useRef<HandledItemPointerEvent | null>(null);
   const pressSerialRef = useRef(0);
 
   // Every press on the page is numbered in the capture phase, before Pixi or
@@ -257,6 +248,7 @@ export function useCanvasInteractionSession({
   // after a selection change sees it.
   const ctxRef = useRef<GestureContext | null>(null);
   const callbacksRef = useRef({ onSelectNode, onSelectNodes, onToggleSelectNode, onSelectPolygonVertex, onUpdateItem, onUpdateItems, onAddItem, onSetActiveTool, updateGuides });
+  const viewportStartsRef = useRef({ startPan, startZoomBox });
   useLayoutEffect(() => {
     ctxRef.current = {
       tool: activeTool,
@@ -264,13 +256,15 @@ export function useCanvasInteractionSession({
       selectedNodeIds,
       scene,
       // TRANSITIONAL until 4.5's one event source (3b): pan and the zoom box
-      // still run in the viewport hook, and the stage hands step none of the
-      // presses that start them, so step reads no size, Space or Alt yet.
+      // still run in the viewport hook, and the hook dispatches none of the
+      // presses that start them, so step reads no size or Alt yet. Space
+      // decides which presses those are (viewportPressOf).
       viewport: { zoom: viewport.zoom, pan: { x: viewport.panX, y: viewport.panY }, size: { width: 0, height: 0 } },
-      spaceHeld: false,
+      spaceHeld,
       altHeld: false,
     };
     callbacksRef.current = { onSelectNode, onSelectNodes, onToggleSelectNode, onSelectPolygonVertex, onUpdateItem, onUpdateItems, onAddItem, onSetActiveTool, updateGuides };
+    viewportStartsRef.current = { startPan, startZoomBox };
   });
 
   const runEffect = useCallback((effect: GestureEffect) => {
@@ -371,16 +365,6 @@ export function useCanvasInteractionSession({
     timeMs: Date.now(),
   }), [viewport.panX, viewport.panY, viewport.zoom]);
 
-  /** A sample at a canvas point (a press Pixi reports in canvas units): its viewport point from the viewport. */
-  const sampleAtCanvas = useCallback((canvasPoint: Point): PointerSample => ({
-    viewport: {
-      x: canvasPoint.x * viewport.zoom + viewport.panX,
-      y: canvasPoint.y * viewport.zoom + viewport.panY,
-    },
-    canvas: canvasPoint,
-    timeMs: Date.now(),
-  }), [viewport.panX, viewport.panY, viewport.zoom]);
-
   /** A sample at a client point, or null without a canvas element to place it on. */
   const sampleAtClient = useCallback((clientX: number, clientY: number): PointerSample | null => {
     const containerBounds = stageRef.current?.getCanvasElement()?.getBoundingClientRect();
@@ -433,36 +417,38 @@ export function useCanvasInteractionSession({
   );
 
   /**
-   * A press made without a native event (the begin* handlers; an item press a
-   * test makes without one): the left button, Shift as given and no other
-   * key. It records no item press and does not Alt-cycle.
+   * A press the scene reports (ScenePress): step decides it (gesturePress.ts),
+   * with the native event's button and keys, at the viewport point Pixi gave.
+   * The handles are drawn by the Pixi scene, which commits after the DOM tree
+   * (see useLatestCallbacks): step reads every target by id, as it is now.
    */
-  const pressWithoutEvent = useCallback((target: PressTarget, pointer: Point, shiftKey: boolean) => {
-    dispatch({
+  const press = useCallback((target: PressTarget, nativeEvent: MouseEvent, viewportPoint: Point) => {
+    const event: Extract<GestureEvent, { type: 'press' }> = {
       type: 'press',
       target,
-      at: sampleAtCanvas(pointer),
-      button: 0,
-      mods: { ...NO_MODIFIERS, shift: shiftKey },
-      native: false,
+      at: sampleAtViewport(viewportPoint),
+      button: nativeEvent.button,
+      mods: modifiersOf(nativeEvent, isMacPlatform()),
       newItemId: crypto.randomUUID(),
       serial: pressSerialRef.current,
-    });
-  }, [dispatch, sampleAtCanvas]);
-
-  /** Writes crop mode's preview and leaves it (the crop overlay's double-press). */
-  const commitCropSession = useCallback(() => {
-    if (!readMachine().crop) {
-      return false;
+    };
+    // TRANSITIONAL until 3b: a press the viewport takes starts the viewport
+    // hook's pan or zoom box, as the stage's press handler did, and is not
+    // dispatched.
+    const ctx = ctxRef.current;
+    const viewportPress = ctx ? viewportPressOf(readMachine(), event, ctx) : null;
+    if (viewportPress) {
+      const { gesture } = viewportPress.state;
+      if (gesture.kind === 'pan') {
+        nativeEvent.preventDefault();
+        viewportStartsRef.current.startPan?.(viewportPoint);
+      } else if (gesture.kind === 'zoom-box') {
+        viewportStartsRef.current.startZoomBox?.(viewportPoint, gesture.zoomOut);
+      }
+      return;
     }
-    dispatch({ type: 'crop-commit' });
-    return true;
-  }, [dispatch, readMachine]);
-
-  const beginCropResize = useCallback((handle: ResizeHandle, pointer: Point) => pressWithoutEvent({ kind: 'crop-frame-handle', handle }, pointer, false), [pressWithoutEvent]);
-  const beginCropPan = useCallback((pointer: Point) => pressWithoutEvent({ kind: 'crop-image' }, pointer, false), [pressWithoutEvent]);
-  const beginCropFullResize = useCallback((handle: ResizeHandle, pointer: Point) => pressWithoutEvent({ kind: 'crop-image-handle', handle }, pointer, false), [pressWithoutEvent]);
-  const beginCropFullRotate = useCallback((pointer: Point) => pressWithoutEvent({ kind: 'crop-image-handle', handle: 'rotater' }, pointer, false), [pressWithoutEvent]);
+    dispatch(event);
+  }, [dispatch, readMachine, sampleAtViewport]);
 
   // A gesture whose release never arrives (released outside the window, focus
   // taken by Alt+Tab, a pointercancel) is dropped as if it had not started:
@@ -604,90 +590,6 @@ export function useCanvasInteractionSession({
     };
   }, [dispatch]);
 
-  // The handles are drawn by the Pixi scene, which commits after the DOM tree
-  // (see useLatestCallbacks): a press on one right after a nudge or an undo
-  // hands in the item as the scene last drew it. step starts a handle's
-  // gesture from the item by id, as it is now, and from nothing if it is gone.
-  const beginResize = useCallback((item: ShapeItem, handle: ResizeHandle, pointer: Point) => pressWithoutEvent({ kind: 'handle', owner: { itemId: item.id }, handle }, pointer, false), [pressWithoutEvent]);
-  const beginRotate = useCallback((item: ShapeItem, pointer: Point) => pressWithoutEvent({ kind: 'handle', owner: { itemId: item.id }, handle: 'rotater' }, pointer, false), [pressWithoutEvent]);
-  const beginGroupResize = useCallback((handle: ResizeHandle, pointer: Point) => pressWithoutEvent({ kind: 'handle', owner: 'selection', handle }, pointer, false), [pressWithoutEvent]);
-  const beginGroupRotate = useCallback((pointer: Point) => pressWithoutEvent({ kind: 'handle', owner: 'selection', handle: 'rotater' }, pointer, false), [pressWithoutEvent]);
-  const beginPolygonVertexHandle = useCallback((item: PolygonCanvasItem, vertexIndex: number, pointer: Point) => pressWithoutEvent({ kind: 'vertex', itemId: item.id, index: vertexIndex }, pointer, false), [pressWithoutEvent]);
-  const beginPolygonEdgeInsert = useCallback((item: PolygonCanvasItem, edgeIndex: number, pointer: Point) => pressWithoutEvent({ kind: 'edge', itemId: item.id, index: edgeIndex }, pointer, false), [pressWithoutEvent]);
-
-  /** A press on an item's body: step decides it (gesturePress.ts), the item read by id. */
-  const handleItemPointerDown = useCallback((
-    item: CanvasItem,
-    selectionNodeId: string,
-    pointer: Point,
-    shiftKey: boolean,
-    nativeEvent?: MouseEvent,
-  ) => {
-    const target: PressTarget = { kind: 'item', itemId: item.id, nodeId: selectionNodeId };
-    if (!nativeEvent) {
-      pressWithoutEvent(target, pointer, shiftKey);
-      return;
-    }
-    lastHandledItemPointerEventRef.current = {
-      nativeEvent,
-      timeStamp: nativeEvent.timeStamp,
-      clientX: nativeEvent.clientX,
-      clientY: nativeEvent.clientY,
-      button: nativeEvent.button,
-    };
-    dispatch({
-      type: 'press',
-      target,
-      at: sampleAtCanvas(pointer),
-      button: nativeEvent.button,
-      mods: { ...modifiersOf(nativeEvent, isMacPlatform()), shift: shiftKey },
-      native: true,
-      newItemId: crypto.randomUUID(),
-      serial: pressSerialRef.current,
-    });
-  }, [dispatch, pressWithoutEvent, sampleAtCanvas]);
-
-  /** An item's double-click, which the scene pairs (until 4.5): a drill, or crop mode on an image. */
-  const handleItemDoubleClick = useCallback((item: CanvasItem) => {
-    dispatch({ type: 'item-double-press', itemId: item.id });
-  }, [dispatch]);
-
-  /** A press on the stage: step decides it (gesturePress.ts). */
-  const handleStageMouseDown = useCallback((event: StagePointerEvent) => {
-    const nativeEvent = event.nativeEvent as MouseEvent;
-    const handled = lastHandledItemPointerEventRef.current;
-    // The stage hearing an item's press again, outside crop mode, is a press
-    // on nothing it names: it only ends the item press a double-click would
-    // pair with (the timestamp dedupe, until 4.5).
-    const duplicate =
-      handled !== null &&
-      !readMachine().crop &&
-      (handled.nativeEvent === nativeEvent ||
-        (handled.timeStamp === nativeEvent.timeStamp &&
-          handled.clientX === nativeEvent.clientX &&
-          handled.clientY === nativeEvent.clientY &&
-          handled.button === nativeEvent.button));
-    const at = sampleFromStageEvent(event);
-    // Only in tests: every press in the app comes through normalizePixiEvent,
-    // which always gives a viewport pointer, so it always has a sample.
-    if (at) {
-      dispatch({
-        type: 'press',
-        target: { kind: 'canvas', surface: event.isCanvasSurface && !duplicate },
-        at,
-        button: nativeEvent.button,
-        mods: modifiersOf(nativeEvent, isMacPlatform()),
-        native: true,
-        newItemId: crypto.randomUUID(),
-        serial: pressSerialRef.current,
-      });
-    }
-    // The item press's native event goes with the state's record of it.
-    if (readMachine().lastItemPress === null) {
-      lastHandledItemPointerEventRef.current = null;
-    }
-  }, [dispatch, readMachine, sampleFromStageEvent]);
-
   const handleStageMouseUp = useCallback((event: StagePointerEvent) => {
     // A crop drag ends at the window's release, at its whole-pixel point.
     if (isCropDrag(readMachine().gesture)) {
@@ -717,22 +619,9 @@ export function useCanvasInteractionSession({
   );
 
   return {
-    beginGroupResize,
-    beginGroupRotate,
-    commitCropSession,
-    beginCropFullResize,
-    beginCropFullRotate,
-    beginCropPan,
-    beginCropResize,
-    beginPolygonEdgeInsert,
-    beginPolygonVertexHandle,
-    beginResize,
-    beginRotate,
     cropDrag,
     cropMode: crop,
-    handleItemDoubleClick,
-    handleItemPointerDown,
-    handleStageMouseDown,
+    press,
     handleStagePointerMove,
     handleStageMouseUp,
     renderedItems,

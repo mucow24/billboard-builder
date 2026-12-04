@@ -12,10 +12,10 @@ import { NO_MODIFIERS, type Modifiers } from './modifiers';
 // old test's, H34 to H36 and H40 to H48 of the E9 ledger in
 // docs/reviews/progress/pr-13b.md). The old tests pressed through
 // handleItemPointerDown without a native event: no Alt, the left button,
-// Shift as given (`native: false`).
+// Shift as given.
 
 const SHIFT: Modifiers = { ...NO_MODIFIERS, shift: true };
-const plain: PressInput = { button: 0, mods: NO_MODIFIERS, native: false, timeMs: 0, serial: 0 };
+const plain: PressInput = { button: 0, mods: NO_MODIFIERS, timeMs: 0, serial: 0 };
 const shifted: PressInput = { ...plain, mods: SHIFT };
 const on = (itemId: string, nodeId: string): PressTarget => ({ kind: 'item', itemId, nodeId });
 const select = (nodeId: string): GestureEffect => ({ kind: 'select', nodeId });

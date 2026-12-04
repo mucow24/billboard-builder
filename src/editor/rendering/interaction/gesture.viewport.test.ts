@@ -36,7 +36,6 @@ const pressAt = (ctx: GestureContext, target: PressTarget, point: Point, button:
   at: atViewport(ctx, point),
   button,
   mods,
-  native: true,
   newItemId: NEW_ITEM_ID,
   serial: 0,
 });

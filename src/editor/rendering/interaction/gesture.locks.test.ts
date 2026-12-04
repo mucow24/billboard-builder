@@ -14,10 +14,10 @@ import { NO_MODIFIERS } from './modifiers';
 // test: each title is the old test's, H77, H78 and H107 to H120 of the E9
 // ledger in docs/reviews/progress/pr-13b.md). The old tests' reads of the
 // hook's selectionLocked and selectionHasGenerator are kept as hook tests
-// until 4.5 (useCanvasInteractionSession.derived.test.tsx). Presses have no
-// native event, as the old tests' did.
+// until 4.5 (useCanvasInteractionSession.derived.test.tsx). Presses have the
+// left button and no Alt, as the old tests' did.
 
-const plain: PressInput = { button: 0, mods: NO_MODIFIERS, native: false, timeMs: 0, serial: 0 };
+const plain: PressInput = { button: 0, mods: NO_MODIFIERS, timeMs: 0, serial: 0 };
 const shifted: PressInput = { ...plain, mods: { ...NO_MODIFIERS, shift: true } };
 const body = (itemId: string, nodeId: string): PressTarget => ({ kind: 'item', itemId, nodeId });
 const handle = (itemId: string, which: Extract<PressTarget, { kind: 'handle' }>['handle']): PressTarget => ({ kind: 'handle', owner: { itemId }, handle: which });

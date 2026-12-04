@@ -12,7 +12,6 @@ import { buildStageDerivedState } from './stage/stageDerived';
 import { buildStageSceneHandlers } from './stage/stageHandlers';
 import { resolveHoverOutline } from './stage/overlays/hoverOutline';
 import { useLatestCallbacks } from './stage/useLatestCallbacks';
-import type { ItemPressMode } from './stage/items/PixiItemLayer';
 import { useCanvasViewport, type FitObstructionRefs } from './stage/viewport/useCanvasViewport';
 import { useSettledZoom } from './stage/viewport/useSettledZoom';
 import { toOverlayStyle } from './stage/viewport/viewportMath';
@@ -124,22 +123,9 @@ export function CanvasStage({
   });
 
   const {
-    beginGroupResize,
-    beginGroupRotate,
-    commitCropSession,
-    beginCropFullResize,
-    beginCropFullRotate,
-    beginCropPan,
-    beginCropResize,
-    beginPolygonEdgeInsert,
-    beginPolygonVertexHandle,
-    beginResize,
-    beginRotate,
     cropDrag,
     cropMode,
-    handleItemDoubleClick,
-    handleItemPointerDown,
-    handleStageMouseDown,
+    press,
     handleStagePointerMove,
     handleStageMouseUp,
     renderedGroupBounds,
@@ -169,6 +155,9 @@ export function CanvasStage({
     onSelectPolygonVertex: setSelectedPolygonVertex,
     stageRef: stageRef,
     viewport: viewportState.viewport,
+    spaceHeld: viewportState.spacebarHeld,
+    startPan: viewportState.startPanDrag,
+    startZoomBox: viewportState.startZoomToolGesture,
   });
 
   // A drag, resize, rotate or marquee, or a crop drag, commits what it
@@ -245,38 +234,16 @@ export function CanvasStage({
   // render reaches the handlers it was last given: see useLatestCallbacks.
   // Every handler passed to it that reads the tool, the pan key, the
   // selection, the document or the crop session goes through here. The rest
-  // (onItemHoverChange, onStageMouseLeave, startPanDrag, toCanvasPointer)
-  // never change and read only refs or the newest state.
+  // (onItemHoverChange, onStageMouseLeave) never change and read only refs or
+  // the newest state.
   const sceneHandlers = useLatestCallbacks({
     ...buildStageSceneHandlers({
-      activeTool,
       handleScenePointerUp: viewport.handleStagePointerUp,
-      handleStageMouseDown,
       handleStagePointerMove,
       handleStageMouseUp,
-      hasActiveSession: Boolean(session),
-      isPanGesture: viewport.isPanGesture,
-      startPanDrag: viewport.startPanDrag,
-      startZoomToolGesture: viewport.startZoomToolGesture,
       zoomInFromWheel: viewport.zoomInFromWheel,
     }),
-    beginCropFullResize,
-    beginCropFullRotate,
-    beginCropPan,
-    beginCropResize,
-    beginGroupResize,
-    beginGroupRotate,
-    beginPolygonEdgeInsert,
-    beginPolygonVertexHandle,
-    beginResize,
-    beginRotate,
-    commitCropSession,
-    handleItemDoubleClick,
-    handleItemPointerDown,
-    readItemPressMode: (): ItemPressMode =>
-      activeTool !== 'select' ? 'canvas' : viewport.spacebarHeld ? 'pan' : 'item',
-    readHandlesTakePress: () =>
-      activeTool !== 'pan' && activeTool !== 'zoom' && !(viewport.spacebarHeld && !session),
+    press,
   });
 
   return (
@@ -304,30 +271,15 @@ export function CanvasStage({
         activeTool={activeTool}
         onRendererReady={() => setRendererReady(true)}
         exposeExportCapture={exposeExportCapture}
-        beginCropFullResize={sceneHandlers.beginCropFullResize}
-        beginCropFullRotate={sceneHandlers.beginCropFullRotate}
-        beginCropPan={sceneHandlers.beginCropPan}
-        beginCropResize={sceneHandlers.beginCropResize}
-        commitCropSession={sceneHandlers.commitCropSession}
-        beginGroupResize={sceneHandlers.beginGroupResize}
-        beginGroupRotate={sceneHandlers.beginGroupRotate}
-        beginPolygonVertexHandle={sceneHandlers.beginPolygonVertexHandle}
-        beginPolygonEdgeInsert={sceneHandlers.beginPolygonEdgeInsert}
         selectedPolygonVertexIndex={selectedPolygonVertexIndex}
-        beginResize={sceneHandlers.beginResize}
-        beginRotate={sceneHandlers.beginRotate}
         cropMode={cropMode}
         document={document}
         groupOverlayFrame={groupOverlayFrame}
         guides={guides}
-        handleItemDoubleClick={sceneHandlers.handleItemDoubleClick}
-        handleItemPointerDown={sceneHandlers.handleItemPointerDown}
         hoverOutline={hoverOutline}
         rasterZoom={rasterZoom}
         onItemHoverChange={handleItemHoverChange}
-        onStageMouseDown={sceneHandlers.onStageMouseDown}
-        readItemPressMode={sceneHandlers.readItemPressMode}
-        readHandlesTakePress={sceneHandlers.readHandlesTakePress}
+        onPress={sceneHandlers.press}
         onStageMouseLeave={handleStageMouseLeave}
         onStageMouseMove={sceneHandlers.onStageMouseMove}
         onStageMouseUp={sceneHandlers.onStageMouseUp}
@@ -342,8 +294,6 @@ export function CanvasStage({
         size={viewport.viewportSize}
 
         spacebarHeld={viewport.spacebarHeld}
-        startPanDrag={viewport.startPanDrag}
-        toCanvasPointer={viewport.toCanvasPointer}
         viewportPan={viewport.pan}
         zoom={viewport.zoom}
       />
