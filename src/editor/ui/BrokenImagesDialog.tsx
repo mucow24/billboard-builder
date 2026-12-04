@@ -21,7 +21,8 @@ function MarkerDrawing() {
 /**
  * Asked in place of an export (PNG, the clipboard or SVG) when the canvas shows
  * an image that could not be loaded: it says which, what they look like on the
- * canvas, and that nothing is exported until they are removed or replaced.
+ * canvas, and that nothing is exported until they are removed (the app has no
+ * way to replace an image's file: the user adds the file again).
  * Cancel has the focus, so Enter does not remove anything; Escape and a click
  * beside the dialog cancel too.
  */
@@ -72,8 +73,8 @@ export function BrokenImagesDialog({ request, onAnswer }: BrokenImagesDialogProp
               {names}. On the canvas {one ? 'it is' : 'each is'} shown as a red box with a cross.
             </p>
             <p>
-              Nothing can be exported until {one ? 'it is' : 'they are'} removed or replaced. Removing{' '}
-              {one ? 'it' : 'them'} can be undone.
+              Nothing can be exported until {one ? 'it is' : 'they are'} removed. Removing {one ? 'it' : 'them'}{' '}
+              can be undone. To show {one ? 'the picture, add its file' : 'the pictures, add their files'} again.
             </p>
             {hidden > 0 ? (
               <p>

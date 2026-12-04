@@ -18,7 +18,7 @@ describe('BrokenImagesDialog', () => {
     const dialog = screen.getByRole('alertdialog', { name: 'A broken image blocks the export' });
     expect(dialog).toHaveAccessibleDescription(
       'An image could not be loaded: “Logo”. On the canvas it is shown as a red box with a cross. ' +
-        'Nothing can be exported until it is removed or replaced. Removing it can be undone.',
+        'Nothing can be exported until it is removed. Removing it can be undone. To show the picture, add its file again.',
     );
     expect(screen.getByRole('button', { name: 'Remove 1 broken image and export' })).toBeInTheDocument();
   });
@@ -27,7 +27,7 @@ describe('BrokenImagesDialog', () => {
     renderDialog(['Logo', 'Photo']);
 
     expect(screen.getByRole('alertdialog', { name: '2 broken images block the export' })).toHaveAccessibleDescription(
-      /^2 images could not be loaded: “Logo”, “Photo”\. On the canvas each is shown as a red box with a cross\. Nothing can be exported until they are removed or replaced\. Removing them can be undone\.$/,
+      /^2 images could not be loaded: “Logo”, “Photo”\. On the canvas each is shown as a red box with a cross\. Nothing can be exported until they are removed\. Removing them can be undone\. To show the pictures, add their files again\.$/,
     );
     expect(screen.getByRole('button', { name: 'Remove 2 broken images and export' })).toBeInTheDocument();
   });
