@@ -59,4 +59,4 @@ Yes. Adding an image from the image picker or by pasting goes through `importIma
 
 Production (src, scripts, CSS, ARCHITECTURE.md): +435 / -79 lines (src alone +427 / -78, net +349, much of it comments). Tests: +403 / -44 (unit) and +63 (e2e).
 
-Clipboard toast fix: production +45 / -27 (brokenImages.ts, fileActions.ts), tests +70 / -23. Proof documents: script +2 / -1, test +25, text-matrix.json -25.
+Clipboard toast fix: production +50 / -31 (brokenImages.ts, fileActions.ts), tests +65 / -19. Proof documents: script +2 / -1, test +25, text-matrix.json -25.
