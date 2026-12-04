@@ -878,6 +878,31 @@ export function useCanvasInteractionSession({
     commitActiveSession(getCurrentPointer(event));
   });
 
+  // Chromium sends a release over a disabled control (Reset crop, greyed out)
+  // its pointerup but no mouseup, and the stage hears no release off the
+  // canvas, so the gesture would stay open until the next move found no button
+  // held and threw it away. The window's pointerup ends it as the mouseup
+  // would; the mouseup that normally follows finds nothing left to end. It
+  // reads the release at the mouseup's coordinates, the pointer's floored as
+  // Chromium gives mouse events, so a release still lands where the window
+  // mousemoves that advanced a crop drag or a drag off the stage left it.
+  // Inside the stage the stage's own release comes first and ends it there.
+  const handleWindowPointerUp = useEffectEvent((event: PointerEvent) => {
+    if (!event.isPrimary) {
+      return;
+    }
+    handleWindowMouseUp(new MouseEvent('mouseup', {
+      clientX: Math.floor(event.clientX),
+      clientY: Math.floor(event.clientY),
+      ctrlKey: event.ctrlKey,
+      shiftKey: event.shiftKey,
+      altKey: event.altKey,
+      metaKey: event.metaKey,
+      button: event.button,
+      buttons: event.buttons,
+    }));
+  });
+
   const hasActiveSession = Boolean(session);
   const hasCropInteraction = Boolean(cropSession?.activeInteraction);
   // From the press on blank canvas until release. Counting the pending press
@@ -902,17 +927,25 @@ export function useCanvasInteractionSession({
       cancelLostGesture();
     }
 
+    function handlePointerUp(event: PointerEvent) {
+      handleWindowPointerUp(event);
+    }
+
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp, true);
+    // Bubble phase: after Pixi's capture listener has given the stage its
+    // release.
+    window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('blur', handleLostRelease);
     window.addEventListener('pointercancel', handleLostRelease, true);
     return () => {
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp, true);
+      window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('blur', handleLostRelease);
       window.removeEventListener('pointercancel', handleLostRelease, true);
     };
-  }, [cancelLostGesture, hasActiveSession, hasCropInteraction, handleWindowMouseMove, handleWindowMouseUp, hasPendingItemGesture, hasPendingMarquee]);
+  }, [cancelLostGesture, hasActiveSession, hasCropInteraction, handleWindowMouseMove, handleWindowMouseUp, handleWindowPointerUp, hasPendingItemGesture, hasPendingMarquee]);
 
   const beginCreate = useCallback((tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>, pointer: Point) => {
     updateSession(createCreateSession(tool, pointer, orderedItems));
