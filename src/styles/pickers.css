@@ -1,3 +1,58 @@
+/* ── Triggers: the look every control has ────────────────────────────────── */
+
+.font-family-picker-cycle-button,
+.font-family-picker-trigger,
+.color-picker-trigger {
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: var(--radius-base);
+  background: rgba(12, 18, 32, 0.84);
+  color: var(--text-primary);
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    transform 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.font-family-picker-cycle-button:hover,
+.font-family-picker-trigger:hover,
+.color-picker-trigger:hover {
+  border-color: rgba(129, 140, 248, 0.45);
+  background: rgba(28, 40, 66, 0.98);
+}
+
+.font-family-picker-cycle-button:focus-visible,
+.font-family-picker-trigger:focus-visible,
+.color-picker-trigger:focus-visible {
+  outline: 2px solid rgba(96, 165, 250, 0.85);
+  outline-offset: 2px;
+}
+
+/* In the properties panel, as its own fields (inspector.css). */
+.properties-panel .font-family-picker-trigger,
+.properties-panel .font-family-picker-cycle-button,
+.properties-panel .color-picker-trigger,
+.properties-panel .color-picker-trigger-compact {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-base);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.properties-panel .font-family-picker-trigger,
+.properties-panel .font-family-picker-cycle-button,
+.properties-panel .color-picker-trigger-compact {
+  min-height: var(--control-size);
+  padding: 0.22rem 0.38rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
 /* ── Font family picker ───────────────────────────────────────────────────── */
 
 .font-family-picker {
@@ -297,8 +352,6 @@
 /* ── Color picker ────────────────────────────────────────────────────────── */
 
 .color-picker-control {
-  margin-top: 0.75rem;
-  /* Compact rail mode */
   margin-top: 0;
 }
 
@@ -306,10 +359,7 @@
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.8rem;
   text-align: left;
-  /* Compact rail mode */
   gap: 0.42rem;
   padding: 0.28rem 0.34rem;
   border-radius: var(--radius-base);
@@ -319,11 +369,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
   flex: 0 0 auto;
-  border-radius: 14px;
-  padding: 0.25rem;
   background-image:
     linear-gradient(45deg, rgba(148, 163, 184, 0.22) 25%, transparent 25%),
     linear-gradient(-45deg, rgba(148, 163, 184, 0.22) 25%, transparent 25%),
@@ -332,7 +378,6 @@
   background-position: 0 0, 0 8px, 8px -8px, -8px 0;
   background-size: 16px 16px;
   box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.16);
-  /* Compact rail mode */
   width: 1.25rem;
   height: 1.25rem;
   padding: 0.1rem;
@@ -342,18 +387,14 @@
 .color-picker-swatch-fill {
   width: 100%;
   height: 100%;
-  border-radius: 10px;
   box-shadow: inset 0 0 0 1px rgba(248, 250, 252, 0.2);
-  /* Compact rail mode */
   border-radius: var(--radius-sm);
 }
 
 .color-picker-trigger-copy {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
   min-width: 0;
-  /* Compact rail mode */
   gap: 0;
 }
 
@@ -387,31 +428,21 @@
   height: auto;
   min-width: 0;
   gap: 0;
-  padding: 0.95rem;
   border: 1px solid rgba(148, 163, 184, 0.12);
   border-radius: var(--radius-base);
   background: rgba(17, 26, 42, 0.98);
   box-shadow: 0 24px 44px rgba(2, 6, 23, 0.42);
-  /* Compact rail mode */
   padding: 0.55rem;
 }
 
 .color-picker-wheel {
   display: flex;
   justify-content: center;
-  margin-bottom: 0.85rem;
-  /* Compact rail mode */
   margin-bottom: 0.4rem;
 }
 
 .color-picker-field {
   margin-top: 0 !important;
-}
-
-.color-picker-field + .color-picker-field {
-  margin-top: 0.75rem;
-  /* Compact rail mode */
-  margin-top: 0.35rem;
 }
 
 .color-picker-slider-row {
@@ -512,12 +543,17 @@
   display: none;
 }
 
-/* compact trigger open state — see also layers.css for the base button shape */
-.color-picker-trigger-compact {
-  width: auto;
-  padding: 0 5px 0 4px;
-  gap: 3px;
+/* In the gradient fill widget, a compact trigger fills its column. */
+.gradient-fill-widget .color-picker-control-compact {
+  min-width: 0;
+  width: 100%;
 }
+
+.gradient-fill-widget .color-picker-trigger-compact {
+  width: 100%;
+}
+
+/* ── Compact trigger: the square button of the Layers, Favourites and gradient rows ── */
 
 .color-picker-trigger-compact[aria-expanded='true'] {
   border-color: var(--border-active);
@@ -526,6 +562,46 @@
   border-bottom-right-radius: 0;
   background: var(--surface-hover);
   z-index: 6;
+}
+
+.color-picker-trigger-compact {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 1.8rem;
+  height: 1.8rem;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-base);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  line-height: 1;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.color-picker-trigger-compact:hover:not(:disabled) {
+  border-color: rgba(129, 140, 248, 0.45);
+  background: rgba(28, 40, 66, 0.98);
+}
+
+.color-picker-trigger-compact:disabled {
+  border-color: rgba(148, 163, 184, 0.16);
+  background: var(--surface-disabled);
+  color: var(--text-disabled);
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.color-picker-trigger-compact svg {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  vector-effect: non-scaling-stroke;
 }
 
 /* Inline mode — render panel in DOM tree instead of portal */

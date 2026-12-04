@@ -1,3 +1,66 @@
+/* ── Layers and favourites rows: sizes from the list metrics (panel.css) ── */
+
+.layer-list {
+  padding: 0 var(--inspector-list-row-inset);
+}
+
+.favorite-library-list {
+  padding: 0 var(--inspector-list-row-inset);
+}
+
+.layer-grip,
+.favorite-grip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--inspector-list-grip-width);
+  align-self: stretch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #64789b;
+  cursor: grab;
+  touch-action: none;
+}
+
+.layer-grip:hover,
+.favorite-grip:hover {
+  color: #93a8c9;
+}
+
+.layer-grip:active,
+.favorite-grip:active {
+  cursor: grabbing;
+}
+
+.layer-row-type,
+.favorite-swatch {
+  width: var(--inspector-list-preview-size);
+  min-width: var(--inspector-list-preview-size);
+  height: var(--inspector-list-preview-size);
+}
+
+.layer-row-copy,
+.favorite-row-body {
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--inspector-list-content-gap);
+}
+
+.layer-row-copy strong,
+.favorite-row-name {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.layer-row-copy small,
+.favorite-row-count {
+  color: #93a8c9;
+  font-size: 11px;
+  font-weight: 500;
+}
+
 /* ── Layer list container ────────────────────────────────────────────────── */
 
 .layer-list {
@@ -333,49 +396,6 @@
 
 .layer-rename-input:focus {
   border-color: rgba(96, 165, 250, 0.7);
-}
-
-/*
- * Shared shell: compact color picker trigger.
- * Color-picker shape overrides live in pickers.css.
- */
-.color-picker-trigger-compact {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.8rem;
-  height: 1.8rem;
-  padding: 0;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-base);
-  background: var(--surface-base);
-  color: var(--text-primary);
-  line-height: 1;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
-}
-
-.color-picker-trigger-compact:hover:not(:disabled) {
-  border-color: rgba(129, 140, 248, 0.45);
-  background: rgba(28, 40, 66, 0.98);
-}
-
-.color-picker-trigger-compact:disabled {
-  border-color: rgba(148, 163, 184, 0.16);
-  background: var(--surface-disabled);
-  color: var(--text-disabled);
-  cursor: not-allowed;
-  box-shadow: none;
-}
-
-.color-picker-trigger-compact svg {
-  width: 15px;
-  height: 15px;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  fill: none;
-  vector-effect: non-scaling-stroke;
 }
 
 .favorites-search {

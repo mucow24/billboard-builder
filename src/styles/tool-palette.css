@@ -21,7 +21,24 @@
   width: 2.72rem;
   height: 2.72rem;
   padding: 0;
+  border: 1px solid rgba(148, 163, 184, 0.16);
   border-radius: var(--radius-full);
+  background: rgba(12, 18, 32, 0.84);
+  color: var(--text-primary);
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    transform 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.tool-button:hover {
+  border-color: rgba(129, 140, 248, 0.45);
+}
+
+.tool-button:focus-visible {
+  outline: 2px solid rgba(96, 165, 250, 0.85);
+  outline-offset: 2px;
 }
 
 .tool-button.active,
@@ -40,10 +57,6 @@
   background: transparent;
   font-size: 1.3rem;
   font-weight: 700;
-}
-
-.tool-button small {
-  color: #93a9cc;
 }
 
 .tool-palette-divider {

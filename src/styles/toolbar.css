@@ -1,3 +1,16 @@
+/* Hover and focus of the toolbar's buttons and fields, as every control has. */
+.top-toolbar .top-toolbar-button:hover,
+.top-toolbar .top-toolbar-field:hover {
+  border-color: rgba(129, 140, 248, 0.45);
+  background: rgba(28, 40, 66, 0.98);
+}
+
+.top-toolbar .top-toolbar-button:focus-visible,
+.top-toolbar .top-toolbar-field:focus-visible {
+  outline: 2px solid rgba(96, 165, 250, 0.85);
+  outline-offset: 2px;
+}
+
 .top-toolbar {
   position: relative;
   z-index: 30;
@@ -572,16 +585,6 @@
   height: 1px;
   background: var(--surface-hover);
   z-index: 6;
-}
-
-/* Panel: structural positioning only — visual appearance in panel.css */
-.top-toolbar-inspector-panel {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  height: calc(100dvh - var(--overlay-topbar-height) - 2 * var(--overlay-edge));
-  z-index: 5;
 }
 
 .top-toolbar-inspector-badge {

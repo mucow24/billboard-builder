@@ -172,6 +172,12 @@ fails on a class selector in `src/styles` whose name no file in `src/`, `e2e/`
 or `index.html` contains as a whole word. A class whose name is built at run
 time needs an entry in its `cssClassExceptions` list; that list may only
 shrink, and an entry that no longer excuses a class fails the check too.
+It also fails on a doubled declaration (a property declared again, in the
+same file and block, for the same selector: the first is dead), and on a
+component class styled in more than one file. A component class is a class
+of a selector's subject that is not a state class (`cssStateClasses`:
+`.active`, `.open` and the like); its rules, the contextual ones such as
+`.properties-panel .color-picker-trigger` too, live in its one file.
 
 `npm run css-dump` proves that a change to CSS or markup moved nothing. With
 `--out <file>` it builds the checkout, opens a fixed list of UI states

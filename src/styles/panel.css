@@ -9,6 +9,19 @@
   overflow: hidden;
 }
 
+/* The sizes of the Layers and Favourites rows (inspector-list.css, layers.css). */
+.properties-panel {
+  --inspector-list-row-height: 28px;
+  --inspector-list-row-inset: 5px;
+  --inspector-list-grip-width: 12px;
+  --inspector-list-grip-icon-width: 6px;
+  --inspector-list-grip-icon-height: 13px;
+  --inspector-list-preview-size: 17px;
+  --inspector-list-content-gap: 7px;
+  --inspector-list-actions-gap: 1px;
+  --inspector-list-action-size: 18px;
+}
+
 /* ── Panel sections ──────────────────────────────────────────────────────── */
 
 .panel-section {
@@ -86,8 +99,14 @@
 
 /* ── Tabbed right rail ───────────────────────────────────────────────────── */
 
-/* Panel frame — visual appearance (positioning in toolbar.css) */
+/* The rail: under the toolbar, as tall as the window allows. */
 .top-toolbar-inspector-panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: calc(100dvh - var(--overlay-topbar-height) - 2 * var(--overlay-edge));
+  z-index: 5;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -143,4 +162,10 @@
 .rail-tab-body-favorites {
   padding-left: 5px;
   padding-right: 5px;
+}
+
+@media (max-width: 1100px) {
+  .properties-panel {
+    min-width: 0;
+  }
 }

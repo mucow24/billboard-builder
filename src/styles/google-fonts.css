@@ -159,16 +159,3 @@
   flex: 1 1 auto;
   min-width: 0;
 }
-
-.google-font-footer .library-button {
-  height: 1.9rem;
-  padding: 0 0.9rem;
-  font-size: 0.82rem;
-}
-
-.google-font-footer .library-button:disabled {
-  border-color: var(--border-default);
-  background: var(--surface-disabled);
-  color: var(--text-disabled);
-  cursor: default;
-}

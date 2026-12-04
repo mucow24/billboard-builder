@@ -1,3 +1,30 @@
+/* ── Toggle and segmented buttons: the look every control has ───────────── */
+
+.inspector-toggle-button,
+.segmented-control-button {
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: var(--radius-base);
+  background: rgba(12, 18, 32, 0.84);
+  color: var(--text-primary);
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    transform 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.inspector-toggle-button:hover,
+.segmented-control-button:hover {
+  border-color: rgba(129, 140, 248, 0.45);
+  background: rgba(28, 40, 66, 0.98);
+}
+
+.inspector-toggle-button:focus-visible,
+.segmented-control-button:focus-visible {
+  outline: 2px solid rgba(96, 165, 250, 0.85);
+  outline-offset: 2px;
+}
+
 /* ── Property blocks ─────────────────────────────────────────────────────── */
 
 .property-block + .property-block {
@@ -253,8 +280,6 @@
 .properties-panel label {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  margin-top: 0.85rem;
   color: #cbd9ef;
 }
 
@@ -300,19 +325,14 @@
 /* ── Inspector control overrides (inspector-surface theme) ───────────────── */
 
 .properties-panel textarea {
-  min-height: 96px;
   resize: vertical;
 }
 
 .properties-panel input,
 .properties-panel select,
 .properties-panel textarea,
-.properties-panel .font-family-picker-trigger,
-.properties-panel .font-family-picker-cycle-button,
 .properties-panel .inspector-toggle-button,
-.properties-panel .segmented-control-button,
-.properties-panel .color-picker-trigger,
-.properties-panel .color-picker-trigger-compact {
+.properties-panel .segmented-control-button {
   border: 1px solid var(--border-default);
   border-radius: var(--radius-base);
   background: var(--surface-base);
@@ -326,11 +346,8 @@
 
 .properties-panel input:not([type='range']):not([type='checkbox']),
 .properties-panel select,
-.properties-panel .font-family-picker-trigger,
-.properties-panel .font-family-picker-cycle-button,
 .properties-panel .inspector-toggle-button,
-.properties-panel .segmented-control-button,
-.properties-panel .color-picker-trigger-compact {
+.properties-panel .segmented-control-button {
   min-height: var(--control-size);
   padding: 0.22rem 0.38rem;
   font-size: 0.78rem;
@@ -644,15 +661,6 @@
   grid-template-columns: 1fr auto 1fr auto;
   gap: 6px;
   align-items: center;
-}
-
-.gradient-fill-widget .color-picker-control-compact {
-  min-width: 0;
-  width: 100%;
-}
-
-.gradient-fill-widget .color-picker-trigger-compact {
-  width: 100%;
 }
 
 .gradient-fill-preview {

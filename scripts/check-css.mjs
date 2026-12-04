@@ -1,19 +1,33 @@
 #!/usr/bin/env node
 /**
- * CSS check — fails when a class selector in src/styles is used nowhere.
+ * CSS check: the stylesheets in src/styles keep three rules.
  *
  * Run by `npm run lint` (through `npm run lint:css`), so the gate runs it too.
  *
- * A class is live when its name appears as a whole word in any non-CSS file
- * under src/ or e2e/, or in index.html. The match is a plain word match:
- * comments count, and so does a word that only happens to share the name.
- * A class whose name is built at run time, such as `layer-row-type-${kind}`,
- * appears in no file as a whole word, so it needs an entry in
- * `cssClassExceptions` below.
+ * 1. No dead class. A class is live when its name appears as a whole word in
+ *    any non-CSS file under src/ or e2e/, or in index.html. The match is a
+ *    plain word match: comments count, and so does a word that only happens
+ *    to share the name. A class whose name is built at run time, such as
+ *    `layer-row-type-${kind}`, appears in no file as a whole word, so it needs
+ *    an entry in `cssClassExceptions` below. The exception list may only
+ *    shrink: an entry that no longer excuses a class (the class went, or it is
+ *    now used as a whole word) fails the check too.
  *
- * The exception list may only shrink. An entry that no longer excuses a class
- * (the class went, or it is now used as a whole word) fails the check too, so
- * the change that makes an entry unneeded deletes it.
+ * 2. No doubled declaration. A property declared twice in one rule, or again
+ *    by a later rule of the same file for the same selector (in the same
+ *    @media or @supports block), is dead where it is overridden: the earlier
+ *    one goes. A declaration survives while any selector of its rule is not
+ *    declared again.
+ *
+ * 3. One owner per component class. The component classes of a selector are
+ *    the classes of its subject (its last compound selector, with the
+ *    arguments of :not() and the like left out) that are not state classes
+ *    (`cssStateClasses`: `.active`, `.open` and so on, which many components
+ *    take). Every rule whose subject is a component class is in that class's
+ *    one file, the contextual ones too (`.properties-panel
+ *    .color-picker-trigger` is the colour picker's). Rules whose subject is
+ *    only an element or a state class (`.properties-panel label`) are not
+ *    constrained.
  *
  * Usage:  node scripts/check-css.mjs
  */
@@ -31,6 +45,27 @@ const root = resolve(import.meta.dirname, "..");
 export const cssClassExceptions = [
   // LayerRowView.tsx: `layer-row-type-${getItemDisplayKind(node)}`.
   "layer-row-type-*",
+];
+
+/**
+ * Classes that mark a state of whatever element has them, so many
+ * components' files style them: they own no rule (rule 3).
+ */
+export const cssStateClasses = [
+  "active",
+  "bundled",
+  "compact",
+  "connected",
+  "contains-selection",
+  "disabled",
+  "dragging",
+  "fading",
+  "in-selected-group",
+  "locked",
+  "mixed",
+  "open",
+  "richer",
+  "selected",
 ];
 
 const SOURCE_DIRS = ["src", "e2e"];
@@ -59,27 +94,129 @@ function stripCommentsAndStrings(css) {
  * numbers and file names in declarations never count.
  */
 export function findCssClasses(css) {
-  const text = stripCommentsAndStrings(css);
+  return classesOf(parseCss(css).rules);
+}
+
+function classesOf(rules) {
   const classes = new Map();
+  for (const rule of rules) {
+    rule.selectors.forEach((selector, index) => {
+      for (const match of selector.replace(/\[[^\]]*\]/g, "").matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) {
+        if (!classes.has(match[1])) classes.set(match[1], rule.selectorLines[index]);
+      }
+    });
+  }
+  return classes;
+}
+
+/** Splits `text` at each `separator` outside parentheses and brackets; each part with its offset. */
+function splitTopLevel(text, separator) {
+  const parts = [];
+  let depth = 0;
   let start = 0;
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index];
-    if (char === "{") {
-      const prelude = text.slice(start, index);
-      if (!prelude.trim().startsWith("@")) {
-        for (const match of prelude.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) {
-          if (!classes.has(match[1])) {
-            const offset = start + match.index;
-            classes.set(match[1], text.slice(0, offset).split("\n").length);
-          }
-        }
-      }
-      start = index + 1;
-    } else if (char === "}" || char === ";") {
+    if (char === "(" || char === "[") depth += 1;
+    else if (char === ")" || char === "]") depth -= 1;
+    else if (char === separator && depth === 0) {
+      parts.push({ text: text.slice(start, index), offset: start });
       start = index + 1;
     }
   }
-  return classes;
+  parts.push({ text: text.slice(start), offset: start });
+  return parts;
+}
+
+const GROUPING_AT_RULES = /^@(?:media|supports|container|layer|document)\b/;
+
+/**
+ * The rules of a stylesheet, in order: each with its selectors (whitespace
+ * collapsed) and the line each starts on, the @media or @supports blocks it is in (`context`), its line,
+ * and its declarations, each with its property, value (strings as written),
+ * `!important` and line. Keyframes and @font-face blocks are listed with no
+ * selectors.
+ */
+export function parseCss(css) {
+  // Comments blanked; strings blanked in `structure` only, so braces and
+  // semicolons in them do not split anything, while values keep them.
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
+  const structure = stripCommentsAndStrings(css);
+  const lineStarts = [0];
+  for (let index = 0; index < text.length; index += 1) if (text[index] === "\n") lineStarts.push(index + 1);
+  const lineOf = (offset) => {
+    let low = 0;
+    let high = lineStarts.length - 1;
+    while (low < high) {
+      const middle = (low + high + 1) >> 1;
+      if (lineStarts[middle] <= offset) low = middle;
+      else high = middle - 1;
+    }
+    return low + 1;
+  };
+  const firstNonSpace = (from, to) => {
+    let index = from;
+    while (index < to && /\s/.test(text[index])) index += 1;
+    return index;
+  };
+
+  const rules = [];
+  const stack = [];
+  let start = 0;
+  let depth = 0;
+  const addDeclaration = (end) => {
+    const frame = stack.at(-1);
+    const raw = text.slice(start, end);
+    if (!frame || frame.kind === "group" || raw.trim() === "") return;
+    const colon = structure.slice(start, end).indexOf(":");
+    if (colon < 0) return;
+    let value = raw.slice(colon + 1).trim();
+    const important = /!\s*important$/i.test(value);
+    if (important) value = value.replace(/\s*!\s*important$/i, "");
+    frame.rule.declarations.push({
+      property: raw.slice(0, colon).trim(),
+      value,
+      important,
+      line: lineOf(firstNonSpace(start, end)),
+    });
+  };
+
+  for (let index = 0; index < structure.length; index += 1) {
+    const char = structure[index];
+    if (char === "(") depth += 1;
+    else if (char === ")") depth -= 1;
+    if (depth > 0) continue;
+    if (char === "{") {
+      const preludeStart = firstNonSpace(start, index);
+      const rawPrelude = text.slice(preludeStart, index);
+      const prelude = rawPrelude.trim().replace(/\s+/g, " ");
+      const parent = stack.at(-1);
+      if (GROUPING_AT_RULES.test(prelude)) {
+        stack.push({ kind: "group", context: [...(parent?.context ?? []), prelude] });
+      } else {
+        const inKeyframes = parent?.kind === "keyframes";
+        const isAtRule = prelude.startsWith("@");
+        const parts = isAtRule || inKeyframes ? [] : splitTopLevel(rawPrelude, ",").filter((part) => part.text.trim());
+        const rule = {
+          selectors: parts.map((part) => part.text.trim().replace(/\s+/g, " ")),
+          selectorLines: parts.map((part) => lineOf(firstNonSpace(preludeStart + part.offset, index))),
+          context: (parent?.context ?? []).join(" "),
+          line: lineOf(preludeStart),
+          declarations: [],
+        };
+        rules.push(rule);
+        stack.push({ kind: /^@(?:-\w+-)?keyframes\b/.test(prelude) ? "keyframes" : "rule", context: parent?.context, rule });
+      }
+      start = index + 1;
+    } else if (char === ";") {
+      addDeclaration(index);
+      start = index + 1;
+    } else if (char === "}") {
+      addDeclaration(index);
+      stack.pop();
+      start = index + 1;
+    }
+  }
+  return { rules };
 }
 
 /** Every whole word (letters, digits, `_` and `-`) in a text. */
@@ -107,12 +244,80 @@ export function findDeadClasses(classes, words, exceptions) {
   };
 }
 
+/**
+ * The declarations of one stylesheet that a later one overrides for every
+ * selector of their rule (rule 2), each with the line of one that wins.
+ */
+export function findDoubledDeclarations(rules) {
+  const doubled = [];
+  rules.forEach((rule, ruleIndex) => {
+    if (rule.selectors.length === 0) return;
+    rule.declarations.forEach((declaration, declarationIndex) => {
+      const overrides = (later) =>
+        later.property === declaration.property && (later.important || !declaration.important);
+      const winners = rule.selectors.map((selector) => {
+        const sameRule = rule.declarations.slice(declarationIndex + 1).find(overrides);
+        if (sameRule) return sameRule;
+        for (const later of rules.slice(ruleIndex + 1)) {
+          if (later.context !== rule.context || !later.selectors.includes(selector)) continue;
+          const winner = later.declarations.find(overrides);
+          if (winner) return winner;
+        }
+        return undefined;
+      });
+      if (winners.every((winner) => winner !== undefined)) {
+        doubled.push({ declaration, selector: rule.selectors[0], winner: winners[0] });
+      }
+    });
+  });
+  return doubled;
+}
+
+/** The classes of a selector's subject, its last compound selector. */
+export function subjectClasses(selector) {
+  let text = selector.replace(/\[[^\]]*\]/g, "");
+  for (let previous = ""; previous !== text; ) {
+    previous = text;
+    text = text.replace(/:[\w-]+\([^()]*\)/g, "");
+  }
+  const compounds = text.trim().split(/\s*[>+~]\s*|\s+/);
+  return [...(compounds.at(-1) ?? "").matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map((match) => match[1]);
+}
+
+/**
+ * The component classes styled in more than one file (rule 3).
+ *
+ * @param {[string, {selectors: string[], line: number}[]][]} sheets each file and its rules
+ * @param {string[]} stateClasses entries of `cssStateClasses`
+ */
+export function findSharedOwners(sheets, stateClasses) {
+  const owners = new Map();
+  for (const [file, rules] of sheets) {
+    for (const rule of rules) {
+      for (const selector of rule.selectors) {
+        for (const name of subjectClasses(selector).filter((name) => !stateClasses.includes(name))) {
+          if (!owners.has(name)) owners.set(name, new Map());
+          if (!owners.get(name).has(file)) owners.get(name).set(file, rule.line);
+        }
+      }
+    }
+  }
+  return [...owners]
+    .filter(([, files]) => files.size > 1)
+    .map(([name, files]) => ({ name, at: [...files].map(([file, line]) => `${file}:${line}`) }));
+}
+
 /** Runs the check on this checkout; returns the problems, one line each. */
-export function checkCss(checkout = root, exceptions = cssClassExceptions) {
+export function checkCss(checkout = root, exceptions = cssClassExceptions, stateClasses = cssStateClasses) {
+  const sheets = listFiles(join(checkout, STYLES_DIR))
+    .filter((path) => path.endsWith(".css"))
+    .sort()
+    .map((file) => [toPosix(relative(checkout, file)), parseCss(readFileSync(file, "utf8")).rules]);
+
   const classes = new Map();
-  for (const file of listFiles(join(checkout, STYLES_DIR)).filter((path) => path.endsWith(".css")).sort()) {
-    for (const [name, line] of findCssClasses(readFileSync(file, "utf8"))) {
-      if (!classes.has(name)) classes.set(name, `${toPosix(relative(checkout, file))}:${line}`);
+  for (const [file, rules] of sheets) {
+    for (const [name, line] of classesOf(rules)) {
+      if (!classes.has(name)) classes.set(name, `${file}:${line}`);
     }
   }
   const sources = [
@@ -129,6 +334,15 @@ export function checkCss(checkout = root, exceptions = cssClassExceptions) {
     ...stale.map(
       (entry) => `scripts/check-css.mjs: the exception "${entry}" excuses no unused class; delete it from cssClassExceptions`,
     ),
+    ...sheets.flatMap(([file, rules]) =>
+      findDoubledDeclarations(rules).map(
+        ({ declaration, selector, winner }) =>
+          `${file}:${declaration.line}: ${declaration.property} of ${selector} is declared again at line ${winner.line}, which wins; delete this one`,
+      ),
+    ),
+    ...findSharedOwners(sheets, stateClasses).map(
+      ({ name, at }) => `${at[0]}: .${name} is styled in ${at.length} files (${at.join(", ")}); keep its rules in one`,
+    ),
   ];
 }
 
@@ -139,5 +353,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.error(`check-css: ${problems.length} problem(s).`);
     process.exit(1);
   }
-  console.log("check-css: every class in src/styles is used.");
+  console.log(
+    "check-css: every class in src/styles is used, no declaration is doubled, and each component class has one file.",
+  );
 }
