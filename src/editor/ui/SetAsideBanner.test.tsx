@@ -18,10 +18,11 @@ describe('SetAsideBanner', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('says what could not be read, and that autosave is off while a canvas is set aside', () => {
+  it('says what could not be read, and that autosave is off while the canvas set aside this session is kept', () => {
     render(
       <SetAsideBanner
         records={[record('working-copy', 'canvas'), record('favorite-fonts', 'fonts')]}
+        autosaveHeldBy="canvas"
         onDownload={vi.fn()}
         onDiscard={vi.fn()}
       />,
@@ -29,10 +30,18 @@ describe('SetAsideBanner', () => {
 
     const banner = screen.getByRole('region', { name: 'Data that could not be read' });
     expect(banner).toHaveTextContent(
-      /The canvas stored in this browser could not be read, so it was set aside on .+\. Until you discard it, changes are not autosaved\./,
+      /The canvas stored in this browser could not be read, so it was set aside on .+\. Changes are not stored in this browser this session, unless you discard it\./,
     );
     expect(banner).toHaveTextContent(/Your favorite fonts could not be read, so they were set aside on .+\./);
     expect(banner).toHaveTextContent('imported fonts are kept even if nothing uses them');
+  });
+
+  it('says nothing of autosave for a canvas set aside in an earlier session', () => {
+    render(
+      <SetAsideBanner records={[record('working-copy', 'canvas')]} onDownload={vi.fn()} onDiscard={vi.fn()} />,
+    );
+
+    expect(screen.getByRole('region')).not.toHaveTextContent('this session');
   });
 
   it('says that a canvas set aside from the error screen was set aside by Start blank', () => {

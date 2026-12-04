@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { setErrorMessage, useAppStatus } from './appStatus';
+import { reportFailure, setErrorMessage, useAppStatus, type AutosaveStatus } from './appStatus';
 import { useCanvasPersistence } from './useCanvasPersistence';
 import {
   useDocumentLibraryController,
@@ -65,6 +65,7 @@ export function useEditorController({
 }: UseEditorControllerArgs) {
   // The app's error surface, which the window's uncaught-error listeners share.
   const errorMessage = useAppStatus((status) => status.errorMessage);
+  const autosave = useAppStatus((status) => status.autosave);
   const [libraryOpen, setLibraryOpen] = useState(false);
   // The question put to the user before a document with unsaved changes is
   // replaced, while it waits for an answer.
@@ -213,21 +214,23 @@ export function useEditorController({
     [libraryState.entries],
   );
 
+  // Each of these shows its own failures; a rejection would be a bug, and is
+  // shown on the error surface all the same.
   const handleSave = useCallback(() => {
-    void library.saveDocument();
+    library.saveDocument().catch(reportFailure('Failed to save the canvas'));
   }, [library]);
   const handleRevert = useCallback(() => {
-    void library.revertDocument();
+    library.revertDocument().catch(reportFailure('Failed to revert the canvas'));
   }, [library]);
   const handleNewProject = useCallback(async () => {
     await library.newDocument();
   }, [library]);
   const handleMakeCopy = useCallback(() => {
-    void library.copyDocument();
+    library.copyDocument().catch(reportFailure('Failed to make a copy of the canvas'));
   }, [library]);
   const openLibrary = useCallback(() => {
     setLibraryOpen(true);
-    void library.loadLibraryPreviews();
+    library.loadLibraryPreviews().catch(reportFailure('Failed to read the library previews'));
   }, [library]);
   const closeLibrary = useCallback(() => setLibraryOpen(false), []);
 
@@ -245,6 +248,8 @@ export function useEditorController({
   });
 
   const setAside = useSetAside(setErrorMessage);
+  // What the top bar says beside the canvas name.
+  const autosaveState: AutosaveStatus['state'] | 'off' = setAside.autosaveEnabled ? autosave.state : 'off';
   useCanvasPersistence({
     document,
     documentId: libraryState.documentId,
@@ -341,6 +346,9 @@ export function useEditorController({
       canRedo,
       canRevert: libraryState.canRevert,
       canUndo,
+      autosave: autosaveState,
+      autosaveFailure: setAside.autosaveEnabled && autosave.state === 'failed' ? autosave.reason : null,
+      autosaveHeldBy: setAside.autosaveHeldBy,
       document,
       documentId: libraryState.documentId,
       errorMessage,

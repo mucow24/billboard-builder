@@ -29,8 +29,7 @@ describe('runTransaction', () => {
       const request = store.put('saved', 'current');
       request.onsuccess = () => events.push('request succeeded');
     });
-    void write.then(() => events.push('resolved'));
-    await write;
+    await write.then(() => events.push('resolved'));
 
     expect(events).toEqual(['request succeeded', 'complete', 'resolved']);
     await expect(readCanvasKey('current')).resolves.toBe('saved');

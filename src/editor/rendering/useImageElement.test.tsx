@@ -131,7 +131,7 @@ describe('useImageElement', () => {
       renderHook(() => useImageElement('/poster.png'));
       const settled = imagesSettled();
       let isSettled = false;
-      void settled.then(() => {
+      const observed = settled.then(() => {
         isSettled = true;
       });
 
@@ -142,6 +142,7 @@ describe('useImageElement', () => {
         MockImage.instances[0].triggerLoad();
       });
       await expect(settled).resolves.toBe(true);
+      await observed;
     });
 
     it('lets it go when the load fails', async () => {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { selectAutosaveEnabled, useAppStatus } from './appStatus';
+import { autosaveWorkingCopy } from './autosave';
 import {
   upsertLibraryEntry,
   useDocumentLibrarySession,
@@ -15,7 +16,6 @@ import {
 import type { DocumentFontReference, ProjectDocument } from '../editor/document/documentTypes';
 import { sanitizeBasename } from '../editor/io/filename';
 import { downloadProject, readProjectFile } from '../editor/io/projectFile';
-import { defaultCanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
 import {
   defaultDocumentLibraryService,
   type DocumentLibraryEntry,
@@ -103,15 +103,12 @@ async function putDocumentInEditor(document: ProjectDocument, id: string, isSave
 
   // Not left to the autosave, which waits a moment: a reload right after the
   // switch would bring the previous document back. While autosave is off,
-  // nothing is stored (`selectAutosaveEnabled`).
+  // nothing is stored (`selectAutosaveEnabled`). A failure is recorded and
+  // shown like any autosave's.
   if (!selectAutosaveEnabled(useAppStatus.getState())) {
     return;
   }
-  try {
-    await defaultCanvasPersistenceService.save(editorDocument, id);
-  } catch (error) {
-    console.warn('The newly opened document could not be autosaved yet.', error);
-  }
+  await autosaveWorkingCopy(editorDocument, id);
 }
 
 /**

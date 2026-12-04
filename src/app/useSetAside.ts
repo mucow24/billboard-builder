@@ -5,6 +5,7 @@ import {
   downloadSetAsideRecord,
   selectAllStorageRead,
   selectAutosaveEnabled,
+  selectAutosaveHeldBy,
   useAppStatus,
 } from './appStatus';
 import { getErrorMessage } from './errorUtils';
@@ -16,6 +17,7 @@ import { getErrorMessage } from './errorUtils';
 export function useSetAside(setErrorMessage: (message: string | null) => void) {
   const records = useAppStatus((state) => state.setAside);
   const autosaveEnabled = useAppStatus(selectAutosaveEnabled);
+  const autosaveHeldBy = useAppStatus(selectAutosaveHeldBy);
   const allStorageRead = useAppStatus(selectAllStorageRead);
 
   const download = useCallback(
@@ -40,5 +42,5 @@ export function useSetAside(setErrorMessage: (message: string | null) => void) {
     [setErrorMessage],
   );
 
-  return { records: records ?? [], autosaveEnabled, allStorageRead, download, discard };
+  return { records: records ?? [], autosaveEnabled, autosaveHeldBy, allStorageRead, download, discard };
 }

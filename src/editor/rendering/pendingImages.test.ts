@@ -2,12 +2,18 @@ import { describe, expect, it } from 'vitest';
 
 import { beginImageLoad, imagesSettled } from './pendingImages';
 
-/** Whether `promise` has resolved once the microtasks queued so far have run. */
+/**
+ * Whether `promise` has resolved once the microtasks queued so far have run.
+ * A rejection is not one: the test awaits the promise itself, and sees it there.
+ */
 async function hasResolved(promise: Promise<unknown>): Promise<boolean> {
   let resolved = false;
-  void promise.then(() => {
-    resolved = true;
-  });
+  promise.then(
+    () => {
+      resolved = true;
+    },
+    () => {},
+  );
   for (let i = 0; i < 5; i += 1) await Promise.resolve();
   return resolved;
 }

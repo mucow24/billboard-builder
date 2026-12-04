@@ -337,6 +337,45 @@ describe('App shell', () => {
   });
 
 
+  it('says beside the canvas name that it is stored in this browser', async () => {
+    await renderApp();
+
+    await waitFor(() => expect(screen.getByTestId('autosave-status')).toHaveTextContent('Stored in this browser'));
+    expect(screen.queryByTestId('autosave-failed-banner')).not.toBeInTheDocument();
+  });
+
+  it('shows a banner with Save to JSON while changes cannot be stored, until they can', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockCanvasPersistenceService.save.mockRejectedValue(new Error('The quota has been exceeded.'));
+    await renderApp();
+
+    const banner = await screen.findByTestId('autosave-failed-banner');
+    expect(banner).toHaveTextContent(
+      'Changes could not be stored in this browser (The quota has been exceeded.), so a reload would lose them.',
+    );
+    expect(within(banner).getByRole('button', { name: 'Save to JSON' })).toBeInTheDocument();
+    expect(screen.getByTestId('autosave-status')).toHaveTextContent('Not stored in this browser');
+
+    mockCanvasPersistenceService.save.mockResolvedValue(undefined);
+    act(() => {
+      useEditorStore.getState().dispatch({ type: 'add_node', item: createRectangleItem() });
+    });
+
+    await waitFor(() => expect(screen.queryByTestId('autosave-failed-banner')).not.toBeInTheDocument());
+    expect(screen.getByTestId('autosave-status')).toHaveTextContent('Stored in this browser');
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it('says autosave is off in a session that could not read the stored canvas', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockCanvasPersistenceService.load.mockRejectedValue(new Error('Gone.'));
+    await renderApp();
+
+    expect(screen.getByTestId('autosave-status')).toHaveTextContent('Not stored in this browser');
+    expect(screen.getByTestId('autosave-status')).toHaveAttribute('data-state', 'off');
+    vi.mocked(console.warn).mockRestore();
+  });
+
   it('persists image adjustments in the latest autosaved canvas snapshot', async () => {
     await renderApp();
 

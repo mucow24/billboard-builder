@@ -3,6 +3,11 @@ import type { SetAsideSummary } from '../persistence/setAsideStore';
 interface SetAsideBannerProps {
   /** What is set aside, oldest first. The banner shows nothing when this is empty. */
   records: readonly SetAsideSummary[];
+  /**
+   * The record that keeps autosave off: the canvas startup set aside this
+   * session (`selectAutosaveHeldBy`). Null when autosave is not held by one.
+   */
+  autosaveHeldBy?: string | null;
   onDownload: (id: string) => void;
   onDiscard: (id: string) => void;
 }
@@ -21,14 +26,15 @@ function formatDate(at: string): string {
 }
 
 /** The sentence that says what happened to `record`, and what follows from it. */
-function describeSetAside(record: SetAsideSummary): string {
+function describeSetAside(record: SetAsideSummary, holdsAutosave: boolean): string {
   const subject = SUBJECTS[record.source].sentence;
   if (record.source === 'crashed-working-copy') {
     return `${subject} was set aside on ${formatDate(record.at)}, when you chose Start blank.`;
   }
   const verb = record.source === 'working-copy' ? 'it was' : 'they were';
-  const consequence =
-    record.source === 'working-copy' ? ' Until you discard it, changes are not autosaved.' : '';
+  const consequence = holdsAutosave
+    ? ' Changes are not stored in this browser this session, unless you discard it.'
+    : '';
   return `${subject} could not be read, so ${verb} set aside on ${formatDate(record.at)}.${consequence}`;
 }
 
@@ -37,7 +43,7 @@ function describeSetAside(record: SetAsideSummary): string {
  * aside (`setAsideStore`). It is kept until the user discards it: Download
  * saves it as it was stored, Discard deletes it for good.
  */
-export function SetAsideBanner({ records, onDownload, onDiscard }: SetAsideBannerProps) {
+export function SetAsideBanner({ records, autosaveHeldBy = null, onDownload, onDiscard }: SetAsideBannerProps) {
   if (records.length === 0) {
     return null;
   }
@@ -52,7 +58,7 @@ export function SetAsideBanner({ records, onDownload, onDiscard }: SetAsideBanne
           const { name } = SUBJECTS[record.source];
           return (
             <li key={record.id} className="set-aside-item">
-              <p className="set-aside-message">{describeSetAside(record)}</p>
+              <p className="set-aside-message">{describeSetAside(record, record.id === autosaveHeldBy)}</p>
               <div className="set-aside-actions">
                 <button
                   type="button"
