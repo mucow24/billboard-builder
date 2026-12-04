@@ -737,11 +737,31 @@ describe('document normalizer', () => {
 
     const normalized = normalizeProjectDocument({ version: 2, nodes: [scanlines], fonts: [] });
 
-    expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({
-      scanlineColor: '#11223380',
-      opacity: 0.4,
-    });
+    // The same object, so the layer is not drawn again after every edit.
+    expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toBe(scanlines.generatorParams);
   });
+
+  it('brings a scanlines opacity above 1 down to 1', () => {
+    const scanlines = createGeneratorItem('scanlines', 1024, 1024);
+    scanlines.generatorParams = { ...scanlines.generatorParams, opacity: 1.5 } as typeof scanlines.generatorParams;
+
+    const normalized = normalizeProjectDocument({ version: 2, nodes: [scanlines], fonts: [] });
+
+    expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toMatchObject({ opacity: 1 });
+  });
+
+  // The reducer normalizes the document on every edit, and a layer is drawn
+  // again whenever its settings are a new object.
+  it.each(getAllGenerators().map((spec) => ({ type: spec.type })))(
+    'keeps the settings object of a $type layer with its default settings',
+    ({ type }) => {
+      const layer = createGeneratorItem(type, 1024, 1024);
+
+      const normalized = normalizeProjectDocument({ version: 2, nodes: [layer], fonts: [] });
+
+      expect((normalized.nodes[0] as GeneratorCanvasItem).generatorParams).toBe(layer.generatorParams);
+    },
+  );
 
   it('keeps diagonal bands saved before they were centered on their old layout', () => {
     const bands = createGeneratorItem('bands', 1024, 1024);

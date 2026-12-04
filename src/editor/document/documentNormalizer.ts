@@ -237,7 +237,10 @@ function normalizeGeneratorParams(savedParams: GeneratorParams): GeneratorParams
     return params;
   }
   if (typeof params.opacity === 'number' && Number.isFinite(params.opacity)) {
-    return { ...params, opacity: Math.max(0, Math.min(1, params.opacity)) };
+    const opacity = Math.max(0, Math.min(1, params.opacity));
+    // The same object when nothing changes, so the layer is not drawn again
+    // after every edit (see `roundWholeNumberParams`).
+    return opacity === params.opacity ? params : { ...params, opacity };
   }
   const { alpha, color } = splitColorAlpha(params.scanlineColor);
   return { ...params, scanlineColor: color, opacity: alpha };
