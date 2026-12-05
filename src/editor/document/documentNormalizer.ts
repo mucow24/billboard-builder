@@ -347,7 +347,10 @@ function withLegacySettings(params: FileGeneratorParams, note: NoteClamped): Fil
   }
   if (params.generatorType === 'scanlines' && !isFiniteNumber(params.opacity) && typeof params.scanlineColor === 'string') {
     if (params.opacity !== undefined) note('generatorParams.opacity', 'wrongType');
-    const { alpha, color } = splitColorAlpha(params.scanlineColor);
+    // A CSS colour name is its colour here as anywhere (`normalizeColor`).
+    // Anything else, read by `splitColorAlpha`, is white, unnoted: the golden
+    // corpus pins that (`legacy-scanlines.json`).
+    const { alpha, color } = splitColorAlpha(cssColorToHex(params.scanlineColor) ?? params.scanlineColor);
     return { ...params, scanlineColor: color, opacity: alpha };
   }
   return params;

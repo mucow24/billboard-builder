@@ -222,6 +222,38 @@ const generatorColourFields = getAllGenerators().flatMap((spec) =>
   spec.fields.filter((field) => field.type === 'color').map((field) => ({ name: `${spec.type} ${field.key}`, type: spec.type, key: field.key })),
 );
 
+// Scanlines saved before Opacity carried their transparency in the colour's
+// alpha digits; the migration splits it out before the colour setting is
+// read (`withLegacySettings`). A CSS name there is its colour, as anywhere.
+// Anything else still loads as white, unnoted: the golden corpus pins that
+// (`legacy-scanlines.json`'s "not-a-colour").
+describe('the colour of scanlines saved without Opacity', () => {
+  function openOldScanlines(scanlineColor: string) {
+    const file = fixtureFile();
+    const layer = nodesOf(file as { nodes: unknown }).find(
+      (node) => (node.generatorParams as { generatorType?: string } | undefined)?.generatorType === 'scanlines',
+    )!;
+    const params = layer.generatorParams as Record<string, unknown>;
+    delete params.opacity;
+    params.scanlineColor = scanlineColor;
+    const document = parseProjectDocument(file);
+    const opened = nodesOf(document).find((node) => node.id === layer.id)!;
+    return opened.generatorParams as { scanlineColor: string; opacity: number };
+  }
+
+  it.each([
+    ['Red', '#ff0000', 1],
+    ['transparent', '#000000', 0],
+    ['#F008', '#ff0000', 0x88 / 255],
+  ])('opens %j as %j at opacity %s', (given, color, opacity) => {
+    expect(openOldScanlines(given)).toMatchObject({ scanlineColor: color, opacity });
+  });
+
+  it('opens anything else as white, as the golden corpus pins', () => {
+    expect(openOldScanlines('rgb(1, 2, 3)')).toMatchObject({ scanlineColor: '#ffffff', opacity: 1 });
+  });
+});
+
 describe('the colour settings of every generator', () => {
   it('are found from the generators', () => {
     expect(generatorColourFields.length).toBeGreaterThan(0);
