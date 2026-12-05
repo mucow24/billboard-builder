@@ -13,15 +13,8 @@ import { showCombined } from './combinedTextPicture';
  * below 100%: only then does the item view ask for the picture, and it is
  * freed when the zoom is back at 100% or above.
  */
-export function CombinedTextLayers({
-  combined,
-  resolution,
-  children,
-}: {
-  combined: boolean;
-  resolution: number;
-  children: ReactNode;
-}) {
+export function CombinedTextLayers(props: { combined: boolean; resolution: number; children: ReactNode }) {
+  const { combined, resolution, children } = props;
   const [layers, setLayers] = useState<Container | null>(null);
   const [picture, setPicture] = useState<Sprite | null>(null);
   useLayoutEffect(

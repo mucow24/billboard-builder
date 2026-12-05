@@ -1,7 +1,8 @@
 /** The one picture of a text item's layers shown below 100% (B26, `CombinedTextLayers`). */
-import { Rectangle, Text, Texture, type Container, type Renderer, type Sprite } from 'pixi.js';
+import { Matrix, RenderTexture, Text, Texture, type Container, type Renderer, type Sprite } from 'pixi.js';
 
 import { clampRasterResolution, getMaxTextureSize } from '../../../geometry/rasterCaps';
+import { TEXEL_BLOCK } from '../../../text/textInkOverhang';
 
 /** Whether anything in `layers` changed since it was last drawn (it is a render group of its own once drawn). */
 function changedSinceDrawn({ renderGroup: group }: Container): boolean {
@@ -13,23 +14,40 @@ function changedSinceDrawn({ renderGroup: group }: Container): boolean {
   );
 }
 
-/** `layers` drawn into one mipmapped texture at `resolution`, on its texel grid, and where it goes. */
+/**
+ * `layers` drawn into one mipmapped texture at `resolution`, and where it goes:
+ * a whole number of blocks of 16 texels from the corner of its first text's
+ * texture, and whole blocks wide and high, so that each of its mip levels
+ * averages the texels the texts' own levels do (`snapPaddingToTexels`).
+ */
 function drawCombined(renderer: Renderer, layers: Container, resolution: number) {
   // A Pixi text's bounds leave out the room its texture has around them.
   let room = 0;
-  const findRoom = (node: Container) => {
-    if (node instanceof Text) room = Math.max(room, Number(node.style.padding));
-    node.children.forEach(findRoom);
+  const corners: Array<{ x: number; y: number }> = [];
+  const findTexts = (node: Container, x: number, y: number) => {
+    if (node instanceof Text) {
+      const padding = Number(node.style.padding);
+      room = Math.max(room, padding);
+      corners.push({ x: x - padding, y: y - padding });
+    }
+    for (const child of node.children) findTexts(child, x + child.x, y + child.y);
   };
-  findRoom(layers);
+  findTexts(layers, 0, 0);
   const { minX, minY, maxX, maxY } = layers.getLocalBounds();
-  const size = Math.max(maxX - minX, maxY - minY) + 2 * room;
+  const size = Math.max(maxX - minX, maxY - minY) + 2 * (room + TEXEL_BLOCK);
   const scale = clampRasterResolution(resolution, size, getMaxTextureSize());
-  const x = Math.floor((minX - room) * scale) / scale;
-  const y = Math.floor((minY - room) * scale) / scale;
-  const frame = new Rectangle(x, y, Math.max(1, Math.ceil(maxX + room - x)), Math.max(1, Math.ceil(maxY + room - y)));
-  const options = { target: layers, frame, resolution: scale, textureSourceOptions: { autoGenerateMipmaps: true } };
-  return { texture: renderer.generateTexture(options), x, y };
+  const block = TEXEL_BLOCK / scale;
+  const [grid = { x: 0, y: 0 }] = corners;
+  const x = grid.x - Math.ceil((grid.x - minX + room) / block) * block;
+  const y = grid.y - Math.ceil((grid.y - minY + room) / block) * block;
+  const width = Math.max(1, Math.ceil((maxX + room - x) / block)) * block;
+  const height = Math.max(1, Math.ceil((maxY + room - y) / block)) * block;
+  const texture = RenderTexture.create({ width, height, resolution: scale, antialias: renderer.view.antialias, autoGenerateMipmaps: true });
+  // Whole texels: the size in px times the resolution can miss them by a rounding error.
+  texture.source.resize(width, height, scale);
+  renderer.render({ container: layers, target: texture, clearColor: [0, 0, 0, 0], transform: new Matrix().translate(-x, -y) });
+  texture.source.updateMipmaps();
+  return { texture, x, y };
 }
 
 /**
