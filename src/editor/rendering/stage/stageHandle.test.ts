@@ -27,6 +27,7 @@ describe('createStageHandle', () => {
         pixelRatio: 1,
         mimeType: 'image/png',
         afterChange: false,
+        screenText: false,
       })
       .finally(() => {
         exported = true;

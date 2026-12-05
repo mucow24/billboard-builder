@@ -53,6 +53,31 @@ function drawCombined(renderer: Renderer, layers: Container, resolution: number)
 /** The texts shown as one picture now, with their layers. */
 const shownCombined = new Set<{ layers: Container; picture: Sprite }>();
 
+/** The pictures shown now, for the test harness (`rendererStats`). */
+export const shownTextPictures = (): Sprite[] => [...shownCombined].map(({ picture }) => picture);
+
+/** How many holds are on the pictures (`holdTextPictures`). */
+let holds = 0;
+
+/**
+ * Keeps every picture as it is, whatever its layers do, until the returned
+ * function is called: for Export > PNG, which draws the screen's own text
+ * again at its resolution and back (B3). The picture is never drawn from
+ * the text drawn for the export, and none is drawn again for the round
+ * trip. The export takes the changes in before it lets go (it draws the
+ * layers once, back at the screen's resolution), so the next frame finds
+ * nothing to draw again.
+ */
+export function holdTextPictures(): () => void {
+  holds += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    holds -= 1;
+  };
+}
+
 /**
  * Shows every text's own layers in place of its picture until the returned
  * function is called: for Export > PNG, whose file must be the same at every
@@ -84,7 +109,7 @@ export function showCombined(layers: Container, picture: Sprite, resolution: num
   const shown = { layers, picture };
   shownCombined.add(shown);
   layers.onRender = (renderer) => {
-    if (due || (drawn && !changedSinceDrawn(layers))) return;
+    if (holds > 0 || due || (drawn && !changedSinceDrawn(layers))) return;
     due = true;
     queueMicrotask(() => {
       if (stopped) return;

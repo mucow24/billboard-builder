@@ -10,7 +10,19 @@
  */
 import { useEffect } from 'react';
 import type { ApplicationRef } from '@pixi/react';
-import { CanvasPool, CanvasSource, Sprite, Texture, UPDATE_PRIORITY, type Application, type TextureSource } from 'pixi.js';
+import {
+  CanvasPool,
+  CanvasSource,
+  Sprite,
+  Text,
+  Texture,
+  UPDATE_PRIORITY,
+  type Application,
+  type Container,
+  type TextureSource,
+} from 'pixi.js';
+
+import { shownTextPictures } from '../items/combinedTextPicture';
 
 import type { BBTestApi } from './canvasTestApi';
 
@@ -23,6 +35,13 @@ export interface TextureStats {
   /** Of those, the ones drawn from a 2D canvas: Pixi's text, the generators, the checkerboard. */
   canvasCount: number;
   canvasTexels: number;
+  /**
+   * Of those, the mipmapped ones, and their bytes: what text, images and
+   * generators take, in use or idle in Pixi's pool (the stage turns mipmaps on
+   * for every texture source). Filters' scratch textures have none.
+   */
+  mipmappedCount: number;
+  mipmappedBytes: number;
   /** The largest texture, in texels. */
   largest: { width: number; height: number };
   /**
@@ -54,6 +73,12 @@ export interface CanvasLimitResult {
 
 export interface RendererStatsApi {
   textureStats(): TextureStats;
+  /**
+   * The resolution of every Pixi text on the stage, in the order they are
+   * drawn, and the texture of every picture of a text's layers shown below
+   * 100% (B26): what an export must leave as it found it (B3).
+   */
+  textObjects(): { textResolutions: number[]; pictureTextures: number[] };
   /** Starts recording frames; `stopFrames` stops and returns them. */
   startFrames(): void;
   stopFrames(): FrameTiming[];
@@ -151,6 +176,16 @@ export function pooledCanvasLists(pool: object = CanvasPool): PooledCanvas[][] {
   return Object.values(lists as Record<string, PooledCanvas[]>);
 }
 
+function textObjects(app: Application): ReturnType<RendererStatsApi['textObjects']> {
+  const textResolutions: number[] = [];
+  const walk = (node: Container) => {
+    if (node instanceof Text) textResolutions.push(node.resolution);
+    for (const child of node.children) walk(child);
+  };
+  walk(app.stage);
+  return { textResolutions, pictureTextures: shownTextPictures().map((picture) => picture.texture.uid) };
+}
+
 function textureStats(app: Application): TextureStats {
   const sources = managedTextureSources(app.renderer.texture);
   const stats: TextureStats = {
@@ -159,15 +194,23 @@ function textureStats(app: Application): TextureStats {
     bytes: 0,
     canvasCount: 0,
     canvasTexels: 0,
+    mipmappedCount: 0,
+    mipmappedBytes: 0,
     largest: { width: 0, height: 0 },
     pooledCanvases: 0,
     pooledCanvasBytes: 0,
   };
   for (const source of sources) {
     const texels = source.pixelWidth * source.pixelHeight;
+    const mipmapped = source.mipLevelCount > 1 || source.autoGenerateMipmaps;
+    const bytes = Math.round(texels * 4 * (mipmapped ? 4 / 3 : 1));
     stats.count += 1;
     stats.texels += texels;
-    stats.bytes += Math.round(texels * 4 * (source.mipLevelCount > 1 || source.autoGenerateMipmaps ? 4 / 3 : 1));
+    stats.bytes += bytes;
+    if (mipmapped) {
+      stats.mipmappedCount += 1;
+      stats.mipmappedBytes += bytes;
+    }
     if (source.resource instanceof HTMLCanvasElement || source.resource instanceof OffscreenCanvas) {
       stats.canvasCount += 1;
       stats.canvasTexels += texels;
@@ -395,6 +438,7 @@ export function useRendererStats({ enabled, appRef, rendererReady }: UseRenderer
 
     const api: RendererStatsApi = {
       textureStats: () => textureStats(app),
+      textObjects: () => textObjects(app),
       startFrames() {
         frames = [];
       },

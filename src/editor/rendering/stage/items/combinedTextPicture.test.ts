@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Container, Graphics, Sprite, Text, Texture, type RenderOptions, type Renderer } from 'pixi.js';
 
-import { showCombined, showTextLayers } from './combinedTextPicture';
+import { holdTextPictures, showCombined, showTextLayers } from './combinedTextPicture';
 
 /**
  * A renderer whose `render` records what it was asked to draw and, as Pixi's
@@ -120,6 +120,41 @@ describe('showCombined', () => {
     expect([shown.renderable, picture.visible, picture.texture]).toEqual([false, true, drawn]);
     expect([notYetDrawn.renderable, waiting.visible, stopped.renderable, gone.visible]).toEqual([true, true, true, true]);
     expect(render).toHaveBeenCalledTimes(2);
+  });
+
+  // B3: an export draws the text in the layers again at its resolution and
+  // back. The picture is neither drawn from the text drawn for the export nor
+  // drawn again for the round trip: the export takes the change in (it draws
+  // the layers) before it lets go.
+  it('keeps the picture as it is while held, and after, once the change is taken in', async () => {
+    const { layers, fill } = textLayers();
+    const picture = new Sprite();
+    const { renderer, render } = fakeRenderer();
+    showCombined(layers, picture, 1);
+    await frame(layers, renderer);
+    const drawn = picture.texture;
+
+    const release = holdTextPictures();
+    fill.resolution = 2;
+    await frame(layers, renderer);
+    fill.resolution = 1;
+    await frame(layers, renderer);
+    expect(render).toHaveBeenCalledTimes(1);
+    // The export draws the layers, back at the screen's resolution, and lets go.
+    const restore = showTextLayers();
+    renderer.render({ container: layers });
+    restore();
+    release();
+    release();
+    await frame(layers, renderer);
+
+    expect(render).toHaveBeenCalledTimes(2);
+    expect(picture.texture).toBe(drawn);
+    expect(drawn.destroyed).toBe(false);
+    // Holds are counted: another change after the release draws again.
+    fill.text = 'Hello';
+    await frame(layers, renderer);
+    expect(render).toHaveBeenCalledTimes(3);
   });
 
   it('frees nothing when stopped before its first picture', () => {

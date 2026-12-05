@@ -13,6 +13,13 @@ export interface StageExportOptions {
   mimeType: string;
   /** The document has just changed: wait for the canvas to draw it before reading it. */
   afterChange: boolean;
+  /**
+   * Take the text as the screen draws it, at the screen's resolution, instead
+   * of drawing it again at the export's (B3): for the library's preview
+   * thumbnail, made at every save, which would pay that redraw each time.
+   * False for every file.
+   */
+  screenText: boolean;
 }
 
 /**
