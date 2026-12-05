@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { runEditorStartup, type EditorStartupDeps } from './editorStartup';
+import { RENDERER_WAIT_MS, runEditorStartup, type EditorStartupDeps } from './editorStartup';
 import {
   DEFAULT_FONT_FAMILY,
   createDefaultProjectDocument,
@@ -59,6 +59,7 @@ function startStartup(overrides: Partial<EditorStartupDeps> = {}) {
   const firstFonts = deferred<void>();
   const allFonts = deferred<UploadedFont[]>();
   const uploadedFonts = deferred<void>();
+  const renderer = deferred<void>();
   let fontOptions: FontLoadOptions | undefined;
   let cancelled = false;
 
@@ -81,6 +82,7 @@ function startStartup(overrides: Partial<EditorStartupDeps> = {}) {
     loadDocument: (document) => events.push(`load document with ${document.nodes.length} nodes`),
     onCanvasReady: () => events.push('canvas ready'),
     onFontsReady: () => events.push('fonts ready'),
+    rendererStarted: () => renderer.promise,
     isCancelled: () => cancelled,
     ...overrides,
   });
@@ -92,6 +94,9 @@ function startStartup(overrides: Partial<EditorStartupDeps> = {}) {
     firstFonts,
     allFonts,
     uploadedFonts,
+    renderer,
+    /** What the other bundled fonts wait for once the first ones are in (`FontLoadOptions.othersAfter`). */
+    othersAfter: () => fontOptions?.othersAfter?.(),
     familyLoaded: (...fonts: UploadedFont[]) => fontOptions?.onFamilyLoaded?.(fonts),
     cancel: () => {
       cancelled = true;
@@ -214,6 +219,64 @@ describe('runEditorStartup', () => {
     startup.allFonts.resolve([]);
     await startup.finished;
     expect(startup.events.at(-1)).toBe('fonts ready');
+  });
+
+  // B5: on a slow network the renderer's code arrived 3 to 5 s late when it
+  // shared the network with the 17 MB of background fonts (deployed site,
+  // 150 ms latency and 9 Mbit/s; 0.4 s once they waited for it).
+  describe('the other bundled fonts', () => {
+    // The renderer starts only once the canvas is shown, which waits for
+    // these: they must not wait for it.
+    it('leave the fonts of the open document first, without waiting for the renderer', async () => {
+      const startup = startStartup();
+      startup.savedCanvas.resolve(savedCanvasSetIn('Arizonia'));
+      startup.firstFonts.resolve();
+      startup.uploadedFonts.resolve();
+      await settle();
+
+      expect(startup.events).toEqual([
+        'load bundled fonts, first: Arizonia, Barlow',
+        'restore uploaded fonts: Poster Sans',
+        'load document with 2 nodes',
+        'canvas ready',
+      ]);
+    });
+
+    it('wait for the renderer to start', async () => {
+      const startup = startStartup();
+      startup.savedCanvas.resolve(null);
+      await settle();
+      let started = false;
+      void Promise.resolve(startup.othersAfter()).then(() => {
+        started = true;
+      });
+      await settle();
+      expect(started).toBe(false);
+
+      startup.renderer.resolve();
+      await settle();
+      expect(started).toBe(true);
+    });
+
+    it('wait at most RENDERER_WAIT_MS for it, so that fonts arrive where no renderer starts', async () => {
+      vi.useFakeTimers();
+      try {
+        const startup = startStartup();
+        startup.savedCanvas.resolve(null);
+        await settle();
+        let started = false;
+        void Promise.resolve(startup.othersAfter()).then(() => {
+          started = true;
+        });
+        await vi.advanceTimersByTimeAsync(RENDERER_WAIT_MS - 1);
+        expect(started).toBe(false);
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(started).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('starts with an empty canvas when nothing is saved: no document is loaded and only the default font goes first', async () => {

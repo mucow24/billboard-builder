@@ -1,16 +1,26 @@
 # Bugs: fonts and start-up
 
-Branch `claude/bugs-fonts-startup`, from `origin/main` at `f50d233e`. Two bugs
-from the programme's bug follow-up list: B4 (a bold text's saved font
-reference depends on load order) and B5 (start-up waits behind the
-background fonts).
+Branch `claude/bugs-fonts-startup`, from `origin/main` at `f50d233e`, continued
+12-05 as `claude/fonts-startup` with `origin/main` at `e578bcca` merged in.
+From the programme's bug follow-up list: B4 (a bold text's saved font
+reference depends on load order), B20 (a document asks "save or discard?"
+although nothing was changed) and B5 (start-up waits behind the background
+fonts); and plan decision 22 (ask the browser to keep the storage).
+
+Protected paths: none changed.
 
 | Step | Commit | Checks | Open |
 | --- | --- | --- | --- |
 | B4, tests first | `e986bff0` | The `it.fails` case in `src/test/fontListReferences.test.ts` became plain tests: bold Barlow in each of the six orders the Barlow, Barlow Extrabold and Barlow Black groups can load in (Barlow is the only reference), a saved document holding a Barlow Black reference (dropped once both are in), bold Barlow Light whose Barlow SemiBold has not loaded yet (its reference stays; the document is left the same object when the fonts arrive in order), and an uploaded Barlow Black (kept). Against main's reducer 6 of the 10 tests in the file fail: the four orders that load a heavier weight before Barlow, the saved document, and the weight not loaded yet. | None. |
 | B4, fix | `b834da4d` | `reconcileFontReferences` (`src/editor/core/editorReducer.ts`) drops a reference to a bundled family that has loaded and that no text is drawn with (`withoutUndrawnBundledWeights`); every other unused reference is already dropped by the normalizer, so this only ever removes a heavier weight bold was drawn in until the weight it is drawn in loaded. A weight not loaded yet keeps its reference (no back and forth while fonts load); uploaded files keep theirs (storage keeps a file only while something references it, and loading fonts is no edit of the user's). The look-up of the font list runs only when some bundled reference is not drawn. The 190-reference snapshot test (text without bold) passes unchanged: no reference in it changed. tsc -p ., eslint on both files, vitest on `src/test/fontListReferences.test.ts` and `src/editor/{core,document,fonts,persistence,actions}`: 58 files, 1,275 passed. | A saved document holding a stale bundled reference gets the corrected one on the first action after its fonts load, so it counts as changed (`hasUnsavedChanges`) from then on, as one missing a reference does today. Uploaded heavier weights still keep a reference the order of uploads gave them (deliberate, see the fix). The order of references inside `document.fonts` still follows the order they were added in (a list, compared in order by `documentContentsEqual`); which references it holds no longer depends on load order. |
 | B4, e2e specs read | (no commit) | No full suite run. Every `fonts` assertion and fixture in `e2e/` read: B4 can drop only a bundled family that has loaded, that no text is set in, and that no bold text is drawn in, and no spec asserts or relies on one. The Barlow Black references in `editor.export-svg.spec.ts` (cap-centred baseline, heavy bold) belong to text set in Barlow Black, so they are drawn and stay. FL-18 (`editor.bold-weight.spec.ts`) waits for the bundled fonts before the Bold button, so Barlow Semibold is in and is what bold Barlow Light is drawn in: kept. `expectPersistedCanvasToReferenceFontFamily` is only called for families text is set in, without bold. Every `expectPersistedCanvasFontFiles` call is on uploaded files, which B4 never drops. The proof documents (`e2e/proof/documents/*.json`) reference only families their text is set in. | None. |
-| B5, measurement | not run | Script ready (headless Chromium, CDP Network events: protocol, queued, started, end per request; three cold and three warm loads, one cold load at 150 ms latency and 9 Mbit/s). The deployed site is `https://mucow24.github.io/billboard-builder/` (repository Pages settings), deployed from `f50d233e`, this branch's base. | Waiting for a browser slot. |
+| B5, measurement of the deployed site | (no commit) | Method: a headless Chromium script outside the repository (Playwright, run in an e2e queue turn through `withE2eTurn`), recording CDP Network events per request (sent, `sendStart`, finished, bytes, protocol) and when the page's first `<canvas>` appears. No sign-in, no personal data. Site: `https://mucow24.github.io/billboard-builder/`, deployed from `e578bcca`. Each load asks for 209 bundled font files, 17.07 MB. **The site is served over HTTP/2**, so the six-connection queue of the e2e server (HTTP/1.1, PR 9's finding) does not happen there. Unthrottled, three cold and three warm loads: the renderer's five chunks (WebGLRenderer, BufferResource, RenderTargetSystem, browserAll, webworkerAll; 46 KB) waited 1 to 191 ms to be sent cold and 8 to 21 ms warm, and were all in 0.90 to 0.93 s after the page request (cold; 4.39 s on the first cold load, whose fonts only started at 3.5 s) and 0.60 to 0.66 s warm. Cold at 150 ms latency and 9 Mbit/s (CDP `emulateNetworkConditions`), four loads: the renderer is asked for at about 1.4 s and is in at 5.66, 5.69, 5.79 and 7.56 s; WebGLRenderer alone takes 3.1 to 5.3 s to arrive, as it shares the bandwidth with the 17 MB of fonts that start with it; all fonts are in at 16.8 to 17.0 s. Experiment, same throttle, two loads: font requests made after the first stage held until the renderer chunks were in: renderer in at 1.78 and 1.84 s (0.4 s after it was asked for), all fonts in at 17.2 to 17.3 s (0.3 s later). A first try that held every font deadlocked (the canvas waits for the first stage) until a 20 s fallback and was discarded. | The wait is real on a slow network, from shared bandwidth, not from a connection queue: built (next rows). |
+| B4, re-run on today's main | `714f40df` (merge of `origin/main` at `e578bcca`, no conflicts) | `src/test/fontListReferences.test.ts` with the fix: 10 of 10 pass. With main's `editorReducer.ts` put back: 6 of 10 fail, the same six as on `f50d233e` (the four orders that load a heavier weight before Barlow, the saved document, the weight not loaded yet). | None. |
+| B20, tests first | `0c9541e7` | Four tests, failing on the code before the fix: in `documentComparison.test.ts`, font references compared in any order, a stale bundled weight the editor dropped is no change, a reference the editor added is no change (and a reference removed by an edit still is; the saved version is left as it is while its fonts are not in); in `documentLibrary.test.ts`, a bold Barlow document saved with a stale Barlow Black reference, then the fonts arrive (the editor drops the reference) and New asks nothing. | None. |
+| B20, fix | `72714dd7` | The font-reference correction moves unchanged from the reducer to `src/editor/document/fontReferences.ts` (`reconcileFontReferences(document, availableFonts)`), so the document layer can run it; the reducer calls it after every action as before. `hasUnsavedChanges(document, saved, availableFonts)` corrects the saved version the same way, against the same fonts, before comparing, and `documentContentsEqual` compares the font lists as sets (each reference as many times). Callers pass the editor's fonts: `documentLibrary.ts` (three) and `useUnsavedChanges`. About 36 lines besides the move. tsc clean; eslint clean on the changed files; vitest on `src/editor/{document,core,actions}`, `Toolbar.test.tsx` and `fontListReferences.test.ts`: 35 files, 1,027 passed. | None. |
+| Keep storage (decision 22) | `26925ca7` | Tests first, both failing before (persist never called): asked once, after the first save that worked (not after a failed one, not again after a second save); a browser that turns it down or has no `navigator.storage` saves as before, with no error shown. Built: `askToKeepStorage()` in `storeInLibrary` (`src/editor/actions/documentLibrary.ts`), so Save, Duplicate and Make a copy all count, once a session (`storageKeepAsked` in the library session); no UI of ours. The document library's save, not the favorites library PR 274 changed. vitest `src/editor/actions`: 10 files, 139 passed. | None. |
+| B5, WIP (hand-over) | this commit | **Not checked yet.** Tests first: `browserFontLoader.test.ts` ("asks for the others only once the first families are in and `othersAfter` has settled") and `editorStartup.test.ts` ("wait for the renderer to start", "wait at most RENDERER_WAIT_MS ...") failed on `26925ca7` (assertion failures: started too early, spy not called). Added since, not yet run: "leave the fonts of the open document first, without waiting for the renderer" (its expected event order is a guess). Fix written, not yet run: `FontLoadOptions.othersAfter` (`browserFontLoader.ts`), `RENDERER_WAIT_MS = 5000` and the race in `editorStartup.ts`, `src/editor/rendering/rendererStarted.ts` marked from `PixiCanvasScene`'s `onInit`, passed by `useEditorStartup.ts`; `src/test/setup.ts` marks it started because the jsdom stand-in for Pixi never calls `onInit` (without it the App startup tests waiting for `data-fonts-ready` would wait out the 5 s fallback); setup.ts is not a protected path. | Successor: wait for a free queue; run `npx vitest run src/app src/editor/fonts src/App.startup.test.tsx`, tsc, eslint on the changed files; amend nothing, commit fixes on top. Then the local before/after measurement: build `26925ca7`'s B5 files and HEAD into scratch outDirs with `npx vite build --outDir`, run `measure-local.mjs <outDir> <label>` from the scratch b5 folder (HTTPS/HTTP/2 with a throwaway cert, headless, queue turn, three cold loads at 150 ms / 9 Mbit/s); put the figures here, in the bug list's B5 row (now quoting the experiment) and in the PR draft (`AFTER_FIGURES`). Then fetch, `git merge-base --is-ancestor origin/main HEAD`, final checks. |
+| Two font-reference functions (plan leftover) | (no commit) | **Closed by decision**: the reducer's `reconcileFontReferences` (now `src/editor/document/fontReferences.ts`) and the normaliser's `normalizeDocumentFonts` stay separate. Merging them would change behaviour: the normaliser drops references by family name without the font list (it runs on files, favorites and every command, where the fonts are not known), and the correction needs the font list (it does nothing without one). Both are now in the document layer. | None: not for the clean-up PR. |
 
 ## What B4 changes for a user
 
@@ -18,21 +28,17 @@ background fonts).
   file from the registered fonts, not from the document's references (PR 9's
   finding, `drawnFontFile`), so a dropped reference changes no pixel and no
   outline.
-- **A document saved with a stale reference is marked as changed once its
-  fonts load.** Example: a document saved with bold Barlow text and a
-  reference to Barlow Black, opened. When Barlow and Barlow Black are both in,
-  the first action after that (the font list update itself is one) drops the
-  Barlow Black reference, and the document then differs from its saved
-  version (`hasUnsavedChanges` compares `fonts` too). The editor shows it as
-  having unsaved changes until it is saved. Opening or creating another
-  document then asks whether to save, discard or cancel
-  (`leaveCurrentDocument`), as for any unsaved change, although the user
-  changed nothing. Either answer is harmless: saving writes the corrected
-  list, and discarding leaves the stale reference to be dropped again next
-  time. The autosaved canvas takes the
-  corrected list on its next write. Today a document that lacks a reference
-  gets the same mark when the reference is added, so this is the same mark
-  for the opposite repair. Documents without a stale reference see no change:
+- **A document saved with a stale reference is not marked as changed (B20).**
+  Example: a document saved with bold Barlow text and a reference to Barlow
+  Black, opened. When Barlow and Barlow Black are both in, the first action
+  after that (the font list update itself is one) drops the Barlow Black
+  reference. The saved version is corrected the same way before the two are
+  compared (`hasUnsavedChanges`), so the document still counts as unchanged:
+  no unsaved-changes mark, no "save or discard?" when another is opened, and
+  Save and Revert stay unavailable. The correction is written with the next
+  real save; the autosaved canvas takes it on its next write. The same holds
+  for a reference the editor adds (one that was missing), which used to mark
+  the document as changed. Documents without a stale reference see no change:
   a weight that has not loaded yet keeps its reference, so nothing is dropped
   and put back while the fonts load.
 - **The saved file.** On its next save such a document no longer lists the
@@ -53,23 +59,43 @@ background fonts).
 ## Problem
 
 A document's saved font references for bold text depend on the order the
-bundled fonts happen to load in, and the editor's start-up may wait behind
-the background font downloads before its renderer can start.
+bundled fonts happen to load in; a document whose font references the editor
+corrects asks "save or discard?" although nothing was changed; and on a slow
+network the canvas's renderer arrives seconds late, sharing the bandwidth with
+17 MB of background fonts.
 
 ## What changes
 
 - **B4.** A reference to a bundled heavier weight that bold text is no longer
   drawn in is dropped once the weight it is drawn in has loaded, so which
   references a document holds no longer depends on load order. What any
-  document draws does not change; a document saved with a stale reference
-  (for example bold Barlow referencing Barlow Black) gets the corrected one
-  on its next save. Uploaded files keep every reference they have.
-- **B5.** To follow the measurement of the deployed site.
+  document draws does not change. Uploaded files keep every reference they
+  have.
+- **B20.** When the only difference from the saved version is font
+  references the editor corrected (one added, or with B4 a stale one
+  dropped), the document does not count as changed: no unsaved-changes mark,
+  no "save or discard?" when another document is opened, and Save and Revert
+  stay unavailable. The correction is saved with the next real save.
+- **B5.** The renderer goes first: the background fonts are asked for once
+  the canvas's renderer has started, at most 5 s after the fonts the canvas
+  waits for (which never wait for it). Measured at 150 ms latency and
+  9 Mbit/s: the renderer was in at 5.7 to 7.6 s on the deployed site, and at
+  AFTER_FIGURES with this branch; all fonts are in about 0.3 s later. On a
+  fast network the deployed site showed no wait (HTTP/2).
+- **Keeping the storage (plan decision 22).** After the first library save
+  that worked, the browser is asked once a session to keep the site's
+  storage (`navigator.storage.persist()`), with no UI of our own. Chromium
+  decides silently; Firefox asks the user.
 
 ## Tests
 
 - `src/test/fontListReferences.test.ts`: the `it.fails` case is now plain
   tests, one per load order, plus a saved document, a weight not loaded yet,
   and an uploaded weight. The 190-reference snapshot is unchanged.
+- `documentComparison.test.ts`, `documentLibrary.test.ts`: B20, and keeping
+  the storage.
+- `browserFontLoader.test.ts`, `editorStartup.test.ts`: B5 (the open
+  document's fonts first, the others after the renderer, or after
+  `RENDERER_WAIT_MS` without one).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
