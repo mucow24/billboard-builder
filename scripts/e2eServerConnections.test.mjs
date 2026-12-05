@@ -3,9 +3,9 @@
  * The e2e server's connection log (scripts/e2eServerConnections.mjs), on a
  * plain Node HTTP server and real sockets on the loopback address.
  */
-import { createServer } from "node:http";
+import { createServer, get as httpGet } from "node:http";
 import { connect } from "node:net";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { watchConnections, watchSlowRequests } from "./e2eServerConnections.mjs";
 
 let server;
@@ -83,43 +83,67 @@ describe("watchConnections", () => {
   });
 });
 
+// The clock is the test's own: performance.now is stubbed and moved by the
+// server's answer, so each request's time is set rather than measured, and a
+// stalled event loop cannot change what is recorded.
 describe("watchSlowRequests", () => {
   let slowServer;
   let slowNotes;
+  let clock;
+  let arrived;
+  let closed;
 
   beforeEach(async () => {
     slowNotes = [];
-    // /slow answers after 120 ms, /hang never, the rest at once.
-    slowServer = createServer((request, response) => {
-      if (request.url === "/hang") return;
-      setTimeout(() => response.end("ok"), request.url.startsWith("/slow") ? 120 : 0);
+    arrived = new Set();
+    closed = new Set();
+    clock = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => clock);
+    slowServer = createServer();
+    // Attached before the answer below, so it reads the clock first.
+    watchSlowRequests(slowServer, (line) => slowNotes.push(line), 1000);
+    // /slow takes 1,500 ms of the clock to answer, /quick none, /hang never answers.
+    slowServer.on("request", (request, response) => {
+      const path = request.url.split("?")[0];
+      arrived.add(path);
+      // After the watcher's own listener: it has written its note by then.
+      response.once("close", () => closed.add(path));
+      if (path === "/hang") return;
+      if (path === "/slow") clock += 1500;
+      response.end("ok");
     });
-    watchSlowRequests(slowServer, (line) => slowNotes.push(line), 60);
     await new Promise((resolve) => slowServer.listen(0, "127.0.0.1", resolve));
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     slowServer.closeAllConnections();
     await new Promise((resolve) => slowServer.close(resolve));
   });
 
-  const url = (path) => `http://127.0.0.1:${slowServer.address().port}${path}`;
+  /** Sends a GET for `path` with Node's own client, which reads no clock of the test's. */
+  function send(path) {
+    const request = httpGet({ host: "127.0.0.1", port: slowServer.address().port, path, agent: false });
+    request.on("error", () => {});
+    request.on("response", (response) => response.resume());
+    return request;
+  }
 
   it("records a request slower than the limit, with its path, status and client port, and not a quick one", async () => {
-    await (await fetch(url("/quick"))).text();
-    await (await fetch(url("/slow?x=1"))).text();
-    await until(() => slowNotes.length > 0);
-    expect(slowNotes).toHaveLength(1);
-    expect(slowNotes[0]).toMatch(/^slow request \d+ ms: GET \/slow 200 \(client port \d+\)$/);
+    send("/quick");
+    await until(() => closed.has("/quick"));
+    expect(slowNotes).toEqual([]);
+    send("/slow?x=1");
+    await until(() => closed.has("/slow"));
+    expect(slowNotes).toEqual([expect.stringMatching(/^slow request 1500 ms: GET \/slow 200 \(client port \d+\)$/)]);
   });
 
   it("records a request whose connection closed before it was answered", async () => {
-    const controller = new AbortController();
-    const pending = fetch(url("/hang"), { signal: controller.signal }).catch(() => "aborted");
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    controller.abort();
-    expect(await pending).toBe("aborted");
-    await until(() => slowNotes.length > 0);
-    expect(slowNotes[0]).toMatch(/^slow request \d+ ms: GET \/hang not finished \(client port \d+\)$/);
+    const request = send("/hang");
+    await until(() => arrived.has("/hang"));
+    clock += 1500;
+    request.destroy();
+    await until(() => closed.has("/hang"));
+    expect(slowNotes).toEqual([expect.stringMatching(/^slow request 1500 ms: GET \/hang not finished \(client port \d+\)$/)]);
   });
 });
