@@ -157,7 +157,9 @@ describe('step: a double-click drills one level in', () => {
     // The first double-click drills in and enters no crop mode; on the image, now selected, it enters crop mode and selects nothing.
     expect(effectsOf(results)[2]).toEqual([select('grouped-image')]);
     expect(results[2].state.crop).toBeNull();
-    expect(last(results).effects).toEqual([]);
+    // No effect in any of the second double-click's press, release and press (results 4 to 6).
+    expect(results).toHaveLength(7);
+    expect(effectsOf(results).slice(4)).toEqual([[], [], []]);
     expect(last(results).state.crop).toMatchObject({ itemId: 'grouped-image', previewItem: { crop: groupedImage.crop } });
   });
 });

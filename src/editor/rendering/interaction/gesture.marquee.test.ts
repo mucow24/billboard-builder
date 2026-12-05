@@ -118,6 +118,24 @@ describe('step: a press on blank canvas, and the marquee', () => {
     expect(effectsOf(results)).toEqual([[clear], [exactly('first')], [], [exactly('first')]]);
   });
 
+  it('selects what the box covers when it is dragged up and to the left of the press', () => {
+    // From (310, 150) to (210, 95) the box is (210, 95) to (310, 150): it
+    // holds the second item (220 to 300) whole; on to (90, 95) it holds the
+    // first (100 to 180) too. Neither crosses the box's edges, so only a box
+    // with its corners put in order finds them.
+    const results = playPure(
+      pair,
+      [
+        press(pair, blankCanvas, { x: 310, y: 150 }, LEFT_PRESS),
+        move(pair, { x: 210, y: 95 }, NO_MODIFIERS, 1),
+        move(pair, { x: 90, y: 95 }, NO_MODIFIERS, 1),
+        release(pair, { x: 90, y: 95 }, NO_MODIFIERS),
+      ],
+      IDLE_STATE,
+    );
+    expect(effectsOf(results)).toEqual([[clear], [exactly('second')], [exactly('first', 'second')], [exactly('first', 'second')]]);
+  });
+
   it('applies the release point when the last move was missed', () => {
     const results = playPure(pair, marquee(pair, [{ x: 150, y: 120 }], { x: 240, y: 120 }), IDLE_STATE);
     expect(effectsOf(results)).toEqual([[clear], [exactly('first')], [exactly('first', 'second')]]);

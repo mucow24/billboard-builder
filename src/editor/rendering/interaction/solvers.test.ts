@@ -1273,4 +1273,22 @@ describe('gestures on an item with a scale', () => {
     expect(result.item.x).toBeCloseTo(250, 5);
     expect(result.item.y).toBeCloseTo(50, 5);
   });
+
+  it('a resize folds the drawn box of a scaled rectangle into its width and height and resets its scale', () => {
+    const item = createRectangleItem({ x: 100, y: 100, width: 100, height: 80, scaleX: 2, scaleY: 0.5 });
+    // The drawn box is 200 by 40, so its bottom-right corner is (300, 140).
+    const handle = getShapeHandlePoints(item)['bottom-right'];
+    expect(handle).toEqual({ x: 300, y: 140 });
+    const result = solveResizeSession({
+      item,
+      handle: 'bottom-right',
+      pointer: { x: 320, y: 150 },
+      pointerOffset: { x: 0, y: 0 },
+      snap: null,
+      shiftConstrain: false,
+      scaleContents: false,
+    });
+
+    expect(result.item).toEqual({ ...item, x: 100, y: 100, width: 220, height: 50, scaleX: 1, scaleY: 1 });
+  });
 });

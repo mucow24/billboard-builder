@@ -205,6 +205,26 @@ describe('resolveCropDrag', () => {
     expect(dragTo(mode, drag, pointer, SHIFT)).toEqual(snapped);
   });
 
+  it('snaps the frame within the threshold in screen pixels at the zoom, and not beyond it', () => {
+    const mode = startCropMode(croppedImage(0, true));
+    const press = handleOf(mode.previewItem, 'middle-right');
+    const drag = beginCropDrag(mode, { kind: 'crop-frame-handle', handle: 'middle-right' }, press, CONTEXT);
+    // The frame's right edge (500) dragged by `by`, the line at 520 that far off.
+    const rightEdgeAt = (by: number, zoom: number) => {
+      const next = resolveCropDrag(mode, drag, add(press, by, 0), NO_MODIFIERS, { zoom });
+      return next.mode.previewItem.x + next.mode.previewItem.width;
+    };
+
+    // At zoom 1 the threshold is 8 canvas pixels: 5 off snaps.
+    expect(rightEdgeAt(15, 1)).toBeCloseTo(520, 9);
+    // At zoom 2 it is 4: 3 off snaps, 5 off does not.
+    expect(rightEdgeAt(17, 2)).toBeCloseTo(520, 9);
+    expect(rightEdgeAt(15, 2)).toBeCloseTo(515, 9);
+    // At zoom 0.5 it is 16: 14 off snaps, 18 off does not.
+    expect(rightEdgeAt(6, 0.5)).toBeCloseTo(520, 9);
+    expect(rightEdgeAt(2, 0.5)).toBeCloseTo(502, 9);
+  });
+
   it('keeps the picture in proportion under Shift', () => {
     const mode = startCropMode(croppedImage(0, false));
     const press = handleOf(mode.fullImageItem, 'bottom-right');

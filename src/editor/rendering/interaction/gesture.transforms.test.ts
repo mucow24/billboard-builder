@@ -93,6 +93,33 @@ describe('step: one item resized or turned by its handles', () => {
     expect(commit.kind === 'update-item' && commit.changes.rotation).toBeCloseTo(90, 0);
   });
 
+  it('turns the item the same with Ctrl held as without it', () => {
+    const ctx = ctxOf(docOf([item]), ['item'], 1, 'select');
+    const center = { x: item.x + item.width / 2, y: item.y + item.height / 2 };
+    // From straight above the center to an angle of about 119 degrees, no multiple of 22.5.
+    const turnWith = (mods: Modifiers) =>
+      playPure(
+        ctx,
+        [
+          press(ctx, handleOf('item', 'rotater'), { x: center.x, y: center.y - 100 }, { ...LEFT_PRESS, mods }),
+          move(ctx, { x: center.x + 80, y: center.y + 45 }, mods, 1),
+          release(ctx, { x: center.x + 80, y: center.y + 45 }, mods),
+        ],
+        IDLE_STATE,
+      );
+    const free = turnWith(NO_MODIFIERS);
+    const [commit] = last(free).effects;
+    if (commit.kind !== 'update-item' || commit.changes.rotation === undefined) throw new Error('Expected a committed rotation.');
+    expect(commit.changes.rotation % 22.5).not.toBeCloseTo(0, 3);
+    // The session records the keys it saw; what it draws and commits is the same.
+    const held = turnWith(CTRL);
+    expect(held[1].state.gesture).toMatchObject({ kind: 'rotate', modifiers: CTRL });
+    const previewOf = (results: typeof free) => (results[1].state.gesture.kind === 'rotate' ? results[1].state.gesture.previewItem : null);
+    expect(previewOf(held)).toEqual(previewOf(free));
+    expect(previewOf(free)?.rotation).toBe(commit.changes.rotation);
+    expect(effectsOf(held)).toEqual(effectsOf(free));
+  });
+
   // The handles hand in the item as the Pixi scene last drew it, which can be
   // a render behind the document (a nudge, an undo).
   it('starts no handle gesture on an item that is no longer in the document', () => {

@@ -112,10 +112,40 @@ describe('step: a multi-selection\'s frame', () => {
       turned,
     );
     expect(frameOf(results[0].state, sameSelection)?.rotation).toBeCloseTo(90, 0);
-    // The first state drawn with the other selection already has its upright frame.
-    expect(frameOf(results[1].state, otherSelection)).toEqual({ bounds: { x: 100, y: 400, width: 200, height: 150 }, rotation: 0 });
+    const upright = { bounds: { x: 100, y: 400, width: 200, height: 150 }, rotation: 0 };
+    // The first render with the other selection draws the state from before
+    // its context-changed, which still holds the pair's turned frame: drawn for
+    // the other selection, it is upright all the same.
+    expect(frameOf(results[0].state, otherSelection)).toEqual(upright);
+    // And so is the state context-changed leaves.
+    expect(frameOf(results[1].state, otherSelection)).toEqual(upright);
     // A resize of the new selection goes through that upright frame.
     expect(last(results).state.gesture).toMatchObject({ kind: 'group-resize', frameRotation: 0 });
+  });
+
+  it('turns the selection the same with Ctrl held as without it', () => {
+    // From straight above the center to an angle of about 119 degrees, no multiple of 22.5.
+    const turnWith = (mods: Modifiers) =>
+      playPure(
+        pair,
+        [
+          press(pair, frameHandle('rotater'), { x: center.x, y: center.y - 100 }, { ...plain, mods }),
+          move(pair, { x: center.x + 80, y: center.y + 45 }, mods, 1),
+          release(pair, { x: center.x + 80, y: center.y + 45 }, mods),
+        ],
+        IDLE_STATE,
+      );
+    const free = turnWith(NO_MODIFIERS);
+    const rotations = (documentAfter(pairDoc, last(free).effects).nodes as CanvasItem[]).map((item) => item.rotation);
+    expect(rotations).toHaveLength(2);
+    rotations.forEach((angle) => expect(angle % 22.5).not.toBeCloseTo(0, 3));
+    // The session records the keys it saw; what it draws and commits is the same.
+    const held = turnWith(CTRL);
+    expect(held[1].state.gesture).toMatchObject({ kind: 'group-rotate', modifiers: CTRL });
+    const previewsOf = (results: typeof free) => (results[1].state.gesture.kind === 'group-rotate' ? results[1].state.gesture.previewItems : null);
+    expect(previewsOf(held)).toEqual(previewsOf(free));
+    expect(previewsOf(free)?.map((item) => item.rotation)).toEqual(rotations);
+    expect(effectsOf(held)).toEqual(effectsOf(free));
   });
 
   it('keeps the rotated frame when the same items are selected again in another order', () => {
