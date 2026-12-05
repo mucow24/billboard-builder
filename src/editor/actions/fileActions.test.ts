@@ -319,7 +319,8 @@ describe('a document whose bundled font is still loading', () => {
     expect(exportToDataURL).not.toHaveBeenCalled();
     finish();
     expect(await exported).toBe(true);
-    expect(exportToDataURL).toHaveBeenCalledWith(expect.objectContaining({ afterChange: true }));
+    // Drawing the arrived font is the stage's own wait now (B47), not two frames.
+    expect(exportToDataURL).toHaveBeenCalledWith(expect.objectContaining({ afterChange: false }));
     expect(downloadUrlMock).toHaveBeenCalledWith(png, 'late.png');
   });
 
@@ -333,7 +334,8 @@ describe('a document whose bundled font is still loading', () => {
     expect(exportToDataURL).not.toHaveBeenCalled();
     finish();
     expect(await copied).toBe(true);
-    expect(exportToDataURL).toHaveBeenCalledWith(expect.objectContaining({ afterChange: true }));
+    // Drawing the arrived font is the stage's own wait now (B47), not two frames.
+    expect(exportToDataURL).toHaveBeenCalledWith(expect.objectContaining({ afterChange: false }));
     expect(writePngToClipboardMock).toHaveBeenCalledWith(png);
   });
 

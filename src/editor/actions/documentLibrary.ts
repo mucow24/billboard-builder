@@ -256,8 +256,7 @@ async function previewOfSaved(saved: ProjectDocument): Promise<string | null> {
 
 async function previewOnceIn(saved: ProjectDocument, loading: string[]): Promise<void> {
   await whenBundledFamiliesSettled(loading);
-  // The canvas draws the text in its fonts first.
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  // The capture waits for the canvas to draw the text in its fonts (B47).
   const id = useDocumentLibrarySession.getState().currentId;
   if (!showsSaved(id, saved)) return;
   const preview = await capturePreview(saved);

@@ -90,6 +90,11 @@ export function getTypefaceRegistrationCount(family: string): number {
   return registrationsByTypeface.get(fontFamilyGroupKey(family)) ?? 0;
 }
 
+/** A number that grows with every registration, of any family (B47: what the canvas has drawn with). */
+export function fontRegistryVersion(): number {
+  return version;
+}
+
 /** Calls `listener` after every registration, of any family. Returns the unsubscribe function. */
 export function subscribeToFonts(listener: () => void): () => void {
   listeners.add(listener);

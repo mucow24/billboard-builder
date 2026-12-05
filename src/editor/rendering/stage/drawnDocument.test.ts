@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { registerTestFont } from '../../../test/registerTestFont';
 import { DOCUMENT_DRAWN_WAIT_MS, noteDrawnDocument, useNoteDrawnDocument, whenDocumentDrawn } from './drawnDocument';
 
 /** A wait for `document`, and what it has resolved with so far (undefined while it waits). */
@@ -49,6 +50,16 @@ describe('whenDocumentDrawn (B45)', () => {
     const { answered } = watch(after, () => current);
     current = later;
     noteDrawnDocument(later);
+    expect(await answered()).toBe(true);
+  });
+
+  it('after a font is registered, waits until the scene has drawn with it (B47)', async () => {
+    const x = { name: 'x' };
+    noteDrawnDocument(x);
+    registerTestFont('Late Arrival');
+    const { answered } = watch(x);
+    expect(await answered()).toBeUndefined();
+    noteDrawnDocument(x);
     expect(await answered()).toBe(true);
   });
 
@@ -141,5 +152,16 @@ describe('useNoteDrawnDocument: what the scene holds now, commit by commit (B45,
     flushSync(() => root.unmount());
     root = createRoot(window.document.createElement('div'));
     expect(await watch(x).answered()).toBeUndefined();
+  });
+
+  it('ends the wait on its own after a font registered that nothing drawn uses (B47, the trap)', async () => {
+    root = createRoot(window.document.createElement('div'));
+    const x = { name: 'x' };
+    scene(x);
+    // No text at all here: only the note itself can draw again, and must,
+    // or the export would sit until its deadline.
+    registerTestFont('Used By Nothing');
+    const { answered } = watch(x);
+    await vi.waitFor(async () => expect(await answered()).toBe(true), { timeout: 1_000 });
   });
 });

@@ -13,9 +13,9 @@ export interface StageExportOptions {
   mimeType: string;
   /**
    * What the canvas shows has just changed outside the document (images tried
-   * again, or fonts arrived): wait two frames for it to draw that. A change to the document
-   * needs no flag: every export waits for the canvas to have drawn the
-   * document the editor holds (B45).
+   * again): wait two frames for it to draw that. A change to the document, a
+   * font registered or contours read need no flag: every export waits for the
+   * canvas to have drawn the document the editor holds with them (B45, B47).
    */
   afterChange: boolean;
 }
