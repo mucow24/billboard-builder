@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import { createProjectDocument, createRectangleFixture, createTextFixture } from './support/fixtures';
-import { openFreshEditor } from './support/startup';
+import { gotoEditor, openFreshEditor } from './support/startup';
 import { clickItem } from './support/canvas';
 import { openLayersTab, openPropertiesTab } from './support/panels';
 import { startProjectFileChooser, uploadProject } from './support/files';
@@ -116,5 +116,19 @@ test.describe('editor failure messages', () => {
 
     await expect(page.getByText(/^Something went wrong \(.*e2e: an uncaught failure.*\)\. The canvas may have stopped responding/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();
+  });
+
+  // B33: Pixi's renderer is a chunk of its own, loaded as the canvas starts. If
+  // it fails to download, nothing catches it and the stage never draws: the
+  // page must say so and offer to reload, not a banner that can be dismissed.
+  test('a renderer that fails to download shows the banner that offers to reload', async ({ page, allowPageErrors }) => {
+    allowPageErrors(/dynamically imported module|Importing a module script failed/);
+    await page.route(/\/(WebGLRenderer|WebGPURenderer|CanvasRenderer)-[^/]*\.js$/, (route) => route.abort('failed'));
+    await gotoEditor(page);
+
+    const banner = page.getByTestId('uncaught-error-banner');
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText('The canvas may have stopped responding');
+    await expect(banner.getByRole('button', { name: 'Reload' })).toBeVisible();
   });
 });
