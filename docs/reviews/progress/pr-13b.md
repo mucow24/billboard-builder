@@ -340,6 +340,98 @@ How the fates are carried (findings 6, 18 and 33):
 | P4 | crop mode leaves an Escape a handler before it has taken alone, whatever the stack holds | wiring, kept (`src/app/cropEscapeWithPopover.test.tsx`) | |
 | P5 | with nothing open, hears an Escape in the same task as the event that entered crop mode | wiring, kept (`src/app/cropEscapeWithPopover.test.tsx`) | |
 
+## The golden table's lost coverage (rows from its recordings, 2026-12-05)
+
+The planning session's option (a) of 12-04: the golden table stays deleted, and every scenario the independent check (of `8e2c9434` against `50b964af`) found NOT HELD or PARTLY is now a row of a `gesture.<topic>.test.ts` file that replays the table's recorded gesture through `step`. Each row is titled with its recorded label and takes its inputs (the table's scene: its three siblings on its 1200 by 800 stage; its press, path, zoom and keys) and its expected guides and commit from the recordings (`git show 8e2c9434^:src/editor/rendering/interaction/gestureGolden/<file>.json`), not from what the code gives today. The table's scene, variants, gesture and rounding are in `src/test/gestureTable.ts`. Every row whose recording differs from its 100% or no-key twin fails when the kit's zoom or key is taken away (checked by breaking the kit's variants, then restoring them: 21 rows failed for the zooms, 10 for the keys).
+
+`b6e2ff2`'s six rows against rule 2: none took its inputs or values from the recordings. The three in the gesture tables (Ctrl leaving an item's and a selection's turn alone, the marquee up and to the left) are replaced by recorded rows. The two unit rows (`solvers.test.ts`'s resize of a scaled rectangle, `cropDrag.test.ts`'s snapping at zooms 2 and 0.5) stay as unit rows of their own inputs: they test the solver, and the threshold's edge at zooms the table never recorded; their scenarios (#16, #68) are now held by recorded rows too.
+
+What the rows leave out, and why:
+- The recorded `preview` (the item drawn during the gesture; "as committed" in every row used) and crop's `fullImage`: the rows check the guides at the last move and what the release commits.
+- A group row checks each item's x, y, width, height and rotation in the commit, not an image's crop or a polygon's vertices inside it, nor the commit's `selectionFrame`, which step keeps in its state rather than in the effect.
+- No group resize of `rect+text`: the table measured text with a fixed fake (`vi.mock` of `measureWordWrappedTextHeight`), so a text's height after a group resize is the fake's, which a gesture table without that mock cannot replay. The group-resize rows use `rect+image+polygon` and `turned pair`.
+- The turned frame (f30) is put into the state as the table handed it to its sessions (the upright frame's bounds at 30 degrees, owned by the turned items), not reached by a turn gesture.
+
+Proof run: the table and its four recordings restored from `8e2c9434^` into the working tree only, then `npx vitest run src/editor/rendering/interaction/gestureGolden.test.ts` at `ee737f05` (the last code commit of these rows; the ledger commit after it changes docs only): 4 tests passed, so every recorded row passes, none differs. The recordings hold 1,975 rows (53 + 376 + 384 + 1,162), not the brief's 1,930. The same run at `a8933cf7`, before these rows, passed too. The files were removed afterwards; `git status` clean.
+| # | Scenario | Held at 50b964af | Verdict | Now held by (this check's rows) |
+| --- | --- | --- | --- | --- |
+| 1 | drag, 100%, upright box snaps to sibling | solvers.test.ts:403; gesture.transforms.test.ts:52; e2e transforms.spec.ts:86 ST-04, :241 ST-07 | HELD |  |
+| 2 | drag, rotated item snaps by its AABB | e2e transforms.spec.ts:308 ST-13a | HELD (e2e only) |  |
+| 3 | drag, scaled rectangle | solvers.test.ts:1230, :1257; e2e item-scale.spec.ts:153 ST-28 | HELD |  |
+| 4 | drag, polygon / bent line / straight line body | solvers.test.ts:1060; e2e transforms.spec.ts:184 ST-10 | PARTLY (snap of a vertex item's body not asserted) | gesture.transforms.test.ts: "drag \| pentagon \| z0.28 \| snap", "drag \| pentagon \| z1 \| snap", "drag \| bent-line \| z1 \| snap", "drag \| straight-line \| z1 \| snap" |
+| 5 | drag, 100%, 1-unit click commits nothing | interactionSession.test.ts:304, :309 | HELD |  |
+| 6 | drag at 28% (wider snap) | interactionSession.test.ts:577 (group at 50%); solvers.test.ts:521 (threshold passed in) | PARTLY | gesture.transforms.test.ts: "drag \| rect r0 \| z0.28 \| snap", "drag \| pentagon \| z0.28 \| snap" |
+| 7 | drag at 800% (narrower snap) | none | NOT HELD | gesture.transforms.test.ts: "drag \| rect r0 \| z8 \| snap", "drag \| straight-line \| z8 \| snap" |
+| 8 | drag at 800%, 1-unit move leaves the slop | gesture.clicks.test.ts:31; interactionSession.test.ts:352 | HELD |  |
+| 9 | drag, Shift axis lock | gesture.transforms.test.ts:72; gesture.clicks.test.ts:47; e2e transforms.spec.ts:166 ST-14 | HELD |  |
+| 10 | drag, Ctrl snapping off | gesture.transforms.test.ts:63; gesture.sessions.test.ts:268; e2e transforms.spec.ts:360 ST-13 | HELD |  |
+| 11 | resize, 100%, upright rectangle, each handle | solvers.test.ts:41, :64, :87; gesture.transforms.test.ts:140 | HELD |  |
+| 12 | resize, text (height follows wrap) | solvers.test.ts:189, :225-:321 | HELD |  |
+| 13 | resize, image locked aspect | solvers.test.ts:116, :775-:863; e2e resize-handles.spec.ts:231 ST-27 | HELD |  |
+| 14 | resize, image free | solvers.test.ts:142, :881 | HELD |  |
+| 15 | resize, rotated 30 / 90 degrees | solvers.test.ts:442, :600, :574 | HELD |  |
+| 16 | resize, scaled rectangle | none | NOT HELD | gesture.transforms.test.ts: "resize \| rect-scaled r0 \| middle-right \| z1", "resize \| rect-scaled r0 \| middle-right \| z0.28"; also solvers.test.ts (b6e2ff2, its own inputs) |
+| 17 | resize, polygon/line bbox | solvers.test.ts:1151; e2e polygon.spec.ts:130 | HELD |  |
+| 18 | resize, Shift | solvers.test.ts:618, :640, :663 | HELD |  |
+| 19 | resize, Alt (scaling) | interactionSession.scaling.test.ts:141, :163 | PARTLY (single rect/image/polygon/line not held) | gesture.transforms.test.ts: "resize \| rect r0 \| bottom-right \| alt z1", "resize \| image-locked r0 \| bottom-right \| alt z1", "resize \| pentagon \| bottom-right \| alt z1", "resize \| bent-line \| bottom-right \| alt z1" |
+| 20 | resize, Ctrl | gesture.transforms.test.ts:146; e2e resize-handles.spec.ts:189 ST-26 | HELD |  |
+| 21 | resize, flip | solvers.test.ts:41, :64, :903-:1024; e2e resize-handles.spec.ts:83 ST-24 | HELD |  |
+| 22 | resize at 28% | e2e resize-handles.spec.ts:189 ST-26 (in passing) | PARTLY | gesture.transforms.test.ts: "resize \| rect-scaled r0 \| middle-right \| z0.28" |
+| 23 | resize at 800% | none | NOT HELD | gesture.transforms.test.ts: "resize \| image-free r0 \| bottom-center \| z8", "resize \| image-free r0 \| bottom-center \| z1" |
+| 24 | rotate, free | solvers.test.ts:357, :1177, :1266; gesture.transforms.test.ts:88; e2e transforms.spec.ts:144 ST-03 | HELD |  |
+| 25 | rotate, Shift | interactionSession.test.ts:615 GT-22; solvers.test.ts:471 | HELD |  |
+| 26 | rotate, Ctrl changes nothing | none | NOT HELD | gesture.transforms.test.ts: "rotate \| rect r0 \| free \| a", "rotate \| rect r0 \| ctrl \| a" |
+| 27 | vertex drag, 100% snap | solvers.test.ts:1094, :494, :1123, :1205, :1215; interactionSession.test.ts:978 | HELD |  |
+| 28 | vertex drag, Ctrl stops a snap | interactionSession.test.ts:978; e2e polygon.spec.ts:110 (no snap position) | PARTLY | gesture.transforms.test.ts: "vertex \| pentagon \| 3 \| z1", "vertex \| pentagon \| 3 \| ctrl z1" |
+| 29 | vertex drag at 28% / 800% | solvers.test.ts:548 (threshold passed in) | PARTLY at 28%; NOT HELD at 800% | gesture.transforms.test.ts: "vertex \| pentagon \| 3 \| z0.28", "vertex \| pentagon \| 3 \| z8" |
+| 30 | edge "+" tap at 100% | interactionSession.test.ts:253, :279; e2e polygon.spec.ts:89, line.spec.ts:168 ST-19 | HELD |  |
+| 31 | edge "+" tap at 28% | interactionSession.test.ts:260 | HELD |  |
+| 32 | edge "+" drag with Ctrl | interactionSession.test.ts:269; e2e polygon.spec.ts:66 | HELD |  |
+| 33 | edge "+" drag, snapping on | gesture.transforms.test.ts:166 | PARTLY | gesture.transforms.test.ts: "edge-insert \| pentagon \| 0 \| z1 \| drag", "edge-insert \| pentagon \| 0 \| ctrl z1 \| drag" |
+| 34 | create, click/jitter 100% | createdItem.test.ts:18, :63, :97, :135; interactionSession.test.ts:153, :224 | HELD |  |
+| 35 | create, jitter at 800% | interactionSession.test.ts:216, :220 | HELD |  |
+| 36 | create, drag 100% snaps | interactionSession.test.ts:648, :666 | HELD |  |
+| 37 | create, Ctrl | interactionSession.test.ts:680, :691 | HELD |  |
+| 38 | create, Shift | interactionSession.test.ts:701, :717, :734 | PARTLY (text, n-gon, polygon not held) | gesture.create.test.ts: "create \| text \| shift z1 \| drag", "create \| ngon \| shift z1 \| drag", "create \| polygon \| shift z1 \| drag" |
+| 39 | create, drag at 28% | none | PARTLY | gesture.create.test.ts: "create \| rectangle \| z0.28 \| drag" (recorded as at 100%: the drag ends 6 units off, inside both distances) |
+| 40 | create, drag at 800% | none | NOT HELD | gesture.create.test.ts: "create \| rectangle \| z8 \| drag" |
+| 41 | marquee 50,50-400,400 (group whole, polygon, line; locked/hidden out) | interactionSession.test.ts:374, :393, :469 | HELD |  |
+| 42 | marquee 600,80-900,600 | selectionGeometry.test.ts:100; interactionSession.test.ts:437 | HELD |  |
+| 43 | marquee whole stage, stacking order | interactionSession.test.ts:469 | HELD |  |
+| 44 | tiny marquee inside a shape | selectionGeometry.test.ts:100 | HELD |  |
+| 45 | marquee up and to the left | e2e entrypoints.spec.ts:673 CS-17 (x only) | PARTLY | gesture.marquee.test.ts: "selects what the box touches when it is dragged up and to the left of the press" (the table's "marquee \| 900,700 to 440,330") |
+| 46 | group drag, 100% snap | gesture.group.test.ts:172; e2e grouped-regressions.spec.ts:162 GT-01 | HELD |  |
+| 47 | group drag, rotated frame snaps by AABB | interactionSession.test.ts:873 (moved only) | PARTLY | gesture.group.test.ts: "group-drag \| turned pair f30 \| z0.28 \| snap", "group-drag \| turned pair f30 \| z1 \| snap", "group-drag \| turned pair f30 \| z8 \| snap" |
+| 48 | group drag, click inside slop | interactionSession.test.ts:338, :359 | HELD |  |
+| 49 | group drag, Shift | interactionSession.test.ts:947 | HELD |  |
+| 50 | group drag, Ctrl | gesture.group.test.ts:181 | HELD |  |
+| 51 | group drag at 28% | interactionSession.test.ts:577 (50%) | HELD | also gesture.group.test.ts: "group-drag \| rect+text f0 \| z0.28 \| snap" |
+| 52 | group drag at 800% | none | NOT HELD | gesture.group.test.ts: "group-drag \| rect+text f0 \| z8 \| snap", "group-drag \| turned pair f30 \| z8 \| snap" |
+| 53 | group resize, upright, 100% | gesture.group.test.ts:194; interactionSession.test.ts:491; groupTransforms.test.ts:457, :478; e2e GT-02 | HELD |  |
+| 54 | group resize, rotated frame not snapping | groupTransforms.test.ts:508-:757; interactionSession.groupResize.test.ts:97, :567; gesture.group.test.ts:128 | PARTLY | gesture.group.test.ts: "group-resize \| turned pair f30 \| middle-right \| z0.28", "group-resize \| turned pair f30 \| middle-right \| ctrl z1" |
+| 55 | group resize with an image | groupTransforms.test.ts:834-:907; interactionSession.test.ts:529; interactionSession.groupResizeAspect.test.ts:102-:271 | HELD |  |
+| 56 | group resize, Shift | interactionSession.test.ts:754, :798, :837; interactionSession.scaling.test.ts:126 | HELD |  |
+| 57 | group resize, Alt | interactionSession.scaling.test.ts:63, :104, :112; e2e transforms.spec.ts:614 ST-22 | HELD |  |
+| 58 | group resize, Ctrl | gesture.group.test.ts:201 | HELD |  |
+| 59 | group resize at 28% / 800% | none with a snap | NOT HELD | gesture.group.test.ts: "group-resize \| rect+image+polygon f0 \| middle-right \| z0.28", "group-resize \| rect+image+polygon f0 \| bottom-center \| z8", with their z1 rows |
+| 60 | group rotate, free | groupTransforms.test.ts:636; gesture.group.test.ts:61, :91; gesture.context.test.ts:45 | HELD |  |
+| 61 | group rotate, Shift | interactionSession.test.ts:615 GT-22 | HELD |  |
+| 62 | group rotate, Ctrl changes nothing | none | NOT HELD | gesture.group.test.ts: "group-rotate \| rect+text f0 \| free \| a", "group-rotate \| rect+text f0 \| ctrl \| a" |
+| 63 | crop frame resize, 100% upright | imageCropGeometry.test.ts:201, :258; cropDrag.test.ts:191; gesture.crop.test.ts:69, :282; e2e image-crop.spec.ts:254 IC-11 IC-12 | HELD |  |
+| 64 | crop frame at 30 degrees | imageCropGeometry.test.ts:329-:453; e2e image-crop.spec.ts:365 IC-16 | HELD |  |
+| 65 | crop, picture turned 90 inside frame | imageCropGeometry.test.ts:421 | HELD |  |
+| 66 | crop frame, item turned 90, stage/sibling lines | none | NOT HELD | gesture.crop.test.ts: "crop-resize \| r90 \| top-left \| z1" |
+| 67 | crop frame resize, Ctrl | imageCropGeometry.test.ts:201; cropDrag.test.ts:191; gesture.crop.test.ts:282 | HELD |  |
+| 68 | crop frame resize at 28% / 800% | none | NOT HELD | gesture.crop.test.ts: "crop-resize \| r0 \| bottom-right \| z0.28", "crop-resize \| r90 \| top-left \| z8", with their z1 rows; also cropDrag.test.ts (b6e2ff2, zooms 2 and 0.5, its own inputs) |
+| 69 | crop pan, 100% snap, Ctrl, rotated | imageCropGeometry.test.ts:589-:710; cropDrag.test.ts:148; e2e image-crop.spec.ts:429 IC-15 | HELD |  |
+| 70 | crop pan at 28% | e2e image-crop.spec.ts:429 IC-15 (in passing) | PARTLY | gesture.crop.test.ts: "crop-pan \| r0 \| z0.28 \| a" |
+| 71 | crop pan at 800% | none | NOT HELD | gesture.crop.test.ts: "crop-pan \| r0 \| z8 \| a" |
+| 72 | crop whole-picture resize, snap / Ctrl | cropDrag.test.ts:166 (by construction); e2e image-crop.spec.ts:602 IC-08 | PARTLY | gesture.crop.test.ts: "crop-full-resize \| r0 \| middle-right \| z1", "crop-full-resize \| r0 \| middle-right \| ctrl z1" |
+| 73 | crop whole-picture resize, Shift | cropDrag.test.ts:208 | HELD |  |
+| 74 | crop whole-picture resize, Alt ignored | cropDrag.test.ts:219 | HELD |  |
+| 75 | crop whole-picture resize at 28% / 800% | none | NOT HELD | gesture.crop.test.ts: "crop-full-resize \| r90 \| middle-right \| z0.28", "crop-full-resize \| r0 \| middle-right \| z8" |
+| 76 | crop whole-picture rotate free/Shift/Ctrl | cropDrag.test.ts:233; :166; e2e image-crop.spec.ts:920 IC-10 | HELD |  |
+
 ## Ledger
 
 | Step | Commit | Checks | Open |
@@ -427,6 +519,11 @@ How the fates are carried (findings 6, 18 and 33):
 | Review round 1, item 6: idle pointer events | `6492548` | `listensAt` rows; "measures the canvas for no move while nothing follows the pointer", failing first. About 8 code lines. | The pairing rule unchanged: a press past 400 ms never paired. |
 | Review round 1, item 7 and the PR text | `4f924e5`, `463c986` | H76 retitled; the PR draft's declared change (a release with no canvas element cancels), the three capture listeners named, the round's fixes, `deriveScene`'s `@internal`, the three commit-message omissions. | No history rewritten. The `eslint.config.js` Stays entry does not count the listeners, so it is unchanged. |
 | Review round 1 checks | `463c986` | e2e, headless: chord buttons, image crop, viewport, selection gestures, click thresholds, smoke and groups, 99 passed in 50 s, none on retry. After a queue check each: typecheck (both), lint of the whole repository, both knip runs (no findings), and the full unit suite with coverage once: 287 files, 4,488 tests passed, exit 0, every floor held, none lowered. All files: 94.83 % statements, 93.7 % branches, 96.54 % functions, 94.83 % lines. | |
+| Golden table rows: one item | `dc15ade` | 24 rows in `gesture.transforms.test.ts`, each a row of `single-items.json` with its recorded commit and guides: body drags (rect at 28%, 100% and 800%; pentagon at 28% and 100%; bent and straight line at 100%; straight line at 800%), resizes (scaled rectangle at 28% and 100%; free image at 100% and 800%; Alt on a rectangle, a locked image, the pentagon and the bent line), pentagon vertex 3 (28%, 100%, 800%, Ctrl), the pentagon's edge 0 "+" (snapping, Ctrl), the rectangle's turn (free, Ctrl; replaces `b6e2ff2`'s row). The kit's golden helpers. 88 + 85 lines added, 28 + 3 removed. | |
+| Golden table rows: create and marquee | `973eba8` | 5 rows in `gesture.create.test.ts` from `create-marquee.json` (a rectangle at 28% and 800%; Shift on a text, an n-gon and a polygon); `gesture.marquee.test.ts`'s up-and-left row rewritten as the table's "marquee \| 900,700 to 440,330" on its scene (replaces `b6e2ff2`'s inputs). 43 lines added, 19 removed. | |
+| Golden table rows: a multi-selection | `15e18f3` | 13 rows in `gesture.group.test.ts` from `groups.json`: group drags (`rect+text f0` at 28% and 800%; `turned pair f30` at 28%, 100% and 800%), group resizes (`rect+image+polygon f0` middle-right at 28% and 100%, bottom-center at 100% and 800%; `turned pair f30` middle-right at 28% and with Ctrl), the `rect+text f0` turn (free, Ctrl; replaces `b6e2ff2`'s row). 90 lines added, 29 removed. | |
+| Golden table rows: crop mode | `ee737f0` | 12 rows in `gesture.crop.test.ts` from `crop.json`: frame resizes (r0 bottom-right at 28% and 100%; r90 top-left at 100% and 800%), pans (r0 at 28%, 100%, 800%), picture resizes (r0 middle-right at 100%, with Ctrl and at 800%; r90 middle-right at 28% and 100%). 62 lines added. After a queue check each, on `ee737f0`: typecheck (both), eslint of the six files, both knip runs (no findings), every test under `src/editor/rendering/interaction` and `src/test`: 47 files, 764 tests passed. | 368 test lines added in all, 79 removed, against the cap of 400. |
+| Golden table check: ledger and proof run | this commit | Docs only. The proof run (see "The golden table's lost coverage"): the restored table passes at `ee737f0`, all 1,975 recorded rows. | |
 
 ## PR description draft
 
