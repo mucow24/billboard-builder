@@ -235,7 +235,7 @@ const CASES: FilterCase[] = [
   // see-through fill, outline or gradient leaves the shadow as strong as under
   // opaque ink. (A blur of 0 is compared as soft too: only that compares opacity.)
   // The outline's case is a hard shadow: the canvas casts an opaque soft shadow
-  // of an outlined text as two, laid over each other (B40 of
+  // of an outlined text as two, laid over each other (B41 of
   // docs/reviews/bug-followups.md), darker where they overlap.
   ...[
     { id: 'shadow of see-through text', fill: '#ff000080', blur: 8 },
