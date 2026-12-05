@@ -409,6 +409,8 @@ describe('useEditorServices', () => {
       pixelRatio: 1,
       mimeType: 'image/png',
       afterChange: false,
+      // A file: its text drawn at the export's resolution (B3).
+      screenText: false,
     });
     expect(mockDownloadProject).toHaveBeenCalledOnce();
   });

@@ -98,15 +98,12 @@ export interface PixiTextLayer {
 /**
  * The stroke of a text item as Pixi's text style has it. Opaque: the Pixi text
  * that draws it is made see-through as a whole instead (`TextStrokePaint.alpha`).
- * With `visible` false it paints nothing and still counts for the drop shadow,
- * which Pixi casts from a text's shape whatever its paints.
  */
 function pixiStrokeOf(
   stroke: TextStrokePaint,
-  visible = true,
 ): { color: string; width: number; join: typeof TEXT_STROKE_JOIN; cap: typeof TEXT_STROKE_JOIN } {
   return {
-    color: visible ? stroke.color : NO_PAINT,
+    color: stroke.color,
     width: stroke.width,
     join: TEXT_STROKE_JOIN,
     cap: TEXT_STROKE_JOIN,
@@ -135,24 +132,31 @@ function plainText(item: TextCanvasItem): { text: string; shift: number } {
   return { text, shift: alignedLineLeft(item, Math.max(contentWidth, widest), widest) - item.padding.left };
 }
 
-/** The drop shadow of a text item where it is see-through, and so cast as one image. */
-function seeThroughShadowOf(item: TextCanvasItem) {
+/**
+ * The drop shadow of a text item where it is cast as one image: where it is
+ * see-through (B23), or the text has an outline (B41).
+ */
+function oneImageShadowOf(item: TextCanvasItem) {
   const shadow = pixiDropShadowOf(item);
-  return shadow && shadow.alpha < 1 ? shadow : null;
+  return shadow && (shadow.alpha < 1 || textStrokeOf(item)) ? shadow : null;
 }
 
 /**
- * The see-through drop shadow of a text item without tags, as one image cast
- * from all of its text and outline (`richTextShadow`), or null without one.
- * Pixi casts a text's shadow once for every line it draws, and for every
- * letter with letter spacing, each faded alone: a see-through shadow was
- * darker wherever two of them overlapped (B23).
+ * The drop shadow of a text item without tags as one image cast from all of
+ * its text and outline (`richTextShadow`), where it is see-through or the
+ * text has an outline; null otherwise. Pixi casts a text's shadow once for
+ * every line it draws, and for every letter with letter spacing, each faded
+ * alone: a see-through shadow was darker wherever two of them overlapped
+ * (B23). Its shadow pass strokes and then fills, each casting a shadow of its
+ * own: a soft shadow of an outlined text was darker where the two overlapped,
+ * by up to 31 levels of 255 (B41; Export > PNG before and after, over white,
+ * in `editor.export-svg-filter.spec.ts`'s cell with an opaque outline).
  */
 export function plainTextShadow(
   item: TextCanvasItem,
   requestedResolution: number,
 ): { input: RichTextShadowInput; alpha: number } | null {
-  const shadow = seeThroughShadowOf(item);
+  const shadow = oneImageShadowOf(item);
   if (!shadow) return null;
   const stroke = textStrokeOf(item);
   const style = { ...plainTextStyle(item), ...(stroke ? { stroke: pixiStrokeOf(stroke) } : {}) };
@@ -177,12 +181,9 @@ export function plainTextShadow(
  *
  * Without an outline that is one text, which casts its own drop shadow where
  * the shadow is opaque (a see-through one is `plainTextShadow`'s image). With
- * one (see `textStroke`) there are up to three:
+ * one (see `textStroke`) there are two, and the shadow is `plainTextShadow`'s
+ * image, cast from fill and stroke together (B41):
  *
- * - the shadow, cast from the shape of fill and stroke together. Pixi draws
- *   the shadow of the stroke and the shadow of the fill one over the other, so
- *   a see-through shadow would be darker where the two overlap. It is drawn
- *   opaque, and the text made see-through as a whole.
  * - the stroke. Pixi strokes and fills a text line by line, which puts the
  *   stroke of a line on the fill of the line above wherever lines are close.
  *   In a text of its own, every stroke is under every fill.
@@ -191,20 +192,16 @@ export function plainTextShadow(
 export function buildTextLayers(item: TextCanvasItem, requestedResolution: number): PixiTextLayer[] {
   const renderBox = getRenderBox(item);
 
-  // A see-through shadow is cast as one image instead (`plainTextShadow`).
-  const dropShadow = seeThroughShadowOf(item) ? undefined : pixiDropShadowOf(item);
+  // A see-through shadow, or any shadow of an outlined text, is cast as one image instead (`plainTextShadow`).
+  const dropShadow = oneImageShadowOf(item) ? undefined : pixiDropShadowOf(item);
   const stroke = textStrokeOf(item);
 
   // Vertical alignment, by the exact height of the lines, as the SVG export has it.
   let textY = measureTextTop(item, renderBox);
 
   const baseStyle = plainTextStyle(item);
-  const layoutStyle = { ...baseStyle, ...(dropShadow && !stroke ? { dropShadow } : {}) };
+  const layoutStyle = { ...baseStyle, ...(dropShadow ? { dropShadow } : {}) };
   const strokeStyle = stroke ? { ...baseStyle, stroke: pixiStrokeOf(stroke) } : null;
-  const shadowStyle =
-    stroke && dropShadow
-      ? { ...baseStyle, stroke: pixiStrokeOf(stroke, false), dropShadow: { ...dropShadow, alpha: 1 } }
-      : null;
 
   // Pixi sizes the text texture from advance widths and the font's ascent and
   // descent, and cuts off ink outside that box: the lean of an italic glyph at
@@ -217,7 +214,6 @@ export function buildTextLayers(item: TextCanvasItem, requestedResolution: numbe
   const { text, shift } = plainText(item);
   const inkRoom = measureTextRasterPadding(text, layoutStyle);
   const strokeRoom = strokeStyle ? measureTextRasterPadding(text, strokeStyle) : 0;
-  const shadowRoom = shadowStyle ? measureTextRasterPadding(text, shadowStyle) : 0;
 
   // Clamp so the largest texture, the text plus that room on both sides and
   // its stroke, stays under the GPU's MAX_TEXTURE_SIZE — past the cap, glyphs
@@ -226,7 +222,7 @@ export function buildTextLayers(item: TextCanvasItem, requestedResolution: numbe
   const resolution = clampRasterResolution(
     requestedResolution,
     Math.max(item.width, item.height, 1) +
-      Math.max(inkRoom, strokeRoom, shadowRoom) * 2 +
+      Math.max(inkRoom, strokeRoom) * 2 +
       (stroke?.width ?? 0),
     getMaxTextureSize(),
   );
@@ -256,43 +252,23 @@ export function buildTextLayers(item: TextCanvasItem, requestedResolution: numbe
       ) ?? item.fill
     : item.fill;
 
-  /**
-   * A text drawn for its stroke or its shadow, moved onto the glyphs of the
-   * fill, under a text whose texture reaches `under` past them: on a quad of
-   * its own (`strokedTextPlacement`, B36). With how far its own reaches.
-   */
-  const strokedLayer = (
-    key: string,
-    style: Record<string, unknown>,
-    room: number,
-    alpha: number,
-    under: number,
-  ): { layer: PixiTextLayer; reach: number } => {
-    const placement = strokedTextPlacement(room + EDGE_TEXELS / resolution, stroke?.width ?? 0, resolution, under);
+  // The stroke, moved onto the glyphs of the fill, under the fill's texture,
+  // which reaches `padding` past them: on a quad of its own (`strokedTextPlacement`, B36).
+  const strokeLayer = (style: Record<string, unknown>): PixiTextLayer => {
+    const placement = strokedTextPlacement(strokeRoom + EDGE_TEXELS / resolution, stroke?.width ?? 0, resolution, padding);
     return {
-      layer: {
-        key,
-        text,
-        style: { ...style, fill: NO_PAINT, padding: placement.padding },
-        x: textX + placement.offset,
-        y: textY + placement.offset,
-        resolution,
-        alpha,
-      },
-      reach: placement.padding - placement.offset,
+      key: 'stroke',
+      text,
+      style: { ...style, fill: NO_PAINT, padding: placement.padding },
+      x: textX + placement.offset,
+      y: textY + placement.offset,
+      resolution,
+      alpha: stroke?.alpha ?? 1,
     };
   };
 
-  // There is a shadow layer only with a stroke (`shadowStyle`), and it goes under the stroke.
-  const strokeLayer = strokeStyle ? strokedLayer('stroke', strokeStyle, strokeRoom, stroke?.alpha ?? 1, padding) : null;
-  const shadowLayer =
-    shadowStyle && strokeLayer
-      ? strokedLayer('shadow', shadowStyle, shadowRoom, dropShadow?.alpha ?? 1, strokeLayer.reach)
-      : null;
-
   return [
-    ...(shadowLayer ? [shadowLayer.layer] : []),
-    ...(strokeLayer ? [strokeLayer.layer] : []),
+    ...(strokeStyle ? [strokeLayer(strokeStyle)] : []),
     { key: 'fill', text, style: { ...layoutStyle, fill, padding }, x: textX, y: textY, resolution, alpha: 1 },
   ];
 }

@@ -45,6 +45,9 @@ async function capturePreview(handle: StageHandle | null, document: ProjectDocum
     pixelRatio: previewPixelRatio(document.canvas),
     mimeType: 'image/png',
     afterChange: false,
+    // A thumbnail, made at every save to the library: it takes the text as the
+    // screen draws it rather than pay for drawing it again (B3).
+    screenText: true,
   });
   return dataUrl.startsWith('data:image/') ? dataUrl : null;
 }

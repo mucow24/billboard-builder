@@ -19,7 +19,16 @@ function startedHandle() {
 function exportOf(handle: ReturnType<typeof createStageHandle>) {
   let settled = false;
   const exporting = handle
-    .exportToDataURL({ x: 0, y: 0, contentWidth: 10, contentHeight: 10, pixelRatio: 1, mimeType: 'image/png', afterChange: false })
+    .exportToDataURL({
+      x: 0,
+      y: 0,
+      contentWidth: 10,
+      contentHeight: 10,
+      pixelRatio: 1,
+      mimeType: 'image/png',
+      afterChange: false,
+      screenText: false,
+    })
     .finally(() => {
       settled = true;
     });

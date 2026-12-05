@@ -11,7 +11,14 @@ import { TEXT_STROKE_JOIN } from '../../text/textStroke';
 import type { TextStrokePaint } from '../../text/textStroke';
 import { paintAttrs, toSvgPaint } from './svgColor';
 import { fmt } from './svgEscape';
-import { TEXT_SHADOW_BLUR_TO_STDDEV, itemFilterDef, linearGradientDef, wrapItem } from './svgPrimitives';
+import {
+  TEXT_SHADOW_BLUR_TO_STDDEV,
+  castsShadow,
+  itemFilterDef,
+  linearGradientDef,
+  shadowOnlyFilterDef,
+  wrapItem,
+} from './svgPrimitives';
 import type { SvgExportDeps, SvgExportWarning, SvgIds } from './svgExportTypes';
 
 /**
@@ -91,6 +98,14 @@ export function textSvg(
   const strokeEls: string[] = [];
   // The area of every piece written: together they hold all of the text's ink.
   const areas: Area[] = [];
+  // The text's ink, fill and outline, painted opaque: what its shadow is cast
+  // from where any of it is see-through (see `shadowOfOpaqueInk`).
+  const casterEls: string[] = [];
+  const opaqueStroke = stroke ? { ...stroke, color: CASTER_PAINT.fill, alpha: 1 } : null;
+  let seeThrough = stroke !== null && stroke.alpha < 1;
+  const noteColours = (colours: PieceFill['colours']) => {
+    if (toSvgPaint(colours.fill).alpha < 1 || toSvgPaint(colours.secondaryFill).alpha < 1) seeThrough = true;
+  };
 
   outline.pieces.forEach((piece) => {
     let fill: PieceFill;
@@ -110,26 +125,73 @@ export function textSvg(
     if (stroke) {
       strokeEls.push(...strokeElements(piece.groups, stroke, fill.colours, area, defs, ids.next('outline')));
     }
+    noteColours(fill.colours);
+    // Opaque, so neither defines a mask and neither uses its id.
+    casterEls.push(...glyphGroupElements(piece.groups, CASTER_PAINT, CASTER_FILL, area, defs, ''));
+    if (opaqueStroke) casterEls.push(...strokeElements(piece.groups, opaqueStroke, CASTER_PAINT, area, defs, ''));
   });
 
   // Underlines and strikethroughs, over the glyphs as on the canvas; their
   // outlines go with the glyphs' own, under every fill.
   layout.decorations.forEach((rect) => {
     const box = `x="${fmt(rect.x)}" y="${fmt(rect.y)}" width="${fmt(rect.width)}" height="${fmt(rect.height)}"`;
-    const { fillAttr } = fillOf(rect.paint, rect.paintBox, ids.next('grad'));
+    const { fillAttr, colours } = fillOf(rect.paint, rect.paintBox, ids.next('grad'));
     elements.push(`<rect ${box} ${fillAttr}/>`);
+    noteColours(colours);
+    casterEls.push(`<rect ${box} ${CASTER_FILL}/>`);
     if (stroke) {
-      strokeEls.push(
-        `<rect ${box} fill="none" stroke="${stroke.color}" stroke-width="${fmt(stroke.width)}" ` +
-          `stroke-linejoin="${TEXT_STROKE_JOIN}"/>`,
-      );
+      const outlineOf = (color: string) =>
+        `<rect ${box} fill="none" stroke="${color}" stroke-width="${fmt(stroke.width)}" ` +
+        `stroke-linejoin="${TEXT_STROKE_JOIN}"/>`;
+      strokeEls.push(outlineOf(stroke.color));
+      casterEls.push(outlineOf(CASTER_PAINT.fill));
     }
     areas.push(decorationInkArea(layout, rect));
   });
 
   if (elements.length === 0) return '';
   const inner = (stroke ? strokeLayer(strokeEls, stroke) : '') + elements.join('');
-  return wrapItem(item, effectiveOpacity, inner, pushTextFilter(item, defs, ids, boxAround(areas)));
+  const inkArea = boxAround(areas);
+  const shadow = seeThrough ? shadowOfOpaqueInk(item, casterEls, defs, ids, inkArea) : null;
+  if (!shadow) return wrapItem(item, effectiveOpacity, inner, pushTextFilter(item, defs, ids, inkArea));
+  return wrapItem(item, effectiveOpacity, shadow.under + inner, shadow.filter);
+}
+
+/** What the shadow of see-through text is cast from: its ink, painted opaque. */
+const CASTER_PAINT = { fill: '#000000', secondaryFill: '#000000' };
+const CASTER_FILL = 'fill="#000000"';
+
+/**
+ * The drop shadow of a text whose ink is see-through somewhere (a fill, a
+ * gradient's colour, a run's colour or the outline), as the canvas casts it:
+ * from the ink painted opaque, as strong as under opaque ink. (Pixi's text
+ * draws the shadow pass in black, and the stage casts a see-through shadow
+ * from its texts painted opaque, `richTextShadow`.) An SVG drop shadow is cast
+ * from what it filters, colours and all, so it would come out as faint as the
+ * ink. So the shadow is drawn on its own, from `casterEls`, an opaque copy of
+ * the ink, under the text, and the item's blur, if any, filters both, as the
+ * canvas blurs the shadow with the text.
+ *
+ * Null where the item casts no shadow: then its filter is `pushTextFilter`'s.
+ */
+function shadowOfOpaqueInk(
+  item: TextCanvasItem,
+  casterEls: string[],
+  defs: string[],
+  ids: SvgIds,
+  inkArea: Area,
+): { under: string; filter: string } | null {
+  if (!castsShadow(item.shadow)) return null;
+  const id = ids.next('fx');
+  const shadow = shadowOnlyFilterDef(id, item.shadow, item.shadow.blur * TEXT_SHADOW_BLUR_TO_STDDEV, inkArea);
+  if (!shadow) return null;
+  defs.push(shadow.def);
+  const under = `<g filter="url(#${id})">${casterEls.join('')}</g>`;
+  const blurId = ids.next('fx');
+  const blur = itemFilterDef(blurId, item, { includeShadow: false, inkArea: shadow.area });
+  if (!blur) return { under, filter: '' };
+  defs.push(blur);
+  return { under, filter: ` filter="url(#${blurId})"` };
 }
 
 /** The fill attribute of a piece of text, and the colours it paints with, the first and the last. */
