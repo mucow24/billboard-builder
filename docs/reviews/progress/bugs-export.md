@@ -76,6 +76,20 @@ Steps:
 4. **[suggestion] B41's figure.** One figure everywhere now: up to 31 levels of 255, the largest difference of Export > PNG before and after B41, over white, in `editor.export-svg-filter.spec.ts`'s cell with an opaque outline (the strip `b41-outlined-shadow-400.png`). It is the change a user sees. The 20 in the B41 rows above is what that spec printed when it failed first: how far the canvas's opacity was above the SVG's at one pixel, a different measure; those rows stay as the record of the run. Changed: the code comment in `pixiTextLayers.ts`, the B41 row of the bug list, the PR text.
 5. **[suggestion] Pixi's private pool fields.** `poolLists` reads `_texturePool` and `_canvasPool` and throws, naming the field, when one is missing or not an object (as `rendererStats` does for the performance probe). The export reads them first, before it stops the ticker or changes any text, so a Pixi it does not know fails the export cleanly, with nothing to put back; the unit tests, which use Pixi's real pools, fail at the upgrade. A unit row: with `_texturePool` gone the export rejects with the message, extracts nothing, leaves the ticker running and the text at the screen's resolution. `mipmappedKey`'s reading of the pool key stays: the reviewer checked bit 1 against 8.17.1.
 
+The round's merges and checks:
+- Merges of main: 059f5a30 (256a9006, #287), 5257ac96 (e3567878, #288), both without conflicts; bbb392f5 (89fb9318, #290, B45) with four, each resolved by keeping both sides, after the coordinator's go: `stageHandle.ts`'s imports and `exportToDataURL` (this branch's `screenText`; B45's document wait first in the body), `fileActions.ts`'s `canvasPng` options (`afterChange: fontsArrived || retried, screenText: false`), `stageHandle.test.ts` (main's helpers, `screenText: false` in `exportOf`'s options), and B30's row in the bug list (both sightings).
+- **B45's document wait runs before the ticker stops**: in `exportToDataURL` it comes first (`whenDocumentDrawn`), then the image and outline waits and their two frames, then the extract, inside `withTextDrawnAt`, which is where the ticker stops. B43's `fontsIn` runs in the callers before `exportToDataURL` is called. None of those waits runs with the ticker stopped.
+- On bbb392f5, one worker: typecheck (project and e2e), eslint of the resolved files, the unit tests of `src/editor/io/svg`, `text`, `fonts`, `rendering`, `actions` and `src/app` (2,246 in 175 files), and B45's `editor.export-after-change.spec.ts` (its three rows), #288's `editor.late-fonts.spec.ts`, and the text-resolution, export PNG, PNG alpha, SVG, SVG filter, library and broken-images specs: 44 passed, no retries. On 5257ac96 before that: lint, knip and knip --production too.
+- The export's cost on the ticker-stop build (bbb392f5): the PR text's table, corrected.
+- Proof kit, `main-89fb9318` (main's source files in the working tree) against `r2-bbb392f5`: **3,078 compared, 345 differ**, the same as before and nothing else (device pixel ratio 1.25 at pixel ratio 1: render reference 4, text matrix 168; at 0.25: 4 and 169).
+- Product lines changed in the round, comments left out: 43 added, 16 removed (finding 1: 6 and 2; finding 2: 24 and 8; suggestion 5: 13 and 6; suggestion 4 only a comment).
+
+## Slips
+
+- 12-05, about 16:00 to 16:03 local (21:03 UTC): `tsc -p e2e` and an eslint of the spec ran in the same command as the queue check and before it, as B45's gate began and paused the queue. Not browser runs, but not checked first either.
+- 12-05: two working copies were written with LF line endings by `sed` and the Write tool (`CombinedTextLayers.tsx`, `combinedTextPicture.test.ts`; earlier `fileActions.ts`, `stageHandle.ts`, `exportCapture.ts` and others). Git stores them as LF either way and the commits carry only the real changes; each working copy was put back to CRLF after its commit.
+- Earlier, recorded in the rows above: two one-test vitest runs while another author's browser run held the queue (the B28 pictures); the reproduction of the broken-images failure, which replaced the failed gate's test-results/ and lost its trace; two scratch tests under `tmp/measure/` that vitest picked up in a gate (now `.parked`).
+
 ## PR description draft
 
 ## Problem
@@ -97,27 +111,29 @@ Exports did not match what the canvas draws, or drew text softer than they shoul
 
   | | Pixel ratio 2, screen at 100% | Pixel ratio 1, screen at 200% |
   | --- | --- | --- |
-  | Proof config (NVIDIA, 2D canvases in software) | +0.75 s | +1.1 s |
-  | Chrome's own GPU (Intel, GPU 2D canvases, Chrome's default) | about +0.2 s | +0.25 to +0.45 s |
+  | Proof config (NVIDIA, 2D canvases in software) | +0.67 s | +0.79 s |
+  | Chrome's own GPU (Intel, GPU 2D canvases, Chrome's default) | about +0.3 s | +0.4 to +0.5 s |
 
+  While it draws, the screen keeps its last frame (no frame is drawn with the text at the export's resolution).
 - **B41:** on the canvas and in Export > PNG, a soft shadow under outlined text is lighter where the fill and the outline overlapped, by up to 31 levels of 255 (Export > PNG before and after, over white, in `editor.export-svg-filter.spec.ts`'s cell with an opaque outline; the strip `b41-outlined-shadow-400.png`): it was two shadows laid over each other, and is one, as in Export > SVG.
 
 ## What B3 costs
 
-Extra time per Export > PNG on the 170-text proof document, against an export of the same size that draws nothing again (best of 3; estimated before building: about 0.35 s):
+Extra time per Export > PNG on the 170-text proof document, against an export of the same size that draws nothing again (best of 3 after a warm-up, measured 12-05 on the build that stops the ticker for the round trip, `tmp/measure/b3-after.measure.ts`; estimated before building: about 0.35 s):
 
 | | Pixel ratio 2, screen at 100% | Pixel ratio 1, screen at 200% |
 | --- | --- | --- |
-| Proof config (NVIDIA, 2D canvases in software) | +0.75 s | +1.1 s |
-| Chrome's own GPU (Intel, GPU 2D canvases, Chrome's default) | about +0.2 s | +0.25 to +0.45 s |
+| Proof config (NVIDIA, 2D canvases in software) | +0.67 s | +0.79 s |
+| Chrome's own GPU (Intel, GPU 2D canvases, Chrome's default) | about +0.3 s | +0.4 to +0.5 s |
 
-The export draws every text at its resolution and back before it returns, and both passes lay every text out again; on software 2D canvases that costs more than the estimate counted. Text memory at its peak (pixel ratio 2, screen at 100%): about +180 MB, against an estimate of +167 MB, since the screen's text textures stay in Pixi's pool while the export's are drawn. After the export, text textures and pooled canvases are back at their figure from before (70.9 MB and 5.3 MB there).
+(The first build, before the ticker stop, measured +0.75 s and +1.1 s on software canvases and about +0.2 s and +0.25 to +0.45 s on the GPU; the machine was shared both times, so differences of 0.1 to 0.2 s are within its noise.) The export draws every text at its resolution and back before it returns, and both passes lay every text out again; on software 2D canvases that costs more than the estimate counted. Text memory at its peak (pixel ratio 2, screen at 100%): about +180 MB, against an estimate of +167 MB, since the screen's text textures stay in Pixi's pool while the export's are drawn. After the export, text textures and pooled canvases are back at their figure from before (70.9 MB and 5.3 MB there).
 
 Pixi's pool keeps the filters' scratch textures, as it always has: the first export at 300% on a 1.5 display adds two of 128 KB, and none more over 20 exports.
 
 ## How it is checked
 
 - `e2e/editor.export-text-resolution.spec.ts`: a file is the same at zoom 300%, 100% and 50%, at pixel ratio 2 with the screen at 100% against 200%, and on displays at 0.8, 1 and 1.5 (failed first by 45,032, 165,455 and 44,071 px). After an export, every text is back at the screen's resolution, each picture of a text below 100% (B26) is the very texture it was, and text memory is back at its figure.
+- No frame is drawn while the text is at the export's resolution: the application's ticker stops for the round trip (review 1, finding 1; a probe had caught one frame of soft text during Export > PNG on a 1.25 display at 200%, `tmp/pictures/finding1-soft-frame-try1.png`). A text changed during an export below 100% has its picture drawn again (review 1, finding 2).
 - Its "screen unchanged" check compares pixels only above 1:1 (at 300%). Below 1:1, on the NVIDIA card the suite runs on, two captures of an unchanged screen differ along quad diagonals by themselves (B6: runs of 3 to 5 pixels, 46 to 61 levels, measured with and without exports), so there the test checks what the screen is made of instead: each text's resolution and each picture's texture.
 - Proof kit against main: 3,078 captures compared, 345 differ, every one where the export's resolution differs from the screen text's (device pixel ratio 1.25 exported at 1 or 0.25); each of those now equals the same export from a 1x display.
 - The proof kit cannot show B41: none of its cells has an opaque shadow under an outlined text (its two outlined, shadowed cells have see-through shadows, one image since B23), so its "0 differ" for B41 is not evidence that B41 changed nothing visible. B41's strip (`b41-outlined-shadow-400.png`: before, after, difference, the SVG export) is the evidence.
