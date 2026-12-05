@@ -253,12 +253,7 @@ export function itemFilterDef(
   }
 
   const s = item.shadow;
-  const hasShadow =
-    includeShadow &&
-    !!s &&
-    (s.blur > 0 || s.offsetX !== 0 || s.offsetY !== 0) &&
-    s.opacity > 0;
-  if (hasShadow) {
+  if (includeShadow && castsShadow(s)) {
     const { hex, alpha } = toSvgPaint(s.color);
     const floodOpacity = alpha * s.opacity;
     const stdDev =
@@ -283,6 +278,53 @@ export function itemFilterDef(
       `width="${fmt(area.width + reach.left + reach.right)}" height="${fmt(area.height + reach.top + reach.bottom)}"`
     : 'x="-50%" y="-50%" width="200%" height="200%"';
   return `<filter id="${id}" ${region}>${primitives.join('')}</filter>`;
+}
+
+/** Whether `shadow` casts anything: it is blurred or moved, and not fully faded. */
+export function castsShadow(shadow: CanvasItem['shadow'] | undefined): shadow is CanvasItem['shadow'] {
+  return !!shadow && (shadow.blur > 0 || shadow.offsetX !== 0 || shadow.offsetY !== 0) && shadow.opacity > 0;
+}
+
+interface Area {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * A filter that draws only the drop shadow of what it filters, cast from the
+ * shape of its ink (`SourceAlpha`), blurred by a Gaussian of `stdDev`: the
+ * colours that paint the ink make no difference, see-through or not. Null where
+ * `shadow` casts nothing.
+ *
+ * Its region holds `inkArea` (in the item's own coordinates, all of the ink),
+ * which the blur reads, and as far as the shadow reaches; `area` is that region,
+ * for a filter around the shadow and the item together.
+ */
+export function shadowOnlyFilterDef(
+  id: string,
+  shadow: CanvasItem['shadow'] | undefined,
+  stdDev: number,
+  inkArea: Area,
+): { def: string; area: Area } | null {
+  if (!castsShadow(shadow)) return null;
+  const { hex, alpha } = toSvgPaint(shadow.color);
+  const reach = stdDev * GAUSSIAN_REACH_IN_STDDEVS;
+  const left = inkArea.x + Math.min(0, shadow.offsetX - reach);
+  const top = inkArea.y + Math.min(0, shadow.offsetY - reach);
+  const right = inkArea.x + inkArea.width + Math.max(0, shadow.offsetX + reach);
+  const bottom = inkArea.y + inkArea.height + Math.max(0, shadow.offsetY + reach);
+  const area = { x: left, y: top, width: right - left, height: bottom - top };
+  const def =
+    `<filter id="${id}" filterUnits="userSpaceOnUse" x="${fmt(area.x)}" y="${fmt(area.y)}" ` +
+    `width="${fmt(area.width)}" height="${fmt(area.height)}">` +
+    `<feGaussianBlur in="SourceAlpha" stdDeviation="${fmt(stdDev)}" result="spread"/>` +
+    `<feOffset in="spread" dx="${fmt(shadow.offsetX)}" dy="${fmt(shadow.offsetY)}" result="cast"/>` +
+    `<feFlood flood-color="${hex}" flood-opacity="${fmt(alpha * shadow.opacity)}"/>` +
+    `<feComposite in2="cast" operator="in"/>` +
+    `</filter>`;
+  return { def, area };
 }
 
 /**

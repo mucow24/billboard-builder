@@ -89,6 +89,7 @@ export function useExportCapture({ enabled, appRef, exportContainerRef }: UseExp
           pixelRatio,
           mimeType: 'image/png',
           afterChange: false,
+          screenText: false,
         });
         if (!dataUrl) throw new Error('proof kit: the renderer is not ready');
         return dataUrl;

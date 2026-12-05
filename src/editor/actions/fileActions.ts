@@ -22,6 +22,7 @@ interface CanvasPngSource {
     pixelRatio: number;
     mimeType: string;
     afterChange: boolean;
+    screenText: boolean;
   }): Promise<string>;
 }
 
@@ -104,6 +105,7 @@ async function canvasPng(handle: CanvasPngSource, exportAgain: () => Promise<boo
     pixelRatio: 1,
     mimeType: 'image/png',
     afterChange: retried,
+    screenText: false,
   });
   return (await askToRemoveBrokenImages(currentDocument(), exportAgain)) ?? dataUrl;
 }

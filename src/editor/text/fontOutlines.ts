@@ -99,11 +99,15 @@ async function fetchBytes(url: string): Promise<ArrayBuffer | null> {
  * HarfBuzz gets the file once, here, and keeps it for as long as the parsed
  * font is kept, that is for as long as the registry has the file: its memory
  * does not shrink, so it must never get a file per export or per text.
+ *
+ * A WOFF file is parsed as the TrueType or OpenType file it wraps, as HarfBuzz
+ * gets it: `parseOutlineFont` reads some glyphs' bearings from the file itself,
+ * which it can only do in a bare one (B28).
  */
 async function parseFile(file: UploadedFont, bytes: ArrayBuffer, hb: HarfBuzz): Promise<OutlineFont | null> {
   try {
     const sfnt = isWoff(bytes) ? await woffToSfnt(bytes) : bytes;
-    return parseOutlineFont(bytes, () => createShapingFont(hb, sfnt));
+    return parseOutlineFont(sfnt, () => createShapingFont(hb, sfnt));
   } catch (error) {
     console.warn(`The font file ${file.sourceName} could not be read for its outlines.`, error);
     return null;

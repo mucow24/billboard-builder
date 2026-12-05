@@ -42,6 +42,28 @@ function registerUploaded(family: string, sourceName: string, bytes: ArrayBuffer
   addRegisteredFont({ family, sourceName, weight: '400', style: 'normal', kind: 'uploaded' }, { bytes });
 }
 
+/**
+ * A copy of the TrueType file `ttf` whose glyph `glyph`, one past the hmtx
+ * table's full metrics, has a left side bearing `by` font units larger.
+ */
+function withTrailingBearing(ttf: ArrayBuffer, glyph: number, by: number): ArrayBuffer {
+  const copy = ttf.slice(0);
+  const view = new DataView(copy);
+  const tableAt = (tag: string) => {
+    const code = [...tag].reduce((sum, ch) => sum * 256 + ch.charCodeAt(0), 0);
+    for (let index = 0; index < view.getUint16(4); index += 1) {
+      const record = 12 + index * 16;
+      if (view.getUint32(record) === code) return view.getUint32(record + 8);
+    }
+    throw new Error(`No ${tag} table.`);
+  };
+  const metrics = view.getUint16(tableAt('hhea') + 34);
+  if (glyph < metrics) throw new Error(`Glyph ${glyph} has a full metric.`);
+  const at = tableAt('hmtx') + metrics * 4 + (glyph - metrics) * 2;
+  view.setInt16(at, view.getInt16(at) + by);
+  return copy;
+}
+
 async function exportText(family: string, text = 'office waffle') {
   const layer = createTextItem({ text, fontFamily: family, fontSize: 80 });
   return exportToSvg({ ...createDefaultProjectDocument(), nodes: [layer] }, deps);
@@ -78,6 +100,24 @@ describe('SVG export of text in an uploaded font', () => {
     const ttf = await exportText('Up TTF');
     const woff = await exportText('Up WOFF');
     expect(woff.warnings).toEqual([]);
+    expect(paths(woff.svg)).toEqual(paths(ttf.svg));
+  });
+
+  // B28: a glyph past the hmtx table's full metrics is placed by its own bearing
+  // in a WOFF file too, read from the file the WOFF wraps. In no bundled font does
+  // the bearing of such a glyph differ from its xMin, so a copy of Ryomen gets
+  // one: its "4" (glyph 8, past its 7 full metrics) 100 units further right.
+  it('places a glyph past the full metrics of a WOFF file as in its TrueType file', async () => {
+    const original = loadBundledFontBytes('Ryomen.ttf');
+    const moved = withTrailingBearing(original, 8, 100);
+    registerUploaded('Up Ryomen', 'Ryomen.ttf', original);
+    registerUploaded('Up Moved TTF', 'Ryomen-moved.ttf', moved);
+    registerUploaded('Up Moved WOFF', 'Ryomen-moved.woff', sfntToWoff(moved));
+    const plain = await exportText('Up Ryomen', '4');
+    const ttf = await exportText('Up Moved TTF', '4');
+    const woff = await exportText('Up Moved WOFF', '4');
+    expect(woff.warnings).toEqual([]);
+    expect(paths(ttf.svg)).not.toEqual(paths(plain.svg));
     expect(paths(woff.svg)).toEqual(paths(ttf.svg));
   });
 

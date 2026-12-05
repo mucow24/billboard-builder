@@ -66,13 +66,14 @@ describe('PixiTextContent', () => {
   });
 
   it('draws an outlined text with a shadow as shadow, outline and fill, the lowest first', () => {
-    const opaque = render(show({ ...item, stroke: '#ff0000', strokeWidth: 4, shadow: { ...shadow, opacity: 1 } }));
-    expect(propsOf(opaque.container, 'pixitext').map((props) => props.alpha)).toEqual([1, 1, 1]);
-    // A see-through shadow is one image under the outline and the fill (B23).
-    const { container } = render(show({ ...item, stroke: '#ff0000', strokeWidth: 4, shadow }));
-    expect(propsOf(container, 'pixitext').map((props) => props.alpha)).toEqual([1, 1]);
-    expect(propsOf(container, 'pixisprite').map((props) => props.alpha)).toEqual([0.5]);
-    expect(container.firstElementChild?.tagName.toLowerCase()).toBe('pixisprite');
+    // The shadow is one image under the outline and the fill, see-through (B23)
+    // or opaque (B41): cast from both together, it is no darker where they overlap.
+    for (const opacity of [1, 0.5]) {
+      const { container } = render(show({ ...item, stroke: '#ff0000', strokeWidth: 4, shadow: { ...shadow, opacity } }));
+      expect(propsOf(container, 'pixitext').map((props) => props.alpha)).toEqual([1, 1]);
+      expect(propsOf(container, 'pixisprite').map((props) => props.alpha)).toEqual([opacity]);
+      expect(container.firstElementChild?.tagName.toLowerCase()).toBe('pixisprite');
+    }
   });
 
   it('draws underlines as rectangles of their own, outside any text texture', () => {
@@ -97,9 +98,10 @@ describe('PixiTextContent', () => {
       [true, false],
     ]);
     expect(plain.querySelectorAll('pixisprite')).toHaveLength(1);
-    // With an outline: shadow, outline and fill, only the fill masked.
+    // With an outline: outline and fill, only the fill masked, and the shadow one image (B41).
     const outlined = render(show({ ...fading, stroke: '#00ff00', strokeWidth: 4 })).container;
-    expect(propsOf(outlined, 'pixitext').map((props) => Boolean(props.mask))).toEqual([false, false, true]);
+    expect(propsOf(outlined, 'pixitext').map((props) => Boolean(props.mask))).toEqual([false, true]);
+    expect(outlined.querySelectorAll('pixisprite')).toHaveLength(2);
   });
 
   // Importing the module does nothing: Pixi's text metrics follow the fonts
