@@ -42,6 +42,9 @@ export const DEFAULT_TEXT_STROKE = '#000000ff';
  */
 export const MIN_LINE_STROKE_WIDTH = 0.1;
 
+/** The width a new line's stroke has, and an open ellipse's when it had none. */
+export const DEFAULT_LINE_STROKE_WIDTH = 6;
+
 export const DEFAULT_CANVAS_NAME = 'Untitled canvas';
 
 export const CANVAS_PRESETS: CanvasPreset[] = [
@@ -255,7 +258,7 @@ export function createLineItem(position?: Partial<PolygonCanvasItem>): PolygonCa
     width: 240,
     height: 24,
     stroke: '#ffffffff',
-    strokeWidth: 6,
+    strokeWidth: DEFAULT_LINE_STROKE_WIDTH,
     closed: false,
     ...position,
   });

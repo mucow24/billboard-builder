@@ -128,6 +128,12 @@ describe('documentToSvg — ellipse', () => {
     const ring = svgOf([createEllipseItem({ x: 0, y: 0, width: 100, height: 100, arcClosed: false })]);
     expect(ring).toContain('<ellipse cx="50" cy="50" rx="50" ry="50" fill="none"');
   });
+
+  it('writes no gradient for an open ellipse, which is never filled', () => {
+    const gradient = { gradientEnabled: true, secondaryFill: '#0000ff', strokeWidth: 4 };
+    expect(svgOf([createEllipseItem({ ...gradient, arcLength: 90, arcClosed: false })])).not.toContain('<linearGradient');
+    expect(svgOf([createEllipseItem({ ...gradient, arcLength: 90 })])).toContain('<linearGradient');
+  });
 });
 
 describe('documentToSvg — ngon', () => {

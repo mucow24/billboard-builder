@@ -88,6 +88,23 @@ test.describe('Ellipse arc', () => {
     await expect.poll(() => selection(page)).toEqual(['arc']);
   });
 
+  test('PI-27 Unticking Closed on an ellipse with no stroke gives it a line\'s, so it stays visible', async ({ page }) => {
+    // A new ellipse has no stroke: opened as it is, it would draw nothing.
+    await openWithEllipse(page, { fill: '#ff0000', stroke: '#0000ffff', strokeWidth: 0, arcLength: 90 });
+    // `clickItem` presses the middle of the box: the wedge's centre corner,
+    // which an unstroked wedge does not cover. Press inside the wedge.
+    await clickEmptyCanvas(page, TOP_RIGHT);
+    await expect.poll(() => selection(page)).toEqual(['arc']);
+    await openPropertiesTab(page);
+
+    await page.getByRole('checkbox', { name: 'Closed' }).uncheck();
+
+    const saved = await saveAndReadProject(page);
+    expect(saved.nodes).toEqual([expect.objectContaining({ id: 'arc', arcClosed: false, strokeWidth: 6 })]);
+    const [curve] = await exportPngPixels(page, [ON_CURVE]);
+    expect(curve).toEqual({ r: 0, g: 0, b: 255, a: 255 });
+  });
+
   test('PI-28 A wedge casts a wedge-shaped shadow', async ({ page }) => {
     // The shadow falls 300 px to the left: a quarter wedge centred on (200, 500).
     const shadow = { color: '#000000', blur: 0, offsetX: -300, offsetY: 0, opacity: 1 };

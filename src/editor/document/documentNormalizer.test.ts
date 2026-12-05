@@ -404,6 +404,22 @@ describe('document normalizer', () => {
     ]);
   });
 
+  it("keeps an open ellipse's stroke above 0, as a line's, and lets a closed one drop it", () => {
+    const nodesOf = (...nodes: unknown[]) =>
+      normalizeProjectDocument({ version: 2, nodes: nodes as never[], fonts: [] }).nodes;
+    expect(
+      nodesOf(
+        createEllipseItem({ arcLength: 90, arcClosed: false, strokeWidth: 0 }),
+        createEllipseItem({ arcLength: 90, arcClosed: false, strokeWidth: 0.5 }),
+        createEllipseItem({ arcLength: 90, strokeWidth: 0 }),
+      ),
+    ).toEqual([
+      expect.objectContaining({ strokeWidth: MIN_LINE_STROKE_WIDTH }),
+      expect.objectContaining({ strokeWidth: 0.5 }),
+      expect.objectContaining({ strokeWidth: 0 }),
+    ]);
+  });
+
   it('defaults missing blurRadius to zero and preserves valid values', () => {
     const rectangle = createRectangleItem();
     const withBlur = { ...rectangle, blurRadius: 10 };

@@ -1,4 +1,4 @@
-import type { EllipseCanvasItem } from './documentTypes';
+import type { CanvasItem, EllipseCanvasItem } from './documentTypes';
 
 /** The arc length, in degrees, of a whole ellipse: the most an ellipse has. */
 export const FULL_ARC_LENGTH = 360;
@@ -15,6 +15,6 @@ export function isPartialArc(item: Pick<EllipseCanvasItem, 'arcLength'>): boolea
 }
 
 /** Whether an ellipse is open: its curve alone, with no fill. */
-export function isOpenArc(item: { kind: string; arcClosed?: boolean }): boolean {
-  return item.kind === 'ellipse' && item.arcClosed === false;
+export function isOpenArc(item: CanvasItem): boolean {
+  return item.kind === 'ellipse' && !item.arcClosed;
 }

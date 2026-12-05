@@ -1,4 +1,4 @@
-import { MIN_LINE_STROKE_WIDTH } from '../../../document/documentDefaults';
+import { DEFAULT_LINE_STROKE_WIDTH, MIN_LINE_STROKE_WIDTH } from '../../../document/documentDefaults';
 import { FULL_ARC_LENGTH, MIN_ARC_LENGTH } from '../../../document/ellipseArc';
 import { mirrorPolygonVerticesHorizontally } from '../../../document/polygonVertices';
 import { mirrorGradientAngleHorizontally } from '../../../geometry/gradientGeometry';
@@ -165,7 +165,12 @@ export const ELLIPSE_SECTIONS: readonly Section[] = [
       tooltip:
         'Ticked, the arc is a wedge: filled, with its outline running back through the center. Unticked, only the curved edge is drawn, as a line with square-cut ends, and the ellipse has no fill.',
       get: (item) => item.kind !== 'ellipse' || item.arcClosed,
-      set: (_item, arcClosed) => ({ arcClosed }),
+      // An open ellipse is only its stroke: opening one without a stroke
+      // gives it a line's, or it would vanish.
+      set: (item, arcClosed) =>
+        arcClosed || ('strokeWidth' in item && item.strokeWidth > 0)
+          ? { arcClosed }
+          : { arcClosed, strokeWidth: DEFAULT_LINE_STROKE_WIDTH },
     },
   ]),
   closedSection('geometry', 'Geometry', SHAPE_GEOMETRY_FIELDS),

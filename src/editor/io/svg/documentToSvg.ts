@@ -1,4 +1,5 @@
 import type { CanvasItem, ProjectDocument } from '../../document/documentTypes';
+import { isOpenArc } from '../../document/ellipseArc';
 import { bakeItemScale } from '../../document/itemScale';
 import { flattenVisibleLeafNodes, type FlattenedLeafNode } from '../../document/sceneGraph';
 import { isFullyTransparent, paintAttrs } from './svgColor';
@@ -89,7 +90,8 @@ function serializeLeaf(
       return wrapItem(
         item,
         effectiveOpacity,
-        ellipseShape(item, gradientOrSolidFill(item, defs, ids, item.width, item.height)),
+        // An open ellipse is never filled, so it needs no gradient def.
+        ellipseShape(item, isOpenArc(item) ? 'fill="none"' : gradientOrSolidFill(item, defs, ids, item.width, item.height)),
         filterAttr,
       );
     case 'ngon':
