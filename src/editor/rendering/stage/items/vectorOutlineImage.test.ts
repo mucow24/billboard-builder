@@ -37,11 +37,19 @@ describe('rasteriseVectorOutline', () => {
   // B14: the outline is drawn on its fill's texels, at the fill's resolution
   // and from a corner on the fill's blocks of 16 texels, so that both sit on
   // the same texels in every mip level.
-  it('puts the image on the texel grid of the fill it goes around', () => {
+  // At fractional resolutions too, and with the fill's padding, which moves the
+  // image a block further out (B36).
+  it.each([
+    { resolution: 1.5, padding: 0 },
+    { resolution: 1.25, padding: 0 },
+    { resolution: 1.25, padding: 16 / 1.25 },
+    { resolution: 2.5, padding: 0 },
+    { resolution: 2.5, padding: 2 * (16 / 2.5) },
+  ])('puts the image on the texel grid of the fill it goes around (resolution $resolution, padding $padding)', ({ resolution, padding }) => {
     vi.stubGlobal('Path2D', class {});
-    const fill = { x: 7.3, y: 2.9, resolution: 1.5, padding: 0 };
+    const fill = { x: 7.3, y: 2.9, resolution, padding };
     const image = rasteriseVectorOutline([square(100)], 4, fill);
-    expect(image?.resolution).toBe(1.5);
+    expect(image?.resolution).toBe(resolution);
     const blocks = (offset: number) => (offset * fill.resolution) / 16;
     expect(blocks(image!.x - fill.x)).toBeCloseTo(Math.round(blocks(image!.x - fill.x)), 9);
     expect(blocks(image!.y - fill.y)).toBeCloseTo(Math.round(blocks(image!.y - fill.y)), 9);
