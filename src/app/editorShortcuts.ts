@@ -16,6 +16,9 @@ import { useEditorStore } from '../editor/state/store';
 import { selectSelectedNodes } from '../editor/core/selectors';
 import type { InspectorTab } from '../editor/ui/inspector/types';
 
+// README's Editing table lists these shortcuts, and src/test/keyboardShortcuts.ts
+// holds the same rows for the docs test: change all three together.
+
 export interface EditorShortcutOptions {
   /**
    * While it returns true no shortcut does anything: a dialog is open, or the

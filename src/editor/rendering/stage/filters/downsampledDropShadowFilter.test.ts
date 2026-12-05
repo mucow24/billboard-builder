@@ -1,4 +1,5 @@
-import type { FilterSystem, Texture } from 'pixi.js';
+import type { DropShadowFilter } from 'pixi-filters';
+import type { FilterSystem, Texture, TexturePool } from 'pixi.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 interface FakeTexture {
@@ -14,7 +15,7 @@ const { stockApply, blurApply, taken, returned } = vi.hoisted(() => ({
   returned: [] as FakeTexture[],
 }));
 
-vi.mock('pixi-filters', () => ({
+vi.mock(import('pixi-filters'), () => ({
   // The stock filter: its own `apply`, and the two passes ours borrows.
   DropShadowFilter: class {
     blur = 0;
@@ -24,10 +25,10 @@ vi.mock('pixi-filters', () => ({
     apply(...args: unknown[]) {
       stockApply(...args);
     }
-  },
+  } as unknown as typeof DropShadowFilter,
 }));
 
-vi.mock('pixi.js', () => ({
+vi.mock(import('pixi.js'), () => ({
   TexturePool: {
     getOptimalTexture: (width: number, height: number, resolution: number): FakeTexture => {
       const texture = { label: `pooled-${taken.length}`, frame: { width, height }, source: { resolution } };
@@ -37,7 +38,7 @@ vi.mock('pixi.js', () => ({
     returnTexture: (texture: FakeTexture) => {
       returned.push(texture);
     },
-  },
+  } as unknown as typeof TexturePool,
 }));
 
 import { DownsampledDropShadowFilter, shadowBlurHalvings } from './downsampledDropShadowFilter';
