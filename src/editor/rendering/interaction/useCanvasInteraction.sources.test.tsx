@@ -471,9 +471,10 @@ describe('useCanvasInteraction: listeners and event sources', () => {
       expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
     });
 
-    // Call 11's measurement, kept: Chromium sends a disabled control its
-    // moves but no mouseup, so over it a crop drag moves on and does not end
-    // at another button's release; the pointerup still ends it.
+    // Call 11's measurement, kept: over a disabled control a crop drag moves
+    // on through another button's press and release, and the pointerup ends
+    // it. B9 gives this anywhere (another button's release is a move), so the
+    // disabled-control exception of 3b went with B9.
     it('keeps a crop drag through a chord over a disabled control, and ends it at the pointerup', () => {
       const image = {
         ...createImageItem({ src: 'data:image/png;base64,AAA', mimeType: 'image/png', x: 100, y: 100, width: 200, height: 100, originalWidth: 200, originalHeight: 100 }),
@@ -553,11 +554,11 @@ describe('useCanvasInteraction: listeners and event sources', () => {
     });
   });
 
-  // Today's chord rule (pinned before 4.5, call 11): a second button's
-  // release reaches the source as a pointermove that lets a button go, with
-  // that event's keys: a move, then a release at whole pixels. The drag
-  // stores the move's keys and resolves its release with them.
-  it('ends a drag at a chord release: a move with its keys, then a floored release with the stored keys', () => {
+  // B9 (Mike, 2026-12-04): a gesture belongs to the button that started it.
+  // Another button's press and release reach the source as pointermoves
+  // that add and let go a bit: moves, with their keys. Before B9 the right
+  // button's release committed the drag here.
+  it('runs a drag on through another button\'s press and release, and ends it at its own button\'s release (B9)', () => {
     const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
     const params = createHookParams({
       document: createDocument([rect]),
@@ -568,17 +569,64 @@ describe('useCanvasInteraction: listeners and event sources', () => {
     act(() => {
       result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, leftDown(), { x: 220, y: 140 });
     });
-    // The right button goes down: a move, no Shift.
     act(() => pointerMove({ x: 240.4, y: 145.2 }, 3, NO_KEYS));
+    act(() => pointerMove({ x: 260.6, y: 150.7 }, 1, NO_KEYS));
     expect(result.current.view.session?.kind).toBe('drag');
-    // Shift goes down, then the right button comes up: the chord's move
-    // carries Shift, and the release follows at whole pixels.
-    act(() => pointerMove({ x: 260.6, y: 150.7 }, 1, { ...NO_KEYS, shiftKey: true }));
+    expect(params.onUpdateItem).not.toHaveBeenCalled();
 
-    // Floored (260, 150) with Shift's axis lock: x moves by 40, y stays.
+    act(() => pointerUp({ x: 280, y: 160 }, NO_KEYS));
     expect(result.current.view.session).toBeNull();
     expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
-    expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 240, y: 120 }));
+    expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 260, y: 140 }));
+  });
+
+  it('keeps a pending press through another button\'s press and release, and runs it at its own button\'s release (B9)', () => {
+    const params = createHookParams({ stageRef: bigStage().ref });
+    const { result } = renderHook(() => useHookOn(params));
+    act(() => {
+      result.current.press({ kind: 'canvas', surface: true }, leftDown(), { x: 500, y: 500 });
+    });
+    act(() => pointerMove({ x: 500, y: 500 }, 3, NO_KEYS));
+    act(() => pointerMove({ x: 500, y: 500 }, 1, NO_KEYS));
+    expect(result.current.view.marqueeInProgress).toBe(true);
+
+    act(() => pointerUp({ x: 500, y: 500 }, NO_KEYS));
+    expect(result.current.view.marqueeInProgress).toBe(false);
+  });
+
+  // B9's context menu: a right button pressed during a gesture opens no menu
+  // on the canvas, whenever the browser sends it; with no gesture under way
+  // the menu opens as always.
+  it('holds back the context menu of a right button pressed during a gesture, and only then (B9)', () => {
+    const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
+    const canvas = window.document.createElement('canvas');
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 1000, width: 1000, height: 1000, x: 0, y: 0, toJSON: () => ({}) });
+    window.document.body.append(canvas);
+    const stageRef: React.RefObject<StageHandle | null> = {
+      current: { getSceneRoot: () => null, pickSceneNode: () => null, getCanvasElement: () => canvas, exportToDataURL: async () => '' },
+    };
+    const params = createHookParams({ document: createDocument([rect]), selectedNodeIds: [rect.id], stageRef });
+    const { result } = renderHook(() => useHookOn(params));
+    const menu = () => {
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 });
+      canvas.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    try {
+      expect(menu()).toBe(false);
+
+      act(() => {
+        result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, leftDown(), { x: 220, y: 140 });
+      });
+      act(() => pointerMove({ x: 240, y: 150 }, 3, NO_KEYS));
+      act(() => pointerMove({ x: 250, y: 150 }, 1, NO_KEYS));
+      expect(menu()).toBe(true);
+
+      act(() => pointerUp({ x: 250, y: 150 }, NO_KEYS));
+      expect(menu()).toBe(false);
+    } finally {
+      canvas.remove();
+    }
   });
 
   describe('pan and the zoom box', () => {
@@ -591,12 +639,11 @@ describe('useCanvasInteraction: listeners and event sources', () => {
       return { ...hook, params, effects };
     }
 
-    // Today's chord rule for pan (pinned before 4.5, D5 as call 10 revised
-    // it): another button's press and release, and the middle button's own
-    // release while left is held, are moves; only the pointerup, the last
-    // button up, ends it. The page shows the grabbing hand while the view
-    // says panning (CanvasStage.test.tsx).
-    it('pans through a press and release of another button, until the pointerup', () => {
+    // B9 for pan: another button's press and release are moves; the middle
+    // button's own release ends the pan, also while left is still held
+    // (before B9 the pan ran on until the last button was up). The page
+    // shows the grabbing hand while the view says panning (CanvasStage.test.tsx).
+    it('pans through a press and release of another button, and ends at the middle button\'s release with left still held (B9)', () => {
       const { result, effects } = renderViewportGestures('select');
       act(() => {
         result.current.press({ kind: 'canvas', surface: true }, mouseDown(1, { shiftKey: false, altKey: false }), { x: 100, y: 100 });
@@ -607,13 +654,13 @@ describe('useCanvasInteraction: listeners and event sources', () => {
       act(() => pointerMove({ x: 120, y: 100 }, 4, NO_KEYS));
       expect(effects.onSetPan).toHaveBeenLastCalledWith({ x: 30, y: 20 });
       act(() => pointerMove({ x: 130, y: 100 }, 5, NO_KEYS));
+      expect(result.current.view.panning).toBe(true);
       act(() => pointerMove({ x: 140.5, y: 100 }, 1, NO_KEYS));
       expect(effects.onSetPan).toHaveBeenLastCalledWith({ x: 50.5, y: 20 });
-      expect(result.current.view.panning).toBe(true);
-
-      act(() => pointerUp({ x: 140, y: 100 }, NO_KEYS));
       expect(result.current.view.panning).toBe(false);
+
       act(() => pointerMove({ x: 160, y: 100 }, 1, NO_KEYS));
+      act(() => pointerUp({ x: 160, y: 100 }, NO_KEYS));
       expect(effects.onSetPan).toHaveBeenCalledTimes(4);
     });
 

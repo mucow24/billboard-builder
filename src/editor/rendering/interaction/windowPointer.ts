@@ -22,12 +22,14 @@ export interface WindowPointer {
   /** The buttons held after the event. */
   buttons: number;
   isPrimary: boolean;
-  /**
-   * The event's target is a disabled control (Reset crop, greyed out):
-   * Chromium sends it moves but no mousedown, mouseup or click.
-   */
-  overDisabledControl: boolean;
   mods: Modifiers;
+}
+
+/** A button's bit in a pointer event's `buttons`: left 1, middle 4, right 2, back 8, forward 16. */
+export function buttonBit(button: number): number {
+  if (button === 1) return 4;
+  if (button === 2) return 2;
+  return 1 << button;
 }
 
 /** The canvas element's rect on the page. */
@@ -87,15 +89,21 @@ const CANCEL: GestureEvent = { type: 'cancel' };
 export const eventsOfLostRelease = (state: GestureState): GestureEvent[] => (state.gesture.kind === 'idle' ? [] : [CANCEL]);
 
 /**
- * A pointermove. `held` is the buttons the previous pointer event held. A
- * move with no button held during a gesture: its release was lost. Today's
- * chord: a button let go while another is still held ends the nine
- * sessions, a pending press and a crop drag, at whole pixels, as the mouseup
- * it stands for did, but not over a disabled control, which gets no mouseup
- * (call 11's measurement, e2e/editor.chord-buttons.spec.ts). Pan and the
- * zoom box run until the last button is up (the pointerup).
+ * A pointermove. `held` is the buttons the previous pointer event held and
+ * `ownBit` the bit of the button that pressed (buttonBit). A move with no
+ * button held during a gesture: its release was lost. B9: a gesture belongs
+ * to the button that started it; a move that lets that button go while
+ * another is still held is its release (at whole pixels, as the mouseup it
+ * stands for was, but for pan and the zoom box, which keep the pointer's
+ * own), and any other button going down or up is a move.
  */
-export function eventsOfPointerMove(state: GestureState, held: number, pointer: WindowPointer, place: PlacePointer): GestureEvent[] {
+export function eventsOfPointerMove(
+  state: GestureState,
+  held: number,
+  ownBit: number,
+  pointer: WindowPointer,
+  place: PlacePointer,
+): GestureEvent[] {
   const { gesture } = state;
   const viewportGesture = isViewportGesture(gesture);
   if (!followsPointer(state) || (!viewportGesture && !pointer.isPrimary)) {
@@ -109,14 +117,22 @@ export function eventsOfPointerMove(state: GestureState, held: number, pointer: 
     return [];
   }
   const events: GestureEvent[] = [{ type: 'move', at, buttons: pointer.buttons, mods: pointer.mods }];
-  if (!viewportGesture && !pointer.overDisabledControl && (held & ~pointer.buttons) !== 0) {
-    const floored = place(Math.floor(pointer.clientX), Math.floor(pointer.clientY), gesture);
-    if (floored) {
-      events.push({ type: 'release', at: floored, mods: pointer.mods });
+  if ((held & ownBit) !== 0 && (pointer.buttons & ownBit) === 0) {
+    const releasedAt = viewportGesture ? at : place(Math.floor(pointer.clientX), Math.floor(pointer.clientY), gesture);
+    if (releasedAt) {
+      events.push({ type: 'release', at: releasedAt, mods: pointer.mods });
     }
   }
   return events;
 }
+
+/**
+ * Whether a right button pressed while a gesture runs has gone down with this
+ * move (B9): the browser's context menu is held back on the canvas until it
+ * has come up. A right press with no gesture under way opens it as always.
+ */
+export const rightPressedDuringGesture = (state: GestureState, held: number, pointer: WindowPointer) =>
+  state.gesture.kind !== 'idle' && (held & 2) === 0 && (pointer.buttons & 2) !== 0;
 
 /** A pointerup: the release, or with no canvas element to place it on, dropped as a lost release is. */
 export function eventsOfPointerUp(state: GestureState, pointer: WindowPointer, place: PlacePointer): GestureEvent[] {

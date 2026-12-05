@@ -9,7 +9,9 @@ import { uploadProject } from './support/files';
 import { canvasPointToPage, readState } from './support/harness';
 
 // A second mouse button pressed or released while a gesture runs (a chord),
-// with real mouse input. Each test records what the editor does today.
+// with real mouse input. B9 (Mike, 2026-12-04): a gesture belongs to the
+// button that started it and ends only when that button comes up; another
+// button going down or up is a move.
 // Chromium sends a button pressed or released while another is held as a
 // pointermove and a compatibility mousedown or mouseup; only the last button
 // up is a pointerup.
@@ -57,7 +59,7 @@ async function pan(page: Page) {
 }
 
 test.describe('chorded mouse buttons', () => {
-  test('a left drag ends when the right button, pressed mid-drag, comes up', async ({ page }) => {
+  test('a left drag runs on through a right press and release, and ends when the left comes up (B9)', async ({ page }) => {
     await openWithRect(page);
     const start = await documentBox(page);
     const grab = await canvasPointToPage(page, await pressSelectedItem(page, 'chord-rect'));
@@ -70,16 +72,19 @@ test.describe('chorded mouse buttons', () => {
 
     await page.mouse.up({ button: 'right' });
     await flushCanvasFrames(page);
-    // Today: the drag is committed where the right button came up.
-    expect((await readState(page)).sessionKind).toBeNull();
-    expect(await documentBox(page)).toEqual(atRightRelease);
+    // Still dragging: the right button is not the drag's. Before B9 the drag
+    // was committed here.
+    expect((await readState(page)).sessionKind).toBe('drag');
+    expect(await documentBox(page)).toEqual(start);
 
-    // The left button still held moves nothing, and its release ends nothing.
+    // The left button still held moves the drag on, and its release commits it.
     await moveBy(page, at, 40, 30);
-    expect(await documentBox(page)).toEqual(atRightRelease);
+    const atLeftRelease = await previewBox(page);
+    expect(atLeftRelease.x).toBeGreaterThan(atRightRelease.x);
     await page.mouse.up();
     await flushCanvasFrames(page);
-    expect(await documentBox(page)).toEqual(atRightRelease);
+    expect((await readState(page)).sessionKind).toBeNull();
+    expect(await documentBox(page)).toEqual(atLeftRelease);
   });
 
   test('a left drag ends when the left button comes up while the right is held', async ({ page }) => {
@@ -122,7 +127,7 @@ test.describe('chorded mouse buttons', () => {
     expect(await pan(page)).toEqual(panned);
   });
 
-  test('a middle-button pan with the left button also held runs until both are up', async ({ page }) => {
+  test('a middle-button pan with the left button also held ends when the middle button comes up (B9)', async ({ page }) => {
     await openWithRect(page);
     let at = await canvasPointToPage(page, { x: 700, y: 700 });
     at = { x: Math.round(at.x), y: Math.round(at.y) };
@@ -133,10 +138,13 @@ test.describe('chorded mouse buttons', () => {
     await page.mouse.down();
     at = await moveBy(page, at, 30, 0);
     await page.mouse.up({ button: 'middle' });
-    at = await moveBy(page, at, 30, 0);
-    // Today the pan goes on while the left button is held.
+    await flushCanvasFrames(page);
+    // The pan ends with its own button: the left still held moves nothing.
+    // Before B9 it ran on until the left came up too.
     const panned = await pan(page);
-    expect(panned.x).toBeCloseTo(before.x + 90, 0);
+    expect(panned.x).toBeCloseTo(before.x + 60, 0);
+    at = await moveBy(page, at, 30, 0);
+    expect(await pan(page)).toEqual(panned);
 
     await page.mouse.up();
     await moveBy(page, at, 30, 0);

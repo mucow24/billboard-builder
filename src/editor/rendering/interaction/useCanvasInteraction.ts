@@ -11,11 +11,13 @@ import { isMacPlatform } from '../../input/platform';
 import { useInteractionDerivedState } from './useInteractionDerivedState';
 import { deriveStageView, type StageView } from './stageView';
 import {
+  buttonBit,
   eventsOfLostRelease,
   eventsOfPointerMove,
   eventsOfPointerUp,
   followsPointer,
   placeOnCanvas,
+  rightPressedDuringGesture,
   sampleAt,
   type WindowPointer,
 } from './windowPointer';
@@ -52,7 +54,6 @@ const pointerOf = (event: PointerEvent): WindowPointer => ({
   clientY: event.clientY,
   buttons: event.buttons,
   isPrimary: event.isPrimary,
-  overDisabledControl: event.target instanceof Element && event.target.matches(':disabled'),
   mods: modifiersOf(event, isMacPlatform()),
 });
 
@@ -75,9 +76,11 @@ export function useCanvasInteraction({
   // render: a layout effect keeps them current, so a press right after a
   // selection change sees it.
   const inputsRef = useRef<MachineInputs | null>(null);
-  // The page's presses so far (press.serial), and the buttons the last
-  // pointer event held: a move that lets one of them go is a button's release.
-  const pointerRef = useRef({ serial: 0, buttons: 0 });
+  // The page's presses so far (press.serial); the buttons the last pointer
+  // event held and the bit of the button that pressed: a move that lets that
+  // one go is the gesture's release (B9); and whether a right button pressed
+  // during the gesture still owes its context menu.
+  const pointerRef = useRef({ serial: 0, buttons: 0, ownBit: 1, holdMenu: false });
 
   // The two memos: the scene keeps its identity while the document and the
   // selection do, and the view while the scene and the machine's state do.
@@ -110,6 +113,7 @@ export function useCanvasInteraction({
     const ctx = inputsRef.current?.ctx;
     if (!ctx) return;
     pointerRef.current.buttons = nativeEvent.buttons;
+    pointerRef.current.ownBit = buttonBit(nativeEvent.button);
     dispatch({
       type: 'press',
       target,
@@ -136,7 +140,9 @@ export function useCanvasInteraction({
     const held = pointerRef.current.buttons;
     pointerRef.current.buttons = event.buttons;
     const machine = read();
-    const events = eventsOfPointerMove(machine, held, pointerOf(event), place());
+    const pointer = pointerOf(event);
+    if (rightPressedDuringGesture(machine, held, pointer)) pointerRef.current.holdMenu = true;
+    const events = eventsOfPointerMove(machine, held, pointerRef.current.ownBit, pointer, place());
     if (machine.gesture.kind === 'pan' && events[0]?.type === 'move') {
       event.preventDefault();
     }
@@ -154,6 +160,16 @@ export function useCanvasInteraction({
   const handleLostRelease = useEffectEvent(() => {
     const machine = read();
     if (followsPointer(machine)) dispatchAll(eventsOfLostRelease(machine));
+  });
+
+  // B9: the context menu of a right button pressed during a gesture is held
+  // back on the canvas, whenever the browser opens it (at the press, or at the
+  // release, as on Windows).
+  const handleContextMenu = useEffectEvent((event: MouseEvent) => {
+    if (pointerRef.current.holdMenu && event.target === stageRef.current?.getCanvasElement()) {
+      event.preventDefault();
+    }
+    pointerRef.current.holdMenu = false;
   });
 
   // Escape: crop mode's. step decides whether it is crop's (consumed); a text
@@ -183,16 +199,19 @@ export function useCanvasInteraction({
     // the canvas or off it, breaks their double-click (press.serial).
     const countPress = () => {
       pointerRef.current.serial += 1;
+      pointerRef.current.holdMenu = false;
     };
     const onPointerMove = (event: PointerEvent) => handlePointerMove(event);
     const onPointerUp = (event: PointerEvent) => handlePointerUp(event);
     const onLostRelease = () => handleLostRelease();
     const onKeyDown = (event: KeyboardEvent) => handleKeyDown(event);
+    const onContextMenu = (event: MouseEvent) => handleContextMenu(event);
     window.addEventListener('pointerdown', countPress, true);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onLostRelease);
     window.addEventListener('blur', onLostRelease);
+    window.addEventListener('contextmenu', onContextMenu);
     window.document.addEventListener('keydown', onKeyDown, true);
     return () => {
       window.removeEventListener('pointerdown', countPress, true);
@@ -200,6 +219,7 @@ export function useCanvasInteraction({
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onLostRelease);
       window.removeEventListener('blur', onLostRelease);
+      window.removeEventListener('contextmenu', onContextMenu);
       window.document.removeEventListener('keydown', onKeyDown, true);
     };
     // Not the effect-event handlers: they are not dependencies.
