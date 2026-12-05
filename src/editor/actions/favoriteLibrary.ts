@@ -1,4 +1,5 @@
 import { isLineItem } from '../document/polygonVertices';
+import { parseRichText } from '../document/richText';
 import {
   cloneCanvasNode,
   DUPLICATE_ITEM_OFFSET,
@@ -8,8 +9,9 @@ import {
 import type { CanvasNode } from '../document/documentTypes';
 import type { StoredFavorite } from '../persistence/favoriteLibraryService';
 
+/** The words a text shows, as one line: its markup tags are not part of its name. */
 function normalizeFavoriteTextContent(text: string): string {
-  const compactText = text.trim().replace(/\s+/g, ' ');
+  const compactText = parseRichText(text).plain.trim().replace(/\s+/g, ' ');
   if (!compactText) {
     return 'Empty text';
   }
