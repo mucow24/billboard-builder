@@ -8,8 +8,9 @@ import { CanvasSource, Texture } from 'pixi.js';
  * `useGradientStrips`, which unloads them rather than destroys them (Pixi's
  * pooled mask filter keeps the last one), and gradients' colour strips by
  * `useColourStrips`. Pixi's texts own theirs, decoded images the image store,
- * and the checkerboard tile lives as long as the page. Nothing else destroys a
- * texture.
+ * the one picture of a text's layers below 100% `showCombined`
+ * (`combinedTextPicture.ts`), and the checkerboard tile lives as long as the
+ * page. Nothing else destroys a texture.
  *
  * Each canvas gets a texture of its own, not one from `Texture.from`'s global
  * cache, which would keep it alive after its item is gone.
