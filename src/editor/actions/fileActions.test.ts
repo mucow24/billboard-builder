@@ -407,8 +407,18 @@ describe('Copy to clipboard', () => {
     expect(copied).toBeInstanceOf(Promise);
   });
 
+  it("gives B45's message when the canvas has not drawn the change in time, not the clipboard's", async () => {
+    const notDrawn = new Error('The canvas has not drawn the latest change yet. Try again in a moment.');
+    openInEditor({ ...createDefaultProjectDocument(), name: 'banner' });
+
+    expect(await copyPngToClipboard(rendererHandle(() => Promise.reject(notDrawn)))).toBe(false);
+    expect(errorMessage()).toBe(`Failed to copy to clipboard: ${notDrawn.message}`);
+  });
+
   it('says what the browser said when it refuses the write itself', async () => {
-    writePngToClipboardMock.mockRejectedValueOnce(new DOMException('Write permission denied.', 'NotAllowedError'));
+    // A browser's DOMException is an Error there; jsdom's is not.
+    const refused = Object.assign(new Error('Write permission denied.'), { name: 'NotAllowedError' });
+    writePngToClipboardMock.mockRejectedValueOnce(refused);
     openInEditor({ ...createDefaultProjectDocument(), name: 'banner' });
 
     expect(await copyPngToClipboard(rendererHandle(async () => 'data:image/png;base64,abc'))).toBe(false);

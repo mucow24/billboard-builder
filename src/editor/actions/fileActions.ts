@@ -161,15 +161,27 @@ export async function copyPngToClipboard(handle: CanvasPngSource | null): Promis
     return false;
   }
   clearError();
-  try {
+  // The write starts now, in the click, with the picture to come (B46): a
+  // browser may refuse a clipboard write that starts seconds after the click,
+  // and the picture waits for fonts, images and the canvas. When no picture
+  // comes, what to answer, and the error to show unless one was shown already.
+  let noPicture: { result: boolean; error?: unknown } | undefined;
+  const picture = (async () => {
     const fonts = await fontsIn('copy the PNG');
-    if (!fonts) return false;
-    const png = await canvasPng(handle, fonts.waited, () => copyPngToClipboard(handle));
-    if (typeof png === 'boolean') return png;
-    await writePngToClipboard(png);
+    const png = fonts && (await canvasPng(handle, fonts.waited, () => copyPngToClipboard(handle)));
+    if (typeof png === 'string') return png;
+    noPicture = { result: png === true };
+    throw new Error('No picture to copy.');
+  })().catch((error: unknown) => {
+    noPicture ??= { result: false, error };
+    throw error;
+  });
+  try {
+    await writePngToClipboard(picture);
     return true;
   } catch (error) {
-    reportError(`Failed to copy to clipboard: ${getErrorMessage(error, 'Unknown error.')}`);
+    if (noPicture && !('error' in noPicture)) return noPicture.result;
+    reportError(`Failed to copy to clipboard: ${getErrorMessage(noPicture?.error ?? error, 'Unknown error.')}`);
     return false;
   }
 }

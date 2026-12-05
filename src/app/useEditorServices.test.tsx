@@ -371,7 +371,8 @@ describe('useEditorServices', () => {
     expect(clipboardNoHandle).toBe(false);
     expect(clipboardOk).toBe(true);
     expect(mockCopyPngToClipboard).toHaveBeenCalledOnce();
-    expect(mockCopyPngToClipboard).toHaveBeenCalledWith('data:image/png;base64,stage');
+    // The clipboard is handed a promise of the picture, in the click (B46).
+    await expect(mockCopyPngToClipboard.mock.calls[0][0]).resolves.toBe('data:image/png;base64,stage');
 
     mockCopyPngToClipboard.mockRejectedValueOnce(new Error('clipboard nope'));
     let clipboardFailed: boolean | undefined;
