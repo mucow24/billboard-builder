@@ -5,7 +5,7 @@ import { createImageFixture, createProjectDocument, createRectangleFixture } fro
 import { openFreshEditor } from './support/startup';
 import { clickItem, doubleClickItem, flushCanvasFrames, pressSelectedItem } from './support/canvas';
 import { openPropertiesTab, selectTool } from './support/panels';
-import { uploadProject } from './support/files';
+import { saveAndReadProject, uploadProject } from './support/files';
 import { canvasPointToPage, readState } from './support/harness';
 
 // A second mouse button pressed or released while a gesture runs (a chord),
@@ -231,14 +231,8 @@ test.describe('chorded mouse buttons', () => {
     expect(after.x).toBe(moved.x);
   });
 
-  // B9's consequence over a disabled control (accepted by the planning
-  // session): the drag's own button coming up there, while another is held,
-  // arrives as a pointermove that lets its bit go, so the drag ends there and
-  // is written. Measured: the write enables Reset crop, and Chromium then
-  // sends the left button's click to it (the button of the last mousedown,
-  // the right one's), so the crop is reset at once; one undo gives the drag's
-  // own result back (B37 in the bug list).
-  test('a crop drag ends when its own button comes up over the disabled Reset crop while the right is held (B9)', async ({ page }) => {
+  /** A left drag of crop mode's picture, held over the disabled Reset crop with the right button pressed there. */
+  async function cropDragHeldOverResetCrop(page: Page) {
     const image = createImageFixture({
       id: 'chord-image',
       x: 280,
@@ -274,24 +268,60 @@ test.describe('chorded mouse buttons', () => {
     await flushCanvasFrames(page);
     const atLeftRelease = (await readState(page)).cropSession!.fullImageItem.x;
     expect(atLeftRelease).toBeGreaterThan(before + 100);
+    return { resetCrop, before, atLeftRelease, over };
+  }
 
-    // The left comes up over the control, the right still held: the drag
-    // ends there, and its click resets the crop it has just written.
+  const pictureX = async (page: Page) => (await readState(page)).cropSession!.fullImageItem.x;
+
+  // B9's consequence over a disabled control (accepted by the planning
+  // session): the drag's own button coming up there, while another is held,
+  // arrives as a pointermove that lets its bit go, so the drag ends there and
+  // is written. That write enables Reset crop, and Chromium sends the left's
+  // click to it (the control of the last mousedown, the right's): the
+  // release that ends a gesture activates nothing (B37, fixed).
+  test('a crop drag ends where its own button comes up over Reset crop while the right is held, and the release activates nothing (B9)', async ({ page }) => {
+    const { resetCrop, atLeftRelease, over } = await cropDragHeldOverResetCrop(page);
     await page.mouse.up();
     await flushCanvasFrames(page);
-    expect((await readState(page)).cropSession!.fullImageItem.x).toBe(before);
-    await expect(resetCrop).toBeDisabled();
+    expect(await pictureX(page)).toBe(atLeftRelease);
+    await expect(resetCrop).toBeEnabled();
 
     // Ended: neither a move nor the right's release changes anything.
     await page.mouse.move(over.x - 40, over.y, { steps: 4 });
     await page.mouse.up({ button: 'right' });
     await flushCanvasFrames(page);
-    expect((await readState(page)).cropSession!.fullImageItem.x).toBe(before);
+    expect(await pictureX(page)).toBe(atLeftRelease);
+  });
 
-    // One undo takes the reset back: the drag was written where the left came up.
-    await page.keyboard.press('Control+z');
+  test('a click on Reset crop straight after a drag ended over it resets the crop', async ({ page }) => {
+    const { resetCrop, before } = await cropDragHeldOverResetCrop(page);
+    await page.mouse.up();
+    await page.mouse.up({ button: 'right' });
+    await resetCrop.click({ timeout: 3000 });
     await flushCanvasFrames(page);
-    expect((await readState(page)).cropSession!.fullImageItem.x).toBe(atLeftRelease);
-    await expect(resetCrop).toBeEnabled();
+    expect(await pictureX(page)).toBe(before);
+    await expect(resetCrop).toBeDisabled();
+  });
+
+  test('a drag released over an enabled toolbar button does not press it', async ({ page }) => {
+    const bottom = createRectangleFixture({ id: 'bottom-rect', x: 120, y: 140, width: 200, height: 150 });
+    const top = createRectangleFixture({ id: 'top-rect', x: 600, y: 300, width: 200, height: 150 });
+    await openFreshEditor(page);
+    await uploadProject(page, createProjectDocument([bottom, top]), 'chord-toolbar.json');
+    await clickItem(page, 'bottom-rect');
+    await page.waitForTimeout(450);
+    const moveToTop = page.getByRole('button', { name: /^Move to top/ });
+    await expect(moveToTop).toBeEnabled();
+    const button = (await moveToTop.boundingBox())!;
+    const grab = await canvasPointToPage(page, await pressSelectedItem(page, 'bottom-rect'));
+    const yBefore = (await documentBox(page)).y;
+    await moveBy(page, grab, 30, 0);
+    await page.mouse.move(Math.round(button.x + button.width / 2), Math.round(button.y + button.height / 2), { steps: 12 });
+    await page.mouse.up();
+    await flushCanvasFrames(page);
+
+    expect((await documentBox(page)).y).toBeLessThan(yBefore);
+    const nodes = (await saveAndReadProject(page)).nodes as unknown as { id: string }[];
+    expect(nodes.map((node) => node.id)).toEqual(['bottom-rect', 'top-rect']);
   });
 });

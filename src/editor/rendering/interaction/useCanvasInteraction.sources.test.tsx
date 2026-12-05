@@ -197,6 +197,56 @@ describe('useCanvasInteraction: listeners and event sources', () => {
     expect(result.current.view.cropMode).toBeNull();
   });
 
+  // B37: the release that ends a gesture activates no control. Only the click
+  // the browser derives from it, in the same task: not one after a press, nor
+  // one in a later task.
+  it('stops the click of the release that ended a gesture, and no later click', async () => {
+    const rect = createRectangleItem({ id: 'rect', x: 0, y: 0, width: 100, height: 100 });
+    const params = createHookParams({ document: createDocument([rect]), stageRef: bigStage().ref });
+    const { result } = renderHook(() => useHookOn(params));
+    const button = document.body.appendChild(document.createElement('button'));
+    const onClick = vi.fn();
+    button.addEventListener('click', onClick);
+    const drag = () => {
+      act(() => countedPress(result.current.press, { kind: 'canvas', surface: true }, { x: 40, y: 40 }, leftDown()));
+      act(() => pointerMove({ x: 90, y: 90 }, 1, NO_KEYS));
+      act(() => pointerUp({ x: 90, y: 90 }, NO_KEYS));
+    };
+    try {
+      drag();
+      expect(button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))).toBe(false);
+      expect(onClick).not.toHaveBeenCalled();
+      button.click();
+      expect(onClick).toHaveBeenCalledTimes(1);
+
+      drag();
+      act(() => {
+        window.dispatchEvent(new Event('pointerdown'));
+      });
+      button.click();
+      expect(onClick).toHaveBeenCalledTimes(2);
+
+      drag();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      button.click();
+      expect(onClick).toHaveBeenCalledTimes(3);
+
+      // A press on an item is kept for a double-click after its release; a
+      // release elsewhere while it is kept ends no gesture, so its click is heard.
+      act(() => countedPress(result.current.press, { kind: 'item', itemId: 'rect', nodeId: 'rect' }, { x: 40, y: 40 }, leftDown()));
+      act(() => pointerUp({ x: 40, y: 40 }, NO_KEYS));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      act(() => {
+        window.dispatchEvent(new Event('pointerdown'));
+      });
+      act(() => pointerUp({ x: 40, y: 40 }, NO_KEYS));
+      button.click();
+      expect(onClick).toHaveBeenCalledTimes(4);
+    } finally {
+      button.remove();
+    }
+  });
+
   describe('live marquee selection', () => {
     // Drives the hook the way the editor does: the selection the hook is
     // handed follows whatever it last asked to select.

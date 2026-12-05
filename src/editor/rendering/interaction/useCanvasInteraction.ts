@@ -81,8 +81,9 @@ export function useCanvasInteraction({
   // The page's presses so far (press.serial); the buttons the last pointer
   // event held and the bit of the button that pressed: a move that lets that
   // one go is the gesture's release (B9); and whether a right button pressed
-  // during the gesture still owes its context menu.
-  const pointerRef = useRef({ serial: 0, buttons: 0, own: { bit: 1, pointer: null as PressingPointer }, holdMenu: false });
+  // during the gesture still owes its context menu; and whether the release
+  // that just ended a gesture still owes the browser's click.
+  const pointerRef = useRef({ serial: 0, buttons: 0, own: { bit: 1, pointer: null as PressingPointer }, holdMenu: false, swallowClick: false });
 
   // The two memos: the scene keeps its identity while the document and the
   // selection do, and the view while the scene and the machine's state do.
@@ -138,7 +139,20 @@ export function useCanvasInteraction({
     const rect = stageRef.current?.getCanvasElement()?.getBoundingClientRect() ?? null;
     return placeOnCanvas(rect, inputsRef.current?.ctx.viewport ?? viewport, Date.now());
   };
-  const dispatchAll = (events: GestureEvent[]) => events.forEach((event) => dispatch(event));
+  const dispatchAll = (events: GestureEvent[]) => {
+    // The release that ends a gesture activates no control (B37): the click
+    // the browser derives from it comes in the same task, so the swallow
+    // lasts until the next task or the next press. A release with no gesture
+    // under way (a double-click's first press kept) ends nothing.
+    const ends = read().gesture.kind !== 'idle' && events.some((event) => event.type === 'release');
+    events.forEach((event) => dispatch(event));
+    if (ends) {
+      pointerRef.current.swallowClick = true;
+      setTimeout(() => {
+        pointerRef.current.swallowClick = false;
+      }, 0);
+    }
+  };
 
   const handlePointerMove = useEffectEvent((event: PointerEvent) => {
     const held = pointerRef.current.buttons;
@@ -179,6 +193,16 @@ export function useCanvasInteraction({
     pointerRef.current.holdMenu = false;
   });
 
+  // That click is stopped before anything hears it, except on the canvas,
+  // which has no click of its own to activate.
+  const handleClick = useEffectEvent((event: MouseEvent) => {
+    if (pointerRef.current.swallowClick && event.target !== stageRef.current?.getCanvasElement()) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    pointerRef.current.swallowClick = false;
+  });
+
   // Escape: crop mode's. step decides whether it is crop's (consumed); a text
   // field keeps its own Escape, and an open popover, menu or dialog takes it
   // first, whichever listener runs first: the stack was not empty when the
@@ -207,13 +231,18 @@ export function useCanvasInteraction({
     const countPress = () => {
       pointerRef.current.serial += 1;
       pointerRef.current.holdMenu = false;
+      pointerRef.current.swallowClick = false;
     };
     const onPointerMove = (event: PointerEvent) => handlePointerMove(event);
     const onPointerUp = (event: PointerEvent) => handlePointerUp(event);
     const onLostRelease = (event: Event) => handleLostRelease(event);
     const onKeyDown = (event: KeyboardEvent) => handleKeyDown(event);
     const onContextMenu = (event: MouseEvent) => handleContextMenu(event);
+    const onClick = (event: MouseEvent) => handleClick(event);
     window.addEventListener('pointerdown', countPress, true);
+    // Capture phase: the click must stop before the control's own listener.
+    window.addEventListener('click', onClick, true);
+    window.addEventListener('auxclick', onClick, true);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onLostRelease);
@@ -222,6 +251,8 @@ export function useCanvasInteraction({
     window.document.addEventListener('keydown', onKeyDown, true);
     return () => {
       window.removeEventListener('pointerdown', countPress, true);
+      window.removeEventListener('click', onClick, true);
+      window.removeEventListener('auxclick', onClick, true);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onLostRelease);

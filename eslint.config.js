@@ -85,7 +85,7 @@ export const windowCaptureListenerDebt = [
   'src/editor/state/useHistoryInteraction.ts', // Stays: a slider or wheel drag ends its undo step wherever the pointer is let go, even where a handler stops the release.
   'src/editor/rendering/stage/testHarness/canvasTestApi.ts', // Stays, test only: mirrors held modifiers and buttons for the in-page test API, which only the test harness mounts (under __BB_TEST_HARNESS__).
   'src/editor/rendering/stage/testHarness/TestHarness.tsx', // Stays, test only: notes the node a press lands on before the scene handles it; mounted only under __BB_TEST_HARNESS__.
-  'src/editor/rendering/interaction/useCanvasInteraction.ts', // Stays (decision D2 of PR 13b): the press counter (press.serial) must see a press before Pixi does. Its pointer listeners are bubble-phase: nothing in src stops a pointermove, pointerup or pointercancel before the window.
+  'src/editor/rendering/interaction/useCanvasInteraction.ts', // Stays (decision D2 of PR 13b): the press counter (press.serial) must see a press before Pixi does, and the click the browser derives from the release that ended a gesture must be stopped before the control under it hears it (B37). Its pointer listeners are bubble-phase: nothing in src stops a pointermove, pointerup or pointercancel before the window.
 ];
 
 // The third argument as `true`, as `{ capture: true }`, or as `{ capture }`
