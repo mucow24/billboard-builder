@@ -213,15 +213,23 @@ async function storeInLibrary(
  * that worked. Nothing of ours is shown: Chromium decides silently, Firefox
  * asks the user, who has just chosen to keep something. A browser without the
  * request, or one that turns it down, changes nothing.
+ *
+ * It runs inside the save, whose failure is reported: nothing it does may
+ * throw, not even a `persist` that throws at once or returns no promise (a
+ * conforming one cannot, but a shim can).
  */
 function askToKeepStorage() {
   if (useDocumentLibrarySession.getState().storageKeepAsked) {
     return;
   }
   useDocumentLibrarySession.setState({ storageKeepAsked: true });
-  // Older browsers, and insecure origins, have no `navigator.storage`.
-  const storage = (navigator as { storage?: Partial<StorageManager> }).storage;
-  storage?.persist?.().catch(() => {});
+  try {
+    // Older browsers, and insecure origins, have no `navigator.storage`.
+    const storage = (navigator as { storage?: Partial<StorageManager> }).storage;
+    Promise.resolve(storage?.persist?.()).catch(() => {});
+  } catch {
+    // Not asked: the storage is kept as it would have been without the request.
+  }
 }
 
 /** The fonts the editor has, which it corrects a document's references against. */

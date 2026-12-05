@@ -316,6 +316,29 @@ describe('documentLibrary', () => {
         expect(await save(result)).toBe(true);
         expect(result.current.state.hasUnsavedChanges).toBe(false);
       });
+
+      // A conforming `persist()` cannot throw (WebIDL turns that into a
+      // rejected promise), but a shim can, or return no promise at all.
+      it('saves as before where the request throws at once, or returns no promise', async () => {
+        const { result } = libraryHarness();
+        persist.mockImplementationOnce(() => {
+          throw new Error('not a conforming persist()');
+        });
+        addRectangle('first');
+
+        expect(await save(result)).toBe(true);
+        expect(persist).toHaveBeenCalledTimes(1);
+        expect(errorMessage()).toBeNull();
+        expect(result.current.state.hasUnsavedChanges).toBe(false);
+
+        resetDocumentLibrarySession();
+        persist.mockImplementationOnce(() => true as unknown as Promise<boolean>);
+        addRectangle('second');
+        expect(await save(result)).toBe(true);
+        expect(persist).toHaveBeenCalledTimes(2);
+        expect(errorMessage()).toBeNull();
+        expect(result.current.state.hasUnsavedChanges).toBe(false);
+      });
     });
 
     it('is busy while the save is under way and ignores a second request meanwhile', async () => {
