@@ -49,6 +49,10 @@ function pixiDropShadowOf(item: TextCanvasItem) {
     : undefined;
 }
 
+/** Whether a text item is drawn in layers laid over each other: with an outline or a drop shadow. */
+export const hasOutlineOrShadow = (item: TextCanvasItem): boolean =>
+  textStrokeOf(item) !== null || pixiDropShadowOf(item) !== undefined;
+
 /**
  * The font of a text item as Pixi's text style has it: `item` itself, or `item`
  * in the style of one of its rich text runs.
