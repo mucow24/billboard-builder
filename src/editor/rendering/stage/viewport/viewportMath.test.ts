@@ -10,7 +10,6 @@ import {
   getFitArea,
   MIN_FIT_AREA_HEIGHT,
   MIN_FIT_AREA_WIDTH,
-  rectFromCorners,
   snapZoomStepToSeamFriendlyStep,
   snapZoomToSeamFriendlyStep,
   stepZoomFromHud,
@@ -148,15 +147,6 @@ describe('viewportMath', () => {
 
     expect(fitRectToArea({ x: 0, y: 0, width: 100, height: 0 }, area, 1).zoom).toBe(10);
     expect(fitRectToArea({ x: 0, y: 0, width: 0, height: 0 }, area, 1).zoom).toBe(16);
-  });
-
-  it('spans a rect between two corners in any order', () => {
-    expect(rectFromCorners({ x: 300, y: 50 }, { x: 100, y: 250 })).toEqual({
-      left: 100,
-      top: 50,
-      width: 200,
-      height: 200,
-    });
   });
 
   it('converts points between viewport and canvas spaces', () => {

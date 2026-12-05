@@ -42,6 +42,15 @@ describe('listenForUncaughtErrors', () => {
     expect(useAppStatus.getState().uncaughtError).toBeNull();
   });
 
+  // B33: a chunk that did not download (Pixi's renderer as the canvas starts) needs a reload.
+  it('takes a failed download of a chunk to the banner that offers Reload', () => {
+    const failed = 'Failed to fetch dynamically imported module: http://localhost/assets/WebGLRenderer-x.js';
+    window.dispatchEvent(rejection(new TypeError(failed)));
+
+    expect(useAppStatus.getState().uncaughtError).toBe(failed);
+    expect(useAppStatus.getState().errorMessage).toBeNull();
+  });
+
   it('stops listening', () => {
     stop();
     window.dispatchEvent(rejection(new Error('write failed')));

@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
+  createGroupedProjectDocument,
   createProjectDocument,
   createRectangleFixture,
   createSimpleGroupFixture,
@@ -23,6 +24,16 @@ interface CanvasBox {
 /** The node the hover outline is drawn around, or null without an outline. */
 function hoverOutline(page: Page) {
   return page.getByTestId('canvas-stage-root').getAttribute('data-hover-outline');
+}
+
+/** What the hover outline points out: the item under the canvas pointer, or a hovered Layers row's node. */
+function hoverSource(page: Page) {
+  return page.getByTestId('canvas-stage-root').getAttribute('data-hover-source');
+}
+
+/** The node the canvas pointer's hover outline is drawn around, or null. */
+async function canvasHoverOutline(page: Page) {
+  return (await hoverSource(page)) === 'canvas' ? hoverOutline(page) : null;
 }
 
 /**
@@ -174,7 +185,9 @@ test.describe('canvas hover outline', () => {
     await zoomInput.press('Enter');
     await expect.poll(async () => (await readState(page)).viewport.zoom).toBe(3);
 
-    // The outline as it stands once every event so far has been handled.
+    // The outline the canvas pointer draws, as it stands once every event so
+    // far has been handled. A Layers row under the pointer outlines its own
+    // node (HO-11), which is not what this test is about.
     const settledHoverOutline = async () => {
       await page.evaluate(
         () =>
@@ -182,7 +195,7 @@ test.describe('canvas hover outline', () => {
             requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => resolve(), 0))),
           ),
       );
-      return hoverOutline(page);
+      return canvasHoverOutline(page);
     };
     const [rectTopLeft, rectBottomRight] = await canvasPointsToPage(page, [
       { x: 0, y: 0 },
@@ -234,10 +247,70 @@ test.describe('canvas hover outline', () => {
       ),
     ).toBe(true);
     await page.mouse.move(barePoint.x, barePoint.y, { steps: 4 });
-    await expect.poll(() => hoverOutline(page)).toBe('fill-rect');
+    await expect.poll(() => canvasHoverOutline(page)).toBe('fill-rect');
     await page.mouse.move(rowCentre.x, rowCentre.y, { steps: 4 });
-    await expect.poll(() => hoverOutline(page)).toBeNull();
+    await expect.poll(() => canvasHoverOutline(page)).toBeNull();
     await page.mouse.move(toolbarPoint.x, toolbarPoint.y, { steps: 8 });
     expect(await settledHoverOutline()).toBeNull();
+  });
+});
+
+test.describe('Layers row hover outline', () => {
+  test('HO-11 HO-12 HO-13 a Layers row under the pointer outlines its node on the canvas', async ({ page }) => {
+    // The group's items: group-rect-1 (140,160 140x80) and group-rect-2
+    // (340,220 120x72). A text box and a locked one below them.
+    const groupBox = { x: 140, y: 160, width: 320, height: 132 };
+    const secondRectBox = { x: 340, y: 220, width: 120, height: 72 };
+    const soloBox = { x: 100, y: 500, width: 300, height: 100 };
+    const lockedBox = { x: 500, y: 500, width: 300, height: 100 };
+    const group = createSimpleGroupFixture().nodes[0];
+    const solo = createTextFixture({ id: 'solo-text', ...soloBox, text: 'S' });
+    const locked = createTextFixture({ id: 'locked-text', ...lockedBox, text: 'K', locked: true });
+    await openFreshEditor(page);
+    await uploadProject(page, createGroupedProjectDocument([group, solo, locked]), 'layers-hover.json');
+    await openLayersTab(page);
+    const blankCanvasPoint = async () => (await canvasPointsToPage(page, [{ x: 900, y: 900 }]))[0];
+    const moveToBlankCanvas = async () => {
+      const point = await blankCanvasPoint();
+      await page.mouse.move(point.x, point.y, { steps: 4 });
+    };
+    const hoverRow = (nodeId: string) => page.getByTestId(`layers-row-${nodeId}`).hover();
+    await moveToBlankCanvas();
+    await expect.poll(() => hoverOutline(page)).toBeNull();
+    await expectNoOutlineDrawn(page, soloBox);
+
+    // HO-11: an item's row outlines the item, as the canvas pointer would;
+    // a locked item's too, though the canvas pointer passes through it.
+    await hoverRow('solo-text');
+    await expectOutlineDrawn(page, soloBox);
+    await expect.poll(() => hoverOutline(page)).toBe('solo-text');
+    expect(await hoverSource(page)).toBe('layers');
+    await expectNoOutlineDrawn(page, lockedBox);
+    await hoverRow('locked-text');
+    await expectOutlineDrawn(page, lockedBox);
+    await expect.poll(() => hoverOutline(page)).toBe('locked-text');
+    await expectNoOutlineDrawn(page, soloBox);
+
+    // HO-12: a group's row outlines the whole group; a child's row, the child
+    // alone (a click on that row selects the child).
+    await hoverRow('simple-group');
+    await expectOutlineDrawn(page, groupBox);
+    await expect.poll(() => hoverOutline(page)).toBe('simple-group');
+    await hoverRow('group-rect-2');
+    await expect.poll(() => hoverOutline(page)).toBe('group-rect-2');
+    await expectOutlineDrawn(page, secondRectBox);
+
+    // HO-13: off the rows, the outline goes; a selected node keeps its
+    // selection outline and gets no hover outline.
+    await moveToBlankCanvas();
+    await expect.poll(() => hoverOutline(page)).toBeNull();
+    await expectNoOutlineDrawn(page, groupBox);
+    await page.getByTestId('layers-row-select-solo-text').click();
+    await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['solo-text']);
+    await expect.poll(() => hoverOutline(page)).toBeNull();
+    await expectNoOutlineDrawn(page, soloBox);
+    await hoverRow('simple-group');
+    await expect.poll(() => hoverOutline(page)).toBe('simple-group');
+    await expectOutlineDrawn(page, groupBox);
   });
 });

@@ -19,11 +19,14 @@ import { getRenderBox } from '../../geometry/renderBox';
 
 // Snapping for a crop gesture, with its lines built as useCropSession builds
 // them at the press.
-function resizeSnap(baseItem: ImageCanvasItem, siblings: CanvasItem[], stageRect: SnapRect, threshold = SNAP_THRESHOLD): Snap {
-  return { candidates: buildCropResizeSnapCandidates(baseItem, siblings.map(getItemAABB), stageRect), threshold };
+function resizeSnap(baseItem: ImageCanvasItem, siblings: CanvasItem[], stageRect: SnapRect): Snap {
+  return {
+    candidates: buildCropResizeSnapCandidates(baseItem, siblings.map(getItemAABB), stageRect),
+    threshold: SNAP_THRESHOLD,
+  };
 }
 
-function panSnap(baseItem: ImageCanvasItem, siblings: CanvasItem[], stageRect: SnapRect, threshold = SNAP_THRESHOLD): Snap {
+function panSnap(baseItem: ImageCanvasItem, siblings: CanvasItem[], stageRect: SnapRect, threshold: number): Snap {
   return { candidates: buildCropPanSnapCandidates(baseItem, siblings.map(getItemAABB), stageRect), threshold };
 }
 
@@ -591,7 +594,7 @@ describe('image crop geometry', () => {
         baseItem: createCroppedItem(),
         pointerStart: { x: 40, y: 30 },
         pointer: { x: 167, y: 30 },
-        snap: panSnap(createCroppedItem(), [sibling], stageRect),
+        snap: panSnap(createCroppedItem(), [sibling], stageRect, SNAP_THRESHOLD),
       });
 
       expect(panned.guides).toEqual([{ orientation: 'vertical', position: 300 }]);
@@ -608,7 +611,7 @@ describe('image crop geometry', () => {
         baseItem: createCroppedItem(),
         pointerStart: { x: 40, y: 30 },
         pointer: { x: 57, y: 34 },
-        snap: panSnap(createCroppedItem(), [], stageRect),
+        snap: panSnap(createCroppedItem(), [], stageRect, SNAP_THRESHOLD),
       });
 
       expect(panned.guides.map((guide) => guide.orientation)).toEqual(['vertical', 'horizontal']);
@@ -623,7 +626,7 @@ describe('image crop geometry', () => {
         baseItem: createCroppedItem(),
         pointerStart: { x: 40, y: 30 },
         pointer: { x: 265, y: 30 },
-        snap: panSnap(createCroppedItem(), [], stageRect),
+        snap: panSnap(createCroppedItem(), [], stageRect, SNAP_THRESHOLD),
       });
 
       expect(panned.guides).toEqual([{ orientation: 'vertical', position: 400 }]);

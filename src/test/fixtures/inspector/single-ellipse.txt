@@ -28,6 +28,18 @@
     commit 25 to ellipse: {"strokeWidth":25}
     commit 50 to ellipse: {"strokeWidth":50}
     commit 100 to ellipse: {"strokeWidth":100}
+[arc] "Arc"
+  arcLength "Arc length" number
+    shows {"disabled":false,"mixed":false,"value":360}
+    settings {"digits":1,"max":360,"min":1,"slider":true,"step":1,"textMax":360,"textMin":0.1,"tooltip":"How much of the ellipse is drawn, in degrees, clockwise from 12 o'clock: 360 is the whole ellipse, 180 a half, 90 a quarter. Rotate the ellipse to move where the arc starts."}
+    commit 1 to ellipse: {"arcLength":1}
+    commit 180.5 to ellipse: {"arcLength":180.5}
+    commit 360 to ellipse: {"arcLength":360}
+  arcClosed "Closed" boolean
+    shows {"disabled":false,"mixed":false,"value":true}
+    settings {"tooltip":"Ticked, the arc is a wedge: filled, with its outline running back through the center. Unticked, only the curved edge is drawn, as a line with square-cut ends, and the ellipse has no fill."}
+    commit true to ellipse: {"arcClosed":true}
+    commit false to ellipse: {"arcClosed":false}
 [geometry] "Geometry"
   x "X" number
     shows {"disabled":false,"mixed":false,"value":200}

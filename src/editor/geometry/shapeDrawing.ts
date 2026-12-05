@@ -4,6 +4,7 @@ import type {
   PolygonCanvasItem,
   RectangleCanvasItem,
 } from '../document/documentTypes';
+import { isPartialArc } from '../document/ellipseArc';
 import { computeGradientEndpoints, type GradientEndpoints } from './gradientGeometry';
 import { computeNgonPoints } from './ngonGeometry';
 import { buildPolygonPathSegments, type PolygonPathSegment } from './polygonGeometry';
@@ -16,6 +17,9 @@ export type ShapeOutline =
   | { type: 'rect'; width: number; height: number }
   | { type: 'roundRect'; width: number; height: number; radius: number }
   | { type: 'ellipse'; rx: number; ry: number }
+  // Part of an ellipse (`ellipseArcPieces`): a wedge through the centre when
+  // closed, the curve alone when open.
+  | { type: 'ellipseArc'; rx: number; ry: number; arcLength: number; closed: boolean }
   | { type: 'path'; segments: PolygonPathSegment[] };
 
 /** A gradient runs from `from` to `to` along `line`, in the shape's own box. */
@@ -59,7 +63,11 @@ function outlineOf(item: ShapeItem): ShapeOutline | null {
         ? { type: 'roundRect', width: item.width, height: item.height, radius: item.cornerRadius }
         : { type: 'rect', width: item.width, height: item.height };
     case 'ellipse':
-      return { type: 'ellipse', rx: item.width / 2, ry: item.height / 2 };
+      // A whole ellipse, open or closed, is drawn as it always was; only its
+      // fill tells the two apart (`buildShapeDrawing`).
+      return isPartialArc(item)
+        ? { type: 'ellipseArc', rx: item.width / 2, ry: item.height / 2, arcLength: item.arcLength, closed: item.arcClosed }
+        : { type: 'ellipse', rx: item.width / 2, ry: item.height / 2 };
     case 'ngon': {
       const points = computeNgonPoints(item.width, item.height, item.sides);
       if (points.length === 0) return null;
@@ -94,12 +102,14 @@ function outlineOf(item: ShapeItem): ShapeOutline | null {
  * there (4 px for 200x8 with a 24 px stroke); rounded, it stays half a stroke
  * width from the outline, as in the SVG export. On a polygon round joins keep
  * thin corners clean, and a line's ends stay square-cut (the default butt
- * cap), stopping exactly at its first and last vertex.
+ * cap), stopping exactly at its first and last vertex. A wedge's round joins
+ * keep its centre corner within half a stroke width of the outline too, and
+ * an open arc, which is never filled, ends square-cut as a line does.
  */
 export function buildShapeDrawing(item: ShapeItem): ShapeDrawing | null {
   const outline = outlineOf(item);
   if (!outline) return null;
   const join = item.kind === 'ellipse' || item.kind === 'polygon' ? 'round' : 'miter';
-  const filled = item.kind !== 'polygon' || item.closed;
+  const filled = item.kind === 'polygon' ? item.closed : item.kind !== 'ellipse' || item.arcClosed;
   return { outline, fill: filled ? fillOf(item) : null, stroke: strokeOf(item, join) };
 }

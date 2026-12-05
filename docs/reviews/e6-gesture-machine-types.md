@@ -108,7 +108,7 @@ export type GestureEvent =
   | { type: 'move'; at: PointerSample; buttons: number; mods: Modifiers }
   | { type: 'release'; at: PointerSample | null; mods: Modifiers }  // null: no container (E8 only)
   | { type: 'cancel' }                       // blur, pointercancel, a no-button move with no container
-  | { type: 'key'; key: 'Escape'; inEditableField: boolean }       // E8b
+  | { type: 'key'; key: 'Escape'; inEditableField: boolean; heldElsewhere: boolean } // E8b; heldElsewhere after E8c
   | { type: 'context-changed' }              // E8b: dispatched as section 2 says
   // Transitional, each deleted when its source moves into step:
   | { type: 'begin'; gesture: InteractionSession | PendingClick | PendingMarquee | CropDrag } // E8a to E9
@@ -272,7 +272,7 @@ Rows:
 
 **Ending crop mode (E8b).** Three events end it, and each sets the gesture to idle without
 resolving a running crop drag:
-- Escape (`key`, crop not null, not `inEditableField`): when the document's item is an image other
+- Escape (`key`, crop not null, not `inEditableField`, not `heldElsewhere`): when the document's item is an image other
   than `originalItem` and its crop geometry differs from `originalItem`'s, field by field,
   `update-item(itemId, cropGeometry(originalItem))`; `consumed: true`; crop null
   (useCropSession.ts:201-216, 223-237).
@@ -282,6 +282,11 @@ resolving a running crop drag:
 - Image gone: context-changed rule 4.
 
 One row each, with a crop drag running. Outside crop mode `step` ignores Escape (`consumed: false`).
+It also ignores an Escape that a popover, a menu or a dialog takes (`heldElsewhere`, decided by Mike
+on 2026-12-04, built straight after E8c): the listener sets it when something was on the Escape stack
+as the key went down (`input/escapeStackOpen.ts`, written from the stack's effects) or the event is
+already `defaultPrevented`, so the menu closes first whichever listener runs first, and a second
+Escape leaves crop mode.
 The app's own Escape (editorShortcuts.ts:172-182) then selects the parent node, or clears the
 selection and sets the tool to select, which ends a create session through rule 1 (row above).
 
@@ -395,6 +400,7 @@ export const snapOff = (m: Modifiers) => m.ctrl;               // every kind; ro
 export const constrain = (m: Modifiers) => m.shift;            // square, axis lock, angle steps, aspect
 export const scaleContents = (m: Modifiers) => m.alt;          // corner resize only, never in crop mode
 export const cyclesSelection = (m: Modifiers, button: number) => m.alt && button === 0;
+export const togglesSelection = (m: Modifiers) => m.shift;    // a press on an item (E8c)
 
 interface InteractionSessionBase {
   kind: InteractionSession['kind']; pointerStart: Point; guides: GuideLine[];
@@ -564,11 +570,15 @@ makes it, with its pin.
 4. **A body-press drag starts from ctx's item (E8c).** Today `createDragSession` receives the item
    object Pixi handed in, which can be one render behind after a nudge or an undo. Targets carry ids,
    so `step` takes the document's item. A fix for the scene-lag case only. Pin:
-   `e2e/editor.scene-handler-lag.spec.ts` in the gate.
+   `e2e/editor.scene-handler-lag.spec.ts` in the gate. Two more of the same kind (planning session,
+   2026-12-04), each pinned by a row of `gesture.press.test.ts`: (a) a body press on an item the
+   document no longer has records the press and may Alt-cycle, but selects and drags nothing;
+   (b) `item-double-press` reads hidden and locked from the document's item.
 5. **`onToggleSelectNode` is required on the hook (E8c).** Today, without it, a Shift press on a
    selected item starts a plain drag and on an unselected one a pickup (hook:1118, 1139, 1150).
    The app always passes it (CanvasStage.tsx:162). This needs one edit to the hook test before E9:
-   `createHookParamsBase` (hook test 138) passes `vi.fn()` instead of `undefined`. No test presses
+   `createHookParamsBase` (hook test 138) passes `vi.fn()` instead of `undefined`. The four other
+   tests that call the hook pass a callback too (pr-13b.md, E8c commit 2). No test presses
    an item with Shift without the callback (the three Shift tests without it use the marquee or
    `beginDrag`). Pin: typecheck, and the hook test's shift-toggle tests pass.
 6. **A created item keeps one id for the whole gesture (E8a).** Today every create move mints a new

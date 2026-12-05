@@ -1,5 +1,6 @@
 import { FillGradient, Matrix, type Graphics, type Texture } from 'pixi.js';
 
+import { ellipseArcPieces } from '../../../geometry/ellipseArcGeometry';
 import { computeGradientTextureMatrix } from '../../../geometry/gradientGeometry';
 import type { ShapeDrawing, ShapeFill, ShapeOutline } from '../../../geometry/shapeDrawing';
 import { GRADIENT_TEXTURE_SIZE, gradientOptions } from './useGradientStrip';
@@ -28,6 +29,21 @@ function traceOutline(g: Graphics, outline: ShapeOutline): void {
     case 'ellipse':
       g.ellipse(outline.rx, outline.ry, outline.rx, outline.ry);
       return;
+    case 'ellipseArc': {
+      // Pixi's own elliptical arcs, which it cuts into a polygon once per
+      // redraw, as it does a whole ellipse.
+      const { rx, ry } = outline;
+      const { start, ends } = ellipseArcPieces(rx, ry, outline.arcLength);
+      if (outline.closed) {
+        g.moveTo(rx, ry);
+        g.lineTo(start.x, start.y);
+      } else {
+        g.moveTo(start.x, start.y);
+      }
+      for (const end of ends) g.arcToSvg(rx, ry, 0, 0, 1, end.x, end.y);
+      if (outline.closed) g.closePath();
+      return;
+    }
     case 'path':
       for (const segment of outline.segments) {
         switch (segment.type) {

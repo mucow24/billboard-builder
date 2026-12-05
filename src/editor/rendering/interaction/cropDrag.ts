@@ -20,14 +20,10 @@ import {
   panImageUnderCrop,
   resizeImageCrop,
 } from './imageCropGeometry';
-import { getShapeHandlePoints } from './interactionGeometry';
-import {
-  createResizeSession,
-  createRotateSession,
-  resolveInteractionSession,
-  type ResizeSession,
-  type RotateSession,
-} from './interactionSession';
+import { getShapeHandlePoints } from './solvers';
+import { createResizeSession, createRotateSession } from './createSession';
+import { resolveInteractionSession } from './resolveSession';
+import { type ResizeSession, type RotateSession } from './interactionSession';
 import { snapOff, type Modifiers } from './modifiers';
 
 /**
@@ -43,6 +39,8 @@ export interface CropMode {
   previewItem: ImageCanvasItem;
   /** The whole picture, of which the frame shows a part. */
   fullImageItem: ImageCanvasItem;
+  /** The document's item crop mode last followed: it follows the document again only when that changes. */
+  sourceItem: ImageCanvasItem;
 }
 
 /** A drag in crop mode. Each starts from `base`, the preview at the press. */
@@ -78,6 +76,7 @@ export function startCropMode(item: ImageCanvasItem): CropMode {
     originalItem: item,
     previewItem,
     fullImageItem: buildFullImageTransformItem(previewItem),
+    sourceItem: item,
   };
 }
 
@@ -196,7 +195,7 @@ export function cancelCropDrag(mode: CropMode, drag: CropDrag): CropMode {
  */
 export function cropFollowsDocument(mode: CropMode, documentItem: ImageCanvasItem): CropMode {
   const previewItem = bakeItemScale(documentItem);
-  return { ...mode, previewItem, fullImageItem: buildFullImageTransformItem(previewItem) };
+  return { ...mode, previewItem, fullImageItem: buildFullImageTransformItem(previewItem), sourceItem: documentItem };
 }
 
 /**
@@ -254,53 +253,4 @@ export function cropEscapeChanges(mode: CropMode, documentItem: CanvasItem | nul
     sameCrop(now.crop, original.crop) &&
     sameSourceTransform(now.sourceTransform, original.sourceTransform);
   return same ? null : original;
-}
-
-/**
- * TEMPORARY, until E9 ports the hook tests that read it: crop mode in the
- * shape the interaction hook returned before E7.
- */
-interface LegacyCropSession {
-  itemId: string;
-  originalItem: ImageCanvasItem;
-  previewItem: ImageCanvasItem;
-  fullImageItem: ImageCanvasItem;
-  crop: ImageCropRect;
-  activeInteraction:
-    | { kind: 'crop-resize'; handle: ResizeHandle; pointerOffset: Point; initialPreviewItem: ImageCanvasItem; snap: SnapCandidates }
-    | { kind: 'image-pan'; pointerStart: Point; initialPreviewItem: ImageCanvasItem; snap: SnapCandidates }
-    | { kind: 'full-resize'; resizeSession: ResizeSession; initialPreviewItem: ImageCanvasItem }
-    | { kind: 'full-rotate'; rotateSession: RotateSession; initialPreviewItem: ImageCanvasItem }
-    | null;
-}
-
-function legacyInteraction(drag: CropDrag | null): LegacyCropSession['activeInteraction'] {
-  if (!drag) return null;
-  switch (drag.kind) {
-    case 'crop-resize':
-      return {
-        kind: 'crop-resize',
-        handle: drag.handle,
-        pointerOffset: drag.pointerOffset,
-        initialPreviewItem: drag.base,
-        snap: drag.snap,
-      };
-    case 'crop-pan':
-      return { kind: 'image-pan', pointerStart: drag.pointerStart, initialPreviewItem: drag.base, snap: drag.snap };
-    case 'crop-image':
-      return drag.session.kind === 'rotate'
-        ? { kind: 'full-rotate', rotateSession: drag.session, initialPreviewItem: drag.base }
-        : { kind: 'full-resize', resizeSession: drag.session, initialPreviewItem: drag.base };
-  }
-}
-
-export function toLegacyCropSession(mode: CropMode, drag: CropDrag | null): LegacyCropSession {
-  return {
-    itemId: mode.itemId,
-    originalItem: mode.originalItem,
-    previewItem: mode.previewItem,
-    fullImageItem: mode.fullImageItem,
-    crop: mode.previewItem.crop,
-    activeInteraction: legacyInteraction(drag),
-  };
 }

@@ -66,7 +66,7 @@ export type TaggedLineAlignment = 'ink' | 'advance';
  * `'advance'`: by its advances alone, the rule before A5, under which centred
  * and right-aligned italic and script text sat up to 37.5 px (Arizonia at 48 px)
  * from its untagged place. The canvas and the SVG export both take line widths
- * from here, and the text rasteriser draws what the layout gives it, so changing
+ * from here (the canvas's tagged text through `layoutRichTextRuns`), so changing
  * this one value changes the placement everywhere.
  */
 const TAGGED_LINE_ALIGNMENT: TaggedLineAlignment = 'ink';

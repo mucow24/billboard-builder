@@ -1,30 +1,18 @@
 /**
- * What the interaction code and the app know of the stage: a pointer event as
- * the stage's handlers receive it, and the handle the stage gives its ref.
+ * What the interaction code and the app know of the stage: the handle the
+ * stage gives its ref, and what it exports.
  */
-
-/** A pointer event on the stage, as its handlers receive it. */
-export interface StagePointerEvent {
-  /** Pointer position in viewport (stage pixel) coordinates, where the stage knows it. */
-  viewportPointer: { x: number; y: number } | null;
-  /** The underlying browser event. */
-  nativeEvent: MouseEvent | WheelEvent;
-  /** Stop propagation within the stage's scene graph. */
-  stopPropagation(): void;
-  /** Whether the event hit the canvas surface or its backdrop, not an item. */
-  isCanvasSurface: boolean;
-}
 
 /** What to export: an area of the canvas, in canvas px, at a pixel ratio. */
 export interface StageExportOptions {
-  x?: number;
-  y?: number;
+  x: number;
+  y: number;
   contentWidth: number;
   contentHeight: number;
   pixelRatio: number;
-  mimeType?: string;
+  mimeType: string;
   /** The document has just changed: wait for the canvas to draw it before reading it. */
-  afterChange?: boolean;
+  afterChange: boolean;
 }
 
 /**

@@ -11,6 +11,7 @@ import {
   MAX_CANVAS_DIMENSION,
   MIN_LINE_STROKE_WIDTH,
 } from './documentDefaults';
+import { FULL_ARC_LENGTH, MIN_ARC_LENGTH } from './ellipseArc';
 import { normalizeImageAdjustments } from './imageAdjustments';
 import { keepIfSame } from './keepIdentity';
 import type {
@@ -498,12 +499,19 @@ function normalizeRectangle(item: FileRectangleItem, note: NoteClamped): Rectang
 }
 
 function normalizeEllipse(item: FileEllipseItem, note: NoteClamped): EllipseCanvasItem {
+  // A file saved before arcs has neither: a whole, closed ellipse.
+  const arcClosed = item.arcClosed !== false;
   return {
     ...normalizeBase(item, note, 'Ellipse'),
     ...normalizeGradientFill(item),
     kind: 'ellipse',
     stroke: item.stroke,
-    strokeWidth: clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0),
+    // An open ellipse is only its stroke, so, like a line's, it never goes to 0.
+    strokeWidth: arcClosed
+      ? clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0)
+      : clampLineStrokeWidth(item.strokeWidth, note),
+    arcLength: clampNoted(note, 'arcLength', item.arcLength, FULL_ARC_LENGTH, MIN_ARC_LENGTH, FULL_ARC_LENGTH),
+    arcClosed,
   };
 }
 

@@ -30,14 +30,11 @@ vi.mock(import('../actions/fileActions'), async (importOriginal) => ({
   saveToJson: vi.fn(),
 }));
 
-vi.mock('@uiw/react-color', async () => {
-  const actual =
-    await vi.importActual<typeof import('@uiw/react-color')>(
-      '@uiw/react-color',
-    );
+vi.mock(import('@uiw/react-color'), async (importOriginal) => {
+  const actual = await importOriginal();
   return {
     ...actual,
-    Wheel: ({
+    Wheel: (({
       onChange,
       ...props
     }: {
@@ -50,7 +47,7 @@ vi.mock('@uiw/react-color', async () => {
       >
         Mock wheel
       </button>
-    ),
+    )) as unknown as typeof actual.Wheel,
   };
 });
 

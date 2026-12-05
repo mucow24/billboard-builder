@@ -5,22 +5,11 @@ import type { CanvasItem } from '../../document/documentTypes';
 import { isLineItem } from '../../document/polygonVertices';
 
 import type { ResizeHandle } from '../../geometry/handles';
-import {
-  buildInteractionCommit,
-  createGroupDragSession,
-  createGroupResizeSession,
-  createGroupRotateSession,
-  currentSelectionSetSignature,
-  nextOwnedSelectionFrame,
-  ownedFrameForGroupCommit,
-  resolveInteractionSession,
-  selectionFrameFor,
-  type GroupDragSession,
-  type GroupResizeSession,
-  type GroupRotateSession,
-  type OwnedSelectionFrame,
-  type SelectionFrame,
-} from './interactionSession';
+import { buildInteractionCommit } from './commit';
+import { createGroupDragSession, createGroupResizeSession, createGroupRotateSession } from './createSession';
+import { currentSelectionSetSignature, nextOwnedSelectionFrame, ownedFrameForGroupCommit, selectionFrameFor, type OwnedSelectionFrame } from './selectionFrame';
+import { resolveInteractionSession } from './resolveSession';
+import { type GroupDragSession, type GroupResizeSession, type GroupRotateSession, type SelectionFrame } from './interactionSession';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 import { buildSnapCandidates } from '../../geometry/snapping';
 import { getItemAABB, getItemSelectionPoints, getSelectionRenderBounds } from './selectionGeometry';
@@ -44,7 +33,7 @@ function items(): CanvasItem[] {
   ];
 }
 
-function startResize(handle: ResizeHandle, press: Point, frame: SelectionFrame, selected = items()) {
+function startResize(handle: ResizeHandle, press: Point, frame: SelectionFrame, selected: CanvasItem[]) {
   const session = createGroupResizeSession(handle, press, {
     selectedItems: selected,
     snap: snapAmong([], canvasBounds),
@@ -56,7 +45,7 @@ function startResize(handle: ResizeHandle, press: Point, frame: SelectionFrame, 
 
 function commitAt(session: GroupResizeSession, modifiers: Modifiers, pointer: Point, selected: CanvasItem[]) {
   const resolved = resolveInteractionSession(session, pointer, modifiers, { zoom: 1 });
-  const commit = buildInteractionCommit(resolved, { nodes: selected, pointer, canvasBounds });
+  const commit = buildInteractionCommit(resolved, { nodes: selected, pointer, canvasBounds, zoom: 1 });
   if (commit.kind !== 'group' || !commit.selectionFrame) throw new Error('Expected a group commit.');
   return { resolved, commit, frame: commit.selectionFrame };
 }
@@ -66,7 +55,7 @@ describe('group resize keeps the offset between the press and the handle', () =>
 
   it('moves the corner by the pointer travel, not onto the pointer', () => {
     // The bottom-right handle is at (300,140); the press lands 8 px past it.
-    const { session, selected } = startResize('bottom-right', { x: 308, y: 148 }, upright);
+    const { session, selected } = startResize('bottom-right', { x: 308, y: 148 }, upright, items());
     const { frame, commit } = commitAt(session, NO_MODIFIERS, { x: 309, y: 148 }, selected);
 
     expect(frame.bounds.x).toBeCloseTo(100, 6);
@@ -79,7 +68,7 @@ describe('group resize keeps the offset between the press and the handle', () =>
   });
 
   it('changes nothing when the press is released where it landed', () => {
-    const { session, selected } = startResize('bottom-right', { x: 308, y: 148 }, upright);
+    const { session, selected } = startResize('bottom-right', { x: 308, y: 148 }, upright, items());
 
     // Before any move the frame drawn for the session is the frame grabbed.
     expect(session.currentPointer).toEqual({ x: 300, y: 140 });
@@ -98,7 +87,7 @@ describe('group resize keeps the offset between the press and the handle', () =>
 
   it('keeps the offset on a side handle and ignores travel across it', () => {
     // middle-right is at (300,120); the press is 3 px past it and 15 px above.
-    const { session, selected } = startResize('middle-right', { x: 303, y: 105 }, upright);
+    const { session, selected } = startResize('middle-right', { x: 303, y: 105 }, upright, items());
     const { frame } = commitAt(session, NO_MODIFIERS, { x: 313, y: 90 }, selected);
 
     expect(frame.bounds).toMatchObject({ x: 100, y: 100, height: 40 });
@@ -137,7 +126,7 @@ describe('group resize keeps the offset between the press and the handle', () =>
   it('holds the Shift ratio from the handle, not from the raw pointer', () => {
     // The pointer travels (+50,+10) from the press, which puts the handle on
     // (350,150): exactly on the 5:1 diagonal from the fixed corner (100,100).
-    const { session, selected } = startResize('bottom-right', { x: 308, y: 148 }, upright);
+    const { session, selected } = startResize('bottom-right', { x: 308, y: 148 }, upright, items());
     const { frame } = commitAt(session, { ...NO_MODIFIERS, shift: true }, { x: 358, y: 158 }, selected);
 
     expect(frame.bounds.width).toBeCloseTo(250, 6);
@@ -150,7 +139,7 @@ describe('group resize keeps the offset between the press and the handle', () =>
 // every-handle test of the grouped regressions). Those began each gesture
 // with the test API's begin* call, not a press on a drawn handle, and compared
 // the stage debug snapshot with frame maths of their own, so they needed no
-// GPU. Here the gestures run through the functions useCanvasInteractionSession
+// GPU. Here the gestures run through the functions useCanvasInteraction
 // calls, in its order, and the same checks read what that snapshot reported:
 // the frame and handles from buildStageDerivedState, the items as the session
 // previews them or the commit leaves them.
@@ -211,12 +200,14 @@ function selectAll(initialItems: CanvasItem[]) {
     const derived = buildStageDerivedState({
       activeTool: 'select',
       canvasBounds: STAGE,
-      renderedGroupBounds: getSelectionRenderBounds(rendered()),
-      renderedSelectedItems: rendered(),
-      renderedSelectionFrame: selectionFrame(),
-      selectedRenderedItem: null,
-      cropMode: null,
-      session,
+      view: {
+        renderedGroupBounds: getSelectionRenderBounds(rendered()),
+        renderedSelectedItems: rendered(),
+        renderedSelectionFrame: selectionFrame(),
+        selectedRenderedItem: null,
+        cropMode: null,
+        session,
+      },
       zoom: ZOOM,
       viewport,
     });
@@ -295,7 +286,7 @@ function rotaterDestination(frame: Frame, degrees: number): Point {
   return localToStage({ x: 0, y: -(frame.height / 2 + 50) }, centerOf(frame), degrees);
 }
 
-function expectPointClose(actual: Point, expected: Point, tolerance = 3) {
+function expectPointClose(actual: Point, expected: Point, tolerance: number) {
   expect(Math.abs(actual.x - expected.x)).toBeLessThanOrEqual(tolerance);
   expect(Math.abs(actual.y - expected.y)).toBeLessThanOrEqual(tolerance);
 }
@@ -359,12 +350,13 @@ function expectOverlayOnFrame(view: GroupView, label: string) {
   if (!overlay || !handles || !rotater) throw new Error(`${label}: expected the frame's handles and rotater.`);
   const center = { x: overlay.left + overlay.width / 2, y: overlay.top + overlay.height / 2 };
   const rotaterOffset = (frame.height / 2) * ZOOM + 50;
-  expectPointClose(handles['middle-right'], localToStage({ x: overlay.width / 2, y: 0 }, center, frame.rotation));
+  expectPointClose(handles['middle-right'], localToStage({ x: overlay.width / 2, y: 0 }, center, frame.rotation), 3);
   expectPointClose(
     handles['bottom-right'],
     localToStage({ x: overlay.width / 2, y: overlay.height / 2 }, center, frame.rotation),
+    3,
   );
-  expectPointClose(rotater, localToStage({ x: 0, y: -rotaterOffset }, center, frame.rotation));
+  expectPointClose(rotater, localToStage({ x: 0, y: -rotaterOffset }, center, frame.rotation), 3);
 }
 
 function expectSelectionUiVisible(view: GroupView, label: string) {
@@ -488,7 +480,7 @@ function expectFrameMatchesResizePointer(
   after: GroupView,
   handle: string,
   pointer: Point,
-  sizeTolerance = 2.5,
+  sizeTolerance: number,
 ) {
   const expected = expectedResizeFrame(before.frame, handle, pointer);
   expect(after.frame.rotation).toBeCloseTo(before.frame.rotation, 1);

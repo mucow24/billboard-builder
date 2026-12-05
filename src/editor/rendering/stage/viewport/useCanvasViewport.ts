@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
 import { useKeyHeld } from '../../../input/useKeyHeld';
 import type { CanvasTool } from '../../../document/documentTypes';
@@ -12,7 +12,6 @@ import {
   fitRectToArea,
   getDevicePixelRatio,
   getFitArea,
-  rectFromCorners,
   snapZoomStepToSeamFriendlyStep,
   snapZoomToSeamFriendlyStep,
   stepZoomFromHud as stepHudZoom,
@@ -27,10 +26,6 @@ const WHEEL_ZOOM_STEP = 1.2;
 // A click with the zoom tool goes two wheel steps.
 const ZOOM_TOOL_CLICK_STEP = WHEEL_ZOOM_STEP ** 2;
 const HUD_ZOOM_STEP = 0.1;
-// A zoom tool press that moves less than this, in viewport pixels along both
-// axes, is a click. Once it moves further it drags out a box to zoom to for
-// the rest of the press, and a box released smaller than this is dropped.
-const ZOOM_BOX_MIN_DRAG = 4;
 
 interface UseCanvasViewportParams {
   activeTool: CanvasTool;
@@ -39,23 +34,12 @@ interface UseCanvasViewportParams {
   // What floats over the viewport's edges, which Fit and the zoom tool's box
   // keep the canvas clear of.
   fitObstructionRefs?: FitObstructionRefs;
-  // Called when a zoom tool click or box has zoomed, not when it is cancelled.
-  onZoomToolGestureEnd?: () => void;
 }
 
-interface ZoomDrag {
-  start: Point;
-  current: Point;
-  zoomOut: boolean;
-  // Whether the press has moved ZOOM_BOX_MIN_DRAG yet, which makes it a box.
-  boxing: boolean;
-}
-
-function isPastMinDrag({ start, current }: ZoomDrag) {
-  return (
-    Math.abs(current.x - start.x) >= ZOOM_BOX_MIN_DRAG ||
-    Math.abs(current.y - start.y) >= ZOOM_BOX_MIN_DRAG
-  );
+/** What a pan or a zoom box under way shows: the cursor reads it (the gesture machine runs both). */
+export interface ViewportGestureShown {
+  panning: boolean;
+  zoomBox: ViewportArea | null;
 }
 
 // The elements floating over the viewport's top edge (the toolbar), left edge
@@ -73,13 +57,11 @@ export function useCanvasViewport({
   canvasHeight,
   canvasWidth,
   fitObstructionRefs,
-  onZoomToolGestureEnd,
 }: UseCanvasViewportParams) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 1280, height: 720 });
   const [zoom, setZoomState] = useState(1);
   const [pan, setPanState] = useState<Point>({ x: 0, y: 0 });
-  const panDragRef = useRef<{ startPointer: Point; startPan: Point } | null>(null);
   // The zoom and pan as of the last change, which the state shows from the
   // next render on. Every change goes through setZoom and setAlignedPan,
   // which update these at once: events that arrive before React renders
@@ -91,32 +73,9 @@ export function useCanvasViewport({
     zoomRef.current = nextZoom;
     setZoomState(nextZoom);
   }, []);
-  // A zoom tool press from pointerdown to pointerup, and the box it has
-  // dragged out so far, in viewport coordinates (null while it is a click).
-  const zoomDragRef = useRef<ZoomDrag | null>(null);
-  const [zoomBox, setZoomBox] = useState<ViewportArea | null>(null);
-  const onZoomToolGestureEndRef = useRef(onZoomToolGestureEnd);
-  onZoomToolGestureEndRef.current = onZoomToolGestureEnd;
-  const cancelZoomDrag = useCallback(() => {
-    zoomDragRef.current = null;
-    setZoomBox(null);
-  }, []);
-  const stopPanDrag = useCallback(() => {
-    if (!panDragRef.current) {
-      return;
-    }
-    panDragRef.current = null;
-    window.document.body.style.cursor = '';
-  }, []);
 
   const spacebarHeld = useKeyHeld(' ');
-  const { modifierKeys } = useModifierKeys({
-    // A drag the window lost focus in is over, and its cursor with it.
-    onBlur: () => {
-      stopPanDrag();
-      cancelZoomDrag();
-    },
-  });
+  const { modifierKeys } = useModifierKeys();
 
   const centerPoint = useMemo(
     () => ({ x: viewportSize.width / 2, y: viewportSize.height / 2 }),
@@ -218,64 +177,8 @@ export function useCanvasViewport({
     initialFitRef.current = target;
   }, [fitCanvasToViewport, viewportMeasured]);
 
-  const getViewportPointerFromClient = useCallback((clientX: number, clientY: number) => {
-    const bounds = viewportRef.current?.getBoundingClientRect();
-    if (!bounds) {
-      return null;
-    }
-    return {
-      x: clientX - bounds.left,
-      y: clientY - bounds.top,
-    };
-  }, []);
-
-  const startPanDrag = useCallback((startPointer: Point) => {
-    panDragRef.current = {
-      startPointer,
-      startPan: { ...panRef.current },
-    };
-    window.document.body.style.cursor = 'grabbing';
-  }, []);
-
-  useEffect(() => {
-    function handleWindowPointerMove(event: PointerEvent) {
-      const current = panDragRef.current;
-      if (!current) {
-        return;
-      }
-      if (event.buttons === 0) {
-        stopPanDrag();
-        return;
-      }
-      const pointer = getViewportPointerFromClient(event.clientX, event.clientY);
-      if (!pointer) {
-        stopPanDrag();
-        return;
-      }
-      event.preventDefault();
-      window.document.body.style.cursor = 'grabbing';
-      setAlignedPan({
-        x: current.startPan.x + (pointer.x - current.startPointer.x),
-        y: current.startPan.y + (pointer.y - current.startPointer.y),
-      });
-    }
-
-    function handleWindowPointerUp() {
-      if (panDragRef.current) {
-        stopPanDrag();
-      }
-    }
-
-    window.addEventListener('pointermove', handleWindowPointerMove);
-    window.addEventListener('pointerup', handleWindowPointerUp);
-    window.addEventListener('pointercancel', handleWindowPointerUp);
-    return () => {
-      window.removeEventListener('pointermove', handleWindowPointerMove);
-      window.removeEventListener('pointerup', handleWindowPointerUp);
-      window.removeEventListener('pointercancel', handleWindowPointerUp);
-      window.document.body.style.cursor = '';
-    };
-  }, [getViewportPointerFromClient, setAlignedPan, stopPanDrag]);
+  /** A pan's move (the gesture machine's `set-pan`). */
+  const setPan = useCallback((nextPan: Point) => setAlignedPan(nextPan), [setAlignedPan]);
 
   const viewport = useMemo(
     () => ({ zoom, panX: pan.x, panY: pan.y }),
@@ -323,6 +226,8 @@ export function useCanvasViewport({
     [centerPoint, stepZoomAround],
   );
 
+  // The zoom tool's click (the gesture machine's `zoom-step`): two wheel
+  // steps about the point it started at, out with Alt.
   const applyZoomToolClick = useCallback(
     (point: Point, zoomOut: boolean) => {
       stepZoomAround(
@@ -353,103 +258,9 @@ export function useCanvasViewport({
     [measureFitObstructions, setAlignedPan, setZoom, viewportSize],
   );
 
-  // A zoom tool press. Released where it started it zooms one step around
-  // that point (out with Alt); dragged, it zooms to the box it drags out.
-  // Alt only changes clicks: a box always zooms to what it frames.
-  const startZoomToolGesture = useCallback((pointer: Point, zoomOut: boolean) => {
-    zoomDragRef.current = { start: pointer, current: pointer, zoomOut, boxing: false };
-    setZoomBox(null);
-  }, []);
-
-  useEffect(() => {
-    // The pointer in viewport coordinates, kept inside the viewport so the box
-    // never reaches past what is on screen.
-    function readPointer(event: PointerEvent): Point | null {
-      const pointer = getViewportPointerFromClient(event.clientX, event.clientY);
-      return (
-        pointer && {
-          x: Math.min(Math.max(pointer.x, 0), viewportSize.width),
-          y: Math.min(Math.max(pointer.y, 0), viewportSize.height),
-        }
-      );
-    }
-
-    function handleWindowPointerMove(event: PointerEvent) {
-      const drag = zoomDragRef.current;
-      if (!drag) {
-        return;
-      }
-      if (event.buttons === 0) {
-        // The release happened where this window could not see it.
-        cancelZoomDrag();
-        return;
-      }
-      const pointer = readPointer(event);
-      if (!pointer) {
-        return;
-      }
-      drag.current = pointer;
-      if (!drag.boxing && isPastMinDrag(drag)) {
-        drag.boxing = true;
-      }
-      if (drag.boxing) {
-        setZoomBox(rectFromCorners(drag.start, pointer));
-      }
-    }
-
-    function handleWindowPointerUp(event: PointerEvent) {
-      const drag = zoomDragRef.current;
-      if (!drag) {
-        return;
-      }
-      drag.current = readPointer(event) ?? drag.current;
-      if (!drag.boxing && isPastMinDrag(drag)) {
-        drag.boxing = true;
-      }
-      cancelZoomDrag();
-      if (!drag.boxing) {
-        applyZoomToolClick(drag.start, drag.zoomOut);
-      } else if (isPastMinDrag(drag)) {
-        zoomToViewportBox(rectFromCorners(drag.start, drag.current));
-      } else {
-        // A box dragged back to almost nothing: dropped, and the tool stays.
-        return;
-      }
-      onZoomToolGestureEndRef.current?.();
-    }
-
-    window.addEventListener('pointermove', handleWindowPointerMove);
-    window.addEventListener('pointerup', handleWindowPointerUp);
-    window.addEventListener('pointercancel', cancelZoomDrag);
-    return () => {
-      window.removeEventListener('pointermove', handleWindowPointerMove);
-      window.removeEventListener('pointerup', handleWindowPointerUp);
-      window.removeEventListener('pointercancel', cancelZoomDrag);
-    };
-  }, [
-    applyZoomToolClick,
-    cancelZoomDrag,
-    getViewportPointerFromClient,
-    viewportSize,
-    zoomToViewportBox,
-  ]);
-
-  // Switching tools mid-drag drops the box.
-  useEffect(() => {
-    if (activeTool !== 'zoom') {
-      cancelZoomDrag();
-    }
-  }, [activeTool, cancelZoomDrag]);
-
-  const isPanGesture = useCallback(
-    (event: MouseEvent, hasActiveSession: boolean) =>
-      activeTool === 'pan' || event.button === 1 || (spacebarHeld && !hasActiveSession),
-    [activeTool, spacebarHeld],
-  );
-
   const getStageCursor = useCallback(
-    (hasActiveSession: boolean) =>
-      panDragRef.current
+    (hasActiveSession: boolean, { panning, zoomBox }: ViewportGestureShown) =>
+      panning
         ? 'grabbing'
         : activeTool === 'pan' || (spacebarHeld && !hasActiveSession)
           ? 'grab'
@@ -461,33 +272,16 @@ export function useCanvasViewport({
             : activeTool === 'select'
               ? 'default'
               : 'crosshair',
-    [activeTool, modifierKeys.altKey, spacebarHeld, zoomBox],
+    [activeTool, modifierKeys.altKey, spacebarHeld],
   );
-
-  const handleStagePointerUp = useCallback(() => {
-    if (zoomDragRef.current) {
-      // Pixi listens for pointerup on window in the capture phase, so this
-      // runs before this hook's bubble-phase window listener, which then
-      // finishes the gesture.
-      return true;
-    }
-    if (!panDragRef.current) {
-      return false;
-    }
-    stopPanDrag();
-    return true;
-  }, [stopPanDrag]);
-
-  const handleStagePointerLeave = useCallback(() => {
-    if (panDragRef.current) {
-      window.document.body.style.cursor = 'grabbing';
-    }
-  }, []);
 
   const stableToCanvasPointer = useCallback(
     (pointer: Point) => toCanvasPointer(pointer, zoomRef.current, panRef.current),
     [],
   );
+
+  /** The pan as set, a wheel's included, before the render that draws it. */
+  const getPan = useCallback(() => panRef.current, []);
 
   const stableToViewportPoint = useCallback(
     (point: Point) => toViewportPoint(point, zoomRef.current, panRef.current),
@@ -509,19 +303,16 @@ export function useCanvasViewport({
   );
 
   return {
+    altHeld: modifierKeys.altKey,
     centerPoint,
     fitCanvasToViewport,
-    getViewportPointerFromClient,
-    handleStagePointerLeave,
-    handleStagePointerUp,
-    isPanGesture,
+    getPan,
     pan,
+    setPan,
     setZoomFromHud,
     stepZoomFromHud,
     getStageCursor,
     spacebarHeld,
-    startPanDrag,
-    startZoomToolGesture,
     toCanvasPointer: stableToCanvasPointer,
     toViewportPoint: stableToViewportPoint,
     toViewportRect: stableToViewportRect,
@@ -530,7 +321,8 @@ export function useCanvasViewport({
     viewportSize,
     zoom,
     zoomAround,
-    zoomBox,
+    zoomStepAround: applyZoomToolClick,
+    zoomToViewportBox,
     zoomInFromWheel: stableZoomInFromWheel,
   };
 }

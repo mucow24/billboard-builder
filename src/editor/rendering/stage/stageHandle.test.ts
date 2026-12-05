@@ -19,7 +19,15 @@ describe('createStageHandle', () => {
 
     let exported = false;
     const exporting = handle
-      .exportToDataURL({ contentWidth: 10, contentHeight: 10, pixelRatio: 1 })
+      .exportToDataURL({
+        x: 0,
+        y: 0,
+        contentWidth: 10,
+        contentHeight: 10,
+        pixelRatio: 1,
+        mimeType: 'image/png',
+        afterChange: false,
+      })
       .finally(() => {
         exported = true;
       });

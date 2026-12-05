@@ -1,5 +1,10 @@
 import { isLineItem } from '../document/polygonVertices';
-import { cloneCanvasNode, DUPLICATE_ITEM_OFFSET, isGroupNode } from '../document/sceneGraph';
+import {
+  cloneCanvasNode,
+  DUPLICATE_ITEM_OFFSET,
+  isGroupNode,
+  unlockCanvasNode,
+} from '../document/sceneGraph';
 import type { CanvasNode } from '../document/documentTypes';
 import type { StoredFavorite } from '../persistence/favoriteLibraryService';
 
@@ -61,9 +66,16 @@ export function uniquifyFavoriteName(
   return nextName;
 }
 
+/**
+ * Copies of a favorite's nodes to place on the canvas, offset a step further
+ * on each time. Like a pasted copy, a placed one starts unlocked, whatever
+ * the favorite was saved from.
+ */
 export function instantiateFavoriteNodes(
   nodes: readonly CanvasNode[],
   repeatCount: number,
 ): CanvasNode[] {
-  return nodes.map((node) => cloneCanvasNode(node, DUPLICATE_ITEM_OFFSET * repeatCount));
+  return nodes.map((node) =>
+    unlockCanvasNode(cloneCanvasNode(node, DUPLICATE_ITEM_OFFSET * repeatCount))
+  );
 }

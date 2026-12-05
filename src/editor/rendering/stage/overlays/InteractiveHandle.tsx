@@ -38,10 +38,8 @@ export interface InteractiveHandleProps {
   freeCore: HandleFreeCore | null;
   // False shows the stage's cursor over the handle, as the Hand and Zoom
   // tools need. It comes from the scene's last render, so it only sets the
-  // cursor: whether a press is the handle's is `passPress`'s to decide.
+  // cursor: what a press on the handle is for, the gesture machine decides.
   interactive: boolean;
-  // Asked first on every press (see PixiSelectionOverlayProps.passHandlePress).
-  passPress: ((e: FederatedPointerEvent) => boolean) | null;
   // Of the box the handle belongs to, in degrees: a resize cursor turns with it.
   rotation: number;
   onMouseDown: (e: FederatedPointerEvent) => void;
@@ -59,7 +57,6 @@ export function InteractiveHandle({
   plusGlyph,
   freeCore,
   interactive,
-  passPress,
   rotation,
   onMouseDown,
 }: InteractiveHandleProps) {
@@ -90,16 +87,9 @@ export function InteractiveHandle({
     };
   }, [radius, freeCore, x, y]);
 
-  const handleMouseDown = useCallback(
-    (e: FederatedPointerEvent) => {
-      if (passPress !== null && passPress(e)) return;
-      onMouseDown(e);
-    },
-    [passPress, onMouseDown],
-  );
-
-  // The handle takes presses under every tool: an eventMode that followed the
-  // tool or the pan key would lag behind them by the scene's late commit.
+  // The handle takes presses under every tool and with every button: an
+  // eventMode that followed the tool or the pan key would lag behind them by
+  // the scene's late commit.
   let cursor = 'inherit';
   if (interactive) {
     cursor = isResizeHandle(name) ? getResizeHandleCursor(name, rotation) : (HANDLE_CURSORS[name] ?? 'pointer');
@@ -113,7 +103,7 @@ export function InteractiveHandle({
       eventMode="static"
       hitArea={hitArea}
       cursor={cursor}
-      onMouseDown={handleMouseDown}
+      onMouseDown={onMouseDown}
     />
   );
 }

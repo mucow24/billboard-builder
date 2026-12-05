@@ -57,4 +57,9 @@ describe('strokedTextPlacement', () => {
     expect(strokedTextPlacement(20, 0, 1)).toEqual({ padding: 32, offset: 0 });
     expect(strokedTextPlacement(0, 0, 2)).toEqual({ padding: 0, offset: 0 });
   });
+
+  it('takes ink room it cannot measure as none, and a stroke that is not a number as no stroke', () => {
+    expect(strokedTextPlacement(Number.NaN, 12, 1)).toEqual({ padding: 10, offset: -6 });
+    expect(strokedTextPlacement(20, Number.POSITIVE_INFINITY, 1)).toEqual({ padding: 32, offset: 0 });
+  });
 });

@@ -256,8 +256,8 @@ const NEGLIGIBLE_OVERHANG = 0.01;
  * Over every bundled and web-safe family in Chromium and Firefox the difference
  * stayed within this many px plus this share of the font size.
  */
-export const INK_MARGIN_PX = 3;
-export const INK_MARGIN_PER_FONT_SIZE = 0.02;
+const INK_MARGIN_PX = 3;
+const INK_MARGIN_PER_FONT_SIZE = 0.02;
 
 /**
  * The room, in px, a texture needs as padding so that none of `overhang` is
@@ -280,7 +280,7 @@ export function rasterPaddingForOverhang(overhang: InkOverhang, fontSize: number
  * fourth exactly as before, which covers the text shown at 1/16 of its raster
  * size.
  */
-const TEXEL_BLOCK = 16;
+export const TEXEL_BLOCK = 16;
 
 /**
  * `padding` rounded up to whole blocks of texels at `resolution`, the number of

@@ -1,4 +1,5 @@
 import type { CanvasItem } from '../../../document/documentTypes';
+import { isOpenArc } from '../../../document/ellipseArc';
 import { getRenderBox } from '../../../geometry/renderBox';
 import { localToStage, rotateVector } from '../../../geometry/transform2d';
 import type {
@@ -80,6 +81,8 @@ const GRADIENT_FILL_FIELD: GradientFillField = {
   widget: 'gradientFill',
   key: 'gradientFill',
   label: 'Fill',
+  // An open ellipse is its curve alone, never filled (its Closed box).
+  disabled: (items) => items.every(isOpenArc),
   get: fillOf,
   parts: {
     secondaryFill: secondaryFillOf,
@@ -106,7 +109,7 @@ const GRADIENT_ANGLE_FIELD: NumberField = {
   tooltip:
     'Direction of the gradient in degrees. 0 runs top to bottom and 90 left to right. Only available while the gradient is on.',
   ...ANGLE_SETTINGS,
-  disabled: (items) => items.every((item) => !hasGradient(item)),
+  disabled: (items) => items.every((item) => !hasGradient(item) || isOpenArc(item)),
   get: (item) => ('gradientAngle' in item ? item.gradientAngle : 0),
   set: (_item, gradientAngle) => ({ gradientAngle }),
 };

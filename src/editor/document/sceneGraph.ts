@@ -223,6 +223,18 @@ export function cloneCanvasNode(node: CanvasNode, offset = DUPLICATE_ITEM_OFFSET
 }
 
 /**
+ * `node` with its lock cleared, and the locks of everything inside it. A
+ * pasted or duplicated copy starts unlocked whatever it was copied from: a
+ * lock left on a child would still pin the copied group (see `nodeHoldsLock`).
+ */
+export function unlockCanvasNode(node: CanvasNode): CanvasNode {
+  if (isGroupNode(node)) {
+    return { ...node, locked: false, children: node.children.map(unlockCanvasNode) };
+  }
+  return { ...node, locked: false };
+}
+
+/**
  * A group with `children`: the group itself when they are its own, so a group
  * whose children an operation left alone stays the same object.
  */

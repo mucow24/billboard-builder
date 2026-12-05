@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import { createProjectDocument, createRectangleFixture } from './support/fixtures';
+import { createProjectDocument, createRectangleFixture, createTextFixture } from './support/fixtures';
 import { openFreshEditor } from './support/startup';
 import { clickToolbarPopoverItem } from './support/panels';
 import { captureDownload, uploadProject } from './support/files';
@@ -271,5 +271,74 @@ test.describe('PNG export of gradient fills', () => {
       expect(Math.abs(b - 255 * blueShare), `${where}: blue`).toBeLessThanOrEqual(10);
       expect(Math.abs(r - 255 * (1 - blueShare)), `${where}: red`).toBeLessThanOrEqual(10);
     });
+  });
+});
+
+test.describe('PNG export of text the screen shows as one picture', () => {
+  /** How many pixels of two PNG data URLs of one size differ. */
+  function differingPixels(page: Page, a: string, b: string): Promise<number> {
+    return page.evaluate(
+      async ([first, second]) => {
+        const [x, y] = await Promise.all([window.__bbDecodeImage!(first), window.__bbDecodeImage!(second)]);
+        const { width, height } = x.canvas;
+        const [p, q] = [x.getImageData(0, 0, width, height).data, y.getImageData(0, 0, width, height).data];
+        let differing = 0;
+        for (let i = 0; i < p.length; i += 4) {
+          if (p[i] !== q[i] || p[i + 1] !== q[i + 1] || p[i + 2] !== q[i + 2] || p[i + 3] !== q[i + 3]) differing += 1;
+        }
+        return differing;
+      },
+      [a, b],
+    );
+  }
+
+  // B26: below 100% the screen shows an outlined or shadowed text as one
+  // picture of its layers. An export draws the layers themselves, so that a
+  // file made at any zoom up to 100% is the file made at 100%.
+  test('exports an outlined, shadowed text zoomed out exactly as at 100%', async ({ page }) => {
+    const text = createTextFixture({
+      text: 'Hamburgefonstiv',
+      x: 96,
+      y: 96,
+      width: 480,
+      height: 80,
+      fontSize: 48,
+      fill: '#1f2937',
+      stroke: '#2563ebff',
+      strokeWidth: 3,
+      shadow: { color: '#000000', blur: 4, offsetX: 4, offsetY: 4, opacity: 0.7 },
+    });
+    await openFreshEditor(page);
+    await uploadProject(page, { ...createProjectDocument([text]), background: '#ffffffff' }, 'outlined-text.json');
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(1);
+
+    const exportAtOneAndTwo = async () => {
+      const download = await captureDownload(page, async () => {
+        await clickToolbarPopoverItem(page, 'Export', 'PNG');
+      });
+      const atOne = `data:image/png;base64,${(await fs.readFile(await download.path())).toString('base64')}`;
+      const rect = { x: 0, y: 0, width: 1024, height: 1024 };
+      const atTwo = await page.evaluate((r) => window.__BB_TEST__!.proof!.capture({ rect: r, pixelRatio: 2 }), rect);
+      return { atOne, atTwo };
+    };
+    const settledAt = async (below: boolean) => {
+      await expect
+        .poll(async () => {
+          const { viewport } = await readState(page);
+          return viewport.rasterZoom === viewport.zoom && viewport.zoom < 1 === below;
+        })
+        .toBe(true);
+      // The picture is drawn after the frame that shows the zoom.
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    };
+
+    await settledAt(true);
+    const zoomedOut = await exportAtOneAndTwo();
+    await page.getByRole('button', { name: 'Set zoom to 100%' }).click();
+    await settledAt(false);
+    const atHundred = await exportAtOneAndTwo();
+
+    expect(await differingPixels(page, zoomedOut.atOne, atHundred.atOne)).toBe(0);
+    expect(await differingPixels(page, zoomedOut.atTwo, atHundred.atTwo)).toBe(0);
   });
 });

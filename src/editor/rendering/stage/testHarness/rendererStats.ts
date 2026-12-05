@@ -99,11 +99,11 @@ export interface MemoryPeak {
   maxLentCanvasBytes: number;
   loans: number;
   /**
-   * The 2D canvases the text rasteriser made itself while the peak was
+   * The 2D canvases the stage made itself for text while the peak was
    * followed, and their bytes when made: canvases not lent by Pixi's pool,
    * which none of the numbers above see. Counted only through
-   * `registerRasteriserCanvas`, which the text rasteriser calls for every
-   * canvas it makes (`textRasterTexture`).
+   * `registerTextCanvas`, which the shadow of tagged text and the outline of
+   * faked bold call for every canvas they make.
    */
   ownCanvases: number;
   ownCanvasBytes: number;
@@ -185,21 +185,19 @@ function textureStats(app: Application): TextureStats {
   return stats;
 }
 
-/** The peak trackers following memory now: see `registerRasteriserCanvas`. */
+/** The peak trackers following memory now: see `registerTextCanvas`. */
 const ownCanvasListeners = new Set<(canvas: { width: number; height: number }) => void>();
 
 /**
- * Tells the peak tracker that the text rasteriser made a 2D canvas of its
- * own. The tracker sees only canvases lent by Pixi's pool (`lentCanvasBytes`,
- * `loans`, and the growth of the total), so a rasteriser that makes its own,
- * as step 0.11's prototype does, would read as a saving that never happened.
- * The text rasteriser calls this for every canvas it makes, the texture's
- * and its working canvases (`createTextRasterCanvas` in `textRasterTexture`),
- * so A7's report shows `ownCanvases` above zero during a re-raster (see
- * docs/spikes/0.12-text-perf-baseline.md). Does nothing unless a peak is
- * being followed.
+ * Tells the peak tracker that the stage made a 2D canvas of its own for text.
+ * The tracker sees only canvases lent by Pixi's pool (`lentCanvasBytes`,
+ * `loans`, and the growth of the total), so text drawn on canvases of its own
+ * would read as a saving that never happened. The shadow of tagged text
+ * (`richTextShadow`) and the outline of faked bold (`vectorOutlineImage`)
+ * call this for every canvas they make, working canvases included. Does
+ * nothing unless a peak is being followed.
  */
-export function registerRasteriserCanvas(canvas: { width: number; height: number }): void {
+export function registerTextCanvas(canvas: { width: number; height: number }): void {
   for (const listener of ownCanvasListeners) listener(canvas);
 }
 
@@ -213,9 +211,9 @@ interface PoolMethods {
  * Follows the high-water mark of the memory text takes. While it runs, Pixi's
  * canvas pool is wrapped so that a canvas lent out for drawing a text counts
  * too, and is sampled at each loan and return: the peak of a re-raster lies
- * inside one frame. Canvases the app makes itself (faked bold's outline) are
- * not counted, except those the text rasteriser reports through
- * `registerRasteriserCanvas`, which are counted apart (`ownCanvases`).
+ * inside one frame. Canvases the app makes itself are not counted, except
+ * those reported through `registerTextCanvas`, which are counted apart
+ * (`ownCanvases`).
  */
 function createPeakTracker(app: Application) {
   const pool = CanvasPool as unknown as PoolMethods;

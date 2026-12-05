@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
+  buildSvgFixture,
   collectLeafNodes,
   createGroupedProjectDocument,
   createGroupNodeFixture,
@@ -648,7 +649,7 @@ test.describe('editor shortcuts', () => {
     ]);
   });
 
-  test('CB-12 a copied group that is locked and hidden is pasted locked and hidden', async ({ page }) => {
+  test('CB-12 a copied group that is locked and hidden is pasted hidden and unlocked', async ({ page }) => {
     await openFreshEditor(page);
     await uploadProject(page, createSimpleGroupFixture(), 'clipboard-locked-group.json');
 
@@ -663,9 +664,11 @@ test.describe('editor shortcuts', () => {
     const pasted = await pasteClipboardPayload(page, copied.payload);
     expect(pasted.defaultPrevented).toBe(true);
 
-    // Both group rows show the locked and the hidden state; their items have neither.
+    // Both group rows show the hidden state, and only the original the locked
+    // one: a pasted copy starts unlocked. Their items have neither.
     await expect(page.getByRole('button', { name: 'Simple Group', exact: true })).toHaveCount(2);
-    await expect(page.getByRole('button', { name: 'Unlock layer' })).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Unlock layer' })).toHaveCount(1);
+    await expect(groupRow.getByRole('button', { name: 'Unlock layer' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Show layer' })).toHaveCount(2);
 
     const groups = ((await saveAndReadProject(page)).nodes as SavedNode[]).filter(
@@ -673,8 +676,54 @@ test.describe('editor shortcuts', () => {
     );
     expect(groups).toEqual([
       expect.objectContaining({ id: 'simple-group', locked: true, hidden: true }),
-      expect.objectContaining({ locked: true, hidden: true }),
+      expect.objectContaining({ locked: false, hidden: true }),
     ]);
+  });
+
+  test('GD-25 Ctrl+D duplicates a locked group holding a locked item as an unlocked copy', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(page, createSimpleGroupFixture(), 'duplicate-locked-group.json');
+
+    await openLayersTab(page);
+    const groupRow = page.getByTestId('layers-row-simple-group');
+    const childRow = page.getByTestId('layers-row-group-rect-1');
+    await childRow.getByRole('button', { name: 'Lock layer' }).click();
+    await groupRow.getByRole('button', { name: 'Lock layer' }).click();
+    await clickLayerRow(page, 'Simple Group');
+
+    await page.keyboard.press(`${modifier}+D`);
+    await expect(page.getByRole('button', { name: 'Simple Group', exact: true })).toHaveCount(2);
+    // The copy comes in collapsed; open it so its items' rows are seen too.
+    await page.getByRole('button', { name: 'Expand Simple Group' }).click();
+    await expect(page.locator('.layer-row')).toHaveCount(6);
+
+    // Only the original's rows show the locked state: the copy, and the item
+    // inside it, start unlocked.
+    await expect(page.getByRole('button', { name: 'Unlock layer' })).toHaveCount(2);
+    await expect(groupRow.getByRole('button', { name: 'Unlock layer' })).toBeVisible();
+    await expect(childRow.getByRole('button', { name: 'Unlock layer' })).toBeVisible();
+
+    const groups = ((await saveAndReadProject(page)).nodes as SavedNode[]).filter(
+      (node) => node.kind === 'group',
+    );
+    expect(groups).toEqual([
+      expect.objectContaining({
+        id: 'simple-group',
+        locked: true,
+        children: [
+          expect.objectContaining({ id: 'group-rect-1', locked: true }),
+          expect.objectContaining({ id: 'group-rect-2', locked: false }),
+        ],
+      }),
+      expect.objectContaining({
+        locked: false,
+        children: [
+          expect.objectContaining({ locked: false }),
+          expect.objectContaining({ locked: false }),
+        ],
+      }),
+    ]);
+    expect(groups[1].id).not.toBe('simple-group');
   });
 
   test('CB-06 CB-07 CB-08 prioritizes app clipboard payloads, pastes images, and ignores clipboard events from editable targets', async ({
@@ -722,6 +771,34 @@ test.describe('editor shortcuts', () => {
     await clickToolbarPopoverItem(page, 'Canvas', 'New');
     await openLayersTab(page);
     await expect(page.locator('.layer-row')).toHaveCount(0);
+  });
+
+  test('CB-14 pastes SVG markup copied as text as an SVG image, and leaves other text alone', async ({ page }) => {
+    await openFreshEditor(page);
+
+    const ignored = await pasteClipboardPayload(page, { 'text/plain': 'Grand opening' });
+    expect(ignored.defaultPrevented).toBe(false);
+
+    const pasted = await pasteClipboardPayload(page, {
+      'text/plain': `<?xml version="1.0" encoding="UTF-8"?>\n${buildSvgFixture()}`,
+    });
+    expect(pasted.defaultPrevented).toBe(true);
+    await openLayersTab(page);
+    await expect(page.locator('.layer-row')).toHaveCount(1);
+
+    const savedProject = await saveAndReadProject(page);
+    expect(savedProject.nodes).toEqual([
+      expect.objectContaining({
+        kind: 'image',
+        name: 'pasted.svg',
+        mimeType: 'image/svg+xml',
+        originalWidth: 160,
+        originalHeight: 90,
+        width: 160,
+        height: 90,
+        src: expect.stringMatching(/^data:image\/svg\+xml;base64,/),
+      }),
+    ]);
   });
 
   // Regression: cutting the only text set in a font takes the font off the canvas,

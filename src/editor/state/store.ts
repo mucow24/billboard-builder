@@ -43,6 +43,13 @@ export interface EditorStoreState {
    */
   canvasGestureActive: boolean;
   setCanvasGestureActive: (active: boolean) => void;
+  /** The node of the Layers row under the pointer, which the canvas outlines. */
+  layersHoveredNodeId: string | null;
+  /**
+   * The pointer went onto a Layers row or off it. Going off a row clears only
+   * that row's node, never a row the pointer has gone onto since.
+   */
+  setLayersRowHovered: (nodeId: string, hovering: boolean) => void;
   /** Applies one action, a transaction included, to the editor state. */
   dispatch: (action: EditorAction) => void;
   setActiveTool: (tool: CanvasTool) => void;
@@ -102,6 +109,14 @@ export const useEditorStore = create<EditorStoreState>((set, get) => {
     setCanvasGestureActive: (active) => {
       if (get().canvasGestureActive !== active) {
         set({ canvasGestureActive: active });
+      }
+    },
+    layersHoveredNodeId: null,
+    setLayersRowHovered: (nodeId, hovering) => {
+      const current = get().layersHoveredNodeId;
+      const next = hovering ? nodeId : current === nodeId ? null : current;
+      if (next !== current) {
+        set({ layersHoveredNodeId: next });
       }
     },
     dispatch: (action) => set((state) => ({ editor: reduceEditorState(state.editor, action) })),
