@@ -388,6 +388,7 @@ describe('interaction geometry', () => {
       vertexIndex: 0,
       pointer: { x: 240, y: 200 },
       pointerOffset: { x: 0, y: 0 },
+        lockNeighborIndex: null,
       snap: snapAmong([], { x: 0, y: 0, width: 1200, height: 600 }),
     });
 
@@ -501,6 +502,7 @@ describe('interaction geometry', () => {
       vertexIndex: 1,
       pointer: { x: 104, y: 126 },
       pointerOffset: { x: 0, y: 0 },
+        lockNeighborIndex: null,
       snap: snapAmong([], { x: 0, y: 0, width: 1200, height: 600 }),
     });
 
@@ -556,6 +558,7 @@ describe('interaction geometry', () => {
       pointer: { x: 200, y: 132 },
       pointerOffset: { x: 0, y: 0 },
       snap: snapAmongWithin([], { x: 0, y: 0, width: 1200, height: 600 }, 16),
+      lockNeighborIndex: null,
     });
 
     expect(result.item).toMatchObject({
@@ -1084,6 +1087,7 @@ describe('polygon interactions', () => {
       pointer: { x: 320, y: 500 },
       pointerOffset: { x: 0, y: 0 },
       snap: null,
+      lockNeighborIndex: null,
     });
 
     if (result.item.kind !== 'polygon') throw new Error('expected polygon');
@@ -1100,6 +1104,7 @@ describe('polygon interactions', () => {
       pointer: { x: 320, y: 203 },
       pointerOffset: { x: 0, y: 0 },
       snap: snapAmong([], stageRect),
+      lockNeighborIndex: null,
     });
 
     if (result.item.kind !== 'polygon') throw new Error('expected polygon');
@@ -1115,14 +1120,15 @@ describe('polygon interactions', () => {
       pointer: { x: 0, y: 0 },
       pointerOffset: { x: 0, y: 0 },
       snap: null,
+      lockNeighborIndex: null,
     });
 
     expect(result.item).toBe(item);
   });
 
-  it('aligns the end of a bent line to its one neighbor, never wrapping to the other end', () => {
-    // Open chain: vertex 2 (the end) neighbors only vertex 1. Its y is within
-    // the snap threshold of vertex 0's, which a closed ring would align to.
+  it('aligns the end of a bent line to every other vertex of the line, neighbor or not', () => {
+    // Open chain: vertex 2 (the end) neighbors only vertex 1, but vertex 0's y
+    // is a snap line all the same.
     const item = createLineItem({
       vertices: [
         { x: 100, y: 100 },
@@ -1130,22 +1136,17 @@ describe('polygon interactions', () => {
         { x: 500, y: 100 },
       ],
     });
-    const open = solvePolygonVertexSession({ item, vertexIndex: 2, pointer: { x: 520, y: 104 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmong([], stageRect) });
-    expect((open.item as PolygonCanvasItem).vertices[2]).toEqual({ x: 520, y: 104 });
-    expect(open.guides).toEqual([]);
+    const toFarEnd = solvePolygonVertexSession({ item, vertexIndex: 2, pointer: { x: 520, y: 104 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmong([], stageRect) , lockNeighborIndex: null });
+    expect((toFarEnd.item as PolygonCanvasItem).vertices[2]).toEqual({ x: 520, y: 100 });
+    expect(toFarEnd.guides).toEqual([{ orientation: 'horizontal', position: 100 }]);
 
-    const closed = solvePolygonVertexSession({
-      item: { ...item, closed: true },
-      vertexIndex: 2,
-      pointer: { x: 520, y: 104 },
-      pointerOffset: { x: 0, y: 0 },
-      snap: snapAmong([], stageRect),
-    });
-    expect((closed.item as PolygonCanvasItem).vertices[2]).toEqual({ x: 520, y: 100 });
-
-    // It still aligns to the neighbor it does have.
-    const toNeighbor = solvePolygonVertexSession({ item, vertexIndex: 2, pointer: { x: 304, y: 180 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmong([], stageRect) });
+    const toNeighbor = solvePolygonVertexSession({ item, vertexIndex: 2, pointer: { x: 304, y: 180 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmong([], stageRect) , lockNeighborIndex: null });
     expect((toNeighbor.item as PolygonCanvasItem).vertices[2]).toEqual({ x: 300, y: 180 });
+
+    // Ctrl: no snapping at all.
+    const off = solvePolygonVertexSession({ item, vertexIndex: 2, pointer: { x: 520, y: 104 }, pointerOffset: { x: 0, y: 0 }, snap: null , lockNeighborIndex: null });
+    expect((off.item as PolygonCanvasItem).vertices[2]).toEqual({ x: 520, y: 104 });
+    expect(off.guides).toEqual([]);
   });
 
   it('scales every vertex from the old AABB into the resized box on a box resize', () => {
@@ -1205,7 +1206,7 @@ describe('polygon interactions', () => {
     it.each([1018, 1020, 1022, 1024, 1027, 1030])(
       'pointer x=%d lands the end on the canvas centre guide',
       (pointerX) => {
-        const result = solvePolygonVertexSession({ item: line, vertexIndex: 1, pointer: { x: pointerX, y: 600 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmongWithin([], stage, 8) });
+        const result = solvePolygonVertexSession({ item: line, vertexIndex: 1, pointer: { x: pointerX, y: 600 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmongWithin([], stage, 8) , lockNeighborIndex: null });
         const vertex = (result.item as PolygonCanvasItem).vertices[1];
         expect(result.guides).toContainEqual({ orientation: 'vertical', position: 1024 });
         expect(vertex.x).toBe(1024);
@@ -1214,7 +1215,7 @@ describe('polygon interactions', () => {
 
     it.each([698, 703])('pointer x=%d lands the end on a sibling edge at 700', (pointerX) => {
       const sibling = createRectangleItem({ x: 700, y: 1500, width: 200, height: 100 });
-      const result = solvePolygonVertexSession({ item: line, vertexIndex: 1, pointer: { x: pointerX, y: 600 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmongWithin([sibling], stage, 8) });
+      const result = solvePolygonVertexSession({ item: line, vertexIndex: 1, pointer: { x: pointerX, y: 600 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmongWithin([sibling], stage, 8) , lockNeighborIndex: null });
       const vertex = (result.item as PolygonCanvasItem).vertices[1];
       expect(result.guides).toContainEqual({ orientation: 'vertical', position: 700 });
       expect(vertex.x).toBe(700);

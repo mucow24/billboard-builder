@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { buildInteractionCommit } from './commit';
-import { buildRenderedRenderables, getCommitChanges, type SelectionFrame } from './interactionSession';
+import { buildRenderedRenderables, getCommitChanges, type InteractionSession, type SelectionFrame } from './interactionSession';
 import { createCreateSession, createDragSession, createGroupDragSession, createGroupResizeSession, createGroupRotateSession, createMarqueeSession, createPolygonEdgeInsertSession, createPolygonVertexSession, createRotateSession, getMarqueeSelection } from './createSession';
 import { currentSelectionSetSignature, nextOwnedSelectionFrame, ownedFrameForGroupCommit, selectionFrameFor, selectionItemRotations, selectionOutline, type OwnedSelectionFrame } from './selectionFrame';
 import { resolveInteractionSession } from './resolveSession';
@@ -974,6 +974,56 @@ describe('polygon vertex sessions', () => {
         { x: 100, y: 300 },
       ],
     });
+
+  describe('Shift locks the vertex to the line to one of its neighbors', () => {
+    // A kite with no upright edge: vertex 1 (300,150) has vertex 0 up and to
+    // its left along (-2,-1) and vertex 2 below it along (-1,2).
+    const kite = () =>
+      createPolygonItem({
+        vertices: [
+          { x: 100, y: 50 },
+          { x: 300, y: 150 },
+          { x: 200, y: 350 },
+          { x: 60, y: 250 },
+        ],
+      });
+    const keys = (shift: boolean) => ({ ...NO_MODIFIERS, shift, ctrl: true });
+    const start = () => {
+      const session = createPolygonVertexSession(kite(), 1, { x: 300, y: 150 }, snapAmong([], stageBounds));
+      if (!session) throw new Error('Expected polygon vertex session.');
+      return session;
+    };
+    const vertexOf = (session: InteractionSession) => {
+      if (session.kind !== 'polygon-vertex' || session.previewItem.kind !== 'polygon') {
+        throw new Error('Expected a polygon vertex session.');
+      }
+      return session.previewItem.vertices[1];
+    };
+
+    it('picks the neighbor whose edge the drag sets off along, and keeps it', () => {
+      // Mostly downwards: the edge to vertex 2. (290,170) is on its line.
+      const down = resolveInteractionSession(start(), { x: 300, y: 175 }, keys(true), { zoom: 1 });
+      expect(vertexOf(down).x).toBeCloseTo(290, 6);
+      expect(vertexOf(down).y).toBeCloseTo(170, 6);
+      // The lock stays on that edge when the pointer then runs along the other.
+      const later = resolveInteractionSession(down, { x: 380, y: 190 }, keys(true), { zoom: 1 });
+      const offset = { x: vertexOf(later).x - 300, y: vertexOf(later).y - 150 };
+      expect(offset.x * 2 + offset.y).toBeCloseTo(0, 6);
+
+      // Mostly to the right: the edge to vertex 0, continued past the vertex.
+      const right = resolveInteractionSession(start(), { x: 340, y: 170 }, keys(true), { zoom: 1 });
+      expect(vertexOf(right).x).toBeCloseTo(340, 6);
+      expect(vertexOf(right).y).toBeCloseTo(170, 6);
+    });
+
+    it('moves freely until the drag has gone far enough to show a direction, and without Shift', () => {
+      const short = resolveInteractionSession(start(), { x: 303, y: 152 }, keys(true), { zoom: 1 });
+      expect(vertexOf(short)).toEqual({ x: 303, y: 152 });
+
+      const free = resolveInteractionSession(start(), { x: 300, y: 175 }, keys(false), { zoom: 1 });
+      expect(vertexOf(free)).toEqual({ x: 300, y: 175 });
+    });
+  });
 
   it('drags a vertex through resolve and commits the updated vertices', () => {
     const item = squarePolygon();

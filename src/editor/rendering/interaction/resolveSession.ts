@@ -23,6 +23,7 @@ import {
 } from '../../geometry/snapping';
 import { constrain, scaleContents, snapOff, type Modifiers } from './modifiers';
 import { reachesAxisLock } from './slop';
+import { chooseVertexEdgeLock } from './vertexSnapping';
 import type { PolygonCanvasItem } from '../../document/documentTypes';
 import {
   type InteractionSession,
@@ -131,14 +132,25 @@ export function resolveInteractionSession(
       return { ...current, previewItem: next.item, guides: [] };
     }
     case 'polygon-vertex': {
+      const item = current.originalItem as PolygonCanvasItem;
+      // Shift keeps the vertex on the line to one of its neighbors: the one
+      // whose edge the drag set off along, as a drag picks its axis.
+      let edgeLock = current.edgeLock;
+      if (constrain(modifiers) && edgeLock === null) {
+        const drag = { x: pointer.x - current.pointerStart.x, y: pointer.y - current.pointerStart.y };
+        if (reachesAxisLock(drag, zoom)) {
+          edgeLock = chooseVertexEdgeLock(item.vertices, item.closed, current.vertexIndex, drag);
+        }
+      }
       const next = solvePolygonVertexSession({
-        item: current.originalItem as PolygonCanvasItem,
+        item,
         vertexIndex: current.vertexIndex,
         pointer,
         pointerOffset: current.pointerOffset,
         snap: snapTo(current.snap),
+        lockNeighborIndex: constrain(modifiers) ? edgeLock : null,
       });
-      return { ...current, previewItem: next.item, guides: next.guides };
+      return { ...current, edgeLock, previewItem: next.item, guides: next.guides };
     }
     case 'marquee':
       return { ...current, currentPointer: pointer };
