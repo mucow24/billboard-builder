@@ -5,6 +5,7 @@ import { translateItem } from '../../document/translateItem';
 import { scaleImageSourceTransform } from '../../geometry/imagePresentation';
 import { snapRotation, withPolygonGeometry } from './solvers';
 import { getItemSelectionPoints } from './selectionGeometry';
+import type { SelectionFrame } from './interactionSession';
 import { measureWordWrappedTextHeight } from '../../text/textHeight';
 import { getRenderBox, type Point, type RenderBox } from '../../geometry/renderBox';
 import { handleSides, moveEdgesForHandle, type ResizeHandle } from '../../geometry/handles';
@@ -17,11 +18,6 @@ interface ResizeFrameAxes {
   right: number;
   top: number;
   bottom: number;
-}
-
-interface SelectionFrame {
-  bounds: RenderBox;
-  rotation: number;
 }
 
 // An image draws its source through sourceTransform, which lives in the item's
