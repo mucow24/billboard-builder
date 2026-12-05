@@ -1,6 +1,8 @@
 /* eslint-disable react-refresh/only-export-components -- hook + provider are co-located by design */
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 
+import { reportFailure } from '../actions/appStatus';
+
 /** What the font menu shows besides the list of fonts it is given. */
 export interface FontMenuData {
   /** The fonts the text of the canvas is set in, for the "In this canvas" section. */
@@ -18,8 +20,10 @@ export function useFontMenuData() {
   return useContext(FontMenuContext);
 }
 
-interface FontMenuProviderProps extends FontMenuData {
+interface FontMenuProviderProps extends Omit<FontMenuData, 'toggleFavorite'> {
   children: ReactNode;
+  /** Marks the row called `name` as a favorite, or unmarks it; settles once the stars show what is stored. */
+  toggleFavorite: (name: string) => Promise<void>;
 }
 
 export function FontMenuProvider({
@@ -29,7 +33,14 @@ export function FontMenuProvider({
   toggleFavorite,
 }: FontMenuProviderProps) {
   const data = useMemo(
-    () => ({ canvasFamilies, favoriteNames, toggleFavorite }),
+    () => ({
+      canvasFamilies,
+      favoriteNames,
+      // The menu does not wait for the star to be stored; a failure is said on the app's error surface.
+      toggleFavorite: (name: string) => {
+        toggleFavorite(name).catch(reportFailure('Failed to save the favorite fonts'));
+      },
+    }),
     [canvasFamilies, favoriteNames, toggleFavorite],
   );
   return <FontMenuContext.Provider value={data}>{children}</FontMenuContext.Provider>;

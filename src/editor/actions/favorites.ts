@@ -479,15 +479,6 @@ function storeFavoriteFonts(write: () => Promise<void>) {
 }
 
 /**
- * @internal Resolves once every star asked for so far has been stored, or has
- * failed and been said so, and the stored list has been read again: what a
- * test waits for instead of a deadline (B38 in docs/reviews/bug-followups.md).
- */
-export function favoriteFontWritesSettled(): Promise<void> {
-  return fontWrites;
-}
-
-/**
  * An imported font that only a starred row refers to is not loaded with any
  * canvas: bring those back once, when the starred fonts have been read.
  */
@@ -524,12 +515,15 @@ function addAvailableFontFiles() {
   });
 }
 
-/** The star of the font menu row called `name`. */
-export function toggleFavoriteFont(name: string) {
+/**
+ * The star of the font menu row called `name`. Resolves once it is stored, or
+ * has failed and been said so, and the stars show the favorites as stored.
+ */
+export function toggleFavoriteFont(name: string): Promise<void> {
   const current = useFavorites.getState().favoriteFonts;
   if (current === null) {
     // Not read: the menu shows no stars to click.
-    return;
+    return Promise.resolve();
   }
   const files = collectImportedFontFiles(name, availableFonts());
   // The star turns into the opposite of what this tab shows. If another
@@ -537,4 +531,5 @@ export function toggleFavoriteFont(name: string) {
   const wasFavorite = current.some((favorite) => favorite.name === name);
   useFavorites.setState({ favoriteFonts: toggleFavoriteFontIn(current, name, files) });
   storeFavoriteFonts(() => (wasFavorite ? removeFavoriteFont(name) : saveFavoriteFont({ name, files })));
+  return fontWrites;
 }

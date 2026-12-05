@@ -18,12 +18,7 @@ import { fontList, listAvailableFont } from '../fonts/fontRegistry';
 import { useEditorStore } from '../state/store';
 import { resetAppStatus, selectAllStorageRead, useAppStatus } from './appStatus';
 import * as uploadedFontPersistence from './uploadedFontPersistence';
-import {
-  addImportedFontFiles,
-  collectImportedFontFiles,
-  favoriteFontWritesSettled,
-  toggleFavoriteFontIn,
-} from './favorites';
+import { addImportedFontFiles, collectImportedFontFiles, toggleFavoriteFontIn } from './favorites';
 import { useFavoritesUnderTest } from '../../test/editorView';
 import { resetFavorites } from './favorites';
 
@@ -165,7 +160,7 @@ describe('favorite fonts', () => {
       expect(result.current.favoriteFontNames).toBeNull();
       expect(result.current.favoriteFontsReady).toBe(false);
       // Nothing to click yet: a toggle changes nothing.
-      act(() => result.current.toggleFavoriteFont('Arial'));
+      await act(() => result.current.toggleFavoriteFont('Arial'));
 
       await waitFor(() => expect(result.current.favoriteFontNames).toEqual(['Arial']));
       expect(result.current.favoriteFontsComplete).toBe(true);
@@ -186,7 +181,7 @@ describe('favorite fonts', () => {
         raw: '{oops',
       });
 
-      act(() => result.current.toggleFavoriteFont('Arial'));
+      await act(() => result.current.toggleFavoriteFont('Arial'));
       await waitFor(async () => expect(await storedNames()).toEqual(['Arial']));
       expect(useAppStatus.getState().errorMessage).toBeNull();
     });
@@ -199,21 +194,25 @@ describe('favorite fonts', () => {
       const { result, unmount } = await renderReadController();
       expect(result.current.favoriteFontNames).toEqual([]);
 
-      act(() => result.current.toggleFavoriteFont('Other'));
-      act(() => result.current.toggleFavoriteFont('Arial'));
+      let stored: Promise<void>[] = [];
+      act(() => {
+        stored = [result.current.toggleFavoriteFont('Other'), result.current.toggleFavoriteFont('Arial')];
+      });
 
+      // Shown at once, before they are stored.
       expect(result.current.favoriteFontNames).toEqual(['Other', 'Arial']);
       expect(result.current.favoriteFontFiles).toEqual([
         { family: 'Other', sourceName: 'Other.ttf', kind: 'uploaded' },
       ]);
-      await waitFor(async () => expect(await storedNames()).toEqual(['Arial', 'Other']));
+      await act(() => Promise.all(stored));
+      await expect(storedNames()).resolves.toEqual(['Arial', 'Other']);
       unmount();
 
       // Another visit starts from what was stored.
       const next = await renderReadController();
       expect(next.result.current.favoriteFontNames).toEqual(['Arial', 'Other']);
 
-      act(() => next.result.current.toggleFavoriteFont('Other'));
+      await act(() => next.result.current.toggleFavoriteFont('Other'));
       await waitFor(async () =>
         expect((await readFavoriteFonts()).fonts).toEqual([{ name: 'Arial', files: [] }]),
       );
@@ -221,24 +220,24 @@ describe('favorite fonts', () => {
 
     it('shows what another tab starred once a font is starred or unstarred here', async () => {
       const { result } = await renderReadController();
-      act(() => result.current.toggleFavoriteFont('Arial'));
+      await act(() => result.current.toggleFavoriteFont('Arial'));
       await waitFor(async () => expect(await storedNames()).toEqual(['Arial']));
 
       // Another tab, which read the same favorites, stars Barlow and unstars Arial.
       await saveFavoriteFont({ name: 'Barlow', files: [] });
       await removeFavoriteFont('Arial');
 
-      act(() => result.current.toggleFavoriteFont('Georgia'));
+      await act(() => result.current.toggleFavoriteFont('Georgia'));
       await waitFor(() => expect(result.current.favoriteFontNames).toEqual(['Barlow', 'Georgia']));
       await expect(storedNames()).resolves.toEqual(['Barlow', 'Georgia']);
 
       // Barlow shows as starred here now: unstarring it removes it.
-      act(() => result.current.toggleFavoriteFont('Barlow'));
+      await act(() => result.current.toggleFavoriteFont('Barlow'));
       await waitFor(() => expect(result.current.favoriteFontNames).toEqual(['Georgia']));
 
       // Georgia was unstarred in the other tab already: unstarring it here changes nothing.
       await removeFavoriteFont('Georgia');
-      act(() => result.current.toggleFavoriteFont('Georgia'));
+      await act(() => result.current.toggleFavoriteFont('Georgia'));
       await waitFor(() => expect(result.current.favoriteFontNames).toEqual([]));
       await expect(storedNames()).resolves.toEqual([]);
     });
@@ -246,8 +245,8 @@ describe('favorite fonts', () => {
     // B38 (docs/reviews/bug-followups.md): this test once got ['Arial'] for []
     // under load. It waited for the message, then gave the star a second to
     // come back, but the message is said before the stored list is read again,
-    // and that read can take longer. It now waits for the stores to settle,
-    // however long they take, and checks both after.
+    // and that read can take longer. It now awaits the star's own promise,
+    // which settles once the stars show what is stored, and checks both after.
     it('says so when a star cannot be stored, and shows the favorites as stored', async () => {
       const { result } = await renderReadController();
       vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -256,8 +255,7 @@ describe('favorite fonts', () => {
         store.put({ version: 7 }, 'favorite-font:Arial');
       });
 
-      act(() => result.current.toggleFavoriteFont('Arial'));
-      await act(() => favoriteFontWritesSettled());
+      await act(() => result.current.toggleFavoriteFont('Arial'));
 
       expect(useAppStatus.getState().errorMessage).toBe('The favorite fonts could not be saved in this browser.');
       expect(result.current.favoriteFontNames).toEqual([]);
