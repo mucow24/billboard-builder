@@ -413,3 +413,63 @@ How the fates are carried (findings 6, 18 and 33):
 | 5.1 e2e | `36130a1` | One headless `npm run e2e` of 22 specs on `36130a11` with the next commit's new test: chord buttons, click thresholds, drilled selection actions, entrypoints, group resize, group resize aspect, groups, grouped regressions, hover outline, image crop, item scale, line, n-gon, polygon, resize handles, scene-handler lag, selection gestures, small item, smoke, transforms, viewport, export PNG. 192 passed in 2.6 min, none on retry; the one failure was the new test, written to the planning session's expectation (next row). | |
 | B9 over a disabled control: the browser row | this commit | `e2e/editor.chord-buttons.spec.ts` with `--repeat-each=3`: 21 passed, none on retry. Failed first, twice: the row as first written (the crop written and Reset crop enabled after the left's release), which the measurement turned. | The planning session's item 1. Measured with four probe runs (removed): the left coming up over the disabled Reset crop with the right held reaches the hook as a `pointermove` (buttons 2), so B9 ends the drag there and writes it, as accepted; the write enables Reset crop, and Chromium then sends that left button's `click` to it, since the last `mousedown` (the right's) was on it, so the crop is reset in the same instant. One undo gives the drag back. The same chord over the canvas writes the drag and nothing more. The row pins all of it. Found bug, B37 in the bug list (queued). For the PR's declared list under B9: "A drag whose own mouse button is let go over a greyed-out button, while another button is held, now ends there." |
 | 5.3: the ratchets left to 13b | this commit | Lint of the whole repository, typecheck, both knip runs (no findings: dead code at zero), the overlays' tests and `lintGuards.test.ts` (3 files, 49 tests). `grep -c TEMPORARY eslint.config.js`: 0. | Every TEMPORARY entry is gone: 13b's four (the two listener entries, "Stays" since 3b with their reasons; the hook test's `sizeDebt`, gone with the file in E9; `interactionGeometry.test.ts`'s `sizeDebt`, gone in 5.1). D6: `hoverOutline.ts` and `overlayGeometry.ts`, which 4.5 did not touch, report nothing under the rule, so the overlays entry is the whole folder rather than a stated limit; `hoverOutline.test.ts`'s two helpers lost their defaults (each call passes `{}` or `NO_SELECTION`, the old values). |
+
+## PR description draft
+
+## Problem
+
+Every canvas gesture (a drag, a resize, a marquee, a crop drag, a pan, the zoom box, a double-click) was decided in a 1,500-line React hook, from three event sources, with its state in refs and mirrored state written from many places, and tested through that hook. The plan to A's last interaction steps (E8 to E9, 4.5 and the close-out 5.1 and 5.3) had not been done.
+
+## What changed
+
+- One pure state machine, `step(state, event, ctx)` in `src/editor/rendering/interaction/gesture.ts`, decides every gesture; its rules are in `gesturePress.ts`, `gestureDrags.ts`, `gestureCrop.ts`, `gestureContext.ts` and `gestureViewport.ts`. Only `gestureMachine.ts` writes its state.
+- One event source: the scene reports typed presses (`onPress(target, nativeEvent, viewportPoint)`), and the hook `useCanvasInteraction` listens once to the window's pointer events (`windowPointer.ts` turns them into gesture events). The stage's move and release handlers, the window `mouseup`, the viewport hook's own pan and zoom-box listeners, `normalizePixiEvent` and `StagePointerEvent` are gone.
+- The hook's API: `useCanvasInteraction({ tool, document, documentId, selectedNodeIds, spaceHeld, altHeld, viewport, stageRef, run })` returning `{ state, view, press }`; `run` is one switch in `CanvasStage` onto the store's and the viewport's actions. Two parameters are beyond the step list's: `documentId`, for step 5's rule that a document switch drops the gesture and its guides; and `altHeld`, for the Zoom tool's cursor (zoom out while Alt is held).
+- What the stage draws is one pure function, `deriveStageView(scene, state)`, guides included; items a gesture does not touch keep their identity.
+- The hook test (3,278 lines) is ported to table tests of `step`, one file per topic (`gesture.<topic>.test.ts`), and wiring tests of the hook; the gesture golden table is deleted, as planned.
+- Close-out: `interactionSession.ts` and `interactionGeometry.ts` split (`createSession.ts`, `resolveSession.ts`, `commit.ts`, `selectionFrame.ts`, `solvers.ts`, `createdItem.ts`), none over 600 lines; no optional or defaulted parameter anywhere under `interaction/` or the stage's overlays, tests included; `ARCHITECTURE.md`'s Interaction section is a map.
+
+The commits, rows and checks are in `docs/reviews/progress/pr-13b.md`.
+
+## Declared behaviour changes
+
+Decided by Mike, 2026-12-04:
+- **B9**: a drag belongs to the mouse button that started it and ends only when that button comes up; pressing or releasing another button during it no longer drops or ends it. A middle-button pan with the left button also held ends when the middle button comes up. The browser's menu no longer opens on the canvas from a right button pressed during a drag. A drag whose own mouse button is let go over a greyed-out button, while another button is held, now ends there.
+- **B1**: Cmd turns snapping off on macOS, as Ctrl does elsewhere.
+- **B2** (decision 24): Shift snaps a rotation to 22.5 degree steps from upright, for a selection as for one item (a selection used to snap 15 degree steps from where the drag started).
+- **Escape in crop mode closes an open menu, popover or dialog first**; a second Escape leaves crop mode.
+
+Declared in the plan's steps:
+- **D-P**: only the pointer that pressed moves or ends a gesture (nothing changes for a mouse).
+- **The Hand tool, or Space, over crop mode's picture and handles pans the view** and leaves the crop alone.
+- **Fractional coordinates**: drags keep the pointer's fractions everywhere; crop and off-canvas drags move by under 1 CSS px at fractional input.
+- E8's declared differences 1 to 6 (types document, section 7): a press over a pending click replaces it; a press that starts a session and the slop exit render at once; hit tests read the drawn items (as before; the design's draft differed); a body press drags the document's item, not a stale scene object; `onToggleSelectNode` is required; a created item keeps one id for its whole gesture.
+
+Cut to a follow-up (approved by Mike, not built; `docs/reviews/bug-followups.md`, "Approved behaviour changes, not built"): **Escape cancels any drag**, and **modifiers take effect at once**.
+
+## Differences judged invisible
+
+Accepted by the planning session, each with its row:
+- A pan started by a middle or Space press on an item gets `preventDefault`, like every other pan: it only keeps Windows' autoscroll away.
+- An item or handle press's canvas point comes from Pixi's viewport point and the rendered viewport: it differs from the old refs only between a wheel zoom and its render, which is what the user sees.
+- An item press with Space held while a session is under way goes to the item: a mouse cannot make it, as a second button sends no `pointerdown`.
+- The grabbing cursor is set in the render that starts the pan, not in the press handler: the same frame the pan first moves the canvas, and it is reset at every end, cancel included.
+- Guides draw in the render of the state that holds them, so a crop drag's guides show with the preview they belong to, not a frame later.
+- A release stepped twice has no visible effect (condition 3): the second finds the gesture idle.
+
+## `eslint.config.js` (needs Mike)
+
+- `documentListenerDebt` and `windowCaptureListenerDebt`: `useCropSession.ts` and `useCanvasInteractionSession.ts`'s TEMPORARY entries become one "Stays" entry each for `useCanvasInteraction.ts` (D1: crop mode's Escape must run before the canvas shortcuts' listener; D2: the press counter must see a press before Pixi does).
+- `requiredParameterDirectories`: the whole of `interaction/` and of the stage's overlays, tests included, and the table tests' helpers in `src/test`; the required-parameter block ignores both listener lists, and three blocks after it give a listed file under the rule the ban its entries do not excuse (with a `lintGuards` row).
+- `sizeDebt` is empty (the old hook test and `interactionGeometry.test.ts` gone or split); a 600-line `max-lines` entry covers `interaction/` and `geometry/`.
+- `grep -c TEMPORARY eslint.config.js`: 0.
+
+Also for Mike: `.gitattributes` keeps a rule for the deleted golden recordings, which now matches nothing; `.gitattributes` is an always-escalate path, so this PR leaves it.
+
+## Found and queued
+
+B32 (a double-click after an Alt-cycle, a Shift press or a press on a fixed selection), measured: the suspected clear does not happen. B36 (a favourite-fonts unit test failed once under load) and B37 (a crop drag ended over Reset crop with the right button held is undone by the left's click), queued for the bug batch after the main refactor.
+
+## Checks
+
+The unit suite with coverage: (to be filled from the close-out's run). The exit criteria: run after R2 merges (pending). e2e: the gate.
