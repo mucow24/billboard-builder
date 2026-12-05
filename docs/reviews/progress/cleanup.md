@@ -75,7 +75,34 @@ Order: S1 (parser), S2 (canvas-clearing pin) and S3 (the two test groups) do not
 
 | # | SHA | What it proved | Test that failed first |
 | --- | --- | --- | --- |
+| 0 | `9365c46c`, `8b36f718` | The step list; B42 on the bug list (first numbered B40). | none (documents) |
+| m | `f5cd6262` | Merge of main at `02e069ef` (PR 283). PR 283 names a text favourite by `parseRichText(text).plain`, which reads colour tags through `parseRichTextColor`; S1 changes no rich-text result, so its names do not change. It adds no colour parse of its own. | none (merge) |
+| S1 | `4532498c` | One hex colour parser, `normalizeHexColor` and `hexColorChannels` in `color/hexColor.ts`; the five parsers and `shadowPaint`'s regex go, each site keeps its fallback. 34 test files of colour, document, export, generator and picker code pass (1,067 tests); typecheck and lint clean. Proof kit: `cleanup-before` (`f5cd6262`) against `cleanup-after` (`4532498c`), 3,078 captures and regions compared, 0 differ. | On `f5cd6262`: every row of the new parser's table (no such function), and one row per site: `colorUtils` (`rgba('#f008')`), `parseHexColor('#fff')`, `shadowPaintOf('#0008')`, `paintAttrs('#fff')`, `getRenderableImageAdjustments` (tint `#f80`), `hexToHsl('#fff')`, `commitHexColorInput('fff')` and the picker's long form, `hasSeeThroughFill('#fff8')`, and the tint `#fff` saved again as `#ffffff` (`documentSchema.test.ts`). The rich-text rows for `bad`, `cab`, `decade` and `fff` passed before and after (unchanged on purpose). |
+| S2 | `57abbcee` | `canvasTexture` never writes its canvas's size (every size 1 to 1024) and builds at resolution 1; the tagged-text shadow sprite is scaled by 1 / resolution at 1.875 and 3.75. Pins correct code. | Not committed: `new CanvasSource({ resource: canvas, resolution: 1.875 })` failed both canvasTexture tests (3 x 1022 got `width = 3`); a sprite `scale={1}` failed both shadow rows. |
+| S3 | `d3d8d128` | Group 4: each item kind and the group, inserted through the reducer, save and load back the same (17 rows: 16 items and the group); every generator range field at its slider minimum and maximum keeps its value and saves and loads back the same (43 rows, both ends each). Group 5: the fixture's group survives copy and paste. Pins correct code. The group-4 test is in `src/test`, as `core` may not import `generators` (no exemption). | Not committed: `lineHeight` dropped from the text schema failed the text and group rows and the clipboard test; a Band Count `fileMax` of 32 failed the bands `stripeCount` row (`stripeCount = 64: expected 32`). |
+
+The clipboard test's first version compared the nodes read straight from the clipboard and failed on current code: `parseCanvasNodes` has no canvas, so it sizes generator layers to the default 2048 x 2048 canvas, and the paste fits them to the canvas they land on. That is by design (generator x, y, width and height are the canvas's), so the test compares the nodes as a paste fits them.
+
+## The planning session's conditions on S1, checked
+
+- The hex box takes 3 and 4 digits and always commits the long form, `#rrggbbaa` (rows for `fff` and `#f008` in `colors.test.ts`); the box shows what was committed.
+- No site writes a 3- or 4-digit colour into a document: the image tint is saved again as `#ffffff` (row in `documentSchema.test.ts`), and the picker writes `#rrggbbaa` from the wheel and from the box. Favourites parse a colour only to sort it and never write what they parse. A favourite's own colour (`favorite.color`, `actions/favorites.ts:264`) is the first item's fill copied as it stands, not parsed, so a `#fff` fill from a hand-written file is stored as `#fff` in the favourite, as before S1. Not a write by any site S1 changes; the B42 fix below would make the fill itself long first.
+- Rich text unchanged, `#` required: rows for `bad`, `cab`, `decade` and `fff` in `parseRichTextColor` and as tag text in `parseRichText`.
+
+## B42's remainder: proposal, not built
+
+Today the schema takes any string in a colour field (`z.string()` for `fill`, `secondaryFill`, `stroke`, `shadow.color`, `adjustments.tintColor`, `background`), and the normalizer passes them through as they are: items' fills and strokes as given, generator `color` fields if they are strings (`normalizeParamField`, case `'color'`), the document's background as given. Two places already change a colour: the image tint (`parseHexColor`, black for anything else) and the old scanlines migration (`splitColorAlpha`, white for anything else).
+
+Smallest fix: one function in the normalizer, `normalizeColor(value, fallback, note, path)`, used by every colour field above and by generator `color` fields. It keeps a hex colour in its long form (`normalizeHexColor`), turns a CSS colour name or `transparent` into its long form (the lookup moves from `richText.ts` into `color/`, and both use it), and gives anything else (`rgb()`, `hsl()`, nonsense) the field's default, noted as `wrongType` as other wrong values are. The image tint keeps dropping its alpha, as today.
+
+- Size: S. About 35 production lines (the function, the moved name lookup, about ten call sites) and a table test over every colour field of every kind with `#fff`, `#ABC`, `red`, `transparent`, `rgb(1, 2, 3)`, `nonsense` and a long colour (about 60 lines).
+- Documents the editor wrote: no change. It writes only lower-case `#rrggbb` and `#rrggbbaa`, which come back as the same string. Checked: no colour in the golden corpus (`src/test/fixtures/documents`), the proof documents or the e2e specs is anything else, except `legacy-scanlines.json`'s `#abc` and `not-a-colour`, which the scanlines migration already turns into `#aabbcc` and `#ffffff` before this would run.
+- Changes, all for hand-written or foreign files: upper-case hex is stored in lower case; names are stored as their hex (the canvas draws the same colour; the export, picker, tint, generators and stroke then agree with it); `rgb()` and `hsl()` strings, which the canvas draws today and the rest reads as black or white, become the field's default. That last is a visible change on the canvas. The alternative that avoids it is to read `rgb()` and `hsl()` too (a CSS colour parser, size M), or to leave such strings as they are (the mismatch stays for them only).
 
 ## Found bugs
 
-- B42 (bug list; first written as B40, renumbered because B40 and B41 are taken by other PRs): a colour from a file that is not `#rrggbb` or `#rrggbbaa` is drawn by the canvas and read differently elsewhere.
+- B42 (bug list; first written as B40, renumbered because B40 and B41 are taken by other PRs): a colour from a file that is not `#rrggbb` or `#rrggbbaa` is drawn by the canvas and read differently elsewhere. The 3- and 4-digit half is fixed by S1; the rest is proposed above.
+
+## Hand-over
+
+S1, S2 and S3 are committed. S4 waits for PR 282 to merge, then a merge of main. B42's remainder waits for the planning session.
