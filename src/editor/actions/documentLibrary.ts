@@ -258,14 +258,32 @@ async function previewOnceIn(saved: ProjectDocument, loading: string[]): Promise
   await whenBundledFamiliesSettled(loading);
   // The canvas draws the text in its fonts first.
   await new Promise((resolve) => setTimeout(resolve, 0));
-  const session = useDocumentLibrarySession.getState();
-  const entry = session.entries.find((candidate) => candidate.id === session.currentId);
-  const shown = useEditorStore.getState().editor.document;
-  if (!entry || session.savedDocument !== saved || hasUnsavedChanges(shown, saved, availableFonts())) return;
+  const id = useDocumentLibrarySession.getState().currentId;
+  if (!showsSaved(id, saved)) return;
   const preview = await capturePreview(saved);
-  if (preview === null) return;
-  await defaultDocumentLibraryService.save(entry, saved, preview);
-  useDocumentLibrarySession.setState((state) => ({ previews: { ...state.previews, [entry.id]: preview } }));
+  // Asked again once it is drawn: a rename, a Delete or a newer save may
+  // have come meanwhile, and then the preview is dropped (the next save takes
+  // one). Only the preview is written, never the entry or the document.
+  if (preview === null || !showsSaved(id, saved)) return;
+  await defaultDocumentLibraryService.savePreview(id, preview);
+  useDocumentLibrarySession.setState((state) => ({ previews: { ...state.previews, [id]: preview } }));
+}
+
+/**
+ * Whether the editor shows `saved`, as it is saved, as listed document `id`
+ * under the name it was saved with, with no library operation under way.
+ * Checked and acted on in one turn, so that no operation starts in between.
+ */
+function showsSaved(id: string, saved: ProjectDocument): boolean {
+  const session = useDocumentLibrarySession.getState();
+  const shown = useEditorStore.getState().editor.document;
+  return (
+    !session.busy &&
+    session.currentId === id &&
+    session.savedDocument === saved &&
+    session.entries.some((entry) => entry.id === id && entry.name === saved.name) &&
+    !hasUnsavedChanges(shown, saved, availableFonts())
+  );
 }
 
 /**
