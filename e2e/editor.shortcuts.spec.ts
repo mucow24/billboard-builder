@@ -680,6 +680,52 @@ test.describe('editor shortcuts', () => {
     ]);
   });
 
+  test('GD-25 Ctrl+D duplicates a locked group holding a locked item as an unlocked copy', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(page, createSimpleGroupFixture(), 'duplicate-locked-group.json');
+
+    await openLayersTab(page);
+    const groupRow = page.getByTestId('layers-row-simple-group');
+    const childRow = page.getByTestId('layers-row-group-rect-1');
+    await childRow.getByRole('button', { name: 'Lock layer' }).click();
+    await groupRow.getByRole('button', { name: 'Lock layer' }).click();
+    await clickLayerRow(page, 'Simple Group');
+
+    await page.keyboard.press(`${modifier}+D`);
+    await expect(page.getByRole('button', { name: 'Simple Group', exact: true })).toHaveCount(2);
+    // The copy comes in collapsed; open it so its items' rows are seen too.
+    await page.getByRole('button', { name: 'Expand Simple Group' }).click();
+    await expect(page.locator('.layer-row')).toHaveCount(6);
+
+    // Only the original's rows show the locked state: the copy, and the item
+    // inside it, start unlocked.
+    await expect(page.getByRole('button', { name: 'Unlock layer' })).toHaveCount(2);
+    await expect(groupRow.getByRole('button', { name: 'Unlock layer' })).toBeVisible();
+    await expect(childRow.getByRole('button', { name: 'Unlock layer' })).toBeVisible();
+
+    const groups = ((await saveAndReadProject(page)).nodes as SavedNode[]).filter(
+      (node) => node.kind === 'group',
+    );
+    expect(groups).toEqual([
+      expect.objectContaining({
+        id: 'simple-group',
+        locked: true,
+        children: [
+          expect.objectContaining({ id: 'group-rect-1', locked: true }),
+          expect.objectContaining({ id: 'group-rect-2', locked: false }),
+        ],
+      }),
+      expect.objectContaining({
+        locked: false,
+        children: [
+          expect.objectContaining({ locked: false }),
+          expect.objectContaining({ locked: false }),
+        ],
+      }),
+    ]);
+    expect(groups[1].id).not.toBe('simple-group');
+  });
+
   test('CB-06 CB-07 CB-08 prioritizes app clipboard payloads, pastes images, and ignores clipboard events from editable targets', async ({
     page,
   }) => {
