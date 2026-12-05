@@ -11,6 +11,7 @@ const { mockInteractionSession, idleView } = vi.hoisted(() => {
     session: null,
     cropMode: null,
     cropDrag: null,
+    guides: [],
     gestureActive: false,
     renderedItems: [],
     renderedSelectedItems: [],
@@ -81,8 +82,7 @@ type StageProps = Partial<React.ComponentProps<typeof ActualCanvasStage>> & Stor
 function stageElement(rest: Partial<React.ComponentProps<typeof ActualCanvasStage>>) {
   return (
     <ActualCanvasStage
-      guides={[]}
-      onGuidesChange={vi.fn()}
+      documentId="document"
       stageRef={createRef()}
       {...rest}
     />
@@ -166,6 +166,15 @@ describe('CanvasStage viewport controls', () => {
     unmount();
     expect(window.__BB_TEST__?.state).toBeUndefined();
     expect(window.__BB_TEST__?.point).toBeUndefined();
+  });
+
+  // Guides live in the gesture machine's state (4.5, step 5): the stage
+  // shows the view's, which the harness counts.
+  it("shows the view's guides", async () => {
+    mockInteractionSession.view = { ...idleView(), guides: [{ orientation: 'vertical', position: 500 }] };
+    renderStage({ selectedNodeIds: [] });
+
+    expect((await harnessState()).guideCount).toBe(1);
   });
 
   // The cursor is set in the commit that first draws the pan, before the

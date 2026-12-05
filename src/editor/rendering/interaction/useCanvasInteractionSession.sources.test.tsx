@@ -76,7 +76,7 @@ function createHookParamsBase() {
     activeTool: 'select' as CanvasTool,
     document: createDefaultProjectDocument(),
     selectedNodeIds: [] as string[],
-    onGuidesChange: vi.fn(),
+    documentId: 'document',
     onSelectNode: vi.fn(),
     onSelectNodes: vi.fn(),
     onToggleSelectNode: vi.fn(),

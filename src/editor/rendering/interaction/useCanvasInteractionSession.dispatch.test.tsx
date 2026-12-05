@@ -38,7 +38,7 @@ function renderWith(stageRef: RefObject<StageHandle | null>, onSelectNode: (node
       activeTool: 'select',
       document,
       selectedNodeIds: noSelection,
-      onGuidesChange: () => {},
+      documentId: 'document',
       onSelectNode,
       onSelectNodes: () => {},
       onToggleSelectNode: () => {},

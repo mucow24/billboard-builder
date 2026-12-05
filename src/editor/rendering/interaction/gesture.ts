@@ -47,18 +47,21 @@ export const IDLE_STATE: GestureState = {
   drilldownSource: null,
   drillClick: null,
   lastItemPress: null,
+  documentId: null,
 };
 
 /**
- * The one empty list of guides: every empty report passes it, so whoever keeps
- * the guides as React state, starting from it, keeps one array while none show.
+ * The one empty list of guides: every gesture that shows none gives it, so
+ * the scene's guide layer keeps one array, and draws nothing new, while none
+ * show.
  */
 export const NO_GUIDES: GuideLine[] = [];
 
 /** The guides the gesture shows: a session's or a crop drag's. */
 export function guidesOf(state: GestureState) {
   const { gesture } = state;
-  return isSession(gesture) || isCropDrag(gesture) ? gesture.guides : NO_GUIDES;
+  const guides = isSession(gesture) || isCropDrag(gesture) ? gesture.guides : NO_GUIDES;
+  return guides.length === 0 ? NO_GUIDES : guides;
 }
 
 const unchanged = (state: GestureState): StepResult => ({ state, effects: [], consumed: false });

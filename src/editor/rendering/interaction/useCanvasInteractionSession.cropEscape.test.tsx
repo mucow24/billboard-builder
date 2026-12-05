@@ -22,7 +22,7 @@ function useHookOnTheStore() {
     activeTool: 'select',
     document,
     selectedNodeIds,
-    onGuidesChange: () => {},
+    documentId: 'document',
     onSelectNode: () => {},
     onSelectNodes: () => {},
     onToggleSelectNode: () => {},

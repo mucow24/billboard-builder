@@ -1,5 +1,6 @@
-import type { CanvasItem } from '../../document/documentTypes';
+import type { CanvasItem, GuideLine } from '../../document/documentTypes';
 import { isCanvasItemNode } from '../../document/sceneGraph';
+import { guidesOf } from './gesture';
 import { renderedItemsOf, selectionFramesOf } from './gestureDrags';
 import {
   isCropDrag,
@@ -33,6 +34,8 @@ export interface StageView {
   cropMode: CropMode | null;
   /** The crop drag while its button is held. */
   cropDrag: CropDrag | null;
+  /** The snap guides the gesture shows; NO_GUIDES, the one empty list, while it shows none. */
+  guides: GuideLine[];
   /**
    * A gesture that commits what it started from when it ends: a session or
    * a crop drag. The undo gate holds while it is under way.
@@ -92,6 +95,7 @@ export function deriveStageView(scene: GestureScene, state: GestureState): Stage
     session,
     cropMode: state.crop,
     cropDrag,
+    guides: guidesOf(state),
     gestureActive: session !== null || cropDrag !== null,
     renderedItems,
     renderedSelectedItems,

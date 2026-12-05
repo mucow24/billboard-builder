@@ -62,7 +62,7 @@ function renderEditor(initialSelection: string[], tool: CanvasTool, wrapper: typ
         activeTool: tool,
         document,
         selectedNodeIds,
-        onGuidesChange: () => {},
+        documentId: 'document',
         onSelectNode: (nodeId) => {
           calls.onSelectNode(nodeId);
           setSelectedNodeIds(nodeId ? [nodeId] : []);
@@ -114,7 +114,7 @@ describe('the hook and step', () => {
     expect(result.current.view.session).toBeNull();
   });
 
-  it('calls each effect\'s callback, in the effects\' order, after the new state\'s guides', () => {
+  it('calls each effect\'s callback, in the effects\' order', () => {
     const effects: GestureEffect[] = [
       { kind: 'select', nodeId: 'a' },
       { kind: 'select', nodeId: null },
@@ -136,7 +136,7 @@ describe('the hook and step', () => {
           activeTool: 'select',
           document,
           selectedNodeIds: [],
-          onGuidesChange: record('guides'),
+          documentId: 'document',
           onSelectNode: record('onSelectNode'),
           onSelectNodes: record('onSelectNodes'),
           onToggleSelectNode: record('onToggleSelectNode'),
@@ -156,7 +156,6 @@ describe('the hook and step', () => {
       return log;
     };
     const head = [
-      ['guides', []],
       ['onSelectNode', 'a'],
       ['onSelectNode', undefined],
       ['onSelectNodes', ['a', 'b']],
@@ -203,7 +202,7 @@ describe('context-changed', () => {
     const contextChanges = () => steppedOfType('context-changed');
     let seenAtLayout = -1;
     const callbacks = {
-      onGuidesChange: () => {},
+      documentId: 'document',
       onSelectNode: () => {},
       onSelectNodes: () => {},
       onToggleSelectNode: () => {},

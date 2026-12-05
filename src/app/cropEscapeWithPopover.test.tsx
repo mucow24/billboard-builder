@@ -44,7 +44,7 @@ function useCropAndPopover(openAtMount: boolean) {
     activeTool: 'select',
     document,
     selectedNodeIds,
-    onGuidesChange: ignore,
+    documentId: 'document',
     onSelectNode: ignore,
     onSelectNodes: ignore,
     onToggleSelectNode: ignore,

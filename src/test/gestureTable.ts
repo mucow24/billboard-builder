@@ -18,10 +18,14 @@ import { deriveScene } from '../editor/rendering/interaction/useInteractionDeriv
 
 export const docOf = (nodes: CanvasNode[]): ProjectDocument => ({ ...createDefaultProjectDocument(), nodes });
 
+/** The library id of every row's document. */
+export const TABLE_DOCUMENT_ID = 'table-document';
+
 export function ctxOf(document: ProjectDocument, selectedNodeIds: string[], zoom: number, tool: CanvasTool): GestureContext {
   return {
     tool,
     document,
+    documentId: TABLE_DOCUMENT_ID,
     selectedNodeIds,
     scene: deriveScene(document, selectedNodeIds),
     viewport: { zoom, pan: { x: 0, y: 0 }, size: { width: 1280, height: 720 } },

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRe
 
 import type { StageHandle } from './stageTypes';
 import { type Point } from '../../geometry/transform2d';
-import { guidesOf, IDLE_STATE, NO_GUIDES, step } from './gesture';
+import { IDLE_STATE, step } from './gesture';
 import {
   isCropDrag,
   isSession,
@@ -24,7 +24,6 @@ import { deriveStageView } from './stageView';
 import type {
   CanvasItem,
   CanvasTool,
-  GuideLine,
   ProjectDocument,
 } from '../../document/documentTypes';
 
@@ -36,9 +35,10 @@ export interface PolygonVertexSelection {
 interface UseCanvasInteractionSessionParams {
   activeTool: CanvasTool;
   document: ProjectDocument;
+  /** The document library's id of `document`: a switch to another drops the gesture. */
+  documentId: string;
   selectedNodeIds: string[];
   viewport?: { zoom: number; panX: number; panY: number };
-  onGuidesChange: (guides: GuideLine[]) => void;
   onSelectNode: (itemId?: string) => void;
   /** Replaces the selection with exactly these nodes. */
   onSelectNodes: (nodeIds: string[]) => void;
@@ -82,18 +82,20 @@ interface GestureMachine {
  * (useCanvasInteractionSession.dispatch.test.tsx checks it), and in
  * development every step checks that it is handed the state step last
  * returned. Not reentrant: an event raised while effects run is queued and
- * stepped after them. `report` gets each new state, to show its guides (null
- * when the state did not change: a pan's move changes only the viewport), and
- * its effects, to run them.
+ * stepped after them. `runEffects` gets each step's effects, also when the
+ * state did not change (a pan's move changes only the viewport). The machine
+ * starts idle in the document it is handed, which context-changed follows.
  */
 function useGestureMachine(
   ctxRef: React.RefObject<GestureContext | null>,
-  report: (state: GestureState | null, effects: readonly GestureEffect[]) => void,
+  runEffects: (effects: readonly GestureEffect[]) => void,
+  documentId: string,
 ): GestureMachine {
-  const machineStateRef = useRef<GestureState>(IDLE_STATE);
-  const lastReturnedRef = useRef<GestureState>(IDLE_STATE);
+  const [initialState] = useState<GestureState>(() => ({ ...IDLE_STATE, documentId }));
+  const machineStateRef = useRef<GestureState>(initialState);
+  const lastReturnedRef = useRef<GestureState>(initialState);
   const machineRafRef = useRef<number | null>(null);
-  const [drawnState, setMachineState] = useState<GestureState>(IDLE_STATE);
+  const [drawnState, setMachineState] = useState<GestureState>(initialState);
   const dispatchingRef = useRef(false);
   const queuedEventsRef = useRef<GestureEvent[]>([]);
 
@@ -149,17 +151,15 @@ function useGestureMachine(
             isSession(result.state.gesture) &&
             previous.gesture.kind === result.state.gesture.kind;
           store(result.state, !coalesce);
-          report(result.state, result.effects);
-        } else if (result.effects.length > 0) {
-          report(null, result.effects);
         }
+        runEffects(result.effects);
         current = queuedEventsRef.current.shift();
       }
     } finally {
       dispatchingRef.current = false;
     }
     return consumed;
-  }, [ctxRef, report, store]);
+  }, [ctxRef, runEffects, store]);
 
   const read = useCallback(() => machineStateRef.current, []);
   return { state: drawnState, read, dispatch };
@@ -168,9 +168,9 @@ function useGestureMachine(
 export function useCanvasInteractionSession({
   activeTool,
   document,
+  documentId,
   selectedNodeIds,
   viewport = { zoom: 1, panX: 0, panY: 0 },
-  onGuidesChange,
   onSelectNode,
   onSelectNodes,
   onToggleSelectNode,
@@ -187,57 +187,32 @@ export function useCanvasInteractionSession({
   onZoomStep,
   onZoomToBox,
 }: UseCanvasInteractionSessionParams) {
-  const guidesRef = useRef<GuideLine[]>(NO_GUIDES);
-  const guidesRafRef = useRef<number | null>(null);
   const pressSerialRef = useRef(0);
   // The buttons the last pointer event held: a move that lets one of them go
   // is a button's release (the chord).
   const lastButtonsRef = useRef(0);
 
-  useEffect(() => {
-    return () => {
-      if (guidesRafRef.current !== null) cancelAnimationFrame(guidesRafRef.current);
-    };
-  }, []);
-
   // The two memos: the scene keeps its identity while the document and the
   // selection do, and the view while the scene and the machine's state do.
   const scene = useInteractionDerivedState(document, selectedNodeIds);
-
-  const updateGuides = useCallback((nextGuides: GuideLine[]) => {
-    // Every empty report passes the one empty list, NO_GUIDES.
-    const reported = nextGuides.length === 0 ? NO_GUIDES : nextGuides;
-    guidesRef.current = reported;
-    if (nextGuides.length === 0) {
-      if (guidesRafRef.current !== null) {
-        cancelAnimationFrame(guidesRafRef.current);
-        guidesRafRef.current = null;
-      }
-      onGuidesChange(reported);
-    } else if (guidesRafRef.current === null) {
-      guidesRafRef.current = requestAnimationFrame(() => {
-        guidesRafRef.current = null;
-        onGuidesChange(guidesRef.current);
-      });
-    }
-  }, [onGuidesChange]);
 
   // What step reads of the editor, and the callbacks its effects call, as of
   // the last render: a layout effect keeps them current, so a press right
   // after a selection change sees it.
   const ctxRef = useRef<GestureContext | null>(null);
-  const callbacksRef = useRef({ onSelectNode, onSelectNodes, onToggleSelectNode, onSelectPolygonVertex, onUpdateItem, onUpdateItems, onAddItem, onSetActiveTool, onSetPan, onZoomStep, onZoomToBox, updateGuides });
+  const callbacksRef = useRef({ onSelectNode, onSelectNodes, onToggleSelectNode, onSelectPolygonVertex, onUpdateItem, onUpdateItems, onAddItem, onSetActiveTool, onSetPan, onZoomStep, onZoomToBox });
   useLayoutEffect(() => {
     ctxRef.current = {
       tool: activeTool,
       document,
+      documentId,
       selectedNodeIds,
       scene,
       viewport: { zoom: viewport.zoom, pan: { x: viewport.panX, y: viewport.panY }, size: viewportSize },
       spaceHeld,
       altHeld,
     };
-    callbacksRef.current = { onSelectNode, onSelectNodes, onToggleSelectNode, onSelectPolygonVertex, onUpdateItem, onUpdateItems, onAddItem, onSetActiveTool, onSetPan, onZoomStep, onZoomToBox, updateGuides };
+    callbacksRef.current = { onSelectNode, onSelectNodes, onToggleSelectNode, onSelectPolygonVertex, onUpdateItem, onUpdateItems, onAddItem, onSetActiveTool, onSetPan, onZoomStep, onZoomToBox };
   });
 
   const runEffect = useCallback((effect: GestureEffect) => {
@@ -283,22 +258,20 @@ export function useCanvasInteractionSession({
     }
   }, []);
 
-  // A new state's guides go out before its effects run, as they always have.
-  const report = useCallback((state: GestureState | null, effects: readonly GestureEffect[]) => {
-    if (state) callbacksRef.current.updateGuides(guidesOf(state));
+  const runEffects = useCallback((effects: readonly GestureEffect[]) => {
     effects.forEach(runEffect);
   }, [runEffect]);
 
-  const { state: machine, read: readMachine, dispatch } = useGestureMachine(ctxRef, report);
+  const { state: machine, read: readMachine, dispatch } = useGestureMachine(ctxRef, runEffects, documentId);
 
   const view = useMemo(() => deriveStageView(scene, machine), [machine, scene]);
 
-  // The editor changed under the machine: the tool, the document, the
-  // selection or the viewport. Rules in gestureContext.ts; nothing is stored
-  // when none of them runs.
+  // The editor changed under the machine: the tool, the document (or a
+  // switch to another), the selection or the viewport. Rules in
+  // gestureContext.ts; nothing is stored when none of them runs.
   useLayoutEffect(() => {
     dispatch({ type: 'context-changed' });
-  }, [dispatch, activeTool, document, selectedNodeIds, viewport.zoom, viewport.panX, viewport.panY]);
+  }, [dispatch, activeTool, document, documentId, selectedNodeIds, viewport.zoom, viewport.panX, viewport.panY]);
 
   const sampleAtViewport = useCallback((viewportPoint: Point): PointerSample => ({
     viewport: viewportPoint,

@@ -79,7 +79,20 @@ function cropFollows(state: GestureState, ctx: GestureContext): GestureState {
   return { ...state, crop: cropFollowsDocument(crop, documentItem) };
 }
 
+/**
+ * Rule 5: a switch to another document drops the gesture, as a lost release
+ * does, so its preview and guides go with it. A state that follows no
+ * document (null) is left alone.
+ */
+function documentSwitchDrops(state: GestureState, ctx: GestureContext): GestureState {
+  if (state.documentId === null || state.documentId === ctx.documentId) {
+    return state;
+  }
+  return { ...dropGesture(state, ctx).state, documentId: ctx.documentId };
+}
+
 /** The state once the editor's change has been followed; the same object when no rule ran. */
 export function contextChanged(state: GestureState, ctx: GestureContext): GestureState {
-  return zoomBoxFollowsTool(cropFollows(refitFrame(createEnds(state, ctx), ctx, false), ctx), ctx);
+  const followed = documentSwitchDrops(state, ctx);
+  return zoomBoxFollowsTool(cropFollows(refitFrame(createEnds(followed, ctx), ctx, false), ctx), ctx);
 }

@@ -43,8 +43,6 @@ import { FontImportProvider } from './editor/ui/FontImportContext';
 import { FontMenuProvider } from './editor/ui/FontMenuContext';
 import { useUnsavedChanges } from './editor/ui/editorHooks';
 import { toggleInspectorTab, useShellStore } from './editor/ui/shellStore';
-import type { GuideLine } from './editor/document/documentTypes';
-import { NO_GUIDES } from './editor/rendering/interaction/gesture';
 import { collectLeafItems } from './editor/document/sceneGraph';
 
 /**
@@ -85,7 +83,6 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const fontInputRef = useRef<HTMLInputElement | null>(null);
   const openInputRef = useRef<HTMLInputElement | null>(null);
-  const [guides, setGuides] = useState<GuideLine[]>(NO_GUIDES);
   const [exportButtonHovered, setExportButtonHovered] = useState(false);
   const [canvasFocusActive, setCanvasFocusActive] = useState(false);
   const boundsKeyHeld = useKeyHeld('f');
@@ -170,13 +167,6 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
     [canvasFontFamiliesKey],
   );
 
-  // Guides belong to the document they were dragged out for.
-  const [guidesDocumentId, setGuidesDocumentId] = useState(documentId);
-  if (guidesDocumentId !== documentId) {
-    setGuidesDocumentId(documentId);
-    setGuides(NO_GUIDES);
-  }
-
   useLayoutEffect(() => {
     const element = topbarRef.current;
     if (!element) {
@@ -223,8 +213,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
         <CanvasStage
           exposeExportCapture={runtimeFlags.exposeExportCapture}
           showExportBoundsCue={showExportBoundsCue}
-          guides={guides}
-          onGuidesChange={setGuides}
+          documentId={documentId}
           fitObstructionRefs={fitObstructionRefs}
           stageRef={stageRef}
         />

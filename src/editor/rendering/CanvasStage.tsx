@@ -1,9 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 
-import type {
-  CanvasItem,
-  GuideLine,
-} from '../document/documentTypes';
+import type { CanvasItem } from '../document/documentTypes';
 import type { StageHandle } from './interaction/stageTypes';
 import { useCanvasInteractionSession } from './interaction/useCanvasInteractionSession';
 import { PixiCanvasScene } from './stage/PixiCanvasScene';
@@ -25,8 +22,8 @@ export interface CanvasStageProps {
   // Offers the proof kit's capture on `window.__BB_TEST__` (docs/proof-kit.md).
   exposeExportCapture?: boolean;
   showExportBoundsCue?: boolean;
-  guides: GuideLine[];
-  onGuidesChange: (guides: GuideLine[]) => void;
+  /** The document library's id of the document in the editor: a switch to another drops a gesture under way. */
+  documentId: string;
   // The toolbar, tool palette and inspector panel floating over the stage's
   // edges; Fit keeps the canvas clear of them.
   fitObstructionRefs?: FitObstructionRefs;
@@ -54,8 +51,7 @@ function commitFocusedField(event: React.PointerEvent<HTMLElement>) {
 export function CanvasStage({
   exposeExportCapture = false,
   showExportBoundsCue = false,
-  guides,
-  onGuidesChange,
+  documentId,
   fitObstructionRefs,
   stageRef,
 }: CanvasStageProps) {
@@ -124,8 +120,8 @@ export function CanvasStage({
   const { press, view } = useCanvasInteractionSession({
     activeTool,
     document,
+    documentId,
     selectedNodeIds,
-    onGuidesChange,
     onSelectNode: selectSingleNode,
     onSelectNodes,
     onToggleSelectNode: toggleSelectedNode,
@@ -146,6 +142,7 @@ export function CanvasStage({
 
   const {
     cropMode,
+    guides,
     renderedGroupBounds,
     renderedSelectionFrame,
     renderedItems,

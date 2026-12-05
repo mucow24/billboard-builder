@@ -1,10 +1,9 @@
 import { act, renderHook } from '@testing-library/react';
-import { useState, type RefObject } from 'react';
+import type { RefObject } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { leftDown, NO_KEYS, pointerMove, pointerUp } from '../../../test/scenePress';
 import { createDefaultProjectDocument, createRectangleItem } from '../../document/documentDefaults';
-import type { GuideLine } from '../../document/documentTypes';
 import type { StageHandle } from './stageTypes';
 import { NO_GUIDES } from './gesture';
 import { useCanvasInteractionSession } from './useCanvasInteractionSession';
@@ -35,7 +34,7 @@ function renderOnHeldFrames() {
       activeTool: 'select',
       document: { ...createDefaultProjectDocument(), nodes: [item] },
       selectedNodeIds: ['item'],
-      onGuidesChange: () => {},
+      documentId: 'document',
       onSelectNode: () => {},
       onSelectNodes: () => {},
       onToggleSelectNode: () => {},
@@ -85,43 +84,46 @@ describe('guides after a gesture ends', () => {
   // A sibling whose left edge, x = 500, the item's right edge (440) can snap to.
   const sibling = createRectangleItem({ id: 'sibling', x: 500, y: 400, width: 80, height: 80 });
 
+  const snappingDocument = { ...createDefaultProjectDocument(), nodes: [item, sibling] };
+
   function renderSnappingDrag() {
-    const onGuidesChange = vi.fn();
-    const hook = renderHook(() =>
-      useCanvasInteractionSession({
-        activeTool: 'select',
-        document: { ...createDefaultProjectDocument(), nodes: [item, sibling] },
-        selectedNodeIds: ['item'],
-        onGuidesChange,
-        onSelectNode: () => {},
-        onSelectNodes: () => {},
-        onToggleSelectNode: () => {},
-        onUpdateItem: () => {},
-        onAddItem: () => {},
-        onSetActiveTool: () => {},
-        stageRef,
-      }),
+    const hook = renderHook(
+      ({ documentId }: { documentId: string }) =>
+        useCanvasInteractionSession({
+          activeTool: 'select',
+          document: snappingDocument,
+          selectedNodeIds: ['item'],
+          documentId,
+          onSelectNode: () => {},
+          onSelectNodes: () => {},
+          onToggleSelectNode: () => {},
+          onUpdateItem: () => {},
+          onAddItem: () => {},
+          onSetActiveTool: () => {},
+          stageRef,
+        }),
+      { initialProps: { documentId: 'document' } },
     );
     act(() => {
       hook.result.current.press({ kind: 'item', itemId: item.id, nodeId: item.id }, leftDown(), { x: 300, y: 180 });
     });
     // 57 to the right: the right edge lands 3 short of the sibling's left edge.
     act(() => pointerMove({ x: 357, y: 180 }, 1, NO_KEYS));
-    expect(onGuidesChange).toHaveBeenLastCalledWith(expect.arrayContaining([{ orientation: 'vertical', position: 500 }]));
-    return { ...hook, onGuidesChange };
+    expect(hook.result.current.view.guides).toEqual(expect.arrayContaining([{ orientation: 'vertical', position: 500 }]));
+    return hook;
   }
 
   it('clears them on a release on the canvas', () => {
-    const { result, onGuidesChange } = renderSnappingDrag();
+    const { result } = renderSnappingDrag();
     act(() => pointerUp({ x: 357, y: 180 }, NO_KEYS));
-    expect(onGuidesChange).toHaveBeenLastCalledWith([]);
+    expect(result.current.view.guides).toBe(NO_GUIDES);
     expect(result.current.view.session).toBeNull();
   });
 
   it('clears them on a release off the canvas', () => {
-    const { result, onGuidesChange } = renderSnappingDrag();
+    const { result } = renderSnappingDrag();
     act(() => pointerUp({ x: 1100, y: 180 }, NO_KEYS));
-    expect(onGuidesChange).toHaveBeenLastCalledWith([]);
+    expect(result.current.view.guides).toBe(NO_GUIDES);
     expect(result.current.view.session).toBeNull();
   });
 
@@ -131,33 +133,37 @@ describe('guides after a gesture ends', () => {
       () => { window.dispatchEvent(new Event('pointercancel')); },
       () => { pointerMove({ x: 1100, y: 180 }, 0, NO_KEYS); },
     ]) {
-      const { result, onGuidesChange, unmount } = renderSnappingDrag();
+      const { result, unmount } = renderSnappingDrag();
       act(() => {
         lose();
       });
-      expect(onGuidesChange).toHaveBeenLastCalledWith([]);
+      expect(result.current.view.guides).toBe(NO_GUIDES);
       expect(result.current.view.session).toBeNull();
       unmount();
     }
   });
+
+  // App's guides state reset them on a document switch; the switch is now a
+  // context-changed rule, which drops the gesture with its guides.
+  it('clears them, and drops the drag, when the editor switches to another document', () => {
+    const { result, rerender } = renderSnappingDrag();
+    rerender({ documentId: 'other document' });
+    expect(result.current.view.guides).toBe(NO_GUIDES);
+    expect(result.current.view.session).toBeNull();
+  });
 });
-// A session's start reports its guides, empty, though none were showing
-// (E8a's guides rule), and a release reports them empty again. Every empty
-// report passes the one empty list, NO_GUIDES, so an owner that keeps guides
-// as React state from it, as App does, keeps one array and no extra render.
-describe('the empty guides a session reports', () => {
-  it("keep the owner's guides array, across a session's start and its release", () => {
-    let ownerRenders = 0;
-    let shownGuides: GuideLine[] = [];
-    const { result } = renderHook(() => {
-      const [guides, setGuides] = useState<GuideLine[]>(NO_GUIDES);
-      ownerRenders += 1;
-      shownGuides = guides;
-      return useCanvasInteractionSession({
+
+// A session that snaps to nothing shows the one empty list, NO_GUIDES, from
+// its start to its release: the scene's guide layer is handed one array and
+// draws nothing new.
+describe('the empty guides of a session', () => {
+  it("are NO_GUIDES, across a session's start, its moves and its release", () => {
+    const { result } = renderHook(() =>
+      useCanvasInteractionSession({
         activeTool: 'select',
         document: { ...createDefaultProjectDocument(), nodes: [item] },
         selectedNodeIds: ['item'],
-        onGuidesChange: setGuides,
+        documentId: 'document',
         onSelectNode: () => {},
         onSelectNodes: () => {},
         onToggleSelectNode: () => {},
@@ -165,19 +171,21 @@ describe('the empty guides a session reports', () => {
         onAddItem: () => {},
         onSetActiveTool: () => {},
         stageRef,
-      });
-    });
-    const rendersBefore = ownerRenders;
+      }),
+    );
+    expect(result.current.view.guides).toBe(NO_GUIDES);
 
     act(() => {
       result.current.press({ kind: 'item', itemId: item.id, nodeId: item.id }, leftDown(), { x: 300, y: 180 });
     });
-    // The report lands in the render that draws the session.
-    expect(ownerRenders - rendersBefore).toBe(1);
-    expect(shownGuides).toBe(NO_GUIDES);
+    expect(result.current.view.session?.kind).toBe('drag');
+    expect(result.current.view.guides).toBe(NO_GUIDES);
 
-    act(() => pointerUp({ x: 1100, y: 180 }, NO_KEYS));
+    act(() => pointerMove({ x: 310, y: 180 }, 1, NO_KEYS));
+    expect(result.current.view.guides).toBe(NO_GUIDES);
+
+    act(() => pointerUp({ x: 310, y: 180 }, NO_KEYS));
     expect(result.current.view.session).toBeNull();
-    expect(shownGuides).toBe(NO_GUIDES);
+    expect(result.current.view.guides).toBe(NO_GUIDES);
   });
 });

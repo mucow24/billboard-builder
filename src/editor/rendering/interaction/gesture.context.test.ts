@@ -15,6 +15,7 @@ import {
   playPure,
   press,
   release,
+  TABLE_DOCUMENT_ID,
 } from '../../../test/gestureTable';
 import { startCropMode } from './cropDrag';
 import { IDLE_STATE } from './gesture';
@@ -109,5 +110,29 @@ describe('step: context-changed', () => {
     expect(followed.state.crop?.previewItem.x).toBe(picture.x + 30);
     expect(followed.state.crop?.originalItem).toBe(picture);
     expect(followed.effects).toEqual([]);
+  });
+
+  // 4.5, step 5: App's guides state reset on a document switch; the switch
+  // now drops the gesture, and its guides with it.
+  it('drops a drag, committing nothing, when the editor switches to another document', () => {
+    const ctx = ctxOf(doc, ['left'], 1, 'select');
+    const from: GestureState = { ...IDLE_STATE, documentId: TABLE_DOCUMENT_ID };
+    const switched = { ...ctx, documentId: 'other document' };
+    const results = playPure(
+      ctx,
+      [press(ctx, { kind: 'item', itemId: 'left', nodeId: 'left' }, { x: 150, y: 120 }, LEFT_PRESS), move(ctx, { x: 160, y: 120 }, NO_MODIFIERS, 1), { ctx: switched }, release(switched, { x: 170, y: 120 }, NO_MODIFIERS)],
+      from,
+    );
+    expect(results[1].state.gesture.kind).toBe('drag');
+    expect(results[2].state.gesture).toEqual({ kind: 'idle' });
+    expect(results[2].state.documentId).toBe('other document');
+    expect(effectsOf(results).slice(2)).toEqual([[], []]);
+  });
+
+  it('follows no document switch while the state follows no document', () => {
+    const ctx = ctxOf(doc, ['left'], 1, 'select');
+    const [pressed] = play(ctx, [press(ctx, { kind: 'item', itemId: 'left', nodeId: 'left' }, { x: 150, y: 120 }, LEFT_PRESS)], IDLE_STATE);
+    const [followed] = play(ctx, [{ ctx: { ...ctx, documentId: 'other document' } }], pressed.state);
+    expect(followed.state).toBe(pressed.state);
   });
 });

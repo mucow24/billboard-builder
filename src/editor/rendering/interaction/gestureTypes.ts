@@ -115,6 +115,12 @@ export interface GestureState {
    * press has ended since.
    */
   lastItemPress: ItemPress | null;
+  /**
+   * The document the gesture runs in (the library's id). context-changed
+   * drops the gesture when the editor switches to another one; null, as in
+   * IDLE_STATE, follows none until the hook starts the machine with its id.
+   */
+  documentId: string | null;
 }
 
 /** A press on the content of the selected group, from the canvas surface. */
@@ -198,6 +204,8 @@ export type GestureScene = InteractionDerivedState;
 export interface GestureContext {
   tool: CanvasTool;
   document: ProjectDocument;
+  /** The document library's id of `document`: it changes only when the editor switches documents. */
+  documentId: string;
   selectedNodeIds: readonly string[];
   scene: GestureScene;
   viewport: { zoom: number; pan: Point; size: { width: number; height: number } };
