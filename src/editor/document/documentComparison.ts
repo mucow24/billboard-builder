@@ -2,7 +2,26 @@ import { createDefaultProjectDocument } from './documentDefaults';
 import type { ProjectDocument, UploadedFont } from './documentTypes';
 import { reconcileFontReferences } from './fontReferences';
 
-function valuesEqual(a: unknown, b: unknown): boolean {
+/**
+ * Whether two values hold the same: equal primitives (`===`), and arrays and
+ * objects with the same values, in any key order. A key holding `undefined`
+ * counts as absent, as it does in a saved file.
+ *
+ * The reducer's history uses it on whole documents: a command that changes
+ * nothing returns the document it was given, but identity cannot tell an edit
+ * that went somewhere and came back, such as typing that ends at the text it
+ * started from, or a transaction whose steps undo each other. Such an edit
+ * records no undo step. NaN is not equal to NaN here; no NaN survives the
+ * normalizer, which every document the reducer holds comes out of
+ * (`documentNaN.test.ts`).
+ *
+ * Not `isSameValue` (`keepIdentity.ts`), which decides whether the normalizer
+ * and the scene-graph operations may hand back the old object: that one counts
+ * key order and a key holding `undefined`, and tells 0 from -0; this one does
+ * none of the three. So an edit that only reorders keys makes a new object but
+ * no undo step. Merging the two would change one or the other.
+ */
+export function valuesEqual(a: unknown, b: unknown): boolean {
   if (a === b) {
     return true;
   }

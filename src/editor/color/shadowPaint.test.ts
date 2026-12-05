@@ -12,6 +12,13 @@ describe('shadowPaintOf', () => {
     expect(shadowPaintOf({ color: '#ff000080', opacity: 0.5 }).alpha).toBeCloseTo(0.25, 2);
   });
 
+  it('folds the alpha of a 4-digit colour in too, and gives Pixi the long form', () => {
+    const paint = shadowPaintOf({ color: '#0008', opacity: 1 });
+    expect(paint.color).toBe('#000000');
+    expect(paint.alpha).toBeCloseTo(0x88 / 255, 6);
+    expect(shadowPaintOf({ color: '#f00', opacity: 0.4 })).toEqual({ color: '#ff0000', alpha: 0.4 });
+  });
+
   it('leaves an opaque colour to the Opacity alone', () => {
     expect(shadowPaintOf({ color: '#123456', opacity: 0.4 })).toEqual({ color: '#123456', alpha: 0.4 });
   });

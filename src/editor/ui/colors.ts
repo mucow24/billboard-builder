@@ -6,22 +6,20 @@ import {
   type HslaColor,
   type HsvaColor,
 } from '@uiw/react-color';
-import { clampAlpha, toHexColorWithAlpha, toStoredHexColor } from '../color/hexColor';
+import { clampAlpha, normalizeHexColor, toHexColorWithAlpha, toStoredHexColor, withHash } from '../color/hexColor';
 
+/**
+ * What the hex box commits: `#rrggbbaa`, the long form, whatever form was
+ * typed (with or without `#`, 3, 4, 6 or 8 digits). A colour typed without an
+ * alpha keeps `currentAlpha`. Null for anything else.
+ */
 export function commitHexColorInput(
   value: string,
   currentAlpha: number,
 ): string | null {
-  const trimmed = value.trim().toLowerCase();
-  const normalized = trimmed.startsWith('#') ? trimmed : `#${trimmed}`;
-
-  if (/^#[0-9a-f]{6}$/.test(normalized)) {
-    return toHexColorWithAlpha(normalized, currentAlpha);
-  }
-  if (/^#[0-9a-f]{8}$/.test(normalized)) {
-    return normalized;
-  }
-  return null;
+  const hex = normalizeHexColor(withHash(value));
+  if (hex === null) return null;
+  return hex.length === 7 ? toHexColorWithAlpha(hex, currentAlpha) : hex;
 }
 
 export function hexColorToHsva(value: string): HsvaColor {

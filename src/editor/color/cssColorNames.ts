@@ -1,8 +1,10 @@
+import { normalizeHexColor } from './hexColor';
+
 /**
  * The CSS named colours, as `#rrggbb`. Names are lower case.
- * `transparent` is handled by the caller, since it carries alpha.
+ * `transparent` is handled by `cssColorToHex`, since it carries alpha.
  */
-export const CSS_COLOR_NAMES: Readonly<Record<string, string>> = {
+const CSS_COLOR_NAMES: Readonly<Record<string, string>> = {
   aliceblue: '#f0f8ff',
   antiquewhite: '#faebd7',
   aqua: '#00ffff',
@@ -152,3 +154,17 @@ export const CSS_COLOR_NAMES: Readonly<Record<string, string>> = {
   yellow: '#ffff00',
   yellowgreen: '#9acd32',
 };
+
+/**
+ * A colour as its long hex, `#rrggbb` or `#rrggbbaa` in lower case: a hex
+ * colour in any of its forms (see `normalizeHexColor`), a CSS colour name in
+ * any case, or `transparent`. Null for anything else: no `rgb()` or `hsl()`.
+ * What a rich-text colour tag takes, and what a document's colour field keeps.
+ */
+export function cssColorToHex(value: string): string | null {
+  const hex = normalizeHexColor(value);
+  if (hex !== null) return hex;
+  const text = value.trim().toLowerCase();
+  if (text === 'transparent') return '#00000000';
+  return Object.hasOwn(CSS_COLOR_NAMES, text) ? CSS_COLOR_NAMES[text] : null;
+}
