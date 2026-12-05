@@ -512,6 +512,36 @@ test.describe('editor toolbar flows', () => {
     expect(scrollWidth).toBeGreaterThanOrEqual(tabRightEdge);
   });
 
+  test('keeps every inspector tab label where it is when a tab opens or closes', async ({ page }) => {
+    await openFreshEditor(page);
+
+    const tabs = page.getByRole('tablist', { name: 'Inspector panels' }).getByRole('tab');
+    await expect(tabs).toHaveCount(3);
+    // The rectangles of the three tab labels.
+    const readLabels = () =>
+      tabs.evaluateAll((elements) =>
+        elements.map((el) => {
+          const rect = el.firstElementChild!.getBoundingClientRect();
+          return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+        }),
+      );
+
+    // Properties starts open: close it, so no tab is connected.
+    await page.getByRole('tab', { name: 'Properties' }).click();
+    await expect(page.locator('.top-toolbar-inspector-panel')).toBeHidden();
+    const closed = await readLabels();
+
+    for (const name of ['Properties', 'Layers', 'Favorites']) {
+      const tab = page.getByRole('tab', { name: new RegExp(`^${name}`) });
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
+      expect(await readLabels(), `with ${name} open`).toEqual(closed);
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-selected', 'false');
+      expect(await readLabels(), `after closing ${name}`).toEqual(closed);
+    }
+  });
+
   test('toggles the canvas-focus overlay on and off via the toolbar button', async ({ page }) => {
     await openFreshEditor(page);
 
