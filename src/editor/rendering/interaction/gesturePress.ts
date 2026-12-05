@@ -54,11 +54,11 @@ const withoutPendingClick = (state: GestureState): GestureState =>
 
 const isItemLocked = (item: CanvasItem, ctx: GestureContext) => item.locked || hasLockedAncestor(ctx.document.nodes, item.id);
 
-// The second press of a group drill: the same group and item, the left button
-// both times, within the canvas's one double-click limit of the first
-// (decision 17: under 400 ms, at most 6 px).
-
-/** Whether a press on `itemId` of `groupId` completes the drill `last` began. */
+/**
+ * Whether a press on `itemId` of `groupId` completes the drill `last` began:
+ * the same group and item, the left button both times, within the canvas's
+ * one double-click limit of the first (decision 17: under 400 ms, at most 6 px).
+ */
 function completesDrill(last: DrillClick | null, groupId: string, itemId: string, event: PressEvent): boolean {
   return Boolean(
     last &&
