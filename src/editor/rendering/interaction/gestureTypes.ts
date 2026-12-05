@@ -153,7 +153,9 @@ export type GestureEvent =
    * only when the press starts a create session. `serial` is the press's
    * place among every pointerdown on the page, counted at the window's
    * listener: a press anywhere in between, on the canvas or off it, breaks a
-   * double-click.
+   * double-click. `pan` is the pan as set when the button went down, which a
+   * wheel in the same frame has changed before the render that draws it: a
+   * pan starts from it (B40), while the context keeps the pan as drawn.
    */
   | {
       type: 'press';
@@ -163,6 +165,7 @@ export type GestureEvent =
       mods: Modifiers;
       newItemId: string;
       serial: number;
+      pan: Point;
     }
   | { type: 'move'; at: PointerSample; buttons: number; mods: Modifiers }
   | { type: 'release'; at: PointerSample; mods: Modifiers }

@@ -71,6 +71,7 @@ export const press = (ctx: GestureContext, target: PressTarget, point: Point, in
   mods: input.mods,
   newItemId: NEW_ITEM_ID,
   serial: input.serial,
+  pan: ctx.viewport.pan,
 });
 
 export const move = (ctx: GestureContext, point: Point, mods: Modifiers, buttons: number): GestureEvent => ({

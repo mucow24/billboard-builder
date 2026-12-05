@@ -228,7 +228,7 @@ export function step(state: GestureState, event: GestureEvent, ctx: GestureConte
       if (event.button === RIGHT_BUTTON) return unchanged(state);
       const pressed = decided(event, ctx);
       // A press the viewport takes (pan, the zoom box) goes no further.
-      return pressViewport(state, pressed.target, pressed.at, pressed.button, pressed.mods.alt, ctx) ?? press(state, pressed, ctx);
+      return pressViewport(state, pressed.target, pressed.at, pressed.button, pressed.mods.alt, pressed.pan, ctx) ?? press(state, pressed, ctx);
     }
     case 'move': {
       const moved = withPairingMoved(state, event);

@@ -120,10 +120,6 @@ export function useCanvasInteraction({
     const ctx = inputsRef.current?.ctx;
     if (!ctx) return;
     const before = read().gesture;
-    // A pan starts from the pan as set, which a wheel in the same frame has
-    // changed before the render that draws it (as main's viewport hook did).
-    const drawn = inputsRef.current;
-    if (drawn) inputsRef.current = { ...drawn, ctx: { ...ctx, viewport: { ...ctx.viewport, pan: readPan() } } };
     dispatch({
       type: 'press',
       target,
@@ -132,8 +128,10 @@ export function useCanvasInteraction({
       mods: modifiersOf(nativeEvent, isMacPlatform()),
       newItemId: crypto.randomUUID(),
       serial: pointerRef.current.serial,
+      // A pan starts from the pan as set, which a wheel in the same frame has
+      // changed before the render that draws it (as main's viewport hook did).
+      pan: readPan(),
     });
-    inputsRef.current = drawn;
     // The pressing pointer (D-P), Pixi handing the pointerdown itself, and
     // its buttons: only a press that is the gesture's, so a second pointer's
     // press step ignores during a drag does not take the drag over.

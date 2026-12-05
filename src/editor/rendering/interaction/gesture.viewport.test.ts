@@ -39,6 +39,7 @@ const pressAt = (ctx: GestureContext, target: PressTarget, point: Point, button:
   mods,
   newItemId: NEW_ITEM_ID,
   serial: 0,
+  pan: ctx.viewport.pan,
 });
 const moveTo = (ctx: GestureContext, point: Point, buttons: number): GestureEvent => ({
   type: 'move',
@@ -71,6 +72,16 @@ describe('step: pan', () => {
     const results = playPure(ctx, [pressAt(ctx, blank, { x: 100, y: 100 }, MIDDLE, NO_MODIFIERS), releaseAt(ctx, { x: 140, y: 160 })], IDLE_STATE);
     expect(effectsOf(results)).toEqual([[], []]);
     expect(last(results).state.gesture).toEqual({ kind: 'idle' });
+  });
+
+  // B40: the press carries the pan as set when the button went down (a wheel
+  // in the same frame sets it before the render that draws it); the context
+  // keeps the pan as drawn, and is never swapped for the press.
+  it('starts a pan from the pan the press carries, not the pan the context draws (B40)', () => {
+    const wheeled = { ...pressAt(ctx, blank, { x: 100, y: 100 }, MIDDLE, NO_MODIFIERS), pan: { x: 50, y: 0 } };
+    const results = playPure(ctx, [wheeled, moveTo(ctx, { x: 110, y: 100 }, 4)], IDLE_STATE);
+    expect(results[0].state.gesture).toEqual({ kind: 'pan', start: { x: 100, y: 100 }, startPan: { x: 50, y: 0 } });
+    expect(effectsOf(results)[1]).toEqual([{ kind: 'set-pan', pan: { x: 60, y: 0 } }]);
   });
 
   it('recovers a stuck pan when a window pointermove arrives with no buttons held', () => {
