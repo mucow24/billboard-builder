@@ -30,6 +30,10 @@ const downloadBlobMock = vi.mocked(downloadBlob);
 const downloadUrlMock = vi.mocked(downloadUrl);
 const downloadProjectMock = vi.mocked(downloadProject);
 const writePngToClipboardMock = vi.mocked(writePngToClipboard);
+// As a browser does: the write ends with the picture it was handed (B46).
+writePngToClipboardMock.mockImplementation(async (picture) => void (await picture));
+/** The picture the clipboard was handed by its `index`th write. */
+const pictureWritten = (index = 0) => writePngToClipboardMock.mock.calls[index][0];
 
 /** Puts `document` in the editor, with an earlier failure on the error surface. */
 function openInEditor(document: ProjectDocument) {
@@ -198,7 +202,9 @@ describe('a document showing an image that could not be loaded', () => {
     await answerBrokenImages('cancel');
     expect(await exported).toBe(false);
     expect(await answered(() => copyPngToClipboard(handle), 'cancel')).toBe(false);
-    expect(writePngToClipboardMock).not.toHaveBeenCalled();
+    // The write started in the click got no picture, and nothing is said of it.
+    await expect(pictureWritten()).rejects.toThrow();
+    expect(errorMessage()).toBeNull();
     expect(downloadUrlMock).not.toHaveBeenCalled();
   });
 
@@ -216,7 +222,7 @@ describe('a document showing an image that could not be loaded', () => {
     openInEditor(document);
 
     expect(await answered(() => copyPngToClipboard(rendererHandle(async () => 'data:image/png;base64,abc')), 'remove')).toBe(true);
-    expect(writePngToClipboardMock).toHaveBeenCalledWith('data:image/png;base64,abc');
+    await expect(pictureWritten(writePngToClipboardMock.mock.calls.length - 1)).resolves.toBe('data:image/png;base64,abc');
     expect(downloadUrlMock).not.toHaveBeenCalled();
   });
   it('tries the shown broken image and loads the hidden one together, so the dialog opens within one 10 s deadline', async () => {
@@ -327,12 +333,29 @@ describe('a document whose bundled font is still loading', () => {
     openInEditor(lateDocument());
 
     const copied = copyPngToClipboard(rendererHandle(exportToDataURL));
+    // B46: the clipboard is handed its write in the click, the picture to come.
+    expect(writePngToClipboardMock).toHaveBeenCalledOnce();
     await aTurn();
     expect(exportToDataURL).not.toHaveBeenCalled();
     finish();
     expect(await copied).toBe(true);
     expect(exportToDataURL).toHaveBeenCalledWith(expect.objectContaining({ afterChange: true }));
-    expect(writePngToClipboardMock).toHaveBeenCalledWith(png);
+    await expect(pictureWritten()).resolves.toBe(png);
+  });
+
+  it('says a copy waited for a font still loading that way, not with the clipboard error', async () => {
+    vi.useFakeTimers();
+    try {
+      holdLateFont();
+      openInEditor(lateDocument());
+
+      const copied = copyPngToClipboard(rendererHandle(vi.fn(async () => png)));
+      await vi.advanceTimersByTimeAsync(EXPORT_FONT_WAIT_MS);
+      expect(await copied).toBe(false);
+      expect(errorMessage()).toBe("Can't copy the PNG yet: the font Late Sans is still loading. Try again in a moment.");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says the font is still loading, and makes nothing, when it is not in after EXPORT_FONT_WAIT_MS', async () => {
@@ -367,5 +390,26 @@ describe('a document whose bundled font is still loading', () => {
     finish();
     expect(await exported).toBe(false);
     expect(errorMessage()).toContain('did not load in this session: reload the page or upload the font again');
+  });
+});
+
+// B46: a browser may refuse a clipboard write that starts seconds after the
+// click, so the copy hands the clipboard its write in the click itself.
+describe('Copy to clipboard', () => {
+  it('hands the clipboard its write in the same task as the click, before the picture exists', () => {
+    openInEditor({ ...createDefaultProjectDocument(), name: 'banner' });
+
+    const copied = copyPngToClipboard(rendererHandle(() => new Promise<string>(() => {})));
+
+    expect(writePngToClipboardMock).toHaveBeenCalledOnce();
+    expect(copied).toBeInstanceOf(Promise);
+  });
+
+  it('says what the browser said when it refuses the write itself', async () => {
+    writePngToClipboardMock.mockRejectedValueOnce(new DOMException('Write permission denied.', 'NotAllowedError'));
+    openInEditor({ ...createDefaultProjectDocument(), name: 'banner' });
+
+    expect(await copyPngToClipboard(rendererHandle(async () => 'data:image/png;base64,abc'))).toBe(false);
+    expect(errorMessage()).toBe('Failed to copy to clipboard: Write permission denied.');
   });
 });
