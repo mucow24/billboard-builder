@@ -1,10 +1,11 @@
 import { StrictMode } from 'react';
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CanvasTextMetrics, type Texture } from 'pixi.js';
 
 import { createTextItem } from '../../../document/documentDefaults';
+import { EMOJI_FALLBACK_FAMILY } from '../../../document/emojiFallbackFamily';
 import { addRegisteredFont } from '../../../fonts/fontRegistry';
 import type { TextCanvasItem } from '../../../document/documentTypes';
 import { PixiTextContent } from './PixiTextContent';
@@ -188,6 +189,52 @@ describe('PixiTextContent', () => {
     const [sprite] = propsOf(container, 'pixisprite');
     expect(sprite.scale).toBe(1 / image.resolution);
     expect((sprite.texture as Texture).source.resolution).toBe(1);
+  });
+
+  // FL-15: a text with no character the emoji fallback may draw is not drawn
+  // anew when the fallback arrives; edited to have one, it follows the
+  // fallback from then on. A new style is a new rasterisation.
+  describe('the emoji fallback', () => {
+    const styleOf = (root: HTMLElement) => propsOf(root, 'pixitext')[0]?.style;
+    let faces = 0;
+    const registerEmojiFallback = () =>
+      act(() => {
+        faces += 1;
+        addRegisteredFont(
+          {
+            family: EMOJI_FALLBACK_FAMILY,
+            sourceName: `NotoEmoji-${faces}.ttf`,
+            weight: '400',
+            style: 'normal',
+            kind: 'uploaded',
+          },
+          { bytes: new ArrayBuffer(4) },
+        );
+      });
+    const withEmoji = { ...item, text: `Hello ${String.fromCodePoint(0x1f389)}` };
+
+    it('redraws a text edited to have an emoji when the fallback arrives after the edit', () => {
+      const { container, rerender } = render(show(item));
+      rerender(show(withEmoji));
+      const edited = styleOf(container);
+
+      registerEmojiFallback();
+      expect(styleOf(container)).not.toBe(edited);
+    });
+
+    it('draws a text edited to have an emoji at once when the fallback arrived before the edit', () => {
+      const { container, rerender } = render(show(item));
+      const plain = styleOf(container);
+      registerEmojiFallback();
+      expect(styleOf(container), 'ASCII text is not drawn anew').toBe(plain);
+
+      rerender(show(withEmoji));
+      const edited = styleOf(container);
+      expect(edited).not.toBe(plain);
+      // From the edit on it follows the fallback.
+      registerEmojiFallback();
+      expect(styleOf(container)).not.toBe(edited);
+    });
   });
 
   it('casts the shadow of tagged text as one image, and frees every image but the one shown under strict mode', () => {

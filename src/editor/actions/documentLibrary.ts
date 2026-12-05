@@ -196,6 +196,7 @@ async function storeInLibrary(
   preview: string | null,
 ): Promise<void> {
   await defaultDocumentLibraryService.save(entry, libraryDocument, preview);
+  askToKeepStorage();
   useDocumentLibrarySession.setState((state) => ({
     entries: upsertLibraryEntry(state.entries, entry),
     previews: preview === null ? state.previews : { ...state.previews, [entry.id]: preview },
@@ -207,13 +208,43 @@ async function storeInLibrary(
 }
 
 /**
+ * Asks the browser, once a session, to keep the site's storage rather than
+ * clear it under pressure (plan decision 22), after the first library save
+ * that worked. Nothing of ours is shown: Chromium decides silently, Firefox
+ * asks the user, who has just chosen to keep something. A browser without the
+ * request, or one that turns it down, changes nothing.
+ *
+ * It runs inside the save, whose failure is reported: nothing it does may
+ * throw, not even a `persist` that throws at once or returns no promise (a
+ * conforming one cannot, but a shim can).
+ */
+function askToKeepStorage() {
+  if (useDocumentLibrarySession.getState().storageKeepAsked) {
+    return;
+  }
+  useDocumentLibrarySession.setState({ storageKeepAsked: true });
+  try {
+    // Older browsers, and insecure origins, have no `navigator.storage`.
+    const storage = (navigator as { storage?: Partial<StorageManager> }).storage;
+    Promise.resolve(storage?.persist?.()).catch(() => {});
+  } catch {
+    // Not asked: the storage is kept as it would have been without the request.
+  }
+}
+
+/** The fonts the editor has, which it corrects a document's references against. */
+function availableFonts() {
+  return useEditorStore.getState().editor.session.availableFonts;
+}
+
+/**
  * Saves the document in the editor to the library if it has unsaved
  * changes. False when it could not be saved; the reason is then shown.
  */
 async function commitCurrentDocument(): Promise<boolean> {
   const editorDocument = useEditorStore.getState().editor.document;
   const session = useDocumentLibrarySession.getState();
-  if (!hasUnsavedChanges(editorDocument, session.savedDocument)) {
+  if (!hasUnsavedChanges(editorDocument, session.savedDocument, availableFonts())) {
     return true;
   }
 
@@ -257,7 +288,7 @@ async function commitCurrentDocument(): Promise<boolean> {
 async function leaveCurrentDocument(forCopy = false): Promise<boolean> {
   const editorDocument = useEditorStore.getState().editor.document;
   const { savedDocument: saved } = useDocumentLibrarySession.getState();
-  if (!hasUnsavedChanges(editorDocument, saved)) {
+  if (!hasUnsavedChanges(editorDocument, saved, availableFonts())) {
     return true;
   }
   const choice = await confirmLeave({
@@ -283,7 +314,7 @@ export function saveDocument(): Promise<boolean> {
 export function revertDocument(): Promise<boolean> {
   return runExclusive(false, async () => {
     const { savedDocument: target } = useDocumentLibrarySession.getState();
-    if (!target || !hasUnsavedChanges(useEditorStore.getState().editor.document, target)) {
+    if (!target || !hasUnsavedChanges(useEditorStore.getState().editor.document, target, availableFonts())) {
       return false;
     }
     await restoreUploadedFonts(target.fonts);

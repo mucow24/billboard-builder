@@ -68,6 +68,12 @@ export interface DocumentLibrarySessionState {
    * replaced, while it waits for an answer; null when there is none.
    */
   leaveRequest: LeaveRequest | null;
+  /**
+   * Whether the browser was asked to keep the site's storage
+   * (`navigator.storage.persist()`), which happens once a session, after the
+   * first library save that worked.
+   */
+  storageKeepAsked: boolean;
 }
 
 function createInitialState(): DocumentLibrarySessionState {
@@ -80,6 +86,7 @@ function createInitialState(): DocumentLibrarySessionState {
     switching: false,
     busy: false,
     leaveRequest: null,
+    storageKeepAsked: false,
   };
 }
 

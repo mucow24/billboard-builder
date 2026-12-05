@@ -10,7 +10,7 @@ import {
 } from './documentDefaults';
 import { normalizeProjectDocument } from './documentNormalizer';
 import { parseProjectDocument, serializeProjectDocument } from './documentSchema';
-import type { ProjectDocument } from './documentTypes';
+import type { DocumentFontReference, ProjectDocument, UploadedFont } from './documentTypes';
 
 function createBusyDocument(): ProjectDocument {
   return normalizeProjectDocument({
@@ -89,23 +89,85 @@ describe('documentContentsEqual', () => {
     expect(documentContentsEqual(document, stored)).toBe(true);
     expect(documentContentsEqual(stored, normalizeProjectDocument(storedTwice))).toBe(true);
   });
+
+  // The editor adds a reference at the end of the list; a saved copy can hold
+  // the same ones in another order.
+  it('compares the font references without regard to their order', () => {
+    const document = createBusyDocument();
+    const fonts = [...document.fonts, { family: 'Barlow', sourceName: 'Barlow-Regular.ttf', kind: 'bundled' as const }];
+
+    expect(documentContentsEqual({ ...document, fonts }, { ...document, fonts: [...fonts].reverse() })).toBe(true);
+    expect(documentContentsEqual({ ...document, fonts }, { ...document, fonts: [fonts[0], fonts[0]] })).toBe(false);
+  });
 });
 
 describe('hasUnsavedChanges', () => {
   it('compares a saved document with its saved version', () => {
     const saved = createBusyDocument();
 
-    expect(hasUnsavedChanges(saved, saved)).toBe(false);
-    expect(hasUnsavedChanges({ ...saved, name: 'Renamed' }, saved)).toBe(false);
-    expect(hasUnsavedChanges({ ...saved, background: '#000000' }, saved)).toBe(true);
+    expect(hasUnsavedChanges(saved, saved, [])).toBe(false);
+    expect(hasUnsavedChanges({ ...saved, name: 'Renamed' }, saved, [])).toBe(false);
+    expect(hasUnsavedChanges({ ...saved, background: '#000000' }, saved, [])).toBe(true);
   });
 
   it('counts a document that was never saved as changed once it is no longer blank', () => {
     const blank = createDefaultProjectDocument();
 
-    expect(hasUnsavedChanges(blank, null)).toBe(false);
-    expect(hasUnsavedChanges({ ...blank, name: 'Named but empty' }, null)).toBe(false);
-    expect(hasUnsavedChanges({ ...blank, nodes: [createRectangleItem()] }, null)).toBe(true);
-    expect(hasUnsavedChanges({ ...blank, background: '#123456' }, null)).toBe(true);
+    expect(hasUnsavedChanges(blank, null, [])).toBe(false);
+    expect(hasUnsavedChanges({ ...blank, name: 'Named but empty' }, null, [])).toBe(false);
+    expect(hasUnsavedChanges({ ...blank, nodes: [createRectangleItem()] }, null, [])).toBe(true);
+    expect(hasUnsavedChanges({ ...blank, background: '#123456' }, null, [])).toBe(true);
+  });
+
+  // The editor corrects a document's font references once its fonts are in
+  // (one missing is added, a stale bundled weight is dropped). The correction
+  // is no change of the user's: the saved version is corrected the same way
+  // before the two are compared.
+  describe('font references the editor corrected', () => {
+    const font = (family: string, sourceName: string, weight: '400' | '700' = '400'): UploadedFont => ({
+      family,
+      sourceName,
+      weight,
+      style: 'normal',
+      kind: 'bundled',
+    });
+    const reference = ({ family, sourceName, kind }: UploadedFont): DocumentFontReference => ({ family, sourceName, kind });
+    const barlow = font('Barlow', 'Barlow-Regular.ttf');
+    const barlowBold = font('Barlow', 'Barlow-Bold.ttf', '700');
+    const black = font('Barlow Black', 'Barlow-Black.ttf');
+    const loaded = [barlow, barlowBold, black];
+
+    /** A document with one bold Barlow text and the references `fonts`. */
+    const boldBarlow = (fonts: DocumentFontReference[]): ProjectDocument => ({
+      ...createDefaultProjectDocument(),
+      nodes: [createTextItem({ id: 'text', fontFamily: 'Barlow', fontWeight: 'bold' })],
+      fonts,
+    });
+
+    it('does not count a stale bundled weight the editor dropped as a change', () => {
+      const saved = boldBarlow([reference(barlow), reference(black)]);
+
+      expect(hasUnsavedChanges(boldBarlow([reference(barlow)]), saved, loaded)).toBe(false);
+    });
+
+    it('does not count a reference the editor added as a change', () => {
+      const saved = boldBarlow([]);
+
+      expect(hasUnsavedChanges(boldBarlow([reference(barlow)]), saved, loaded)).toBe(false);
+    });
+
+    it('still counts a reference the user removed by an edit', () => {
+      const saved = boldBarlow([reference(barlow)]);
+      const edited = { ...saved, nodes: [createRectangleItem()], fonts: [] };
+
+      expect(hasUnsavedChanges(edited, saved, loaded)).toBe(true);
+    });
+
+    it('leaves the saved version as it is while its fonts are not in', () => {
+      const saved = boldBarlow([reference(barlow), reference(black)]);
+
+      expect(hasUnsavedChanges(saved, saved, [])).toBe(false);
+      expect(hasUnsavedChanges(boldBarlow([reference(barlow)]), saved, [])).toBe(true);
+    });
   });
 });
