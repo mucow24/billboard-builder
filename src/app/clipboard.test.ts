@@ -6,7 +6,9 @@ import {
   writeSelectionToClipboardData,
 } from './clipboard';
 import { createRectangleItem } from '../editor/document/documentDefaults';
+import { normalizeProjectDocument } from '../editor/document/documentNormalizer';
 import { makeClipboardData } from '../test/clipboard';
+import { everyItemKindDocument } from '../test/everyItemKind';
 
 const clipboardWith = (initialData: Record<string, string> = {}) => makeClipboardData({ initialData });
 
@@ -47,6 +49,20 @@ describe('clipboard helpers', () => {
     });
 
     expect(readSelectionFromClipboardData(clipboardData)).toEqual([firstItem, secondItem]);
+  });
+
+  // Group 5 of UT/T4 (plan to A): every field of every item kind, and of a
+  // group, survives a copy and a paste. A generator layer's size is the
+  // canvas's: the clipboard is read with no canvas, and the paste fits the
+  // layer to the canvas it lands on, so the nodes are compared as pasted.
+  it('copies and pastes every item kind in a group, keeping every field', () => {
+    const document = normalizeProjectDocument(everyItemKindDocument());
+    const clipboardData = clipboardWith();
+
+    expect(writeSelectionToClipboardData(clipboardData, document.nodes)).toBe(true);
+    const read = readSelectionFromClipboardData(clipboardData);
+    expect(read).not.toBeNull();
+    expect(normalizeProjectDocument({ ...document, nodes: read! }).nodes).toEqual(document.nodes);
   });
 
   it('returns null for unsupported or invalid clipboard payloads', () => {

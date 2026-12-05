@@ -37,6 +37,19 @@ describe('color helpers', () => {
 
   it('rejects invalid committed hex input', () => {
     expect(commitHexColorInput('#xyz', 0.5)).toBeNull();
+    expect(commitHexColorInput('red', 0.5)).toBeNull();
+    expect(commitHexColorInput('#fffff', 0.5)).toBeNull();
+  });
+
+  it('takes 3 and 4 digits, and commits the long form', () => {
+    expect(commitHexColorInput('fff', 0.5)).toBe('#ffffff80');
+    expect(commitHexColorInput('#F00', 1)).toBe('#ff0000ff');
+    expect(commitHexColorInput('#f008', 0.5)).toBe('#ff000088');
+  });
+
+  it('shows a stored 3- or 4-digit colour as its colour in the long form', () => {
+    expect(toStoredHexColor('#fff')).toBe('#ffffffff');
+    expect(hsvaToStoredHexColor(hexColorToHsva('#f008'))).toBe('#ff000088');
   });
 
   it('round-trips a library hsva color back to stored hex', () => {

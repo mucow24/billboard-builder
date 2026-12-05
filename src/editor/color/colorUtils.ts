@@ -1,3 +1,5 @@
+import { hexColorChannels, withHash } from './hexColor';
+
 interface ColorChannels {
   a: number;
   b: number;
@@ -5,38 +7,10 @@ interface ColorChannels {
   r: number;
 }
 
+/** A hex colour's channels, with or without its `#`; white where it is none. */
 function parseColorChannels(hex: string): ColorChannels {
-  const clean = String(hex || '')
-    .replace('#', '')
-    .trim();
-  const normalized =
-    clean.length === 3
-      ? clean
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : clean;
-  if (/^[0-9a-fA-F]{6}$/.test(normalized)) {
-    const int = Number.parseInt(normalized, 16);
-    return {
-      a: 1,
-      r: (int >> 16) & 255,
-      g: (int >> 8) & 255,
-      b: int & 255,
-    };
-  }
-  if (/^[0-9a-fA-F]{8}$/.test(normalized)) {
-    const rgb = Number.parseInt(normalized.slice(0, 6), 16);
-    const alpha = Number.parseInt(normalized.slice(6, 8), 16) / 255;
-    return {
-      a: alpha,
-      r: (rgb >> 16) & 255,
-      g: (rgb >> 8) & 255,
-      b: rgb & 255,
-    };
-  }
-
-  return { a: 1, r: 255, g: 255, b: 255 };
+  const channels = hexColorChannels(withHash(String(hex || '')));
+  return channels ? { a: channels.alpha, r: channels.r, g: channels.g, b: channels.b } : { a: 1, r: 255, g: 255, b: 255 };
 }
 
 function clampUnit(value: number): number {

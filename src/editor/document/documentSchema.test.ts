@@ -146,6 +146,23 @@ describe('document schema', () => {
     });
   });
 
+  // B42: a tint a file gives in 3 digits loaded as black. The editor writes
+  // only the long form, so the tint is saved again as #ffffff, never #fff.
+  it('loads a tint a file gives as #fff as white, and saves it as #ffffff', () => {
+    const image = createImageItem({
+      src: 'data:image/png;base64,AAA',
+      mimeType: 'image/png',
+      originalWidth: 40,
+      originalHeight: 20,
+    });
+    const file = JSON.parse(serializeProjectDocument({ ...createDefaultProjectDocument(), nodes: [image] }));
+    file.nodes[0].adjustments.tintColor = '#fff';
+
+    const saved = JSON.parse(serializeProjectDocument(parseProjectDocument(file)));
+
+    expect(saved.nodes[0].adjustments.tintColor).toBe('#ffffff');
+  });
+
   it('serializes and parses text padding in saved project files', () => {
     const document = createDefaultProjectDocument();
     document.nodes = [
