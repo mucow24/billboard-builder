@@ -57,7 +57,11 @@ async function recordStartupTimings(page: Page) {
   test.info().annotations.push({ type: 'startup-timing', description: timings });
 }
 
-/** Runs in the page: its clock, its latest 3 scripts (asked for / first byte / last byte, ms) and its fonts. */
+/**
+ * Runs in the page: its clock, its latest 3 scripts (asked for / sent on a
+ * connection / first byte / last byte, ms; asked for to sent is time queued in
+ * the browser) and its fonts.
+ */
 function describePageTimings() {
   const resources = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
   const fileName = (entry: PerformanceResourceTiming) => new URL(entry.name).pathname.split('/').pop() ?? '';
@@ -68,7 +72,10 @@ function describePageTimings() {
   const fonts = resources.filter((entry) => /\.(?:ttf|otf|woff2?)$/.test(new URL(entry.name).pathname));
   const latest = scripts
     .slice(0, 3)
-    .map((entry) => `${fileName(entry)} ${ms(entry.startTime)}/${ms(entry.responseStart)}/${ms(entry.responseEnd)}`);
+    .map(
+      (entry) =>
+        `${fileName(entry)} ${ms(entry.startTime)}/${ms(entry.requestStart)}/${ms(entry.responseStart)}/${ms(entry.responseEnd)}`,
+    );
   const lastFont = fonts.reduce((last, entry) => Math.max(last, entry.responseEnd), 0);
   return (
     `page at ${ms(performance.now())} ms; ${scripts.length} scripts, latest: ${latest.join(', ') || 'none'}; ` +

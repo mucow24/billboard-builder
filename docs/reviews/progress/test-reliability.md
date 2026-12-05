@@ -33,6 +33,11 @@ None changed so far. Any change to `playwright.config.ts`, `scripts/preflight.mj
 - The raw logs are deleted when the investigation ends, and this ledger says when.
 - Nothing else from them reaches the repository, a PR, a ledger or a message.
 - If the script cannot find the failing connect and someone would have to read a raw log to see why, I stop and tell the coordinator. If Playwright takes the switch only through `playwright.config.ts`, I tell the coordinator first. Net-log runs count inside the cap of 10 full runs and yield to gates.
+- The logs of full runs (about 1.2 to 1.6 GB each) are deleted when the investigation ends and never left across sessions; this ledger records when.
+
+The one reader check (Mike, 12-05, "Allow it", for exactly this): a single smoke-sized scratch run, never committed, whose one test picks an unused port on 127.0.0.1 itself and asks for it, so that its connect fails. The reader then runs with `--server` set to that one address and prints only that connect's time, error codes and local port. If it prints nothing, I stop and tell the coordinator; nobody opens the log. There is one such run only: a second, or any other address, goes back to the coordinator first. Its logs are deleted as soon as the reader has run, and the time is written here. If the check shows the reader works, the full net-log runs may go ahead through the queue, yielding to gates, inside the cap of 10.
+
+The smoke cost run's six logs (S1 row) were deleted when M3 run 1 started (Playwright empties `test-results/` at the start of every run).
 
 ## Part C: B30 and B35, the step list (nothing built until the planning session answers)
 
@@ -80,3 +85,11 @@ What counts as fixed: for 1 by port reuse or bursts, fewer connections (the serv
 ### Order, if approved
 
 1. S1 and its cost (one spec, one full run). 2. M1 reader and M2 timings, S2 reader, with tests where they are code. 3. The M3 matrix with the switch on (covers S3). 4. Report the numbers and a proposed fix to the coordinator before building any fix.
+
+## B35: the M3 runs (cap 10 full runs; queue never paused; each yields to gates)
+
+Each run: the queue's status read in its own command just before it (no holder, nobody waiting, not paused), then read about once a minute through the run; the start-up table from `scripts/e2eStartupTimes.mjs`; the server's slow requests. Overlap runs, where they come, put my own unit run beside my own e2e run: the overlap is the measurement, approved with M3.
+
+| # | Kind | When (UTC) | Beside it | Result | Start-ups over 10 s or failed |
+| --- | --- | --- | --- | --- | --- |
+| 1 | (a) nothing beside, network log off | 16:42 to 16:47 | Queue: my run held it throughout, nobody waiting, never paused. Nothing of mine beside it. | 426 passed, 7 only on retry, 4.7 min (run 1 of the step list: 3.4 min, none on retry) | 7, all starting within 5 s (16:45:16 to 16:45:21) in seven different workers. Six failed: three in "renderer ready" and three in "harness chunk". In the three that failed in "renderer ready", the renderer and harness scripts were asked for about 1 s after load and their first byte came at about 28.7 to 29.1 s; the server logged none of those scripts as slow (over 1 s), so the 28 s passed before the server saw the requests: queued in the browser behind the page's 208 font downloads (six connections per host) is the lead. In the three that failed in "harness chunk", the page had, at 39 to 40 s, asked for one script only (`index`, done at 2.5 to 8.8 s) and received 92 to 105 of its fonts: it had not yet asked for the harness chunk at all. The next runs record when each request was sent (requestStart) to separate queueing in the browser from the rest. Server: 470 requests over 1 s, 120 of them `edusong-big5` (10.2 MB); from 16:45:30 fonts took 10 to 13.6 s and one `index` script 23.3 s. |
