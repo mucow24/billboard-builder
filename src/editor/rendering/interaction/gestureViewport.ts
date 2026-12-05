@@ -33,6 +33,7 @@ const isCropTarget = (target: PressTarget) =>
  * targets too, the declared commit "Hand or Space over crop targets"); the
  * Zoom tool's left press starts a zoom box from anything but a crop target,
  * and its other buttons do nothing. Null: the press is not the viewport's.
+ * A pan starts from `startPan`, the press's pan as set (B40).
  */
 export function pressViewport(
   state: GestureState,
@@ -40,10 +41,10 @@ export function pressViewport(
   at: PointerSample,
   button: number,
   altKey: boolean,
+  startPan: Point,
   ctx: GestureContext,
 ): StepResult | null {
-  const pan = (): StepResult =>
-    result({ ...state, gesture: { kind: 'pan', start: at.viewport, startPan: ctx.viewport.pan } }, []);
+  const pan = (): StepResult => result({ ...state, gesture: { kind: 'pan', start: at.viewport, startPan } }, []);
   if (button === MIDDLE_BUTTON || ctx.tool === 'pan' || (ctx.spaceHeld && !isSession(state.gesture))) {
     return pan();
   }
