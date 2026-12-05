@@ -77,9 +77,13 @@ function bearingShift(glyph: opentype.Glyph, bearingOf: (glyph: opentype.Glyph) 
  * each, and every glyph after them a bearing alone. opentype.js 2.0.0 reads only
  * the first part, and gives each later glyph the last bearing of it
  * (`parseHmtxTableAll`): Linefont's glyphs from 260 on all get -50, where the
- * table says -55, -85, -99 and so on. Those are read here from `bytes`, the
- * font's file. Where the file is not a bare TrueType file (WOFF, say), they are
- * not known (undefined).
+ * table says -55, -85, -99 and so on. This is opentype.js issue 546
+ * (https://github.com/opentypejs/opentype.js/issues/546), which its pull
+ * request 559 addresses: once the version used here reads the trailing
+ * bearings, this can go. Those are read here from `bytes`, the font's file.
+ * Where the file is not a bare TrueType file (WOFF, say), they are not known
+ * (undefined): the font loader therefore parses a WOFF file as the file it
+ * wraps (`parseFile` in `fontOutlines.ts`, B28).
  */
 function leftSideBearings(font: opentype.Font, bytes: ArrayBuffer): (glyph: opentype.Glyph) => number | undefined {
   const numberOfHMetrics: unknown = font.tables.hhea?.numberOfHMetrics;
