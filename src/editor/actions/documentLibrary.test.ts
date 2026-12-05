@@ -18,6 +18,7 @@ import {
   DEFAULT_CANVAS_NAME,
 } from '../document/documentDefaults';
 import type { UploadedFont } from '../document/documentTypes';
+import { noteBundledFontLoad } from '../fonts/fontRegistry';
 import { selectCanUndo } from '../core/selectors';
 import { collectLeafItems } from '../document/sceneGraph';
 import { defaultCanvasPersistenceService } from '../persistence/canvasPersistenceService';
@@ -826,6 +827,55 @@ describe('documentLibrary', () => {
       });
 
       expect(Object.values(result.current.state.previews)).toEqual(['data:image/png;base64,PREVIEW']);
+    });
+
+    // B43: drawn while a font of the document is loading, the preview would
+    // show the text in a fallback until the next save.
+    describe('of a document whose bundled font is still loading', () => {
+      function holdLateFont(): () => void {
+        let finish!: () => void;
+        noteBundledFontLoad(['Late Sans'], new Promise<void>((resolve) => (finish = resolve)));
+        return finish;
+      }
+      function addLateText() {
+        act(() => {
+          useEditorStore.getState().dispatch({
+            type: 'insert_nodes',
+            nodes: [createTextItem({ id: 'late-text', text: 'Hello', fontFamily: 'Late Sans' })],
+          });
+        });
+      }
+
+      it('are taken once its fonts are in, and the save does not wait for them', async () => {
+        const { result } = libraryHarness();
+        const finish = holdLateFont();
+        addLateText();
+
+        expect(await save(result)).toBe(true);
+        const id = result.current.state.documentId;
+        expect(capturePreview).not.toHaveBeenCalled();
+        expect(result.current.state.hasUnsavedChanges).toBe(false);
+
+        await act(async () => finish());
+        await waitFor(() => expect(result.current.state.previews).toEqual({ [id]: 'data:image/png;base64,PREVIEW' }));
+        await expect(defaultDocumentLibraryService.loadPreviews()).resolves.toEqual({
+          [id]: 'data:image/png;base64,PREVIEW',
+        });
+        expect(capturePreview).toHaveBeenCalledOnce();
+      });
+
+      it('are not taken of a document changed since the save: the next save takes one', async () => {
+        const { result } = libraryHarness();
+        const finish = holdLateFont();
+        addLateText();
+        expect(await save(result)).toBe(true);
+
+        addRectangle('later');
+        await act(async () => finish());
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(capturePreview).not.toHaveBeenCalled();
+        expect(result.current.state.previews).toEqual({});
+      });
     });
   });
 

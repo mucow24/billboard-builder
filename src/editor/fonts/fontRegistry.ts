@@ -224,6 +224,36 @@ export function perFontsVersion<T>(create: () => T): () => T {
   };
 }
 
+/** The loads of bundled files that have not settled, by every family their file stands for. */
+const bundledLoads = new Map<string, Set<Promise<unknown>>>();
+
+/**
+ * Notes a bundled file that start-up has asked for, or will ask for, under the
+ * families it stands for, until `settled` (registered or failed).
+ */
+export function noteBundledFontLoad(families: Iterable<string>, settled: Promise<unknown>): void {
+  for (const family of families) {
+    const loads = bundledLoads.get(family) ?? new Set();
+    loads.add(settled);
+    bundledLoads.set(family, loads);
+    const forget = () => {
+      loads.delete(settled);
+      if (loads.size === 0 && bundledLoads.get(family) === loads) bundledLoads.delete(family);
+    };
+    settled.then(forget, forget);
+  }
+}
+
+/** The families a bundled file is still loading for. */
+export function loadingBundledFamilies(): string[] {
+  return [...bundledLoads.keys()];
+}
+
+/** Settles once no bundled file of `families` is loading. */
+export async function whenBundledFamiliesSettled(families: Iterable<string>): Promise<void> {
+  await Promise.allSettled([...families].flatMap((family) => [...(bundledLoads.get(family) ?? [])]));
+}
+
 /**
  * Visible for tests: forget every registration. Every cache built with
  * `perFontsVersion` is made anew after it. `src/test/setup.ts` calls it after
@@ -238,6 +268,7 @@ export function resetFontRegistry(): void {
   version += 1;
   registrationsByFamily.clear();
   registrationsByTypeface.clear();
+  bundledLoads.clear();
 }
 
 /**
