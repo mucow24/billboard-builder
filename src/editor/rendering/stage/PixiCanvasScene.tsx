@@ -1,18 +1,18 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Application, extend, type ApplicationRef } from '@pixi/react';
 import { Container, Graphics, Rectangle, Sprite, Text, TextureSource, TilingSprite } from 'pixi.js';
-import type { Container as PixiContainer } from 'pixi.js';
+import type { FederatedPointerEvent, FederatedWheelEvent, Container as PixiContainer } from 'pixi.js';
 
 import type {
   CanvasTool,
   GuideLine,
   ProjectDocument,
 } from '../../document/documentTypes';
-import { localToStage } from '../../geometry/transform2d';
+import { localToStage, type Point } from '../../geometry/transform2d';
 import type { ScenePress } from '../interaction/gestureTypes';
 import type { InteractionSession } from '../interaction/interactionSession';
 import type { RenderableCanvasItem } from '../interaction/renderAdapter';
-import type { StagePointerEvent, StageHandle } from '../interaction/stageTypes';
+import type { StageHandle } from '../interaction/stageTypes';
 import type { CropMode } from '../interaction/cropDrag';
 import { createStageHandle } from './stageHandle';
 
@@ -23,6 +23,7 @@ import { useExportCapture } from './testHarness/exportCapture';
 import { useRendererStats } from './testHarness/rendererStats';
 import { useWheelKeptFromPage } from './viewport/keepWheelFromPage';
 import { useBubblePhaseHandler } from './useBubblePhaseHandler';
+import { isCanvasSurface } from './canvasSurface';
 import { PixiHoverOutline, PixiSelectionOverlay } from './overlays/PixiSelectionOverlay';
 import type { HoverOutline } from './overlays/hoverOutline';
 import { BACKDROP_SIZE, CANVAS_SURFACE_FILL } from './renderConstants';
@@ -62,7 +63,8 @@ interface PixiCanvasSceneProps {
    */
   onPress: ScenePress;
   onStageMouseLeave: () => void;
-  onStageWheel: (event: StagePointerEvent) => void;
+  /** A wheel over the stage: the browser's event and Pixi's viewport point. */
+  onStageWheel: (nativeEvent: WheelEvent, viewportPoint: Point) => void;
   renderedItems: RenderableCanvasItem[];
   renderedSelectedItems: RenderableCanvasItem[];
   selectedRenderedItem: RenderableCanvasItem | null;
@@ -139,15 +141,19 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
     // control (each of those keeps its press from the stage): a press on the
     // canvas, on its surface or on nothing the stage names.
     const pressCanvas = useCallback(
-      (event: StagePointerEvent) =>
-        // normalizePixiEvent always gives the viewport pointer.
-        onPress({ kind: 'canvas', surface: event.isCanvasSurface }, event.nativeEvent as MouseEvent, event.viewportPointer ?? { x: 0, y: 0 }),
+      (event: FederatedPointerEvent) =>
+        onPress({ kind: 'canvas', surface: isCanvasSurface(event) }, event.nativeEvent as MouseEvent, { x: event.global.x, y: event.global.y }),
       [onPress],
     );
     const handleMouseDown = useBubblePhaseHandler(pressCanvas);
     // Moves and releases reach the gesture machine from the window (the
     // interaction hook's one event source), not from the scene.
-    const handleWheel = useBubblePhaseHandler(onStageWheel);
+    const wheel = useCallback(
+      (event: FederatedWheelEvent) =>
+        onStageWheel(event.nativeEvent as WheelEvent, { x: event.global.x, y: event.global.y }),
+      [onStageWheel],
+    );
+    const handleWheel = useBubblePhaseHandler(wheel);
     const handleMouseLeave = useCallback(
       () => onStageMouseLeave(),
       [onStageMouseLeave],
