@@ -124,12 +124,12 @@ describe('a renderable', () => {
 
   it("is replaced, for the group's items only, when a group's opacity changes", () => {
     const document = createScene();
-    const before = buildRenderableCanvasItems(document);
+    const before = buildRenderableCanvasItems(document, []);
 
     const after = buildRenderableCanvasItems({
       ...document,
       nodes: updateGroupNode(document.nodes, 'group', { opacity: 0.5 }),
-    });
+    }, []);
 
     expect(replacedIds(before, after)).toEqual(['in-group-a', 'in-group-b']);
     expect(after.map(({ opacity }) => opacity)).toEqual([1, 1, 0.5, 0.5]);
@@ -152,12 +152,12 @@ describe('a renderable', () => {
 
   it('is replaced when its item moves into a group', () => {
     const document = createScene();
-    const before = buildRenderableCanvasItems(document);
+    const before = buildRenderableCanvasItems(document, []);
 
     const after = buildRenderableCanvasItems({
       ...document,
       nodes: moveNode(document.nodes, 'loose-b', 'group', 0),
-    });
+    }, []);
 
     expect(replacedIds(before, after)).toEqual(['loose-b']);
     expect(after.map(({ groupPath }) => groupPath)).toEqual([[], ['group'], ['group'], ['group']]);

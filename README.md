@@ -4,7 +4,7 @@ A canvas-based design editor for creating billboards, digital signage, and graph
 
 ## Features
 
-**Canvas tools** — Select, pan, zoom, and draw with rectangle, ellipse, n-gon, polygon, line, and text tools. Multi-select with Shift-click or a marquee, alignment guides, and snapping to the edges and centres of other items and of the canvas (hold Ctrl while dragging to turn it off).
+**Canvas tools** — Select, pan, zoom, and draw with rectangle, ellipse, n-gon, polygon, line, and text tools. Multi-select with Shift-click or a marquee, alignment guides, and snapping to the edges and centres of other items and of the canvas (hold Ctrl, or Cmd on macOS, while dragging to turn it off).
 
 **Text editing** — Full typography controls: font family, size, weight, style, alignment, line height, letter spacing, padding, color, gradients, outline, underline, strikethrough, and shadows. Upload custom fonts (TTF, OTF, WOFF, WOFF2).
 

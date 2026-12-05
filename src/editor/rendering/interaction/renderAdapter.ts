@@ -83,7 +83,7 @@ function renderableOf(
  */
 export function buildRenderableCanvasItems(
   document: ProjectDocument,
-  selectedNodeIds: string[] = []
+  selectedNodeIds: string[]
 ): RenderableCanvasItem[] {
   const editableGroupId = getEditableGroupId(document, selectedNodeIds);
 

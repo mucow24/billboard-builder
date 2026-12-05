@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  buildInteractionCommit,
-  createGroupResizeSession,
-  createResizeSession,
-  resolveInteractionSession,
-  type InteractionSession,
-  type SelectionFrame,
-} from './interactionSession';
+import { buildInteractionCommit } from './commit';
+import { createGroupResizeSession, createResizeSession } from './createSession';
+import { resolveInteractionSession } from './resolveSession';
+import { type InteractionSession, type SelectionFrame } from './interactionSession';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 import { buildSnapCandidates } from '../../geometry/snapping';
 import { getItemAABB } from './selectionGeometry';
@@ -50,7 +46,7 @@ function groupSession(
 
 function commitGroup(session: InteractionSession, modifiers: Modifiers, pointer: { x: number; y: number }, items: CanvasItem[]) {
   const resolved = resolveInteractionSession(session, pointer, modifiers, { zoom: 1 });
-  const commit = buildInteractionCommit(resolved, { nodes: items, pointer, canvasBounds });
+  const commit = buildInteractionCommit(resolved, { nodes: items, pointer, canvasBounds, zoom: 1 });
   if (commit.kind !== 'group') throw new Error('Expected group commit.');
   return commit;
 }
@@ -152,7 +148,7 @@ describe('scaling resize (Alt-drag on a corner)', () => {
       { ...NO_MODIFIERS, alt: true, ctrl: true },
       { zoom: 1 },
     );
-    const commit = buildInteractionCommit(resolved, { nodes: [word], pointer, canvasBounds });
+    const commit = buildInteractionCommit(resolved, { nodes: [word], pointer, canvasBounds, zoom: 1 });
     if (commit.kind !== 'single-item') throw new Error('Expected single-item commit.');
     expect(commit.changes).toMatchObject({
       x: 100,
@@ -174,7 +170,7 @@ describe('scaling resize (Alt-drag on a corner)', () => {
       { ...NO_MODIFIERS, ctrl: true },
       { zoom: 1 },
     );
-    const commit = buildInteractionCommit(resolved, { nodes: [word], pointer, canvasBounds });
+    const commit = buildInteractionCommit(resolved, { nodes: [word], pointer, canvasBounds, zoom: 1 });
     if (commit.kind !== 'single-item') throw new Error('Expected single-item commit.');
     expect(commit.changes).not.toHaveProperty('fontSize');
   });

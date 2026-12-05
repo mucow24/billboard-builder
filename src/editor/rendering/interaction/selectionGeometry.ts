@@ -52,7 +52,7 @@ export function getSelectionRenderBounds(items: CanvasItem[]): RenderBox | null 
 export function getSelectionFrameForRotation(
   items: CanvasItem[],
   rotation: number,
-  centerHint?: Point
+  centerHint: Point | null
 ): { bounds: RenderBox; rotation: number } | null {
   if (items.length === 0) {
     return null;
@@ -94,13 +94,17 @@ export function getSelectionFrameForRotation(
   };
 }
 
+/** How far, in canvas px, a point of a rigid turn may stray from where the turn puts it. */
+const RIGID_TURN_TOLERANCE = 0.01;
+
 /**
  * How far `before` was turned, in degrees within (-180, 180], if `after` is
  * the same points moved and turned together as one rigid body; 0 when they
  * were only moved. Null for any other change: a different number of points, a
  * resize, a reshaped item, items turned each about its own centre.
  */
-export function getRigidTurn(before: Point[], after: Point[], tolerance = 0.01): number | null {
+export function getRigidTurn(before: Point[], after: Point[]): number | null {
+  const tolerance = RIGID_TURN_TOLERANCE;
   if (before.length === 0 || before.length !== after.length) {
     return null;
   }

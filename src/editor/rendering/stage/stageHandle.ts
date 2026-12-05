@@ -55,15 +55,7 @@ export function createStageHandle(
       return appRef.current?.getCanvas() ?? null;
     },
 
-    async exportToDataURL({
-      x = 0,
-      y = 0,
-      contentWidth,
-      contentHeight,
-      pixelRatio,
-      mimeType = 'image/png',
-      afterChange = false,
-    }) {
+    async exportToDataURL({ x, y, contentWidth, contentHeight, pixelRatio, mimeType, afterChange }) {
       // The outline of faked bold is drawn from the font's contours once they
       // have been read (`vectorTextOutline`), and by the browser's own stroke
       // until then: an export waits for the reading, and for the canvas to
