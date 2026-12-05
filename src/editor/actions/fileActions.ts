@@ -10,6 +10,7 @@ import { useEditorStore } from '../state/store';
 import { clearError, reportError } from './appStatus';
 import { askToRemoveBrokenImages, retryBrokenImages } from './brokenImages';
 import { getErrorMessage } from './errorUtils';
+import { fontsStillLoadingMessage, waitForDocumentFonts } from './exportFonts';
 
 /** The stage showing the canvas, as the PNG export reads it (`StageHandle`). */
 interface CanvasPngSource {
@@ -37,6 +38,18 @@ function currentDocument() {
 
 function documentBasename() {
   return sanitizeBasename(currentDocument().name, DEFAULT_CANVAS_NAME);
+}
+
+/**
+ * Waits for the document's bundled fonts still loading (B43), which the canvas
+ * draws a fallback for until they arrive. Null, with why on the error surface,
+ * when some are still loading after the wait; `waited`: some were.
+ */
+async function fontsIn(what: string): Promise<{ waited: boolean } | null> {
+  const fonts = await waitForDocumentFonts(currentDocument());
+  if (fonts.loading.length === 0) return fonts;
+  reportError(fontsStillLoadingMessage(what, fonts.loading));
+  return null;
 }
 
 /** Adds the image in `file` to the canvas and goes back to the select tool. */
@@ -108,7 +121,9 @@ export async function exportPng(handle: CanvasPngSource | null, afterChange = fa
   }
   clearError();
   try {
-    const png = await canvasPng(handle, afterChange, () => exportPng(handle, true));
+    const fonts = await fontsIn('export the PNG');
+    if (!fonts) return false;
+    const png = await canvasPng(handle, afterChange || fonts.waited, () => exportPng(handle, true));
     if (typeof png === 'boolean') return png;
     downloadPng(png, `${documentBasename()}.png`);
     return true;
@@ -128,7 +143,9 @@ export async function copyPngToClipboard(handle: CanvasPngSource | null, afterCh
   }
   clearError();
   try {
-    const png = await canvasPng(handle, afterChange, () => copyPngToClipboard(handle, true));
+    const fonts = await fontsIn('copy the PNG');
+    if (!fonts) return false;
+    const png = await canvasPng(handle, afterChange || fonts.waited, () => copyPngToClipboard(handle, true));
     if (typeof png === 'boolean') return png;
     await writePngToClipboard(png);
     return true;
@@ -150,6 +167,7 @@ export async function exportSvg(): Promise<boolean> {
     await retryBrokenImages(currentDocument());
     const answered = await askToRemoveBrokenImages(currentDocument(), exportSvg);
     if (answered !== null) return answered;
+    if (!(await fontsIn('export the SVG'))) return false;
     const document = currentDocument();
     const { svg, warnings } = await runSvgExport(document);
     if (warnings.length > 0) {
