@@ -245,6 +245,7 @@ export function createPolygonVertexSession(
     pointerOffset: { x: pointer.x - vertex.x, y: pointer.y - vertex.y },
     vertexIndex,
     insertedVertex: false,
+    edgeLock: null,
     guides: [],
     modifiers: NO_MODIFIERS,
   };
@@ -277,6 +278,7 @@ export function createPolygonEdgeInsertSession(
     pointerOffset: { x: pointer.x - vertex.x, y: pointer.y - vertex.y },
     vertexIndex,
     insertedVertex: true,
+    edgeLock: null,
     guides: [],
     modifiers: NO_MODIFIERS,
   };

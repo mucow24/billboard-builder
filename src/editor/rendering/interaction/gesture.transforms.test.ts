@@ -262,7 +262,7 @@ describe('step: the golden table\'s recorded gestures of one item', () => {
       ...UNSTYLED, strokeWidth: 0, curveRadius: 0 }, []],
     ['resize | bent-line | bottom-right | alt z1', 'bent-line', 'bottom-right', 'alt z1',
       { ...points(300, 300, 275, 100, [{ x: 300, y: 300 }, { x: 450, y: 400 }, { x: 575, y: 337.5 }]), ...UNSTYLED, strokeWidth: 7.5, curveRadius: 0 }, [H(400)]],
-    ['vertex | pentagon | 3 | z0.28', 'pentagon', 'vertex 3', 'z0.28', points(290, 300, 230, 180, pentagon({ 3: { x: 420, y: 480 } }, [])), [V(420), H(480)]],
+    ['vertex | pentagon | 3 | z0.28', 'pentagon', 'vertex 3', 'z0.28', points(290, 300, 230, 180, pentagon({ 3: { x: 420, y: 480 } }, [])), [H(480), V(420)]],
     ['vertex | pentagon | 3 | z1', 'pentagon', 'vertex 3', 'z1', points(290, 300, 230, 180, pentagon({ 3: { x: 409, y: 480 } }, [])), [H(480)]],
     ['vertex | pentagon | 3 | z8', 'pentagon', 'vertex 3', 'z8', points(290, 300, 230, 187, pentagon({ 3: { x: 409, y: 487 } }, [])), []],
     ['vertex | pentagon | 3 | ctrl z1', 'pentagon', 'vertex 3', 'ctrl z1', points(290, 300, 230, 187, pentagon({ 3: { x: 409, y: 487 } }, [])), []],
