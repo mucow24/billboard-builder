@@ -178,14 +178,15 @@ export const sizeDebt = [];
 
 // The directories where no parameter, destructured field or member is
 // optional or defaulted, each from the step of the plan to A that created or
-// rewrote it: geometry and the stage's overlays from E4 (the files E4 wrote: the
-// overlays 4.1 moved in beside them come under it when S4 rewrites them); the
+// rewrote it: geometry and the stage's overlays from E4 (the whole overlays
+// folder since PR 13b's 5.3, which found hoverOutline.ts and
+// overlayGeometry.ts already compliant, D6); the
 // whole of interaction/, tests included, from PR 13b's 5.1 (the gesture
 // machine's files from the commits that created them, E6 to 4.5); and the
 // table tests' press helpers in src/test.
 export const requiredParameterDirectories = [
   'src/editor/geometry/**/*.{ts,tsx}',
-  'src/editor/rendering/stage/overlays/{InteractiveHandle.tsx,TransformBoxOverlay.tsx,overlayStyle.ts,PixiSelectionOverlay.tsx,PixiImageCropOverlay.tsx}',
+  'src/editor/rendering/stage/overlays/**/*.{ts,tsx}',
   'src/editor/rendering/interaction/**/*.{ts,tsx}',
   'src/test/{gestureTable,scenePress}.ts',
 ];
