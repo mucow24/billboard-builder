@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -18,6 +18,8 @@ interface LintConfig {
   appDebt: string[];
   pixiDebt: string[];
   pixiPackages: string[];
+  pixiMockFiles: string[];
+  persistenceMockDebt: string[];
   documentListenerDebt: string[];
   documentListenerSelectors: string[];
   windowCaptureListenerDebt: string[];
@@ -83,17 +85,52 @@ describe('lint guards', { timeout: 60_000 }, () => {
     expect(ruleIds.filter((ruleId) => ruleId === 'no-restricted-syntax')).toHaveLength(2);
   });
 
-  it('reports a relative vi.mock written as a string, and only that one', async () => {
+  it('reports a vi.mock written as a string, of a module or a package, and not one written as an import', async () => {
     const code = [
       "import { vi } from 'vitest';",
       '',
       "vi.mock('./editorStore', () => ({}));",
       "vi.mock(import('./documentLibrary'), () => ({}));",
-      "vi.mock('pixi.js', () => ({}));",
+      "vi.mock('opentype.js', () => ({}));",
+      "vi.mock(import('opentype.js'), () => ({}));",
       '',
     ].join('\n');
     const ruleIds = await ruleIdsFor(code, 'src/test/settleRender.test.tsx');
-    expect(ruleIds.filter((ruleId) => ruleId === 'no-restricted-syntax')).toHaveLength(1);
+    expect(ruleIds.filter((ruleId) => ruleId === 'no-restricted-syntax')).toHaveLength(2);
+  });
+
+  it('reports Pixi and the persistence modules mocked, outside the files listed for them', async () => {
+    const code = [
+      "import { vi } from 'vitest';",
+      '',
+      "vi.mock(import('pixi.js'), () => ({}));",
+      "vi.doMock(import('@pixi/react'), () => ({}));",
+      "vi.mock(import('../editor/persistence/setAsideStore'), () => ({}));",
+      '',
+    ].join('\n');
+    const count = async (filePath: string) =>
+      (await ruleIdsFor(code, filePath)).filter((ruleId) => ruleId === 'no-restricted-syntax').length;
+    expect(await count('src/app/editorShortcuts.test.ts')).toBe(3);
+    expect(await count('src/editor/rendering/stage/filters/useFocusVeil.test.tsx')).toBe(1);
+    expect(await count('src/test/setup.ts')).toBe(1);
+    expect(await count('src/app/useSetAside.test.ts')).toBe(2);
+    // Written as a string, a Pixi mock is reported by both bans.
+    const asString = await ruleIdsFor("vi.mock('pixi.js', () => ({}));\n", 'src/app/editorShortcuts.test.ts');
+    expect(asString.filter((ruleId) => ruleId === 'no-restricted-syntax')).toHaveLength(2);
+    // The listed files keep the rest of the hygiene, and setup.ts the listener bans.
+    expect(await ruleIdsFor("describe.only('a suite', () => {});\n", 'src/app/useSetAside.test.ts')).toContain('no-restricted-syntax');
+    expect(await ruleIdsFor("document.addEventListener('keydown', () => {});\n", 'src/test/setup.ts')).toContain(
+      'no-restricted-syntax',
+    );
+  });
+
+  // The lists may only shrink: a file that mocks them no more leaves its list.
+  it('lists only files that still mock Pixi, or the persistence modules', async () => {
+    const { pixiMockFiles, persistenceMockDebt } = await loadLintConfig();
+    const mocks = (path: string, module: string) =>
+      new RegExp(`vi\\.(?:mock|doMock)\\((?:import\\()?'${module}'`).test(readFileSync(join(repoRoot, path), 'utf8'));
+    expect(pixiMockFiles.filter((path) => !mocks(path, '(?:pixi\\.js|pixi-filters|@pixi/react)'))).toEqual([]);
+    expect(persistenceMockDebt.filter((path) => !mocks(path, "[^']*\\bpersistence/[^']*"))).toEqual([]);
   });
 
   it('reports an import that breaks the layer table', async () => {
