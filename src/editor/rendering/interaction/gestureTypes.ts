@@ -117,11 +117,33 @@ export interface GestureState {
    */
   lastItemPress: ItemPress | null;
   /**
+   * What the press that started the gesture found, for Escape to put back
+   * (cancelGesture): the selection, the polygon vertex selected, the
+   * multi-selection's frame and crop mode. Written by that press; null while idle.
+   */
+  beforePress: BeforePress | null;
+  /**
+   * Where the pointer last was and the keys it held, for a session or a crop
+   * drag: a modifier key pressed or released with the pointer still steps
+   * the gesture again there (the `keys` event). Null for every other gesture.
+   */
+  lastSample: { at: PointerSample; mods: Modifiers } | null;
+  /**
    * The document the gesture runs in (the library's id). context-changed
    * drops the gesture when the editor switches to another one; null, as in
    * IDLE_STATE, follows none until the hook starts the machine with its id.
    */
   documentId: string | null;
+}
+
+/** The editor as a gesture's press found it (GestureState.beforePress). */
+export interface BeforePress {
+  selectedNodeIds: readonly string[];
+  vertexSelection: PolygonVertexSelection | null;
+  frame: OwnedSelectionFrame | null;
+  frameFittedTo: readonly CanvasItem[] | null;
+  /** Crop mode, which a press on another item ends before that item's drag starts. */
+  crop: CropMode | null;
 }
 
 /** A press on the content of the selected group, from the canvas surface. */
@@ -153,7 +175,9 @@ export type GestureEvent =
    * only when the press starts a create session. `serial` is the press's
    * place among every pointerdown on the page, counted at the window's
    * listener: a press anywhere in between, on the canvas or off it, breaks a
-   * double-click.
+   * double-click. `pan` is the pan as set when the button went down, which a
+   * wheel in the same frame has changed before the render that draws it: a
+   * pan starts from it (B40), while the context keeps the pan as drawn.
    */
   | {
       type: 'press';
@@ -163,6 +187,7 @@ export type GestureEvent =
       mods: Modifiers;
       newItemId: string;
       serial: number;
+      pan: Point;
     }
   | { type: 'move'; at: PointerSample; buttons: number; mods: Modifiers }
   | { type: 'release'; at: PointerSample; mods: Modifiers }
@@ -172,9 +197,16 @@ export type GestureEvent =
    * Escape, from a listener that knows whether a text field has the focus,
    * and whether a popover, a menu or a dialog takes it (`heldElsewhere`:
    * something was on the Escape stack when the key went down, or its
-   * handler has already taken the event).
+   * handler has already taken the event). A running gesture takes it before
+   * either: it is cancelled (cancelGesture).
    */
   | { type: 'key'; key: 'Escape'; inEditableField: boolean; heldElsewhere: boolean }
+  /**
+   * A modifier key (Shift, Alt, Ctrl or Cmd) went down or up: the keys held
+   * after it, read from the key event's own flags. Modifiers take effect at
+   * once: a session or a crop drag steps again at its last point with them.
+   */
+  | { type: 'keys'; mods: Modifiers }
   /** The tool, the document, the selection or the viewport changed (dispatched from one layout effect). */
   | { type: 'context-changed' };
 
@@ -208,6 +240,8 @@ export interface GestureContext {
   /** The document library's id of `document`: it changes only when the editor switches documents. */
   documentId: string;
   selectedNodeIds: readonly string[];
+  /** The polygon vertex selected, if any (the store's selectedPolygonVertex). */
+  vertexSelection: PolygonVertexSelection | null;
   scene: GestureScene;
   viewport: { zoom: number; pan: Point; size: { width: number; height: number } };
   /** Space is held: a press pans unless a session is under way. */

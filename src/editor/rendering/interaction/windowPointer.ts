@@ -6,7 +6,7 @@ import {
   type GestureState,
   type PointerSample,
 } from './gestureTypes';
-import { ITEM_DOUBLE_CLICK_MS } from './itemDoubleClick';
+import { DOUBLE_CLICK_MS } from './itemDoubleClick';
 import type { Modifiers } from './modifiers';
 
 /*
@@ -94,11 +94,11 @@ export const followsPointer = (state: GestureState) => state.gesture.kind !== 'i
 /**
  * Whether a window pointer event at `now` (ms) can change anything: a
  * gesture is under way, or the kept press can still pair (it pairs within
- * ITEM_DOUBLE_CLICK_MS). Past that, the hook neither measures the canvas nor
+ * DOUBLE_CLICK_MS). Past that, the hook neither measures the canvas nor
  * steps the machine for it.
  */
 export const listensAt = (state: GestureState, now: number) =>
-  state.gesture.kind !== 'idle' || (state.lastItemPress !== null && now - state.lastItemPress.at < ITEM_DOUBLE_CLICK_MS);
+  state.gesture.kind !== 'idle' || (state.lastItemPress !== null && now - state.lastItemPress.at < DOUBLE_CLICK_MS);
 
 const CANCEL: GestureEvent = { type: 'cancel' };
 

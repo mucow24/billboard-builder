@@ -35,6 +35,7 @@ export function ctxOf(document: ProjectDocument, selectedNodeIds: string[], zoom
     document,
     documentId: TABLE_DOCUMENT_ID,
     selectedNodeIds,
+    vertexSelection: null,
     scene: deriveScene(document, selectedNodeIds),
     viewport: { zoom, pan: { x: 0, y: 0 }, size: { width: 1280, height: 720 } },
     spaceHeld: false,
@@ -71,6 +72,7 @@ export const press = (ctx: GestureContext, target: PressTarget, point: Point, in
   mods: input.mods,
   newItemId: NEW_ITEM_ID,
   serial: input.serial,
+  pan: ctx.viewport.pan,
 });
 
 export const move = (ctx: GestureContext, point: Point, mods: Modifiers, buttons: number): GestureEvent => ({
@@ -94,6 +96,8 @@ export const escape = (inEditableField: boolean, heldElsewhere: boolean): Gestur
   heldElsewhere,
 });
 export const contextChanged: GestureEvent = { type: 'context-changed' };
+/** A modifier key pressed or released with the pointer still: the keys held after it. */
+export const keys = (mods: Modifiers): GestureEvent => ({ type: 'keys', mods });
 
 /** An event, or a rerender with another editor from then on: play dispatches context-changed for it. */
 export type Script = Array<GestureEvent | { ctx: GestureContext }>;
@@ -126,8 +130,8 @@ function selectionAfter(selectedNodeIds: readonly string[], effects: StepResult[
 
 /**
  * Folds step over a script and returns each entry's result. After an event
- * whose effects change the selection, the selection is applied to the
- * context, as the store and the rerender would, and context-changed is
+ * whose effects change the selection, the selection (and the polygon vertex
+ * selected) is applied to the context, as the store and the rerender would, and context-changed is
  * dispatched; the state it returns is the one recorded for the event (the
  * types document's section 6). A `{ ctx }` entry is a rerender: its slot
  * records the context-changed it dispatches.
@@ -149,6 +153,10 @@ export function play(ctx: GestureContext, script: Script, from: GestureState): S
     if (selection) {
       current = { ...current, selectedNodeIds: selection, scene: deriveScene(current.document, selection) };
       result = { ...result, state: step(result.state, contextChanged, current).state };
+    }
+    // The polygon vertex selected, as the store keeps it: the context reads it.
+    for (const effect of result.effects) {
+      if (effect.kind === 'select-vertex') current = { ...current, vertexSelection: effect.selection };
     }
     results.push(result);
     state = result.state;

@@ -42,6 +42,7 @@ function renderWith(stageRef: RefObject<StageHandle | null>, onSelectNode: (node
       selectedNodeIds: noSelection,
       spaceHeld: false,
       altHeld: false,
+      vertexSelection: null,
       viewport: PLAIN_VIEWPORT,
       readPan: readPlainPan,
       stageRef,

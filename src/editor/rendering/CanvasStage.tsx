@@ -146,6 +146,7 @@ export function CanvasStage({
     document,
     documentId,
     selectedNodeIds,
+    vertexSelection: selectedPolygonVertex,
     spaceHeld: viewportState.spacebarHeld,
     altHeld: viewportState.altHeld,
     viewport: { zoom: viewportState.zoom, pan: viewportState.pan, size: viewportState.viewportSize },
