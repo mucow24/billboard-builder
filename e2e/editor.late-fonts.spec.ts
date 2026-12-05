@@ -87,6 +87,21 @@ async function exportPng(page: Page): Promise<Buffer> {
   return fs.readFile(await download.path());
 }
 
+/**
+ * The canvas as Export > PNG draws it, read through the test harness's capture
+ * (`__BB_TEST__.proof`, the same export path without the download). Export >
+ * PNG itself waits for a font still loading (B43), so this is how the canvas
+ * is read while a font is held back.
+ */
+async function capturePng(page: Page): Promise<Buffer> {
+  expect((await readState(page)).viewport.zoom).toBeLessThanOrEqual(1);
+  const dataUrl = await page.evaluate(
+    (size) => window.__BB_TEST__!.proof!.capture({ rect: { x: 0, y: 0, ...size }, pixelRatio: 1 }),
+    CANVAS,
+  );
+  return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
+}
+
 /** How many pixels of each layer's cell differ between two exports of the canvas. */
 async function differingPixels(
   page: Page,
@@ -231,7 +246,7 @@ test.describe('text drawn before its font arrived', () => {
     expect(await hasFontFamily(page, lateFamily)).toBe(false);
 
     await uploadProject(page, project, 'late-font.json');
-    const whileLoading = await differingPixels(page, layers, await exportPng(page), reference);
+    const whileLoading = await differingPixels(page, layers, await capturePng(page), reference);
     // The late font is not there yet: its layers are in a fallback font.
     for (const { name } of lateLayers) {
       expect(whileLoading[name], `${name}: drawn in a fallback font while its font is loading`).toBeGreaterThan(200);
@@ -258,6 +273,33 @@ test.describe('text drawn before its font arrived', () => {
       reference,
       'the canvas ends up as it is when the project is loaded after startup',
     );
+  });
+
+  // B43: the PNG was the canvas as it was, with the text in a fallback font.
+  test('FL-22 Export > PNG made while its bundled font is loading waits for the font', async ({ browser, page }) => {
+    const lateFile = 'PressStart-2P-Regular.ttf';
+    const lateFamily = 'Press Start 2P';
+    const layers = [layer(0, 'Late plain', { text: 'Late', fontFamily: lateFamily, fontSize: 48 })];
+    const project = buildDocument(layers, [{ family: lateFamily, sourceName: lateFile, kind: 'bundled' }]);
+
+    const reference = await inFreshProfile(browser, async (referencePage) => {
+      await openEditorAfterStartup(referencePage);
+      await waitForFontFamily(referencePage, lateFamily);
+      await uploadProject(referencePage, project, 'late-font.json');
+      return exportPng(referencePage);
+    });
+
+    const lateFont = await holdBundledFonts(page, fontRequestPattern(lateFile));
+    await gotoEditor(page);
+    await waitForEditor(page);
+    await uploadProject(page, project, 'late-font.json');
+    expect(await hasFontFamily(page, lateFamily)).toBe(false);
+
+    const exported = exportPng(page);
+    await expect(page.getByText('Waiting for fonts…'), 'the export says it waits').toBeVisible();
+    lateFont.release();
+
+    expect(await differingPixels(page, layers, await exported, reference)).toEqual(identical(layers));
   });
 
   test('FL-16 is redrawn when its uploaded font is imported, and drawn the same after a reload', async ({
