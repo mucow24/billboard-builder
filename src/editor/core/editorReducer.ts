@@ -62,19 +62,24 @@ function replaceDocumentNodes(document: ProjectDocument, nodes: ProjectDocument[
   };
 }
 
+/**
+ * What a document command makes of `document`, normalized once, at the end.
+ * `document` is the reducer's own (the output of an earlier command or load),
+ * so it is normal already; a load's or a replace's document from outside is
+ * normalized by that same pass.
+ */
 function applyDocumentCommandWithEffects(
   document: ProjectDocument,
   command: DocumentAction
 ): DocumentCommandResult {
-  const currentDocument = normalizeProjectDocument(document);
   let result: DocumentCommandResult;
 
   switch (command.type) {
     case 'insert_nodes':
       result = {
         nextDocument: replaceDocumentNodes(
-          currentDocument,
-          insertNodesAt(currentDocument.nodes, command.nodes, command.parentId ?? null, command.index)
+          document,
+          insertNodesAt(document.nodes, command.nodes, command.parentId ?? null, command.index)
         ),
         selectionOverride: command.nodes.map((node) => node.id),
       };
@@ -83,8 +88,8 @@ function applyDocumentCommandWithEffects(
       const deletedIds = new Set(command.nodeIds);
       result = {
         nextDocument: replaceDocumentNodes(
-          currentDocument,
-          removeNodesByIds(currentDocument.nodes, deletedIds)
+          document,
+          removeNodesByIds(document.nodes, deletedIds)
         ),
       };
       break;
@@ -92,37 +97,37 @@ function applyDocumentCommandWithEffects(
     case 'update_node':
       result = {
         nextDocument: replaceDocumentNodes(
-          currentDocument,
-          updateItemNode(currentDocument.nodes, command.itemId, command.changes)
+          document,
+          updateItemNode(document.nodes, command.itemId, command.changes)
         ),
       };
       break;
     case 'update_group':
       result = {
         nextDocument: replaceDocumentNodes(
-          currentDocument,
-          updateGroupNode(currentDocument.nodes, command.groupId, command.changes)
+          document,
+          updateGroupNode(document.nodes, command.groupId, command.changes)
         ),
       };
       break;
     case 'group_nodes': {
-      const grouped = groupNodes(currentDocument.nodes, command.nodeIds);
+      const grouped = groupNodes(document.nodes, command.nodeIds);
       result = grouped
         ? {
-            nextDocument: replaceDocumentNodes(currentDocument, grouped.nextNodes),
+            nextDocument: replaceDocumentNodes(document, grouped.nextNodes),
             selectionOverride: [grouped.groupId],
           }
-        : { nextDocument: currentDocument };
+        : { nextDocument: document };
       break;
     }
     case 'ungroup_node': {
-      const ungrouped = ungroupNode(currentDocument.nodes, command.groupId);
+      const ungrouped = ungroupNode(document.nodes, command.groupId);
       result = ungrouped
         ? {
-            nextDocument: replaceDocumentNodes(currentDocument, ungrouped.nextNodes),
+            nextDocument: replaceDocumentNodes(document, ungrouped.nextNodes),
             selectionOverride: ungrouped.childIds,
           }
-        : { nextDocument: currentDocument };
+        : { nextDocument: document };
       break;
     }
     case 'set_canvas_size': {
@@ -132,9 +137,9 @@ function applyDocumentCommandWithEffects(
       const height = normalizeCanvasDimension(command.canvas.height);
       result = {
         nextDocument: {
-          ...currentDocument,
+          ...document,
           canvas: { width, height, presetId: command.canvas.presetId },
-          nodes: updateGeneratorItemSizes(currentDocument.nodes, width, height),
+          nodes: updateGeneratorItemSizes(document.nodes, width, height),
         },
       };
       break;
@@ -142,7 +147,7 @@ function applyDocumentCommandWithEffects(
     case 'set_background':
       result = {
         nextDocument: {
-          ...currentDocument,
+          ...document,
           background: command.background,
         },
       };
@@ -150,7 +155,7 @@ function applyDocumentCommandWithEffects(
     case 'set_canvas_name':
       result = {
         nextDocument: {
-          ...currentDocument,
+          ...document,
           name: command.name,
         },
       };
@@ -158,37 +163,37 @@ function applyDocumentCommandWithEffects(
     case 'reorder_nodes':
       result = {
         nextDocument: replaceDocumentNodes(
-          currentDocument,
-          reorderNodes(currentDocument.nodes, command.nodeIds, command.mode)
+          document,
+          reorderNodes(document.nodes, command.nodeIds, command.mode)
         ),
       };
       break;
     case 'move_node':
       result = {
         nextDocument: replaceDocumentNodes(
-          currentDocument,
-          moveNode(currentDocument.nodes, command.nodeId, command.targetParentId, command.targetIndex)
+          document,
+          moveNode(document.nodes, command.nodeId, command.targetParentId, command.targetIndex)
         ),
       };
       break;
     case 'register_font':
       result = {
         nextDocument: isFontReferenced(document.fonts, command.font)
-          ? currentDocument
+          ? document
           : {
-              ...currentDocument,
-              fonts: [...currentDocument.fonts, command.font],
+              ...document,
+              fonts: [...document.fonts, command.font],
             },
       };
       break;
     case 'load_document':
       result = {
-        nextDocument: normalizeProjectDocument(command.document),
+        nextDocument: command.document,
       };
       break;
     case 'replace_document':
       result = {
-        nextDocument: normalizeProjectDocument(command.document),
+        nextDocument: command.document,
         selectionOverride: [],
       };
       break;
