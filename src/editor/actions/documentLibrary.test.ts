@@ -9,8 +9,10 @@ import { hasUnsavedChanges } from '../document/documentComparison';
 import {
   createDefaultProjectDocument,
   createRectangleItem,
+  createTextItem,
   DEFAULT_CANVAS_NAME,
 } from '../document/documentDefaults';
+import type { UploadedFont } from '../document/documentTypes';
 import { selectCanUndo } from '../core/selectors';
 import { collectLeafItems } from '../document/sceneGraph';
 import { defaultCanvasPersistenceService } from '../persistence/canvasPersistenceService';
@@ -37,7 +39,11 @@ const confirmLeave = vi.fn<(request: LeaveRequest) => Promise<LeaveChoice>>(asyn
 /** What the library shows of itself: the session store, and whether the document in the editor differs from its saved version. */
 function libraryState() {
   const session = useDocumentLibrarySession.getState();
-  const unsaved = hasUnsavedChanges(editorDocument(), session.savedDocument);
+  const unsaved = hasUnsavedChanges(
+    editorDocument(),
+    session.savedDocument,
+    useEditorStore.getState().editor.session.availableFonts,
+  );
   return {
     documentId: session.currentId,
     entries: session.entries,
@@ -563,6 +569,47 @@ describe('documentLibrary', () => {
 
       expect(confirmLeave).not.toHaveBeenCalled();
       expect(itemIds()).toEqual([]);
+    });
+
+    // B20: once the fonts are in, the editor corrects the references of bold
+    // Barlow text saved with a stale Barlow Black one (B4). That is no edit of
+    // the user's, so leaving asks nothing.
+    it('does not ask when only the font references the editor corrected differ', async () => {
+      const { result } = libraryHarness();
+      const font = (family: string, sourceName: string, weight: '400' | '700' = '400'): UploadedFont => ({
+        family,
+        sourceName,
+        weight,
+        style: 'normal',
+        kind: 'bundled',
+      });
+      const barlow = font('Barlow', 'Barlow-Regular.ttf');
+      const black = font('Barlow Black', 'Barlow-Black.ttf');
+      act(() => {
+        useEditorStore.getState().dispatch({
+          type: 'load_document',
+          document: {
+            ...createDefaultProjectDocument(),
+            nodes: [createTextItem({ id: 'text', fontFamily: 'Barlow', fontWeight: 'bold' })],
+            fonts: [barlow, black].map(({ family, sourceName, kind }) => ({ family, sourceName, kind })),
+          },
+        });
+      });
+      await save(result);
+
+      act(() => {
+        useEditorStore.getState().dispatch({
+          type: 'set_available_fonts',
+          fonts: [barlow, font('Barlow', 'Barlow-Bold.ttf', '700'), black],
+        });
+      });
+      expect(editorDocument().fonts.map((reference) => reference.family)).toEqual(['Barlow']);
+      expect(result.current.state.hasUnsavedChanges).toBe(false);
+
+      await act(async () => {
+        await result.current.actions.newDocument();
+      });
+      expect(confirmLeave).not.toHaveBeenCalled();
     });
 
     it('drops the changes on Discard and leaves the saved version as it was', async () => {
