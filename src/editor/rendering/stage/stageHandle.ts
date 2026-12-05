@@ -2,6 +2,7 @@ import type { ApplicationRef } from '@pixi/react';
 import { Container, EventBoundary, Rectangle } from 'pixi.js';
 
 import { imagesSettled } from './items/pendingImages';
+import { showTextLayers } from './items/combinedTextPicture';
 import { fontOutlinesSettled } from '../../text/fontOutlines';
 import { configureZoomScaledFilters } from './filters/zoomScaledFilters';
 import type { StageHandle } from '../interaction/stageTypes';
@@ -86,9 +87,11 @@ export function createStageHandle(
       // duration of the (synchronous) extract, take the viewport transform off
       // the ancestors and set the filters for a zoom of 1, and for a file: on
       // screen they cover only what is in view. Nothing is drawn to the screen
-      // in between.
+      // in between. Text is drawn from its own layers, not the one picture
+      // of them the screen shows below 100% (B26): a file is the same at every zoom.
       const restoreViewport = neutralizeAncestorTransforms(exportContainer);
       configureZoomScaledFilters(exportContainer, 1, pixelRatio, 'export');
+      const restoreTextPictures = showTextLayers();
       try {
         const canvas = extractStraightAlphaCanvas(app.renderer, {
           target: exportContainer,
@@ -98,6 +101,7 @@ export function createStageHandle(
 
         return canvas.toDataURL(mimeType);
       } finally {
+        restoreTextPictures();
         const zoom = restoreViewport();
         configureZoomScaledFilters(exportContainer, zoom, app.renderer.resolution, 'screen');
       }

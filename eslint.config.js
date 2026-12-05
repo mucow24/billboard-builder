@@ -44,9 +44,7 @@ export const appDebt = [];
 
 // Files outside src/editor/rendering/stage that still import Pixi, relative to
 // the repository root. The list may only shrink, as above.
-export const pixiDebt = [
-  'src/editor/text/textMeasurement.test.ts', // Stays: compares the line breaker with Pixi's wordWrap, which wraps the canvas's plain text.
-];
+export const pixiDebt = [];
 
 export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
 
@@ -298,8 +296,8 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      // useCanvasTexture and useCanvasImage take a callback and its deps as useMemo does.
-      'react-hooks/exhaustive-deps': ['warn', { additionalHooks: '^(useCanvasTexture|useCanvasImage)$' }],
+      // useCanvasTexture, useCanvasImage and useOwned take a callback and its deps as useMemo does.
+      'react-hooks/exhaustive-deps': ['warn', { additionalHooks: '^(useCanvasTexture|useCanvasImage|useOwned)$' }],
       'react-refresh/only-export-components': [
         'warn',
         { allowConstantExport: true },
