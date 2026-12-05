@@ -7,6 +7,7 @@ import { fontOutlinesSettled } from '../../text/fontOutlines';
 import { configureZoomScaledFilters } from './filters/zoomScaledFilters';
 import type { StageHandle } from '../interaction/stageTypes';
 import { extractStraightAlphaCanvas } from './straightAlphaExtract';
+import { exportTextResolutionFor, withTextDrawnAt } from './exportTextRedraw';
 import { whenDocumentDrawn } from './drawnDocument';
 import { useEditorStore } from '../../state/store';
 
@@ -60,7 +61,7 @@ export function createStageHandle(
       return appRef.current?.getCanvas() ?? null;
     },
 
-    async exportToDataURL({ x, y, contentWidth, contentHeight, pixelRatio, mimeType, afterChange }) {
+    async exportToDataURL({ x, y, contentWidth, contentHeight, pixelRatio, mimeType, afterChange, screenText }) {
       // The scene may not have drawn a change made just before (B45): wait
       // for it first, then for the images and outlines drawing it asked for.
       if (!appRef.current?.getApplication()?.renderer) throw new Error(NOT_READY);
@@ -94,22 +95,28 @@ export function createStageHandle(
       // screen they cover only what is in view. Nothing is drawn to the screen
       // in between. Text is drawn from its own layers, not the one picture
       // of them the screen shows below 100% (B26): a file is the same at every zoom.
-      const restoreViewport = neutralizeAncestorTransforms(exportContainer);
-      configureZoomScaledFilters(exportContainer, 1, pixelRatio, 'export');
-      const restoreTextPictures = showTextLayers();
-      try {
-        const canvas = extractStraightAlphaCanvas(app.renderer, {
-          target: exportContainer,
-          frame: new Rectangle(x, y, contentWidth, contentHeight),
-          resolution: pixelRatio,
-        });
+      const extract = () => {
+        const restoreViewport = neutralizeAncestorTransforms(exportContainer);
+        configureZoomScaledFilters(exportContainer, 1, pixelRatio, 'export');
+        const restoreTextPictures = showTextLayers();
+        try {
+          const canvas = extractStraightAlphaCanvas(app.renderer, {
+            target: exportContainer,
+            frame: new Rectangle(x, y, contentWidth, contentHeight),
+            resolution: pixelRatio,
+          });
 
-        return canvas.toDataURL(mimeType);
-      } finally {
-        restoreTextPictures();
-        const zoom = restoreViewport();
-        configureZoomScaledFilters(exportContainer, zoom, app.renderer.resolution, 'screen');
-      }
+          return canvas.toDataURL(mimeType);
+        } finally {
+          restoreTextPictures();
+          const zoom = restoreViewport();
+          configureZoomScaledFilters(exportContainer, zoom, app.renderer.resolution, 'screen');
+        }
+      };
+      // And its text drawn at the file's resolution, not the screen's (B3),
+      // then put back.
+      if (screenText) return extract();
+      return withTextDrawnAt(app.renderer, exportContainer, app.ticker, exportTextResolutionFor(pixelRatio), extract);
     },
   };
 }

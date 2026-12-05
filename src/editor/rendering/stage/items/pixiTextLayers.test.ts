@@ -25,8 +25,9 @@ describe('buildTextLayers', () => {
       shadow: { color: '#000000', blur: 4, offsetX: 3, offsetY: 3, opacity: 1 },
     });
     const layers = buildTextLayers(big, 3);
-    expect(layers.map((layer) => layer.key)).toEqual(['shadow', 'stroke', 'fill']);
-    expect(layers.map((layer) => layer.resolution)).toEqual([3, 3, 3]);
+    // The shadow of an outlined text is one image of its own (B41).
+    expect(layers.map((layer) => layer.key)).toEqual(['stroke', 'fill']);
+    expect(layers.map((layer) => layer.resolution)).toEqual([3, 3]);
     // Past the side limit the resolution is clamped, all layers alike.
     const clamped = buildTextLayers(big, 12).map((layer) => layer.resolution);
     expect(clamped[0]).toBeLessThan(16_384 / 2048);
@@ -54,6 +55,20 @@ describe('buildTextLayers', () => {
     expect(buildTextLayers(opaque, 1)[0].style).toHaveProperty('dropShadow');
   });
 
+  // B41: Pixi's shadow pass strokes and then fills, each casting a shadow of
+  // its own, so a soft shadow of an outlined text was darker where the two
+  // overlapped (up to 20 levels of 255 against the SVG export's). An outlined
+  // text's shadow, opaque too, is one image cast from fill and outline together.
+  it('casts the opaque shadow of an outlined text as one image too', () => {
+    const shadow = { color: '#000000', blur: 8, offsetX: 25, offsetY: 40, opacity: 1 };
+    const outlined = createTextItem({ text: 'HO', fontSize: 70, shadow, stroke: '#00ff00', strokeWidth: 6 });
+    expect(buildTextLayers(outlined, 1).map((layer) => layer.key)).toEqual(['stroke', 'fill']);
+    expect(buildTextLayers(outlined, 1).some((layer) => 'dropShadow' in layer.style)).toBe(false);
+    const cast = plainTextShadow(outlined, 1);
+    expect(cast?.alpha).toBe(1);
+    expect(cast?.input).toMatchObject({ strokeWidth: 6, rects: [] });
+  });
+
   // B21: ink the browser reports inside the box still reaches a texel past it
   // at 150% and above, which a texture without padding cut off flat. Every
   // text keeps room past its measured ink, in whole blocks of 16 texels.
@@ -79,17 +94,12 @@ describe('buildTextLayers', () => {
       return { left: Number(layer?.x) - padding, top: Number(layer?.y) - padding };
     };
     const outlined = createTextItem({ text: 'Hamburgefonstiv', fontSize: 48, stroke: '#2563eb', strokeWidth: 8 });
-    const shadowed = { ...outlined, shadow: { color: '#000000', blur: 0, offsetX: 1, offsetY: 0, opacity: 1 } };
     for (const resolution of [1, 2.5, 3, 6]) {
-      const [shadow, stroke, fill] = buildTextLayers(shadowed, resolution);
-      expect([shadow.key, stroke.key, fill.key]).toEqual(['shadow', 'stroke', 'fill']);
-      for (const [below, over] of [
-        [stroke, fill],
-        [shadow, stroke],
-      ]) {
-        expect(quad(below).left).toBeLessThan(quad(over).left - 1 / resolution + 1e-9);
-        expect(quad(below).top).toBeLessThan(quad(over).top - 1 / resolution + 1e-9);
-      }
+      // (A shadow of an outlined text is an image, not a text: B41.)
+      const [stroke, fill] = buildTextLayers(outlined, resolution);
+      expect([stroke.key, fill.key]).toEqual(['stroke', 'fill']);
+      expect(quad(stroke).left).toBeLessThan(quad(fill).left - 1 / resolution + 1e-9);
+      expect(quad(stroke).top).toBeLessThan(quad(fill).top - 1 / resolution + 1e-9);
       const texts = buildRichTextFragments({ ...outlined, underline: true }, parseRichText(outlined.text).runs, resolution)?.texts;
       const fragmentFill = texts?.find((text) => text.key.startsWith('fill:'));
       const fragmentStroke = texts?.find((text) => text.key.startsWith('stroke:'));
