@@ -95,7 +95,7 @@ The clipboard test's first version compared the nodes read straight from the cli
 
 - What it does: `normalizeColor` in `documentNormalizer.ts` runs on every colour field (fills, second fills, strokes of every kind including an old-format line, shadow colours, the image tint, the background) and, in `normalizeParamField`, on every generator colour setting. A hex colour in any of the four forms, a CSS colour name or `transparent` is kept as its long hex; anything else, `rgb()` and `hsl()` included, is read as missing: the field's default (a second fill's is the first fill; a closed polygon's stroke and a line's differ, as their factories do), noted as of the wrong type. No `rgb()` or `hsl()` parser.
 - What it buys, pinned by a row: after loading, every colour field of a document is a long hex.
-- Visible change, hand-written or foreign files only: a colour that is not hex or a CSS colour name loads with that field's default colour. Two smaller ones of the same kind: upper-case hex is stored in lower case, and a CSS name as its hex (same colour). An empty tint, which loaded as the default unnoted, is now noted too.
+- Visible change, hand-written or foreign files only: a colour that is not hex or a CSS colour name loads with that field's default colour. Two smaller ones of the same kind: upper-case hex is stored in lower case, and a CSS name as its hex (same colour). An empty tint, which loaded as the default unnoted, is now noted too; only a hand-written file can hold one (planning session's question, 12-05; evidence under "PR text", item 11), so the note stays.
 - Condition 1, found from the schema: the schema's colour fields are `ColorSchema`, a `z.string()` with a `colour` mark; `ProjectFileSchema` is exported (used in its own file, so knip needs nothing). `documentColors.test.ts` reads the schema through `z.toJSONSchema` and finds 26 colour fields (the background and 25 node fields across the eight kinds), and the generators' field lists give 14 colour settings. Each field is opened with seven colours in other forms and five that are not colours. A guard fails on any string field of the schema that is neither a colour nor named as something else (ids, names, text, font family, image source and type, preset id, font references), so a new string field needs a decision.
 - Condition 2, byte-identical loads: the golden corpus test (`documentCorpus.test.ts`) passes unchanged, with no golden file rewritten; the two scanlines exceptions are turned to long hex by the migration before the step, as before. The proof documents hold only long lower-case hex (checked by search), so the step returns them as they are.
 - Condition 3, rich text untouched: `parseRichTextColor` returns `cssColorToHex(value)`, the same function the lookup became; its tests pass unchanged.
@@ -113,6 +113,31 @@ Smallest fix: one function in the normalizer, `normalizeColor(value, fallback, n
 - Size: S. About 35 production lines (the function, the moved name lookup, about ten call sites) and a table test over every colour field of every kind with `#fff`, `#ABC`, `red`, `transparent`, `rgb(1, 2, 3)`, `nonsense` and a long colour (about 60 lines).
 - Documents the editor wrote: no change. It writes only lower-case `#rrggbb` and `#rrggbbaa`, which come back as the same string. Checked: no colour in the golden corpus (`src/test/fixtures/documents`), the proof documents or the e2e specs is anything else, except `legacy-scanlines.json`'s `#abc` and `not-a-colour`, which the scanlines migration already turns into `#aabbcc` and `#ffffff` before this would run.
 - Changes, all for hand-written or foreign files: upper-case hex is stored in lower case; names are stored as their hex (the canvas draws the same colour; the export, picker, tint, generators and stroke then agree with it); `rgb()` and `hsl()` strings, which the canvas draws today and the rest reads as black or white, become the field's default. That last is a visible change on the canvas. The alternative that avoids it is to read `rgb()` and `hsl()` too (a CSS colour parser, size M), or to leave such strings as they are (the mismatch stays for them only).
+
+## PR text (sections to carry into the PR description)
+
+### Changes a user can see, all needing a hand-written or foreign file (except the hex box)
+
+From S1, the one hex parser (3- and 4-digit colours, `#rgb` and `#rgba`):
+1. A 4-digit colour in a generator colour or a text stroke draws as its colour and alpha, not white.
+2. The SVG export paints a 3- or 4-digit colour as its colour, not black.
+3. The colour picker shows a 3- or 4-digit colour as its colour, not black.
+4. An image tint given as `#fff` loads, and is saved again, as `#ffffff`, not `#000000`.
+5. The faked-bold outline and the drop shadow read a 4-digit colour's alpha.
+6. Favourites sort a 3- or 4-digit colour as its colour, not black.
+7. Not needing a file: the picker's hex box takes `fff` and `#f008` and commits the long form, `#rrggbbaa`.
+
+From B42's load step:
+8. A colour that is not hex or a CSS colour name (`rgb()`, `hsl()`, anything else) loads as that field's default colour, noted in the console as a setting of the wrong type.
+9. Side effect: an upper-case hex colour is stored in lower case (the same colour).
+10. Side effect: a CSS colour name is stored as its long hex (the same colour).
+11. An empty image tint still loads as the default, as before, but is now noted as a setting of the wrong type. Only a hand-written file can hold one: the editor writes the tint only from the colour widget (`ui/inspector/fields/imageFields.ts:96`, the picker's committed `#rrggbbaa`), the default is `#ffffff` (`document/imageAdjustments.ts:8`), the old normalizer turned an empty tint into `#ffffff` before any save (`imageAdjustments.ts:16`), no file in the golden corpus holds one (`legacy-image.json` has no adjustments, `out-of-range.json` and `every-kind.json` hold `#ffffff` and `#ff00ff`), and in the history `tintColor: ''` was only ever written in tests (`git log -S`: `ac8cefaa` and `12c22dcb`, both in `documentNormalizer.test.ts` and `rendering/imageAdjustments.test.ts`).
+
+### Rows that pin correct code
+
+S2 and S3 add tests of code that was already right. Each was shown failing on a deliberate break that was not committed:
+- S2, `canvasTexture.test.ts`: a `CanvasSource` given resolution 1.875 (a 3 x 1022 canvas got `width = 3`). `PixiTextContent.test.tsx`'s two shadow-sprite rows: a sprite scale of 1.
+- S3, `everyItemKindCommands.test.ts` and `clipboard.test.ts`: `lineHeight` dropped from the text schema (the text and group rows and the clipboard test); a Band Count `fileMax` of 32, below its slider maximum of 64 (the bands `stripeCount` row).
 
 ## Found bugs
 
