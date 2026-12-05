@@ -7,7 +7,7 @@ import { PixiCanvasScene } from './stage/PixiCanvasScene';
 import { CanvasViewportHud } from './stage/viewport/CanvasViewportHud';
 import { buildStageDerivedState } from './stage/stageDerived';
 import { buildStageSceneHandlers } from './stage/stageHandlers';
-import { resolveHoverOutline } from './stage/overlays/hoverOutline';
+import { resolveHoverOutline, resolveLayerHoverOutline } from './stage/overlays/hoverOutline';
 import { useLatestCallbacks } from './stage/useLatestCallbacks';
 import { useCanvasViewport, type FitObstructionRefs } from './stage/viewport/useCanvasViewport';
 import { useSettledZoom } from './stage/viewport/useSettledZoom';
@@ -66,6 +66,7 @@ export function CanvasStage({
   const selectedPolygonVertex = useEditorStore((s) => s.editor.session.selectedPolygonVertex);
   const setSelectedPolygonVertex = useEditorStore((s) => s.setSelectedPolygonVertex);
   const setCanvasGestureActive = useEditorStore((s) => s.setCanvasGestureActive);
+  const layersHoveredNodeId = useEditorStore((s) => s.layersHoveredNodeId);
 
   const [rendererReady, setRendererReady] = useState(false);
 
@@ -207,7 +208,7 @@ export function CanvasStage({
 
   // Hovering points out what a click would select, so only while a click
   // would select (see resolveHoverOutline).
-  const hoverOutline = resolveHoverOutline({
+  const canvasHoverOutline = resolveHoverOutline({
     hoveredItemId,
     renderedItems,
     selectedNodeIds,
@@ -219,6 +220,20 @@ export function CanvasStage({
     marqueeInProgress: view.marqueeInProgress,
     panKeyHeld: viewport.spacebarHeld,
   });
+  // A Layers row under the pointer points out its node the same way (see
+  // resolveLayerHoverOutline). Over the panel the canvas pointer's outline
+  // is null, but it can be stale (see hoveredItemId): where both are set,
+  // the canvas pointer's wins.
+  const layerHoverOutline = resolveLayerHoverOutline({
+    hoveredNodeId: layersHoveredNodeId,
+    renderedItems,
+    selectedNodeIds,
+    canvasBounds,
+    gestureInProgress: Boolean(session),
+    cropping: cropMode !== null,
+    marqueeInProgress: view.marqueeInProgress,
+  });
+  const hoverOutline = canvasHoverOutline ?? layerHoverOutline;
   const handleStageMouseLeave = useCallback(() => {
     setHoveredItemId(null);
   }, []);
@@ -243,6 +258,8 @@ export function CanvasStage({
       data-export-bounds-cue={showExportBoundsCue ? 'active' : 'inactive'}
       // The node the hover outline is drawn around, if any.
       data-hover-outline={hoverOutline?.nodeId}
+      // What it points out: the item under the canvas pointer, or a Layers row's node.
+      data-hover-source={canvasHoverOutline ? 'canvas' : layerHoverOutline ? 'layers' : undefined}
       style={{ cursor: viewport.getStageCursor(Boolean(session), { panning, zoomBox }) }}
       onPointerDownCapture={commitFocusedField}
     >

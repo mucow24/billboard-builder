@@ -983,6 +983,18 @@ describe('editor store', () => {
     expect(notifications).toBe(2);
   });
 
+  it('keeps the Layers row under the pointer: leaving a row clears only that row', () => {
+    const { setLayersRowHovered } = useEditorStore.getState();
+    setLayersRowHovered('a', true);
+    expect(useEditorStore.getState().layersHoveredNodeId).toBe('a');
+    // Onto the next row before the first one's leave arrives.
+    setLayersRowHovered('b', true);
+    setLayersRowHovered('a', false);
+    expect(useEditorStore.getState().layersHoveredNodeId).toBe('b');
+    setLayersRowHovered('b', false);
+    expect(useEditorStore.getState().layersHoveredNodeId).toBeNull();
+  });
+
   it('moves a node into a group, as the layers panel drags one', () => {
     const loose = createRectangleItem({ id: 'loose' });
     const group = { ...createGroupNode([createRectangleItem({ id: 'a' }), createRectangleItem({ id: 'b' })]), id: 'group' };

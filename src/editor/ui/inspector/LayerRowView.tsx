@@ -1,4 +1,4 @@
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import { useEffect, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 
 import { getItemDisplayKind } from '../../document/polygonVertices';
 import { isCanvasItemNode, type LayerRow } from '../../document/sceneGraph';
@@ -26,6 +26,8 @@ export interface LayerRowViewProps {
   isRenaming: boolean;
   visualState: LayerRowVisualState;
   onDelete: () => void;
+  /** The pointer went onto the row or off it (the canvas outlines the row's node meanwhile). */
+  onHoverChange: (nodeId: string, hovering: boolean) => void;
   onOpenProperties: () => void;
   /** Ends a rename: with the new name, or null to keep the old one. */
   onRenameEnd: (name: string | null) => void;
@@ -54,6 +56,7 @@ export function LayerRowView({
   isRenaming,
   visualState,
   onDelete,
+  onHoverChange,
   onOpenProperties,
   onRenameEnd,
   onRenameStart,
@@ -64,6 +67,10 @@ export function LayerRowView({
   onToggleLocked,
 }: LayerRowViewProps) {
   const { node } = row;
+  const nodeId = node.id;
+  // A row that goes while the pointer is on it (deleted, folded away into
+  // its group, the tab changed) gets no pointerleave: it leaves as it goes.
+  useEffect(() => () => onHoverChange(nodeId, false), [nodeId, onHoverChange]);
   const isGroup = node.kind === 'group';
   const item = isCanvasItemNode(node) ? node : null;
   const label = item ? getLayerPrimaryLabel(item) : node.name;
@@ -102,6 +109,8 @@ export function LayerRowView({
       data-depth={row.depth}
       data-testid={`layers-row-${node.id}`}
       onClick={(event: MouseEvent) => (event.shiftKey ? onToggle() : onSelect())}
+      onPointerEnter={() => onHoverChange(nodeId, true)}
+      onPointerLeave={() => onHoverChange(nodeId, false)}
       onDoubleClick={(event) => {
         // A double-click on one of the row's other buttons or in the rename field belongs to it.
         if ((event.target as Element).closest('button:not(.layer-row-select), input') !== null) {

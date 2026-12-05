@@ -14,6 +14,8 @@ import { findNestedInteractive } from '../../../test/nestedInteractive';
 import { editorNodes, putInEditor, renderLayersTab } from '../../../test/renderInspector';
 import { useShellStore } from '../shellStore';
 
+import { LayersInspectorTab } from './LayersInspectorTab';
+
 /** The node with `id` in the store's document now. */
 function storedNode(id: string) {
   return getNodeById(editorNodes(), id);
@@ -124,6 +126,33 @@ describe('LayersInspectorTab', () => {
 
     await user.click(screen.getByRole('button', { name: 'Rectangle' }));
     expect(onSelectNode).toHaveBeenCalledWith(child.id);
+  });
+
+  it('keeps the row under the pointer in the store, and clears it when that row goes from under the pointer', () => {
+    const child = createRectangleItem({ id: 'child-1' });
+    const group = createGroupNode([child], 'Hero Group');
+    group.id = 'group-1';
+    const hovered = () => useEditorStore.getState().layersHoveredNodeId;
+
+    const { rerender } = renderLayersTab({ nodes: [group] });
+    const childRow = screen.getByTestId('layers-row-child-1');
+    fireEvent.pointerEnter(childRow);
+    expect(hovered()).toBe('child-1');
+    fireEvent.pointerLeave(childRow);
+    expect(hovered()).toBeNull();
+
+    // Folded away into its group while the pointer is on it: no pointerleave
+    // comes, and the row clears its hover as it unmounts.
+    fireEvent.pointerEnter(screen.getByTestId('layers-row-child-1'));
+    act(() => useShellStore.setState({ collapsedGroupIds: new Set([group.id]) }));
+    expect(screen.queryByTestId('layers-row-child-1')).not.toBeInTheDocument();
+    expect(hovered()).toBeNull();
+
+    // Deleted from under the pointer: an undo must not bring its outline back.
+    fireEvent.pointerEnter(screen.getByTestId('layers-row-group-1'));
+    expect(hovered()).toBe('group-1');
+    rerender(<LayersInspectorTab rows={[]} onOpenProperties={() => {}} />);
+    expect(hovered()).toBeNull();
   });
 
   it('locks the layer when clicking the lock button without selecting the row', async () => {
