@@ -331,7 +331,7 @@ describe('CanvasStage viewport controls', () => {
 
     let debugInfo = await harnessState();
     expect(debugInfo.sessionKind).toBe('group-drag');
-    const draggedFrame = getSelectionFrameForRotation([draggedFirst, draggedSecond], 30);
+    const draggedFrame = getSelectionFrameForRotation([draggedFirst, draggedSecond], 30, null);
     expect(debugInfo.groupFrame?.x).toBeCloseTo(draggedFrame?.bounds.x ?? 0, 10);
     expect(debugInfo.groupFrame?.y).toBeCloseTo(draggedFrame?.bounds.y ?? 0, 10);
     expect(debugInfo.groupFrame?.width).toBeCloseTo(draggedFrame?.bounds.width ?? 0, 10);
@@ -386,6 +386,7 @@ describe('CanvasStage viewport controls', () => {
       'bottom-right',
       { x: 240, y: 170 },
       30,
+      false,
     );
     expect(debugInfo.groupFrame?.x).toBeCloseTo(resizedFrame?.bounds.x ?? 0, 10);
     expect(debugInfo.groupFrame?.y).toBeCloseTo(resizedFrame?.bounds.y ?? 0, 10);
@@ -487,8 +488,9 @@ describe('CanvasStage viewport controls', () => {
             'bottom-right',
             { x: 240, y: 170 },
             30,
+            false,
           )
-        : getSelectionFrameForRotation(testCase.previewItems, 30);
+        : getSelectionFrameForRotation(testCase.previewItems, 30, null);
       expect(debugInfo.groupFrame?.x).toBeCloseTo(previewFrame?.bounds.x ?? 0, 10);
       expect(debugInfo.groupFrame?.y).toBeCloseTo(previewFrame?.bounds.y ?? 0, 10);
       expect(debugInfo.groupFrame?.width).toBeCloseTo(previewFrame?.bounds.width ?? 0, 10);

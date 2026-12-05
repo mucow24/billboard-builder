@@ -12,7 +12,7 @@ import type { RenderableCanvasItem } from './renderAdapter';
  * it: 12 screen pixels, or 8 screen pixels past the edge of a wider stroke,
  * whatever the zoom. The Pixi hit area of a line uses the same corridor.
  */
-export function openChainHitPad(strokeWidth: number, zoom = 1) {
+export function openChainHitPad(strokeWidth: number, zoom: number) {
   return Math.max(strokeWidth / 2 + 8 / zoom, 12 / zoom);
 }
 
@@ -20,12 +20,12 @@ export function openChainHitPad(strokeWidth: number, zoom = 1) {
 function pointHitsOpenChainCorridor(
   item: Extract<RenderableCanvasItem, { kind: 'polygon' }>,
   point: Point,
-  zoom = 1,
+  zoom: number,
 ) {
   return distanceToPolygonEdges(point, item.vertices, false) <= openChainHitPad(item.strokeWidth, zoom);
 }
 
-export function pointHitsRenderableItem(item: RenderableCanvasItem, point: Point, zoom = 1) {
+export function pointHitsRenderableItem(item: RenderableCanvasItem, point: Point, zoom: number) {
   if (item.kind === 'polygon') {
     // Match the Pixi hit area: closed hits on fill + stroke band, open hits on
     // a padded corridor along the stroke chain.
@@ -68,7 +68,7 @@ export function getGroupDescendantAtPoint(
   renderedItems: RenderableCanvasItem[],
   groupId: string,
   point: Point,
-  zoom = 1,
+  zoom: number,
 ) {
   return renderedItems
     .filter((item) => item.groupPath.includes(groupId))
@@ -88,7 +88,7 @@ function pointHitsItemHitRegion(item: RenderableCanvasItem, point: Point, zoom: 
   if (isLineItem(item)) {
     return pointHitsOpenChainCorridor(item, point, zoom);
   }
-  return pointHitsRenderableItem(item, point);
+  return pointHitsRenderableItem(item, point, zoom);
 }
 
 /**
@@ -97,7 +97,7 @@ function pointHitsItemHitRegion(item: RenderableCanvasItem, point: Point, zoom: 
  * never appear. `zoom` is the viewport's: a line's hit corridor is a screen
  * distance.
  */
-export function getItemsAtPoint(renderedItems: RenderableCanvasItem[], point: Point, zoom = 1) {
+export function getItemsAtPoint(renderedItems: RenderableCanvasItem[], point: Point, zoom: number) {
   return renderedItems
     .filter((item) => pointHitsItemHitRegion(item, point, zoom))
     .reverse();
@@ -127,7 +127,7 @@ export function getSelectedHitAtPoint(
   renderedItems: RenderableCanvasItem[],
   selectedNodeIds: readonly string[],
   point: Point,
-  zoom = 1,
+  zoom: number,
 ): { item: RenderableCanvasItem; nodeId: string } | null {
   if (selectedNodeIds.length === 0) {
     return null;
@@ -162,7 +162,7 @@ export function resolveCoveredSelectionPress(
   selectedNodeIds: readonly string[],
   pressedItemId: string,
   point: Point,
-  zoom = 1,
+  zoom: number,
 ): { item: RenderableCanvasItem; nodeId: string } | null {
   if (selectedNodeIds.length === 0) {
     return null;
@@ -192,7 +192,7 @@ export function getSelectionCycleTargetAtPoint(
   renderedItems: RenderableCanvasItem[],
   selectedNodeIds: readonly string[],
   point: Point,
-  zoom = 1,
+  zoom: number,
 ): string | null {
   const hits = getItemsAtPoint(renderedItems, point, zoom);
   if (hits.length === 0) {

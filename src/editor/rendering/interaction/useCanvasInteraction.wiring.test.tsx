@@ -48,7 +48,7 @@ const document: ProjectDocument = { ...createDefaultProjectDocument(), nodes: [a
  */
 function renderEditor(initialSelection: string[], tool: CanvasTool, wrapper: typeof StrictMode | undefined) {
   const calls = {
-    onSelectNode: vi.fn<(nodeId?: string) => void>(),
+    onSelectNode: vi.fn<(nodeId: string | undefined) => void>(),
     onSelectNodes: vi.fn<(nodeIds: string[]) => void>(),
     onToggleSelectNode: vi.fn<(nodeId: string) => void>(),
     onUpdateItem: vi.fn(),

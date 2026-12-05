@@ -546,7 +546,7 @@ export function solveRotateSession(
   item: CanvasItem,
   startPointer: Point,
   currentPointer: Point,
-  snapAbsolute = false
+  snapAbsolute: boolean
 ): InteractionItemPreview {
   const center = getCenter(item);
   const startAngle = Math.atan2(startPointer.y - center.y, startPointer.x - center.x);
@@ -709,7 +709,7 @@ export function buildCreatedItem(
   startPointer: Point,
   currentPointer: Point,
   /** The viewport zoom, so that the click threshold is in screen pixels. */
-  zoom = 1
+  zoom: number
 ): CanvasItem {
   // A click drops the default-size item centred on it, not a drag-sized one.
   if (createStayedClick(startPointer, currentPointer, zoom)) {

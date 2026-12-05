@@ -5,14 +5,14 @@
 
 /** What to export: an area of the canvas, in canvas px, at a pixel ratio. */
 export interface StageExportOptions {
-  x?: number;
-  y?: number;
+  x: number;
+  y: number;
   contentWidth: number;
   contentHeight: number;
   pixelRatio: number;
-  mimeType?: string;
+  mimeType: string;
   /** The document has just changed: wait for the canvas to draw it before reading it. */
-  afterChange?: boolean;
+  afterChange: boolean;
 }
 
 /**

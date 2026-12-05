@@ -220,7 +220,10 @@ describe('lint guards', { timeout: 60_000 }, () => {
     expect(await count('src/editor/geometry/transform2d.ts')).toBe(6);
     expect(await count('src/editor/rendering/stage/overlays/TransformBoxOverlay.tsx')).toBe(6);
     expect(await count('src/editor/rendering/interaction/imageCropGeometry.ts')).toBe(6);
-    expect(await count('src/editor/rendering/interaction/interactionGeometry.ts')).toBe(0);
+    // The whole of interaction/ since PR 13b's 5.1, its tests too.
+    expect(await count('src/editor/rendering/interaction/interactionGeometry.ts')).toBe(6);
+    expect(await count('src/editor/rendering/interaction/interactionHitTesting.test.ts')).toBe(6);
+    expect(await count('src/editor/rendering/stage/stageHandle.ts')).toBe(0);
     expect(await count('src/editor/document/documentNormalizer.ts')).toBe(0);
   });
 

@@ -193,7 +193,7 @@ describe('resizing a rotated selection frame past its opposite edge', () => {
   for (const angle of [30, 121]) {
     for (const { handle, pointer } of crossings) {
       it(`matches the upright resize, turned ${angle} degrees (${handle} to ${pointer.x},${pointer.y})`, () => {
-        const expected = buildGroupResizePreviews(upright, bounds, handle, pointer, 0);
+        const expected = buildGroupResizePreviews(upright, bounds, handle, pointer, 0, 1, false);
         const turnedPointer = rotatePoint(pointer, center, angle);
         const previews = buildGroupResizePreviews(
           turnSelection(upright, bounds, angle),
@@ -201,6 +201,8 @@ describe('resizing a rotated selection frame past its opposite edge', () => {
           handle,
           turnedPointer,
           angle,
+          1,
+          false,
         );
 
         previews.forEach((preview, index) => {
@@ -219,7 +221,7 @@ describe('resizing a rotated selection frame past its opposite edge', () => {
         });
 
         // The frame drawn for the drag still wraps the items.
-        const frame = getGroupResizeFrame(bounds, handle, turnedPointer, angle);
+        const frame = getGroupResizeFrame(bounds, handle, turnedPointer, angle, false);
         const wrapped = getSelectionFrameForRotation(previews, angle, centerOf(frame.bounds))!;
         expect(wrapped.bounds.x).toBeCloseTo(frame.bounds.x, 6);
         expect(wrapped.bounds.y).toBeCloseTo(frame.bounds.y, 6);
@@ -242,6 +244,8 @@ describe('resizing a rotated selection frame past its opposite edge', () => {
       'middle-right',
       rotatePoint({ x: rowBounds.x - 40, y: rowCenter.y }, rowCenter, 30),
       30,
+      1,
+      false,
     );
     for (const preview of previews) {
       expect(normalizeDegrees(preview.rotation)).toBeCloseTo(30, 6);
@@ -280,7 +284,7 @@ describe('a rotated item in a group resized along one axis', () => {
     it(`keeps the item's centre on the scaled centre (frame at ${angle} degrees)`, () => {
       const selection = angle === 0 ? pair : turnSelection(pair, bounds, angle);
       const pointer = rotatePoint({ x: bounds.x + bounds.width * 2, y: frameCenter.y }, frameCenter, angle);
-      const [preview, boxPreview] = buildGroupResizePreviews(selection, bounds, 'middle-right', pointer, angle);
+      const [preview, boxPreview] = buildGroupResizePreviews(selection, bounds, 'middle-right', pointer, angle, 1, false);
 
       const expectedCenter = doubledAlongFrame(cornersCenter(selection[0]), angle);
       const center = cornersCenter(preview);
@@ -309,6 +313,9 @@ describe('a rotated item in a group resized along one axis', () => {
       bounds,
       'middle-right',
       { x: bounds.x + bounds.width * 2, y: 0 },
+      0,
+      1,
+      false,
     );
     const before = cornersCenter(diamond);
     const center = cornersCenter(preview);
@@ -325,6 +332,9 @@ describe('a rotated item in a group resized along one axis', () => {
       bounds,
       'bottom-right',
       { x: bounds.x + bounds.width * 2, y: bounds.y + bounds.height * 2 },
+      0,
+      1,
+      false,
     );
     expect(diamondPreview).toMatchObject({
       x: bounds.x + (100 - bounds.x) * 2,
@@ -358,7 +368,7 @@ describe('a text box in a group resized narrower', () => {
       const selection = angle === 0 ? pair : turnSelection(pair, bounds, angle);
       // The middle-right handle, dragged in to 40% of the frame's width.
       const pointer = rotatePoint({ x: bounds.x + bounds.width * 0.4, y: frameCenter.y }, frameCenter, angle);
-      const [text, box] = buildGroupResizePreviews(selection, bounds, 'middle-right', pointer, angle);
+      const [text, box] = buildGroupResizePreviews(selection, bounds, 'middle-right', pointer, angle, 1, false);
       if (text.kind !== 'text') throw new Error('Expected the text preview.');
 
       expect(text.width).toBeCloseTo(128, 6);
@@ -385,6 +395,9 @@ describe('a text box in a group resized narrower', () => {
       bounds,
       'middle-right',
       { x: bounds.x + bounds.width * 1.5, y: frameCenter.y },
+      0,
+      1,
+      false,
     );
     expect(wider.width).toBeCloseTo(480, 6);
     expect(wider.height).toBe(paragraph.height);
@@ -394,6 +407,9 @@ describe('a text box in a group resized narrower', () => {
       bounds,
       'bottom-center',
       { x: frameCenter.x, y: bounds.y + bounds.height * 2 },
+      0,
+      1,
+      false,
     );
     expect(taller.height).toBeCloseTo(paragraph.height * 2, 6);
   });
@@ -410,6 +426,7 @@ describe('a text box in a group resized narrower', () => {
       { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 },
       0,
       0.5,
+      false,
     );
     if (text.kind !== 'text') throw new Error('Expected the text preview.');
     expect(text.fontSize).toBe(paragraph.fontSize / 2);
@@ -441,7 +458,7 @@ describe('group transform helpers', () => {
     const bounds = { x: 100, y: 80, width: 200, height: 120 };
 
     expect(
-      getResizedBoundsFromHandle(bounds, 'middle-right', { x: 360, y: 500 })
+      getResizedBoundsFromHandle(bounds, 'middle-right', { x: 360, y: 500 }, false)
     ).toEqual({
       x: 100,
       y: 80,
@@ -449,7 +466,7 @@ describe('group transform helpers', () => {
       height: 120,
     });
     expect(
-      getResizedBoundsFromHandle(bounds, 'top-left', { x: 340, y: 260 })
+      getResizedBoundsFromHandle(bounds, 'top-left', { x: 340, y: 260 }, false)
     ).toEqual({
       x: 300,
       y: 200,
@@ -467,7 +484,10 @@ describe('group transform helpers', () => {
       [rectangle, line],
       bounds,
       'middle-right',
-      { x: 340, y: 120 }
+      { x: 340, y: 120 },
+      0,
+      1,
+      false,
     );
 
     expect(previews[0]).toMatchObject({
@@ -502,9 +522,11 @@ describe('group transform helpers', () => {
       bounds,
       'middle-right',
       { x: center.x, y: center.y + bounds.width / 2 + 80 },
-      90
+      90,
+      1,
+      false,
     );
-    const previewFrame = getSelectionFrameForRotation(previews, 90);
+    const previewFrame = getSelectionFrameForRotation(previews, 90, null);
     const expectedFrame = expectedFrameFromHandleDrag(
       bounds,
       90,
@@ -524,7 +546,8 @@ describe('group transform helpers', () => {
         bounds,
         'middle-right',
         { x: center.x, y: center.y + bounds.width / 2 + 80 },
-        90
+        90,
+        false,
       ).bounds
     ).toEqual({
       x: 60,
@@ -551,11 +574,13 @@ describe('group transform helpers', () => {
       bounds,
       'middle-right',
       { x: 200, y: 300 },
-      90
+      90,
+      1,
+      false,
     );
     const resizedFrame = expectedFrameFromHandleDrag(bounds, 90, 'middle-right', { x: 200, y: 300 });
 
-    expect(getSelectionFrameForRotation(previews, 90)).toEqual(resizedFrame);
+    expect(getSelectionFrameForRotation(previews, 90, null)).toEqual(resizedFrame);
 
     const preview = previews[1];
     const rotated = rotatedItems[1];
@@ -590,9 +615,11 @@ describe('group transform helpers', () => {
       bounds,
       'middle-right',
       pointer,
-      61
+      61,
+      1,
+      false,
     );
-    const previewFrame = getSelectionFrameForRotation(previews, 61);
+    const previewFrame = getSelectionFrameForRotation(previews, 61, null);
     const expectedBounds = expectedFrameFromHandleDrag(bounds, 61, 'middle-right', pointer).bounds;
 
     expect(previewFrame).toEqual({
@@ -667,7 +694,7 @@ describe('group transform helpers', () => {
           x: center.x + (handle.includes('left') ? -120 : handle.includes('right') ? 120 : 0),
           y: center.y + (handle.includes('top') ? -90 : handle.includes('bottom') ? 90 : 0),
         };
-        const previews = buildGroupResizePreviews(rotatedItems, bounds, handle, pointer, angle);
+        const previews = buildGroupResizePreviews(rotatedItems, bounds, handle, pointer, angle, 1, false);
         const frame = getSelectionFrameForRotation(previews, angle, center);
         expect(frame, `expected a frame for ${handle} at ${angle} degrees`).toBeTruthy();
         if (!frame) {
@@ -687,8 +714,8 @@ describe('group transform helpers', () => {
       rotation: 0,
     });
     const bounds = { x: 100, y: 100, width: 240, height: 160 };
-    const nextBounds = getResizedBoundsFromHandle(bounds, 'middle-right', { x: 420, y: 180 });
-    const preview = buildGroupResizePreviews([item], bounds, 'middle-right', { x: 420, y: 180 })[0];
+    const nextBounds = getResizedBoundsFromHandle(bounds, 'middle-right', { x: 420, y: 180 }, false);
+    const preview = buildGroupResizePreviews([item], bounds, 'middle-right', { x: 420, y: 180 }, 0, 1, false)[0];
     const expectedCorners = getItemSelectionPoints(item).map((point) =>
       mapPointBetweenFrames(
         point,
@@ -714,9 +741,9 @@ describe('group transform helpers', () => {
     }).nodes as CanvasItem[];
     const bounds = getSelectionRenderBounds(items)!;
     const pointer = { x: bounds.x + bounds.width * 2, y: bounds.y + bounds.height * 2 };
-    const nextBounds = getResizedBoundsFromHandle(bounds, 'bottom-right', pointer);
+    const nextBounds = getResizedBoundsFromHandle(bounds, 'bottom-right', pointer, false);
     const [before] = items;
-    const [after] = buildGroupResizePreviews(items, bounds, 'bottom-right', pointer);
+    const [after] = buildGroupResizePreviews(items, bounds, 'bottom-right', pointer, 0, 1, false);
 
     const expectedCorners = getItemSelectionPoints(before).map((point) =>
       mapPointBetweenFrames(point, { bounds, rotation: 0 }, { bounds: nextBounds, rotation: 0 })
@@ -747,7 +774,9 @@ describe('group transform helpers', () => {
       bounds,
       'top-center',
       currentPointer,
-      angle
+      angle,
+      1,
+      false,
     );
 
     // The pointer is 22 px past the bottom edge, so the frame is the 22 px
@@ -769,7 +798,7 @@ describe('group transform helpers', () => {
 
   describe('group resize with an image in the selection', () => {
     // A crop-zoomed image: the source is drawn larger than the frame and offset.
-    function createZoomedImage(overrides: Partial<ImageCanvasItem> = {}): ImageCanvasItem {
+    function createZoomedImage(overrides: Partial<ImageCanvasItem>): ImageCanvasItem {
       return {
         ...createImageItem({
           x: 100,
@@ -803,7 +832,7 @@ describe('group transform helpers', () => {
     }
 
     it('scales the image source with its frame when the axis-aligned group grows', () => {
-      const image = createZoomedImage();
+      const image = createZoomedImage({});
       const rectangle = createRectangleItem({ id: 'rect', x: 400, y: 100, width: 100, height: 100 });
       const bounds = getSelectionRenderBounds([image, rectangle]);
       if (!bounds) {
@@ -815,6 +844,9 @@ describe('group transform helpers', () => {
         bounds,
         'bottom-right',
         { x: bounds.x + bounds.width * 2, y: bounds.y + bounds.height * 2 },
+        0,
+        1,
+        false,
       );
 
       expect(preview).toMatchObject({ width: 400, height: 200 });
@@ -838,6 +870,9 @@ describe('group transform helpers', () => {
         bounds,
         'middle-right',
         { x: bounds.x + bounds.width * 2, y: bounds.y },
+        0,
+        1,
+        false,
       );
 
       expect(preview).toMatchObject({
@@ -860,6 +895,9 @@ describe('group transform helpers', () => {
         bounds,
         'bottom-right',
         { x: bounds.x + bounds.width * 1.5, y: bounds.y + bounds.height * 1.5 },
+        0,
+        1,
+        false,
       );
 
       expect(preview.width).toBeCloseTo(300, 5);
@@ -868,7 +906,7 @@ describe('group transform helpers', () => {
 
     it('scales the image source when the group frame is rotated', () => {
       const baseItems = [
-        createZoomedImage(),
+        createZoomedImage({}),
         createRectangleItem({ id: 'rect', x: 400, y: 100, width: 100, height: 100 }),
       ];
       const bounds = getSelectionRenderBounds(baseItems);
@@ -891,6 +929,8 @@ describe('group transform helpers', () => {
         'bottom-right',
         localToStage({ x: bounds.width, y: bounds.height * 0.75 }, center, angle),
         angle,
+        1,
+        false,
       );
 
       expect(preview.width).toBeGreaterThan(rotatedImage.width);

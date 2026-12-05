@@ -35,9 +35,10 @@ function getGroupOverlayFrame(params: {
             session.currentPointer,
             constrain(session.modifiers) ? session.frameRotation : null,
           ),
+        null,
       );
     case 'group-drag':
-      return getSelectionFrameForRotation(session.previewItems, session.frameRotation);
+      return getSelectionFrameForRotation(session.previewItems, session.frameRotation, null);
     case 'group-resize':
       return getGroupResizeFrame(
         session.bounds,

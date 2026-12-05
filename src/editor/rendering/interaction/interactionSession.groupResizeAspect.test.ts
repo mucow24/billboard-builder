@@ -24,7 +24,7 @@ const snapAmong = (siblings: CanvasItem[], stageRect: typeof canvasBounds) =>
 // A 160x90 image beside a 100x90 box: a 300x90 frame at (100,100).
 const upright: SelectionFrame = { bounds: { x: 100, y: 100, width: 300, height: 90 }, rotation: 0 };
 
-function picture(overrides: Partial<ImageCanvasItem> = {}): ImageCanvasItem {
+function picture(overrides: Partial<ImageCanvasItem>): ImageCanvasItem {
   return {
     ...createImageItem({
       x: 100,
@@ -39,7 +39,7 @@ function picture(overrides: Partial<ImageCanvasItem> = {}): ImageCanvasItem {
   };
 }
 
-function selection(imageOverrides: Partial<ImageCanvasItem> = {}): CanvasItem[] {
+function selection(imageOverrides: Partial<ImageCanvasItem>): CanvasItem[] {
   return [picture(imageOverrides), createRectangleItem({ id: 'box', x: 300, y: 100, width: 100, height: 90 })];
 }
 
@@ -52,22 +52,22 @@ function centreOf(item: CanvasItem): Point {
 }
 
 // Presses the handle on its centre, drags it to `pointer` and releases.
-// Snapping is off unless a test passes siblings to snap to.
-function resizeTo(
+// Snapping is off when `siblings` is null; otherwise it snaps to them.
+function resizeWith(
   handle: ResizeHandle,
   press: Point,
   pointer: Point,
   selected: CanvasItem[],
   options: {
-    frame?: SelectionFrame;
-    modifiers?: Partial<Modifiers>;
-    siblings?: CanvasItem[];
-  } = {},
+    frame: SelectionFrame;
+    modifiers: Partial<Modifiers>;
+    siblings: CanvasItem[] | null;
+  },
 ) {
   const session = createGroupResizeSession(handle, press, {
     selectedItems: selected,
     snap: snapAmong(options.siblings ?? [], canvasBounds),
-    activeSelectionFrame: options.frame ?? upright,
+    activeSelectionFrame: options.frame,
   });
   if (!session) throw new Error('Expected a group resize session.');
   const resolved = resolveInteractionSession(
@@ -77,12 +77,17 @@ function resizeTo(
     { zoom: 1 },
   );
   if (resolved.kind !== 'group-resize') throw new Error('Expected a group resize session.');
-  const commit = buildInteractionCommit(resolved, { nodes: selected, pointer, canvasBounds });
+  const commit = buildInteractionCommit(resolved, { nodes: selected, pointer, canvasBounds, zoom: 1 });
   if (commit.kind !== 'group' || !commit.selectionFrame) throw new Error('Expected a group commit.');
   const image = resolved.previewItems.find((item) => item.id === 'picture');
   const box = resolved.previewItems.find((item) => item.id === 'box');
   if (image?.kind !== 'image' || !box) throw new Error('Expected the picture and the box.');
   return { picture: image, box, frame: commit.selectionFrame, guides: resolved.guides };
+}
+
+// {@link resizeWith} in the upright frame, with no modifier and no snapping.
+function resizeTo(handle: ResizeHandle, press: Point, pointer: Point, selected: CanvasItem[]) {
+  return resizeWith(handle, press, pointer, selected, { frame: upright, modifiers: {}, siblings: null });
 }
 
 function expectBox(
@@ -99,7 +104,7 @@ describe('group resize of a selection that holds an image set to preserve its as
   it('scales the whole selection in proportion when the middle-right handle widens the frame', () => {
     // The frame goes from 300 to 450 wide, so it also goes from 90 to 135
     // tall, evenly above and below the middle of the left edge.
-    const { picture: image, box, frame } = resizeTo('middle-right', { x: 400, y: 145 }, { x: 550, y: 145 }, selection());
+    const { picture: image, box, frame } = resizeTo('middle-right', { x: 400, y: 145 }, { x: 550, y: 145 }, selection({}));
 
     expectBox(frame.bounds, { x: 100, y: 77.5, width: 450, height: 135 });
     expectBox(image, { x: 100, y: 77.5, width: 240, height: 135 });
@@ -107,7 +112,7 @@ describe('group resize of a selection that holds an image set to preserve its as
   });
 
   it('scales the whole selection in proportion when the middle-right handle narrows the frame', () => {
-    const { picture: image, box, frame } = resizeTo('middle-right', { x: 400, y: 145 }, { x: 250, y: 145 }, selection());
+    const { picture: image, box, frame } = resizeTo('middle-right', { x: 400, y: 145 }, { x: 250, y: 145 }, selection({}));
 
     expectBox(frame.bounds, { x: 100, y: 122.5, width: 150, height: 45 });
     expectBox(image, { x: 100, y: 122.5, width: 80, height: 45 });
@@ -116,7 +121,7 @@ describe('group resize of a selection that holds an image set to preserve its as
 
   it('scales about the middle of the right edge for the middle-left handle', () => {
     // The left edge goes from 100 to 250: half the width, half the height.
-    const { picture: image, box, frame } = resizeTo('middle-left', { x: 100, y: 145 }, { x: 250, y: 145 }, selection());
+    const { picture: image, box, frame } = resizeTo('middle-left', { x: 100, y: 145 }, { x: 250, y: 145 }, selection({}));
 
     expectBox(frame.bounds, { x: 250, y: 122.5, width: 150, height: 45 });
     expectBox(image, { x: 250, y: 122.5, width: 80, height: 45 });
@@ -125,7 +130,7 @@ describe('group resize of a selection that holds an image set to preserve its as
 
   it('scales about the middle of the top edge for the bottom-center handle', () => {
     // Twice as tall, so twice as wide, evenly left and right of the middle.
-    const { picture: image, box, frame } = resizeTo('bottom-center', { x: 250, y: 190 }, { x: 250, y: 280 }, selection());
+    const { picture: image, box, frame } = resizeTo('bottom-center', { x: 250, y: 190 }, { x: 250, y: 280 }, selection({}));
 
     expectBox(frame.bounds, { x: -50, y: 100, width: 600, height: 180 });
     expectBox(image, { x: -50, y: 100, width: 320, height: 180 });
@@ -134,7 +139,7 @@ describe('group resize of a selection that holds an image set to preserve its as
 
   it('scales about the middle of the bottom edge for the top-center handle', () => {
     // The top edge goes from 100 to 145: half the height, half the width.
-    const { picture: image, box, frame } = resizeTo('top-center', { x: 250, y: 100 }, { x: 250, y: 145 }, selection());
+    const { picture: image, box, frame } = resizeTo('top-center', { x: 250, y: 100 }, { x: 250, y: 145 }, selection({}));
 
     expectBox(frame.bounds, { x: 175, y: 145, width: 150, height: 45 });
     expectBox(image, { x: 175, y: 145, width: 80, height: 45 });
@@ -144,7 +149,7 @@ describe('group resize of a selection that holds an image set to preserve its as
   it('keeps the frame in proportion on a corner dragged without Shift', () => {
     // The pointer asks for 1.5 times the width and twice the height; the
     // frame takes the larger, as it does with Shift.
-    const { picture: image, box, frame } = resizeTo('bottom-right', { x: 400, y: 190 }, { x: 550, y: 280 }, selection());
+    const { picture: image, box, frame } = resizeTo('bottom-right', { x: 400, y: 190 }, { x: 550, y: 280 }, selection({}));
 
     expectBox(frame.bounds, { x: 100, y: 100, width: 600, height: 180 });
     expectBox(image, { x: 100, y: 100, width: 320, height: 180 });
@@ -155,9 +160,11 @@ describe('group resize of a selection that holds an image set to preserve its as
   });
 
   it('gives the same corner resize with and without Shift', () => {
-    const plain = resizeTo('top-left', { x: 100, y: 100 }, { x: 40, y: 70 }, selection());
-    const shifted = resizeTo('top-left', { x: 100, y: 100 }, { x: 40, y: 70 }, selection(), {
+    const plain = resizeTo('top-left', { x: 100, y: 100 }, { x: 40, y: 70 }, selection({}));
+    const shifted = resizeWith('top-left', { x: 100, y: 100 }, { x: 40, y: 70 }, selection({}), {
+      frame: upright,
       modifiers: { shift: true },
+      siblings: null,
     });
 
     expectBox(plain.frame.bounds, shifted.frame.bounds);
@@ -168,7 +175,7 @@ describe('group resize of a selection that holds an image set to preserve its as
   it('keeps the proportions when a side handle is dragged past the opposite edge', () => {
     // The right edge ends up 150 left of the left edge: a 150 wide frame
     // from -50 to 100, half the size.
-    const { picture: image, frame } = resizeTo('middle-right', { x: 400, y: 145 }, { x: -50, y: 145 }, selection());
+    const { picture: image, frame } = resizeTo('middle-right', { x: 400, y: 145 }, { x: -50, y: 145 }, selection({}));
 
     expectBox(frame.bounds, { x: -50, y: 122.5, width: 150, height: 45 });
     expectBox(image, { x: -50, y: 122.5, width: 80, height: 45 });
@@ -177,12 +184,12 @@ describe('group resize of a selection that holds an image set to preserve its as
   it('snaps the dragged edge of a side handle and scales the rest to it', () => {
     // A sibling whose left edge is at 546, 4 px short of the pointer.
     const sibling = createRectangleItem({ id: 'sibling', x: 546, y: 600, width: 50, height: 50 });
-    const { picture: image, frame, guides } = resizeTo(
+    const { picture: image, frame, guides } = resizeWith(
       'middle-right',
       { x: 400, y: 145 },
       { x: 550, y: 145 },
-      selection(),
-      { siblings: [sibling] },
+      selection({}),
+      { frame: upright, modifiers: {}, siblings: [sibling] },
     );
 
     expect(guides).toHaveLength(1);
@@ -212,12 +219,12 @@ describe('group resize of a selection that holds an image set to preserve its as
     const middle = frame.bounds.y + frame.bounds.height / 2;
 
     // Twice as wide.
-    const { picture: image } = resizeTo(
+    const { picture: image } = resizeWith(
       'middle-right',
       { x: 600, y: middle },
       { x: 600 + frame.bounds.width, y: middle },
       selected,
-      { frame },
+      { frame, modifiers: {}, siblings: null },
     );
 
     expect(image.rotation).toBeCloseTo(30, 6);
@@ -240,12 +247,12 @@ describe('group resize of a selection that holds an image set to preserve its as
     };
 
     // The middle-right handle, 150 further along the frame's own axis.
-    const { picture: image, box, frame } = resizeTo(
+    const { picture: image, box, frame } = resizeWith(
       'middle-right',
       toStage({ x: 400, y: 145 }),
       toStage({ x: 550, y: 145 }),
       [turnedImage, turnedBox],
-      { frame: { bounds: upright.bounds, rotation: 30 } },
+      { frame: { bounds: upright.bounds, rotation: 30 }, modifiers: {}, siblings: null },
     );
 
     // In the frame's own axes this is the upright case: 450x135, with the

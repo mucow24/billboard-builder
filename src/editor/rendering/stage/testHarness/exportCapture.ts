@@ -88,6 +88,7 @@ export function useExportCapture({ enabled, appRef, exportContainerRef }: UseExp
           contentHeight: rect.height,
           pixelRatio,
           mimeType: 'image/png',
+          afterChange: false,
         });
         if (!dataUrl) throw new Error('proof kit: the renderer is not ready');
         return dataUrl;

@@ -261,7 +261,7 @@ export function getResizedBoundsFromHandle(
   bounds: RenderBox,
   handle: ResizeHandle,
   currentPointer: Point,
-  proportionalSides = false
+  proportionalSides: boolean
 ): RenderBox {
   const next = moveEdgesForHandle(
     { left: bounds.x, top: bounds.y, right: bounds.x + bounds.width, bottom: bounds.y + bounds.height },
@@ -289,8 +289,8 @@ export function getGroupResizeFrame(
   bounds: RenderBox,
   handle: ResizeHandle,
   currentPointer: Point,
-  frameRotation = 0,
-  proportionalSides = false
+  frameRotation: number,
+  proportionalSides: boolean
 ): SelectionFrame {
   if (frameRotation === 0) {
     return {
@@ -346,9 +346,9 @@ export function buildGroupResizePreviews(
   bounds: RenderBox,
   handle: ResizeHandle,
   currentPointer: Point,
-  frameRotation = 0,
-  styleScale = 1,
-  proportionalSides = false
+  frameRotation: number,
+  styleScale: number,
+  proportionalSides: boolean
 ): CanvasItem[] {
   if (frameRotation === 0) {
     return buildAxisAlignedGroupResizePreviews(

@@ -101,14 +101,14 @@ describe('interactionSession', () => {
   it('returns the original renderables array when no preview is active', () => {
     const first = createRectangleItem({ id: 'first' });
     const second = createRectangleItem({ id: 'second' });
-    const renderables = buildRenderableCanvasItems(createDocument([first, second]));
+    const renderables = buildRenderableCanvasItems(createDocument([first, second]), []);
 
     expect(buildRenderedRenderables(renderables, null)).toBe(renderables);
   });
 
   it('synthesizes create previews with default render metadata', () => {
     const first = createRectangleItem({ id: 'first' });
-    const renderables = buildRenderableCanvasItems(createDocument([first]));
+    const renderables = buildRenderableCanvasItems(createDocument([first]), []);
     const createPreview = createRectangleItem({ id: 'created', x: 320, y: 240, opacity: 0.6 });
 
     const rendered = buildRenderedRenderables(renderables, {
@@ -153,6 +153,7 @@ describe('interactionSession', () => {
       nodes: [],
       pointer: { x: 180, y: 200 },
       canvasBounds,
+      zoom: 1,
     });
 
     expect(commit).toEqual({
@@ -188,6 +189,7 @@ describe('interactionSession', () => {
       nodes: [],
       pointer: { x: 501, y: 400 },
       canvasBounds,
+      zoom: 1,
     });
     expect(commit.kind).toBe('create');
     if (commit.kind !== 'create') return;
@@ -213,13 +215,14 @@ describe('interactionSession', () => {
       nodes: [],
       pointer: { x: 260, y: 300 },
       canvasBounds,
+      zoom: 1,
     });
     if (commit.kind !== 'create') throw new Error('expected create commit');
     expect(commit.item).toMatchObject({ kind: 'rectangle', x: 100, y: 120, width: 160, height: 180 });
   });
 
   describe('the create click-vs-drag threshold is in screen pixels', () => {
-    const createAt = (zoom: number, start: { x: number; y: number }, end: { x: number; y: number }, move = true) => {
+    const createAt = (zoom: number, start: { x: number; y: number }, end: { x: number; y: number }, move: boolean) => {
       const session = createCreateSession('rectangle', start, snapAmong([], canvasBounds), 'created');
       const resolved = move
         ? resolveInteractionSession(session, end, { ...NO_MODIFIERS, ctrl: true }, { zoom })
@@ -230,7 +233,7 @@ describe('interactionSession', () => {
     };
 
     it('at 800% a 24x16 screen-px drag draws a 3x2 shape, not the default item', () => {
-      expect(createAt(8, { x: 100, y: 100 }, { x: 103, y: 102 })).toMatchObject({ x: 100, y: 100, width: 3, height: 2 });
+      expect(createAt(8, { x: 100, y: 100 }, { x: 103, y: 102 }, true)).toMatchObject({ x: 100, y: 100, width: 3, height: 2 });
     });
 
     it('at 800% the same drag draws a 3x2 shape when no move was processed', () => {
@@ -238,7 +241,7 @@ describe('interactionSession', () => {
     });
 
     it('at 20% a click with 1 screen px of jitter drops the default item centred on the click', () => {
-      const item = createAt(0.2, { x: 500, y: 500 }, { x: 505, y: 500 });
+      const item = createAt(0.2, { x: 500, y: 500 }, { x: 505, y: 500 }, true);
       expect(item.width).toBeGreaterThan(50);
       expect(item.height).toBeGreaterThan(50);
       expect(item.x + item.width / 2).toBeCloseTo(500, 0);
@@ -246,7 +249,7 @@ describe('interactionSession', () => {
     });
 
     it('at 20% a 5 screen-px drag still draws a drag-sized shape', () => {
-      expect(createAt(0.2, { x: 500, y: 500 }, { x: 525, y: 510 })).toMatchObject({ x: 500, y: 500, width: 25, height: 10 });
+      expect(createAt(0.2, { x: 500, y: 500 }, { x: 525, y: 510 }, true)).toMatchObject({ x: 500, y: 500, width: 25, height: 10 });
     });
   });
 
@@ -254,7 +257,7 @@ describe('interactionSession', () => {
     const lineEnds = [{ x: 100, y: 100 }, { x: 300, y: 100 }];
     const plus = { x: 200, y: 100 };
 
-    function commitInsert(item: ReturnType<typeof createLineItem>, pointer: { x: number; y: number }, zoom = 1) {
+    function commitInsert(item: ReturnType<typeof createLineItem>, pointer: { x: number; y: number }, zoom: number) {
       const session = createPolygonEdgeInsertSession(item, 0, plus, snapAmong([], canvasBounds));
       if (!session) throw new Error('expected an insert session');
       const resolved = resolveInteractionSession(
@@ -269,8 +272,8 @@ describe('interactionSession', () => {
     it('adds nothing when a line "+" is tapped, even with a little jitter', () => {
       const line = createLineItem({ vertices: lineEnds });
 
-      expect(commitInsert(line, plus)).toEqual({ kind: 'none' });
-      expect(commitInsert(line, { x: 202, y: 102 })).toEqual({ kind: 'none' });
+      expect(commitInsert(line, plus, 1)).toEqual({ kind: 'none' });
+      expect(commitInsert(line, { x: 202, y: 102 }, 1)).toEqual({ kind: 'none' });
     });
 
     it('judges the tap in screen pixels: a pixel of jitter at 10% adds nothing, a 16-pixel drag at 800% splits', () => {
@@ -285,7 +288,7 @@ describe('interactionSession', () => {
     it('splits a line when its "+" is dragged out', () => {
       const line = createLineItem({ vertices: lineEnds });
 
-      const commit = commitInsert(line, { x: 220, y: 180 });
+      const commit = commitInsert(line, { x: 220, y: 180 }, 1);
       if (commit.kind !== 'single-item') throw new Error('expected a single-item commit');
       expect(commit.changes).toMatchObject({
         vertices: [lineEnds[0], { x: 220, y: 180 }, lineEnds[1]],
@@ -297,7 +300,7 @@ describe('interactionSession', () => {
         vertices: [...lineEnds, { x: 300, y: 300 }, { x: 100, y: 300 }],
       });
 
-      const commit = commitInsert(polygon, plus);
+      const commit = commitInsert(polygon, plus, 1);
       if (commit.kind !== 'single-item') throw new Error('expected a single-item commit');
       expect(commit.changes).toMatchObject({
         vertices: [lineEnds[0], plus, lineEnds[1], { x: 300, y: 300 }, { x: 100, y: 300 }],
@@ -396,6 +399,7 @@ describe('interactionSession', () => {
         nodes: [visible, hidden],
         pointer: { x: 180, y: 160 },
         canvasBounds,
+        zoom: 1,
       }
     );
 
@@ -414,6 +418,7 @@ describe('interactionSession', () => {
         nodes: [unlocked, locked],
         pointer: { x: 200, y: 170 },
         canvasBounds,
+        zoom: 1,
       }
     );
 
@@ -438,6 +443,7 @@ describe('interactionSession', () => {
         nodes: [offCanvas],
         pointer: { x: -40, y: 280 },
         canvasBounds,
+        zoom: 1,
       }
     );
 
@@ -469,6 +475,7 @@ describe('interactionSession', () => {
         nodes: [partlyVisible, fullyOutside],
         pointer: { x: 90, y: 300 },
         canvasBounds,
+        zoom: 1,
       }
     );
 
@@ -524,6 +531,7 @@ describe('interactionSession', () => {
       nodes: [first, second],
       pointer: { x: 360, y: 120 },
       canvasBounds,
+      zoom: 1,
     });
 
     expect(commit.kind).toBe('group');
@@ -572,6 +580,7 @@ describe('interactionSession', () => {
       nodes: [image, rectangle],
       pointer: { x: 700, y: 150 },
       canvasBounds,
+      zoom: 1,
     });
 
     if (commit.kind !== 'group') {
@@ -636,7 +645,7 @@ describe('interactionSession', () => {
     const itemTurn = turnAround({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
     const single = buildInteractionCommit(
       resolveInteractionSession(createRotateSession(item, itemTurn.start), itemTurn.end, shift, { zoom: 1 }),
-      { nodes: [item], pointer: itemTurn.end, canvasBounds },
+      { nodes: [item], pointer: itemTurn.end, canvasBounds, zoom: 1 },
     );
     expect(single.kind === 'single-item' && single.changes.rotation).toBe(67.5);
 
@@ -648,7 +657,7 @@ describe('interactionSession', () => {
     if (!session) throw new Error('Expected group rotate session.');
     const group = buildInteractionCommit(
       resolveInteractionSession(session, groupTurn.end, shift, { zoom: 1 }),
-      { nodes: items, pointer: groupTurn.end, canvasBounds },
+      { nodes: items, pointer: groupTurn.end, canvasBounds, zoom: 1 },
     );
     if (group.kind !== 'group') throw new Error('Expected group commit.');
     expect(group.selectionFrame?.rotation).toBeCloseTo(67.5, 9);
@@ -795,6 +804,7 @@ describe('interactionSession', () => {
       nodes: [first, second],
       pointer: { x: 400, y: 170 },
       canvasBounds,
+      zoom: 1,
     });
     if (commit.kind !== 'group') {
       throw new Error('Expected group commit.');
@@ -834,6 +844,7 @@ describe('interactionSession', () => {
       nodes: [first, second],
       pointer: { x: 462, y: 462 },
       canvasBounds,
+      zoom: 1,
     });
     if (commit.kind !== 'group') throw new Error('Expected group commit.');
     const b = commit.selectionFrame!.bounds;
@@ -870,6 +881,7 @@ describe('interactionSession', () => {
       nodes: [first, second],
       pointer: { x: 462, y: 462 },
       canvasBounds,
+      zoom: 1,
     });
     if (commit.kind !== 'group') throw new Error('Expected group commit.');
     const b = commit.selectionFrame!.bounds;
@@ -1003,6 +1015,7 @@ describe('polygon vertex sessions', () => {
       nodes: [item],
       pointer: { x: 360, y: 80 },
       canvasBounds: stageBounds,
+      zoom: 1,
     });
     expect(commit.kind).toBe('single-item');
     if (commit.kind !== 'single-item') return;
@@ -1041,6 +1054,7 @@ describe('polygon vertex sessions', () => {
       nodes: [item],
       pointer: { x: 300, y: 200 },
       canvasBounds: stageBounds,
+      zoom: 1,
     });
     expect(commit.kind).toBe('single-item');
     if (commit.kind !== 'single-item') return;

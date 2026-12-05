@@ -315,7 +315,7 @@ export function nextOwnedSelectionFrame(
       rotation = kept.rotation;
     }
   }
-  const frame = getSelectionFrameForRotation(selectedItems, rotation);
+  const frame = getSelectionFrameForRotation(selectedItems, rotation, null);
   return frame ? { frame, selectionSignature, outline, itemRotations, awaitsCommit: false } : null;
 }
 
@@ -1047,7 +1047,7 @@ export function resolveInteractionSession(
           scalesContents
             ? getUniformScale(
                 current.bounds,
-                getGroupResizeFrame(current.bounds, current.handle, resolvedPointer, current.frameRotation).bounds
+                getGroupResizeFrame(current.bounds, current.handle, resolvedPointer, current.frameRotation, false).bounds
               )
             : 1,
           current.lockRatio
@@ -1109,10 +1109,10 @@ export function buildInteractionCommit(
     pointer: Point;
     canvasBounds: RenderBox;
     /** The viewport zoom: click-versus-drag thresholds are in screen pixels. */
-    zoom?: number;
+    zoom: number;
   }
 ): InteractionCommit {
-  const { nodes, pointer, zoom = 1 } = context;
+  const { nodes, pointer, zoom } = context;
   // A scaling resize changed the items' pixel-sized settings as well as their
   // boxes, so those are committed too.
   const scaled = isScalingResize(resolved);

@@ -31,13 +31,18 @@ import { getItemAABB } from './selectionGeometry';
 import { measureWordWrappedTextHeight } from '../../text/textHeight';
 
 /** Snapping to the stage and the given items, with their lines built as a press builds them. */
-function snapAmong(siblings: CanvasItem[], stageRect: SnapRect, threshold = SNAP_THRESHOLD): Snap {
+function snapAmongWithin(siblings: CanvasItem[], stageRect: SnapRect, threshold: number): Snap {
   return { candidates: buildSnapCandidates(siblings.map(getItemAABB), stageRect), threshold };
+}
+
+/** {@link snapAmongWithin} at the editor's own snap threshold. */
+function snapAmong(siblings: CanvasItem[], stageRect: SnapRect): Snap {
+  return snapAmongWithin(siblings, stageRect, SNAP_THRESHOLD);
 }
 
 describe('interaction geometry', () => {
   it('creates normalized rectangle bounds regardless of drag direction', () => {
-    const item = buildCreatedItem('rectangle', 'created', { x: 320, y: 240 }, { x: 120, y: 140 });
+    const item = buildCreatedItem('rectangle', 'created', { x: 320, y: 240 }, { x: 120, y: 140 }, 1);
 
     expect(item).toMatchObject({
       kind: 'rectangle',
@@ -49,7 +54,7 @@ describe('interaction geometry', () => {
   });
 
   it('creates a centered default item for click-without-drag', () => {
-    const item = buildCreatedItem('text', 'created', { x: 400, y: 240 }, { x: 401, y: 241 });
+    const item = buildCreatedItem('text', 'created', { x: 400, y: 240 }, { x: 401, y: 241 }, 1);
 
     expect(item.kind).toBe('text');
     expect(item.x + item.width / 2).toBeCloseTo(400, 0);
@@ -246,14 +251,14 @@ describe('interaction geometry', () => {
     const noOffset = { x: 0, y: 0 };
 
     /** A text item whose box is exactly as tall as its text. */
-    function fittedText(text: string, overrides: Partial<TextCanvasItem> = {}) {
+    function fittedText(text: string, overrides: Partial<TextCanvasItem>) {
       // Measured on the test setup's canvas, whatever height the box had.
       const base = createTextItem({ x: 200, y: 120, width: 320, text, ...overrides });
       return { ...base, height: measureWordWrappedTextHeight(base, base.width) };
     }
 
     it('keeps the bottom edge fixed when the top handle is dragged down into the text', () => {
-      const item = fittedText('Hello world');
+      const item = fittedText('Hello world', {});
       const bottom = item.y + item.height;
       const handle = getShapeHandlePoints(item)['top-center'];
 
@@ -276,7 +281,7 @@ describe('interaction geometry', () => {
     });
 
     it('flips below the bottom edge once the pointer is a text height past it', () => {
-      const item = fittedText('Hello world');
+      const item = fittedText('Hello world', {});
       const bottom = item.y + item.height;
       const handle = getShapeHandlePoints(item)['top-center'];
       const result = solveResizeSession({
@@ -294,7 +299,7 @@ describe('interaction geometry', () => {
     });
 
     it('grows upward when a top corner narrows the box and the text wraps taller', () => {
-      const item = fittedText('Hello world this wraps onto more lines when narrow');
+      const item = fittedText('Hello world this wraps onto more lines when narrow', {});
       const bottom = item.y + item.height;
       const right = item.x + item.width;
       const handle = getShapeHandlePoints(item)['top-left'];
@@ -315,7 +320,7 @@ describe('interaction geometry', () => {
     });
 
     it('keeps the top edge fixed when the bottom handle is dragged up past it', () => {
-      const item = fittedText('Hello world');
+      const item = fittedText('Hello world', {});
       const handle = getShapeHandlePoints(item)['bottom-center'];
       const result = solveResizeSession({
         item,
@@ -351,7 +356,7 @@ describe('interaction geometry', () => {
     it('shows no guide for a dragged edge that the text height holds back', () => {
       // The dragged top edge would land 2 px from the sibling's top edge and
       // snap to it, but the text keeps the top edge where it was.
-      const item = fittedText('Hello world');
+      const item = fittedText('Hello world', {});
       const sibling = createRectangleItem({ x: 700, y: item.y + 32, width: 100, height: 300 });
       const handle = getShapeHandlePoints(item)['top-center'];
       const held = solveResizeSession({
@@ -397,7 +402,7 @@ describe('interaction geometry', () => {
     };
     const startPointer = { x: center.x, y: center.y - 100 };
     const currentPointer = { x: center.x + 100, y: center.y };
-    const result = solveRotateSession(item, startPointer, currentPointer);
+    const result = solveRotateSession(item, startPointer, currentPointer, false);
     const rotatedCenter = rotateVector(
       { x: result.item.width / 2, y: result.item.height / 2 },
       result.item.rotation
@@ -566,7 +571,7 @@ describe('interaction geometry', () => {
       item,
       pointerStart: { x: 300, y: 180 },
       pointer: { x: 588, y: 180 },
-      snap: snapAmong([sibling], { x: 0, y: 0, width: 1200, height: 600 }, 16),
+      snap: snapAmongWithin([sibling], { x: 0, y: 0, width: 1200, height: 600 }, 16),
     });
 
     expect(result.item.x).toBeCloseTo(480, 0);
@@ -585,7 +590,7 @@ describe('interaction geometry', () => {
       vertexIndex: 1,
       pointer: { x: 200, y: 132 },
       pointerOffset: { x: 0, y: 0 },
-      snap: snapAmong([], { x: 0, y: 0, width: 1200, height: 600 }, 16),
+      snap: snapAmongWithin([], { x: 0, y: 0, width: 1200, height: 600 }, 16),
     });
 
     expect(result.item).toMatchObject({
@@ -786,7 +791,7 @@ describe('interaction geometry', () => {
     const stage = { x: 0, y: 0, width: 1200, height: 600 };
     const noOffset = { x: 0, y: 0 };
 
-    function lockedImage(overrides: Partial<ImageCanvasItem> = {}): ImageCanvasItem {
+    function lockedImage(overrides: Partial<ImageCanvasItem>): ImageCanvasItem {
       return {
         ...createImageItem({
           src: 'data:image/png;base64,abc',
@@ -803,7 +808,7 @@ describe('interaction geometry', () => {
     }
 
     it('scales the other axis about the middle of the fixed edge', () => {
-      const item = lockedImage();
+      const item = lockedImage({});
       const points = getShapeHandlePoints(item);
       const cases = [
         // handle, pointer delta, expected box
@@ -832,7 +837,7 @@ describe('interaction geometry', () => {
     });
 
     it('scales the picture inside the frame by one factor', () => {
-      const item = lockedImage();
+      const item = lockedImage({});
       const handle = getShapeHandlePoints(item)['middle-right'];
       const result = solveResizeSession({
         item,
@@ -853,7 +858,7 @@ describe('interaction geometry', () => {
 
     it('keeps the proportions when the dragged edge snaps', () => {
       // The right edge is dragged to x=577, 3 px short of the sibling at 580.
-      const item = lockedImage();
+      const item = lockedImage({});
       const sibling = createRectangleItem({ x: 580, y: 500, width: 100, height: 50 });
       const handle = getShapeHandlePoints(item)['middle-right'];
       const result = solveResizeSession({
@@ -872,7 +877,7 @@ describe('interaction geometry', () => {
     });
 
     it('keeps the proportions when the handle is dragged past the fixed edge', () => {
-      const item = lockedImage();
+      const item = lockedImage({});
       const handle = getShapeHandlePoints(item)['middle-right'];
       const result = solveResizeSession({
         item,
@@ -1087,7 +1092,7 @@ describe('interaction geometry', () => {
   });
 
   it('creates an ngon with default sides when dragged out', () => {
-    const item = buildCreatedItem('ngon', 'created', { x: 100, y: 100 }, { x: 300, y: 250 });
+    const item = buildCreatedItem('ngon', 'created', { x: 100, y: 100 }, { x: 300, y: 250 }, 1);
 
     expect(item).toMatchObject({
       kind: 'ngon',
@@ -1100,7 +1105,7 @@ describe('interaction geometry', () => {
   });
 
   it('creates a centered default ngon for click-without-drag', () => {
-    const item = buildCreatedItem('ngon', 'created', { x: 400, y: 240 }, { x: 401, y: 241 });
+    const item = buildCreatedItem('ngon', 'created', { x: 400, y: 240 }, { x: 401, y: 241 }, 1);
 
     expect(item.kind).toBe('ngon');
     expect(item.x + item.width / 2).toBeCloseTo(400, 0);
@@ -1132,7 +1137,7 @@ describe('polygon interactions', () => {
     });
 
   it('creates a polygon spanning the drag rect as a 4-vertex ring', () => {
-    const item = buildCreatedItem('polygon', 'created', { x: 300, y: 350 }, { x: 100, y: 150 });
+    const item = buildCreatedItem('polygon', 'created', { x: 300, y: 350 }, { x: 100, y: 150 }, 1);
 
     expect(item).toMatchObject({ kind: 'polygon', x: 100, y: 150, width: 200, height: 200 });
     if (item.kind !== 'polygon') throw new Error('expected polygon');
@@ -1147,7 +1152,7 @@ describe('polygon interactions', () => {
   });
 
   it('creates a centered default polygon for click-without-drag', () => {
-    const item = buildCreatedItem('polygon', 'created', { x: 500, y: 420 }, { x: 501, y: 421 });
+    const item = buildCreatedItem('polygon', 'created', { x: 500, y: 420 }, { x: 501, y: 421 }, 1);
 
     expect(item.kind).toBe('polygon');
     expect(item.x + item.width / 2).toBeCloseTo(500, 0);
@@ -1252,7 +1257,7 @@ describe('polygon interactions', () => {
   });
 
   it('drags a line out from its first vertex to its second', () => {
-    const created = buildCreatedItem('line', 'created', { x: 320, y: 240 }, { x: 120, y: 140 });
+    const created = buildCreatedItem('line', 'created', { x: 320, y: 240 }, { x: 120, y: 140 }, 1);
     expect(created).toMatchObject({
       kind: 'polygon',
       name: 'Line',
@@ -1276,7 +1281,7 @@ describe('polygon interactions', () => {
   });
 
   it('drops a centered default line for click-without-drag', () => {
-    const created = buildCreatedItem('line', 'created', { x: 300, y: 200 }, { x: 301, y: 200 });
+    const created = buildCreatedItem('line', 'created', { x: 300, y: 200 }, { x: 301, y: 200 }, 1);
     expect(created).toMatchObject({ kind: 'polygon', closed: false, width: 240, height: 24 });
     if (created.kind !== 'polygon') throw new Error('Expected a line.');
     expect(created.vertices).toEqual([
@@ -1318,6 +1323,7 @@ describe('polygon interactions', () => {
       item,
       { x: center.x, y: center.y - 100 },
       { x: center.x + 100, y: center.y },
+      false,
     );
 
     if (result.item.kind !== 'polygon') throw new Error('expected polygon');
@@ -1341,7 +1347,7 @@ describe('polygon interactions', () => {
     it.each([1018, 1020, 1022, 1024, 1027, 1030])(
       'pointer x=%d lands the end on the canvas centre guide',
       (pointerX) => {
-        const result = solvePolygonVertexSession({ item: line, vertexIndex: 1, pointer: { x: pointerX, y: 600 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmong([], stage, 8) });
+        const result = solvePolygonVertexSession({ item: line, vertexIndex: 1, pointer: { x: pointerX, y: 600 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmongWithin([], stage, 8) });
         const vertex = (result.item as PolygonCanvasItem).vertices[1];
         expect(result.guides).toContainEqual({ orientation: 'vertical', position: 1024 });
         expect(vertex.x).toBe(1024);
@@ -1350,7 +1356,7 @@ describe('polygon interactions', () => {
 
     it.each([698, 703])('pointer x=%d lands the end on a sibling edge at 700', (pointerX) => {
       const sibling = createRectangleItem({ x: 700, y: 1500, width: 200, height: 100 });
-      const result = solvePolygonVertexSession({ item: line, vertexIndex: 1, pointer: { x: pointerX, y: 600 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmong([sibling], stage, 8) });
+      const result = solvePolygonVertexSession({ item: line, vertexIndex: 1, pointer: { x: pointerX, y: 600 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmongWithin([sibling], stage, 8) });
       const vertex = (result.item as PolygonCanvasItem).vertices[1];
       expect(result.guides).toContainEqual({ orientation: 'vertical', position: 700 });
       expect(vertex.x).toBe(700);
@@ -1402,7 +1408,7 @@ describe('gestures on an item with a scale', () => {
   it('a rotation turns a scaled rectangle about its drawn center and keeps its scale', () => {
     const item = createRectangleItem({ x: 100, y: 100, width: 100, height: 100, scaleX: 2 });
     // The drawn box is 200 by 100, so its center is (200, 150).
-    const result = solveRotateSession(item, { x: 300, y: 150 }, { x: 200, y: 250 });
+    const result = solveRotateSession(item, { x: 300, y: 150 }, { x: 200, y: 250 }, false);
 
     expect(result.item).toMatchObject({ width: 100, height: 100, scaleX: 2, scaleY: 1 });
     expect(result.item.rotation).toBeCloseTo(90, 5);

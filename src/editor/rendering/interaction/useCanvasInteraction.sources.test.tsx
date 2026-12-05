@@ -62,7 +62,7 @@ function bigStage() {
   return stageRef;
 }
 
-function createDocument(nodes: CanvasNode[] = []) {
+function createDocument(nodes: CanvasNode[]) {
   return {
     ...createDefaultProjectDocument(),
     nodes,
@@ -92,7 +92,7 @@ function createHookParamsBase() {
 
 type HookParams = ReturnType<typeof createHookParamsBase>;
 
-function createHookParams(overrides?: Partial<HookParams>) {
+function createHookParams(overrides: Partial<HookParams>) {
   return {
     ...createHookParamsBase(),
     ...overrides,
@@ -202,14 +202,14 @@ describe('useCanvasInteraction: listeners and event sources', () => {
     // handed follows whatever it last asked to select.
     function renderWithLiveSelection(
       document: ProjectDocument,
-      initialSelection: string[] = [],
+      initialSelection: string[],
     ) {
       const params = createHookParams({ document, selectedNodeIds: initialSelection, stageRef: bigStage().ref });
       const hook = renderHook((props) => useHookOn(props), { initialProps: params });
       const setSelection = (selectedNodeIds: string[]) => {
         hook.rerender({ ...params, selectedNodeIds });
       };
-      params.onSelectNode.mockImplementation((nodeId?: string) => setSelection(nodeId ? [nodeId] : []));
+      params.onSelectNode.mockImplementation((nodeId: string | undefined) => setSelection(nodeId ? [nodeId] : []));
       params.onSelectNodes.mockImplementation((nodeIds: string[]) => setSelection(nodeIds));
       return { ...hook, params };
     }
@@ -220,7 +220,7 @@ describe('useCanvasInteraction: listeners and event sources', () => {
       // Hold frames back, as a browser does until the next paint.
       vi.stubGlobal('requestAnimationFrame', () => 1);
       try {
-        const { result } = renderWithLiveSelection(createDocument([first]));
+        const { result } = renderWithLiveSelection(createDocument([first]), []);
 
         act(() => {
           result.current.press({ kind: 'canvas', surface: true }, leftDown(), { x: 90, y: 90 });
