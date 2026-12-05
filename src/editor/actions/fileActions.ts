@@ -40,6 +40,17 @@ function documentBasename() {
   return sanitizeBasename(currentDocument().name, DEFAULT_CANVAS_NAME);
 }
 
+/** One animation frame, or 100 ms where none comes (a hidden tab draws none). */
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    const timeout = setTimeout(resolve, 100);
+    requestAnimationFrame(() => {
+      clearTimeout(timeout);
+      resolve();
+    });
+  });
+}
+
 /**
  * Waits for the document's bundled fonts still loading (B43), which the canvas
  * draws a fallback for until they arrive. Null, with why on the error surface,
@@ -47,7 +58,13 @@ function documentBasename() {
  */
 async function fontsIn(what: string): Promise<{ waited: boolean } | null> {
   const fonts = await waitForDocumentFonts(currentDocument());
-  if (fonts.loading.length === 0) return fonts;
+  if (fonts.loading.length === 0) {
+    // The canvas draws the text in its fonts in a task of its own, and only
+    // then asks for the contours faked bold is outlined with: a frame lets it,
+    // so that the export finds the reading under way (`fontOutlinesSettled`).
+    if (fonts.waited) await nextFrame();
+    return fonts;
+  }
   reportError(fontsStillLoadingMessage(what, fonts.loading));
   return null;
 }

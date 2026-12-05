@@ -279,7 +279,21 @@ test.describe('text drawn before its font arrived', () => {
   test('FL-22 Export > PNG made while its bundled font is loading waits for the font', async ({ browser, page }) => {
     const lateFile = 'PressStart-2P-Regular.ttf';
     const lateFamily = 'Press Start 2P';
-    const layers = [layer(0, 'Late plain', { text: 'Late', fontFamily: lateFamily, fontSize: 48 })];
+    const layers = [
+      layer(0, 'Late plain', { text: 'Late', fontFamily: lateFamily, fontSize: 48 }),
+      // Faked bold (the font has no bold), outlined, with a see-through fill:
+      // drawn from the font's contours once they are read, by the browser's
+      // stroke before.
+      layer(1, 'Late outlined bold', {
+        text: 'Late',
+        fontFamily: lateFamily,
+        fontSize: 48,
+        fontWeight: 'bold',
+        fill: '#2266cc80',
+        stroke: '#ff0000',
+        strokeWidth: 4,
+      }),
+    ];
     const project = buildDocument(layers, [{ family: lateFamily, sourceName: lateFile, kind: 'bundled' }]);
 
     const reference = await inFreshProfile(browser, async (referencePage) => {
