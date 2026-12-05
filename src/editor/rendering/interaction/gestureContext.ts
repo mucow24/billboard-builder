@@ -1,5 +1,5 @@
 import { cropFollowsDocument } from './cropDrag';
-import { dropCropDrag } from './gestureCrop';
+import { afterCropMode, dropCropDrag } from './gestureCrop';
 import type { GestureContext, GestureState, StepResult } from './gestureTypes';
 import { isCropDrag } from './gestureTypes';
 import { zoomBoxFollowsTool } from './gestureViewport';
@@ -70,7 +70,7 @@ function cropFollows(state: GestureState, ctx: GestureContext): GestureState {
   }
   const documentItem = ctx.scene.orderedItems.find((item) => item.id === crop.itemId);
   if (documentItem?.kind !== 'image') {
-    return { ...state, crop: null, gesture: { kind: 'idle' } };
+    return { ...state, crop: null, gesture: afterCropMode(state) };
   }
   // A document change during a crop drag is followed at the next change after it.
   if (isCropDrag(state.gesture) || documentItem === crop.sourceItem) {

@@ -65,7 +65,17 @@ export function escapeCrop(state: GestureState, inEditableField: boolean, heldEl
   }
   const changes = cropEscapeChanges(crop, documentItemOf(crop, ctx));
   const effects: GestureEffect[] = changes ? [{ kind: 'update-item', itemId: crop.itemId, changes }] : [];
-  return result({ ...state, crop: null, gesture: { kind: 'idle' } }, effects, true);
+  return result({ ...state, crop: null, gesture: afterCropMode(state) }, effects, true);
+}
+
+/**
+ * The gesture once crop mode ends: a pan or a zoom box runs on, as it did
+ * before they were the machine's (the view's, outside crop mode); a crop
+ * drag ends with crop mode.
+ */
+export function afterCropMode(state: GestureState): GestureState['gesture'] {
+  const { gesture } = state;
+  return gesture.kind === 'pan' || gesture.kind === 'zoom-box' ? gesture : { kind: 'idle' };
 }
 
 /** The crop overlay's double-press: the preview as it stands (a running drag's last move included) is written, and crop mode ends. */

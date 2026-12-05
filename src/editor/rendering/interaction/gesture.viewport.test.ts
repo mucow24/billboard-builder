@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createImageItem, createRectangleItem } from '../../document/documentDefaults';
 import type { CanvasTool, ImageCanvasItem } from '../../document/documentTypes';
 import type { Point } from '../../geometry/transform2d';
-import { cancel, contextChanged, ctxOf, docOf, effectsOf, last, NEW_ITEM_ID, playPure } from '../../../test/gestureTable';
+import { cancel, contextChanged, ctxOf, docOf, effectsOf, escape, last, NEW_ITEM_ID, playPure } from '../../../test/gestureTable';
 import { startCropMode } from './cropDrag';
 import { IDLE_STATE } from './gesture';
 import type { GestureContext, GestureEvent, GestureState, PointerSample, PressTarget } from './gestureTypes';
@@ -286,6 +286,43 @@ describe('step: the first press rule, under each tool', () => {
     expect(panned.state.gesture.kind).toBe('pan');
     expect(panned.state.crop).toBe(cropping.crop);
     expect(panned.effects).toEqual([]);
+  });
+
+  // Review item 1: before 4.5 a pan or a zoom box ran in the viewport hook,
+  // outside crop mode, so whatever ended crop mode left it running.
+  describe('a pan or a zoom box runs on when crop mode ends under it', () => {
+    const picture: ImageCanvasItem = { ...createImageItem({ src: 'data:,', mimeType: 'image/png', originalWidth: 400, originalHeight: 300 }), id: 'picture' };
+    const cropping: GestureState = { ...IDLE_STATE, crop: startCropMode(picture) };
+    const starts = [
+      { name: 'a Space pan', ctx: { ...viewCtx('select', true), document: docOf([picture]) }, target: { kind: 'crop-image' } as PressTarget },
+      { name: 'a zoom box', ctx: { ...viewCtx('zoom', false), document: docOf([picture]) }, target: blank },
+    ];
+    const ends = [
+      { name: 'Escape', event: escape(false, false), document: docOf([picture]) },
+      { name: 'its picture leaving the document', event: contextChanged, document: docOf([]) },
+    ];
+
+    for (const start of starts) {
+      for (const end of ends) {
+        it(`keeps ${start.name} running through ${end.name}`, () => {
+          const [pressed] = playPure(start.ctx, [pressAt(start.ctx, start.target, { x: 400, y: 200 }, 0, NO_MODIFIERS)], cropping);
+          const running = pressed.state.gesture.kind;
+          expect(running === 'pan' || running === 'zoom-box').toBe(true);
+          const after = { ...start.ctx, document: end.document };
+          const [ended, moved, released] = playPure(
+            after,
+            [end.event, moveTo(after, { x: 600, y: 300 }, 1), releaseAt(after, { x: 600, y: 300 })],
+            pressed.state,
+          );
+          expect(ended.state.crop).toBeNull();
+          expect(ended.state.gesture).toBe(pressed.state.gesture);
+          // Still moving: a pan sets the pan, a zoom box grows its box.
+          expect(moved.effects.length > 0 || moved.state.gesture !== ended.state.gesture).toBe(true);
+          expect(moved.state.gesture.kind).toBe(running);
+          expect(released.state.gesture.kind).toBe('idle');
+        });
+      }
+    }
   });
 
   it('does not pan with Space held while a session is under way', () => {
