@@ -90,6 +90,12 @@ export interface PolygonVertexSession extends ItemSession, SnappingSession {
   // a preview that already contains the inserted midpoint vertex, so even a
   // no-move tap commits the insert (and the new vertex ends up selected).
   insertedVertex: boolean;
+  /**
+   * The neighbor vertex a Shift-drag is locked onto (chooseVertexEdgeLock):
+   * the vertex stays on the line to it. Chosen once per gesture, as a drag's
+   * `axisLock` is.
+   */
+  edgeLock: number | null;
 }
 
 export interface MarqueeSession extends InteractionSessionBase {
