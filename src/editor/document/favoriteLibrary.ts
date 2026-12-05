@@ -4,6 +4,7 @@ import type {
   ProjectDocument,
 } from './documentTypes';
 import { fontFamilyUseOf } from './boldWeight';
+import { isOpenArc } from './ellipseArc';
 import { getItemDisplayKind, isLineItem } from './polygonVertices';
 import { collectLeafItems, isGroupNode } from './sceneGraph';
 
@@ -102,7 +103,10 @@ export function summarizeFavoriteNodes(nodes: readonly CanvasNode[]): FavoriteNo
       case 'ngon':
       case 'polygon':
       case 'text':
-        pushPreviewColor(item.fill);
+        // An open ellipse, like a line, paints only its stroke.
+        if (!isOpenArc(item)) {
+          pushPreviewColor(item.fill);
+        }
         if (item.strokeWidth > 0) {
           pushPreviewColor(item.stroke);
         }

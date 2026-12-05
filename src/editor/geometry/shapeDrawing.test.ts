@@ -49,6 +49,24 @@ describe('buildShapeDrawing', () => {
     expect(buildShapeDrawing(createEllipseItem(box))?.outline).toEqual({ type: 'ellipse', rx: 40, ry: 20 });
   });
 
+  it('draws part of an ellipse as a wedge, filled, or as an open arc, never filled', () => {
+    const wedge = buildShapeDrawing(createEllipseItem({ ...box, ...stroked, fill: '#ff0000', arcLength: 90 }));
+    expect(wedge?.outline).toEqual({ type: 'ellipseArc', rx: 40, ry: 20, arcLength: 90, closed: true });
+    expect(wedge?.fill).toEqual({ type: 'solid', color: '#ff0000' });
+    expect(wedge?.stroke?.join).toBe('round');
+
+    const arc = buildShapeDrawing(createEllipseItem({ ...box, ...stroked, arcLength: 90, arcClosed: false }));
+    expect(arc?.outline).toEqual({ type: 'ellipseArc', rx: 40, ry: 20, arcLength: 90, closed: false });
+    expect(arc?.fill).toBeNull();
+  });
+
+  it('draws a whole ellipse as it always was, unfilled when open', () => {
+    const ring = buildShapeDrawing(createEllipseItem({ ...box, ...stroked, arcClosed: false }));
+    expect(ring?.outline).toEqual({ type: 'ellipse', rx: 40, ry: 20 });
+    expect(ring?.fill).toBeNull();
+    expect(ring?.stroke).toEqual({ color: '#112233', width: 4, join: 'round' });
+  });
+
   it("draws an n-gon's corners as one closed path", () => {
     const outline = buildShapeDrawing(createNgonItem({ ...box, sides: 3 }))?.outline;
     expect(outline?.type).toBe('path');

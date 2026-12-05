@@ -12,6 +12,7 @@ import { buildRenderableCanvasItems } from './renderAdapter';
 import { getRenderBox } from '../../geometry/renderBox';
 import {
   createDefaultProjectDocument,
+  createEllipseItem,
   createGeneratorItem,
   createLineItem,
   createRectangleItem,
@@ -77,6 +78,21 @@ describe('getItemsAtPoint', () => {
     expect(getItemsAtPoint(items, { x: 180, y: 20 }, 1)).toEqual([]);
     // Past the end of the line, beyond the 12px grab margin around its ends.
     expect(getItemsAtPoint(items, { x: 215, y: 215 }, 1)).toEqual([]);
+  });
+
+  it('hits a wedge on what it draws, an open arc along its curve, and a whole ellipse on its box', () => {
+    // Each 200 x 200 at (0, 0), turned 90 degrees about its corner: the
+    // quarter from 12 to 3 o'clock lands from 3 to 6 o'clock, at x -200 to 0.
+    const wedge = createEllipseItem({ id: 'wedge', x: 0, y: 0, width: 200, height: 200, arcLength: 90, rotation: 90 });
+    expect(getItemsAtPoint(renderablesFor([wedge], []), { x: -50, y: 150 }, 1).map((item) => item.id)).toEqual(['wedge']);
+    expect(getItemsAtPoint(renderablesFor([wedge], []), { x: -150, y: 50 }, 1)).toEqual([]);
+
+    const arc = createEllipseItem({ id: 'arc', x: 0, y: 0, width: 200, height: 200, arcLength: 90, arcClosed: false });
+    expect(getItemsAtPoint(renderablesFor([arc], []), { x: 171, y: 29 }, 1).map((item) => item.id)).toEqual(['arc']);
+    expect(getItemsAtPoint(renderablesFor([arc], []), { x: 130, y: 70 }, 1)).toEqual([]);
+
+    const whole = createEllipseItem({ id: 'whole', x: 0, y: 0, width: 200, height: 200 });
+    expect(getItemsAtPoint(renderablesFor([whole], []), { x: 5, y: 5 }, 1).map((item) => item.id)).toEqual(['whole']);
   });
 
   it('treats a generator as covering the whole canvas', () => {

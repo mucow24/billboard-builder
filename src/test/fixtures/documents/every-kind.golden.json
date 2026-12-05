@@ -442,7 +442,9 @@
           "gradientEnabled": true,
           "gradientAngle": 90,
           "stroke": "#0369a1ff",
-          "strokeWidth": 2
+          "strokeWidth": 2,
+          "arcLength": 360,
+          "arcClosed": true
         },
         {
           "id": "ngon",
