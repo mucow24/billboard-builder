@@ -84,6 +84,17 @@ Order: S1 (parser), S2 (canvas-clearing pin) and S3 (the two test groups) do not
 | doc | `5541135b` | The PR-text section; the empty-tint question answered (only a hand-written file can hold one). | none (documents) |
 | m2 | `62de4214` | Merge of main at `68c8912b` (PR 282). Two conflicts, additions on each side, both kept: the bug list (B42 here, B43 from main) and `PixiTextContent.test.tsx` (S2's sprite rows here, main's emoji-fallback rows). Check: the full unit suite, 295 of 296 files, 5,373 tests passed; the one failing file was S4's new count test, failing as it should (below). | none (merge) |
 | S4a | `5617a2a3` | The reducer normalizes once per command: the first pass (`editorReducer.ts:69` on `62de4214`) is gone, and a load or replace hands its document to the one last pass. Full unit suite 296 files, 5,376 tests; typecheck (project and e2e) and lint clean. | `editorReducerNormalize.test.ts` on `62de4214`: an edit called `normalizeProjectDocument` 2 times (expected 1), a two-step transaction 4 (expected 2), a load 3 (expected 1). |
+| S4b | `c3ed35f9` | `sameValue` and its NaN rule removed; history uses `valuesEqual` (exported, unchanged); the pin `documentNaN.test.ts`, "no NaN survives normalization", over the 320 number fields walked from the fixture. No behaviour change. | Pins correct code. Not committed: `lineHeight` stored as given instead of `clampFinite(item.lineHeight, 1)` failed the pin at `nodes.0.children.0.lineHeight`; `valuesEqual` made identity-only failed two history rows (a transaction that leaves the document as it was; an interaction that ends where it started). |
+| doc | (this commit) | The final checks, below. | none (documents) |
+
+## Final checks (head `c3ed35f9`, main merged at `68c8912b`)
+
+- Unit tests with coverage (`npm test`, as the gate runs them): 296 files, 5,376 tests passed; coverage thresholds met (all files: 94.88% lines and statements, 93.81% branches, 96.58% functions).
+- Typecheck, project and e2e (`npm run typecheck`): clean.
+- Lint (`npm run lint`, ESLint and the CSS check): clean.
+- Knip and knip `--production`: clean, no exemption.
+- Proof kit, main against the head: `cleanup-main` (`68c8912b`) against `cleanup-head` (`c3ed35f9`), 1,887 captures each, 3,078 compared (whole captures and their regions), 0 differ.
+- E2e not run: the gate runs it.
 
 The clipboard test's first version compared the nodes read straight from the clipboard and failed on current code: `parseCanvasNodes` has no canvas, so it sizes generator layers to the default 2048 x 2048 canvas, and the paste fits them to the canvas they land on. That is by design (generator x, y, width and height are the canvas's), so the test compares the nodes as a paste fits them.
 
