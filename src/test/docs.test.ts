@@ -365,13 +365,10 @@ describe('living documents', () => {
     expect(missing).toEqual([]);
   });
 
-  // ARCHITECTURE.md is a map: decisions go to docs/. The gesture section is
-  // left out of the count until step 4.5 rewrites it.
-  it('keep ARCHITECTURE.md to 1,500 words outside its Interaction section', () => {
+  // ARCHITECTURE.md is a map: decisions go to docs/.
+  it('keep ARCHITECTURE.md to 1,500 words', () => {
     const lines = docs.find((doc) => doc.path === 'ARCHITECTURE.md')!.lines;
-    const interaction = lines.indexOf('## Interaction');
-    const counted = interaction === -1 ? lines : lines.slice(0, interaction);
-    const words = counted.join(' ').split(/\s+/).filter((word) => word !== '').length;
+    const words = lines.join(' ').split(/\s+/).filter((word) => word !== '').length;
     expect(words).toBeLessThanOrEqual(1500);
   });
 

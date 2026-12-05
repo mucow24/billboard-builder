@@ -63,6 +63,7 @@ Already in PR 13b from earlier today: Escape in crop mode closes an open menu fi
 | B33 | The canvas stays blank after a failed renderer download | Found 12-04 by the B30 diagnostic, from the code. If the WebGL renderer chunk fails to load at startup (a network change, a dropped connection), Pixi's `app.init()` rejects inside `@pixi/react`'s `<Application>`, which neither catches it nor tries again. The user gets a dismissible "Something went wrong" banner over a stage that never draws, with no hint to reload. Fonts are not affected: their downloads are retried. | Show the error screen, or a banner with Reload, when the renderer fails to start; a retry of the import only if the browser allows it. About 20 to 40 lines and one e2e test that aborts the chunk. Queued: a small PR of its own, its slot set by the planning session |
 | B34 | Pages a test opens in a browser context of its own are not watched | Found 12-04 in the review of the B30 diagnostic. `e2e/support/test.ts` checks for uncaught page errors, and now records failed requests, only on the `page` it hands each test. A test that opens its own context (for example `browser.newContext()` in `e2e/editor.late-fonts.spec.ts:179`) can throw or fail requests there unseen. Older than the programme; test tooling only. | Watch every page of every context a test opens, for both checks. A few lines in `e2e/support/test.ts`, and one test that shows a page error in a second context fails the test. queued: the bug batch after the main refactor |
 | B35 | e2e start-up times out under load from parallel runs; passes on retry | Found 12-04: 8 of 152 in a 13b e2e run and 7 of 401 in PR 275's gate passed only on retry. Every case was an editor start-up under load ("waiting for the test harness chunk", or fonts not ready, at 30 s), with no failed request or console error. The affected specs pass alone in a quiet gap (PR 275's three: 15 of 15). Cause: parallel unit, typecheck and coverage runs overlap browser runs on this machine. | queued: the bug batch after the main refactor. Meanwhile gates pause the queue during their heavy steps, and authors wait for an empty queue before vitest, tsc, eslint or knip |
+| B36 | A unit test of favourite fonts failed once under load | Found 12-04 in PR 13b's close-out: "says so when a star cannot be stored, and shows the favorites as stored" (`src/editor/actions/favoriteFonts.test.ts`) got `['Arial']` for `[]` once in a run of 117 test files, and passed alone. Not reproduced since. | queued: the bug batch after the main refactor |
 | B16 | Playwright's WebKit draws no stage in about 3 runs of 5 on this machine | Whether real Safari does it too. Needs one look on a Mac or iPhone. | parked: no real Safari to test on |
 
 ## The revert of the text switch (two pull requests)
@@ -81,6 +82,15 @@ R2 follows R1 and fixes the defects that come back with the old text path, one c
 | B25 | A dragged text is redrawn on every step of the drag | about 5 lines | queued for R2 |
 | B29 | A text with a gradient makes a new gradient picture on every redraw and never frees it (older than the programme; comes back with the old text path, also for underlines and strikethroughs) | its own commit: reuse one strip per gradient, as shapes do | queued for R2: R1 measured it bounded, as Pixi frees an unused gradient picture about 60 s after its last use |
 | B26 | Outline with shadow looks heavier when zoomed out than in the export (15.9% against 5.4% with the switch) | 40 to 80 lines, one extra picture per text | Mike 12-04: fix it. Queued for R2, with its memory cost measured first |
+
+## Approved behaviour changes, not built
+
+Cut from PR 13b to keep it moving (the sprint to the end of the main refactor).
+
+| Change | What it needs | State |
+| --- | --- | --- |
+| Escape cancels any drag: everything goes back as it was before the press, with no undo step | The selection before the press and the pan's start, kept in the gesture state | after the main refactor; approved by Mike 12-04 |
+| Modifiers take effect at once: Shift, Alt, Ctrl or Cmd pressed or released mid-drag changes the drag there and then | A `keyup` source and the last move's point, kept to step again. Today a session commits its release with the keys stored at its last move, so Shift released just before the button still locks the axis | after the main refactor; approved by Mike 12-04 |
 
 ## Not bugs, but misses of the programme, for Mike's direction
 
