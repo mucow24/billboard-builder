@@ -92,6 +92,11 @@ describe('hexToHsl', () => {
     expect(hsl.l).toBeCloseTo(0.5, 2);
   });
 
+  it('reads a 3- or 4-digit colour as its colour, not as black', () => {
+    expect(hexToHsl('#fff')).toEqual(hexToHsl('#ffffff'));
+    expect(hexToHsl('#f008')).toEqual(hexToHsl('#ff0000'));
+  });
+
   it('falls back to black for invalid hex', () => {
     const hsl = hexToHsl('not-a-color');
     expect(hsl.s).toBeCloseTo(0, 2);

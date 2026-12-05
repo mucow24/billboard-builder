@@ -1,4 +1,4 @@
-import { parseHexColor } from '../color/hexColor';
+import { hexColorChannels } from '../color/hexColor';
 import type { ImageAdjustments } from './documentTypes';
 import { normalizeImageAdjustments } from './imageAdjustments';
 
@@ -12,13 +12,10 @@ export interface RenderableImageAdjustments {
   isActive: boolean;
 }
 
+/** The tint's red, green and blue; black where it is not a hex colour. */
 function hexToRgb(hex: string) {
-  const normalized = parseHexColor(hex).hex;
-  return {
-    red: Number.parseInt(normalized.slice(1, 3), 16),
-    green: Number.parseInt(normalized.slice(3, 5), 16),
-    blue: Number.parseInt(normalized.slice(5, 7), 16),
-  };
+  const { r, g, b } = hexColorChannels(hex) ?? { r: 0, g: 0, b: 0 };
+  return { red: r, green: g, blue: b };
 }
 
 export function getRenderableImageAdjustments(

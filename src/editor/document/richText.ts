@@ -12,7 +12,7 @@
  * is not one of these tags, well formed, is ordinary text: "a < b", "<3",
  * "<blink>", "<color=nosuchcolour>", a closing tag with nothing to close.
  */
-import { CSS_COLOR_NAMES } from '../color/cssColorNames';
+import { cssColorToHex } from '../color/cssColorNames';
 
 export type RichTextPaint =
   | { kind: 'color'; color: string }
@@ -40,23 +40,12 @@ export interface ParsedRichText {
 /** The gradient angle a `<gradient>` without one gets: the default of a new item. */
 export const DEFAULT_RICH_TEXT_GRADIENT_ANGLE = 0;
 
-const expandHexDigits = (digits: string): string =>
-  [...digits].map((digit) => digit + digit).join('');
-
 /**
  * A colour as a tag may give it, as `#rrggbb` or `#rrggbbaa` in lower case;
- * null when it is not a colour.
+ * null when it is not a colour. A hex colour needs its `#`.
  */
 export function parseRichTextColor(value: string): string | null {
-  const text = value.trim().toLowerCase();
-  if (/^#[0-9a-f]+$/.test(text)) {
-    const digits = text.slice(1);
-    if (digits.length === 3 || digits.length === 4) return `#${expandHexDigits(digits)}`;
-    if (digits.length === 6 || digits.length === 8) return text;
-    return null;
-  }
-  if (text === 'transparent') return '#00000000';
-  return Object.hasOwn(CSS_COLOR_NAMES, text) ? CSS_COLOR_NAMES[text] : null;
+  return cssColorToHex(value);
 }
 
 /** The tags that turn a style on and take nothing else: bold, italic, underline, strikethrough. */
