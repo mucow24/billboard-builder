@@ -41,12 +41,13 @@ export function useCanvasImage<Image extends { canvas: HTMLCanvasElement }>(
       const image = draw();
       return image ? { image, texture: canvasTexture(image.canvas) } : null;
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- forwards its caller's deps; useCanvasImage is itself in additionalHooks, so lint checks them at each call.
+    deps,
     (made) => {
       made.texture.destroy(true);
       made.image.canvas.width = 0;
       made.image.canvas.height = 0;
     },
-    deps,
   );
 }
 
@@ -54,11 +55,12 @@ export function useCanvasImage<Image extends { canvas: HTMLCanvasElement }>(
  * The ownership rule of `useCanvasTexture` for anything that must be freed:
  * what `make` returns (null for nothing), made in a layout effect whenever
  * `deps` change and handed to `free` by that effect's cleanup, never in render.
+ * `deps` come second, as useMemo's do, so that lint checks them (additionalHooks).
  * Until the first effect has run it is null, and in the render that changes
  * `deps` it is still the previous one, which the cleanup after that render
  * frees.
  */
-export function useOwned<Made>(make: () => Made | null, free: (made: Made) => void, deps: DependencyList): Made | null {
+export function useOwned<Made>(make: () => Made | null, deps: DependencyList, free: (made: Made) => void): Made | null {
   const [made, setMade] = useState<Made | null>(null);
   useLayoutEffect(() => {
     const value = make();

@@ -234,6 +234,7 @@ function useGradientStrips(layers: PixiTextLayer[]): Map<string, Texture> | null
       }
       return strips;
     },
+    [key],
     (strips) => {
       for (const strip of strips.values()) {
         const canvas = strip.source.resource as HTMLCanvasElement;
@@ -246,7 +247,6 @@ function useGradientStrips(layers: PixiTextLayer[]): Map<string, Texture> | null
         canvas.height = 0;
       }
     },
-    [key],
   );
 }
 

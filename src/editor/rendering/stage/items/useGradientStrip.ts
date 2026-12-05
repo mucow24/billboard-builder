@@ -63,9 +63,9 @@ export function useColourStrips(keys: readonly string[]): ReadonlyMap<string, Fi
         }),
       );
     },
+    [key],
     (gradients) => {
       for (const gradient of gradients.values()) gradient.destroy();
     },
-    [key],
   );
 }
