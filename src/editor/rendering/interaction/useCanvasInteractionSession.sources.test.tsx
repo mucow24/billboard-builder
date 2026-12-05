@@ -454,9 +454,9 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
     });
 
-    // Call 11's measurement, kept: Chromium sends a disabled control pointer
-    // events but no mouse events, so over it a crop drag neither moves nor
-    // ends at another button's release; the pointerup still ends it.
+    // Call 11's measurement, kept: Chromium sends a disabled control its
+    // moves but no mouseup, so over it a crop drag moves on and does not end
+    // at another button's release; the pointerup still ends it.
     it('keeps a crop drag through a chord over a disabled control, and ends it at the pointerup', () => {
       const image = {
         ...createImageItem({ src: 'data:image/png;base64,AAA', mimeType: 'image/png', x: 100, y: 100, width: 200, height: 100, originalWidth: 200, originalHeight: 100 }),
@@ -481,12 +481,12 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
           overReset(1, 320);
         });
         expect(result.current.cropDrag).not.toBeNull();
-        expect(result.current.cropMode?.previewItem).toEqual(dragged);
+        expect(result.current.cropMode?.previewItem).not.toEqual(dragged);
         expect(params.onUpdateItem).not.toHaveBeenCalled();
       } finally {
         resetCrop.remove();
       }
-      act(() => pointerUp({ x: 260, y: 170 }, NO_KEYS));
+      act(() => pointerUp({ x: 320, y: 170 }, NO_KEYS));
       expect(result.current.cropDrag).toBeNull();
       expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
     });

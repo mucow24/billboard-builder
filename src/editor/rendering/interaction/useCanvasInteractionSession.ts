@@ -475,14 +475,11 @@ export function useCanvasInteractionSession({
     if (event.buttons === 0 && cancelLostGesture()) {
       return;
     }
-    // Chromium sends a disabled control (Reset crop, greyed out) the pointer
-    // events but no mouse events. A crop drag moved, and a chord ended, only
-    // with mouse events: over a disabled control neither happens, as today
-    // (call 11's measurement, e2e/editor.chord-buttons.spec.ts).
+    // Chromium sends a disabled control (Reset crop, greyed out) its moves but
+    // no mouseup, and a chord ended only at a mouseup: over a disabled control
+    // a button let go is no release, as today (call 11's measurement,
+    // e2e/editor.chord-buttons.spec.ts).
     const overDisabledControl = event.target instanceof Element && event.target.matches(':disabled');
-    if (overDisabledControl && isCropDrag(gesture)) {
-      return;
-    }
     if (gesture.kind === 'pan') {
       event.preventDefault();
     }
