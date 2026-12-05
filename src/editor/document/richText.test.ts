@@ -25,7 +25,8 @@ describe('parseRichTextColor', () => {
     expect(parseRichTextColor(value)).toBe(expected);
   });
 
-  it.each(['#ff', '#fffff', '#ggg', 'nosuchcolour', '', 'constructor'])('rejects %j', (value) => {
+  // The # is required: these are words, not colours.
+  it.each(['#ff', '#fffff', '#ggg', 'nosuchcolour', '', 'constructor', 'bad', 'cab', 'decade', 'fff'])('rejects %j', (value) => {
     expect(parseRichTextColor(value)).toBeNull();
   });
 });
@@ -97,6 +98,9 @@ describe('parseRichText', () => {
     '<gradient start=#F00 end=#FFF angle=up>x</gradient>',
     '<gradient start=#F00 end=#FFF middle=#000>x</gradient>',
     '<color=nosuchcolour>x</color>',
+    '<color=bad>x</color>',
+    '<color=cab>x</color>',
+    '<color=decade>x</color>',
     '<color>x</color>',
     '<b bold>x</b>',
   ])('shows the malformed tags of %j as typed', (text) => {
