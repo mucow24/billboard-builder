@@ -2,7 +2,8 @@
  * The e2e server's connection log (B30 in docs/reviews/bug-followups.md):
  * counts the server's connections and records each socket error through
  * `note`, with the client's port so that a failed request can be matched to
- * its connection. scripts/e2e-server.mjs attaches it to Vite's preview server.
+ * its connection, and the requests that were slow to answer. scripts/e2e-server.mjs
+ * attaches both to Vite's preview server.
  */
 
 /**
@@ -28,4 +29,23 @@ export function watchConnections(httpServer, note) {
     note(`socket error ${error.code ?? error.message} (client port ${port}); ${counts.open} open, ${counts.total} so far`);
   });
   return counts;
+}
+
+/**
+ * Records through `note` each request that took longer than `slowMs` from
+ * arriving to its response being sent or its connection closing (B35: a start-up
+ * that runs out of time with the server slow to answer, or with it prompt).
+ */
+export function watchSlowRequests(httpServer, note, slowMs = 1000) {
+  httpServer.on("request", (request, response) => {
+    const start = performance.now();
+    const port = request.socket.remotePort;
+    response.once("close", () => {
+      const ms = performance.now() - start;
+      if (ms <= slowMs) return;
+      const path = (request.url ?? "").split("?")[0];
+      const outcome = response.writableFinished ? `${response.statusCode}` : "not finished";
+      note(`slow request ${Math.round(ms)} ms: ${request.method} ${path} ${outcome} (client port ${port})`);
+    });
+  });
 }

@@ -19,7 +19,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { dirname, resolve } from "node:path";
 import { preview } from "vite";
-import { watchConnections } from "./e2eServerConnections.mjs";
+import { watchConnections, watchSlowRequests } from "./e2eServerConnections.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const host = "127.0.0.1";
@@ -55,6 +55,8 @@ function note(line, loud = false) {
   }
 }
 const connections = watchConnections(server.httpServer, note);
+// B35: a request slower than a second to answer, set beside slow start-ups.
+watchSlowRequests(server.httpServer, note);
 const addresses = () =>
   Object.entries(networkInterfaces()).flatMap(([name, list]) => (list ?? []).map((a) => `${name}\t${a.address}`));
 let known = addresses();

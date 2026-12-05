@@ -6,7 +6,7 @@
 import { createServer } from "node:http";
 import { connect } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { watchConnections } from "./e2eServerConnections.mjs";
+import { watchConnections, watchSlowRequests } from "./e2eServerConnections.mjs";
 
 let server;
 let notes;
@@ -80,5 +80,46 @@ describe("watchConnections", () => {
     third.destroy();
     await until(() => counts.open === 0);
     expect(counts).toEqual({ open: 0, peak: 2, total: 3 });
+  });
+});
+
+describe("watchSlowRequests", () => {
+  let slowServer;
+  let slowNotes;
+
+  beforeEach(async () => {
+    slowNotes = [];
+    // /slow answers after 120 ms, /hang never, the rest at once.
+    slowServer = createServer((request, response) => {
+      if (request.url === "/hang") return;
+      setTimeout(() => response.end("ok"), request.url.startsWith("/slow") ? 120 : 0);
+    });
+    watchSlowRequests(slowServer, (line) => slowNotes.push(line), 60);
+    await new Promise((resolve) => slowServer.listen(0, "127.0.0.1", resolve));
+  });
+
+  afterEach(async () => {
+    slowServer.closeAllConnections();
+    await new Promise((resolve) => slowServer.close(resolve));
+  });
+
+  const url = (path) => `http://127.0.0.1:${slowServer.address().port}${path}`;
+
+  it("records a request slower than the limit, with its path, status and client port, and not a quick one", async () => {
+    await (await fetch(url("/quick"))).text();
+    await (await fetch(url("/slow?x=1"))).text();
+    await until(() => slowNotes.length > 0);
+    expect(slowNotes).toHaveLength(1);
+    expect(slowNotes[0]).toMatch(/^slow request \d+ ms: GET \/slow 200 \(client port \d+\)$/);
+  });
+
+  it("records a request whose connection closed before it was answered", async () => {
+    const controller = new AbortController();
+    const pending = fetch(url("/hang"), { signal: controller.signal }).catch(() => "aborted");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    controller.abort();
+    expect(await pending).toBe("aborted");
+    await until(() => slowNotes.length > 0);
+    expect(slowNotes[0]).toMatch(/^slow request \d+ ms: GET \/hang not finished \(client port \d+\)$/);
   });
 });
