@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { RefObject } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { IGNORE_EFFECTS, leftDown, NO_KEYS, PLAIN_VIEWPORT, pointerMove, pointerUp, runThrough } from '../../../test/scenePress';
+import { IGNORE_EFFECTS, leftDown, NO_KEYS, PLAIN_VIEWPORT, pointerMove, pointerUp, runThrough, readPlainPan } from '../../../test/scenePress';
 import { createDefaultProjectDocument, createRectangleItem } from '../../document/documentDefaults';
 import type { StageHandle } from './stageTypes';
 import { NO_GUIDES } from './gesture';
@@ -38,6 +38,7 @@ function renderOnHeldFrames() {
       spaceHeld: false,
       altHeld: false,
       viewport: PLAIN_VIEWPORT,
+      readPan: readPlainPan,
       stageRef,
       run: runThrough(IGNORE_EFFECTS),
     }),
@@ -95,6 +96,7 @@ describe('guides after a gesture ends', () => {
           spaceHeld: false,
           altHeld: false,
           viewport: PLAIN_VIEWPORT,
+          readPan: readPlainPan,
           stageRef,
           run: runThrough(IGNORE_EFFECTS),
         }),
@@ -163,6 +165,7 @@ describe('the empty guides of a session', () => {
         spaceHeld: false,
         altHeld: false,
         viewport: PLAIN_VIEWPORT,
+        readPan: readPlainPan,
         stageRef,
         run: runThrough(IGNORE_EFFECTS),
       }),

@@ -5,7 +5,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { RefObject } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { IGNORE_EFFECTS, leftDown, mouseDown, NO_KEYS, PLAIN_VIEWPORT, pointerMove, runThrough } from '../../../test/scenePress';
+import { IGNORE_EFFECTS, leftDown, mouseDown, NO_KEYS, PLAIN_VIEWPORT, pointerMove, runThrough, readPlainPan } from '../../../test/scenePress';
 import { createDefaultProjectDocument, createRectangleItem } from '../../document/documentDefaults';
 import type { ProjectDocument } from '../../document/documentTypes';
 import type { PressTarget } from './gestureTypes';
@@ -43,6 +43,7 @@ function renderWith(stageRef: RefObject<StageHandle | null>, onSelectNode: (node
       spaceHeld: false,
       altHeld: false,
       viewport: PLAIN_VIEWPORT,
+      readPan: readPlainPan,
       stageRef,
       run: runThrough({ ...IGNORE_EFFECTS, onSelectNode, onSelectPolygonVertex }),
     }),

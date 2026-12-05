@@ -109,6 +109,7 @@ const useHookOn = (params: HookParams) =>
     spaceHeld: false,
     altHeld: false,
     viewport: params.viewport,
+    readPan: () => params.viewport.pan,
     stageRef: params.stageRef,
     run: runThrough(params),
   });
@@ -698,6 +699,31 @@ describe('useCanvasInteraction: listeners and event sources', () => {
     });
     expect(result.current.view.session).toBeNull();
     expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 240, y: 120 }));
+  });
+
+  // Review item 3a: a wheel sets the pan before the render that draws it. A
+  // pan pressed in that frame starts from the pan the wheel set, as main's
+  // viewport hook did, so its first move keeps the wheel's change.
+  it('starts a pan pressed in the frame of a wheel from the pan the wheel set', () => {
+    const params = createHookParams({ document: createDocument([]), stageRef: bigStage().ref });
+    const setPan = vi.fn();
+    const { result } = renderHook(() =>
+      useCanvasInteraction({
+        tool: 'select',
+        document: params.document,
+        documentId: params.documentId,
+        selectedNodeIds: [],
+        spaceHeld: false,
+        altHeld: false,
+        viewport: PLAIN_VIEWPORT,
+        readPan: () => ({ x: 50, y: 0 }),
+        stageRef: params.stageRef,
+        run: runThrough({ ...IGNORE_EFFECTS, onSetPan: setPan }),
+      }),
+    );
+    act(() => countedPress(result.current.press, { kind: 'canvas', surface: true }, { x: 100, y: 100 }, mouseDown(1, { shiftKey: false, altKey: false })));
+    act(() => pointerMove({ x: 110, y: 100 }, 4, NO_KEYS));
+    expect(setPan).toHaveBeenLastCalledWith({ x: 60, y: 0 });
   });
 
   // B9's context menu: a right button pressed during a gesture opens no menu

@@ -280,6 +280,9 @@ export function useCanvasViewport({
     [],
   );
 
+  /** The pan as set, a wheel's included, before the render that draws it. */
+  const getPan = useCallback(() => panRef.current, []);
+
   const stableToViewportPoint = useCallback(
     (point: Point) => toViewportPoint(point, zoomRef.current, panRef.current),
     [],
@@ -303,6 +306,7 @@ export function useCanvasViewport({
     altHeld: modifierKeys.altKey,
     centerPoint,
     fitCanvasToViewport,
+    getPan,
     pan,
     setPan,
     setZoomFromHud,

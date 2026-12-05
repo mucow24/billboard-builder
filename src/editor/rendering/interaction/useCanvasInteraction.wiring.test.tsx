@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { StrictMode, useLayoutEffect, useState, type RefObject } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { IGNORE_EFFECTS, leftDown, mouseDown, NO_KEYS, PLAIN_VIEWPORT, pointerMove, pointerUp, runThrough } from '../../../test/scenePress';
+import { IGNORE_EFFECTS, leftDown, mouseDown, NO_KEYS, PLAIN_VIEWPORT, pointerMove, pointerUp, runThrough, readPlainPan } from '../../../test/scenePress';
 import { toggleSelectionNode } from '../../core/selectionOps';
 import { createDefaultProjectDocument, createRectangleItem } from '../../document/documentDefaults';
 import type { CanvasTool, ProjectDocument } from '../../document/documentTypes';
@@ -66,6 +66,7 @@ function renderEditor(initialSelection: string[], tool: CanvasTool, wrapper: typ
         spaceHeld: false,
         altHeld: false,
         viewport: PLAIN_VIEWPORT,
+        readPan: readPlainPan,
         stageRef,
         run: runThrough({
           ...IGNORE_EFFECTS,
@@ -137,6 +138,7 @@ describe('the hook and step', () => {
         spaceHeld: false,
         altHeld: false,
         viewport: PLAIN_VIEWPORT,
+        readPan: readPlainPan,
         stageRef,
         run,
       }),
@@ -197,6 +199,7 @@ describe('context-changed', () => {
           spaceHeld: false,
           altHeld: false,
           viewport: { ...PLAIN_VIEWPORT, zoom },
+          readPan: readPlainPan,
           stageRef,
           run,
         });

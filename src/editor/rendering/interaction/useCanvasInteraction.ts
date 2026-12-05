@@ -36,6 +36,8 @@ export interface CanvasInteractionParams {
   altHeld: boolean;
   /** The viewport as drawn: its zoom, its pan and its size, which a zoom box stays inside. */
   viewport: GestureContext['viewport'];
+  /** The pan as set, a wheel's included, before the render that draws it: where a pan starts. */
+  readPan: () => Point;
   stageRef: React.RefObject<StageHandle | null>;
   /** Runs a gesture effect, in the effects' order, after the state is stored. */
   run: (effect: GestureEffect) => void;
@@ -71,6 +73,7 @@ export function useCanvasInteraction({
   spaceHeld,
   altHeld,
   viewport,
+  readPan,
   stageRef,
   run,
 }: CanvasInteractionParams): CanvasInteraction {
@@ -116,6 +119,10 @@ export function useCanvasInteraction({
     const ctx = inputsRef.current?.ctx;
     if (!ctx) return;
     const before = read().gesture;
+    // A pan starts from the pan as set, which a wheel in the same frame has
+    // changed before the render that draws it (as main's viewport hook did).
+    const drawn = inputsRef.current;
+    if (drawn) inputsRef.current = { ...drawn, ctx: { ...ctx, viewport: { ...ctx.viewport, pan: readPan() } } };
     dispatch({
       type: 'press',
       target,
@@ -125,6 +132,7 @@ export function useCanvasInteraction({
       newItemId: crypto.randomUUID(),
       serial: pointerRef.current.serial,
     });
+    inputsRef.current = drawn;
     // The pressing pointer (D-P), Pixi handing the pointerdown itself, and
     // its buttons: only a press that is the gesture's, so a second pointer's
     // press step ignores during a drag does not take the drag over.
@@ -137,7 +145,7 @@ export function useCanvasInteraction({
     if (read().gesture.kind === 'pan') {
       nativeEvent.preventDefault();
     }
-  }, [dispatch, read]);
+  }, [dispatch, read, readPan]);
 
   /** Where a window pointer event lands on the canvas, at this moment. */
   const place = () => {

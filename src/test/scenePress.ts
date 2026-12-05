@@ -75,6 +75,9 @@ export function runThrough(callbacks: EffectCallbacks): (effect: GestureEffect) 
 /** The viewport of the hook tests: no zoom or pan, and a 1280 by 720 viewport. */
 export const PLAIN_VIEWPORT = { zoom: 1, pan: { x: 0, y: 0 }, size: { width: 1280, height: 720 } };
 
+/** The hook's readPan when no wheel has moved the view since the render: the drawn pan. */
+export const readPlainPan = () => PLAIN_VIEWPORT.pan;
+
 /*
  * Presses as the scene reports them to the interaction hook (ScenePress, 4.5
  * (3a)): a target, the native event of its mousedown, and the viewport point.

@@ -3,7 +3,7 @@ import { useCallback, useRef, useState, type RefObject } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetEditorStore } from '../test/editorStore';
-import { countedPress, doubleClickThroughHook, IGNORE_EFFECTS, leftDown, NO_KEYS, PLAIN_VIEWPORT, pointerUp, runThrough } from '../test/scenePress';
+import { countedPress, doubleClickThroughHook, IGNORE_EFFECTS, leftDown, NO_KEYS, PLAIN_VIEWPORT, pointerUp, runThrough, readPlainPan } from '../test/scenePress';
 import type { PressTarget } from '../editor/rendering/interaction/gestureTypes';
 import { createDefaultProjectDocument, createImageItem, createRectangleItem } from '../editor/document/documentDefaults';
 import type { CanvasItem, ImageCanvasItem } from '../editor/document/documentTypes';
@@ -46,6 +46,7 @@ function useCropAndPopover(openAtMount: boolean) {
     spaceHeld: false,
     altHeld: false,
     viewport: PLAIN_VIEWPORT,
+    readPan: readPlainPan,
     stageRef,
     run: runThrough({ ...IGNORE_EFFECTS, onUpdateItem }),
   });

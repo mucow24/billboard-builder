@@ -3,7 +3,7 @@ import type { RefObject } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { resetEditorStore } from '../../../test/editorStore';
-import { doubleClickThroughHook, IGNORE_EFFECTS, PLAIN_VIEWPORT, runThrough } from '../../../test/scenePress';
+import { doubleClickThroughHook, IGNORE_EFFECTS, PLAIN_VIEWPORT, runThrough, readPlainPan } from '../../../test/scenePress';
 import { createDefaultProjectDocument, createImageItem } from '../../document/documentDefaults';
 import type { CanvasItem, ImageCanvasItem } from '../../document/documentTypes';
 import { useEditorStore } from '../../state/store';
@@ -26,6 +26,7 @@ function useHookOnTheStore() {
     spaceHeld: false,
     altHeld: false,
     viewport: PLAIN_VIEWPORT,
+    readPan: readPlainPan,
     stageRef,
     run: runThrough({
       ...IGNORE_EFFECTS,
