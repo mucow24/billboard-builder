@@ -876,6 +876,22 @@ describe('documentLibrary', () => {
         expect(capturePreview).not.toHaveBeenCalled();
         expect(result.current.state.previews).toEqual({});
       });
+
+      it('are not taken once another document is in the editor: the next save of this one takes one', async () => {
+        const { result } = libraryHarness();
+        const finish = holdLateFont();
+        addLateText();
+        expect(await save(result)).toBe(true);
+
+        await act(async () => {
+          await result.current.actions.newDocument();
+        });
+        await act(async () => finish());
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(capturePreview).not.toHaveBeenCalled();
+        expect(result.current.state.previews).toEqual({});
+        await expect(defaultDocumentLibraryService.loadPreviews()).resolves.toEqual({});
+      });
     });
   });
 
