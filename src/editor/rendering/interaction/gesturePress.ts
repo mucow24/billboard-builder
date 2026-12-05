@@ -26,7 +26,7 @@ import {
 import { createCreateSession, createGroupResizeSession, createGroupRotateSession, createPolygonEdgeInsertSession, createPolygonVertexSession, createResizeSession, createRotateSession } from './createSession';
 import { type InteractionSession } from './interactionSession';
 import { cyclesSelection, togglesSelection } from './modifiers';
-import { pairPress, type ItemPress } from './itemDoubleClick';
+import { DOUBLE_CLICK_MAX_POINTER_DELTA, DOUBLE_CLICK_MS, pairPress, type ItemPress } from './itemDoubleClick';
 import { getItemAABB } from './selectionGeometry';
 
 /*
@@ -55,9 +55,8 @@ const withoutPendingClick = (state: GestureState): GestureState =>
 const isItemLocked = (item: CanvasItem, ctx: GestureContext) => item.locked || hasLockedAncestor(ctx.document.nodes, item.id);
 
 // The second press of a group drill: the same group and item, the left button
-// both times, at most 500 ms and 6 px after the first.
-const DRILL_DOUBLE_CLICK_MS = 500;
-const DRILL_DOUBLE_CLICK_MAX_TRAVEL = 6;
+// both times, within the canvas's one double-click limit of the first
+// (decision 17: under 400 ms, at most 6 px).
 
 /** Whether a press on `itemId` of `groupId` completes the drill `last` began. */
 function completesDrill(last: DrillClick | null, groupId: string, itemId: string, event: PressEvent): boolean {
@@ -67,9 +66,9 @@ function completesDrill(last: DrillClick | null, groupId: string, itemId: string
       last.itemId === itemId &&
       last.button === 0 &&
       event.button === 0 &&
-      event.at.timeMs - last.timeMs <= DRILL_DOUBLE_CLICK_MS &&
+      event.at.timeMs - last.timeMs < DOUBLE_CLICK_MS &&
       Math.hypot(event.at.viewport.x - last.viewport.x, event.at.viewport.y - last.viewport.y) <=
-        DRILL_DOUBLE_CLICK_MAX_TRAVEL,
+        DOUBLE_CLICK_MAX_POINTER_DELTA,
   );
 }
 
