@@ -807,6 +807,45 @@ test.describe('editor image crop', () => {
     expect(after.fullImageItem.y).toBe(during.y);
   });
 
+  // The declared commit "Hand or Space over crop targets" (4.5): in crop
+  // mode, a drag on the picture with Space held pans the view, as Space does
+  // everywhere else, and the crop stays as it was. Before, crop mode's
+  // targets checked only the button and the drag moved the picture.
+  test('VP-13 in crop mode, a drag on the picture with Space held pans the view and leaves the crop alone', async ({
+    page,
+  }) => {
+    const image = createImageFixture({
+      id: 'space-pan-image',
+      name: 'Space Pan Image',
+      x: 280,
+      y: 320,
+      width: 480,
+      height: 270,
+      originalWidth: 480,
+      originalHeight: 270,
+      crop: { x: 0, y: 0, width: 480, height: 270 },
+    });
+    await openFreshEditor(page);
+    await uploadProject(page, createGroupedProjectDocument([image]), 'space-pan-crop.json');
+    await doubleClickItem(page, 'space-pan-image');
+    const before = await expectCropMode(page);
+    const viewportBefore = (await readState(page)).viewport;
+
+    const press = await canvasPointToPage(page, { x: 520, y: 455 });
+    await page.mouse.move(Math.round(press.x), Math.round(press.y));
+    await page.keyboard.down('Space');
+    await page.mouse.down();
+    await page.mouse.move(Math.round(press.x) + 120, Math.round(press.y) + 60, { steps: 8 });
+    await page.mouse.up();
+    await page.keyboard.up('Space');
+
+    const after = await expectCropMode(page);
+    const viewportAfter = (await readState(page)).viewport;
+    expect(viewportAfter.panX).toBeGreaterThan(viewportBefore.panX + 20);
+    expect(viewportAfter.panY).toBeGreaterThan(viewportBefore.panY + 10);
+    expect({ x: after.fullImageItem.x, y: after.fullImageItem.y }).toEqual({ x: before.fullImageItem.x, y: before.fullImageItem.y });
+  });
+
   test('IC-14 Escape in an inspector field stays with the field and keeps crop mode active', async ({
     page,
   }) => {

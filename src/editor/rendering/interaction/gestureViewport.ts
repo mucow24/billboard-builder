@@ -23,15 +23,16 @@ const MIDDLE_BUTTON = 1;
 
 const result = (state: GestureState, effects: GestureEffect[]): StepResult => ({ state, effects, consumed: false });
 
-/** The crop overlay's targets: today they check only the button, so the Hand tool, Space and Zoom leave them alone. */
+/** The crop overlay's targets: the Zoom tool leaves them to crop mode. */
 const isCropTarget = (target: PressTarget) =>
   target.kind === 'crop-frame-handle' || target.kind === 'crop-image-handle' || target.kind === 'crop-image';
 
 /**
- * The first press rule: a middle press pans whatever it lands on; the Hand
- * tool, or Space held with no session under way, pans from anything but a
- * crop target; the Zoom tool's left press starts a zoom box, and its other
- * buttons do nothing. Null: the press is not the viewport's.
+ * The first press rule: a middle press pans whatever it lands on, and so do
+ * the Hand tool and Space held with no session under way (crop mode's
+ * targets too, the declared commit "Hand or Space over crop targets"); the
+ * Zoom tool's left press starts a zoom box from anything but a crop target,
+ * and its other buttons do nothing. Null: the press is not the viewport's.
  */
 export function pressViewport(
   state: GestureState,
@@ -43,14 +44,11 @@ export function pressViewport(
 ): StepResult | null {
   const pan = (): StepResult =>
     result({ ...state, gesture: { kind: 'pan', start: at.viewport, startPan: ctx.viewport.pan } }, []);
-  if (button === MIDDLE_BUTTON) {
+  if (button === MIDDLE_BUTTON || ctx.tool === 'pan' || (ctx.spaceHeld && !isSession(state.gesture))) {
     return pan();
   }
   if (isCropTarget(target)) {
     return null;
-  }
-  if (ctx.tool === 'pan' || (ctx.spaceHeld && !isSession(state.gesture))) {
-    return pan();
   }
   if (ctx.tool === 'zoom') {
     if (button !== 0) {

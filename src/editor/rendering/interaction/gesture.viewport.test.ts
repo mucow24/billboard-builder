@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { createRectangleItem } from '../../document/documentDefaults';
-import type { CanvasTool } from '../../document/documentTypes';
+import { createImageItem, createRectangleItem } from '../../document/documentDefaults';
+import type { CanvasTool, ImageCanvasItem } from '../../document/documentTypes';
 import type { Point } from '../../geometry/transform2d';
 import { cancel, contextChanged, ctxOf, docOf, effectsOf, last, NEW_ITEM_ID, playPure } from '../../../test/gestureTable';
+import { startCropMode } from './cropDrag';
 import { IDLE_STATE } from './gesture';
 import type { GestureContext, GestureEvent, GestureState, PointerSample, PressTarget } from './gestureTypes';
 import { boxFromCorners } from './gestureViewport';
@@ -257,11 +258,34 @@ describe('step: the first press rule, under each tool', () => {
     }
   });
 
-  it('leaves a crop target to crop mode under the Hand tool, with Space held and under the Zoom tool', () => {
-    for (const ctx of [viewCtx('pan', false), viewCtx('select', true), viewCtx('zoom', false)]) {
-      expect(pressOn(ctx, { kind: 'crop-image' }, 0).state.gesture.kind).not.toBe('pan');
-      expect(pressOn(ctx, { kind: 'crop-image' }, 0).state.gesture.kind).not.toBe('zoom-box');
+  // The declared commit "Hand or Space over crop targets": crop mode's
+  // targets pan under the Hand tool and with Space held, as everything else
+  // does (before, they checked only the button). The Zoom tool still leaves
+  // them to crop mode.
+  it('pans from a crop target under the Hand tool and with Space held, and leaves it to crop mode under the Zoom tool', () => {
+    const cropTargets: PressTarget[] = [
+      { kind: 'crop-image' },
+      { kind: 'crop-frame-handle', handle: 'top-left' },
+      { kind: 'crop-image-handle', handle: 'rotater' },
+    ];
+    for (const target of cropTargets) {
+      for (const ctx of [viewCtx('pan', false), viewCtx('select', true)]) {
+        expect(pressOn(ctx, target, 0).state.gesture.kind).toBe('pan');
+      }
+      const zoomed = pressOn(viewCtx('zoom', false), target, 0).state.gesture.kind;
+      expect(zoomed).not.toBe('pan');
+      expect(zoomed).not.toBe('zoom-box');
     }
+  });
+
+  it('keeps crop mode as it is through a pan from its picture with Space held', () => {
+    const picture: ImageCanvasItem = { ...createImageItem({ src: 'data:,', mimeType: 'image/png', originalWidth: 400, originalHeight: 300 }), id: 'picture' };
+    const space = { ...viewCtx('select', true), document: docOf([picture]) };
+    const cropping: GestureState = { ...IDLE_STATE, crop: startCropMode(picture) };
+    const [panned] = playPure(space, [pressAt(space, { kind: 'crop-image' }, { x: 400, y: 200 }, 0, NO_MODIFIERS)], cropping);
+    expect(panned.state.gesture.kind).toBe('pan');
+    expect(panned.state.crop).toBe(cropping.crop);
+    expect(panned.effects).toEqual([]);
   });
 
   it('does not pan with Space held while a session is under way', () => {
