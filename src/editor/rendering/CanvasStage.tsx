@@ -221,8 +221,9 @@ export function CanvasStage({
     panKeyHeld: viewport.spacebarHeld,
   });
   // A Layers row under the pointer points out its node the same way (see
-  // resolveLayerHoverOutline). The pointer is over one or the other, never
-  // both: the canvas pointer's outline is null over the panel.
+  // resolveLayerHoverOutline). Over the panel the canvas pointer's outline
+  // is null, but it can be stale (see hoveredItemId): where both are set,
+  // the canvas pointer's wins.
   const layerHoverOutline = resolveLayerHoverOutline({
     hoveredNodeId: layersHoveredNodeId,
     renderedItems,
