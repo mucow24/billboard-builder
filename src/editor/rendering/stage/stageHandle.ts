@@ -7,9 +7,14 @@ import { fontOutlinesSettled } from '../../text/fontOutlines';
 import { configureZoomScaledFilters } from './filters/zoomScaledFilters';
 import type { StageHandle } from '../interaction/stageTypes';
 import { extractStraightAlphaCanvas } from './straightAlphaExtract';
+import { whenDocumentDrawn } from './drawnDocument';
+import { useEditorStore } from '../../state/store';
 
 /** A frame takes this long at most, for whoever waits for one: a hidden tab draws none. */
 const FRAME_TIMEOUT_MS = 100;
+
+const NOT_READY = 'The canvas is not ready.';
+const NOT_DRAWN = 'The canvas has not drawn the latest change yet. Try again in a moment.';
 
 /** Wait for `count` animation frames, or as long as they should take where none come. */
 async function nextFrames(count: number): Promise<void> {
@@ -56,19 +61,27 @@ export function createStageHandle(
     },
 
     async exportToDataURL({ x, y, contentWidth, contentHeight, pixelRatio, mimeType, afterChange }) {
+      // The scene may not have drawn a change made just before (B45): wait
+      // for it first, then for the images and outlines drawing it asked for.
+      if (!appRef.current?.getApplication()?.renderer) throw new Error(NOT_READY);
+      const editorDocument = () => useEditorStore.getState().editor.document;
+      if (!(await whenDocumentDrawn(editorDocument(), editorDocument))) throw new Error(NOT_DRAWN);
+
       // The outline of faked bold is drawn from the font's contours once they
       // have been read (`vectorTextOutline`), and by the browser's own stroke
       // until then: an export waits for the reading, and for the canvas to
       // have taken the outlines in. An image still loading draws a
       // placeholder box in its place (`imageStore`), so the export waits
-      // for those too, and for the canvas to have taken the images in.
+      // for those too, and for the canvas to have taken the images in. The
+      // same two frames follow what `afterChange` reports: images tried
+      // again just before, or fonts that arrived while the export waited (B43).
       const waitedForImages = await imagesSettled();
       const waitedForOutlines = await fontOutlinesSettled();
       if (waitedForImages || waitedForOutlines || afterChange) await nextFrames(2);
 
       const app = appRef.current?.getApplication();
       const exportContainer = exportContainerRef.current;
-      if (!app?.renderer || !exportContainer) throw new Error('The canvas is not ready.');
+      if (!app?.renderer || !exportContainer) throw new Error(NOT_READY);
 
       // The extract draws the export container at 1:1 with no viewport pan or
       // zoom, but Pixi places each filter's working area with the filtered
