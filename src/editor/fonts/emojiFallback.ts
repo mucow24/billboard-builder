@@ -73,12 +73,25 @@ export function textFontFamilies(family: string): string[] {
  * weight of its typeface, which its bold text is drawn in (see `boldWeight`),
  * and when the emoji fallback does. Text that is known to have no bold
  * (`hasBold` false) follows its own family alone, so that it is not drawn anew
- * for every other weight of its typeface that arrives.
+ * for every other weight of its typeface that arrives; text that cannot be
+ * drawn from the fallback (`usesEmojiFallback` false, see
+ * `mayUseEmojiFallback`) does not follow the fallback, which arrives in the
+ * background at every start.
  */
-export function getTextFontRegistrationCount(family: string, hasBold = true): number {
-  const fallback = isEmojiFallbackFamily(family) ? 0 : getFontRegistrationCount(EMOJI_FALLBACK_FAMILY);
+export function getTextFontRegistrationCount(family: string, hasBold = true, usesEmojiFallback = true): number {
+  const fallback =
+    usesEmojiFallback && !isEmojiFallbackFamily(family) ? getFontRegistrationCount(EMOJI_FALLBACK_FAMILY) : 0;
   const own = hasBold ? getTypefaceRegistrationCount(family) : getFontRegistrationCount(family);
   return own + fallback;
+}
+
+/**
+ * Whether any of `text` may be drawn from the emoji fallback: whether it has a
+ * character in the fallback's range once drawn (`drawnText`). Text with none,
+ * plain ASCII and markup tags, is drawn the same with or without the fallback.
+ */
+export function mayUseEmojiFallback(text: string): boolean {
+  return [...drawnText(text)].some(isInEmojiFallbackRange);
 }
 
 /**

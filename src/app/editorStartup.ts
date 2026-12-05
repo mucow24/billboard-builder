@@ -34,6 +34,8 @@ export interface EditorStartupDeps {
   onCanvasReady: () => void;
   /** Every bundled font has been registered or has failed to load. */
   onFontsReady: () => void;
+  /** Settles once the canvas's renderer has started (`whenRendererStarted`). */
+  rendererStarted: () => Promise<unknown>;
   /** True once this run has been abandoned; it then leaves the editor alone. */
   isCancelled: () => boolean;
 }
@@ -60,6 +62,13 @@ function collectTextFontFamilies(document: ProjectDocument): string[] {
   }
   return [...families];
 }
+
+/**
+ * How long the background fonts wait for the renderer at most, once the fonts
+ * the canvas waits for are in: where no renderer starts (no WebGL), they come
+ * anyway.
+ */
+export const RENDERER_WAIT_MS = 5000;
 
 /**
  * The bundled families the editor waits for: the ones the saved canvas, if any,
@@ -94,7 +103,10 @@ function collectFirstFontFamilies(savedCanvas: ProjectDocument | null): string[]
  *    been done, and autosaving any earlier would overwrite the saved canvas.
  * 4. Load the remaining bundled fonts in the background, each family becoming
  *    available as its files arrive, and report `onFontsReady`. Only then is it
- *    known which fonts are missing.
+ *    known which fonts are missing. They are asked for once the canvas's
+ *    renderer has started (`rendererStarted`), or `RENDERER_WAIT_MS` after the
+ *    first fonts are in if it has not, so that the renderer's code does not
+ *    share the network with them.
  *
  * A step that fails is logged and skipped: the editor still starts, without
  * whatever could not be read. A saved canvas that storage failed to read is
@@ -116,6 +128,8 @@ export async function runEditorStartup(deps: EditorStartupDeps): Promise<void> {
 
   const bundledFonts = deps.loadBundledFonts({
     first: collectFirstFontFamilies(savedCanvas),
+    othersAfter: () =>
+      Promise.race([deps.rendererStarted(), new Promise((resolve) => setTimeout(resolve, RENDERER_WAIT_MS))]),
     onFamilyLoaded: (fonts) => {
       if (deps.isCancelled()) {
         return;

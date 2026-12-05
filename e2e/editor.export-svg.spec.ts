@@ -308,6 +308,9 @@ test.describe('SVG export', () => {
   // `measureText`, so this lives in e2e.
   test('places text baselines so that the capitals are centred in the line box', async ({ page }) => {
     await openFreshEditor(page);
+    // Modernia is a background font, asked for once the renderer has started:
+    // exported before it is in, the SVG is refused for a font that did not load.
+    await waitForBundledFonts(page);
 
     // One line in a box of its own height, and one centred in a taller box.
     const oneLine = createTextFixture({

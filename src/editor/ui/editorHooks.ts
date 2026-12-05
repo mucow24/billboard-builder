@@ -71,8 +71,9 @@ export function useLayerCount() {
 export function useUnsavedChanges() {
   const document = useEditorStore((state) => state.editor.document);
   const savedDocument = useDocumentLibrarySession((session) => session.savedDocument);
+  const availableFonts = useEditorStore((state) => state.editor.session.availableFonts);
   return useMemo(() => {
-    const unsaved = hasUnsavedChanges(document, savedDocument);
+    const unsaved = hasUnsavedChanges(document, savedDocument, availableFonts);
     return { hasUnsavedChanges: unsaved, canRevert: unsaved && savedDocument !== null };
-  }, [document, savedDocument]);
+  }, [document, savedDocument, availableFonts]);
 }
