@@ -1,21 +1,12 @@
-import {
-  createEllipseItem,
-  createLineItem,
-  createNgonItem,
-  createPolygonItem,
-  createRectangleItem,
-  createTextItem,
-} from '../../document/documentDefaults';
 import type {
   CanvasItem,
-  CanvasTool,
   GuideLine,
   PolygonCanvasItem,
   PolygonVertex,
   SnapRect,
 } from '../../document/documentTypes';
 import { scaleItemStyle } from '../../document/itemStyleScale';
-import { polygonBounds, translatePolygonVertices } from '../../document/polygonVertices';
+import { polygonBounds } from '../../document/polygonVertices';
 import { translateItem } from '../../document/translateItem';
 import { scaleImageSourceTransform } from '../../geometry/imagePresentation';
 import { getItemAABB } from './selectionGeometry';
@@ -45,10 +36,6 @@ export interface InteractionItemPreview {
 }
 
 const ROTATE_HANDLE_OFFSET = 50;
-// Pointer travel (screen pixels) at or below this is a click, not a drag:
-// create tools drop the default-size item centered on the click instead of a
-// drag-sized one. Divide by the zoom to compare with canvas-unit travel.
-export const CREATE_CLICK_THRESHOLD = 4;
 
 /**
  * For a local edge at 90-degree-multiple rotations, returns the stage-space
@@ -76,7 +63,7 @@ function getStageEdgeInfo(
   return { stageValue: origin.x - localEdgeValue * sin, orientation: 'vertical', derivative: -sin };
 }
 
-function normalizeBounds(
+export function normalizeBounds(
   left: number,
   top: number,
   right: number,
@@ -90,7 +77,7 @@ function normalizeBounds(
   };
 }
 
-function rectFromBounds(bounds: {
+export function rectFromBounds(bounds: {
   left: number;
   top: number;
   right: number;
@@ -536,17 +523,27 @@ export function solveResizeSession({
   };
 }
 
+/** The angle step a Shift-rotation snaps to, counted from upright. */
+export const ROTATION_SNAP_STEP = 22.5;
+
+/**
+ * A Shift-rotation's angle: the nearest step from upright. One rule for a
+ * single item and a multi-selection's frame (decision 24, decided by Mike,
+ * 2026-12-04: "Standardize to 22.5 deg absolute").
+ */
+export const snapRotation = (degrees: number): number => Math.round(degrees / ROTATION_SNAP_STEP) * ROTATION_SNAP_STEP;
+
 export function solveRotateSession(
   item: CanvasItem,
   startPointer: Point,
   currentPointer: Point,
-  snapAbsolute = false
+  snapAbsolute: boolean
 ): InteractionItemPreview {
   const center = getCenter(item);
   const startAngle = Math.atan2(startPointer.y - center.y, startPointer.x - center.x);
   const nextAngle = Math.atan2(currentPointer.y - center.y, currentPointer.x - center.x);
   const rawRotation = item.rotation + ((nextAngle - startAngle) * 180) / Math.PI;
-  const nextRotation = snapAbsolute ? Math.round(rawRotation / 22.5) * 22.5 : rawRotation;
+  const nextRotation = snapAbsolute ? snapRotation(rawRotation) : rawRotation;
 
   if (item.kind === 'polygon') {
     // Polygons carry geometry in their vertex list (rotation stays 0), so a box
@@ -595,7 +592,7 @@ export function solvePolygonVertexSession({
   pointer,
   pointerOffset,
   snap,
-  lockNeighborIndex = null,
+  lockNeighborIndex,
 }: {
   item: PolygonCanvasItem;
   vertexIndex: number;
@@ -603,7 +600,8 @@ export function solvePolygonVertexSession({
   pointerOffset: Point;
   /** Null when snapping is off (Ctrl). */
   snap: Snap | null;
-  lockNeighborIndex?: number | null;
+  /** The neighbor a Shift-drag is locked onto, or null. */
+  lockNeighborIndex: number | null;
 }): InteractionItemPreview {
   const vertexCount = item.vertices.length;
   if (vertexIndex < 0 || vertexIndex >= vertexCount) {
@@ -621,145 +619,4 @@ export function solvePolygonVertexSession({
   const vertices = item.vertices.slice();
   vertices[vertexIndex] = snapped.point;
   return { item: withPolygonGeometry(item, vertices), guides: snapped.guides };
-}
-
-function centerDefaultItem<T extends CanvasItem>(item: T, pointer: Point): T {
-  if (item.kind === 'polygon') {
-    const bounds = polygonBounds(item.vertices);
-    return withPolygonGeometry(
-      item,
-      translatePolygonVertices(
-        item.vertices,
-        pointer.x - (bounds.x + bounds.width / 2),
-        pointer.y - (bounds.y + bounds.height / 2)
-      )
-    ) as T;
-  }
-
-  return {
-    ...item,
-    x: pointer.x - item.width / 2,
-    y: pointer.y - item.height / 2,
-  };
-}
-
-function finalizeCreatedItem<T extends CanvasItem>(item: T): T {
-  if (item.kind !== 'text') {
-    return item;
-  }
-
-  return {
-    ...item,
-    height: Math.max(item.height, measureWordWrappedTextHeight(item, item.width)),
-  };
-}
-
-export function isCreateTool(
-  tool: CanvasTool
-): tool is Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'> {
-  return (
-    tool === 'text' ||
-    tool === 'rectangle' ||
-    tool === 'ellipse' ||
-    tool === 'ngon' ||
-    tool === 'polygon' ||
-    tool === 'line'
-  );
-}
-
-export function buildCreatedItem(
-  tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>,
-  startPointer: Point,
-  currentPointer: Point,
-  /** The viewport zoom, so that the click threshold is in screen pixels. */
-  zoom = 1
-): CanvasItem {
-  const deltaX = currentPointer.x - startPointer.x;
-  const deltaY = currentPointer.y - startPointer.y;
-  const distance = Math.hypot(deltaX, deltaY);
-
-  if (distance <= CREATE_CLICK_THRESHOLD / zoom) {
-    switch (tool) {
-      case 'text':
-        return finalizeCreatedItem(centerDefaultItem(createTextItem(), startPointer));
-      case 'rectangle':
-        return centerDefaultItem(createRectangleItem(), startPointer);
-      case 'ellipse':
-        return centerDefaultItem(createEllipseItem(), startPointer);
-      case 'ngon':
-        return centerDefaultItem(createNgonItem(), startPointer);
-      case 'polygon':
-        return centerDefaultItem(createPolygonItem(), startPointer);
-      case 'line':
-        return centerDefaultItem(createLineItem(), startPointer);
-    }
-  }
-
-  if (tool === 'line') {
-    // A line is dragged out from its first vertex to its second.
-    return withPolygonGeometry(createLineItem(), [
-      { x: startPointer.x, y: startPointer.y },
-      { x: currentPointer.x, y: currentPointer.y },
-    ]);
-  }
-
-  const bounds = normalizeBounds(
-    startPointer.x,
-    startPointer.y,
-    currentPointer.x,
-    currentPointer.y
-  );
-  const rect = rectFromBounds(bounds);
-
-  switch (tool) {
-    case 'text':
-      return finalizeCreatedItem(createTextItem(rect));
-    case 'rectangle':
-      return createRectangleItem(rect);
-    case 'ellipse':
-      return createEllipseItem(rect);
-    case 'ngon':
-      return createNgonItem(rect);
-    case 'polygon':
-      // The factory turns the drag rect into a 4-vertex rectangle ring —
-      // massimo's "start from a square", sized by the drag.
-      return createPolygonItem(rect);
-  }
-}
-
-export function getCreatePreview(
-  tool: Extract<CanvasTool, 'text' | 'rectangle' | 'ellipse' | 'ngon' | 'polygon' | 'line'>,
-  startPointer: Point,
-  currentPointer: Point
-) {
-  if (tool === 'line') {
-    // A line is dragged out from its first vertex to its second.
-    return withPolygonGeometry(createLineItem(), [
-      { x: startPointer.x, y: startPointer.y },
-      { x: currentPointer.x, y: currentPointer.y },
-    ]);
-  }
-
-  const bounds = normalizeBounds(
-    startPointer.x,
-    startPointer.y,
-    currentPointer.x,
-    currentPointer.y
-  );
-  const rect = rectFromBounds(bounds);
-
-  switch (tool) {
-    case 'text':
-      return finalizeCreatedItem(createTextItem(rect));
-    case 'rectangle':
-      return createRectangleItem(rect);
-    case 'ellipse':
-      return createEllipseItem(rect);
-    case 'ngon':
-      return createNgonItem(rect);
-    case 'polygon':
-      // The factory turns the drag rect into a 4-vertex rectangle ring —
-      // massimo's "start from a square", sized by the drag.
-      return createPolygonItem(rect);
-  }
 }

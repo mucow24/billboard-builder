@@ -5,11 +5,10 @@ import {
   handlePointsForBox,
   RESIZE_HANDLE_NAMES,
   transformBoxCenter,
-  type ResizeHandle,
   type TransformBox,
   type TransformBoxHandle,
 } from '../../../geometry/handles';
-import type { Point } from '../../../geometry/transform2d';
+import type { ScenePress } from '../../interaction/gestureTypes';
 import { getCanvasOverlayMetrics, getHandleFreeCore } from './overlayGeometry';
 import { InteractiveHandle } from './InteractiveHandle';
 import { HANDLE_FILL, HANDLE_REACH_IN_RADII, SELECTION_STROKE } from './overlayStyle';
@@ -24,10 +23,9 @@ export interface TransformBoxOverlayProps {
   // The outline alone: no rotation line, no handles.
   outlineOnly: boolean;
   handlesInteractive: boolean;
-  passHandlePress: ((e: FederatedPointerEvent) => boolean) | null;
-  onResize: (handle: ResizeHandle, pointer: Point) => void;
-  onRotate: (pointer: Point) => void;
-  toCanvasPointer: (pointer: Point) => Point;
+  // Whose handles these are: one item's, or the selection's.
+  owner: { itemId: string } | 'selection';
+  onPress: ScenePress;
 }
 
 const HANDLE_NAMES: TransformBoxHandle[] = [...RESIZE_HANDLE_NAMES, 'rotater'];
@@ -44,10 +42,8 @@ export function TransformBoxOverlay({
   zoom,
   outlineOnly,
   handlesInteractive,
-  passHandlePress,
-  onResize,
-  onRotate,
-  toCanvasPointer,
+  owner,
+  onPress,
 }: TransformBoxOverlayProps) {
   const { fullHandleRadius, handleStrokeWidth, rotateHandleOffset, selectionStrokeWidth } =
     getCanvasOverlayMetrics(zoom);
@@ -104,26 +100,24 @@ export function TransformBoxOverlay({
     [handlePoints, selectionStrokeWidth],
   );
 
+  // Keyed on the owner's id: the owner object is built anew on every render.
+  const ownerId = owner === 'selection' ? null : owner.itemId;
   const handleMouseDownMap = useMemo(
     () =>
       Object.fromEntries(
         HANDLE_NAMES.map((name) => [
           name,
           (e: FederatedPointerEvent) => {
-            // Only a left press is the handle's: the middle button pans, and that is
-            // decided on the stage, which a stopped press never reaches.
-            if ((e.nativeEvent as MouseEvent).button !== 0) return;
             e.stopPropagation();
-            const canvasPointer = toCanvasPointer({ x: e.global.x, y: e.global.y });
-            if (name === 'rotater') {
-              onRotate(canvasPointer);
-            } else {
-              onResize(name, canvasPointer);
-            }
+            onPress(
+              { kind: 'handle', owner: ownerId === null ? 'selection' : { itemId: ownerId }, handle: name },
+              e.nativeEvent as MouseEvent,
+              { x: e.global.x, y: e.global.y },
+            );
           },
         ]),
       ) as Record<TransformBoxHandle, (e: FederatedPointerEvent) => void>,
-    [onResize, onRotate, toCanvasPointer],
+    [onPress, ownerId],
   );
 
   return (
@@ -149,7 +143,6 @@ export function TransformBoxOverlay({
               plusGlyph={false}
               freeCore={freeCore}
               interactive={handlesInteractive}
-              passPress={passHandlePress}
               rotation={rotation}
               onMouseDown={handleMouseDownMap[name]}
             />

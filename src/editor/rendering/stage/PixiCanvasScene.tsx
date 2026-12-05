@@ -1,33 +1,26 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Application, extend, type ApplicationRef } from '@pixi/react';
 import { Container, Graphics, Rectangle, Sprite, Text, TextureSource, TilingSprite } from 'pixi.js';
-import type { Container as PixiContainer, FederatedPointerEvent } from 'pixi.js';
+import type { FederatedPointerEvent, FederatedWheelEvent, Container as PixiContainer } from 'pixi.js';
 
 import type {
-  CanvasItem,
   CanvasTool,
-  GeneratorCanvasItem,
-  GuideLine,
   ProjectDocument,
 } from '../../document/documentTypes';
-import type { ResizeHandle } from '../../geometry/handles';
 import { localToStage, type Point } from '../../geometry/transform2d';
-import type { InteractionSession } from '../interaction/interactionSession';
-import type { RenderableCanvasItem } from '../interaction/renderAdapter';
-import type { StagePointerEvent, StageHandle } from '../interaction/stageTypes';
-import type { CropMode } from '../interaction/cropDrag';
-import { normalizePixiEvent } from './normalizePixiEvent';
+import type { ScenePress } from '../interaction/gestureTypes';
+import type { StageHandle } from '../interaction/stageTypes';
+import type { StageView } from '../interaction/stageView';
 import { createStageHandle } from './stageHandle';
 
 import { PixiImageCropContent, PixiImageCropOverlay } from './overlays/PixiImageCropOverlay';
 import { PixiItemLayer } from './items/PixiItemLayer';
-import type { ItemPressMode } from './items/PixiItemLayer';
 import { CHECKERBOARD_ALPHA, CHECKERBOARD_TILE_SCALE, getCheckerboardTile } from './checkerboardTile';
 import { useExportCapture } from './testHarness/exportCapture';
 import { useRendererStats } from './testHarness/rendererStats';
-import { trackPresses, type ItemPress } from './items/itemDoubleClick';
 import { useWheelKeptFromPage } from './viewport/keepWheelFromPage';
 import { useBubblePhaseHandler } from './useBubblePhaseHandler';
+import { isCanvasSurface } from './canvasSurface';
 import { PixiHoverOutline, PixiSelectionOverlay } from './overlays/PixiSelectionOverlay';
 import type { HoverOutline } from './overlays/hoverOutline';
 import { BACKDROP_SIZE, CANVAS_SURFACE_FILL } from './renderConstants';
@@ -49,77 +42,31 @@ interface PixiCanvasSceneProps {
   activeTool: CanvasTool;
   /** Optional callback fired once Pixi `<Application>` has finished init. */
   onRendererReady?: () => void;
-  beginCropFullResize: (handle: ResizeHandle, pointer: Point) => void;
-  beginCropFullRotate: (pointer: Point) => void;
-  beginCropPan: (pointer: Point) => void;
-  beginCropResize: (handle: ResizeHandle, pointer: Point) => void;
-  beginGroupResize: (handle: ResizeHandle, pointer: Point) => void;
-  beginGroupRotate: (pointer: Point) => void;
-  beginPolygonVertexHandle: (
-    item: Extract<CanvasItem, { kind: 'polygon' }>,
-    vertexIndex: number,
-    pointer: Point,
-  ) => void;
-  beginPolygonEdgeInsert: (
-    item: Extract<CanvasItem, { kind: 'polygon' }>,
-    edgeIndex: number,
-    pointer: Point,
-  ) => void;
   selectedPolygonVertexIndex: number | null;
-  beginResize: (
-    item: Exclude<CanvasItem, GeneratorCanvasItem>,
-    handle: ResizeHandle,
-    pointer: Point,
-  ) => void;
-  beginRotate: (
-    item: Exclude<CanvasItem, GeneratorCanvasItem>,
-    pointer: Point,
-  ) => void;
-  commitCropSession: () => boolean;
-  cropMode: CropMode | null;
+  /** The gesture machine's view: the items as drawn, the session, crop mode and the guides. */
+  view: StageView;
   document: ProjectDocument;
   groupOverlayFrame: {
     bounds: { x: number; y: number; width: number; height: number };
     rotation: number;
   } | null;
-  guides: GuideLine[];
-  handleItemDoubleClick: (item: CanvasItem) => void;
   /** Outline of what a click at the pointer would select, or null for none. */
   hoverOutline: HoverOutline | null;
   onItemHoverChange: (itemId: string, hovering: boolean, pointerTarget?: EventTarget | null) => void;
-  handleItemPointerDown: (
-    item: CanvasItem,
-    selectionNodeId: string,
-    pointer: Point,
-    shiftKey: boolean,
-    nativeEvent?: MouseEvent,
-  ) => void;
-  onStageMouseDown: (event: StagePointerEvent) => void;
-  /** What a press on an item is for, as the editor is now (see ItemPressMode). */
-  readItemPressMode: () => ItemPressMode;
   /**
-   * Whether a press on a selection handle is the handle's, as the editor is
-   * now: not while the Hand or Zoom tool is on, or Space is held with no
-   * gesture under way.
+   * Every press on the scene: on an item, a handle, crop mode's controls or
+   * the canvas. The gesture machine decides what it is for, as the editor is
+   * now, not as the scene last rendered it (see useLatestCallbacks).
    */
-  readHandlesTakePress: () => boolean;
+  onPress: ScenePress;
   onStageMouseLeave: () => void;
-  onStageMouseMove: (event: StagePointerEvent) => void;
-  onStageMouseUp: (event: StagePointerEvent) => void;
-  onStageWheel: (event: StagePointerEvent) => void;
-  renderedItems: RenderableCanvasItem[];
-  renderedSelectedItems: RenderableCanvasItem[];
-  selectedRenderedItem: RenderableCanvasItem | null;
-  /** Draw the selection as outlines only: it is locked, or a marquee is still selecting it. */
-  hideTransformHandles: boolean;
+  /** A wheel over the stage: the browser's event and Pixi's viewport point. */
+  onStageWheel: (nativeEvent: WheelEvent, viewportPoint: Point) => void;
   /** Blur and darken the items outside the canvas (canvas focus). */
   showFocusVeil?: boolean;
-  session: InteractionSession | null;
   showGroupSelection: boolean;
   size: { width: number; height: number };
   spacebarHeld: boolean;
-  startPanDrag: (pointer: Point) => void;
-  toCanvasPointer: (pointer: Point) => Point;
   viewportPan: { x: number; y: number };
   zoom: number;
   /** The zoom that text, SVG images and generators are rasterised for (see `useSettledZoom`). */
@@ -133,44 +80,19 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
     {
       activeTool,
       onRendererReady,
-      beginCropFullResize,
-      beginCropFullRotate,
-      beginCropPan,
-      beginCropResize,
-      beginGroupResize,
-      beginGroupRotate,
-      beginPolygonVertexHandle,
-      beginPolygonEdgeInsert,
       selectedPolygonVertexIndex,
-      beginResize,
-      beginRotate,
-      commitCropSession,
-      cropMode,
+      view,
       document: doc,
       groupOverlayFrame,
-      guides,
-      handleItemDoubleClick,
-      handleItemPointerDown,
       hoverOutline,
       onItemHoverChange,
-      onStageMouseDown,
-      readItemPressMode,
-      readHandlesTakePress,
+      onPress,
       onStageMouseLeave,
-      onStageMouseMove,
-      onStageMouseUp,
       onStageWheel,
-      renderedItems,
-      renderedSelectedItems,
-      selectedRenderedItem,
-      hideTransformHandles,
-      session,
       showFocusVeil = false,
       showGroupSelection,
       size,
       spacebarHeld,
-      startPanDrag,
-      toCanvasPointer,
       viewportPan,
       zoom,
       rasterZoom,
@@ -178,6 +100,7 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
     },
     ref,
   ) {
+    const { cropMode, guides, renderedItems, renderedSelectedItems, selectedRenderedItem, hideTransformHandles, session } = view;
     const appRef = useRef<ApplicationRef>(null);
     const exportContainerRef = useRef<PixiContainer>(null);
     const [rendererReady, setRendererReady] = useState(false);
@@ -197,50 +120,38 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
       }
     }, [size.width, size.height, devicePixelRatio, rendererReady]);
 
-    // --- Double-clicks ---------------------------------------------------------
-    // PixiJS federated events have no dblclick, so the item layer and the crop
-    // overlay pair presses themselves (see itemDoubleClick.ts). One record for
-    // both: the last press that may still be the first half of a double-click,
-    // and how many presses the page has seen.
-    const lastClickRef = useRef<ItemPress | null>(null);
-    const pressSerialRef = useRef(0);
-    useEffect(() => trackPresses(window, lastClickRef, pressSerialRef), []);
     useWheelKeptFromPage(appRef, rendererReady);
 
     // --- Federated event wrappers (see `useBubblePhaseHandler`) -------------
-    const handleMouseDown = useBubblePhaseHandler(onStageMouseDown);
-    const handleMouseMove = useBubblePhaseHandler(onStageMouseMove);
-    const handleMouseUp = useBubblePhaseHandler(onStageMouseUp);
-    const handleWheel = useBubblePhaseHandler(onStageWheel);
-    // A press on an item under another tool than Select is the canvas's:
-    // the stage handler gets it as a press on the canvas surface.
-    const handleItemCanvasPress = useCallback(
-      (e: FederatedPointerEvent) => onStageMouseDown({ ...normalizePixiEvent(e), isCanvasSurface: true }),
-      [onStageMouseDown],
+    // A press that reaches the root landed on no item, handle or crop
+    // control (each of those keeps its press from the stage): a press on the
+    // canvas, on its surface or on nothing the stage names.
+    const pressCanvas = useCallback(
+      (event: FederatedPointerEvent) =>
+        onPress({ kind: 'canvas', surface: isCanvasSurface(event) }, event.nativeEvent as MouseEvent, { x: event.global.x, y: event.global.y }),
+      [onPress],
     );
+    const handleMouseDown = useBubblePhaseHandler(pressCanvas);
+    // Moves and releases reach the gesture machine from the window (the
+    // interaction hook's one event source), not from the scene.
+    const wheel = useCallback(
+      (event: FederatedWheelEvent) =>
+        onStageWheel(event.nativeEvent as WheelEvent, { x: event.global.x, y: event.global.y }),
+      [onStageWheel],
+    );
+    const handleWheel = useBubblePhaseHandler(wheel);
     const handleMouseLeave = useCallback(
       () => onStageMouseLeave(),
       [onStageMouseLeave],
     );
 
-    // A press on a selection handle pans or zooms instead of transforming
-    // while the Hand or Zoom tool is active, or Space is held with no gesture
-    // under way (as `isPanGesture` decides for presses elsewhere). That is
-    // decided when the press comes (readHandlesTakePress): this render's
-    // answer would lag behind a tool change or a press of Space, so it only
-    // picks the handles' cursor. A middle press pans whatever the tool: the
-    // handles pass it on themselves.
+    // Whether the handles show their own cursors: not while the Hand or Zoom
+    // tool is active, or Space is held with no gesture under way. This
+    // render's answer would lag behind a tool change or a press of Space, so
+    // it only picks the cursor: what a press on a handle is for, the gesture
+    // machine decides when it comes.
     const handlesInteractive =
       activeTool !== 'pan' && activeTool !== 'zoom' && !(spacebarHeld && !session);
-    const passHandlePress = useCallback(
-      (e: FederatedPointerEvent) => {
-        if (readHandlesTakePress()) return false;
-        e.stopPropagation();
-        onStageMouseDown(normalizePixiEvent(e));
-        return true;
-      },
-      [onStageMouseDown, readHandlesTakePress],
-    );
 
     // --- Filter cropped item out of normal rendering -----------------------
     const sceneItems = cropMode
@@ -426,8 +337,6 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
           hitArea={hitArea}
           cursor="inherit"
           onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
           onWheel={handleWheel}
           onMouseLeave={handleMouseLeave}
         >
@@ -456,18 +365,11 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
                   canvasWidth={canvasWidth}
                   canvasHeight={canvasHeight}
                   items={sceneItems}
-                  onItemPointerDown={handleItemPointerDown}
-                  onItemDoubleClick={handleItemDoubleClick}
-                  onCanvasPress={handleItemCanvasPress}
-                  readItemPressMode={readItemPressMode}
+                  onPress={onPress}
                   onItemHoverChange={onItemHoverChange}
-                  startPanDrag={startPanDrag}
-                  toCanvasPointer={toCanvasPointer}
                   zoom={zoom}
                   rasterZoom={rasterZoom}
                   devicePixelRatio={devicePixelRatio}
-                  lastClickRef={lastClickRef}
-                  pressSerialRef={pressSerialRef}
                 />
               </pixiContainer>
               {/* The image being cropped is content too; its controls are not. */}
@@ -500,16 +402,9 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
             {/* Crop overlay (replaces selection overlay when active) */}
             {cropMode ? (
               <PixiImageCropOverlay
-                beginCropFullResize={beginCropFullResize}
-                beginCropFullRotate={beginCropFullRotate}
-                beginCropPan={beginCropPan}
-                beginCropResize={beginCropResize}
-                commitCropSession={commitCropSession}
                 fullImageItem={cropMode.fullImageItem}
-                lastClickRef={lastClickRef}
-                pressSerialRef={pressSerialRef}
+                onPress={onPress}
                 previewItem={cropMode.previewItem}
-                toCanvasPointer={toCanvasPointer}
                 zoom={zoom}
               />
             ) : (
@@ -519,17 +414,10 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
                 showGroupSelection={showGroupSelection}
                 hideTransformHandles={hideTransformHandles}
                 handlesInteractive={handlesInteractive}
-                passHandlePress={passHandlePress}
                 groupOverlayFrame={groupOverlayFrame}
                 zoom={zoom}
-                beginResize={beginResize}
-                beginRotate={beginRotate}
-                beginGroupResize={beginGroupResize}
-                beginGroupRotate={beginGroupRotate}
-                beginPolygonVertexHandle={beginPolygonVertexHandle}
-                beginPolygonEdgeInsert={beginPolygonEdgeInsert}
+                onPress={onPress}
                 selectedPolygonVertexIndex={selectedPolygonVertexIndex}
-                toCanvasPointer={toCanvasPointer}
               />
             )}
           </pixiContainer>

@@ -44,9 +44,7 @@ export const appDebt = [];
 
 // Files outside src/editor/rendering/stage that still import Pixi, relative to
 // the repository root. The list may only shrink, as above.
-export const pixiDebt = [
-  'src/editor/text/textMeasurement.test.ts', // Stays: compares the line breaker with Pixi's wordWrap, which wraps the canvas's plain text.
-];
+export const pixiDebt = [];
 
 export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
 
@@ -59,7 +57,7 @@ export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
 export const documentListenerDebt = [
   'src/app/useCanvasPersistence.ts', // Stays: visibilitychange is fired only at the document.
   'src/app/editorShortcuts.ts', // Stays: the canvas shortcuts' own listener, installed once (B6).
-  'src/editor/rendering/interaction/useCropSession.ts', // TEMPORARY until E8: useCropSession goes into the interaction machine.
+  'src/editor/rendering/interaction/useCanvasInteraction.ts', // Stays (decision D1 of PR 13b): crop mode's Escape, one capture-phase listener for the hook's life, must run before the canvas shortcuts' bubble-phase one (editorShortcuts.ts) so a consumed Escape stops the app's own.
   'src/editor/ui/inspector/useListReorder.ts', // Stays: Escape cancels a row drag, which is no popover.
   'src/editor/ui/useModalDialog.ts', // Stays: a modal dialog's Escape and focus, from outside the dialog too.
 ];
@@ -85,7 +83,7 @@ export const windowCaptureListenerDebt = [
   'src/editor/state/useHistoryInteraction.ts', // Stays: a slider or wheel drag ends its undo step wherever the pointer is let go, even where a handler stops the release.
   'src/editor/rendering/stage/testHarness/canvasTestApi.ts', // Stays, test only: mirrors held modifiers and buttons for the in-page test API, which only the test harness mounts (under __BB_TEST_HARNESS__).
   'src/editor/rendering/stage/testHarness/TestHarness.tsx', // Stays, test only: notes the node a press lands on before the scene handles it; mounted only under __BB_TEST_HARNESS__.
-  'src/editor/rendering/interaction/useCanvasInteractionSession.ts', // TEMPORARY until E8 (added 2026-12-04): a canvas gesture's release or lost release outside the canvas, which the gesture machine takes over.
+  'src/editor/rendering/interaction/useCanvasInteraction.ts', // Stays (decision D2 of PR 13b): the press counter (press.serial) must see a press before Pixi does, and the click the browser derives from the release that ended a gesture must be stopped before the control under it hears it (B37). Its pointer listeners are bubble-phase: nothing in src stops a pointermove, pointerup or pointercancel before the window.
 ];
 
 // The third argument as `true`, as `{ capture: true }`, or as `{ capture }`
@@ -164,6 +162,8 @@ const testFiles = ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.mjs'];
 export const sizeLimits = [
   { files: ['src/editor/ui/**/*.{ts,tsx}'], ignores: testFiles, max: 300 },
   { files: ['src/editor/rendering/stage/**/*.{ts,tsx}'], ignores: testFiles, max: 500 },
+  // PR 13b's 5.1: the gesture machine and the geometry it reads (call 8).
+  { files: ['src/editor/rendering/interaction/**/*.{ts,tsx}', 'src/editor/geometry/**/*.{ts,tsx}'], ignores: testFiles, max: 600 },
   { files: testFiles, max: 1200 },
 ];
 
@@ -172,23 +172,21 @@ export const sizeLimits = [
 // splits or deletes it. The list may only shrink: src/test/lintGuards.test.ts
 // fails when a listed file no longer exceeds its limit, so the step that
 // brings a file under removes its entry.
-export const sizeDebt = [
-  'src/editor/rendering/interaction/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.
-];
+export const sizeDebt = [];
 
 // The directories where no parameter, destructured field or member is
 // optional or defaulted, each from the step of the plan to A that created or
-// rewrote it: geometry and the stage's overlays from E4 (the files E4 wrote: the
-// overlays 4.1 moved in beside them come under it when S4 rewrites them); crop mode's geometry
-// from E5, which moved snapping into geometry and rewrote crop's snapping, until
-// the rule covers the whole of interaction/.
+// rewrote it: geometry and the stage's overlays from E4 (the whole overlays
+// folder since PR 13b's 5.3, which found hoverOutline.ts and
+// overlayGeometry.ts already compliant, D6); the
+// whole of interaction/, tests included, from PR 13b's 5.1 (the gesture
+// machine's files from the commits that created them, E6 to 4.5); and the
+// table tests' press helpers in src/test.
 export const requiredParameterDirectories = [
   'src/editor/geometry/**/*.{ts,tsx}',
-  'src/editor/rendering/stage/overlays/{InteractiveHandle.tsx,TransformBoxOverlay.tsx,overlayStyle.ts}',
-  'src/editor/rendering/interaction/imageCropGeometry.ts',
-  // E6 onwards: each new file of the gesture machine, from the commit that creates it.
-  'src/editor/rendering/interaction/modifiers.ts',
-  'src/editor/rendering/interaction/cropDrag.ts',
+  'src/editor/rendering/stage/overlays/**/*.{ts,tsx}',
+  'src/editor/rendering/interaction/**/*.{ts,tsx}',
+  'src/test/{gestureTable,scenePress}.ts',
 ];
 
 const requiredParameterMessage =
@@ -297,8 +295,8 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      // useCanvasTexture and useCanvasImage take a callback and its deps as useMemo does.
-      'react-hooks/exhaustive-deps': ['warn', { additionalHooks: '^(useCanvasTexture|useCanvasImage)$' }],
+      // useCanvasTexture, useCanvasImage and useOwned take a callback and its deps as useMemo does.
+      'react-hooks/exhaustive-deps': ['warn', { additionalHooks: '^(useCanvasTexture|useCanvasImage|useOwned)$' }],
       'react-refresh/only-export-components': [
         'warn',
         { allowConstantExport: true },
@@ -367,7 +365,7 @@ export default tseslint.config(
     // above: the test hygiene, and for files that are not tests the
     // document-listener and window-capture bans.
     files: requiredParameterDirectories,
-    ignores: ['src/**/*.test.{ts,tsx}'],
+    ignores: ['src/**/*.test.{ts,tsx}', ...documentListenerDebt, ...windowCaptureListenerDebt],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -378,6 +376,19 @@ export default tseslint.config(
       ],
     },
   },
+  // A file of the two listener lists under the rule (4.5's hook) keeps the
+  // ban its entries do not excuse: each block matches a listed path only
+  // where it lies under one of the rule's globs (an inner list means all).
+  ...[
+    { paths: documentListenerDebt.filter((path) => !windowCaptureListenerDebt.includes(path)), bans: windowCaptureListenerBan },
+    { paths: windowCaptureListenerDebt.filter((path) => !documentListenerDebt.includes(path)), bans: documentListenerBan },
+    { paths: documentListenerDebt.filter((path) => windowCaptureListenerDebt.includes(path)), bans: [] },
+  ].filter(({ paths }) => paths.length > 0).map(({ paths, bans }) => ({
+    files: paths.flatMap((path) => requiredParameterDirectories.map((directory) => [directory, path])),
+    rules: {
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...bans, ...requiredParameterGuards],
+    },
+  })),
   {
     // The tests in those directories: an inner list of globs means all of them.
     files: requiredParameterDirectories.map((directory) => [directory, 'src/**/*.test.{ts,tsx}']),

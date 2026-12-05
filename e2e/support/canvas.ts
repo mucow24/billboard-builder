@@ -144,7 +144,7 @@ export async function doubleClickItem(page: Page, id: string, opts: ClickOpts = 
     },
     { id, opts },
   );
-  // The editor resets lastClickRef on double-click. Clear our tracked entry
+  // The editor uses up its press record (lastItemPress) on a double-click. Clear our tracked entry
   // so the next clickItem() doesn't wait unnecessarily.
   lastItemClickAt.get(page)?.delete(id);
 }

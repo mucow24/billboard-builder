@@ -3,11 +3,12 @@ import type { RefObject } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { resetEditorStore } from '../../../test/editorStore';
+import { doubleClickThroughHook, IGNORE_EFFECTS, PLAIN_VIEWPORT, runThrough, readPlainPan } from '../../../test/scenePress';
 import { createDefaultProjectDocument, createImageItem } from '../../document/documentDefaults';
 import type { CanvasItem, ImageCanvasItem } from '../../document/documentTypes';
 import { useEditorStore } from '../../state/store';
 import type { StageHandle } from './stageTypes';
-import { useCanvasInteractionSession } from './useCanvasInteractionSession';
+import { useCanvasInteraction } from './useCanvasInteraction';
 
 // Entering crop mode and leaving it with Escape read no stage.
 const stageRef: RefObject<StageHandle | null> = { current: null };
@@ -17,17 +18,20 @@ function useHookOnTheStore() {
   const document = useEditorStore((state) => state.editor.document);
   const selectedNodeIds = useEditorStore((state) => state.editor.session.selectedNodeIds);
   const dispatch = useEditorStore((state) => state.dispatch);
-  return useCanvasInteractionSession({
-    activeTool: 'select',
+  return useCanvasInteraction({
+    tool: 'select',
     document,
+    documentId: 'document',
     selectedNodeIds,
-    onGuidesChange: () => {},
-    onSelectNode: () => {},
-    onSelectNodes: () => {},
-    onUpdateItem: (itemId: string, changes: Partial<CanvasItem>) => dispatch({ type: 'update_node', itemId, changes }),
-    onAddItem: () => {},
-    onSetActiveTool: () => {},
+    spaceHeld: false,
+    altHeld: false,
+    viewport: PLAIN_VIEWPORT,
+    readPan: readPlainPan,
     stageRef,
+    run: runThrough({
+      ...IGNORE_EFFECTS,
+      onUpdateItem: (itemId: string, changes: Partial<CanvasItem>) => dispatch({ type: 'update_node', itemId, changes }),
+    }),
   });
 }
 
@@ -53,10 +57,8 @@ describe('Escape in crop mode and the undo stack', () => {
 
   function enterCropMode() {
     const hook = renderHook(() => useHookOnTheStore());
-    act(() => {
-      hook.result.current.handleItemDoubleClick(theImage());
-    });
-    expect(hook.result.current.cropMode?.itemId).toBe('picture');
+    doubleClickThroughHook(() => hook.result.current.press, { kind: 'item', itemId: theImage().id, nodeId: theImage().id }, { x: 50, y: 50 });
+    expect(hook.result.current.view.cropMode?.itemId).toBe('picture');
     return hook;
   }
 
@@ -66,7 +68,7 @@ describe('Escape in crop mode and the undo stack', () => {
 
     pressEscape();
 
-    expect(result.current.cropMode).toBeNull();
+    expect(result.current.view.cropMode).toBeNull();
     const after = useEditorStore.getState().editor;
     expect(after.history).toEqual(before.history);
     expect(after.document).toBe(before.document);
@@ -101,7 +103,7 @@ describe('Escape in crop mode and the undo stack', () => {
 
     pressEscape();
 
-    expect(result.current.cropMode).toBeNull();
+    expect(result.current.view.cropMode).toBeNull();
     const after = useEditorStore.getState().editor;
     expect(after.history).toEqual(before.history);
     expect(after.document).toBe(before.document);

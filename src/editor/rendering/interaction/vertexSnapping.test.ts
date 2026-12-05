@@ -26,6 +26,7 @@ describe('snapPolygonVertex', () => {
       vertexIndex: 1,
       point: { x: 303, y: 298 },
       snap: null,
+      lockNeighborIndex: null,
     });
     expect(result).toEqual({ point: { x: 303, y: 298 }, guides: [] });
   });
@@ -38,11 +39,11 @@ describe('snapPolygonVertex', () => {
       { x: 700, y: 420 },
     ];
     // Vertex 3's only neighbor is vertex 2; vertex 0 lends its y, vertex 1 its x.
-    const byY = snapPolygonVertex({ vertices, closed: false, vertexIndex: 3, point: { x: 760, y: 104 }, snap: ownOnly });
+    const byY = snapPolygonVertex({ vertices, closed: false, vertexIndex: 3, point: { x: 760, y: 104 }, snap: ownOnly , lockNeighborIndex: null });
     expect(byY.point).toEqual({ x: 760, y: 100 });
     expect(byY.guides).toEqual([{ orientation: 'horizontal', position: 100 }]);
 
-    const byX = snapPolygonVertex({ vertices, closed: false, vertexIndex: 3, point: { x: 296, y: 520 }, snap: ownOnly });
+    const byX = snapPolygonVertex({ vertices, closed: false, vertexIndex: 3, point: { x: 296, y: 520 }, snap: ownOnly , lockNeighborIndex: null });
     expect(byX.point).toEqual({ x: 300, y: 520 });
     expect(byX.guides).toEqual([{ orientation: 'vertical', position: 300 }]);
   });
@@ -54,6 +55,7 @@ describe('snapPolygonVertex', () => {
       vertexIndex: 1,
       point: { x: 104, y: 295 },
       snap: { candidates: { vertical: [110], horizontal: [] }, threshold: 8 },
+      lockNeighborIndex: null,
     });
     expect(result.point).toEqual({ x: 100, y: 300 });
     expect(result.guides).toEqual(
@@ -71,7 +73,7 @@ describe('snapPolygonVertex', () => {
       { x: 420, y: 90 },
     ];
     // (300,200) continues the edge from vertex 0 to vertex 1; the pointer is 4.5 off it.
-    const result = snapPolygonVertex({ vertices, closed: false, vertexIndex: 2, point: { x: 302, y: 196 }, snap: ownOnly });
+    const result = snapPolygonVertex({ vertices, closed: false, vertexIndex: 2, point: { x: 302, y: 196 }, snap: ownOnly , lockNeighborIndex: null });
     expectPoint(result.point, { x: 300, y: 200 });
     expect(result.guides).toHaveLength(1);
     expect(result.guides[0].frame?.origin).toEqual({ x: 200, y: 150 });
@@ -85,7 +87,7 @@ describe('snapPolygonVertex', () => {
       { x: 420, y: 90 },
     ];
     // On the same line, but between vertex 0 and vertex 1.
-    const result = snapPolygonVertex({ vertices, closed: false, vertexIndex: 2, point: { x: 162, y: 126 }, snap: ownOnly });
+    const result = snapPolygonVertex({ vertices, closed: false, vertexIndex: 2, point: { x: 162, y: 126 }, snap: ownOnly , lockNeighborIndex: null });
     expect(result.point).toEqual({ x: 162, y: 126 });
   });
 
@@ -96,7 +98,7 @@ describe('snapPolygonVertex', () => {
       { x: 300, y: 200 },
       { x: 100, y: 400 },
     ];
-    const result = snapPolygonVertex({ vertices, closed: true, vertexIndex: 1, point: { x: 202, y: 146 }, snap: ownOnly });
+    const result = snapPolygonVertex({ vertices, closed: true, vertexIndex: 1, point: { x: 202, y: 146 }, snap: ownOnly , lockNeighborIndex: null });
     expectPoint(result.point, { x: 200, y: 150 });
     expect(result.guides).toHaveLength(1);
   });
@@ -108,7 +110,7 @@ describe('snapPolygonVertex', () => {
       { x: 420, y: 90 },
     ];
     // (150,250) is square to the edge from vertex 0 to vertex 1, at vertex 1.
-    const result = snapPolygonVertex({ vertices, closed: false, vertexIndex: 2, point: { x: 154, y: 252 }, snap: ownOnly });
+    const result = snapPolygonVertex({ vertices, closed: false, vertexIndex: 2, point: { x: 154, y: 252 }, snap: ownOnly , lockNeighborIndex: null });
     expectPoint(result.point, { x: 150, y: 250 });
     const edge = { x: 200 - 100, y: 150 - 100 };
     const moved = { x: result.point.x - 200, y: result.point.y - 150 };
@@ -123,7 +125,7 @@ describe('snapPolygonVertex', () => {
       { x: 300, y: 100 },
     ];
     // (260,180) sees the two neighbors at a right angle; the pointer is 5 past it.
-    const result = snapPolygonVertex({ vertices, closed: false, vertexIndex: 1, point: { x: 263, y: 184 }, snap: ownOnly });
+    const result = snapPolygonVertex({ vertices, closed: false, vertexIndex: 1, point: { x: 263, y: 184 }, snap: ownOnly , lockNeighborIndex: null });
     expectPoint(result.point, { x: 260, y: 180 });
     const toPrev = { x: 100 - result.point.x, y: 100 - result.point.y };
     const toNext = { x: 300 - result.point.x, y: 100 - result.point.y };
@@ -145,6 +147,7 @@ describe('snapPolygonVertex', () => {
       vertexIndex: 2,
       point: { x: 305, y: 205 },
       snap: { candidates: { vertical: [], horizontal: [203] }, threshold: 8 },
+      lockNeighborIndex: null,
     });
     expect(result.point.y).toBe(203);
     expect(result.point.x).toBeCloseTo(306, 6);

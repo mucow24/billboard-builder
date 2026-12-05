@@ -7,6 +7,9 @@ import { getErrorMessage } from '../editor/actions/errorUtils';
  */
 const BENIGN_ERRORS = [/^ResizeObserver loop/];
 
+/** A dynamic import that failed, in the words of Chromium, WebKit and Firefox. */
+const FAILED_IMPORT = /dynamically imported module|Importing a module script failed/;
+
 function describe(error: unknown, fallback: string): string {
   return typeof error === 'string' && error.length > 0 ? error : getErrorMessage(error, fallback);
 }
@@ -18,7 +21,8 @@ function describe(error: unknown, fallback: string): string {
  *   drawing loop, which stops after one) sets `uncaughtError`, shown with
  *   Save to JSON and Reload until the page reloads: the canvas may no longer
  *   be drawn, so there is nothing to dismiss;
- * - an `unhandledrejection` goes to the error surface like any other failure.
+ * - an `unhandledrejection` goes to the error surface like any other failure,
+ *   except a failed download of a chunk of the app, which sets `uncaughtError`.
  * The browser logs both already. Returns a function that stops listening.
  */
 export function listenForUncaughtErrors(target: Window = window): () => void {
@@ -33,7 +37,15 @@ export function listenForUncaughtErrors(target: Window = window): () => void {
     }
   };
   const onRejection = (event: PromiseRejectionEvent) => {
-    reportError(`Something went wrong: ${describe(event.reason, 'Unknown error.')}`);
+    const message = describe(event.reason, 'Unknown error.');
+    // A chunk of the app that did not download and that nothing caught, such
+    // as Pixi's renderer as the canvas starts (B33): what needs it never runs,
+    // and only a reload tries the download again.
+    if (FAILED_IMPORT.test(message)) {
+      if (useAppStatus.getState().uncaughtError === null) useAppStatus.setState({ uncaughtError: message });
+      return;
+    }
+    reportError(`Something went wrong: ${message}`);
   };
   target.addEventListener('error', onError);
   target.addEventListener('unhandledrejection', onRejection);

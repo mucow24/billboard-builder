@@ -77,9 +77,20 @@ Every member and action on both lists had a production caller when the check was
 
 ## Interaction
 
-The canvas's gestures. This section is outside the word limit the docs test sets on this file, and is rewritten when the gesture machine is finished (step 4.5 of the plan to A).
+Every canvas gesture, from a press to its commit, is one pure state machine. What each part owns, under `src/editor/rendering`:
 
-- Interaction session state, resolution, and commit math belong in pure rendering helpers, not in React hooks.
-- `CanvasStage` is a shell-only entrypoint that composes viewport state, scene rendering, and the e2e test harness.
-- Stage viewport math belongs in `src/editor/rendering/stage/viewport/viewportMath.ts` and `useCanvasViewport.ts`, not inline in `CanvasStage`.
-- Pixi scene rendering and the e2e test harness must live in separate modules rather than a single mixed file. Nothing is laid over the canvas for tests: a test presses what the scene draws. The harness (`src/editor/rendering/stage/testHarness`, `window.__BB_TEST__.state()` and `.point()`) only reads, and is compiled only into the dev server, Vitest and the e2e build (`VITE_BB_TEST=1`); `scripts/check-bundle.mjs`, run by `npm run build`, proves every other build holds none of it.
+- `CanvasStage.tsx`: the shell. It composes the viewport, the hook, the scene and the harness, and runs the machine's effects (`run`, one switch onto the store's and the viewport's actions).
+- `interaction/useCanvasInteraction.ts`: the hook. It feeds the machine from one event source, mounted once: the scene's presses, the window's `pointermove`, `pointerup`, `pointercancel`, `blur` and `contextmenu`, a capture-phase `pointerdown` that numbers presses, and crop mode's Escape (a capture-phase `keydown` on the document). It returns `{ state, view, press }`.
+- `interaction/gestureMachine.ts`: the machine's store (`useGestureMachine`); nothing else writes the state.
+- `interaction/windowPointer.ts`: window pointer events as gesture events. A gesture belongs to the pointer and the button that pressed; a move whose buttons let that button go is its release; points keep their fractions.
+- `interaction/gesture.ts`: `step(state, event, ctx)`, pure, giving the next state and its effects. Its rules: `gesturePress.ts` (what a press starts), `gestureDrags.ts`, `gestureCrop.ts`, `gestureContext.ts` (what a change of tool, selection or document drops), `gestureViewport.ts` (pan and the zoom box), `itemDoubleClick.ts` (pairing presses). Types in `gestureTypes.ts`, thresholds in `slop.ts`, keys in `modifiers.ts`.
+- The sessions `step` drives: types in `interactionSession.ts`, then `createSession.ts`, `resolveSession.ts` and `commit.ts`; one item's geometry in `solvers.ts`, a selection's in `groupTransforms.ts` and `selectionFrame.ts`, new items in `createdItem.ts`, crop in `cropDrag.ts` and `imageCropGeometry.ts`, hits in `interactionHitTesting.ts`.
+- `interaction/stageView.ts`: `deriveStageView(scene, state)`, what the stage draws: the items with their previews, guides, crop mode, cursor and overlays. Items a gesture does not touch keep their identity.
+- `stage/viewport/`: zoom and pan arithmetic (`viewportMath.ts`), the wheel and Space (`useCanvasViewport.ts`).
+- `stage/testHarness/`: what e2e reads (`window.__BB_TEST__.state()` and `.point()`). It only reads; nothing is laid over the canvas, so a test presses what the scene draws. Only the dev server, Vitest and the e2e build (`VITE_BB_TEST=1`) hold it; `scripts/check-bundle.mjs` proves no other build does.
+
+Rules:
+
+- Gesture state, resolution and commit math stay in pure functions under `interaction/`, not in hooks or stage components.
+- Under `interaction/` and `geometry/` no parameter, field or member is optional or defaulted, tests included, and no file is over 600 lines (`eslint.config.js`).
+- `step` is tested by table tests, one file per topic (`gesture.<topic>.test.ts`, helpers in `src/test/gestureTable.ts`); the hook by wiring tests; what the user does by e2e, as `docs/canvas-interaction-matrix.md` lists.

@@ -18,8 +18,8 @@ interface LineLocus {
   /** The part of the line that counts, as distances from `origin` along `direction`. */
   min: number;
   max: number;
-  /** Set on a stage-axis line: the snapped point takes this coordinate exactly. */
-  axis?: { orientation: 'vertical' | 'horizontal'; position: number };
+  /** On a stage-axis line: the snapped point takes this coordinate exactly. Null on a slanted one. */
+  axis: { orientation: 'vertical' | 'horizontal'; position: number } | null;
 }
 
 interface CircleLocus {
@@ -150,13 +150,14 @@ function edgeLoci(vertices: Point[], closed: boolean, vertexIndex: number): Locu
     const near = vertices[nearIndex];
     const direction = unit(subtract(near, vertices[beyond]));
     if (!direction) continue;
-    loci.push({ kind: 'line', origin: near, direction, min: 0, max: Infinity });
+    loci.push({ kind: 'line', origin: near, direction, min: 0, max: Infinity, axis: null });
     loci.push({
       kind: 'line',
       origin: near,
       direction: { x: -direction.y, y: direction.x },
       min: -Infinity,
       max: Infinity,
+      axis: null,
     });
   }
   if (neighbors.length === 2) {
@@ -165,7 +166,7 @@ function edgeLoci(vertices: Point[], closed: boolean, vertexIndex: number): Locu
     const direction = unit(span);
     if (direction) {
       const length = Math.hypot(span.x, span.y);
-      loci.push({ kind: 'line', origin: previous, direction, min: 0, max: length });
+      loci.push({ kind: 'line', origin: previous, direction, min: 0, max: length, axis: null });
       loci.push({
         kind: 'circle',
         center: { x: (previous.x + next.x) / 2, y: (previous.y + next.y) / 2 },
@@ -217,7 +218,7 @@ export function snapPolygonVertex({
   vertexIndex,
   point,
   snap,
-  lockNeighborIndex = null,
+  lockNeighborIndex,
 }: {
   vertices: Point[];
   closed: boolean;
@@ -225,7 +226,8 @@ export function snapPolygonVertex({
   point: Point;
   /** Null when snapping is off (Ctrl). */
   snap: Snap | null;
-  lockNeighborIndex?: number | null;
+  /** The neighbor a Shift-drag is locked onto, or null. */
+  lockNeighborIndex: number | null;
 }): { point: Point; guides: GuideLine[] } {
   const start = vertices[vertexIndex];
   const lockDirection =
@@ -233,7 +235,7 @@ export function snapPolygonVertex({
       ? null
       : unit(subtract(vertices[lockNeighborIndex], start));
   const lock: LineLocus | null = lockDirection
-    ? { kind: 'line', origin: start, direction: lockDirection, min: -Infinity, max: Infinity }
+    ? { kind: 'line', origin: start, direction: lockDirection, min: -Infinity, max: Infinity, axis: null }
     : null;
   const free = lock ? along(lock, dot(subtract(point, lock.origin), lock.direction)) : point;
   if (!snap) {
