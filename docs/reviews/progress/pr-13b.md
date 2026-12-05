@@ -456,6 +456,7 @@ Declared in the plan's steps:
 - **D-P**: only the pointer that pressed moves or ends a gesture (nothing changes for a mouse).
 - **The Hand tool, or Space, over crop mode's picture and handles pans the view** and leaves the crop alone.
 - **Fractional coordinates**: drags keep the pointer's fractions everywhere; crop and off-canvas drags move by under 1 CSS px at fractional input.
+- **A release with no canvas element cancels the gesture** (4.5, step 3b), where before it committed at the press point. Rows: "is dropped when there is no canvas element to place the release on" (`useCanvasInteraction.sources.test.tsx`) and "drops the gesture when there is no canvas element to place the release on" (`windowPointer.test.ts`).
 - E8's declared differences 1 to 6 (types document, section 7): a press over a pending click replaces it; a press that starts a session and the slop exit render at once; hit tests read the drawn items (as before; the design's draft differed); a body press drags the document's item, not a stale scene object; `onToggleSelectNode` is required; a created item keeps one id for its whole gesture.
 
 Cut to a follow-up (approved by Mike, not built; `docs/reviews/bug-followups.md`, "Approved behaviour changes, not built"): **Escape cancels any drag**, and **modifiers take effect at once**.
@@ -470,12 +471,31 @@ Accepted by the planning session, each with its row:
 - Guides draw in the render of the state that holds them, so a crop drag's guides show with the preview they belong to, not a frame later.
 - A release stepped twice has no visible effect (condition 3): the second finds the gesture idle.
 
+## Fixed in the first review round
+
+- Escape in crop mode, or crop mode's image leaving the document, ends crop mode under a running pan or zoom box and leaves it running, as on main (where pan and the zoom box ran in the viewport hook). The cut follow-up "Escape cancels any drag" is untouched. Rows: "a pan or a zoom box runs on when crop mode ends under it" (four, `gesture.viewport.test.ts`), and the browser row "a middle-button pan in crop mode runs on through Escape, which ends crop mode".
+- D-P: the pressing pointer is recorded only for a press that is the gesture's, so a second pointer's press that step ignores (a touch during a mouse drag) does not take the drag over. Row: "keeps a drag the pressing pointer's through a second pointer's press (D-P)".
+- A pan starts from the pan the wheel has already set, as main did (`getPan`, the hook's `readPan`): a wheel zoom and a pan press in one frame keep the wheel's change. Row: "starts a pan pressed in the frame of a wheel from the pan the wheel set".
+- An idle window pointer event neither measures the canvas nor steps the machine, nor does one after a kept press can no longer pair (400 ms): `listensAt`. Rows: `listensAt`'s, and "measures the canvas for no move while nothing follows the pointer".
+- Rows for what only the deleted golden table held: crop snapping at a zoom other than 1, resizing a scaled item, a marquee dragged up and to the left, Ctrl leaving a rotation alone; H15 and H61's rows check what the old tests checked.
+
+## Suppressions
+
+- `deriveScene` (`useInteractionDerivedState.ts`) is tagged `@internal`: the table tests of `step` build their context with it, and the hook memoises the same pieces one by one, so only tests call it whole.
+- The `react-hooks/exhaustive-deps` disable on the hook's mount effect is carried over from the old hook unchanged.
+
+## Commit messages that leave something out
+
+- `1d1a19cf` says the declarations moved unchanged; ten private functions also became exported, for their new importers (the bodies are identical).
+- `750e6191` swaps `itemPressBecameDrag` for `slop.ts`'s `pairDragged` without naming it (the same formula and threshold).
+- `1865b0b0`'s `interactionHitTesting.ts` passes `zoom` where the default was 1, in a branch that is never a line item, so zoom is ignored there.
+
 ## Protected-path changes (needs Mike)
 
 | Path | Change | Reason |
 | --- | --- | --- |
 | `eslint.config.js` | `documentListenerDebt`: `useCropSession.ts`'s TEMPORARY entry becomes a "Stays" entry for `useCanvasInteraction.ts` | D1: crop mode's Escape, one capture-phase listener on the document, must run before the canvas shortcuts' listener, so a consumed Escape stops the app's own |
-| `eslint.config.js` | `windowCaptureListenerDebt`: `useCanvasInteractionSession.ts`'s TEMPORARY entry becomes a "Stays" entry for `useCanvasInteraction.ts`, naming its two capture-phase window listeners | D2: the press counter must see a press before Pixi does; and the click the browser derives from the release that ended a gesture must be stopped before the control under it hears it (B37). Its pointer listeners are bubble-phase |
+| `eslint.config.js` | `windowCaptureListenerDebt`: `useCanvasInteractionSession.ts`'s TEMPORARY entry becomes a "Stays" entry for `useCanvasInteraction.ts`, naming its three capture-phase window listeners (`pointerdown`, `click`, `auxclick`) | D2: the press counter (`pointerdown`) must see a press before Pixi does; and the click the browser derives from the release that ended a gesture (`click`, or `auxclick` for another button) must be stopped before the control under it hears it (B37). Its pointer listeners are bubble-phase |
 | `eslint.config.js` | `requiredParameterDirectories`: the whole of `interaction/` and of the stage's overlays, tests included, and the table tests' helpers in `src/test`; the required-parameter block ignores both listener lists, and three blocks after it give a listed file under the rule the ban its entries do not excuse (with a `lintGuards` row) | Steps 4.5, 5.1 and 5.3 (D6, call 14): every caller says what it means; the two overlay files 4.5 did not touch already met the rule |
 | `eslint.config.js` | `sizeDebt` empty (the old hook test deleted in E9, `interactionGeometry.test.ts` split in 5.1); a 600-line `max-lines` entry for `interaction/` and `geometry/`, tests apart | Call 8 |
 | `.gitattributes` | Removed the rule that kept the gesture golden table's recordings LF (`src/editor/rendering/interaction/gestureGolden/*.json text eol=lf`, with its two comment lines) | The table and its recordings are deleted in this PR (5.1), so the rule matched nothing |

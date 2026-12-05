@@ -303,6 +303,31 @@ test.describe('chorded mouse buttons', () => {
     await expect(resetCrop).toBeDisabled();
   });
 
+  // Review item 1 of PR 279: Escape ends crop mode under a pan and the pan
+  // runs on until its button comes up, as on main.
+  test('a middle-button pan in crop mode runs on through Escape, which ends crop mode', async ({ page }) => {
+    const image = createImageFixture({ id: 'pan-image', x: 280, y: 320, width: 480, height: 270, originalWidth: 480, originalHeight: 270 });
+    await openFreshEditor(page);
+    await uploadProject(page, createProjectDocument([image]), 'chord-crop-pan.json');
+    await clickItem(page, 'pan-image');
+    await doubleClickItem(page, 'pan-image');
+    await expect.poll(async () => (await readState(page)).cropSession ?? null).not.toBeNull();
+    const start = await canvasPointToPage(page, { x: 900, y: 200 });
+    await page.mouse.move(Math.round(start.x), Math.round(start.y));
+    await page.mouse.down({ button: 'middle' });
+    let at = await moveBy(page, { x: Math.round(start.x), y: Math.round(start.y) }, 30, 0);
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await readState(page)).cropSession ?? null).toBeNull();
+    const afterEscape = await pan(page);
+    at = await moveBy(page, at, 40, 20);
+    const moved = await pan(page);
+    expect(moved.x - afterEscape.x).toBeCloseTo(40, 0);
+    expect(moved.y - afterEscape.y).toBeCloseTo(20, 0);
+    await page.mouse.up({ button: 'middle' });
+    await moveBy(page, at, 30, 0);
+    expect(await pan(page)).toEqual(moved);
+  });
+
   test('a drag released over an enabled toolbar button does not press it', async ({ page }) => {
     const bottom = createRectangleFixture({ id: 'bottom-rect', x: 120, y: 140, width: 200, height: 150 });
     const top = createRectangleFixture({ id: 'top-rect', x: 600, y: 300, width: 200, height: 150 });
