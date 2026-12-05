@@ -33,6 +33,16 @@ function fakeRenderer() {
   return { renderer: { render } as unknown as Renderer, render };
 }
 
+/** The application's ticker, running, as on the screen. */
+function fakeTicker() {
+  const ticker = {
+    started: true,
+    stop: vi.fn(() => void (ticker.started = false)),
+    start: vi.fn(() => void (ticker.started = true)),
+  };
+  return ticker;
+}
+
 const stuck = {};
 // React schedules the texts' renders as it does in the browser: an export
 // waits for them itself, as it does there, with no act() around it (act holds
@@ -58,16 +68,22 @@ describe('withTextDrawnAt', () => {
     expect(resolutions(container)).toEqual([2.5]);
     const { renderer, render: drawn } = fakeRenderer();
     const stage = new Container();
+    const ticker = fakeTicker();
 
     let during: number[] = [];
-    const file = await withTextDrawnAt(renderer, stage, 1, () => {
+    let tickingDuring = true;
+    const file = await withTextDrawnAt(renderer, stage, ticker, 1, () => {
       during = resolutions(container);
+      tickingDuring = ticker.started;
       expect(drawn).not.toHaveBeenCalled();
       return 'file';
     });
 
     expect(file).toBe('file');
     expect(during).toEqual([1]);
+    // No frame is drawn while the text is at the export resolution (review 1 of #289, finding 1).
+    expect(tickingDuring).toBe(false);
+    expect(ticker.started).toBe(true);
     expect(resolutions(container)).toEqual([2.5]);
     expect(freshTextResolutions()).toEqual([1.75]);
     // The text drawn once back at the screen resolution, before the next frame.
@@ -83,21 +99,32 @@ describe('withTextDrawnAt', () => {
     const { container } = render(<PixiTextContent item={item} zoom={1} devicePixelRatio={1} />);
     const { renderer, render: drawn } = fakeRenderer();
     const extract = vi.fn(() => resolutions(container));
-    expect(await withTextDrawnAt(renderer, new Container(), 1, extract)).toEqual([1]);
+    const ticker = fakeTicker();
+    expect(await withTextDrawnAt(renderer, new Container(), ticker, 1, extract)).toEqual([1]);
     expect(extract).toHaveBeenCalledTimes(1);
     expect(drawn).not.toHaveBeenCalled();
+    expect(ticker.stop).not.toHaveBeenCalled();
+  });
+
+  it('starts a ticker that was stopped before the export only when it was running', async () => {
+    render(<PixiTextContent item={item} zoom={1} devicePixelRatio={1.5} />);
+    const ticker = { ...fakeTicker(), started: false };
+    await withTextDrawnAt(fakeRenderer().renderer, new Container(), ticker, 1, () => 'file');
+    expect(ticker.start).not.toHaveBeenCalled();
   });
 
   it('puts the text back when the extract fails', async () => {
     const { container } = render(<PixiTextContent item={item} zoom={1} devicePixelRatio={1.5} />);
     const { renderer, render: drawn } = fakeRenderer();
-    const failing = withTextDrawnAt(renderer, new Container(), 1, () => {
+    const ticker = fakeTicker();
+    const failing = withTextDrawnAt(renderer, new Container(), ticker, 1, () => {
       throw new Error('extract failed');
     });
     await expect(failing).rejects.toThrow('extract failed');
     expect(resolutions(container)).toEqual([1.5]);
     expect(freshTextResolutions()).toEqual([1.75]);
     expect(drawn).toHaveBeenCalledTimes(1);
+    expect(ticker.started).toBe(true);
   });
 
   it('fails the export, extracting nothing, when a text is not drawn in time, and puts the text back', async () => {
@@ -106,7 +133,8 @@ describe('withTextDrawnAt', () => {
     noteTextDrawn(stuck, { drawn: 1.5, screen: 1.5 });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const extract = vi.fn(() => 'file');
-    const exporting = withTextDrawnAt(fakeRenderer().renderer, new Container(), 1, extract, 50);
+    const ticker = fakeTicker();
+    const exporting = withTextDrawnAt(fakeRenderer().renderer, new Container(), ticker, 1, extract, 50);
 
     await expect(exporting).rejects.toThrow(TextRedrawTimeout);
     await expect(exporting).rejects.toThrow(
@@ -115,6 +143,7 @@ describe('withTextDrawnAt', () => {
     expect(extract).not.toHaveBeenCalled();
     expect(resolutions(container)).toEqual([1.5]);
     expect(freshTextResolutions()).toEqual([1.75]);
+    expect(ticker.started).toBe(true);
     warn.mockRestore();
   });
 
@@ -124,7 +153,7 @@ describe('withTextDrawnAt', () => {
     const before = TexturePool.getOptimalTexture(16, 16, 1, false, true);
     TexturePool.returnTexture(before);
     const made: Texture[] = [];
-    await withTextDrawnAt(fakeRenderer().renderer, new Container(), 1, () => {
+    await withTextDrawnAt(fakeRenderer().renderer, new Container(), fakeTicker(), 1, () => {
       // As a text drawn for the export gives its texture back when it is drawn again,
       // and a filter its scratch texture, which it keeps listening to.
       for (const mipmapped of [true, false]) {

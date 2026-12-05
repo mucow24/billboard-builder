@@ -103,7 +103,7 @@ export function createStageHandle(
       // And its text drawn at the file's resolution, not the screen's (B3),
       // then put back.
       if (screenText) return extract();
-      return withTextDrawnAt(app.renderer, exportContainer, exportTextResolutionFor(pixelRatio), extract);
+      return withTextDrawnAt(app.renderer, exportContainer, app.ticker, exportTextResolutionFor(pixelRatio), extract);
     },
   };
 }

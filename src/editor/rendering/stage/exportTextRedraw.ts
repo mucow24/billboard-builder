@@ -3,7 +3,7 @@
  * drawn again at it for the export and put back afterwards, in place, with no
  * second set of text objects (Mike's choice, 12-05).
  */
-import { CanvasPool, RenderTexture, TexturePool, type Container, type Renderer, type Texture } from 'pixi.js';
+import { CanvasPool, RenderTexture, TexturePool, type Container, type Renderer, type Texture, type Ticker } from 'pixi.js';
 
 import { holdTextPictures, showTextLayers } from './items/combinedTextPicture';
 import {
@@ -79,16 +79,27 @@ function freeAddedToPools(before: Set<unknown>): void {
  * frame shows what the screen showed before and finds nothing changed; then
  * what the pools gained is freed. A text not back in time is left to the next
  * frame, which draws it at the screen's resolution anyway.
+ *
+ * `ticker`, the application's, is stopped from before the text is drawn for
+ * the export until it is back (review 1 of #289, finding 1): each change of
+ * resolution reaches the stage in a React render of its own, a task of its
+ * own, and a frame drawn in between would show the text at the export's
+ * resolution, enlarged, until the put-back. Nothing here waits on a frame: a
+ * text counts as drawn in its layout effect, and the extract and the put-back
+ * draw the texts themselves. It starts again whatever happened.
  */
 export async function withTextDrawnAt<T>(
   renderer: Renderer,
   container: Container,
+  ticker: Pick<Ticker, 'started' | 'stop' | 'start'>,
   resolution: number,
   extract: () => T,
   deadlineMs = TEXT_REDRAW_DEADLINE_MS,
 ): Promise<T> {
   if (textsDrawnAt(resolution)) return extract();
 
+  const tickerWasStarted = ticker.started;
+  ticker.stop();
   const releasePictures = holdTextPictures();
   const pooledBefore = idleInPools();
   setExportTextResolution(resolution);
@@ -111,6 +122,7 @@ export async function withTextDrawnAt<T>(
       scratch.destroy(true);
       freeAddedToPools(pooledBefore);
       releasePictures();
+      if (tickerWasStarted) ticker.start();
     }
   }
 }

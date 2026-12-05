@@ -57,6 +57,16 @@ Steps:
 7. Proof kit before and after, with pictures: the captures where the export's ratio differs from the texts' resolution change (device pixel ratio 1.25 exported at 1, and at 0.25); every other capture must not move.
 8. Documents: `rendering.md` (the rule and the override), `docs/proof-kit.md` if a capture's meaning changes.
 
+## Review 1 (#289, on 2a5bf513): answers
+
+1. **[blocking] The screen may show soft text during an export.** Measured first, then fixed.
+   - The probe (`tmp/measure/soft-frame.measure.ts`, headless, through the queue): on a 1.25 display at 200% (texts drawn at 2.5), during Export > PNG (pixel ratio 1), on every animation frame the resolutions the stage's texts were at, and Pixi's own frames. First try: of 40 animation frames from the click to 400 ms after the download, 2 found the texts at 1 (440 to 485 ms after the click), and Pixi drew a frame then. The frame, captured as the stage stood: `tmp/pictures/finding1-soft-frame-try1.png` (the texts drawn at 1, enlarged to 2.5). It shows.
+   - The row, failing first: `editor.export-text-resolution.spec.ts`, "draws no frame while the text is at the export resolution": no Pixi frame is drawn in an animation frame that finds the text below the screen's resolution. On the code before the fix it failed 2 of 3 runs (one frame drawn each time; the third fell between frames).
+   - The fix: `withTextDrawnAt` stops the application's ticker from before the text is drawn for the export until after the put-back, and starts it again in the innermost `finally`, so on success, a thrown extract and the 10 s timeout alike (unit rows for each), and only if it was running. The screen keeps its last frame meanwhile. 4 product lines.
+   - (a) Nothing starves: the ticker is stopped only inside `withTextDrawnAt`. Every wait before it runs with the ticker going: the export's two-frame wait (`requestAnimationFrame`, not the ticker), the image and font-outline waits, B45's wait at the top of `exportToDataURL` and B43's frame wait in the callers, both before the export reaches the redraw. React's effects, B45's passive note among them, do not hang on Pixi's ticker.
+   - (b) B3's own wait needs no frame: `whenTextsDrawn` counts a text as drawn in its layout effect (a React commit). Its textures are drawn by the extract's own render and by the put-back's `renderer.render`, both called directly, not by the ticker. The pictures below 100% redraw on the ticker's frames, and are held through the round trip anyway.
+   - After: the row passes 5 of 5, the whole spec 5 of 5; the unit tests of `exportTextRedraw.test.tsx` 7 of 7.
+
 ## PR description draft
 
 ## Problem

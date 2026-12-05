@@ -2,7 +2,9 @@ import type { Browser, Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import { createProjectDocument, createTextFixture } from './support/fixtures';
+import { captureDownload } from './support/files';
 import { readState } from './support/harness';
+import { clickToolbarPopoverItem } from './support/panels';
 import { installImageDecoder } from './support/pixels';
 import { openEditorWithSavedCanvas, waitForBundledFonts } from './support/startup';
 
@@ -239,4 +241,43 @@ test.describe('PNG export of text, at the export\'s own resolution (B3)', () => 
       }
     });
   }
+
+  // Review finding 1 of #289: the screen's own text is drawn at the export's
+  // resolution for the export and back, each in a React render of its own, so
+  // a frame could be drawn between them, showing the text at the export's
+  // resolution, enlarged (1 against 2.5 here). No frame is drawn while it is.
+  test('draws no frame while the text is at the export resolution', async ({ browser, baseURL }) => {
+    const other = await pageAtScale(browser, baseURL, 1.25);
+    try {
+      const { page } = other;
+      await zoomTo(page, 200);
+      await page.evaluate(() => {
+        const stats = window.__BB_TEST__!.rendererStats!;
+        const screen = Math.max(...stats.textObjects().textResolutions);
+        const probe = { lower: [] as number[], running: true };
+        Object.assign(window, { exportProbe: probe });
+        // Every animation frame: whether the text is below the screen's resolution then.
+        const tick = () => {
+          if (stats.textObjects().textResolutions.some((resolution) => resolution < screen)) probe.lower.push(performance.now());
+          if (probe.running) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        stats.startFrames();
+      });
+      await captureDownload(page, () => clickToolbarPopoverItem(page, 'Export', 'PNG'));
+      await frames(page, 5);
+      const { lower, drawn } = await page.evaluate(() => {
+        const probe = (window as unknown as { exportProbe: { lower: number[]; running: boolean } }).exportProbe;
+        probe.running = false;
+        // Pixi's own frames, from its ticker.
+        const pixiFrames = window.__BB_TEST__!.rendererStats!.stopFrames();
+        // A frame Pixi drew in an animation frame that found the text below the screen's resolution.
+        const drawnThen = pixiFrames.filter((frame) => probe.lower.some((at) => Math.abs(frame.start - at) < 8));
+        return { lower: probe.lower.length, drawn: drawnThen.map((frame) => Math.round(frame.start)) };
+      });
+      expect(drawn, `Pixi frames drawn while the text was at the export resolution (${lower} animation frames found it so)`).toEqual([]);
+    } finally {
+      await other.close();
+    }
+  });
 });
