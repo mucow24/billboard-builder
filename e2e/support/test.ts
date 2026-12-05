@@ -1,4 +1,7 @@
-import { test as base, expect, type ConsoleMessage } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { test as base, expect, type BrowserContext, type ConsoleMessage } from '@playwright/test';
 
 import { installImageDecoder } from './pixels';
 
@@ -8,7 +11,10 @@ export { expect };
  * The `test` every spec uses (lint requires it): Playwright's, with an
  * automatic check of what the app reported while the test ran.
  *
- * - An uncaught error in any page of the test's browser context (Playwright's
+ * Every check below covers the test's browser context and every context the
+ * test opens itself (`browser.newContext`, `browser.newPage`).
+ *
+ * - An uncaught error in any page of those contexts (Playwright's
  *   `pageerror`, collected for the whole context as `weberror`) fails the test
  *   when it ends, listing the errors. A test that feeds the app input meant to
  *   make it throw calls `allowPageErrors(pattern)` first, with a comment saying
@@ -50,33 +56,72 @@ interface PageError {
   detail: string;
 }
 
+/** `BB_E2E_NET_LOG=1` turns on Chromium's network log for B30; anything else, or nothing, leaves it off. */
+const NET_LOG = process.env.BB_E2E_NET_LOG === '1';
+
 // The fixtures' callback is named `run`, not Playwright's usual `use`, which
 // lint would take for a React hook.
 export const test = base.extend<ErrorCheckFixtures>({
+  // B30 (docs/reviews/bug-followups.md), opt-in: each worker's browser writes
+  // Chromium's network log, default capture mode (no cookies, no bodies), to
+  // test-results/netlog/ (git-ignored, emptied by the next run). Never on in
+  // gates. Nothing from a log is committed but what describes a failed
+  // connection (error, port, time); the logs are deleted after use.
+  launchOptions: [
+    async ({ launchOptions }, run, workerInfo) => {
+      if (!NET_LOG) {
+        await run(launchOptions);
+        return;
+      }
+      const dir = join(workerInfo.project.outputDir, 'netlog');
+      mkdirSync(dir, { recursive: true });
+      const file = join(dir, `worker-${workerInfo.parallelIndex}-${process.pid}.json`);
+      const args = [...(launchOptions.args ?? []), `--log-net-log=${file}`, '--net-log-capture-mode=Default'];
+      await run({ ...launchOptions, args });
+    },
+    { scope: 'worker' },
+  ],
   pageErrorCheck: [
-    async ({ context, baseURL }, run, testInfo) => {
+    async ({ browser, context, baseURL }, run, testInfo) => {
       const allowed = { pageErrors: [] as RegExp[], failedRequests: [] as RegExp[] };
       const pageErrors: PageError[] = [];
       const consoleErrors = new Set<string>();
       const failed: Array<{ path: string; description: string }> = [];
-      context.on('requestfailed', (request) => {
-        const error = request.failure()?.errorText ?? 'unknown';
-        if (error === 'net::ERR_ABORTED' || !baseURL || !request.url().startsWith(baseURL)) return;
-        const path = request.url().slice(baseURL.length);
-        failed.push({ path, description: `${new Date().toISOString()} ${error} ${path}` });
-      });
-      context.on('weberror', (webError) => {
-        const error = webError.error();
-        const summary = `${error.name}: ${error.message}`;
-        const stack = (error.stack ?? '').split('\n').slice(1, 1 + STACK_LINES).join('\n');
-        const url = webError.page()?.url();
-        pageErrors.push({ summary, detail: [summary, stack, url ? `    in ${url}` : ''].filter(Boolean).join('\n') });
-      });
-      context.on('console', (message) => {
-        if (message.type() === 'error') consoleErrors.add(describeConsoleError(message));
-      });
+      const watch = (watched: BrowserContext) => {
+        watched.on('requestfailed', (request) => {
+          const error = request.failure()?.errorText ?? 'unknown';
+          if (error === 'net::ERR_ABORTED' || !baseURL || !request.url().startsWith(baseURL)) return;
+          const path = request.url().slice(baseURL.length);
+          failed.push({ path, description: `${new Date().toISOString()} ${error} ${path}` });
+        });
+        watched.on('weberror', (webError) => {
+          const error = webError.error();
+          const summary = `${error.name}: ${error.message}`;
+          const stack = (error.stack ?? '').split('\n').slice(1, 1 + STACK_LINES).join('\n');
+          const url = webError.page()?.url();
+          pageErrors.push({ summary, detail: [summary, stack, url ? `    in ${url}` : ''].filter(Boolean).join('\n') });
+        });
+        watched.on('console', (message) => {
+          if (message.type() === 'error') consoleErrors.add(describeConsoleError(message));
+        });
+      };
+      watch(context);
+      // B34: a context the test opens itself (browser.newContext, or
+      // browser.newPage, which opens one through it) is watched the same way.
+      // Playwright tells nothing when a context is created, so the browser's
+      // newContext is wrapped for this test and put back after it.
+      const newContext = browser.newContext;
+      browser.newContext = async (...options) => {
+        const opened = await newContext.apply(browser, options);
+        watch(opened);
+        return opened;
+      };
 
-      await run(allowed);
+      try {
+        await run(allowed);
+      } finally {
+        browser.newContext = newContext;
+      }
 
       const failedRequests = failed
         .filter(({ path }) => !allowed.failedRequests.some((pattern) => path.search(pattern) >= 0))
