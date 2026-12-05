@@ -746,6 +746,8 @@ test.describe('editor shortcuts', () => {
         mimeType: 'image/svg+xml',
         originalWidth: 160,
         originalHeight: 90,
+        width: 160,
+        height: 90,
         src: expect.stringMatching(/^data:image\/svg\+xml;base64,/),
       }),
     ]);

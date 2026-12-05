@@ -279,6 +279,8 @@ describe('SVG markup on the clipboard', () => {
     ['HTML holding an SVG', `<div>${svg}</div>`],
     ['an element that only starts like svg', '<svgx/>'],
     ['nothing', ''],
+    // A run of comments took time exponential in its length to reject; this ran for hours.
+    ['a run of comments and then prose', '<!--a-->'.repeat(40) + 'hello'],
   ])('is null for %s', (_label, text) => {
     expect(getSvgMarkupFileFromClipboardData(makeClipboardData({ initialData: { 'text/plain': text } }))).toBeNull();
   });
@@ -287,4 +289,3 @@ describe('SVG markup on the clipboard', () => {
     expect(getSvgMarkupFileFromClipboardData(null)).toBeNull();
   });
 });
-

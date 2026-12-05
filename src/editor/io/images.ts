@@ -44,10 +44,13 @@ export const PASTED_SVG_FILE_NAME = 'pasted.svg';
 /**
  * Markup that starts as an SVG document does: an optional XML declaration,
  * comments and doctype (with or without an internal subset), then the `<svg`
- * root. Whether the rest is well formed is for the import to say.
+ * root. Whether the rest is well formed is for the import to say. A
+ * comment's body and the internal subset never run past their own ends: a
+ * lazy body could, and text starting with a run of comments then took
+ * time exponential in their number to reject.
  */
 const SVG_MARKUP_START =
-  /^(?:\s|<\?xml[^>]*\?>|<!--[\s\S]*?-->|<!DOCTYPE[^[>]*(?:\[[\s\S]*?\])?\s*>)*<svg[\s>/]/;
+  /^(?:\s|<\?xml[^>]*\?>|<!--(?:(?!-->)[\s\S])*-->|<!DOCTYPE[^[>]*(?:\[[^\]]*\])?\s*>)*<svg[\s>/]/;
 
 /**
  * SVG copied as markup rather than as a file ("Copy as SVG" in a design
