@@ -54,9 +54,10 @@ function nextFrame(): Promise<void> {
 /**
  * Waits for the document's bundled fonts still loading (B43), which the canvas
  * draws a fallback for until they arrive. Null, with why on the error surface,
- * when some are still loading after the wait; `waited`: some were.
+ * when some are still loading after the wait; `waited`: some were. Says
+ * nothing once `stopped` (the export's clipboard write was refused, B46).
  */
-async function fontsIn(what: string): Promise<{ waited: boolean } | null> {
+async function fontsIn(what: string, stopped?: () => boolean): Promise<{ waited: boolean } | null> {
   const fonts = await waitForDocumentFonts(currentDocument());
   if (fonts.loading.length === 0) {
     // The canvas draws the text in its fonts in a task of its own, and only
@@ -65,7 +66,7 @@ async function fontsIn(what: string): Promise<{ waited: boolean } | null> {
     if (fonts.waited) await nextFrame();
     return fonts;
   }
-  reportError(fontsStillLoadingMessage(what, fonts.loading));
+  if (!stopped?.()) reportError(fontsStillLoadingMessage(what, fonts.loading));
   return null;
 }
 
@@ -109,12 +110,15 @@ export async function importImageFiles(files: FileList | null) {
  * waits for the images still loading to settle, and for the canvas to have
  * drawn the document (B45): after "Remove and export", the one without them.
  * `fontsArrived`: fonts of the document arrived while the export waited for
- * them (B43), which the canvas draws anew outside the document.
+ * them (B43), which the canvas draws anew outside the document. Once
+ * `stopped` (the copy's clipboard write was refused, B46), it resolves false
+ * after the export, and the dialog, if open, neither removes nor exports.
  */
 async function canvasPng(
   handle: CanvasPngSource,
   fontsArrived: boolean,
   exportAgain: () => Promise<boolean>,
+  stopped?: () => boolean,
 ): Promise<string | boolean> {
   const retried = await retryBrokenImages(currentDocument());
   const document = currentDocument();
@@ -127,7 +131,8 @@ async function canvasPng(
     mimeType: 'image/png',
     afterChange: fontsArrived || retried,
   });
-  return (await askToRemoveBrokenImages(currentDocument(), exportAgain)) ?? dataUrl;
+  if (stopped?.()) return false;
+  return (await askToRemoveBrokenImages(currentDocument(), exportAgain, stopped)) ?? dataUrl;
 }
 
 /**
@@ -166,9 +171,13 @@ export async function copyPngToClipboard(handle: CanvasPngSource | null): Promis
   // and the picture waits for fonts, images and the canvas. When no picture
   // comes, what to answer, and the error to show unless one was shown already.
   let noPicture: { result: boolean; error?: unknown } | undefined;
+  // Once the browser has refused the write, the picture stops at its next
+  // step: no message, dialog, removal or write more for this copy.
+  let refused = false;
+  const stopped = () => refused;
   const picture = (async () => {
-    const fonts = await fontsIn('copy the PNG');
-    const png = fonts && (await canvasPng(handle, fonts.waited, () => copyPngToClipboard(handle)));
+    const fonts = await fontsIn('copy the PNG', stopped);
+    const png = fonts && !refused && (await canvasPng(handle, fonts.waited, () => copyPngToClipboard(handle), stopped));
     if (typeof png === 'string') return png;
     noPicture = { result: png === true };
     throw new Error('No picture to copy.');
@@ -181,6 +190,7 @@ export async function copyPngToClipboard(handle: CanvasPngSource | null): Promis
     return true;
   } catch (error) {
     if (noPicture && !('error' in noPicture)) return noPicture.result;
+    refused = true;
     reportError(`Failed to copy to clipboard: ${getErrorMessage(noPicture?.error ?? error, 'Unknown error.')}`);
     return false;
   }

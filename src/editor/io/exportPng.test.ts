@@ -82,4 +82,24 @@ describe('copyPngToClipboard', () => {
     expect(write).toHaveBeenCalledOnce();
     expect(writes[0][0].data['image/png']).toBe(blob);
   });
+
+  // The stand-in write does not read the item, as a browser that refused the
+  // write first would not: the picture's failure is then left to this code.
+  it('makes the write once, and leaves no failure unhandled, when the picture fails', async () => {
+    const { write, writes } = stubClipboard(true);
+
+    await copyPngToClipboard(Promise.reject(new Error('No picture to copy.')));
+    // A turn, in which a failure left unhandled is reported (and fails the run).
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(write).toHaveBeenCalledOnce();
+    await expect(writes[0][0].data['image/png']).rejects.toThrow('No picture to copy.');
+  });
+
+  it('where ClipboardItem takes no promise, makes no write and fails with the picture when it fails', async () => {
+    const { write } = stubClipboard(false);
+
+    await expect(copyPngToClipboard(Promise.reject(new Error('No picture to copy.')))).rejects.toThrow('No picture to copy.');
+    expect(write).not.toHaveBeenCalled();
+  });
 });

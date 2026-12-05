@@ -34,6 +34,36 @@ const writePngToClipboardMock = vi.mocked(writePngToClipboard);
 writePngToClipboardMock.mockImplementation(async (picture) => void (await picture));
 /** The picture the clipboard was handed by its `index`th write. */
 const pictureWritten = (index = 0) => writePngToClipboardMock.mock.calls[index][0];
+// A browser's DOMException is an Error there; jsdom's is not.
+const refusal = Object.assign(new Error('Write permission denied.'), { name: 'NotAllowedError' });
+const refusalMessage = 'Failed to copy to clipboard: Write permission denied.';
+/**
+ * The next write is refused by the browser when `refuse` is called, before
+ * its picture is there (headless Chromium refused one at once, B46).
+ */
+function refuseNextWrite() {
+  let refuse!: () => void;
+  writePngToClipboardMock.mockImplementationOnce((picture) => {
+    picture.catch(() => {});
+    return new Promise((_, reject) => (refuse = () => reject(refusal)));
+  });
+  return { refuse: () => refuse() };
+}
+/** The next write is refused at once by the browser, before its picture is there. */
+function refuseNextWriteAtOnce() {
+  writePngToClipboardMock.mockImplementationOnce(async (picture) => {
+    picture.catch(() => {});
+    throw refusal;
+  });
+}
+/** The next write waits for its picture, then the browser refuses it with an error of its own. */
+function refuseNextWriteAfterPicture() {
+  writePngToClipboardMock.mockImplementationOnce(async (picture) => {
+    await picture.catch(() => {});
+    throw new Error('The write was refused.');
+  });
+}
+const aTurn = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** Puts `document` in the editor, with an earlier failure on the error surface. */
 function openInEditor(document: ProjectDocument) {
@@ -268,6 +298,69 @@ describe('a document showing an image that could not be loaded', () => {
     await answerBrokenImages('remove');
     expect(await copied).toBe(true);
   });
+  // B46, review 1: once the browser has refused the write, nothing more is
+  // done for that copy: no dialog, no deletion, no write, no later message.
+  it('opens no dialog when the browser refused the write at once', async () => {
+    openInEditor(document);
+    refuseNextWriteAtOnce();
+
+    expect(await copyPngToClipboard(rendererHandle(async () => 'data:image/png;base64,abc'))).toBe(false);
+    await aTurn();
+    expect(request()).toBeNull();
+    await expect(pictureWritten()).rejects.toThrow('No picture to copy.');
+    expect(layerNames()).toEqual(['Logo', 'Photo']);
+    expect(writePngToClipboardMock).toHaveBeenCalledOnce();
+    expect(errorMessage()).toBe(refusalMessage);
+  });
+  it('opens no dialog after an export that was under way when the browser refused the write', async () => {
+    openInEditor(document);
+    const { refuse } = refuseNextWrite();
+    let draw!: () => void;
+    const exportToDataURL = vi.fn(() => new Promise<string>((resolve) => (draw = () => resolve('data:image/png;base64,abc'))));
+
+    const copied = copyPngToClipboard(rendererHandle(exportToDataURL));
+    await vi.waitFor(() => expect(exportToDataURL).toHaveBeenCalled());
+    refuse();
+    expect(await copied).toBe(false);
+    draw();
+    await aTurn();
+    expect(request()).toBeNull();
+    await expect(pictureWritten()).rejects.toThrow('No picture to copy.');
+    expect(layerNames()).toEqual(['Logo', 'Photo']);
+    expect(writePngToClipboardMock).toHaveBeenCalledOnce();
+    expect(errorMessage()).toBe(refusalMessage);
+  });
+  describe('when the browser refuses the write while the dialog is open', () => {
+    /** Opens the dialog for a copy whose write the browser then refuses; resolves once the copy has. */
+    async function refusedWithDialogOpen() {
+      openInEditor(document);
+      const { refuse } = refuseNextWrite();
+      const copied = copyPngToClipboard(rendererHandle(async () => 'data:image/png;base64,abc'));
+      await vi.waitFor(() => expect(request()).not.toBeNull());
+      refuse();
+      expect(await copied).toBe(false);
+      expect(request()).not.toBeNull();
+    }
+
+    it('"Remove and export" closes the dialog and neither deletes nor copies', async () => {
+      await refusedWithDialogOpen();
+
+      expect(await answerBrokenImages('remove')).toBe(false);
+      expect(request()).toBeNull();
+      expect(layerNames()).toEqual(['Logo', 'Photo']);
+      expect(writePngToClipboardMock).toHaveBeenCalledOnce();
+      await expect(pictureWritten()).rejects.toThrow('No picture to copy.');
+    });
+    it.each(['remove', 'cancel'] as const)('the browser\'s message is still there once "%s" has closed the dialog', async (answer) => {
+      await refusedWithDialogOpen();
+      expect(errorMessage()).toBe(refusalMessage);
+
+      await answerBrokenImages(answer);
+      await pictureWritten().catch(() => {});
+      expect(request()).toBeNull();
+      expect(errorMessage()).toBe(refusalMessage);
+    });
+  });
   it('is not exported as an SVG until the broken images are removed', async () => {
     runSvgExportMock.mockResolvedValue({ svg: '<svg/>', warnings: [] });
     openInEditor(document);
@@ -299,7 +392,6 @@ describe('a document whose bundled font is still loading', () => {
     name: 'late',
     nodes: [createTextItem({ id: 'late-text', name: 'Headline', text: 'Hello', fontFamily: 'Late Sans' })],
   });
-  const aTurn = () => new Promise((resolve) => setTimeout(resolve, 0));
   const png = 'data:image/png;base64,abc';
 
   it('exports the SVG once the font is in', async () => {
@@ -345,19 +437,36 @@ describe('a document whose bundled font is still loading', () => {
     await expect(pictureWritten()).resolves.toBe(png);
   });
 
-  it('says a copy waited for a font still loading that way, not with the clipboard error', async () => {
+  it('keeps the browser\'s message when it refused the write before a font still loading after the wait', async () => {
     vi.useFakeTimers();
     try {
+      const exportToDataURL = vi.fn(async () => png);
       holdLateFont();
       openInEditor(lateDocument());
+      refuseNextWriteAtOnce();
 
-      const copied = copyPngToClipboard(rendererHandle(vi.fn(async () => png)));
+      expect(await copyPngToClipboard(rendererHandle(exportToDataURL))).toBe(false);
+      expect(errorMessage()).toBe(refusalMessage);
       await vi.advanceTimersByTimeAsync(EXPORT_FONT_WAIT_MS);
-      expect(await copied).toBe(false);
-      expect(errorMessage()).toBe("Can't copy the PNG yet: the font Late Sans is still loading. Try again in a moment.");
+      await expect(pictureWritten()).rejects.toThrow('No picture to copy.');
+      expect(errorMessage()).toBe(refusalMessage);
+      expect(exportToDataURL).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('makes no picture once a font arrives after the browser refused the write', async () => {
+    const exportToDataURL = vi.fn(async () => png);
+    const finish = holdLateFont();
+    openInEditor(lateDocument());
+    refuseNextWriteAtOnce();
+
+    expect(await copyPngToClipboard(rendererHandle(exportToDataURL))).toBe(false);
+    finish();
+    await expect(pictureWritten()).rejects.toThrow('No picture to copy.');
+    expect(exportToDataURL).not.toHaveBeenCalled();
+    expect(errorMessage()).toBe(refusalMessage);
   });
 
   it('says the font is still loading, and makes nothing, when it is not in after EXPORT_FONT_WAIT_MS', async () => {
@@ -407,21 +516,60 @@ describe('Copy to clipboard', () => {
     expect(copied).toBeInstanceOf(Promise);
   });
 
-  it("gives B45's message when the canvas has not drawn the change in time, not the clipboard's", async () => {
+  // Where ClipboardItem takes no promise, the write fails with the picture's
+  // error; where it takes one, the browser rejects it with an error of its own.
+  const writes = [
+    ['fails with the picture', () => {}],
+    ['is rejected with an error of its own', refuseNextWriteAfterPicture],
+  ] as const;
+
+  it.each(writes)("gives B45's message when the canvas has not drawn the change in time, when the write %s", async (_, write) => {
     const notDrawn = new Error('The canvas has not drawn the latest change yet. Try again in a moment.');
     openInEditor({ ...createDefaultProjectDocument(), name: 'banner' });
+    write();
 
     expect(await copyPngToClipboard(rendererHandle(() => Promise.reject(notDrawn)))).toBe(false);
     expect(errorMessage()).toBe(`Failed to copy to clipboard: ${notDrawn.message}`);
   });
 
   it('says what the browser said when it refuses the write itself', async () => {
-    // A browser's DOMException is an Error there; jsdom's is not.
-    const refused = Object.assign(new Error('Write permission denied.'), { name: 'NotAllowedError' });
-    writePngToClipboardMock.mockRejectedValueOnce(refused);
+    refuseNextWriteAtOnce();
     openInEditor({ ...createDefaultProjectDocument(), name: 'banner' });
 
     expect(await copyPngToClipboard(rendererHandle(async () => 'data:image/png;base64,abc'))).toBe(false);
-    expect(errorMessage()).toBe('Failed to copy to clipboard: Write permission denied.');
+    expect(errorMessage()).toBe(refusalMessage);
+  });
+
+  it.each(writes)('says a font is still loading, not the write\'s error, when the write %s', async (_, write) => {
+    vi.useFakeTimers();
+    try {
+      noteBundledFontLoad(['Late Sans'], new Promise<void>(() => {}));
+      openInEditor({
+        ...createDefaultProjectDocument(),
+        nodes: [createTextItem({ id: 'late-text', name: 'Headline', text: 'Hello', fontFamily: 'Late Sans' })],
+      });
+      write();
+
+      const copied = copyPngToClipboard(rendererHandle(vi.fn(async () => 'data:image/png;base64,abc')));
+      await vi.advanceTimersByTimeAsync(EXPORT_FONT_WAIT_MS);
+      expect(await copied).toBe(false);
+      expect(errorMessage()).toBe("Can't copy the PNG yet: the font Late Sans is still loading. Try again in a moment.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(writes)("says nothing when the broken images dialog's cancel ends the copy, when the write %s", async (_, write) => {
+    openInEditor({
+      ...createDefaultProjectDocument(),
+      nodes: [createImageItem({ src: '/broken.png', mimeType: 'image/png', originalWidth: 10, originalHeight: 10, name: 'Logo' })],
+    });
+    write();
+
+    const copied = copyPngToClipboard(rendererHandle(async () => 'data:image/png;base64,abc'));
+    await vi.waitFor(() => expect(useBrokenImagesRequest.getState().request).not.toBeNull());
+    await answerBrokenImages('cancel');
+    expect(await copied).toBe(false);
+    expect(errorMessage()).toBeNull();
   });
 });

@@ -19,6 +19,8 @@ export interface BrokenImagesRequest {
   hiddenCount: number;
   /** The export the user asked for, run again once the images are removed. */
   exportAgain: () => Promise<boolean>;
+  /** True once the export no longer wants the answer (its clipboard write was refused, B46). */
+  stopped?: () => boolean;
   /** Ends the wait of the export that asked, with what the answer did. */
   settle: (done: boolean) => void;
 }
@@ -64,11 +66,13 @@ export async function retryBrokenImages(document: ProjectDocument): Promise<bool
  * what `exportAgain` did. A dialog still open for an earlier export is
  * replaced, and that export resolves false: the dialog runs the export asked
  * for last. The hidden images it counts are those known to be broken
- * (`retryBrokenImages` loads them).
+ * (`retryBrokenImages` loads them). Once `stopped`, "remove" closes the
+ * dialog and does nothing else.
  */
 export function askToRemoveBrokenImages(
   document: ProjectDocument,
   exportAgain: () => Promise<boolean>,
+  stopped?: () => boolean,
 ): Promise<boolean | null> {
   const { shown, hidden } = imageLayers(document);
   const blocking = broken(shown);
@@ -80,6 +84,7 @@ export function askToRemoveBrokenImages(
         images: blocking.map(({ id, name }) => ({ id, name })),
         hiddenCount: broken(hidden).length,
         exportAgain,
+        stopped,
         settle,
       },
     });
@@ -104,6 +109,7 @@ export async function answerBrokenImages(answer: 'remove' | 'cancel'): Promise<b
       dispatch({ type: 'select_nodes', nodeIds });
       return false;
     }
+    if (request.stopped?.()) return false;
     dispatch({ type: 'delete_nodes', nodeIds });
     done = await request.exportAgain();
     return done;
