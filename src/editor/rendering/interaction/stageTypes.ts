@@ -11,7 +11,12 @@ export interface StageExportOptions {
   contentHeight: number;
   pixelRatio: number;
   mimeType: string;
-  /** The document has just changed: wait for the canvas to draw it before reading it. */
+  /**
+   * What the canvas shows has just changed outside the document (images tried
+   * again): wait two frames for it to draw that. A change to the document
+   * needs no flag: every export waits for the canvas to have drawn the
+   * document the editor holds (B45).
+   */
   afterChange: boolean;
 }
 
@@ -54,7 +59,9 @@ export interface StageHandle {
    * (`x`, `y`), which is (0, 0) unless given: the proof kit's capture
    * (`stage/testHarness/exportCapture`) exports one cell of a document at a time.
    *
-   * Rejects with 'The canvas is not ready.' before the renderer has started.
+   * Rejects with 'The canvas is not ready.' before the renderer has started,
+   * and with why if the canvas has not drawn the document the editor holds
+   * within 10 s (B45).
    */
   exportToDataURL(options: StageExportOptions): Promise<string>;
 }

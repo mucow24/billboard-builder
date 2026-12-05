@@ -200,13 +200,15 @@ describe('a document showing an image that could not be loaded', () => {
     expect(downloadUrlMock).not.toHaveBeenCalled();
   });
 
-  it('removing the broken images exports the PNG after the canvas has drawn the change', async () => {
+  it('removing the broken images exports the PNG again, as any export after a change', async () => {
     openInEditor(document);
     const exportToDataURL = vi.fn(async () => 'data:image/png;base64,abc');
 
     expect(await answered(() => exportPng(rendererHandle(exportToDataURL)), 'remove')).toBe(true);
     expect(layerNames()).toEqual(['Photo']);
-    expect(exportToDataURL).toHaveBeenLastCalledWith(expect.objectContaining({ afterChange: true }));
+    // No image is tried again; the stage waits for the canvas to draw the
+    // document without the removed ones, as it does for every export (B45).
+    expect(exportToDataURL).toHaveBeenLastCalledWith(expect.objectContaining({ afterChange: false }));
     expect(downloadUrlMock).toHaveBeenCalledExactlyOnceWith('data:image/png;base64,abc', 'banner.png');
   });
 

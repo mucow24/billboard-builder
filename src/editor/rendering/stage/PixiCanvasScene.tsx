@@ -12,6 +12,7 @@ import type { ScenePress } from '../interaction/gestureTypes';
 import type { StageHandle } from '../interaction/stageTypes';
 import type { StageView } from '../interaction/stageView';
 import { createStageHandle } from './stageHandle';
+import { noteDrawnDocument } from './drawnDocument';
 
 import { PixiImageCropContent, PixiImageCropOverlay } from './overlays/PixiImageCropOverlay';
 import { PixiItemLayer } from './items/PixiItemLayer';
@@ -424,7 +425,24 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
             )}
           </pixiContainer>
         </pixiContainer>
+        {/* Last, so that the rest of the scene's effects have run before its own. */}
+        <DocumentDrawnNote document={doc} />
       </Application>
     );
   },
 );
+
+/**
+ * Notes, from inside the scene's own renderer, that the scene has drawn
+ * `document`: an export waits for it (B45). In a passive effect, not a
+ * layout one, because the items' passive effects start the image loads and
+ * outline reads the export waits for next (`useLoadedImage`'s subscription,
+ * `requestFontOutlines`), and a commit at default priority may run them in
+ * a later task than its layout effects.
+ */
+function DocumentDrawnNote({ document }: { document: ProjectDocument }) {
+  useEffect(() => {
+    noteDrawnDocument(document);
+  }, [document]);
+  return null;
+}
