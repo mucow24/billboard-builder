@@ -38,6 +38,37 @@ export function getFirstImageFileFromClipboardData(data: DataTransfer | null): F
   return null;
 }
 
+/** The name of the file made from SVG markup pasted as text: the image's layer name. */
+export const PASTED_SVG_FILE_NAME = 'pasted.svg';
+
+/**
+ * Markup that starts as an SVG document does: an optional XML declaration,
+ * comments and doctype (with or without an internal subset), then the `<svg`
+ * root. Whether the rest is well formed is for the import to say.
+ */
+const SVG_MARKUP_START =
+  /^(?:\s|<\?xml[^>]*\?>|<!--[\s\S]*?-->|<!DOCTYPE[^[>]*(?:\[[\s\S]*?\])?\s*>)*<svg[\s>/]/;
+
+/**
+ * SVG copied as markup rather than as a file ("Copy as SVG" in a design
+ * tool, or the source copied from an editor), as an .svg file to import;
+ * null when the clipboard holds no such text.
+ */
+export function getSvgMarkupFileFromClipboardData(data: DataTransfer | null): File | null {
+  if (!data) {
+    return null;
+  }
+  for (const type of ['image/svg+xml', 'text/plain']) {
+    const raw = data.getData(type);
+    // A byte order mark some editors copy along with the text.
+    const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+    if (SVG_MARKUP_START.test(text)) {
+      return new File([text], PASTED_SVG_FILE_NAME, { type: 'image/svg+xml' });
+    }
+  }
+  return null;
+}
+
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

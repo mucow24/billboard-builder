@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { makeClipboardData, makeClipboardItem } from '../../test/clipboard';
-import { getFirstImageFileFromClipboardData, IMPORT_IMAGE_LOAD_DEADLINE_MS, importImageFile } from './images';
+import {
+  getFirstImageFileFromClipboardData,
+  getSvgMarkupFileFromClipboardData,
+  IMPORT_IMAGE_LOAD_DEADLINE_MS,
+  importImageFile,
+  PASTED_SVG_FILE_NAME,
+} from './images';
 
 class MockFileReader {
   onerror: null | (() => void) = null;
@@ -236,3 +242,49 @@ describe('image IO helpers', () => {
     });
   });
 });
+
+describe('SVG markup on the clipboard', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>';
+
+  it.each([
+    ['plain text', { 'text/plain': svg }],
+    ['image/svg+xml text', { 'image/svg+xml': svg }],
+    ['text led by blank lines', { 'text/plain': `\n  ${svg}` }],
+    ['text with a byte order mark', { 'text/plain': `${String.fromCharCode(0xfeff)}${svg}` }],
+    [
+      'a full document with a declaration, comment and doctype',
+      {
+        'text/plain': [
+          '<?xml version="1.0" encoding="UTF-8"?>',
+          '<!-- Generator: a design tool -->',
+          '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [',
+          '  <!ENTITY ns_svg "http://www.w3.org/2000/svg">',
+          ']>',
+          svg,
+        ].join('\n'),
+      },
+    ],
+  ])('is an .svg file to import when it comes as %s', async (_label, initialData) => {
+    const file = getSvgMarkupFileFromClipboardData(makeClipboardData({ initialData }));
+
+    expect(file).toBeInstanceOf(File);
+    expect(file?.name).toBe(PASTED_SVG_FILE_NAME);
+    expect(file?.type).toBe('image/svg+xml');
+    expect((await file?.text())?.trimStart().endsWith(svg)).toBe(true);
+  });
+
+  it.each([
+    ['prose', 'An svg is a vector image.'],
+    ['prose that mentions the tag', 'Paste <svg> here'],
+    ['HTML holding an SVG', `<div>${svg}</div>`],
+    ['an element that only starts like svg', '<svgx/>'],
+    ['nothing', ''],
+  ])('is null for %s', (_label, text) => {
+    expect(getSvgMarkupFileFromClipboardData(makeClipboardData({ initialData: { 'text/plain': text } }))).toBeNull();
+  });
+
+  it('is null without clipboard data', () => {
+    expect(getSvgMarkupFileFromClipboardData(null)).toBeNull();
+  });
+});
+

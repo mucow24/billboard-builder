@@ -6,7 +6,10 @@ import {
 } from './clipboard';
 import { getShortcutKey } from '../editor/input/shortcutKey';
 import { isEditableTarget, isTextEntryTarget } from '../editor/input/domUtils';
-import { getFirstImageFileFromClipboardData } from '../editor/io/images';
+import {
+  getFirstImageFileFromClipboardData,
+  getSvgMarkupFileFromClipboardData,
+} from '../editor/io/images';
 import { cloneCanvasNode, getNodeIds } from '../editor/document/sceneGraph';
 import { toolForHotkey } from '../editor/core/toolHotkeys';
 import { useEditorStore } from '../editor/state/store';
@@ -244,7 +247,11 @@ export function installEditorShortcuts({
       return;
     }
 
-    const imageFile = getFirstImageFileFromClipboardData(event.clipboardData);
+    // SVG markup goes first: an app that copies it may put a bitmap of the
+    // same picture beside it, and the markup stays sharp at any size.
+    const imageFile =
+      getSvgMarkupFileFromClipboardData(event.clipboardData) ??
+      getFirstImageFileFromClipboardData(event.clipboardData);
     if (imageFile) {
       event.preventDefault();
       // It shows its own failures; a rejection is shown all the same.
