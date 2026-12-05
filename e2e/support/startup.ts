@@ -26,6 +26,65 @@ const EDITOR_DATABASE_VERSION = 3;
  * The other bundled fonts may still be loading: see `waitForBundledFonts`.
  */
 export async function waitForEditor(page: Page) {
+  const started = Date.now();
+  try {
+    await waitForEditorSteps(page);
+  } finally {
+    if (Date.now() - started > SLOW_STARTUP_MS) await recordStartupTimings(page);
+  }
+}
+
+/** A start-up whose waits take longer than this, or run out, records its page's timings (B35). */
+const SLOW_STARTUP_MS = 10_000;
+
+/** How long the page may take to give its timings. */
+const TIMINGS_TIMEOUT_MS = 5_000;
+
+/**
+ * Records on the test, as a `startup-timing` annotation, how far the page has
+ * come: its own clock, and when its latest scripts and its fonts were asked for
+ * and arrived. Whether a slow start-up waited for the server or for itself
+ * (B35 in docs/reviews/bug-followups.md). Read it, with each `open editor`
+ * step's timings, in the run's JSON report (test-results/e2e-report.json).
+ */
+async function recordStartupTimings(page: Page) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<string>((resolve) => {
+    timer = setTimeout(() => resolve(`no answer from the page within ${TIMINGS_TIMEOUT_MS} ms`), TIMINGS_TIMEOUT_MS);
+  });
+  const timings = await Promise.race([page.evaluate(describePageTimings), timeout])
+    .catch((error: unknown) => `not read: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`)
+    .finally(() => clearTimeout(timer));
+  test.info().annotations.push({ type: 'startup-timing', description: timings });
+}
+
+/**
+ * Runs in the page: its clock, its latest 3 scripts (asked for / sent on a
+ * connection / first byte / last byte, ms; asked for to sent is time queued in
+ * the browser) and its fonts.
+ */
+function describePageTimings() {
+  const resources = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
+  const fileName = (entry: PerformanceResourceTiming) => new URL(entry.name).pathname.split('/').pop() ?? '';
+  const ms = (value: number) => String(Math.round(value));
+  const scripts = resources
+    .filter((entry) => /\.js$/.test(new URL(entry.name).pathname))
+    .sort((a, b) => b.responseEnd - a.responseEnd);
+  const fonts = resources.filter((entry) => /\.(?:ttf|otf|woff2?)$/.test(new URL(entry.name).pathname));
+  const latest = scripts
+    .slice(0, 3)
+    .map(
+      (entry) =>
+        `${fileName(entry)} ${ms(entry.startTime)}/${ms(entry.requestStart)}/${ms(entry.responseStart)}/${ms(entry.responseEnd)}`,
+    );
+  const lastFont = fonts.reduce((last, entry) => Math.max(last, entry.responseEnd), 0);
+  return (
+    `page at ${ms(performance.now())} ms; ${scripts.length} scripts, latest: ${latest.join(', ') || 'none'}; ` +
+    `${fonts.length} fonts, the last at ${ms(lastFont)} ms`
+  );
+}
+
+async function waitForEditorSteps(page: Page) {
   // Each wait is a step of its own, so the report shows where a slow start
   // spent its time (stage, harness chunk, or renderer).
   await test.step('stage visible', async () => {

@@ -653,6 +653,7 @@ describe('FontFamilyPicker sections', () => {
         setFavoriteNames((current) =>
           current.includes(name) ? current.filter((other) => other !== name) : [...current, name],
         );
+        return Promise.resolve();
       },
       [onToggleFavorite],
     );
