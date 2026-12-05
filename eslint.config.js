@@ -104,9 +104,12 @@ const windowCaptureListenerBan = windowCaptureListenerSelectors.map((selector) =
 // and describe.only, Playwright's test.only and test.describe.only alike.
 // A module mocked by a string is not checked by anything, so a stale path
 // silently mocks nothing and the factory can return anything; written as
-// import('./path') or import('package'), the path is type-checked and the
-// factory's exports are checked against the module's. Pixi and the
-// persistence modules are not mocked, outside the files listed below.
+// import('./path') or import('package'), the path is type-checked and each
+// fake is checked against the type of the real export it replaces, though a
+// factory that spreads importOriginal() still lets an extra, misspelt key
+// through. Pixi and the persistence modules are not mocked, outside the files
+// listed below; a test inside src/editor/persistence that mocks a sibling
+// module ('./x') is not caught, and no test does that today.
 const viMockCall = "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock)$/]";
 const mockedModule = (pattern) => `${viMockCall}:matches([arguments.0.value=${pattern}], [arguments.0.source.value=${pattern}])`;
 const pixiMockBan = {
