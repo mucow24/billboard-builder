@@ -43,7 +43,7 @@ Order: S1 (parser), S2 (canvas-clearing pin) and S3 (the two test groups) do not
 4. Typing `fff` or `#f008` in the picker's hex box: rejected today, taken after. *Visible*; only if D1 is yes.
 5. Nonsense with a `#` inside it in a generator colour or stroke (`00#0000`, ` # fff`): parsed today because the first `#` anywhere is removed, white after. Not worth keeping; *visible* only for such strings.
 6. Rich text: no change for any input.
-7. Unchanged on purpose: CSS names (`red`) and any other non-hex string keep today's fallbacks: white in generators and stroke, black in SVG export, picker, tint and favourites, Pixi's own reading on the canvas. That mismatch is a bug row (B40), not this step.
+7. Unchanged on purpose: CSS names (`red`) and any other non-hex string keep today's fallbacks: white in generators and stroke, black in SVG export, picker, tint and favourites, Pixi's own reading on the canvas. That mismatch is a bug row (B42), not this step.
 
 **Decisions for the planning session (visible changes).**
 - D1. The picker's hex box takes `#rgb` and `#rgba` (change 4). Recommended: yes, as CSS and rich-text tags do.
@@ -78,4 +78,4 @@ Order: S1 (parser), S2 (canvas-clearing pin) and S3 (the two test groups) do not
 
 ## Found bugs
 
-- B40 (bug list): a colour from a file that is not `#rrggbb` or `#rrggbbaa` is drawn by the canvas and read differently elsewhere.
+- B42 (bug list; first written as B40, renumbered because B40 and B41 are taken by other PRs): a colour from a file that is not `#rrggbb` or `#rrggbbaa` is drawn by the canvas and read differently elsewhere.
