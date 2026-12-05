@@ -41,9 +41,6 @@ export function setExportTextResolution(resolution: number | null): void {
   for (const listener of [...listeners]) listener();
 }
 
-/** The resolution set by `setExportTextResolution`, or null. */
-export const exportTextResolution = (): number | null => exportResolution;
-
 /** That `token`'s text was drawn at `drawn`, where the screen asks for `screen`; undefined: it is gone. */
 export function noteTextDrawn(token: object, drawn?: { drawn: number; screen: number }): void {
   if (drawn) shown.set(token, drawn);
@@ -81,7 +78,7 @@ export class TextRedrawTimeout extends Error {
 
 /**
  * Resolves once every text shown is drawn at the resolution it is asked for
- * now (`exportTextResolution`, or each its screen's); rejects with
+ * now (the one `setExportTextResolution` set, or each its screen's); rejects with
  * `TextRedrawTimeout` after `deadlineMs`.
  */
 export function whenTextsDrawn(deadlineMs = TEXT_REDRAW_DEADLINE_MS): Promise<void> {

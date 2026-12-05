@@ -4,7 +4,7 @@ import { Container, TexturePool, type RenderTexture, type Renderer, type Texture
 
 import { createTextItem } from '../../document/documentDefaults';
 import { PixiTextContent } from './items/PixiTextContent';
-import { exportTextResolution, noteTextDrawn, TextRedrawTimeout } from './items/exportTextResolution';
+import { noteTextDrawn, TextRedrawTimeout } from './items/exportTextResolution';
 import { exportTextResolutionFor, withTextDrawnAt } from './exportTextRedraw';
 
 /**
@@ -22,6 +22,10 @@ const resolutions = (root: HTMLElement) =>
     (element) =>
       (Object.entries(element).find(([key]) => key.startsWith('__reactProps'))?.[1] as { resolution: number }).resolution,
   );
+
+/** The resolution a text shown now is drawn at, on a 1.75x display at 100%: 1.75 unless an export's is still set. */
+const freshTextResolutions = () =>
+  resolutions(render(<PixiTextContent item={item} zoom={1} devicePixelRatio={1.75} />).container);
 
 /** A renderer that records what it draws. */
 function fakeRenderer() {
@@ -65,7 +69,7 @@ describe('withTextDrawnAt', () => {
     expect(file).toBe('file');
     expect(during).toEqual([1]);
     expect(resolutions(container)).toEqual([2.5]);
-    expect(exportTextResolution()).toBeNull();
+    expect(freshTextResolutions()).toEqual([1.75]);
     // The text drawn once back at the screen resolution, before the next frame.
     expect(drawn).toHaveBeenCalledTimes(1);
     const [{ container: target, target: into }] = drawn.mock.calls[0] as unknown as [
@@ -92,7 +96,7 @@ describe('withTextDrawnAt', () => {
     });
     await expect(failing).rejects.toThrow('extract failed');
     expect(resolutions(container)).toEqual([1.5]);
-    expect(exportTextResolution()).toBeNull();
+    expect(freshTextResolutions()).toEqual([1.75]);
     expect(drawn).toHaveBeenCalledTimes(1);
   });
 
@@ -110,7 +114,7 @@ describe('withTextDrawnAt', () => {
     );
     expect(extract).not.toHaveBeenCalled();
     expect(resolutions(container)).toEqual([1.5]);
-    expect(exportTextResolution()).toBeNull();
+    expect(freshTextResolutions()).toEqual([1.75]);
     warn.mockRestore();
   });
 
