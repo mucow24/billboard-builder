@@ -33,7 +33,7 @@ function status(state: Partial<AppStatusState>): AppStatusState {
     errorMessage: null,
     uncaughtError: null,
     databaseUpgradeBlocked: false,
-    exportWaitingForFonts: false,
+    exportsWaitingForFonts: 0,
     ...state,
   };
 }

@@ -90,10 +90,10 @@ export function Toolbar({
   const favoriteStatus = useStatusToast();
   const clipboardStatus = useStatusToast();
   const { message: favoriteStatusMessage, fading: favoriteStatusFading } = favoriteStatus;
-  const { fading: clipboardStatusFading } = clipboardStatus;
   // An export waiting for fonts of the document says so where Copy to clipboard reports.
-  const waitingForFonts = useAppStatus((state) => state.exportWaitingForFonts);
+  const waitingForFonts = useAppStatus((state) => state.exportsWaitingForFonts > 0);
   const clipboardStatusMessage = waitingForFonts ? 'Waiting for fonts…' : clipboardStatus.message;
+  const clipboardStatusFading = clipboardStatus.fading && !waitingForFonts;
 
   const saveFavorite = () => {
     saveSelectionAsFavorite()

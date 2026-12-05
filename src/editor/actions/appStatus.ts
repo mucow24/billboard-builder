@@ -67,8 +67,8 @@ export interface AppStatusState {
    * (`onUpgradeBlockedChange`). Storage goes on by itself once it has.
    */
   databaseUpgradeBlocked: boolean;
-  /** An export waits for fonts of the document still loading (`waitForDocumentFonts`). */
-  exportWaitingForFonts: boolean;
+  /** How many exports wait for fonts of the document still loading (`waitForDocumentFonts`). */
+  exportsWaitingForFonts: number;
 }
 
 function createInitialState(): AppStatusState {
@@ -80,7 +80,7 @@ function createInitialState(): AppStatusState {
     errorMessage: null,
     uncaughtError: null,
     databaseUpgradeBlocked: false,
-    exportWaitingForFonts: false,
+    exportsWaitingForFonts: 0,
   };
 }
 
