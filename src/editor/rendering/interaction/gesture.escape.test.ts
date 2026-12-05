@@ -196,6 +196,62 @@ describe('step: Escape cancels a crop drag, and crop mode stays', () => {
   }
 });
 
+// Review 1 of PR 285, finding 1: a press on another item in crop mode ends
+// crop mode (it writes the preview, which a crop drag's release has already
+// written, so nothing) and starts that item's drag. Escape brings crop mode
+// back with the selection: crop mode is part of the editor as the press found it.
+describe('step: Escape after a press that ended crop mode', () => {
+  const picture: ImageCanvasItem = {
+    ...createImageItem({ src: 'data:,', mimeType: 'image/png', originalWidth: 400, originalHeight: 300, x: 300, y: 300, width: 200, height: 150 }),
+    id: 'picture',
+  };
+  const box = createRectangleItem({ id: 'box', x: 700, y: 100, width: 100, height: 80 });
+  const ctx: GestureContext = { ...ctxOf(docOf([picture, box]), ['picture'], 1, 'select'), vertexSelection: null };
+  const cropping: GestureState = { ...IDLE_STATE, crop: startCropMode(picture) };
+  const onBox: PressTarget = { kind: 'item', itemId: 'box', nodeId: 'box' };
+
+  it('brings crop mode back on its image, with the image selected again; the press wrote nothing', () => {
+    const results = playPure(ctx, [press(ctx, onBox, { x: 720, y: 120 }, LEFT_PRESS), move(ctx, { x: 780, y: 160 }, NO_MODIFIERS, 1), escape(false, false)], cropping);
+    expect(results[0].state.crop).toBeNull();
+    expect(writes(results[0].effects)).toEqual([]);
+    expect(results[1].state.gesture.kind).toBe('drag');
+    expectCancelled(results[2]);
+    expect(results[2].effects).toEqual([{ kind: 'select-exactly', nodeIds: ['picture'] }]);
+    // The same crop, followed to the document copy the scene draws (it carries its group path).
+    expect(results[2].state.crop).toMatchObject(cropping.crop!);
+  });
+
+  it('after a crop drag released in crop mode, the press still writes nothing, and Escape brings that crop back', () => {
+    const results = playPure(
+      ctx,
+      [
+        press(ctx, { kind: 'crop-frame-handle', handle: 'middle-right' }, { x: 500, y: 375 }, LEFT_PRESS),
+        move(ctx, { x: 460, y: 375 }, NO_MODIFIERS, 1),
+        release(ctx, { x: 460, y: 375 }, NO_MODIFIERS),
+      ],
+      cropping,
+    );
+    const released = results[2];
+    expect(writes(released.effects)).toHaveLength(1);
+    // The release wrote the crop: the document now holds it.
+    const written = { ...picture, ...(released.effects[0] as Extract<GestureEffect, { kind: 'update-item' }>).changes } as ImageCanvasItem;
+    const after: GestureContext = { ...ctxOf(docOf([written, box]), ['picture'], 1, 'select'), vertexSelection: null };
+    // The editor's rerender with that document: crop mode follows it.
+    const [followed] = play(after, [{ ctx: after }], released.state);
+    const [pressed, , escaped] = playPure(after, [press(after, onBox, { x: 720, y: 120 }, LEFT_PRESS), move(after, { x: 780, y: 160 }, NO_MODIFIERS, 1), escape(false, false)], followed.state);
+    expect(writes(pressed.effects)).toEqual([]);
+    expect(escaped.state.crop).toEqual(followed.state.crop);
+  });
+
+  it('does not bring crop mode back for an image the document no longer has', () => {
+    const [pressed] = playPure(ctx, [press(ctx, onBox, { x: 720, y: 120 }, LEFT_PRESS)], cropping);
+    const gone: GestureContext = { ...ctxOf(docOf([box]), ['box'], 1, 'select'), vertexSelection: null };
+    const [escaped] = play(gone, [escape(false, false)], pressed.state);
+    expect(escaped.consumed).toBe(true);
+    expect(escaped.state.crop).toBeNull();
+  });
+});
+
 describe('step: Escape cancels a pan and a zoom box', () => {
   it('a pan: the pan goes back to where it started; in crop mode, crop mode stays', () => {
     const picture: ImageCanvasItem = {

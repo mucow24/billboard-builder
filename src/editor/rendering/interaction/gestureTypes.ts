@@ -118,8 +118,8 @@ export interface GestureState {
   lastItemPress: ItemPress | null;
   /**
    * What the press that started the gesture found, for Escape to put back
-   * (cancelGesture): the selection, the polygon vertex selected and the
-   * multi-selection's frame. Written by that press; null while idle.
+   * (cancelGesture): the selection, the polygon vertex selected, the
+   * multi-selection's frame and crop mode. Written by that press; null while idle.
    */
   beforePress: BeforePress | null;
   /**
@@ -142,6 +142,8 @@ export interface BeforePress {
   vertexSelection: PolygonVertexSelection | null;
   frame: OwnedSelectionFrame | null;
   frameFittedTo: readonly CanvasItem[] | null;
+  /** Crop mode, which a press on another item ends before that item's drag starts. */
+  crop: CropMode | null;
 }
 
 /** A press on the content of the selected group, from the canvas surface. */

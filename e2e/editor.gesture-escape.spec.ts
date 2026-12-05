@@ -339,8 +339,8 @@ test.describe('Escape cancels any drag', () => {
 test.describe('Escape cancels a drag in crop mode, and crop mode stays', () => {
   const image = createImageFixture({ id: 'img', x: 280, y: 320, width: 480, height: 270, originalWidth: 480, originalHeight: 270 });
 
-  async function openCropMode(page: Page) {
-    await open(page, [image]);
+  async function openCropMode(page: Page, items: Array<Record<string, unknown>>) {
+    await open(page, items);
     const at = await pointOf(page, { item: 'img' });
     await page.mouse.move(Math.round(at.x), Math.round(at.y));
     await page.mouse.down();
@@ -353,7 +353,7 @@ test.describe('Escape cancels a drag in crop mode, and crop mode stays', () => {
 
   for (const target of ['crop-pan-area', 'crop-handle:top-left', 'crop-full-handle:bottom-right']) {
     test(`IC-27 a crop drag from ${target}: back where it started, crop mode stays; a second Escape leaves it`, async ({ page }) => {
-      await openCropMode(page);
+      await openCropMode(page, [image]);
       const before = (await readState(page)).cropSession;
       const grab = await pointOf(page, target);
       await pressAtPagePoint(page, grab);
@@ -368,6 +368,25 @@ test.describe('Escape cancels a drag in crop mode, and crop mode stays', () => {
       await expect(undoButton(page)).toBeDisabled();
     });
   }
+
+  // Review 1 of PR 285, finding 1: the press on another item ended crop mode;
+  // Escape brings it back with the selection, as the press found them.
+  test('IC-29 a drag of another item, pressed in crop mode: Escape brings crop mode back on the image', async ({ page }) => {
+    const other = createRectangleFixture({ id: 'other', x: 820, y: 120, width: 120, height: 90 });
+    await openCropMode(page, [image, other]);
+    const before = (await readState(page)).cropSession;
+    const grab = await pointOf(page, { item: 'other' });
+    await pressAtPagePoint(page, grab);
+    const at = await moveBy(page, grab, 40, 30);
+    await expect.poll(async () => (await readState(page)).cropSession ?? null).toBeNull();
+
+    await escapeThenMoveAndRelease(page, at);
+
+    await expect.poll(async () => (await readState(page)).cropSession ?? null).toEqual(before);
+    expect((await readState(page)).selectedNodeIds).toEqual(['img']);
+    await expect(undoButton(page)).toBeDisabled();
+    expect((await savedNodes(page)).find((node) => node.id === 'other')).toMatchObject({ x: 820, y: 120 });
+  });
 });
 
 test.describe('Escape cancels a pan and a zoom box', () => {

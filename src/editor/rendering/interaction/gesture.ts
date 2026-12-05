@@ -235,6 +235,7 @@ function recordBeforePress(state: GestureState, result: StepResult, ctx: Gesture
     vertexSelection: ctx.vertexSelection,
     frame: state.frame,
     frameFittedTo: state.frameFittedTo,
+    crop: state.crop,
   };
   return { ...result, state: { ...result.state, beforePress } };
 }
