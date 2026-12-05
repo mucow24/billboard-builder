@@ -142,12 +142,21 @@ From B42's load step:
 S2 and S3 add tests of code that was already right. Each was shown failing on a deliberate break that was not committed:
 - S2, `canvasTexture.test.ts`: a `CanvasSource` given resolution 1.875 (a 3 x 1022 canvas got `width = 3`). `PixiTextContent.test.tsx`'s two shadow-sprite rows: a sprite scale of 1.
 - S3, `everyItemKindCommands.test.ts` and `clipboard.test.ts`: `lineHeight` dropped from the text schema (the text and group rows and the clipboard test); a Band Count `fileMax` of 32, below its slider maximum of 64 (the bands `stripeCount` row).
+- S4b, `documentNaN.test.ts` ("no NaN survives normalization", 320 number fields walked from the fixture): the text normalizer storing `lineHeight` as given instead of `clampFinite(item.lineHeight, 1)` (`at 'nodes.0.children.0.lineHeight'` failed).
+
+### The reducer's history comparison
+
+The reducer's own NaN rule is removed with `sameValue`: no NaN can reach it, since every document the reducer holds comes out of the normalizer and no NaN survives normalization, which `documentNaN.test.ts` now guards. History compares documents with `documentComparison.ts`'s `valuesEqual`.
 
 ## Found bugs
 
 - B42 (bug list; first written as B40, renumbered because B40 and B41 are taken by other PRs): a colour from a file that is not `#rrggbb` or `#rrggbbaa` is drawn by the canvas and read differently elsewhere. Fixed: the 3- and 4-digit half by S1, the rest by the last commit (above). The row says fixed.
 
-## S4b, `sameValue`: waiting on the NaN question
+## S4b, `sameValue`: the NaN question (answered: option A with the pin, planning session 12-05)
+
+Built as option A: `sameValue` and its NaN rule are gone; history uses `valuesEqual`, exported as it was (plain); the probe is committed as the pin `documentNaN.test.ts`. One correction to the step list: it said the existing reducer tests pin the `undefined` rule. They do not, and cannot: removing `valuesEqual`'s `undefined` filter (not committed) failed no test in `core` or `documentComparison.test.ts`, because every document the reducer compares comes out of the normalizer with the same keys, so that rule decides nothing there either (as NaN did not). What does guard the swap: `valuesEqual` made identity-only (not committed) failed two history rows, "record no undo step for a transaction that leaves the document as it was" and "for an interaction that ends where it started".
+
+As asked before building:
 
 The reducer's `sameValue` (history: `editorReducer.ts`, no undo step when a command, a transaction or an interaction changed nothing) and `documentComparison.ts`'s private `valuesEqual` agree on everything but NaN: `sameValue` takes NaN as equal to NaN, `valuesEqual` does not. Replacing the first by the second decides what the NaN rule becomes, so it waits for the planning session.
 
@@ -160,4 +169,4 @@ Options for the planning session:
 
 ## Hand-over
 
-S1, S2, S3, B42's remainder and S4's first pass are committed, main merged at `68c8912b`. S4b (`sameValue`) waits for the planning session's answer on NaN; nothing of it is built.
+Every step is committed (S1, S2, S3, B42's remainder, S4a, S4b), main merged at `68c8912b`. The PR's full checks and the proof kit against main are recorded under "Final checks".

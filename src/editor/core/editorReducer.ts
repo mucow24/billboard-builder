@@ -1,3 +1,4 @@
+import { valuesEqual } from '../document/documentComparison';
 import { normalizeCanvasDimension, normalizeProjectDocument } from '../document/documentNormalizer';
 import { isFontReferenced, reconcileFontReferences } from '../document/fontReferences';
 import { keepIfSame } from '../document/keepIdentity';
@@ -219,41 +220,6 @@ function applyDocumentSelectionEffects(
   };
 }
 
-/**
- * Whether two documents hold the same values. A command that changes nothing
- * returns the document it was given, but identity cannot tell an edit that
- * went somewhere and came back, such as typing that ends at the text it
- * started from, or a transaction whose steps undo each other. Such an edit
- * records no undo step. A key set to `undefined` equals a missing one.
- *
- * Not `isSameValue` (`document/keepIdentity.ts`), which decides whether the
- * normalizer and the scene-graph operations may hand back the old object: that
- * one counts key order and a key holding `undefined`, and tells 0 from -0;
- * this one does none of the three. So an edit that only reorders keys makes a
- * new object but no undo step. Merging the two would change one or the other.
- */
-function sameValue(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) {
-    return Number.isNaN(a) && Number.isNaN(b);
-  }
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return (
-      Array.isArray(a) &&
-      Array.isArray(b) &&
-      a.length === b.length &&
-      a.every((entry, index) => sameValue(entry, b[index]))
-    );
-  }
-  const left = a as Record<string, unknown>;
-  const right = b as Record<string, unknown>;
-  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
-  for (const key of keys) {
-    if (!sameValue(left[key], right[key])) return false;
-  }
-  return true;
-}
-
 function isHistoryWorthyDocumentCommand(command: DocumentAction): boolean {
   return command.type !== 'register_font';
 }
@@ -285,7 +251,7 @@ function reduceDocumentAction(
       options.suppressHistory ||
       suppressForInteraction ||
       !isHistoryWorthyDocumentCommand(action) ||
-      sameValue(state.document, commandResult.nextDocument)
+      valuesEqual(state.document, commandResult.nextDocument)
         ? state.history
         : {
             past: [...state.history.past, state.document],
@@ -368,7 +334,7 @@ function reduceTransactionAction(state: EditorState, action: TransactionAction):
     return nextState;
   }
 
-  if (!historyWorthy || sameValue(state.document, nextState.document)) {
+  if (!historyWorthy || valuesEqual(state.document, nextState.document)) {
     return nextState;
   }
 
@@ -396,7 +362,7 @@ function reduceInteractionAction(state: EditorState, action: InteractionAction):
         return state;
       }
       // No net change — drop the snapshot without touching history.
-      if (sameValue(snapshot, state.document)) {
+      if (valuesEqual(snapshot, state.document)) {
         return { ...state, interactionSnapshot: null };
       }
       return {
