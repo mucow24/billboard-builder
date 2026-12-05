@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetAppStatus, useAppStatus } from './appStatus';
 import * as library from './documentLibrary';
 import { answerLeaveRequest, nameForCopy, startDocumentLibrary } from './documentLibrary';
-import { useDocumentLibrarySession, type LeaveChoice, type LeaveRequest } from './documentLibrarySession';
+import {
+  resetDocumentLibrarySession,
+  useDocumentLibrarySession,
+  type LeaveChoice,
+  type LeaveRequest,
+} from './documentLibrarySession';
 import { hasUnsavedChanges } from '../document/documentComparison';
 import {
   createDefaultProjectDocument,
@@ -262,6 +267,55 @@ describe('documentLibrary', () => {
       expect(errorMessage()).toEqual(
         'Failed to save "Poster" to the library: disk full',
       );
+    });
+
+    // Decision 22: the browser is asked to keep the site's storage once, after
+    // the first save that worked, and nothing of ours is shown. Chromium
+    // decides silently; Firefox asks the user, who has just chosen to keep
+    // something.
+    describe('asking the browser to keep the storage', () => {
+      const persist = vi.fn(async () => true);
+
+      beforeEach(() => {
+        persist.mockClear();
+        Object.defineProperty(navigator, 'storage', { value: { persist }, configurable: true });
+      });
+
+      afterEach(() => {
+        Reflect.deleteProperty(navigator, 'storage');
+      });
+
+      it('asks once, after the first save that worked', async () => {
+        const { result } = libraryHarness();
+        addRectangle('first');
+        vi.spyOn(defaultDocumentLibraryService, 'save').mockRejectedValueOnce(new Error('disk full'));
+
+        expect(await save(result)).toBe(false);
+        expect(persist).not.toHaveBeenCalled();
+
+        expect(await save(result)).toBe(true);
+        expect(persist).toHaveBeenCalledTimes(1);
+
+        addRectangle('second');
+        expect(await save(result)).toBe(true);
+        expect(persist).toHaveBeenCalledTimes(1);
+      });
+
+      it('saves as before where the browser has no such request, or turns it down', async () => {
+        const { result } = libraryHarness();
+        persist.mockRejectedValueOnce(new Error('not allowed'));
+        addRectangle('first');
+
+        expect(await save(result)).toBe(true);
+        expect(persist).toHaveBeenCalledTimes(1);
+        expect(errorMessage()).toBeNull();
+
+        Reflect.deleteProperty(navigator, 'storage');
+        resetDocumentLibrarySession();
+        addRectangle('second');
+        expect(await save(result)).toBe(true);
+        expect(result.current.state.hasUnsavedChanges).toBe(false);
+      });
     });
 
     it('is busy while the save is under way and ignores a second request meanwhile', async () => {

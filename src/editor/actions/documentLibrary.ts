@@ -196,6 +196,7 @@ async function storeInLibrary(
   preview: string | null,
 ): Promise<void> {
   await defaultDocumentLibraryService.save(entry, libraryDocument, preview);
+  askToKeepStorage();
   useDocumentLibrarySession.setState((state) => ({
     entries: upsertLibraryEntry(state.entries, entry),
     previews: preview === null ? state.previews : { ...state.previews, [entry.id]: preview },
@@ -204,6 +205,23 @@ async function storeInLibrary(
   // way went to the entry before this one was stored over it, or, on a first
   // save, found no entry to go to: list the document under its name now.
   followDocumentName(useEditorStore.getState().editor.document.name);
+}
+
+/**
+ * Asks the browser, once a session, to keep the site's storage rather than
+ * clear it under pressure (plan decision 22), after the first library save
+ * that worked. Nothing of ours is shown: Chromium decides silently, Firefox
+ * asks the user, who has just chosen to keep something. A browser without the
+ * request, or one that turns it down, changes nothing.
+ */
+function askToKeepStorage() {
+  if (useDocumentLibrarySession.getState().storageKeepAsked) {
+    return;
+  }
+  useDocumentLibrarySession.setState({ storageKeepAsked: true });
+  // Older browsers, and insecure origins, have no `navigator.storage`.
+  const storage = (navigator as { storage?: Partial<StorageManager> }).storage;
+  storage?.persist?.().catch(() => {});
 }
 
 /** The fonts the editor has, which it corrects a document's references against. */
