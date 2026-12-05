@@ -69,7 +69,7 @@ function pixiFontStyleOf(item: TextCanvasItem) {
 }
 
 /** A paint that shows nothing: for a text drawn for its stroke or its shadow alone. */
-const NO_PAINT = '#00000000';
+export const NO_PAINT = '#00000000';
 
 /**
  * Texels of room every text texture keeps past the ink it measures (B21): at

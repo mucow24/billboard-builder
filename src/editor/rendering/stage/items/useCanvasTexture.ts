@@ -36,18 +36,36 @@ export function useCanvasImage<Image extends { canvas: HTMLCanvasElement }>(
   draw: () => Image | null,
   deps: DependencyList,
 ): { image: Image; texture: Texture } | null {
-  const [drawn, setDrawn] = useState<{ image: Image; texture: Texture } | null>(null);
-  useLayoutEffect(() => {
-    const image = draw();
-    const made = image ? { image, texture: canvasTexture(image.canvas) } : null;
-    setDrawn(made);
-    if (!made) return;
-    return () => {
+  return useOwned(
+    () => {
+      const image = draw();
+      return image ? { image, texture: canvasTexture(image.canvas) } : null;
+    },
+    (made) => {
       made.texture.destroy(true);
       made.image.canvas.width = 0;
       made.image.canvas.height = 0;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- deps are the caller's, which lint checks at each call (additionalHooks).
+    },
+    deps,
+  );
+}
+
+/**
+ * The ownership rule of `useCanvasTexture` for anything that must be freed:
+ * what `make` returns (null for nothing), made in a layout effect whenever
+ * `deps` change and handed to `free` by that effect's cleanup, never in render.
+ * Until the first effect has run it is null, and in the render that changes
+ * `deps` it is still the previous one, which the cleanup after that render
+ * frees.
+ */
+export function useOwned<Made>(make: () => Made | null, free: (made: Made) => void, deps: DependencyList): Made | null {
+  const [made, setMade] = useState<Made | null>(null);
+  useLayoutEffect(() => {
+    const value = make();
+    setMade(value);
+    if (value === null) return;
+    return () => free(value);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deps are the caller's.
   }, deps);
-  return drawn;
+  return made;
 }

@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { AlphaFilter, CanvasTextMetrics } from 'pixi.js';
-import type { FillGradient, Graphics, Sprite, Texture } from 'pixi.js';
+import { AlphaFilter, CanvasTextMetrics, FillGradient } from 'pixi.js';
+import type { Graphics, Sprite, Texture } from 'pixi.js';
 
 import { usesBold } from '../../../document/boldWeight';
 import type { TextCanvasItem } from '../../../document/documentTypes';
@@ -20,61 +20,71 @@ import {
   textOutlineShapes,
   wantsVectorOutline,
 } from '../../../text/vectorTextOutline';
-import { buildRichTextFragments, buildTextLayers, plainTextShadow } from './pixiTextLayers';
+import { buildRichTextFragments, buildTextLayers, NO_PAINT, plainTextShadow } from './pixiTextLayers';
 import type { PixiTextLayer } from './pixiTextLayers';
 import { rasteriseRichTextShadow } from './richTextShadow';
 import type { RichTextShadowInput } from './richTextShadow';
 import { canvasTexture } from './canvasTexture';
-import { buildPixiGradient, drawGradientStrip, gradientMaskTransform, isSeeThroughGradient, seeThroughColours } from './textGradient';
+import {
+  buildPixiGradient,
+  colourStripKey,
+  drawGradientStrip,
+  gradientMaskTransform,
+  isSeeThroughGradient,
+  seeThroughColours,
+  withColourStrip,
+} from './textGradient';
 import type { SeeThroughGradient } from './textGradient';
-import { useCanvasImage } from './useCanvasTexture';
+import { useCanvasImage, useOwned } from './useCanvasTexture';
+import { useColourStrips } from './useGradientStrip';
 import { rasteriseVectorOutline } from './vectorOutlineImage';
 
 // ---------------------------------------------------------------------------
 // Underline and strikethrough
 // ---------------------------------------------------------------------------
 
+/** The paint of an underline or a strikethrough: that of the text it belongs to. */
+function decorationFill(item: TextCanvasItem, { paint, paintBox }: TextDecorationRect): FillGradient | string {
+  if (paint?.kind === 'color') return paint.color;
+  if (paint?.kind === 'gradient') {
+    // Across the box of the fragment the line starts in, as that fragment's own gradient runs.
+    return (
+      buildPixiGradient(
+        { fill: paint.start, secondaryFill: paint.end, gradientEnabled: true, gradientAngle: paint.angle },
+        paintBox.width,
+        paintBox.height,
+        { x: paintBox.x, y: paintBox.y },
+      ) ?? paint.start
+    );
+  }
+  const renderBox = getRenderBox(item);
+  return buildPixiGradient(item, renderBox.width, renderBox.height) ?? item.fill;
+}
+
 /**
  * The underlines and strikethroughs of a text item: their rectangles (see
- * `textDecoration`), filled with the paint of the text they belong to, or
- * with `stroke` given, their outline alone: a stroke around each, half of it
- * outside, as the outline of the glyphs is.
+ * `textDecoration`), filled with `fills` (`decorationFill`, gradients with their
+ * colour strips), or with `stroke` given, their outline alone: a stroke around
+ * each, half of it outside, as the outline of the glyphs is.
  */
 function TextDecorations({
-  item,
   rects,
+  fills,
   stroke,
 }: {
-  item: TextCanvasItem;
   rects: TextDecorationRect[];
+  fills?: (FillGradient | string)[];
   stroke?: TextStrokePaint;
 }) {
   if (rects.length === 0) return null;
 
-  const fillOf = ({ paint, paintBox }: TextDecorationRect): FillGradient | string => {
-    if (paint?.kind === 'color') return paint.color;
-    if (paint?.kind === 'gradient') {
-      // Across the box of the fragment the line starts in, as that fragment's own gradient runs.
-      return (
-        buildPixiGradient(
-          { fill: paint.start, secondaryFill: paint.end, gradientEnabled: true, gradientAngle: paint.angle },
-          paintBox.width,
-          paintBox.height,
-          { x: paintBox.x, y: paintBox.y },
-        ) ?? paint.start
-      );
-    }
-    const renderBox = getRenderBox(item);
-    return buildPixiGradient(item, renderBox.width, renderBox.height) ?? item.fill;
-  };
-
   const draw = (g: Graphics) => {
     g.clear();
-    for (const rect of rects) {
+    rects.forEach((rect, index) => {
       g.rect(rect.x, rect.y, rect.width, rect.height);
       if (stroke) g.stroke({ color: stroke.color, width: stroke.width, join: TEXT_STROKE_JOIN });
-      else g.fill(fillOf(rect));
-    }
+      else g.fill(fills?.[index] ?? NO_PAINT);
+    });
   };
   return <pixiGraphics draw={draw} alpha={stroke?.alpha ?? 1} eventMode="none" />;
 }
@@ -210,19 +220,20 @@ function VectorTextOutline({
  */
 function useGradientStrips(layers: PixiTextLayer[]): Map<string, Texture> | null {
   const key = JSON.stringify(layers.flatMap((layer) => (isSeeThroughGradient(layer.style.fill) ? [layer.style.fill] : [])));
-  const [made, setMade] = useState<{ key: string; strips: Map<string, Texture> } | null>(null);
-  useLayoutEffect(() => {
-    const gradients = JSON.parse(key) as SeeThroughGradient[];
-    // Most texts have none: setting no state renders nothing anew.
-    if (gradients.length === 0) return;
-    const strips = new Map<string, Texture>();
-    for (const gradient of gradients) {
-      const id = JSON.stringify(gradient);
-      const canvas = strips.has(id) ? null : drawGradientStrip(gradient);
-      if (canvas) strips.set(id, canvasTexture(canvas));
-    }
-    setMade({ key, strips });
-    return () => {
+  return useOwned(
+    () => {
+      const gradients = JSON.parse(key) as SeeThroughGradient[];
+      // Most texts have none.
+      if (gradients.length === 0) return null;
+      const strips = new Map<string, Texture>();
+      for (const gradient of gradients) {
+        const id = JSON.stringify(gradient);
+        const canvas = strips.has(id) ? null : drawGradientStrip(gradient);
+        if (canvas) strips.set(id, canvasTexture(canvas));
+      }
+      return strips;
+    },
+    (strips) => {
       for (const strip of strips.values()) {
         const canvas = strip.source.resource as HTMLCanvasElement;
         // Unloaded, not destroyed: Pixi's pooled mask filter keeps listening to
@@ -233,13 +244,10 @@ function useGradientStrips(layers: PixiTextLayer[]): Map<string, Texture> | null
         canvas.width = 0;
         canvas.height = 0;
       }
-    };
-  }, [key]);
-  if (key === '[]') return NO_STRIPS;
-  return made?.key === key ? made.strips : null;
+    },
+    [key],
+  );
 }
-
-const NO_STRIPS = new Map<string, Texture>();
 
 /** One Pixi text of a text layer, with `style` and, where it is faded by one, its alpha `mask`. */
 function PixiTextOf({ layer, style, mask }: { layer: PixiTextLayer; style: Record<string, unknown>; mask: Sprite | null }) {
@@ -258,19 +266,30 @@ function PixiTextOf({ layer, style, mask }: { layer: PixiTextLayer; style: Recor
 }
 
 /**
- * A text filled with a see-through gradient: its colours opaque, faded by an
- * alpha mask of `strip` laid along the gradient's line (`textGradient`). Only
+ * A text filled with a see-through gradient: its colours opaque (`colours`,
+ * `seeThroughColours` with its colour strip), faded by an alpha mask of
+ * `strip` laid along the gradient's line (`textGradient`). Only
  * the fill is masked: a drop shadow the layer casts goes into a text of its
  * own, unmasked, as do the outline and the lines, which are other layers.
  */
-function MaskedGradientText({ layer, gradient, strip }: { layer: PixiTextLayer; gradient: SeeThroughGradient; strip: Texture }) {
+function MaskedGradientText({
+  layer,
+  gradient,
+  colours,
+  strip,
+}: {
+  layer: PixiTextLayer;
+  gradient: SeeThroughGradient;
+  colours: FillGradient;
+  strip: Texture;
+}) {
   const [mask, setMask] = useState<Sprite | null>(null);
   const { dropShadow, ...style } = layer.style;
   const padding = Number(layer.style.padding ?? 0);
   const place = gradientMaskTransform(gradient);
   return (
     <>
-      {dropShadow ? <PixiTextOf layer={layer} style={{ ...layer.style, fill: NO_TEXT_PAINT }} mask={null} /> : null}
+      {dropShadow ? <PixiTextOf layer={layer} style={{ ...layer.style, fill: NO_PAINT }} mask={null} /> : null}
       <pixiSprite
         ref={setMask}
         texture={strip}
@@ -280,13 +299,10 @@ function MaskedGradientText({ layer, gradient, strip }: { layer: PixiTextLayer; 
         scale={{ x: place.scaleX, y: place.scaleY }}
         eventMode="none"
       />
-      <PixiTextOf layer={layer} style={{ ...style, fill: seeThroughColours(gradient) }} mask={mask} />
+      <PixiTextOf layer={layer} style={{ ...style, fill: colours }} mask={mask} />
     </>
   );
 }
-
-/** A paint that shows nothing: a text drawn for its shadow alone. */
-const NO_TEXT_PAINT = '#00000000';
 
 // ---------------------------------------------------------------------------
 // Text content component (redraws when the text's font arrives)
@@ -400,14 +416,34 @@ export const PixiTextContent = memo(function PixiTextContent({
   // strip is not made yet (the render before the layout effect, never
   // painted) is left out.
   const strips = useGradientStrips(layers);
+  // Every gradient borrows the colour strip of its two colours (B29); one not
+  // made yet is left out, as above.
+  const fills = new Map(
+    layers.map((layer) => {
+      const { fill } = layer.style;
+      return [layer.key, isSeeThroughGradient(fill) ? seeThroughColours(fill) : fill] as const;
+    }),
+  );
+  const decorationFills = decorations.map((rect) => decorationFill(item, rect));
+  const gradients = [...fills.values(), ...decorationFills].filter((fill) => fill instanceof FillGradient);
+  const colourStrips = useColourStrips(gradients.map(colourStripKey));
+  const lent = new Map(gradients.map((gradient) => [gradient, withColourStrip(gradient, colourStrips)]));
   const pixiTextOf = (layer: PixiTextLayer) => {
     const { fill } = layer.style;
+    const colours = fills.get(layer.key);
+    if (colours instanceof FillGradient && !lent.get(colours)) return null;
     if (isSeeThroughGradient(fill)) {
       const strip = strips?.get(JSON.stringify(fill));
       // Keyed by the strip: Pixi's mask keeps the texture its sprite had when
       // the mask was set, so a new strip needs a new sprite and a new mask.
       return strip ? (
-        <MaskedGradientText key={`${layer.key}:${strip.uid}`} layer={layer} gradient={fill} strip={strip} />
+        <MaskedGradientText
+          key={`${layer.key}:${strip.uid}`}
+          layer={layer}
+          gradient={fill}
+          colours={colours as FillGradient}
+          strip={strip}
+        />
       ) : null;
     }
     return <PixiTextOf key={layer.key} layer={layer} style={layer.style} mask={null} />;
@@ -415,7 +451,7 @@ export const PixiTextContent = memo(function PixiTextContent({
   const outline = [
     ...shown.slice(0, under).map((layer) => pixiTextOf(outlineFade ? { ...layer, alpha: 1 } : layer)),
     vectorOutline,
-    outlineStroke ? <TextDecorations key="outline-lines" item={item} rects={decorations} stroke={outlineStroke} /> : null,
+    outlineStroke ? <TextDecorations key="outline-lines" rects={decorations} stroke={outlineStroke} /> : null,
   ];
   return (
     <>
@@ -428,7 +464,9 @@ export const PixiTextContent = memo(function PixiTextContent({
       ) : null}
       {outlineFade ? <pixiContainer filters={outlineFade}>{outline}</pixiContainer> : outline}
       {shown.slice(under).map(pixiTextOf)}
-      <TextDecorations item={item} rects={decorations} />
+      {decorationFills.every((fill) => !(fill instanceof FillGradient) || lent.get(fill)) ? (
+        <TextDecorations rects={decorations} fills={decorationFills} />
+      ) : null}
     </>
   );
 }, (before, after) =>

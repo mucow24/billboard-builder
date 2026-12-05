@@ -6,7 +6,8 @@ import { CanvasSource, Texture } from 'pixi.js';
  * owner: the component that shows them, through `useCanvasTexture` or
  * `useCanvasImage`. The mask strips of see-through text gradients are owned by
  * `useGradientStrips`, which unloads them rather than destroys them (Pixi's
- * pooled mask filter keeps the last one). Pixi's texts own theirs, decoded images the image store,
+ * pooled mask filter keeps the last one), and gradients' colour strips by
+ * `useColourStrips`. Pixi's texts own theirs, decoded images the image store,
  * and the checkerboard tile lives as long as the page. Nothing else destroys a
  * texture.
  *

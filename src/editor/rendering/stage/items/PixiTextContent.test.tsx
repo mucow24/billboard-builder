@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { CanvasTextMetrics } from 'pixi.js';
+import { CanvasTextMetrics, type Texture } from 'pixi.js';
 
 import { createTextItem } from '../../../document/documentDefaults';
 import { addRegisteredFont } from '../../../fonts/fontRegistry';
@@ -112,6 +112,22 @@ describe('PixiTextContent', () => {
     register(4);
     expect(cleared).toHaveBeenCalledTimes(3);
     cleared.mockRestore();
+  });
+
+  // B29: a gradient's colour strip was made anew on every draw and never
+  // freed (Pixi's texture GC took it a minute later). Text borrows one strip
+  // per pair of colours, as shapes do, freed with the text.
+  it('lends every draw of a gradient text one colour strip, and frees it with the text', () => {
+    const gradientText = { ...item, gradientEnabled: true, fill: '#ff0000', secondaryFill: '#0000ff', underline: true };
+    const stripOf = (root: HTMLElement) => (propsOf(root, 'pixitext')[0].style as { fill: { texture: Texture } }).fill.texture;
+    const { container, rerender, unmount } = render(show(gradientText));
+    const strip = stripOf(container);
+    expect(strip).toBeTruthy();
+    rerender(show({ ...gradientText, text: 'Hullo' }));
+    rerender(show({ ...gradientText, text: 'Hullo' }, 2));
+    expect(stripOf(container)).toBe(strip);
+    unmount();
+    expect(strip.destroyed).toBe(true);
   });
 
   // B22: the outline of the glyphs and of an underline are faded once, as a
