@@ -155,6 +155,16 @@ export interface EllipseCanvasItem extends BaseCanvasItem, GradientFillItem {
   kind: 'ellipse';
   stroke: string;
   strokeWidth: number;
+  // How much of the ellipse is drawn, in degrees: 360 is the whole ellipse,
+  // 90 a quarter. The arc starts at 12 o'clock and runs clockwise; turning
+  // the item turns where it starts. On a stretched ellipse it is the circle's
+  // arc stretched with the box. The frame stays the whole ellipse's box.
+  arcLength: number;
+  // Closed: a wedge (a pie slice), filled, its outline running along the
+  // curve and back through the centre. Open: the curve alone, never filled,
+  // its ends square-cut, as a line's are. At 360 a closed ellipse is the
+  // ellipse it always was and an open one is its ring.
+  arcClosed: boolean;
 }
 
 export interface NgonCanvasItem extends BaseCanvasItem, GradientFillItem {

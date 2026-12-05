@@ -1,4 +1,5 @@
 import { getGenerator } from '../generators';
+import { FULL_ARC_LENGTH } from './ellipseArc';
 import { DEFAULT_IMAGE_ADJUSTMENTS } from './imageAdjustments';
 import { DEFAULT_TEXT_PADDING } from './textPadding';
 
@@ -40,6 +41,9 @@ export const DEFAULT_TEXT_STROKE = '#000000ff';
  * outline it cannot go to 0; this is the smallest width the inspector shows.
  */
 export const MIN_LINE_STROKE_WIDTH = 0.1;
+
+/** The width a new line's stroke has, and an open ellipse's when it had none. */
+export const DEFAULT_LINE_STROKE_WIDTH = 6;
 
 export const DEFAULT_CANVAS_NAME = 'Untitled canvas';
 
@@ -191,6 +195,8 @@ export function createEllipseItem(
     gradientAngle: 0,
     stroke: '#0369a1ff',
     strokeWidth: 0,
+    arcLength: FULL_ARC_LENGTH,
+    arcClosed: true,
     ...position,
   };
 }
@@ -252,7 +258,7 @@ export function createLineItem(position?: Partial<PolygonCanvasItem>): PolygonCa
     width: 240,
     height: 24,
     stroke: '#ffffffff',
-    strokeWidth: 6,
+    strokeWidth: DEFAULT_LINE_STROKE_WIDTH,
     closed: false,
     ...position,
   });

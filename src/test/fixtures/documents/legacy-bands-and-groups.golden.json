@@ -112,6 +112,8 @@
               "fill": "#0000ff",
               "stroke": "#0369a1ff",
               "strokeWidth": 3,
+              "arcLength": 360,
+              "arcClosed": true,
               "secondaryFill": "#0000ff",
               "gradientEnabled": false,
               "gradientAngle": 0,

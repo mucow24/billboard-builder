@@ -7,6 +7,8 @@ import type {
   PolygonCanvasItem,
   RectangleCanvasItem,
 } from '../../document/documentTypes';
+import { isPartialArc } from '../../document/ellipseArc';
+import { ellipseArcPathData } from '../../geometry/ellipseArcGeometry';
 import { computeNgonPoints } from '../../geometry/ngonGeometry';
 import { buildPolygonPathSegments } from '../../geometry/polygonGeometry';
 import {
@@ -109,10 +111,23 @@ export function rectShape(item: RectangleCanvasItem, fillAttr: string): string {
   return `<rect x="0" y="0" width="${fmt(item.width)}" height="${fmt(item.height)}"${rx} ${fillAttr}${strokeAttr(item)}/>`;
 }
 
+/**
+ * An ellipse, or the part of one its arc length draws, as the canvas draws it
+ * (`buildShapeDrawing`): a whole one is an `<ellipse>`; a wedge is a closed
+ * `<path>` with round joins; an open one, whole or not, has no fill, and an
+ * open arc's ends are square-cut (SVG's default butt cap).
+ */
 export function ellipseShape(item: EllipseCanvasItem, fillAttr: string): string {
   const rx = item.width / 2;
   const ry = item.height / 2;
-  return `<ellipse cx="${fmt(rx)}" cy="${fmt(ry)}" rx="${fmt(rx)}" ry="${fmt(ry)}" ${fillAttr}${strokeAttr(item)}/>`;
+  const fill = item.arcClosed ? fillAttr : 'fill="none"';
+  const stroke = strokeAttr(item);
+  if (!isPartialArc(item)) {
+    return `<ellipse cx="${fmt(rx)}" cy="${fmt(ry)}" rx="${fmt(rx)}" ry="${fmt(ry)}" ${fill}${stroke}/>`;
+  }
+  const d = ellipseArcPathData(rx, ry, item.arcLength, item.arcClosed, fmt);
+  const join = stroke && item.arcClosed ? ' stroke-linejoin="round"' : '';
+  return `<path d="${d}" ${fill}${stroke}${join}/>`;
 }
 
 export function ngonShape(item: NgonCanvasItem, fillAttr: string): string {
