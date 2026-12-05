@@ -271,8 +271,9 @@ export type FileDocument = z.infer<typeof ProjectFileSchema>;
  * Opens a document: a project file, the saved canvas or one in the library.
  * Throws when it is not one. A value out of range does not stop it; it is
  * moved into range, and the values that were are listed in one console line.
- * A generator setting of the wrong type does not stop it either: it is read as
- * missing, and such settings are listed in a second line.
+ * A generator setting of the wrong type, or a colour field that holds no
+ * colour, does not stop it either: it is read as missing, and such settings
+ * are listed in a second line.
  */
 export function parseProjectDocument(input: unknown): ProjectDocument {
   const file = ProjectFileSchema.parse(input);
