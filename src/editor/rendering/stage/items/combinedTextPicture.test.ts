@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Container, Graphics, Sprite, Text, Texture, type RenderOptions, type Renderer } from 'pixi.js';
 
-import { showCombined } from './combinedTextPicture';
+import { showCombined, showTextLayers } from './combinedTextPicture';
 
 /**
  * A renderer whose `render` records what it was asked to draw and, as Pixi's
@@ -96,6 +96,27 @@ describe('showCombined', () => {
     expect(layers.renderable).toBe(true);
     expect(layers.isRenderGroup).toBe(false);
     expect(layers.onRender).toBeNull();
+  });
+
+  it('shows the layers of every text shown as a picture for an export, and the pictures again after, drawing nothing', async () => {
+    const { renderer, render } = fakeRenderer();
+    const [shown, notYetDrawn, stopped] = [textLayers().layers, textLayers().layers, textLayers().layers];
+    const [picture, waiting, gone] = [new Sprite(), new Sprite(), new Sprite()];
+    showCombined(shown, picture, 1);
+    showCombined(notYetDrawn, waiting, 1);
+    const stop = showCombined(stopped, gone, 1);
+    await frame(shown, renderer);
+    await frame(stopped, renderer);
+    stop();
+    const drawn = picture.texture;
+
+    const restore = showTextLayers();
+    expect([shown.renderable, picture.visible]).toEqual([true, false]);
+    expect([notYetDrawn.renderable, waiting.visible, stopped.renderable, gone.visible]).toEqual([true, true, true, true]);
+    restore();
+    expect([shown.renderable, picture.visible, picture.texture]).toEqual([false, true, drawn]);
+    expect([notYetDrawn.renderable, waiting.visible, stopped.renderable, gone.visible]).toEqual([true, true, true, true]);
+    expect(render).toHaveBeenCalledTimes(2);
   });
 
   it('frees nothing when stopped before its first picture', () => {

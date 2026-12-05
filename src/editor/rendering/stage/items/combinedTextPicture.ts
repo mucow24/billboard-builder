@@ -50,6 +50,27 @@ function drawCombined(renderer: Renderer, layers: Container, resolution: number)
   return { texture, x, y };
 }
 
+/** The texts shown as one picture now, with their layers. */
+const shownCombined = new Set<{ layers: Container; picture: Sprite }>();
+
+/**
+ * Shows every text's own layers in place of its picture until the returned
+ * function is called: for Export > PNG, whose file must be the same at every
+ * zoom. Draws nothing and makes nothing, so the screen's next frame shows the
+ * pictures again as they were.
+ */
+export function showTextLayers(): () => void {
+  const hidden = [...shownCombined].filter(({ layers }) => !layers.renderable);
+  const showLayers = (shown: boolean) => {
+    for (const { layers, picture } of hidden) {
+      layers.renderable = shown;
+      picture.visible = !shown;
+    }
+  };
+  showLayers(true);
+  return () => showLayers(false);
+}
+
 /**
  * Shows `layers` as one picture in `picture` from the next frame on, drawn
  * again after the frame in which anything in them changed, until the returned
@@ -60,6 +81,8 @@ export function showCombined(layers: Container, picture: Sprite, resolution: num
   let drawn: Texture | null = null;
   let due = false;
   let stopped = false;
+  const shown = { layers, picture };
+  shownCombined.add(shown);
   layers.onRender = (renderer) => {
     if (due || (drawn && !changedSinceDrawn(layers))) return;
     due = true;
@@ -77,6 +100,7 @@ export function showCombined(layers: Container, picture: Sprite, resolution: num
   };
   return () => {
     stopped = true;
+    shownCombined.delete(shown);
     layers.onRender = null;
     layers.renderable = true;
     picture.texture = Texture.EMPTY;
