@@ -516,8 +516,12 @@ function addAvailableFontFiles() {
 }
 
 /**
- * The star of the font menu row called `name`. Resolves once it is stored, or
- * has failed and been said so, and the stars show the favorites as stored.
+ * The star of the font menu row called `name`. Resolves, and never rejects,
+ * once this star's write and every star write before it have settled: stored,
+ * or failed and said so on the app's error surface (`storeFavoriteFonts`), and
+ * then read back. The stars show the favorites as stored only if that read
+ * succeeded and no later star write is still pending; otherwise they keep
+ * what this tab set until the last pending write has been read back.
  */
 export function toggleFavoriteFont(name: string): Promise<void> {
   const current = useFavorites.getState().favoriteFonts;

@@ -22,7 +22,7 @@ export function useFontMenuData() {
 
 interface FontMenuProviderProps extends Omit<FontMenuData, 'toggleFavorite'> {
   children: ReactNode;
-  /** Marks the row called `name` as a favorite, or unmarks it; settles once the stars show what is stored. */
+  /** Marks the row called `name` as a favorite, or unmarks it; settles once the change is stored (or its failure said) and read back. */
   toggleFavorite: (name: string) => Promise<void>;
 }
 
@@ -36,7 +36,9 @@ export function FontMenuProvider({
     () => ({
       canvasFamilies,
       favoriteNames,
-      // The menu does not wait for the star to be stored; a failure is said on the app's error surface.
+      // The menu does not wait for the star to be stored. A failed store is said on the app's
+      // error surface by the store itself, and the promise never rejects; this catch only keeps
+      // a rejection, should one ever come, from going unhandled.
       toggleFavorite: (name: string) => {
         toggleFavorite(name).catch(reportFailure('Failed to save the favorite fonts'));
       },
