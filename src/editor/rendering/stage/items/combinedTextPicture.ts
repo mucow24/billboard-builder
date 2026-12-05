@@ -1,4 +1,5 @@
 /** The one picture of a text item's layers shown below 100% (B26, `CombinedTextLayers`). */
+import { createContext } from 'react';
 import { Matrix, RenderTexture, Text, Texture, type Container, type Renderer, type Sprite } from 'pixi.js';
 
 import { clampRasterResolution, getMaxTextureSize } from '../../../geometry/rasterCaps';
@@ -66,7 +67,8 @@ let holds = 0;
  * the text drawn for the export, and none is drawn again for the round
  * trip. The export takes the changes in before it lets go (it draws the
  * layers once, back at the screen's resolution), so the next frame finds
- * nothing to draw again.
+ * nothing to draw again, unless the text itself changed meanwhile
+ * (`PictureContent`): that picture is drawn again.
  */
 export function holdTextPictures(): () => void {
   holds += 1;
@@ -97,22 +99,43 @@ export function showTextLayers(): () => void {
 }
 
 /**
- * Shows `layers` as one picture in `picture` from the next frame on, drawn
- * again after the frame in which anything in them changed, until the returned
- * function is called, which shows the layers again and frees the picture.
- * The picture is drawn between frames, never inside Pixi's render.
+ * Whether what a text's layers draw changed for a reason other than the
+ * resolution they are drawn at, since its picture was last drawn: set by the
+ * text (`TextPictureContent`), cleared when the picture is drawn.
  */
-export function showCombined(layers: Container, picture: Sprite, resolution: number): () => void {
+export interface PictureContent {
+  changed: boolean;
+}
+
+/**
+ * The `PictureContent` of the text inside a `CombinedTextLayers`, which
+ * `PixiTextContent` sets: the one picture of its layers is drawn again, even
+ * where an export took the change in (review 1 of #289, finding 2). Null
+ * outside one.
+ */
+export const TextPictureContent = createContext<PictureContent | null>(null);
+
+/**
+ * Shows `layers` as one picture in `picture` from the next frame on, drawn
+ * again after the frame in which anything in them changed, or `content`
+ * says what they draw did, until the returned function is called, which shows
+ * the layers again and frees the picture. The picture is drawn between
+ * frames, never inside Pixi's render. While an export holds the pictures, a
+ * change is not drawn; the export takes the layers' changes in, so after it
+ * only `content` tells a change to the text from the export's round trip.
+ */
+export function showCombined(layers: Container, picture: Sprite, resolution: number, content: PictureContent): () => void {
   let drawn: Texture | null = null;
   let due = false;
   let stopped = false;
   const shown = { layers, picture };
   shownCombined.add(shown);
   layers.onRender = (renderer) => {
-    if (holds > 0 || due || (drawn && !changedSinceDrawn(layers))) return;
+    if (holds > 0 || due || (drawn && !changedSinceDrawn(layers) && !content.changed)) return;
     due = true;
     queueMicrotask(() => {
       if (stopped) return;
+      content.changed = false;
       const previous = drawn;
       // Due until drawn: Pixi calls `onRender` inside the render that draws the
       // picture, before it takes in the change, which would queue it again.

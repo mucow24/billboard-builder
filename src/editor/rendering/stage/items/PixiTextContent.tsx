@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { memo, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { AlphaFilter, CanvasTextMetrics, FillGradient } from 'pixi.js';
 import type { Graphics, Sprite, Texture } from 'pixi.js';
 
@@ -25,6 +25,7 @@ import type { PixiTextLayer } from './pixiTextLayers';
 import { rasteriseRichTextShadow } from './richTextShadow';
 import type { RichTextShadowInput } from './richTextShadow';
 import { canvasTexture } from './canvasTexture';
+import { TextPictureContent } from './combinedTextPicture';
 import { useTextResolution } from './exportTextResolution';
 import {
   buildPixiGradient,
@@ -405,6 +406,14 @@ export const PixiTextContent = memo(function PixiTextContent({
   );
   const outlineStroke = stroke && outlineFade ? { ...stroke, alpha: 1 } : stroke;
   const outlineShapes = useVectorOutlineShapes(item, fontRegistrations);
+  const fontsKey = `${fontRegistrations}:${document.fonts?.size ?? 0}`;
+  // What the text draws changed, for any reason but the resolution an export
+  // draws it at: below 100% its one picture is drawn again (review 1 of #289, finding 2).
+  const pictureContent = useContext(TextPictureContent);
+  const contentKey = textContentKey(item);
+  useLayoutEffect(() => {
+    if (pictureContent) pictureContent.changed = true;
+  }, [pictureContent, contentKey, zoom, devicePixelRatio, fontsKey, outlineShapes]);
   const firstFill = layers.find((layer) => layer.key === 'fill' || layer.key.startsWith('fill:'));
   const vectorOutline =
     outlineStroke && outlineShapes && firstFill ? (
@@ -465,7 +474,7 @@ export const PixiTextContent = memo(function PixiTextContent({
         <RichTextShadow
           input={shadow.input}
           alpha={shadow.alpha}
-          fontsKey={`${fontRegistrations}:${document.fonts?.size ?? 0}`}
+          fontsKey={fontsKey}
         />
       ) : null}
       {outlineFade ? <pixiContainer filters={outlineFade}>{outline}</pixiContainer> : outline}

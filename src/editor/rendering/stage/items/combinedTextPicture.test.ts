@@ -42,7 +42,7 @@ describe('showCombined', () => {
     const { layers } = textLayers();
     const picture = new Sprite();
     const { renderer, render } = fakeRenderer();
-    showCombined(layers, picture, 1.25);
+    showCombined(layers, picture, 1.25, { changed: true });
     expect(render).not.toHaveBeenCalled();
 
     await frame(layers, renderer);
@@ -68,7 +68,7 @@ describe('showCombined', () => {
     const { layers, fill } = textLayers();
     const picture = new Sprite();
     const { renderer, render } = fakeRenderer();
-    showCombined(layers, picture, 1);
+    showCombined(layers, picture, 1, { changed: true });
     await frame(layers, renderer);
     await frame(layers, renderer);
     expect(render).toHaveBeenCalledTimes(1);
@@ -85,7 +85,7 @@ describe('showCombined', () => {
     const { layers } = textLayers();
     const picture = new Sprite();
     const { renderer, render } = fakeRenderer();
-    const stop = showCombined(layers, picture, 1);
+    const stop = showCombined(layers, picture, 1, { changed: true });
     await frame(layers, renderer);
     const drawn = picture.texture;
 
@@ -105,9 +105,9 @@ describe('showCombined', () => {
     const { renderer, render } = fakeRenderer();
     const [shown, notYetDrawn, stopped] = [textLayers().layers, textLayers().layers, textLayers().layers];
     const [picture, waiting, gone] = [new Sprite(), new Sprite(), new Sprite()];
-    showCombined(shown, picture, 1);
-    showCombined(notYetDrawn, waiting, 1);
-    const stop = showCombined(stopped, gone, 1);
+    showCombined(shown, picture, 1, { changed: true });
+    showCombined(notYetDrawn, waiting, 1, { changed: true });
+    const stop = showCombined(stopped, gone, 1, { changed: true });
     await frame(shown, renderer);
     await frame(stopped, renderer);
     stop();
@@ -130,7 +130,7 @@ describe('showCombined', () => {
     const { layers, fill } = textLayers();
     const picture = new Sprite();
     const { renderer, render } = fakeRenderer();
-    showCombined(layers, picture, 1);
+    showCombined(layers, picture, 1, { changed: true });
     await frame(layers, renderer);
     const drawn = picture.texture;
 
@@ -157,9 +157,39 @@ describe('showCombined', () => {
     expect(render).toHaveBeenCalledTimes(3);
   });
 
+  // Review 1 of #289, finding 2: a change to the text made while an export
+  // holds the picture, which the export's put-back takes in (it clears the
+  // layers' change flags), still draws the picture again once it lets go.
+  it('draws the picture again after a hold in which the text itself changed', async () => {
+    const { layers, fill } = textLayers();
+    const picture = new Sprite();
+    const { renderer, render } = fakeRenderer();
+    const content = { changed: true };
+    showCombined(layers, picture, 1, content);
+    await frame(layers, renderer);
+    expect(content.changed).toBe(false);
+    const drawn = picture.texture;
+
+    const release = holdTextPictures();
+    // The text made bold during the export, as `PixiTextContent` reports it.
+    fill.text = 'Hi!';
+    content.changed = true;
+    await frame(layers, renderer);
+    const restore = showTextLayers();
+    renderer.render({ container: layers });
+    restore();
+    release();
+    await frame(layers, renderer);
+
+    expect(render).toHaveBeenCalledTimes(3);
+    expect(picture.texture).not.toBe(drawn);
+    expect(drawn.destroyed).toBe(true);
+    expect(content.changed).toBe(false);
+  });
+
   it('frees nothing when stopped before its first picture', () => {
     const { layers } = textLayers();
-    const stop = showCombined(layers, new Sprite(), 1);
+    const stop = showCombined(layers, new Sprite(), 1, { changed: true });
     stop();
     expect(layers.renderable).toBe(true);
   });

@@ -280,4 +280,46 @@ test.describe('PNG export of text, at the export\'s own resolution (B3)', () => 
       await other.close();
     }
   });
+
+  // Review finding 2 of #289: below 100% an export holds the one picture of
+  // each text's layers (B26) as it is. A change to a text made while the
+  // export runs (here bold, by Ctrl+B, the moment the texts are drawn for the
+  // export) is a change to its picture: once the export is made the picture
+  // shows it, drawn again.
+  test('draws the picture of a text changed during an export again, below 100%', async ({ browser, baseURL }) => {
+    const other = await pageAtScale(browser, baseURL, 1.5);
+    try {
+      const { page } = other;
+      await zoomTo(page, 50);
+      await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true })));
+      await expect.poll(async () => (await readState(page)).selectedNodeIds.length).toBe(TEXTS.length);
+      const before = await page.evaluate(() => window.__BB_TEST__!.rendererStats!.textObjects().pictureTextures);
+      expect(before, 'pictures of text layers shown').toHaveLength(3);
+
+      const pressed = await page.evaluate(async () => {
+        const harness = window.__BB_TEST__!;
+        // Between tasks, as soon as the texts are drawn for the export: Ctrl+B.
+        let pressedAt: number | null = null;
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => {
+          if (pressedAt === null && harness.rendererStats!.textObjects().textResolutions.includes(1)) {
+            pressedAt = performance.now();
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true }));
+          }
+          if (pressedAt === null) channel.port2.postMessage(null);
+        };
+        channel.port2.postMessage(null);
+        await harness.proof!.capture({ rect: { x: 0, y: 0, width: 1024, height: 640 }, pixelRatio: 1 });
+        return pressedAt !== null;
+      });
+      expect(pressed, 'Ctrl+B pressed while the texts were drawn for the export').toBe(true);
+      await frames(page, 5);
+
+      const after = await page.evaluate(() => window.__BB_TEST__!.rendererStats!.textObjects().pictureTextures);
+      expect(after).toHaveLength(3);
+      expect(after.filter((texture) => before.includes(texture)), 'pictures not drawn again for the bold text').toEqual([]);
+    } finally {
+      await other.close();
+    }
+  });
 });
