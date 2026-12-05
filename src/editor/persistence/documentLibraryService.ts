@@ -157,6 +157,11 @@ export class DocumentLibraryService {
     return this.enqueue(() => this.store.writeEntry(entry.id, entry));
   }
 
+  /** Replaces the preview of a stored document and nothing else; writes nothing once it is removed. */
+  savePreview(id: string, preview: string): Promise<void> {
+    return this.enqueue(() => this.store.writePreview(id, preview));
+  }
+
   /** Removes a document from the library, with its entry and preview. */
   remove(id: string): Promise<void> {
     return this.enqueue(() => this.store.remove(id));

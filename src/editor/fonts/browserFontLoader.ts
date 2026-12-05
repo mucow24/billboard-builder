@@ -2,7 +2,13 @@ import type { UploadedFont } from '../document/documentTypes';
 import { isEmojiFallbackFamily } from '../document/emojiFallbackFamily';
 import { fontEntriesForFile, type ParsedFontMetadata } from '../document/fontEntries';
 import { EMOJI_FALLBACK_UNICODE_RANGE } from './emojiFallback';
-import { addFailedFont, addRegisteredFont, findRegisteredFile, type FontSource } from './fontRegistry';
+import {
+  addFailedFont,
+  addRegisteredFont,
+  findRegisteredFile,
+  noteBundledFontLoad,
+  type FontSource,
+} from './fontRegistry';
 import { parseFontSourceName, type PersistedUploadedFont } from './fontModel';
 
 const bundledFontUrls = import.meta.glob('../../assets/fonts/*.{ttf,otf,woff,woff2}', {
@@ -211,6 +217,14 @@ export function loadFontEntriesInStages(
   });
   const loadedFonts: Array<UploadedFont | undefined> = [];
   const registrationsByVariant = new Map<string, Array<Promise<UploadedFont>>>();
+  // Every file is loading from now on, as exports see it (`noteBundledFontLoad`),
+  // the ones held back until the renderer has started too.
+  const entrySettled = entries.map(({ metadata }) => {
+    let settle!: () => void;
+    const families = fontEntriesForFile(metadata).map((font) => font.family);
+    noteBundledFontLoad(families, new Promise<void>((resolve) => (settle = resolve)));
+    return () => settle();
+  });
 
   // The fonts of a stage load in parallel and each is registered as soon as it
   // is ready, so a slow font never keeps the others from being used. The loads
@@ -246,6 +260,7 @@ export function loadFontEntriesInStages(
           for (const font of fontEntriesForFile(metadata)) addFailedFont({ ...font, kind: 'bundled' });
         }
       );
+      settled.then(entrySettled[entry.index], entrySettled[entry.index]);
       registrationsByFamily.set(metadata.family, [
         ...(registrationsByFamily.get(metadata.family) ?? []),
         settled,

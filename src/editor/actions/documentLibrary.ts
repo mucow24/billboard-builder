@@ -7,7 +7,9 @@ import {
   type LeaveRequest,
 } from './documentLibrarySession';
 import { getErrorMessage } from './errorUtils';
+import { documentFontsLoading } from './exportFonts';
 import { restoreUploadedFontsForReferences } from './uploadedFontPersistence';
+import { whenBundledFamiliesSettled } from '../fonts/fontRegistry';
 import { hasUnsavedChanges } from '../document/documentComparison';
 import {
   createDefaultProjectDocument,
@@ -238,6 +240,53 @@ function availableFonts() {
 }
 
 /**
+ * The preview of `saved`, the version about to be saved, as the editor shows
+ * it. Null while a bundled font of it is loading (B43), when the canvas draws
+ * a fallback: the save does not wait, and the preview is taken once the fonts
+ * are in, if the editor still shows that version then.
+ */
+async function previewOfSaved(saved: ProjectDocument): Promise<string | null> {
+  const loading = documentFontsLoading(saved);
+  if (loading.length === 0) return capturePreview(saved);
+  previewOnceIn(saved, loading).catch((error: unknown) => {
+    console.warn('No preview could be drawn for the library.', error);
+  });
+  return null;
+}
+
+async function previewOnceIn(saved: ProjectDocument, loading: string[]): Promise<void> {
+  await whenBundledFamiliesSettled(loading);
+  // The canvas draws the text in its fonts first.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const id = useDocumentLibrarySession.getState().currentId;
+  if (!showsSaved(id, saved)) return;
+  const preview = await capturePreview(saved);
+  // Asked again once it is drawn: a rename, a Delete or a newer save may
+  // have come meanwhile, and then the preview is dropped (the next save takes
+  // one). Only the preview is written, never the entry or the document.
+  if (preview === null || !showsSaved(id, saved)) return;
+  await defaultDocumentLibraryService.savePreview(id, preview);
+  useDocumentLibrarySession.setState((state) => ({ previews: { ...state.previews, [id]: preview } }));
+}
+
+/**
+ * Whether the editor shows `saved`, as it is saved, as listed document `id`
+ * under the name it was saved with, with no library operation under way.
+ * Checked and acted on in one turn, so that no operation starts in between.
+ */
+function showsSaved(id: string, saved: ProjectDocument): boolean {
+  const session = useDocumentLibrarySession.getState();
+  const shown = useEditorStore.getState().editor.document;
+  return (
+    !session.busy &&
+    session.currentId === id &&
+    session.savedDocument === saved &&
+    session.entries.some((entry) => entry.id === id && entry.name === saved.name) &&
+    !hasUnsavedChanges(shown, saved, availableFonts())
+  );
+}
+
+/**
  * Saves the document in the editor to the library if it has unsaved
  * changes. False when it could not be saved; the reason is then shown.
  */
@@ -252,7 +301,7 @@ async function commitCurrentDocument(): Promise<boolean> {
   // Without a new preview the library keeps the one it has.
   let preview: string | null = null;
   try {
-    preview = await capturePreview(editorDocument);
+    preview = await previewOfSaved(editorDocument);
   } catch (error) {
     console.warn('No preview could be drawn for the library.', error);
   }
@@ -557,11 +606,14 @@ export function copyDocument(): Promise<boolean> {
     };
     // The preview of the original is the copy's too when the library holds
     // exactly this document, as it does right after the user answered Save.
+    // Not while a font of it is loading: that save took no new preview (B43).
     let preview: string | null =
-      session.savedDocument === source ? (session.previews[session.currentId] ?? null) : null;
+      session.savedDocument === source && documentFontsLoading(source).length === 0
+        ? (session.previews[session.currentId] ?? null)
+        : null;
     if (preview === null) {
       try {
-        preview = await capturePreview(source);
+        preview = await previewOfSaved(copyDocumentContent);
       } catch (error) {
         console.warn('No preview could be drawn for the library.', error);
       }
