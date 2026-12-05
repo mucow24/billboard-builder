@@ -93,3 +93,14 @@ Each run: the queue's status read in its own command just before it (no holder, 
 | # | Kind | When (UTC) | Beside it | Result | Start-ups over 10 s or failed |
 | --- | --- | --- | --- | --- | --- |
 | 1 | (a) nothing beside, network log off | 16:42 to 16:47 | Queue: my run held it throughout, nobody waiting, never paused. Nothing of mine beside it. | 426 passed, 7 only on retry, 4.7 min (run 1 of the step list: 3.4 min, none on retry) | 7, all starting within 5 s (16:45:16 to 16:45:21) in seven different workers. Six failed: three in "renderer ready" and three in "harness chunk". In the three that failed in "renderer ready", the renderer and harness scripts were asked for about 1 s after load and their first byte came at about 28.7 to 29.1 s; the server logged none of those scripts as slow (over 1 s), so the 28 s passed before the server saw the requests: queued in the browser behind the page's 208 font downloads (six connections per host) is the lead. In the three that failed in "harness chunk", the page had, at 39 to 40 s, asked for one script only (`index`, done at 2.5 to 8.8 s) and received 92 to 105 of its fonts: it had not yet asked for the harness chunk at all. The next runs record when each request was sent (requestStart) to separate queueing in the browser from the rest. Server: 470 requests over 1 s, 120 of them `edusong-big5` (10.2 MB); from 16:45:30 fonts took 10 to 13.6 s and one `index` script 23.3 s. |
+
+## B30: the one reader check (stopped)
+
+Run 12-05 at 16:49 UTC through the queue (status read just before: no holder, nobody waiting): a scratch config and spec in the git-ignored `tmp/` (never committed), one test that picked an unused port on 127.0.0.1 itself and asked for it, with `BB_E2E_NET_LOG=1`. The test passed: the browser reported ERR_CONNECTION_REFUSED for that address. The reader, given that one address with `--server`, printed "No failed connect to that address in 1 logs" (16:49:33). The log was deleted at 16:49:36, nobody having opened it. As the limits require, I stopped there: no full network-log run has been taken. The reader does not recognise Chromium's real format for this case; why can only be seen from the log's structure, which nobody may open. Asked the coordinator how to go on.
+
+## Hand-over (12-05, at a checked boundary)
+
+- Committed and checked: A, B39, B34, B38 (reshaped, option 3), B35 M1 and M2, B30 S1 and S2. Head is the commit that adds this section.
+- B35's M3: run 1 of 10 taken (above). Next: runs 2 to 8 of the matrix, network log off, each yielding to gates; then 2 left in the cap.
+- B30: waits on the coordinator's answer about the reader (see the section above). No full network-log run until then.
+- Scratch kept: `tmp/reader-check/` (the check's config, spec and the address file; no log). The scratch folder's `test-reliability` subfolder holds the load runs' and M3 run 1's reports and server logs (no network logs).
