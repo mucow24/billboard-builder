@@ -19,6 +19,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { dirname, resolve } from "node:path";
 import { preview } from "vite";
+import { watchConnections } from "./e2eServerConnections.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const host = "127.0.0.1";
@@ -53,19 +54,7 @@ function note(line, loud = false) {
     // A diagnostic: a file that cannot be written must not stop the server.
   }
 }
-let open = 0;
-let peak = 0;
-let total = 0;
-server.httpServer.on("connection", (socket) => {
-  open++;
-  total++;
-  peak = Math.max(peak, open);
-  socket.once("close", () => open--);
-});
-// Vite's own clientError listener answers or drops the socket; this one only records.
-server.httpServer.on("clientError", (error, socket) => {
-  note(`socket error ${error.code ?? error.message} (client port ${socket.remotePort}); ${open} open, ${total} so far`);
-});
+const connections = watchConnections(server.httpServer, note);
 const addresses = () =>
   Object.entries(networkInterfaces()).flatMap(([name, list]) => (list ?? []).map((a) => `${name}\t${a.address}`));
 let known = addresses();
@@ -79,6 +68,7 @@ setInterval(() => {
   const text = Object.entries(changes).map(([name, [gone, added]]) => `${name}${gone ? ` -${gone}` : ""}${added ? ` +${added}` : ""}`);
   if (text.length > 0) note(`network addresses changed (addresses per interface): ${text.join(", ")}`, true);
   known = now;
+  const { open, peak, total } = connections;
   const counts = `connections: ${open} open, peak ${peak}, ${total} so far`;
   if (++tick % 10 === 0 && counts !== counted) note((counted = counts));
 }, 1000).unref();
