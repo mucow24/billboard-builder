@@ -147,6 +147,28 @@ describe('withTextDrawnAt', () => {
     warn.mockRestore();
   });
 
+  // Review 1 of #289, suggestion 5: a Pixi upgrade that renames a pool's
+  // field fails the export, before anything is changed, rather than freeing
+  // nothing unseen.
+  it("fails the export, changing nothing, when a Pixi pool's field it reads is missing", async () => {
+    const { container } = render(<PixiTextContent item={item} zoom={1} devicePixelRatio={1.5} />);
+    const pool = TexturePool as unknown as Record<string, unknown>;
+    const lists = pool._texturePool;
+    pool._texturePool = undefined;
+    const ticker = fakeTicker();
+    const extract = vi.fn(() => 'file');
+    try {
+      await expect(withTextDrawnAt(fakeRenderer().renderer, new Container(), ticker, 1, extract)).rejects.toThrow(
+        "Pixi's _texturePool is missing or has changed shape",
+      );
+    } finally {
+      pool._texturePool = lists;
+    }
+    expect(extract).not.toHaveBeenCalled();
+    expect(ticker.stop).not.toHaveBeenCalled();
+    expect(resolutions(container)).toEqual([1.5]);
+  });
+
   it("frees the text textures Pixi's pool gained while the text was drawn for the export, and nothing else", async () => {
     render(<PixiTextContent item={item} zoom={1} devicePixelRatio={1.5} />);
     // Pixi's text textures are mipmapped (the stage's default); filters' scratch textures are not.

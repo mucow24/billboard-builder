@@ -16,11 +16,26 @@ import {
 /** The resolution an export at `pixelRatio` draws text at: never below 1, the screen's own rule. */
 export const exportTextResolutionFor = (pixelRatio: number): number => Math.max(1, pixelRatio);
 
-/** What Pixi's pools hold idle (`TexturePool`, `CanvasPool`): fields Pixi does not type. */
+/**
+ * The lists a Pixi pool keeps idle under `field`, which Pixi does not type
+ * (`TexturePool._texturePool`, `CanvasPool._canvasPool`). Throws if a Pixi
+ * upgrade renamed it, rather than freeing nothing unseen (as `rendererStats`
+ * does for the performance probe).
+ */
+function poolLists<T>(pool: object, field: string): Record<string, T[]> {
+  const lists: unknown = (pool as Record<string, unknown>)[field];
+  if (typeof lists !== 'object' || lists === null) {
+    throw new Error(`Pixi's ${field} is missing or has changed shape: update exportTextRedraw.ts for this version of Pixi.`);
+  }
+  return lists as Record<string, T[]>;
+}
+
+const texturePool = () => poolLists<Texture>(TexturePool, '_texturePool');
+const canvasPool = () => poolLists<{ canvas: HTMLCanvasElement }>(CanvasPool, '_canvasPool');
+
+/** What Pixi's pools hold idle (`TexturePool`, `CanvasPool`). */
 function idleInPools(): Set<unknown> {
-  const textures = (TexturePool as unknown as { _texturePool?: Record<string, Texture[]> })._texturePool ?? {};
-  const canvases = (CanvasPool as unknown as { _canvasPool?: Record<string, unknown[]> })._canvasPool ?? {};
-  return new Set([...Object.values(textures).flat(), ...Object.values(canvases).flat()]);
+  return new Set([...Object.values(texturePool()).flat(), ...Object.values(canvasPool()).flat()]);
 }
 
 /**
@@ -44,14 +59,14 @@ const mipmappedKey = (key: string) => ((Number(key) >> 1) & 1) === 1;
  * under it breaks it (Pixi's pooled mask filter, `docs/rendering.md`).
  */
 function freeAddedToPools(before: Set<unknown>): void {
-  const textures = (TexturePool as unknown as { _texturePool?: Record<string, Texture[]> })._texturePool ?? {};
+  const textures = texturePool();
   for (const [key, list] of Object.entries(textures)) {
     if (!mipmappedKey(key)) continue;
     const added = list.filter((texture) => !before.has(texture));
     textures[key] = list.filter((texture) => before.has(texture));
     for (const texture of added) texture.destroy(true);
   }
-  const canvases = (CanvasPool as unknown as { _canvasPool?: Record<string, Array<{ canvas: HTMLCanvasElement }>> })._canvasPool ?? {};
+  const canvases = canvasPool();
   for (const [key, list] of Object.entries(canvases)) {
     const added = list.filter((entry) => !before.has(entry));
     canvases[key] = list.filter((entry) => before.has(entry));
@@ -98,10 +113,11 @@ export async function withTextDrawnAt<T>(
 ): Promise<T> {
   if (textsDrawnAt(resolution)) return extract();
 
+  // First, before anything is changed: it throws on a Pixi it does not know.
+  const pooledBefore = idleInPools();
   const tickerWasStarted = ticker.started;
   ticker.stop();
   const releasePictures = holdTextPictures();
-  const pooledBefore = idleInPools();
   setExportTextResolution(resolution);
   try {
     await whenTextsDrawn(deadlineMs);
