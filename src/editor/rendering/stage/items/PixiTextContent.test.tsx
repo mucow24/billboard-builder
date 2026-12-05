@@ -175,6 +175,21 @@ describe('PixiTextContent', () => {
     styles(container).forEach((style, index) => expect(style).not.toBe(before[index]));
   });
 
+  // PR 5's case: a canvas texture built with a resolution of 1.875 or 3.75
+  // could clear its own canvas (canvasTexture.test.ts). The resolution is
+  // carried by the sprite instead, whose texture stays at resolution 1.
+  it.each([
+    [1.875, 1],
+    [1.875, 2],
+  ])('scales the shadow image of tagged text by 1 / its resolution at zoom %s and pixel ratio %s', (zoom, ratio) => {
+    const { container } = render(show({ ...item, text: 'Hel<b>lo</b>', shadow }, zoom, ratio));
+    const image = drawn.mock.results.at(-1)?.value;
+    expect(image?.resolution).toBeGreaterThan(1);
+    const [sprite] = propsOf(container, 'pixisprite');
+    expect(sprite.scale).toBe(1 / image.resolution);
+    expect((sprite.texture as Texture).source.resolution).toBe(1);
+  });
+
   it('casts the shadow of tagged text as one image, and frees every image but the one shown under strict mode', () => {
     const tagged = { ...item, text: 'Hel<b>lo</b>', shadow };
     const strict = (shown: TextCanvasItem, zoom = 1) => <StrictMode>{show(shown, zoom)}</StrictMode>;
