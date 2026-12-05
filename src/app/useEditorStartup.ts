@@ -11,6 +11,7 @@ import { loadBundledFonts } from '../editor/fonts/browserFontLoader';
 import { listAvailableFont } from '../editor/fonts/fontRegistry';
 import { followFontList } from '../editor/actions/fontActions';
 import { defaultCanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
+import { whenRendererStarted } from '../editor/rendering/rendererStarted';
 import { useEditorStore } from '../editor/state/store';
 
 export interface EditorStartupState {
@@ -78,6 +79,7 @@ export function useEditorStartup(): EditorStartupState {
           setState((current) => ({ ...current, canvasReady: true }));
         },
         onFontsReady: () => setState((current) => ({ ...current, fontsReady: true })),
+        rendererStarted: whenRendererStarted,
         isCancelled: () => cancelled,
       });
 

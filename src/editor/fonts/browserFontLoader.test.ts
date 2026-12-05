@@ -449,6 +449,32 @@ describe('browser font loader', () => {
       expect(reported).toEqual(['Canvas One', 'Another One']);
     });
 
+    // B5: startup holds the background fonts back until the renderer has
+    // started, so its code does not share the network with them.
+    it('asks for the others only once the first families are in and `othersAfter` has settled', async () => {
+      let startOthers!: () => void;
+      const othersAfter = vi.fn(() => new Promise<void>((resolve) => (startOthers = resolve)));
+      const loading = loadFontEntriesInStages(
+        [
+          ['src/assets/fonts/Another-One.ttf', '/fonts/another-one.ttf'],
+          ['src/assets/fonts/Canvas-One.ttf', '/deferred/canvas-one.ttf'],
+        ],
+        { first: ['Canvas One'], othersAfter },
+      );
+      await new Promise((settle) => setTimeout(settle, 0));
+      expect(othersAfter).not.toHaveBeenCalled();
+
+      await finishLoad('/deferred/canvas-one.ttf');
+      await loading.first;
+      await new Promise((settle) => setTimeout(settle, 0));
+      expect(othersAfter).toHaveBeenCalledTimes(1);
+      expect(sourcesInDocumentFonts()).toEqual(['url("/deferred/canvas-one.ttf")']);
+
+      startOthers();
+      await loading.all;
+      expect(sourcesInDocumentFonts()).toEqual(['url("/deferred/canvas-one.ttf")', 'url("/fonts/another-one.ttf")']);
+    });
+
     it('loads a Bold file first when its "<Family> Bold" entry is needed first', async () => {
       const familiesInDocumentFonts = () =>
         [...document.fonts].map((fontFace) => fontFace.family);

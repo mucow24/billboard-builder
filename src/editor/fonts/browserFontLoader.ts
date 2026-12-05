@@ -175,6 +175,12 @@ export interface FontLoadOptions {
    */
   first?: Iterable<string>;
   /**
+   * Called once the `first` families have been registered or have failed; the
+   * other files are not requested until what it returns settles. Startup holds
+   * them back this way until the renderer has started (`runEditorStartup`).
+   */
+  othersAfter?: () => Promise<unknown>;
+  /**
    * Called once per family, when all of its files have been registered or have
    * failed, with the ones that loaded, in entry order.
    */
@@ -268,9 +274,13 @@ export function loadFontEntriesInStages(
     fontEntriesForFile(entry.metadata).some((font) => firstFamilies.has(font.family));
   const firstEntries = entries.filter(isNeededFirst);
   const otherEntries = entries.filter((entry) => !isNeededFirst(entry));
-  // With nothing to load first, the others start at once rather than a tick later.
+  // With nothing to load first or wait for, the others start at once rather than a tick later.
   const first = firstEntries.length > 0 ? loadStage(firstEntries) : undefined;
-  const others = first ? first.then(() => loadStage(otherEntries)) : loadStage(otherEntries);
+  const { othersAfter } = options;
+  const afterFirst = othersAfter
+    ? (first ?? Promise.resolve()).then(othersAfter).catch(() => {})
+    : first;
+  const others = afterFirst ? afterFirst.then(() => loadStage(otherEntries)) : loadStage(otherEntries);
   return {
     first: first ?? Promise.resolve(),
     all: others.then(() => loadedFonts.flatMap((font) => (font ? [font] : []))),
