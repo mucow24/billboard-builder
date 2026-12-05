@@ -454,6 +454,43 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
     });
 
+    // Call 11's measurement, kept: Chromium sends a disabled control pointer
+    // events but no mouse events, so over it a crop drag neither moves nor
+    // ends at another button's release; the pointerup still ends it.
+    it('keeps a crop drag through a chord over a disabled control, and ends it at the pointerup', () => {
+      const image = {
+        ...createImageItem({ src: 'data:image/png;base64,AAA', mimeType: 'image/png', x: 100, y: 100, width: 200, height: 100, originalWidth: 200, originalHeight: 100 }),
+        id: 'image',
+      };
+      const params = createHookParams({ document: createDocument([image]), selectedNodeIds: [image.id], stageRef: bigStage().ref });
+      const { result } = renderHook(() => useCanvasInteractionSession(params));
+      doubleClickThroughHook(() => result.current.press, { kind: 'item', itemId: image.id, nodeId: image.id }, { x: 50, y: 50 });
+      act(() => {
+        countedPress(result.current.press, { kind: 'crop-image' }, { x: 200, y: 150 }, leftDown());
+      });
+      act(() => pointerMove({ x: 260, y: 170 }, 1, NO_KEYS));
+      const dragged = result.current.cropMode?.previewItem;
+      const resetCrop = window.document.createElement('button');
+      resetCrop.disabled = true;
+      window.document.body.append(resetCrop);
+      try {
+        const overReset = (buttons: number, x: number) =>
+          resetCrop.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: 170, buttons }));
+        act(() => {
+          overReset(3, 300);
+          overReset(1, 320);
+        });
+        expect(result.current.cropDrag).not.toBeNull();
+        expect(result.current.cropMode?.previewItem).toEqual(dragged);
+        expect(params.onUpdateItem).not.toHaveBeenCalled();
+      } finally {
+        resetCrop.remove();
+      }
+      act(() => pointerUp({ x: 260, y: 170 }, NO_KEYS));
+      expect(result.current.cropDrag).toBeNull();
+      expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
+    });
+
     it('commits a drag released outside the stage at whole pixels, once, and not at another pointer\'s release', () => {
       const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
       const params = createHookParams({
