@@ -1,5 +1,5 @@
 import { CanvasTextMetrics, Color, FillGradient, Matrix, TextStyle } from 'pixi.js';
-import type { TextStyleOptions } from 'pixi.js';
+import type { Texture, TextStyleOptions } from 'pixi.js';
 
 import type { GradientFillItem } from '../../../document/documentTypes';
 import { computeGradientEndpoints, computeGradientTextureMatrix } from '../../../geometry/gradientGeometry';
@@ -27,7 +27,12 @@ export function buildPixiGradient(
   return line ? pixiGradientAlong(line, item.fill, item.secondaryFill) : null;
 }
 
-/** `buildPixiGradient`'s gradient from `from` to `to` along `line`. */
+/**
+ * `buildPixiGradient`'s gradient from `from` to `to` along `line`. It has no
+ * colour strip yet: Pixi would build one for every gradient it is given, and
+ * never free it (B29). Whoever shows it lends it the strip of its colours
+ * first (`withColourStrip`).
+ */
 function pixiGradientAlong(line: GradientLine, from: string, to: string): FillGradient {
   // Pixi mirrors a gradient whose line runs right-and-up or left-and-down
   // when it builds the texture that shapes are filled with. So the texture is
@@ -35,12 +40,30 @@ function pixiGradientAlong(line: GradientLine, from: string, to: string): FillGr
   // laid along the real line with our own matrix. Text does not use the
   // texture: it reads `start` and `end`, which are set to the real line after.
   const grad = new FillGradient(gradientOptions(from, to));
-  grad.buildGradient();
   grad.start = { x: line.x0, y: line.y0 };
   grad.end = { x: line.x1, y: line.y1 };
   const m = computeGradientTextureMatrix(line, GRADIENT_TEXTURE_SIZE);
   grad.transform = new Matrix(m.a, m.b, m.c, m.d, m.tx, m.ty);
   return grad;
+}
+
+/** What a gradient's colour strip is known by: its two colours. */
+export const colourStripKey = (gradient: FillGradient) => JSON.stringify(gradient.colorStops.map((stop) => stop.color));
+
+/**
+ * `gradient` with the colour strip of its colours from `strips`
+ * (`useColourStrips`), borrowed as shapes borrow theirs (`useGradientStrip`),
+ * or null where that strip is not made yet (the render before the layout
+ * effect, never painted).
+ */
+export function withColourStrip(
+  gradient: FillGradient,
+  strips: ReadonlyMap<string, { texture: Texture }> | null,
+): FillGradient | null {
+  const strip = strips?.get(colourStripKey(gradient));
+  if (!strip) return null;
+  gradient.texture = strip.texture;
+  return gradient;
 }
 
 interface GradientLine {

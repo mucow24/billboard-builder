@@ -1,29 +1,22 @@
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { releaseGoogleFontPreviews } from '../fonts/googleFonts/googleFontPreview';
-import { loadGoogleFontCatalog, type GoogleFontFamily } from '../fonts/googleFonts/googleFontsApi';
+import type { GoogleFontFamily } from '../fonts/googleFonts/googleFontsApi';
 import { searchGoogleFonts } from '../fonts/googleFonts/googleFontSearch';
-import { googleFontEntryName, type GoogleFontVariant } from '../fonts/googleFonts/googleFontVariants';
+import { googleFontEntryName } from '../fonts/googleFonts/googleFontVariants';
 import { GoogleFontSpecimen } from './GoogleFontSpecimen';
 import { GoogleFontSuggestion } from './GoogleFontSuggestion';
+import {
+  errorMessage,
+  useGoogleFontCatalog,
+  useGoogleFontDownload,
+  type GoogleFontImportRequest,
+  type GoogleFontImportResult,
+} from './useGoogleFontDownload';
 import { useModalDialog } from './useModalDialog';
 
 /** How many families the list of suggestions shows at most. */
 const MAX_SUGGESTIONS = 12;
-
-export interface GoogleFontImportRequest {
-  family: string;
-  variants: GoogleFontVariant[];
-  onProgress: (done: number, total: number) => void;
-  signal: AbortSignal;
-}
-
-export interface GoogleFontImportResult {
-  /** How many styles are now in the font list. */
-  added: number;
-  /** The names of the styles that could not be imported. */
-  failed: string[];
-}
 
 interface GoogleFontImportDialogProps {
   /** The key for the Google Fonts API. */
@@ -42,20 +35,6 @@ interface GoogleFontImportDialogProps {
    * imported at all; styles that failed on their own are in the result.
    */
   onImport: (request: GoogleFontImportRequest) => Promise<GoogleFontImportResult>;
-}
-
-type CatalogState =
-  | { status: 'loading' }
-  | { status: 'ready'; families: GoogleFontFamily[] }
-  | { status: 'error' };
-
-type ImportState =
-  | { status: 'idle' }
-  | { status: 'running'; done: number; total: number }
-  | { status: 'failed'; message: string };
-
-function errorMessage(error: unknown, fallback: string) {
-  return error instanceof Error && error.message ? error.message : fallback;
 }
 
 /**
@@ -77,21 +56,19 @@ export function GoogleFontImportDialog({
   const statusId = useId();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
   // Set by the arrow keys: the active suggestion is then brought into view. A
   // suggestion the pointer made active is under the pointer already.
   const scrollActiveIntoViewRef = useRef(false);
 
-  const [catalog, setCatalog] = useState<CatalogState>({ status: 'loading' });
-  const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const { catalog, retry } = useGoogleFontCatalog(apiKey);
+  const { importState, setImportState, abort, download } = useGoogleFontDownload(onImport, onClose);
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<GoogleFontFamily | null>(null);
   const [checkedKeys, setCheckedKeys] = useState<ReadonlySet<string>>(new Set());
   const [activeIndex, setActiveIndex] = useState(0);
-  const [importState, setImportState] = useState<ImportState>({ status: 'idle' });
 
   function close() {
-    abortRef.current?.abort();
+    abort();
     onClose();
   }
 
@@ -101,33 +78,14 @@ export function GoogleFontImportDialog({
     inputRef.current?.focus();
   }, []);
 
-  useEffect(() => {
-    let wanted = true;
-    loadGoogleFontCatalog(apiKey).then(
-      (families) => {
-        if (wanted) {
-          setCatalog({ status: 'ready', families });
-        }
-      },
-      () => {
-        if (wanted) {
-          setCatalog({ status: 'error' });
-        }
-      },
-    );
-    return () => {
-      wanted = false;
-    };
-  }, [apiKey, catalogAttempt]);
-
   // The previews live as long as the dialog; a download still running when it
   // goes is stopped.
   useEffect(
     () => () => {
-      abortRef.current?.abort();
+      abort();
       releaseGoogleFontPreviews();
     },
-    [],
+    [abort],
   );
 
   const existingNames = useMemo(
@@ -236,43 +194,7 @@ export function GoogleFontImportDialog({
     if (!picked || checkedVariants.length === 0 || importing) {
       return;
     }
-    const controller = new AbortController();
-    abortRef.current = controller;
-    const total = checkedVariants.length;
-    setImportState({ status: 'running', done: 0, total });
-    try {
-      const result = await onImport({
-        family: picked.family,
-        variants: checkedVariants,
-        onProgress: (done) => {
-          if (!controller.signal.aborted) {
-            setImportState({ status: 'running', done, total });
-          }
-        },
-        signal: controller.signal,
-      });
-      if (controller.signal.aborted) {
-        return;
-      }
-      if (result.failed.length === 0) {
-        onClose();
-        return;
-      }
-      setImportState({
-        status: 'failed',
-        message:
-          result.added === 0
-            ? `${picked.family} could not be downloaded. Try again.`
-            : `Added ${result.added} of ${total}. Could not download: ${result.failed.join(', ')}.`,
-      });
-    } catch (error) {
-      if (!controller.signal.aborted) {
-        setImportState({
-          status: 'failed',
-          message: errorMessage(error, `${picked.family} could not be downloaded.`),
-        });
-      }
-    }
+    await download(picked, checkedVariants);
   }
 
   let status: string | null = null;
@@ -378,10 +300,7 @@ export function GoogleFontImportDialog({
             <button
               type="button"
               className="library-button"
-              onClick={() => {
-                setCatalog({ status: 'loading' });
-                setCatalogAttempt((attempt) => attempt + 1);
-              }}
+              onClick={retry}
             >
               Try again
             </button>

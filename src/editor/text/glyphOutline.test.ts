@@ -10,9 +10,9 @@ import { outlinePathData, parseOutlineFont } from './glyphOutline';
 // give a bundled font's bytes a slanted matrix as opentype.js parses them.
 const { fontMatrixOverrides } = vi.hoisted(() => ({ fontMatrixOverrides: new WeakMap<ArrayBuffer, number[]>() }));
 
-vi.mock('opentype.js', async (importOriginal) => {
+vi.mock(import('opentype.js'), async (importOriginal) => {
   // A CommonJS module: its exports are the properties of `default`.
-  const actual = (await importOriginal<{ default: typeof import('opentype.js') }>()).default;
+  const actual = ((await importOriginal()) as unknown as { default: typeof import('opentype.js') }).default;
   const parse: typeof actual.parse = (bytes, ...rest) => {
     const font = actual.parse(bytes, ...rest);
     const matrix = bytes instanceof ArrayBuffer ? fontMatrixOverrides.get(bytes) : undefined;

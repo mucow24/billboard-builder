@@ -7,9 +7,9 @@ import {
 } from '../../document/documentDefaults';
 
 import { buildSnapCandidates } from '../../geometry/snapping';
-import { createGroupDragSession } from '../interaction/interactionSession';
+import { createGroupDragSession } from '../interaction/createSession';
 import { hasTransformBox } from './overlays/overlayGeometry';
-import { buildStageDerivedState } from './stageDerived';
+import { buildStageDerivedState, type DerivedStageView } from './stageDerived';
 
 describe('stageDerived', () => {
   const canvasBounds = { x: 0, y: 0, width: 1024, height: 1024 };
@@ -18,19 +18,21 @@ describe('stageDerived', () => {
   const second = createRectangleItem({ id: 'second', x: 140, y: 60, width: 60, height: 50 });
   const groupFrame = { bounds: { x: 20, y: 30, width: 180, height: 80 }, rotation: 0 };
 
-  function multiSelection(overrides: Partial<Parameters<typeof buildStageDerivedState>[0]> = {}) {
+  function multiSelection(overrides: Partial<DerivedStageView> = {}, activeTool = 'select') {
     return buildStageDerivedState({
-      activeTool: 'select',
+      activeTool,
       canvasBounds,
-      renderedGroupBounds: groupFrame.bounds,
-      renderedSelectedItems: [first, second],
-      renderedSelectionFrame: groupFrame,
-      selectedRenderedItem: first,
-      cropMode: null,
-      session: null,
+      view: {
+        renderedGroupBounds: groupFrame.bounds,
+        renderedSelectedItems: [first, second],
+        renderedSelectionFrame: groupFrame,
+        selectedRenderedItem: first,
+        cropMode: null,
+        session: null,
+        ...overrides,
+      },
       zoom: 1,
       viewport,
-      ...overrides,
     });
   }
 
@@ -49,7 +51,7 @@ describe('stageDerived', () => {
   });
 
   it('shows no group selection when the tool is not select', () => {
-    expect(multiSelection({ activeTool: 'pan' }).showGroupSelection).toBe(false);
+    expect(multiSelection({}, 'pan').showGroupSelection).toBe(false);
   });
 
   it('offers no group handles for a locked selection, though its frame is still drawn', () => {

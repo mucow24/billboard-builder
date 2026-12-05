@@ -9,6 +9,7 @@ import {
   createTextItem,
 } from '../../document/documentDefaults';
 import type { UploadedFont } from '../../document/documentTypes';
+import { parseFontSourceName } from '../../fonts/fontModel';
 
 import {
   buildFontOptions,
@@ -110,6 +111,16 @@ describe('inspectorModel', () => {
         buildFontOptions([notoEmoji], [{ family: 'Noto Emoji', sourceName: 'NotoEmoji-Regular.ttf', kind: 'bundled' }]),
       ),
     ).toContain('Noto Emoji');
+  });
+
+  it('gives fonts uploaded under different non-Latin file names a font menu entry each', () => {
+    const first = parseFontSourceName('思源黑体.ttf');
+    const second = parseFontSourceName('楷体.otf');
+
+    const uploaded = buildFontOptions([{ ...first, kind: 'uploaded' }, { ...second, kind: 'uploaded' }], []).filter(
+      (option) => option.kind === 'uploaded',
+    );
+    expect(uploaded.map((option) => option.family).sort()).toEqual([first.family, second.family].sort());
   });
 
   it('lists a Bold file as "<Family> Bold" only, and its family only while it has another file', () => {

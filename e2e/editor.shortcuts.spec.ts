@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
+  buildSvgFixture,
   collectLeafNodes,
   createGroupedProjectDocument,
   createGroupNodeFixture,
@@ -724,6 +725,34 @@ test.describe('editor shortcuts', () => {
     await clickToolbarPopoverItem(page, 'Canvas', 'New');
     await openLayersTab(page);
     await expect(page.locator('.layer-row')).toHaveCount(0);
+  });
+
+  test('CB-14 pastes SVG markup copied as text as an SVG image, and leaves other text alone', async ({ page }) => {
+    await openFreshEditor(page);
+
+    const ignored = await pasteClipboardPayload(page, { 'text/plain': 'Grand opening' });
+    expect(ignored.defaultPrevented).toBe(false);
+
+    const pasted = await pasteClipboardPayload(page, {
+      'text/plain': `<?xml version="1.0" encoding="UTF-8"?>\n${buildSvgFixture()}`,
+    });
+    expect(pasted.defaultPrevented).toBe(true);
+    await openLayersTab(page);
+    await expect(page.locator('.layer-row')).toHaveCount(1);
+
+    const savedProject = await saveAndReadProject(page);
+    expect(savedProject.nodes).toEqual([
+      expect.objectContaining({
+        kind: 'image',
+        name: 'pasted.svg',
+        mimeType: 'image/svg+xml',
+        originalWidth: 160,
+        originalHeight: 90,
+        width: 160,
+        height: 90,
+        src: expect.stringMatching(/^data:image\/svg\+xml;base64,/),
+      }),
+    ]);
   });
 
   // Regression: cutting the only text set in a font takes the font off the canvas,

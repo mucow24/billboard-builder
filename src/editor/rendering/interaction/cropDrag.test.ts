@@ -13,7 +13,6 @@ import {
   cropFollowsDocument,
   resolveCropDrag,
   startCropMode,
-  toLegacyCropSession,
   type CropDrag,
   type CropMode,
 } from './cropDrag';
@@ -26,8 +25,9 @@ import {
   panImageUnderCrop,
   resizeImageCrop,
 } from './imageCropGeometry';
-import { getShapeHandlePoints } from './interactionGeometry';
-import { createResizeSession, createRotateSession, resolveInteractionSession } from './interactionSession';
+import { getShapeHandlePoints } from './solvers';
+import { createResizeSession, createRotateSession } from './createSession';
+import { resolveInteractionSession } from './resolveSession';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 import { getItemAABB } from './selectionGeometry';
 
@@ -205,6 +205,26 @@ describe('resolveCropDrag', () => {
     expect(dragTo(mode, drag, pointer, SHIFT)).toEqual(snapped);
   });
 
+  it('snaps the frame within the threshold in screen pixels at the zoom, and not beyond it', () => {
+    const mode = startCropMode(croppedImage(0, true));
+    const press = handleOf(mode.previewItem, 'middle-right');
+    const drag = beginCropDrag(mode, { kind: 'crop-frame-handle', handle: 'middle-right' }, press, CONTEXT);
+    // The frame's right edge (500) dragged by `by`, the line at 520 that far off.
+    const rightEdgeAt = (by: number, zoom: number) => {
+      const next = resolveCropDrag(mode, drag, add(press, by, 0), NO_MODIFIERS, { zoom });
+      return next.mode.previewItem.x + next.mode.previewItem.width;
+    };
+
+    // At zoom 1 the threshold is 8 canvas pixels: 5 off snaps.
+    expect(rightEdgeAt(15, 1)).toBeCloseTo(520, 9);
+    // At zoom 2 it is 4: 3 off snaps, 5 off does not.
+    expect(rightEdgeAt(17, 2)).toBeCloseTo(520, 9);
+    expect(rightEdgeAt(15, 2)).toBeCloseTo(515, 9);
+    // At zoom 0.5 it is 16: 14 off snaps, 18 off does not.
+    expect(rightEdgeAt(6, 0.5)).toBeCloseTo(520, 9);
+    expect(rightEdgeAt(2, 0.5)).toBeCloseTo(502, 9);
+  });
+
   it('keeps the picture in proportion under Shift', () => {
     const mode = startCropMode(croppedImage(0, false));
     const press = handleOf(mode.fullImageItem, 'bottom-right');
@@ -341,25 +361,5 @@ describe('crop mode around its drags', () => {
     expect(JSON.stringify(reordered.sourceTransform)).not.toBe(JSON.stringify(sourceTransform));
 
     expect(cropEscapeChanges(mode, reordered)).toBeNull();
-  });
-
-  it('gives the hook its old shape until E9: crop is the preview crop, the drag the active interaction', () => {
-    const mode = startCropMode(croppedImage(0, true));
-    expect(toLegacyCropSession(mode, null)).toEqual({
-      itemId: 'picture',
-      originalItem: mode.originalItem,
-      previewItem: mode.previewItem,
-      fullImageItem: mode.fullImageItem,
-      crop: mode.previewItem.crop,
-      activeInteraction: null,
-    });
-
-    const kinds = [
-      beginCropDrag(mode, { kind: 'crop-frame-handle', handle: 'top-left' }, { x: 300, y: 300 }, CONTEXT),
-      beginCropDrag(mode, { kind: 'crop-image' }, { x: 380, y: 360 }, CONTEXT),
-      beginCropDrag(mode, { kind: 'crop-image-handle', handle: 'top-left' }, { x: 260, y: 270 }, CONTEXT),
-      beginCropDrag(mode, { kind: 'crop-image-handle', handle: 'rotater' }, { x: 410, y: 230 }, CONTEXT),
-    ].map((drag) => toLegacyCropSession(mode, drag).activeInteraction?.kind);
-    expect(kinds).toEqual(['crop-resize', 'image-pan', 'full-resize', 'full-rotate']);
   });
 });

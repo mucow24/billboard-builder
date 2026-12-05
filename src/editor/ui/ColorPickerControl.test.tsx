@@ -8,14 +8,11 @@ import { computePickerPosition } from './colorPickerPosition';
 import { useEditorStore } from '../state/store';
 import { createDefaultEditorState } from '../core/editorState';
 
-vi.mock('@uiw/react-color', async () => {
-  const actual =
-    await vi.importActual<typeof import('@uiw/react-color')>(
-      '@uiw/react-color',
-    );
+vi.mock(import('@uiw/react-color'), async (importOriginal) => {
+  const actual = await importOriginal();
   return {
     ...actual,
-    Wheel: ({
+    Wheel: (({
       onChange,
       ...props
     }: {
@@ -28,7 +25,7 @@ vi.mock('@uiw/react-color', async () => {
       >
         Mock wheel
       </button>
-    ),
+    )) as unknown as typeof actual.Wheel,
   };
 });
 
