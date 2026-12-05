@@ -9,14 +9,15 @@ import { pairDragged } from './slop';
  * click (it never turned into a drag).
  */
 
-/** Presses on one item further apart than this (ms) are two clicks. */
-export const ITEM_DOUBLE_CLICK_MS = 400;
-
 /**
- * Presses further apart than this (screen pixels) are two clicks, however
- * quick: the same distance as the stage-surface double-click on a group.
+ * Presses this far apart (ms) or more are two clicks: the one limit of every
+ * double-click on the canvas, an item's, crop mode's and a drill into a group
+ * from the canvas surface (decision 17, 12-05).
  */
-export const ITEM_DOUBLE_CLICK_MAX_POINTER_DELTA = 6;
+export const DOUBLE_CLICK_MS = 400;
+
+/** Presses further apart than this (screen pixels) are two clicks, however quick: every double-click on the canvas. */
+export const DOUBLE_CLICK_MAX_POINTER_DELTA = 6;
 
 /** A press on an item that may become the first half of a double-click. */
 export interface ItemPress {
@@ -38,9 +39,9 @@ export function isItemDoubleClick(first: ItemPress | null, press: ItemPress): bo
     first &&
       first.itemId === press.itemId &&
       press.pressSerial === first.pressSerial + 1 &&
-      press.at - first.at < ITEM_DOUBLE_CLICK_MS &&
+      press.at - first.at < DOUBLE_CLICK_MS &&
       Math.hypot(press.clientX - first.clientX, press.clientY - first.clientY) <=
-        ITEM_DOUBLE_CLICK_MAX_POINTER_DELTA,
+        DOUBLE_CLICK_MAX_POINTER_DELTA,
   );
 }
 

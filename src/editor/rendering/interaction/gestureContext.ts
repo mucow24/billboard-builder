@@ -1,6 +1,7 @@
-import { cropFollowsDocument } from './cropDrag';
+import type { PolygonVertexSelection } from '../../core/editorState';
+import { cancelCropDrag, cropFollowsDocument } from './cropDrag';
 import { afterCropMode, dropCropDrag } from './gestureCrop';
-import type { GestureContext, GestureState, StepResult } from './gestureTypes';
+import type { GestureContext, GestureEffect, GestureState, StepResult } from './gestureTypes';
 import { isCropDrag } from './gestureTypes';
 import { zoomBoxFollowsTool } from './gestureViewport';
 import { nextOwnedSelectionFrame } from './selectionFrame';
@@ -50,6 +51,61 @@ export function dropGesture(state: GestureState, ctx: GestureContext): StepResul
   if (isCropDrag(state.gesture) && state.crop) return dropCropDrag(state, state.crop, state.gesture);
   const idle: GestureState = { ...state, gesture: { kind: 'idle' } };
   return { state: isGroupSession(state) ? refitFrame(idle, ctx, true) : idle, effects: [], consumed: false };
+}
+
+const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, index) => id === b[index]);
+
+const sameVertex = (a: PolygonVertexSelection | null, b: PolygonVertexSelection | null) =>
+  a === b || (a !== null && b !== null && a.itemId === b.itemId && a.vertexIndex === b.vertexIndex);
+
+/**
+ * Crop mode after an Escape: a crop drag goes back to where it started; crop
+ * mode that the press ended (a press on another item writes the preview,
+ * which every crop drag's release has already written, so nothing, and starts
+ * that item's drag) comes back, unless its image has left the document since.
+ */
+function cropAfterCancel(state: GestureState, ctx: GestureContext): GestureState['crop'] {
+  const { gesture, crop, beforePress } = state;
+  if (isCropDrag(gesture) && crop) {
+    return cancelCropDrag(crop, gesture);
+  }
+  const ended = crop === null ? beforePress?.crop ?? null : null;
+  if (!ended) {
+    return crop;
+  }
+  const image = ctx.scene.orderedItems.find((item) => item.id === ended.itemId);
+  return image?.kind === 'image' ? ended : null;
+}
+
+/**
+ * Escape during a gesture (approved by Mike 12-04): everything goes back as
+ * it was before the press, with no undo step. Nothing is committed; the
+ * selection, the polygon vertex selected, the multi-selection's frame and
+ * crop mode the press found come back; a pan goes back to where it started;
+ * a crop drag goes back to where it started, crop mode staying; a create
+ * session adds nothing and the tool stays. The press pairs with nothing, and
+ * nothing before it pairs across it. Consumed. The button still held does
+ * nothing more: with the gesture idle its moves and release step nothing.
+ */
+export function cancelGesture(state: GestureState, ctx: GestureContext): StepResult {
+  const { gesture, beforePress } = state;
+  const effects: GestureEffect[] = [];
+  if (gesture.kind === 'pan') {
+    effects.push({ kind: 'set-pan', pan: gesture.startPan });
+  }
+  if (beforePress && !sameIds(beforePress.selectedNodeIds, ctx.selectedNodeIds)) {
+    effects.push({ kind: 'select-exactly', nodeIds: [...beforePress.selectedNodeIds] });
+  }
+  if (beforePress && !sameVertex(beforePress.vertexSelection, ctx.vertexSelection)) {
+    effects.push({ kind: 'select-vertex', selection: beforePress.vertexSelection });
+  }
+  const crop = cropAfterCancel(state, ctx);
+  const frame = beforePress ? { frame: beforePress.frame, frameFittedTo: beforePress.frameFittedTo } : {};
+  return {
+    state: { ...state, ...frame, crop, gesture: { kind: 'idle' }, beforePress: null, lastItemPress: null, drillClick: null },
+    effects,
+    consumed: true,
+  };
 }
 
 /** Rule 1: a create session ends, adding nothing, when the tool is no longer one that creates. */
