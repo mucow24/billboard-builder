@@ -103,7 +103,21 @@ export default defineConfig(({ mode }) => ({
       provider: 'v8',
       reporter: ['text', 'html'],
       include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/main.tsx', 'src/test/**', 'src/**/*.test.{ts,tsx}'],
+      exclude: [
+        'src/main.tsx',
+        'src/test/**',
+        'src/**/*.test.{ts,tsx}',
+        // Rendering files whose bodies run only on a GPU, named one by one
+        // (no globs): only the local gate's e2e exercises them.
+        // A shader filter: its body is the shader and Pixi's filter setup.
+        'src/editor/rendering/stage/filters/focusVeilFilter.ts',
+        // Reads pixels back from the WebGL renderer (its unpremultiply step is unit-tested).
+        'src/editor/rendering/stage/straightAlphaExtract.ts',
+        // The renderer's texture statistics, read only by e2e and the proof kit.
+        'src/editor/rendering/stage/testHarness/rendererStats.ts',
+        // The proof kit's capture through the renderer, used only by e2e.
+        'src/editor/rendering/stage/testHarness/exportCapture.ts',
+      ],
       // Per-directory floors, set at the measured values rounded down to a
       // whole percent; there is no global threshold. A floor only ever rises:
       // raise it when a directory's coverage goes up, never lower it to pass.
@@ -115,6 +129,16 @@ export default defineConfig(({ mode }) => ({
         'src/editor/generators/**': { statements: 100, branches: 95, functions: 100, lines: 100 },
         'src/app/**': { statements: 97, branches: 95, functions: 98, lines: 97 },
         'src/editor/actions/**': { statements: 95, branches: 93, functions: 98, lines: 95 },
+        // Measured on the full unit run (`npx vitest run --coverage`, the run
+        // that enforces them) on 2026-12-04, PR 13c.
+        'src/editor/color/**': { statements: 100, branches: 97, functions: 100, lines: 100 },
+        'src/editor/input/**': { statements: 99, branches: 94, functions: 100, lines: 99 },
+        'src/editor/geometry/**': { statements: 99, branches: 97, functions: 100, lines: 99 },
+        'src/editor/fonts/**': { statements: 98, branches: 95, functions: 100, lines: 98 },
+        'src/editor/text/**': { statements: 96, branches: 96, functions: 98, lines: 96 },
+        'src/editor/io/**': { statements: 98, branches: 93, functions: 100, lines: 98 },
+        'src/editor/ui/**': { statements: 97, branches: 91, functions: 97, lines: 97 },
+        'src/editor/rendering/**': { statements: 85, branches: 90, functions: 88, lines: 85 },
       },
     },
   },

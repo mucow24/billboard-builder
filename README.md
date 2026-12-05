@@ -132,6 +132,8 @@ npm run test:watch    # watch mode
 
 Uses Vitest with jsdom and React Testing Library. Coverage is reported with V8.
 
+The unit suite draws no pixels. It runs with a fake 2D canvas context (`src/test/fakeCanvasContext.ts`) and a stub of `@pixi/react`'s Application (`src/test/pixiReactStub.tsx`), so it checks what is data: the document model, the reducer and stores, storage on fake-indexeddb, text measurement, line breaking and layout, SVG export's output, and what the stage draws as data (shapes, filter settings). Pixels (the Pixi stage, PNG export, the shader filters) and real mouse and keyboard gestures are checked only by the e2e suite, which needs a GPU and so runs only in the local gate, `npm run preflight`.
+
 ### E2E tests
 
 ```bash
@@ -145,32 +147,34 @@ GitHub CI does not run them: its runners have no usable GPU for the WebGL canvas
 
 ## Architecture
 
-Each directory of `src/editor` is a layer, and which may import which is one table, `layerTable` in `eslint.config.js`, which lint enforces. See [ARCHITECTURE.md](ARCHITECTURE.md) for the layers in order, the invariant rules and refactor guidelines.
+Each directory of `src/editor` is a layer, and which may import which is one table, `layerTable` in `eslint.config.js`, which lint enforces. See [ARCHITECTURE.md](ARCHITECTURE.md) for the map of the code (what each directory owns and may import), the state, the flow of an edit and an export, and the rules every change keeps; the decisions behind each part are in `docs/`.
 
 ## Project Structure
 
 ```
 src/
-  app/                  # App bootstrap, persistence, shortcuts
-  editor/
+  app/                  # App bootstrap, persistence hooks, shortcuts
+  editor/               # One directory per layer: see the map in ARCHITECTURE.md
+    actions/            # Library, file, font and favourite operations the UI calls
+    color/              # Color utilities
     core/               # Reducer, actions, selectors
     document/           # Types, schema, normalization, defaults
-    geometry/           # Pure geometry and snapping, shared by rendering, export and the inspector
-    rendering/          # Pixi canvas and pointer interaction
-    ui/                 # Toolbar, inspector, layer panel
-    input/              # Keyboard and pointer-focus helpers
+    fonts/              # Font registry, loading and management
     generators/         # 9 procedural pattern generators
-    fonts/              # Font loading and management
-    color/              # Color utilities
+    geometry/           # Pure geometry and snapping, shared by rendering, export and the inspector
+    input/              # Keyboard and pointer-focus helpers
     io/                 # PNG/SVG/JSON export, project file reading
-    persistence/        # LocalStorage/IndexedDB services
+    persistence/        # IndexedDB services; older builds' localStorage keys copied in once
+    rendering/          # Pixi canvas and pointer interaction
     state/              # Zustand store setup
+    text/               # Text measurement, line breaking, layout, shaping, glyph outlines
+    ui/                 # Toolbar, inspector, layer panel
   styles/               # Global stylesheets
   assets/fonts/         # Bundled font files
   test/                 # Test utilities and setup
 e2e/                    # Playwright E2E tests
 scripts/                # Helper scripts (preflight gate, E2E runner)
-docs/                   # Interaction test coverage matrix, the proof kit, spike reports; dated reviews in reviews/
+docs/                   # Design decisions (document model, rendering, SVG export, library), interaction test coverage matrix, the proof kit, spike reports; dated reviews in reviews/
 ```
 
 ## Keyboard Shortcuts
