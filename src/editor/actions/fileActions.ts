@@ -107,12 +107,14 @@ export async function importImageFiles(files: FileList | null) {
  * asks instead whether to remove them and run `exportAgain`, and this
  * resolves with what the answer did (`askToRemoveBrokenImages`). Each such
  * image is tried once more first; the check comes after the export, which
- * waits for the images still loading to settle. `afterChange`: the document
- * has just changed (the images were removed).
+ * waits for the images still loading to settle, and for the canvas to have
+ * drawn the document (B45): after "Remove and export", the one without them.
+ * `fontsArrived`: fonts of the document arrived while the export waited for
+ * them (B43), which the canvas draws anew outside the document.
  */
 async function canvasPng(
   handle: CanvasPngSource,
-  afterChange: boolean,
+  fontsArrived: boolean,
   exportAgain: () => Promise<boolean>,
 ): Promise<string | boolean> {
   const retried = await retryBrokenImages(currentDocument());
@@ -124,7 +126,7 @@ async function canvasPng(
     contentHeight: document.canvas.height,
     pixelRatio: 1,
     mimeType: 'image/png',
-    afterChange: afterChange || retried,
+    afterChange: fontsArrived || retried,
     screenText: false,
   });
   return (await askToRemoveBrokenImages(currentDocument(), exportAgain)) ?? dataUrl;
@@ -134,7 +136,7 @@ async function canvasPng(
  * Export > PNG: downloads what `handle` draws. False when there is no
  * renderer or it failed; with a broken image, what the dialog's answer did.
  */
-export async function exportPng(handle: CanvasPngSource | null, afterChange = false): Promise<boolean> {
+export async function exportPng(handle: CanvasPngSource | null): Promise<boolean> {
   if (!handle) {
     return false;
   }
@@ -142,7 +144,7 @@ export async function exportPng(handle: CanvasPngSource | null, afterChange = fa
   try {
     const fonts = await fontsIn('export the PNG');
     if (!fonts) return false;
-    const png = await canvasPng(handle, afterChange || fonts.waited, () => exportPng(handle, true));
+    const png = await canvasPng(handle, fonts.waited, () => exportPng(handle));
     if (typeof png === 'boolean') return png;
     downloadPng(png, `${documentBasename()}.png`);
     return true;
@@ -156,7 +158,7 @@ export async function exportPng(handle: CanvasPngSource | null, afterChange = fa
  * Export > Copy to clipboard: true once it is copied, also after the broken
  * images dialog's "Remove and export", so the toolbar can say so.
  */
-export async function copyPngToClipboard(handle: CanvasPngSource | null, afterChange = false): Promise<boolean> {
+export async function copyPngToClipboard(handle: CanvasPngSource | null): Promise<boolean> {
   if (!handle) {
     return false;
   }
@@ -164,7 +166,7 @@ export async function copyPngToClipboard(handle: CanvasPngSource | null, afterCh
   try {
     const fonts = await fontsIn('copy the PNG');
     if (!fonts) return false;
-    const png = await canvasPng(handle, afterChange || fonts.waited, () => copyPngToClipboard(handle, true));
+    const png = await canvasPng(handle, fonts.waited, () => copyPngToClipboard(handle));
     if (typeof png === 'boolean') return png;
     await writePngToClipboard(png);
     return true;
