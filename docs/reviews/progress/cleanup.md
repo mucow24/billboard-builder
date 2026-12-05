@@ -147,6 +147,10 @@ From B42's load step:
 9. Side effect: an upper-case hex colour is stored in lower case (the same colour).
 10. Side effect: a CSS colour name is stored as its long hex (the same colour).
 11. An empty image tint still loads as the default, as before, but is now noted as a setting of the wrong type. Only a hand-written file can hold one: the editor writes the tint only from the colour widget (`ui/inspector/fields/imageFields.ts:96`, the picker's committed `#rrggbbaa`), the default is `#ffffff` (`document/imageAdjustments.ts:8`), the old normalizer turned an empty tint into `#ffffff` before any save (`imageAdjustments.ts:16`), no file in the golden corpus holds one (`legacy-image.json` has no adjustments, `out-of-range.json` and `every-kind.json` hold `#ffffff` and `#ff00ff`), and in the history `tintColor: ''` was only ever written in tests (`git log -S`: `ac8cefaa` and `12c22dcb`, both in `documentNormalizer.test.ts` and `rendering/imageAdjustments.test.ts`).
+12. An empty stroke (`stroke: ''`) loads as transparent, `#00000000`, as `transparent` does, so it still draws no stroke. No other colour field gave `''` a meaning of its own.
+13. Scanlines saved before Opacity existed (no `opacity` setting): a CSS colour name or `transparent` now loads as its colour, its alpha going to Opacity. Any other colour there, `rgb()` and `hsl()` included, still loads as white and is not noted, as before: the golden corpus pins that (`legacy-scanlines.json`, `"not-a-colour"` loads as `#ffffff`, not listed as repaired), and telling `rgb()` and `hsl()` apart from other strings would need a colour parser of their own.
+
+Leftover, not removed in this PR: the four checks that skip a stroke that is `''` or `'transparent'` (`geometry/shapeDrawing.ts:53`, `io/svg/documentToSvg.ts:141`, `io/svg/svgPrimitives.ts:103`, `text/textStroke.ts:36`) can no longer be reached from a loaded document, which holds only long hex. They stay; the planning session carries them on its list of leftovers.
 
 ### Rows that pin correct code
 
@@ -178,6 +182,27 @@ Options for the planning session:
 - B. Move the rule into `valuesEqual`. No behaviour change today either; it also changes `hasUnsavedChanges` and `documentContentsEqual` for a document holding a NaN (a NaN would no longer count as unsaved against a saved NaN), which today cannot happen either.
 - In both: commit the probe as a pin ("no NaN survives normalization"), so a field that lets one through fails a test before it reaches the history.
 
+## Review 1 (#287, on `ddf0ecde`): answers
+
+The new rows of findings 1 and 3 were run together on `ddf0ecde`'s code first: 8 of 334 rows of `documentColors.test.ts` failed (the six strokes and two scanlines rows below), every other row passed.
+
+1. **[blocking] Old scanlines missed B42's step** (`withLegacySettings`). Fixed in `27e99b8c`: the migration reads the colour through `cssColorToHex` before `splitColorAlpha`, so a CSS name or `transparent` loads as its colour, its alpha going to Opacity. Failed first on `ddf0ecde`: `Red` loaded as `#ffffff` (expected `#ff0000`, opacity 1), `transparent` as `#ffffff` at opacity 1 (expected `#000000`, opacity 0). The planning session asked whether `rgb()` and `hsl()` there could end as the field's default with the note: the corpus pins otherwise. `legacy-scanlines.json`'s `"not-a-colour"` loads as `#ffffff`, unnoted, and is not in `documentCorpus.test.ts`'s repaired list. `rgb()` and `hsl()` are strings of the same class, and telling them apart would need a colour parser of their own, which the planning session ruled out. So they load as white, unnoted, pinned by a row; the PR text says so (item 13). Every golden byte is unchanged.
+2. **[blocking] Documentation.** Fixed in `4f3aba6d`: `docs/document-model.md` states the rule (every colour field a long lower-case hex after a load and after every command, how each form loads, the empty stroke, the old scanlines exception), and its sentence on the console's second line and `parseProjectDocument`'s JSDoc now name colour fields beside generator settings. Documentation only; `docs.test.ts` passes.
+3. **An empty stroke** (the planning session's version, which replaced the suggestion). The check first, from the code and the history: the editor never wrote `''` or `'transparent'` into a stroke. It writes a stroke only from the colour widget (`ui/inspector/fields/commonFields.ts:141-142`, the picker's committed `#rrggbbaa`). In the history, `git log -S"stroke: ''"` finds `32c8d4d4` (#166) and `4d25c2e2` (#264), and `-S"stroke: 'transparent'"` adds `325314ae` (#168). In all three the literals are only in tests (`shapeDrawing.test.ts`'s "no colour" and "a transparent colour" rows, `documentToSvg.test.ts`, `rendering/textStroke.test.ts`). The other `'transparent'` literals in source history are the four checks themselves (from the Konva code, `PixiItemLayer.tsx` before `svgPrimitives.ts`) and CSS backgrounds in the inspector, not document fields. No other colour field is treated as "none" when empty: the checks are all on `stroke` (plus `vectorTextOutline.ts:90`, which skips an empty or zero-alpha stroke). So `''` in a stroke is not something the editor wrote, and turning it into the default would not have changed a real document. Still, `''` always meant "no stroke", so it now loads as `#00000000`, as `transparent` does, unnoted. Fixed in `67a9ced9`, one row per stroke field found from the schema (text, rectangle, ellipse, n-gon, polygon, old-format line). Failed first on `ddf0ecde`: each loaded the kind's default stroke (`#000000ff`, `#c2410cff`, `#0369a1ff`, `#6d28d9ff`, `#6d28d9ff`, `#ffffffff`). The golden corpus holds no empty stroke and is unchanged. The PR text (item 12) says `''` loads as transparent; the four checks stay, unreachable from a loaded document, as a leftover for the planning session's list.
+
+### Merges of main in this round
+
+- `09169265`: main at `c6b56b65` (PR 285, gestures). No conflicts; no lock-file change.
+- `50c7578c`: main at `5675cf80` (PR 286, test reliability). One conflict, in `docs/reviews/bug-followups.md`: main changed its B38 and B39 rows and added B40 where this branch added B42. Resolved by keeping both sides: main's list with B42 added after B40 (checked: the resolved file differs from main's only by that row). No product code in conflict; no lock-file change.
+
+### Checks on `50c7578c` (main merged at `5675cf80`)
+
+- Unit tests with coverage (`npm test`): 300 files, 5,423 tests passed; thresholds met (all files 94.93% lines and statements, 93.84% branches, 96.61% functions). A first run on `09169265` failed one file, a scratch copy of a test I had left in the git-ignored `tmp/` folder, which vitest also collects; deleted, and the run repeated clean.
+- Typecheck, project and e2e: clean.
+- Lint (ESLint and the CSS check): clean.
+- Knip and knip `--production`: clean.
+- Proof kit, main against the head: `cleanup-main2` (`5675cf80`) against `cleanup-head2` (`50c7578c`), 1,887 captures each, 3,078 compared, 0 differ.
+
 ## Hand-over
 
-Every step is committed (S1, S2, S3, B42's remainder, S4a, S4b), main merged at `68c8912b`. The PR's full checks and the proof kit against main are recorded under "Final checks".
+Every step is committed (S1, S2, S3, B42's remainder, S4a, S4b) and the first review's three findings are fixed, main merged at `5675cf80`.
