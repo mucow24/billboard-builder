@@ -108,6 +108,7 @@ const useHookOn = (params: HookParams) =>
     selectedNodeIds: params.selectedNodeIds,
     spaceHeld: false,
     altHeld: false,
+    vertexSelection: null,
     viewport: params.viewport,
     readPan: () => params.viewport.pan,
     stageRef: params.stageRef,
@@ -390,6 +391,55 @@ describe('useCanvasInteraction: listeners and event sources', () => {
     } finally {
       input.remove();
       plainTarget.remove();
+    }
+  });
+
+  // Escape cancels any drag (docs/reviews/progress/gestures.md): a running
+  // drag takes Escape first, from a focused field too, and nothing after the
+  // hook hears it; the held button's release then activates no control
+  // (B37's swallow).
+  it('takes Escape first while a drag runs, from a text field too, and swallows the click of its release', () => {
+    const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
+    const params = createHookParams({ document: createDocument([rect]), selectedNodeIds: [rect.id], stageRef: bigStage().ref });
+    const { result } = renderHook(() => useHookOn(params));
+    const input = window.document.body.appendChild(window.document.createElement('input'));
+    const button = window.document.body.appendChild(window.document.createElement('button'));
+    const heardByField = vi.fn();
+    const heardByWindow = vi.fn();
+    const onClick = vi.fn();
+    input.addEventListener('keydown', heardByField);
+    window.addEventListener('keydown', heardByWindow);
+    button.addEventListener('click', onClick);
+    try {
+      act(() => countedPress(result.current.press, { kind: 'item', itemId: rect.id, nodeId: rect.id }, { x: 220, y: 140 }, leftDown()));
+      act(() => pointerMove({ x: 260, y: 160 }, 1, NO_KEYS));
+      expect(result.current.view.session?.kind).toBe('drag');
+
+      const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      act(() => {
+        input.dispatchEvent(escape);
+      });
+      expect(escape.defaultPrevented).toBe(true);
+      expect(heardByField).not.toHaveBeenCalled();
+      expect(heardByWindow).not.toHaveBeenCalled();
+      expect(result.current.view.session).toBeNull();
+
+      act(() => pointerMove({ x: 300, y: 200 }, 1, NO_KEYS));
+      act(() => pointerUp({ x: 300, y: 200 }, NO_KEYS));
+      expect(button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))).toBe(false);
+      expect(onClick).not.toHaveBeenCalled();
+      expect(params.onUpdateItem).not.toHaveBeenCalled();
+
+      // With nothing running, the field keeps its Escape (as before).
+      const later = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      act(() => {
+        input.dispatchEvent(later);
+      });
+      expect(heardByField).toHaveBeenCalledTimes(1);
+    } finally {
+      input.remove();
+      button.remove();
+      window.removeEventListener('keydown', heardByWindow);
     }
   });
 
@@ -742,6 +792,7 @@ describe('useCanvasInteraction: listeners and event sources', () => {
         selectedNodeIds: [],
         spaceHeld: false,
         altHeld: false,
+        vertexSelection: null,
         viewport: PLAIN_VIEWPORT,
         readPan: () => ({ x: 50, y: 0 }),
         stageRef: params.stageRef,

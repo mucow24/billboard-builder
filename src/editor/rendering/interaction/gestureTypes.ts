@@ -117,11 +117,25 @@ export interface GestureState {
    */
   lastItemPress: ItemPress | null;
   /**
+   * What the press that started the gesture found, for Escape to put back
+   * (cancelGesture): the selection, the polygon vertex selected and the
+   * multi-selection's frame. Written by that press; null while idle.
+   */
+  beforePress: BeforePress | null;
+  /**
    * The document the gesture runs in (the library's id). context-changed
    * drops the gesture when the editor switches to another one; null, as in
    * IDLE_STATE, follows none until the hook starts the machine with its id.
    */
   documentId: string | null;
+}
+
+/** The editor as a gesture's press found it (GestureState.beforePress). */
+export interface BeforePress {
+  selectedNodeIds: readonly string[];
+  vertexSelection: PolygonVertexSelection | null;
+  frame: OwnedSelectionFrame | null;
+  frameFittedTo: readonly CanvasItem[] | null;
 }
 
 /** A press on the content of the selected group, from the canvas surface. */
@@ -175,7 +189,8 @@ export type GestureEvent =
    * Escape, from a listener that knows whether a text field has the focus,
    * and whether a popover, a menu or a dialog takes it (`heldElsewhere`:
    * something was on the Escape stack when the key went down, or its
-   * handler has already taken the event).
+   * handler has already taken the event). A running gesture takes it before
+   * either: it is cancelled (cancelGesture).
    */
   | { type: 'key'; key: 'Escape'; inEditableField: boolean; heldElsewhere: boolean }
   /** The tool, the document, the selection or the viewport changed (dispatched from one layout effect). */
@@ -211,6 +226,8 @@ export interface GestureContext {
   /** The document library's id of `document`: it changes only when the editor switches documents. */
   documentId: string;
   selectedNodeIds: readonly string[];
+  /** The polygon vertex selected, if any (the store's selectedPolygonVertex). */
+  vertexSelection: PolygonVertexSelection | null;
   scene: GestureScene;
   viewport: { zoom: number; pan: Point; size: { width: number; height: number } };
   /** Space is held: a press pans unless a session is under way. */

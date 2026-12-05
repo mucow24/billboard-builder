@@ -1,6 +1,6 @@
 import type { GuideLine } from '../../document/documentTypes';
 import type { Point } from '../../geometry/transform2d';
-import { contextChanged, dropGesture, refitFrame } from './gestureContext';
+import { cancelGesture, contextChanged, dropGesture, refitFrame } from './gestureContext';
 import { escapeCrop, moveCropDrag, releaseCropDrag } from './gestureCrop';
 import { buildSelectedDrag, dragInputsOf } from './gestureDrags';
 import { press, pressTargetOf } from './gesturePress';
@@ -43,6 +43,7 @@ export const IDLE_STATE: GestureState = {
   drilldownSource: null,
   drillClick: null,
   lastItemPress: null,
+  beforePress: null,
   documentId: null,
 };
 
@@ -219,16 +220,32 @@ const decided = (event: PressEvent, ctx: GestureContext): PressEvent => ({
 });
 
 /**
- * The next state of the gesture machine for one event, and the effects to
- * run on the editor, in order, after the state is stored.
+ * A press that starts a gesture records the editor as the press found it,
+ * for Escape (beforePress). A press that replaces a running gesture keeps
+ * the record of the press that started the first: none of it was written.
  */
-export function step(state: GestureState, event: GestureEvent, ctx: GestureContext): StepResult {
+function recordBeforePress(state: GestureState, result: StepResult, ctx: GestureContext): StepResult {
+  const started = result.state.gesture;
+  if (started.kind === 'idle' || started === state.gesture) {
+    return result;
+  }
+  const beforePress = state.beforePress ?? {
+    selectedNodeIds: ctx.selectedNodeIds,
+    vertexSelection: ctx.vertexSelection,
+    frame: state.frame,
+    frameFittedTo: state.frameFittedTo,
+  };
+  return { ...result, state: { ...result.state, beforePress } };
+}
+
+function stepEvent(state: GestureState, event: GestureEvent, ctx: GestureContext): StepResult {
   switch (event.type) {
     case 'press': {
       if (event.button === RIGHT_BUTTON) return unchanged(state);
       const pressed = decided(event, ctx);
       // A press the viewport takes (pan, the zoom box) goes no further.
-      return pressViewport(state, pressed.target, pressed.at, pressed.button, pressed.mods.alt, pressed.pan, ctx) ?? press(state, pressed, ctx);
+      const result = pressViewport(state, pressed.target, pressed.at, pressed.button, pressed.mods.alt, pressed.pan, ctx) ?? press(state, pressed, ctx);
+      return recordBeforePress(state, result, ctx);
     }
     case 'move': {
       const moved = withPairingMoved(state, event);
@@ -240,10 +257,23 @@ export function step(state: GestureState, event: GestureEvent, ctx: GestureConte
     case 'cancel':
       return dropGesture(state, ctx);
     case 'key':
-      return escapeCrop(state, event.inEditableField, event.heldElsewhere, ctx);
+      // A running gesture takes Escape first, whatever has the focus or is open.
+      return state.gesture.kind === 'idle' ? escapeCrop(state, event.inEditableField, event.heldElsewhere, ctx) : cancelGesture(state, ctx);
     case 'context-changed': {
       const followed = contextChanged(state, ctx);
       return followed === state ? unchanged(state) : next(followed, []);
     }
   }
+}
+
+/**
+ * The next state of the gesture machine for one event, and the effects to
+ * run on the editor, in order, after the state is stored. A gesture that
+ * ends leaves no record of its press.
+ */
+export function step(state: GestureState, event: GestureEvent, ctx: GestureContext): StepResult {
+  const result = stepEvent(state, event, ctx);
+  return result.state.gesture.kind === 'idle' && result.state.beforePress !== null
+    ? { ...result, state: { ...result.state, beforePress: null } }
+    : result;
 }
