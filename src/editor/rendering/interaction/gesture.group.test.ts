@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { createRectangleItem } from '../../document/documentDefaults';
+import { createEllipseItem, createPolygonItem, createRectangleItem, createTextItem } from '../../document/documentDefaults';
 import type { CanvasItem, ProjectDocument } from '../../document/documentTypes';
 import { rotatePoint, type Point } from '../../geometry/transform2d';
-import { ctxOf, docOf, documentAfter, drawnOf, effectsOf, last, move, playPure, press, release, type PressInput } from '../../../test/gestureTable';
+import { ctxOf, docOf, documentAfter, drawnOf, effectsOf, GOLDEN_VARIANTS, goldenDocOf, goldenGesture, goldenImage, goldenResultOf, last, move, playPure, press, release, type PressInput } from '../../../test/gestureTable';
+import { getGroupResizePointer } from './createSession';
 import { guidesOf, IDLE_STATE } from './gesture';
-import type { GestureContext, GestureState, PressTarget } from './gestureTypes';
+import type { GestureContext, GestureEffect, GestureState, PressTarget } from './gestureTypes';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
-import { getSelectionFrameForRotation } from './selectionGeometry';
+import { currentSelectionSetSignature, selectionItemRotations, selectionOutline } from './selectionFrame';
+import { getSelectionFrameForRotation, getSelectionRenderBounds } from './selectionGeometry';
 import type { ResizeHandle } from '../../geometry/handles';
 
 // The gesture machine's rows for a multi-selection: its frame through a
@@ -123,31 +125,6 @@ describe('step: a multi-selection\'s frame', () => {
     expect(last(results).state.gesture).toMatchObject({ kind: 'group-resize', frameRotation: 0 });
   });
 
-  it('turns the selection the same with Ctrl held as without it', () => {
-    // From straight above the center to an angle of about 119 degrees, no multiple of 22.5.
-    const turnWith = (mods: Modifiers) =>
-      playPure(
-        pair,
-        [
-          press(pair, frameHandle('rotater'), { x: center.x, y: center.y - 100 }, { ...plain, mods }),
-          move(pair, { x: center.x + 80, y: center.y + 45 }, mods, 1),
-          release(pair, { x: center.x + 80, y: center.y + 45 }, mods),
-        ],
-        IDLE_STATE,
-      );
-    const free = turnWith(NO_MODIFIERS);
-    const rotations = (documentAfter(pairDoc, last(free).effects).nodes as CanvasItem[]).map((item) => item.rotation);
-    expect(rotations).toHaveLength(2);
-    rotations.forEach((angle) => expect(angle % 22.5).not.toBeCloseTo(0, 3));
-    // The session records the keys it saw; what it draws and commits is the same.
-    const held = turnWith(CTRL);
-    expect(held[1].state.gesture).toMatchObject({ kind: 'group-rotate', modifiers: CTRL });
-    const previewsOf = (results: typeof free) => (results[1].state.gesture.kind === 'group-rotate' ? results[1].state.gesture.previewItems : null);
-    expect(previewsOf(held)).toEqual(previewsOf(free));
-    expect(previewsOf(free)?.map((item) => item.rotation)).toEqual(rotations);
-    expect(effectsOf(held)).toEqual(effectsOf(free));
-  });
-
   it('keeps the rotated frame when the same items are selected again in another order', () => {
     const { turned, turnedDoc } = turnPair(pair);
     const reordered = withDoc(turnedDoc, ['second', 'first']);
@@ -233,5 +210,89 @@ describe('step: a multi-selection dragged and resized near a snap line', () => {
     expect(state.gesture).toMatchObject({ kind: 'group-resize', currentPointer: { x: 360, y: 120 } });
     expect(guidesOf(state)).toEqual([]);
     expect(drawnOf(state, three).renderedGroupBounds).toMatchObject({ x: 100, y: 100, width: 260, height: 40 });
+  });
+});
+
+// Rows of the deleted golden table (gestureGolden/groups.json at 8e2c9434^),
+// each titled with its recorded label: one of its selections among its
+// siblings on its stage, upright with its own frame (f0) or turned 30 degrees
+// about the frame's center with the frame turned too (f30); a press 30, 20
+// into the frame for a drag, 2, -1 off a frame handle for a resize, or on the
+// rotater 50 above the frame; and the items' boxes and guides it recorded
+// (x, y, width, height, rotation). A turned frame snaps by its box on a drag
+// and not at all on a resize; Ctrl changes nothing in a turn.
+describe('step: the golden table\'s recorded gestures of a multi-selection', () => {
+  const sets: Record<string, CanvasItem[]> = {
+    'rect+text': [
+      createRectangleItem({ id: 'g-rect', x: 300, y: 300, width: 200, height: 120 }),
+      createTextItem({ id: 'g-text', x: 540, y: 330, width: 180, height: 96, text: 'Golden group text' }),
+    ],
+    'rect+image+polygon': [
+      createRectangleItem({ id: 'g-rect', x: 300, y: 300, width: 160, height: 100 }),
+      goldenImage('g-image', true, 0),
+      createPolygonItem({ id: 'g-polygon', vertices: [{ x: 520, y: 300 }, { x: 600, y: 330 }, { x: 560, y: 420 }] }),
+    ],
+    'turned pair': [
+      createRectangleItem({ id: 'g-rect', x: 300, y: 300, width: 160, height: 100, rotation: 30 }),
+      createEllipseItem({ id: 'g-ellipse', x: 520, y: 360, width: 120, height: 80, rotation: 30 }),
+    ],
+  };
+  /** The selection named '<set> f0' or '<set> f30' at `zoom`, and the state that holds its frame. */
+  function selectionOf(name: string, zoom: number): { ctx: GestureContext; from: GestureState; frameBounds: typeof bounds } {
+    const upright = sets[name.slice(0, name.lastIndexOf(' '))];
+    const turn = name.endsWith('f30') ? 30 : 0;
+    const uprightBounds = getSelectionRenderBounds(upright);
+    if (!uprightBounds) throw new Error(`No bounds for ${name}.`);
+    const pivot = { x: uprightBounds.x + uprightBounds.width / 2, y: uprightBounds.y + uprightBounds.height / 2 };
+    // The table's turn (polygons are not turned here): the top-left corner about the pivot, and the rotation.
+    const items = upright.map((item) => (turn ? { ...item, ...rotatePoint({ x: item.x, y: item.y }, pivot, turn), rotation: item.rotation + turn } : item));
+    const ids = items.map((item) => item.id);
+    const frame = { frame: { bounds: uprightBounds, rotation: turn }, selectionSignature: currentSelectionSetSignature(ids), outline: selectionOutline(items), itemRotations: selectionItemRotations(items), awaitsCommit: false };
+    return { ctx: ctxOf(goldenDocOf(items), ids, zoom, 'select'), from: turn ? { ...IDLE_STATE, frame } : IDLE_STATE, frameBounds: uprightBounds };
+  }
+  const V = (position: number) => ({ orientation: 'vertical', position });
+  const H = (position: number) => ({ orientation: 'horizontal', position });
+  const rows: Array<[string, string, ResizeHandle | 'body' | 'rotater', string, Array<[string, number, number, number, number, number | null]>, object[]]> = [
+    ['group-drag | rect+text f0 | z0.28 | snap', 'rect+text f0', 'body', 'z0.28', [['g-rect', 410, 274, 200, 120, 0], ['g-text', 650, 304, 180, 96, 0]], [V(620), H(400)]],
+    ['group-drag | rect+text f0 | z8 | snap', 'rect+text f0', 'body', 'z8', [['g-rect', 413, 294, 200, 120, 0], ['g-text', 653, 324, 180, 96, 0]], []],
+    ['group-drag | turned pair f30 | z0.28 | snap', 'turned pair f30', 'body', 'z0.28', [['g-rect', 474.474411167, 247.057713659, 160, 100, 60], ['g-ellipse', 635, 409.019237886, 120, 80, 60]], [V(695), H(400)]],
+    ['group-drag | turned pair f30 | z1 | snap', 'turned pair f30', 'body', 'z1', [['g-rect', 474.474411167, 238.198729811, 160, 100, 60], ['g-ellipse', 635, 400.160254038, 120, 80, 60]], [V(695)]],
+    ['group-drag | turned pair f30 | z8 | snap', 'turned pair f30', 'body', 'z8', [['g-rect', 478.669872981, 238.198729811, 160, 100, 60], ['g-ellipse', 639.195461814, 400.160254038, 120, 80, 60]], []],
+    ['group-resize | rect+image+polygon f0 | middle-right | z0.28', 'rect+image+polygon f0', 'middle-right', 'z0.28',
+      [['g-rect', 300, 295, 170.666666667, 106.666666667, 0], ['g-image', 300, 295, 213.333333333, 160, 0], ['g-polygon', 534.666666667, 295, 85.333333333, 128, null]], [V(620)]],
+    ['group-resize | rect+image+polygon f0 | middle-right | z1', 'rect+image+polygon f0', 'middle-right', 'z1',
+      [['g-rect', 300, 290.75, 179.733333333, 112.333333333, 0], ['g-image', 300, 290.75, 224.666666667, 168.5, 0], ['g-polygon', 547.133333333, 290.75, 89.866666667, 134.8, null]], []],
+    ['group-resize | rect+image+polygon f0 | bottom-center | z1', 'rect+image+polygon f0', 'bottom-center', 'z1',
+      [['g-rect', 270, 300, 192, 120, 0], ['g-image', 270, 300, 240, 180, 0], ['g-polygon', 534, 300, 96, 144, null]], [H(480)]],
+    ['group-resize | rect+image+polygon f0 | bottom-center | z8', 'rect+image+polygon f0', 'bottom-center', 'z8',
+      [['g-rect', 277, 300, 184.533333333, 115.333333333, 0], ['g-image', 277, 300, 230.666666667, 173, 0], ['g-polygon', 530.733333333, 300, 92.266666667, 138.4, null]], []],
+    ['group-resize | turned pair f30 | middle-right | z0.28', 'turned pair f30', 'middle-right', 'z0.28',
+      [['g-rect', 368.263982496, 242.856565563, 174.160838925, 103.034681292, 57.34488275], ['g-ellipse', 551.465728256, 418.478149911, 130.620629194, 82.427745033, 57.34488275]], []],
+    ['group-resize | turned pair f30 | middle-right | ctrl z1', 'turned pair f30', 'middle-right', 'ctrl z1',
+      [['g-rect', 368.263982496, 242.856565563, 174.160838925, 103.034681292, 57.34488275], ['g-ellipse', 551.465728256, 418.478149911, 130.620629194, 82.427745033, 57.34488275]], []],
+    ['group-rotate | rect+text f0 | free | a', 'rect+text f0', 'rotater', 'z1',
+      [['g-rect', 421.996008799, 162.190892804, 200, 120, 49.635463427], ['g-text', 554.573450089, 364.48578167, 180, 96, 49.635463427]], []],
+    ['group-rotate | rect+text f0 | ctrl | a', 'rect+text f0', 'rotater', 'ctrl z1',
+      [['g-rect', 421.996008799, 162.190892804, 200, 120, 49.635463427], ['g-text', 554.573450089, 364.48578167, 180, 96, 49.635463427]], []],
+  ];
+
+  it.each(rows)('%s', (_label, selection, part, variant, boxes, guides) => {
+    const { zoom, mods } = GOLDEN_VARIANTS[variant];
+    const { ctx, from, frameBounds } = selectionOf(selection, zoom);
+    const pivot = { x: frameBounds.x + frameBounds.width / 2, y: frameBounds.y + frameBounds.height / 2 };
+    let gesture: [PressTarget, Point, Point];
+    if (part === 'body') {
+      gesture = [{ kind: 'item', itemId: ctx.selectedNodeIds[0], nodeId: ctx.selectedNodeIds[0] }, { x: frameBounds.x + 30, y: frameBounds.y + 20 }, { x: 113, y: -6 }];
+    } else if (part === 'rotater') {
+      gesture = [frameHandle('rotater'), { x: pivot.x, y: frameBounds.y - 50 }, { x: 80, y: 45 }];
+    } else {
+      const handleAt = rotatePoint(getGroupResizePointer(frameBounds, part, frameBounds), pivot, from.frame?.frame.rotation ?? 0);
+      gesture = [frameHandle(part), { x: handleAt.x + 2, y: handleAt.y - 1 }, { x: 37, y: 23 }];
+    }
+    const result = goldenResultOf(playPure(ctx, goldenGesture(ctx, ...gesture, mods), from));
+    expect(result.guides).toEqual(guides);
+    const [effect] = result.effects as GestureEffect[];
+    if (effect.kind !== 'update-items') throw new Error('Expected an update-items effect.');
+    expect(effect.updates.map(({ itemId, changes: c }) => [itemId, c.x, c.y, c.width, c.height, c.rotation ?? null])).toEqual(boxes);
   });
 });
