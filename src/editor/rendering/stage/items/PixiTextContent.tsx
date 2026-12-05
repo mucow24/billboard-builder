@@ -5,7 +5,7 @@ import type { Graphics, Sprite, Texture } from 'pixi.js';
 import { usesBold } from '../../../document/boldWeight';
 import type { TextCanvasItem } from '../../../document/documentTypes';
 import { parseRichText } from '../../../document/richText';
-import { getTextFontRegistrationCount } from '../../../fonts/emojiFallback';
+import { getTextFontRegistrationCount, mayUseEmojiFallback } from '../../../fonts/emojiFallback';
 import { subscribeToFonts } from '../../../fonts/fontRegistry';
 import { getRenderBox } from '../../../geometry/renderBox';
 import { fontOutlinesVersion, subscribeToFontOutlines } from '../../../text/fontOutlines';
@@ -360,12 +360,14 @@ export const PixiTextContent = memo(function PixiTextContent({
   // and rasterises the text anew. Layers in other typefaces are left alone.
   // For an item with bold text every weight of its typeface counts as its
   // family, since the bold is drawn in a heavier one (see `boldWeight`). The
-  // emoji fallback counts for every item: the text may have characters only it
-  // can draw.
+  // emoji fallback counts for an item whose text has a character in its range,
+  // which only the fallback may have; ASCII text is not drawn anew when the
+  // fallback arrives in the background at start-up.
   useTextMetricsFollowFonts();
   const hasBold = usesBold(item);
+  const usesEmojiFallback = mayUseEmojiFallback(item.text);
   const fontRegistrations = useSyncExternalStore(subscribeToFonts, () =>
-    getTextFontRegistrationCount(item.fontFamily, hasBold),
+    getTextFontRegistrationCount(item.fontFamily, hasBold, usesEmojiFallback),
   );
 
   // Pixi rasterizes Text to a texture at `resolution * devicePixelRatio`.

@@ -9,6 +9,7 @@ import {
   getTextFontRegistrationCount,
   hasEmojiCharacter,
   isInEmojiFallbackRange,
+  mayUseEmojiFallback,
   textFontFamilies,
 } from './emojiFallback';
 import { registerTestFont } from '../../test/registerTestFont';
@@ -54,6 +55,34 @@ describe('emojiFallback', () => {
     expect(getTextFontRegistrationCount('Weight Test Family Light')).not.toBe(before);
     // Text without bold is never drawn in another weight, and does not follow them.
     expect(getTextFontRegistrationCount('Weight Test Family Light', false)).toBe(beforeWithoutBold);
+  });
+
+  // FL-15: text that cannot be drawn from the fallback was drawn anew when
+  // Noto Emoji arrived in the background, which every start-up loads.
+  it('does not follow the fallback for text with no character in its range', () => {
+    const family = 'Ascii Only Test Family';
+    const before = getTextFontRegistrationCount(family, false, mayUseEmojiFallback('Steady 123 #*!'));
+    const beforeWithEmoji = getTextFontRegistrationCount(family, false, mayUseEmojiFallback(`Hi ${GRINNING_FACE}`));
+
+    registerTestFont(EMOJI_FALLBACK_FAMILY);
+    expect(getTextFontRegistrationCount(family, false, mayUseEmojiFallback('Steady 123 #*!'))).toBe(before);
+    expect(getTextFontRegistrationCount(family, false, mayUseEmojiFallback(`Hi ${GRINNING_FACE}`))).not.toBe(
+      beforeWithEmoji,
+    );
+
+    registerTestFont(family);
+    expect(getTextFontRegistrationCount(family, false, false)).not.toBe(before);
+  });
+
+  it('may draw from the fallback any text with a character past ASCII once drawn, and no other text', () => {
+    expect(mayUseEmojiFallback('Steady 123 #*!')).toBe(false);
+    expect(mayUseEmojiFallback('<b>Bold</b> text')).toBe(false);
+    // The selector alone is dropped before drawing (`drawnText`).
+    expect(mayUseEmojiFallback(`A${chars(0xfe0f)}`)).toBe(false);
+    expect(mayUseEmojiFallback(`Caf${chars(0xe9)}`)).toBe(true);
+    expect(mayUseEmojiFallback(GRINNING_FACE)).toBe(true);
+    expect(mayUseEmojiFallback(RED_HEART)).toBe(true);
+    expect(mayUseEmojiFallback(KEYCAP_ONE)).toBe(true);
   });
 
   it('is used for no ASCII character', () => {
