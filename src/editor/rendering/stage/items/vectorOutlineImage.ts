@@ -21,14 +21,15 @@ const OPAQUE = '#ffffff';
  * wide, with `drawContourOutline`, on the texels of the fill it goes around:
  * at `fill.resolution` (clamped only to the GPU's largest side, as the fill's
  * texts are, B24) and from a corner a whole number of blocks of 16 texels
- * from the fill's text at (`fill.x`, `fill.y`), whose texture's padding is
- * whole blocks too (B14). Drawing it takes two more canvases of its size for a
- * moment. Null where there is nothing to draw with.
+ * from the fill's text at (`fill.x`, `fill.y`), whose texture's padding
+ * (`fill.padding`, in px) is whole blocks too (B14), and at least one block
+ * outside that texture's corner (B36). Drawing it takes two more canvases of
+ * its size for a moment. Null where there is nothing to draw with.
  */
 export function rasteriseVectorOutline(
   shapes: TextOutlineShape[],
   strokeWidth: number,
-  fill: { x: number; y: number; resolution: number },
+  fill: { x: number; y: number; resolution: number; padding: number },
 ): VectorOutlineImage | null {
   if (typeof document === 'undefined' || typeof Path2D === 'undefined' || shapes.length === 0) return null;
 
@@ -40,8 +41,12 @@ export function rasteriseVectorOutline(
   const resolution = clampRasterResolution(fill.resolution, Math.max(right, bottom, 1), getMaxTextureSize());
   const block = TEXEL_BLOCK / resolution;
   const onBlocks = (edge: number, origin: number) => origin + Math.floor((edge - origin) / block + 1e-9) * block;
-  const left = onBlocks(Math.min(...boxes.map((box) => box.left)), fill.x);
-  const top = onBlocks(Math.min(...boxes.map((box) => box.top)), fill.y);
+  // The image goes under the fill, and a quad drawn over another on exactly the same quad loses
+  // samples to it along their shared diagonal (B36): its left and top edges are at least a block
+  // outside the fill texture's. Its right and bottom edges may still meet the fill's; the two
+  // quads then differ at their corners, as the stroke's and the fill's may under that rule.
+  const left = Math.min(onBlocks(Math.min(...boxes.map((box) => box.left)), fill.x), fill.x - fill.padding - block);
+  const top = Math.min(onBlocks(Math.min(...boxes.map((box) => box.top)), fill.y), fill.y - fill.padding - block);
   const width = Math.max(1, right - left);
   const height = Math.max(1, bottom - top);
 

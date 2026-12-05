@@ -25,11 +25,11 @@ describe('rasteriseVectorOutline', () => {
   // side (36 million texels), past the old cap of 8 million.
   it('keeps the requested resolution of a large outline, up to the side limit', () => {
     vi.stubGlobal('Path2D', class {});
-    const image = rasteriseVectorOutline([square(2000)], 4, { x: 0, y: 0, resolution: 3 });
+    const image = rasteriseVectorOutline([square(2000)], 4, { x: 0, y: 0, resolution: 3, padding: 0 });
     expect(image?.resolution).toBe(3);
     expect(image?.canvas.width).toBeGreaterThan(6000);
     // Past the side limit the resolution is clamped.
-    const clamped = rasteriseVectorOutline([square(2000)], 4, { x: 0, y: 0, resolution: 12 });
+    const clamped = rasteriseVectorOutline([square(2000)], 4, { x: 0, y: 0, resolution: 12, padding: 0 });
     expect(clamped?.resolution).toBeLessThan(16_384 / 2000);
     expect(clamped?.resolution).toBeGreaterThan(7);
   });
@@ -39,7 +39,7 @@ describe('rasteriseVectorOutline', () => {
   // the same texels in every mip level.
   it('puts the image on the texel grid of the fill it goes around', () => {
     vi.stubGlobal('Path2D', class {});
-    const fill = { x: 7.3, y: 2.9, resolution: 1.5 };
+    const fill = { x: 7.3, y: 2.9, resolution: 1.5, padding: 0 };
     const image = rasteriseVectorOutline([square(100)], 4, fill);
     expect(image?.resolution).toBe(1.5);
     const blocks = (offset: number) => (offset * fill.resolution) / 16;
@@ -50,5 +50,20 @@ describe('rasteriseVectorOutline', () => {
     expect(image!.y).toBeLessThanOrEqual(-3);
     expect(image!.x + image!.canvas.width / fill.resolution).toBeGreaterThanOrEqual(103);
     expect(image!.y + image!.canvas.height / fill.resolution).toBeGreaterThanOrEqual(103);
+  });
+
+  // B36: the outline goes under its fill, and a quad drawn under another on
+  // exactly the same quad loses samples along their diagonal to the one below.
+  it('starts the image at least a block outside the quad of the fill over it', () => {
+    vi.stubGlobal('Path2D', class {});
+    for (const resolution of [1, 1.5, 2.5, 3]) {
+      const block = 16 / resolution;
+      for (const padding of [block, 2 * block]) {
+        const fill = { x: 7.3, y: 2.9, resolution, padding };
+        const image = rasteriseVectorOutline([square(100)], 4, fill);
+        expect(image!.x).toBeLessThan(fill.x - padding - block + 1e-9);
+        expect(image!.y).toBeLessThan(fill.y - padding - block + 1e-9);
+      }
+    }
   });
 });

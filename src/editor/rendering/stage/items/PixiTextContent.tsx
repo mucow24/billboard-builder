@@ -185,9 +185,10 @@ function VectorTextOutline({
   fill: PixiTextLayer;
 }) {
   const { x, y, resolution } = fill;
+  const padding = Number(fill.style.padding ?? 0);
   const image = useCanvasImage(
-    () => rasteriseVectorOutline(shapes, stroke.width, { x, y, resolution }),
-    [shapes, stroke.width, x, y, resolution],
+    () => rasteriseVectorOutline(shapes, stroke.width, { x, y, resolution, padding }),
+    [shapes, stroke.width, x, y, resolution, padding],
   );
 
   if (!image) return null;
