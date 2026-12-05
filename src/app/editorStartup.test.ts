@@ -247,7 +247,7 @@ describe('runEditorStartup', () => {
       startup.savedCanvas.resolve(null);
       await settle();
       let started = false;
-      void Promise.resolve(startup.othersAfter()).then(() => {
+      const othersStarting = Promise.resolve(startup.othersAfter()).then(() => {
         started = true;
       });
       await settle();
@@ -256,6 +256,7 @@ describe('runEditorStartup', () => {
       startup.renderer.resolve();
       await settle();
       expect(started).toBe(true);
+      await othersStarting;
     });
 
     it('wait at most RENDERER_WAIT_MS for it, so that fonts arrive where no renderer starts', async () => {
@@ -265,7 +266,7 @@ describe('runEditorStartup', () => {
         startup.savedCanvas.resolve(null);
         await settle();
         let started = false;
-        void Promise.resolve(startup.othersAfter()).then(() => {
+        const othersStarting = Promise.resolve(startup.othersAfter()).then(() => {
           started = true;
         });
         await vi.advanceTimersByTimeAsync(RENDERER_WAIT_MS - 1);
@@ -273,6 +274,7 @@ describe('runEditorStartup', () => {
 
         await vi.advanceTimersByTimeAsync(1);
         expect(started).toBe(true);
+        await othersStarting;
       } finally {
         vi.useRealTimers();
       }

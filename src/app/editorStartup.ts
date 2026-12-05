@@ -64,18 +64,18 @@ function collectTextFontFamilies(document: ProjectDocument): string[] {
 }
 
 /**
- * The bundled families the editor waits for: the ones the saved canvas, if any,
- * is drawn with, and the default family new text is set in. Without the latter,
- * text added before it arrived would be drawn in a fallback and laid out again
- * when it did.
- */
-/**
  * How long the background fonts wait for the renderer at most, once the fonts
  * the canvas waits for are in: where no renderer starts (no WebGL), they come
  * anyway.
  */
 export const RENDERER_WAIT_MS = 5000;
 
+/**
+ * The bundled families the editor waits for: the ones the saved canvas, if any,
+ * is drawn with, and the default family new text is set in. Without the latter,
+ * text added before it arrived would be drawn in a fallback and laid out again
+ * when it did.
+ */
 function collectFirstFontFamilies(savedCanvas: ProjectDocument | null): string[] {
   return [
     ...new Set([...(savedCanvas ? collectTextFontFamilies(savedCanvas) : []), DEFAULT_FONT_FAMILY]),
@@ -103,7 +103,10 @@ function collectFirstFontFamilies(savedCanvas: ProjectDocument | null): string[]
  *    been done, and autosaving any earlier would overwrite the saved canvas.
  * 4. Load the remaining bundled fonts in the background, each family becoming
  *    available as its files arrive, and report `onFontsReady`. Only then is it
- *    known which fonts are missing.
+ *    known which fonts are missing. They are asked for once the canvas's
+ *    renderer has started (`rendererStarted`), or `RENDERER_WAIT_MS` after the
+ *    first fonts are in if it has not, so that the renderer's code does not
+ *    share the network with them.
  *
  * A step that fails is logged and skipped: the editor still starts, without
  * whatever could not be read. A saved canvas that storage failed to read is
