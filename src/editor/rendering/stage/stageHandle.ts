@@ -72,8 +72,9 @@ export function createStageHandle(
       // until then: an export waits for the reading, and for the canvas to
       // have taken the outlines in. An image still loading draws a
       // placeholder box in its place (`imageStore`), so the export waits
-      // for those too, and for the canvas to have taken the images in: as
-      // for images tried again just before (`afterChange`).
+      // for those too, and for the canvas to have taken the images in. The
+      // same two frames follow what `afterChange` reports: images tried
+      // again just before, or fonts that arrived while the export waited (B43).
       const waitedForImages = await imagesSettled();
       const waitedForOutlines = await fontOutlinesSettled();
       if (waitedForImages || waitedForOutlines || afterChange) await nextFrames(2);
