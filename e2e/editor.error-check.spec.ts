@@ -19,6 +19,18 @@ async function throwIn(context: BrowserContext, page: Page, message: string) {
 }
 
 test.describe('the uncaught page error check', () => {
+  // test.fail() would also pass on a broken throwIn (no `weberror`, or the
+  // wrong message). This one must pass, so a broken helper fails it.
+  test('the helper: an allowed error thrown in a context the test opened passes', async ({ browser, allowPageErrors }) => {
+    allowPageErrors(/helper check: thrown and allowed/);
+    const context = await browser.newContext();
+    try {
+      await throwIn(context, await context.newPage(), 'helper check: thrown and allowed');
+    } finally {
+      await context.close();
+    }
+  });
+
   test('the control: fails a test when its own page threw', async ({ context, page }) => {
     test.fail();
     await throwIn(context, page, 'thrown in the page the test was given');
