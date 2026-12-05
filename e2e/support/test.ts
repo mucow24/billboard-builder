@@ -20,13 +20,17 @@ export { expect };
  * - A request to the test server that failed, other than one its page
  *   cancelled (ERR_ABORTED), is recorded as a `request-failed` annotation,
  *   `<UTC time> <error> <path>`, which the gate's summary groups by error and
- *   worker (B30 in docs/reviews/bug-followups.md).
+ *   worker (B30 in docs/reviews/bug-followups.md). A test that makes a request
+ *   fail on purpose calls `allowFailedRequest(pattern)` for its path, with a
+ *   comment saying why; only that test's failures of matching paths are left out.
  */
 interface ErrorCheckFixtures {
   /** Lets uncaught page errors whose `Name: message` matches `pattern` pass. */
   allowPageErrors: (pattern: RegExp) => void;
-  /** Automatic: collects page and console errors; yields the allowed patterns. */
-  pageErrorCheck: RegExp[];
+  /** Leaves out of the `request-failed` annotations this test's failed requests whose path matches `pattern`. */
+  allowFailedRequest: (pattern: RegExp) => void;
+  /** Automatic: collects page and console errors; yields the allowed patterns of page errors and of failed requests' paths. */
+  pageErrorCheck: { pageErrors: RegExp[]; failedRequests: RegExp[] };
   /** Automatic: the shared image decoder (`support/pixels.ts`) in every page. */
   imageDecoder: void;
 }
@@ -51,14 +55,15 @@ interface PageError {
 export const test = base.extend<ErrorCheckFixtures>({
   pageErrorCheck: [
     async ({ context, baseURL }, run, testInfo) => {
-      const allowed: RegExp[] = [];
+      const allowed = { pageErrors: [] as RegExp[], failedRequests: [] as RegExp[] };
       const pageErrors: PageError[] = [];
       const consoleErrors = new Set<string>();
-      const failedRequests: string[] = [];
+      const failed: Array<{ path: string; description: string }> = [];
       context.on('requestfailed', (request) => {
         const error = request.failure()?.errorText ?? 'unknown';
         if (error === 'net::ERR_ABORTED' || !baseURL || !request.url().startsWith(baseURL)) return;
-        failedRequests.push(`${new Date().toISOString()} ${error} ${request.url().slice(baseURL.length)}`);
+        const path = request.url().slice(baseURL.length);
+        failed.push({ path, description: `${new Date().toISOString()} ${error} ${path}` });
       });
       context.on('weberror', (webError) => {
         const error = webError.error();
@@ -73,6 +78,9 @@ export const test = base.extend<ErrorCheckFixtures>({
 
       await run(allowed);
 
+      const failedRequests = failed
+        .filter(({ path }) => !allowed.failedRequests.some((pattern) => path.search(pattern) >= 0))
+        .map(({ description }) => description);
       for (const description of [...consoleErrors].slice(0, MAX_CONSOLE_ERRORS)) {
         testInfo.annotations.push({ type: 'console-error', description });
       }
@@ -84,7 +92,7 @@ export const test = base.extend<ErrorCheckFixtures>({
         const dropped = String(failedRequests.length - MAX_FAILED_REQUESTS);
         testInfo.annotations.push({ type: 'request-failed-dropped', description: dropped });
       }
-      const unexpected = pageErrors.filter(({ summary }) => !allowed.some((pattern) => summary.search(pattern) >= 0));
+      const unexpected = pageErrors.filter(({ summary }) => !allowed.pageErrors.some((pattern) => summary.search(pattern) >= 0));
       if (unexpected.length > 0) {
         throw new Error(
           `${unexpected.length} uncaught page error${unexpected.length === 1 ? '' : 's'} during the test ` +
@@ -104,7 +112,12 @@ export const test = base.extend<ErrorCheckFixtures>({
   ],
   allowPageErrors: async ({ pageErrorCheck }, run) => {
     await run((pattern) => {
-      pageErrorCheck.push(pattern);
+      pageErrorCheck.pageErrors.push(pattern);
+    });
+  },
+  allowFailedRequest: async ({ pageErrorCheck }, run) => {
+    await run((pattern) => {
+      pageErrorCheck.failedRequests.push(pattern);
     });
   },
 });

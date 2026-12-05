@@ -121,8 +121,14 @@ test.describe('editor failure messages', () => {
   // B33: Pixi's renderer is a chunk of its own, loaded as the canvas starts. If
   // it fails to download, nothing catches it and the stage never draws: the
   // page must say so and offer to reload, not a banner that can be dismissed.
-  test('a renderer that fails to download shows the banner that offers to reload', async ({ page, allowPageErrors }) => {
+  test('a renderer that fails to download shows the banner that offers to reload', async ({
+    page,
+    allowPageErrors,
+    allowFailedRequest,
+  }) => {
     allowPageErrors(/dynamically imported module|Importing a module script failed/);
+    // The renderer chunk is failed on purpose: not a failure of the test server.
+    allowFailedRequest(/\/(WebGLRenderer|WebGPURenderer|CanvasRenderer)-[^/]*\.js$/);
     await page.route(/\/(WebGLRenderer|WebGPURenderer|CanvasRenderer)-[^/]*\.js$/, (route) => route.abort('failed'));
     await gotoEditor(page);
 
