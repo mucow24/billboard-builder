@@ -108,6 +108,7 @@ const useHookOn = (params: HookParams) =>
     selectedNodeIds: params.selectedNodeIds,
     spaceHeld: false,
     altHeld: false,
+    vertexSelection: null,
     viewport: params.viewport,
     readPan: () => params.viewport.pan,
     stageRef: params.stageRef,
@@ -391,6 +392,88 @@ describe('useCanvasInteraction: listeners and event sources', () => {
       input.remove();
       plainTarget.remove();
     }
+  });
+
+  // Escape cancels any drag (docs/reviews/progress/gestures.md): a running
+  // drag takes Escape first, from a focused field too, and nothing after the
+  // hook hears it; the held button's release then activates no control
+  // (B37's swallow).
+  it('takes Escape first while a drag runs, from a text field too, and swallows the click of its release', () => {
+    const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
+    const params = createHookParams({ document: createDocument([rect]), selectedNodeIds: [rect.id], stageRef: bigStage().ref });
+    const { result } = renderHook(() => useHookOn(params));
+    const input = window.document.body.appendChild(window.document.createElement('input'));
+    const button = window.document.body.appendChild(window.document.createElement('button'));
+    const heardByField = vi.fn();
+    const heardByWindow = vi.fn();
+    const onClick = vi.fn();
+    input.addEventListener('keydown', heardByField);
+    window.addEventListener('keydown', heardByWindow);
+    button.addEventListener('click', onClick);
+    try {
+      act(() => countedPress(result.current.press, { kind: 'item', itemId: rect.id, nodeId: rect.id }, { x: 220, y: 140 }, leftDown()));
+      act(() => pointerMove({ x: 260, y: 160 }, 1, NO_KEYS));
+      expect(result.current.view.session?.kind).toBe('drag');
+
+      const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      act(() => {
+        input.dispatchEvent(escape);
+      });
+      expect(escape.defaultPrevented).toBe(true);
+      expect(heardByField).not.toHaveBeenCalled();
+      expect(heardByWindow).not.toHaveBeenCalled();
+      expect(result.current.view.session).toBeNull();
+
+      act(() => pointerMove({ x: 300, y: 200 }, 1, NO_KEYS));
+      act(() => pointerUp({ x: 300, y: 200 }, NO_KEYS));
+      expect(button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))).toBe(false);
+      expect(onClick).not.toHaveBeenCalled();
+      expect(params.onUpdateItem).not.toHaveBeenCalled();
+
+      // With nothing running, the field keeps its Escape (as before).
+      const later = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      act(() => {
+        input.dispatchEvent(later);
+      });
+      expect(heardByField).toHaveBeenCalledTimes(1);
+    } finally {
+      input.remove();
+      button.remove();
+      window.removeEventListener('keydown', heardByWindow);
+    }
+  });
+
+  // Modifiers take effect at once (docs/reviews/progress/gestures.md): a
+  // modifier key's keydown or keyup during a gesture steps it again where the
+  // pointer is, with the keys the key event carries; a keyup that never
+  // arrives is put right by the next move, which carries its own.
+  it('steps a drag again on a modifier key going down or up, from the key event\'s own flags', () => {
+    const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
+    const params = createHookParams({ document: createDocument([rect]), selectedNodeIds: [rect.id], stageRef: bigStage().ref });
+    const { result } = renderHook(() => useHookOn(params));
+    const previewY = () => (result.current.view.session as { previewItem: { y: number } } | null)?.previewItem.y;
+    const key = (type: 'keydown' | 'keyup', shiftKey: boolean, repeat: boolean) =>
+      act(() => {
+        window.document.body.dispatchEvent(new KeyboardEvent(type, { key: 'Shift', shiftKey, repeat, bubbles: true }));
+      });
+    act(() => countedPress(result.current.press, { kind: 'item', itemId: rect.id, nodeId: rect.id }, { x: 220, y: 140 }, leftDown()));
+    // 100 right and 15 down: off the axis.
+    act(() => pointerMove({ x: 320, y: 155 }, 1, NO_KEYS));
+    expect(previewY()).toBe(135);
+
+    key('keydown', true, false);
+    expect(previewY()).toBe(120);
+    key('keyup', false, false);
+    expect(previewY()).toBe(135);
+
+    // A repeat of a held key steps nothing; the keyup never arrives, and the
+    // next move, with no Shift, frees the drag.
+    key('keydown', true, false);
+    key('keydown', true, true);
+    expect(previewY()).toBe(120);
+    act(() => pointerMove({ x: 321, y: 156 }, 1, NO_KEYS));
+    act(() => pointerUp({ x: 321, y: 156 }, NO_KEYS));
+    expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 301, y: 136 }));
   });
 
   describe('a gesture whose release is lost', () => {
@@ -742,6 +825,7 @@ describe('useCanvasInteraction: listeners and event sources', () => {
         selectedNodeIds: [],
         spaceHeld: false,
         altHeld: false,
+        vertexSelection: null,
         viewport: PLAIN_VIEWPORT,
         readPan: () => ({ x: 50, y: 0 }),
         stageRef: params.stageRef,

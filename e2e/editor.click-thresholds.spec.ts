@@ -3,6 +3,8 @@ import { expect, test } from './support/test';
 
 import {
   collectLeafNodes,
+  createGroupedProjectDocument,
+  createGroupNodeFixture,
   createImageFixture,
   createLineFixture,
   createProjectDocument,
@@ -341,5 +343,68 @@ test.describe('a line takes clicks the same screen distance from its stroke at a
     await page.waitForTimeout(450);
     await stillClick(page, { x: 512, y: 512 + 30 / zoom });
     await expect.poll(() => selectedIds(page)).toEqual(['rect']);
+  });
+});
+
+/**
+ * Replaces the page's Date.now with a clock the test sets: two presses are
+ * then as far apart as the test says, however long the machine takes to move
+ * the mouse between them.
+ */
+async function setPageClock(page: Page, ms: number) {
+  await page.evaluate((now) => {
+    (window as unknown as { testClockMs: number }).testClockMs = now;
+    Date.now = () => (window as unknown as { testClockMs: number }).testClockMs;
+  }, ms);
+}
+
+// Decision 17 (12-05): one double-click limit for the whole canvas, under
+// 400 ms, as an item's double-click has. Drilling into a group from the
+// canvas surface allowed 500 ms.
+test.describe('CT-16 one double-click limit, 400 ms, for every double-click on the canvas', () => {
+  const group = createGroupNodeFixture(
+    [
+      createRectangleFixture({ id: 'rect', x: 140, y: 160, width: 120, height: 60 }),
+      createLineFixture({ id: 'line', x: 180, y: 220, startX: 180, startY: 220, endX: 440, endY: 280, width: 260, height: 60 }),
+    ],
+    { id: 'group' },
+  );
+  // Inside the line's padded box, off its stroke and away from the group's
+  // handles: the press is the canvas surface's, and only a double-click there
+  // drills into the line (GD-10).
+  const offStroke = { x: 190, y: 278 };
+  const onRect = { x: 200, y: 190 };
+
+  async function selectGroupThenClickTwice(page: Page, apartMs: number) {
+    const [rectAt, surfaceAt] = await canvasPointsToPage(page, [onRect, offStroke]);
+    await setPageClock(page, 1_000_000);
+    await realClick(page, rectAt);
+    await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['group']);
+    await setPageClock(page, 2_000_000);
+    await realClick(page, surfaceAt);
+    await setPageClock(page, 2_000_000 + apartMs);
+    await realClick(page, surfaceAt);
+  }
+
+  test('CT-16 two presses on a group\'s content from the canvas surface 450 ms apart do not drill in', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(page, createGroupedProjectDocument([group]));
+
+    await selectGroupThenClickTwice(page, 450);
+
+    // The first press cleared the selection (it is on blank canvas); the
+    // second, too late to pair, clears it again.
+    await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual([]);
+    expect((await readState(page)).lastDrilldownSource).toBeNull();
+  });
+
+  test('CT-16 the same two presses 399 ms apart drill into the line', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(page, createGroupedProjectDocument([group]));
+
+    await selectGroupThenClickTwice(page, 399);
+
+    await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['line']);
+    expect((await readState(page)).lastDrilldownSource).toBe('stage-surface');
   });
 });

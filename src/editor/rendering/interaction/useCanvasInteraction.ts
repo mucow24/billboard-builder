@@ -5,6 +5,7 @@ import type { Point } from '../../geometry/transform2d';
 import { useGestureMachine, type MachineInputs } from './gestureMachine';
 import type { GestureContext, GestureEffect, GestureEvent, GestureState, PressTarget } from './gestureTypes';
 import { modifiersOf } from './modifiers';
+import type { PolygonVertexSelection } from '../../core/editorState';
 import { isEditableTarget } from '../../input/domUtils';
 import { escapeStackOpen } from '../../input/escapeStackOpen';
 import { isMacPlatform } from '../../input/platform';
@@ -31,6 +32,8 @@ export interface CanvasInteractionParams {
   /** The document library's id of `document`: a switch to another drops the gesture. */
   documentId: string;
   selectedNodeIds: string[];
+  /** The polygon vertex selected, which Escape during a gesture puts back. */
+  vertexSelection: PolygonVertexSelection | null;
   /** Space is held: a press pans unless a session is under way. */
   spaceHeld: boolean;
   /** Alt is held, from the keys: the Zoom tool's cursor. */
@@ -52,6 +55,9 @@ export interface CanvasInteraction {
   press: (target: PressTarget, nativeEvent: MouseEvent, viewportPoint: Point) => void;
 }
 
+/** The keys whose keydown or keyup changes a gesture's modifiers (modifiersOf reads their flags). */
+const MODIFIER_KEYS = new Set(['Shift', 'Alt', 'Control', 'Meta']);
+
 /** What the hook reads of a window pointer event. */
 const pointerOf = (event: PointerEvent): WindowPointer => ({
   clientX: event.clientX,
@@ -71,6 +77,7 @@ export function useCanvasInteraction({
   document,
   documentId,
   selectedNodeIds,
+  vertexSelection,
   spaceHeld,
   altHeld,
   viewport,
@@ -85,9 +92,17 @@ export function useCanvasInteraction({
   // The page's presses so far (press.serial); the buttons the last pointer
   // event held and the bit of the button that pressed: a move that lets that
   // one go is the gesture's release (B9); and whether a right button pressed
-  // during the gesture still owes its context menu; and whether the release
-  // that just ended a gesture still owes the browser's click.
-  const pointerRef = useRef({ serial: 0, buttons: 0, own: { bit: 1, pointer: null as PressingPointer }, holdMenu: false, swallowClick: false });
+  // during the gesture still owes its context menu; whether the release
+  // that just ended a gesture still owes the browser's click; and whether a
+  // gesture Escape cancelled still owes the swallow of its release's click.
+  const pointerRef = useRef({
+    serial: 0,
+    buttons: 0,
+    own: { bit: 1, pointer: null as PressingPointer },
+    holdMenu: false,
+    swallowClick: false,
+    cancelled: false,
+  });
 
   // The two memos: the scene keeps its identity while the document and the
   // selection do, and the view while the scene and the machine's state do.
@@ -95,7 +110,7 @@ export function useCanvasInteraction({
   const { zoom, pan, size } = viewport;
   useLayoutEffect(() => {
     inputsRef.current = {
-      ctx: { tool, document, documentId, selectedNodeIds, scene, viewport: { zoom, pan, size }, spaceHeld, altHeld },
+      ctx: { tool, document, documentId, selectedNodeIds, vertexSelection, scene, viewport: { zoom, pan, size }, spaceHeld, altHeld },
       run,
     };
   });
@@ -120,10 +135,6 @@ export function useCanvasInteraction({
     const ctx = inputsRef.current?.ctx;
     if (!ctx) return;
     const before = read().gesture;
-    // A pan starts from the pan as set, which a wheel in the same frame has
-    // changed before the render that draws it (as main's viewport hook did).
-    const drawn = inputsRef.current;
-    if (drawn) inputsRef.current = { ...drawn, ctx: { ...ctx, viewport: { ...ctx.viewport, pan: readPan() } } };
     dispatch({
       type: 'press',
       target,
@@ -132,8 +143,10 @@ export function useCanvasInteraction({
       mods: modifiersOf(nativeEvent, isMacPlatform()),
       newItemId: crypto.randomUUID(),
       serial: pointerRef.current.serial,
+      // A pan starts from the pan as set, which a wheel in the same frame has
+      // changed before the render that draws it (as main's viewport hook did).
+      pan: readPan(),
     });
-    inputsRef.current = drawn;
     // The pressing pointer (D-P), Pixi handing the pointerdown itself, and
     // its buttons: only a press that is the gesture's, so a second pointer's
     // press step ignores during a drag does not take the drag over.
@@ -153,24 +166,36 @@ export function useCanvasInteraction({
     const rect = stageRef.current?.getCanvasElement()?.getBoundingClientRect() ?? null;
     return placeOnCanvas(rect, inputsRef.current?.ctx.viewport ?? viewport, Date.now());
   };
+  // The release that ends a gesture activates no control (B37): the click
+  // the browser derives from it comes in the same task, so the swallow lasts
+  // until the next task or the next press.
+  const swallowClick = () => {
+    pointerRef.current.swallowClick = true;
+    setTimeout(() => {
+      pointerRef.current.swallowClick = false;
+    }, 0);
+  };
   const dispatchAll = (events: GestureEvent[]) => {
-    // The release that ends a gesture activates no control (B37): the click
-    // the browser derives from it comes in the same task, so the swallow
-    // lasts until the next task or the next press. A release with no gesture
-    // under way (a double-click's first press kept) ends nothing.
+    // A release with no gesture under way (a double-click's first press
+    // kept) ends nothing, unless Escape cancelled the gesture it ends.
     const ends = read().gesture.kind !== 'idle' && events.some((event) => event.type === 'release');
     events.forEach((event) => dispatch(event));
-    if (ends) {
-      pointerRef.current.swallowClick = true;
-      setTimeout(() => {
-        pointerRef.current.swallowClick = false;
-      }, 0);
+    if (ends) swallowClick();
+  };
+  /** The release of a gesture Escape cancelled: its click is swallowed as if it had ended it (B37). */
+  const releaseOfCancelled = (event: PointerEvent) => {
+    const { own } = pointerRef.current;
+    if (!pointerRef.current.cancelled || (own.pointer !== null && event.pointerId !== own.pointer) || (event.buttons & own.bit) !== 0) {
+      return;
     }
+    pointerRef.current.cancelled = false;
+    swallowClick();
   };
 
   const handlePointerMove = useEffectEvent((event: PointerEvent) => {
     const held = pointerRef.current.buttons;
     pointerRef.current.buttons = event.buttons;
+    releaseOfCancelled(event);
     const machine = read();
     if (!listensAt(machine, Date.now())) return;
     const pointer = pointerOf(event);
@@ -184,6 +209,7 @@ export function useCanvasInteraction({
 
   const handlePointerUp = useEffectEvent((event: PointerEvent) => {
     pointerRef.current.buttons = event.buttons;
+    releaseOfCancelled(event);
     const machine = read();
     if (!listensAt(machine, Date.now())) return;
     dispatchAll(eventsOfPointerUp(machine, pointerRef.current.own.pointer, pointerOf(event), place()));
@@ -220,19 +246,43 @@ export function useCanvasInteraction({
     pointerRef.current.swallowClick = false;
   });
 
-  // Escape: crop mode's. step decides whether it is crop's (consumed); a text
-  // field keeps its own Escape, and an open popover, menu or dialog takes it
-  // first, whichever listener runs first: the stack was not empty when the
-  // key went down (the flag changes only after the render that closes a
-  // popover), or its handler has already taken the event.
+  // Modifiers take effect at once: a modifier key's keydown or keyup during a
+  // gesture steps it again at its last point, with the keys read from the
+  // key event's own flags (as every pointer event's are), never from a record
+  // of keys kept here: a keyup that never arrives (focus lost, or Cmd on
+  // macOS) is put right by the next move, which carries its own keys.
+  const handleModifierKey = (event: KeyboardEvent) => {
+    if (read().gesture.kind === 'idle') return;
+    dispatch({ type: 'keys', mods: modifiersOf(event, isMacPlatform()) });
+  };
+  const handleKeyUp = useEffectEvent((event: KeyboardEvent) => {
+    if (MODIFIER_KEYS.has(event.key)) handleModifierKey(event);
+  });
+
+  // Escape: a running gesture's, which it cancels, whatever has the focus or
+  // is open: this listener is the document's first in the capture phase
+  // (added at mount, before any popover's), and nothing after it hears the
+  // key. With nothing running, crop mode's: step decides whether it is crop's
+  // (consumed); a text field keeps its own Escape, and an open popover, menu
+  // or dialog takes it first, whichever listener runs first: the stack was
+  // not empty when the key went down (the flag changes only after the render
+  // that closes a popover), or its handler has already taken the event.
   const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (MODIFIER_KEYS.has(event.key)) {
+      // A key held down repeats its keydown: the keys have not changed.
+      if (!event.repeat) handleModifierKey(event);
+      return;
+    }
     if (event.key !== 'Escape') {
       return;
     }
+    const running = read().gesture.kind !== 'idle';
     const heldElsewhere = event.defaultPrevented || escapeStackOpen();
     if (dispatch({ type: 'key', key: 'Escape', inEditableField: isEditableTarget(event.target), heldElsewhere })) {
       event.preventDefault();
       event.stopPropagation();
+      // The button that pressed is still down: its release owes the swallow.
+      if (running && read().gesture.kind === 'idle') pointerRef.current.cancelled = true;
     }
   });
 
@@ -250,11 +300,13 @@ export function useCanvasInteraction({
       pointerRef.current.serial += 1;
       pointerRef.current.holdMenu = false;
       pointerRef.current.swallowClick = false;
+      pointerRef.current.cancelled = false;
     };
     const onPointerMove = (event: PointerEvent) => handlePointerMove(event);
     const onPointerUp = (event: PointerEvent) => handlePointerUp(event);
     const onLostRelease = (event: Event) => handleLostRelease(event);
     const onKeyDown = (event: KeyboardEvent) => handleKeyDown(event);
+    const onKeyUp = (event: KeyboardEvent) => handleKeyUp(event);
     const onContextMenu = (event: MouseEvent) => handleContextMenu(event);
     const onClick = (event: MouseEvent) => handleClick(event);
     window.addEventListener('pointerdown', countPress, true);
@@ -267,6 +319,7 @@ export function useCanvasInteraction({
     window.addEventListener('blur', onLostRelease);
     window.addEventListener('contextmenu', onContextMenu);
     window.document.addEventListener('keydown', onKeyDown, true);
+    window.document.addEventListener('keyup', onKeyUp, true);
     return () => {
       window.removeEventListener('pointerdown', countPress, true);
       window.removeEventListener('click', onClick, true);
@@ -277,6 +330,7 @@ export function useCanvasInteraction({
       window.removeEventListener('blur', onLostRelease);
       window.removeEventListener('contextmenu', onContextMenu);
       window.document.removeEventListener('keydown', onKeyDown, true);
+      window.document.removeEventListener('keyup', onKeyUp, true);
     };
     // Not the effect-event handlers: they are not dependencies.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- this version of the rule does not know useEffectEvent.

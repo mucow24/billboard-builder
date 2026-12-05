@@ -113,13 +113,21 @@ describe('step: a crop drag', () => {
 });
 
 describe('step: crop mode ends', () => {
-  it('on Escape, with a crop drag running: the image as it was on the way in, consumed, the drag not resolved', () => {
+  // Changed by "Escape cancels any drag" (Mike 12-04): the first Escape
+  // cancels the crop drag, crop mode staying (gesture.escape.test.ts); the
+  // second leaves crop mode as before.
+  it('on Escape, with a crop drag running: the drag cancelled, crop mode stays; the next Escape gives the image as it was on the way in', () => {
     const from = inCrop();
     const { press } = frameDrag(from);
     // The document already holds a crop written by an earlier drag.
     const earlier = { ...picture, crop: { ...picture.crop, width: picture.crop.width - 20 } };
     const edited = ctxOf(docOf([earlier, sibling]), ['picture'], 1, 'select');
-    const results = playPure(edited, [pressFrame(edited, press), move(edited, { x: press.x + 16, y: press.y }, NO_MODIFIERS, 1), escape(false, false)], from);
+    const results = playPure(
+      edited,
+      [pressFrame(edited, press), move(edited, { x: press.x + 16, y: press.y }, NO_MODIFIERS, 1), escape(false, false), escape(false, false)],
+      from,
+    );
+    expect(results[2]).toMatchObject({ consumed: true, effects: [], state: { crop: from.crop, gesture: { kind: 'idle' } } });
     const result = last(results);
     expect(result.consumed).toBe(true);
     expect(result.state.crop).toBeNull();
@@ -137,11 +145,20 @@ describe('step: crop mode ends', () => {
     expect(outside).toEqual({ state: IDLE_STATE, effects: [], consumed: false });
   });
 
-  it('not on an Escape a popover, a menu or a dialog takes, with a crop drag running; the next Escape ends it (decided by Mike, 2026-12-04)', () => {
+  // Changed by "Escape cancels any drag": a running crop drag takes Escape
+  // before an open popover, menu or dialog (the planning session, 12-05);
+  // with no drag running the menu still takes it first (decided by Mike,
+  // 2026-12-04), and the Escape after that ends crop mode.
+  it('cancels a running crop drag on an Escape a popover, a menu or a dialog would take; with none running, the menu takes it, and the next Escape ends crop mode', () => {
     const from = inCrop();
     const { press } = frameDrag(from);
-    const results = playPure(ctx, [pressFrame(ctx, press), move(ctx, { x: press.x + 16, y: press.y }, NO_MODIFIERS, 1), escape(false, true), escape(false, false)], from);
-    expect(results[2]).toEqual({ state: results[1].state, effects: [], consumed: false });
+    const results = playPure(
+      ctx,
+      [pressFrame(ctx, press), move(ctx, { x: press.x + 16, y: press.y }, NO_MODIFIERS, 1), escape(false, true), escape(false, true), escape(false, false)],
+      from,
+    );
+    expect(results[2]).toMatchObject({ consumed: true, effects: [], state: { crop: from.crop, gesture: { kind: 'idle' } } });
+    expect(results[3]).toEqual({ state: results[2].state, effects: [], consumed: false });
     expect(last(results).consumed).toBe(true);
     expect(last(results).state.crop).toBeNull();
   });

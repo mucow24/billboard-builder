@@ -169,12 +169,14 @@ describe('step: a press on the canvas', () => {
     expect(last(results).state.crop).toBeNull();
   });
 
-  it('drills into the group on a second surface press on the same content at exactly 500 ms and 6 px', () => {
+  // Decision 17: one double-click limit for the canvas, under 400 ms, as an
+  // item's (itemDoubleClick.ts); the drill's was 500 ms inclusive.
+  it('drills into the group on a second surface press on the same content 399 ms later and exactly 6 px away', () => {
     const results = playPure(
       outerSelected,
       [
         press(outerSelected, surface, { x: 360, y: 200 }, { ...LEFT_PRESS, timeMs: 1000 }),
-        press(outerSelected, surface, { x: 366, y: 200 }, { ...LEFT_PRESS, timeMs: 1500 }),
+        press(outerSelected, surface, { x: 366, y: 200 }, { ...LEFT_PRESS, timeMs: 1399 }),
       ],
       IDLE_STATE,
     );
@@ -183,8 +185,8 @@ describe('step: a press on the canvas', () => {
     expect(last(results).state).toMatchObject({ drillClick: null, drilldownSource: 'stage-surface', gesture: { kind: 'idle' } });
   });
 
-  it('takes a second press one millisecond later, or past 6 px, as a new first press', () => {
-    for (const [point, timeMs] of [[{ x: 366, y: 200 }, 1501], [{ x: 366.01, y: 200 }, 1500]] as const) {
+  it('takes a second press 400 ms later, or past 6 px, as a new first press', () => {
+    for (const [point, timeMs] of [[{ x: 366, y: 200 }, 1400], [{ x: 366.01, y: 200 }, 1399]] as const) {
       const results = playPure(
         outerSelected,
         [press(outerSelected, surface, { x: 360, y: 200 }, { ...LEFT_PRESS, timeMs: 1000 }), press(outerSelected, surface, point, { ...LEFT_PRESS, timeMs })],
