@@ -17,6 +17,8 @@ import { EDITING_SHORTCUTS, FONT_MENU_SHORTCUTS, README_TOOL_NAMES, type Shortcu
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 
+const E1_RECORD = 'code of 2026-12-03, gone since; named in docs/spikes/e1-pointer-source.md';
+
 /** Backticked strings that look like repository paths but are not meant to be one. */
 const NOT_PATHS = new Map<string, string>([
   ['@uiw/react-drag-event-interactive/esm/index.js', "the colour wheel's library in node_modules, which the D4 popover table cites"],
@@ -27,13 +29,31 @@ const NOT_PATHS = new Map<string, string>([
   ['src/App.test.tsx', 'deleted by step F3; named in docs/spikes/f1-pixi-stub.md'],
   ['src/App.integration.test.tsx', 'deleted by step F3; named in docs/spikes/f1-pixi-stub.md'],
   ['App.integration.test.tsx', 'deleted by step F3; named in docs/spikes/f1-pixi-stub.md'],
+  // The E1 spike record (run on f1b7149) names the files of its day, which
+  // the gesture machine (PR 279) and later steps moved or removed.
+  ['src/editor/rendering/useCanvasInteractionSession.ts', E1_RECORD],
+  ['src/editor/rendering/stage/useCanvasViewport.ts', E1_RECORD],
+  ['src/editor/rendering/stage/canvasTestApi.ts', E1_RECORD],
+  ['src/editor/rendering/renderer/pixiRendererHandle.ts', E1_RECORD],
+  ['src/editor/ui/inspector/selectionInspectorRenderers.tsx', E1_RECORD],
 ]);
 
 /**
  * Identifier-shaped names the documents may use that are not in this
- * repository's code: tool and API parameters the start-review skill passes.
+ * repository's code: tool and API parameters the start-review skill passes,
+ * and the handlers of its day that the E1 spike record names.
  */
 const EXTERNAL_NAMES = new Map<string, string>([
+  ['cancelLostGesture', E1_RECORD],
+  ['getPointerPosition', E1_RECORD],
+  ['handleMouseMove', E1_RECORD],
+  ['handleMouseUp', E1_RECORD],
+  ['handleStageMouseUp', E1_RECORD],
+  ['handleStagePointerMove', E1_RECORD],
+  ['handleWindowMouseMove', E1_RECORD],
+  ['handleWindowMouseUp', E1_RECORD],
+  ['isClientPointInsideStage', E1_RECORD],
+  ['onMouseUp', E1_RECORD],
   ['SendMessage', 'Claude Code tool (start-review skill)'],
   ['headRefOid', 'GitHub CLI JSON field (start-review skill)'],
   ['own_initiative', 'Claude Code session tool parameter (start-review skill)'],
