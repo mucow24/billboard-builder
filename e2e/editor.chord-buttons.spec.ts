@@ -230,4 +230,68 @@ test.describe('chorded mouse buttons', () => {
     const after = (await readState(page)).cropSession!.fullImageItem;
     expect(after.x).toBe(moved.x);
   });
+
+  // B9's consequence over a disabled control (accepted by the planning
+  // session): the drag's own button coming up there, while another is held,
+  // arrives as a pointermove that lets its bit go, so the drag ends there and
+  // is written. Measured: the write enables Reset crop, and Chromium then
+  // sends the left button's click to it (the button of the last mousedown,
+  // the right one's), so the crop is reset at once; one undo gives the drag's
+  // own result back (B37 in the bug list).
+  test('a crop drag ends when its own button comes up over the disabled Reset crop while the right is held (B9)', async ({ page }) => {
+    const image = createImageFixture({
+      id: 'chord-image',
+      x: 280,
+      y: 320,
+      width: 480,
+      height: 270,
+      originalWidth: 480,
+      originalHeight: 270,
+      crop: { x: 0, y: 0, width: 480, height: 270 },
+    });
+    await openFreshEditor(page);
+    await uploadProject(page, createProjectDocument([image]), 'chord-crop.json');
+    await clickItem(page, 'chord-image');
+    await openPropertiesTab(page);
+    const resetCrop = page.getByRole('button', { name: 'Reset crop' });
+    await resetCrop.scrollIntoViewIfNeeded();
+    await expect(resetCrop).toBeDisabled();
+    await doubleClickItem(page, 'chord-image');
+    await expect.poll(async () => (await readState(page)).cropSession ?? null).not.toBeNull();
+    const before = (await readState(page)).cropSession!.fullImageItem.x;
+
+    const press = await canvasPointToPage(page, { x: 520, y: 455 });
+    const button = await resetCrop.boundingBox();
+    if (!button) {
+      throw new Error('Expected Reset crop on screen.');
+    }
+    const over = { x: Math.round(button.x + button.width / 2), y: Math.round(button.y + button.height / 2) };
+    await page.mouse.move(Math.round(press.x), Math.round(press.y));
+    await page.mouse.down();
+    await page.mouse.move(Math.round(press.x) + 30, Math.round(press.y), { steps: 4 });
+    await page.mouse.move(over.x, over.y, { steps: 12 });
+    await page.mouse.down({ button: 'right' });
+    await flushCanvasFrames(page);
+    const atLeftRelease = (await readState(page)).cropSession!.fullImageItem.x;
+    expect(atLeftRelease).toBeGreaterThan(before + 100);
+
+    // The left comes up over the control, the right still held: the drag
+    // ends there, and its click resets the crop it has just written.
+    await page.mouse.up();
+    await flushCanvasFrames(page);
+    expect((await readState(page)).cropSession!.fullImageItem.x).toBe(before);
+    await expect(resetCrop).toBeDisabled();
+
+    // Ended: neither a move nor the right's release changes anything.
+    await page.mouse.move(over.x - 40, over.y, { steps: 4 });
+    await page.mouse.up({ button: 'right' });
+    await flushCanvasFrames(page);
+    expect((await readState(page)).cropSession!.fullImageItem.x).toBe(before);
+
+    // One undo takes the reset back: the drag was written where the left came up.
+    await page.keyboard.press('Control+z');
+    await flushCanvasFrames(page);
+    expect((await readState(page)).cropSession!.fullImageItem.x).toBe(atLeftRelease);
+    await expect(resetCrop).toBeEnabled();
+  });
 });
