@@ -12,8 +12,7 @@
  * is not one of these tags, well formed, is ordinary text: "a < b", "<3",
  * "<blink>", "<color=nosuchcolour>", a closing tag with nothing to close.
  */
-import { CSS_COLOR_NAMES } from '../color/cssColorNames';
-import { normalizeHexColor } from '../color/hexColor';
+import { cssColorToHex } from '../color/cssColorNames';
 
 export type RichTextPaint =
   | { kind: 'color'; color: string }
@@ -46,11 +45,7 @@ export const DEFAULT_RICH_TEXT_GRADIENT_ANGLE = 0;
  * null when it is not a colour. A hex colour needs its `#`.
  */
 export function parseRichTextColor(value: string): string | null {
-  const hex = normalizeHexColor(value);
-  if (hex !== null) return hex;
-  const text = value.trim().toLowerCase();
-  if (text === 'transparent') return '#00000000';
-  return Object.hasOwn(CSS_COLOR_NAMES, text) ? CSS_COLOR_NAMES[text] : null;
+  return cssColorToHex(value);
 }
 
 /** The tags that turn a style on and take nothing else: bold, italic, underline, strikethrough. */

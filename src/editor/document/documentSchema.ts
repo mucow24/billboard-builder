@@ -10,8 +10,15 @@ import type { CanvasNode, ProjectDocument } from './documentTypes';
 // one console line (decision 16 of the plan to A); the file used to be
 // refused.
 
+// A colour field. The schema takes any string; the normalizer keeps a hex
+// colour or a CSS colour name as its long hex and reads anything else as
+// missing (see `normalizeColor`). The mark lets a test find every colour field
+// from the schema (documentColors.test.ts), so one added without that step
+// fails it.
+const ColorSchema = z.string().meta({ colour: true });
+
 const CanvasShadowSchema = z.object({
-  color: z.string(),
+  color: ColorSchema,
   blur: z.number(),
   offsetX: z.number(),
   offsetY: z.number(),
@@ -21,7 +28,7 @@ const CanvasShadowSchema = z.object({
 const ImageAdjustmentsSchema = z.object({
   brightness: z.number(),
   contrast: z.number(),
-  tintColor: z.string(),
+  tintColor: ColorSchema,
   tintStrength: z.number(),
 });
 
@@ -86,8 +93,8 @@ const TextCanvasItemSchema = BaseCanvasItemSchema.extend({
   fontWeight: z.enum(['normal', 'bold']),
   underline: z.boolean().optional(),
   strikethrough: z.boolean().optional(),
-  fill: z.string(),
-  secondaryFill: z.string().optional(),
+  fill: ColorSchema,
+  secondaryFill: ColorSchema.optional(),
   gradientEnabled: z.boolean().optional(),
   gradientAngle: z.number().optional(),
   align: z.enum(['left', 'center', 'right']),
@@ -95,7 +102,7 @@ const TextCanvasItemSchema = BaseCanvasItemSchema.extend({
   lineHeight: z.number(),
   letterSpacing: z.number().optional(),
   padding: TextPaddingSchema.optional(),
-  stroke: z.string().optional(),
+  stroke: ColorSchema.optional(),
   strokeWidth: z.number().optional(),
 });
 
@@ -114,22 +121,22 @@ const ImageCanvasItemSchema = BaseCanvasItemSchema.extend({
 
 const RectangleCanvasItemSchema = BaseCanvasItemSchema.extend({
   kind: z.literal('rectangle'),
-  fill: z.string(),
-  secondaryFill: z.string().optional(),
+  fill: ColorSchema,
+  secondaryFill: ColorSchema.optional(),
   gradientEnabled: z.boolean().optional(),
   gradientAngle: z.number().optional(),
-  stroke: z.string(),
+  stroke: ColorSchema,
   strokeWidth: z.number(),
   cornerRadius: z.number(),
 });
 
 const EllipseCanvasItemSchema = BaseCanvasItemSchema.extend({
   kind: z.literal('ellipse'),
-  fill: z.string(),
-  secondaryFill: z.string().optional(),
+  fill: ColorSchema,
+  secondaryFill: ColorSchema.optional(),
   gradientEnabled: z.boolean().optional(),
   gradientAngle: z.number().optional(),
-  stroke: z.string(),
+  stroke: ColorSchema,
   strokeWidth: z.number(),
   // Files saved before arcs open as whole, closed ellipses.
   arcLength: z.number().optional(),
@@ -138,11 +145,11 @@ const EllipseCanvasItemSchema = BaseCanvasItemSchema.extend({
 
 const NgonCanvasItemSchema = BaseCanvasItemSchema.extend({
   kind: z.literal('ngon'),
-  fill: z.string(),
-  secondaryFill: z.string().optional(),
+  fill: ColorSchema,
+  secondaryFill: ColorSchema.optional(),
   gradientEnabled: z.boolean().optional(),
   gradientAngle: z.number().optional(),
-  stroke: z.string(),
+  stroke: ColorSchema,
   strokeWidth: z.number(),
   sides: z.number(),
 });
@@ -154,11 +161,11 @@ const PolygonVertexSchema = z.object({
 
 const PolygonCanvasItemSchema = BaseCanvasItemSchema.extend({
   kind: z.literal('polygon'),
-  fill: z.string(),
-  secondaryFill: z.string().optional(),
+  fill: ColorSchema,
+  secondaryFill: ColorSchema.optional(),
   gradientEnabled: z.boolean().optional(),
   gradientAngle: z.number().optional(),
-  stroke: z.string(),
+  stroke: ColorSchema,
   strokeWidth: z.number(),
   // A closed polygon needs 3; an open one (a line) needs 2. The normalizer
   // rebuilds one that arrives with fewer from its box.
@@ -171,7 +178,7 @@ const PolygonCanvasItemSchema = BaseCanvasItemSchema.extend({
 // an open polygon, which is how lines are saved now.
 const LineCanvasItemSchema = BaseCanvasItemSchema.extend({
   kind: z.literal('line'),
-  stroke: z.string(),
+  stroke: ColorSchema,
   strokeWidth: z.number(),
   startX: z.number().optional(),
   startY: z.number().optional(),
@@ -225,7 +232,7 @@ const CanvasNodeSchema: z.ZodType<FileNode> = z.discriminatedUnion('kind', [
   CanvasItemSchema,
 ]);
 
-const ProjectFileSchema = z.object({
+export const ProjectFileSchema = z.object({
   version: z.literal(2),
   name: z.string().optional(),
   canvas: z.object({
@@ -233,7 +240,7 @@ const ProjectFileSchema = z.object({
     height: z.number(),
     presetId: z.string().optional(),
   }),
-  background: z.string(),
+  background: ColorSchema,
   nodes: z.array(CanvasNodeSchema),
   fonts: z.array(
     z.object({

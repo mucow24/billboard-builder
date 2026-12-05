@@ -89,7 +89,22 @@ The clipboard test's first version compared the nodes read straight from the cli
 - No site writes a 3- or 4-digit colour into a document: the image tint is saved again as `#ffffff` (row in `documentSchema.test.ts`), and the picker writes `#rrggbbaa` from the wheel and from the box. Favourites parse a colour only to sort it and never write what they parse. A favourite's own colour (`favorite.color`, `actions/favorites.ts:264`) is the first item's fill copied as it stands, not parsed, so a `#fff` fill from a hand-written file is stored as `#fff` in the favourite, as before S1. Not a write by any site S1 changes; the B42 fix below would make the fill itself long first.
 - Rich text unchanged, `#` required: rows for `bad`, `cab`, `decade` and `fff` in `parseRichTextColor` and as tag text in `parseRichText`.
 
-## B42's remainder: proposal, not built
+## B42's remainder: built as the last commit (planning session 12-05)
+
+`Every colour field loads as a long hex (B42)`: this commit (the ledger and the bug row are in it).
+
+- What it does: `normalizeColor` in `documentNormalizer.ts` runs on every colour field (fills, second fills, strokes of every kind including an old-format line, shadow colours, the image tint, the background) and, in `normalizeParamField`, on every generator colour setting. A hex colour in any of the four forms, a CSS colour name or `transparent` is kept as its long hex; anything else, `rgb()` and `hsl()` included, is read as missing: the field's default (a second fill's is the first fill; a closed polygon's stroke and a line's differ, as their factories do), noted as of the wrong type. No `rgb()` or `hsl()` parser.
+- What it buys, pinned by a row: after loading, every colour field of a document is a long hex.
+- Visible change, hand-written or foreign files only: a colour that is not hex or a CSS colour name loads with that field's default colour. Two smaller ones of the same kind: upper-case hex is stored in lower case, and a CSS name as its hex (same colour). An empty tint, which loaded as the default unnoted, is now noted too.
+- Condition 1, found from the schema: the schema's colour fields are `ColorSchema`, a `z.string()` with a `colour` mark; `ProjectFileSchema` is exported (used in its own file, so knip needs nothing). `documentColors.test.ts` reads the schema through `z.toJSONSchema` and finds 26 colour fields (the background and 25 node fields across the eight kinds), and the generators' field lists give 14 colour settings. Each field is opened with seven colours in other forms and five that are not colours. A guard fails on any string field of the schema that is neither a colour nor named as something else (ids, names, text, font family, image source and type, preset id, font references), so a new string field needs a decision.
+- Condition 2, byte-identical loads: the golden corpus test (`documentCorpus.test.ts`) passes unchanged, with no golden file rewritten; the two scanlines exceptions are turned to long hex by the migration before the step, as before. The proof documents hold only long lower-case hex (checked by search), so the step returns them as they are.
+- Condition 3, rich text untouched: `parseRichTextColor` returns `cssColorToHex(value)`, the same function the lookup became; its tests pass unchanged.
+- Condition 4, the name table moved once: the table was already in `color/cssColorNames.ts`; the lookup (3 lines) moved there beside it as `cssColorToHex`, and the table is no longer exported. `richText.ts` and the normalizer import the function; there is no copy.
+- Condition 6, proof kit: `cleanup-after` (`4532498c`; the commits up to this one change only tests and documents) against `cleanup-b42` (`4774e26f`): 3,078 compared, 0 differ.
+- Checks: the full unit suite (294 files, 5,027 tests), typecheck (project and e2e), lint of `color` and `document`, knip and knip `--production`: all clean, no exemption.
+- Failing first, on `e5ab0b93` with only the schema's mark and the test in place: 321 of 329 rows failed, every colour form on every field (for example the background kept `#ABC`, a generator colour kept `Red`). The 8 rows that passed: the colour fields found, from the schema and from the generators; the fixture all long hex (a pin: the fixture is written in long hex); and five hex rows of the image tint, which S1's parser already read in every hex form (`#ABC`, `#abcd`, `#AbCdEf`, `#AbCdEf80`, and `transparent` as `#000000` through the black fallback, the same value by chance). The tint's name and non-colour rows failed. Two failures were the test's own and were fixed before the step went in: the guard first took enum fields for plain strings, and the old-format line in the test had no shadow to set.
+
+## B42's remainder: the proposal as sent
 
 Today the schema takes any string in a colour field (`z.string()` for `fill`, `secondaryFill`, `stroke`, `shadow.color`, `adjustments.tintColor`, `background`), and the normalizer passes them through as they are: items' fills and strokes as given, generator `color` fields if they are strings (`normalizeParamField`, case `'color'`), the document's background as given. Two places already change a colour: the image tint (`parseHexColor`, black for anything else) and the old scanlines migration (`splitColorAlpha`, white for anything else).
 
@@ -101,8 +116,8 @@ Smallest fix: one function in the normalizer, `normalizeColor(value, fallback, n
 
 ## Found bugs
 
-- B42 (bug list; first written as B40, renumbered because B40 and B41 are taken by other PRs): a colour from a file that is not `#rrggbb` or `#rrggbbaa` is drawn by the canvas and read differently elsewhere. The 3- and 4-digit half is fixed by S1; the rest is proposed above.
+- B42 (bug list; first written as B40, renumbered because B40 and B41 are taken by other PRs): a colour from a file that is not `#rrggbb` or `#rrggbbaa` is drawn by the canvas and read differently elsewhere. Fixed: the 3- and 4-digit half by S1, the rest by the last commit (above). The row says fixed.
 
 ## Hand-over
 
-S1, S2 and S3 are committed. S4 waits for PR 282 to merge, then a merge of main. B42's remainder waits for the planning session.
+S1, S2, S3 and B42's remainder are committed. S4 waits for PR 282 to merge, then a merge of main.
