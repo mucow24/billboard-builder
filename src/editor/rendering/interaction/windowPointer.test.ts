@@ -24,7 +24,6 @@ const place = placeOnCanvas(RECT, VIEWPORT, 7);
 const stateOf = (gesture: Gesture): GestureState => ({ ...IDLE_STATE, gesture });
 const pendingMarquee = stateOf({ kind: 'pending-marquee', start: { x: 0, y: 0 } });
 const pan = stateOf({ kind: 'pan', start: { x: 0, y: 0 }, startPan: { x: 0, y: 0 } });
-const cropPan = { kind: 'crop-pan' } as Gesture;
 
 const pointer = (clientX: number, clientY: number, buttons: number, isPrimary: boolean): WindowPointer => ({
   clientX,
@@ -41,21 +40,21 @@ const MIDDLE = { bit: buttonBit(1), pointer: null };
 
 describe('placeOnCanvas', () => {
   it('places a point on the canvas at its fractions, in the viewport and on the canvas', () => {
-    expect(place(300.5, 150.25, pendingMarquee.gesture)).toEqual({
+    expect(place(300.5, 150.25)).toEqual({
       viewport: { x: 200.5, y: 100.25 },
       canvas: { x: 95.25, y: 40.125 },
       timeMs: 7,
     });
   });
 
-  it('floors a point off the canvas, and a crop drag\'s everywhere; pan and the zoom box keep the fractions', () => {
-    expect(place(950.7, 150.25, pendingMarquee.gesture)?.viewport).toEqual({ x: 850, y: 100 });
-    expect(place(300.5, 150.25, cropPan)?.viewport).toEqual({ x: 200, y: 100 });
-    expect(place(950.7, 150.25, pan.gesture)?.viewport).toEqual({ x: 850.7, y: 100.25 });
+  // The fractional-coordinates declared commit: before it, a point off the
+  // canvas, and a crop drag's everywhere, were floored to whole pixels.
+  it('places a point off the canvas at its fractions too', () => {
+    expect(place(950.7, 150.25)?.viewport).toEqual({ x: 850.7, y: 100.25 });
   });
 
   it('places nothing without a canvas element', () => {
-    expect(placeOnCanvas(null, VIEWPORT, 7)(300, 150, pendingMarquee.gesture)).toBeNull();
+    expect(placeOnCanvas(null, VIEWPORT, 7)(300, 150)).toBeNull();
   });
 });
 
@@ -73,11 +72,11 @@ describe('eventsOfPointerMove', () => {
     expect(eventsOfPointerMove(pendingMarquee, 1, LEFT, pointer(300, 150, 0, true), place)).toEqual([{ type: 'cancel' }]);
   });
 
-  it('turns a move that lets the pressing button go, another still held, into a move and a release at whole pixels (B9)', () => {
+  it('turns a move that lets the pressing button go, another still held, into a move and a release at its point (B9)', () => {
     const events = eventsOfPointerMove(pendingMarquee, 3, LEFT, pointer(300.5, 150.5, 2, true), place);
     expect(events).toEqual([
-      { type: 'move', at: place(300.5, 150.5, pendingMarquee.gesture), buttons: 2, mods: NO_MODIFIERS },
-      { type: 'release', at: place(300, 150, pendingMarquee.gesture), mods: NO_MODIFIERS },
+      { type: 'move', at: place(300.5, 150.5), buttons: 2, mods: NO_MODIFIERS },
+      { type: 'release', at: place(300.5, 150.5), mods: NO_MODIFIERS },
     ]);
   });
 
@@ -89,8 +88,8 @@ describe('eventsOfPointerMove', () => {
 
   it('ends a middle-button pan when the middle button comes up with the left still held, at the pointer\'s fractions (B9)', () => {
     expect(eventsOfPointerMove(pan, 5, MIDDLE, pointer(300.5, 150.5, 1, true), place)).toEqual([
-      { type: 'move', at: place(300.5, 150.5, pan.gesture), buttons: 1, mods: NO_MODIFIERS },
-      { type: 'release', at: place(300.5, 150.5, pan.gesture), mods: NO_MODIFIERS },
+      { type: 'move', at: place(300.5, 150.5), buttons: 1, mods: NO_MODIFIERS },
+      { type: 'release', at: place(300.5, 150.5), mods: NO_MODIFIERS },
     ]);
   });
 
@@ -128,7 +127,7 @@ describe('the pressing pointer (D-P)', () => {
 describe('eventsOfPointerUp and eventsOfLostRelease', () => {
   it('releases at the pointer, the primary pointer\'s for a session and any for pan', () => {
     expect(eventsOfPointerUp(pendingMarquee, null, pointer(300, 150, 0, true), place)).toEqual([
-      { type: 'release', at: place(300, 150, pendingMarquee.gesture), mods: NO_MODIFIERS },
+      { type: 'release', at: place(300, 150), mods: NO_MODIFIERS },
     ]);
     expect(eventsOfPointerUp(pendingMarquee, null, pointer(300, 150, 0, false), place)).toEqual([]);
     expect(eventsOfPointerUp(pan, null, pointer(300, 150, 0, false), place).map((event) => event.type)).toEqual(['release']);

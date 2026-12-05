@@ -242,11 +242,11 @@ describe('useCanvasInteraction: listeners and event sources', () => {
     });
   });
 
-  // Where today's sources gave whole pixels the one source floors, as
-  // Chromium floors a mouse event's coordinates: off the canvas (the window's
-  // mousemove carried those moves) and in a crop drag; on the canvas a move
-  // keeps the pointer's fractions (Pixi's move carried those).
-  it('takes a move on the canvas at the pointer\'s fractions, and off the canvas at whole pixels', () => {
+  // The fractional-coordinates declared commit: a move keeps the pointer's
+  // fractions on the canvas and off it. Before, a move off the canvas (the
+  // window's mousemove carried those) and a crop drag's every move were
+  // floored to whole pixels.
+  it('takes a move at the pointer\'s fractions, on the canvas and off it', () => {
     const item = createRectangleItem({ x: 200, y: 120, width: 120, height: 80 });
     const params = createHookParams({ document: createDocument([item]), selectedNodeIds: [item.id], stageRef: bigStage().ref });
     const { result } = renderHook(() => useHookOn(params));
@@ -265,7 +265,8 @@ describe('useCanvasInteraction: listeners and event sources', () => {
     expect(previewItem().y).toBeCloseTo(140.6, 6);
 
     act(() => pointerMove({ x: 1100.7, y: 160.6 }, 1, CTRL));
-    expect(previewItem()).toMatchObject({ x: 1080, y: 140 });
+    expect(previewItem().x).toBeCloseTo(1080.7, 6);
+    expect(previewItem().y).toBeCloseTo(140.6, 6);
   });
 
   it('cancels crop mode on Escape before selection-climb behavior can run', () => {
@@ -423,7 +424,7 @@ describe('useCanvasInteraction: listeners and event sources', () => {
   });
 
   describe('a release at the window\'s pointerup', () => {
-    it('ends a crop drag at whole pixels, where its last move left it, and once', () => {
+    it('ends a crop drag where its last move left it, at the pointer\'s fractions, and once', () => {
       const image = {
         ...createImageItem({
           src: 'data:image/png;base64,AAA',
@@ -448,12 +449,14 @@ describe('useCanvasInteraction: listeners and event sources', () => {
       act(() => {
         countedPress(result.current.press, { kind: 'crop-image' }, { x: 200, y: 150 }, leftDown());
       });
-      // On the canvas too, a crop drag moves at whole pixels.
+      // A crop drag moves by under a pixel too (before the declared commit,
+      // its points were floored, and these two moves drew the same).
+      act(() => pointerMove({ x: 260, y: 170 }, 1, CTRL));
+      const atWholePixels = result.current.view.cropMode?.previewItem;
       act(() => pointerMove({ x: 260.7, y: 170.4 }, 1, CTRL));
       const dragged = result.current.view.cropMode?.previewItem;
       expect(dragged).not.toEqual(before);
-      act(() => pointerMove({ x: 260, y: 170 }, 1, CTRL));
-      expect(result.current.view.cropMode?.previewItem).toEqual(dragged);
+      expect(dragged).not.toEqual(atWholePixels);
 
       act(() => pointerUp({ x: 260.7, y: 170.4 }, CTRL));
 
@@ -509,7 +512,7 @@ describe('useCanvasInteraction: listeners and event sources', () => {
       expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
     });
 
-    it('commits a drag released outside the stage at whole pixels, once, and not at another pointer\'s release', () => {
+    it('commits a drag released outside the stage at the pointer\'s fractions, once, and not at another pointer\'s release', () => {
       const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
       const params = createHookParams({
         document: createDocument([rect]),
@@ -531,7 +534,7 @@ describe('useCanvasInteraction: listeners and event sources', () => {
 
       expect(result.current.view.session).toBeNull();
       expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
-      expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 280, y: 160 }));
+      expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 280.6, y: 160.5 }));
 
       act(() => pointerUp({ x: 400, y: 300 }, NO_KEYS));
       expect(params.onUpdateItem).toHaveBeenCalledTimes(1);

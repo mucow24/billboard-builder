@@ -1,6 +1,5 @@
 import type { Point } from '../../geometry/transform2d';
 import {
-  isCropDrag,
   type Gesture,
   type GestureContext,
   type GestureEvent,
@@ -57,10 +56,10 @@ export interface CanvasRect {
   bottom: number;
 }
 
-/** Places a client point on the canvas, as a sample of the gesture; null without a canvas element. */
-export type PlacePointer = (clientX: number, clientY: number, gesture: Gesture) => PointerSample | null;
+/** Places a client point on the canvas as a sample; null without a canvas element. */
+export type PlacePointer = (clientX: number, clientY: number) => PointerSample | null;
 
-/** Pan and the zoom box: any pointer's events reach them, and only the last button's release ends them. */
+/** Pan and the zoom box: with no pressing pointer recorded, any pointer's events reach them. */
 const isViewportGesture = (gesture: Gesture) => gesture.kind === 'pan' || gesture.kind === 'zoom-box';
 
 /** A sample at a viewport point, in the viewport the context gives. */
@@ -76,22 +75,13 @@ export function sampleAt(viewportPoint: Point, viewport: GestureContext['viewpor
 }
 
 /**
- * Whole pixels where today's sources gave them, as Chromium floors a mouse
- * event's coordinates: a crop drag's every point, and a session's or a
- * pending press's off the canvas (the window's mouse events carried those);
- * on the canvas, and for pan and the zoom box, the pointer's own.
+ * The pointer's own point, fractions and all, on the canvas and off it, for
+ * every gesture (the fractional-coordinates declared commit: before, a crop
+ * drag's every point and a session's or pending press's off the canvas were
+ * floored to whole pixels, as the window's mouse events gave them).
  */
 export function placeOnCanvas(rect: CanvasRect | null, viewport: GestureContext['viewport'], timeMs: number): PlacePointer {
-  return (clientX, clientY, gesture) => {
-    if (!rect) {
-      return null;
-    }
-    const onCanvas = clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
-    const exact = !isCropDrag(gesture) && (onCanvas || isViewportGesture(gesture));
-    const x = exact ? clientX : Math.floor(clientX);
-    const y = exact ? clientY : Math.floor(clientY);
-    return sampleAt({ x: x - rect.left, y: y - rect.top }, viewport, timeMs);
-  };
+  return (clientX, clientY) => (rect ? sampleAt({ x: clientX - rect.left, y: clientY - rect.top }, viewport, timeMs) : null);
 }
 
 /**
@@ -110,9 +100,8 @@ export const eventsOfLostRelease = (state: GestureState): GestureEvent[] => (sta
  * `ownBit` the bit of the button that pressed (buttonBit). A move with no
  * button held during a gesture: its release was lost. B9: a gesture belongs
  * to the button that started it; a move that lets that button go while
- * another is still held is its release (at whole pixels, as the mouseup it
- * stands for was, but for pan and the zoom box, which keep the pointer's
- * own), and any other button going down or up is a move.
+ * another is still held is its release, at the move's point, and any
+ * other button going down or up is a move.
  */
 export function eventsOfPointerMove(
   state: GestureState,
@@ -122,7 +111,6 @@ export function eventsOfPointerMove(
   place: PlacePointer,
 ): GestureEvent[] {
   const { gesture } = state;
-  const viewportGesture = isViewportGesture(gesture);
   const ownBit = own.bit;
   if (!followsPointer(state) || !fromPressingPointer(gesture, pointer, own.pointer)) {
     return [];
@@ -130,16 +118,13 @@ export function eventsOfPointerMove(
   if (pointer.buttons === 0 && gesture.kind !== 'idle') {
     return [CANCEL];
   }
-  const at = place(pointer.clientX, pointer.clientY, gesture);
+  const at = place(pointer.clientX, pointer.clientY);
   if (!at) {
     return [];
   }
   const events: GestureEvent[] = [{ type: 'move', at, buttons: pointer.buttons, mods: pointer.mods }];
   if ((held & ownBit) !== 0 && (pointer.buttons & ownBit) === 0) {
-    const releasedAt = viewportGesture ? at : place(Math.floor(pointer.clientX), Math.floor(pointer.clientY), gesture);
-    if (releasedAt) {
-      events.push({ type: 'release', at: releasedAt, mods: pointer.mods });
-    }
+    events.push({ type: 'release', at, mods: pointer.mods });
   }
   return events;
 }
@@ -158,6 +143,6 @@ export function eventsOfPointerUp(state: GestureState, pressing: PressingPointer
   if (!followsPointer(state) || !fromPressingPointer(gesture, pointer, pressing)) {
     return [];
   }
-  const at = place(pointer.clientX, pointer.clientY, gesture);
+  const at = place(pointer.clientX, pointer.clientY);
   return at ? [{ type: 'release', at, mods: pointer.mods }] : eventsOfLostRelease(state);
 }
