@@ -701,6 +701,33 @@ describe('useCanvasInteraction: listeners and event sources', () => {
     expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 240, y: 120 }));
   });
 
+  // Review item 6: a move with nothing to follow neither measures the canvas
+  // nor steps the machine, nor does one after a kept press can pair (400 ms).
+  it('measures the canvas for no move while nothing follows the pointer', () => {
+    vi.useFakeTimers({ now: 10_000 });
+    try {
+      const rect = createRectangleItem({ id: 'rect', x: 0, y: 0, width: 100, height: 100 });
+      const stage = bigStage();
+      const getCanvasElement = vi.spyOn(stage.ref.current!, 'getCanvasElement');
+      const params = createHookParams({ document: createDocument([rect]), stageRef: stage.ref });
+      const { result } = renderHook(() => useHookOn(params));
+      act(() => pointerMove({ x: 50, y: 50 }, 0, NO_KEYS));
+      expect(getCanvasElement).not.toHaveBeenCalled();
+
+      act(() => countedPress(result.current.press, { kind: 'item', itemId: 'rect', nodeId: 'rect' }, { x: 40, y: 40 }, leftDown()));
+      act(() => pointerUp({ x: 40, y: 40 }, NO_KEYS));
+      getCanvasElement.mockClear();
+      act(() => pointerMove({ x: 41, y: 40 }, 0, NO_KEYS));
+      expect(getCanvasElement).toHaveBeenCalled();
+      vi.setSystemTime(10_400);
+      getCanvasElement.mockClear();
+      act(() => pointerMove({ x: 42, y: 40 }, 0, NO_KEYS));
+      expect(getCanvasElement).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // Review item 3a: a wheel sets the pan before the render that draws it. A
   // pan pressed in that frame starts from the pan the wheel set, as main's
   // viewport hook did, so its first move keeps the wheel's change.

@@ -8,6 +8,7 @@ import {
   eventsOfLostRelease,
   eventsOfPointerMove,
   eventsOfPointerUp,
+  listensAt,
   placeOnCanvas,
   rightPressedDuringGesture,
   type WindowPointer,
@@ -37,6 +38,22 @@ const pointer = (clientX: number, clientY: number, buttons: number, isPrimary: b
 /** The button that pressed, from a press whose event carried no pointer id. */
 const LEFT = { bit: buttonBit(0), pointer: null };
 const MIDDLE = { bit: buttonBit(1), pointer: null };
+
+// Review item 6: after a plain item click the kept press pairs for 400 ms;
+// past that a window event can change nothing, so it is not stepped.
+describe('listensAt', () => {
+  const kept: GestureState = {
+    ...IDLE_STATE,
+    lastItemPress: { itemId: 'a', nodeId: 'a', at: 1000, clientX: 0, clientY: 0, pressSerial: 1 },
+  };
+
+  it('listens while a gesture is under way, and while a kept press can still pair', () => {
+    expect(listensAt(IDLE_STATE, 1000)).toBe(false);
+    expect(listensAt(pendingMarquee, 999_999)).toBe(true);
+    expect(listensAt(kept, 1399)).toBe(true);
+    expect(listensAt(kept, 1400)).toBe(false);
+  });
+});
 
 describe('placeOnCanvas', () => {
   it('places a point on the canvas at its fractions, in the viewport and on the canvas', () => {

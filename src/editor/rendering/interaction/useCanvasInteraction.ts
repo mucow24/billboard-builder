@@ -16,6 +16,7 @@ import {
   eventsOfPointerMove,
   eventsOfPointerUp,
   followsPointer,
+  listensAt,
   placeOnCanvas,
   rightPressedDuringGesture,
   sampleAt,
@@ -171,6 +172,7 @@ export function useCanvasInteraction({
     const held = pointerRef.current.buttons;
     pointerRef.current.buttons = event.buttons;
     const machine = read();
+    if (!listensAt(machine, Date.now())) return;
     const pointer = pointerOf(event);
     if (rightPressedDuringGesture(machine, held, pointer)) pointerRef.current.holdMenu = true;
     const events = eventsOfPointerMove(machine, held, pointerRef.current.own, pointer, place());
@@ -182,7 +184,9 @@ export function useCanvasInteraction({
 
   const handlePointerUp = useEffectEvent((event: PointerEvent) => {
     pointerRef.current.buttons = event.buttons;
-    dispatchAll(eventsOfPointerUp(read(), pointerRef.current.own.pointer, pointerOf(event), place()));
+    const machine = read();
+    if (!listensAt(machine, Date.now())) return;
+    dispatchAll(eventsOfPointerUp(machine, pointerRef.current.own.pointer, pointerOf(event), place()));
   });
 
   // A gesture whose release never arrives (released outside the window,
@@ -235,8 +239,9 @@ export function useCanvasInteraction({
   // The one event source: every listener for the hook's life, added once, so
   // Escape is heard in the task that entered crop mode. The pointer
   // listeners are bubble-phase (nothing in src stops a pointermove, pointerup
-  // or pointercancel before the window) and return at once while no gesture
-  // is under way and no press a double-click may pair with is kept.
+  // or pointercancel before the window). The move and up listeners return
+  // before measuring the canvas while no gesture is under way and no kept
+  // press can still pair (listensAt).
   useEffect(() => {
     // Every press on the page is numbered in the capture phase, before Pixi
     // or anything else hears it: a press anywhere between two on an item, on
