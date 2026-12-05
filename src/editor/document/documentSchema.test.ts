@@ -577,7 +577,7 @@ describe('document schema', () => {
     });
   });
 
-  // The schema validates and the normalizer fills defaults (ARCHITECTURE.md).
+  // The schema validates and the normalizer fills defaults (docs/document-model.md).
   it('accepts only some Shape Types as saved, leaving the rest to the normalizer', () => {
     const layer = createGeneratorItem('shapes', 1024, 1024);
     const saved = JSON.parse(

@@ -6,15 +6,15 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 
 // The layer table: each directory of src/editor, and the directories of
-// src/editor its files may import. Read as an order: color, generators,
-// document, geometry, core, state, fonts, persistence and text; then io; then
-// actions, which may import io (export, import, library previews) and which io
-// never imports; then rendering and ui side by side, never importing each
-// other, ui importing actions; then src/app, which may import everything.
-// actions never imports rendering: a rendering handle an action needs, such as
-// the stage the PNG export draws from, is passed to it as an argument. input
-// is a leaf that only rendering, ui and app use. Lint enforces it with the
-// zones built below, test files included.
+// src/editor its files may import. It is not an order: each directory has its
+// own list (io may not import core or state, for one). rendering and ui never
+// import each other; ui imports actions, which may import io (export, import,
+// library previews) and which io never imports. actions never imports
+// rendering: a rendering handle an action needs, such as the stage the PNG
+// export draws from, is passed to it as an argument. input is a leaf that only
+// rendering, ui and app use. src/app may import everything. Lint enforces it
+// with the zones built below, test files included; ARCHITECTURE.md's map shows
+// the same table (src/test/docs.test.ts checks it).
 export const layerTable = {
   color: [],
   generators: ['color'],
@@ -37,11 +37,7 @@ export const layerTable = {
 // step of docs/reviews/plan-to-a-2026-12-03.md that removes it. The lists may
 // only shrink: src/test/lintGuards.test.ts fails when an entry no longer
 // excuses an import, so the step that removes an import removes its entry.
-export const layerDebt = {
-  fonts: [
-    'ui/inspector/inspectorModel.ts', // TEMPORARY until B6: fontModel.test.ts reads the font list from ui.
-  ],
-};
+export const layerDebt = {};
 
 // The same for imports of src/app from src/editor, relative to src/app.
 export const appDebt = [];
@@ -106,9 +102,24 @@ const windowCaptureListenerBan = windowCaptureListenerSelectors.map((selector) =
 
 // A committed .only would silently skip every other test: Vitest's it.only
 // and describe.only, Playwright's test.only and test.describe.only alike.
-// A relative module mocked by a path string is not checked by anything, so
-// a stale path silently mocks nothing; written as import('./path'), the
-// path is type-checked. Packages may stay strings.
+// A module mocked by a string is not checked by anything, so a stale path
+// silently mocks nothing and the factory can return anything; written as
+// import('./path') or import('package'), the path is type-checked and each
+// fake is checked against the type of the real export it replaces, though a
+// factory that spreads importOriginal() still lets an extra, misspelt key
+// through. Pixi and the persistence modules are not mocked, outside the files
+// listed below; a test inside src/editor/persistence that mocks a sibling
+// module ('./x') is not caught, and no test does that today.
+const viMockCall = "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock)$/]";
+const mockedModule = (pattern) => `${viMockCall}:matches([arguments.0.value=${pattern}], [arguments.0.source.value=${pattern}])`;
+const pixiMockBan = {
+  selector: mockedModule('/^(pixi\\.js|pixi-filters|@pixi\\/react)$/'),
+  message: 'Do not mock Pixi: a test of a mock proves nothing about the stage. See pixiMockFiles in eslint.config.js.',
+};
+const persistenceMockBan = {
+  selector: mockedModule('/(^|\\/)persistence\\//'),
+  message: 'Do not mock the persistence modules: test storage on fake-indexeddb (src/test/fakeIndexedDb.ts).',
+};
 const testHygieneSyntax = [
   {
     selector: "CallExpression[callee.property.name='only']",
@@ -116,9 +127,34 @@ const testHygieneSyntax = [
   },
   {
     selector:
-      "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.value=/^\\./]",
-    message: "Mock a relative module as vi.mock(import('./path')), so a stale path fails the type-check.",
+      "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.type='Literal']",
+    message: "Mock a module as vi.mock(import('./path')) or vi.mock(import('package')), so the path and the mock's exports are type-checked.",
   },
+  pixiMockBan,
+  persistenceMockBan,
+];
+
+// The files that may mock Pixi, relative to the repository root, each faking
+// one collaborator that needs WebGL. The list may only shrink:
+// lintGuards.test.ts fails when a listed file mocks Pixi no more.
+export const pixiMockFiles = [
+  'src/editor/rendering/stage/filters/downsampledDropShadowFilter.test.ts', // Stays: fakes the texture pool and the stock drop shadow, to count the passes the filter borrows.
+  'src/editor/rendering/stage/filters/useFocusVeil.test.tsx', // Stays: fakes Container and Rectangle, to follow the veil's hole and fade.
+  'src/test/setup.ts', // Stays: every test file gets the real @pixi/react with a stub Application.
+];
+const testFilePattern = /\.test\.tsx?$/;
+
+// A known limit, not a plan (the planning session, PR 13c): these 6 test
+// files still mock persistence modules, 12 vi.mock calls in all, where the
+// rest of the suite tests storage on fake-indexeddb. The ban holds every other
+// file. The list may only shrink, as above.
+export const persistenceMockDebt = [
+  'src/app/useEditorServices.test.tsx', // 3 mocks: the canvas, favourites and uploaded-font services.
+  'src/app/useEditorServices.missingFonts.test.tsx', // 3 mocks, as above.
+  'src/app/useEditorServices.unreadable.test.tsx', // 3 mocks, as above.
+  'src/app/useSetAside.test.ts', // 1 mock: setAsideStore.
+  'src/editor/actions/fontActions.test.ts', // 1 mock: uploadedFontPersistenceService.
+  'src/editor/actions/uploadedFontPersistence.test.ts', // 1 mock: uploadedFontPersistenceService.
 ];
 
 // File size limits in lines of code, blank lines and comments not counted.
@@ -137,7 +173,6 @@ export const sizeLimits = [
 // fails when a listed file no longer exceeds its limit, so the step that
 // brings a file under removes its entry.
 export const sizeDebt = [
-  'src/editor/ui/GoogleFontImportDialog.tsx', // 361 of 300. TEMPORARY until 5.3: D6 moved three components out; the dialog itself needs a real split.
   'src/editor/rendering/interaction/interactionGeometry.test.ts', // 1,213 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
 ];
 
@@ -351,6 +386,32 @@ export default tseslint.config(
     files: requiredParameterDirectories.map((directory) => [directory, 'src/**/*.test.{ts,tsx}']),
     rules: {
       'no-restricted-syntax': ['error', ...testHygieneSyntax, ...requiredParameterGuards],
+    },
+  },
+  {
+    // The files that may mock Pixi, or still mock persistence, keep the rest
+    // of the test hygiene. None of them is in a directory of the
+    // required-parameter rule; the one that is not a test keeps the listener bans.
+    files: pixiMockFiles,
+    rules: {
+      'no-restricted-syntax': ['error', ...testHygieneSyntax.filter((rule) => rule !== pixiMockBan)],
+    },
+  },
+  {
+    files: pixiMockFiles.filter((path) => !testFilePattern.test(path)),
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...testHygieneSyntax.filter((rule) => rule !== pixiMockBan),
+        ...documentListenerBan,
+        ...windowCaptureListenerBan,
+      ],
+    },
+  },
+  {
+    files: persistenceMockDebt,
+    rules: {
+      'no-restricted-syntax': ['error', ...testHygieneSyntax.filter((rule) => rule !== persistenceMockBan)],
     },
   },
   {

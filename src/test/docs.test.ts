@@ -1,10 +1,14 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
+
+import { TOOL_HOTKEYS } from '../editor/core/toolHotkeys';
+import type { CanvasTool } from '../editor/document/documentTypes';
+import { EDITING_SHORTCUTS, FONT_MENU_SHORTCUTS, README_TOOL_NAMES, type ShortcutRow } from './keyboardShortcuts';
 
 // Keeps the living documents true about the names they mention: repository
 // paths, identifiers, npm scripts, script flags and packages. Prose (what a
@@ -49,7 +53,7 @@ const EXTERNAL_FLAGS = new Map<string, string>([]);
 /** npm lifecycle scripts, which README's Scripts table need not list. */
 const LIFECYCLE_SCRIPTS = new Set(['prepare']);
 
-const TOP_LEVEL_DOCS = ['README.md', 'ARCHITECTURE.md', 'CLAUDE.md', 'AGENTS.md'];
+const TOP_LEVEL_DOCS = ['README.md', 'ARCHITECTURE.md', 'CLAUDE.md'];
 // A file name with a known extension (a bare `.ttf` is an extension, not a file).
 const PATH_EXTENSION = /(?:^|\/)[^/]+\.(?:ts|tsx|mts|js|mjs|cjs|json|md|css|html|ya?ml|py|sh|ttf|otf|woff2?|snap|svg|png)$/;
 // A path-shaped string: no spaces, no leading slash, no markup.
@@ -359,6 +363,62 @@ describe('living documents', () => {
     );
     const missing = Object.keys(packageJson.scripts).filter((script) => !LIFECYCLE_SCRIPTS.has(script) && !listed.has(script));
     expect(missing).toEqual([]);
+  });
+
+  // ARCHITECTURE.md is a map: decisions go to docs/. The gesture section is
+  // left out of the count until step 4.5 rewrites it.
+  it('keep ARCHITECTURE.md to 1,500 words outside its Interaction section', () => {
+    const lines = docs.find((doc) => doc.path === 'ARCHITECTURE.md')!.lines;
+    const interaction = lines.indexOf('## Interaction');
+    const counted = interaction === -1 ? lines : lines.slice(0, interaction);
+    const words = counted.join(' ').split(/\s+/).filter((word) => word !== '').length;
+    expect(words).toBeLessThanOrEqual(1500);
+  });
+
+  it("map in ARCHITECTURE.md every directory of src/editor, with the imports eslint.config.js's layerTable allows", async () => {
+    const { layerTable } = (await import(/* @vite-ignore */ pathToFileURL(join(repoRoot, 'eslint.config.js')).href)) as {
+      layerTable: Record<string, string[]>;
+    };
+    const lines = docs.find((doc) => doc.path === 'ARCHITECTURE.md')!.lines;
+    const map = new Map<string, string>();
+    for (const text of lines) {
+      const match = text.match(/^\| `([\w/]+)` \| .+ \| (.+) \|$/);
+      if (match) {
+        map.set(match[1], match[2]);
+      }
+    }
+    const onDisk = readdirSync(join(repoRoot, 'src/editor'), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+    expect([...map.keys()].sort()).toEqual([...onDisk, 'src/app'].sort());
+    expect(map.get('src/app')).toBe('everything');
+    const imports = (cell: string) => (cell === 'nothing' ? [] : cell.split(', ').map((name) => name.replace(/`/g, '')));
+    const mapped = Object.fromEntries(onDisk.map((directory) => [directory, imports(map.get(directory) ?? '')]));
+    const table = Object.fromEntries(onDisk.map((directory) => [directory, layerTable[directory]]));
+    expect(mapped).toEqual(table);
+  });
+
+  it("show README's keyboard tables exactly as the shortcut lists have them", () => {
+    const readme = docs.find((doc) => doc.path === 'README.md')!.lines;
+    const tableRows = (heading: string) => {
+      const start = readme.indexOf(heading);
+      expect(start, `README has no "${heading}"`).toBeGreaterThanOrEqual(0);
+      const end = readme.findIndex((text, index) => index > start && text.startsWith('#'));
+      // The rows below the header and its separator.
+      return readme
+        .slice(start, end === -1 ? undefined : end)
+        .filter((text) => text.startsWith('|'))
+        .slice(2);
+    };
+    const row = (keys: string, does: string) => `| ${keys} | ${does} |`;
+    const tools = (Object.keys(TOOL_HOTKEYS) as CanvasTool[]).map((tool) =>
+      row(TOOL_HOTKEYS[tool].toUpperCase(), README_TOOL_NAMES[tool]),
+    );
+    const expected = (rows: readonly ShortcutRow[]) => rows.map(({ keys, does }) => row(keys, does));
+    // On a difference the message is the block README should hold.
+    expect(tableRows('### Tools'), report(tools)).toEqual(tools);
+    expect(tableRows('### Editing'), report(expected(EDITING_SHORTCUTS))).toEqual(expected(EDITING_SHORTCUTS));
+    expect(tableRows('### Font menu'), report(expected(FONT_MENU_SHORTCUTS))).toEqual(expected(FONT_MENU_SHORTCUTS));
   });
 
   it("name only installed packages in README's Tech Stack table", () => {

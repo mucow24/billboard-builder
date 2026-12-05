@@ -23,20 +23,20 @@ const { MockFilter, createdFilters } = vi.hoisted(() => {
   return { MockFilter, createdFilters };
 });
 
-vi.mock('pixi.js', () => ({
+vi.mock(import('pixi.js'), () => ({
   Container: class {
     filters: unknown[] | null = null;
     filterArea: unknown = null;
     destroyed = false;
-  },
+  } as unknown as typeof Container,
   Rectangle: class {
     constructor(public x = 0, public y = 0, public width = 0, public height = 0) {}
-  },
+  } as unknown as typeof Rectangle,
 }));
 
 vi.mock(import('./focusVeilFilter'), () => ({ FocusVeilFilter: MockFilter as unknown as typeof FocusVeilFilter }));
 
-import { Container } from 'pixi.js';
+import { Container, type Rectangle } from 'pixi.js';
 
 import { FOCUS_VEIL_FADE_MS, useFocusVeil } from './useFocusVeil';
 
