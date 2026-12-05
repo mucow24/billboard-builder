@@ -87,10 +87,12 @@ export function showCombined(layers: Container, picture: Sprite, resolution: num
     if (due || (drawn && !changedSinceDrawn(layers))) return;
     due = true;
     queueMicrotask(() => {
-      due = false;
       if (stopped) return;
       const previous = drawn;
+      // Due until drawn: Pixi calls `onRender` inside the render that draws the
+      // picture, before it takes in the change, which would queue it again.
       const combined = drawCombined(renderer, layers, resolution);
+      due = false;
       drawn = combined.texture;
       picture.texture = drawn;
       picture.position.set(combined.x, combined.y);

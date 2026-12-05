@@ -5,25 +5,28 @@ import { showCombined, showTextLayers } from './combinedTextPicture';
 
 /**
  * A renderer whose `render` records what it was asked to draw and, as Pixi's
- * does, makes the layers a render group and takes in their changes.
+ * does, makes the layers a render group, calls their `onRender` before it has
+ * taken in their changes, and then takes them in.
  */
 function fakeRenderer() {
   const render = vi.fn((options: RenderOptions) => {
     const layers = options.container;
     layers.enableRenderGroup();
+    layers.onRender?.(renderer);
     const group = layers.renderGroup;
     group.structureDidChange = false;
     group.childrenRenderablesToUpdate.index = 0;
     for (const depth of Object.values(group.childrenToUpdate)) depth.index = 0;
     for (const child of layers.children) Object.assign(child, { didViewUpdate: false, didChange: false });
   });
-  return { renderer: { render, view: { antialias: true } } as unknown as Renderer, render };
+  const renderer = { render, view: { antialias: true } } as unknown as Renderer;
+  return { renderer, render };
 }
 
-/** A frame of Pixi's: the layers' `onRender`, then what it queued between frames. */
+/** A frame of Pixi's: the layers' `onRender`, then all it queued between frames. */
 async function frame(layers: Container, renderer: Renderer) {
   layers.onRender?.(renderer);
-  await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 function textLayers() {
