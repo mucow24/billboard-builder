@@ -18,7 +18,12 @@ import { fontList, listAvailableFont } from '../fonts/fontRegistry';
 import { useEditorStore } from '../state/store';
 import { resetAppStatus, selectAllStorageRead, useAppStatus } from './appStatus';
 import * as uploadedFontPersistence from './uploadedFontPersistence';
-import { addImportedFontFiles, collectImportedFontFiles, toggleFavoriteFontIn } from './favorites';
+import {
+  addImportedFontFiles,
+  collectImportedFontFiles,
+  favoriteFontWritesSettled,
+  toggleFavoriteFontIn,
+} from './favorites';
 import { useFavoritesUnderTest } from '../../test/editorView';
 import { resetFavorites } from './favorites';
 
@@ -238,6 +243,11 @@ describe('favorite fonts', () => {
       await expect(storedNames()).resolves.toEqual([]);
     });
 
+    // B38 (docs/reviews/bug-followups.md): this test once got ['Arial'] for []
+    // under load. It waited for the message, then gave the star a second to
+    // come back, but the message is said before the stored list is read again,
+    // and that read can take longer. It now waits for the stores to settle,
+    // however long they take, and checks both after.
     it('says so when a star cannot be stored, and shows the favorites as stored', async () => {
       const { result } = await renderReadController();
       vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -247,13 +257,10 @@ describe('favorite fonts', () => {
       });
 
       act(() => result.current.toggleFavoriteFont('Arial'));
+      await act(() => favoriteFontWritesSettled());
 
-      await waitFor(() =>
-        expect(useAppStatus.getState().errorMessage).toBe(
-          'The favorite fonts could not be saved in this browser.',
-        ),
-      );
-      await waitFor(() => expect(result.current.favoriteFontNames).toEqual([]));
+      expect(useAppStatus.getState().errorMessage).toBe('The favorite fonts could not be saved in this browser.');
+      expect(result.current.favoriteFontNames).toEqual([]);
     });
 
     it('brings back the imported fonts of the stored favorites when they have been read', async () => {

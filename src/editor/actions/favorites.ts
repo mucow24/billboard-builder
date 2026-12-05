@@ -479,6 +479,15 @@ function storeFavoriteFonts(write: () => Promise<void>) {
 }
 
 /**
+ * @internal Resolves once every star asked for so far has been stored, or has
+ * failed and been said so, and the stored list has been read again: what a
+ * test waits for instead of a deadline (B38 in docs/reviews/bug-followups.md).
+ */
+export function favoriteFontWritesSettled(): Promise<void> {
+  return fontWrites;
+}
+
+/**
  * An imported font that only a starred row refers to is not loaded with any
  * canvas: bring those back once, when the starred fonts have been read.
  */
