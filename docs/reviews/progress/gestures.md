@@ -1,0 +1,162 @@
+# Gestures: Escape cancels any drag, modifiers take effect at once, B40, decision 17
+
+Branch `claude/gestures`, cut from `origin/main` at `e578bcca` (PR 281). Brief: the planning
+session's of 12-05. Protected paths: see the section below.
+
+## Step list for the two approved behaviours (sent to the coordinator; nothing built until the answer)
+
+Read on `e578bcca`: `gesture.ts`, `gestureTypes.ts`, `gestureViewport.ts`, `gestureCrop.ts`,
+`gestureContext.ts`, `gestureMachine.ts`, `useCanvasInteraction.ts`, `resolveSession.ts` (PR 280's
+vertex edge lock), `modifiers.ts`, `CanvasStage.tsx`'s effect runner.
+
+### A. Escape cancels any drag
+
+What it means, per family. "As before the press": the selection and the polygon vertex
+sub-selection the editor had, the document untouched, no undo step, the viewport and the tool as
+they were. The button stays held: its later moves and its release do nothing (no marquee starts, no
+click), and the click the browser derives from that release reaches no control (as B37's swallow).
+
+| Family | Today on Escape mid-drag | After |
+| --- | --- | --- |
+| Nine sessions (create, drag, resize, rotate, polygon-vertex, marquee, group-drag, group-resize, group-rotate) | Not the machine's: the canvas shortcuts climb or clear the selection while the drag runs on and commits at release | Gesture idle, nothing committed (no `add-item`, `update-item(s)`); selection and vertex sub-selection back as before the press (a pickup's select, a marquee's live selection, a vertex press's sub-selection undone); a create's tool stays; a group session's frame back to the pre-press frame; guides and snap preview gone (PR 280's vertex snapping included: the vertex goes back where it was, its snap guides with it) |
+| Pending presses (`pending-click`, `pending-marquee`) | As above: the click or marquee happens at release | Idle; the selection the press changed (blank canvas clears it at the press) back; the release selects or toggles nothing |
+| Crop drags (`crop-resize`, `crop-pan`, `crop-image`) | Leaves crop mode (writes the entry geometry back) | The drag goes back to its base (`dropCropDrag`), crop mode stays; a second Escape leaves crop mode as today (IC-08) |
+| Pan | Runs on; in crop mode Escape ends crop mode under it and the pan runs on (PR 279's review rows) | `set-pan` back to the pan's start; idle. In crop mode crop mode stays |
+| Zoom box | Runs on; zooms at release | Idle, no zoom, the tool stays Zoom |
+
+Order of Escape's takers (unchanged where no drag runs): a text field keeps its Escape; an open
+menu, popover or dialog takes it first (`heldElsewhere`); then a running drag; then crop mode; then
+the canvas shortcuts' climb. A drag's Escape is consumed (`preventDefault` and `stopPropagation`),
+so it never also climbs the selection.
+
+What the gesture state gains:
+- `beforePress: { selectedNodeIds: readonly string[]; vertexSelection: PolygonVertexSelection | null; frame; frameFittedTo } | null`,
+  written by every press that starts a gesture (and the `pending-*` ones), from the context and
+  the state as they were before the press's effects; cleared when the gesture ends.
+- The context gains `vertexSelection` (the store's `selectedPolygonVertex`, passed by `CanvasStage`
+  as `selectedNodeIds` is), so step can read and restore it.
+- The pan's start is already in `PanGesture.startPan` (from B40 on, the press event's pan).
+- After an Escape cancel: `lastItemPress` and `drillClick` null: a cancelled press pairs with
+  nothing, and nothing before it pairs across it (otherwise a drill could pair with the press
+  before the cancelled one: the drill pairing does not count serials).
+
+`step`: `key` Escape is decided in this order: `inEditableField || heldElsewhere` not consumed; a
+running gesture other than idle is cancelled (new `cancelGesture` in `gestureContext.ts` beside
+`dropGesture`, with effects `select-exactly(before)`, `select-vertex(before)`, `set-pan(startPan)`
+for a pan), consumed; else `escapeCrop` as today.
+
+Event source: none new; the hook's capture-phase `keydown` already dispatches Escape. The hook
+gains one flag: a gesture cancelled by Escape still owes its release's click swallow, set at the
+cancel, spent at the pressing button's `pointerup` (`dispatchAll`'s `ends` reads it).
+
+Rows:
+- Unit (`gesture.escape.test.ts`, new): one row per session kind (nine), each pending press, each
+  crop drag kind, pan, pan in crop mode, zoom box; each states the effects (selection back, no
+  commit), the state (idle, `lastItemPress`/`drillClick` null, frame back) and consumed; the order
+  rows (text field, menu, drag before crop, crop with no drag as today); a move and a release after
+  the cancel step nothing. The four PR 279 rows "a pan or a zoom box runs on when crop mode ends
+  under it" change for the Escape case (the image-leaving case unchanged): declared.
+- Hook (`useCanvasInteraction.sources.test.tsx`): Escape mid-drag is consumed (no listener after
+  it hears it); the cancelled gesture's release click is swallowed.
+- Browser, real mouse and keyboard, from the opened editor (new `e2e/editor.gesture-escape.spec.ts`):
+  drag an unselected item (another selected), Escape, move, release: item where it was, the other
+  item selected again, Undo disabled; a corner resize; a polygon vertex dragged onto a snap target
+  (guides shown), Escape: vertex and sub-selection back, no guides; a marquee over two items:
+  selection back; a rectangle drawn: no item added, tool still Rectangle; a group rotate: frame
+  and items back; a crop pan: picture back, crop mode stays, a second Escape leaves it; a middle
+  pan, in crop mode too: pan back; a zoom box: zoom unchanged, tool Zoom; a drilled child's drag:
+  Escape does not climb the selection; the release over a toolbar button after an Escape activates
+  nothing. The PR 279 browser row "a middle-button pan in crop mode runs on through Escape, which
+  ends crop mode" changes: declared.
+- Matrix: new rows in sections 4 (ST), 5 (IC), 6 (GT), 7 (VP) and 1 (CS, the marquee), each
+  naming the spec rows by ID.
+
+### B. Modifiers take effect at once
+
+A `keydown` or `keyup` of Shift, Alt, Control or Meta during a gesture re-steps it at its last
+point with the event's keys (`modifiersOf(keyboardEvent, isMacPlatform())`: on keydown of Shift
+`shiftKey` is already true, on its keyup false). A key repeat or a key whose change alters no key
+the gesture reads steps nothing. A session's release keeps committing with `session.modifiers`,
+which are now always the keys held last, so "Shift released just before the button still locks
+the axis" is gone.
+
+What the gesture state gains: `lastSample: { at: PointerSample; mods: Modifiers } | null`, written
+by the press that starts a gesture and by every move, cleared when the gesture ends. The re-step
+uses `at` as it was sampled (the canvas point of the last move; a wheel zoom during the drag is
+not re-placed: a pointer move does that, as today).
+
+New event: `{ type: 'keys'; mods: Modifiers }`. `step`: idle, or `mods` equal to `lastSample.mods`:
+unchanged; else `move(state, lastSample.at, mods, ctx)` (not `withPairingMoved` and not the
+`buttons === 0` drop: no pointer moved), storing the new mods.
+
+Event source: the hook's one effect gains `document.addEventListener('keyup', ..., true)`, and its
+`keydown` handler passes modifier keys on as `keys` (Escape as now). Both return at once when no
+gesture runs (`listensAt`). Nothing is prevented: the browser's own use of the keys stays.
+`useModifierKeys` (the Zoom cursor's `altHeld`) is untouched.
+
+Per family, what changes at once:
+| Family | Keys read on a move | After a key change mid-drag |
+| --- | --- | --- |
+| drag, group-drag | Shift axis lock (sticky once chosen), Ctrl/Cmd snap off | Lock on or off, snapping on or off, at the last point; inside a pickup's slop nothing |
+| resize, group-resize | Shift aspect, Alt scale contents (corner), Ctrl/Cmd snap off | Re-resolved at once |
+| rotate, group-rotate | Shift 22.5 degree steps | Steps on or off at once |
+| polygon-vertex (PR 280) | Shift locks to a neighbour's edge (`edgeLock`, chosen from the drag so far and sticky), Ctrl/Cmd snap off | Shift pressed: locks to the edge the drag set off along at once; released: free again; pressed again: the same edge |
+| create | Shift square or aspect (not a line), Ctrl/Cmd snap off | Re-resolved at once |
+| marquee | none | nothing |
+| crop drags | Ctrl/Cmd snap off (and the release's own keys, as today) | Re-resolved at once |
+| pending presses | none until the drag starts | nothing |
+| pan | none | nothing |
+| zoom box | Alt read at the press (a click zooms out) | nothing (question 3) |
+
+Rows:
+- Unit (`gesture.keys.test.ts`, new): per row above, a press, one move, a `keys` event: the preview
+  as a move with those keys at that point would give; a repeat steps nothing; a `keys` event while
+  idle steps nothing; Shift released before the release commits unlocked (fails today).
+- Hook (`useCanvasInteraction.sources.test.tsx`): keyup and keydown of each modifier during a
+  gesture dispatch `keys`; none while idle.
+- Browser, real mouse and keyboard (new `e2e/editor.gesture-keys.spec.ts`): drag an item off axis,
+  hold still, Shift down: it jumps onto the axis; Shift up, release: dropped off axis (today: on
+  axis); Ctrl down at a snap with guides: guides gone, item at the pointer; a corner resize, Shift
+  down: aspect at once; a polygon vertex, Shift down: on the neighbour's edge at once, up: back to
+  the pointer; a rotate, Shift: snaps to 22.5; a crop handle, Ctrl: snapping off at once.
+- Matrix: rows in sections 4, 5, 6 by ID; ST-13 notes the at-once case.
+
+### Questions for the coordinator, and the planning session's answers (12-05)
+
+The step list was approved. Each behaviour in commits of its own, so one can be held back. The two
+visible consequences are accepted: Escape mid crop drag cancels the drag and keeps crop mode, and
+Escape during a pan in crop mode puts the pan back. PR 279's five rows are changed, not deleted,
+and the PR text says under "Declared behaviour changes" that they turn, and why.
+
+1. Escape's guards. Proposed: a drag's Escape yields to a text field and an open menu, as crop's
+   does. **Changed:** a running drag takes Escape first, whatever has the focus and whatever is
+   open. A focused inspector field keeps its focus and its text, and the Escape does not reach it.
+   Order: a running drag; then, with nothing running, a text field, an open menu, crop mode and
+   the canvas climb, as today. Whether a menu, popover or dialog can be open while a canvas
+   gesture runs is checked; if one can, it stays open and the drag is cancelled, with a row.
+2. After an Escape cancel, `lastItemPress` and `drillClick` are cleared, as proposed.
+3. Zoom box: the press's choice stands. The PR states that it is the one family where a key
+   changed mid-press does nothing, and why: Alt picks the tool's direction at the press; it is not
+   a constraint on the drag.
+4. The release after an Escape cancel swallows its click, by B37's mechanism, not a second one.
+
+Conditions:
+- (a) Modifier state is read from the event's own flags (`shiftKey`, `altKey`, `ctrlKey`,
+  `metaKey`) at every key event and every move, never from a set the hook keeps, so a keyup that
+  never arrives cannot leave a key stuck. Auto-repeat keydowns return at once. A row for a missed
+  keyup: the next move corrects the drag.
+- (b) The new keyup listener is a document capture listener; it goes under the hook's existing
+  "Stays" entry in `eslint.config.js` with its reason (protected path, named below).
+- (c) An Escape cancel leaves no undo step and loses no redo: a row shows that undo after a
+  cancelled drag undoes the edit made before the drag, and that the redo history is intact.
+- (d) Every family's cancel is checked in the browser where a user can do it; the matrix rows say
+  what was proved and what was left to unit rows, by ID.
+
+## Protected paths
+
+- `eslint.config.js` (planned, condition (b)): the keyup listener under the hook's "Stays" entry.
+
+## Commits
+
+| Commit | What it proves | Test that failed first |
+| --- | --- | --- |
