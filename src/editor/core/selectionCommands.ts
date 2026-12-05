@@ -4,6 +4,7 @@ import {
   getNodeEntry,
   isGroupNode,
   resolveActionNodeIds,
+  unlockCanvasNode,
   type NodeEntry,
 } from '../document/sceneGraph';
 import type {
@@ -203,7 +204,7 @@ export function buildDuplicate(state: EditorState): { action: EditorAction | nul
   const clones: CanvasNode[] = [];
   const insertActions = [...entriesByParent].map(([parentId, entries]): TransactionStep => {
     const sortedEntries = entries.slice().sort((left, right) => left.index - right.index);
-    const parentClones = sortedEntries.map(({ node }) => cloneCanvasNode(node));
+    const parentClones = sortedEntries.map(({ node }) => unlockCanvasNode(cloneCanvasNode(node)));
     clones.push(...parentClones);
     return {
       type: 'insert_nodes',
