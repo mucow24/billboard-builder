@@ -67,6 +67,25 @@ test.describe('editor favorite library flows', () => {
     await expect(page.getByText('No favorites yet')).toBeVisible();
   });
 
+  test('TL-11 names a text favorite by its words, without its markup tags', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createTextFixture({ id: 'favorite-tagged-text', text: 'BEASTERN <color=white>BUNNY</color> <b>sale</b>' }),
+      ]),
+      'favorite-tagged-text.json',
+    );
+
+    await clickItem(page, 'favorite-tagged-text');
+    await page.getByRole('button', { name: 'Save as favorite' }).click();
+    await expect(page.getByRole('status')).toHaveText('Added to favorites');
+
+    await openFavoritesTab(page);
+    await expect(page.getByRole('button', { name: 'Insert Text:BEASTERN BUNNY sale', exact: true })).toBeVisible();
+    await expect(page.getByText(/<color|<b>/)).toHaveCount(0);
+  });
+
   test('TL-10 places a favorite saved from a locked item unlocked', async ({ page }) => {
     const rectangle = createRectangleFixture({
       id: 'favorite-locked-rectangle',
