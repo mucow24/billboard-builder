@@ -22,7 +22,10 @@
     "scripts/proof-documents.mjs",
     // Run by hand (`node scripts/e2eStartupTimes.mjs`) on an e2e run's JSON
     // report, to read its start-up times (B35); nothing imports it but its test.
-    "scripts/e2eStartupTimes.mjs"
+    "scripts/e2eStartupTimes.mjs",
+    // Run by hand (`node scripts/e2eNetLog.mjs`) after a run with
+    // BB_E2E_NET_LOG=1 (B30); nothing imports it but its test.
+    "scripts/e2eNetLog.mjs"
   ],
   "project": ["src/**/*.{ts,tsx}!", "!src/**/*.test.{ts,tsx}!", "!src/test/**!", "e2e/**/*.ts", "scripts/*.mjs"],
   "ignoreExportsUsedInFile": true,

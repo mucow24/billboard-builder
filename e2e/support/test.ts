@@ -1,3 +1,6 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { test as base, expect, type BrowserContext, type ConsoleMessage } from '@playwright/test';
 
 import { installImageDecoder } from './pixels';
@@ -53,9 +56,31 @@ interface PageError {
   detail: string;
 }
 
+/** `BB_E2E_NET_LOG=1` turns on Chromium's network log for B30; anything else, or nothing, leaves it off. */
+const NET_LOG = process.env.BB_E2E_NET_LOG === '1';
+
 // The fixtures' callback is named `run`, not Playwright's usual `use`, which
 // lint would take for a React hook.
 export const test = base.extend<ErrorCheckFixtures>({
+  // B30 (docs/reviews/bug-followups.md), opt-in: each worker's browser writes
+  // Chromium's network log, default capture mode (no cookies, no bodies), to
+  // test-results/netlog/ (git-ignored, emptied by the next run). Only
+  // scripts/e2eNetLog.mjs reads it, and it prints only the failing connects to
+  // the test server; nobody opens the files themselves.
+  launchOptions: [
+    async ({ launchOptions }, run, workerInfo) => {
+      if (!NET_LOG) {
+        await run(launchOptions);
+        return;
+      }
+      const dir = join(workerInfo.project.outputDir, 'netlog');
+      mkdirSync(dir, { recursive: true });
+      const file = join(dir, `worker-${workerInfo.parallelIndex}-${process.pid}.json`);
+      const args = [...(launchOptions.args ?? []), `--log-net-log=${file}`, '--net-log-capture-mode=Default'];
+      await run({ ...launchOptions, args });
+    },
+    { scope: 'worker' },
+  ],
   pageErrorCheck: [
     async ({ browser, context, baseURL }, run, testInfo) => {
       const allowed = { pageErrors: [] as RegExp[], failedRequests: [] as RegExp[] };

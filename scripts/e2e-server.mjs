@@ -54,6 +54,8 @@ function note(line, loud = false) {
     // A diagnostic: a file that cannot be written must not stop the server.
   }
 }
+// The address, for scripts/e2eNetLog.mjs: the one address whose connects it reports.
+note(`serving at http://${host}:${port}`);
 const connections = watchConnections(server.httpServer, note);
 // B35: a request slower than a second to answer, set beside slow start-ups.
 watchSlowRequests(server.httpServer, note);
