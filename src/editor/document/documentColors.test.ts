@@ -186,6 +186,30 @@ describe('the colour fields of a document', () => {
 });
 
 const tint = (path: string[]) => path.at(-1) === 'tintColor';
+const isStroke = (path: string[]) => path.length === 1 && path[0] === 'stroke';
+
+// An empty stroke has always meant "no stroke": the canvas, the SVG export and
+// the text outline skip one (`shapeDrawing.ts`, `documentToSvg.ts`,
+// `svgPrimitives.ts`, `textStroke.ts`). It loads as fully transparent, as
+// `transparent` does, so a file holding one draws no stroke, as before.
+describe.each(colourFields.filter(({ path }) => isStroke(path)).map(({ owner }) => ({ owner })))(
+  '$owner stroke',
+  ({ owner }) => {
+    it('opens "" as transparent, unnoted', () => {
+      const { value, warnings } = openWith(owner, ['stroke'], '');
+      expect(value).toBe('#00000000');
+      expect(warnings.join('\n')).not.toContain('wrong type');
+    });
+  },
+);
+
+describe('the stroke fields', () => {
+  it('are found from the schema, one for each kind that has a stroke', () => {
+    expect(colourFields.filter(({ path }) => isStroke(path)).map(({ owner }) => owner).sort()).toEqual(
+      ['ellipse', 'line', 'ngon', 'polygon', 'rectangle', 'text'],
+    );
+  });
+});
 
 describe.each(colourFields.map((field) => ({ name: `${field.owner} ${field.path.join('.')}`, ...field })))(
   '$name',
@@ -205,7 +229,7 @@ describe.each(colourFields.map((field) => ({ name: `${field.owner} ${field.path.
       expect(warnings.join('\n')).not.toContain('wrong type');
     });
 
-    it.each(['rgb(1, 2, 3)', 'hsl(0, 0%, 50%)', 'nonsense', '', '#ff'])(
+    it.each(['rgb(1, 2, 3)', 'hsl(0, 0%, 50%)', 'nonsense', ...(isStroke(path) ? [] : ['']), '#ff'])(
       'opens %j as the field default, noted as of the wrong type',
       (given) => {
         const { value, warnings } = openWith(owner, path, given);

@@ -169,6 +169,16 @@ function normalizeColor(value: unknown, fallback: () => string, note: NoteClampe
   return fallback();
 }
 
+/**
+ * An item's stroke: a colour field (see `normalizeColor`), where an empty
+ * string has always meant "no stroke" (the canvas, the SVG export and the text
+ * outline skip one). It loads as fully transparent, as `transparent` does, so
+ * a file holding one still draws no stroke.
+ */
+function normalizeStroke(value: unknown, fallback: () => string, note: NoteClamped): string {
+  return value === '' ? '#00000000' : normalizeColor(value, fallback, note, 'stroke');
+}
+
 function normalizeShadow(shadow: Partial<CanvasShadow> | undefined, note: NoteClamped): CanvasShadow {
   const nextShadow = {
     ...DEFAULT_ITEM_SHADOW,
@@ -486,7 +496,7 @@ function normalizeText(item: FileTextItem, note: NoteClamped): TextCanvasItem {
     letterSpacing: clampFinite(item.letterSpacing ?? 0, 0),
     padding: normalizeTextPadding(item.padding),
     // Text saved before it had an outline has neither field.
-    stroke: normalizeColor(item.stroke, () => DEFAULT_TEXT_STROKE, note, 'stroke'),
+    stroke: normalizeStroke(item.stroke, () => DEFAULT_TEXT_STROKE, note),
     strokeWidth: clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0),
   };
 }
@@ -536,7 +546,7 @@ function normalizeRectangle(item: FileRectangleItem, note: NoteClamped): Rectang
     ...normalizeBase(item, note, 'Rectangle'),
     ...normalizeGradientFill(item, () => createRectangleItem().fill, note),
     kind: 'rectangle',
-    stroke: normalizeColor(item.stroke, () => createRectangleItem().stroke, note, 'stroke'),
+    stroke: normalizeStroke(item.stroke, () => createRectangleItem().stroke, note),
     strokeWidth: clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0),
     cornerRadius: clampNoted(note, 'cornerRadius', item.cornerRadius, 0, 0),
   };
@@ -549,7 +559,7 @@ function normalizeEllipse(item: FileEllipseItem, note: NoteClamped): EllipseCanv
     ...normalizeBase(item, note, 'Ellipse'),
     ...normalizeGradientFill(item, () => createEllipseItem().fill, note),
     kind: 'ellipse',
-    stroke: normalizeColor(item.stroke, () => createEllipseItem().stroke, note, 'stroke'),
+    stroke: normalizeStroke(item.stroke, () => createEllipseItem().stroke, note),
     // An open ellipse is only its stroke, so, like a line's, it never goes to 0.
     strokeWidth: arcClosed
       ? clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0)
@@ -567,7 +577,7 @@ function normalizeNgon(item: FileNgonItem, note: NoteClamped): NgonCanvasItem {
     ...normalizeBase(item, note, 'N-gon'),
     ...normalizeGradientFill(item, () => createNgonItem().fill, note),
     kind: 'ngon',
-    stroke: normalizeColor(item.stroke, () => createNgonItem().stroke, note, 'stroke'),
+    stroke: normalizeStroke(item.stroke, () => createNgonItem().stroke, note),
     strokeWidth: clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0),
     sides,
   };
@@ -612,7 +622,7 @@ function normalizePolygon(item: FilePolygonItem, note: NoteClamped): PolygonCanv
     ...normalizeGradientFill(item, () => createPolygonItem().fill, note),
     ...polygonBox(vertices),
     kind: 'polygon',
-    stroke: normalizeColor(item.stroke, () => (closed ? createPolygonItem() : createLineItem()).stroke, note, 'stroke'),
+    stroke: normalizeStroke(item.stroke, () => (closed ? createPolygonItem() : createLineItem()).stroke, note),
     // A line is only its stroke, so it never goes to 0; a closed polygon
     // can drop its outline entirely.
     strokeWidth: closed
@@ -641,7 +651,7 @@ function normalizeLegacyLine(item: FileLineItem, note: NoteClamped): PolygonCanv
     gradientAngle: 0,
     ...polygonBox(vertices),
     kind: 'polygon',
-    stroke: normalizeColor(item.stroke, () => createLineItem().stroke, note, 'stroke'),
+    stroke: normalizeStroke(item.stroke, () => createLineItem().stroke, note),
     // A line saved in the old format was never drawn thinner than 1.
     strokeWidth: clampDimension(item.strokeWidth, note, 'strokeWidth'),
     vertices,
