@@ -224,8 +224,16 @@ export function perFontsVersion<T>(create: () => T): () => T {
   };
 }
 
-/** The loads of bundled files that have not settled, by every family their file stands for. */
-const bundledLoads = new Map<string, Set<Promise<unknown>>>();
+/**
+ * The loads of bundled files that have not settled, by every family their file
+ * stands for (`familyKey`), with the family as the file names it.
+ */
+const bundledLoads = new Map<string, { family: string; loads: Set<Promise<unknown>> }>();
+
+/** Whether two family names name one family, as the browser matches them. */
+export function isSameFontFamily(left: string, right: string): boolean {
+  return familyKey(left) === familyKey(right);
+}
 
 /**
  * Notes a bundled file that start-up has asked for, or will ask for, under the
@@ -233,25 +241,27 @@ const bundledLoads = new Map<string, Set<Promise<unknown>>>();
  */
 export function noteBundledFontLoad(families: Iterable<string>, settled: Promise<unknown>): void {
   for (const family of families) {
-    const loads = bundledLoads.get(family) ?? new Set();
-    loads.add(settled);
-    bundledLoads.set(family, loads);
+    const key = familyKey(family);
+    const entry = bundledLoads.get(key) ?? { family, loads: new Set() };
+    entry.loads.add(settled);
+    bundledLoads.set(key, entry);
     const forget = () => {
-      loads.delete(settled);
-      if (loads.size === 0 && bundledLoads.get(family) === loads) bundledLoads.delete(family);
+      entry.loads.delete(settled);
+      if (entry.loads.size === 0 && bundledLoads.get(key) === entry) bundledLoads.delete(key);
     };
     settled.then(forget, forget);
   }
 }
 
-/** The families a bundled file is still loading for. */
+/** The families a bundled file is still loading for, as their files name them. */
 export function loadingBundledFamilies(): string[] {
-  return [...bundledLoads.keys()];
+  return [...bundledLoads.values()].map((entry) => entry.family);
 }
 
 /** Settles once no bundled file of `families` is loading. */
 export async function whenBundledFamiliesSettled(families: Iterable<string>): Promise<void> {
-  await Promise.allSettled([...families].flatMap((family) => [...(bundledLoads.get(family) ?? [])]));
+  const loads = [...families].flatMap((family) => [...(bundledLoads.get(familyKey(family))?.loads ?? [])]);
+  await Promise.allSettled(loads);
 }
 
 /**

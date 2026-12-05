@@ -1,9 +1,9 @@
 import { fontFamilyGroupKey, usesBold } from '../document/boldWeight';
-import type { ProjectDocument } from '../document/documentTypes';
-import { EMOJI_FALLBACK_FAMILY } from '../document/emojiFallbackFamily';
-import { isCanvasItemNode, visitNodes } from '../document/sceneGraph';
+import type { CanvasNode, ProjectDocument, TextCanvasItem } from '../document/documentTypes';
+import { isEmojiFallbackFamily } from '../document/emojiFallbackFamily';
+import { isGroupNode } from '../document/sceneGraph';
 import { mayUseEmojiFallback } from '../fonts/emojiFallback';
-import { loadingBundledFamilies, whenBundledFamiliesSettled } from '../fonts/fontRegistry';
+import { isSameFontFamily, loadingBundledFamilies, whenBundledFamiliesSettled } from '../fonts/fontRegistry';
 import { textItemsOf } from '../text/textMeasurement';
 import { useAppStatus } from './appStatus';
 
@@ -14,27 +14,38 @@ import { useAppStatus } from './appStatus';
 export const EXPORT_FONT_WAIT_MS = 10_000;
 
 /**
- * The bundled families still loading that the text of `document` may be drawn
- * with: the ones it is set in, every weight of a bold text's typeface (its bold
- * is drawn in one of them), and the emoji fallback for text that may use it.
+ * The bundled families still loading that the text of `document` an export
+ * draws may be drawn with: the ones it is set in, every weight of a bold
+ * text's typeface (its bold is drawn in one of them), and the emoji fallback
+ * for text that may use it. Hidden layers are left out: no export draws them.
+ *
+ * This differs on purpose from start-up's rule (`collectTextFontFamilies` in
+ * `editorStartup.ts`), which picks the families to load first: that one goes
+ * by the document's references and by `hasEmojiCharacter`, before any font is
+ * known; this one, by what the canvas may draw each run with.
  */
 export function documentFontsLoading(document: ProjectDocument): string[] {
   const loading = loadingBundledFamilies();
   if (loading.length === 0) return [];
   const needed = new Set<string>();
-  visitNodes(document.nodes, (node) => {
-    if (!isCanvasItemNode(node) || node.kind !== 'text') return;
-    for (const run of textItemsOf(node)) {
-      const typeface = fontFamilyGroupKey(run.fontFamily);
-      for (const family of loading) {
-        const drawsRun =
-          family === run.fontFamily ||
-          (usesBold(run) && fontFamilyGroupKey(family) === typeface) ||
-          (family === EMOJI_FALLBACK_FAMILY && mayUseEmojiFallback(run.text));
-        if (drawsRun) needed.add(family);
-      }
+  const visit = (nodes: readonly CanvasNode[]) => {
+    for (const node of nodes) {
+      if (node.hidden) continue;
+      if (isGroupNode(node)) visit(node.children);
+      else if (node.kind === 'text') for (const run of textItemsOf(node)) addFamiliesOf(run);
     }
-  });
+  };
+  const addFamiliesOf = (run: TextCanvasItem) => {
+    const typeface = fontFamilyGroupKey(run.fontFamily);
+    for (const family of loading) {
+      const drawsRun =
+        isSameFontFamily(family, run.fontFamily) ||
+        (usesBold(run) && fontFamilyGroupKey(family) === typeface) ||
+        (isEmojiFallbackFamily(family) && mayUseEmojiFallback(run.text));
+      if (drawsRun) needed.add(family);
+    }
+  };
+  visit(document.nodes);
   return [...needed];
 }
 
@@ -49,7 +60,9 @@ export async function waitForDocumentFonts(
   const families = documentFontsLoading(document);
   if (families.length === 0) return { waited: false, loading: [] };
   let deadline: ReturnType<typeof setTimeout> | undefined;
-  useAppStatus.setState({ exportWaitingForFonts: true });
+  const count = (step: number) =>
+    useAppStatus.setState((state) => ({ exportsWaitingForFonts: state.exportsWaitingForFonts + step }));
+  count(1);
   try {
     await Promise.race([
       whenBundledFamiliesSettled(families),
@@ -59,7 +72,7 @@ export async function waitForDocumentFonts(
     ]);
   } finally {
     clearTimeout(deadline);
-    useAppStatus.setState({ exportWaitingForFonts: false });
+    count(-1);
   }
   return { waited: true, loading: documentFontsLoading(document) };
 }
