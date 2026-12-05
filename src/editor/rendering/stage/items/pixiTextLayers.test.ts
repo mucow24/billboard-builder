@@ -46,7 +46,7 @@ describe('buildTextLayers', () => {
     const cast = plainTextShadow(lines, 1.5);
     expect(cast?.alpha).toBe(0.5);
     expect(cast?.input.casters).toHaveLength(1);
-    expect(cast?.input.casters[0]).toMatchObject({ text: 'Line one\nLine two', style: { wordWrap: true } });
+    expect(cast?.input.casters[0]).toMatchObject({ text: 'Line one\nLine two', style: { wordWrap: false } });
     expect(cast?.input).toMatchObject({ strokeWidth: 4, requestedResolution: 1.5, rects: [] });
 
     const opaque = { ...lines, shadow: { ...shadow, opacity: 1 }, strokeWidth: 0 };

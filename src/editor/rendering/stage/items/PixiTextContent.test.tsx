@@ -43,12 +43,25 @@ afterEach(() => {
 });
 
 describe('PixiTextContent', () => {
-  it('draws a plain text as one Pixi text at the zoom times the pixel ratio, wrapped by Pixi', () => {
+  it('draws a plain text as one Pixi text at the zoom times the pixel ratio', () => {
     const { container } = render(show(item, 2, 1.25));
     const texts = propsOf(container, 'pixitext');
     expect(texts).toHaveLength(1);
     expect(texts[0]).toMatchObject({ text: 'Hello', resolution: 2.5 });
-    expect(texts[0].style).toMatchObject({ wordWrap: true, whiteSpace: 'pre' });
+    expect(texts[0].style).toMatchObject({ wordWrap: false, whiteSpace: 'pre' });
+  });
+
+  // One line breaker: Pixi is given the lines `wrapText` breaks the text into
+  // (which the measured height and SVG export use), and wraps nothing itself;
+  // centred lines are placed inside the box by the text's place, on whole texels.
+  it("hands Pixi the text broken into our line breaker's lines, and centres them in the box", () => {
+    // The fake font: 0.6 of the size per character, so 30 px a word of five at 10 px.
+    const narrow = { ...item, text: 'aaaaa bbbbb ccccc', fontSize: 10, width: 76, height: 60, align: 'center' as const };
+    const padded = { ...narrow, padding: { top: 0, right: 0, bottom: 0, left: 0 } };
+    const [text] = propsOf(render(show(padded)).container, 'pixitext');
+    expect(text.text).toBe(['aaaaa bbbbb', 'ccccc'].join(String.fromCharCode(10)));
+    // The widest line (66 px) centred in 76: 5 px in.
+    expect(text.x).toBe(5);
   });
 
   it('draws an outlined text with a shadow as shadow, outline and fill, the lowest first', () => {

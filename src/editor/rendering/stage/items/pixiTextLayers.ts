@@ -2,22 +2,24 @@
  * The Pixi texts that draw a text item: their text, style, place and
  * resolution, worked out from the item (`PixiTextContent` shows them).
  */
+import { CanvasTextMetrics, TextStyle } from 'pixi.js';
 import type { FillGradient } from 'pixi.js';
 
 import type { TextCanvasItem } from '../../../document/documentTypes';
 import type { RichTextRun } from '../../../document/richText';
 import { shadowPaintOf } from '../../../color/shadowPaint';
-import { drawnText, textFontFamilies } from '../../../fonts/emojiFallback';
+import { textFontFamilies } from '../../../fonts/emojiFallback';
 import { getDrawnFontItem, getRenderableCombinedFontStyle } from '../../../fonts/fontStyles';
 import { clampRasterResolution, getMaxTextureSize } from '../../../geometry/rasterCaps';
 import { getRenderBox } from '../../../geometry/renderBox';
+import { canvasTextMeasure } from '../../../text/canvasTextMeasurer';
 import { measureFirstBaseline, snapOffsetToTexels } from '../../../text/textBaseline';
 import { textDecorationRects } from '../../../text/textDecoration';
 import type { TextDecorationRect } from '../../../text/textDecoration';
 import { measureTextTop } from '../../../text/textHeight';
 import { snapPaddingToTexels } from '../../../text/textInkOverhang';
-import { alignedLineLeft, textBlockTop } from '../../../text/textLineBreaking';
-import { layoutRichTextRuns, richTextRunItem } from '../../../text/textMeasurement';
+import { alignedLineLeft, textBlockTop, withoutTrailingSpaces } from '../../../text/textLineBreaking';
+import { layoutRichTextRuns, richTextRunItem, wrapText } from '../../../text/textMeasurement';
 import { strokedTextPlacement, TEXT_STROKE_JOIN, textStrokeOf } from '../../../text/textStroke';
 import type { TextStrokePaint } from '../../../text/textStroke';
 import type { RichTextShadowInput, ShadowCaster } from './richTextShadow';
@@ -107,16 +109,26 @@ function pixiStrokeOf(
   };
 }
 
-/** The style of a text item without tags, wrapped by Pixi in the item's box: no paint, stroke or shadow. */
+/** The style of a text item without tags (`plainText`'s lines, not wrapped again): no paint, stroke or shadow. */
 function plainTextStyle(item: TextCanvasItem) {
-  const renderBox = getRenderBox(item);
-  return {
-    ...pixiFontStyleOf(item),
-    wordWrap: true,
-    wordWrapWidth: Math.max(1, renderBox.width - item.padding.left - item.padding.right),
-    align: item.align as 'left' | 'center' | 'right',
-    whiteSpace: 'pre' as const,
-  };
+  return { ...pixiFontStyleOf(item), wordWrap: false, align: item.align as 'left' | 'center' | 'right', whiteSpace: 'pre' as const };
+}
+
+/**
+ * A text item without tags as Pixi is given it: broken into lines by our line
+ * breaker (`wrapText`, which the measured height and SVG export use too), each
+ * without the spaces it ends in, so Pixi's own wrapping is used nowhere. Pixi
+ * aligns the lines inside the widest; `shift` puts that inside the item's box
+ * (from its padding, in px; whoever draws it rounds it to whole texels).
+ */
+function plainText(item: TextCanvasItem): { text: string; shift: number } {
+  const contentWidth = Math.max(1, getRenderBox(item).width - item.padding.left - item.padding.right);
+  const measure = canvasTextMeasure();
+  const widths = (token: string) => ({ advance: measure.measureWidth(item, token), ink: measure.measureInkWidth(item, token) });
+  const lines = wrapText(item, contentWidth, widths).lines.map((tokens) => withoutTrailingSpaces(tokens.join('')));
+  const text = lines.join('\n');
+  const widest = CanvasTextMetrics.measureText(text || ' ', new TextStyle(plainTextStyle(item))).maxLineWidth;
+  return { text, shift: alignedLineLeft(item, Math.max(contentWidth, widest), widest) - item.padding.left };
 }
 
 /** The drop shadow of a text item where it is see-through, and so cast as one image. */
@@ -140,10 +152,11 @@ export function plainTextShadow(
   if (!shadow) return null;
   const stroke = textStrokeOf(item);
   const style = { ...plainTextStyle(item), ...(stroke ? { stroke: pixiStrokeOf(stroke) } : {}) };
+  const { text, shift } = plainText(item);
   const caster = {
-    text: drawnText(item.text),
+    text,
     style,
-    left: item.padding.left,
+    left: item.padding.left + shift,
     lineTop: measureTextTop(item, getRenderBox(item)),
     baselineShift: measureTextBaselineShift(item, style),
   };
@@ -197,7 +210,7 @@ export function buildTextLayers(item: TextCanvasItem, requestedResolution: numbe
   // length of the shadow's offset, to the right and downwards). `padding` adds
   // room on all four sides and Pixi shifts the quad back by as much, so the
   // text itself stays where it is.
-  const text = drawnText(item.text);
+  const { text, shift } = plainText(item);
   const inkRoom = measureTextRasterPadding(text, layoutStyle);
   const strokeRoom = strokeStyle ? measureTextRasterPadding(text, strokeStyle) : 0;
   const shadowRoom = shadowStyle ? measureTextRasterPadding(text, shadowStyle) : 0;
@@ -222,8 +235,9 @@ export function buildTextLayers(item: TextCanvasItem, requestedResolution: numbe
   // Pixi draws the first baseline where the ink of accented capitals puts it;
   // the layer wants its capitals centred in the line box (see `textBaseline`).
   // The whole text is moved by the difference, in whole texels so that the
-  // texture is still shown texel for texel.
-  const textX = item.padding.left;
+  // texture is still shown texel for texel. So is the block of centred and
+  // right-aligned lines: by up to half a texel from where it would be.
+  const textX = item.padding.left + snapOffsetToTexels(shift, resolution);
   textY += snapOffsetToTexels(measureTextBaselineShift(item, baseStyle), resolution);
 
   // The gradient runs across the item's box, which starts this far into the
