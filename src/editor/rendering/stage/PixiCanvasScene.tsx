@@ -434,11 +434,13 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
 
 /**
  * Notes, from inside the scene's own renderer, that the scene has drawn
- * `document`: an export waits for it (B45). The export needs two things: the
- * scene holding the document, and the loads that document starts (image
- * loads, faked-bold outline reads) under way, so that its next waits
- * (`imagesSettled`, `fontOutlinesSettled`) see them. Those loads start in the
- * items' passive effects (`useLoadedImage`'s subscription,
+ * `document`, with the font registry's version and the version of the
+ * contours read that it drew with (B47): an export waits for it (B45). The
+ * note follows both versions itself (`useNoteDrawnDocument`). The export
+ * needs two things: the scene holding the document, and the loads that
+ * document starts (image loads, faked-bold outline reads) under way, so that
+ * its next waits (`imagesSettled`, `fontOutlinesSettled`) see them. Those
+ * loads start in the items' passive effects (`useLoadedImage`'s subscription,
  * `requestFontOutlines`), and after a commit at default priority React may
  * run passive effects in a later task than layout effects. So the note is a
  * passive effect too, and this is the scene's last child, so its effect runs
