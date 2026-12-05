@@ -211,12 +211,14 @@ function selectAll(initialItems: CanvasItem[]) {
     const derived = buildStageDerivedState({
       activeTool: 'select',
       canvasBounds: STAGE,
-      renderedGroupBounds: getSelectionRenderBounds(rendered()),
-      renderedSelectedItems: rendered(),
-      renderedSelectionFrame: selectionFrame(),
-      selectedRenderedItem: null,
-      cropMode: null,
-      session,
+      view: {
+        renderedGroupBounds: getSelectionRenderBounds(rendered()),
+        renderedSelectedItems: rendered(),
+        renderedSelectionFrame: selectionFrame(),
+        selectedRenderedItem: null,
+        cropMode: null,
+        session,
+      },
       zoom: ZOOM,
       viewport,
     });

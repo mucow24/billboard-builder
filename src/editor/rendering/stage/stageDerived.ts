@@ -53,9 +53,8 @@ function getGroupOverlayFrame(params: {
   );
 }
 
-export function buildStageDerivedState(params: {
-  activeTool?: string;
-  canvasBounds: { x: number; y: number; width: number; height: number };
+/** What the stage's derived state reads of the gesture machine's view (stageView.ts's StageView). */
+export interface DerivedStageView {
   renderedGroupBounds: { x: number; y: number; width: number; height: number } | null;
   renderedSelectedItems: CanvasItem[];
   renderedSelectionFrame: {
@@ -70,17 +69,24 @@ export function buildStageDerivedState(params: {
   hideTransformHandles?: boolean;
   cropMode: CropMode | null;
   session: InteractionSession | null;
+}
+
+export function buildStageDerivedState(params: {
+  activeTool?: string;
+  canvasBounds: { x: number; y: number; width: number; height: number };
+  view: DerivedStageView;
   zoom: number;
   viewport: StageViewportAdapter;
 }) {
-  const { cropMode } = params;
+  const { view } = params;
+  const { cropMode } = view;
   const overlayMetrics = getCanvasOverlayMetrics(params.zoom);
   const groupOverlayFrame = getGroupOverlayFrame({
-    renderedGroupBounds: params.renderedGroupBounds,
-    renderedSelectionFrame: params.renderedSelectionFrame,
-    session: params.session,
+    renderedGroupBounds: view.renderedGroupBounds,
+    renderedSelectionFrame: view.renderedSelectionFrame,
+    session: view.session,
   });
-  const hideTransformHandles = params.hideTransformHandles ?? false;
+  const hideTransformHandles = view.hideTransformHandles ?? false;
   const groupHandlePoints = groupOverlayFrame && !hideTransformHandles
     ? handlePointsForBox(getGroupTransformBox(groupOverlayFrame), overlayMetrics.rotateHandleOffset)
     : null;
@@ -137,6 +143,6 @@ export function buildStageDerivedState(params: {
     groupHandleViewportPoints,
     groupOverlayFrame,
     groupRotaterViewportPoint,
-    showGroupSelection: params.renderedSelectedItems.length > 1 && params.activeTool === 'select',
+    showGroupSelection: view.renderedSelectedItems.length > 1 && params.activeTool === 'select',
   };
 }

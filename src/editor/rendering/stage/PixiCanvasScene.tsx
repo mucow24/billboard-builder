@@ -5,15 +5,12 @@ import type { FederatedPointerEvent, FederatedWheelEvent, Container as PixiConta
 
 import type {
   CanvasTool,
-  GuideLine,
   ProjectDocument,
 } from '../../document/documentTypes';
 import { localToStage, type Point } from '../../geometry/transform2d';
 import type { ScenePress } from '../interaction/gestureTypes';
-import type { InteractionSession } from '../interaction/interactionSession';
-import type { RenderableCanvasItem } from '../interaction/renderAdapter';
 import type { StageHandle } from '../interaction/stageTypes';
-import type { CropMode } from '../interaction/cropDrag';
+import type { StageView } from '../interaction/stageView';
 import { createStageHandle } from './stageHandle';
 
 import { PixiImageCropContent, PixiImageCropOverlay } from './overlays/PixiImageCropOverlay';
@@ -46,13 +43,13 @@ interface PixiCanvasSceneProps {
   /** Optional callback fired once Pixi `<Application>` has finished init. */
   onRendererReady?: () => void;
   selectedPolygonVertexIndex: number | null;
-  cropMode: CropMode | null;
+  /** The gesture machine's view: the items as drawn, the session, crop mode and the guides. */
+  view: StageView;
   document: ProjectDocument;
   groupOverlayFrame: {
     bounds: { x: number; y: number; width: number; height: number };
     rotation: number;
   } | null;
-  guides: GuideLine[];
   /** Outline of what a click at the pointer would select, or null for none. */
   hoverOutline: HoverOutline | null;
   onItemHoverChange: (itemId: string, hovering: boolean, pointerTarget?: EventTarget | null) => void;
@@ -65,14 +62,8 @@ interface PixiCanvasSceneProps {
   onStageMouseLeave: () => void;
   /** A wheel over the stage: the browser's event and Pixi's viewport point. */
   onStageWheel: (nativeEvent: WheelEvent, viewportPoint: Point) => void;
-  renderedItems: RenderableCanvasItem[];
-  renderedSelectedItems: RenderableCanvasItem[];
-  selectedRenderedItem: RenderableCanvasItem | null;
-  /** Draw the selection as outlines only: it is locked, or a marquee is still selecting it. */
-  hideTransformHandles: boolean;
   /** Blur and darken the items outside the canvas (canvas focus). */
   showFocusVeil?: boolean;
-  session: InteractionSession | null;
   showGroupSelection: boolean;
   size: { width: number; height: number };
   spacebarHeld: boolean;
@@ -90,20 +81,14 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
       activeTool,
       onRendererReady,
       selectedPolygonVertexIndex,
-      cropMode,
+      view,
       document: doc,
       groupOverlayFrame,
-      guides,
       hoverOutline,
       onItemHoverChange,
       onPress,
       onStageMouseLeave,
       onStageWheel,
-      renderedItems,
-      renderedSelectedItems,
-      selectedRenderedItem,
-      hideTransformHandles,
-      session,
       showFocusVeil = false,
       showGroupSelection,
       size,
@@ -115,6 +100,7 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
     },
     ref,
   ) {
+    const { cropMode, guides, renderedItems, renderedSelectedItems, selectedRenderedItem, hideTransformHandles, session } = view;
     const appRef = useRef<ApplicationRef>(null);
     const exportContainerRef = useRef<PixiContainer>(null);
     const [rendererReady, setRendererReady] = useState(false);

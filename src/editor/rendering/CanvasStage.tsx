@@ -152,19 +152,7 @@ export function CanvasStage({
     run,
   });
 
-  const {
-    cropMode,
-    guides,
-    renderedGroupBounds,
-    renderedSelectionFrame,
-    renderedItems,
-    renderedSelectedItems,
-    selectedRenderedItem,
-    session,
-    hideTransformHandles,
-    panning,
-    zoomBox,
-  } = view;
+  const { cropMode, renderedItems, renderedSelectedItems, selectedRenderedItem, session, panning, zoomBox } = view;
 
   // A drag, resize, rotate or marquee, or a crop drag, commits what it
   // started from when it ends: an undo in the middle of it would be written
@@ -199,7 +187,6 @@ export function CanvasStage({
   // The zoom that text, SVG images and generators are rasterised for.
   const rasterZoom = useSettledZoom(viewport.zoom);
 
-  const previewItem = session && 'previewItem' in session ? session.previewItem : null;
   const canvasBounds = { x: 0, y: 0, width: document.canvas.width, height: document.canvas.height };
   const {
     cropFullImageHandleViewportPoints,
@@ -212,13 +199,7 @@ export function CanvasStage({
   } = buildStageDerivedState({
     activeTool,
     canvasBounds,
-    renderedGroupBounds,
-    renderedSelectedItems,
-    renderedSelectionFrame,
-    selectedRenderedItem,
-    hideTransformHandles,
-    session,
-    cropMode,
+    view,
     zoom: viewport.zoom,
     viewport,
   });
@@ -278,21 +259,15 @@ export function CanvasStage({
         onRendererReady={() => setRendererReady(true)}
         exposeExportCapture={exposeExportCapture}
         selectedPolygonVertexIndex={selectedPolygonVertexIndex}
-        cropMode={cropMode}
+        view={view}
         document={document}
         groupOverlayFrame={groupOverlayFrame}
-        guides={guides}
         hoverOutline={hoverOutline}
         rasterZoom={rasterZoom}
         onItemHoverChange={handleItemHoverChange}
         onPress={sceneHandlers.press}
         onStageMouseLeave={handleStageMouseLeave}
         onStageWheel={sceneHandlers.onStageWheel}
-        renderedItems={renderedItems}
-        renderedSelectedItems={renderedSelectedItems}
-        selectedRenderedItem={selectedRenderedItem}
-        hideTransformHandles={hideTransformHandles}
-        session={session}
         showFocusVeil={showExportBoundsCue}
         showGroupSelection={showGroupSelection}
         size={viewport.viewportSize}
@@ -315,23 +290,15 @@ export function CanvasStage({
             cropFullImageHandleViewportPoints={cropFullImageHandleViewportPoints}
             cropFullImageRotaterViewportPoint={cropFullImageRotaterViewportPoint}
             cropHandleViewportPoints={cropHandleViewportPoints}
-            cropMode={cropMode}
             groupHandleViewportPoints={groupHandleViewportPoints}
             groupOverlayFrame={groupOverlayFrame}
             groupRotaterViewportPoint={groupRotaterViewportPoint}
-            guideCount={guides.length}
-            lastDrilldownSource={view.drilldownSource}
             pan={viewport.pan}
-            previewItem={previewItem}
             rasterZoom={rasterZoom}
-            renderedItems={renderedItems}
-            renderedSelectedItems={renderedSelectedItems}
             rendererReady={rendererReady}
-            selectedDocumentItem={view.selectedDocumentItem}
             selectedNodeIds={selectedNodeIds}
-            session={session}
             stageRef={stageRef}
-            subgroupOutlineFrames={view.subgroupOutlineFrames}
+            view={view}
             viewportSize={viewport.viewportSize}
             zoom={viewport.zoom}
           />
