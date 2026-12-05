@@ -674,6 +674,32 @@ describe('useCanvasInteraction: listeners and event sources', () => {
     expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 240, y: 120 }));
   });
 
+  // Review item 2: a second pointer's press that step ignores (a touch on the
+  // canvas during a mouse drag) does not take the drag over.
+  it('keeps a drag the pressing pointer\'s through a second pointer\'s press (D-P)', () => {
+    const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
+    const params = createHookParams({ document: createDocument([rect]), selectedNodeIds: [rect.id], stageRef: bigStage().ref });
+    const { result } = renderHook(() => useHookOn(params));
+    const pointerEvent = (type: string, pointerId: number, buttons: number, x: number) =>
+      new PointerEvent(type, { clientX: x, clientY: 140, button: 0, buttons, pointerId, isPrimary: pointerId === 7 });
+    act(() => {
+      result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, pointerEvent('pointerdown', 7, 1, 220), { x: 220, y: 140 });
+    });
+    act(() => {
+      window.dispatchEvent(pointerEvent('pointermove', 7, 1, 260));
+    });
+    act(() => {
+      result.current.press({ kind: 'canvas', surface: true }, pointerEvent('pointerdown', 8, 1, 600), { x: 600, y: 140 });
+    });
+    expect(result.current.view.session?.kind).toBe('drag');
+
+    act(() => {
+      window.dispatchEvent(pointerEvent('pointerup', 7, 0, 260));
+    });
+    expect(result.current.view.session).toBeNull();
+    expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 240, y: 120 }));
+  });
+
   // B9's context menu: a right button pressed during a gesture opens no menu
   // on the canvas, whenever the browser sends it; with no gesture under way
   // the menu opens as always.

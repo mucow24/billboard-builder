@@ -115,10 +115,7 @@ export function useCanvasInteraction({
   const press = useCallback((target: PressTarget, nativeEvent: MouseEvent, viewportPoint: Point) => {
     const ctx = inputsRef.current?.ctx;
     if (!ctx) return;
-    pointerRef.current.buttons = nativeEvent.buttons;
-    // The pressing pointer (D-P): Pixi hands the pointerdown itself.
-    const pressing = 'pointerId' in nativeEvent && typeof nativeEvent.pointerId === 'number' ? nativeEvent.pointerId : null;
-    pointerRef.current.own = { bit: buttonBit(nativeEvent.button), pointer: pressing };
+    const before = read().gesture;
     dispatch({
       type: 'press',
       target,
@@ -128,6 +125,14 @@ export function useCanvasInteraction({
       newItemId: crypto.randomUUID(),
       serial: pointerRef.current.serial,
     });
+    // The pressing pointer (D-P), Pixi handing the pointerdown itself, and
+    // its buttons: only a press that is the gesture's, so a second pointer's
+    // press step ignores during a drag does not take the drag over.
+    if (before.kind === 'idle' || read().gesture !== before) {
+      const pressing = 'pointerId' in nativeEvent && typeof nativeEvent.pointerId === 'number' ? nativeEvent.pointerId : null;
+      pointerRef.current.buttons = nativeEvent.buttons;
+      pointerRef.current.own = { bit: buttonBit(nativeEvent.button), pointer: pressing };
+    }
     // A pan keeps the browser's own middle-button scrolling away.
     if (read().gesture.kind === 'pan') {
       nativeEvent.preventDefault();
