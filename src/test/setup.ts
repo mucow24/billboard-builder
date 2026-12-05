@@ -8,6 +8,7 @@ import { afterEach, vi } from 'vitest';
 
 import { resetFontRegistry } from '../editor/fonts/fontRegistry';
 import { setEscapeStackOpen } from '../editor/input/escapeStackOpen';
+import { markRendererStarted } from '../editor/rendering/rendererStarted';
 import { resetShellStore } from '../editor/ui/shellStore';
 import { FakeCanvasRenderingContext2D, fakeGetContext } from './fakeCanvasContext';
 import { FakeLockManager } from './fakeWebLocks';
@@ -203,6 +204,11 @@ vi.mock(import('@pixi/react'), async (importOriginal) => {
   const { Application } = await import('./pixiReactStub');
   return { ...actual, Application: Application as unknown as typeof actual.Application };
 });
+
+// The stub never starts a renderer, so it never calls `onInit`. Startup holds
+// the background fonts back until a renderer has started (at most
+// RENDERER_WAIT_MS): in tests they go at once, as they did before.
+markRendererStarted();
 
 // Filter known-harmless React warnings caused by the stub Application.
 // Production uses @pixi/react v8's lowercase JSX (<pixiContainer>, etc.), which

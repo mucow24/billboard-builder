@@ -4,13 +4,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetAppStatus, useAppStatus } from './appStatus';
 import * as library from './documentLibrary';
 import { answerLeaveRequest, nameForCopy, startDocumentLibrary } from './documentLibrary';
-import { useDocumentLibrarySession, type LeaveChoice, type LeaveRequest } from './documentLibrarySession';
+import {
+  resetDocumentLibrarySession,
+  useDocumentLibrarySession,
+  type LeaveChoice,
+  type LeaveRequest,
+} from './documentLibrarySession';
 import { hasUnsavedChanges } from '../document/documentComparison';
 import {
   createDefaultProjectDocument,
   createRectangleItem,
+  createTextItem,
   DEFAULT_CANVAS_NAME,
 } from '../document/documentDefaults';
+import type { UploadedFont } from '../document/documentTypes';
 import { selectCanUndo } from '../core/selectors';
 import { collectLeafItems } from '../document/sceneGraph';
 import { defaultCanvasPersistenceService } from '../persistence/canvasPersistenceService';
@@ -37,7 +44,11 @@ const confirmLeave = vi.fn<(request: LeaveRequest) => Promise<LeaveChoice>>(asyn
 /** What the library shows of itself: the session store, and whether the document in the editor differs from its saved version. */
 function libraryState() {
   const session = useDocumentLibrarySession.getState();
-  const unsaved = hasUnsavedChanges(editorDocument(), session.savedDocument);
+  const unsaved = hasUnsavedChanges(
+    editorDocument(),
+    session.savedDocument,
+    useEditorStore.getState().editor.session.availableFonts,
+  );
   return {
     documentId: session.currentId,
     entries: session.entries,
@@ -256,6 +267,78 @@ describe('documentLibrary', () => {
       expect(errorMessage()).toEqual(
         'Failed to save "Poster" to the library: disk full',
       );
+    });
+
+    // Decision 22: the browser is asked to keep the site's storage once, after
+    // the first save that worked, and nothing of ours is shown. Chromium
+    // decides silently; Firefox asks the user, who has just chosen to keep
+    // something.
+    describe('asking the browser to keep the storage', () => {
+      const persist = vi.fn(async () => true);
+
+      beforeEach(() => {
+        persist.mockClear();
+        Object.defineProperty(navigator, 'storage', { value: { persist }, configurable: true });
+      });
+
+      afterEach(() => {
+        Reflect.deleteProperty(navigator, 'storage');
+      });
+
+      it('asks once, after the first save that worked', async () => {
+        const { result } = libraryHarness();
+        addRectangle('first');
+        vi.spyOn(defaultDocumentLibraryService, 'save').mockRejectedValueOnce(new Error('disk full'));
+
+        expect(await save(result)).toBe(false);
+        expect(persist).not.toHaveBeenCalled();
+
+        expect(await save(result)).toBe(true);
+        expect(persist).toHaveBeenCalledTimes(1);
+
+        addRectangle('second');
+        expect(await save(result)).toBe(true);
+        expect(persist).toHaveBeenCalledTimes(1);
+      });
+
+      it('saves as before where the browser has no such request, or turns it down', async () => {
+        const { result } = libraryHarness();
+        persist.mockRejectedValueOnce(new Error('not allowed'));
+        addRectangle('first');
+
+        expect(await save(result)).toBe(true);
+        expect(persist).toHaveBeenCalledTimes(1);
+        expect(errorMessage()).toBeNull();
+
+        Reflect.deleteProperty(navigator, 'storage');
+        resetDocumentLibrarySession();
+        addRectangle('second');
+        expect(await save(result)).toBe(true);
+        expect(result.current.state.hasUnsavedChanges).toBe(false);
+      });
+
+      // A conforming `persist()` cannot throw (WebIDL turns that into a
+      // rejected promise), but a shim can, or return no promise at all.
+      it('saves as before where the request throws at once, or returns no promise', async () => {
+        const { result } = libraryHarness();
+        persist.mockImplementationOnce(() => {
+          throw new Error('not a conforming persist()');
+        });
+        addRectangle('first');
+
+        expect(await save(result)).toBe(true);
+        expect(persist).toHaveBeenCalledTimes(1);
+        expect(errorMessage()).toBeNull();
+        expect(result.current.state.hasUnsavedChanges).toBe(false);
+
+        resetDocumentLibrarySession();
+        persist.mockImplementationOnce(() => true as unknown as Promise<boolean>);
+        addRectangle('second');
+        expect(await save(result)).toBe(true);
+        expect(persist).toHaveBeenCalledTimes(2);
+        expect(errorMessage()).toBeNull();
+        expect(result.current.state.hasUnsavedChanges).toBe(false);
+      });
     });
 
     it('is busy while the save is under way and ignores a second request meanwhile', async () => {
@@ -563,6 +646,47 @@ describe('documentLibrary', () => {
 
       expect(confirmLeave).not.toHaveBeenCalled();
       expect(itemIds()).toEqual([]);
+    });
+
+    // B20: once the fonts are in, the editor corrects the references of bold
+    // Barlow text saved with a stale Barlow Black one (B4). That is no edit of
+    // the user's, so leaving asks nothing.
+    it('does not ask when only the font references the editor corrected differ', async () => {
+      const { result } = libraryHarness();
+      const font = (family: string, sourceName: string, weight: '400' | '700' = '400'): UploadedFont => ({
+        family,
+        sourceName,
+        weight,
+        style: 'normal',
+        kind: 'bundled',
+      });
+      const barlow = font('Barlow', 'Barlow-Regular.ttf');
+      const black = font('Barlow Black', 'Barlow-Black.ttf');
+      act(() => {
+        useEditorStore.getState().dispatch({
+          type: 'load_document',
+          document: {
+            ...createDefaultProjectDocument(),
+            nodes: [createTextItem({ id: 'text', fontFamily: 'Barlow', fontWeight: 'bold' })],
+            fonts: [barlow, black].map(({ family, sourceName, kind }) => ({ family, sourceName, kind })),
+          },
+        });
+      });
+      await save(result);
+
+      act(() => {
+        useEditorStore.getState().dispatch({
+          type: 'set_available_fonts',
+          fonts: [barlow, font('Barlow', 'Barlow-Bold.ttf', '700'), black],
+        });
+      });
+      expect(editorDocument().fonts.map((reference) => reference.family)).toEqual(['Barlow']);
+      expect(result.current.state.hasUnsavedChanges).toBe(false);
+
+      await act(async () => {
+        await result.current.actions.newDocument();
+      });
+      expect(confirmLeave).not.toHaveBeenCalled();
     });
 
     it('drops the changes on Discard and leaves the saved version as it was', async () => {

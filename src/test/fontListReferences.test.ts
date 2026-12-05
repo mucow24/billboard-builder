@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { reduceEditorState } from '../editor/core/editorReducer';
 import { createDefaultEditorState, type EditorState } from '../editor/core/editorState';
-import { createTextItem } from '../editor/document/documentDefaults';
+import { createDefaultProjectDocument, createTextItem } from '../editor/document/documentDefaults';
 import type { DocumentFontReference, UploadedFont } from '../editor/document/documentTypes';
 import { loadBundledFonts } from '../editor/fonts/browserFontLoader';
 import { parseFontSourceName } from '../editor/fonts/fontModel';
@@ -98,32 +98,96 @@ describe('the font list from the registry', () => {
     expect(byLoadOrder[0]).toMatchSnapshot();
   }, 30_000);
 
-  // Recorded, not fixed (a bug): bold text is referenced to the heavier weight
-  // of its typeface registered when it is reconciled, and references are only
-  // added, so the order families load in can leave a reference to a weight the
-  // text is not drawn in. If Barlow Black loads before Barlow, bold Barlow text
-  // keeps a reference to Barlow Black, which the document saves, though once
-  // both are in it is drawn with Barlow's Bold file either way. This test
-  // turns red once that is fixed: then make it a plain test.
-  it.fails('gives bold text the same references whichever weights of its typeface load first', () => {
+  describe('bold text', () => {
     const file = (name: string): UploadedFont => ({ ...parseFontSourceName(name), kind: 'bundled' });
-    // The family Barlow (Regular and its 700, Bold) loads as one group, Barlow Black as another.
+    const reference = ({ family, sourceName, kind }: UploadedFont): DocumentFontReference => ({
+      family,
+      sourceName,
+      kind,
+    });
+    // Each family loads as one group: Barlow is its Regular and its 700 (Bold),
+    // the heavier weights are families of their own.
     const barlow = [file('Barlow-Regular.ttf'), file('Barlow-Bold.ttf')];
+    const extraBold = [file('Barlow-Extrabold.ttf')];
     const black = [file('Barlow-Black.ttf')];
 
-    function loadInOrder(groups: UploadedFont[][]): DocumentFontReference[] {
-      let state = reduceEditorState(createDefaultEditorState(), {
-        type: 'insert_nodes',
-        nodes: [createTextItem({ id: 'text', fontFamily: 'Barlow', fontWeight: 'bold' })],
-      });
+    /** `state` after `groups` load one after another into an empty registry, as on a new page. */
+    function loadInOrder(state: EditorState, groups: UploadedFont[][]): EditorState {
       resetFontRegistry();
       for (const group of groups) {
         group.forEach(listAvailableFont);
         state = reduceEditorState(state, { type: 'set_available_fonts', fonts: fontList() });
       }
-      return state.document.fonts;
+      return state;
     }
 
-    expect(loadInOrder([black, barlow])).toEqual(loadInOrder([barlow, black]));
+    function withBoldText(fontFamily: string): EditorState {
+      return reduceEditorState(createDefaultEditorState(), {
+        type: 'insert_nodes',
+        nodes: [createTextItem({ id: 'text', fontFamily, fontWeight: 'bold' })],
+      });
+    }
+
+    /** A saved document with one bold text in `fontFamily` and the references `fonts`, opened. */
+    function opened(fontFamily: string, fonts: DocumentFontReference[]): EditorState {
+      return reduceEditorState(createDefaultEditorState(), {
+        type: 'load_document',
+        document: {
+          ...createDefaultProjectDocument(),
+          nodes: [createTextItem({ id: 'text', fontFamily, fontWeight: 'bold' })],
+          fonts,
+        },
+      });
+    }
+
+    afterEach(() => {
+      resetFontRegistry();
+    });
+
+    // Bold Barlow is drawn with Barlow's Bold file, the 700 face of the family
+    // Barlow, so Barlow is its only reference. A heavier weight that loaded
+    // first used to keep the reference it got while it was the heaviest one in.
+    it.each([
+      ['Barlow, Extrabold, Black', [barlow, extraBold, black]],
+      ['Barlow, Black, Extrabold', [barlow, black, extraBold]],
+      ['Extrabold, Barlow, Black', [extraBold, barlow, black]],
+      ['Extrabold, Black, Barlow', [extraBold, black, barlow]],
+      ['Black, Barlow, Extrabold', [black, barlow, extraBold]],
+      ['Black, Extrabold, Barlow', [black, extraBold, barlow]],
+    ])('references the weight it is drawn in when the weights load in the order %s', (_order, groups) => {
+      expect(loadInOrder(withBoldText('Barlow'), groups).document.fonts).toEqual([reference(barlow[0])]);
+    });
+
+    it('drops the reference a saved document holds to a weight its bold is not drawn in', () => {
+      const state = loadInOrder(opened('Barlow', [reference(barlow[0]), reference(black[0])]), [barlow, black]);
+
+      expect(state.document.fonts).toEqual([reference(barlow[0])]);
+    });
+
+    // While the fonts load, a reference to a weight that is not in yet stays,
+    // so the document does not change back and forth on the way.
+    it('keeps the reference to the weight bold text is drawn in while that weight has not loaded', () => {
+      const light = file('Barlow-Light.ttf');
+      const semiBold = file('Barlow-Semibold.ttf');
+      const saved = [reference(light), reference(semiBold)];
+
+      const partly = loadInOrder(opened('Barlow Light', saved), [[light], black]);
+      expect(partly.document.fonts).toEqual([...saved, reference(black[0])]);
+
+      const loaded = loadInOrder(opened('Barlow Light', saved), [[light], black, [semiBold]]);
+      expect(loaded.document.fonts).toEqual(saved);
+
+      const savedOrder = opened('Barlow Light', saved);
+      expect(loadInOrder(savedOrder, [[light], [semiBold], black]).document.fonts).toBe(savedOrder.document.fonts);
+    });
+
+    // An uploaded file is kept in storage by the references to it, and is the
+    // user's own: loading fonts never drops one.
+    it('keeps a reference to an uploaded weight its bold is not drawn in', () => {
+      const uploadedBlack: UploadedFont = { ...black[0], kind: 'uploaded' };
+      const saved = [reference(barlow[0]), reference(uploadedBlack)];
+
+      expect(loadInOrder(opened('Barlow', saved), [barlow, [uploadedBlack]]).document.fonts).toEqual(saved);
+    });
   });
 });

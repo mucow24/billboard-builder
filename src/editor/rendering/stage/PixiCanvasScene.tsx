@@ -26,6 +26,7 @@ import type { HoverOutline } from './overlays/hoverOutline';
 import { BACKDROP_SIZE, CANVAS_SURFACE_FILL } from './renderConstants';
 import { useDevicePixelRatio } from './viewport/useDevicePixelRatio';
 import { useFocusVeil } from './filters/useFocusVeil';
+import { markRendererStarted } from '../rendererStarted';
 
 // Register PixiJS components for @pixi/react's JSX.
 extend({ Container, Graphics, Sprite, Text, TilingSprite });
@@ -325,6 +326,7 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
         antialias
         backgroundAlpha={0}
         onInit={() => {
+          markRendererStarted();
           setRendererReady(true);
           onRendererReady?.();
         }}
