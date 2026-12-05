@@ -39,6 +39,7 @@ const pressAt = (ctx: GestureContext, target: PressTarget, point: Point, button:
   mods,
   newItemId: NEW_ITEM_ID,
   serial: 0,
+  pan: ctx.viewport.pan,
 });
 const moveTo = (ctx: GestureContext, point: Point, buttons: number): GestureEvent => ({
   type: 'move',
@@ -71,6 +72,16 @@ describe('step: pan', () => {
     const results = playPure(ctx, [pressAt(ctx, blank, { x: 100, y: 100 }, MIDDLE, NO_MODIFIERS), releaseAt(ctx, { x: 140, y: 160 })], IDLE_STATE);
     expect(effectsOf(results)).toEqual([[], []]);
     expect(last(results).state.gesture).toEqual({ kind: 'idle' });
+  });
+
+  // B40: the press carries the pan as set when the button went down (a wheel
+  // in the same frame sets it before the render that draws it); the context
+  // keeps the pan as drawn, and is never swapped for the press.
+  it('starts a pan from the pan the press carries, not the pan the context draws (B40)', () => {
+    const wheeled = { ...pressAt(ctx, blank, { x: 100, y: 100 }, MIDDLE, NO_MODIFIERS), pan: { x: 50, y: 0 } };
+    const results = playPure(ctx, [wheeled, moveTo(ctx, { x: 110, y: 100 }, 4)], IDLE_STATE);
+    expect(results[0].state.gesture).toEqual({ kind: 'pan', start: { x: 100, y: 100 }, startPan: { x: 50, y: 0 } });
+    expect(effectsOf(results)[1]).toEqual([{ kind: 'set-pan', pan: { x: 60, y: 0 } }]);
   });
 
   it('recovers a stuck pan when a window pointermove arrives with no buttons held', () => {
@@ -288,21 +299,37 @@ describe('step: the first press rule, under each tool', () => {
     expect(panned.effects).toEqual([]);
   });
 
-  // Review item 1: before 4.5 a pan or a zoom box ran in the viewport hook,
-  // outside crop mode, so whatever ended crop mode left it running.
-  describe('a pan or a zoom box runs on when crop mode ends under it', () => {
+  // Review item 1 of PR 279: before 4.5 a pan or a zoom box ran in the
+  // viewport hook, outside crop mode, so whatever ended crop mode left it
+  // running. Changed by "Escape cancels any drag" (Mike 12-04): Escape now
+  // cancels the pan or the zoom box (the pan back where it started) and
+  // leaves crop mode as it is; the picture leaving the document still ends
+  // crop mode under a pan or a zoom box that runs on.
+  describe('a pan or a zoom box runs on when crop mode ends under it; Escape cancels it instead, crop mode staying', () => {
     const picture: ImageCanvasItem = { ...createImageItem({ src: 'data:,', mimeType: 'image/png', originalWidth: 400, originalHeight: 300 }), id: 'picture' };
     const cropping: GestureState = { ...IDLE_STATE, crop: startCropMode(picture) };
     const starts = [
       { name: 'a Space pan', ctx: { ...viewCtx('select', true), document: docOf([picture]) }, target: { kind: 'crop-image' } as PressTarget },
       { name: 'a zoom box', ctx: { ...viewCtx('zoom', false), document: docOf([picture]) }, target: blank },
     ];
-    const ends = [
-      { name: 'Escape', event: escape(false, false), document: docOf([picture]) },
-      { name: 'its picture leaving the document', event: contextChanged, document: docOf([]) },
-    ];
+    const ends = [{ name: 'its picture leaving the document', event: contextChanged, document: docOf([]) }];
 
     for (const start of starts) {
+      it(`cancels ${start.name} on Escape and keeps crop mode`, () => {
+        const [pressed] = playPure(start.ctx, [pressAt(start.ctx, start.target, { x: 400, y: 200 }, 0, NO_MODIFIERS)], cropping);
+        const [ended, moved, released] = playPure(
+          start.ctx,
+          [escape(false, false), moveTo(start.ctx, { x: 600, y: 300 }, 1), releaseAt(start.ctx, { x: 600, y: 300 })],
+          pressed.state,
+        );
+        expect(ended.consumed).toBe(true);
+        expect(ended.state.crop).toBe(cropping.crop);
+        expect(ended.state.gesture).toEqual({ kind: 'idle' });
+        expect(ended.effects).toEqual(pressed.state.gesture.kind === 'pan' ? [{ kind: 'set-pan', pan: { x: 320, y: 40 } }] : []);
+        expect(moved.effects).toEqual([]);
+        expect(released.effects).toEqual([]);
+      });
+
       for (const end of ends) {
         it(`keeps ${start.name} running through ${end.name}`, () => {
           const [pressed] = playPure(start.ctx, [pressAt(start.ctx, start.target, { x: 400, y: 200 }, 0, NO_MODIFIERS)], cropping);
