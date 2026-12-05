@@ -91,14 +91,6 @@ describe('step: a crop drag', () => {
     ]);
   });
 
-  it('writes the preview as the last move left it when the release has no point', () => {
-    const { press } = frameDrag(inCrop());
-    const results = playPure(ctx, [pressFrame(ctx, press), move(ctx, { x: press.x + 10, y: press.y }, CTRL, 1), release(ctx, null, NO_MODIFIERS)], inCrop());
-    expect(rightEdge(last(results).state)).toBeCloseTo(510, 9);
-    expect(last(results).state.crop?.previewItem).toBe(results[1].state.crop?.previewItem);
-    expect(effectsOf(results)[2]).toHaveLength(1);
-  });
-
   it('goes back where it started on a lost release or a cancel, crop mode staying, nothing written', () => {
     for (const lost of [move(ctx, { x: 0, y: 0 }, NO_MODIFIERS, 0), cancel]) {
       const from = inCrop();

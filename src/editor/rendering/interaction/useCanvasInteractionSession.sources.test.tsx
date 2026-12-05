@@ -1,10 +1,9 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { countedPress, doubleClickThroughHook, leftDown } from '../../../test/scenePress';
-import type { StagePointerEvent, StageHandle } from './stageTypes';
+import { countedPress, doubleClickThroughHook, leftDown, mouseDown, NO_KEYS, pointerMove, pointerUp } from '../../../test/scenePress';
+import type { StageHandle } from './stageTypes';
 import { useCanvasInteractionSession } from './useCanvasInteractionSession';
-import { getShapeHandlePoints } from './interactionGeometry';
 import {
   createDefaultProjectDocument,
   createImageItem,
@@ -28,13 +27,12 @@ function makeStageRef() {
     y: 0,
     toJSON: () => ({}),
   } satisfies DOMRect;
+  let hasCanvas = true;
   const handle: StageHandle = {
     getSceneRoot: () => null,
     pickSceneNode: () => null,
     getCanvasElement() {
-      return {
-        getBoundingClientRect: () => bounds,
-      } as unknown as HTMLCanvasElement;
+      return hasCanvas ? ({ getBoundingClientRect: () => bounds } as unknown as HTMLCanvasElement) : null;
     },
     async exportToDataURL() {
       return '';
@@ -51,37 +49,17 @@ function makeStageRef() {
         ...nextBounds,
       };
     },
+    dropCanvas() {
+      hasCanvas = false;
+    },
   };
 }
 
-function makeStageEvent(
-  pointer: { x: number; y: number } | null,
-  name = 'canvas-background',
-  evtOverrides: Partial<MouseEvent> = {},
-): StagePointerEvent {
-  const isCanvasSurface =
-    name === 'canvas-background' ||
-    name === 'canvas-surface' ||
-    name === 'canvas-backdrop';
-  const nativeEvent = {
-    button: 0,
-    buttons: 1,
-    clientX: pointer?.x ?? 0,
-    clientY: pointer?.y ?? 0,
-    ctrlKey: false,
-    shiftKey: false,
-    altKey: false,
-    metaKey: false,
-    timeStamp: 0,
-    detail: 1,
-    ...evtOverrides,
-  } as MouseEvent;
-  return {
-    viewportPointer: pointer,
-    nativeEvent,
-    stopPropagation() {},
-    isCanvasSurface,
-  };
+/** A stage spanning 0 to 1000 on both axes, so the points of a test are on the canvas. */
+function bigStage() {
+  const stageRef = makeStageRef();
+  stageRef.setBounds({ right: 1000, bottom: 1000, width: 1000, height: 1000 });
+  return stageRef;
 }
 
 function createDocument(nodes: CanvasNode[] = []) {
@@ -118,26 +96,28 @@ function createHookParams(overrides?: Partial<ReturnType<typeof createHookParams
   };
 }
 
-// The hook's listeners and event sources, as hook tests beside the gesture
-// machine's table tests (E9 ledger in docs/reviews/progress/pr-13b.md): the
-// wiring the types document's section 6 names (PR 3's window pointerup, blur
-// and pointercancel, the listeners added once, the marquee's first move
-// without a frame, Escape's consumed and inEditableField), and the four
-// inside-stage move-source tests kept until 4.5 removes the second move
-// source. Every other test of the old hook test is a row of a
-// gesture.<topic>.test.ts file, a derived value
+const CTRL = { ...NO_KEYS, ctrlKey: true };
+
+// The hook's listeners and its one event source (4.5, 3b): the window's
+// pointermove, pointerup, pointercancel and blur, the press counter, and
+// Escape (section 6 of the types document; E9 ledger in
+// docs/reviews/progress/pr-13b.md). Every other test of the old hook test is
+// a row of a gesture.<topic>.test.ts file, a derived value
 // (useCanvasInteractionSession.derived.test.tsx), or was deleted.
 describe('useCanvasInteractionSession: listeners and event sources', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
 
-
-  it('adds its window listeners once for a gesture, not again on each render of it', () => {
+  it('adds its listeners once, at mount, and none during a gesture', () => {
     const item = createRectangleItem({ x: 200, y: 120, width: 240, height: 120 });
     const params = createHookParams({ document: createDocument([item]), selectedNodeIds: [item.id] });
-    const { result, rerender } = renderHook(() => useCanvasInteractionSession(params));
     const addListener = vi.spyOn(window, 'addEventListener');
+    const { result, rerender } = renderHook(() => useCanvasInteractionSession(params));
+    const added = (type: string) => addListener.mock.calls.filter(([added]) => added === type).length;
+    expect(added('pointermove')).toBe(1);
+    expect(added('pointerup')).toBe(1);
+    const atMount = addListener.mock.calls.length;
 
     act(() => {
       result.current.press({ kind: 'item', itemId: item.id, nodeId: item.id }, leftDown(), { x: 300, y: 180 });
@@ -145,59 +125,59 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     rerender();
     rerender();
 
-    const added = (type: string) => addListener.mock.calls.filter(([added]) => added === type).length;
-    expect(added('mousemove')).toBe(1);
-    expect(added('pointerup')).toBe(1);
+    expect(addListener.mock.calls.length).toBe(atMount);
+    expect(added('mousemove')).toBe(0);
+    expect(added('mouseup')).toBe(0);
   });
 
-
-  it('ignores window mousemove while the pointer remains inside the stage bounds for stage-owned drags', () => {
-    const stageRef = makeStageRef();
-    stageRef.setBounds({ right: 1000, bottom: 1000, width: 1000, height: 1000 });
-    const item = createRectangleItem({
-      x: 200,
-      y: 120,
-      width: 240,
-      height: 120,
-    });
-    const sibling = createRectangleItem({
-      x: 480,
-      y: 120,
-      width: 240,
-      height: 120,
-    });
-    const params = createHookParams({
-      document: createDocument([item, sibling]),
-      selectedNodeIds: [item.id],
-      stageRef: stageRef.ref,
-    });
+  // The counter is a capture-phase window listener (D2, "Stays"): it numbers
+  // a press before the target the scene listens on reports it. Reported first
+  // and numbered after, the first press would read the number before its own,
+  // and a report with no pointerdown of its own would pair with it.
+  it('numbers a press before the scene reports it', () => {
+    const image = createImageItem({ src: 'data:image/png;base64,AAA', mimeType: 'image/png', originalWidth: 160, originalHeight: 90 });
+    image.id = 'image';
+    const params = createHookParams({ document: createDocument([image]), selectedNodeIds: [image.id] });
     const { result } = renderHook(() => useCanvasInteractionSession(params));
+    const target = { kind: 'item', itemId: image.id, nodeId: image.id } as const;
+    const canvas = window.document.createElement('canvas');
+    window.document.body.append(canvas);
+    const reportPress = () => result.current.press(target, leftDown(), { x: 40, y: 40 });
+    canvas.addEventListener('pointerdown', reportPress);
+    try {
+      act(() => {
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, buttons: 1 }));
+      });
+      act(() => pointerUp({ x: 40, y: 40 }, NO_KEYS));
+      // A report with no press of its own shares the first one's number.
+      act(() => reportPress());
+      act(() => pointerUp({ x: 40, y: 40 }, NO_KEYS));
+      expect(result.current.cropMode).toBeNull();
 
-    act(() => {
-      result.current.press({ kind: 'item', itemId: item.id, nodeId: item.id }, leftDown(), { x: 300, y: 180 });
-    });
-
-    params.onGuidesChange.mockClear();
-
-    act(() => {
-      window.dispatchEvent(
-        new MouseEvent('mousemove', {
-          buttons: 1,
-          clientX: 584,
-          clientY: 180,
-        }),
-      );
-    });
-
-    expect(result.current.session?.kind).toBe('drag');
-    if (result.current.session?.kind !== 'drag') {
-      throw new Error('Expected drag session.');
+      act(() => {
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, buttons: 1 }));
+      });
+      expect(result.current.cropMode).not.toBeNull();
+    } finally {
+      canvas.remove();
     }
-    expect(result.current.session.previewItem).toMatchObject({
-      x: 200,
-      y: 120,
-    });
-    expect(params.onGuidesChange).not.toHaveBeenCalled();
+  });
+
+  // The source follows the pointer while no gesture runs but a press a
+  // double-click may pair with is kept (commit 2's rule): a held move away
+  // from it drops it, so the next press is a press.
+  it('hears a held move with no gesture under way while a press it may pair with is kept', () => {
+    const image = createImageItem({ src: 'data:image/png;base64,AAA', mimeType: 'image/png', originalWidth: 160, originalHeight: 90 });
+    image.id = 'image';
+    const params = createHookParams({ document: createDocument([image]), selectedNodeIds: [image.id], stageRef: bigStage().ref });
+    const { result } = renderHook(() => useCanvasInteractionSession(params));
+    const target = { kind: 'item', itemId: image.id, nodeId: image.id } as const;
+    act(() => countedPress(result.current.press, target, { x: 40, y: 40 }, leftDown()));
+    act(() => pointerUp({ x: 40, y: 40 }, NO_KEYS));
+    expect(result.current.session).toBeNull();
+    act(() => pointerMove({ x: 50, y: 40 }, 1, NO_KEYS));
+    act(() => countedPress(result.current.press, target, { x: 40, y: 40 }, leftDown()));
+    expect(result.current.cropMode).toBeNull();
   });
 
   describe('live marquee selection', () => {
@@ -207,9 +187,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       document: ProjectDocument,
       initialSelection: string[] = [],
     ) {
-      const stageRef = makeStageRef();
-      stageRef.setBounds({ right: 1000, bottom: 1000, width: 1000, height: 1000 });
-      const params = createHookParams({ document, selectedNodeIds: initialSelection, stageRef: stageRef.ref });
+      const params = createHookParams({ document, selectedNodeIds: initialSelection, stageRef: bigStage().ref });
       const hook = renderHook((props) => useCanvasInteractionSession(props), { initialProps: params });
       const setSelection = (selectedNodeIds: string[]) => {
         hook.rerender({ ...params, selectedNodeIds });
@@ -217,15 +195,6 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       params.onSelectNode.mockImplementation((nodeId?: string) => setSelection(nodeId ? [nodeId] : []));
       params.onSelectNodes.mockImplementation((nodeIds: string[]) => setSelection(nodeIds));
       return { ...hook, params };
-    }
-
-    function moveTo(
-      result: { current: ReturnType<typeof useCanvasInteractionSession> },
-      pointer: { x: number; y: number },
-    ) {
-      act(() => {
-        result.current.handleStagePointerMove(makeStageEvent(pointer));
-      });
     }
 
     it('holds the marquee state from the press through its first move, without waiting for a frame', () => {
@@ -243,36 +212,26 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
 
         // The first move selects `first`; the session must already be there
         // so the selection is never drawn with handles under the box.
-        moveTo(result, { x: 150, y: 120 });
+        act(() => pointerMove({ x: 150, y: 120 }, 1, NO_KEYS));
         expect(result.current.session?.kind).toBe('marquee');
         expect(result.current.marqueeInProgress).toBe(true);
         expect(result.current.renderedSelectedItems.map((item) => item.id)).toEqual([first.id]);
 
-        act(() => {
-          result.current.handleStageMouseUp(makeStageEvent({ x: 150, y: 120 }));
-        });
+        act(() => pointerUp({ x: 150, y: 120 }, NO_KEYS));
         expect(result.current.marqueeInProgress).toBe(false);
       } finally {
         vi.stubGlobal('requestAnimationFrame', syncRequestAnimationFrame);
       }
     });
-
   });
 
-  it('applies each move of an overlay-owned drag once, from the stage, while it stays inside the stage', () => {
-    const stageRef = makeStageRef();
-    stageRef.setBounds({ right: 1000, bottom: 1000, width: 1000, height: 1000 });
-    const item = createRectangleItem({
-      x: 200,
-      y: 120,
-      width: 120,
-      height: 80,
-    });
-    const params = createHookParams({
-      document: createDocument([item]),
-      selectedNodeIds: [item.id],
-      stageRef: stageRef.ref,
-    });
+  // Where today's sources gave whole pixels the one source floors, as
+  // Chromium floors a mouse event's coordinates: off the canvas (the window's
+  // mousemove carried those moves) and in a crop drag; on the canvas a move
+  // keeps the pointer's fractions (Pixi's move carried those).
+  it('takes a move on the canvas at the pointer\'s fractions, and off the canvas at whole pixels', () => {
+    const item = createRectangleItem({ x: 200, y: 120, width: 120, height: 80 });
+    const params = createHookParams({ document: createDocument([item]), selectedNodeIds: [item.id], stageRef: bigStage().ref });
     const { result } = renderHook(() => useCanvasInteractionSession(params));
     const previewItem = () => {
       if (result.current.session?.kind !== 'drag') {
@@ -284,66 +243,12 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     act(() => {
       result.current.press({ kind: 'item', itemId: item.id, nodeId: item.id }, leftDown(), { x: 220, y: 140 });
     });
-    // A browser follows each pointer move with a mouse move at whole-pixel
-    // coordinates. Only the stage's precise move may count.
-    act(() => {
-      result.current.handleStagePointerMove(makeStageEvent({ x: 320.4, y: 160.6 }, 'canvas-background', { ctrlKey: true }));
-    });
-    act(() => {
-      window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 320, clientY: 161, ctrlKey: true }));
-    });
+    act(() => pointerMove({ x: 320.4, y: 160.6 }, 1, CTRL));
     expect(previewItem().x).toBeCloseTo(300.4, 6);
     expect(previewItem().y).toBeCloseTo(140.6, 6);
 
-    // Outside the stage, where the stage sees nothing, the window still
-    // carries the drag.
-    act(() => {
-      window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 1100, clientY: 160, ctrlKey: true }));
-    });
+    act(() => pointerMove({ x: 1100.7, y: 160.6 }, 1, CTRL));
     expect(previewItem()).toMatchObject({ x: 1080, y: 140 });
-  });
-
-  it('advances overlay-owned resize sessions from stage moves, not window moves, inside the stage', () => {
-    const stageRef = makeStageRef();
-    stageRef.setBounds({ right: 1000, bottom: 1000, width: 1000, height: 1000 });
-    const item = createRectangleItem({
-      x: 200,
-      y: 120,
-      width: 120,
-      height: 80,
-    });
-    const params = createHookParams({
-      document: createDocument([item]),
-      stageRef: stageRef.ref,
-    });
-    const { result } = renderHook(() => useCanvasInteractionSession(params));
-    const handlePoint = getShapeHandlePoints(item)['middle-right'];
-
-    const previewWidth = () => {
-      if (result.current.session?.kind !== 'resize') {
-        throw new Error('Expected resize session.');
-      }
-      return result.current.session.previewItem.width;
-    };
-
-    act(() => {
-      result.current.press({ kind: 'handle', owner: { itemId: item.id }, handle: 'middle-right' }, leftDown(), handlePoint);
-    });
-    act(() => {
-      window.dispatchEvent(
-        new MouseEvent('mousemove', {
-          buttons: 1,
-          clientX: 420,
-          clientY: 160,
-        }),
-      );
-    });
-    expect(previewWidth()).toBe(item.width);
-
-    act(() => {
-      result.current.handleStagePointerMove(makeStageEvent({ x: 420, y: 160 }));
-    });
-    expect(previewWidth()).toBeGreaterThan(item.width);
   });
 
   it('cancels crop mode on Escape before selection-climb behavior can run', () => {
@@ -419,53 +324,19 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     }
   });
 
-  // The crop overlay starts every crop gesture, and the stage hands it no
-  // moves: the window's moves advance it inside the stage as well as outside.
-  it('advances a crop gesture from window moves inside the stage', () => {
-    const image = createImageItem({
-      src: 'data:image/png;base64,AAA',
-      mimeType: 'image/png',
-      originalWidth: 160,
-      originalHeight: 50,
-      x: 20,
-      y: 10,
-      width: 100,
-      height: 50,
-    });
-    image.id = 'crop-image';
-    image.crop = { x: 20, y: 0, width: 100, height: 50 };
-    const params = createHookParams({
-      document: createDocument([image]),
-      selectedNodeIds: [image.id],
-    });
-    const { result } = renderHook(() => useCanvasInteractionSession(params));
-
-    doubleClickThroughHook(() => result.current.press, { kind: 'item', itemId: image.id, nodeId: image.id }, { x: 60, y: 30 });
-    act(() => {
-      countedPress(result.current.press, { kind: 'crop-frame-handle', handle: 'middle-right' }, { x: 120, y: 35 }, leftDown());
-    });
-    // The fixture's stage spans 0 to 100 on both axes.
-    act(() => {
-      window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 90, clientY: 35, ctrlKey: true }));
-    });
-
-    expect(result.current.cropMode?.previewItem.width).toBeCloseTo(70, 10);
-  });
-
   describe('a gesture whose release is lost', () => {
     function startDrag() {
       const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
       const params = createHookParams({
         document: createDocument([rect]),
         selectedNodeIds: [rect.id],
+        stageRef: bigStage().ref,
       });
       const { result } = renderHook(() => useCanvasInteractionSession(params));
       act(() => {
         result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, leftDown(), { x: 220, y: 140 });
       });
-      act(() => {
-        result.current.handleStagePointerMove(makeStageEvent({ x: 260, y: 160 }, 'item'));
-      });
+      act(() => pointerMove({ x: 260, y: 160 }, 1, NO_KEYS));
       expect(result.current.session?.kind).toBe('drag');
       return { params, result };
     }
@@ -473,16 +344,12 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     function expectCancelled({ params, result }: ReturnType<typeof startDrag>) {
       expect(result.current.session).toBeNull();
       // Later buttonless moves and a fresh click commit nothing at the cursor.
-      act(() => {
-        result.current.handleStagePointerMove(makeStageEvent({ x: 700, y: 600 }, 'item', { buttons: 0 }));
-      });
+      act(() => pointerMove({ x: 700, y: 600 }, 0, NO_KEYS));
       expect(result.current.session).toBeNull();
       act(() => {
         result.current.press({ kind: 'canvas', surface: true }, leftDown(), { x: 700, y: 600 });
       });
-      act(() => {
-        result.current.handleStageMouseUp(makeStageEvent({ x: 700, y: 600 }, 'canvas-background', { buttons: 0 }));
-      });
+      act(() => pointerUp({ x: 700, y: 600 }, NO_KEYS));
       expect(params.onUpdateItem).not.toHaveBeenCalled();
       expect(params.onSelectNode).toHaveBeenCalledWith(undefined);
     }
@@ -503,27 +370,43 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       expectCancelled(hook);
     });
 
+    // Answer (a) of the planning session: a release the source never hears
+    // (let go outside the window) ends the gesture at the next move whose
+    // buttons no longer hold its button. With no button held it is a lost
+    // release, dropped; with another button still held it is today's chord,
+    // a release.
+    it('is ended by the next move whose buttons no longer hold the gesture\'s button', () => {
+      const dropped = startDrag();
+      act(() => pointerMove({ x: 300, y: 180 }, 0, NO_KEYS));
+      expectCancelled(dropped);
+
+      const chorded = startDrag();
+      act(() => pointerMove({ x: 280, y: 170 }, 3, NO_KEYS));
+      expect(chorded.result.current.session?.kind).toBe('drag');
+      act(() => pointerMove({ x: 300, y: 180 }, 2, NO_KEYS));
+      expect(chorded.result.current.session).toBeNull();
+      expect(chorded.params.onUpdateItem).toHaveBeenCalledTimes(1);
+      expect(chorded.params.onUpdateItem).toHaveBeenCalledWith('rect', expect.objectContaining({ x: 280, y: 160 }));
+    });
+
+    it('is dropped when there is no canvas element to place the release on', () => {
+      const stage = bigStage();
+      const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
+      const params = createHookParams({ document: createDocument([rect]), selectedNodeIds: [rect.id], stageRef: stage.ref });
+      const { result } = renderHook(() => useCanvasInteractionSession(params));
+      act(() => {
+        result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, leftDown(), { x: 220, y: 140 });
+      });
+      act(() => pointerMove({ x: 260, y: 160 }, 1, NO_KEYS));
+      stage.dropCanvas();
+      act(() => pointerUp({ x: 260, y: 160 }, NO_KEYS));
+      expect(result.current.session).toBeNull();
+      expect(params.onUpdateItem).not.toHaveBeenCalled();
+    });
   });
 
-  // Chromium sends a disabled control (Reset crop, say) the pointerup of a
-  // release over it but no mouseup, and the next move has no button held.
-  describe('a release that arrives as a pointerup with no mouseup', () => {
-    function pointerUp(clientX: number, clientY: number, init: PointerEventInit = {}) {
-      act(() => {
-        window.dispatchEvent(new PointerEvent('pointerup', { clientX, clientY, button: 0, buttons: 0, ...init }));
-      });
-    }
-
-    function buttonlessMove(hook: { result: { current: ReturnType<typeof useCanvasInteractionSession> } }) {
-      act(() => {
-        window.dispatchEvent(new MouseEvent('mousemove', { buttons: 0, clientX: 700, clientY: 600 }));
-      });
-      act(() => {
-        hook.result.current.handleStagePointerMove(makeStageEvent({ x: 60, y: 60 }, 'canvas-background', { buttons: 0 }));
-      });
-    }
-
-    it('ends a crop drag where its last move left it, and the move after it keeps the drag', () => {
+  describe('a release at the window\'s pointerup', () => {
+    it('ends a crop drag at whole pixels, where its last move left it, and once', () => {
       const image = {
         ...createImageItem({
           src: 'data:image/png;base64,AAA',
@@ -540,23 +423,22 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       const params = createHookParams({
         document: createDocument([image]),
         selectedNodeIds: [image.id],
+        stageRef: bigStage().ref,
       });
-      const hook = renderHook(() => useCanvasInteractionSession(params));
-      const { result } = hook;
+      const { result } = renderHook(() => useCanvasInteractionSession(params));
       doubleClickThroughHook(() => result.current.press, { kind: 'item', itemId: image.id, nodeId: image.id }, { x: 50, y: 50 });
       const before = result.current.cropMode?.previewItem;
       act(() => {
         countedPress(result.current.press, { kind: 'crop-image' }, { x: 200, y: 150 }, leftDown());
       });
-      act(() => {
-        window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 260, clientY: 170, ctrlKey: true }));
-      });
+      // On the canvas too, a crop drag moves at whole pixels.
+      act(() => pointerMove({ x: 260.7, y: 170.4 }, 1, CTRL));
       const dragged = result.current.cropMode?.previewItem;
       expect(dragged).not.toEqual(before);
+      act(() => pointerMove({ x: 260, y: 170 }, 1, CTRL));
+      expect(result.current.cropMode?.previewItem).toEqual(dragged);
 
-      // Chromium's mouse events carry the pointer's coordinates floored; the
-      // release reads them as the mouseup would, so it moves nothing.
-      pointerUp(260.7, 170.4, { ctrlKey: true });
+      act(() => pointerUp({ x: 260.7, y: 170.4 }, CTRL));
 
       expect(result.current.cropDrag).toBeNull();
       expect(result.current.cropMode?.previewItem).toEqual(dragged);
@@ -566,48 +448,13 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
         expect.objectContaining({ sourceTransform: dragged?.sourceTransform }),
       );
 
-      buttonlessMove(hook);
-      // A mouseup after the pointerup (an enabled control's release) ends
-      // nothing a second time.
-      act(() => {
-        window.dispatchEvent(new MouseEvent('mouseup', { clientX: 400, clientY: 300, ctrlKey: true }));
-      });
+      act(() => pointerMove({ x: 700, y: 600 }, 0, NO_KEYS));
+      act(() => pointerUp({ x: 400, y: 300 }, CTRL));
       expect(result.current.cropMode?.previewItem).toEqual(dragged);
       expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
     });
 
-    it('commits a drag released outside the stage, once', () => {
-      const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
-      const params = createHookParams({
-        document: createDocument([rect]),
-        selectedNodeIds: [rect.id],
-      });
-      const hook = renderHook(() => useCanvasInteractionSession(params));
-      act(() => {
-        hook.result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, leftDown(), { x: 220, y: 140 });
-      });
-      act(() => {
-        window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 300, clientY: 180, ctrlKey: true }));
-      });
-
-      // Another pointer's release (a second finger) does not end the drag.
-      pointerUp(300, 180, { ctrlKey: true, isPrimary: false, pointerId: 2 });
-      expect(hook.result.current.session?.kind).toBe('drag');
-
-      pointerUp(300.6, 180.5, { ctrlKey: true });
-
-      expect(hook.result.current.session).toBeNull();
-      expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
-      expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 280, y: 160 }));
-
-      buttonlessMove(hook);
-      act(() => {
-        window.dispatchEvent(new MouseEvent('mouseup', { clientX: 400, clientY: 300 }));
-      });
-      expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
-    });
-
-    it('leaves a release inside the stage to the stage, which ends it first', () => {
+    it('commits a drag released outside the stage at whole pixels, once, and not at another pointer\'s release', () => {
       const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
       const params = createHookParams({
         document: createDocument([rect]),
@@ -617,50 +464,146 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       act(() => {
         result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, leftDown(), { x: 220, y: 140 });
       });
+      act(() => pointerMove({ x: 300, y: 180 }, 1, CTRL));
+
+      // Another pointer's release (a second finger) does not end the drag.
       act(() => {
-        result.current.handleStageMouseUp(makeStageEvent({ x: 260.5, y: 160.5 }, 'item', { ctrlKey: true }));
+        window.dispatchEvent(new PointerEvent('pointerup', { clientX: 300, clientY: 180, buttons: 0, ctrlKey: true, isPrimary: false, pointerId: 2 }));
       });
+      expect(result.current.session?.kind).toBe('drag');
+
+      act(() => pointerUp({ x: 300.6, y: 180.5 }, CTRL));
+
+      expect(result.current.session).toBeNull();
+      expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
+      expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 280, y: 160 }));
+
+      act(() => pointerUp({ x: 400, y: 300 }, NO_KEYS));
+      expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
+    });
+
+    it('commits a drag released on the canvas at the pointer\'s fractions', () => {
+      const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
+      const params = createHookParams({
+        document: createDocument([rect]),
+        selectedNodeIds: [rect.id],
+        stageRef: bigStage().ref,
+      });
+      const { result } = renderHook(() => useCanvasInteractionSession(params));
+      act(() => {
+        result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, leftDown(), { x: 220, y: 140 });
+      });
+      act(() => pointerUp({ x: 260.5, y: 160.5 }, CTRL));
       expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
       expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 240.5, y: 140.5 }));
-
-      pointerUp(260.5, 160.5, { ctrlKey: true });
-      expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
     });
   });
 
-  // Today's chord rule (pinned before 4.5, call 11): a second button's release
-  // inside the stage reaches the hook as the stage's pointermove, with that
-  // event's keys, then the window's mouseup at whole pixels. The drag stores
-  // the move's keys and resolves its release with them.
-  it('ends a drag at a chord release inside the stage: a move with its keys, then a floored release with the stored keys', () => {
-    const stageRef = makeStageRef();
-    stageRef.setBounds({ right: 1000, bottom: 1000, width: 1000, height: 1000 });
+  // Today's chord rule (pinned before 4.5, call 11): a second button's
+  // release reaches the source as a pointermove that lets a button go, with
+  // that event's keys: a move, then a release at whole pixels. The drag
+  // stores the move's keys and resolves its release with them.
+  it('ends a drag at a chord release: a move with its keys, then a floored release with the stored keys', () => {
     const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
     const params = createHookParams({
       document: createDocument([rect]),
       selectedNodeIds: [rect.id],
-      stageRef: stageRef.ref,
+      stageRef: bigStage().ref,
     });
     const { result } = renderHook(() => useCanvasInteractionSession(params));
     act(() => {
       result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, leftDown(), { x: 220, y: 140 });
     });
     // The right button goes down: a move, no Shift.
-    act(() => {
-      result.current.handleStagePointerMove(makeStageEvent({ x: 240.4, y: 145.2 }, 'item', { buttons: 3 }));
-    });
-    // Shift goes down, then the right button comes up: the chord's move carries
-    // Shift, and the window's mouseup follows at whole pixels.
-    act(() => {
-      result.current.handleStagePointerMove(makeStageEvent({ x: 260.6, y: 150.7 }, 'item', { buttons: 1, shiftKey: true }));
-    });
-    act(() => {
-      window.dispatchEvent(new MouseEvent('mouseup', { clientX: 260, clientY: 150, button: 2, buttons: 1, shiftKey: true }));
-    });
+    act(() => pointerMove({ x: 240.4, y: 145.2 }, 3, NO_KEYS));
+    expect(result.current.session?.kind).toBe('drag');
+    // Shift goes down, then the right button comes up: the chord's move
+    // carries Shift, and the release follows at whole pixels.
+    act(() => pointerMove({ x: 260.6, y: 150.7 }, 1, { ...NO_KEYS, shiftKey: true }));
 
     // Floored (260, 150) with Shift's axis lock: x moves by 40, y stays.
     expect(result.current.session).toBeNull();
     expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
     expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 240, y: 120 }));
+  });
+
+  describe('pan and the zoom box', () => {
+    function renderViewportGestures(tool: CanvasTool) {
+      const effects = { onSetPan: vi.fn(), onZoomStep: vi.fn(), onZoomToBox: vi.fn() };
+      const stage = makeStageRef();
+      stage.setBounds({ right: 1280, bottom: 720, width: 1280, height: 720 });
+      const params = createHookParams({ activeTool: tool, stageRef: stage.ref, viewport: { zoom: 1, panX: 10, panY: 20 } });
+      const hook = renderHook(() => useCanvasInteractionSession({ ...params, ...effects, viewportSize: { width: 1280, height: 720 } }));
+      return { ...hook, params, effects };
+    }
+
+    // Today's chord rule for pan (pinned before 4.5, D5 as call 10 revised
+    // it): another button's press and release, and the middle button's own
+    // release while left is held, are moves; only the pointerup, the last
+    // button up, ends it. The page shows the grabbing hand throughout.
+    it('pans through a press and release of another button, until the pointerup', () => {
+      const { result, effects } = renderViewportGestures('select');
+      act(() => {
+        result.current.press({ kind: 'canvas', surface: true }, mouseDown(1, { shiftKey: false, altKey: false }), { x: 100, y: 100 });
+      });
+      expect(result.current.panning).toBe(true);
+      expect(window.document.body.style.cursor).toBe('grabbing');
+
+      act(() => pointerMove({ x: 110, y: 100 }, 5, NO_KEYS));
+      act(() => pointerMove({ x: 120, y: 100 }, 4, NO_KEYS));
+      expect(effects.onSetPan).toHaveBeenLastCalledWith({ x: 30, y: 20 });
+      act(() => pointerMove({ x: 130, y: 100 }, 5, NO_KEYS));
+      act(() => pointerMove({ x: 140.5, y: 100 }, 1, NO_KEYS));
+      expect(effects.onSetPan).toHaveBeenLastCalledWith({ x: 50.5, y: 20 });
+      expect(result.current.panning).toBe(true);
+
+      act(() => pointerUp({ x: 140, y: 100 }, NO_KEYS));
+      expect(result.current.panning).toBe(false);
+      expect(window.document.body.style.cursor).toBe('');
+      act(() => pointerMove({ x: 160, y: 100 }, 1, NO_KEYS));
+      expect(effects.onSetPan).toHaveBeenCalledTimes(4);
+    });
+
+    it('puts the cursor back when the window loses focus during a pan', () => {
+      const { result } = renderViewportGestures('pan');
+      act(() => {
+        result.current.press({ kind: 'canvas', surface: true }, leftDown(), { x: 10, y: 10 });
+      });
+      expect(window.document.body.style.cursor).toBe('grabbing');
+      act(() => {
+        window.dispatchEvent(new Event('blur'));
+      });
+      expect(result.current.panning).toBe(false);
+      expect(window.document.body.style.cursor).toBe('');
+    });
+
+    // The zoom box's chord rule, pinned the same way: another button's press
+    // and release are moves; only the pointerup ends the box.
+    it('keeps the zoom box through another button\'s press and release, and zooms to it at the pointerup', () => {
+      const { result, params, effects } = renderViewportGestures('zoom');
+      act(() => {
+        result.current.press({ kind: 'canvas', surface: true }, leftDown(), { x: 600, y: 240 });
+      });
+      act(() => pointerMove({ x: 500, y: 200 }, 1, NO_KEYS));
+      expect(result.current.zoomBox).toEqual({ left: 500, top: 200, width: 100, height: 40 });
+      act(() => pointerMove({ x: 450, y: 170 }, 3, NO_KEYS));
+      act(() => pointerMove({ x: 400, y: 140 }, 1, NO_KEYS));
+      expect(result.current.zoomBox).toEqual({ left: 400, top: 140, width: 200, height: 100 });
+      expect(effects.onZoomToBox).not.toHaveBeenCalled();
+
+      act(() => pointerUp({ x: 400, y: 140 }, NO_KEYS));
+      expect(result.current.zoomBox).toBeNull();
+      expect(effects.onZoomToBox).toHaveBeenCalledWith({ left: 400, top: 140, width: 200, height: 100 });
+      expect(params.onSetActiveTool).toHaveBeenCalledWith('select');
+    });
+
+    it('zooms one step at a zoom click, around where it started', () => {
+      const { result, effects } = renderViewportGestures('zoom');
+      act(() => {
+        result.current.press({ kind: 'canvas', surface: true }, mouseDown(0, { shiftKey: false, altKey: true }), { x: 400, y: 300 });
+      });
+      act(() => pointerUp({ x: 402, y: 301 }, NO_KEYS));
+      expect(effects.onZoomStep).toHaveBeenCalledWith({ x: 400, y: 300 }, true);
+    });
   });
 });

@@ -62,8 +62,6 @@ interface PixiCanvasSceneProps {
    */
   onPress: ScenePress;
   onStageMouseLeave: () => void;
-  onStageMouseMove: (event: StagePointerEvent) => void;
-  onStageMouseUp: (event: StagePointerEvent) => void;
   onStageWheel: (event: StagePointerEvent) => void;
   renderedItems: RenderableCanvasItem[];
   renderedSelectedItems: RenderableCanvasItem[];
@@ -98,8 +96,6 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
       onItemHoverChange,
       onPress,
       onStageMouseLeave,
-      onStageMouseMove,
-      onStageMouseUp,
       onStageWheel,
       renderedItems,
       renderedSelectedItems,
@@ -149,8 +145,8 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
       [onPress],
     );
     const handleMouseDown = useBubblePhaseHandler(pressCanvas);
-    const handleMouseMove = useBubblePhaseHandler(onStageMouseMove);
-    const handleMouseUp = useBubblePhaseHandler(onStageMouseUp);
+    // Moves and releases reach the gesture machine from the window (the
+    // interaction hook's one event source), not from the scene.
     const handleWheel = useBubblePhaseHandler(onStageWheel);
     const handleMouseLeave = useCallback(
       () => onStageMouseLeave(),
@@ -349,8 +345,6 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
           hitArea={hitArea}
           cursor="inherit"
           onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
           onWheel={handleWheel}
           onMouseLeave={handleMouseLeave}
         >

@@ -1,28 +1,13 @@
 import type { StagePointerEvent } from '../interaction/stageTypes';
 
 interface BuildStageSceneHandlersParams {
-  handleScenePointerUp: () => boolean;
-  handleStagePointerMove: (event: StagePointerEvent) => void;
-  handleStageMouseUp: (event: StagePointerEvent) => void;
   zoomInFromWheel: (point: { x: number; y: number }, deltaY: number) => void;
 }
 
 export function buildStageSceneHandlers({
-  handleScenePointerUp,
-  handleStagePointerMove,
-  handleStageMouseUp,
   zoomInFromWheel,
 }: BuildStageSceneHandlersParams) {
   return {
-    onStageMouseMove(event: StagePointerEvent) {
-      handleStagePointerMove(event);
-    },
-    onStageMouseUp(event: StagePointerEvent) {
-      if (handleScenePointerUp()) {
-        return;
-      }
-      handleStageMouseUp(event);
-    },
     onStageWheel(event: StagePointerEvent) {
       // The page never sees the wheel: the canvas's own listener cancels it
       // (keepWheelFromPage), as this one, which Pixi calls from a passive

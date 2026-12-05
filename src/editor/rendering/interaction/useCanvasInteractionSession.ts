@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import type { StagePointerEvent, StageHandle } from './stageTypes';
+import type { StageHandle } from './stageTypes';
 import { type Point } from '../../geometry/transform2d';
 import { buildRenderedRenderables } from './interactionSession';
-import { guidesOf, IDLE_STATE, NO_GUIDES, step, viewportPressOf } from './gesture';
+import { guidesOf, IDLE_STATE, NO_GUIDES, step } from './gesture';
 import { selectionFramesOf } from './gestureDrags';
+import { boxFromCorners } from './gestureViewport';
 import {
   isCropDrag,
   isSession,
+  type Gesture,
   type GestureContext,
   type GestureEffect,
   type GestureEvent,
   type GestureState,
   type PointerSample,
   type PressTarget,
+  type ViewportBox,
 } from './gestureTypes';
 import { modifiersOf } from './modifiers';
 import { isEditableTarget } from '../../input/domUtils';
@@ -54,13 +57,23 @@ interface UseCanvasInteractionSessionParams {
   onSetActiveTool: (tool: CanvasTool) => void;
   onSelectPolygonVertex?: (selection: PolygonVertexSelection | null) => void;
   stageRef: React.RefObject<StageHandle | null>;
-  // TRANSITIONAL until 4.5's one event source (3b): pan and the zoom box run
-  // in the viewport hook, which a press step gives the viewport starts.
+  // TRANSITIONAL until 4.5's step 6 (the hook's API, one `run`): what pan and
+  // the zoom box read of the viewport, and the callbacks their effects call.
   /** Space is held (a press pans unless a session is under way). */
   spaceHeld?: boolean;
-  startPan?: (viewportPoint: Point) => void;
-  startZoomBox?: (viewportPoint: Point, zoomOut: boolean) => void;
+  /** Alt is held, from the keys (the Zoom tool's cursor). */
+  altHeld?: boolean;
+  /** The viewport's size, which a zoom box stays inside. */
+  viewportSize?: { width: number; height: number };
+  onSetPan?: (pan: Point) => void;
+  onZoomStep?: (around: Point, zoomOut: boolean) => void;
+  onZoomToBox?: (box: ViewportBox) => void;
 }
+
+const NO_SIZE = { width: 0, height: 0 };
+
+/** Pan and the zoom box: any pointer's events reach them, and only the last button's release ends them. */
+const isViewportGesture = (gesture: Gesture) => gesture.kind === 'pan' || gesture.kind === 'zoom-box';
 
 /** The gesture machine as the hook sees it: the state the last render drew, the state now, and dispatch. */
 interface GestureMachine {
@@ -76,12 +89,13 @@ interface GestureMachine {
  * (useCanvasInteractionSession.dispatch.test.tsx checks it), and in
  * development every step checks that it is handed the state step last
  * returned. Not reentrant: an event raised while effects run is queued and
- * stepped after them. `report` gets each new state, to show its guides, and
+ * stepped after them. `report` gets each new state, to show its guides (null
+ * when the state did not change: a pan's move changes only the viewport), and
  * its effects, to run them.
  */
 function useGestureMachine(
   ctxRef: React.RefObject<GestureContext | null>,
-  report: (state: GestureState, effects: readonly GestureEffect[]) => void,
+  report: (state: GestureState | null, effects: readonly GestureEffect[]) => void,
 ): GestureMachine {
   const machineStateRef = useRef<GestureState>(IDLE_STATE);
   const lastReturnedRef = useRef<GestureState>(IDLE_STATE);
@@ -143,6 +157,8 @@ function useGestureMachine(
             previous.gesture.kind === result.state.gesture.kind;
           store(result.state, !coalesce);
           report(result.state, result.effects);
+        } else if (result.effects.length > 0) {
+          report(null, result.effects);
         }
         current = queuedEventsRef.current.shift();
       }
@@ -172,25 +188,18 @@ export function useCanvasInteractionSession({
   onSelectPolygonVertex,
   stageRef,
   spaceHeld = false,
-  startPan,
-  startZoomBox,
+  altHeld = false,
+  viewportSize = NO_SIZE,
+  onSetPan,
+  onZoomStep,
+  onZoomToBox,
 }: UseCanvasInteractionSessionParams) {
   const guidesRef = useRef<GuideLine[]>(NO_GUIDES);
   const guidesRafRef = useRef<number | null>(null);
   const pressSerialRef = useRef(0);
-
-  // Every press on the page is numbered in the capture phase, before Pixi or
-  // anything else hears it: a press anywhere between two on an item, on the
-  // canvas or off it, breaks their double-click (press.serial).
-  useEffect(() => {
-    function countPress() {
-      pressSerialRef.current += 1;
-    }
-    window.addEventListener('pointerdown', countPress, true);
-    return () => {
-      window.removeEventListener('pointerdown', countPress, true);
-    };
-  }, []);
+  // The buttons the last pointer event held: a move that lets one of them go
+  // is a button's release (the chord).
+  const lastButtonsRef = useRef(0);
 
   useEffect(() => {
     return () => {
@@ -247,24 +256,18 @@ export function useCanvasInteractionSession({
   // the last render: a layout effect keeps them current, so a press right
   // after a selection change sees it.
   const ctxRef = useRef<GestureContext | null>(null);
-  const callbacksRef = useRef({ onSelectNode, onSelectNodes, onToggleSelectNode, onSelectPolygonVertex, onUpdateItem, onUpdateItems, onAddItem, onSetActiveTool, updateGuides });
-  const viewportStartsRef = useRef({ startPan, startZoomBox });
+  const callbacksRef = useRef({ onSelectNode, onSelectNodes, onToggleSelectNode, onSelectPolygonVertex, onUpdateItem, onUpdateItems, onAddItem, onSetActiveTool, onSetPan, onZoomStep, onZoomToBox, updateGuides });
   useLayoutEffect(() => {
     ctxRef.current = {
       tool: activeTool,
       document,
       selectedNodeIds,
       scene,
-      // TRANSITIONAL until 4.5's one event source (3b): pan and the zoom box
-      // still run in the viewport hook, and the hook dispatches none of the
-      // presses that start them, so step reads no size or Alt yet. Space
-      // decides which presses those are (viewportPressOf).
-      viewport: { zoom: viewport.zoom, pan: { x: viewport.panX, y: viewport.panY }, size: { width: 0, height: 0 } },
+      viewport: { zoom: viewport.zoom, pan: { x: viewport.panX, y: viewport.panY }, size: viewportSize },
       spaceHeld,
-      altHeld: false,
+      altHeld,
     };
-    callbacksRef.current = { onSelectNode, onSelectNodes, onToggleSelectNode, onSelectPolygonVertex, onUpdateItem, onUpdateItems, onAddItem, onSetActiveTool, updateGuides };
-    viewportStartsRef.current = { startPan, startZoomBox };
+    callbacksRef.current = { onSelectNode, onSelectNodes, onToggleSelectNode, onSelectPolygonVertex, onUpdateItem, onUpdateItems, onAddItem, onSetActiveTool, onSetPan, onZoomStep, onZoomToBox, updateGuides };
   });
 
   const runEffect = useCallback((effect: GestureEffect) => {
@@ -298,17 +301,21 @@ export function useCanvasInteractionSession({
       case 'set-tool':
         callbacks.onSetActiveTool(effect.tool);
         return;
-      // TRANSITIONAL until 3b: no press the hook dispatches starts a pan or a zoom box.
       case 'set-pan':
+        callbacks.onSetPan?.(effect.pan);
+        return;
       case 'zoom-step':
+        callbacks.onZoomStep?.(effect.around, effect.zoomOut);
+        return;
       case 'zoom-to-box':
+        callbacks.onZoomToBox?.(effect.box);
         return;
     }
   }, []);
 
   // A new state's guides go out before its effects run, as they always have.
-  const report = useCallback((state: GestureState, effects: readonly GestureEffect[]) => {
-    callbacksRef.current.updateGuides(guidesOf(state));
+  const report = useCallback((state: GestureState | null, effects: readonly GestureEffect[]) => {
+    if (state) callbacksRef.current.updateGuides(guidesOf(state));
     effects.forEach(runEffect);
   }, [runEffect]);
 
@@ -365,35 +372,24 @@ export function useCanvasInteractionSession({
     timeMs: Date.now(),
   }), [viewport.panX, viewport.panY, viewport.zoom]);
 
-  /** A sample at a client point, or null without a canvas element to place it on. */
-  const sampleAtClient = useCallback((clientX: number, clientY: number): PointerSample | null => {
-    const containerBounds = stageRef.current?.getCanvasElement()?.getBoundingClientRect();
-    if (!containerBounds) {
+  /**
+   * A pointer event's sample, or null without a canvas element to place it
+   * on. Whole pixels where today's sources gave them, as Chromium floors a
+   * mouse event's coordinates: a crop drag's every point, and a session's or
+   * a pending press's off the canvas (the window's mouse events carried
+   * those); on the canvas, and for pan and the zoom box, the pointer's own.
+   */
+  const sampleOfPointer = useCallback((clientX: number, clientY: number, gesture: Gesture): PointerSample | null => {
+    const bounds = stageRef.current?.getCanvasElement()?.getBoundingClientRect();
+    if (!bounds) {
       return null;
     }
-    return sampleAtViewport({ x: clientX - containerBounds.left, y: clientY - containerBounds.top });
+    const onCanvas = clientX >= bounds.left && clientX <= bounds.right && clientY >= bounds.top && clientY <= bounds.bottom;
+    const exact = !isCropDrag(gesture) && (onCanvas || isViewportGesture(gesture));
+    const x = exact ? clientX : Math.floor(clientX);
+    const y = exact ? clientY : Math.floor(clientY);
+    return sampleAtViewport({ x: x - bounds.left, y: y - bounds.top });
   }, [sampleAtViewport, stageRef]);
-
-  const isClientPointInsideStage = useCallback((clientX: number, clientY: number) => {
-    const containerBounds = stageRef.current?.getCanvasElement()?.getBoundingClientRect();
-    if (!containerBounds) {
-      return false;
-    }
-    return (
-      clientX >= containerBounds.left &&
-      clientX <= containerBounds.right &&
-      clientY >= containerBounds.top &&
-      clientY <= containerBounds.bottom
-    );
-  }, [stageRef]);
-
-  const sampleFromStageEvent = useCallback((event: StagePointerEvent) => {
-    if (event.viewportPointer) {
-      return sampleAtViewport(event.viewportPointer);
-    }
-    const nativeEvent = event.nativeEvent as MouseEvent;
-    return sampleAtClient(nativeEvent.clientX, nativeEvent.clientY);
-  }, [sampleAtClient, sampleAtViewport]);
 
   // A locked selection can be looked at and inspected, never transformed from
   // the canvas: its handles are not drawn and every transform entry point
@@ -432,22 +428,12 @@ export function useCanvasInteractionSession({
       newItemId: crypto.randomUUID(),
       serial: pressSerialRef.current,
     };
-    // TRANSITIONAL until 3b: a press the viewport takes starts the viewport
-    // hook's pan or zoom box, as the stage's press handler did, and is not
-    // dispatched.
-    const ctx = ctxRef.current;
-    const viewportPress = ctx ? viewportPressOf(readMachine(), event, ctx) : null;
-    if (viewportPress) {
-      const { gesture } = viewportPress.state;
-      if (gesture.kind === 'pan') {
-        nativeEvent.preventDefault();
-        viewportStartsRef.current.startPan?.(viewportPoint);
-      } else if (gesture.kind === 'zoom-box') {
-        viewportStartsRef.current.startZoomBox?.(viewportPoint, gesture.zoomOut);
-      }
-      return;
-    }
+    lastButtonsRef.current = nativeEvent.buttons;
     dispatch(event);
+    // A pan keeps the browser's own middle-button scrolling away.
+    if (readMachine().gesture.kind === 'pan') {
+      nativeEvent.preventDefault();
+    }
   }, [dispatch, readMachine, sampleAtViewport]);
 
   // A gesture whose release never arrives (released outside the window, focus
@@ -463,167 +449,159 @@ export function useCanvasInteractionSession({
     return true;
   }, [dispatch, readMachine]);
 
-  const handleWindowMouseMove = useEffectEvent((event: MouseEvent) => {
+  // The one event source (4.5, 3b): the window's pointer events, in the
+  // bubble phase (nothing in src stops a pointermove, pointerup or
+  // pointercancel before the window), and its blur. Each returns at once
+  // while no gesture is under way and no press a double-click may pair with
+  // is kept: a held drag off the canvas drops that press.
+  const followsPointer = useCallback(() => {
+    const state = readMachine();
+    return state.gesture.kind !== 'idle' || state.lastItemPress !== null;
+  }, [readMachine]);
+
+  const handlePointerMove = useEffectEvent((event: PointerEvent) => {
+    const held = lastButtonsRef.current;
+    lastButtonsRef.current = event.buttons;
+    if (!followsPointer()) {
+      return;
+    }
+    const { gesture } = readMachine();
+    const viewportGesture = isViewportGesture(gesture);
+    // Pan and the zoom box take any pointer's events, the rest the primary one's.
+    if (!viewportGesture && !event.isPrimary) {
+      return;
+    }
     // A move with no button held during a gesture: its release was lost.
     if (event.buttons === 0 && cancelLostGesture()) {
       return;
     }
-    const modifiers = modifiersOf(event, isMacPlatform());
-    // Inside the stage, Pixi hands every move to handleStagePointerMove (its
-    // event system listens on the whole document, so DOM overlays don't hide
-    // moves from it), which advances sessions and pending item gestures at
-    // full precision whoever started them. Advancing them here too would
-    // apply each move twice, the second time from this mouse event's
-    // whole-pixel coordinates, and the rounded copy lands last. Only crop
-    // interactions (all started from the crop overlay) are advanced here
-    // alone, so they need the moves inside the stage too.
-    if (!isCropDrag(readMachine().gesture) && isClientPointInsideStage(event.clientX, event.clientY)) {
+    if (gesture.kind === 'pan') {
+      event.preventDefault();
+    }
+    const sample = sampleOfPointer(event.clientX, event.clientY, gesture);
+    if (!sample) {
       return;
     }
-    const sample = sampleAtClient(event.clientX, event.clientY);
-    if (sample) {
-      dispatch({ type: 'move', at: sample, buttons: event.buttons, mods: modifiers });
+    const mods = modifiersOf(event, isMacPlatform());
+    dispatch({ type: 'move', at: sample, buttons: event.buttons, mods });
+    // Today's chord: a button let go while another is still held ends the
+    // nine sessions, a pending press and a crop drag, at whole pixels, as
+    // the mouseup it stands for did. Pan and the zoom box run until the last
+    // button is up (the pointerup).
+    if (!viewportGesture && (held & ~event.buttons) !== 0) {
+      const floored = sampleOfPointer(Math.floor(event.clientX), Math.floor(event.clientY), gesture);
+      if (floored) {
+        dispatch({ type: 'release', at: floored, mods });
+      }
     }
   });
 
-  const handleWindowMouseUp = useEffectEvent((event: MouseEvent) => {
-    // A crop drag resolves its release with the release's own keys.
-    const modifiers = modifiersOf(event, isMacPlatform());
-    dispatch({ type: 'release', at: sampleAtClient(event.clientX, event.clientY), mods: modifiers });
-  });
-
-  // Chromium sends a release over a disabled control (Reset crop, greyed out)
-  // its pointerup but no mouseup, and the stage hears no release off the
-  // canvas, so the gesture would stay open until the next move found no button
-  // held and threw it away. The window's pointerup ends it as the mouseup
-  // would; the mouseup that normally follows finds nothing left to end. It
-  // reads the release at the mouseup's coordinates, the pointer's floored as
-  // Chromium gives mouse events, so a release still lands where the window
-  // mousemoves that advanced a crop drag or a drag off the stage left it.
-  // Inside the stage the stage's own release comes first and ends it there.
-  const handleWindowPointerUp = useEffectEvent((event: PointerEvent) => {
-    if (!event.isPrimary) {
+  const handlePointerUp = useEffectEvent((event: PointerEvent) => {
+    lastButtonsRef.current = event.buttons;
+    if (!followsPointer()) {
       return;
     }
-    handleWindowMouseUp(new MouseEvent('mouseup', {
-      clientX: Math.floor(event.clientX),
-      clientY: Math.floor(event.clientY),
-      ctrlKey: event.ctrlKey,
-      shiftKey: event.shiftKey,
-      altKey: event.altKey,
-      metaKey: event.metaKey,
-      button: event.button,
-      buttons: event.buttons,
-    }));
+    const { gesture } = readMachine();
+    if (!isViewportGesture(gesture) && !event.isPrimary) {
+      return;
+    }
+    const sample = sampleOfPointer(event.clientX, event.clientY, gesture);
+    if (!sample) {
+      // Nowhere to place it: dropped, as a lost release is.
+      cancelLostGesture();
+      return;
+    }
+    dispatch({ type: 'release', at: sample, mods: modifiersOf(event, isMacPlatform()) });
   });
 
-  const gestureUnderWay = machine.gesture.kind !== 'idle';
-  // TRANSITIONAL until 3b's one event source: while a press a double-click
-  // may pair with is kept, the window's moves reach step too, so a held drag
-  // off the canvas ends the pairing there as it does in the scene's.
-  const pairingHeld = machine.lastItemPress !== null;
+  const handleLostRelease = useEffectEvent(() => {
+    if (followsPointer()) {
+      cancelLostGesture();
+    }
+  });
+
+  // Escape: crop mode's. step decides whether it is crop's (consumed); a text
+  // field keeps its own Escape, and an open popover, menu or dialog takes it
+  // first, whichever listener runs first: the stack was not empty when the
+  // key went down (the flag changes only after the render that closes a
+  // popover), or its handler has already taken the event.
+  const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== 'Escape') {
+      return;
+    }
+    const heldElsewhere = event.defaultPrevented || escapeStackOpen();
+    if (dispatch({ type: 'key', key: 'Escape', inEditableField: isEditableTarget(event.target), heldElsewhere })) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  });
+
+  // Every listener for the hook's life, added once, so Escape is heard in the
+  // task that entered crop mode.
+  useEffect(() => {
+    // Every press on the page is numbered in the capture phase, before Pixi
+    // or anything else hears it: a press anywhere between two on an item, on
+    // the canvas or off it, breaks their double-click (press.serial).
+    function countPress() {
+      pressSerialRef.current += 1;
+    }
+    function onPointerMove(event: PointerEvent) {
+      handlePointerMove(event);
+    }
+    function onPointerUp(event: PointerEvent) {
+      handlePointerUp(event);
+    }
+    function onLostRelease() {
+      handleLostRelease();
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      handleKeyDown(event);
+    }
+    window.addEventListener('pointerdown', countPress, true);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onLostRelease);
+    window.addEventListener('blur', onLostRelease);
+    window.document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('pointerdown', countPress, true);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onLostRelease);
+      window.removeEventListener('blur', onLostRelease);
+      window.document.removeEventListener('keydown', onKeyDown, true);
+    };
+    // Not the effect-event handlers: they are not dependencies.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- this version of the rule does not know useEffectEvent.
+  }, []);
+
   // From the press on blank canvas until release. Counting the pending press
   // matters: a marquee's first move can select items in a render where the
   // session itself has not landed yet, and the pending flag still holds there.
   const marqueeInProgress = machine.gesture.kind === 'pending-marquee' || session?.kind === 'marquee';
+  const panning = machine.gesture.kind === 'pan';
+  // The zoom box once the press has dragged past its minimum.
+  const zoomBox = machine.gesture.kind === 'zoom-box' && machine.gesture.boxing
+    ? boxFromCorners(machine.gesture.start, machine.gesture.current)
+    : null;
 
+  // The page shows the grabbing hand for the whole of a pan, over the panels too.
   useEffect(() => {
-    if (!gestureUnderWay && !pairingHeld) {
+    if (!panning) {
       return;
     }
-
-    function handleMouseMove(event: MouseEvent) {
-      handleWindowMouseMove(event);
-    }
-
-    function handleMouseUp(event: MouseEvent) {
-      handleWindowMouseUp(event);
-    }
-
-    function handleLostRelease() {
-      cancelLostGesture();
-    }
-
-    function handlePointerUp(event: PointerEvent) {
-      handleWindowPointerUp(event);
-    }
-
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp, true);
-    // Bubble phase: after Pixi's capture listener has given the stage its
-    // release.
-    window.addEventListener('pointerup', handlePointerUp);
-    window.addEventListener('blur', handleLostRelease);
-    window.addEventListener('pointercancel', handleLostRelease, true);
+    window.document.body.style.cursor = 'grabbing';
     return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp, true);
-      window.removeEventListener('pointerup', handlePointerUp);
-      window.removeEventListener('blur', handleLostRelease);
-      window.removeEventListener('pointercancel', handleLostRelease, true);
+      window.document.body.style.cursor = '';
     };
-    // Not the effect-event handlers: a new one each render, they would have
-    // every listener removed and added again on each render of a gesture.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- this version of the rule does not know useEffectEvent.
-  }, [cancelLostGesture, gestureUnderWay, pairingHeld]);
-
-  // Escape: one listener for the hook's life, so it hears Escape in the task
-  // that entered crop mode. step decides whether it is crop's (consumed); a
-  // text field keeps its own Escape, and an open popover, menu or dialog
-  // takes it first, whichever listener runs first: the stack was not empty
-  // when the key went down (the flag changes only after the render that
-  // closes a popover), or its handler has already taken the event.
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape') {
-        return;
-      }
-      const heldElsewhere = event.defaultPrevented || escapeStackOpen();
-      if (dispatch({ type: 'key', key: 'Escape', inEditableField: isEditableTarget(event.target), heldElsewhere })) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    }
-    window.document.addEventListener('keydown', handleKeyDown, true);
-    return () => {
-      window.document.removeEventListener('keydown', handleKeyDown, true);
-    };
-  }, [dispatch]);
-
-  const handleStageMouseUp = useCallback((event: StagePointerEvent) => {
-    // A crop drag ends at the window's release, at its whole-pixel point.
-    if (isCropDrag(readMachine().gesture)) {
-      return;
-    }
-    const nativeEvent = event.nativeEvent as MouseEvent;
-    dispatch({ type: 'release', at: sampleFromStageEvent(event), mods: modifiersOf(nativeEvent, isMacPlatform()) });
-  }, [dispatch, readMachine, sampleFromStageEvent]);
-
-  const handleStagePointerMove = useCallback(
-    (event: StagePointerEvent) => {
-      const nativeEvent = event.nativeEvent as MouseEvent;
-      // A move with no button held during a gesture: its release was lost.
-      if (nativeEvent.buttons === 0 && cancelLostGesture()) {
-        return;
-      }
-      // A crop drag moves with the window's moves only.
-      if (isCropDrag(readMachine().gesture)) {
-        return;
-      }
-      const sample = sampleFromStageEvent(event);
-      if (sample) {
-        dispatch({ type: 'move', at: sample, buttons: nativeEvent.buttons, mods: modifiersOf(nativeEvent, isMacPlatform()) });
-      }
-    },
-    [cancelLostGesture, dispatch, readMachine, sampleFromStageEvent],
-  );
+  }, [panning]);
 
   return {
     cropDrag,
     cropMode: crop,
     press,
-    handleStagePointerMove,
-    handleStageMouseUp,
+    panning,
+    zoomBox,
     renderedItems,
     renderedSelectedItems,
     renderedGroupBounds,

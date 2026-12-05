@@ -158,9 +158,8 @@ export type GestureEvent =
       serial: number;
     }
   | { type: 'move'; at: PointerSample; buttons: number; mods: Modifiers }
-  /** `at` is null when there is no canvas element to place the release on. */
-  | { type: 'release'; at: PointerSample | null; mods: Modifiers }
-  /** Blur, pointercancel, a no-button move with no canvas element. */
+  | { type: 'release'; at: PointerSample; mods: Modifiers }
+  /** Blur, pointercancel, a release with no canvas element to place it on. */
   | { type: 'cancel' }
   /**
    * Escape, from a listener that knows whether a text field has the focus,

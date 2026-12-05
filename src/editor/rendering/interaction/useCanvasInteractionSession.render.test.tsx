@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { useState, type RefObject } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { leftDown } from '../../../test/scenePress';
+import { leftDown, NO_KEYS, pointerMove, pointerUp } from '../../../test/scenePress';
 import { createDefaultProjectDocument, createRectangleItem } from '../../document/documentDefaults';
 import type { GuideLine } from '../../document/documentTypes';
 import type { StageHandle } from './stageTypes';
@@ -70,9 +70,7 @@ describe('the hook draws the machine state', () => {
       result.current.press({ kind: 'item', itemId: item.id, nodeId: item.id }, leftDown(), { x: 300, y: 180 });
     });
 
-    act(() => {
-      window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 1100, clientY: 180 }));
-    });
+    act(() => pointerMove({ x: 1100, y: 180 }, 1, NO_KEYS));
     expect(result.current.session?.kind === 'drag' && result.current.session.previewItem.x).toBe(200);
 
     runFrames();
@@ -81,8 +79,8 @@ describe('the hook draws the machine state', () => {
 });
 
 // Guides show while a drag snaps and are gone after every way a gesture ends:
-// the stage's own release, a release only the window hears (off the
-// canvas), and a lost one (blur, pointercancel, a move with no button).
+// a release on the canvas or off it, and a lost one (blur, pointercancel, a
+// move with no button).
 describe('guides after a gesture ends', () => {
   // A sibling whose left edge, x = 500, the item's right edge (440) can snap to.
   const sibling = createRectangleItem({ id: 'sibling', x: 500, y: 400, width: 80, height: 80 });
@@ -104,37 +102,25 @@ describe('guides after a gesture ends', () => {
         stageRef,
       }),
     );
-    const stageEvent = (x: number, y: number, buttons: number) => ({
-      viewportPointer: { x, y },
-      nativeEvent: new MouseEvent('mousemove', { buttons, clientX: x, clientY: y }),
-      stopPropagation: () => {},
-      isCanvasSurface: false,
-    });
     act(() => {
       hook.result.current.press({ kind: 'item', itemId: item.id, nodeId: item.id }, leftDown(), { x: 300, y: 180 });
     });
     // 57 to the right: the right edge lands 3 short of the sibling's left edge.
-    act(() => {
-      hook.result.current.handleStagePointerMove(stageEvent(357, 180, 1));
-    });
+    act(() => pointerMove({ x: 357, y: 180 }, 1, NO_KEYS));
     expect(onGuidesChange).toHaveBeenLastCalledWith(expect.arrayContaining([{ orientation: 'vertical', position: 500 }]));
-    return { ...hook, onGuidesChange, stageEvent };
+    return { ...hook, onGuidesChange };
   }
 
-  it('clears them on the stage release', () => {
-    const { result, onGuidesChange, stageEvent } = renderSnappingDrag();
-    act(() => {
-      result.current.handleStageMouseUp(stageEvent(357, 180, 0));
-    });
+  it('clears them on a release on the canvas', () => {
+    const { result, onGuidesChange } = renderSnappingDrag();
+    act(() => pointerUp({ x: 357, y: 180 }, NO_KEYS));
     expect(onGuidesChange).toHaveBeenLastCalledWith([]);
     expect(result.current.session).toBeNull();
   });
 
-  it('clears them on a release only the window hears', () => {
+  it('clears them on a release off the canvas', () => {
     const { result, onGuidesChange } = renderSnappingDrag();
-    act(() => {
-      window.dispatchEvent(new MouseEvent('mouseup', { clientX: 1100, clientY: 180 }));
-    });
+    act(() => pointerUp({ x: 1100, y: 180 }, NO_KEYS));
     expect(onGuidesChange).toHaveBeenLastCalledWith([]);
     expect(result.current.session).toBeNull();
   });
@@ -143,7 +129,7 @@ describe('guides after a gesture ends', () => {
     for (const lose of [
       () => { window.dispatchEvent(new Event('blur')); },
       () => { window.dispatchEvent(new Event('pointercancel')); },
-      () => { window.dispatchEvent(new MouseEvent('mousemove', { buttons: 0, clientX: 1100, clientY: 180 })); },
+      () => { pointerMove({ x: 1100, y: 180 }, 0, NO_KEYS); },
     ]) {
       const { result, onGuidesChange, unmount } = renderSnappingDrag();
       act(() => {
@@ -190,9 +176,7 @@ describe('the empty guides a session reports', () => {
     expect(ownerRenders - rendersBefore).toBe(1);
     expect(shownGuides).toBe(NO_GUIDES);
 
-    act(() => {
-      window.dispatchEvent(new MouseEvent('mouseup', { clientX: 1100, clientY: 180 }));
-    });
+    act(() => pointerUp({ x: 1100, y: 180 }, NO_KEYS));
     expect(result.current.session).toBeNull();
     expect(shownGuides).toBe(NO_GUIDES);
   });

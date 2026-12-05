@@ -5,11 +5,11 @@ import { act, renderHook } from '@testing-library/react';
 import type { RefObject } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { leftDown, mouseDown } from '../../../test/scenePress';
+import { leftDown, mouseDown, NO_KEYS, pointerMove } from '../../../test/scenePress';
 import { createDefaultProjectDocument, createRectangleItem } from '../../document/documentDefaults';
 import type { ProjectDocument } from '../../document/documentTypes';
 import type { PressTarget } from './gestureTypes';
-import type { StageHandle, StagePointerEvent } from './stageTypes';
+import type { StageHandle } from './stageTypes';
 import * as hookModule from './useCanvasInteractionSession';
 import { useCanvasInteractionSession } from './useCanvasInteractionSession';
 
@@ -31,11 +31,6 @@ const bottom = createRectangleItem({ id: 'bottom', x: 0, y: 0, width: 300, heigh
 const top = createRectangleItem({ id: 'top', x: 100, y: 100, width: 100, height: 100 });
 const document: ProjectDocument = { ...createDefaultProjectDocument(), nodes: [bottom, top] };
 const noSelection: string[] = [];
-
-function stagePress(viewportPointer: { x: number; y: number } | null, altKey: boolean): StagePointerEvent {
-  const nativeEvent = { button: 0, buttons: 1, clientX: 600, clientY: 600, shiftKey: false, ctrlKey: false, altKey, metaKey: false, timeStamp: 1 };
-  return { viewportPointer, nativeEvent: nativeEvent as MouseEvent, stopPropagation() {}, isCanvasSurface: true };
-}
 
 function renderWith(stageRef: RefObject<StageHandle | null>, onSelectNode: (nodeId?: string) => void, onSelectPolygonVertex: () => void) {
   return renderHook(() =>
@@ -84,10 +79,7 @@ describe('the hook dispatches to the gesture machine', () => {
         act(() => {
           result.current.press({ kind: 'item', itemId: top.id, nodeId: 'top' }, leftDown(), { x: 150, y: 150 });
         });
-        const metaMove = { ...stagePress({ x: 190, y: 150 }, false).nativeEvent, metaKey: true } as MouseEvent;
-        act(() => {
-          result.current.handleStagePointerMove({ ...stagePress({ x: 190, y: 150 }, false), nativeEvent: metaMove });
-        });
+        act(() => pointerMove({ x: 190, y: 150 }, 1, { ...NO_KEYS, metaKey: true }));
         return result.current.session?.modifiers.command;
       } finally {
         platformRead.mockRestore();

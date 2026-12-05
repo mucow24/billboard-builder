@@ -101,7 +101,7 @@ export function moveViewport(state: GestureState, at: PointerSample, ctx: Gestur
  * dragged, it zooms to the box, unless the box was dragged back to almost
  * nothing, which is dropped. A zoom hands the tool back to Select.
  */
-export function releaseViewport(state: GestureState, at: PointerSample | null, ctx: GestureContext): StepResult | null {
+export function releaseViewport(state: GestureState, at: PointerSample, ctx: GestureContext): StepResult | null {
   const { gesture } = state;
   if (gesture.kind === 'pan') {
     return result({ ...state, gesture: { kind: 'idle' } }, []);
@@ -110,7 +110,7 @@ export function releaseViewport(state: GestureState, at: PointerSample | null, c
     return null;
   }
   const done: GestureState = { ...state, gesture: { kind: 'idle' } };
-  const last = at ? zoomBoxAt(gesture, clampToViewport(at.viewport, ctx)) : gesture;
+  const last = zoomBoxAt(gesture, clampToViewport(at.viewport, ctx));
   if (!last.boxing) {
     return result(done, [{ kind: 'zoom-step', around: last.start, zoomOut: last.zoomOut }, { kind: 'set-tool', tool: 'select' }]);
   }

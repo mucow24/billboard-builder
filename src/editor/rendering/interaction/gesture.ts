@@ -176,7 +176,7 @@ function click(state: GestureState, gesture: PendingClick): StepResult {
   ]);
 }
 
-function release(state: GestureState, at: PointerSample | null, mods: Modifiers, ctx: GestureContext): StepResult {
+function release(state: GestureState, at: PointerSample, mods: Modifiers, ctx: GestureContext): StepResult {
   const { gesture } = state;
   const viewportRelease = releaseViewport(state, at, ctx);
   if (viewportRelease) return viewportRelease;
@@ -193,12 +193,12 @@ function release(state: GestureState, at: PointerSample | null, mods: Modifiers,
       // Released by releaseViewport above.
       return unchanged(state);
     case 'pending-click': {
-      if (!at || stayedClick(gesture.start, at.canvas, ctx.viewport.zoom)) return click(state, gesture);
+      if (stayedClick(gesture.start, at.canvas, ctx.viewport.zoom)) return click(state, gesture);
       const drag = buildSelectedDrag(dragInputsOf(state, ctx), gesture.dragOf.item, gesture.dragOf.nodeId, gesture.start);
       return drag ? finish(state, drag, at.canvas, ctx) : next(idle(state), []);
     }
     default:
-      return finish(state, gesture, at ? at.canvas : gesture.pointerStart, ctx);
+      return finish(state, gesture, at.canvas, ctx);
   }
 }
 
@@ -218,19 +218,6 @@ const decided = (event: PressEvent, ctx: GestureContext): PressEvent => ({
   ...event,
   target: pressTargetOf(event.target, event.button, ctx.tool),
 });
-
-/**
- * TRANSITIONAL until 4.5's one event source (3b): the press as the viewport
- * takes it (a pan, a zoom box, or the Zoom tool's other buttons, which do
- * nothing), or null when it is not the viewport's. The hook hands such a
- * press to the viewport hook, which still runs pan and the zoom box, and does
- * not dispatch it.
- */
-export function viewportPressOf(state: GestureState, event: PressEvent, ctx: GestureContext): StepResult | null {
-  if (event.button === RIGHT_BUTTON) return null;
-  const { target, at, button, mods } = decided(event, ctx);
-  return pressViewport(state, target, at, button, mods.alt, ctx);
-}
 
 /**
  * The next state of the gesture machine for one event, and the effects to

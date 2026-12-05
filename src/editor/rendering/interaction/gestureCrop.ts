@@ -39,11 +39,10 @@ export function moveCropDrag(state: GestureState, crop: CropMode, drag: CropDrag
 
 /**
  * A crop drag's release: resolved at the point with the release's own Ctrl
- * and Shift, then written to the document; crop mode stays. A release with no
- * point writes the preview as the last move left it.
+ * and Shift, then written to the document; crop mode stays.
  */
-export function releaseCropDrag(state: GestureState, crop: CropMode, drag: CropDrag, at: PointerSample | null, mods: Modifiers, ctx: GestureContext): StepResult {
-  const mode = at ? resolveCropDrag(crop, drag, at.canvas, mods, { zoom: ctx.viewport.zoom }).mode : crop;
+export function releaseCropDrag(state: GestureState, crop: CropMode, drag: CropDrag, at: PointerSample, mods: Modifiers, ctx: GestureContext): StepResult {
+  const { mode } = resolveCropDrag(crop, drag, at.canvas, mods, { zoom: ctx.viewport.zoom });
   return result({ ...state, crop: mode, gesture: { kind: 'idle' } }, writePreview(mode, ctx), false);
 }
 

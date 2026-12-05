@@ -63,7 +63,7 @@ export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
 export const documentListenerDebt = [
   'src/app/useCanvasPersistence.ts', // Stays: visibilitychange is fired only at the document.
   'src/app/editorShortcuts.ts', // Stays: the canvas shortcuts' own listener, installed once (B6).
-  'src/editor/rendering/interaction/useCanvasInteractionSession.ts', // TEMPORARY until 4.5 (decision D1 of PR 13b): crop mode's Escape, one capture-phase listener for the hook's life.
+  'src/editor/rendering/interaction/useCanvasInteractionSession.ts', // Stays (decision D1 of PR 13b): crop mode's Escape, one capture-phase listener for the hook's life, must run before the canvas shortcuts' bubble-phase one (editorShortcuts.ts) so a consumed Escape stops the app's own.
   'src/editor/ui/inspector/useListReorder.ts', // Stays: Escape cancels a row drag, which is no popover.
   'src/editor/ui/useModalDialog.ts', // Stays: a modal dialog's Escape and focus, from outside the dialog too.
 ];
@@ -89,7 +89,7 @@ export const windowCaptureListenerDebt = [
   'src/editor/state/useHistoryInteraction.ts', // Stays: a slider or wheel drag ends its undo step wherever the pointer is let go, even where a handler stops the release.
   'src/editor/rendering/stage/testHarness/canvasTestApi.ts', // Stays, test only: mirrors held modifiers and buttons for the in-page test API, which only the test harness mounts (under __BB_TEST_HARNESS__).
   'src/editor/rendering/stage/testHarness/TestHarness.tsx', // Stays, test only: notes the node a press lands on before the scene handles it; mounted only under __BB_TEST_HARNESS__.
-  'src/editor/rendering/interaction/useCanvasInteractionSession.ts', // TEMPORARY until 4.5 (added 2026-12-04; decision D2 of PR 13b): a canvas gesture's release or lost release outside the canvas, which the gesture machine takes over.
+  'src/editor/rendering/interaction/useCanvasInteractionSession.ts', // Stays (decision D2 of PR 13b): the press counter (press.serial) must see a press before Pixi does. Its pointer listeners are bubble-phase: nothing in src stops a pointermove, pointerup or pointercancel before the window.
 ];
 
 // The third argument as `true`, as `{ capture: true }`, or as `{ capture }`

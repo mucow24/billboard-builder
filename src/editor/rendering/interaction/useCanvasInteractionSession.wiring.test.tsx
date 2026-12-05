@@ -2,13 +2,13 @@ import { act, renderHook } from '@testing-library/react';
 import { StrictMode, useLayoutEffect, useState, type RefObject } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { leftDown, mouseDown } from '../../../test/scenePress';
+import { leftDown, mouseDown, NO_KEYS, pointerMove, pointerUp } from '../../../test/scenePress';
 import { toggleSelectionNode } from '../../core/selectionOps';
 import { createDefaultProjectDocument, createRectangleItem } from '../../document/documentDefaults';
 import type { CanvasTool, ProjectDocument } from '../../document/documentTypes';
 import { step } from './gesture';
 import type { GestureEffect, GestureEvent } from './gestureTypes';
-import type { StageHandle, StagePointerEvent } from './stageTypes';
+import type { StageHandle } from './stageTypes';
 import { useCanvasInteractionSession } from './useCanvasInteractionSession';
 
 // Section 6's wiring tests that no hook test title held (E9): each event
@@ -41,12 +41,6 @@ const stageRef: RefObject<StageHandle | null> = {
 const a = createRectangleItem({ id: 'a', x: 100, y: 100, width: 100, height: 100 });
 const b = createRectangleItem({ id: 'b', x: 400, y: 100, width: 100, height: 100 });
 const document: ProjectDocument = { ...createDefaultProjectDocument(), nodes: [a, b] };
-
-/** A stage event at a viewport point, which at zoom 1 and no pan is the canvas point and the client point. */
-function stageEvent(x: number, y: number, buttons: number, isCanvasSurface: boolean): StagePointerEvent {
-  const nativeEvent = new MouseEvent('mousemove', { button: 0, buttons, clientX: x, clientY: y });
-  return { viewportPointer: { x, y }, nativeEvent, stopPropagation() {}, isCanvasSurface };
-}
 
 /**
  * The hook in an editor that keeps its selection as the store would: each
@@ -104,15 +98,16 @@ describe('the hook and step', () => {
     expect(steppedOfType('press')).toBe(1);
     expect(calls.onSelectNode.mock.calls).toEqual([['a']]);
 
-    // A move inside the stage: the stage hands it in, and the window's copy of it is not dispatched.
+    // A move: the window's pointermove; its mouse event is no source.
     act(() => {
-      result.current.handleStagePointerMove(stageEvent(250, 180, 1, false));
+      pointerMove({ x: 250, y: 180 }, 1, NO_KEYS);
       window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 250, clientY: 180 }));
     });
     expect(steppedOfType('move')).toBe(1);
 
     act(() => {
-      result.current.handleStageMouseUp(stageEvent(250, 180, 0, false));
+      pointerUp({ x: 250, y: 180 }, NO_KEYS);
+      window.dispatchEvent(new MouseEvent('mouseup', { clientX: 250, clientY: 180 }));
     });
     expect(steppedOfType('release')).toBe(1);
     expect(calls.onUpdateItem.mock.calls).toEqual([['a', expect.objectContaining({ x: 200, y: 130 })]]);
@@ -183,9 +178,7 @@ describe('the hook and step', () => {
     expect(result.current.marqueeInProgress).toBe(true);
     // Touches a; still a; a and b; still a and b.
     for (const [x, y] of [[250, 250], [260, 260], [550, 250], [560, 260]]) {
-      act(() => {
-        result.current.handleStagePointerMove(stageEvent(x, y, 1, true));
-      });
+      act(() => pointerMove({ x, y }, 1, NO_KEYS));
     }
     expect(calls.onSelectNodes.mock.calls).toEqual([[['a']], [['a', 'b']]]);
   });
@@ -200,9 +193,7 @@ describe('the hook and step', () => {
       result.current.press({ kind: 'item', itemId: 'a', nodeId: 'a' }, mouseDown(0, { shiftKey: true, altKey: false }), { x: 150, y: 150 });
     });
     expect(calls.onToggleSelectNode).not.toHaveBeenCalled();
-    act(() => {
-      result.current.handleStageMouseUp(stageEvent(150, 150, 0, false));
-    });
+    act(() => pointerUp({ x: 150, y: 150 }, NO_KEYS));
     expect(calls.onToggleSelectNode.mock.calls).toEqual([['a']]);
   });
 });

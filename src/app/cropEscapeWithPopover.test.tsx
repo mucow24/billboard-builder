@@ -3,7 +3,7 @@ import { useCallback, useRef, useState, type RefObject } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetEditorStore } from '../test/editorStore';
-import { countedPress, doubleClickThroughHook, leftDown } from '../test/scenePress';
+import { countedPress, doubleClickThroughHook, leftDown, NO_KEYS, pointerUp } from '../test/scenePress';
 import type { PressTarget } from '../editor/rendering/interaction/gestureTypes';
 import { createDefaultProjectDocument, createImageItem, createRectangleItem } from '../editor/document/documentDefaults';
 import type { CanvasItem, ImageCanvasItem } from '../editor/document/documentTypes';
@@ -167,9 +167,7 @@ describe('Escape in crop mode with a popover open', () => {
     const { result } = renderHook(() => useCropAndPopover(false));
     const point = { x: 50, y: 50 };
     act(() => countedPress(result.current.interaction.press, onPicture(), point, leftDown()));
-    act(() => {
-      window.dispatchEvent(new MouseEvent('mouseup', { clientX: point.x, clientY: point.y }));
-    });
+    act(() => pointerUp(point, NO_KEYS));
     act(() => {
       countedPress(result.current.interaction.press, onPicture(), point, leftDown());
       window.document.body.dispatchEvent(escapeEvent());

@@ -6,12 +6,7 @@ import { buildStageSceneHandlers } from './stageHandlers';
 
 function wheel(deltaX: number, deltaY: number) {
   const zoomInFromWheel = vi.fn();
-  const handlers = buildStageSceneHandlers({
-    handleScenePointerUp: () => false,
-    handleStagePointerMove: vi.fn(),
-    handleStageMouseUp: vi.fn(),
-    zoomInFromWheel,
-  });
+  const handlers = buildStageSceneHandlers({ zoomInFromWheel });
   const nativeEvent = new WheelEvent('wheel', { deltaX, deltaY, cancelable: true });
   handlers.onStageWheel({
     nativeEvent,

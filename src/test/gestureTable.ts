@@ -68,9 +68,9 @@ export const move = (ctx: GestureContext, point: Point, mods: Modifiers, buttons
   mods,
 });
 
-export const release = (ctx: GestureContext, point: Point | null, mods: Modifiers): GestureEvent => ({
+export const release = (ctx: GestureContext, point: Point, mods: Modifiers): GestureEvent => ({
   type: 'release',
-  at: point ? at(ctx, point) : null,
+  at: at(ctx, point),
   mods,
 });
 

@@ -27,17 +27,38 @@ export function countedPress(press: ScenePress, target: PressTarget, point: Poin
   press(target, nativeEvent, point);
 }
 
+/** The keys a pointer event carries. */
+export interface PointerKeys {
+  shiftKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+}
+
+export const NO_KEYS: PointerKeys = { shiftKey: false, ctrlKey: false, altKey: false, metaKey: false };
+
+/**
+ * The window's pointer events, the hook's one event source (4.5, 3b): the
+ * primary mouse pointer at a client point, with `buttons` held after the
+ * event and the keys given. Not wrapped in act.
+ */
+export function pointerMove(point: Point, buttons: number, keys: PointerKeys): void {
+  window.dispatchEvent(new PointerEvent('pointermove', { clientX: point.x, clientY: point.y, buttons, ...keys }));
+}
+
+/** The last button's release: a pointerup with no button held. */
+export function pointerUp(point: Point, keys: PointerKeys): void {
+  window.dispatchEvent(new PointerEvent('pointerup', { clientX: point.x, clientY: point.y, button: 0, buttons: 0, ...keys }));
+}
+
 /**
  * A double-click on `target` through the hook: two counted left presses at
  * `point`, the first released at the window between them. Each step is an
- * act of its own (the window's release listener is added after the render the
- * press makes), so it is not called inside act. `read` gives the hook's
+ * act of its own, so it is not called inside act. `read` gives the hook's
  * current press.
  */
 export function doubleClickThroughHook(read: () => ScenePress, target: PressTarget, point: Point): void {
   act(() => countedPress(read(), target, point, leftDown()));
-  act(() => {
-    window.dispatchEvent(new MouseEvent('mouseup', { clientX: point.x, clientY: point.y }));
-  });
+  act(() => pointerUp(point, NO_KEYS));
   act(() => countedPress(read(), target, point, leftDown()));
 }

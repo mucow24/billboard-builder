@@ -79,16 +79,8 @@ describe('step: release, one rule per gesture kind', () => {
     expect(last(results).state.gesture).toEqual({ kind: 'idle' });
   });
 
-  it('commits a session at its press point when the release has no point', () => {
-    const results = playPure(ctx, [pressRect(ctx), move(ctx, { x: 360, y: 340 }, NO_MODIFIERS, 1), release(ctx, null, NO_MODIFIERS)], IDLE_STATE);
-    // Resolved back at the press: a drag that went back inside its slop commits where it is.
-    expect(effectsOf(results)[2]).toEqual([
-      { kind: 'update-item', itemId: 'rect', changes: expect.objectContaining({ x: 300, y: 300 }) },
-    ]);
-  });
-
-  it('runs a pending click when the release stays inside the slop, or has no point', () => {
-    for (const point of [{ x: press.x + 2, y: press.y }, null]) {
+  it('runs a pending click when the release stays inside the slop', () => {
+    for (const point of [{ x: press.x + 2, y: press.y }]) {
       const results = playPure(ctx, [shiftPressRect(ctx), release(ctx, point, NO_MODIFIERS)], IDLE_STATE);
       expect(results[0].state.gesture).toMatchObject({ kind: 'pending-click', click: { kind: 'toggle', nodeId: 'rect' } });
       expect(effectsOf(results)[1]).toEqual([{ kind: 'toggle-select', nodeId: 'rect' }]);
@@ -120,8 +112,8 @@ describe('step: release, one rule per gesture kind', () => {
     ]);
   });
 
-  it('ends a pending marquee with nothing, at a point or without one', () => {
-    for (const point of [{ x: 50, y: 50 }, null]) {
+  it('ends a pending marquee with nothing', () => {
+    for (const point of [{ x: 50, y: 50 }]) {
       const results = playPure(ctx, [pressBlank(ctx, { x: 40, y: 40 }), release(ctx, point, NO_MODIFIERS)], IDLE_STATE);
       expect(results[0].state.gesture).toEqual({ kind: 'pending-marquee', start: { x: 40, y: 40 } });
       expect(effectsOf(results)[1]).toEqual([]);
@@ -130,7 +122,7 @@ describe('step: release, one rule per gesture kind', () => {
   });
 
   it('returns the same state for a release with nothing held', () => {
-    for (const point of [press, null]) {
+    for (const point of [press]) {
       const [result] = play(ctx, [release(ctx, point, NO_MODIFIERS)], IDLE_STATE);
       expect(result.state).toBe(IDLE_STATE);
       expect(result.effects).toEqual([]);

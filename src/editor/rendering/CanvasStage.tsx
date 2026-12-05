@@ -119,15 +119,14 @@ export function CanvasStage({
     canvasHeight: document.canvas.height,
     canvasWidth: document.canvas.width,
     fitObstructionRefs,
-    onZoomToolGestureEnd: () => setActiveTool('select'),
   });
 
   const {
     cropDrag,
     cropMode,
     press,
-    handleStagePointerMove,
-    handleStageMouseUp,
+    panning = false,
+    zoomBox = null,
     renderedGroupBounds,
     renderedSelectionFrame,
     renderedItems,
@@ -156,8 +155,11 @@ export function CanvasStage({
     stageRef: stageRef,
     viewport: viewportState.viewport,
     spaceHeld: viewportState.spacebarHeld,
-    startPan: viewportState.startPanDrag,
-    startZoomBox: viewportState.startZoomToolGesture,
+    altHeld: viewportState.altHeld,
+    viewportSize: viewportState.viewportSize,
+    onSetPan: viewportState.setPan,
+    onZoomStep: viewportState.zoomStepAround,
+    onZoomToBox: viewportState.zoomToViewportBox,
   });
 
   // A drag, resize, rotate or marquee, or a crop drag, commits what it
@@ -224,11 +226,9 @@ export function CanvasStage({
     marqueeInProgress,
     panKeyHeld: viewport.spacebarHeld,
   });
-  const { handleStagePointerLeave } = viewport;
   const handleStageMouseLeave = useCallback(() => {
     setHoveredItemId(null);
-    handleStagePointerLeave();
-  }, [handleStagePointerLeave]);
+  }, []);
 
   // The Pixi scene commits after the DOM tree, so a press right after a
   // render reaches the handlers it was last given: see useLatestCallbacks.
@@ -237,12 +237,7 @@ export function CanvasStage({
   // (onItemHoverChange, onStageMouseLeave) never change and read only refs or
   // the newest state.
   const sceneHandlers = useLatestCallbacks({
-    ...buildStageSceneHandlers({
-      handleScenePointerUp: viewport.handleStagePointerUp,
-      handleStagePointerMove,
-      handleStageMouseUp,
-      zoomInFromWheel: viewport.zoomInFromWheel,
-    }),
+    ...buildStageSceneHandlers({ zoomInFromWheel: viewport.zoomInFromWheel }),
     press,
   });
 
@@ -255,7 +250,7 @@ export function CanvasStage({
       data-export-bounds-cue={showExportBoundsCue ? 'active' : 'inactive'}
       // The node the hover outline is drawn around, if any.
       data-hover-outline={hoverOutline?.nodeId}
-      style={{ cursor: viewport.getStageCursor(Boolean(session)) }}
+      style={{ cursor: viewport.getStageCursor(Boolean(session), { panning, zoomBox }) }}
       onPointerDownCapture={commitFocusedField}
     >
       <CanvasViewportHud
@@ -281,8 +276,6 @@ export function CanvasStage({
         onItemHoverChange={handleItemHoverChange}
         onPress={sceneHandlers.press}
         onStageMouseLeave={handleStageMouseLeave}
-        onStageMouseMove={sceneHandlers.onStageMouseMove}
-        onStageMouseUp={sceneHandlers.onStageMouseUp}
         onStageWheel={sceneHandlers.onStageWheel}
         renderedItems={renderedItems}
         renderedSelectedItems={renderedSelectedItems}
@@ -297,12 +290,12 @@ export function CanvasStage({
         viewportPan={viewport.pan}
         zoom={viewport.zoom}
       />
-      {viewport.zoomBox ? (
+      {zoomBox ? (
         <div
           className="canvas-zoom-box"
           data-testid="canvas-zoom-box"
           aria-hidden="true"
-          style={toOverlayStyle(viewport.zoomBox)}
+          style={toOverlayStyle(zoomBox)}
         />
       ) : null}
       {TestHarness ? (
