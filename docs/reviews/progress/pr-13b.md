@@ -286,7 +286,7 @@ How the fates are carried (findings 6, 18 and 33):
 | H73 | disables unrotated group resize snapping while ctrl is held | row, `gesture.group.test.ts` |  |
 | H74 | single-item resize snapping > snaps the dragged edge to a sibling and emits the guide | row, `gesture.transforms.test.ts` |  |
 | H75 | single-item resize snapping > disables that snapping while ctrl is held | row, `gesture.transforms.test.ts` | Its guides read (old line 2947): the render wiring test. |
-| H76 | ignores non-canvas stage mouse downs and clears selection for pan tool clicks | row, `gesture.marquee.test.ts` |  |
+| H76 | ignores non-canvas stage mouse downs and clears selection for pan tool clicks | row, `gesture.marquee.test.ts` | Retitled in PR 279's review round: "ignores non-canvas stage mouse downs, and pans with the pan tool, selecting nothing" (what the row asserts since 4.5 commit 1). |
 | H77 | blocks group drag when any selected item is locked | row, `gesture.locks.test.ts` |  |
 | H78 | treats a selected group as locked when a group nested inside it is locked | row, `gesture.locks.test.ts` | `selectionLocked` read: the derived file. |
 | H79 | pressing an unselected item that covers the selection > selects the pressed item on a click over a single covered item | row, `gesture.covered.test.ts` |  |

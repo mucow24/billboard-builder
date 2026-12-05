@@ -43,7 +43,7 @@ describe('step: a press on blank canvas, and the marquee', () => {
   // The Hand tool's press pans and selects nothing, as the stage has always
   // made it (4.5 commit 1 moved that rule into step; the old hook test
   // called the hook's stage press directly, past it, and saw a clear).
-  it('ignores non-canvas stage mouse downs and clears selection for pan tool clicks', () => {
+  it('ignores non-canvas stage mouse downs, and pans with the pan tool, selecting nothing', () => {
     const pan = ctxOf(docOf([first]), ['first'], 1, 'pan');
     const panned = playPure(pan, [press(pan, blankCanvas, { x: 50, y: 60 }, LEFT_PRESS)], IDLE_STATE);
     expect(effectsOf(panned)).toEqual([[]]);
