@@ -88,7 +88,7 @@ function completesDrill(last: DrillClick | null, groupId: string, itemId: string
  * pointer.
  */
 function cycleSelection(state: GestureState, point: Point, ctx: GestureContext): StepResult | null {
-  const target = getSelectionCycleTargetAtPoint(renderedItemsOf(state, ctx), ctx.selectedNodeIds, point, ctx.viewport.zoom);
+  const target = getSelectionCycleTargetAtPoint(renderedItemsOf(state, ctx.scene), ctx.selectedNodeIds, point, ctx.viewport.zoom);
   if (!target) {
     return null;
   }
@@ -238,7 +238,7 @@ function drillFromSurface(state: GestureState, event: PressEvent, ctx: GestureCo
   // was in, though that press may have cleared the selection (see below).
   const drillGroupId = selectedGroupId ?? last?.groupId ?? null;
   const drilledItem = drillGroupId
-    ? getGroupDescendantAtPoint(renderedItemsOf(state, ctx), drillGroupId, point, ctx.viewport.zoom)
+    ? getGroupDescendantAtPoint(renderedItemsOf(state, ctx.scene), drillGroupId, point, ctx.viewport.zoom)
     : null;
   const nextNodeId = drillGroupId && drilledItem ? getNextDrilldownNodeId(nodes, drillGroupId, drilledItem.id) : null;
   if (!drillGroupId || !drilledItem || !nextNodeId || nextNodeId === drillGroupId) {
@@ -352,7 +352,7 @@ function pressHandle(state: GestureState, target: Extract<PressTarget, { kind: '
     return session ? starting(state, session) : unchanged(state);
   }
   const { itemId } = target.owner;
-  const item = renderedItemsOf(state, ctx).find((entry) => entry.id === itemId);
+  const item = renderedItemsOf(state, ctx.scene).find((entry) => entry.id === itemId);
   if (!item || isItemLocked(item, ctx) || item.kind === 'generator') {
     return unchanged(state);
   }
@@ -366,7 +366,7 @@ function pressHandle(state: GestureState, target: Extract<PressTarget, { kind: '
 
 /** A press on a polygon's vertex handle, or on an edge's "+", which inserts a vertex there. */
 function pressPolygon(state: GestureState, target: Extract<PressTarget, { kind: 'vertex' | 'edge' }>, point: Point, ctx: GestureContext): StepResult {
-  const item = renderedItemsOf(state, ctx).find((entry) => entry.id === target.itemId);
+  const item = renderedItemsOf(state, ctx.scene).find((entry) => entry.id === target.itemId);
   if (!item || item.kind !== 'polygon' || isItemLocked(item, ctx)) {
     return unchanged(state);
   }

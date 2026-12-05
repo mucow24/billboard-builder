@@ -97,7 +97,7 @@ describe('step: a press on blank canvas, and the marquee', () => {
     expect(last(results).state.gesture).toEqual({ kind: 'idle' });
     // What the hook draws as selected once the store has the box's selection.
     const selected = ctxOf(pair.document, ['first', 'second'], 1, 'select');
-    expect(selectionFramesOf(selected.scene, last(results).state.frame, renderedItemsOf(last(results).state, selected)).renderedSelectedItems.map((item) => item.id)).toEqual([
+    expect(selectionFramesOf(selected.scene, last(results).state.frame, renderedItemsOf(last(results).state, selected.scene)).renderedSelectedItems.map((item) => item.id)).toEqual([
       'first',
       'second',
     ]);

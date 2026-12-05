@@ -103,7 +103,7 @@ const CTRL = { ...NO_KEYS, ctrlKey: true };
 // Escape (section 6 of the types document; E9 ledger in
 // docs/reviews/progress/pr-13b.md). Every other test of the old hook test is
 // a row of a gesture.<topic>.test.ts file, a derived value
-// (useCanvasInteractionSession.derived.test.tsx), or was deleted.
+// (stageView.test.ts, read from the stage view), or was deleted.
 describe('useCanvasInteractionSession: listeners and event sources', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -152,12 +152,12 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       // A report with no press of its own shares the first one's number.
       act(() => reportPress());
       act(() => pointerUp({ x: 40, y: 40 }, NO_KEYS));
-      expect(result.current.cropMode).toBeNull();
+      expect(result.current.view.cropMode).toBeNull();
 
       act(() => {
         canvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, buttons: 1 }));
       });
-      expect(result.current.cropMode).not.toBeNull();
+      expect(result.current.view.cropMode).not.toBeNull();
     } finally {
       canvas.remove();
     }
@@ -174,10 +174,10 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     const target = { kind: 'item', itemId: image.id, nodeId: image.id } as const;
     act(() => countedPress(result.current.press, target, { x: 40, y: 40 }, leftDown()));
     act(() => pointerUp({ x: 40, y: 40 }, NO_KEYS));
-    expect(result.current.session).toBeNull();
+    expect(result.current.view.session).toBeNull();
     act(() => pointerMove({ x: 50, y: 40 }, 1, NO_KEYS));
     act(() => countedPress(result.current.press, target, { x: 40, y: 40 }, leftDown()));
-    expect(result.current.cropMode).toBeNull();
+    expect(result.current.view.cropMode).toBeNull();
   });
 
   describe('live marquee selection', () => {
@@ -208,17 +208,17 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
         act(() => {
           result.current.press({ kind: 'canvas', surface: true }, leftDown(), { x: 90, y: 90 });
         });
-        expect(result.current.marqueeInProgress).toBe(true);
+        expect(result.current.view.marqueeInProgress).toBe(true);
 
         // The first move selects `first`; the session must already be there
         // so the selection is never drawn with handles under the box.
         act(() => pointerMove({ x: 150, y: 120 }, 1, NO_KEYS));
-        expect(result.current.session?.kind).toBe('marquee');
-        expect(result.current.marqueeInProgress).toBe(true);
-        expect(result.current.renderedSelectedItems.map((item) => item.id)).toEqual([first.id]);
+        expect(result.current.view.session?.kind).toBe('marquee');
+        expect(result.current.view.marqueeInProgress).toBe(true);
+        expect(result.current.view.renderedSelectedItems.map((item) => item.id)).toEqual([first.id]);
 
         act(() => pointerUp({ x: 150, y: 120 }, NO_KEYS));
-        expect(result.current.marqueeInProgress).toBe(false);
+        expect(result.current.view.marqueeInProgress).toBe(false);
       } finally {
         vi.stubGlobal('requestAnimationFrame', syncRequestAnimationFrame);
       }
@@ -234,10 +234,10 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     const params = createHookParams({ document: createDocument([item]), selectedNodeIds: [item.id], stageRef: bigStage().ref });
     const { result } = renderHook(() => useCanvasInteractionSession(params));
     const previewItem = () => {
-      if (result.current.session?.kind !== 'drag') {
+      if (result.current.view.session?.kind !== 'drag') {
         throw new Error('Expected drag session.');
       }
-      return result.current.session.previewItem;
+      return result.current.view.session.previewItem;
     };
 
     act(() => {
@@ -267,13 +267,13 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
 
     doubleClickThroughHook(() => result.current.press, { kind: 'item', itemId: image.id, nodeId: image.id }, { x: 40, y: 40 });
 
-    expect(result.current.cropMode).not.toBeNull();
+    expect(result.current.view.cropMode).not.toBeNull();
 
     act(() => {
       window.document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     });
 
-    expect(result.current.cropMode).toBeNull();
+    expect(result.current.view.cropMode).toBeNull();
     expect(params.onUpdateItem).not.toHaveBeenCalled();
   });
 
@@ -292,7 +292,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     const { result } = renderHook(() => useCanvasInteractionSession(params));
 
     doubleClickThroughHook(() => result.current.press, { kind: 'item', itemId: image.id, nodeId: image.id }, { x: 40, y: 40 });
-    expect(result.current.cropMode).not.toBeNull();
+    expect(result.current.view.cropMode).not.toBeNull();
 
     const input = window.document.createElement('input');
     const plainTarget = window.document.createElement('div');
@@ -307,7 +307,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
         input.dispatchEvent(fromInput);
       });
 
-      expect(result.current.cropMode).not.toBeNull();
+      expect(result.current.view.cropMode).not.toBeNull();
       expect(fromInput.defaultPrevented).toBe(false);
 
       act(() => {
@@ -316,7 +316,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
         );
       });
 
-      expect(result.current.cropMode).toBeNull();
+      expect(result.current.view.cropMode).toBeNull();
       expect(params.onUpdateItem).not.toHaveBeenCalled();
     } finally {
       input.remove();
@@ -337,15 +337,15 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
         result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, leftDown(), { x: 220, y: 140 });
       });
       act(() => pointerMove({ x: 260, y: 160 }, 1, NO_KEYS));
-      expect(result.current.session?.kind).toBe('drag');
+      expect(result.current.view.session?.kind).toBe('drag');
       return { params, result };
     }
 
     function expectCancelled({ params, result }: ReturnType<typeof startDrag>) {
-      expect(result.current.session).toBeNull();
+      expect(result.current.view.session).toBeNull();
       // Later buttonless moves and a fresh click commit nothing at the cursor.
       act(() => pointerMove({ x: 700, y: 600 }, 0, NO_KEYS));
-      expect(result.current.session).toBeNull();
+      expect(result.current.view.session).toBeNull();
       act(() => {
         result.current.press({ kind: 'canvas', surface: true }, leftDown(), { x: 700, y: 600 });
       });
@@ -382,9 +382,9 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
 
       const chorded = startDrag();
       act(() => pointerMove({ x: 280, y: 170 }, 3, NO_KEYS));
-      expect(chorded.result.current.session?.kind).toBe('drag');
+      expect(chorded.result.current.view.session?.kind).toBe('drag');
       act(() => pointerMove({ x: 300, y: 180 }, 2, NO_KEYS));
-      expect(chorded.result.current.session).toBeNull();
+      expect(chorded.result.current.view.session).toBeNull();
       expect(chorded.params.onUpdateItem).toHaveBeenCalledTimes(1);
       expect(chorded.params.onUpdateItem).toHaveBeenCalledWith('rect', expect.objectContaining({ x: 280, y: 160 }));
     });
@@ -400,7 +400,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       act(() => pointerMove({ x: 260, y: 160 }, 1, NO_KEYS));
       stage.dropCanvas();
       act(() => pointerUp({ x: 260, y: 160 }, NO_KEYS));
-      expect(result.current.session).toBeNull();
+      expect(result.current.view.session).toBeNull();
       expect(params.onUpdateItem).not.toHaveBeenCalled();
     });
   });
@@ -427,21 +427,21 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       });
       const { result } = renderHook(() => useCanvasInteractionSession(params));
       doubleClickThroughHook(() => result.current.press, { kind: 'item', itemId: image.id, nodeId: image.id }, { x: 50, y: 50 });
-      const before = result.current.cropMode?.previewItem;
+      const before = result.current.view.cropMode?.previewItem;
       act(() => {
         countedPress(result.current.press, { kind: 'crop-image' }, { x: 200, y: 150 }, leftDown());
       });
       // On the canvas too, a crop drag moves at whole pixels.
       act(() => pointerMove({ x: 260.7, y: 170.4 }, 1, CTRL));
-      const dragged = result.current.cropMode?.previewItem;
+      const dragged = result.current.view.cropMode?.previewItem;
       expect(dragged).not.toEqual(before);
       act(() => pointerMove({ x: 260, y: 170 }, 1, CTRL));
-      expect(result.current.cropMode?.previewItem).toEqual(dragged);
+      expect(result.current.view.cropMode?.previewItem).toEqual(dragged);
 
       act(() => pointerUp({ x: 260.7, y: 170.4 }, CTRL));
 
-      expect(result.current.cropDrag).toBeNull();
-      expect(result.current.cropMode?.previewItem).toEqual(dragged);
+      expect(result.current.view.cropDrag).toBeNull();
+      expect(result.current.view.cropMode?.previewItem).toEqual(dragged);
       expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
       expect(params.onUpdateItem).toHaveBeenCalledWith(
         image.id,
@@ -450,7 +450,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
 
       act(() => pointerMove({ x: 700, y: 600 }, 0, NO_KEYS));
       act(() => pointerUp({ x: 400, y: 300 }, CTRL));
-      expect(result.current.cropMode?.previewItem).toEqual(dragged);
+      expect(result.current.view.cropMode?.previewItem).toEqual(dragged);
       expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
     });
 
@@ -469,7 +469,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
         countedPress(result.current.press, { kind: 'crop-image' }, { x: 200, y: 150 }, leftDown());
       });
       act(() => pointerMove({ x: 260, y: 170 }, 1, NO_KEYS));
-      const dragged = result.current.cropMode?.previewItem;
+      const dragged = result.current.view.cropMode?.previewItem;
       const resetCrop = window.document.createElement('button');
       resetCrop.disabled = true;
       window.document.body.append(resetCrop);
@@ -480,14 +480,14 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
           overReset(3, 300);
           overReset(1, 320);
         });
-        expect(result.current.cropDrag).not.toBeNull();
-        expect(result.current.cropMode?.previewItem).not.toEqual(dragged);
+        expect(result.current.view.cropDrag).not.toBeNull();
+        expect(result.current.view.cropMode?.previewItem).not.toEqual(dragged);
         expect(params.onUpdateItem).not.toHaveBeenCalled();
       } finally {
         resetCrop.remove();
       }
       act(() => pointerUp({ x: 320, y: 170 }, NO_KEYS));
-      expect(result.current.cropDrag).toBeNull();
+      expect(result.current.view.cropDrag).toBeNull();
       expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
     });
 
@@ -507,11 +507,11 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       act(() => {
         window.dispatchEvent(new PointerEvent('pointerup', { clientX: 300, clientY: 180, buttons: 0, ctrlKey: true, isPrimary: false, pointerId: 2 }));
       });
-      expect(result.current.session?.kind).toBe('drag');
+      expect(result.current.view.session?.kind).toBe('drag');
 
       act(() => pointerUp({ x: 300.6, y: 180.5 }, CTRL));
 
-      expect(result.current.session).toBeNull();
+      expect(result.current.view.session).toBeNull();
       expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
       expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 280, y: 160 }));
 
@@ -553,13 +553,13 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     });
     // The right button goes down: a move, no Shift.
     act(() => pointerMove({ x: 240.4, y: 145.2 }, 3, NO_KEYS));
-    expect(result.current.session?.kind).toBe('drag');
+    expect(result.current.view.session?.kind).toBe('drag');
     // Shift goes down, then the right button comes up: the chord's move
     // carries Shift, and the release follows at whole pixels.
     act(() => pointerMove({ x: 260.6, y: 150.7 }, 1, { ...NO_KEYS, shiftKey: true }));
 
     // Floored (260, 150) with Shift's axis lock: x moves by 40, y stays.
-    expect(result.current.session).toBeNull();
+    expect(result.current.view.session).toBeNull();
     expect(params.onUpdateItem).toHaveBeenCalledTimes(1);
     expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 240, y: 120 }));
   });
@@ -577,14 +577,14 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     // Today's chord rule for pan (pinned before 4.5, D5 as call 10 revised
     // it): another button's press and release, and the middle button's own
     // release while left is held, are moves; only the pointerup, the last
-    // button up, ends it. The page shows the grabbing hand throughout.
+    // button up, ends it. The page shows the grabbing hand while the view
+    // says panning (CanvasStage.test.tsx).
     it('pans through a press and release of another button, until the pointerup', () => {
       const { result, effects } = renderViewportGestures('select');
       act(() => {
         result.current.press({ kind: 'canvas', surface: true }, mouseDown(1, { shiftKey: false, altKey: false }), { x: 100, y: 100 });
       });
-      expect(result.current.panning).toBe(true);
-      expect(window.document.body.style.cursor).toBe('grabbing');
+      expect(result.current.view.panning).toBe(true);
 
       act(() => pointerMove({ x: 110, y: 100 }, 5, NO_KEYS));
       act(() => pointerMove({ x: 120, y: 100 }, 4, NO_KEYS));
@@ -592,26 +592,30 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       act(() => pointerMove({ x: 130, y: 100 }, 5, NO_KEYS));
       act(() => pointerMove({ x: 140.5, y: 100 }, 1, NO_KEYS));
       expect(effects.onSetPan).toHaveBeenLastCalledWith({ x: 50.5, y: 20 });
-      expect(result.current.panning).toBe(true);
+      expect(result.current.view.panning).toBe(true);
 
       act(() => pointerUp({ x: 140, y: 100 }, NO_KEYS));
-      expect(result.current.panning).toBe(false);
-      expect(window.document.body.style.cursor).toBe('');
+      expect(result.current.view.panning).toBe(false);
       act(() => pointerMove({ x: 160, y: 100 }, 1, NO_KEYS));
       expect(effects.onSetPan).toHaveBeenCalledTimes(4);
     });
 
-    it('puts the cursor back when the window loses focus during a pan', () => {
+    // Every end of a pan, cancel included, takes the view out of panning,
+    // which is what puts the cursor back (CanvasStage.test.tsx).
+    it.each([
+      ['the window loses focus', () => window.dispatchEvent(new Event('blur'))],
+      ['a pointercancel arrives', () => window.dispatchEvent(new PointerEvent('pointercancel', { isPrimary: true }))],
+      ['a move comes with no button held', () => pointerMove({ x: 20, y: 10 }, 0, NO_KEYS)],
+    ])('ends a pan when %s', (_end, end) => {
       const { result } = renderViewportGestures('pan');
       act(() => {
         result.current.press({ kind: 'canvas', surface: true }, leftDown(), { x: 10, y: 10 });
       });
-      expect(window.document.body.style.cursor).toBe('grabbing');
+      expect(result.current.view.panning).toBe(true);
       act(() => {
-        window.dispatchEvent(new Event('blur'));
+        end();
       });
-      expect(result.current.panning).toBe(false);
-      expect(window.document.body.style.cursor).toBe('');
+      expect(result.current.view.panning).toBe(false);
     });
 
     // The zoom box's chord rule, pinned the same way: another button's press
@@ -622,14 +626,14 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
         result.current.press({ kind: 'canvas', surface: true }, leftDown(), { x: 600, y: 240 });
       });
       act(() => pointerMove({ x: 500, y: 200 }, 1, NO_KEYS));
-      expect(result.current.zoomBox).toEqual({ left: 500, top: 200, width: 100, height: 40 });
+      expect(result.current.view.zoomBox).toEqual({ left: 500, top: 200, width: 100, height: 40 });
       act(() => pointerMove({ x: 450, y: 170 }, 3, NO_KEYS));
       act(() => pointerMove({ x: 400, y: 140 }, 1, NO_KEYS));
-      expect(result.current.zoomBox).toEqual({ left: 400, top: 140, width: 200, height: 100 });
+      expect(result.current.view.zoomBox).toEqual({ left: 400, top: 140, width: 200, height: 100 });
       expect(effects.onZoomToBox).not.toHaveBeenCalled();
 
       act(() => pointerUp({ x: 400, y: 140 }, NO_KEYS));
-      expect(result.current.zoomBox).toBeNull();
+      expect(result.current.view.zoomBox).toBeNull();
       expect(effects.onZoomToBox).toHaveBeenCalledWith({ left: 400, top: 140, width: 200, height: 100 });
       expect(params.onSetActiveTool).toHaveBeenCalledWith('select');
     });

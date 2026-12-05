@@ -71,14 +71,14 @@ export function selectionFixedOf(document: ProjectDocument, scene: GestureScene)
 }
 
 /** The items as drawn now: the gesture's preview, and the crop preview, over the scene. */
-export function renderedItemsOf(state: GestureState, ctx: GestureContext): RenderableCanvasItem[] {
-  const rendered = buildRenderedRenderables(ctx.scene.renderables, isSession(state.gesture) ? state.gesture : null);
+export function renderedItemsOf(state: GestureState, scene: GestureScene): RenderableCanvasItem[] {
+  const rendered = buildRenderedRenderables(scene.renderables, isSession(state.gesture) ? state.gesture : null);
   const crop = state.crop?.previewItem ?? null;
   return crop ? rendered.map((item) => (item.id === crop.id ? { ...item, ...crop } : item)) : rendered;
 }
 
 export function dragInputsOf(state: GestureState, ctx: GestureContext): DragInputs {
-  const renderedItems = renderedItemsOf(state, ctx);
+  const renderedItems = renderedItemsOf(state, ctx.scene);
   return {
     document: ctx.document,
     selectedNodeIds: ctx.selectedNodeIds,

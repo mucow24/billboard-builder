@@ -68,7 +68,7 @@ describe('the hook dispatches to the gesture machine', () => {
 
     // The cycle selects the top item; the blank press, queued behind it, clears the selection and starts a marquee.
     expect(selected).toEqual(['top', undefined]);
-    expect(result.current.marqueeInProgress).toBe(true);
+    expect(result.current.view.marqueeInProgress).toBe(true);
   });
 
   it('hands the platform to the keys: Meta is Cmd on macOS, and nothing elsewhere (B1)', () => {
@@ -80,7 +80,7 @@ describe('the hook dispatches to the gesture machine', () => {
           result.current.press({ kind: 'item', itemId: top.id, nodeId: 'top' }, leftDown(), { x: 150, y: 150 });
         });
         act(() => pointerMove({ x: 190, y: 150 }, 1, { ...NO_KEYS, metaKey: true }));
-        return result.current.session?.modifiers.command;
+        return result.current.view.session?.modifiers.command;
       } finally {
         platformRead.mockRestore();
       }

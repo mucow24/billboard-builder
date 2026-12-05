@@ -111,7 +111,7 @@ describe('the hook and step', () => {
     });
     expect(steppedOfType('release')).toBe(1);
     expect(calls.onUpdateItem.mock.calls).toEqual([['a', expect.objectContaining({ x: 200, y: 130 })]]);
-    expect(result.current.session).toBeNull();
+    expect(result.current.view.session).toBeNull();
   });
 
   it('calls each effect\'s callback, in the effects\' order, after the new state\'s guides', () => {
@@ -175,7 +175,7 @@ describe('the hook and step', () => {
     act(() => {
       result.current.press({ kind: 'canvas', surface: true }, leftDown(), { x: 50, y: 50 });
     });
-    expect(result.current.marqueeInProgress).toBe(true);
+    expect(result.current.view.marqueeInProgress).toBe(true);
     // Touches a; still a; a and b; still a and b.
     for (const [x, y] of [[250, 250], [260, 260], [550, 250], [560, 260]]) {
       act(() => pointerMove({ x, y }, 1, NO_KEYS));

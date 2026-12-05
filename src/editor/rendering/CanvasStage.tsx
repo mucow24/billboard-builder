@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 
 import type {
   CanvasItem,
@@ -121,25 +121,7 @@ export function CanvasStage({
     fitObstructionRefs,
   });
 
-  const {
-    cropDrag,
-    cropMode,
-    press,
-    panning = false,
-    zoomBox = null,
-    renderedGroupBounds,
-    renderedSelectionFrame,
-    renderedItems,
-    renderedSelectedItems = [],
-    selectedDocumentItem,
-    lastDrilldownSource,
-    marqueeInProgress = false,
-    selectedRenderedItem,
-    selectionHasGenerator = false,
-    selectionLocked = false,
-    session,
-    subgroupOutlineFrames = [],
-  } = useCanvasInteractionSession({
+  const { press, view } = useCanvasInteractionSession({
     activeTool,
     document,
     selectedNodeIds,
@@ -162,15 +144,41 @@ export function CanvasStage({
     onZoomToBox: viewportState.zoomToViewportBox,
   });
 
+  const {
+    cropMode,
+    renderedGroupBounds,
+    renderedSelectionFrame,
+    renderedItems,
+    renderedSelectedItems,
+    selectedRenderedItem,
+    session,
+    hideTransformHandles,
+    panning,
+    zoomBox,
+  } = view;
+
   // A drag, resize, rotate or marquee, or a crop drag, commits what it
   // started from when it ends: an undo in the middle of it would be written
   // over. Crop mode itself is not a gesture: each crop drag is an undo step
   // of its own, and the session follows the document after an undo.
-  const canvasGestureActive = session !== null || cropDrag !== null;
+  const canvasGestureActive = view.gestureActive;
   useEffect(() => {
     setCanvasGestureActive(canvasGestureActive);
   }, [canvasGestureActive, setCanvasGestureActive]);
   useEffect(() => () => setCanvasGestureActive(false), [setCanvasGestureActive]);
+
+  // The page shows the grabbing hand for the whole of a pan, over the panels
+  // too: set before the browser paints the render that starts the pan, and
+  // reset by whatever ends it (a release, a lost release, a cancel or blur).
+  useLayoutEffect(() => {
+    if (!panning) {
+      return;
+    }
+    window.document.body.style.cursor = 'grabbing';
+    return () => {
+      window.document.body.style.cursor = '';
+    };
+  }, [panning]);
 
   // The overlay highlights a vertex only on the polygon it belongs to.
   const selectedPolygonVertexIndex =
@@ -183,12 +191,6 @@ export function CanvasStage({
   const rasterZoom = useSettledZoom(viewport.zoom);
 
   const previewItem = session && 'previewItem' in session ? session.previewItem : null;
-  // A locked selection can't be transformed, so it gets no handles; neither
-  // does one with a generator in it, which always fills the canvas. A
-  // marquee selects as it is dragged out; until release its selection gets
-  // none either, so handles don't pop in and out under the pointer (or swap
-  // its cursor) mid-drag.
-  const hideTransformHandles = selectionLocked || selectionHasGenerator || marqueeInProgress;
   const canvasBounds = { x: 0, y: 0, width: document.canvas.width, height: document.canvas.height };
   const {
     cropFullImageHandleViewportPoints,
@@ -223,7 +225,7 @@ export function CanvasStage({
     activeTool,
     gestureInProgress: Boolean(session),
     cropping: cropMode !== null,
-    marqueeInProgress,
+    marqueeInProgress: view.marqueeInProgress,
     panKeyHeld: viewport.spacebarHeld,
   });
   const handleStageMouseLeave = useCallback(() => {
@@ -309,18 +311,18 @@ export function CanvasStage({
             groupOverlayFrame={groupOverlayFrame}
             groupRotaterViewportPoint={groupRotaterViewportPoint}
             guideCount={guides.length}
-            lastDrilldownSource={lastDrilldownSource}
+            lastDrilldownSource={view.drilldownSource}
             pan={viewport.pan}
             previewItem={previewItem}
             rasterZoom={rasterZoom}
             renderedItems={renderedItems}
             renderedSelectedItems={renderedSelectedItems}
             rendererReady={rendererReady}
-            selectedDocumentItem={selectedDocumentItem}
+            selectedDocumentItem={view.selectedDocumentItem}
             selectedNodeIds={selectedNodeIds}
             session={session}
             stageRef={stageRef}
-            subgroupOutlineFrames={subgroupOutlineFrames}
+            subgroupOutlineFrames={view.subgroupOutlineFrames}
             viewportSize={viewport.viewportSize}
             zoom={viewport.zoom}
           />

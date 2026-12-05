@@ -154,7 +154,7 @@ export function playPure(ctx: GestureContext, script: Script, from: GestureState
 export const effectsOf = (results: StepResult[]) => results.map((result) => result.effects);
 
 /** What the hook draws of the selection for a state in a context: the frame, the group bounds, the selected items. */
-export const drawnOf = (state: GestureState, ctx: GestureContext) => selectionFramesOf(ctx.scene, state.frame, renderedItemsOf(state, ctx));
+export const drawnOf = (state: GestureState, ctx: GestureContext) => selectionFramesOf(ctx.scene, state.frame, renderedItemsOf(state, ctx.scene));
 
 /** The document with an update-items or update-item effect applied, as the store would. */
 export function documentAfter(document: ProjectDocument, effects: StepResult['effects']): ProjectDocument {

@@ -61,7 +61,7 @@ describe('the hook draws the machine state', () => {
       result.current.press({ kind: 'item', itemId: item.id, nodeId: item.id }, leftDown(), { x: 300, y: 180 });
     });
 
-    expect(result.current.session?.kind).toBe('drag');
+    expect(result.current.view.session?.kind).toBe('drag');
   });
 
   it('draws a move within the session on the next frame', () => {
@@ -71,10 +71,10 @@ describe('the hook draws the machine state', () => {
     });
 
     act(() => pointerMove({ x: 1100, y: 180 }, 1, NO_KEYS));
-    expect(result.current.session?.kind === 'drag' && result.current.session.previewItem.x).toBe(200);
+    expect(result.current.view.session?.kind === 'drag' && result.current.view.session.previewItem.x).toBe(200);
 
     runFrames();
-    expect(result.current.session?.kind === 'drag' && result.current.session.previewItem.x).toBe(1000);
+    expect(result.current.view.session?.kind === 'drag' && result.current.view.session.previewItem.x).toBe(1000);
   });
 });
 
@@ -115,14 +115,14 @@ describe('guides after a gesture ends', () => {
     const { result, onGuidesChange } = renderSnappingDrag();
     act(() => pointerUp({ x: 357, y: 180 }, NO_KEYS));
     expect(onGuidesChange).toHaveBeenLastCalledWith([]);
-    expect(result.current.session).toBeNull();
+    expect(result.current.view.session).toBeNull();
   });
 
   it('clears them on a release off the canvas', () => {
     const { result, onGuidesChange } = renderSnappingDrag();
     act(() => pointerUp({ x: 1100, y: 180 }, NO_KEYS));
     expect(onGuidesChange).toHaveBeenLastCalledWith([]);
-    expect(result.current.session).toBeNull();
+    expect(result.current.view.session).toBeNull();
   });
 
   it('clears them on a lost release: blur, pointercancel, or a move with no button', () => {
@@ -136,7 +136,7 @@ describe('guides after a gesture ends', () => {
         lose();
       });
       expect(onGuidesChange).toHaveBeenLastCalledWith([]);
-      expect(result.current.session).toBeNull();
+      expect(result.current.view.session).toBeNull();
       unmount();
     }
   });
@@ -177,7 +177,7 @@ describe('the empty guides a session reports', () => {
     expect(shownGuides).toBe(NO_GUIDES);
 
     act(() => pointerUp({ x: 1100, y: 180 }, NO_KEYS));
-    expect(result.current.session).toBeNull();
+    expect(result.current.view.session).toBeNull();
     expect(shownGuides).toBe(NO_GUIDES);
   });
 });

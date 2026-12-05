@@ -2,10 +2,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRe
 
 import type { StageHandle } from './stageTypes';
 import { type Point } from '../../geometry/transform2d';
-import { buildRenderedRenderables } from './interactionSession';
 import { guidesOf, IDLE_STATE, NO_GUIDES, step } from './gesture';
-import { selectionFramesOf } from './gestureDrags';
-import { boxFromCorners } from './gestureViewport';
 import {
   isCropDrag,
   isSession,
@@ -22,12 +19,8 @@ import { modifiersOf } from './modifiers';
 import { isEditableTarget } from '../../input/domUtils';
 import { escapeStackOpen } from '../../input/escapeStackOpen';
 import { isMacPlatform } from '../../input/platform';
-import { useInteractionDerivedState, useSubgroupOutlineFrames } from './useInteractionDerivedState';
-import {
-  hasLockedAncestor,
-  isCanvasItemNode,
-  nodeHoldsLock,
-} from '../../document/sceneGraph';
+import { useInteractionDerivedState } from './useInteractionDerivedState';
+import { deriveStageView } from './stageView';
 import type {
   CanvasItem,
   CanvasTool,
@@ -207,32 +200,9 @@ export function useCanvasInteractionSession({
     };
   }, []);
 
-  const derived = useInteractionDerivedState(document, selectedNodeIds);
-  const {
-    selectedIdSet,
-    renderables,
-    orderedItems,
-    renderableByLeafId,
-    selectedNodes,
-    selectedItems,
-    selectedLeafIdSet,
-    groupBounds,
-    stageBounds,
-  } = derived;
-  const scene = useMemo(
-    () => ({
-      selectedIdSet,
-      renderables,
-      orderedItems,
-      renderableByLeafId,
-      selectedNodes,
-      selectedItems,
-      selectedLeafIdSet,
-      groupBounds,
-      stageBounds,
-    }),
-    [groupBounds, orderedItems, renderableByLeafId, renderables, selectedIdSet, selectedItems, selectedLeafIdSet, selectedNodes, stageBounds],
-  );
+  // The two memos: the scene keeps its identity while the document and the
+  // selection do, and the view while the scene and the machine's state do.
+  const scene = useInteractionDerivedState(document, selectedNodeIds);
 
   const updateGuides = useCallback((nextGuides: GuideLine[]) => {
     // Every empty report passes the one empty list, NO_GUIDES.
@@ -321,40 +291,7 @@ export function useCanvasInteractionSession({
 
   const { state: machine, read: readMachine, dispatch } = useGestureMachine(ctxRef, report);
 
-  const session = isSession(machine.gesture) ? machine.gesture : null;
-  // Crop mode, and the drag in it while the button is held.
-  const crop = machine.crop;
-  const cropDrag = isCropDrag(machine.gesture) ? machine.gesture : null;
-
-  const renderedItems = useMemo(
-    () => {
-      const nextRenderables = buildRenderedRenderables(renderables, session);
-      if (!crop) {
-        return nextRenderables;
-      }
-      return nextRenderables.map((renderable) =>
-        renderable.id === crop.itemId
-          ? {
-              ...renderable,
-              ...crop.previewItem,
-            }
-          : renderable,
-      );
-    },
-    [crop, renderables, session]
-  );
-
-  const { renderedSelectedItems, renderedGroupBounds, renderedSelectionFrame } = useMemo(
-    () => selectionFramesOf(scene, machine.frame, renderedItems),
-    [machine.frame, renderedItems, scene],
-  );
-  const selectedDocumentItem = useMemo(
-    () => (selectedNodes[0] && isCanvasItemNode(selectedNodes[0]) ? selectedNodes[0] : null),
-    [selectedNodes]
-  );
-  const selectedItemId = selectedDocumentItem?.id;
-  const selectedRenderedItem = renderedItems.find((item) => item.id === selectedItemId) ?? null;
-  const subgroupOutlineFrames = useSubgroupOutlineFrames(document, selectedNodes, renderedItems);
+  const view = useMemo(() => deriveStageView(scene, machine), [machine, scene]);
 
   // The editor changed under the machine: the tool, the document, the
   // selection or the viewport. Rules in gestureContext.ts; nothing is stored
@@ -390,27 +327,6 @@ export function useCanvasInteractionSession({
     const y = exact ? clientY : Math.floor(clientY);
     return sampleAtViewport({ x: x - bounds.left, y: y - bounds.top });
   }, [sampleAtViewport, stageRef]);
-
-  // A locked selection can be looked at and inspected, never transformed from
-  // the canvas: its handles are not drawn and every transform entry point
-  // refuses to start (gesturePress.ts), a body drag included. A selection is
-  // locked when any lock sits on, under or around a selected node: on the
-  // node, on a leaf or a group nested in between, or on a group the node was
-  // drilled into.
-  const selectionLocked = useMemo(
-    () => selectedNodes.some(
-      (node) => nodeHoldsLock(node) || hasLockedAncestor(document.nodes, node.id),
-    ),
-    [document.nodes, selectedNodes],
-  );
-
-  // A generator always fills the canvas: it has no position, size or rotation
-  // of its own. A selection that contains one is treated like a locked one,
-  // outline only.
-  const selectionHasGenerator = useMemo(
-    () => selectedItems.some((item) => item.kind === 'generator'),
-    [selectedItems],
-  );
 
   /**
    * A press the scene reports (ScenePress): step decides it (gesturePress.ts),
@@ -580,44 +496,5 @@ export function useCanvasInteractionSession({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- this version of the rule does not know useEffectEvent.
   }, []);
 
-  // From the press on blank canvas until release. Counting the pending press
-  // matters: a marquee's first move can select items in a render where the
-  // session itself has not landed yet, and the pending flag still holds there.
-  const marqueeInProgress = machine.gesture.kind === 'pending-marquee' || session?.kind === 'marquee';
-  const panning = machine.gesture.kind === 'pan';
-  // The zoom box once the press has dragged past its minimum.
-  const zoomBox = machine.gesture.kind === 'zoom-box' && machine.gesture.boxing
-    ? boxFromCorners(machine.gesture.start, machine.gesture.current)
-    : null;
-
-  // The page shows the grabbing hand for the whole of a pan, over the panels too.
-  useEffect(() => {
-    if (!panning) {
-      return;
-    }
-    window.document.body.style.cursor = 'grabbing';
-    return () => {
-      window.document.body.style.cursor = '';
-    };
-  }, [panning]);
-
-  return {
-    cropDrag,
-    cropMode: crop,
-    press,
-    panning,
-    zoomBox,
-    renderedItems,
-    renderedSelectedItems,
-    renderedGroupBounds,
-    renderedSelectionFrame,
-    selectedDocumentItem,
-    lastDrilldownSource: machine.drilldownSource,
-    marqueeInProgress,
-    selectedRenderedItem,
-    selectionHasGenerator,
-    selectionLocked,
-    session,
-    subgroupOutlineFrames,
-  };
+  return { press, view };
 }

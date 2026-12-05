@@ -56,7 +56,7 @@ describe('Escape in crop mode and the undo stack', () => {
   function enterCropMode() {
     const hook = renderHook(() => useHookOnTheStore());
     doubleClickThroughHook(() => hook.result.current.press, { kind: 'item', itemId: theImage().id, nodeId: theImage().id }, { x: 50, y: 50 });
-    expect(hook.result.current.cropMode?.itemId).toBe('picture');
+    expect(hook.result.current.view.cropMode?.itemId).toBe('picture');
     return hook;
   }
 
@@ -66,7 +66,7 @@ describe('Escape in crop mode and the undo stack', () => {
 
     pressEscape();
 
-    expect(result.current.cropMode).toBeNull();
+    expect(result.current.view.cropMode).toBeNull();
     const after = useEditorStore.getState().editor;
     expect(after.history).toEqual(before.history);
     expect(after.document).toBe(before.document);
@@ -101,7 +101,7 @@ describe('Escape in crop mode and the undo stack', () => {
 
     pressEscape();
 
-    expect(result.current.cropMode).toBeNull();
+    expect(result.current.view.cropMode).toBeNull();
     const after = useEditorStore.getState().editor;
     expect(after.history).toEqual(before.history);
     expect(after.document).toBe(before.document);

@@ -7,9 +7,11 @@ import { buildRenderableCanvasItems } from './renderAdapter';
 import {
   collectLeafItems,
   getNodeById,
+  hasLockedAncestor,
   isCanvasItemNode,
   isGroupNode,
   getNodeEntry,
+  nodeHoldsLock,
 } from '../../document/sceneGraph';
 import type {
   CanvasItem,
@@ -27,6 +29,15 @@ export interface InteractionDerivedState {
   selectedLeafIdSet: Set<string>;
   groupBounds: { x: number; y: number; width: number; height: number } | null;
   stageBounds: { x: number; y: number; width: number; height: number };
+  /**
+   * A lock sits on, under or around a selected node: on the node, on a leaf
+   * or a group nested in between, or on a group the node was drilled into.
+   */
+  selectionLocked: boolean;
+  /** The selection holds a generator, which always fills the canvas. */
+  selectionHasGenerator: boolean;
+  /** The groups outlined around the selection: a drilled-in item's parent, or each selected group. */
+  outlineGroupIds: string[];
 }
 
 // Each piece of the scene, as one pure function: the hook memoises them one by
@@ -52,6 +63,20 @@ function selectedItemsOf(nodes: CanvasNode[], selectedNodes: CanvasNode[]) {
 
 const stageBoundsOf = (width: number, height: number) => ({ x: 0, y: 0, width, height });
 
+const selectionLockedOf = (nodes: CanvasNode[], selectedNodes: CanvasNode[]) =>
+  selectedNodes.some((node) => nodeHoldsLock(node) || hasLockedAncestor(nodes, node.id));
+
+const selectionHasGeneratorOf = (selectedItems: CanvasItem[]) =>
+  selectedItems.some((item) => item.kind === 'generator');
+
+function outlineGroupIdsOf(nodes: CanvasNode[], selectedNodes: CanvasNode[]): string[] {
+  if (selectedNodes.length === 1 && isCanvasItemNode(selectedNodes[0])) {
+    const parentGroupId = getNodeEntry(nodes, selectedNodes[0].id)?.parent?.id ?? null;
+    return parentGroupId ? [parentGroupId] : [];
+  }
+  return selectedNodes.length > 1 ? selectedNodes.filter(isGroupNode).map((node) => node.id) : [];
+}
+
 /**
  * The scene of a document and a selection, as the gesture machine reads it.
  * @internal The tables of step build their context with it; the hook memoises the same pieces one by one.
@@ -70,9 +95,13 @@ export function deriveScene(document: ProjectDocument, selectedNodeIds: string[]
     selectedLeafIdSet: new Set(selectedItems.map((item) => item.id)),
     groupBounds: getSelectionRenderBounds(selectedItems),
     stageBounds: stageBoundsOf(document.canvas.width, document.canvas.height),
+    selectionLocked: selectionLockedOf(document.nodes, selectedNodes),
+    selectionHasGenerator: selectionHasGeneratorOf(selectedItems),
+    outlineGroupIds: outlineGroupIdsOf(document.nodes, selectedNodes),
   };
 }
 
+/** The scene, one object that keeps its identity while the document and the selection do. */
 export function useInteractionDerivedState(
   document: ProjectDocument,
   selectedNodeIds: string[],
@@ -104,55 +133,25 @@ export function useInteractionDerivedState(
     () => stageBoundsOf(document.canvas.width, document.canvas.height),
     [document.canvas.height, document.canvas.width],
   );
+  const selectionLocked = useMemo(() => selectionLockedOf(document.nodes, selectedNodes), [document.nodes, selectedNodes]);
+  const selectionHasGenerator = useMemo(() => selectionHasGeneratorOf(selectedItems), [selectedItems]);
+  const outlineGroupIds = useMemo(() => outlineGroupIdsOf(document.nodes, selectedNodes), [document.nodes, selectedNodes]);
 
-  return {
-    selectedIdSet,
-    renderables,
-    orderedItems,
-    renderableByLeafId,
-    selectedNodes,
-    selectedItems,
-    selectedLeafIdSet,
-    groupBounds,
-    stageBounds,
-  };
-}
-
-/**
- * Computes subgroup outline frames for the current selection.
- * Extracted to keep the main hook lean.
- */
-export function useSubgroupOutlineFrames(
-  document: ProjectDocument,
-  selectedNodes: CanvasNode[],
-  renderedItems: CanvasItem[],
-) {
-  return useMemo(() => {
-    const outlineGroupIds = new Set<string>();
-
-    if (selectedNodes.length === 1 && isCanvasItemNode(selectedNodes[0])) {
-      const parentGroupId =
-        getNodeEntry(document.nodes, selectedNodes[0].id)?.parent?.id ?? null;
-      if (parentGroupId) {
-        outlineGroupIds.add(parentGroupId);
-      }
-    } else if (selectedNodes.length > 1) {
-      selectedNodes.filter(isGroupNode).forEach((node) => {
-        outlineGroupIds.add(node.id);
-      });
-    }
-
-    return Array.from(outlineGroupIds)
-      .map((groupId) => {
-        const outlineItems = renderedItems.filter((item) =>
-          (item as CanvasItem & { groupPath: string[] }).groupPath.includes(groupId),
-        );
-        const bounds = getSelectionRenderBounds(outlineItems);
-        return bounds ? { nodeId: groupId, bounds } : null;
-      })
-      .filter(
-        (frame): frame is { nodeId: string; bounds: { x: number; y: number; width: number; height: number } } =>
-          Boolean(frame),
-      );
-  }, [document.nodes, renderedItems, selectedNodes]);
+  return useMemo(
+    () => ({
+      selectedIdSet,
+      renderables,
+      orderedItems,
+      renderableByLeafId,
+      selectedNodes,
+      selectedItems,
+      selectedLeafIdSet,
+      groupBounds,
+      stageBounds,
+      selectionLocked,
+      selectionHasGenerator,
+      outlineGroupIds,
+    }),
+    [groupBounds, orderedItems, outlineGroupIds, renderableByLeafId, renderables, selectedIdSet, selectedItems, selectedLeafIdSet, selectedNodes, selectionHasGenerator, selectionLocked, stageBounds],
+  );
 }

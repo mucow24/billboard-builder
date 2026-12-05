@@ -104,16 +104,16 @@ describe('Escape in crop mode with a popover open', () => {
 
   function enterCrop(hook: { result: { current: ReturnType<typeof useCropAndPopover> } }) {
     doubleClickThroughHook(() => hook.result.current.interaction.press, onPicture(), { x: 50, y: 50 });
-    expect(hook.result.current.interaction.cropMode?.itemId).toBe('picture');
+    expect(hook.result.current.interaction.view.cropMode?.itemId).toBe('picture');
   }
 
   function expectPopoverFirstThenCrop(hook: { result: { current: ReturnType<typeof useCropAndPopover> } }) {
     pressEscape();
     expect(hook.result.current.popoverOpen).toBe(false);
-    expect(hook.result.current.interaction.cropMode?.itemId).toBe('picture');
+    expect(hook.result.current.interaction.view.cropMode?.itemId).toBe('picture');
 
     pressEscape();
-    expect(hook.result.current.interaction.cropMode).toBeNull();
+    expect(hook.result.current.interaction.view.cropMode).toBeNull();
   }
 
   it('opened before crop mode was entered, its listener first: the popover closes, then crop mode ends', () => {
@@ -158,7 +158,7 @@ describe('Escape in crop mode with a popover open', () => {
     window.addEventListener('keydown', takeIt, true);
     pressEscape();
     window.removeEventListener('keydown', takeIt, true);
-    expect(hook.result.current.interaction.cropMode?.itemId).toBe('picture');
+    expect(hook.result.current.interaction.view.cropMode?.itemId).toBe('picture');
   });
 
   // Declared difference of E8b: before it, an Escape in the task that entered
@@ -172,6 +172,6 @@ describe('Escape in crop mode with a popover open', () => {
       countedPress(result.current.interaction.press, onPicture(), point, leftDown());
       window.document.body.dispatchEvent(escapeEvent());
     });
-    expect(result.current.interaction.cropMode).toBeNull();
+    expect(result.current.interaction.view.cropMode).toBeNull();
   });
 });
