@@ -10,6 +10,7 @@ import { useEditorStore } from '../state/store';
 import { clearError, reportError } from './appStatus';
 import { askToRemoveBrokenImages, retryBrokenImages } from './brokenImages';
 import { getErrorMessage } from './errorUtils';
+import { fontsStillLoadingMessage, waitForDocumentFonts } from './exportFonts';
 
 /** The stage showing the canvas, as the PNG export reads it (`StageHandle`). */
 interface CanvasPngSource {
@@ -37,6 +38,35 @@ function currentDocument() {
 
 function documentBasename() {
   return sanitizeBasename(currentDocument().name, DEFAULT_CANVAS_NAME);
+}
+
+/** One animation frame, or 100 ms where none comes (a hidden tab draws none). */
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    const timeout = setTimeout(resolve, 100);
+    requestAnimationFrame(() => {
+      clearTimeout(timeout);
+      resolve();
+    });
+  });
+}
+
+/**
+ * Waits for the document's bundled fonts still loading (B43), which the canvas
+ * draws a fallback for until they arrive. Null, with why on the error surface,
+ * when some are still loading after the wait; `waited`: some were.
+ */
+async function fontsIn(what: string): Promise<{ waited: boolean } | null> {
+  const fonts = await waitForDocumentFonts(currentDocument());
+  if (fonts.loading.length === 0) {
+    // The canvas draws the text in its fonts in a task of its own, and only
+    // then asks for the contours faked bold is outlined with: a frame lets it,
+    // so that the export finds the reading under way (`fontOutlinesSettled`).
+    if (fonts.waited) await nextFrame();
+    return fonts;
+  }
+  reportError(fontsStillLoadingMessage(what, fonts.loading));
+  return null;
 }
 
 /** Adds the image in `file` to the canvas and goes back to the select tool. */
@@ -78,8 +108,14 @@ export async function importImageFiles(files: FileList | null) {
  * image is tried once more first; the check comes after the export, which
  * waits for the images still loading to settle, and for the canvas to have
  * drawn the document (B45): after "Remove and export", the one without them.
+ * `fontsArrived`: fonts of the document arrived while the export waited for
+ * them (B43), which the canvas draws anew outside the document.
  */
-async function canvasPng(handle: CanvasPngSource, exportAgain: () => Promise<boolean>): Promise<string | boolean> {
+async function canvasPng(
+  handle: CanvasPngSource,
+  fontsArrived: boolean,
+  exportAgain: () => Promise<boolean>,
+): Promise<string | boolean> {
   const retried = await retryBrokenImages(currentDocument());
   const document = currentDocument();
   const dataUrl = await handle.exportToDataURL({
@@ -89,7 +125,7 @@ async function canvasPng(handle: CanvasPngSource, exportAgain: () => Promise<boo
     contentHeight: document.canvas.height,
     pixelRatio: 1,
     mimeType: 'image/png',
-    afterChange: retried,
+    afterChange: fontsArrived || retried,
   });
   return (await askToRemoveBrokenImages(currentDocument(), exportAgain)) ?? dataUrl;
 }
@@ -104,7 +140,9 @@ export async function exportPng(handle: CanvasPngSource | null): Promise<boolean
   }
   clearError();
   try {
-    const png = await canvasPng(handle, () => exportPng(handle));
+    const fonts = await fontsIn('export the PNG');
+    if (!fonts) return false;
+    const png = await canvasPng(handle, fonts.waited, () => exportPng(handle));
     if (typeof png === 'boolean') return png;
     downloadPng(png, `${documentBasename()}.png`);
     return true;
@@ -124,7 +162,9 @@ export async function copyPngToClipboard(handle: CanvasPngSource | null): Promis
   }
   clearError();
   try {
-    const png = await canvasPng(handle, () => copyPngToClipboard(handle));
+    const fonts = await fontsIn('copy the PNG');
+    if (!fonts) return false;
+    const png = await canvasPng(handle, fonts.waited, () => copyPngToClipboard(handle));
     if (typeof png === 'boolean') return png;
     await writePngToClipboard(png);
     return true;
@@ -146,6 +186,7 @@ export async function exportSvg(): Promise<boolean> {
     await retryBrokenImages(currentDocument());
     const answered = await askToRemoveBrokenImages(currentDocument(), exportSvg);
     if (answered !== null) return answered;
+    if (!(await fontsIn('export the SVG'))) return false;
     const document = currentDocument();
     const { svg, warnings } = await runSvgExport(document);
     if (warnings.length > 0) {

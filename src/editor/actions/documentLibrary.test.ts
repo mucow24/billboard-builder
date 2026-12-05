@@ -18,6 +18,7 @@ import {
   DEFAULT_CANVAS_NAME,
 } from '../document/documentDefaults';
 import type { UploadedFont } from '../document/documentTypes';
+import { noteBundledFontLoad } from '../fonts/fontRegistry';
 import { selectCanUndo } from '../core/selectors';
 import { collectLeafItems } from '../document/sceneGraph';
 import { defaultCanvasPersistenceService } from '../persistence/canvasPersistenceService';
@@ -826,6 +827,122 @@ describe('documentLibrary', () => {
       });
 
       expect(Object.values(result.current.state.previews)).toEqual(['data:image/png;base64,PREVIEW']);
+    });
+
+    // B43: drawn while a font of the document is loading, the preview would
+    // show the text in a fallback until the next save.
+    describe('of a document whose bundled font is still loading', () => {
+      /** Puts text in the editor set in a bundled font still loading; returns what makes it arrive. */
+      function addLateText(): () => Promise<void> {
+        let finish!: () => void;
+        noteBundledFontLoad(['Late Sans'], new Promise<void>((resolve) => (finish = resolve)));
+        act(() => {
+          useEditorStore.getState().dispatch({
+            type: 'insert_nodes',
+            nodes: [createTextItem({ id: 'late-text', text: 'Hello', fontFamily: 'Late Sans' })],
+          });
+        });
+        return () => act(async () => finish());
+      }
+      const storedPreviews = () => defaultDocumentLibraryService.loadPreviews();
+      const aTurn = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+      it('are taken once its fonts are in, and the save does not wait for them', async () => {
+        const { result } = libraryHarness();
+        const fontArrives = addLateText();
+
+        expect(await save(result)).toBe(true);
+        const id = result.current.state.documentId;
+        expect(capturePreview).not.toHaveBeenCalled();
+        expect(result.current.state.hasUnsavedChanges).toBe(false);
+
+        await fontArrives();
+        await waitFor(() => expect(result.current.state.previews).toEqual({ [id]: 'data:image/png;base64,PREVIEW' }));
+        await expect(storedPreviews()).resolves.toEqual({ [id]: 'data:image/png;base64,PREVIEW' });
+        expect(capturePreview).toHaveBeenCalledOnce();
+      });
+
+      it.each([
+        ['a document changed since the save', async () => addRectangle('later')],
+        ['another document', () => act(async () => void (await library.newDocument()))],
+      ])('are not taken once the editor shows %s: the next save takes one', async (_, moveOn) => {
+        const { result } = libraryHarness();
+        const fontArrives = addLateText();
+        expect(await save(result)).toBe(true);
+
+        await moveOn();
+        await fontArrives();
+        await aTurn();
+        expect(capturePreview).not.toHaveBeenCalled();
+        expect(result.current.state.previews).toEqual({});
+        await expect(storedPreviews()).resolves.toEqual({});
+      });
+
+      // Review of PR 288: the late preview wrote back the entry and the
+      // document it had read before drawing, whatever happened meanwhile.
+      describe('while the late preview is drawn', () => {
+        /** Saves with the font held back, lets it arrive, and holds the drawing of the preview. */
+        async function saveAndStartLatePreview(result: Controller) {
+          let draw!: (preview: string) => void;
+          capturePreview.mockReturnValueOnce(new Promise((resolve) => (draw = resolve)));
+          const fontArrives = addLateText();
+          expect(await save(result)).toBe(true);
+          await fontArrives();
+          await waitFor(() => expect(capturePreview).toHaveBeenCalledOnce());
+          return async () => {
+            await act(async () => draw('data:image/png;base64,STALE'));
+            await aTurn();
+          };
+        }
+        const storedEntries = async () => (await defaultDocumentLibraryService.listEntries()).entries;
+
+        it('a rename of the document drops it, and the stored name stays the new one', async () => {
+          const { result } = libraryHarness();
+          const finishDrawing = await saveAndStartLatePreview(result);
+          renameCanvas('Renamed');
+          await finishDrawing();
+
+          expect((await storedEntries()).map((entry) => entry.name)).toEqual(['Renamed']);
+          await expect(storedPreviews()).resolves.toEqual({});
+        });
+
+        it('a Delete of the document drops it, and the document stays deleted', async () => {
+          const { result } = libraryHarness();
+          const finishDrawing = await saveAndStartLatePreview(result);
+          await act(async () => void (await library.deleteLibraryDocument(result.current.state.documentId)));
+          await finishDrawing();
+
+          await expect(storedEntries()).resolves.toEqual([]);
+          await expect(storedPreviews()).resolves.toEqual({});
+        });
+
+        it('a newer save drops it, and the newer version and its preview stay stored', async () => {
+          const { result } = libraryHarness();
+          const finishDrawing = await saveAndStartLatePreview(result);
+          const id = result.current.state.documentId;
+          addRectangle('newer');
+          capturePreview.mockResolvedValueOnce('data:image/png;base64,NEWER');
+          expect(await save(result)).toBe(true);
+          await finishDrawing();
+
+          const [entry] = await storedEntries();
+          const stored = await defaultDocumentLibraryService.loadDocument(entry);
+          expect(stored?.nodes.map((node) => node.id)).toContain('newer');
+          await expect(storedPreviews()).resolves.toEqual({ [id]: 'data:image/png;base64,NEWER' });
+        });
+      });
+
+      it('are taken for a copy made while the font loads, once it is in', async () => {
+        const { result } = libraryHarness();
+        const fontArrives = addLateText();
+        await act(async () => void expect(await library.copyDocument()).toBe(true));
+        const copyId = result.current.state.documentId;
+        expect(capturePreview).not.toHaveBeenCalled();
+
+        await fontArrives();
+        await waitFor(() => expect(result.current.state.previews).toEqual({ [copyId]: 'data:image/png;base64,PREVIEW' }));
+        await expect(storedPreviews()).resolves.toEqual({ [copyId]: 'data:image/png;base64,PREVIEW' });
+      });
     });
   });
 

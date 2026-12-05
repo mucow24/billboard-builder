@@ -377,6 +377,9 @@ test.describe('SVG export', () => {
   // the running app registered, so the per-variant choice is proven here.
   test('outlines each weight and style of a multi-file family with its own font file', async ({ page }) => {
     await openFreshEditor(page);
+    // Its bold may be drawn in any Barlow weight, and the export waits for
+    // those still loading (B43): the outlines are what is tested here.
+    await waitForBundledFonts(page);
 
     const fontSize = 100;
     const variants = [

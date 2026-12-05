@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createDefaultProjectDocument, createImageItem } from '../document/documentDefaults';
+import { createDefaultProjectDocument, createImageItem, createTextItem } from '../document/documentDefaults';
+import { noteBundledFontLoad } from '../fonts/fontRegistry';
+import { EXPORT_FONT_WAIT_MS } from './exportFonts';
 import type { ProjectDocument } from '../document/documentTypes';
 import type { SvgExportWarning } from '../io/svg/svgExportTypes';
 import { runSvgExport } from '../io/svg/browserSvgExport';
@@ -273,5 +275,99 @@ describe('a document showing an image that could not be loaded', () => {
     expect(await exported).toBe(true);
     expect(runSvgExportMock).toHaveBeenCalledWith(expect.objectContaining({ nodes: [expect.objectContaining({ name: 'Photo' })] }));
     expect(downloadBlobMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+// B43: a document's bundled font can still be loading when it is exported
+// (opened, inserted or pasted soon after start-up). The canvas draws a
+// fallback until it arrives, and SVG export took it for a font that failed.
+describe('a document whose bundled font is still loading', () => {
+  /** Notes a load of the bundled family "Late Sans"; returns what finishes it. */
+  function holdLateFont(): () => void {
+    let finish!: () => void;
+    noteBundledFontLoad(['Late Sans'], new Promise<void>((resolve) => (finish = resolve)));
+    return finish;
+  }
+  const lateDocument = (): ProjectDocument => ({
+    ...createDefaultProjectDocument(),
+    name: 'late',
+    nodes: [createTextItem({ id: 'late-text', name: 'Headline', text: 'Hello', fontFamily: 'Late Sans' })],
+  });
+  const aTurn = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const png = 'data:image/png;base64,abc';
+
+  it('exports the SVG once the font is in', async () => {
+    runSvgExportMock.mockResolvedValue({ svg: '<svg/>', warnings: [] });
+    const finish = holdLateFont();
+    openInEditor(lateDocument());
+
+    const exported = exportSvg();
+    await aTurn();
+    expect(runSvgExportMock).not.toHaveBeenCalled();
+    finish();
+    expect(await exported).toBe(true);
+    expect(downloadBlobMock).toHaveBeenCalledOnce();
+  });
+
+  it('exports the PNG once the font is in, after the canvas has drawn it', async () => {
+    const exportToDataURL = vi.fn(async () => png);
+    const finish = holdLateFont();
+    openInEditor(lateDocument());
+
+    const exported = exportPng(rendererHandle(exportToDataURL));
+    await aTurn();
+    expect(exportToDataURL).not.toHaveBeenCalled();
+    finish();
+    expect(await exported).toBe(true);
+    expect(exportToDataURL).toHaveBeenCalledWith(expect.objectContaining({ afterChange: true }));
+    expect(downloadUrlMock).toHaveBeenCalledWith(png, 'late.png');
+  });
+
+  it('copies the PNG once the font is in, after the canvas has drawn it', async () => {
+    const exportToDataURL = vi.fn(async () => png);
+    const finish = holdLateFont();
+    openInEditor(lateDocument());
+
+    const copied = copyPngToClipboard(rendererHandle(exportToDataURL));
+    await aTurn();
+    expect(exportToDataURL).not.toHaveBeenCalled();
+    finish();
+    expect(await copied).toBe(true);
+    expect(exportToDataURL).toHaveBeenCalledWith(expect.objectContaining({ afterChange: true }));
+    expect(writePngToClipboardMock).toHaveBeenCalledWith(png);
+  });
+
+  it('says the font is still loading, and makes nothing, when it is not in after EXPORT_FONT_WAIT_MS', async () => {
+    vi.useFakeTimers();
+    try {
+      const exportToDataURL = vi.fn(async () => png);
+      holdLateFont();
+      openInEditor(lateDocument());
+
+      const exported = exportPng(rendererHandle(exportToDataURL));
+      await vi.advanceTimersByTimeAsync(EXPORT_FONT_WAIT_MS - 1);
+      expect(exportToDataURL).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await exported).toBe(false);
+      expect(exportToDataURL).not.toHaveBeenCalled();
+      expect(downloadUrlMock).not.toHaveBeenCalled();
+      expect(errorMessage()).toBe("Can't export the PNG yet: the font Late Sans is still loading. Try again in a moment.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('still says a font that failed to load did not load, not that it is loading', async () => {
+    runSvgExportMock.mockResolvedValue({
+      svg: '',
+      warnings: [{ ...warning, itemId: 'late-text', fontFamily: 'Late Sans', reason: 'font-missing' }],
+    });
+    const finish = holdLateFont();
+    openInEditor(lateDocument());
+
+    const exported = exportSvg();
+    finish();
+    expect(await exported).toBe(false);
+    expect(errorMessage()).toContain('did not load in this session: reload the page or upload the font again');
   });
 });
