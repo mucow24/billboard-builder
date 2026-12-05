@@ -52,6 +52,19 @@ describe('favorite library helpers', () => {
     expect(buildDefaultFavoriteName([createTextItem({ text: 'x'.repeat(45) })])).toBe(`Text:${'x'.repeat(40)}...`);
   });
 
+  it('names a text by the words it shows, without its markup tags', () => {
+    expect(
+      buildDefaultFavoriteName([createTextItem({ text: 'BEASTERN <color=white>BUNNY</color> <b>sale</b>' })]),
+    ).toBe('Text:BEASTERN BUNNY sale');
+    expect(buildDefaultFavoriteName([createTextItem({ text: '<b> </b>' })])).toBe('Text:Empty text');
+    // A "<" that opens no tag is text, and stays in the name.
+    expect(buildDefaultFavoriteName([createTextItem({ text: 'a <bogus> b' })])).toBe('Text:a <bogus> b');
+    // The 40-character cut counts shown characters, not the tags around them.
+    expect(
+      buildDefaultFavoriteName([createTextItem({ text: `<color=#ff0000>${'y'.repeat(40)}</color>` })]),
+    ).toBe(`Text:${'y'.repeat(40)}`);
+  });
+
   it('adds numeric suffixes for duplicate favorite names', () => {
     expect(
       uniquifyFavoriteName('Rectangle favorite', [
