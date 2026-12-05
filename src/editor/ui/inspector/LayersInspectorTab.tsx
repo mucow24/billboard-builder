@@ -33,6 +33,7 @@ export function LayersInspectorTab({ rows, onOpenProperties }: LayersInspectorTa
   const onMoveNode = useEditorStore((state) => state.moveNode);
   const onSelectNode = useEditorStore((state) => state.selectSingleNode);
   const onToggleNode = useEditorStore((state) => state.toggleSelectedNode);
+  const onRowHoverChange = useEditorStore((state) => state.setLayersRowHovered);
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
   const selectedNodeIdSet = new Set(selectedNodeIds);
   const visibleRows = useMemo(
@@ -115,6 +116,7 @@ export function LayersInspectorTab({ rows, onOpenProperties }: LayersInspectorTa
                   isRenaming={editingGroupId === nodeId}
                   visualState={getLayerRowVisualState(row, rows, selectedNodeIdSet)}
                   onDelete={() => onDeleteNode(nodeId)}
+                  onHoverChange={onRowHoverChange}
                   onOpenProperties={onOpenProperties}
                   onRenameEnd={(name) => {
                     if (name !== null) renameGroup(nodeId, name);

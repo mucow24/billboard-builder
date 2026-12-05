@@ -38,5 +38,6 @@ export function resetEditorStore(overrides: EditorStateOverrides = {}) {
   useEditorStore.setState((state) => ({
     ...state,
     editor: createEditorState(overrides),
+    layersHoveredNodeId: null,
   }));
 }
