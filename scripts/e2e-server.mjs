@@ -38,10 +38,12 @@ console.error(`E2E preview server: serving ${distDir} at http://${host}:${port}`
 
 // Diagnostics for B30 (docs/reviews/bug-followups.md): a page sometimes cannot
 // reach this server. test-results/e2e-server.log gets, with UTC times to set
-// beside the failed requests in the gate's e2e summary: socket errors, the
-// connection counts every 10 s while they change, and changes in the machine's
-// network addresses, which make Chromium fail every request in flight with
-// ERR_NETWORK_CHANGED. Address changes also go to stderr, by interface name
+// beside the failed requests in the gate's e2e summary: the address it serves
+// at (a "serving at" line, first), socket errors with the client's port, the
+// connection counts every 10 s while they change, each request slower than 1 s
+// to answer or closed unanswered, with its path, status and client port (B35),
+// and changes in the machine's network addresses, which make Chromium fail
+// every request in flight with ERR_NETWORK_CHANGED. Address changes also go to stderr, by interface name
 // only (no addresses); a quiet run prints nothing more.
 const log = resolve(root, "test-results/e2e-server.log");
 mkdirSync(dirname(log), { recursive: true });
