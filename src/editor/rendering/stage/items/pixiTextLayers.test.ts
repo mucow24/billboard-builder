@@ -66,4 +66,34 @@ describe('buildTextLayers', () => {
     const fragments = buildRichTextFragments({ ...plain, underline: true }, parseRichText(plain.text).runs, 1.5);
     expect(Number(fragments?.texts[0].style.padding) * 1.5).toBeCloseTo(16, 9);
   });
+
+  // B36: a texture's quad is two triangles. Where a text is drawn over another
+  // on exactly the same quad, a multisampled render (Export, the screen) left
+  // samples along their shared diagonal to the text below, at random places
+  // from one render to the next: specks of outline inside the fill. Each text
+  // goes under the next on a quad at least a block larger.
+  it('draws no layer of a text on the quad of the layer over it', () => {
+    /** The texture's quad, in px: Pixi draws it `padding` left of and above the text's place. */
+    const quad = (layer: { x: number; y: number; style: Record<string, unknown> } | undefined) => {
+      const padding = Number(layer?.style.padding);
+      return { left: Number(layer?.x) - padding, top: Number(layer?.y) - padding };
+    };
+    const outlined = createTextItem({ text: 'Hamburgefonstiv', fontSize: 48, stroke: '#2563eb', strokeWidth: 8 });
+    const shadowed = { ...outlined, shadow: { color: '#000000', blur: 0, offsetX: 1, offsetY: 0, opacity: 1 } };
+    for (const resolution of [1, 2.5, 3, 6]) {
+      const [shadow, stroke, fill] = buildTextLayers(shadowed, resolution);
+      expect([shadow.key, stroke.key, fill.key]).toEqual(['shadow', 'stroke', 'fill']);
+      for (const [below, over] of [
+        [stroke, fill],
+        [shadow, stroke],
+      ]) {
+        expect(quad(below).left).toBeLessThan(quad(over).left - 1 / resolution + 1e-9);
+        expect(quad(below).top).toBeLessThan(quad(over).top - 1 / resolution + 1e-9);
+      }
+      const texts = buildRichTextFragments({ ...outlined, underline: true }, parseRichText(outlined.text).runs, resolution)?.texts;
+      const fragmentFill = texts?.find((text) => text.key.startsWith('fill:'));
+      const fragmentStroke = texts?.find((text) => text.key.startsWith('stroke:'));
+      expect(quad(fragmentStroke).left).toBeLessThan(quad(fragmentFill).left - 1 / resolution + 1e-9);
+    }
+  });
 });

@@ -252,28 +252,43 @@ export function buildTextLayers(item: TextCanvasItem, requestedResolution: numbe
       ) ?? item.fill
     : item.fill;
 
-  /** A text drawn for its stroke or its shadow, moved onto the glyphs of the fill. */
+  /**
+   * A text drawn for its stroke or its shadow, moved onto the glyphs of the
+   * fill, under a text whose texture reaches `under` past them: on a quad of
+   * its own (`strokedTextPlacement`, B36). With how far its own reaches.
+   */
   const strokedLayer = (
     key: string,
     style: Record<string, unknown>,
     room: number,
     alpha: number,
-  ): PixiTextLayer => {
-    const placement = strokedTextPlacement(room + EDGE_TEXELS / resolution, stroke?.width ?? 0, resolution);
+    under: number,
+  ): { layer: PixiTextLayer; reach: number } => {
+    const placement = strokedTextPlacement(room + EDGE_TEXELS / resolution, stroke?.width ?? 0, resolution, under);
     return {
-      key,
-      text,
-      style: { ...style, fill: NO_PAINT, padding: placement.padding },
-      x: textX + placement.offset,
-      y: textY + placement.offset,
-      resolution,
-      alpha,
+      layer: {
+        key,
+        text,
+        style: { ...style, fill: NO_PAINT, padding: placement.padding },
+        x: textX + placement.offset,
+        y: textY + placement.offset,
+        resolution,
+        alpha,
+      },
+      reach: placement.padding - placement.offset,
     };
   };
 
+  // There is a shadow layer only with a stroke (`shadowStyle`), and it goes under the stroke.
+  const strokeLayer = strokeStyle ? strokedLayer('stroke', strokeStyle, strokeRoom, stroke?.alpha ?? 1, padding) : null;
+  const shadowLayer =
+    shadowStyle && strokeLayer
+      ? strokedLayer('shadow', shadowStyle, shadowRoom, dropShadow?.alpha ?? 1, strokeLayer.reach)
+      : null;
+
   return [
-    ...(shadowStyle ? [strokedLayer('shadow', shadowStyle, shadowRoom, dropShadow?.alpha ?? 1)] : []),
-    ...(stroke && strokeStyle ? [strokedLayer('stroke', strokeStyle, strokeRoom, stroke.alpha)] : []),
+    ...(shadowLayer ? [shadowLayer.layer] : []),
+    ...(strokeLayer ? [strokeLayer.layer] : []),
     { key: 'fill', text, style: { ...layoutStyle, fill, padding }, x: textX, y: textY, resolution, alpha: 1 },
   ];
 }
@@ -386,10 +401,13 @@ export function buildRichTextFragments(
         (stroke?.width ?? 0),
       getMaxTextureSize(),
     );
+    // The stroke goes under the fill on a quad of its own (`strokedTextPlacement`, B36).
+    const fillRoom = measured.find(({ part }) => part === 'fill')?.inkRoom ?? 0;
+    const fillPadding = strokedTextPlacement(fillRoom + EDGE_TEXELS / resolution, 0, resolution).padding;
     return Object.fromEntries(
       measured.map(({ part, layoutStyle, inkRoom }) => [
         part,
-        pixiTextOf(placed, part, layoutStyle, inkRoom, resolution),
+        pixiTextOf(placed, part, layoutStyle, inkRoom, resolution, part === 'fill' ? 0 : fillPadding),
       ]),
     );
   };
@@ -400,10 +418,11 @@ export function buildRichTextFragments(
     layoutStyle: ReturnType<typeof layoutStyleOf>,
     inkRoom: number,
     resolution: number,
+    under: number,
   ): PixiTextLayer => {
     const partStroke = strokeOf(part);
     // A stroked text is moved back onto the glyphs of the unstroked one.
-    const placement = strokedTextPlacement(inkRoom + EDGE_TEXELS / resolution, partStroke?.width ?? 0, resolution);
+    const placement = strokedTextPlacement(inkRoom + EDGE_TEXELS / resolution, partStroke?.width ?? 0, resolution, under);
     const padding = placement.padding;
 
     // `item` gives the baseline wanted, `layoutStyle` where Pixi draws this
