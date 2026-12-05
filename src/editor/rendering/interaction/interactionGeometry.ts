@@ -37,6 +37,7 @@ import {
 } from '../../geometry/handles';
 import { getSnappedRect, isMultipleOf90, snapValue, type Snap } from '../../geometry/snapping';
 import { measureWordWrappedTextHeight } from '../../text/textHeight';
+import { snapPolygonVertex } from './vertexSnapping';
 
 export interface InteractionItemPreview {
   item: CanvasItem;
@@ -583,10 +584,10 @@ export function solveRotateSession(
 }
 
 /**
- * Drag one polygon vertex: snap the dragged point against siblings/canvas,
- * then axis-align it to its neighbor vertices. An end of a line (an open
- * chain) has one neighbor, so a two-vertex line's endpoint aligns to its
- * opposite end.
+ * Drag one polygon vertex. With snapping on it snaps to the stage's and the
+ * siblings' lines, to the x and y of the shape's other vertices, and to the
+ * straight runs and right angles its own edges offer (snapPolygonVertex).
+ * `lockNeighborIndex` (Shift) keeps it on the line to that neighbor.
  */
 export function solvePolygonVertexSession({
   item,
@@ -594,6 +595,7 @@ export function solvePolygonVertexSession({
   pointer,
   pointerOffset,
   snap,
+  lockNeighborIndex = null,
 }: {
   item: PolygonCanvasItem;
   vertexIndex: number;
@@ -601,54 +603,24 @@ export function solvePolygonVertexSession({
   pointerOffset: Point;
   /** Null when snapping is off (Ctrl). */
   snap: Snap | null;
+  lockNeighborIndex?: number | null;
 }): InteractionItemPreview {
   const vertexCount = item.vertices.length;
   if (vertexIndex < 0 || vertexIndex >= vertexCount) {
     return { item, guides: [] };
   }
-  const adjustedPointer = {
-    x: pointer.x - pointerOffset.x,
-    y: pointer.y - pointerOffset.y,
-  };
-  // A point, not a small box around it: a box's outer edges snap too, and
-  // would land the vertex beside the guide it shows.
-  const snapped = snap
-    ? getSnappedRect(
-        { x: adjustedPointer.x, y: adjustedPointer.y, width: 0, height: 0 },
-        snap.candidates,
-        snap.threshold
-      )
-    : { rect: { x: adjustedPointer.x, y: adjustedPointer.y, width: 0, height: 0 }, guides: [] };
-  const nextPoint = {
-    x: snapped.rect.x,
-    y: snapped.rect.y,
-  };
-  const guides = [...snapped.guides];
-  if (snap) {
-    // A closed ring wraps around; an open chain's ends do not.
-    const neighborIndices = item.closed
-      ? [(vertexIndex + vertexCount - 1) % vertexCount, (vertexIndex + 1) % vertexCount]
-      : [vertexIndex - 1, vertexIndex + 1].filter((index) => index >= 0 && index < vertexCount);
-    const neighbors = neighborIndices.map((index) => item.vertices[index]);
-    for (const anchor of neighbors) {
-      if (Math.abs(nextPoint.y - anchor.y) <= snap.threshold) {
-        nextPoint.y = anchor.y;
-        guides.push({ orientation: 'horizontal', position: anchor.y });
-        break;
-      }
-    }
-    for (const anchor of neighbors) {
-      if (Math.abs(nextPoint.x - anchor.x) <= snap.threshold) {
-        nextPoint.x = anchor.x;
-        guides.push({ orientation: 'vertical', position: anchor.x });
-        break;
-      }
-    }
-  }
+  const snapped = snapPolygonVertex({
+    vertices: item.vertices,
+    closed: item.closed,
+    vertexIndex,
+    point: { x: pointer.x - pointerOffset.x, y: pointer.y - pointerOffset.y },
+    snap,
+    lockNeighborIndex,
+  });
 
   const vertices = item.vertices.slice();
-  vertices[vertexIndex] = nextPoint;
-  return { item: withPolygonGeometry(item, vertices), guides };
+  vertices[vertexIndex] = snapped.point;
+  return { item: withPolygonGeometry(item, vertices), guides: snapped.guides };
 }
 
 function centerDefaultItem<T extends CanvasItem>(item: T, pointer: Point): T {

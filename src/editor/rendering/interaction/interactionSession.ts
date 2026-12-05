@@ -50,6 +50,7 @@ import type {
 } from '../../document/documentTypes';
 import { getScalableStyle } from '../../document/itemStyleScale';
 import { insertPolygonVertex, isLineItem } from '../../document/polygonVertices';
+import { chooseVertexEdgeLock } from './vertexSnapping';
 import { flattenVisibleLeafNodes } from '../../document/sceneGraph';
 
 export type ShapeItem = Exclude<CanvasItem, GeneratorCanvasItem>;
@@ -123,6 +124,12 @@ export interface PolygonVertexSession extends ItemSession, SnappingSession {
   // a preview that already contains the inserted midpoint vertex, so even a
   // no-move tap commits the insert (and the new vertex ends up selected).
   insertedVertex: boolean;
+  /**
+   * The neighbor vertex a Shift-drag is locked onto (chooseVertexEdgeLock):
+   * the vertex stays on the line to it. Chosen once per gesture, as a drag's
+   * `axisLock` is.
+   */
+  edgeLock: number | null;
 }
 
 export interface MarqueeSession extends InteractionSessionBase {
@@ -678,6 +685,7 @@ export function createPolygonVertexSession(
     pointerOffset: { x: pointer.x - vertex.x, y: pointer.y - vertex.y },
     vertexIndex,
     insertedVertex: false,
+    edgeLock: null,
     guides: [],
     modifiers: NO_MODIFIERS,
   };
@@ -710,6 +718,7 @@ export function createPolygonEdgeInsertSession(
     pointerOffset: { x: pointer.x - vertex.x, y: pointer.y - vertex.y },
     vertexIndex,
     insertedVertex: true,
+    edgeLock: null,
     guides: [],
     modifiers: NO_MODIFIERS,
   };
@@ -951,14 +960,25 @@ export function resolveInteractionSession(
       return { ...current, previewItem: next.item, guides: [] };
     }
     case 'polygon-vertex': {
+      const item = current.originalItem as PolygonCanvasItem;
+      // Shift keeps the vertex on the line to one of its neighbors: the one
+      // whose edge the drag set off along, as a drag picks its axis.
+      let edgeLock = current.edgeLock;
+      if (constrain(modifiers) && edgeLock === null) {
+        const drag = { x: pointer.x - current.pointerStart.x, y: pointer.y - current.pointerStart.y };
+        if (Math.hypot(drag.x, drag.y) >= SHIFT_AXIS_LOCK_DISTANCE / zoom) {
+          edgeLock = chooseVertexEdgeLock(item.vertices, item.closed, current.vertexIndex, drag);
+        }
+      }
       const next = solvePolygonVertexSession({
-        item: current.originalItem as PolygonCanvasItem,
+        item,
         vertexIndex: current.vertexIndex,
         pointer,
         pointerOffset: current.pointerOffset,
         snap: snapTo(current.snap),
+        lockNeighborIndex: constrain(modifiers) ? edgeLock : null,
       });
-      return { ...current, previewItem: next.item, guides: next.guides };
+      return { ...current, edgeLock, previewItem: next.item, guides: next.guides };
     }
     case 'marquee':
       return { ...current, currentPointer: pointer };

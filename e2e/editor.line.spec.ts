@@ -3,7 +3,14 @@ import { expect, test } from './support/test';
 
 import { createLegacyLineFixture, createLineFixture, createProjectDocument } from './support/fixtures';
 import { openFreshEditor } from './support/startup';
-import { clickItem, dragEmptyCanvas, dragHandle } from './support/canvas';
+import {
+  beginCanvasDrag,
+  clickItem,
+  dragEmptyCanvas,
+  dragHandle,
+  movePointerToCanvasPoint,
+  releasePointer,
+} from './support/canvas';
 import { clickLayerRow, openLayersTab, openPropertiesTab, selectTool } from './support/panels';
 import { exportPngPixels, saveAndReadProject, uploadProject } from './support/files';
 import { hasLineHandles, hasShapeHandles, readState } from './support/harness';
@@ -327,5 +334,114 @@ test.describe('line flows', () => {
     expect(inside).toMatchObject({ r: 255, g: 0, b: 0, a: 255 });
     expect(pastStart.a).toBe(0);
     expect(pastEnd.a).toBe(0);
+  });
+
+  // A bent line with no upright segment: (200,300) to (400,400) runs along
+  // (2,1), then on to (700,360). The drags below end 50 canvas units or more
+  // from every stage line (0, 512, 1024) and from the x and y of the other
+  // points, apart from the one each means to snap to. At the fitted zoom the
+  // snap distance is about 29 canvas units.
+  const slanted = [
+    { x: 200, y: 300 },
+    { x: 400, y: 400 },
+    { x: 700, y: 360 },
+  ];
+  async function openSlantedLine(page: Page) {
+    await openFreshEditor(page);
+    await uploadLineFixture(page, { vertices: slanted, x: 200, y: 300, width: 500, height: 100 });
+    await selectLineFromLayers(page);
+  }
+  async function savedVertices(page: Page) {
+    const saved = await saveAndReadProject(page);
+    return (saved.nodes as Array<{ vertices: Array<{ x: number; y: number }> }>)[0].vertices;
+  }
+
+  test('ST-31 a dragged point snaps to the x and y of the line\'s other points, and Ctrl turns that off', async ({ page }) => {
+    await openSlantedLine(page);
+    // The end comes within 10 of the y of the first point, which is not its neighbor.
+    await dragHandle(page, 'line-item', 'line-end', 150, -50);
+    expect((await savedVertices(page))[2]).toEqual({ x: 850, y: 300 });
+
+    await openSlantedLine(page);
+    await dragHandle(page, 'line-item', 'line-end', 150, -50, { ctrlKey: true });
+    expect((await savedVertices(page))[2]).toEqual({ x: 850, y: 310 });
+  });
+
+  test('ST-32 a dragged point snaps to a straight run and to a right angle with slanted segments', async ({ page }) => {
+    await test.step('straight on from the segment before its neighbor, with a guide while dragging', async () => {
+      await openSlantedLine(page);
+      // (720,560) continues the first segment; the pointer stops 9 beside it.
+      await beginCanvasDrag(page, { x: 700, y: 360 });
+      await movePointerToCanvasPoint(page, { x: 708, y: 460 });
+      await movePointerToCanvasPoint(page, { x: 716, y: 568 });
+      await expect.poll(async () => (await readState(page)).guideCount).toBe(1);
+      await releasePointer(page);
+      await expect.poll(async () => (await readState(page)).guideCount).toBe(0);
+      const end = (await savedVertices(page))[2];
+      expect(end.x).toBeCloseTo(720, 3);
+      expect(end.y).toBeCloseTo(560, 3);
+    });
+
+    await test.step('a right angle at its neighbor', async () => {
+      await openSlantedLine(page);
+      // (320,560) is square to the first segment at (400,400); the pointer stops 9 beside it.
+      await dragHandle(page, 'line-item', 'line-end', 328 - 700, 564 - 360);
+      const end = (await savedVertices(page))[2];
+      expect(end.x).toBeCloseTo(320, 3);
+      expect(end.y).toBeCloseTo(560, 3);
+    });
+
+    await test.step('a right angle at the dragged point, between its two neighbors', async () => {
+      await openSlantedLine(page);
+      // About 10 outside the circle on which the middle point sees the two ends at a right angle.
+      await dragHandle(page, 'line-item', 'polygon-vertex-1', 377 - 400, 581 - 400);
+      const [first, middle, last] = await savedVertices(page);
+      expect(first).toEqual(slanted[0]);
+      expect(last).toEqual(slanted[2]);
+      const toFirst = { x: first.x - middle.x, y: first.y - middle.y };
+      const toLast = { x: last.x - middle.x, y: last.y - middle.y };
+      expect(toFirst.x * toLast.x + toFirst.y * toLast.y).toBeCloseTo(0, 3);
+      // It moved onto the circle from where it was dropped, not somewhere else on it.
+      expect(Math.hypot(middle.x - 377, middle.y - 581)).toBeLessThan(15);
+    });
+
+    await test.step('Ctrl turns it off', async () => {
+      await openSlantedLine(page);
+      await dragHandle(page, 'line-item', 'line-end', 328 - 700, 564 - 360, { ctrlKey: true });
+      expect((await savedVertices(page))[2]).toEqual({ x: 328, y: 564 });
+    });
+  });
+
+  test('ST-33 a Shift-drag keeps a point on the line to the neighbor the drag sets off along', async ({ page }) => {
+    // Ctrl as well, so that nothing snaps and the result is the lock's alone.
+    const keys = { shiftKey: true, ctrlKey: true };
+    // How far `point` lies off the line through `from` and `to`.
+    const offLine = (point: { x: number; y: number }, from: { x: number; y: number }, to: { x: number; y: number }) =>
+      ((point.x - from.x) * (to.y - from.y) - (point.y - from.y) * (to.x - from.x)) /
+      Math.hypot(to.x - from.x, to.y - from.y);
+
+    await test.step('the end of a line slides along its one segment', async () => {
+      await openSlantedLine(page);
+      await dragHandle(page, 'line-item', 'line-end', 100, 40, keys);
+      const end = (await savedVertices(page))[2];
+      expect(offLine(end, slanted[1], slanted[2])).toBeCloseTo(0, 3);
+      expect(end.x).toBeGreaterThan(780);
+    });
+
+    await test.step('a middle point takes the segment nearer the drag\'s direction', async () => {
+      await openSlantedLine(page);
+      // Up and to the left is along the first segment, towards (200,300).
+      await dragHandle(page, 'line-item', 'polygon-vertex-1', -90, -30, keys);
+      let middle = (await savedVertices(page))[1];
+      expect(offLine(middle, slanted[0], slanted[1])).toBeCloseTo(0, 3);
+      expect(middle.x).toBeLessThan(340);
+
+      await openSlantedLine(page);
+      // To the right and a little up is along the second segment, towards (700,360).
+      await dragHandle(page, 'line-item', 'polygon-vertex-1', 90, -30, keys);
+      middle = (await savedVertices(page))[1];
+      expect(offLine(middle, slanted[1], slanted[2])).toBeCloseTo(0, 3);
+      expect(middle.x).toBeGreaterThan(460);
+    });
   });
 });

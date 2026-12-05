@@ -23,7 +23,7 @@ export function modifiersOf(event: { shiftKey: boolean; ctrlKey: boolean; altKey
 /** Ctrl turns snapping off, for every gesture kind (rotations and the marquee never snap anyway). */
 export const snapOff = (modifiers: Modifiers): boolean => modifiers.ctrl;
 
-/** Shift constrains: a square, an axis lock, angle steps, the aspect ratio. */
+/** Shift constrains: a square, an axis lock, angle steps, the aspect ratio, a polygon vertex to the line to a neighbor. */
 export const constrain = (modifiers: Modifiers): boolean => modifiers.shift;
 
 /** Alt on a corner handle of a resize scales what is inside the boxes (never in crop mode). */

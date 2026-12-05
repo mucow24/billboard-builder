@@ -1223,9 +1223,9 @@ describe('polygon interactions', () => {
     expect(result.item).toBe(item);
   });
 
-  it('aligns the end of a bent line to its one neighbor, never wrapping to the other end', () => {
-    // Open chain: vertex 2 (the end) neighbors only vertex 1. Its y is within
-    // the snap threshold of vertex 0's, which a closed ring would align to.
+  it('aligns the end of a bent line to every other vertex of the line, neighbor or not', () => {
+    // Open chain: vertex 2 (the end) neighbors only vertex 1, but vertex 0's y
+    // is a snap line all the same.
     const item = createLineItem({
       vertices: [
         { x: 100, y: 100 },
@@ -1233,22 +1233,17 @@ describe('polygon interactions', () => {
         { x: 500, y: 100 },
       ],
     });
-    const open = solvePolygonVertexSession({ item, vertexIndex: 2, pointer: { x: 520, y: 104 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmong([], stageRect) });
-    expect((open.item as PolygonCanvasItem).vertices[2]).toEqual({ x: 520, y: 104 });
-    expect(open.guides).toEqual([]);
+    const toFarEnd = solvePolygonVertexSession({ item, vertexIndex: 2, pointer: { x: 520, y: 104 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmong([], stageRect) });
+    expect((toFarEnd.item as PolygonCanvasItem).vertices[2]).toEqual({ x: 520, y: 100 });
+    expect(toFarEnd.guides).toEqual([{ orientation: 'horizontal', position: 100 }]);
 
-    const closed = solvePolygonVertexSession({
-      item: { ...item, closed: true },
-      vertexIndex: 2,
-      pointer: { x: 520, y: 104 },
-      pointerOffset: { x: 0, y: 0 },
-      snap: snapAmong([], stageRect),
-    });
-    expect((closed.item as PolygonCanvasItem).vertices[2]).toEqual({ x: 520, y: 100 });
-
-    // It still aligns to the neighbor it does have.
     const toNeighbor = solvePolygonVertexSession({ item, vertexIndex: 2, pointer: { x: 304, y: 180 }, pointerOffset: { x: 0, y: 0 }, snap: snapAmong([], stageRect) });
     expect((toNeighbor.item as PolygonCanvasItem).vertices[2]).toEqual({ x: 300, y: 180 });
+
+    // Ctrl: no snapping at all.
+    const off = solvePolygonVertexSession({ item, vertexIndex: 2, pointer: { x: 520, y: 104 }, pointerOffset: { x: 0, y: 0 }, snap: null });
+    expect((off.item as PolygonCanvasItem).vertices[2]).toEqual({ x: 520, y: 104 });
+    expect(off.guides).toEqual([]);
   });
 
   it('drags a line out from its first vertex to its second', () => {

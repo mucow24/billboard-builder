@@ -174,7 +174,6 @@ export const sizeLimits = [
 // brings a file under removes its entry.
 export const sizeDebt = [
   'src/editor/rendering/interaction/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.
-  'src/editor/rendering/interaction/interactionGeometry.test.ts', // 1,213 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
 ];
 
 // The directories where no parameter, destructured field or member is
