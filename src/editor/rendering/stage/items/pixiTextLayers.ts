@@ -149,7 +149,8 @@ function oneImageShadowOf(item: TextCanvasItem) {
  * alone: a see-through shadow was darker wherever two of them overlapped
  * (B23). Its shadow pass strokes and then fills, each casting a shadow of its
  * own: a soft shadow of an outlined text was darker where the two overlapped,
- * up to 20 levels of 255 (B41).
+ * by up to 31 levels of 255 (B41; Export > PNG before and after, over white,
+ * in `editor.export-svg-filter.spec.ts`'s cell with an opaque outline).
  */
 export function plainTextShadow(
   item: TextCanvasItem,
