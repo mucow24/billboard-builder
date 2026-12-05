@@ -44,6 +44,7 @@ export const IDLE_STATE: GestureState = {
   drillClick: null,
   lastItemPress: null,
   beforePress: null,
+  lastSample: null,
   documentId: null,
 };
 
@@ -238,6 +239,33 @@ function recordBeforePress(state: GestureState, result: StepResult, ctx: Gesture
   return { ...result, state: { ...result.state, beforePress } };
 }
 
+/** The gestures that read the keys on a move: the sessions but the marquee, and the crop drags. */
+const readsKeys = (gesture: GestureState['gesture']) => (isSession(gesture) && gesture.kind !== 'marquee') || isCropDrag(gesture);
+
+/** Where a session or a crop drag last was, with its keys, for a `keys` event to step it again there. */
+function withLastSample(result: StepResult, at: PointerSample, mods: Modifiers): StepResult {
+  return readsKeys(result.state.gesture) ? { ...result, state: { ...result.state, lastSample: { at, mods } } } : result;
+}
+
+const sameKeys = (a: Modifiers, b: Modifiers) => a.shift === b.shift && a.ctrl === b.ctrl && a.alt === b.alt && a.command === b.command;
+
+/**
+ * A modifier key went down or up (modifiers take effect at once, approved by
+ * Mike 12-04): a session or a crop drag steps again at its last point with
+ * the new keys, as a move there with them would. Every other gesture reads
+ * no keys until it is one: a pending press, the marquee, a pan, and the zoom
+ * box, whose direction Alt picks at the press. The same keys again step
+ * nothing.
+ */
+function keysChanged(state: GestureState, mods: Modifiers, ctx: GestureContext): StepResult {
+  const last = state.lastSample;
+  if (!last || !readsKeys(state.gesture) || sameKeys(last.mods, mods)) {
+    return unchanged(state);
+  }
+  const stepped = move(state, last.at, mods, ctx);
+  return { ...stepped, state: { ...stepped.state, lastSample: { at: last.at, mods } } };
+}
+
 function stepEvent(state: GestureState, event: GestureEvent, ctx: GestureContext): StepResult {
   switch (event.type) {
     case 'press': {
@@ -245,13 +273,15 @@ function stepEvent(state: GestureState, event: GestureEvent, ctx: GestureContext
       const pressed = decided(event, ctx);
       // A press the viewport takes (pan, the zoom box) goes no further.
       const result = pressViewport(state, pressed.target, pressed.at, pressed.button, pressed.mods.alt, pressed.pan, ctx) ?? press(state, pressed, ctx);
-      return recordBeforePress(state, result, ctx);
+      return withLastSample(recordBeforePress(state, result, ctx), pressed.at, pressed.mods);
     }
     case 'move': {
       const moved = withPairingMoved(state, event);
       // A move with no button held: the release was lost.
-      return event.buttons === 0 ? dropGesture(moved, ctx) : move(moved, event.at, event.mods, ctx);
+      return event.buttons === 0 ? dropGesture(moved, ctx) : withLastSample(move(moved, event.at, event.mods, ctx), event.at, event.mods);
     }
+    case 'keys':
+      return keysChanged(state, event.mods, ctx);
     case 'release':
       return release(state, event.at, event.mods, ctx);
     case 'cancel':
@@ -269,11 +299,19 @@ function stepEvent(state: GestureState, event: GestureEvent, ctx: GestureContext
 /**
  * The next state of the gesture machine for one event, and the effects to
  * run on the editor, in order, after the state is stored. A gesture that
- * ends leaves no record of its press.
+ * ends leaves no record of its press, and a gesture that reads no keys no
+ * last sample.
  */
 export function step(state: GestureState, event: GestureEvent, ctx: GestureContext): StepResult {
   const result = stepEvent(state, event, ctx);
-  return result.state.gesture.kind === 'idle' && result.state.beforePress !== null
-    ? { ...result, state: { ...result.state, beforePress: null } }
-    : result;
+  const { gesture, beforePress, lastSample } = result.state;
+  const staleBefore = gesture.kind === 'idle' && beforePress !== null;
+  const staleSample = lastSample !== null && !readsKeys(gesture);
+  if (!staleBefore && !staleSample) {
+    return result;
+  }
+  return {
+    ...result,
+    state: { ...result.state, beforePress: staleBefore ? null : beforePress, lastSample: staleSample ? null : lastSample },
+  };
 }

@@ -250,7 +250,7 @@ describe('step: the pickup rule', () => {
   it('changes nothing for a move inside the slop, keys included: the release resolves with no key', () => {
     const results = playPure(ctx, [pressRect(ctx), move(ctx, { x: press.x + 1, y: press.y }, CTRL, 1), release(ctx, far, NO_MODIFIERS)], IDLE_STATE);
     expect(results[0].state.gesture).toMatchObject({ kind: 'drag', itemId: 'rect', pickup: true });
-    expect(results[1].state).toBe(results[0].state);
+    expect(results[1].state.gesture).toBe(results[0].state.gesture);
     const withoutTheMove = play(ctx, [pressRect(ctx), release(ctx, far, NO_MODIFIERS)], IDLE_STATE);
     expect(effectsOf(results)[2]).toEqual(last(withoutTheMove).effects);
   });

@@ -123,6 +123,12 @@ export interface GestureState {
    */
   beforePress: BeforePress | null;
   /**
+   * Where the pointer last was and the keys it held, for a session or a crop
+   * drag: a modifier key pressed or released with the pointer still steps
+   * the gesture again there (the `keys` event). Null for every other gesture.
+   */
+  lastSample: { at: PointerSample; mods: Modifiers } | null;
+  /**
    * The document the gesture runs in (the library's id). context-changed
    * drops the gesture when the editor switches to another one; null, as in
    * IDLE_STATE, follows none until the hook starts the machine with its id.
@@ -193,6 +199,12 @@ export type GestureEvent =
    * either: it is cancelled (cancelGesture).
    */
   | { type: 'key'; key: 'Escape'; inEditableField: boolean; heldElsewhere: boolean }
+  /**
+   * A modifier key (Shift, Alt, Ctrl or Cmd) went down or up: the keys held
+   * after it, read from the key event's own flags. Modifiers take effect at
+   * once: a session or a crop drag steps again at its last point with them.
+   */
+  | { type: 'keys'; mods: Modifiers }
   /** The tool, the document, the selection or the viewport changed (dispatched from one layout effect). */
   | { type: 'context-changed' };
 

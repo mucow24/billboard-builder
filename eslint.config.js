@@ -57,7 +57,7 @@ export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
 export const documentListenerDebt = [
   'src/app/useCanvasPersistence.ts', // Stays: visibilitychange is fired only at the document.
   'src/app/editorShortcuts.ts', // Stays: the canvas shortcuts' own listener, installed once (B6).
-  'src/editor/rendering/interaction/useCanvasInteraction.ts', // Stays (decision D1 of PR 13b): Escape, one capture-phase listener for the hook's life, must run before the canvas shortcuts' bubble-phase one (editorShortcuts.ts) so a consumed Escape stops the app's own; added at mount, it is also the document's first, so a running gesture takes Escape before a popover, a dialog or a focused field (Escape cancels any drag).
+  'src/editor/rendering/interaction/useCanvasInteraction.ts', // Stays (decision D1 of PR 13b): Escape, one capture-phase listener for the hook's life, must run before the canvas shortcuts' bubble-phase one (editorShortcuts.ts) so a consumed Escape stops the app's own; added at mount, it is also the document's first, so a running gesture takes Escape before a popover, a dialog or a focused field (Escape cancels any drag). Its keyup listener, capture-phase on the document beside the keydown one, hears a modifier key let go during a gesture wherever the focus is, before anything can stop it, so the gesture takes the new keys at once (modifiers take effect at once).
   'src/editor/ui/inspector/useListReorder.ts', // Stays: Escape cancels a row drag, which is no popover.
   'src/editor/ui/useModalDialog.ts', // Stays: a modal dialog's Escape and focus, from outside the dialog too.
 ];

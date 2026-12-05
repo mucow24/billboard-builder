@@ -55,6 +55,9 @@ export interface CanvasInteraction {
   press: (target: PressTarget, nativeEvent: MouseEvent, viewportPoint: Point) => void;
 }
 
+/** The keys whose keydown or keyup changes a gesture's modifiers (modifiersOf reads their flags). */
+const MODIFIER_KEYS = new Set(['Shift', 'Alt', 'Control', 'Meta']);
+
 /** What the hook reads of a window pointer event. */
 const pointerOf = (event: PointerEvent): WindowPointer => ({
   clientX: event.clientX,
@@ -243,6 +246,19 @@ export function useCanvasInteraction({
     pointerRef.current.swallowClick = false;
   });
 
+  // Modifiers take effect at once: a modifier key's keydown or keyup during a
+  // gesture steps it again at its last point, with the keys read from the
+  // key event's own flags (as every pointer event's are), never from a record
+  // of keys kept here: a keyup that never arrives (focus lost, or Cmd on
+  // macOS) is put right by the next move, which carries its own keys.
+  const handleModifierKey = (event: KeyboardEvent) => {
+    if (read().gesture.kind === 'idle') return;
+    dispatch({ type: 'keys', mods: modifiersOf(event, isMacPlatform()) });
+  };
+  const handleKeyUp = useEffectEvent((event: KeyboardEvent) => {
+    if (MODIFIER_KEYS.has(event.key)) handleModifierKey(event);
+  });
+
   // Escape: a running gesture's, which it cancels, whatever has the focus or
   // is open: this listener is the document's first in the capture phase
   // (added at mount, before any popover's), and nothing after it hears the
@@ -252,6 +268,11 @@ export function useCanvasInteraction({
   // not empty when the key went down (the flag changes only after the render
   // that closes a popover), or its handler has already taken the event.
   const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (MODIFIER_KEYS.has(event.key)) {
+      // A key held down repeats its keydown: the keys have not changed.
+      if (!event.repeat) handleModifierKey(event);
+      return;
+    }
     if (event.key !== 'Escape') {
       return;
     }
@@ -285,6 +306,7 @@ export function useCanvasInteraction({
     const onPointerUp = (event: PointerEvent) => handlePointerUp(event);
     const onLostRelease = (event: Event) => handleLostRelease(event);
     const onKeyDown = (event: KeyboardEvent) => handleKeyDown(event);
+    const onKeyUp = (event: KeyboardEvent) => handleKeyUp(event);
     const onContextMenu = (event: MouseEvent) => handleContextMenu(event);
     const onClick = (event: MouseEvent) => handleClick(event);
     window.addEventListener('pointerdown', countPress, true);
@@ -297,6 +319,7 @@ export function useCanvasInteraction({
     window.addEventListener('blur', onLostRelease);
     window.addEventListener('contextmenu', onContextMenu);
     window.document.addEventListener('keydown', onKeyDown, true);
+    window.document.addEventListener('keyup', onKeyUp, true);
     return () => {
       window.removeEventListener('pointerdown', countPress, true);
       window.removeEventListener('click', onClick, true);
@@ -307,6 +330,7 @@ export function useCanvasInteraction({
       window.removeEventListener('blur', onLostRelease);
       window.removeEventListener('contextmenu', onContextMenu);
       window.document.removeEventListener('keydown', onKeyDown, true);
+      window.document.removeEventListener('keyup', onKeyUp, true);
     };
     // Not the effect-event handlers: they are not dependencies.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- this version of the rule does not know useEffectEvent.

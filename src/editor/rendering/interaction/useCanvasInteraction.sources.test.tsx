@@ -443,6 +443,39 @@ describe('useCanvasInteraction: listeners and event sources', () => {
     }
   });
 
+  // Modifiers take effect at once (docs/reviews/progress/gestures.md): a
+  // modifier key's keydown or keyup during a gesture steps it again where the
+  // pointer is, with the keys the key event carries; a keyup that never
+  // arrives is put right by the next move, which carries its own.
+  it('steps a drag again on a modifier key going down or up, from the key event\'s own flags', () => {
+    const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
+    const params = createHookParams({ document: createDocument([rect]), selectedNodeIds: [rect.id], stageRef: bigStage().ref });
+    const { result } = renderHook(() => useHookOn(params));
+    const previewY = () => (result.current.view.session as { previewItem: { y: number } } | null)?.previewItem.y;
+    const key = (type: 'keydown' | 'keyup', shiftKey: boolean, repeat: boolean) =>
+      act(() => {
+        window.document.body.dispatchEvent(new KeyboardEvent(type, { key: 'Shift', shiftKey, repeat, bubbles: true }));
+      });
+    act(() => countedPress(result.current.press, { kind: 'item', itemId: rect.id, nodeId: rect.id }, { x: 220, y: 140 }, leftDown()));
+    // 100 right and 15 down: off the axis.
+    act(() => pointerMove({ x: 320, y: 155 }, 1, NO_KEYS));
+    expect(previewY()).toBe(135);
+
+    key('keydown', true, false);
+    expect(previewY()).toBe(120);
+    key('keyup', false, false);
+    expect(previewY()).toBe(135);
+
+    // A repeat of a held key steps nothing; the keyup never arrives, and the
+    // next move, with no Shift, frees the drag.
+    key('keydown', true, false);
+    key('keydown', true, true);
+    expect(previewY()).toBe(120);
+    act(() => pointerMove({ x: 321, y: 156 }, 1, NO_KEYS));
+    act(() => pointerUp({ x: 321, y: 156 }, NO_KEYS));
+    expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 301, y: 136 }));
+  });
+
   describe('a gesture whose release is lost', () => {
     function startDrag() {
       const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });

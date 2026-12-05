@@ -96,6 +96,8 @@ export const escape = (inEditableField: boolean, heldElsewhere: boolean): Gestur
   heldElsewhere,
 });
 export const contextChanged: GestureEvent = { type: 'context-changed' };
+/** A modifier key pressed or released with the pointer still: the keys held after it. */
+export const keys = (mods: Modifiers): GestureEvent => ({ type: 'keys', mods });
 
 /** An event, or a rerender with another editor from then on: play dispatches context-changed for it. */
 export type Script = Array<GestureEvent | { ctx: GestureContext }>;
