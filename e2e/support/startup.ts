@@ -44,7 +44,8 @@ const TIMINGS_TIMEOUT_MS = 5_000;
  * Records on the test, as a `startup-timing` annotation, how far the page has
  * come: its own clock, and when its latest scripts and its fonts were asked for
  * and arrived. Whether a slow start-up waited for the server or for itself
- * (B35 in docs/reviews/bug-followups.md); `scripts/e2eStartupTimes.mjs` lists it.
+ * (B35 in docs/reviews/bug-followups.md). Read it, with each `open editor`
+ * step's timings, in the run's JSON report (test-results/e2e-report.json).
  */
 async function recordStartupTimings(page: Page) {
   let timer: ReturnType<typeof setTimeout> | undefined;
