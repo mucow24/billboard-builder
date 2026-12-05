@@ -6,7 +6,7 @@ import { ctxOf, docOf, LEFT_PRESS, playPure, press, type PressInput } from '../.
 import { startCropMode } from './cropDrag';
 import { IDLE_STATE } from './gesture';
 import type { GestureState, PressTarget } from './gestureTypes';
-import { getShapeHandlePoints } from './interactionGeometry';
+import { getShapeHandlePoints } from './solvers';
 
 // The scene reports typed presses (4.5 (3a)): every target reports every
 // press with its native event, and step decides what it is for. What the

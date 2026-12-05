@@ -7,7 +7,7 @@ import {
 } from '../../document/documentDefaults';
 
 import { buildSnapCandidates } from '../../geometry/snapping';
-import { createGroupDragSession } from '../interaction/interactionSession';
+import { createGroupDragSession } from '../interaction/createSession';
 import { hasTransformBox } from './overlays/overlayGeometry';
 import { buildStageDerivedState, type DerivedStageView } from './stageDerived';
 

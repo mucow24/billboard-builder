@@ -221,7 +221,7 @@ describe('lint guards', { timeout: 60_000 }, () => {
     expect(await count('src/editor/rendering/stage/overlays/TransformBoxOverlay.tsx')).toBe(6);
     expect(await count('src/editor/rendering/interaction/imageCropGeometry.ts')).toBe(6);
     // The whole of interaction/ since PR 13b's 5.1, its tests too.
-    expect(await count('src/editor/rendering/interaction/interactionGeometry.ts')).toBe(6);
+    expect(await count('src/editor/rendering/interaction/solvers.ts')).toBe(6);
     expect(await count('src/editor/rendering/interaction/interactionHitTesting.test.ts')).toBe(6);
     expect(await count('src/editor/rendering/stage/stageHandle.ts')).toBe(0);
     expect(await count('src/editor/document/documentNormalizer.ts')).toBe(0);
@@ -370,7 +370,8 @@ describe('lint guards', { timeout: 60_000 }, () => {
       overrideConfig: sizeLimitConfigs({ exemptions: [] }),
       ruleFilter: ({ ruleId }) => ruleId === 'max-lines',
     });
-    const results = await withoutExemptions.lintFiles(sizeDebt);
+    // Empty since PR 13b's 5.1; ESLint has no files to lint in an empty list.
+    const results = sizeDebt.length > 0 ? await withoutExemptions.lintFiles(sizeDebt) : [];
     expect(results).toHaveLength(sizeDebt.length);
     const stale = results.filter((result) => !result.messages.some((message) => message.ruleId === 'max-lines'));
     expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);

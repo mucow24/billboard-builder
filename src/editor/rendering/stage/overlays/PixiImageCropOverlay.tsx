@@ -3,7 +3,7 @@ import { Graphics, Rectangle } from 'pixi.js';
 import type { FederatedPointerEvent } from 'pixi.js';
 
 import type { ImageCanvasItem } from '../../../document/documentTypes';
-import { getSelectionOutlinePoints } from '../../interaction/interactionGeometry';
+import { getSelectionOutlinePoints } from '../../interaction/solvers';
 import {
   RESIZE_HANDLE_NAMES,
   type ResizeHandle,

@@ -20,14 +20,10 @@ import {
   panImageUnderCrop,
   resizeImageCrop,
 } from './imageCropGeometry';
-import { getShapeHandlePoints } from './interactionGeometry';
-import {
-  createResizeSession,
-  createRotateSession,
-  resolveInteractionSession,
-  type ResizeSession,
-  type RotateSession,
-} from './interactionSession';
+import { getShapeHandlePoints } from './solvers';
+import { createResizeSession, createRotateSession } from './createSession';
+import { resolveInteractionSession } from './resolveSession';
+import { type ResizeSession, type RotateSession } from './interactionSession';
 import { snapOff, type Modifiers } from './modifiers';
 
 /**

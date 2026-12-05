@@ -1,29 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  buildInteractionCommit,
-  buildRenderedRenderables,
-  createCreateSession,
-  createDragSession,
-  createGroupDragSession,
-  createGroupResizeSession,
-  createGroupRotateSession,
-  createMarqueeSession,
-  createPolygonEdgeInsertSession,
-  createPolygonVertexSession,
-  createRotateSession,
-  currentSelectionSetSignature,
-  getCommitChanges,
-  getMarqueeSelection,
-  nextOwnedSelectionFrame,
-  ownedFrameForGroupCommit,
-  resolveInteractionSession,
-  selectionFrameFor,
-  selectionItemRotations,
-  selectionOutline,
-  type OwnedSelectionFrame,
-  type SelectionFrame,
-} from './interactionSession';
+import { buildInteractionCommit } from './commit';
+import { buildRenderedRenderables, getCommitChanges, type SelectionFrame } from './interactionSession';
+import { createCreateSession, createDragSession, createGroupDragSession, createGroupResizeSession, createGroupRotateSession, createMarqueeSession, createPolygonEdgeInsertSession, createPolygonVertexSession, createRotateSession, getMarqueeSelection } from './createSession';
+import { currentSelectionSetSignature, nextOwnedSelectionFrame, ownedFrameForGroupCommit, selectionFrameFor, selectionItemRotations, selectionOutline, type OwnedSelectionFrame } from './selectionFrame';
+import { resolveInteractionSession } from './resolveSession';
 import { NO_MODIFIERS } from './modifiers';
 import {
   createGeneratorItem,

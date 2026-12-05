@@ -25,8 +25,9 @@ import {
   panImageUnderCrop,
   resizeImageCrop,
 } from './imageCropGeometry';
-import { getShapeHandlePoints } from './interactionGeometry';
-import { createResizeSession, createRotateSession, resolveInteractionSession } from './interactionSession';
+import { getShapeHandlePoints } from './solvers';
+import { createResizeSession, createRotateSession } from './createSession';
+import { resolveInteractionSession } from './resolveSession';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 import { getItemAABB } from './selectionGeometry';
 

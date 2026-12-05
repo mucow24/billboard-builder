@@ -164,6 +164,8 @@ const testFiles = ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.mjs'];
 export const sizeLimits = [
   { files: ['src/editor/ui/**/*.{ts,tsx}'], ignores: testFiles, max: 300 },
   { files: ['src/editor/rendering/stage/**/*.{ts,tsx}'], ignores: testFiles, max: 500 },
+  // PR 13b's 5.1: the gesture machine and the geometry it reads (call 8).
+  { files: ['src/editor/rendering/interaction/**/*.{ts,tsx}', 'src/editor/geometry/**/*.{ts,tsx}'], ignores: testFiles, max: 600 },
   { files: testFiles, max: 1200 },
 ];
 
@@ -172,9 +174,7 @@ export const sizeLimits = [
 // splits or deletes it. The list may only shrink: src/test/lintGuards.test.ts
 // fails when a listed file no longer exceeds its limit, so the step that
 // brings a file under removes its entry.
-export const sizeDebt = [
-  'src/editor/rendering/interaction/interactionGeometry.test.ts', // 1,213 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
-];
+export const sizeDebt = [];
 
 // The directories where no parameter, destructured field or member is
 // optional or defaulted, each from the step of the plan to A that created or

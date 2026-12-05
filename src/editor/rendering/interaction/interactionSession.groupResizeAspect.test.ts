@@ -4,12 +4,10 @@ import { createImageItem, createRectangleItem } from '../../document/documentDef
 import type { CanvasItem, ImageCanvasItem } from '../../document/documentTypes';
 
 import type { ResizeHandle } from '../../geometry/handles';
-import {
-  buildInteractionCommit,
-  createGroupResizeSession,
-  resolveInteractionSession,
-  type SelectionFrame,
-} from './interactionSession';
+import { buildInteractionCommit } from './commit';
+import { createGroupResizeSession } from './createSession';
+import { resolveInteractionSession } from './resolveSession';
+import { type SelectionFrame } from './interactionSession';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 import { buildSnapCandidates } from '../../geometry/snapping';
 import { getItemAABB, getItemSelectionPoints } from './selectionGeometry';

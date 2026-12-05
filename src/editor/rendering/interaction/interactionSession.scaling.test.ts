@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  buildInteractionCommit,
-  createGroupResizeSession,
-  createResizeSession,
-  resolveInteractionSession,
-  type InteractionSession,
-  type SelectionFrame,
-} from './interactionSession';
+import { buildInteractionCommit } from './commit';
+import { createGroupResizeSession, createResizeSession } from './createSession';
+import { resolveInteractionSession } from './resolveSession';
+import { type InteractionSession, type SelectionFrame } from './interactionSession';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 import { buildSnapCandidates } from '../../geometry/snapping';
 import { getItemAABB } from './selectionGeometry';

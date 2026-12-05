@@ -32,28 +32,12 @@ import {
   panImageUnderCrop,
   resizeImageCrop,
 } from './imageCropGeometry';
-import { getShapeHandlePoints } from './interactionGeometry';
+import { getShapeHandlePoints } from './solvers';
 import { RESIZE_HANDLE_NAMES, type ResizeHandle } from '../../geometry/handles';
-import {
-  buildInteractionCommit,
-  createCreateSession,
-  createDragSession,
-  createGroupDragSession,
-  createGroupResizeSession,
-  createGroupRotateSession,
-  createMarqueeSession,
-  createPolygonEdgeInsertSession,
-  createPolygonVertexSession,
-  createResizeSession,
-  createRotateSession,
-  resolveInteractionSession,
-  type InteractionCommit,
-  type InteractionSession,
-  type ResizeSession,
-  type RotateSession,
-  type SelectionFrame,
-  type ShapeItem,
-} from './interactionSession';
+import { buildInteractionCommit } from './commit';
+import { createCreateSession, createDragSession, createGroupDragSession, createGroupResizeSession, createGroupRotateSession, createMarqueeSession, createPolygonEdgeInsertSession, createPolygonVertexSession, createResizeSession, createRotateSession } from './createSession';
+import { resolveInteractionSession } from './resolveSession';
+import { type InteractionCommit, type InteractionSession, type ResizeSession, type RotateSession, type SelectionFrame, type ShapeItem } from './interactionSession';
 import { NO_MODIFIERS } from './modifiers';
 import { resolveCropDrag, startCropMode, type CropDrag } from './cropDrag';
 import { getItemAABB, getSelectionRenderBounds } from './selectionGeometry';

@@ -3,7 +3,8 @@ import type { CanvasItem, CanvasTool, ProjectDocument } from '../../document/doc
 import type { ResizeHandle, TransformBoxHandle } from '../../geometry/handles';
 import type { Point } from '../../geometry/transform2d';
 import type { CropDrag, CropMode } from './cropDrag';
-import type { InteractionSession, OwnedSelectionFrame } from './interactionSession';
+import type { InteractionSession } from './interactionSession';
+import type { OwnedSelectionFrame } from './selectionFrame';
 import type { ItemPress } from './itemDoubleClick';
 import type { Modifiers } from './modifiers';
 import type { InteractionDerivedState } from './useInteractionDerivedState';

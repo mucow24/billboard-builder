@@ -5,22 +5,11 @@ import type { CanvasItem } from '../../document/documentTypes';
 import { isLineItem } from '../../document/polygonVertices';
 
 import type { ResizeHandle } from '../../geometry/handles';
-import {
-  buildInteractionCommit,
-  createGroupDragSession,
-  createGroupResizeSession,
-  createGroupRotateSession,
-  currentSelectionSetSignature,
-  nextOwnedSelectionFrame,
-  ownedFrameForGroupCommit,
-  resolveInteractionSession,
-  selectionFrameFor,
-  type GroupDragSession,
-  type GroupResizeSession,
-  type GroupRotateSession,
-  type OwnedSelectionFrame,
-  type SelectionFrame,
-} from './interactionSession';
+import { buildInteractionCommit } from './commit';
+import { createGroupDragSession, createGroupResizeSession, createGroupRotateSession } from './createSession';
+import { currentSelectionSetSignature, nextOwnedSelectionFrame, ownedFrameForGroupCommit, selectionFrameFor, type OwnedSelectionFrame } from './selectionFrame';
+import { resolveInteractionSession } from './resolveSession';
+import { type GroupDragSession, type GroupResizeSession, type GroupRotateSession, type SelectionFrame } from './interactionSession';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 import { buildSnapCandidates } from '../../geometry/snapping';
 import { getItemAABB, getItemSelectionPoints, getSelectionRenderBounds } from './selectionGeometry';

@@ -3,7 +3,7 @@ import { dropCropDrag } from './gestureCrop';
 import type { GestureContext, GestureState, StepResult } from './gestureTypes';
 import { isCropDrag } from './gestureTypes';
 import { zoomBoxFollowsTool } from './gestureViewport';
-import { nextOwnedSelectionFrame } from './interactionSession';
+import { nextOwnedSelectionFrame } from './selectionFrame';
 
 /*
  * context-changed (docs/reviews/e6-gesture-machine-types.md, section 2): the

@@ -16,23 +16,15 @@ import {
   type PressTarget,
   type StepResult,
 } from './gestureTypes';
-import { isCreateTool } from './interactionGeometry';
+import { isCreateTool } from './createdItem';
 import {
   getGroupDescendantAtPoint,
   getItemsAtPoint,
   getSelectionCycleTargetAtPoint,
   resolveCoveredSelectionPress,
 } from './interactionHitTesting';
-import {
-  createCreateSession,
-  createGroupResizeSession,
-  createGroupRotateSession,
-  createPolygonEdgeInsertSession,
-  createPolygonVertexSession,
-  createResizeSession,
-  createRotateSession,
-  type InteractionSession,
-} from './interactionSession';
+import { createCreateSession, createGroupResizeSession, createGroupRotateSession, createPolygonEdgeInsertSession, createPolygonVertexSession, createResizeSession, createRotateSession } from './createSession';
+import { type InteractionSession } from './interactionSession';
 import { cyclesSelection, togglesSelection } from './modifiers';
 import { pairPress, type ItemPress } from './itemDoubleClick';
 import { getItemAABB } from './selectionGeometry';

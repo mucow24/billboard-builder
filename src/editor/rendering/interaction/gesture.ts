@@ -16,15 +16,11 @@ import {
   type PointerSample,
   type StepResult,
 } from './gestureTypes';
-import {
-  buildInteractionCommit,
-  createMarqueeSession,
-  currentSelectionSetSignature,
-  getMarqueeSelection,
-  ownedFrameForGroupCommit,
-  resolveInteractionSession,
-  type InteractionSession,
-} from './interactionSession';
+import { buildInteractionCommit } from './commit';
+import { createMarqueeSession, getMarqueeSelection } from './createSession';
+import { currentSelectionSetSignature, ownedFrameForGroupCommit } from './selectionFrame';
+import { resolveInteractionSession } from './resolveSession';
+import { type InteractionSession } from './interactionSession';
 import type { Modifiers } from './modifiers';
 import { dropIfDragged } from './itemDoubleClick';
 import { leftSlop, stayedClick, vertexMoved } from './slop';

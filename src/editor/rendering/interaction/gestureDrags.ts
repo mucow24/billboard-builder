@@ -9,15 +9,9 @@ import {
 import { buildSnapCandidates } from '../../geometry/snapping';
 import type { Point } from '../../geometry/transform2d';
 import { isSession, type GestureContext, type GestureScene, type GestureState } from './gestureTypes';
-import {
-  buildRenderedRenderables,
-  createDragSession,
-  createGroupDragSession,
-  currentSelectionSetSignature,
-  selectionFrameFor,
-  type OwnedSelectionFrame,
-  type SelectionFrame,
-} from './interactionSession';
+import { buildRenderedRenderables, type SelectionFrame } from './interactionSession';
+import { createDragSession, createGroupDragSession } from './createSession';
+import { currentSelectionSetSignature, selectionFrameFor, type OwnedSelectionFrame } from './selectionFrame';
 import type { RenderableCanvasItem } from './renderAdapter';
 import { getItemAABB, getSelectionRenderBounds } from './selectionGeometry';
 

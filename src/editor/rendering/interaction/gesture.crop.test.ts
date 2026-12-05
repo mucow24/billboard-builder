@@ -23,7 +23,7 @@ import { beginCropDrag, cancelCropDrag, cropCommitChanges, startCropMode, type C
 import { guidesOf, IDLE_STATE } from './gesture';
 import type { GestureContext, GestureState, PressTarget } from './gestureTypes';
 import { buildImagePreviewItem } from './imageCropGeometry';
-import { getShapeHandlePoints } from './interactionGeometry';
+import { getShapeHandlePoints } from './solvers';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 import { getItemAABB } from './selectionGeometry';
 

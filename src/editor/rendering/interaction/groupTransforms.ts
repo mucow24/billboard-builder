@@ -3,7 +3,7 @@ import { scaleItemStyle } from '../../document/itemStyleScale';
 import { translateItem } from '../../document/translateItem';
 
 import { scaleImageSourceTransform } from '../../geometry/imagePresentation';
-import { snapRotation, withPolygonGeometry } from './interactionGeometry';
+import { snapRotation, withPolygonGeometry } from './solvers';
 import { getItemSelectionPoints } from './selectionGeometry';
 import { measureWordWrappedTextHeight } from '../../text/textHeight';
 import { getRenderBox, type Point, type RenderBox } from '../../geometry/renderBox';
@@ -27,7 +27,7 @@ interface SelectionFrame {
 // An image draws its source through sourceTransform, which lives in the item's
 // own frame, so a resize must scale it along with the box or the bounds grow
 // while the graphic stays at its old size. Single-item resize does the same
-// (interactionGeometry's applyShapeFrame).
+// (solvers.ts's applyShapeFrame).
 function withImageSourceScaledToFrame(original: CanvasItem, resized: CanvasItem): CanvasItem {
   if (original.kind !== 'image' || resized.kind !== 'image') {
     return resized;

@@ -21,7 +21,7 @@ import { startCropMode } from './cropDrag';
 import { IDLE_STATE } from './gesture';
 import type { GestureState, PressTarget } from './gestureTypes';
 import { buildImagePreviewItem } from './imageCropGeometry';
-import { getShapeHandlePoints } from './interactionGeometry';
+import { getShapeHandlePoints } from './solvers';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 
 // The gesture machine's rows for presses and an item's double-click (E8c).

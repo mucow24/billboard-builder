@@ -6,7 +6,7 @@ import type { Point } from '../../geometry/transform2d';
 import { ctxOf, docOf, effectsOf, last, LEFT_PRESS, move, playPure, press, release } from '../../../test/gestureTable';
 import { guidesOf, IDLE_STATE } from './gesture';
 import type { GestureContext, PressTarget } from './gestureTypes';
-import { getShapeHandlePoints } from './interactionGeometry';
+import { getShapeHandlePoints } from './solvers';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 
 // The gesture machine's rows for one item's drags and handles (E9, ported
