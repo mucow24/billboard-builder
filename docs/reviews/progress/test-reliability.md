@@ -111,12 +111,7 @@ Run 12-05 at 16:49 UTC through the queue (status read just before: no holder, no
 
 The reader reworked (the planning session's points; no run taken). Checked against Chromium's own source, public pages only (`net/log/file_net_log_observer.cc`, `net/log/net_log_event_type_list.h`) and its viewer (catapult `netlog_viewer`, `log_util.js` and `main.js`): (1) an event's `type` is a number, named in `constants.logEventTypes`, which the viewer inverts: right, and the first reader already compared numbers, so that was not its defect; (2) a log the browser does not finish has no closing `]}`; the viewer cuts at the last `,\n` and adds `]}`: right, and the reader now mends it the same way; (3) a TCP_CONNECT_ATTEMPT's BEGIN has `address`, its END `net_error` on failure and `local_address` on success, linked by `source.id`: right; the sample's `os_error` is not a documented parameter and is gone, and a failed attempt gives no local port. The reader now parses the whole file as JSON first, and has its own message and exit code for each outcome: no file (3), not readable (4), no events (5), events but no connect attempt (6), attempts but no failed one to the address (7), found (0). The sample is rebuilt to the documented layout, with an unfinished file among the tests (9 tests). Why the first reader found nothing in the check's log is not known; with Mike's rule, the next step's run can read the log directly.
 
-## Hand-over (12-05, at a checked boundary)
-
-- Committed and checked: A, B39, B34, B38 (reshaped, option 3), B35 M1 and M2, B30 S1 and S2, the reader's rework. Head is the commit that adds this text.
-- B35: baseline runs 1 to 4 taken on `e578bcca`; main to be merged now with a normal merge. The other six runs of the ten wait for PR 282.
-- B30: the evidence and hypothesis below go to the planning session; nothing more runs until it answers.
-- Scratch kept: `tmp/reader-check/` (the check's config, spec and address file; no log), `tmp/m3/run.sh`. The scratch folder's `test-reliability` subfolder holds the load runs' and M3 runs' reports and server logs (no network logs).
+## Hand-over (superseded by the final hand-over at the end)
 
 ## B30: the evidence on record, and one hypothesis (12-05, no run taken)
 
@@ -145,3 +140,21 @@ Checked in Chromium's source (`net/socket/tcp_socket_win.cc`, `MapConnectError`)
 Variant B (reused connections near the server's keep-alive timeout) is dropped: `ERR_CONNECTION_FAILED` comes only from a connect, and a request on a reused keep-alive connection that the server has closed fails with a reset, a close or an empty response, which Chromium resends itself (`HttpNetworkTransaction::ShouldResendRequest`: only on a reused connection, before any response). A limit of the design: if the failure needs a gate's conditions (the GPU busy, the CPU starved, 208 fonts at once), a connect-only stress can miss it. The network log is on in these attempts only, read directly, and deleted after.
 
 Attempt 1 (the 2-minute calibration), 17:24:46 to 17:27:08 UTC, the queue empty before it: it went far past the plan and was stopped there. The server counted about 15,500 connects in about 70 s (about 220 a second, more than twice the 100 planned): 2,260 at 17:25:15, 13,465 at 17:25:55, 15,494 at 17:26:05, then almost none. From 17:25:54 every connect failed with `net::ERR_ADDRESS_IN_USE`: Windows had run out of local ports for new connections (about 16,000, each held for a while after its connection closes), for the whole machine, until about 17:29. About 2,080 failed fetches in each of the 8 workers; not one `ERR_CONNECTION_FAILED`. Port exhaustion shows as its own error, so it is not B30's, and a gate's rate (about 2,700 connects in 3.5 min, 13 a second) is far below it: the design did not match the gates' conditions, and it reached past this run. Its network logs (484 MB) were deleted at 17:27:29 UTC, unread; nothing from the attempt is committed. Machine time used: about 2.5 of the 30 minutes; no further attempt taken. Reported to the coordinator with a proposal: a stress held to about 30 connects a second gives at best about 87 % in the bound (about 50 % at the low end of the rate), under the 90 % bar; recommended: stop, and the row says "not reproduced" with the three numbers.
+
+## B30 closed, and the network-log reader taken out (12-05)
+
+- B30's row says "not reproduced", with the implied rate, the attempt, the safe-rate figures and what the standing diagnostics capture (the planning session's answer).
+- The opt-in switch stays: 16 code lines in `e2e/support/test.ts` (an override of Playwright's `launchOptions` worker fixture), off by default, never on in gates. No test of its own; it ran twice (the smoke cost run and the reader check), each time writing one log per worker.
+- The reader is taken out with its tests: 95 code lines and 141 test lines (9 tests, on hand-made logs only), and it never read a real log correctly (the one check found nothing). Mike's rule since lets a log be read directly, so it is not needed. Its knip entry goes with it; the server's "serving at" line stays, to match a failure to the server's address.
+- Scratch: the stress config and spec (`tmp/b30/`) and the reader check's files (`tmp/reader-check/`) are deleted, never committed. No network log remains: the cost run's went when M3 run 1 started, the check's at 16:49:36 UTC, the stress's at 17:27:29 UTC; `test-results/` holds only the last server log. `tmp/m3/run.sh` (git-ignored) stays for the after-runs.
+
+## Final hand-over (12-05): a fresh author takes the branch
+
+Finished, committed and checked: A (housekeeping), B39, B34, B38 (option 3), B35's tooling (M1, the page's start-up timings, the server's slow requests), B35's baseline of four runs on `e578bcca`, B30 closed as not reproduced, main (`02e069ef`) merged.
+
+Not finished:
+- B35's after-runs, once PR 282 merges and main is merged in: the same kind of run as the baseline (nothing beside, network log off, yielding to gates), compared on retries per run, the first-byte wait of the renderer and harness scripts, and how many requests over 1 s were fonts. If the retries are gone or nearly, PR 282 is B35's fix and the row says so.
+- The queue-turn question, with its evidence: run 2's burst (16:56:38 UTC) came at the end of PR 284's gate's steps before e2e (from 16:54:29 UTC), which ran beside my e2e run with the queue not paused; run 1's burst lines up with nothing on record. Whether a gate should hold its queue turn through its heavy steps (a change to `scripts/preflight.mjs`, a protected path) is for the planning session, with numbers from the after-runs.
+- The B34, B38 and B39 rows say "building"; they become fixed when the PR merges.
+- This PR's gate and review (the coordinator's).
+- For any load run from now on: state its machine-wide cost first; more than a tenth of any limit needs approval; reuse connections; cap the rate in code.

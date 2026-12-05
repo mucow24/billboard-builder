@@ -64,9 +64,9 @@ const NET_LOG = process.env.BB_E2E_NET_LOG === '1';
 export const test = base.extend<ErrorCheckFixtures>({
   // B30 (docs/reviews/bug-followups.md), opt-in: each worker's browser writes
   // Chromium's network log, default capture mode (no cookies, no bodies), to
-  // test-results/netlog/ (git-ignored, emptied by the next run). Only
-  // scripts/e2eNetLog.mjs reads it, and it prints only the failing connects to
-  // the test server; nobody opens the files themselves.
+  // test-results/netlog/ (git-ignored, emptied by the next run). Never on in
+  // gates. Nothing from a log is committed but what describes a failed
+  // connection (error, port, time); the logs are deleted after use.
   launchOptions: [
     async ({ launchOptions }, run, workerInfo) => {
       if (!NET_LOG) {
