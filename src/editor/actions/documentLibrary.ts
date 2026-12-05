@@ -206,6 +206,11 @@ async function storeInLibrary(
   followDocumentName(useEditorStore.getState().editor.document.name);
 }
 
+/** The fonts the editor has, which it corrects a document's references against. */
+function availableFonts() {
+  return useEditorStore.getState().editor.session.availableFonts;
+}
+
 /**
  * Saves the document in the editor to the library if it has unsaved
  * changes. False when it could not be saved; the reason is then shown.
@@ -213,7 +218,7 @@ async function storeInLibrary(
 async function commitCurrentDocument(): Promise<boolean> {
   const editorDocument = useEditorStore.getState().editor.document;
   const session = useDocumentLibrarySession.getState();
-  if (!hasUnsavedChanges(editorDocument, session.savedDocument)) {
+  if (!hasUnsavedChanges(editorDocument, session.savedDocument, availableFonts())) {
     return true;
   }
 
@@ -257,7 +262,7 @@ async function commitCurrentDocument(): Promise<boolean> {
 async function leaveCurrentDocument(forCopy = false): Promise<boolean> {
   const editorDocument = useEditorStore.getState().editor.document;
   const { savedDocument: saved } = useDocumentLibrarySession.getState();
-  if (!hasUnsavedChanges(editorDocument, saved)) {
+  if (!hasUnsavedChanges(editorDocument, saved, availableFonts())) {
     return true;
   }
   const choice = await confirmLeave({
@@ -283,7 +288,7 @@ export function saveDocument(): Promise<boolean> {
 export function revertDocument(): Promise<boolean> {
   return runExclusive(false, async () => {
     const { savedDocument: target } = useDocumentLibrarySession.getState();
-    if (!target || !hasUnsavedChanges(useEditorStore.getState().editor.document, target)) {
+    if (!target || !hasUnsavedChanges(useEditorStore.getState().editor.document, target, availableFonts())) {
       return false;
     }
     await restoreUploadedFonts(target.fonts);

@@ -105,18 +105,18 @@ describe('hasUnsavedChanges', () => {
   it('compares a saved document with its saved version', () => {
     const saved = createBusyDocument();
 
-    expect(hasUnsavedChanges(saved, saved)).toBe(false);
-    expect(hasUnsavedChanges({ ...saved, name: 'Renamed' }, saved)).toBe(false);
-    expect(hasUnsavedChanges({ ...saved, background: '#000000' }, saved)).toBe(true);
+    expect(hasUnsavedChanges(saved, saved, [])).toBe(false);
+    expect(hasUnsavedChanges({ ...saved, name: 'Renamed' }, saved, [])).toBe(false);
+    expect(hasUnsavedChanges({ ...saved, background: '#000000' }, saved, [])).toBe(true);
   });
 
   it('counts a document that was never saved as changed once it is no longer blank', () => {
     const blank = createDefaultProjectDocument();
 
-    expect(hasUnsavedChanges(blank, null)).toBe(false);
-    expect(hasUnsavedChanges({ ...blank, name: 'Named but empty' }, null)).toBe(false);
-    expect(hasUnsavedChanges({ ...blank, nodes: [createRectangleItem()] }, null)).toBe(true);
-    expect(hasUnsavedChanges({ ...blank, background: '#123456' }, null)).toBe(true);
+    expect(hasUnsavedChanges(blank, null, [])).toBe(false);
+    expect(hasUnsavedChanges({ ...blank, name: 'Named but empty' }, null, [])).toBe(false);
+    expect(hasUnsavedChanges({ ...blank, nodes: [createRectangleItem()] }, null, [])).toBe(true);
+    expect(hasUnsavedChanges({ ...blank, background: '#123456' }, null, [])).toBe(true);
   });
 
   // The editor corrects a document's font references once its fonts are in
