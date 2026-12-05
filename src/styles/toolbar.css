@@ -543,8 +543,10 @@
   justify-content: center;
   flex: 1 1 0;
   padding: 0 0.55rem;
-  border: none;
-  border-left: 1px solid var(--border-default);
+  /* Every side has its 1px border, transparent but the left, so connecting a
+     tab only recolors them and its label does not move. */
+  border: 1px solid transparent;
+  border-left-color: var(--border-default);
   border-radius: 0;
   background: transparent;
   color: var(--text-primary);
@@ -569,7 +571,7 @@
 .top-toolbar .top-toolbar-inspector-tab.connected {
   position: relative;
   z-index: 6;
-  border: 1px solid var(--border-active);
+  border-color: var(--border-active);
   border-bottom-color: transparent;
   background: var(--surface-hover);
 }
