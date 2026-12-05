@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { createLineItem, createPolygonItem, createRectangleItem } from '../../document/documentDefaults';
 import type { CanvasItem } from '../../document/documentTypes';
 import type { Point } from '../../geometry/transform2d';
-import { ctxOf, docOf, effectsOf, last, LEFT_PRESS, move, playPure, press, release } from '../../../test/gestureTable';
+import type { ResizeHandle } from '../../geometry/handles';
+import { ctxOf, docOf, effectsOf, GOLDEN_BENT_LINE, GOLDEN_PENTAGON, GOLDEN_STRAIGHT_LINE, GOLDEN_VARIANTS, goldenDocOf, goldenGesture, goldenImage, goldenResultOf, last, LEFT_PRESS, move, playPure, press, release } from '../../../test/gestureTable';
 import { guidesOf, IDLE_STATE } from './gesture';
 import type { GestureContext, PressTarget } from './gestureTypes';
 import { getShapeHandlePoints } from './solvers';
@@ -91,33 +92,6 @@ describe('step: one item resized or turned by its handles', () => {
     const results = playPure(ctx, pressRelease(ctx, handleOf('item', 'rotater'), { x: center.x, y: center.y - 100 }, { x: center.x + 100, y: center.y }), IDLE_STATE);
     const [commit] = last(results).effects;
     expect(commit.kind === 'update-item' && commit.changes.rotation).toBeCloseTo(90, 0);
-  });
-
-  it('turns the item the same with Ctrl held as without it', () => {
-    const ctx = ctxOf(docOf([item]), ['item'], 1, 'select');
-    const center = { x: item.x + item.width / 2, y: item.y + item.height / 2 };
-    // From straight above the center to an angle of about 119 degrees, no multiple of 22.5.
-    const turnWith = (mods: Modifiers) =>
-      playPure(
-        ctx,
-        [
-          press(ctx, handleOf('item', 'rotater'), { x: center.x, y: center.y - 100 }, { ...LEFT_PRESS, mods }),
-          move(ctx, { x: center.x + 80, y: center.y + 45 }, mods, 1),
-          release(ctx, { x: center.x + 80, y: center.y + 45 }, mods),
-        ],
-        IDLE_STATE,
-      );
-    const free = turnWith(NO_MODIFIERS);
-    const [commit] = last(free).effects;
-    if (commit.kind !== 'update-item' || commit.changes.rotation === undefined) throw new Error('Expected a committed rotation.');
-    expect(commit.changes.rotation % 22.5).not.toBeCloseTo(0, 3);
-    // The session records the keys it saw; what it draws and commits is the same.
-    const held = turnWith(CTRL);
-    expect(held[1].state.gesture).toMatchObject({ kind: 'rotate', modifiers: CTRL });
-    const previewOf = (results: typeof free) => (results[1].state.gesture.kind === 'rotate' ? results[1].state.gesture.previewItem : null);
-    expect(previewOf(held)).toEqual(previewOf(free));
-    expect(previewOf(free)?.rotation).toBe(commit.changes.rotation);
-    expect(effectsOf(held)).toEqual(effectsOf(free));
   });
 
   // The handles hand in the item as the Pixi scene last drew it, which can be
@@ -221,5 +195,91 @@ describe('step: a line and its points', () => {
         { kind: 'select-vertex', selection: { itemId: 'straight', vertexIndex: 1 } },
       ],
     ]);
+  });
+});
+
+// Rows of the deleted golden table (gestureGolden/single-items.json at
+// 8e2c9434^), each titled with its recorded label: the table's item alone
+// among its siblings on its stage, its press and path for the gesture, its
+// zoom and keys, and what it recorded (the guides and the commit). The snap
+// distance is 8 screen pixels (about 28.6 canvas units at 28%, 1 at 800%);
+// Ctrl turns snapping off and changes nothing in a rotation; Alt scales.
+describe('step: the golden table\'s recorded gestures of one item', () => {
+  const items = new Map(
+    [
+      createRectangleItem({ id: 'rect r0', x: 300, y: 300, width: 200, height: 120 }),
+      createRectangleItem({ id: 'rect-scaled r0', x: 300, y: 300, width: 200, height: 120, scaleX: 1.5, scaleY: 0.75 }),
+      goldenImage('image-locked r0', true, 0),
+      goldenImage('image-free r0', false, 0),
+      GOLDEN_PENTAGON,
+      GOLDEN_BENT_LINE,
+      GOLDEN_STRAIGHT_LINE,
+    ].map((entry): [string, CanvasItem] => [entry.id, entry]),
+  );
+  /** The table's press and path: the body 20, 10 in; a handle 2, -1 off; a vertex 1, -1 off; an edge's middle. */
+  function gestureOf(item: CanvasItem, part: string): [PressTarget, Point, Point] {
+    const handles = getShapeHandlePoints(item);
+    const vertices = item.kind === 'polygon' ? item.vertices : [];
+    const [kind, index] = [part.split(' ')[0], Number(part.split(' ')[1])];
+    if (kind === 'body') return [body(item.id), { x: item.x + 20, y: item.y + 10 }, { x: 113, y: -6 }];
+    if (kind === 'rotater') return [handleOf(item.id, 'rotater'), handles.rotater, { x: 80, y: 45 }];
+    if (kind === 'vertex') return [{ kind, itemId: item.id, index }, { x: vertices[index].x + 1, y: vertices[index].y - 1 }, { x: 29, y: 17 }];
+    if (kind === 'edge') {
+      const [from, to] = [vertices[index], vertices[(index + 1) % vertices.length]];
+      return [{ kind, itemId: item.id, index }, { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, { x: 31, y: -19 }];
+    }
+    const handle = kind as ResizeHandle;
+    return [handleOf(item.id, handle), { x: handles[handle].x + 2, y: handles[handle].y - 1 }, { x: 37, y: 23 }];
+  }
+  const V = (position: number) => ({ orientation: 'vertical', position });
+  const H = (position: number) => ({ orientation: 'horizontal', position });
+  const box = (x: number, y: number, width: number, height: number) => ({ x, y, width, height, rotation: 0, scaleX: 1, scaleY: 1 });
+  const points = (x: number, y: number, width: number, height: number, vertices: Point[]) => ({ vertices, x, y, width, height, scaleX: 1, scaleY: 1 });
+  const pentagon = (moved: Record<number, Point>, extra: Point[]) =>
+    [...GOLDEN_PENTAGON.vertices.map((vertex, index) => moved[index] ?? vertex), ...extra];
+  const UNSTYLED = { shadow: { color: '#000000', blur: 0, offsetX: 0, offsetY: 0, opacity: 0 }, blurRadius: 0 };
+  const rows: Array<[string, string, string, string, object, object[]]> = [
+    ['drag | rect r0 | z0.28 | snap', 'rect r0', 'body', 'z0.28', box(420, 280, 200, 120), [V(420), H(400)]],
+    ['drag | rect r0 | z1 | snap', 'rect r0', 'body', 'z1', box(420, 294, 200, 120), [V(420)]],
+    ['drag | rect r0 | z8 | snap', 'rect r0', 'body', 'z8', box(413, 294, 200, 120), []],
+    ['drag | pentagon | z0.28 | snap', 'pentagon', 'body', 'z0.28', points(390, 310, 230, 170, GOLDEN_PENTAGON.vertices.map(({ x, y }) => ({ x: x + 100, y: y + 10 }))), [V(620), H(480)]],
+    ['drag | pentagon | z1 | snap', 'pentagon', 'body', 'z1', points(403, 294, 230, 170, GOLDEN_PENTAGON.vertices.map(({ x, y }) => ({ x: x + 113, y: y - 6 }))), []],
+    ['drag | bent-line | z1 | snap', 'bent-line', 'body', 'z1', points(420, 294, 220, 80, [{ x: 420, y: 294 }, { x: 540, y: 374 }, { x: 640, y: 324 }]), [V(420)]],
+    ['drag | straight-line | z1 | snap', 'straight-line', 'body', 'z1', points(420, 294, 200, 60, [{ x: 420, y: 294 }, { x: 620, y: 354 }]), [V(420)]],
+    ['drag | straight-line | z8 | snap', 'straight-line', 'body', 'z8', points(413, 294, 200, 60, [{ x: 413, y: 294 }, { x: 613, y: 354 }]), []],
+    ['resize | rect-scaled r0 | middle-right | z0.28', 'rect-scaled r0', 'middle-right', 'z0.28', box(300, 300, 320, 90), [V(620)]],
+    ['resize | rect-scaled r0 | middle-right | z1', 'rect-scaled r0', 'middle-right', 'z1', box(300, 300, 337, 90), []],
+    ['resize | image-free r0 | bottom-center | z1', 'image-free r0', 'bottom-center', 'z1',
+      { ...box(300, 300, 200, 180), crop: { x: 0, y: 0, width: 400, height: 300 }, sourceTransform: { x: 0, y: 0, width: 200, height: 180, rotation: 0 } }, [H(480)]],
+    ['resize | image-free r0 | bottom-center | z8', 'image-free r0', 'bottom-center', 'z8',
+      { ...box(300, 300, 200, 173), crop: { x: 0, y: 0, width: 400, height: 300 }, sourceTransform: { x: 0, y: 0, width: 200, height: 173, rotation: 0 } }, []],
+    ['resize | rect r0 | bottom-right | alt z1', 'rect r0', 'bottom-right', 'alt z1',
+      { ...box(300, 300, 238.333333333, 143), ...UNSTYLED, strokeWidth: 0, cornerRadius: 0 }, []],
+    ['resize | image-locked r0 | bottom-right | alt z1', 'image-locked r0', 'bottom-right', 'alt z1',
+      { ...box(300, 300, 240, 180), crop: { x: 0, y: 0, width: 400, height: 300 }, sourceTransform: { x: 0, y: 0, width: 240, height: 180, rotation: 0 }, ...UNSTYLED }, [H(480)]],
+    ['resize | pentagon | bottom-right | alt z1', 'pentagon', 'bottom-right', 'alt z1', {
+      ...points(290, 300, 267, 197.347826087, [{ x: 301.608695652, y: 300 }, { x: 510.565217391, y: 323.217391304 }, { x: 557, y: 439.304347826 }, { x: 394.47826087, y: 497.347826087 }, { x: 290, y: 416.086956522 }]),
+      ...UNSTYLED, strokeWidth: 0, curveRadius: 0 }, []],
+    ['resize | bent-line | bottom-right | alt z1', 'bent-line', 'bottom-right', 'alt z1',
+      { ...points(300, 300, 275, 100, [{ x: 300, y: 300 }, { x: 450, y: 400 }, { x: 575, y: 337.5 }]), ...UNSTYLED, strokeWidth: 7.5, curveRadius: 0 }, [H(400)]],
+    ['vertex | pentagon | 3 | z0.28', 'pentagon', 'vertex 3', 'z0.28', points(290, 300, 230, 180, pentagon({ 3: { x: 420, y: 480 } }, [])), [V(420), H(480)]],
+    ['vertex | pentagon | 3 | z1', 'pentagon', 'vertex 3', 'z1', points(290, 300, 230, 180, pentagon({ 3: { x: 409, y: 480 } }, [])), [H(480)]],
+    ['vertex | pentagon | 3 | z8', 'pentagon', 'vertex 3', 'z8', points(290, 300, 230, 187, pentagon({ 3: { x: 409, y: 487 } }, [])), []],
+    ['vertex | pentagon | 3 | ctrl z1', 'pentagon', 'vertex 3', 'ctrl z1', points(290, 300, 230, 187, pentagon({ 3: { x: 409, y: 487 } }, [])), []],
+    ['edge-insert | pentagon | 0 | z1 | drag', 'pentagon', 'edge 0', 'z1', points(290, 291, 230, 179, [GOLDEN_PENTAGON.vertices[0], { x: 420, y: 291 }, ...GOLDEN_PENTAGON.vertices.slice(1)]), [V(420)]],
+    ['edge-insert | pentagon | 0 | ctrl z1 | drag', 'pentagon', 'edge 0', 'ctrl z1', points(290, 291, 230, 179, [GOLDEN_PENTAGON.vertices[0], { x: 421, y: 291 }, ...GOLDEN_PENTAGON.vertices.slice(1)]), []],
+    ['rotate | rect r0 | free | a', 'rect r0', 'rotater', 'z1', { ...box(383.507577498, 244.553042483, 200, 120), rotation: 50.906141114 }, []],
+    ['rotate | rect r0 | ctrl | a', 'rect r0', 'rotater', 'ctrl z1', { ...box(383.507577498, 244.553042483, 200, 120), rotation: 50.906141114 }, []],
+  ];
+
+  it.each(rows)('%s', (_label, itemId, part, variant, changes, guides) => {
+    const item = items.get(itemId);
+    if (!item) throw new Error(`No item ${itemId}.`);
+    const { zoom, mods } = GOLDEN_VARIANTS[variant];
+    const ctx = ctxOf(goldenDocOf([item]), [itemId], zoom, 'select');
+    const [target, from, by] = gestureOf(item, part);
+    const result = goldenResultOf(playPure(ctx, goldenGesture(ctx, target, from, by, mods), IDLE_STATE));
+    expect(result.guides).toEqual(guides);
+    expect(result.effects).toEqual([{ kind: 'update-item', itemId, changes }, ...(part.startsWith('edge') ? [expect.anything()] : [])]);
   });
 });

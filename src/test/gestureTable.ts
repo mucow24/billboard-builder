@@ -1,10 +1,18 @@
 import { expect } from 'vitest';
 
 import { toggleSelectionNode } from '../editor/core/selectionOps';
-import { createDefaultProjectDocument } from '../editor/document/documentDefaults';
-import type { CanvasItem, CanvasNode, CanvasTool, ProjectDocument } from '../editor/document/documentTypes';
+import {
+  createDefaultProjectDocument,
+  createEllipseItem,
+  createImageItem,
+  createLineItem,
+  createPolygonItem,
+  createRectangleItem,
+  createTextItem,
+} from '../editor/document/documentDefaults';
+import type { CanvasItem, CanvasNode, CanvasTool, ImageCanvasItem, ProjectDocument } from '../editor/document/documentTypes';
 import type { Point } from '../editor/geometry/transform2d';
-import { step } from '../editor/rendering/interaction/gesture';
+import { guidesOf, step } from '../editor/rendering/interaction/gesture';
 import { renderedItemsOf, selectionFramesOf } from '../editor/rendering/interaction/gestureDrags';
 import type { GestureContext, GestureEvent, GestureState, PressTarget, StepResult } from '../editor/rendering/interaction/gestureTypes';
 import { NO_MODIFIERS, type Modifiers } from '../editor/rendering/interaction/modifiers';
@@ -176,3 +184,77 @@ export function documentAfter(document: ProjectDocument, effects: StepResult['ef
   return { ...document, nodes: apply(document.nodes) };
 }
 export const last = (results: StepResult[]) => results[results.length - 1];
+
+/*
+ * The deleted gesture golden table (gestureGolden.test.ts and its recordings
+ * at 8e2c9434^): rows that replay one of its recorded gestures through step
+ * take its scene, its inputs and its recorded result.
+ */
+
+/** The table's siblings, the lines its gestures snap to with its stage's. */
+export const GOLDEN_SIBLINGS: CanvasItem[] = [
+  createRectangleItem({ id: 'sib-rect', x: 620, y: 90, width: 150, height: 100 }),
+  createTextItem({ id: 'sib-text', x: 100, y: 560, width: 320, height: 96 }),
+  createEllipseItem({ id: 'sib-ellipse', x: 820, y: 480, width: 160, height: 90, rotation: 30 }),
+];
+
+/** The table's document: its siblings, then `nodes`, on its 1200 by 800 stage. */
+export function goldenDocOf(nodes: CanvasNode[]): ProjectDocument {
+  const document = docOf([...GOLDEN_SIBLINGS, ...nodes]);
+  return { ...document, canvas: { ...document.canvas, width: 1200, height: 800 } };
+}
+
+/** The table's image: a 400 by 300 picture drawn 200 by 150 at (300, 300). */
+export const goldenImage = (id: string, preserveAspectRatio: boolean, rotation: number): ImageCanvasItem => ({
+  ...createImageItem({ src: 'data:,', mimeType: 'image/png', originalWidth: 400, originalHeight: 300, x: 300, y: 300, width: 200, height: 150 }),
+  id,
+  rotation,
+  preserveAspectRatio,
+});
+
+export const GOLDEN_PENTAGON = createPolygonItem({
+  id: 'pentagon',
+  vertices: [{ x: 300, y: 300 }, { x: 480, y: 320 }, { x: 520, y: 420 }, { x: 380, y: 470 }, { x: 290, y: 400 }],
+});
+export const GOLDEN_BENT_LINE = createLineItem({ id: 'bent-line', vertices: [{ x: 300, y: 300 }, { x: 420, y: 380 }, { x: 520, y: 330 }] });
+export const GOLDEN_STRAIGHT_LINE = createLineItem({ id: 'straight-line', vertices: [{ x: 300, y: 300 }, { x: 500, y: 360 }] });
+
+/** The table's variants by name: a zoom and the keys held through the moves. */
+export const GOLDEN_VARIANTS: Record<string, { zoom: number; mods: Modifiers }> = {
+  'z0.28': { zoom: 0.28, mods: NO_MODIFIERS },
+  z1: { zoom: 1, mods: NO_MODIFIERS },
+  z8: { zoom: 8, mods: NO_MODIFIERS },
+  'shift z1': { zoom: 1, mods: { ...NO_MODIFIERS, shift: true } },
+  'alt z1': { zoom: 1, mods: { ...NO_MODIFIERS, alt: true } },
+  'ctrl z1': { zoom: 1, mods: { ...NO_MODIFIERS, ctrl: true } },
+};
+
+/** The table's gesture: a plain press at `from`, moves half way and all the way by `by`, released there. */
+export function goldenGesture(ctx: GestureContext, target: PressTarget, from: Point, by: Point, mods: Modifiers): Script {
+  const end = { x: from.x + by.x, y: from.y + by.y };
+  return [
+    press(ctx, target, from, LEFT_PRESS),
+    move(ctx, { x: from.x + by.x / 2, y: from.y + by.y / 2 }, mods, 1),
+    move(ctx, end, mods, 1),
+    release(ctx, end, mods),
+  ];
+}
+
+/** Numbers rounded to 1e-9, and -0 written as 0, as the table wrote them. */
+export function rounded(value: unknown): unknown {
+  if (typeof value === 'number') {
+    const result = Math.round(value * 1e9) / 1e9;
+    return Object.is(result, -0) ? 0 : result;
+  }
+  if (Array.isArray(value)) return value.map(rounded);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined).map(([key, entry]) => [key, rounded(entry)]));
+  }
+  return value;
+}
+
+/** What a golden gesture drew at its last move (its guides) and what its release did, rounded. */
+export const goldenResultOf = (results: StepResult[]) => ({
+  guides: rounded(guidesOf(results[results.length - 2].state)),
+  effects: rounded(last(results).effects),
+});
