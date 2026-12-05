@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { ctxOf, docOf, effectsOf, last, LEFT_PRESS, move, NEW_ITEM_ID, playPure, press, release } from '../../../test/gestureTable';
+import type { CanvasTool } from '../../document/documentTypes';
+import { ctxOf, docOf, effectsOf, GOLDEN_VARIANTS, goldenDocOf, goldenGesture, goldenResultOf, last, LEFT_PRESS, move, NEW_ITEM_ID, playPure, press, release } from '../../../test/gestureTable';
 import { IDLE_STATE } from './gesture';
 import type { PressTarget } from './gestureTypes';
 import { NO_MODIFIERS } from './modifiers';
@@ -54,5 +55,26 @@ describe('step: the create tools', () => {
     );
     expect(effectsOf(results)).toEqual([[], [], []]);
     expect(last(results).state.gesture).toEqual({ kind: 'idle' });
+  });
+
+  // Rows of the deleted golden table (gestureGolden/create-marquee.json at
+  // 8e2c9434^), each titled with its recorded label: a press at (250, 200)
+  // among the table's siblings on its stage, dragged by (364, 143) to 6 units
+  // short of a sibling's left edge (620), and the item it recorded. That is
+  // inside the snap distance at 28% and 100%, not at 800%; Shift squares.
+  const box = (kind: string, width: number, height: number) => ({ kind, x: 250, y: 200, width, height, rotation: 0, scaleX: 1, scaleY: 1 });
+  it.each<[string, CanvasTool, string, object, object[]]>([
+    ['create | rectangle | z0.28 | drag', 'rectangle', 'z0.28', box('rectangle', 370, 143), [{ orientation: 'vertical', position: 620 }]],
+    ['create | rectangle | z8 | drag', 'rectangle', 'z8', box('rectangle', 364, 143), []],
+    ['create | text | shift z1 | drag', 'text', 'shift z1', box('text', 370, 370), [{ orientation: 'vertical', position: 620 }]],
+    ['create | ngon | shift z1 | drag', 'ngon', 'shift z1', box('ngon', 370, 370), [{ orientation: 'vertical', position: 620 }]],
+    ['create | polygon | shift z1 | drag', 'polygon', 'shift z1',
+      { ...box('polygon', 370, 370), vertices: [{ x: 250, y: 200 }, { x: 620, y: 200 }, { x: 620, y: 570 }, { x: 250, y: 570 }] }, [{ orientation: 'vertical', position: 620 }]],
+  ])('%s', (_label, tool, variant, item, guides) => {
+    const { zoom, mods } = GOLDEN_VARIANTS[variant];
+    const ctx = ctxOf(goldenDocOf([]), [], zoom, tool);
+    const result = goldenResultOf(playPure(ctx, goldenGesture(ctx, blankCanvas, { x: 250, y: 200 }, { x: 364, y: 143 }, mods), IDLE_STATE));
+    expect(result.guides).toEqual(guides);
+    expect(result.effects).toEqual([{ kind: 'add-item', item: expect.objectContaining(item) }, { kind: 'set-tool', tool: 'select' }]);
   });
 });

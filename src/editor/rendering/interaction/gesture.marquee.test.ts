@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { createRectangleItem } from '../../document/documentDefaults';
+import { createEllipseItem, createRectangleItem } from '../../document/documentDefaults';
 import { createGroupNode } from '../../document/sceneGraph';
 import type { Point } from '../../geometry/transform2d';
-import { ctxOf, docOf, effectsOf, last, LEFT_PRESS, move, playPure, press, release } from '../../../test/gestureTable';
+import { ctxOf, docOf, effectsOf, GOLDEN_PENTAGON, GOLDEN_STRAIGHT_LINE, goldenDocOf, last, LEFT_PRESS, move, playPure, press, release } from '../../../test/gestureTable';
 import { guidesOf, IDLE_STATE, NO_GUIDES } from './gesture';
 import { renderedItemsOf, selectionFramesOf } from './gestureDrags';
 import type { GestureContext, GestureEffect, PressTarget } from './gestureTypes';
@@ -118,22 +118,24 @@ describe('step: a press on blank canvas, and the marquee', () => {
     expect(effectsOf(results)).toEqual([[clear], [exactly('first')], [], [exactly('first')]]);
   });
 
-  it('selects what the box covers when it is dragged up and to the left of the press', () => {
-    // From (310, 150) to (210, 95) the box is (210, 95) to (310, 150): it
-    // holds the second item (220 to 300) whole; on to (90, 95) it holds the
-    // first (100 to 180) too. Neither crosses the box's edges, so only a box
-    // with its corners put in order finds them.
-    const results = playPure(
-      pair,
-      [
-        press(pair, blankCanvas, { x: 310, y: 150 }, LEFT_PRESS),
-        move(pair, { x: 210, y: 95 }, NO_MODIFIERS, 1),
-        move(pair, { x: 90, y: 95 }, NO_MODIFIERS, 1),
-        release(pair, { x: 90, y: 95 }, NO_MODIFIERS),
-      ],
-      IDLE_STATE,
-    );
-    expect(effectsOf(results)).toEqual([[clear], [exactly('second')], [exactly('first', 'second')], [exactly('first', 'second')]]);
+  // The deleted golden table's row "marquee | 900,700 to 440,330"
+  // (gestureGolden/create-marquee.json at 8e2c9434^): its scene, its box
+  // dragged up and to the left, and the selection it recorded, in stacking
+  // order; the locked and the hidden item are left out.
+  it('selects what the box touches when it is dragged up and to the left of the press', () => {
+    const group = {
+      ...createGroupNode([
+        createRectangleItem({ id: 'child-a', x: 300, y: 300, width: 100, height: 80 }),
+        createEllipseItem({ id: 'child-b', x: 450, y: 320, width: 90, height: 90, rotation: 30 }),
+      ], 'Group'),
+      id: 'group',
+    };
+    const locked = createRectangleItem({ id: 'locked', x: 60, y: 60, width: 80, height: 80, locked: true });
+    const hidden = createRectangleItem({ id: 'hidden', x: 160, y: 60, width: 80, height: 80, hidden: true });
+    const ctx = ctxOf(goldenDocOf([group, locked, hidden, GOLDEN_PENTAGON, GOLDEN_STRAIGHT_LINE]), [], 1, 'select');
+    const end = { x: 440, y: 330 };
+    const results = playPure(ctx, [press(ctx, blankCanvas, { x: 900, y: 700 }, LEFT_PRESS), move(ctx, end, NO_MODIFIERS, 1), release(ctx, end, NO_MODIFIERS)], IDLE_STATE);
+    expect(last(results).effects).toEqual([exactly('sib-ellipse', 'group', 'pentagon', 'straight-line')]);
   });
 
   it('applies the release point when the last move was missed', () => {
