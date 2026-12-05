@@ -53,17 +53,27 @@ export function textStrokeOf(
  * `inkRoom` is the room the stroked text needs as padding, `resolution` the
  * texels per px it is
  * rasterised at.
+ *
+ * `under` is how far the texture of the text drawn over this one reaches past
+ * the same glyphs (its padding; 0 for none). This one's reaches at least a
+ * block further, so the two quads never coincide: a quad is two triangles, and
+ * where one text was drawn over another on exactly the same quad, a
+ * multisampled render gave samples along their shared diagonal to the text
+ * below, at random places from one render to the next (B36).
  */
 export function strokedTextPlacement(
   inkRoom: number,
   strokeWidth: number,
   resolution: number,
+  under = 0,
 ): { padding: number; offset: number } {
   const halfStroke = strokeWidth > 0 && Number.isFinite(strokeWidth) ? strokeWidth / 2 : 0;
-  if (halfStroke === 0) return { padding: snapPaddingToTexels(inkRoom, resolution), offset: 0 };
+  // A texel past `under` is a block past it, once snapped.
+  const reach = (room: number) => (under > 0 ? Math.max(room, under + 1 / resolution) : room);
+  if (halfStroke === 0) return { padding: snapPaddingToTexels(reach(inkRoom), resolution), offset: 0 };
   const room = Number.isFinite(inkRoom) ? Math.max(0, inkRoom) : 0;
   return {
-    padding: snapPaddingToTexels(room + halfStroke, resolution) - halfStroke,
+    padding: snapPaddingToTexels(reach(room + halfStroke), resolution) - halfStroke,
     offset: -halfStroke,
   };
 }

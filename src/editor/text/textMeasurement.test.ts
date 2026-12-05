@@ -1,103 +1,11 @@
-import { NEWLINE_MATCH_REGEX, wordWrap, type ICanvas, type TextStyle } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 
-import { graphemes } from './graphemes';
-import { BREAKING_SPACES } from './textLineBreaking';
-import {
-  inkWidthOf,
-  layoutWrappedText,
-  wrapText,
-} from './textMeasurement';
+import { inkWidthOf, layoutWrappedText, wrapText } from './textMeasurement';
 import { createTextItem } from '../document/documentDefaults';
 
-// `wrapText` is a port of Pixi's `wordWrap`, for the style pixiTextLayers
-// draws text with (`whiteSpace: 'pre'`, no `breakWords`). Run both on the same
-// few thousand random texts, measured with the same fake font, and expect the
-// same lines. This catches a difference in the port, a change of that style
-// that the port does not follow, and a change in `wordWrap` on a Pixi upgrade.
-// (`layoutWrappedText` adds one line on purpose; see its own tests.)
-describe("wrapText against Pixi's own wordWrap", () => {
-  const code = (value: number) => String.fromCharCode(value);
-  // Advance widths of a fake font by character; 10px for any other.
-  const advances = new Map([
-    ['a', 10],
-    ['f', 9],
-    ['W', 18],
-    ['-', 6],
-    [' ', 5],
-    [code(0x00a0), 5], // no-break space
-    [code(0x0009), 20], // tab
-    [code(0x2009), 2], // thin space
-  ]);
-  const advance = (text: string) => [...text].reduce((sum, char) => sum + (advances.get(char) ?? 10), 0);
-  // Its ink: none for spaces; an "f" at the end leans 6px past its advance;
-  // other glyphs start 1px after the pen, except a "W", which starts at it.
-  const ink = (text: string) =>
-    text.trim().length === 0 ? 0 : advance(text) + (text.endsWith('f') ? 6 : 0) - (text.startsWith('W') ? 0 : 1);
-
-  // How Pixi measures a token for `wordWrap`: `CanvasTextMetrics._measureText`,
-  // without the browser's own letter spacing.
-  const pixiMeasure = (text: string, letterSpacing: number) => {
-    let advanceWidth = advance(text);
-    let inkWidth = ink(text);
-    if (advanceWidth > 0) {
-      const between = (graphemes(text).length - 1) * letterSpacing;
-      advanceWidth += between;
-      inkWidth += between;
-    }
-    return Math.max(advanceWidth, inkWidth);
-  };
-  const pixiLines = (text: string, wrapWidth: number, letterSpacing: number) =>
-    wordWrap(
-      text,
-      { letterSpacing, whiteSpace: 'pre', wordWrapWidth: wrapWidth, breakWords: false, _fontString: '' } as unknown as TextStyle,
-      { getContext: () => ({ font: '' }) } as unknown as ICanvas,
-      pixiMeasure,
-      (_token, breakWords) => breakWords,
-      () => true,
-      graphemes,
-    ).split(NEWLINE_MATCH_REGEX);
-
-  // Pixi takes the spaces off the end of each line; the port leaves that to its callers.
-  const trimRight = (line: string) => {
-    let end = line.length;
-    while (end > 0 && BREAKING_SPACES.has(line.charCodeAt(end - 1))) end -= 1;
-    return line.slice(0, end);
-  };
-  const portLines = (text: string, wrapWidth: number, letterSpacing: number) =>
-    wrapText(createTextItem({ text, letterSpacing }), wrapWidth, (token) => ({
-      advance: advance(token),
-      ink: ink(token),
-    })).lines.map((tokens) => trimRight(tokens.join('')));
-
-  it('breaks random texts into the lines Pixi breaks them into', () => {
-    // Words, hyphens, the spaces Pixi breaks at and one it does not, line feeds
-    // and carriage returns; "a" and the space more often than the rest.
-    const alphabet = ['a', 'a', 'a', 'f', 'W', '-', ' ', ' ', code(0x0009), code(0x2009), code(0x00a0), code(0x000a), code(0x000d)];
-    let seed = 20261117;
-    const random = () => {
-      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-      return seed / 0x7fffffff;
-    };
-    const pick = <T,>(values: readonly T[]) => values[Math.floor(random() * values.length)];
-
-    const mismatches: { text: string; wrapWidth: number; letterSpacing: number; pixi: string[]; port: string[] }[] = [];
-    for (let run = 0; run < 4000; run += 1) {
-      const length = 1 + Math.floor(random() * 25);
-      const text = Array.from({ length }, () => pick(alphabet)).join('');
-      const wrapWidth = 20 + Math.floor(random() * 121);
-      const letterSpacing = pick([0, 3, -2, 8]);
-      const pixi = pixiLines(text, wrapWidth, letterSpacing);
-      const port = portLines(text, wrapWidth, letterSpacing);
-      if (pixi.length !== port.length || pixi.some((line, index) => line !== port[index])) {
-        mismatches.push({ text, wrapWidth, letterSpacing, pixi, port });
-      }
-    }
-
-    expect(mismatches.slice(0, 3)).toEqual([]);
-    expect(mismatches).toHaveLength(0);
-  });
-});
+// The comparison of `wrapText` with Pixi's own `wordWrap` went when the canvas
+// stopped wrapping with Pixi (R2): Pixi is given the lines `wrapText` breaks.
+// Where lines break stays frozen by textLineBreaking.test.ts's corpus.
 
 // Mirrors Pixi's CanvasTextMetrics._measureText: `boundsWidth =
 // actualBoundingBoxRight + actualBoundingBoxLeft`, each counted as 0 when the

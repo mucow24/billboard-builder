@@ -16,6 +16,8 @@ import {
   visibleShadowPaint,
 } from './itemFilterSettings';
 import { PixiTextContent } from './PixiTextContent';
+import { CombinedTextLayers } from './CombinedTextLayers';
+import { hasOutlineOrShadow } from './pixiTextLayers';
 import { configureZoomScaledFilter, registerZoomScaledFilter } from '../filters/zoomScaledFilters';
 import { openChainHitPad } from '../../interaction/interactionHitTesting';
 import { polygonHitTest } from './itemHitArea';
@@ -258,9 +260,12 @@ export const PixiItemView = memo(function PixiItemView({
   let children: React.ReactNode;
   if (item.kind === 'text') {
     // Text is rasterised the same at every zoom up to 100%: one value for all
-    // of them, so that zooming there renders nothing anew.
+    // of them, so that zooming there renders nothing anew. Below 100% an
+    // outlined or shadowed text is shown as one picture of its layers (B26).
     children = (
-      <PixiTextContent item={item} zoom={Math.max(1, rasterZoom)} devicePixelRatio={devicePixelRatio} />
+      <CombinedTextLayers combined={rasterZoom < 1 && hasOutlineOrShadow(item)} resolution={devicePixelRatio}>
+        <PixiTextContent item={item} zoom={Math.max(1, rasterZoom)} devicePixelRatio={devicePixelRatio} />
+      </CombinedTextLayers>
     );
   } else if (item.kind === 'image') {
     children = (
