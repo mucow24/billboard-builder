@@ -10,7 +10,7 @@ import {
   getFirstImageFileFromClipboardData,
   getSvgMarkupFileFromClipboardData,
 } from '../editor/io/images';
-import { cloneCanvasNode, getNodeIds } from '../editor/document/sceneGraph';
+import { cloneCanvasNode, getNodeIds, unlockCanvasNode } from '../editor/document/sceneGraph';
 import { toolForHotkey } from '../editor/core/toolHotkeys';
 import { useEditorStore } from '../editor/state/store';
 import { selectSelectedNodes } from '../editor/core/selectors';
@@ -239,7 +239,9 @@ export function installEditorShortcuts({
       const nextPasteCount = pasteState?.payload === payload ? pasteState.count + 1 : 1;
       pasteState = { payload, count: nextPasteCount };
       event.preventDefault();
-      const clones = pastedNodes.map((node) => cloneCanvasNode(node, 24 * nextPasteCount));
+      const clones = pastedNodes.map((node) =>
+        unlockCanvasNode(cloneCanvasNode(node, 24 * nextPasteCount))
+      );
       store().dispatch({
         type: 'transaction',
         actions: [
