@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createDefaultProjectDocument, createImageItem } from '../../../document/documentDefaults';
+import { createDefaultProjectDocument, createImageItem, createTextItem } from '../../../document/documentDefaults';
 import { createGroupNode } from '../../../document/sceneGraph';
 import { buildRenderableCanvasItems } from '../../interaction/renderAdapter';
 import type { RenderableCanvasItem } from '../../interaction/renderAdapter';
@@ -31,23 +31,16 @@ function setBroken(broken: boolean) {
   );
 }
 
-const view = (item: RenderableCanvasItem) => (
+const view = (item: RenderableCanvasItem, zoom = 1) => (
   <PixiItemView
     canvasWidth={1000}
     canvasHeight={1000}
     devicePixelRatio={1}
     item={item}
-    lastClickRef={{ current: null }}
-    pressSerialRef={{ current: 0 }}
-    onItemPointerDown={vi.fn()}
-    onItemDoubleClick={vi.fn()}
-    onCanvasPress={vi.fn()}
-    readItemPressMode={() => 'item'}
+    onPress={vi.fn()}
     onItemHoverChange={vi.fn()}
-    rasterZoom={1}
-    startPanDrag={vi.fn()}
-    toCanvasPointer={(point) => point}
-    zoom={1}
+    rasterZoom={zoom}
+    zoom={zoom}
   />
 );
 
@@ -91,7 +84,7 @@ describe('PixiItemView of a broken image', () => {
   it('draws the marker at full strength inside a group at opacity 0: groups have no container, their opacity is in the item opacity', () => {
     setBroken(true);
     const group = { ...createGroupNode([createImageItem({ src: '/logo.png', mimeType: 'image/png', originalWidth: 40, originalHeight: 20 })]), opacity: 0 };
-    const [item] = buildRenderableCanvasItems({ ...createDefaultProjectDocument(), nodes: [group] });
+    const [item] = buildRenderableCanvasItems({ ...createDefaultProjectDocument(), nodes: [group] }, []);
     expect(item.opacity).toBe(0);
     expect(containerProps(render(view(item)).container).alpha).toBe(1);
   });
@@ -114,5 +107,21 @@ describe('PixiItemView of a broken image', () => {
     const props = containerProps(render(view(imageItem({ opacity: 0.4, blurRadius: 6 }))).container);
     expect(props.alpha).toBe(0.4);
     expect(props.filters).toHaveLength(1);
+  });
+});
+
+describe('PixiItemView of a text', () => {
+  // B26: fill, outline and shadow shrunk apart look heavier than the text
+  // shrunk whole, so below 100% they are shown as one picture of them all.
+  it('shows an outlined or shadowed text as one picture of its layers only below 100%', () => {
+    const textItem = (overrides: Parameters<typeof createTextItem>[0]) =>
+      ({ ...createTextItem({ text: 'Hello', ...overrides }), groupPath: [], selectableNodeId: 'text' }) as RenderableCanvasItem;
+    const pictures = (item: RenderableCanvasItem, zoom: number) =>
+      render(view(item, zoom)).container.querySelectorAll('pixisprite').length;
+    const outlined = textItem({ stroke: '#ff0000', strokeWidth: 4 });
+    const shadowed = textItem({ shadow: { color: '#000000', blur: 4, offsetX: 3, offsetY: 3, opacity: 1 } });
+    expect([pictures(outlined, 0.5), pictures(shadowed, 0.25)]).toEqual([1, 1]);
+    expect([pictures(outlined, 1), pictures(shadowed, 4)]).toEqual([0, 0]);
+    expect(pictures(textItem({}), 0.5)).toBe(0);
   });
 });

@@ -136,6 +136,8 @@ unchanged.
 
 ## Decision 14: gradient alpha on text (`1af42cf`)
 
+**Confirmed by Mike, 2026-12-04.**
+
 **What a user sees change.** Text whose gradient fades to transparent, or runs between
 see-through colours, now fades on screen and in a PNG export, as it already did in an SVG export
 and as a shape with the same gradient always did. Text whose gradient colours are opaque looks

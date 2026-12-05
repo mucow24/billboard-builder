@@ -2,22 +2,24 @@
  * The Pixi texts that draw a text item: their text, style, place and
  * resolution, worked out from the item (`PixiTextContent` shows them).
  */
+import { CanvasTextMetrics, TextStyle } from 'pixi.js';
 import type { FillGradient } from 'pixi.js';
 
 import type { TextCanvasItem } from '../../../document/documentTypes';
 import type { RichTextRun } from '../../../document/richText';
 import { shadowPaintOf } from '../../../color/shadowPaint';
-import { drawnText, textFontFamilies } from '../../../fonts/emojiFallback';
+import { textFontFamilies } from '../../../fonts/emojiFallback';
 import { getDrawnFontItem, getRenderableCombinedFontStyle } from '../../../fonts/fontStyles';
 import { clampRasterResolution, getMaxTextureSize } from '../../../geometry/rasterCaps';
 import { getRenderBox } from '../../../geometry/renderBox';
+import { canvasTextMeasure } from '../../../text/canvasTextMeasurer';
 import { measureFirstBaseline, snapOffsetToTexels } from '../../../text/textBaseline';
 import { textDecorationRects } from '../../../text/textDecoration';
 import type { TextDecorationRect } from '../../../text/textDecoration';
 import { measureTextTop } from '../../../text/textHeight';
 import { snapPaddingToTexels } from '../../../text/textInkOverhang';
-import { alignedLineLeft, textBlockTop } from '../../../text/textLineBreaking';
-import { layoutRichTextRuns, richTextRunItem } from '../../../text/textMeasurement';
+import { alignedLineLeft, textBlockTop, withoutTrailingSpaces } from '../../../text/textLineBreaking';
+import { layoutRichTextRuns, richTextRunItem, wrapText } from '../../../text/textMeasurement';
 import { strokedTextPlacement, TEXT_STROKE_JOIN, textStrokeOf } from '../../../text/textStroke';
 import type { TextStrokePaint } from '../../../text/textStroke';
 import type { RichTextShadowInput, ShadowCaster } from './richTextShadow';
@@ -47,6 +49,10 @@ function pixiDropShadowOf(item: TextCanvasItem) {
     : undefined;
 }
 
+/** Whether a text item is drawn in layers laid over each other: with an outline or a drop shadow. */
+export const hasOutlineOrShadow = (item: TextCanvasItem): boolean =>
+  textStrokeOf(item) !== null || pixiDropShadowOf(item) !== undefined;
+
 /**
  * The font of a text item as Pixi's text style has it: `item` itself, or `item`
  * in the style of one of its rich text runs.
@@ -69,7 +75,14 @@ function pixiFontStyleOf(item: TextCanvasItem) {
 }
 
 /** A paint that shows nothing: for a text drawn for its stroke or its shadow alone. */
-const NO_PAINT = '#00000000';
+export const NO_PAINT = '#00000000';
+
+/**
+ * Texels of room every text texture keeps past the ink it measures (B21): at
+ * 150% and above, hinting and anti-aliasing reach a texel past the bounds the
+ * browser reports, which Pixi's texture cut off where there was no overhang to pad.
+ */
+const EDGE_TEXELS = 2;
 
 /** One Pixi text of a text layer: the props of a `<pixiText>` and its key. */
 export interface PixiTextLayer {
@@ -100,11 +113,70 @@ function pixiStrokeOf(
   };
 }
 
+/** The style of a text item without tags (`plainText`'s lines, not wrapped again): no paint, stroke or shadow. */
+function plainTextStyle(item: TextCanvasItem) {
+  return { ...pixiFontStyleOf(item), wordWrap: false, align: item.align as 'left' | 'center' | 'right', whiteSpace: 'pre' as const };
+}
+
+/**
+ * A text item without tags as Pixi is given it: broken into lines by our line
+ * breaker (`wrapText`, which the measured height and SVG export use too), each
+ * without the spaces it ends in, so Pixi's own wrapping is used nowhere. Pixi
+ * aligns the lines inside the widest; `shift` puts that inside the item's box
+ * (from its padding, in px; whoever draws it rounds it to whole texels).
+ */
+function plainText(item: TextCanvasItem): { text: string; shift: number } {
+  const contentWidth = Math.max(1, getRenderBox(item).width - item.padding.left - item.padding.right);
+  const measure = canvasTextMeasure();
+  const widths = (token: string) => ({ advance: measure.measureWidth(item, token), ink: measure.measureInkWidth(item, token) });
+  const lines = wrapText(item, contentWidth, widths).lines.map((tokens) => withoutTrailingSpaces(tokens.join('')));
+  const text = lines.join('\n');
+  const widest = CanvasTextMetrics.measureText(text || ' ', new TextStyle(plainTextStyle(item))).maxLineWidth;
+  return { text, shift: alignedLineLeft(item, Math.max(contentWidth, widest), widest) - item.padding.left };
+}
+
+/** The drop shadow of a text item where it is see-through, and so cast as one image. */
+function seeThroughShadowOf(item: TextCanvasItem) {
+  const shadow = pixiDropShadowOf(item);
+  return shadow && shadow.alpha < 1 ? shadow : null;
+}
+
+/**
+ * The see-through drop shadow of a text item without tags, as one image cast
+ * from all of its text and outline (`richTextShadow`), or null without one.
+ * Pixi casts a text's shadow once for every line it draws, and for every
+ * letter with letter spacing, each faded alone: a see-through shadow was
+ * darker wherever two of them overlapped (B23).
+ */
+export function plainTextShadow(
+  item: TextCanvasItem,
+  requestedResolution: number,
+): { input: RichTextShadowInput; alpha: number } | null {
+  const shadow = seeThroughShadowOf(item);
+  if (!shadow) return null;
+  const stroke = textStrokeOf(item);
+  const style = { ...plainTextStyle(item), ...(stroke ? { stroke: pixiStrokeOf(stroke) } : {}) };
+  const { text, shift } = plainText(item);
+  const caster = {
+    text,
+    style,
+    left: item.padding.left + shift,
+    lineTop: measureTextTop(item, getRenderBox(item)),
+    baselineShift: measureTextBaselineShift(item, style),
+  };
+  const { angle, distance, blur, color } = shadow;
+  return {
+    input: { casters: [caster], rects: [], strokeWidth: stroke?.width ?? 0, shadow: { angle, distance, blur, color }, requestedResolution },
+    alpha: shadow.alpha,
+  };
+}
+
 /**
  * The Pixi texts that draw a text item without tags, the lowest first.
  * `requestedResolution` is the resolution the current zoom calls for.
  *
- * Without an outline that is one text, which casts its own drop shadow. With
+ * Without an outline that is one text, which casts its own drop shadow where
+ * the shadow is opaque (a see-through one is `plainTextShadow`'s image). With
  * one (see `textStroke`) there are up to three:
  *
  * - the shadow, cast from the shape of fill and stroke together. Pixi draws
@@ -118,21 +190,15 @@ function pixiStrokeOf(
  */
 export function buildTextLayers(item: TextCanvasItem, requestedResolution: number): PixiTextLayer[] {
   const renderBox = getRenderBox(item);
-  const contentWidth = Math.max(1, renderBox.width - item.padding.left - item.padding.right);
 
-  const dropShadow = pixiDropShadowOf(item);
+  // A see-through shadow is cast as one image instead (`plainTextShadow`).
+  const dropShadow = seeThroughShadowOf(item) ? undefined : pixiDropShadowOf(item);
   const stroke = textStrokeOf(item);
 
   // Vertical alignment, by the exact height of the lines, as the SVG export has it.
   let textY = measureTextTop(item, renderBox);
 
-  const baseStyle = {
-    ...pixiFontStyleOf(item),
-    wordWrap: true,
-    wordWrapWidth: contentWidth,
-    align: item.align as 'left' | 'center' | 'right',
-    whiteSpace: 'pre' as const,
-  };
+  const baseStyle = plainTextStyle(item);
   const layoutStyle = { ...baseStyle, ...(dropShadow && !stroke ? { dropShadow } : {}) };
   const strokeStyle = stroke ? { ...baseStyle, stroke: pixiStrokeOf(stroke) } : null;
   const shadowStyle =
@@ -148,7 +214,7 @@ export function buildTextLayers(item: TextCanvasItem, requestedResolution: numbe
   // length of the shadow's offset, to the right and downwards). `padding` adds
   // room on all four sides and Pixi shifts the quad back by as much, so the
   // text itself stays where it is.
-  const text = drawnText(item.text);
+  const { text, shift } = plainText(item);
   const inkRoom = measureTextRasterPadding(text, layoutStyle);
   const strokeRoom = strokeStyle ? measureTextRasterPadding(text, strokeStyle) : 0;
   const shadowRoom = shadowStyle ? measureTextRasterPadding(text, shadowStyle) : 0;
@@ -168,13 +234,14 @@ export function buildTextLayers(item: TextCanvasItem, requestedResolution: numbe
   // Rounded up to whole blocks of texels, so the glyphs are rasterised and
   // mipmapped exactly as they are without padding. (The rounding adds less
   // than a block a side, which the clamp's own margin covers.)
-  const padding = snapPaddingToTexels(inkRoom, resolution);
+  const padding = snapPaddingToTexels(inkRoom + EDGE_TEXELS / resolution, resolution);
 
   // Pixi draws the first baseline where the ink of accented capitals puts it;
   // the layer wants its capitals centred in the line box (see `textBaseline`).
   // The whole text is moved by the difference, in whole texels so that the
-  // texture is still shown texel for texel.
-  const textX = item.padding.left;
+  // texture is still shown texel for texel. So is the block of centred and
+  // right-aligned lines: by up to half a texel from where it would be.
+  const textX = item.padding.left + snapOffsetToTexels(shift, resolution);
   textY += snapOffsetToTexels(measureTextBaselineShift(item, baseStyle), resolution);
 
   // The gradient runs across the item's box, which starts this far into the
@@ -189,28 +256,43 @@ export function buildTextLayers(item: TextCanvasItem, requestedResolution: numbe
       ) ?? item.fill
     : item.fill;
 
-  /** A text drawn for its stroke or its shadow, moved onto the glyphs of the fill. */
+  /**
+   * A text drawn for its stroke or its shadow, moved onto the glyphs of the
+   * fill, under a text whose texture reaches `under` past them: on a quad of
+   * its own (`strokedTextPlacement`, B36). With how far its own reaches.
+   */
   const strokedLayer = (
     key: string,
     style: Record<string, unknown>,
     room: number,
     alpha: number,
-  ): PixiTextLayer => {
-    const placement = strokedTextPlacement(room, stroke?.width ?? 0, resolution);
+    under: number,
+  ): { layer: PixiTextLayer; reach: number } => {
+    const placement = strokedTextPlacement(room + EDGE_TEXELS / resolution, stroke?.width ?? 0, resolution, under);
     return {
-      key,
-      text,
-      style: { ...style, fill: NO_PAINT, padding: placement.padding },
-      x: textX + placement.offset,
-      y: textY + placement.offset,
-      resolution,
-      alpha,
+      layer: {
+        key,
+        text,
+        style: { ...style, fill: NO_PAINT, padding: placement.padding },
+        x: textX + placement.offset,
+        y: textY + placement.offset,
+        resolution,
+        alpha,
+      },
+      reach: placement.padding - placement.offset,
     };
   };
 
+  // There is a shadow layer only with a stroke (`shadowStyle`), and it goes under the stroke.
+  const strokeLayer = strokeStyle ? strokedLayer('stroke', strokeStyle, strokeRoom, stroke?.alpha ?? 1, padding) : null;
+  const shadowLayer =
+    shadowStyle && strokeLayer
+      ? strokedLayer('shadow', shadowStyle, shadowRoom, dropShadow?.alpha ?? 1, strokeLayer.reach)
+      : null;
+
   return [
-    ...(shadowStyle ? [strokedLayer('shadow', shadowStyle, shadowRoom, dropShadow?.alpha ?? 1)] : []),
-    ...(stroke && strokeStyle ? [strokedLayer('stroke', strokeStyle, strokeRoom, stroke.alpha)] : []),
+    ...(shadowLayer ? [shadowLayer.layer] : []),
+    ...(strokeLayer ? [strokeLayer.layer] : []),
     { key: 'fill', text, style: { ...layoutStyle, fill, padding }, x: textX, y: textY, resolution, alpha: 1 },
   ];
 }
@@ -323,10 +405,13 @@ export function buildRichTextFragments(
         (stroke?.width ?? 0),
       getMaxTextureSize(),
     );
+    // The stroke goes under the fill on a quad of its own (`strokedTextPlacement`, B36).
+    const fillRoom = measured.find(({ part }) => part === 'fill')?.inkRoom ?? 0;
+    const fillPadding = strokedTextPlacement(fillRoom + EDGE_TEXELS / resolution, 0, resolution).padding;
     return Object.fromEntries(
       measured.map(({ part, layoutStyle, inkRoom }) => [
         part,
-        pixiTextOf(placed, part, layoutStyle, inkRoom, resolution),
+        pixiTextOf(placed, part, layoutStyle, inkRoom, resolution, part === 'fill' ? 0 : fillPadding),
       ]),
     );
   };
@@ -337,10 +422,11 @@ export function buildRichTextFragments(
     layoutStyle: ReturnType<typeof layoutStyleOf>,
     inkRoom: number,
     resolution: number,
+    under: number,
   ): PixiTextLayer => {
     const partStroke = strokeOf(part);
     // A stroked text is moved back onto the glyphs of the unstroked one.
-    const placement = strokedTextPlacement(inkRoom, partStroke?.width ?? 0, resolution);
+    const placement = strokedTextPlacement(inkRoom + EDGE_TEXELS / resolution, partStroke?.width ?? 0, resolution, under);
     const padding = placement.padding;
 
     // `item` gives the baseline wanted, `layoutStyle` where Pixi draws this

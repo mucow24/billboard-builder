@@ -247,16 +247,6 @@ export function fitRectToArea(
   };
 }
 
-// The rectangle spanned by two corners, in any order.
-export function rectFromCorners(a: Point, b: Point): ViewportArea {
-  return {
-    left: Math.min(a.x, b.x),
-    top: Math.min(a.y, b.y),
-    width: Math.abs(b.x - a.x),
-    height: Math.abs(b.y - a.y),
-  };
-}
-
 export function toCanvasPointer(pointer: Point, zoom: number, pan: Point): Point {
   return {
     x: (pointer.x - pan.x) / zoom,

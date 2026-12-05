@@ -7,17 +7,20 @@ import 'fake-indexeddb/auto';
 import { afterEach, vi } from 'vitest';
 
 import { resetFontRegistry } from '../editor/fonts/fontRegistry';
+import { setEscapeStackOpen } from '../editor/input/escapeStackOpen';
 import { resetShellStore } from '../editor/ui/shellStore';
 import { FakeCanvasRenderingContext2D, fakeGetContext } from './fakeCanvasContext';
 import { FakeLockManager } from './fakeWebLocks';
 
-// The font registry and the shell store are module state that outlives a
-// test: every test starts with no font registered and no group collapsed.
-// (The favorites are reset by the tests that read them: importing them here
-// would load the modules they import before a test file can mock them.)
+// The font registry, the shell store and the Escape stack's flag are module
+// state that outlives a test: every test starts with no font registered, no
+// group collapsed and nothing on the Escape stack. (The favorites are reset
+// by the tests that read them: importing them here would load the modules
+// they import before a test file can mock them.)
 afterEach(() => {
   resetFontRegistry();
   resetShellStore();
+  setEscapeStackOpen(false);
 });
 
 /**
@@ -194,10 +197,12 @@ if (typeof HTMLCanvasElement !== 'undefined') {
 
 // Every test file gets the real @pixi/react except its Application, which needs
 // WebGL: the stub of pixiReactStub.tsx stands in for it.
-vi.mock('@pixi/react', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@pixi/react')>()),
-  Application: (await import('./pixiReactStub')).Application,
-}));
+vi.mock(import('@pixi/react'), async (importOriginal) => {
+  const actual = await importOriginal();
+  // The stub takes any props: it renders its children and ignores the rest.
+  const { Application } = await import('./pixiReactStub');
+  return { ...actual, Application: Application as unknown as typeof actual.Application };
+});
 
 // Filter known-harmless React warnings caused by the stub Application.
 // Production uses @pixi/react v8's lowercase JSX (<pixiContainer>, etc.), which

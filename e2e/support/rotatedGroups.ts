@@ -480,7 +480,7 @@ export function isRenderSnapshotSelfConsistent(snapshot: BBTestState): boolean {
  * the rendered snapshot once its geometry actually reflects that pointer.
  *
  * Why this exists: the editor coalesces gesture updates to one React commit
- * per animation frame (`updateSession` in useCanvasInteractionSession), and
+ * per animation frame (`updateSession` in useCanvasInteraction), and
  * the harness state reports that committed React state — not the live pointer.
  * `session.kind` flips to 'group-resize' on the *first* commit after the
  * gesture begins (before the move lands), so polling only on `sessionKind`

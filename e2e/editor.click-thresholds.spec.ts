@@ -10,6 +10,7 @@ import {
 } from './support/fixtures';
 import { openFreshEditor } from './support/startup';
 import { saveAndReadProject, uploadProject } from './support/files';
+import { openLayersTab } from './support/panels';
 import { canvasPointsToPage, canvasPointToPage, readState } from './support/harness';
 
 // Every gesture here is real mouse input on the Pixi canvas.
@@ -227,6 +228,87 @@ test.describe('CT-02 only a second click in place makes a double-click (#7, #112
     await realClick(page, onItem);
 
     await expect.poll(() => selectedIds(page)).toEqual(['a']);
+  });
+});
+
+// B32 (docs/reviews/bug-followups.md), recorded on the code before PR 13b's
+// step 4.5: a double-click whose first press was an Alt-cycle, a Shift press
+// on an unselected item, or a press on a selection that cannot move. B32
+// supposed that the stage's copy of such a first press clears the record of
+// the item press that a double-click on an item outside a one-item selection
+// reads. Measured: it does not; the Shift press and the fixed selection
+// still open crop mode, and an Alt-click pairs with nothing (the scene drops
+// it from pairing). Each test states what happens today; a change is
+// reported before it is built.
+test.describe('B32 a double-click after a first press that starts nothing', () => {
+  const rect = createRectangleFixture({ id: 'a', x: 100, y: 100, width: 200, height: 150 });
+  const image = createImageFixture({ id: 'img', x: 400, y: 100, width: 400, height: 225 });
+  const onImage = { x: 600, y: 200 };
+
+  async function selectInLayers(page: Page, ids: string[]) {
+    await openLayersTab(page);
+    for (const [index, id] of ids.entries()) {
+      await page.getByTestId(`layers-row-select-${id}`).click(index === 0 ? {} : { modifiers: ['Shift'] });
+    }
+    await expect.poll(async () => (await selectedIds(page)).sort()).toEqual([...ids].sort());
+  }
+
+  async function cropOpen(page: Page) {
+    await page.waitForTimeout(200);
+    return ((await readState(page)).cropSession ?? null) !== null;
+  }
+
+  test('B32 the control: a double-click on an image in a multi-selection that can move opens crop mode', async ({ page }) => {
+    await openWith(page, [rect, image]);
+    await selectInLayers(page, ['a', 'img']);
+    const at = await canvasPointToPage(page, onImage);
+
+    await stopPageClock(page);
+    await realClick(page, at);
+    await realClick(page, at);
+
+    expect(await cropOpen(page)).toBe(true);
+  });
+
+  test('B32 a Shift press on an unselected image, then a press on it, opens crop mode', async ({ page }) => {
+    await openWith(page, [rect, image]);
+    await selectInLayers(page, ['a']);
+    const at = await canvasPointToPage(page, onImage);
+
+    await stopPageClock(page);
+    await page.keyboard.down('Shift');
+    await realClick(page, at);
+    await page.keyboard.up('Shift');
+    await realClick(page, at);
+
+    expect(await cropOpen(page)).toBe(true);
+  });
+
+  test('B32 a double-click on an image in a selection holding a locked item opens crop mode', async ({ page }) => {
+    await openWith(page, [{ ...rect, locked: true }, image]);
+    await selectInLayers(page, ['a', 'img']);
+    const at = await canvasPointToPage(page, onImage);
+
+    await stopPageClock(page);
+    await realClick(page, at);
+    await realClick(page, at);
+
+    expect(await cropOpen(page)).toBe(true);
+  });
+
+  test('B32 an Alt-click on an image, then a press on it: no crop mode, the second press selects it', async ({ page }) => {
+    await openWith(page, [rect, image]);
+    await selectInLayers(page, ['a']);
+    const at = await canvasPointToPage(page, onImage);
+
+    await stopPageClock(page);
+    await page.keyboard.down('Alt');
+    await realClick(page, at);
+    await page.keyboard.up('Alt');
+    await realClick(page, at);
+
+    expect(await cropOpen(page)).toBe(false);
+    expect(await selectedIds(page)).toEqual(['img']);
   });
 });
 

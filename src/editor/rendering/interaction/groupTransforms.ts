@@ -3,8 +3,9 @@ import { scaleItemStyle } from '../../document/itemStyleScale';
 import { translateItem } from '../../document/translateItem';
 
 import { scaleImageSourceTransform } from '../../geometry/imagePresentation';
-import { withPolygonGeometry } from './interactionGeometry';
+import { snapRotation, withPolygonGeometry } from './solvers';
 import { getItemSelectionPoints } from './selectionGeometry';
+import type { SelectionFrame } from './interactionSession';
 import { measureWordWrappedTextHeight } from '../../text/textHeight';
 import { getRenderBox, type Point, type RenderBox } from '../../geometry/renderBox';
 import { handleSides, moveEdgesForHandle, type ResizeHandle } from '../../geometry/handles';
@@ -19,15 +20,10 @@ interface ResizeFrameAxes {
   bottom: number;
 }
 
-interface SelectionFrame {
-  bounds: RenderBox;
-  rotation: number;
-}
-
 // An image draws its source through sourceTransform, which lives in the item's
 // own frame, so a resize must scale it along with the box or the bounds grow
 // while the graphic stays at its old size. Single-item resize does the same
-// (interactionGeometry's applyShapeFrame).
+// (solvers.ts's applyShapeFrame).
 function withImageSourceScaledToFrame(original: CanvasItem, resized: CanvasItem): CanvasItem {
   if (original.kind !== 'image' || resized.kind !== 'image') {
     return resized;
@@ -261,7 +257,7 @@ export function getResizedBoundsFromHandle(
   bounds: RenderBox,
   handle: ResizeHandle,
   currentPointer: Point,
-  proportionalSides = false
+  proportionalSides: boolean
 ): RenderBox {
   const next = moveEdgesForHandle(
     { left: bounds.x, top: bounds.y, right: bounds.x + bounds.width, bottom: bounds.y + bounds.height },
@@ -289,8 +285,8 @@ export function getGroupResizeFrame(
   bounds: RenderBox,
   handle: ResizeHandle,
   currentPointer: Point,
-  frameRotation = 0,
-  proportionalSides = false
+  frameRotation: number,
+  proportionalSides: boolean
 ): SelectionFrame {
   if (frameRotation === 0) {
     return {
@@ -346,9 +342,9 @@ export function buildGroupResizePreviews(
   bounds: RenderBox,
   handle: ResizeHandle,
   currentPointer: Point,
-  frameRotation = 0,
-  styleScale = 1,
-  proportionalSides = false
+  frameRotation: number,
+  styleScale: number,
+  proportionalSides: boolean
 ): CanvasItem[] {
   if (frameRotation === 0) {
     return buildAxisAlignedGroupResizePreviews(
@@ -379,14 +375,23 @@ export function buildGroupResizePreviews(
   });
 }
 
-export function buildGroupRotatePreviews(items: CanvasItem[], bounds: RenderBox, startPointer: Point, currentPointer: Point, snap = false): CanvasItem[] {
+/**
+ * The turn a group rotation makes, in degrees, from the pointer's travel
+ * around the frame's centre. `snapFrom` is the frame's rotation when Shift
+ * snaps the turn, or null: the frame then lands on the nearest step from
+ * upright (`snapRotation`), as a single item's angle does.
+ */
+export function groupRotationDelta(bounds: RenderBox, startPointer: Point, currentPointer: Point, snapFrom: number | null): number {
   const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
   const startAngle = Math.atan2(startPointer.y - center.y, startPointer.x - center.x);
   const currentAngle = Math.atan2(currentPointer.y - center.y, currentPointer.x - center.x);
-  let deltaDegrees = ((currentAngle - startAngle) * 180) / Math.PI;
-  if (snap) {
-    deltaDegrees = Math.round(deltaDegrees / 15) * 15;
-  }
+  const deltaDegrees = ((currentAngle - startAngle) * 180) / Math.PI;
+  return snapFrom === null ? deltaDegrees : snapRotation(snapFrom + deltaDegrees) - snapFrom;
+}
+
+export function buildGroupRotatePreviews(items: CanvasItem[], bounds: RenderBox, startPointer: Point, currentPointer: Point, snapFrom: number | null): CanvasItem[] {
+  const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+  const deltaDegrees = groupRotationDelta(bounds, startPointer, currentPointer, snapFrom);
   return items.map((item) => {
     if (item.kind === 'polygon') {
       return withPolygonGeometry(item, item.vertices.map((point) => rotatePoint(point, center, deltaDegrees)));

@@ -38,10 +38,13 @@ async function capturePreview(handle: StageHandle | null, document: ProjectDocum
   if (!handle) return null;
   const { width, height } = document.canvas;
   const dataUrl = await handle.exportToDataURL({
+    x: 0,
+    y: 0,
     contentWidth: width,
     contentHeight: height,
     pixelRatio: previewPixelRatio(document.canvas),
     mimeType: 'image/png',
+    afterChange: false,
   });
   return dataUrl.startsWith('data:image/') ? dataUrl : null;
 }

@@ -100,12 +100,15 @@ const DEFAULT_CANVAS: CanvasSize = {
   presetId: 'square-lg',
 };
 
+// A new item's id is random unless the caller gives one (a canvas gesture
+// mints the id of the item it creates once, at its press).
 function createBaseItem<TKind extends CanvasLeafKind>(
   kind: TKind,
-  name: string
+  name: string,
+  id: string | undefined,
 ): BaseCanvasItem & { kind: TKind } {
   return {
-    id: crypto.randomUUID(),
+    id: id ?? crypto.randomUUID(),
     kind,
     name,
     x: 120,
@@ -137,7 +140,7 @@ export function createDefaultProjectDocument(): ProjectDocument {
 
 export function createTextItem(position?: Partial<TextCanvasItem>): TextCanvasItem {
   return {
-    ...createBaseItem('text', 'Text'),
+    ...createBaseItem('text', 'Text', position?.id),
     width: 320,
     height: 96,
     text: 'Your text here',
@@ -166,7 +169,7 @@ export function createRectangleItem(
   position?: Partial<RectangleCanvasItem>
 ): RectangleCanvasItem {
   return {
-    ...createBaseItem('rectangle', 'Rectangle'),
+    ...createBaseItem('rectangle', 'Rectangle', position?.id),
     fill: '#f97316',
     secondaryFill: '#0840e9',
     gradientEnabled: false,
@@ -182,7 +185,7 @@ export function createEllipseItem(
   position?: Partial<EllipseCanvasItem>
 ): EllipseCanvasItem {
   return {
-    ...createBaseItem('ellipse', 'Ellipse'),
+    ...createBaseItem('ellipse', 'Ellipse', position?.id),
     fill: '#f97316',
     secondaryFill: '#0840e9',
     gradientEnabled: false,
@@ -199,7 +202,7 @@ export function createNgonItem(
   position?: Partial<NgonCanvasItem>
 ): NgonCanvasItem {
   return {
-    ...createBaseItem('ngon', 'N-gon'),
+    ...createBaseItem('ngon', 'N-gon', position?.id),
     fill: '#f97316',
     secondaryFill: '#0840e9',
     gradientEnabled: false,
@@ -215,7 +218,7 @@ export function createPolygonItem(
   position?: Partial<PolygonCanvasItem>
 ): PolygonCanvasItem {
   const item: PolygonCanvasItem = {
-    ...createBaseItem('polygon', 'Polygon'),
+    ...createBaseItem('polygon', 'Polygon', position?.id),
     width: 240,
     height: 240,
     fill: '#f97316',
@@ -270,7 +273,7 @@ export function createImageItem(params: {
   name?: string;
 }): ImageCanvasItem {
   return {
-    ...createBaseItem('image', params.name ?? 'Image'),
+    ...createBaseItem('image', params.name ?? 'Image', undefined),
     x: params.x ?? 120,
     y: params.y ?? 120,
     width: params.width ?? params.originalWidth,
@@ -301,7 +304,7 @@ export function createGeneratorItem(
   const spec = getGenerator(generatorType);
   if (!spec) throw new Error(`Unknown generator type: ${generatorType}`);
   return {
-    ...createBaseItem('generator', spec.label),
+    ...createBaseItem('generator', spec.label, undefined),
     x: 0,
     y: 0,
     width: canvasWidth,

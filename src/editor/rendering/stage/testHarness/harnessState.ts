@@ -17,22 +17,27 @@ export interface HarnessInputs {
   pan: Point;
   // The stage's size in CSS pixels.
   viewportSize: { width: number; height: number };
-  session: InteractionSession | null;
-  previewItem: CanvasItem | null;
-  cropMode: CropMode | null;
+  /** The gesture machine's view (stageView.ts's StageView), as the stage draws it. */
+  view: HarnessView;
   selectedNodeIds: string[];
-  renderedItems: CanvasItem[];
-  renderedSelectedItems: CanvasItem[];
-  selectedDocumentItem: CanvasItem | null;
   groupOverlayFrame: { bounds: Rect; rotation: number } | null;
   groupHandleViewportPoints: Record<string, Point> | null;
   groupRotaterViewportPoint: Point | null;
   cropHandleViewportPoints: Record<string, Point> | null;
   cropFullImageHandleViewportPoints: Record<string, Point> | null;
   cropFullImageRotaterViewportPoint: Point | null;
+}
+
+/** What the harness reads of the stage's view. */
+export interface HarnessView {
+  session: InteractionSession | null;
+  cropMode: CropMode | null;
+  renderedItems: CanvasItem[];
+  renderedSelectedItems: CanvasItem[];
+  selectedDocumentItem: CanvasItem | null;
   subgroupOutlineFrames: Array<{ bounds: Rect }>;
-  lastDrilldownSource: 'item-hit' | 'stage-surface' | null;
-  guideCount: number;
+  drilldownSource: 'item-hit' | 'stage-surface' | null;
+  guides: readonly unknown[];
 }
 
 /** What the Pixi scene shows, read when the state is asked for. */
@@ -79,7 +84,9 @@ function sessionHandle(session: InteractionSession | null): string | null {
 }
 
 export function buildHarnessState(inputs: HarnessInputs, scene: SceneFacts): BBTestState {
-  const { cropMode, groupOverlayFrame, session } = inputs;
+  const { groupOverlayFrame, view } = inputs;
+  const { cropMode, session } = view;
+  const previewItem = session && 'previewItem' in session ? session.previewItem : null;
   return {
     ready: inputs.rendererReady && scene.canvasPresent,
     viewport: { zoom: inputs.zoom, rasterZoom: inputs.rasterZoom, panX: inputs.pan.x, panY: inputs.pan.y },
@@ -87,10 +94,10 @@ export function buildHarnessState(inputs: HarnessInputs, scene: SceneFacts): BBT
     sessionKind: cropMode ? 'image-crop' : (session?.kind ?? null),
     sessionHandle: sessionHandle(session),
     selectedNodeIds: [...inputs.selectedNodeIds],
-    renderedItemCount: inputs.renderedItems.length,
-    documentItem: inputs.selectedDocumentItem ? box(inputs.selectedDocumentItem) : null,
-    previewItem: inputs.previewItem ? box(inputs.previewItem) : null,
-    selectedItems: inputs.renderedSelectedItems.map(selectedItem),
+    renderedItemCount: view.renderedItems.length,
+    documentItem: view.selectedDocumentItem ? box(view.selectedDocumentItem) : null,
+    previewItem: previewItem ? box(previewItem) : null,
+    selectedItems: view.renderedSelectedItems.map(selectedItem),
     groupFrame: groupOverlayFrame
       ? {
           ...groupOverlayFrame.bounds,
@@ -103,7 +110,7 @@ export function buildHarnessState(inputs: HarnessInputs, scene: SceneFacts): BBT
       : null,
     groupHandleViewportPoints: inputs.groupHandleViewportPoints,
     groupRotaterViewportPoint: inputs.groupRotaterViewportPoint,
-    subgroupOutlineFrames: inputs.subgroupOutlineFrames.map((frame) => ({ ...frame.bounds })),
+    subgroupOutlineFrames: view.subgroupOutlineFrames.map((frame) => ({ ...frame.bounds })),
     cropSession: cropMode
       ? {
           crop: cropMode.previewItem.crop,
@@ -116,8 +123,8 @@ export function buildHarnessState(inputs: HarnessInputs, scene: SceneFacts): BBT
           fullImageRotaterViewportPoint: inputs.cropFullImageRotaterViewportPoint,
         }
       : null,
-    lastDrilldownSource: inputs.lastDrilldownSource,
-    guideCount: inputs.guideCount,
+    lastDrilldownSource: view.drilldownSource,
+    guideCount: view.guides.length,
     mounted: scene.mounted,
     lastPressTarget: scene.lastPressTarget,
   };
