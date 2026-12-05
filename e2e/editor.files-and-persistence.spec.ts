@@ -446,7 +446,8 @@ test.describe('editor file and persistence flows', () => {
     await page.evaluate(() => {
       const captured: Array<{ types: string[]; payloads: Record<string, string> }> = [];
       const originalClipboardItem = window.ClipboardItem;
-      const PatchedClipboardItem = function (this: object, data: Record<string, Blob>) {
+      // A value may be a promise of the Blob, as the copy hands over (B46).
+      const PatchedClipboardItem = function (this: object, data: Record<string, Blob | Promise<Blob>>) {
         Object.defineProperty(this, '__bbData', { value: data, enumerable: false });
         Object.defineProperty(this, 'types', { value: Object.keys(data), enumerable: true });
       } as unknown as typeof ClipboardItem;
@@ -456,13 +457,13 @@ test.describe('editor file and persistence flows', () => {
       Object.defineProperty(navigator, 'clipboard', {
         configurable: true,
         value: {
-          write: async (items: Array<{ __bbData: Record<string, Blob> }>) => {
+          write: async (items: Array<{ __bbData: Record<string, Blob | Promise<Blob>> }>) => {
             const result: Array<{ types: string[]; payloads: Record<string, string> }> = [];
             for (const item of items) {
               const types = Object.keys(item.__bbData);
               const payloads: Record<string, string> = {};
               for (const type of types) {
-                const blob = item.__bbData[type];
+                const blob = await item.__bbData[type];
                 const buffer = await blob.arrayBuffer();
                 payloads[type] = btoa(String.fromCharCode(...new Uint8Array(buffer.slice(0, 8))));
               }
