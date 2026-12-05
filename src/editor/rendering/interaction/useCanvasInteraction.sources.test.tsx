@@ -594,6 +594,33 @@ describe('useCanvasInteraction: listeners and event sources', () => {
     expect(result.current.view.marqueeInProgress).toBe(false);
   });
 
+  // D-P: the hook records the pressing pointer (Pixi hands it the
+  // pointerdown), and only that pointer's events reach step: a second
+  // pointer's pointerup or pointercancel changes nothing.
+  it('ends a drag only at the pressing pointer\'s release (D-P)', () => {
+    const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
+    const params = createHookParams({ document: createDocument([rect]), selectedNodeIds: [rect.id], stageRef: bigStage().ref });
+    const { result } = renderHook(() => useHookOn(params));
+    const pointerEvent = (type: string, pointerId: number, buttons: number, x: number) =>
+      new PointerEvent(type, { clientX: x, clientY: 140, button: 0, buttons, pointerId, isPrimary: true });
+    act(() => {
+      result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, pointerEvent('pointerdown', 7, 1, 220), { x: 220, y: 140 });
+    });
+    act(() => {
+      window.dispatchEvent(pointerEvent('pointermove', 7, 1, 260));
+      window.dispatchEvent(pointerEvent('pointerup', 8, 0, 300));
+      window.dispatchEvent(pointerEvent('pointercancel', 8, 0, 300));
+    });
+    expect(result.current.view.session?.kind).toBe('drag');
+    expect(params.onUpdateItem).not.toHaveBeenCalled();
+
+    act(() => {
+      window.dispatchEvent(pointerEvent('pointerup', 7, 0, 260));
+    });
+    expect(result.current.view.session).toBeNull();
+    expect(params.onUpdateItem).toHaveBeenCalledWith(rect.id, expect.objectContaining({ x: 240, y: 120 }));
+  });
+
   // B9's context menu: a right button pressed during a gesture opens no menu
   // on the canvas, whenever the browser sends it; with no gesture under way
   // the menu opens as always.

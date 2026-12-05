@@ -19,6 +19,7 @@ import {
   placeOnCanvas,
   rightPressedDuringGesture,
   sampleAt,
+  type PressingPointer,
   type WindowPointer,
 } from './windowPointer';
 import type { CanvasTool, ProjectDocument } from '../../document/documentTypes';
@@ -53,6 +54,7 @@ const pointerOf = (event: PointerEvent): WindowPointer => ({
   clientX: event.clientX,
   clientY: event.clientY,
   buttons: event.buttons,
+  pointerId: event.pointerId,
   isPrimary: event.isPrimary,
   mods: modifiersOf(event, isMacPlatform()),
 });
@@ -80,7 +82,7 @@ export function useCanvasInteraction({
   // event held and the bit of the button that pressed: a move that lets that
   // one go is the gesture's release (B9); and whether a right button pressed
   // during the gesture still owes its context menu.
-  const pointerRef = useRef({ serial: 0, buttons: 0, ownBit: 1, holdMenu: false });
+  const pointerRef = useRef({ serial: 0, buttons: 0, own: { bit: 1, pointer: null as PressingPointer }, holdMenu: false });
 
   // The two memos: the scene keeps its identity while the document and the
   // selection do, and the view while the scene and the machine's state do.
@@ -113,7 +115,9 @@ export function useCanvasInteraction({
     const ctx = inputsRef.current?.ctx;
     if (!ctx) return;
     pointerRef.current.buttons = nativeEvent.buttons;
-    pointerRef.current.ownBit = buttonBit(nativeEvent.button);
+    // The pressing pointer (D-P): Pixi hands the pointerdown itself.
+    const pressing = 'pointerId' in nativeEvent && typeof nativeEvent.pointerId === 'number' ? nativeEvent.pointerId : null;
+    pointerRef.current.own = { bit: buttonBit(nativeEvent.button), pointer: pressing };
     dispatch({
       type: 'press',
       target,
@@ -142,7 +146,7 @@ export function useCanvasInteraction({
     const machine = read();
     const pointer = pointerOf(event);
     if (rightPressedDuringGesture(machine, held, pointer)) pointerRef.current.holdMenu = true;
-    const events = eventsOfPointerMove(machine, held, pointerRef.current.ownBit, pointer, place());
+    const events = eventsOfPointerMove(machine, held, pointerRef.current.own, pointer, place());
     if (machine.gesture.kind === 'pan' && events[0]?.type === 'move') {
       event.preventDefault();
     }
@@ -151,15 +155,18 @@ export function useCanvasInteraction({
 
   const handlePointerUp = useEffectEvent((event: PointerEvent) => {
     pointerRef.current.buttons = event.buttons;
-    dispatchAll(eventsOfPointerUp(read(), pointerOf(event), place()));
+    dispatchAll(eventsOfPointerUp(read(), pointerRef.current.own.pointer, pointerOf(event), place()));
   });
 
   // A gesture whose release never arrives (released outside the window,
   // focus taken by Alt+Tab, a pointercancel) is dropped as if it had not
   // started: nothing is committed (gestureContext.ts's dropGesture).
-  const handleLostRelease = useEffectEvent(() => {
+  const handleLostRelease = useEffectEvent((event: Event) => {
     const machine = read();
-    if (followsPointer(machine)) dispatchAll(eventsOfLostRelease(machine));
+    // Another pointer's pointercancel is not the gesture's (D-P).
+    const pressing = pointerRef.current.own.pointer;
+    const otherPointer = event instanceof PointerEvent && pressing !== null && event.pointerId !== pressing;
+    if (followsPointer(machine) && !otherPointer) dispatchAll(eventsOfLostRelease(machine));
   });
 
   // B9: the context menu of a right button pressed during a gesture is held
@@ -203,7 +210,7 @@ export function useCanvasInteraction({
     };
     const onPointerMove = (event: PointerEvent) => handlePointerMove(event);
     const onPointerUp = (event: PointerEvent) => handlePointerUp(event);
-    const onLostRelease = () => handleLostRelease();
+    const onLostRelease = (event: Event) => handleLostRelease(event);
     const onKeyDown = (event: KeyboardEvent) => handleKeyDown(event);
     const onContextMenu = (event: MouseEvent) => handleContextMenu(event);
     window.addEventListener('pointerdown', countPress, true);

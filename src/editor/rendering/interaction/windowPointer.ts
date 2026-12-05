@@ -21,8 +21,25 @@ export interface WindowPointer {
   clientY: number;
   /** The buttons held after the event. */
   buttons: number;
+  pointerId: number;
   isPrimary: boolean;
   mods: Modifiers;
+}
+
+/**
+ * The pointer that pressed, as the hook recorded it: its id, or null when the
+ * press's event carried none (a plain mouse event, as tests make).
+ */
+export type PressingPointer = number | null;
+
+/**
+ * D-P: only the pressing pointer's events reach step, so the lost-release
+ * rule (no button held) is the gesture's own pointer's. A press with no id
+ * keeps the filter before D-P: the primary pointer's events, and any
+ * pointer's for pan and the zoom box.
+ */
+export function fromPressingPointer(gesture: Gesture, pointer: WindowPointer, pressing: PressingPointer): boolean {
+  return pressing !== null ? pointer.pointerId === pressing : pointer.isPrimary || isViewportGesture(gesture);
 }
 
 /** A button's bit in a pointer event's `buttons`: left 1, middle 4, right 2, back 8, forward 16. */
@@ -100,13 +117,14 @@ export const eventsOfLostRelease = (state: GestureState): GestureEvent[] => (sta
 export function eventsOfPointerMove(
   state: GestureState,
   held: number,
-  ownBit: number,
+  own: { bit: number; pointer: PressingPointer },
   pointer: WindowPointer,
   place: PlacePointer,
 ): GestureEvent[] {
   const { gesture } = state;
   const viewportGesture = isViewportGesture(gesture);
-  if (!followsPointer(state) || (!viewportGesture && !pointer.isPrimary)) {
+  const ownBit = own.bit;
+  if (!followsPointer(state) || !fromPressingPointer(gesture, pointer, own.pointer)) {
     return [];
   }
   if (pointer.buttons === 0 && gesture.kind !== 'idle') {
@@ -135,9 +153,9 @@ export const rightPressedDuringGesture = (state: GestureState, held: number, poi
   state.gesture.kind !== 'idle' && (held & 2) === 0 && (pointer.buttons & 2) !== 0;
 
 /** A pointerup: the release, or with no canvas element to place it on, dropped as a lost release is. */
-export function eventsOfPointerUp(state: GestureState, pointer: WindowPointer, place: PlacePointer): GestureEvent[] {
+export function eventsOfPointerUp(state: GestureState, pressing: PressingPointer, pointer: WindowPointer, place: PlacePointer): GestureEvent[] {
   const { gesture } = state;
-  if (!followsPointer(state) || (!isViewportGesture(gesture) && !pointer.isPrimary)) {
+  if (!followsPointer(state) || !fromPressingPointer(gesture, pointer, pressing)) {
     return [];
   }
   const at = place(pointer.clientX, pointer.clientY, gesture);

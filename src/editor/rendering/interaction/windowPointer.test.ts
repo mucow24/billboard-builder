@@ -30,12 +30,14 @@ const pointer = (clientX: number, clientY: number, buttons: number, isPrimary: b
   clientX,
   clientY,
   buttons,
+  pointerId: 1,
   isPrimary,
   mods: NO_MODIFIERS,
 });
 
-const LEFT = buttonBit(0);
-const MIDDLE = buttonBit(1);
+/** The button that pressed, from a press whose event carried no pointer id. */
+const LEFT = { bit: buttonBit(0), pointer: null };
+const MIDDLE = { bit: buttonBit(1), pointer: null };
 
 describe('placeOnCanvas', () => {
   it('places a point on the canvas at its fractions, in the viewport and on the canvas', () => {
@@ -107,18 +109,34 @@ describe('eventsOfPointerMove', () => {
   });
 });
 
+// D-P: with the pressing pointer's id recorded, only that pointer's events
+// reach step, whatever isPrimary says; another pointer's release, or a move
+// of it with no button, changes nothing.
+describe('the pressing pointer (D-P)', () => {
+  const pressedBy1 = { bit: buttonBit(0), pointer: 1 };
+  const second = (buttons: number) => ({ ...pointer(300, 150, buttons, true), pointerId: 2 });
+
+  it('takes the pressing pointer\'s events only', () => {
+    expect(eventsOfPointerMove(pendingMarquee, 1, pressedBy1, second(1), place)).toEqual([]);
+    expect(eventsOfPointerMove(pendingMarquee, 1, pressedBy1, second(0), place)).toEqual([]);
+    expect(eventsOfPointerUp(pendingMarquee, 1, second(0), place)).toEqual([]);
+    expect(eventsOfPointerUp(pan, 1, second(0), place)).toEqual([]);
+    expect(eventsOfPointerUp(pendingMarquee, 1, { ...pointer(300, 150, 0, false), pointerId: 1 }, place).map((event) => event.type)).toEqual(['release']);
+  });
+});
+
 describe('eventsOfPointerUp and eventsOfLostRelease', () => {
   it('releases at the pointer, the primary pointer\'s for a session and any for pan', () => {
-    expect(eventsOfPointerUp(pendingMarquee, pointer(300, 150, 0, true), place)).toEqual([
+    expect(eventsOfPointerUp(pendingMarquee, null, pointer(300, 150, 0, true), place)).toEqual([
       { type: 'release', at: place(300, 150, pendingMarquee.gesture), mods: NO_MODIFIERS },
     ]);
-    expect(eventsOfPointerUp(pendingMarquee, pointer(300, 150, 0, false), place)).toEqual([]);
-    expect(eventsOfPointerUp(pan, pointer(300, 150, 0, false), place).map((event) => event.type)).toEqual(['release']);
-    expect(eventsOfPointerUp(IDLE_STATE, pointer(300, 150, 0, true), place)).toEqual([]);
+    expect(eventsOfPointerUp(pendingMarquee, null, pointer(300, 150, 0, false), place)).toEqual([]);
+    expect(eventsOfPointerUp(pan, null, pointer(300, 150, 0, false), place).map((event) => event.type)).toEqual(['release']);
+    expect(eventsOfPointerUp(IDLE_STATE, null, pointer(300, 150, 0, true), place)).toEqual([]);
   });
 
   it('drops the gesture when there is no canvas element to place the release on', () => {
-    expect(eventsOfPointerUp(pendingMarquee, pointer(300, 150, 0, true), placeOnCanvas(null, VIEWPORT, 7))).toEqual([{ type: 'cancel' }]);
+    expect(eventsOfPointerUp(pendingMarquee, null, pointer(300, 150, 0, true), placeOnCanvas(null, VIEWPORT, 7))).toEqual([{ type: 'cancel' }]);
   });
 
   it('drops a gesture on a lost release, and gives nothing with none', () => {
