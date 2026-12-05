@@ -1,3 +1,4 @@
+import { hexColorChannels } from '../../color/hexColor';
 import { summarizeFavoriteNodes } from '../../document/favoriteLibrary';
 import type { StoredFavorite } from '../../persistence/favoriteLibraryService';
 import { normalizeForSearch } from '../searchText';
@@ -54,18 +55,10 @@ export interface HslColor {
   l: number;
 }
 
+/** A hex colour's red, green and blue, its alpha left out; black where it is none. */
 function parseRgb(hex: string): { r: number; g: number; b: number } {
-  const trimmed = hex.trim();
-  const match = /^#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$/.exec(trimmed);
-  if (!match) {
-    return { r: 0, g: 0, b: 0 };
-  }
-  const body = match[1];
-  return {
-    r: Number.parseInt(body.slice(0, 2), 16),
-    g: Number.parseInt(body.slice(2, 4), 16),
-    b: Number.parseInt(body.slice(4, 6), 16),
-  };
+  const { r, g, b } = hexColorChannels(hex) ?? { r: 0, g: 0, b: 0 };
+  return { r, g, b };
 }
 
 export function hexToHsl(hex: string): HslColor {

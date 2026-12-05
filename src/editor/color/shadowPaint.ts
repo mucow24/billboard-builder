@@ -1,7 +1,4 @@
-import { parseHexColor } from './hexColor';
-
-/** The colours the inspector stores: #rrggbb, or #rrggbbaa with an alpha. */
-const HEX_COLOR = /^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$/;
+import { hexColorChannels, parseHexColor } from './hexColor';
 
 /**
  * A drop shadow's colour as Pixi draws it: the colour made opaque, and one
@@ -14,11 +11,11 @@ const HEX_COLOR = /^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$/;
  * own), so a see-through colour has to be folded into that number. The SVG
  * export does the same: flood-opacity is the colour's alpha times Opacity.
  *
- * Colours are stored as #rrggbb or #rrggbbaa. Any other string is handed to
- * Pixi as it is, with Opacity alone, as before.
+ * Colours are stored as #rrggbb or #rrggbbaa; a file may give 3 or 4 digits.
+ * Any other string is handed to Pixi as it is, with Opacity alone, as before.
  */
 export function shadowPaintOf(shadow: { color: string; opacity: number }): { color: string; alpha: number } {
-  if (!HEX_COLOR.test(shadow.color.trim())) return { color: shadow.color, alpha: shadow.opacity };
+  if (hexColorChannels(shadow.color) === null) return { color: shadow.color, alpha: shadow.opacity };
   const { hex, alpha } = parseHexColor(shadow.color);
   return { color: hex, alpha: alpha * shadow.opacity };
 }
