@@ -78,4 +78,24 @@ describe('favorite library helpers', () => {
     expect(clones[0].children[0]?.id).not.toBe(child.id);
     expect(clones[1]?.kind === 'group' ? null : clones[1]?.x).toBe(sibling.x + 48);
   });
+
+  it('places a favorite saved from locked items unlocked, down to the items inside a group', () => {
+    const lockedChild = createTextItem({ id: 'locked-child', locked: true });
+    const child = createRectangleItem({ id: 'unlocked-child' });
+    const group = { ...createGroupNode([lockedChild, child], 'Locked Group'), locked: true };
+    const rectangle = createRectangleItem({ id: 'locked-rectangle', locked: true });
+
+    const [groupCopy, rectangleCopy] = instantiateFavoriteNodes([group, rectangle], 1);
+
+    expect(rectangleCopy).toMatchObject({ kind: 'rectangle', locked: false });
+    expect(groupCopy).toMatchObject({
+      kind: 'group',
+      locked: false,
+      children: [{ locked: false }, { locked: false }],
+    });
+    // The favorite's own nodes keep their locks.
+    expect(group.locked).toBe(true);
+    expect(lockedChild.locked).toBe(true);
+    expect(rectangle.locked).toBe(true);
+  });
 });

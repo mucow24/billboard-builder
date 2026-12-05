@@ -14,6 +14,8 @@ import { getErrorMessage } from './errorUtils';
 /** The stage showing the canvas, as the PNG export reads it (`StageHandle`). */
 interface CanvasPngSource {
   exportToDataURL(options: {
+    x: number;
+    y: number;
     contentWidth: number;
     contentHeight: number;
     pixelRatio: number;
@@ -85,6 +87,8 @@ async function canvasPng(
   const retried = await retryBrokenImages(currentDocument());
   const document = currentDocument();
   const dataUrl = await handle.exportToDataURL({
+    x: 0,
+    y: 0,
     contentWidth: document.canvas.width,
     contentHeight: document.canvas.height,
     pixelRatio: 1,

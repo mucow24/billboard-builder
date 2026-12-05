@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  createEllipseItem,
   createLineItem,
   createNgonItem,
   createPolygonItem,
@@ -136,6 +137,14 @@ describe('favorite library document helpers', () => {
       ]),
       previewColors: ['#112233ff', '#445566'],
     });
+  });
+
+  it('previews only the stroke of an open ellipse, and the fill and outline of a wedge', () => {
+    const arc = createEllipseItem({ id: 'arc', fill: '#999999', stroke: '#112233ff', strokeWidth: 6, arcLength: 90, arcClosed: false });
+    const wedge = createEllipseItem({ id: 'wedge', fill: '#445566', stroke: '#778899ff', strokeWidth: 2, arcLength: 90 });
+
+    expect(summarizeFavoriteNodes([arc]).previewColors).toEqual(['#112233ff']);
+    expect(summarizeFavoriteNodes([wedge]).previewColors).toEqual(['#445566', '#778899ff']);
   });
 
   it('previews the fill and the outline of an n-gon', () => {

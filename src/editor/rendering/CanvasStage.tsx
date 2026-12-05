@@ -1,18 +1,14 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 
-import type {
-  CanvasItem,
-  GuideLine,
-} from '../document/documentTypes';
+import type { GestureEffect } from './interaction/gestureTypes';
 import type { StageHandle } from './interaction/stageTypes';
-import { useCanvasInteractionSession } from './interaction/useCanvasInteractionSession';
+import { useCanvasInteraction } from './interaction/useCanvasInteraction';
 import { PixiCanvasScene } from './stage/PixiCanvasScene';
 import { CanvasViewportHud } from './stage/viewport/CanvasViewportHud';
 import { buildStageDerivedState } from './stage/stageDerived';
 import { buildStageSceneHandlers } from './stage/stageHandlers';
-import { resolveHoverOutline } from './stage/overlays/hoverOutline';
+import { resolveHoverOutline, resolveLayerHoverOutline } from './stage/overlays/hoverOutline';
 import { useLatestCallbacks } from './stage/useLatestCallbacks';
-import type { ItemPressMode } from './stage/items/PixiItemLayer';
 import { useCanvasViewport, type FitObstructionRefs } from './stage/viewport/useCanvasViewport';
 import { useSettledZoom } from './stage/viewport/useSettledZoom';
 import { toOverlayStyle } from './stage/viewport/viewportMath';
@@ -26,8 +22,8 @@ export interface CanvasStageProps {
   // Offers the proof kit's capture on `window.__BB_TEST__` (docs/proof-kit.md).
   exposeExportCapture?: boolean;
   showExportBoundsCue?: boolean;
-  guides: GuideLine[];
-  onGuidesChange: (guides: GuideLine[]) => void;
+  /** The document library's id of the document in the editor: a switch to another drops a gesture under way. */
+  documentId: string;
   // The toolbar, tool palette and inspector panel floating over the stage's
   // edges; Fit keeps the canvas clear of them.
   fitObstructionRefs?: FitObstructionRefs;
@@ -55,8 +51,7 @@ function commitFocusedField(event: React.PointerEvent<HTMLElement>) {
 export function CanvasStage({
   exposeExportCapture = false,
   showExportBoundsCue = false,
-  guides,
-  onGuidesChange,
+  documentId,
   fitObstructionRefs,
   stageRef,
 }: CanvasStageProps) {
@@ -71,27 +66,7 @@ export function CanvasStage({
   const selectedPolygonVertex = useEditorStore((s) => s.editor.session.selectedPolygonVertex);
   const setSelectedPolygonVertex = useEditorStore((s) => s.setSelectedPolygonVertex);
   const setCanvasGestureActive = useEditorStore((s) => s.setCanvasGestureActive);
-
-  const onUpdateItem = useCallback(
-    (itemId: string, changes: Partial<CanvasItem>) => {
-      dispatch({ type: 'update_node', itemId, changes });
-    },
-    [dispatch],
-  );
-
-  const onAddItem = useCallback(
-    (item: CanvasItem) => {
-      dispatch({ type: 'insert_nodes', nodes: [item] });
-    },
-    [dispatch],
-  );
-
-  const onSelectNodes = useCallback(
-    (nodeIds: string[]) => {
-      dispatch({ type: 'select_nodes', nodeIds });
-    },
-    [dispatch],
-  );
+  const layersHoveredNodeId = useEditorStore((s) => s.layersHoveredNodeId);
 
   const [rendererReady, setRendererReady] = useState(false);
 
@@ -120,66 +95,89 @@ export function CanvasStage({
     canvasHeight: document.canvas.height,
     canvasWidth: document.canvas.width,
     fitObstructionRefs,
-    onZoomToolGestureEnd: () => setActiveTool('select'),
   });
 
-  const {
-    beginGroupResize,
-    beginGroupRotate,
-    commitCropSession,
-    beginCropFullResize,
-    beginCropFullRotate,
-    beginCropPan,
-    beginCropResize,
-    beginPolygonEdgeInsert,
-    beginPolygonVertexHandle,
-    beginResize,
-    beginRotate,
-    cropDrag,
-    cropMode,
-    handleItemDoubleClick,
-    handleItemPointerDown,
-    handleStageMouseDown,
-    handleStagePointerMove,
-    handleStageMouseUp,
-    renderedGroupBounds,
-    renderedSelectionFrame,
-    renderedItems,
-    renderedSelectedItems = [],
-    selectedDocumentItem,
-    lastDrilldownSource,
-    marqueeInProgress = false,
-    selectedRenderedItem,
-    selectionHasGenerator = false,
-    selectionLocked = false,
-    session,
-    subgroupOutlineFrames = [],
-  } = useCanvasInteractionSession({
-    activeTool,
+  // The gesture machine's effects, each the store's or the viewport's own
+  // action. The hook calls the newest one.
+  const { setPan, zoomStepAround, zoomToViewportBox } = viewportState;
+  const run = useCallback(
+    (effect: GestureEffect) => {
+      switch (effect.kind) {
+        case 'select':
+          selectSingleNode(effect.nodeId ?? undefined);
+          return;
+        case 'select-exactly':
+          dispatch({ type: 'select_nodes', nodeIds: effect.nodeIds });
+          return;
+        case 'toggle-select':
+          toggleSelectedNode(effect.nodeId);
+          return;
+        case 'select-vertex':
+          setSelectedPolygonVertex(effect.selection);
+          return;
+        case 'update-item':
+          dispatch({ type: 'update_node', itemId: effect.itemId, changes: effect.changes });
+          return;
+        case 'update-items':
+          updateSelectedItems(effect.updates);
+          return;
+        case 'add-item':
+          dispatch({ type: 'insert_nodes', nodes: [effect.item] });
+          return;
+        case 'set-tool':
+          setActiveTool(effect.tool);
+          return;
+        case 'set-pan':
+          setPan(effect.pan);
+          return;
+        case 'zoom-step':
+          zoomStepAround(effect.around, effect.zoomOut);
+          return;
+        case 'zoom-to-box':
+          zoomToViewportBox(effect.box);
+          return;
+      }
+    },
+    [dispatch, selectSingleNode, setActiveTool, setPan, setSelectedPolygonVertex, toggleSelectedNode, updateSelectedItems, zoomStepAround, zoomToViewportBox],
+  );
+
+  const { press, view } = useCanvasInteraction({
+    tool: activeTool,
     document,
+    documentId,
     selectedNodeIds,
-    onGuidesChange,
-    onSelectNode: selectSingleNode,
-    onSelectNodes,
-    onToggleSelectNode: toggleSelectedNode,
-    onUpdateItem,
-    onUpdateItems: updateSelectedItems,
-    onAddItem,
-    onSetActiveTool: setActiveTool,
-    onSelectPolygonVertex: setSelectedPolygonVertex,
-    stageRef: stageRef,
-    viewport: viewportState.viewport,
+    spaceHeld: viewportState.spacebarHeld,
+    altHeld: viewportState.altHeld,
+    viewport: { zoom: viewportState.zoom, pan: viewportState.pan, size: viewportState.viewportSize },
+    readPan: viewportState.getPan,
+    stageRef,
+    run,
   });
+
+  const { cropMode, renderedItems, renderedSelectedItems, selectedRenderedItem, session, panning, zoomBox } = view;
 
   // A drag, resize, rotate or marquee, or a crop drag, commits what it
   // started from when it ends: an undo in the middle of it would be written
   // over. Crop mode itself is not a gesture: each crop drag is an undo step
   // of its own, and the session follows the document after an undo.
-  const canvasGestureActive = session !== null || cropDrag !== null;
+  const canvasGestureActive = view.gestureActive;
   useEffect(() => {
     setCanvasGestureActive(canvasGestureActive);
   }, [canvasGestureActive, setCanvasGestureActive]);
   useEffect(() => () => setCanvasGestureActive(false), [setCanvasGestureActive]);
+
+  // The page shows the grabbing hand for the whole of a pan, over the panels
+  // too: set before the browser paints the render that starts the pan, and
+  // reset by whatever ends it (a release, a lost release, a cancel or blur).
+  useLayoutEffect(() => {
+    if (!panning) {
+      return;
+    }
+    window.document.body.style.cursor = 'grabbing';
+    return () => {
+      window.document.body.style.cursor = '';
+    };
+  }, [panning]);
 
   // The overlay highlights a vertex only on the polygon it belongs to.
   const selectedPolygonVertexIndex =
@@ -191,13 +189,6 @@ export function CanvasStage({
   // The zoom that text, SVG images and generators are rasterised for.
   const rasterZoom = useSettledZoom(viewport.zoom);
 
-  const previewItem = session && 'previewItem' in session ? session.previewItem : null;
-  // A locked selection can't be transformed, so it gets no handles; neither
-  // does one with a generator in it, which always fills the canvas. A
-  // marquee selects as it is dragged out; until release its selection gets
-  // none either, so handles don't pop in and out under the pointer (or swap
-  // its cursor) mid-drag.
-  const hideTransformHandles = selectionLocked || selectionHasGenerator || marqueeInProgress;
   const canvasBounds = { x: 0, y: 0, width: document.canvas.width, height: document.canvas.height };
   const {
     cropFullImageHandleViewportPoints,
@@ -210,20 +201,14 @@ export function CanvasStage({
   } = buildStageDerivedState({
     activeTool,
     canvasBounds,
-    renderedGroupBounds,
-    renderedSelectedItems,
-    renderedSelectionFrame,
-    selectedRenderedItem,
-    hideTransformHandles,
-    session,
-    cropMode,
+    view,
     zoom: viewport.zoom,
     viewport,
   });
 
   // Hovering points out what a click would select, so only while a click
   // would select (see resolveHoverOutline).
-  const hoverOutline = resolveHoverOutline({
+  const canvasHoverOutline = resolveHoverOutline({
     hoveredItemId,
     renderedItems,
     selectedNodeIds,
@@ -232,51 +217,36 @@ export function CanvasStage({
     activeTool,
     gestureInProgress: Boolean(session),
     cropping: cropMode !== null,
-    marqueeInProgress,
+    marqueeInProgress: view.marqueeInProgress,
     panKeyHeld: viewport.spacebarHeld,
   });
-  const { handleStagePointerLeave } = viewport;
+  // A Layers row under the pointer points out its node the same way (see
+  // resolveLayerHoverOutline). Over the panel the canvas pointer's outline
+  // is null, but it can be stale (see hoveredItemId): where both are set,
+  // the canvas pointer's wins.
+  const layerHoverOutline = resolveLayerHoverOutline({
+    hoveredNodeId: layersHoveredNodeId,
+    renderedItems,
+    selectedNodeIds,
+    canvasBounds,
+    gestureInProgress: Boolean(session),
+    cropping: cropMode !== null,
+    marqueeInProgress: view.marqueeInProgress,
+  });
+  const hoverOutline = canvasHoverOutline ?? layerHoverOutline;
   const handleStageMouseLeave = useCallback(() => {
     setHoveredItemId(null);
-    handleStagePointerLeave();
-  }, [handleStagePointerLeave]);
+  }, []);
 
   // The Pixi scene commits after the DOM tree, so a press right after a
   // render reaches the handlers it was last given: see useLatestCallbacks.
   // Every handler passed to it that reads the tool, the pan key, the
   // selection, the document or the crop session goes through here. The rest
-  // (onItemHoverChange, onStageMouseLeave, startPanDrag, toCanvasPointer)
-  // never change and read only refs or the newest state.
+  // (onItemHoverChange, onStageMouseLeave) never change and read only refs or
+  // the newest state.
   const sceneHandlers = useLatestCallbacks({
-    ...buildStageSceneHandlers({
-      activeTool,
-      handleScenePointerUp: viewport.handleStagePointerUp,
-      handleStageMouseDown,
-      handleStagePointerMove,
-      handleStageMouseUp,
-      hasActiveSession: Boolean(session),
-      isPanGesture: viewport.isPanGesture,
-      startPanDrag: viewport.startPanDrag,
-      startZoomToolGesture: viewport.startZoomToolGesture,
-      zoomInFromWheel: viewport.zoomInFromWheel,
-    }),
-    beginCropFullResize,
-    beginCropFullRotate,
-    beginCropPan,
-    beginCropResize,
-    beginGroupResize,
-    beginGroupRotate,
-    beginPolygonEdgeInsert,
-    beginPolygonVertexHandle,
-    beginResize,
-    beginRotate,
-    commitCropSession,
-    handleItemDoubleClick,
-    handleItemPointerDown,
-    readItemPressMode: (): ItemPressMode =>
-      activeTool !== 'select' ? 'canvas' : viewport.spacebarHeld ? 'pan' : 'item',
-    readHandlesTakePress: () =>
-      activeTool !== 'pan' && activeTool !== 'zoom' && !(viewport.spacebarHeld && !session),
+    ...buildStageSceneHandlers({ zoomInFromWheel: viewport.zoomInFromWheel }),
+    press,
   });
 
   return (
@@ -288,7 +258,9 @@ export function CanvasStage({
       data-export-bounds-cue={showExportBoundsCue ? 'active' : 'inactive'}
       // The node the hover outline is drawn around, if any.
       data-hover-outline={hoverOutline?.nodeId}
-      style={{ cursor: viewport.getStageCursor(Boolean(session)) }}
+      // What it points out: the item under the canvas pointer, or a Layers row's node.
+      data-hover-source={canvasHoverOutline ? 'canvas' : layerHoverOutline ? 'layers' : undefined}
+      style={{ cursor: viewport.getStageCursor(Boolean(session), { panning, zoomBox }) }}
       onPointerDownCapture={commitFocusedField}
     >
       <CanvasViewportHud
@@ -304,55 +276,30 @@ export function CanvasStage({
         activeTool={activeTool}
         onRendererReady={() => setRendererReady(true)}
         exposeExportCapture={exposeExportCapture}
-        beginCropFullResize={sceneHandlers.beginCropFullResize}
-        beginCropFullRotate={sceneHandlers.beginCropFullRotate}
-        beginCropPan={sceneHandlers.beginCropPan}
-        beginCropResize={sceneHandlers.beginCropResize}
-        commitCropSession={sceneHandlers.commitCropSession}
-        beginGroupResize={sceneHandlers.beginGroupResize}
-        beginGroupRotate={sceneHandlers.beginGroupRotate}
-        beginPolygonVertexHandle={sceneHandlers.beginPolygonVertexHandle}
-        beginPolygonEdgeInsert={sceneHandlers.beginPolygonEdgeInsert}
         selectedPolygonVertexIndex={selectedPolygonVertexIndex}
-        beginResize={sceneHandlers.beginResize}
-        beginRotate={sceneHandlers.beginRotate}
-        cropMode={cropMode}
+        view={view}
         document={document}
         groupOverlayFrame={groupOverlayFrame}
-        guides={guides}
-        handleItemDoubleClick={sceneHandlers.handleItemDoubleClick}
-        handleItemPointerDown={sceneHandlers.handleItemPointerDown}
         hoverOutline={hoverOutline}
         rasterZoom={rasterZoom}
         onItemHoverChange={handleItemHoverChange}
-        onStageMouseDown={sceneHandlers.onStageMouseDown}
-        readItemPressMode={sceneHandlers.readItemPressMode}
-        readHandlesTakePress={sceneHandlers.readHandlesTakePress}
+        onPress={sceneHandlers.press}
         onStageMouseLeave={handleStageMouseLeave}
-        onStageMouseMove={sceneHandlers.onStageMouseMove}
-        onStageMouseUp={sceneHandlers.onStageMouseUp}
         onStageWheel={sceneHandlers.onStageWheel}
-        renderedItems={renderedItems}
-        renderedSelectedItems={renderedSelectedItems}
-        selectedRenderedItem={selectedRenderedItem}
-        hideTransformHandles={hideTransformHandles}
-        session={session}
         showFocusVeil={showExportBoundsCue}
         showGroupSelection={showGroupSelection}
         size={viewport.viewportSize}
 
         spacebarHeld={viewport.spacebarHeld}
-        startPanDrag={viewport.startPanDrag}
-        toCanvasPointer={viewport.toCanvasPointer}
         viewportPan={viewport.pan}
         zoom={viewport.zoom}
       />
-      {viewport.zoomBox ? (
+      {zoomBox ? (
         <div
           className="canvas-zoom-box"
           data-testid="canvas-zoom-box"
           aria-hidden="true"
-          style={toOverlayStyle(viewport.zoomBox)}
+          style={toOverlayStyle(zoomBox)}
         />
       ) : null}
       {TestHarness ? (
@@ -361,23 +308,15 @@ export function CanvasStage({
             cropFullImageHandleViewportPoints={cropFullImageHandleViewportPoints}
             cropFullImageRotaterViewportPoint={cropFullImageRotaterViewportPoint}
             cropHandleViewportPoints={cropHandleViewportPoints}
-            cropMode={cropMode}
             groupHandleViewportPoints={groupHandleViewportPoints}
             groupOverlayFrame={groupOverlayFrame}
             groupRotaterViewportPoint={groupRotaterViewportPoint}
-            guideCount={guides.length}
-            lastDrilldownSource={lastDrilldownSource}
             pan={viewport.pan}
-            previewItem={previewItem}
             rasterZoom={rasterZoom}
-            renderedItems={renderedItems}
-            renderedSelectedItems={renderedSelectedItems}
             rendererReady={rendererReady}
-            selectedDocumentItem={selectedDocumentItem}
             selectedNodeIds={selectedNodeIds}
-            session={session}
             stageRef={stageRef}
-            subgroupOutlineFrames={subgroupOutlineFrames}
+            view={view}
             viewportSize={viewport.viewportSize}
             zoom={viewport.zoom}
           />

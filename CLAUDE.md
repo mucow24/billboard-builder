@@ -92,6 +92,8 @@ Do not propose e2e in GitHub CI, a software renderer such as SwiftShader, or
 a self-hosted runner (the repository is public, so a self-hosted runner would
 run code from anyone's pull request on the machine that hosts it).
 
+What each suite covers: the unit suite (`npm test`, which CI runs) draws no pixels. It runs with a fake 2D canvas context and a stub of `@pixi/react`'s Application, so it checks what is data: the document model, the reducer and stores, storage on fake-indexeddb, text layout, SVG export's output, and what the stage draws as data. Pixels (the Pixi stage, PNG export, the shader filters) and real mouse and keyboard gestures are checked only by e2e, in the local gate.
+
 ## E2E Tests
 
 Run e2e tests via:
@@ -107,7 +109,11 @@ Every run writes Playwright's JSON report to `test-results/e2e-report.json`
 (git-ignored, replaced by the next run), where opening the editor is a step of
 its own (`open editor`). After its e2e step the gate prints a summary read from
 it: wall time and outcome counts, the ten slowest tests, the tests that
-passed only on retry, and the console errors tests logged.
+passed only on retry, the console errors tests logged, and the failed
+requests to the test server, by error, with the first few paths and tests of
+each. The test server writes `test-results/e2e-server.log`, which the next
+run also clears: socket errors, connection counts every 10 s when they change, and changes in
+the machine's network addresses, with UTC times.
 
 Baseline, 2026-12-03, on the owner's machine with 8 workers: 388 tests in
 162 s of Playwright wall time (about 3 minutes with the build), none passing
@@ -254,3 +260,11 @@ its instructions, `reviewer-prompt.md`, from `origin/main` too. Both sides
 therefore run the version on main, whatever the PR's branch contains, and a
 change to either file takes effect when it merges. Change how a review runs
 in those two files, not in `SKILL.md`.
+
+## Working rules
+
+- Prefer test-first: start with or extend a test before changing behaviour, where the workflow allows.
+- A change to what the user sees or does in the browser gets a browser test that starts where the user starts: the canvas, Layers, real keyboard input. `docs/canvas-interaction-matrix.md` is the contract ("Contract Rules"): hook tests, mocked wiring and prepared state support a browser test but never replace it, and an interaction change updates the matrix and ends with what it proved and what it left unproven, by matrix ID.
+- Stage new files in the change that creates them.
+- Keep to the layer table (`layerTable` in `eslint.config.js`, mapped in `ARCHITECTURE.md`). `src/editor/document` owns the document's invariants and imports only `color` and `generators`.
+- Keep a canvas gesture's state, resolution and commit math in pure functions under `src/editor/rendering/interaction`, not in React hooks or stage components.

@@ -10,8 +10,8 @@ import {
 } from './support/fixtures';
 import { openFreshEditor, waitForEditor } from './support/startup';
 import { clickEmptyCanvas, clickItem } from './support/canvas';
-import { openFavoritesTab, openLayersTab, openPropertiesTab } from './support/panels';
-import { uploadProject } from './support/files';
+import { clickLayerRow, openFavoritesTab, openLayersTab, openPropertiesTab } from './support/panels';
+import { saveAndReadProject, uploadProject } from './support/files';
 import {
   expectPersistedCanvasFontFiles,
   expectPersistedCanvasToReferenceFontFamily,
@@ -65,6 +65,42 @@ test.describe('editor favorite library flows', () => {
     await waitForEditor(page);
     await openFavoritesTab(page);
     await expect(page.getByText('No favorites yet')).toBeVisible();
+  });
+
+  test('TL-10 places a favorite saved from a locked item unlocked', async ({ page }) => {
+    const rectangle = createRectangleFixture({
+      id: 'favorite-locked-rectangle',
+      x: 180,
+      y: 180,
+      width: 220,
+      height: 120,
+    });
+
+    await openFreshEditor(page);
+    await uploadProject(page, createProjectDocument([rectangle]), 'favorite-locked.json');
+
+    await openLayersTab(page);
+    const originalRow = page.getByTestId('layers-row-favorite-locked-rectangle');
+    await originalRow.getByRole('button', { name: 'Lock layer' }).click();
+    await clickLayerRow(page, 'Rectangle');
+    await page.getByRole('button', { name: 'Save as favorite' }).click();
+    await expect(page.getByRole('status')).toHaveText('Added to favorites');
+
+    await openFavoritesTab(page);
+    await page.getByRole('button', { name: 'Insert Rectangle favorite' }).click();
+
+    // Only the original's row shows the locked state: the placed copy starts unlocked.
+    await openLayersTab(page);
+    await expect(page.getByRole('button', { name: 'Rectangle', exact: true })).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Unlock layer' })).toHaveCount(1);
+    await expect(originalRow.getByRole('button', { name: 'Unlock layer' })).toBeVisible();
+
+    const nodes = (await saveAndReadProject(page)).nodes as Array<{ id: string; locked: boolean }>;
+    expect(nodes).toEqual([
+      expect.objectContaining({ id: 'favorite-locked-rectangle', locked: true }),
+      expect.objectContaining({ locked: false }),
+    ]);
+    expect(nodes[1]?.id).not.toBe('favorite-locked-rectangle');
   });
 
   test('TL-06 reorders favorites via drag and persists the new order', async ({ page }) => {

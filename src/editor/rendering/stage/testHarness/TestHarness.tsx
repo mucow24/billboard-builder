@@ -50,7 +50,7 @@ function globalPoint(props: TestHarnessProps, target: BBTestTarget): Point {
  * origin is its corner, and its label is on more than one node.
  */
 function itemMiddle(props: TestHarnessProps, id: string): Point {
-  const item = props.renderedItems.find((candidate) => candidate.id === id);
+  const item = props.view.renderedItems.find((candidate) => candidate.id === id);
   if (!item) throw new Error(`${NAME}: no item "${id}" is drawn.`);
   const aabb = getItemAABB(item);
   return { x: aabb.x + aabb.width / 2, y: aabb.y + aabb.height / 2 };
@@ -68,7 +68,7 @@ export default function TestHarness(props: TestHarnessProps) {
 
   useCanvasTestApi({
     stageRef: props.stageRef,
-    renderedItems: props.renderedItems,
+    renderedItems: props.view.renderedItems,
     pan: props.pan,
     zoom: props.zoom,
     rendererReady: props.rendererReady,

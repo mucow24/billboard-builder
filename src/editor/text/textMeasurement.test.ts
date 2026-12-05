@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  inkWidthOf,
-  layoutWrappedText,
-  wrapText,
-} from './textMeasurement';
+import { inkWidthOf, layoutWrappedText, wrapText } from './textMeasurement';
 import { createTextItem } from '../document/documentDefaults';
 
-// The ink width is `actualBoundingBoxRight + actualBoundingBoxLeft`, each
-// counted as 0 when the browser does not report it. Lines are wrapped and
-// aligned by the larger of this and the advance width, so the layout and the
-// SVG exporter need the same number.
+// The comparison of `wrapText` with Pixi's own `wordWrap` went when the canvas
+// stopped wrapping with Pixi (R2): Pixi is given the lines `wrapText` breaks.
+// Where lines break stays frozen by textLineBreaking.test.ts's corpus.
+
+// Mirrors Pixi's CanvasTextMetrics._measureText: `boundsWidth =
+// actualBoundingBoxRight + actualBoundingBoxLeft`, each counted as 0 when the
+// browser does not report it. Pixi wraps and aligns by the larger of this and
+// the advance width, so the layout and the SVG exporter need the same number.
 describe('inkWidthOf', () => {
   it('adds how far the ink reaches left of the pen to how far it reaches right', () => {
     // A first glyph that starts 3px before the pen, ink ending 50px after it.
@@ -44,7 +44,7 @@ describe('layoutWrappedText', () => {
       tokens.join(''),
     );
 
-  // Letter spacing is added once per grapheme of a word. A family of joined
+  // Pixi adds letter spacing once per grapheme of a word. A family of joined
   // emoji is eight UTF-16 units but one grapheme: 80px here, with no spacing.
   it('counts the letter spacing of a word in graphemes', () => {
     const family = String.fromCodePoint(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467);
@@ -55,7 +55,7 @@ describe('layoutWrappedText', () => {
     expect(spacedLines(`${family}A ${family}`, 10, 209)).toEqual([`${family}A `, family]);
   });
 
-  // A line may run as wide as it is drawn: its characters plus the letter
+  // Pixi lets a line run as wide as it is drawn: its characters plus the letter
   // spacing between every two of them, the ones on either side of a space too.
   // Counting the spacing inside each word only, the layout fitted lines up to one
   // spacing per word or space too wide: here "alpha beta gamma" stayed on one
@@ -79,7 +79,7 @@ describe('layoutWrappedText', () => {
     expect(spacedLines('alpha beta gamma', -2, 129)).toEqual(['alpha beta ', 'gamma']);
   });
 
-  // A line may end after a hyphen or dash inside a word. Without this the
+  // Pixi ends a line after a hyphen or dash inside a word. Without this the
   // canvas showed "Double-" / "click to" / "edit" where two lines were counted.
   it('wraps after a hyphen inside a word, as the canvas does', () => {
     expect(lines('Double-click to edit', 90)).toEqual(['Double-', 'click to ', 'edit']);
@@ -96,7 +96,7 @@ describe('layoutWrappedText', () => {
     }
   });
 
-  // A no-break space is no place to break a line: it holds the words on
+  // A no-break space is no place to break a line to Pixi: it holds the words on
   // either side together, even where they are wider than the box together.
   // The layout used to break at every character JavaScript calls white space.
   // (The space after the joined words would start the next line, so it goes.)
@@ -107,8 +107,8 @@ describe('layoutWrappedText', () => {
     }
   });
 
-  // A word wider than the box gets a line of its own, and the next line then
-  // starts as one that wrapping started: a line break right after the word
+  // A word wider than the box gets a line of its own, and Pixi then starts the
+  // next line as one that wrapping started: a line break right after the word
   // ends that still empty line, so the canvas shows an empty line between.
   it('starts an empty line after a word wider than the box when a line break follows', () => {
     const LF = String.fromCharCode(10);
@@ -125,15 +125,15 @@ describe('layoutWrappedText', () => {
     expect(lines(`aaa   bb`, 40)).toEqual(['aaa ', 'bb']);
   });
 
-  it('breaks at every breaking space', () => {
+  it('breaks at every space Pixi breaks at', () => {
     const spaces = [0x0009, 0x2002, 0x2009, 0x200a, 0x3000].map((code) => String.fromCharCode(code));
     for (const space of spaces) {
       expect(lines(`alpha${space}beta`, 70)).toEqual([`alpha${space}`, 'beta']);
     }
   });
 
-  // A new line starts at a carriage return as at a line feed, and a carriage
-  // return followed by a line feed is one break. The layout used to
+  // Pixi starts a new line at a carriage return as at a line feed, and takes a
+  // carriage return followed by a line feed as one break. The layout used to
   // break at line feeds only, so a lone carriage return stayed inside the line.
   it('starts a new line at a carriage return, as the canvas does', () => {
     const CR = String.fromCharCode(13);
@@ -144,8 +144,8 @@ describe('layoutWrappedText', () => {
     expect(lines(`alpha${LF}${CR}beta`, 1000)).toEqual(['alpha', '', 'beta']);
   });
 
-  // The canvas leaves out a last line with nothing on it but spaces, so it draws
-  // no line after a line break at the end of a text. The layout keeps one there on
+  // Pixi leaves out a last line with nothing on it but spaces, so it draws no
+  // line after a line break at the end of a text. The layout keeps one there on
   // purpose: a blank line that the text's height counts, so text that ends in a
   // line break is placed as it always was.
   it('keeps a blank line after a line break at the end of the text, which the canvas does not draw', () => {
@@ -160,11 +160,11 @@ describe('layoutWrappedText', () => {
     // Spaces that run past the box already end a line of their own; no more.
     expect(lines(`alpha${LF}${' '.repeat(12)}`, 100)).toEqual(['alpha', ' '.repeat(10)]);
 
-    // What the canvas draws, for comparison.
-    const drawn = (text: string) =>
+    // What Pixi draws, for comparison.
+    const pixi = (text: string) =>
       wrapText(createTextItem({ text }), 1000, tenPerCharacter).lines.map((tokens) => tokens.join(''));
-    expect(drawn(`alpha${LF}`)).toEqual(['alpha']);
-    expect(drawn(`alpha${LF}${LF}`)).toEqual(['alpha', '']);
+    expect(pixi(`alpha${LF}`)).toEqual(['alpha']);
+    expect(pixi(`alpha${LF}${LF}`)).toEqual(['alpha', '']);
   });
 
   it('keeps one line for a text with nothing to draw', () => {

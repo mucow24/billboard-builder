@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -18,6 +18,8 @@ interface LintConfig {
   appDebt: string[];
   pixiDebt: string[];
   pixiPackages: string[];
+  pixiMockFiles: string[];
+  persistenceMockDebt: string[];
   documentListenerDebt: string[];
   documentListenerSelectors: string[];
   windowCaptureListenerDebt: string[];
@@ -83,17 +85,52 @@ describe('lint guards', { timeout: 60_000 }, () => {
     expect(ruleIds.filter((ruleId) => ruleId === 'no-restricted-syntax')).toHaveLength(2);
   });
 
-  it('reports a relative vi.mock written as a string, and only that one', async () => {
+  it('reports a vi.mock written as a string, of a module or a package, and not one written as an import', async () => {
     const code = [
       "import { vi } from 'vitest';",
       '',
       "vi.mock('./editorStore', () => ({}));",
       "vi.mock(import('./documentLibrary'), () => ({}));",
-      "vi.mock('pixi.js', () => ({}));",
+      "vi.mock('opentype.js', () => ({}));",
+      "vi.mock(import('opentype.js'), () => ({}));",
       '',
     ].join('\n');
     const ruleIds = await ruleIdsFor(code, 'src/test/settleRender.test.tsx');
-    expect(ruleIds.filter((ruleId) => ruleId === 'no-restricted-syntax')).toHaveLength(1);
+    expect(ruleIds.filter((ruleId) => ruleId === 'no-restricted-syntax')).toHaveLength(2);
+  });
+
+  it('reports Pixi and the persistence modules mocked, outside the files listed for them', async () => {
+    const code = [
+      "import { vi } from 'vitest';",
+      '',
+      "vi.mock(import('pixi.js'), () => ({}));",
+      "vi.doMock(import('@pixi/react'), () => ({}));",
+      "vi.mock(import('../editor/persistence/setAsideStore'), () => ({}));",
+      '',
+    ].join('\n');
+    const count = async (filePath: string) =>
+      (await ruleIdsFor(code, filePath)).filter((ruleId) => ruleId === 'no-restricted-syntax').length;
+    expect(await count('src/app/editorShortcuts.test.ts')).toBe(3);
+    expect(await count('src/editor/rendering/stage/filters/useFocusVeil.test.tsx')).toBe(1);
+    expect(await count('src/test/setup.ts')).toBe(1);
+    expect(await count('src/app/useSetAside.test.ts')).toBe(2);
+    // Written as a string, a Pixi mock is reported by both bans.
+    const asString = await ruleIdsFor("vi.mock('pixi.js', () => ({}));\n", 'src/app/editorShortcuts.test.ts');
+    expect(asString.filter((ruleId) => ruleId === 'no-restricted-syntax')).toHaveLength(2);
+    // The listed files keep the rest of the hygiene, and setup.ts the listener bans.
+    expect(await ruleIdsFor("describe.only('a suite', () => {});\n", 'src/app/useSetAside.test.ts')).toContain('no-restricted-syntax');
+    expect(await ruleIdsFor("document.addEventListener('keydown', () => {});\n", 'src/test/setup.ts')).toContain(
+      'no-restricted-syntax',
+    );
+  });
+
+  // The lists may only shrink: a file that mocks them no more leaves its list.
+  it('lists only files that still mock Pixi, or the persistence modules', async () => {
+    const { pixiMockFiles, persistenceMockDebt } = await loadLintConfig();
+    const mocks = (path: string, module: string) =>
+      new RegExp(`vi\\.(?:mock|doMock)\\((?:import\\()?'${module}'`).test(readFileSync(join(repoRoot, path), 'utf8'));
+    expect(pixiMockFiles.filter((path) => !mocks(path, '(?:pixi\\.js|pixi-filters|@pixi/react)'))).toEqual([]);
+    expect(persistenceMockDebt.filter((path) => !mocks(path, "[^']*\\bpersistence/[^']*"))).toEqual([]);
   });
 
   it('reports an import that breaks the layer table', async () => {
@@ -169,26 +206,6 @@ describe('lint guards', { timeout: 60_000 }, () => {
     expect(await ruleIdsFor("import 'pixi.js';\n", 'src/editor/document/documentNormalizer.ts')).toContain('no-restricted-imports');
   });
 
-  it("reports Pixi's text imported where Pixi may be, tests and types included, and nothing else of Pixi", async () => {
-    const stage = 'src/editor/rendering/stage/items/PixiItemLayer.tsx';
-    for (const [code, filePath] of [
-      ["import { Text } from 'pixi.js';\n", stage],
-      ["import { CanvasTextMetrics, Sprite } from 'pixi.js';\n", 'src/editor/rendering/stage/filters/zoomScaledFilters.test.ts'],
-      ["import type { TextStyle } from 'pixi.js';\n", 'src/editor/rendering/stage/stageHandle.ts'],
-    ]) {
-      expect(await ruleIdsFor(code, filePath), `${code} in ${filePath}`).toContain('no-restricted-imports');
-    }
-    expect(await ruleIdsFor("import { Sprite, Texture } from 'pixi.js';\n", stage)).not.toContain('no-restricted-imports');
-  });
-
-  it("reports Pixi's text elements in JSX", async () => {
-    const code = (element: string) => `export const view = <${element} eventMode="none" />;\n`;
-    const stage = 'src/editor/rendering/stage/items/PixiTextSprite.tsx';
-    expect(await ruleIdsFor(code('pixiText'), stage)).toContain('no-restricted-syntax');
-    expect(await ruleIdsFor(code('pixiBitmapText'), stage)).toContain('no-restricted-syntax');
-    expect(await ruleIdsFor(code('pixiSprite'), stage)).not.toContain('no-restricted-syntax');
-  });
-
   it('reports optional and defaulted parameters, fields and members where they are ruled out, and only there', async () => {
     const code = [
       'export function defaulted(x = 1) { return x; }',
@@ -203,8 +220,28 @@ describe('lint guards', { timeout: 60_000 }, () => {
     expect(await count('src/editor/geometry/transform2d.ts')).toBe(6);
     expect(await count('src/editor/rendering/stage/overlays/TransformBoxOverlay.tsx')).toBe(6);
     expect(await count('src/editor/rendering/interaction/imageCropGeometry.ts')).toBe(6);
-    expect(await count('src/editor/rendering/interaction/interactionGeometry.ts')).toBe(0);
+    // The whole of interaction/ since PR 13b's 5.1, its tests too.
+    expect(await count('src/editor/rendering/interaction/solvers.ts')).toBe(6);
+    expect(await count('src/editor/rendering/interaction/interactionHitTesting.test.ts')).toBe(6);
+    expect(await count('src/editor/rendering/stage/stageHandle.ts')).toBe(0);
     expect(await count('src/editor/document/documentNormalizer.ts')).toBe(0);
+  });
+
+  // 4.5's hook is under the rule and in both listener lists (D1, D2): the
+  // rule's block honours the lists, and a file under it in neither keeps both bans.
+  it('holds a file under the required-parameter rule to the listener bans its list entries do not excuse', async () => {
+    const code = [
+      'export function optional(x?: number) { return x; }',
+      "window.addEventListener('pointerup', () => {}, true);",
+      "document.addEventListener('keydown', () => {});",
+      '',
+    ].join('\n');
+    const count = async (filePath: string) =>
+      (await ruleIdsFor(code, filePath)).filter((ruleId) => ruleId === 'no-restricted-syntax').length;
+    expect(await count('src/editor/rendering/interaction/useCanvasInteraction.ts')).toBe(1);
+    expect(await count('src/editor/rendering/interaction/gestureMachine.ts')).toBe(3);
+    // Listed, but not under the rule: the listener its entry excuses, and nothing else.
+    expect(await count('src/editor/input/pointerFocus.ts')).toBe(1);
   });
 
   // Blank lines and comments do not count, so a file of exactly the limit
@@ -333,7 +370,8 @@ describe('lint guards', { timeout: 60_000 }, () => {
       overrideConfig: sizeLimitConfigs({ exemptions: [] }),
       ruleFilter: ({ ruleId }) => ruleId === 'max-lines',
     });
-    const results = await withoutExemptions.lintFiles(sizeDebt);
+    // Empty since PR 13b's 5.1; ESLint has no files to lint in an empty list.
+    const results = sizeDebt.length > 0 ? await withoutExemptions.lintFiles(sizeDebt) : [];
     expect(results).toHaveLength(sizeDebt.length);
     const stale = results.filter((result) => !result.messages.some((message) => message.ruleId === 'max-lines'));
     expect(stale.map((result) => toPosix(relative(repoRoot, result.filePath)))).toEqual([]);

@@ -56,7 +56,7 @@ function groupResize(state: EditorState): EditorAction {
   const previews = buildGroupResizePreviews(items, bounds, 'bottom-right', {
     x: bounds.x + bounds.width + 120,
     y: bounds.y + bounds.height + 60,
-  });
+  }, 0, 1, false);
   return {
     type: 'transaction',
     actions: previews.map((preview) => ({ type: 'update_node', itemId: preview.id, changes: preview })),

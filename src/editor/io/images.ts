@@ -38,6 +38,40 @@ export function getFirstImageFileFromClipboardData(data: DataTransfer | null): F
   return null;
 }
 
+/** The name of the file made from SVG markup pasted as text: the image's layer name. */
+export const PASTED_SVG_FILE_NAME = 'pasted.svg';
+
+/**
+ * Markup that starts as an SVG document does: an optional XML declaration,
+ * comments and doctype (with or without an internal subset), then the `<svg`
+ * root. Whether the rest is well formed is for the import to say. A
+ * comment's body and the internal subset never run past their own ends: a
+ * lazy body could, and text starting with a run of comments then took
+ * time exponential in their number to reject.
+ */
+const SVG_MARKUP_START =
+  /^(?:\s|<\?xml[^>]*\?>|<!--(?:(?!-->)[\s\S])*-->|<!DOCTYPE[^[>]*(?:\[[^\]]*\])?\s*>)*<svg[\s>/]/;
+
+/**
+ * SVG copied as markup rather than as a file ("Copy as SVG" in a design
+ * tool, or the source copied from an editor), as an .svg file to import;
+ * null when the clipboard holds no such text.
+ */
+export function getSvgMarkupFileFromClipboardData(data: DataTransfer | null): File | null {
+  if (!data) {
+    return null;
+  }
+  for (const type of ['image/svg+xml', 'text/plain']) {
+    const raw = data.getData(type);
+    // A byte order mark some editors copy along with the text.
+    const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+    if (SVG_MARKUP_START.test(text)) {
+      return new File([text], PASTED_SVG_FILE_NAME, { type: 'image/svg+xml' });
+    }
+  }
+  return null;
+}
+
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -59,16 +93,36 @@ function unreadableFileError(file: File) {
   return new Error(`“${file.name}” could not be read.`);
 }
 
+/**
+ * How long an imported image may fire neither load nor error before the import
+ * fails. The same as the canvas's `IMAGE_LOAD_DEADLINE_MS` (image store), which
+ * this layer may not import.
+ */
+export const IMPORT_IMAGE_LOAD_DEADLINE_MS = 10_000;
+
 function getImageDimensions(file: File, src: string): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
     const image = new Image();
+    const settle = () => {
+      clearTimeout(deadline);
+      image.onload = null;
+      image.onerror = null;
+    };
+    const deadline = setTimeout(() => {
+      settle();
+      reject(new Error(`“${file.name}” did not finish loading within ${IMPORT_IMAGE_LOAD_DEADLINE_MS / 1000} s.`));
+    }, IMPORT_IMAGE_LOAD_DEADLINE_MS);
     image.onload = () => {
+      settle();
       resolve({
         width: image.naturalWidth,
         height: image.naturalHeight,
       });
     };
-    image.onerror = () => reject(new Error(`“${file.name}” is not an image the browser can open.`));
+    image.onerror = () => {
+      settle();
+      reject(new Error(`“${file.name}” is not an image the browser can open.`));
+    };
     image.src = src;
   });
 }

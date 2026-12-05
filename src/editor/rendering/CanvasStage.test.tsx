@@ -4,51 +4,53 @@ import userEvent from '@testing-library/user-event';
 import React, { createRef } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockInteractionSession } = vi.hoisted(() => ({
-  mockInteractionSession: {
-    beginDrag: vi.fn(),
-    beginGroupResize: vi.fn(),
-    beginGroupRotate: vi.fn(),
-    beginCropFullResize: vi.fn(),
-    beginCropFullRotate: vi.fn(),
-    beginCropPan: vi.fn(),
-    beginCropResize: vi.fn(),
-    beginLineHandle: vi.fn(),
-    beginResize: vi.fn(),
-    beginRotate: vi.fn(),
-    commitCropSession: vi.fn(),
-    cropDrag: null,
+// The hook's two returns: press, and the stage view (stageView.ts) with no
+// gesture under way, which a test changes field by field.
+const { mockInteractionSession, idleView } = vi.hoisted(() => {
+  const idleView = (): Record<string, unknown> => ({
+    session: null,
     cropMode: null,
-    handleItemDoubleClick: vi.fn(),
-    handleItemPointerDown: vi.fn(),
-    handleStageMouseDown: vi.fn(),
-    handleStagePointerMove: vi.fn(),
-    handleStageMouseUp: vi.fn(),
-    renderedGroupBounds: null,
-    renderedSelectionFrame: null,
+    cropDrag: null,
+    guides: [],
+    gestureActive: false,
     renderedItems: [],
     renderedSelectedItems: [],
+    renderedGroupBounds: null,
+    renderedSelectionFrame: null,
     selectedDocumentItem: null,
     selectedRenderedItem: null,
-    session: null,
+    drilldownSource: null,
+    marqueeInProgress: false,
+    panning: false,
+    zoomBox: null,
+    selectionLocked: false,
+    selectionHasGenerator: false,
+    hideTransformHandles: false,
     subgroupOutlineFrames: [],
-  },
-}));
+  });
+  // The params of the last render: a test calls their run as the machine would.
+  return { idleView, mockInteractionSession: { press: vi.fn(), view: idleView(), params: null as unknown } };
+});
 
 import { CanvasStage as ActualCanvasStage } from './CanvasStage';
 import {
   createDefaultProjectDocument,
+  createPolygonItem,
   createRectangleItem,
 } from '../document/documentDefaults';
 import type { ProjectDocument } from '../document/documentTypes';
 import { resetEditorStore } from '../../test/editorStore';
+import { useEditorStore } from '../state/store';
 import { getGroupResizeFrame } from './interaction/groupTransforms';
 import { getSelectionFrameForRotation } from './interaction/selectionGeometry';
-import type { useCanvasInteractionSession } from './interaction/useCanvasInteractionSession';
+import type { GestureEffect } from './interaction/gestureTypes';
+import type { useCanvasInteraction } from './interaction/useCanvasInteraction';
 
-vi.mock(import('./interaction/useCanvasInteractionSession'), () => ({
-  useCanvasInteractionSession: () =>
-    mockInteractionSession as unknown as ReturnType<typeof useCanvasInteractionSession>,
+vi.mock(import('./interaction/useCanvasInteraction'), () => ({
+  useCanvasInteraction: (params: Parameters<typeof useCanvasInteraction>[0]) => {
+    mockInteractionSession.params = params;
+    return mockInteractionSession as unknown as ReturnType<typeof useCanvasInteraction>;
+  },
 }));
 
 vi.mock(import('./stage/items/imageStore'), async (importOriginal) => ({
@@ -85,8 +87,7 @@ type StageProps = Partial<React.ComponentProps<typeof ActualCanvasStage>> & Stor
 function stageElement(rest: Partial<React.ComponentProps<typeof ActualCanvasStage>>) {
   return (
     <ActualCanvasStage
-      guides={[]}
-      onGuidesChange={vi.fn()}
+      documentId="document"
       stageRef={createRef()}
       {...rest}
     />
@@ -119,34 +120,8 @@ function rerenderStage(
 describe('CanvasStage viewport controls', () => {
   beforeEach(() => {
     delete window.__BB_TEST__;
-    Object.assign(mockInteractionSession, {
-      beginDrag: vi.fn(),
-        beginGroupResize: vi.fn(),
-      beginGroupRotate: vi.fn(),
-      beginCropFullResize: vi.fn(),
-      beginCropFullRotate: vi.fn(),
-      beginCropPan: vi.fn(),
-      beginCropResize: vi.fn(),
-      beginLineHandle: vi.fn(),
-      beginResize: vi.fn(),
-      beginRotate: vi.fn(),
-      commitCropSession: vi.fn(),
-      cropDrag: null,
-      cropMode: null,
-      handleItemDoubleClick: vi.fn(),
-      handleItemPointerDown: vi.fn(),
-      handleStageMouseDown: vi.fn(),
-      handleStagePointerMove: vi.fn(),
-      handleStageMouseUp: vi.fn(),
-      renderedGroupBounds: null,
-      renderedSelectionFrame: null,
-      renderedItems: [],
-      renderedSelectedItems: [],
-      selectedDocumentItem: null,
-      selectedRenderedItem: null,
-      session: null,
-      subgroupOutlineFrames: [],
-    });
+    mockInteractionSession.press = vi.fn();
+    mockInteractionSession.view = idleView();
     class TestResizeObserver {
       private callback: ResizeObserverCallback;
 
@@ -198,7 +173,94 @@ describe('CanvasStage viewport controls', () => {
     expect(window.__BB_TEST__?.point).toBeUndefined();
   });
 
+  // The gesture machine's effects (4.5, step 6): `run`, one switch onto the
+  // store's and the viewport's own actions.
+  it("runs each gesture effect as the store's or the viewport's action", async () => {
+    const first = createRectangleItem({ id: 'first', x: 0, y: 0, width: 10, height: 10 });
+    const second = createRectangleItem({ id: 'second', x: 50, y: 0, width: 10, height: 10 });
+    renderStage({ document: { ...createDefaultProjectDocument(), nodes: [first, second] }, selectedNodeIds: [] });
+    const run = (effect: GestureEffect) => act(() => (mockInteractionSession.params as Parameters<typeof useCanvasInteraction>[0]).run(effect));
+    const editor = () => useEditorStore.getState().editor;
+    const nodeX = (id: string) => {
+      const node = editor().document.nodes.find((candidate) => candidate.id === id);
+      return node && 'x' in node ? node.x : null;
+    };
 
+    run({ kind: 'select', nodeId: 'first' });
+    expect(editor().session.selectedNodeIds).toEqual(['first']);
+    run({ kind: 'toggle-select', nodeId: 'second' });
+    expect(editor().session.selectedNodeIds).toEqual(['first', 'second']);
+    run({ kind: 'select', nodeId: null });
+    expect(editor().session.selectedNodeIds).toEqual([]);
+    run({ kind: 'select-exactly', nodeIds: ['first', 'second'] });
+    expect(editor().session.selectedNodeIds).toEqual(['first', 'second']);
+    run({ kind: 'update-item', itemId: 'first', changes: { x: 20 } });
+    expect(nodeX('first')).toBe(20);
+    run({ kind: 'update-items', updates: [{ itemId: 'first', changes: { x: 30 } }, { itemId: 'second', changes: { x: 70 } }] });
+    expect([nodeX('first'), nodeX('second')]).toEqual([30, 70]);
+    run({ kind: 'add-item', item: { ...createPolygonItem({ x: 0, y: 40 }), id: 'polygon' } });
+    expect(editor().document.nodes.map((node) => node.id)).toEqual(['first', 'second', 'polygon']);
+    run({ kind: 'select', nodeId: 'polygon' });
+    run({ kind: 'select-vertex', selection: { itemId: 'polygon', vertexIndex: 1 } });
+    expect(editor().session.selectedPolygonVertex).toEqual({ itemId: 'polygon', vertexIndex: 1 });
+    run({ kind: 'set-tool', tool: 'rectangle' });
+    expect(editor().session.activeTool).toBe('rectangle');
+
+    const viewport = async () => (await harnessState()).viewport;
+    run({ kind: 'set-pan', pan: { x: 120, y: 80 } });
+    expect(await viewport()).toMatchObject({ panX: 120, panY: 80 });
+    const zoomBefore = (await viewport()).zoom;
+    run({ kind: 'zoom-step', around: { x: 0, y: 0 }, zoomOut: false });
+    expect((await viewport()).zoom).toBeGreaterThan(zoomBefore);
+    const zoomAfterStep = (await viewport()).zoom;
+    run({ kind: 'zoom-to-box', box: { left: 0, top: 0, width: 10, height: 10 } });
+    expect((await viewport()).zoom).toBeGreaterThan(zoomAfterStep);
+  });
+
+  // Guides live in the gesture machine's state (4.5, step 5): the stage
+  // shows the view's, which the harness counts.
+  it("shows the view's guides", async () => {
+    mockInteractionSession.view = { ...idleView(), guides: [{ orientation: 'vertical', position: 500 }] };
+    renderStage({ selectedNodeIds: [] });
+
+    expect((await harnessState()).guideCount).toBe(1);
+  });
+
+  // The cursor is set in the commit that first draws the pan, before the
+  // browser paints it (a layout effect), and reset whenever the view stops
+  // panning: every end of a pan, cancel included, does that
+  // (useCanvasInteraction.sources.test.tsx, "ends a pan when ...").
+  it('shows the grabbing hand in the render that starts a pan, and puts it back when the pan ends or the stage goes', () => {
+    const { rerender, unmount } = renderStage();
+    expect(window.document.body.style.cursor).toBe('');
+
+    mockInteractionSession.view = { ...idleView(), panning: true };
+    rerenderStage(rerender);
+    expect(window.document.body.style.cursor).toBe('grabbing');
+
+    mockInteractionSession.view = idleView();
+    rerenderStage(rerender);
+    expect(window.document.body.style.cursor).toBe('');
+
+    mockInteractionSession.view = { ...idleView(), panning: true };
+    rerenderStage(rerender);
+    expect(window.document.body.style.cursor).toBe('grabbing');
+    unmount();
+    expect(window.document.body.style.cursor).toBe('');
+  });
+
+  it('holds the undo gate while the view has a gesture that commits on release', () => {
+    const { rerender } = renderStage();
+    expect(useEditorStore.getState().canvasGestureActive).toBe(false);
+
+    mockInteractionSession.view = { ...idleView(), gestureActive: true };
+    rerenderStage(rerender);
+    expect(useEditorStore.getState().canvasGestureActive).toBe(true);
+
+    mockInteractionSession.view = idleView();
+    rerenderStage(rerender);
+    expect(useEditorStore.getState().canvasGestureActive).toBe(false);
+  });
 
   it('renders zoom controls and updates the readout', async () => {
     const user = userEvent.setup();
@@ -244,7 +306,7 @@ describe('CanvasStage viewport controls', () => {
     const resizedSecond = createRectangleItem({ id: 'second', x: 170, y: 70, width: 90, height: 90 });
     document.nodes = [first, second];
 
-    Object.assign(mockInteractionSession, {
+    Object.assign(mockInteractionSession.view, {
       renderedItems: [draggedFirst, draggedSecond],
       renderedSelectedItems: [draggedFirst, draggedSecond],
       renderedGroupBounds: { x: 60, y: 70, width: 180, height: 80 },
@@ -269,7 +331,7 @@ describe('CanvasStage viewport controls', () => {
 
     let debugInfo = await harnessState();
     expect(debugInfo.sessionKind).toBe('group-drag');
-    const draggedFrame = getSelectionFrameForRotation([draggedFirst, draggedSecond], 30);
+    const draggedFrame = getSelectionFrameForRotation([draggedFirst, draggedSecond], 30, null);
     expect(debugInfo.groupFrame?.x).toBeCloseTo(draggedFrame?.bounds.x ?? 0, 10);
     expect(debugInfo.groupFrame?.y).toBeCloseTo(draggedFrame?.bounds.y ?? 0, 10);
     expect(debugInfo.groupFrame?.width).toBeCloseTo(draggedFrame?.bounds.width ?? 0, 10);
@@ -294,7 +356,7 @@ describe('CanvasStage viewport controls', () => {
       }),
     ]);
 
-    Object.assign(mockInteractionSession, {
+    Object.assign(mockInteractionSession.view, {
       renderedItems: [resizedFirst, resizedSecond],
       renderedSelectedItems: [resizedFirst, resizedSecond],
       renderedGroupBounds: { x: 30, y: 20, width: 230, height: 140 },
@@ -324,6 +386,7 @@ describe('CanvasStage viewport controls', () => {
       'bottom-right',
       { x: 240, y: 170 },
       30,
+      false,
     );
     expect(debugInfo.groupFrame?.x).toBeCloseTo(resizedFrame?.bounds.x ?? 0, 10);
     expect(debugInfo.groupFrame?.y).toBeCloseTo(resizedFrame?.bounds.y ?? 0, 10);
@@ -404,7 +467,7 @@ describe('CanvasStage viewport controls', () => {
     });
 
     for (const testCase of cases) {
-      Object.assign(mockInteractionSession, {
+      Object.assign(mockInteractionSession.view, {
         renderedItems: testCase.previewItems,
         renderedSelectedItems: testCase.previewItems,
         renderedGroupBounds: { x: 20, y: 30, width: 180, height: 80 },
@@ -425,8 +488,9 @@ describe('CanvasStage viewport controls', () => {
             'bottom-right',
             { x: 240, y: 170 },
             30,
+            false,
           )
-        : getSelectionFrameForRotation(testCase.previewItems, 30);
+        : getSelectionFrameForRotation(testCase.previewItems, 30, null);
       expect(debugInfo.groupFrame?.x).toBeCloseTo(previewFrame?.bounds.x ?? 0, 10);
       expect(debugInfo.groupFrame?.y).toBeCloseTo(previewFrame?.bounds.y ?? 0, 10);
       expect(debugInfo.groupFrame?.width).toBeCloseTo(previewFrame?.bounds.width ?? 0, 10);

@@ -1,11 +1,8 @@
 import { useCallback } from 'react';
-import type { FederatedPointerEvent, FederatedWheelEvent } from 'pixi.js';
-
-import type { StagePointerEvent } from '../interaction/stageTypes';
-import { normalizePixiEvent } from './normalizePixiEvent';
+import type { FederatedEvent } from 'pixi.js';
 
 /**
- * Wrap a stage handler for a federated event property of a Pixi container.
+ * Wrap a handler for a federated event property of a Pixi container.
  *
  * @pixi/react sets event handlers as `container.onwheel = fn` properties.
  * PixiJS calls these properties during ALL propagation phases (capture,
@@ -13,13 +10,13 @@ import { normalizePixiEvent } from './normalizePixiEvent';
  * handler fires twice: once in capture and once in bubble. The wrapper skips
  * the capture phase so the handler fires exactly once.
  */
-export function useBubblePhaseHandler(
-  handler: (event: StagePointerEvent) => void,
-): (event: FederatedPointerEvent | FederatedWheelEvent) => void {
+export function useBubblePhaseHandler<E extends FederatedEvent>(
+  handler: (event: E) => void,
+): (event: E) => void {
   return useCallback(
-    (e: FederatedPointerEvent | FederatedWheelEvent) => {
+    (e: E) => {
       if (e.eventPhase === e.CAPTURING_PHASE) return;
-      handler(normalizePixiEvent(e));
+      handler(e);
     },
     [handler],
   );

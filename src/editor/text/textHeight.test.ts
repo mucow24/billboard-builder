@@ -8,6 +8,7 @@ import { inkWidthOf } from './textMeasurement';
 import { layoutText } from './layoutText';
 import {
   measureTextBlockHeight,
+  measureTextTop,
   measureWordWrappedTextBlockHeight,
   measureWordWrappedTextHeight,
 } from './textHeight';
@@ -163,9 +164,9 @@ describe('text measurement', () => {
     expect(paddedHeight).toBe(baseHeight - 30);
   });
 
-  // A word is as wide as its ink where that reaches past its advance, as an
-  // italic's last letter does. Here "leaf" advances 40px and its ink is 46px
-  // wide: "leaf leaf" is 102px wide to the line breaker, 90px by advance.
+  // Pixi takes a word to be as wide as its ink where that reaches past its
+  // advance, as an italic's last letter does. Here "leaf" advances 40px and its
+  // ink is 46px wide: "leaf leaf" is 102px wide to Pixi, 90px by advance.
   it('wraps a word by its ink where that is wider than its advance', () => {
     const measure = measureOf((text) => ({
       width: text.length * 10,
@@ -214,15 +215,17 @@ describe('text measurement', () => {
         padding: { top: 0, right: 0, bottom: 0, left: 0 },
         ...overrides,
       });
-    const topOf = (item: TextCanvasItem) => layoutText(item, box, fakeMeasurer).lines[0].top;
+    const topOf = (item: TextCanvasItem) => measureTextTop(item, box, fakeMeasurer);
 
     expect(topOf(text({ verticalAlign: 'top' }))).toBe(0);
     expect(topOf(text({ verticalAlign: 'middle' }))).toBeCloseTo(32.75, 9);
     expect(topOf(text({ verticalAlign: 'bottom' }))).toBeCloseTo(65.5, 9);
     // With padding, inside it.
     expect(topOf(text({ verticalAlign: 'bottom', padding: { top: 4, right: 0, bottom: 6, left: 0 } }))).toBeCloseTo(59.5, 9);
-    // Tagged or not.
-    expect(topOf(text({ verticalAlign: 'bottom', text: 'a\n<b>b</b>\nc' }))).toBeCloseTo(65.5, 9);
+    // Where the SVG export puts the first line, tagged or not.
+    for (const item of [text({ verticalAlign: 'middle' }), text({ verticalAlign: 'bottom', text: 'a\n<b>b</b>\nc' })]) {
+      expect(topOf(item)).toBe(layoutText(item, box, fakeMeasurer).lines[0].top);
+    }
   });
 
   // Underlined text is laid out as tagged text is, and breaks into the same lines.

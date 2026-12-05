@@ -7,6 +7,8 @@ import type {
   PolygonCanvasItem,
   RectangleCanvasItem,
 } from '../../document/documentTypes';
+import { isPartialArc } from '../../document/ellipseArc';
+import { ellipseArcPathData } from '../../geometry/ellipseArcGeometry';
 import { computeNgonPoints } from '../../geometry/ngonGeometry';
 import { buildPolygonPathSegments } from '../../geometry/polygonGeometry';
 import {
@@ -62,7 +64,7 @@ function shapeShadowStdDev(blur: number): number {
  * default of 4.
  */
 export const NGON_MITER_LIMIT = 10;
-/** The text rasteriser casts a text shadow with the 2D canvas's own shadow and an un-halved blur, so text uses a larger sigma than shapes. */
+/** Pixi renders text shadow via the canvas-2D text style with an un-halved blur, so text uses a larger sigma than shapes. */
 export const TEXT_SHADOW_BLUR_TO_STDDEV = 0.5;
 /** A Gaussian blur paints nothing that shows further out than this many standard deviations. */
 const GAUSSIAN_REACH_IN_STDDEVS = 3;
@@ -109,10 +111,23 @@ export function rectShape(item: RectangleCanvasItem, fillAttr: string): string {
   return `<rect x="0" y="0" width="${fmt(item.width)}" height="${fmt(item.height)}"${rx} ${fillAttr}${strokeAttr(item)}/>`;
 }
 
+/**
+ * An ellipse, or the part of one its arc length draws, as the canvas draws it
+ * (`buildShapeDrawing`): a whole one is an `<ellipse>`; a wedge is a closed
+ * `<path>` with round joins; an open one, whole or not, has no fill, and an
+ * open arc's ends are square-cut (SVG's default butt cap).
+ */
 export function ellipseShape(item: EllipseCanvasItem, fillAttr: string): string {
   const rx = item.width / 2;
   const ry = item.height / 2;
-  return `<ellipse cx="${fmt(rx)}" cy="${fmt(ry)}" rx="${fmt(rx)}" ry="${fmt(ry)}" ${fillAttr}${strokeAttr(item)}/>`;
+  const fill = item.arcClosed ? fillAttr : 'fill="none"';
+  const stroke = strokeAttr(item);
+  if (!isPartialArc(item)) {
+    return `<ellipse cx="${fmt(rx)}" cy="${fmt(ry)}" rx="${fmt(rx)}" ry="${fmt(ry)}" ${fill}${stroke}/>`;
+  }
+  const d = ellipseArcPathData(rx, ry, item.arcLength, item.arcClosed, fmt);
+  const join = stroke && item.arcClosed ? ' stroke-linejoin="round"' : '';
+  return `<path d="${d}" ${fill}${stroke}${join}/>`;
 }
 
 export function ngonShape(item: NgonCanvasItem, fillAttr: string): string {
@@ -200,8 +215,8 @@ export function gradientOrSolidFill(
 /**
  * Combined blur + drop-shadow filter for an item, chained in Pixi's order (blur
  * first, then shadow casts off the blurred shape). Returns null when the item has
- * neither. Text shadow is handled separately (the text rasteriser casts it with
- * the 2D canvas's shadow), so this skips shadow for text.
+ * neither. Text shadow is handled separately (Pixi renders it via the text style),
+ * so this skips shadow for text.
  *
  * The filter draws nothing outside its region. By default that is the bounding
  * box of what it filters and half as much again on every side, a box that leaves
@@ -219,8 +234,8 @@ export function itemFilterDef(
   },
 ): string | null {
   // Shapes/lines/images route their shadow through this filter; text passes
-  // includeShadow + its own (larger) sigma because the text rasteriser casts text shadow
-  // with the 2D canvas's shadow rather than the container filter.
+  // includeShadow + its own (larger) sigma because Pixi renders text shadow
+  // via the text style rather than the container filter.
   const includeShadow = opts?.includeShadow ?? item.kind !== 'text';
   const shadowStdDevFactor = opts?.shadowStdDevFactor;
 

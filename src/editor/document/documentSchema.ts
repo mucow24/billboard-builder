@@ -131,6 +131,9 @@ const EllipseCanvasItemSchema = BaseCanvasItemSchema.extend({
   gradientAngle: z.number().optional(),
   stroke: z.string(),
   strokeWidth: z.number(),
+  // Files saved before arcs open as whole, closed ellipses.
+  arcLength: z.number().optional(),
+  arcClosed: z.boolean().optional(),
 });
 
 const NgonCanvasItemSchema = BaseCanvasItemSchema.extend({

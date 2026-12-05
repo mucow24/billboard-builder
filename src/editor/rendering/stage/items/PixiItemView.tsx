@@ -6,7 +6,6 @@ import { ClampingBlurFilter } from '../filters/clampingBlurFilter';
 import { DownsampledDropShadowFilter } from '../filters/downsampledDropShadowFilter';
 import { getMaxTextureSize } from '../../../geometry/rasterCaps';
 import type { GeneratorCanvasItem, ImageCanvasItem } from '../../../document/documentTypes';
-import type { Point } from '../../../geometry/transform2d';
 import type { RenderableCanvasItem } from '../../interaction/renderAdapter';
 import { getRenderBox } from '../../../geometry/renderBox';
 import {
@@ -16,9 +15,11 @@ import {
   shadowSettings,
   visibleShadowPaint,
 } from './itemFilterSettings';
-import { PixiTextSprite } from './PixiTextSprite';
+import { PixiTextContent } from './PixiTextContent';
+import { CombinedTextLayers } from './CombinedTextLayers';
+import { hasOutlineOrShadow } from './pixiTextLayers';
 import { configureZoomScaledFilter, registerZoomScaledFilter } from '../filters/zoomScaledFilters';
-import { pairPress, type ItemPress } from './itemDoubleClick';
+import { ellipseArcHitTest } from '../../../geometry/ellipseArcGeometry';
 import { openChainHitPad } from '../../interaction/interactionHitTesting';
 import { polygonHitTest } from './itemHitArea';
 import { buildImageAdjustmentFilters } from './imageAdjustmentFilters';
@@ -36,19 +37,10 @@ interface PixiItemViewProps {
   canvasHeight: number;
   devicePixelRatio: PixiItemLayerProps['devicePixelRatio'];
   item: RenderableCanvasItem;
-  /** Shared by the layer's items and the crop overlay; see PixiCanvasScene. */
-  lastClickRef: { current: ItemPress | null };
-  /** How many presses the page has seen, this one included while it is handled. */
-  pressSerialRef: { readonly current: number };
-  onItemPointerDown: PixiItemLayerProps['onItemPointerDown'];
-  onItemDoubleClick: PixiItemLayerProps['onItemDoubleClick'];
-  onCanvasPress: PixiItemLayerProps['onCanvasPress'];
-  readItemPressMode: PixiItemLayerProps['readItemPressMode'];
+  onPress: PixiItemLayerProps['onPress'];
   onItemHoverChange: PixiItemLayerProps['onItemHoverChange'];
   /** The zoom the item's content is rasterised for: `zoom`, once it has settled. */
   rasterZoom: number;
-  startPanDrag: (pointer: Point) => void;
-  toCanvasPointer: (pointer: Point) => Point;
   /** The zoom on screen, which the item's filters follow step by step. */
   zoom: number;
 }
@@ -58,89 +50,31 @@ export const PixiItemView = memo(function PixiItemView({
   canvasHeight,
   devicePixelRatio,
   item,
-  lastClickRef,
-  pressSerialRef,
-  onItemPointerDown,
-  onItemDoubleClick,
-  onCanvasPress,
-  readItemPressMode,
+  onPress,
   onItemHoverChange,
   rasterZoom,
-  startPanDrag,
-  toCanvasPointer,
   zoom,
 }: PixiItemViewProps) {
+  // Every press, whatever the tool or button: the gesture machine decides what
+  // it is for (gesturePress.ts), as the editor is now.
+  const itemId = item.id;
+  const nodeId = item.selectableNodeId;
   const handleMouseDown = useCallback(
     (e: FederatedPointerEvent) => {
-      if (item.locked) return;
-      const pressMode = readItemPressMode();
-      if (pressMode === 'canvas') {
-        e.stopPropagation();
-        onCanvasPress(e);
-        return;
-      }
-      const viewportPointer = { x: e.global.x, y: e.global.y };
-      const nativeEvent = e.nativeEvent as MouseEvent;
-
-      // Pan gesture: middle-click or spacebar held
-      if (nativeEvent.button === 1 || pressMode === 'pan') {
-        e.stopPropagation();
-        startPanDrag(viewportPointer);
-        return;
-      }
-
-      if (nativeEvent.altKey) {
-        // Alt-clicks cycle the selection through the items under the pointer.
-        // Rapid ones must each count, never pair up into a double-click.
-        lastClickRef.current = null;
-      } else {
-        const press: ItemPress = {
-          itemId: item.id,
-          at: Date.now(),
-          clientX: nativeEvent.clientX,
-          clientY: nativeEvent.clientY,
-          pressSerial: pressSerialRef.current,
-        };
-        const { last, isDouble } = pairPress(lastClickRef.current, press);
-        lastClickRef.current = last;
-        if (isDouble) {
-          e.stopPropagation();
-          onItemDoubleClick(item);
-          return;
-        }
-      }
-
       e.stopPropagation();
-      onItemPointerDown(
-        item,
-        item.selectableNodeId,
-        toCanvasPointer(viewportPointer),
-        nativeEvent.shiftKey,
-        nativeEvent,
-      );
+      onPress({ kind: 'item', itemId, nodeId }, e.nativeEvent as MouseEvent, { x: e.global.x, y: e.global.y });
     },
-    [
-      item,
-      lastClickRef,
-      onCanvasPress,
-      onItemDoubleClick,
-      onItemPointerDown,
-      pressSerialRef,
-      readItemPressMode,
-      startPanDrag,
-      toCanvasPointer,
-    ],
+    [itemId, nodeId, onPress],
   );
 
   // Under every tool, not only Select: whether a press is the item's is
-  // decided when it comes (see ItemPressMode). An eventMode that followed the
-  // tool would lag behind it by the scene's late commit, and a press on an
-  // item right after a drawing would miss the item.
+  // decided when it comes. An eventMode that followed the tool would lag
+  // behind it by the scene's late commit, and a press on an item right after
+  // a drawing would miss the item.
   const eventMode = item.locked ? 'none' as const : 'static' as const;
 
   // Hover follows the item a press would land on: Pixi reports over and out
   // for the topmost item that takes events, by the same hit areas as a press.
-  const itemId = item.id;
   // Bound to both "over" and "move" on purpose. A move counts as coming over
   // too: Pixi sends "over" once per item, and not again for an item that the
   // pointer never left while it took no events.
@@ -277,10 +211,24 @@ export const PixiItemView = memo(function PixiItemView({
     [canvasWidth, canvasHeight],
   );
 
-  // Polygons are hit tested exactly (`polygonHitTest`), in their own box.
+  // Polygons, wedges and arcs are hit tested exactly (`polygonHitTest`,
+  // `ellipseArcHitTest`), in their own box.
   const openChainPad =
-    item.kind === 'polygon' && !item.closed ? openChainHitPad(item.strokeWidth, zoom) : null;
+    (item.kind === 'polygon' && !item.closed) || (item.kind === 'ellipse' && !item.arcClosed)
+      ? openChainHitPad(item.strokeWidth, zoom)
+      : null;
   const polygonHitArea = useMemo(() => {
+    if (item.kind === 'ellipse') {
+      const contains = ellipseArcHitTest({
+        width: renderBox.width,
+        height: renderBox.height,
+        arcLength: item.arcLength,
+        arcClosed: item.arcClosed,
+        strokeWidth: item.strokeWidth,
+        openChainPad: openChainPad ?? 0,
+      });
+      return contains ? { contains } : null;
+    }
     if (item.kind !== 'polygon') return null;
     const polygon = item as RenderableCanvasItem & { kind: 'polygon' };
     const localVertices = polygon.vertices.map((v) => ({
@@ -295,7 +243,7 @@ export const PixiItemView = memo(function PixiItemView({
         openChainPad: openChainPad ?? 0,
       }),
     };
-  }, [item, openChainPad]);
+  }, [item, openChainPad, renderBox.width, renderBox.height]);
 
   // Generators render a full-canvas pattern at origin (different layout from other items).
   if (item.kind === 'generator') {
@@ -327,9 +275,12 @@ export const PixiItemView = memo(function PixiItemView({
   let children: React.ReactNode;
   if (item.kind === 'text') {
     // Text is rasterised the same at every zoom up to 100%: one value for all
-    // of them, so that zooming there renders nothing anew.
+    // of them, so that zooming there renders nothing anew. Below 100% an
+    // outlined or shadowed text is shown as one picture of its layers (B26).
     children = (
-      <PixiTextSprite item={item} zoom={Math.max(1, rasterZoom)} devicePixelRatio={devicePixelRatio} />
+      <CombinedTextLayers combined={rasterZoom < 1 && hasOutlineOrShadow(item)} resolution={devicePixelRatio}>
+        <PixiTextContent item={item} zoom={Math.max(1, rasterZoom)} devicePixelRatio={devicePixelRatio} />
+      </CombinedTextLayers>
     );
   } else if (item.kind === 'image') {
     children = (

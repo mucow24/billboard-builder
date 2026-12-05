@@ -35,4 +35,30 @@ describe('woffToSfnt', () => {
     const damaged = sfntToWoff(loadBundledFontBytes('Barlow-Regular.ttf')).slice(0, 200);
     await expect(woffToSfnt(damaged)).rejects.toThrow();
   });
+
+  /** A WOFF header of `numTables` tables in a file of `length` bytes, flavor TrueType. */
+  function woffHeader(numTables: number, length: number): DataView {
+    const view = new DataView(new ArrayBuffer(length));
+    view.setUint32(0, 0x774f4646);
+    view.setUint32(4, 0x00010000);
+    view.setUint16(12, numTables);
+    return view;
+  }
+
+  it('unwraps a WOFF of no tables to an sfnt of no tables, its search fields 0', async () => {
+    const sfnt = new DataView(await woffToSfnt(woffHeader(0, 44).buffer as ArrayBuffer));
+    expect(sfnt.byteLength).toBe(12);
+    expect([sfnt.getUint32(0), sfnt.getUint16(4), sfnt.getUint16(6), sfnt.getUint16(8), sfnt.getUint16(10)]).toEqual([
+      0x00010000, 0, 0, 0, 0,
+    ]);
+  });
+
+  it('rejects a table stored longer than its length, which inflates to nothing', async () => {
+    // One table at byte 64: 8 bytes stored for a table of 4.
+    const woff = woffHeader(1, 72);
+    woff.setUint32(44 + 4, 64);
+    woff.setUint32(44 + 8, 8);
+    woff.setUint32(44 + 12, 4);
+    await expect(woffToSfnt(woff.buffer as ArrayBuffer)).rejects.toThrow('does not inflate to its length');
+  });
 });

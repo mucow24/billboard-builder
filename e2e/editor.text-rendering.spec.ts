@@ -5,7 +5,7 @@ import { expect, test } from './support/test';
 
 import { createProjectDocument, createTextFixture } from './support/fixtures';
 import { openFreshEditor, waitForBundledFonts } from './support/startup';
-import { wheelAt } from './support/canvas';
+import { clickItem, wheelAt } from './support/canvas';
 import { clickToolbarPopoverItem } from './support/panels';
 import { captureDownload, uploadProject } from './support/files';
 import { readState } from './support/harness';
@@ -202,9 +202,10 @@ async function compareCanvasWithRoomyRender(page: Page): Promise<CaseReport[]> {
     await clickToolbarPopoverItem(page, 'Export', 'PNG');
   });
   const png = await fs.readFile(await download.path());
+  const texelsPerPx = await textTexelsPerPx(page);
 
   return page.evaluate(
-    async ({ pngBase64, placed, cell, boxOffset, boxWidth, lineHeightFactor, gradient }) => {
+    async ({ pngBase64, placed, cell, boxOffset, boxWidth, lineHeightFactor, gradient, texelsPerPx }) => {
       const exportedContext = await window.__bbDecodeImage!(`data:image/png;base64,${pngBase64}`, { willReadFrequently: true });
 
       const segmenter = new Intl.Segmenter();
@@ -225,18 +226,20 @@ async function compareCanvasWithRoomyRender(page: Page): Promise<CaseReport[]> {
           context.fillStyle = '#ffffff';
         }
 
-        // Where the canvas puts a line: the font's capitals centred in the line
-        // box, which runs from the layer's top edge.
-        const lineHeight = entry.fontSize * lineHeightFactor;
-        const capHeight = context.measureText('H').actualBoundingBoxAscent;
-        const firstBaseline = (lineHeight + capHeight) / 2;
-        // The advance box the ink is said to leave: the font's ascent and descent
-        // are the ink of these glyphs, and a line box taller than that is split
-        // evenly above and below. Only the reach below is measured from it.
+        // Where the canvas puts a line. Inside the texture the first baseline is
+        // where Pixi draws it: the font's ascent and descent are the ink of these
+        // glyphs, and a line box taller than that is split evenly above and below.
         const fontInk = context.measureText('|ÉqÅM');
         const ascent = fontInk.actualBoundingBoxAscent;
         const descent = fontInk.actualBoundingBoxDescent;
+        const lineHeight = entry.fontSize * lineHeightFactor;
         const baselineInTexture = ascent + Math.max(0, (lineHeight - (ascent + descent)) / 2);
+        // The texture is then moved, by whole texels, so that the font's capitals
+        // are centred in the line box, which runs from the layer's top edge.
+        const capHeight = context.measureText('H').actualBoundingBoxAscent;
+        const textureTop =
+          Math.round(((lineHeight + capHeight) / 2 - baselineInTexture) * texelsPerPx) / texelsPerPx;
+        const firstBaseline = textureTop + baselineInTexture;
         const lines = entry.text.split('\n');
         const lineWidth = (line: string) => {
           const metrics = context.measureText(line);
@@ -347,6 +350,7 @@ async function compareCanvasWithRoomyRender(page: Page): Promise<CaseReport[]> {
       boxWidth: BOX.width,
       lineHeightFactor: LINE_HEIGHT,
       gradient: GRADIENT,
+      texelsPerPx,
     },
   );
 }
@@ -483,21 +487,18 @@ async function compareShadowsWithRoomyRender(page: Page): Promise<ShadowReport[]
         const context = roomy.getContext('2d', { willReadFrequently: true })!;
         context.font = `${text.fontSize}px ${JSON.stringify(text.fontFamily)}`;
 
-        // Where the canvas puts the line, as in the comparison above: the
-        // capitals centred in the line box.
-        const lineHeight = text.fontSize * lineHeightFactor;
-        const capHeight = context.measureText('H').actualBoundingBoxAscent;
-        const baseline = boxOffset.y + (lineHeight + capHeight) / 2;
-        // The texture the shadow is said to leave: its first baseline is the
-        // font's ascent (the ink of these glyphs) and half of what the line box
-        // has to spare, and it is moved by whole texels so that the capitals are
-        // centred. Only the reach below is measured from it.
+        // Where the canvas puts the line, as in the comparison above: Pixi's
+        // baseline inside the texture, and the texture moved by whole texels so
+        // that the capitals are centred in the line box.
         const fontInk = context.measureText('|ÉqÅM');
         const ascent = fontInk.actualBoundingBoxAscent;
         const descent = fontInk.actualBoundingBoxDescent;
+        const lineHeight = text.fontSize * lineHeightFactor;
         const baselineInTexture = ascent + Math.max(0, (lineHeight - (ascent + descent)) / 2);
+        const capHeight = context.measureText('H').actualBoundingBoxAscent;
         const textureTop =
           Math.round(((lineHeight + capHeight) / 2 - baselineInTexture) * texelsPerPx) / texelsPerPx;
+        const baseline = boxOffset.y + textureTop + baselineInTexture;
 
         // The shadow alone first, then the text over it: the canvas draws the
         // text far above the texture for the first pass, so that only its
@@ -792,5 +793,58 @@ test.describe('text rendering on the canvas', () => {
     // and hairlines by a fraction of a pixel: compare where the ink ends, not
     // every pixel of it.
     expectWholeAndInPlace(await compareCanvasWithRoomyRender(page), { pixelForPixel: false });
+  });
+
+  test('paint: a see-through gradient fades the text along its line, and follows an edit', async ({ page }) => {
+    // Opaque red at the left edge of the box, blue at 20% opacity at the right.
+    const box = { x: 100, y: 100, width: 800, height: 140 };
+    await openFreshEditor(page);
+    await waitForBundledFonts(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        createTextFixture({
+          id: 'fade',
+          ...box,
+          text: 'HHHHHHHHHH',
+          fontSize: 100,
+          fill: '#ff0000ff',
+          secondaryFill: '#0000ff33',
+          gradientEnabled: true,
+          gradientAngle: 90,
+        }),
+      ]),
+      'see-through-gradient.json',
+    );
+    /** The most opaque pixel of Export > PNG at each end of the line: the box's first and last 80 px across. */
+    const alphaAtEnds = async () => {
+      const download = await captureDownload(page, () => clickToolbarPopoverItem(page, 'Export', 'PNG'));
+      const pngBase64 = (await fs.readFile(await download.path())).toString('base64');
+      return page.evaluate(
+        async ({ pngBase64, box }) => {
+          const context = await window.__bbDecodeImage!(`data:image/png;base64,${pngBase64}`, { willReadFrequently: true });
+          const most = (x: number) => {
+            const data = context.getImageData(x, box.y, 80, box.height).data;
+            let alpha = 0;
+            for (let i = 3; i < data.length; i += 4) alpha = Math.max(alpha, data[i]);
+            return alpha;
+          };
+          return { start: most(box.x), end: most(box.x + box.width - 160) };
+        },
+        { pngBase64, box },
+      );
+    };
+
+    const before = await alphaAtEnds();
+    expect(before.start, 'opaque at the start of the line').toBeGreaterThanOrEqual(240);
+    // About 25% opaque where the last letters stand (85 to 95% along the line).
+    expect(before.end, 'faded towards the end of the line').toBeGreaterThan(40);
+    expect(before.end, 'faded towards the end of the line').toBeLessThan(110);
+
+    await clickItem(page, 'fade');
+    await page.getByLabel('Text content').fill('HH');
+    const after = await alphaAtEnds();
+    expect(after.start, 'still opaque at the start').toBeGreaterThanOrEqual(240);
+    expect(after.end, 'the letters at the end are gone').toBe(0);
   });
 });

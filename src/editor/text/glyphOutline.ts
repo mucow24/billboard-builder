@@ -29,6 +29,7 @@ export function parseOutlineFont(bytes: ArrayBuffer, shapingFont?: () => Shaping
   }
 
   const slant = fontMatrixSlant(font);
+  const bearingOf = font.outlinesFormat === 'truetype' ? leftSideBearings(font, bytes) : null;
 
   return {
     unitsPerEm: font.unitsPerEm,
@@ -40,12 +41,78 @@ export function parseOutlineFont(bytes: ArrayBuffer, shapingFont?: () => Shaping
     glyphPath(ch: string | number, fontSizePx: number, penX: number, baselineY: number, style: GlyphPathStyle = {}) {
       const glyph = typeof ch === 'string' ? font.charToGlyph(ch) : ch < font.numGlyphs ? font.glyphs.get(ch) : null;
       if (!glyph) return null;
-      // opentype places glyphs by baseline origin (x, y) = (penX, baselineY).
-      const outline = glyph.getPath(penX, baselineY, fontSizePx).commands;
+      // opentype places glyphs by baseline origin (x, y) = (penX, baselineY),
+      // with a TrueType glyph where its coordinates put it.
+      const shift = bearingOf ? (bearingShift(glyph, bearingOf) * fontSizePx) / font.unitsPerEm : 0;
+      const outline = glyph.getPath(penX + shift, baselineY, fontSizePx).commands;
       const lean = slant + (style.slant ?? 0);
       return outlinePathData(lean === 0 ? outline : slantOutline(outline, lean, baselineY), style.closed);
     },
   };
+}
+
+/**
+ * How far right of where opentype.js puts a glyph's outline the browser draws it,
+ * in font units: the glyph's left side bearing (hmtx) less the left edge of its
+ * coordinates (glyf xMin), for TrueType outlines. Browsers and HarfBuzz place a
+ * TrueType glyph by its bearing, so that its outline starts that far right of
+ * the pen; opentype.js keeps the coordinates as stored. In most fonts the two
+ * are equal; in some they are not (Rahkshi Font's B by 1,275 units, Sarina's Y
+ * by 75). CFF outlines have no such bearing (see `parseOutlineFont`). 0 where
+ * the bearing is not known. (Reading `xMin` makes opentype.js read the glyph's
+ * outline, which it keeps.)
+ */
+function bearingShift(glyph: opentype.Glyph, bearingOf: (glyph: opentype.Glyph) => number | undefined): number {
+  const leftSideBearing = bearingOf(glyph);
+  const { xMin } = glyph;
+  if (leftSideBearing === undefined || xMin === undefined) return 0;
+  const shift = leftSideBearing - xMin;
+  return Number.isFinite(shift) ? shift : 0;
+}
+
+/**
+ * The left side bearing of a glyph of `font`, from its hmtx table.
+ *
+ * The table gives the first `numberOfHMetrics` glyphs an advance and a bearing
+ * each, and every glyph after them a bearing alone. opentype.js 2.0.0 reads only
+ * the first part, and gives each later glyph the last bearing of it
+ * (`parseHmtxTableAll`): Linefont's glyphs from 260 on all get -50, where the
+ * table says -55, -85, -99 and so on. Those are read here from `bytes`, the
+ * font's file. Where the file is not a bare TrueType file (WOFF, say), they are
+ * not known (undefined).
+ */
+function leftSideBearings(font: opentype.Font, bytes: ArrayBuffer): (glyph: opentype.Glyph) => number | undefined {
+  const numberOfHMetrics: unknown = font.tables.hhea?.numberOfHMetrics;
+  const metrics = typeof numberOfHMetrics === 'number' ? numberOfHMetrics : 0;
+  const trailing = trailingBearings(bytes, metrics);
+  return (glyph) => (glyph.index < metrics ? glyph.leftSideBearing : trailing?.(glyph.index - metrics));
+}
+
+/** TrueType's version tags for a bare font file: 1.0, and Apple's 'true'. */
+const TRUETYPE_VERSIONS = new Set([0x00010000, 0x74727565]);
+
+/**
+ * The bearings that follow the `metrics` full metrics in the hmtx table of the
+ * TrueType file `bytes`, by their place after them; null where there is no such
+ * table to read, and undefined past its end.
+ */
+function trailingBearings(bytes: ArrayBuffer, metrics: number): ((at: number) => number | undefined) | null {
+  const view = new DataView(bytes);
+  if (view.byteLength < 12 || !TRUETYPE_VERSIONS.has(view.getUint32(0))) return null;
+  const tables = view.getUint16(4);
+  for (let index = 0; index < tables; index += 1) {
+    const record = 12 + index * 16;
+    if (record + 16 > view.byteLength) return null;
+    if (view.getUint32(record) !== 0x686d7478) continue; // 'hmtx'
+    const offset = view.getUint32(record + 8);
+    const end = Math.min(view.byteLength, offset + view.getUint32(record + 12));
+    const start = offset + metrics * 4;
+    return (at) => {
+      const position = start + at * 2;
+      return position + 2 <= end ? view.getInt16(position) : undefined;
+    };
+  }
+  return null;
 }
 
 /**

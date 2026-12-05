@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
+import { setEscapeStackOpen } from '../../input/escapeStackOpen';
 import { isInsidePopover, lastPressed } from './useOutsidePress';
 import type { PopoverParts } from './useOutsidePress';
 
@@ -88,8 +89,11 @@ export function useEscapeStack(active: boolean, entry: EscapeEntry) {
       document.addEventListener('keydown', handleKeyDown, true);
     }
     stack.push(entryRef);
+    // Crop mode leaves Escape alone while the stack holds anything (input/escapeStackOpen.ts).
+    setEscapeStackOpen(true);
     return () => {
       stack.splice(stack.indexOf(entryRef), 1);
+      setEscapeStackOpen(stack.length > 0);
       if (stack.length === 0) {
         document.removeEventListener('keydown', handleKeyDown, true);
       }

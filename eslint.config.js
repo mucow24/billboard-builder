@@ -6,15 +6,15 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 
 // The layer table: each directory of src/editor, and the directories of
-// src/editor its files may import. Read as an order: color, generators,
-// document, geometry, core, state, fonts, persistence and text; then io; then
-// actions, which may import io (export, import, library previews) and which io
-// never imports; then rendering and ui side by side, never importing each
-// other, ui importing actions; then src/app, which may import everything.
-// actions never imports rendering: a rendering handle an action needs, such as
-// the stage the PNG export draws from, is passed to it as an argument. input
-// is a leaf that only rendering, ui and app use. Lint enforces it with the
-// zones built below, test files included.
+// src/editor its files may import. It is not an order: each directory has its
+// own list (io may not import core or state, for one). rendering and ui never
+// import each other; ui imports actions, which may import io (export, import,
+// library previews) and which io never imports. actions never imports
+// rendering: a rendering handle an action needs, such as the stage the PNG
+// export draws from, is passed to it as an argument. input is a leaf that only
+// rendering, ui and app use. src/app may import everything. Lint enforces it
+// with the zones built below, test files included; ARCHITECTURE.md's map shows
+// the same table (src/test/docs.test.ts checks it).
 export const layerTable = {
   color: [],
   generators: ['color'],
@@ -37,11 +37,7 @@ export const layerTable = {
 // step of docs/reviews/plan-to-a-2026-12-03.md that removes it. The lists may
 // only shrink: src/test/lintGuards.test.ts fails when an entry no longer
 // excuses an import, so the step that removes an import removes its entry.
-export const layerDebt = {
-  fonts: [
-    'ui/inspector/inspectorModel.ts', // TEMPORARY until B6: fontModel.test.ts reads the font list from ui.
-  ],
-};
+export const layerDebt = {};
 
 // The same for imports of src/app from src/editor, relative to src/app.
 export const appDebt = [];
@@ -52,34 +48,6 @@ export const pixiDebt = [];
 
 export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
 
-// Pixi's text: its text objects, their styles, metrics and layout helpers. Text
-// is drawn by the text rasteriser (src/editor/text/textRaster.ts) and shown as
-// a sprite (stage/items/PixiTextSprite.tsx), so nothing imports these, even where
-// Pixi may be imported. Their JSX elements are banned below as well.
-export const pixiTextNames = [
-  'AbstractBitmapFont',
-  'AbstractSplitText',
-  'AbstractText',
-  'BitmapFont',
-  'BitmapFontManager',
-  'BitmapText',
-  'CanvasTextGenerator',
-  'CanvasTextMetrics',
-  'DynamicBitmapFont',
-  'HTMLText',
-  'HTMLTextStyle',
-  'SplitBitmapText',
-  'SplitText',
-  'Text',
-  'TextStyle',
-  'fontStringFromTextStyle',
-  'measureHtmlText',
-  'measureTaggedText',
-  'parseTaggedText',
-  'textStyleToCSS',
-  'wordWrap',
-];
-
 // A listener on the document belongs to the popover hooks in
 // src/editor/ui/popover (step D4): one capture-phase pointerdown and focusin
 // close popovers from outside, one capture-phase keydown is the Escape stack.
@@ -89,7 +57,7 @@ export const pixiTextNames = [
 export const documentListenerDebt = [
   'src/app/useCanvasPersistence.ts', // Stays: visibilitychange is fired only at the document.
   'src/app/editorShortcuts.ts', // Stays: the canvas shortcuts' own listener, installed once (B6).
-  'src/editor/rendering/interaction/useCropSession.ts', // TEMPORARY until E8: useCropSession goes into the interaction machine.
+  'src/editor/rendering/interaction/useCanvasInteraction.ts', // Stays (decision D1 of PR 13b): crop mode's Escape, one capture-phase listener for the hook's life, must run before the canvas shortcuts' bubble-phase one (editorShortcuts.ts) so a consumed Escape stops the app's own.
   'src/editor/ui/inspector/useListReorder.ts', // Stays: Escape cancels a row drag, which is no popover.
   'src/editor/ui/useModalDialog.ts', // Stays: a modal dialog's Escape and focus, from outside the dialog too.
 ];
@@ -115,7 +83,7 @@ export const windowCaptureListenerDebt = [
   'src/editor/state/useHistoryInteraction.ts', // Stays: a slider or wheel drag ends its undo step wherever the pointer is let go, even where a handler stops the release.
   'src/editor/rendering/stage/testHarness/canvasTestApi.ts', // Stays, test only: mirrors held modifiers and buttons for the in-page test API, which only the test harness mounts (under __BB_TEST_HARNESS__).
   'src/editor/rendering/stage/testHarness/TestHarness.tsx', // Stays, test only: notes the node a press lands on before the scene handles it; mounted only under __BB_TEST_HARNESS__.
-  'src/editor/rendering/interaction/useCanvasInteractionSession.ts', // TEMPORARY until E8 (added 2026-12-04): a canvas gesture's release or lost release outside the canvas, which the gesture machine takes over.
+  'src/editor/rendering/interaction/useCanvasInteraction.ts', // Stays (decision D2 of PR 13b): the press counter (press.serial) must see a press before Pixi does, and the click the browser derives from the release that ended a gesture must be stopped before the control under it hears it (B37). Its pointer listeners are bubble-phase: nothing in src stops a pointermove, pointerup or pointercancel before the window.
 ];
 
 // The third argument as `true`, as `{ capture: true }`, or as `{ capture }`
@@ -132,9 +100,24 @@ const windowCaptureListenerBan = windowCaptureListenerSelectors.map((selector) =
 
 // A committed .only would silently skip every other test: Vitest's it.only
 // and describe.only, Playwright's test.only and test.describe.only alike.
-// A relative module mocked by a path string is not checked by anything, so
-// a stale path silently mocks nothing; written as import('./path'), the
-// path is type-checked. Packages may stay strings.
+// A module mocked by a string is not checked by anything, so a stale path
+// silently mocks nothing and the factory can return anything; written as
+// import('./path') or import('package'), the path is type-checked and each
+// fake is checked against the type of the real export it replaces, though a
+// factory that spreads importOriginal() still lets an extra, misspelt key
+// through. Pixi and the persistence modules are not mocked, outside the files
+// listed below; a test inside src/editor/persistence that mocks a sibling
+// module ('./x') is not caught, and no test does that today.
+const viMockCall = "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock)$/]";
+const mockedModule = (pattern) => `${viMockCall}:matches([arguments.0.value=${pattern}], [arguments.0.source.value=${pattern}])`;
+const pixiMockBan = {
+  selector: mockedModule('/^(pixi\\.js|pixi-filters|@pixi\\/react)$/'),
+  message: 'Do not mock Pixi: a test of a mock proves nothing about the stage. See pixiMockFiles in eslint.config.js.',
+};
+const persistenceMockBan = {
+  selector: mockedModule('/(^|\\/)persistence\\//'),
+  message: 'Do not mock the persistence modules: test storage on fake-indexeddb (src/test/fakeIndexedDb.ts).',
+};
 const testHygieneSyntax = [
   {
     selector: "CallExpression[callee.property.name='only']",
@@ -142,18 +125,34 @@ const testHygieneSyntax = [
   },
   {
     selector:
-      "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.value=/^\\./]",
-    message: "Mock a relative module as vi.mock(import('./path')), so a stale path fails the type-check.",
+      "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock)$/][arguments.0.type='Literal']",
+    message: "Mock a module as vi.mock(import('./path')) or vi.mock(import('package')), so the path and the mock's exports are type-checked.",
   },
+  pixiMockBan,
+  persistenceMockBan,
 ];
 
-// Pixi's text elements in JSX (see pixiTextNames): banned beside the test
-// hygiene rules, in every block that spreads them.
-const pixiTextSyntax = [
-  {
-    selector: 'JSXOpeningElement[name.name=/^pixi(Text|BitmapText|HTMLText|SplitText|SplitBitmapText)$/]',
-    message: 'Text is drawn by the text rasteriser and shown by PixiTextSprite, never by a Pixi text.',
-  },
+// The files that may mock Pixi, relative to the repository root, each faking
+// one collaborator that needs WebGL. The list may only shrink:
+// lintGuards.test.ts fails when a listed file mocks Pixi no more.
+export const pixiMockFiles = [
+  'src/editor/rendering/stage/filters/downsampledDropShadowFilter.test.ts', // Stays: fakes the texture pool and the stock drop shadow, to count the passes the filter borrows.
+  'src/editor/rendering/stage/filters/useFocusVeil.test.tsx', // Stays: fakes Container and Rectangle, to follow the veil's hole and fade.
+  'src/test/setup.ts', // Stays: every test file gets the real @pixi/react with a stub Application.
+];
+const testFilePattern = /\.test\.tsx?$/;
+
+// A known limit, not a plan (the planning session, PR 13c): these 6 test
+// files still mock persistence modules, 12 vi.mock calls in all, where the
+// rest of the suite tests storage on fake-indexeddb. The ban holds every other
+// file. The list may only shrink, as above.
+export const persistenceMockDebt = [
+  'src/app/useEditorServices.test.tsx', // 3 mocks: the canvas, favourites and uploaded-font services.
+  'src/app/useEditorServices.missingFonts.test.tsx', // 3 mocks, as above.
+  'src/app/useEditorServices.unreadable.test.tsx', // 3 mocks, as above.
+  'src/app/useSetAside.test.ts', // 1 mock: setAsideStore.
+  'src/editor/actions/fontActions.test.ts', // 1 mock: uploadedFontPersistenceService.
+  'src/editor/actions/uploadedFontPersistence.test.ts', // 1 mock: uploadedFontPersistenceService.
 ];
 
 // File size limits in lines of code, blank lines and comments not counted.
@@ -163,6 +162,8 @@ const testFiles = ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.mjs'];
 export const sizeLimits = [
   { files: ['src/editor/ui/**/*.{ts,tsx}'], ignores: testFiles, max: 300 },
   { files: ['src/editor/rendering/stage/**/*.{ts,tsx}'], ignores: testFiles, max: 500 },
+  // PR 13b's 5.1: the gesture machine and the geometry it reads (call 8).
+  { files: ['src/editor/rendering/interaction/**/*.{ts,tsx}', 'src/editor/geometry/**/*.{ts,tsx}'], ignores: testFiles, max: 600 },
   { files: testFiles, max: 1200 },
 ];
 
@@ -171,25 +172,21 @@ export const sizeLimits = [
 // splits or deletes it. The list may only shrink: src/test/lintGuards.test.ts
 // fails when a listed file no longer exceeds its limit, so the step that
 // brings a file under removes its entry.
-export const sizeDebt = [
-  'src/editor/ui/GoogleFontImportDialog.tsx', // 361 of 300. TEMPORARY until 5.3: D6 moved three components out; the dialog itself needs a real split.
-  'src/editor/rendering/interaction/useCanvasInteractionSession.test.tsx', // 3,278 of 1,200. TEMPORARY until E9.
-  'src/editor/rendering/interaction/interactionGeometry.test.ts', // 1,213 of 1,200. TEMPORARY until 5.3: 5.1 splits the file it tests.
-];
+export const sizeDebt = [];
 
 // The directories where no parameter, destructured field or member is
 // optional or defaulted, each from the step of the plan to A that created or
-// rewrote it: geometry and the stage's overlays from E4 (the files E4 wrote: the
-// overlays 4.1 moved in beside them come under it when S4 rewrites them); crop mode's geometry
-// from E5, which moved snapping into geometry and rewrote crop's snapping, until
-// the rule covers the whole of interaction/.
+// rewrote it: geometry and the stage's overlays from E4 (the whole overlays
+// folder since PR 13b's 5.3, which found hoverOutline.ts and
+// overlayGeometry.ts already compliant, D6); the
+// whole of interaction/, tests included, from PR 13b's 5.1 (the gesture
+// machine's files from the commits that created them, E6 to 4.5); and the
+// table tests' press helpers in src/test.
 export const requiredParameterDirectories = [
   'src/editor/geometry/**/*.{ts,tsx}',
-  'src/editor/rendering/stage/overlays/{InteractiveHandle.tsx,TransformBoxOverlay.tsx,overlayStyle.ts}',
-  'src/editor/rendering/interaction/imageCropGeometry.ts',
-  // E6 onwards: each new file of the gesture machine, from the commit that creates it.
-  'src/editor/rendering/interaction/modifiers.ts',
-  'src/editor/rendering/interaction/cropDrag.ts',
+  'src/editor/rendering/stage/overlays/**/*.{ts,tsx}',
+  'src/editor/rendering/interaction/**/*.{ts,tsx}',
+  'src/test/{gestureTable,scenePress}.ts',
 ];
 
 const requiredParameterMessage =
@@ -267,6 +264,8 @@ export default tseslint.config(
       'tmp',
       // Spike records, frozen as they were measured: in no tsconfig, not checked.
       'docs/spikes/**',
+      // The A6 proof's plug-in, kept with its superseded record (the text rasteriser is gone).
+      'docs/reviews/a6-proof/**',
     ],
   },
   {
@@ -296,8 +295,8 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      // useCanvasTexture takes a callback and its deps as useMemo does.
-      'react-hooks/exhaustive-deps': ['warn', { additionalHooks: '^useCanvasTexture$' }],
+      // useCanvasTexture, useCanvasImage and useOwned take a callback and its deps as useMemo does.
+      'react-hooks/exhaustive-deps': ['warn', { additionalHooks: '^(useCanvasTexture|useCanvasImage|useOwned)$' }],
       'react-refresh/only-export-components': [
         'warn',
         { allowConstantExport: true },
@@ -332,7 +331,7 @@ export default tseslint.config(
   {
     files: ['src/**/*.{ts,tsx}', 'e2e/**/*.ts', 'scripts/**/*.test.mjs'],
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax],
     },
   },
   {
@@ -342,20 +341,20 @@ export default tseslint.config(
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/**/*.test.{ts,tsx}', 'src/editor/ui/popover/**', ...documentListenerDebt, ...windowCaptureListenerDebt],
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...documentListenerBan, ...windowCaptureListenerBan],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...documentListenerBan, ...windowCaptureListenerBan],
     },
   },
   {
     // A file allowed one kind of listener is still held to the other ban.
     files: documentListenerDebt.filter((path) => !windowCaptureListenerDebt.includes(path)),
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...windowCaptureListenerBan],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...windowCaptureListenerBan],
     },
   },
   {
     files: windowCaptureListenerDebt.filter((path) => !documentListenerDebt.includes(path)),
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...documentListenerBan],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...documentListenerBan],
     },
   },
   {
@@ -366,23 +365,61 @@ export default tseslint.config(
     // above: the test hygiene, and for files that are not tests the
     // document-listener and window-capture bans.
     files: requiredParameterDirectories,
-    ignores: ['src/**/*.test.{ts,tsx}'],
+    ignores: ['src/**/*.test.{ts,tsx}', ...documentListenerDebt, ...windowCaptureListenerDebt],
     rules: {
       'no-restricted-syntax': [
         'error',
         ...testHygieneSyntax,
-        ...pixiTextSyntax,
         ...documentListenerBan,
         ...windowCaptureListenerBan,
         ...requiredParameterGuards,
       ],
     },
   },
+  // A file of the two listener lists under the rule (4.5's hook) keeps the
+  // ban its entries do not excuse: each block matches a listed path only
+  // where it lies under one of the rule's globs (an inner list means all).
+  ...[
+    { paths: documentListenerDebt.filter((path) => !windowCaptureListenerDebt.includes(path)), bans: windowCaptureListenerBan },
+    { paths: windowCaptureListenerDebt.filter((path) => !documentListenerDebt.includes(path)), bans: documentListenerBan },
+    { paths: documentListenerDebt.filter((path) => windowCaptureListenerDebt.includes(path)), bans: [] },
+  ].filter(({ paths }) => paths.length > 0).map(({ paths, bans }) => ({
+    files: paths.flatMap((path) => requiredParameterDirectories.map((directory) => [directory, path])),
+    rules: {
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...bans, ...requiredParameterGuards],
+    },
+  })),
   {
     // The tests in those directories: an inner list of globs means all of them.
     files: requiredParameterDirectories.map((directory) => [directory, 'src/**/*.test.{ts,tsx}']),
     rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...pixiTextSyntax, ...requiredParameterGuards],
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...requiredParameterGuards],
+    },
+  },
+  {
+    // The files that may mock Pixi, or still mock persistence, keep the rest
+    // of the test hygiene. None of them is in a directory of the
+    // required-parameter rule; the one that is not a test keeps the listener bans.
+    files: pixiMockFiles,
+    rules: {
+      'no-restricted-syntax': ['error', ...testHygieneSyntax.filter((rule) => rule !== pixiMockBan)],
+    },
+  },
+  {
+    files: pixiMockFiles.filter((path) => !testFilePattern.test(path)),
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...testHygieneSyntax.filter((rule) => rule !== pixiMockBan),
+        ...documentListenerBan,
+        ...windowCaptureListenerBan,
+      ],
+    },
+  },
+  {
+    files: persistenceMockDebt,
+    rules: {
+      'no-restricted-syntax': ['error', ...testHygieneSyntax.filter((rule) => rule !== persistenceMockBan)],
     },
   },
   {
@@ -464,24 +501,6 @@ export default tseslint.config(
             name,
             message: 'Only src/editor/rendering/stage may import Pixi.',
           })),
-        },
-      ],
-    },
-  },
-  {
-    // Where Pixi may be imported, its text may not (see pixiTextNames).
-    files: ['src/editor/rendering/stage/**', ...pixiDebt],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          paths: [
-            {
-              name: 'pixi.js',
-              importNames: pixiTextNames,
-              message: 'Text is drawn by the text rasteriser (text/textRaster.ts) and shown by PixiTextSprite, never by Pixi.',
-            },
-          ],
         },
       ],
     },

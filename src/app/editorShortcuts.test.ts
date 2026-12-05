@@ -17,6 +17,7 @@ import { createGroupNode, DUPLICATE_ITEM_OFFSET, getNodeById } from '../editor/d
 import { useEditorStore } from '../editor/state/store';
 import { installEditorShortcuts, type EditorShortcutOptions } from './editorShortcuts';
 import { TOOL_HOTKEYS } from '../editor/core/toolHotkeys';
+import { PASTED_SVG_FILE_NAME } from '../editor/io/images';
 import { makeClipboardData, makeClipboardItem } from '../test/clipboard';
 import { resetEditorStore } from '../test/editorStore';
 
@@ -189,6 +190,77 @@ describe('installEditorShortcuts', () => {
     expect(harness.dispatch).not.toHaveBeenCalled();
   });
 
+  describe('SVG markup pasted as text', () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>';
+
+    it('imports the markup as an .svg file', async () => {
+      const harness = createShortcutHarness();
+      install(harness.args);
+
+      const wasUnhandled = dispatchPaste(
+        document.body,
+        makeClipboardData({ initialData: { 'text/plain': svg } })
+      );
+
+      expect(wasUnhandled).toBe(false);
+      expect(harness.onPasteImageFile).toHaveBeenCalledOnce();
+      const file = vi.mocked(harness.onPasteImageFile).mock.calls[0][0];
+      expect([file.name, file.type, await file.text()]).toEqual([PASTED_SVG_FILE_NAME, 'image/svg+xml', svg]);
+      expect(harness.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('takes the markup over a bitmap of it pasted alongside', () => {
+      const harness = createShortcutHarness();
+      const bitmap = new File(['image'], 'clipboard.png', { type: 'image/png' });
+      install(harness.args);
+
+      dispatchPaste(
+        document.body,
+        makeClipboardData({ initialData: { 'text/plain': svg }, items: [makeClipboardItem(bitmap)] })
+      );
+
+      expect(vi.mocked(harness.onPasteImageFile).mock.calls[0][0].name).toBe(PASTED_SVG_FILE_NAME);
+    });
+
+    it('gives way to the app clipboard payload', () => {
+      const harness = createShortcutHarness();
+      const clipboardData = makeClipboardData({ initialData: { 'text/plain': svg } });
+      writeSelectionToClipboardData(clipboardData, [createRectangleItem({ x: 10, y: 20 })]);
+      install(harness.args);
+
+      dispatchPaste(document.body, clipboardData);
+
+      expect(harness.onPasteImageFile).not.toHaveBeenCalled();
+      expect(harness.dispatch).toHaveBeenCalledOnce();
+    });
+
+    it('is left to a text field it is pasted into', () => {
+      const harness = createShortcutHarness();
+      install(harness.args);
+      const input = document.createElement('input');
+      document.body.appendChild(input);
+
+      const wasUnhandled = dispatchPaste(input, makeClipboardData({ initialData: { 'text/plain': svg } }));
+
+      expect(wasUnhandled).toBe(true);
+      expect(harness.onPasteImageFile).not.toHaveBeenCalled();
+      input.remove();
+    });
+
+    it('leaves other text alone', () => {
+      const harness = createShortcutHarness();
+      install(harness.args);
+
+      const wasUnhandled = dispatchPaste(
+        document.body,
+        makeClipboardData({ initialData: { 'text/plain': 'Grand opening' } })
+      );
+
+      expect(wasUnhandled).toBe(true);
+      expect(harness.onPasteImageFile).not.toHaveBeenCalled();
+    });
+  });
+
   it('prefers the app clipboard payload over an image file when both are present', () => {
     const copiedItem = createRectangleItem({ x: 10, y: 20 });
     const imageFile = new File(['image'], 'clipboard.png', { type: 'image/png' });
@@ -298,6 +370,38 @@ describe('installEditorShortcuts', () => {
       dispatchPaste(document.body, clipboardData);
       expect(kinds()).toEqual(['rectangle', 'text']);
     });
+  });
+
+  it('pastes copies of locked items unlocked, down to the items inside a group', () => {
+    const lockedRectangle = createRectangleItem({ id: 'locked-rectangle', locked: true });
+    const lockedChild = createTextItem({ id: 'locked-child', locked: true });
+    const unlockedChild = createRectangleItem({ id: 'unlocked-child' });
+    const lockedGroup = { ...createGroupNode([lockedChild, unlockedChild]), id: 'locked-group', locked: true };
+    resetEditorStore({
+      document: { ...createDefaultProjectDocument(), nodes: [lockedRectangle, lockedGroup] },
+      session: { selectedNodeIds: [lockedRectangle.id, lockedGroup.id] },
+    });
+    install(createShortcutArgs());
+    const clipboardData = makeClipboardData();
+
+    dispatchCopy(document.body, clipboardData);
+    dispatchPaste(document.body, clipboardData);
+
+    const { editor } = useEditorStore.getState();
+    const [rectangle, group, pastedRectangle, pastedGroup] = editor.document.nodes;
+    expect([rectangle!.locked, group!.locked]).toEqual([true, true]);
+    expect(editor.session.selectedNodeIds).toEqual([pastedRectangle!.id, pastedGroup!.id]);
+    expect(pastedRectangle).toMatchObject({ kind: 'rectangle', locked: false });
+    expect(pastedGroup).toMatchObject({
+      kind: 'group',
+      locked: false,
+      children: [
+        expect.objectContaining({ kind: 'text', locked: false }),
+        expect.objectContaining({ kind: 'rectangle', locked: false }),
+      ],
+    });
+    // The originals inside the copied group keep their locks.
+    expect(getNodeById(editor.document.nodes, lockedChild.id)?.locked).toBe(true);
   });
 
   describe('pasting text into the real store', () => {

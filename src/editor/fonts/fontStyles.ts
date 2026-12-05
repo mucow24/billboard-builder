@@ -117,7 +117,7 @@ export function getRenderableCombinedFontStyle(item: TextCanvasItem): CombinedFo
 /**
  * The canvas `font` that `item` is drawn with: its renderable style, its size,
  * and the family it is drawn in (`getDrawnFontItem`) followed by the emoji
- * fallback (see `textFontFamilies`), the same font the text rasteriser draws it with.
+ * fallback (see `textFontFamilies`), the same font Pixi draws it with.
  */
 export function getRenderableCanvasFontDeclaration(item: TextCanvasItem): string {
   const drawn = getDrawnFontItem(item);
