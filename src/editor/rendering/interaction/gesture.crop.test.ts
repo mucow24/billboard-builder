@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createImageItem, createRectangleItem } from '../../document/documentDefaults';
 import type { ImageCanvasItem } from '../../document/documentTypes';
+import type { ResizeHandle } from '../../geometry/handles';
 import type { Point } from '../../geometry/transform2d';
 import {
   cancel,
@@ -10,6 +11,11 @@ import {
   doubleClick,
   effectsOf,
   escape,
+  GOLDEN_VARIANTS,
+  goldenDocOf,
+  goldenGesture,
+  goldenImage,
+  goldenResultOf,
   last,
   LEFT_PRESS,
   move,
@@ -350,5 +356,61 @@ describe('step: crop mode, entered by a double-click', () => {
     expect(last(results).state.gesture).toEqual({ kind: 'idle' });
     expect(cropOf(last(results).state).previewItem).toEqual(before);
     expect(effectsOf(results).flat()).toEqual([]);
+  });
+});
+
+// Rows of the deleted golden table (gestureGolden/crop.json at 8e2c9434^),
+// each titled with its recorded label: its image, cropped to 200 by 150 from
+// a 300 by 225 picture and turned 0 or 90 degrees, in crop mode among its
+// siblings on its stage; a press 2, -1 off a frame handle (by 23, 17) or a
+// picture handle (by 37, 23), or 50, 40 into the frame for a pan (by 17, 9);
+// and the commit and guides it recorded (a turned item's guides are in its
+// own frame). The snap distance is 8 screen pixels at every zoom; Ctrl turns
+// snapping off.
+describe('step: the golden table\'s recorded crop drags', () => {
+  const V = (position: number) => ({ orientation: 'vertical', position });
+  const H = (position: number) => ({ orientation: 'horizontal', position });
+  type Box = { x: number; y: number; width: number; height: number };
+  const rows: Array<[string, string, string, Box & { rotation: number }, Box, Box & { rotation: number }, object[]]> = [
+    ['crop-resize | r0 | bottom-right | z0.28', 'frame bottom-right', 'z0.28', { x: 300, y: 300, width: 223, height: 180, rotation: 0 }, { x: 53.333333333, y: 40, width: 297.333333333, height: 240 }, { x: -40, y: -30, width: 300, height: 225, rotation: 0 }, [H(480)]],
+    ['crop-resize | r0 | bottom-right | z1', 'frame bottom-right', 'z1', { x: 300, y: 300, width: 223, height: 167, rotation: 0 }, { x: 53.333333333, y: 40, width: 297.333333333, height: 222.666666667 }, { x: -40, y: -30, width: 300, height: 225, rotation: 0 }, []],
+    ['crop-resize | r90 | top-left | z1', 'frame top-left', 'z1', { x: 330, y: 317, width: 183, height: 180, rotation: 90 }, { x: 76, y: 0, width: 244, height: 240 }, { x: -57, y: 0, width: 300, height: 225, rotation: 0 },
+      [{ ...H(-30), frame: { origin: { x: 300, y: 300 }, rotation: 90 } }]],
+    ['crop-resize | r90 | top-left | z8', 'frame top-left', 'z8', { x: 323, y: 317, width: 183, height: 173, rotation: 90 }, { x: 76, y: 9.333333333, width: 244, height: 230.666666667 }, { x: -57, y: -7, width: 300, height: 225, rotation: 0 }, []],
+    ['crop-pan | r0 | z0.28 | a', 'pan', 'z0.28', { x: 300, y: 300, width: 200, height: 150, rotation: 0 }, { x: 40, y: 16.666666667, width: 266.666666667, height: 200 }, { x: -30, y: -12.5, width: 300, height: 225, rotation: 0 }, [V(420), H(400)]],
+    ['crop-pan | r0 | z1 | a', 'pan', 'z1', { x: 300, y: 300, width: 200, height: 150, rotation: 0 }, { x: 40, y: 28, width: 266.666666667, height: 200 }, { x: -30, y: -21, width: 300, height: 225, rotation: 0 }, [V(420)]],
+    ['crop-pan | r0 | z8 | a', 'pan', 'z8', { x: 300, y: 300, width: 200, height: 150, rotation: 0 }, { x: 30.666666667, y: 28, width: 266.666666667, height: 200 }, { x: -23, y: -21, width: 300, height: 225, rotation: 0 }, []],
+    ['crop-full-resize | r0 | middle-right | z1', 'picture middle-right', 'z1', { x: 300, y: 300, width: 200, height: 150, rotation: 0 },
+      { x: 47.058823529, y: 52.941176471, width: 235.294117647, height: 176.470588235 }, { x: -40, y: -45, width: 340, height: 255, rotation: 0 }, [V(600)]],
+    ['crop-full-resize | r0 | middle-right | ctrl z1', 'picture middle-right', 'ctrl z1', { x: 300, y: 300, width: 200, height: 150, rotation: 0 },
+      { x: 47.477744807, y: 52.077151335, width: 237.388724036, height: 178.041543027 }, { x: -40, y: -43.875, width: 337, height: 252.75, rotation: 0 }, []],
+    ['crop-full-resize | r0 | middle-right | z8', 'picture middle-right', 'z8', { x: 300, y: 300, width: 200, height: 150, rotation: 0 },
+      { x: 47.477744807, y: 52.077151335, width: 237.388724036, height: 178.041543027 }, { x: -40, y: -43.875, width: 337, height: 252.75, rotation: 0 }, []],
+    ['crop-full-resize | r90 | middle-right | z0.28', 'picture middle-right', 'z0.28', { x: 300, y: 300, width: 200, height: 150, rotation: 90 },
+      { x: 53.333333333, y: 40, width: 266.666666667, height: 200 }, { x: -40, y: -30, width: 300, height: 225, rotation: 0 }, [H(560)]],
+    ['crop-full-resize | r90 | middle-right | z1', 'picture middle-right', 'z1', { x: 300, y: 300, width: 200, height: 150, rotation: 90 },
+      { x: 49.535603715, y: 47.832817337, width: 247.678018576, height: 185.758513932 }, { x: -40, y: -38.625, width: 323, height: 242.25, rotation: 0 }, []],
+  ];
+
+  it.each(rows)('%s', (label, part, variant, frame, crop, sourceTransform, guides) => {
+    const rotation = label.includes('| r90 |') ? 90 : 0;
+    const image = buildImagePreviewItem(goldenImage(`crop r${rotation}`, true, rotation), { x: -40, y: -30, width: 300, height: 225, rotation: 0 });
+    const { zoom, mods } = GOLDEN_VARIANTS[variant];
+    const ctx = ctxOf(goldenDocOf([image]), [image.id], zoom, 'select');
+    const from: GestureState = { ...IDLE_STATE, crop: startCropMode(image) };
+    const [kind, handle] = part.split(' ') as [string, ResizeHandle];
+    const handleOf = (item: ImageCanvasItem) => ({ x: getShapeHandlePoints(item)[handle].x + 2, y: getShapeHandlePoints(item)[handle].y - 1 });
+    let gesture: [PressTarget, Point, Point];
+    if (kind === 'pan') {
+      const corner = getShapeHandlePoints(image)['top-left'];
+      gesture = [{ kind: 'crop-image' }, { x: corner.x + 50, y: corner.y + 40 }, { x: 17, y: 9 }];
+    } else if (kind === 'frame') {
+      gesture = [{ kind: 'crop-frame-handle', handle }, handleOf(image), { x: 23, y: 17 }];
+    } else {
+      gesture = [{ kind: 'crop-image-handle', handle }, handleOf(startCropMode(image).fullImageItem), { x: 37, y: 23 }];
+    }
+    const result = goldenResultOf(playPure(ctx, goldenGesture(ctx, ...gesture, mods), from));
+    expect(result.guides).toEqual(guides);
+    expect(result.effects).toEqual([{ kind: 'update-item', itemId: image.id, changes: { ...frame, crop, sourceTransform, scaleX: 1, scaleY: 1 } }]);
   });
 });
