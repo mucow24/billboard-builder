@@ -130,6 +130,7 @@ Accepted by the planning session; one line of reason each. Each has its row.
 - (3a) An item press with Space held while a session is under way goes to the item: a mouse cannot make it, as a second button sends no `pointerdown`.
 - (3b) The grabbing cursor on `document.body` is set at the pan's first render, not in the press handler: the same frame the pan first moves the canvas; commit 4 checks it is there on the pan's first rendered frame and reset at every end, cancel included.
 - (3b) A release over a DOM overlay inside the canvas's rect (the HUD) is placed at the pointer's fractions, not floored: under 1 CSS px, and the fractional-coordinates declared commit drops every floor anyway (named again in its reasoning).
+  Superseded by the fractional-coordinates declared commit (`063440f`), which places every release at the pointer's fractions: no longer a difference of its own.
 - (5) A crop drag's guides draw in the render of the move that made them, not a frame later: guides now come from the drawn state, so they show with the preview they belong to.
 
 ### E9: the hook test ported to table tests of `step`
