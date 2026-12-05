@@ -1,8 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 
-import type { CanvasItem } from '../document/documentTypes';
+import type { GestureEffect } from './interaction/gestureTypes';
 import type { StageHandle } from './interaction/stageTypes';
-import { useCanvasInteractionSession } from './interaction/useCanvasInteractionSession';
+import { useCanvasInteraction } from './interaction/useCanvasInteraction';
 import { PixiCanvasScene } from './stage/PixiCanvasScene';
 import { CanvasViewportHud } from './stage/viewport/CanvasViewportHud';
 import { buildStageDerivedState } from './stage/stageDerived';
@@ -67,27 +67,6 @@ export function CanvasStage({
   const setSelectedPolygonVertex = useEditorStore((s) => s.setSelectedPolygonVertex);
   const setCanvasGestureActive = useEditorStore((s) => s.setCanvasGestureActive);
 
-  const onUpdateItem = useCallback(
-    (itemId: string, changes: Partial<CanvasItem>) => {
-      dispatch({ type: 'update_node', itemId, changes });
-    },
-    [dispatch],
-  );
-
-  const onAddItem = useCallback(
-    (item: CanvasItem) => {
-      dispatch({ type: 'insert_nodes', nodes: [item] });
-    },
-    [dispatch],
-  );
-
-  const onSelectNodes = useCallback(
-    (nodeIds: string[]) => {
-      dispatch({ type: 'select_nodes', nodeIds });
-    },
-    [dispatch],
-  );
-
   const [rendererReady, setRendererReady] = useState(false);
 
   // The item under the pointer, as the item layer reports it. It changes only
@@ -117,27 +96,60 @@ export function CanvasStage({
     fitObstructionRefs,
   });
 
-  const { press, view } = useCanvasInteractionSession({
-    activeTool,
+  // The gesture machine's effects, each the store's or the viewport's own
+  // action. The hook calls the newest one.
+  const { setPan, zoomStepAround, zoomToViewportBox } = viewportState;
+  const run = useCallback(
+    (effect: GestureEffect) => {
+      switch (effect.kind) {
+        case 'select':
+          selectSingleNode(effect.nodeId ?? undefined);
+          return;
+        case 'select-exactly':
+          dispatch({ type: 'select_nodes', nodeIds: effect.nodeIds });
+          return;
+        case 'toggle-select':
+          toggleSelectedNode(effect.nodeId);
+          return;
+        case 'select-vertex':
+          setSelectedPolygonVertex(effect.selection);
+          return;
+        case 'update-item':
+          dispatch({ type: 'update_node', itemId: effect.itemId, changes: effect.changes });
+          return;
+        case 'update-items':
+          updateSelectedItems(effect.updates);
+          return;
+        case 'add-item':
+          dispatch({ type: 'insert_nodes', nodes: [effect.item] });
+          return;
+        case 'set-tool':
+          setActiveTool(effect.tool);
+          return;
+        case 'set-pan':
+          setPan(effect.pan);
+          return;
+        case 'zoom-step':
+          zoomStepAround(effect.around, effect.zoomOut);
+          return;
+        case 'zoom-to-box':
+          zoomToViewportBox(effect.box);
+          return;
+      }
+    },
+    [dispatch, selectSingleNode, setActiveTool, setPan, setSelectedPolygonVertex, toggleSelectedNode, updateSelectedItems, zoomStepAround, zoomToViewportBox],
+  );
+
+  const { press, view } = useCanvasInteraction({
+    tool: activeTool,
     document,
     documentId,
     selectedNodeIds,
-    onSelectNode: selectSingleNode,
-    onSelectNodes,
-    onToggleSelectNode: toggleSelectedNode,
-    onUpdateItem,
-    onUpdateItems: updateSelectedItems,
-    onAddItem,
-    onSetActiveTool: setActiveTool,
-    onSelectPolygonVertex: setSelectedPolygonVertex,
-    stageRef: stageRef,
-    viewport: viewportState.viewport,
     spaceHeld: viewportState.spacebarHeld,
     altHeld: viewportState.altHeld,
-    viewportSize: viewportState.viewportSize,
-    onSetPan: viewportState.setPan,
-    onZoomStep: viewportState.zoomStepAround,
-    onZoomToBox: viewportState.zoomToViewportBox,
+    viewport: { zoom: viewportState.zoom, pan: viewportState.pan, size: viewportState.viewportSize },
+    stageRef,
+    run,
   });
 
   const {

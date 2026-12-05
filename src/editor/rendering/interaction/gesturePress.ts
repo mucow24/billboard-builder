@@ -41,7 +41,7 @@ import { getItemAABB } from './selectionGeometry';
  * The press decisions of the gesture machine (docs/reviews/e6-gesture-machine-types.md,
  * E8c): what a press on the canvas, an item, a handle or crop mode's frame
  * starts, and what an item's double-click does. Each is today's press handler
- * of useCanvasInteractionSession.ts transliterated, its checks in the order
+ * of useCanvasInteraction.ts transliterated, its checks in the order
  * they were made (lock, generator, covered selection, shift, crop). Every hit
  * test reads the items as drawn, crop mode's preview included
  * (renderedItemsOf). The items come from the context by id.

@@ -349,10 +349,9 @@ export function useCanvasTestApi({
         }),
       );
       // Real browsers fire BOTH pointer and mouse events for mouse input.
-      // Some editor handlers (window-level mousemove fallback for crop
-      // sessions, the document.addEventListener('mousemove')-style mirror,
-      // etc.) listen on the mouse track only — without this dispatch, those
-      // handlers never see the gesture.
+      // The interaction hook hears only the pointer track (its one event
+      // source, 4.5), but this API's own button mirror (`onMouseButton`
+      // below) reads the mouse track, so the copies stay.
       const mouseType: Record<string, string> = {
         pointerdown: 'mousedown',
         pointermove: 'mousemove',
@@ -365,7 +364,7 @@ export function useCanvasTestApi({
 
     // Yield to the event loop between dispatched events so React can commit
     // state changes triggered by the previous event before the next fires.
-    // Specifically: handlers like `useCanvasInteractionSession`'s window
+    // Specifically: handlers like `useCanvasInteraction`'s window
     // mousemove listener are added by a `useEffect` that depends on session
     // state.  React schedules effect callbacks via `MessageChannel` postMessage
     // (a macrotask), so we need to yield past that — a `setTimeout(0)` queues

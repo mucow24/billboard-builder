@@ -224,6 +224,23 @@ describe('lint guards', { timeout: 60_000 }, () => {
     expect(await count('src/editor/document/documentNormalizer.ts')).toBe(0);
   });
 
+  // 4.5's hook is under the rule and in both listener lists (D1, D2): the
+  // rule's block honours the lists, and a file under it in neither keeps both bans.
+  it('holds a file under the required-parameter rule to the listener bans its list entries do not excuse', async () => {
+    const code = [
+      'export function optional(x?: number) { return x; }',
+      "window.addEventListener('pointerup', () => {}, true);",
+      "document.addEventListener('keydown', () => {});",
+      '',
+    ].join('\n');
+    const count = async (filePath: string) =>
+      (await ruleIdsFor(code, filePath)).filter((ruleId) => ruleId === 'no-restricted-syntax').length;
+    expect(await count('src/editor/rendering/interaction/useCanvasInteraction.ts')).toBe(1);
+    expect(await count('src/editor/rendering/interaction/gestureMachine.ts')).toBe(3);
+    // Listed, but not under the rule: the listener its entry excuses, and nothing else.
+    expect(await count('src/editor/input/pointerFocus.ts')).toBe(1);
+  });
+
   // Blank lines and comments do not count, so a file of exactly the limit
   // passes with one of each added, and one more line of code fails.
   it.each([

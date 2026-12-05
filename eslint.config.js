@@ -59,7 +59,7 @@ export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
 export const documentListenerDebt = [
   'src/app/useCanvasPersistence.ts', // Stays: visibilitychange is fired only at the document.
   'src/app/editorShortcuts.ts', // Stays: the canvas shortcuts' own listener, installed once (B6).
-  'src/editor/rendering/interaction/useCanvasInteractionSession.ts', // Stays (decision D1 of PR 13b): crop mode's Escape, one capture-phase listener for the hook's life, must run before the canvas shortcuts' bubble-phase one (editorShortcuts.ts) so a consumed Escape stops the app's own.
+  'src/editor/rendering/interaction/useCanvasInteraction.ts', // Stays (decision D1 of PR 13b): crop mode's Escape, one capture-phase listener for the hook's life, must run before the canvas shortcuts' bubble-phase one (editorShortcuts.ts) so a consumed Escape stops the app's own.
   'src/editor/ui/inspector/useListReorder.ts', // Stays: Escape cancels a row drag, which is no popover.
   'src/editor/ui/useModalDialog.ts', // Stays: a modal dialog's Escape and focus, from outside the dialog too.
 ];
@@ -85,7 +85,7 @@ export const windowCaptureListenerDebt = [
   'src/editor/state/useHistoryInteraction.ts', // Stays: a slider or wheel drag ends its undo step wherever the pointer is let go, even where a handler stops the release.
   'src/editor/rendering/stage/testHarness/canvasTestApi.ts', // Stays, test only: mirrors held modifiers and buttons for the in-page test API, which only the test harness mounts (under __BB_TEST_HARNESS__).
   'src/editor/rendering/stage/testHarness/TestHarness.tsx', // Stays, test only: notes the node a press lands on before the scene handles it; mounted only under __BB_TEST_HARNESS__.
-  'src/editor/rendering/interaction/useCanvasInteractionSession.ts', // Stays (decision D2 of PR 13b): the press counter (press.serial) must see a press before Pixi does. Its pointer listeners are bubble-phase: nothing in src stops a pointermove, pointerup or pointercancel before the window.
+  'src/editor/rendering/interaction/useCanvasInteraction.ts', // Stays (decision D2 of PR 13b): the press counter (press.serial) must see a press before Pixi does. Its pointer listeners are bubble-phase: nothing in src stops a pointermove, pointerup or pointercancel before the window.
 ];
 
 // The third argument as `true`, as `{ capture: true }`, or as `{ capture }`
@@ -189,7 +189,7 @@ export const requiredParameterDirectories = [
   // E6 onwards: each new file of the gesture machine, from the commit that creates it.
   'src/editor/rendering/interaction/modifiers.ts',
   'src/editor/rendering/interaction/cropDrag.ts',
-  'src/editor/rendering/interaction/{gesture,gestureTypes,gestureDrags,gestureCrop,gestureContext,gesturePress,gestureViewport,itemDoubleClick,slop,stageView}.ts',
+  'src/editor/rendering/interaction/{gesture,gestureTypes,gestureDrags,gestureCrop,gestureContext,gesturePress,gestureViewport,gestureMachine,itemDoubleClick,slop,stageView,windowPointer,useCanvasInteraction}.ts',
   'src/editor/rendering/interaction/gesture.*.test.ts',
   'src/test/{gestureTable,scenePress}.ts',
 ];
@@ -370,7 +370,7 @@ export default tseslint.config(
     // above: the test hygiene, and for files that are not tests the
     // document-listener and window-capture bans.
     files: requiredParameterDirectories,
-    ignores: ['src/**/*.test.{ts,tsx}'],
+    ignores: ['src/**/*.test.{ts,tsx}', ...documentListenerDebt, ...windowCaptureListenerDebt],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -381,6 +381,19 @@ export default tseslint.config(
       ],
     },
   },
+  // A file of the two listener lists under the rule (4.5's hook) keeps the
+  // ban its entries do not excuse: each block matches a listed path only
+  // where it lies under one of the rule's globs (an inner list means all).
+  ...[
+    { paths: documentListenerDebt.filter((path) => !windowCaptureListenerDebt.includes(path)), bans: windowCaptureListenerBan },
+    { paths: windowCaptureListenerDebt.filter((path) => !documentListenerDebt.includes(path)), bans: documentListenerBan },
+    { paths: documentListenerDebt.filter((path) => windowCaptureListenerDebt.includes(path)), bans: [] },
+  ].filter(({ paths }) => paths.length > 0).map(({ paths, bans }) => ({
+    files: paths.flatMap((path) => requiredParameterDirectories.map((directory) => [directory, path])),
+    rules: {
+      'no-restricted-syntax': ['error', ...testHygieneSyntax, ...bans, ...requiredParameterGuards],
+    },
+  })),
   {
     // The tests in those directories: an inner list of globs means all of them.
     files: requiredParameterDirectories.map((directory) => [directory, 'src/**/*.test.{ts,tsx}']),

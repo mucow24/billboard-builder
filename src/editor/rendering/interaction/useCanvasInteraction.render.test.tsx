@@ -2,11 +2,11 @@ import { act, renderHook } from '@testing-library/react';
 import type { RefObject } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { leftDown, NO_KEYS, pointerMove, pointerUp } from '../../../test/scenePress';
+import { IGNORE_EFFECTS, leftDown, NO_KEYS, PLAIN_VIEWPORT, pointerMove, pointerUp, runThrough } from '../../../test/scenePress';
 import { createDefaultProjectDocument, createRectangleItem } from '../../document/documentDefaults';
 import type { StageHandle } from './stageTypes';
 import { NO_GUIDES } from './gesture';
-import { useCanvasInteractionSession } from './useCanvasInteractionSession';
+import { useCanvasInteraction } from './useCanvasInteraction';
 
 // When the hook draws the gesture machine's state (E8a): a gesture's start
 // and every change of gesture kind at once, a move within one session on the
@@ -30,18 +30,16 @@ function renderOnHeldFrames() {
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
   vi.stubGlobal('cancelAnimationFrame', () => {});
   const hook = renderHook(() =>
-    useCanvasInteractionSession({
-      activeTool: 'select',
+    useCanvasInteraction({
+      tool: 'select',
       document: { ...createDefaultProjectDocument(), nodes: [item] },
-      selectedNodeIds: ['item'],
       documentId: 'document',
-      onSelectNode: () => {},
-      onSelectNodes: () => {},
-      onToggleSelectNode: () => {},
-      onUpdateItem: () => {},
-      onAddItem: () => {},
-      onSetActiveTool: () => {},
+      selectedNodeIds: ['item'],
+      spaceHeld: false,
+      altHeld: false,
+      viewport: PLAIN_VIEWPORT,
       stageRef,
+      run: runThrough(IGNORE_EFFECTS),
     }),
   );
   const runFrames = () => act(() => frames.splice(0).forEach((frame) => frame(0)));
@@ -89,18 +87,16 @@ describe('guides after a gesture ends', () => {
   function renderSnappingDrag() {
     const hook = renderHook(
       ({ documentId }: { documentId: string }) =>
-        useCanvasInteractionSession({
-          activeTool: 'select',
+        useCanvasInteraction({
+          tool: 'select',
           document: snappingDocument,
-          selectedNodeIds: ['item'],
           documentId,
-          onSelectNode: () => {},
-          onSelectNodes: () => {},
-          onToggleSelectNode: () => {},
-          onUpdateItem: () => {},
-          onAddItem: () => {},
-          onSetActiveTool: () => {},
+          selectedNodeIds: ['item'],
+          spaceHeld: false,
+          altHeld: false,
+          viewport: PLAIN_VIEWPORT,
           stageRef,
+          run: runThrough(IGNORE_EFFECTS),
         }),
       { initialProps: { documentId: 'document' } },
     );
@@ -159,18 +155,16 @@ describe('guides after a gesture ends', () => {
 describe('the empty guides of a session', () => {
   it("are NO_GUIDES, across a session's start, its moves and its release", () => {
     const { result } = renderHook(() =>
-      useCanvasInteractionSession({
-        activeTool: 'select',
+      useCanvasInteraction({
+        tool: 'select',
         document: { ...createDefaultProjectDocument(), nodes: [item] },
-        selectedNodeIds: ['item'],
         documentId: 'document',
-        onSelectNode: () => {},
-        onSelectNodes: () => {},
-        onToggleSelectNode: () => {},
-        onUpdateItem: () => {},
-        onAddItem: () => {},
-        onSetActiveTool: () => {},
+        selectedNodeIds: ['item'],
+        spaceHeld: false,
+        altHeld: false,
+        viewport: PLAIN_VIEWPORT,
         stageRef,
+        run: runThrough(IGNORE_EFFECTS),
       }),
     );
     expect(result.current.view.guides).toBe(NO_GUIDES);

@@ -150,7 +150,7 @@ describe('group resize keeps the offset between the press and the handle', () =>
 // every-handle test of the grouped regressions). Those began each gesture
 // with the test API's begin* call, not a press on a drawn handle, and compared
 // the stage debug snapshot with frame maths of their own, so they needed no
-// GPU. Here the gestures run through the functions useCanvasInteractionSession
+// GPU. Here the gestures run through the functions useCanvasInteraction
 // calls, in its order, and the same checks read what that snapshot reported:
 // the frame and handles from buildStageDerivedState, the items as the session
 // previews them or the commit leaves them.

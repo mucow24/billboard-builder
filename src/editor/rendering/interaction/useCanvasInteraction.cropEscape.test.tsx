@@ -3,12 +3,12 @@ import type { RefObject } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { resetEditorStore } from '../../../test/editorStore';
-import { doubleClickThroughHook } from '../../../test/scenePress';
+import { doubleClickThroughHook, IGNORE_EFFECTS, PLAIN_VIEWPORT, runThrough } from '../../../test/scenePress';
 import { createDefaultProjectDocument, createImageItem } from '../../document/documentDefaults';
 import type { CanvasItem, ImageCanvasItem } from '../../document/documentTypes';
 import { useEditorStore } from '../../state/store';
 import type { StageHandle } from './stageTypes';
-import { useCanvasInteractionSession } from './useCanvasInteractionSession';
+import { useCanvasInteraction } from './useCanvasInteraction';
 
 // Entering crop mode and leaving it with Escape read no stage.
 const stageRef: RefObject<StageHandle | null> = { current: null };
@@ -18,18 +18,19 @@ function useHookOnTheStore() {
   const document = useEditorStore((state) => state.editor.document);
   const selectedNodeIds = useEditorStore((state) => state.editor.session.selectedNodeIds);
   const dispatch = useEditorStore((state) => state.dispatch);
-  return useCanvasInteractionSession({
-    activeTool: 'select',
+  return useCanvasInteraction({
+    tool: 'select',
     document,
-    selectedNodeIds,
     documentId: 'document',
-    onSelectNode: () => {},
-    onSelectNodes: () => {},
-    onToggleSelectNode: () => {},
-    onUpdateItem: (itemId: string, changes: Partial<CanvasItem>) => dispatch({ type: 'update_node', itemId, changes }),
-    onAddItem: () => {},
-    onSetActiveTool: () => {},
+    selectedNodeIds,
+    spaceHeld: false,
+    altHeld: false,
+    viewport: PLAIN_VIEWPORT,
     stageRef,
+    run: runThrough({
+      ...IGNORE_EFFECTS,
+      onUpdateItem: (itemId: string, changes: Partial<CanvasItem>) => dispatch({ type: 'update_node', itemId, changes }),
+    }),
   });
 }
 

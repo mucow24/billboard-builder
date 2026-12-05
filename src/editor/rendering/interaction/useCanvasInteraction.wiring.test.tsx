@@ -2,14 +2,14 @@ import { act, renderHook } from '@testing-library/react';
 import { StrictMode, useLayoutEffect, useState, type RefObject } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { leftDown, mouseDown, NO_KEYS, pointerMove, pointerUp } from '../../../test/scenePress';
+import { IGNORE_EFFECTS, leftDown, mouseDown, NO_KEYS, PLAIN_VIEWPORT, pointerMove, pointerUp, runThrough } from '../../../test/scenePress';
 import { toggleSelectionNode } from '../../core/selectionOps';
 import { createDefaultProjectDocument, createRectangleItem } from '../../document/documentDefaults';
 import type { CanvasTool, ProjectDocument } from '../../document/documentTypes';
 import { step } from './gesture';
 import type { GestureEffect, GestureEvent } from './gestureTypes';
 import type { StageHandle } from './stageTypes';
-import { useCanvasInteractionSession } from './useCanvasInteractionSession';
+import { useCanvasInteraction } from './useCanvasInteraction';
 
 // Section 6's wiring tests that no hook test title held (E9): each event
 // reaches step once, each effect calls its callback, a marquee selects once
@@ -58,27 +58,31 @@ function renderEditor(initialSelection: string[], tool: CanvasTool, wrapper: typ
     () => {
       const [selectedNodeIds, setSelectedNodeIds] = useState(initialSelection);
       setSelection = setSelectedNodeIds;
-      return useCanvasInteractionSession({
-        activeTool: tool,
+      return useCanvasInteraction({
+        tool,
         document,
-        selectedNodeIds,
         documentId: 'document',
-        onSelectNode: (nodeId) => {
-          calls.onSelectNode(nodeId);
-          setSelectedNodeIds(nodeId ? [nodeId] : []);
-        },
-        onSelectNodes: (nodeIds) => {
-          calls.onSelectNodes(nodeIds);
-          setSelectedNodeIds(nodeIds);
-        },
-        onToggleSelectNode: (nodeId) => {
-          calls.onToggleSelectNode(nodeId);
-          setSelectedNodeIds((current) => toggleSelectionNode(current, nodeId));
-        },
-        onUpdateItem: calls.onUpdateItem,
-        onAddItem: () => {},
-        onSetActiveTool: () => {},
+        selectedNodeIds,
+        spaceHeld: false,
+        altHeld: false,
+        viewport: PLAIN_VIEWPORT,
         stageRef,
+        run: runThrough({
+          ...IGNORE_EFFECTS,
+          onSelectNode: (nodeId) => {
+            calls.onSelectNode(nodeId);
+            setSelectedNodeIds(nodeId ? [nodeId] : []);
+          },
+          onSelectNodes: (nodeIds) => {
+            calls.onSelectNodes(nodeIds);
+            setSelectedNodeIds(nodeIds);
+          },
+          onToggleSelectNode: (nodeId) => {
+            calls.onToggleSelectNode(nodeId);
+            setSelectedNodeIds((current) => toggleSelectionNode(current, nodeId));
+          },
+          onUpdateItem: calls.onUpdateItem,
+        }),
       });
     },
     { wrapper },
@@ -114,59 +118,38 @@ describe('the hook and step', () => {
     expect(result.current.view.session).toBeNull();
   });
 
-  it('calls each effect\'s callback, in the effects\' order', () => {
+  // What each effect does is CanvasStage's `run` (CanvasStage.test.tsx).
+  it('hands run each effect, in the effects\' order, the newest run of the last render', () => {
     const effects: GestureEffect[] = [
       { kind: 'select', nodeId: 'a' },
-      { kind: 'select', nodeId: null },
       { kind: 'select-exactly', nodeIds: ['a', 'b'] },
-      { kind: 'toggle-select', nodeId: 'b' },
-      { kind: 'select-vertex', selection: { itemId: 'a', vertexIndex: 1 } },
-      { kind: 'update-item', itemId: 'a', changes: { x: 5 } },
-      { kind: 'update-items', updates: [{ itemId: 'a', changes: { x: 6 } }, { itemId: 'b', changes: { x: 7 } }] },
-      { kind: 'add-item', item: b },
+      { kind: 'update-items', updates: [{ itemId: 'a', changes: { x: 6 } }] },
       { kind: 'set-tool', tool: 'select' },
     ];
-    const runWith = (withUpdateItems: boolean) => {
-      const log: unknown[][] = [];
-      const record = (name: string) => (...args: unknown[]) => {
-        log.push([name, ...args]);
-      };
-      const { result } = renderHook(() =>
-        useCanvasInteractionSession({
-          activeTool: 'select',
-          document,
-          selectedNodeIds: [],
-          documentId: 'document',
-          onSelectNode: record('onSelectNode'),
-          onSelectNodes: record('onSelectNodes'),
-          onToggleSelectNode: record('onToggleSelectNode'),
-          onSelectPolygonVertex: record('onSelectPolygonVertex'),
-          onUpdateItem: record('onUpdateItem'),
-          onUpdateItems: withUpdateItems ? record('onUpdateItems') : undefined,
-          onAddItem: record('onAddItem'),
-          onSetActiveTool: record('onSetActiveTool'),
-          stageRef,
-        }),
-      );
-      // The next step returns a new state with every kind of effect.
-      stepped.mockImplementationOnce((state) => ({ state: { ...state }, effects, consumed: false }));
-      act(() => {
-        result.current.press({ kind: 'item', itemId: 'a', nodeId: 'a' }, leftDown(), { x: 150, y: 150 });
-      });
-      return log;
-    };
-    const head = [
-      ['onSelectNode', 'a'],
-      ['onSelectNode', undefined],
-      ['onSelectNodes', ['a', 'b']],
-      ['onToggleSelectNode', 'b'],
-      ['onSelectPolygonVertex', { itemId: 'a', vertexIndex: 1 }],
-      ['onUpdateItem', 'a', { x: 5 }],
-    ];
-    const tail = [['onAddItem', b], ['onSetActiveTool', 'select']];
-    expect(runWith(true)).toEqual([...head, ['onUpdateItems', [{ itemId: 'a', changes: { x: 6 } }, { itemId: 'b', changes: { x: 7 } }]], ...tail]);
-    // Without onUpdateItems, each update goes to onUpdateItem.
-    expect(runWith(false)).toEqual([...head, ['onUpdateItem', 'a', { x: 6 }], ['onUpdateItem', 'b', { x: 7 }], ...tail]);
+    const firstRun = vi.fn<(effect: GestureEffect) => void>();
+    const newestRun = vi.fn<(effect: GestureEffect) => void>();
+    const { result, rerender } = renderHook(({ run }: { run: (effect: GestureEffect) => void }) =>
+      useCanvasInteraction({
+        tool: 'select',
+        document,
+        documentId: 'document',
+        selectedNodeIds: [],
+        spaceHeld: false,
+        altHeld: false,
+        viewport: PLAIN_VIEWPORT,
+        stageRef,
+        run,
+      }),
+      { initialProps: { run: firstRun } },
+    );
+    rerender({ run: newestRun });
+    // The next step returns a new state with these effects.
+    stepped.mockImplementationOnce((state) => ({ state: { ...state }, effects, consumed: false }));
+    act(() => {
+      result.current.press({ kind: 'item', itemId: 'a', nodeId: 'a' }, leftDown(), { x: 150, y: 150 });
+    });
+    expect(firstRun).not.toHaveBeenCalled();
+    expect(newestRun.mock.calls).toEqual(effects.map((effect) => [effect]));
   });
 
   it('calls onSelectNodes once per change of what a marquee touches, across consecutive moves', () => {
@@ -201,26 +184,21 @@ describe('context-changed', () => {
   it('goes out from the layout effect when the editor changes, and not at all on a rerender that changes nothing', () => {
     const contextChanges = () => steppedOfType('context-changed');
     let seenAtLayout = -1;
-    const callbacks = {
-      documentId: 'document',
-      onSelectNode: () => {},
-      onSelectNodes: () => {},
-      onToggleSelectNode: () => {},
-      onUpdateItem: () => {},
-      onAddItem: () => {},
-      onSetActiveTool: () => {},
-    };
+    const run = runThrough(IGNORE_EFFECTS);
     const nothingSelected: string[] = [];
     const onlyA = ['a'];
     const { rerender } = renderHook(
       ({ selectedNodeIds, zoom }: { selectedNodeIds: string[]; zoom: number }) => {
-        const hook = useCanvasInteractionSession({
-          activeTool: 'select',
+        const hook = useCanvasInteraction({
+          tool: 'select',
           document,
+          documentId: 'document',
           selectedNodeIds,
-          viewport: { zoom, panX: 0, panY: 0 },
-          ...callbacks,
+          spaceHeld: false,
+          altHeld: false,
+          viewport: { ...PLAIN_VIEWPORT, zoom },
           stageRef,
+          run,
         });
         // Declared after the hook's, so it runs after the hook's layout effects of this render.
         useLayoutEffect(() => {

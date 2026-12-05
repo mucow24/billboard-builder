@@ -1,0 +1,210 @@
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef } from 'react';
+
+import type { StageHandle } from './stageTypes';
+import type { Point } from '../../geometry/transform2d';
+import { useGestureMachine, type MachineInputs } from './gestureMachine';
+import type { GestureContext, GestureEffect, GestureEvent, GestureState, PressTarget } from './gestureTypes';
+import { modifiersOf } from './modifiers';
+import { isEditableTarget } from '../../input/domUtils';
+import { escapeStackOpen } from '../../input/escapeStackOpen';
+import { isMacPlatform } from '../../input/platform';
+import { useInteractionDerivedState } from './useInteractionDerivedState';
+import { deriveStageView, type StageView } from './stageView';
+import {
+  eventsOfLostRelease,
+  eventsOfPointerMove,
+  eventsOfPointerUp,
+  followsPointer,
+  placeOnCanvas,
+  sampleAt,
+  type WindowPointer,
+} from './windowPointer';
+import type { CanvasTool, ProjectDocument } from '../../document/documentTypes';
+
+export interface CanvasInteractionParams {
+  tool: CanvasTool;
+  document: ProjectDocument;
+  /** The document library's id of `document`: a switch to another drops the gesture. */
+  documentId: string;
+  selectedNodeIds: string[];
+  /** Space is held: a press pans unless a session is under way. */
+  spaceHeld: boolean;
+  /** Alt is held, from the keys: the Zoom tool's cursor. */
+  altHeld: boolean;
+  /** The viewport as drawn: its zoom, its pan and its size, which a zoom box stays inside. */
+  viewport: GestureContext['viewport'];
+  stageRef: React.RefObject<StageHandle | null>;
+  /** Runs a gesture effect, in the effects' order, after the state is stored. */
+  run: (effect: GestureEffect) => void;
+}
+
+export interface CanvasInteraction {
+  /** The machine's state as this render draws it. */
+  state: GestureState;
+  view: StageView;
+  /** A press the scene reports (ScenePress). */
+  press: (target: PressTarget, nativeEvent: MouseEvent, viewportPoint: Point) => void;
+}
+
+/** What the hook reads of a window pointer event. */
+const pointerOf = (event: PointerEvent): WindowPointer => ({
+  clientX: event.clientX,
+  clientY: event.clientY,
+  buttons: event.buttons,
+  isPrimary: event.isPrimary,
+  overDisabledControl: event.target instanceof Element && event.target.matches(':disabled'),
+  mods: modifiersOf(event, isMacPlatform()),
+});
+
+/**
+ * The canvas's gestures: the gesture machine (gesture.ts) fed by the scene's
+ * presses and the window's pointer events, and the stage's view of it.
+ */
+export function useCanvasInteraction({
+  tool,
+  document,
+  documentId,
+  selectedNodeIds,
+  spaceHeld,
+  altHeld,
+  viewport,
+  stageRef,
+  run,
+}: CanvasInteractionParams): CanvasInteraction {
+  // What step reads of the editor and where its effects go, as of the last
+  // render: a layout effect keeps them current, so a press right after a
+  // selection change sees it.
+  const inputsRef = useRef<MachineInputs | null>(null);
+  // The page's presses so far (press.serial), and the buttons the last
+  // pointer event held: a move that lets one of them go is a button's release.
+  const pointerRef = useRef({ serial: 0, buttons: 0 });
+
+  // The two memos: the scene keeps its identity while the document and the
+  // selection do, and the view while the scene and the machine's state do.
+  const scene = useInteractionDerivedState(document, selectedNodeIds);
+  const { zoom, pan, size } = viewport;
+  useLayoutEffect(() => {
+    inputsRef.current = {
+      ctx: { tool, document, documentId, selectedNodeIds, scene, viewport: { zoom, pan, size }, spaceHeld, altHeld },
+      run,
+    };
+  });
+
+  const { state, read, dispatch } = useGestureMachine(inputsRef, documentId);
+  const view = useMemo(() => deriveStageView(scene, state), [scene, state]);
+
+  // The editor changed under the machine: the tool, the document (or a
+  // switch to another), the selection or the viewport. Rules in
+  // gestureContext.ts; nothing is stored when none of them runs.
+  useLayoutEffect(() => {
+    dispatch({ type: 'context-changed' });
+  }, [dispatch, tool, document, documentId, selectedNodeIds, zoom, pan.x, pan.y]);
+
+  /**
+   * A press the scene reports: step decides it (gesturePress.ts), with the
+   * native event's button and keys, at the viewport point Pixi gave. The
+   * handles are drawn by the Pixi scene, which commits after the DOM tree
+   * (see useLatestCallbacks): step reads every target by id, as it is now.
+   */
+  const press = useCallback((target: PressTarget, nativeEvent: MouseEvent, viewportPoint: Point) => {
+    const ctx = inputsRef.current?.ctx;
+    if (!ctx) return;
+    pointerRef.current.buttons = nativeEvent.buttons;
+    dispatch({
+      type: 'press',
+      target,
+      at: sampleAt(viewportPoint, ctx.viewport, Date.now()),
+      button: nativeEvent.button,
+      mods: modifiersOf(nativeEvent, isMacPlatform()),
+      newItemId: crypto.randomUUID(),
+      serial: pointerRef.current.serial,
+    });
+    // A pan keeps the browser's own middle-button scrolling away.
+    if (read().gesture.kind === 'pan') {
+      nativeEvent.preventDefault();
+    }
+  }, [dispatch, read]);
+
+  /** Where a window pointer event lands on the canvas, at this moment. */
+  const place = () => {
+    const rect = stageRef.current?.getCanvasElement()?.getBoundingClientRect() ?? null;
+    return placeOnCanvas(rect, inputsRef.current?.ctx.viewport ?? viewport, Date.now());
+  };
+  const dispatchAll = (events: GestureEvent[]) => events.forEach((event) => dispatch(event));
+
+  const handlePointerMove = useEffectEvent((event: PointerEvent) => {
+    const held = pointerRef.current.buttons;
+    pointerRef.current.buttons = event.buttons;
+    const machine = read();
+    const events = eventsOfPointerMove(machine, held, pointerOf(event), place());
+    if (machine.gesture.kind === 'pan' && events[0]?.type === 'move') {
+      event.preventDefault();
+    }
+    dispatchAll(events);
+  });
+
+  const handlePointerUp = useEffectEvent((event: PointerEvent) => {
+    pointerRef.current.buttons = event.buttons;
+    dispatchAll(eventsOfPointerUp(read(), pointerOf(event), place()));
+  });
+
+  // A gesture whose release never arrives (released outside the window,
+  // focus taken by Alt+Tab, a pointercancel) is dropped as if it had not
+  // started: nothing is committed (gestureContext.ts's dropGesture).
+  const handleLostRelease = useEffectEvent(() => {
+    const machine = read();
+    if (followsPointer(machine)) dispatchAll(eventsOfLostRelease(machine));
+  });
+
+  // Escape: crop mode's. step decides whether it is crop's (consumed); a text
+  // field keeps its own Escape, and an open popover, menu or dialog takes it
+  // first, whichever listener runs first: the stack was not empty when the
+  // key went down (the flag changes only after the render that closes a
+  // popover), or its handler has already taken the event.
+  const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== 'Escape') {
+      return;
+    }
+    const heldElsewhere = event.defaultPrevented || escapeStackOpen();
+    if (dispatch({ type: 'key', key: 'Escape', inEditableField: isEditableTarget(event.target), heldElsewhere })) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  });
+
+  // The one event source: every listener for the hook's life, added once, so
+  // Escape is heard in the task that entered crop mode. The pointer
+  // listeners are bubble-phase (nothing in src stops a pointermove, pointerup
+  // or pointercancel before the window) and return at once while no gesture
+  // is under way and no press a double-click may pair with is kept.
+  useEffect(() => {
+    // Every press on the page is numbered in the capture phase, before Pixi
+    // or anything else hears it: a press anywhere between two on an item, on
+    // the canvas or off it, breaks their double-click (press.serial).
+    const countPress = () => {
+      pointerRef.current.serial += 1;
+    };
+    const onPointerMove = (event: PointerEvent) => handlePointerMove(event);
+    const onPointerUp = (event: PointerEvent) => handlePointerUp(event);
+    const onLostRelease = () => handleLostRelease();
+    const onKeyDown = (event: KeyboardEvent) => handleKeyDown(event);
+    window.addEventListener('pointerdown', countPress, true);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onLostRelease);
+    window.addEventListener('blur', onLostRelease);
+    window.document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('pointerdown', countPress, true);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onLostRelease);
+      window.removeEventListener('blur', onLostRelease);
+      window.document.removeEventListener('keydown', onKeyDown, true);
+    };
+    // Not the effect-event handlers: they are not dependencies.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- this version of the rule does not know useEffectEvent.
+  }, []);
+
+  return { state, view, press };
+}

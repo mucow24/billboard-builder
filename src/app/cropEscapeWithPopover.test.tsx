@@ -3,12 +3,12 @@ import { useCallback, useRef, useState, type RefObject } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetEditorStore } from '../test/editorStore';
-import { countedPress, doubleClickThroughHook, leftDown, NO_KEYS, pointerUp } from '../test/scenePress';
+import { countedPress, doubleClickThroughHook, IGNORE_EFFECTS, leftDown, NO_KEYS, PLAIN_VIEWPORT, pointerUp, runThrough } from '../test/scenePress';
 import type { PressTarget } from '../editor/rendering/interaction/gestureTypes';
 import { createDefaultProjectDocument, createImageItem, createRectangleItem } from '../editor/document/documentDefaults';
 import type { CanvasItem, ImageCanvasItem } from '../editor/document/documentTypes';
 import type { StageHandle } from '../editor/rendering/interaction/stageTypes';
-import { useCanvasInteractionSession } from '../editor/rendering/interaction/useCanvasInteractionSession';
+import { useCanvasInteraction } from '../editor/rendering/interaction/useCanvasInteraction';
 import { useEditorStore } from '../editor/state/store';
 import { useEscapeStack } from '../editor/ui/popover/useEscapeStack';
 
@@ -23,8 +23,6 @@ import { useEscapeStack } from '../editor/ui/popover/useEscapeStack';
 // document change, it closed the popover and ended crop mode too.
 
 const stageRef: RefObject<StageHandle | null> = { current: null };
-// Stable callbacks, as the app's are.
-const ignore = () => {};
 
 /** The interaction hook on the real store, and one popover on the Escape stack while it is open. */
 function useCropAndPopover(openAtMount: boolean) {
@@ -40,18 +38,16 @@ function useCropAndPopover(openAtMount: boolean) {
     (itemId: string, changes: Partial<CanvasItem>) => dispatch({ type: 'update_node', itemId, changes }),
     [dispatch],
   );
-  const interaction = useCanvasInteractionSession({
-    activeTool: 'select',
+  const interaction = useCanvasInteraction({
+    tool: 'select',
     document,
-    selectedNodeIds,
     documentId: 'document',
-    onSelectNode: ignore,
-    onSelectNodes: ignore,
-    onToggleSelectNode: ignore,
-    onUpdateItem,
-    onAddItem: ignore,
-    onSetActiveTool: ignore,
+    selectedNodeIds,
+    spaceHeld: false,
+    altHeld: false,
+    viewport: PLAIN_VIEWPORT,
     stageRef,
+    run: runThrough({ ...IGNORE_EFFECTS, onUpdateItem }),
   });
   return { interaction, popoverOpen, openPopover: () => setPopoverOpen(true) };
 }

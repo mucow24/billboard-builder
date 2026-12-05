@@ -6,7 +6,7 @@
  * One writer: ui/popover/useEscapeStack.ts, from the stack's layout effects as
  * entries come and go, so the flag changes only once the render that closes
  * a popover has run, never inside the listener that closes it. One reader:
- * the Escape listener of rendering/interaction/useCanvasInteractionSession.ts,
+ * the Escape listener of rendering/interaction/useCanvasInteraction.ts,
  * which may not import ui. src/test/setup.ts resets it after each test.
  */
 

@@ -28,12 +28,14 @@ const { mockInteractionSession, idleView } = vi.hoisted(() => {
     hideTransformHandles: false,
     subgroupOutlineFrames: [],
   });
-  return { idleView, mockInteractionSession: { press: vi.fn(), view: idleView() } };
+  // The params of the last render: a test calls their run as the machine would.
+  return { idleView, mockInteractionSession: { press: vi.fn(), view: idleView(), params: null as unknown } };
 });
 
 import { CanvasStage as ActualCanvasStage } from './CanvasStage';
 import {
   createDefaultProjectDocument,
+  createPolygonItem,
   createRectangleItem,
 } from '../document/documentDefaults';
 import type { ProjectDocument } from '../document/documentTypes';
@@ -41,11 +43,14 @@ import { resetEditorStore } from '../../test/editorStore';
 import { useEditorStore } from '../state/store';
 import { getGroupResizeFrame } from './interaction/groupTransforms';
 import { getSelectionFrameForRotation } from './interaction/selectionGeometry';
-import type { useCanvasInteractionSession } from './interaction/useCanvasInteractionSession';
+import type { GestureEffect } from './interaction/gestureTypes';
+import type { useCanvasInteraction } from './interaction/useCanvasInteraction';
 
-vi.mock(import('./interaction/useCanvasInteractionSession'), () => ({
-  useCanvasInteractionSession: () =>
-    mockInteractionSession as unknown as ReturnType<typeof useCanvasInteractionSession>,
+vi.mock(import('./interaction/useCanvasInteraction'), () => ({
+  useCanvasInteraction: (params: Parameters<typeof useCanvasInteraction>[0]) => {
+    mockInteractionSession.params = params;
+    return mockInteractionSession as unknown as ReturnType<typeof useCanvasInteraction>;
+  },
 }));
 
 vi.mock(import('./stage/items/imageStore'), async (importOriginal) => ({
@@ -168,6 +173,50 @@ describe('CanvasStage viewport controls', () => {
     expect(window.__BB_TEST__?.point).toBeUndefined();
   });
 
+  // The gesture machine's effects (4.5, step 6): `run`, one switch onto the
+  // store's and the viewport's own actions.
+  it("runs each gesture effect as the store's or the viewport's action", async () => {
+    const first = createRectangleItem({ id: 'first', x: 0, y: 0, width: 10, height: 10 });
+    const second = createRectangleItem({ id: 'second', x: 50, y: 0, width: 10, height: 10 });
+    renderStage({ document: { ...createDefaultProjectDocument(), nodes: [first, second] }, selectedNodeIds: [] });
+    const run = (effect: GestureEffect) => act(() => (mockInteractionSession.params as Parameters<typeof useCanvasInteraction>[0]).run(effect));
+    const editor = () => useEditorStore.getState().editor;
+    const nodeX = (id: string) => {
+      const node = editor().document.nodes.find((candidate) => candidate.id === id);
+      return node && 'x' in node ? node.x : null;
+    };
+
+    run({ kind: 'select', nodeId: 'first' });
+    expect(editor().session.selectedNodeIds).toEqual(['first']);
+    run({ kind: 'toggle-select', nodeId: 'second' });
+    expect(editor().session.selectedNodeIds).toEqual(['first', 'second']);
+    run({ kind: 'select', nodeId: null });
+    expect(editor().session.selectedNodeIds).toEqual([]);
+    run({ kind: 'select-exactly', nodeIds: ['first', 'second'] });
+    expect(editor().session.selectedNodeIds).toEqual(['first', 'second']);
+    run({ kind: 'update-item', itemId: 'first', changes: { x: 20 } });
+    expect(nodeX('first')).toBe(20);
+    run({ kind: 'update-items', updates: [{ itemId: 'first', changes: { x: 30 } }, { itemId: 'second', changes: { x: 70 } }] });
+    expect([nodeX('first'), nodeX('second')]).toEqual([30, 70]);
+    run({ kind: 'add-item', item: { ...createPolygonItem({ x: 0, y: 40 }), id: 'polygon' } });
+    expect(editor().document.nodes.map((node) => node.id)).toEqual(['first', 'second', 'polygon']);
+    run({ kind: 'select', nodeId: 'polygon' });
+    run({ kind: 'select-vertex', selection: { itemId: 'polygon', vertexIndex: 1 } });
+    expect(editor().session.selectedPolygonVertex).toEqual({ itemId: 'polygon', vertexIndex: 1 });
+    run({ kind: 'set-tool', tool: 'rectangle' });
+    expect(editor().session.activeTool).toBe('rectangle');
+
+    const viewport = async () => (await harnessState()).viewport;
+    run({ kind: 'set-pan', pan: { x: 120, y: 80 } });
+    expect(await viewport()).toMatchObject({ panX: 120, panY: 80 });
+    const zoomBefore = (await viewport()).zoom;
+    run({ kind: 'zoom-step', around: { x: 0, y: 0 }, zoomOut: false });
+    expect((await viewport()).zoom).toBeGreaterThan(zoomBefore);
+    const zoomAfterStep = (await viewport()).zoom;
+    run({ kind: 'zoom-to-box', box: { left: 0, top: 0, width: 10, height: 10 } });
+    expect((await viewport()).zoom).toBeGreaterThan(zoomAfterStep);
+  });
+
   // Guides live in the gesture machine's state (4.5, step 5): the stage
   // shows the view's, which the harness counts.
   it("shows the view's guides", async () => {
@@ -180,7 +229,7 @@ describe('CanvasStage viewport controls', () => {
   // The cursor is set in the commit that first draws the pan, before the
   // browser paints it (a layout effect), and reset whenever the view stops
   // panning: every end of a pan, cancel included, does that
-  // (useCanvasInteractionSession.sources.test.tsx, "ends a pan when ...").
+  // (useCanvasInteraction.sources.test.tsx, "ends a pan when ...").
   it('shows the grabbing hand in the render that starts a pan, and puts it back when the pan ends or the stage goes', () => {
     const { rerender, unmount } = renderStage();
     expect(window.document.body.style.cursor).toBe('');

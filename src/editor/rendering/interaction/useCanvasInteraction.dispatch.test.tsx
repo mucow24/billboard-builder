@@ -5,13 +5,14 @@ import { act, renderHook } from '@testing-library/react';
 import type { RefObject } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { leftDown, mouseDown, NO_KEYS, pointerMove } from '../../../test/scenePress';
+import { IGNORE_EFFECTS, leftDown, mouseDown, NO_KEYS, PLAIN_VIEWPORT, pointerMove, runThrough } from '../../../test/scenePress';
 import { createDefaultProjectDocument, createRectangleItem } from '../../document/documentDefaults';
 import type { ProjectDocument } from '../../document/documentTypes';
 import type { PressTarget } from './gestureTypes';
 import type { StageHandle } from './stageTypes';
-import * as hookModule from './useCanvasInteractionSession';
-import { useCanvasInteractionSession } from './useCanvasInteractionSession';
+import * as machineModule from './gestureMachine';
+import * as hookModule from './useCanvasInteraction';
+import { useCanvasInteraction } from './useCanvasInteraction';
 
 // How the hook feeds the gesture machine (E8c): only dispatch writes the
 // machine's state, and an event raised while effects run waits for them.
@@ -32,21 +33,18 @@ const top = createRectangleItem({ id: 'top', x: 100, y: 100, width: 100, height:
 const document: ProjectDocument = { ...createDefaultProjectDocument(), nodes: [bottom, top] };
 const noSelection: string[] = [];
 
-function renderWith(stageRef: RefObject<StageHandle | null>, onSelectNode: (nodeId?: string) => void, onSelectPolygonVertex: () => void) {
+function renderWith(stageRef: RefObject<StageHandle | null>, onSelectNode: (nodeId: string | undefined) => void, onSelectPolygonVertex: () => void) {
   return renderHook(() =>
-    useCanvasInteractionSession({
-      activeTool: 'select',
+    useCanvasInteraction({
+      tool: 'select',
       document,
-      selectedNodeIds: noSelection,
       documentId: 'document',
-      onSelectNode,
-      onSelectNodes: () => {},
-      onToggleSelectNode: () => {},
-      onUpdateItem: () => {},
-      onAddItem: () => {},
-      onSetActiveTool: () => {},
-      onSelectPolygonVertex,
+      selectedNodeIds: noSelection,
+      spaceHeld: false,
+      altHeld: false,
+      viewport: PLAIN_VIEWPORT,
       stageRef,
+      run: runThrough({ ...IGNORE_EFFECTS, onSelectNode, onSelectPolygonVertex }),
     }),
   );
 }
@@ -91,9 +89,11 @@ describe('the hook dispatches to the gesture machine', () => {
 });
 
 describe('only dispatch writes the gesture machine', () => {
-  const source = readFileSync(resolve(process.cwd(), 'src/editor/rendering/interaction/useCanvasInteractionSession.ts'), 'utf8');
+  const read = (file: string) => readFileSync(resolve(process.cwd(), 'src/editor/rendering/interaction', file), 'utf8');
+  const source = read('gestureMachine.ts');
 
   it('keeps the state, its setter and the last returned state inside useGestureMachine', () => {
+    expect(read('useCanvasInteraction.ts')).not.toMatch(/\b(machineStateRef|setMachineState|lastReturnedRef)\b/);
     const start = source.indexOf('function useGestureMachine(');
     expect(start).toBeGreaterThan(-1);
     const end = start + source.slice(start).search(/\n\}\r?\n/);
@@ -105,8 +105,9 @@ describe('only dispatch writes the gesture machine', () => {
     expect(source.slice(start, end)).toContain('return { state: drawnState, read, dispatch };');
   });
 
-  it('exports no setter: the module exports the hook alone, and the hook returns no setter', () => {
-    expect(Object.keys(hookModule)).toEqual(['useCanvasInteractionSession']);
+  it('exports no setter: each module exports its hook alone, and the hook returns no setter', () => {
+    expect(Object.keys(machineModule)).toEqual(['useGestureMachine']);
+    expect(Object.keys(hookModule)).toEqual(['useCanvasInteraction']);
     const { result } = renderWith(withCanvas, () => {}, () => {});
     expect(Object.keys(result.current).filter((key) => /^(set|write)/.test(key))).toEqual([]);
   });

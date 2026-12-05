@@ -1,9 +1,9 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { countedPress, doubleClickThroughHook, leftDown, mouseDown, NO_KEYS, pointerMove, pointerUp } from '../../../test/scenePress';
+import { countedPress, doubleClickThroughHook, IGNORE_EFFECTS, leftDown, mouseDown, NO_KEYS, PLAIN_VIEWPORT, pointerMove, pointerUp, runThrough } from '../../../test/scenePress';
 import type { StageHandle } from './stageTypes';
-import { useCanvasInteractionSession } from './useCanvasInteractionSession';
+import { useCanvasInteraction } from './useCanvasInteraction';
 import {
   createDefaultProjectDocument,
   createImageItem,
@@ -69,10 +69,12 @@ function createDocument(nodes: CanvasNode[] = []) {
   } satisfies ProjectDocument;
 }
 
+/** The editor the hook is handed, and a spy for each effect's action. */
 function createHookParamsBase() {
   const stageRef = makeStageRef();
 
   return {
+    ...IGNORE_EFFECTS,
     activeTool: 'select' as CanvasTool,
     document: createDefaultProjectDocument(),
     selectedNodeIds: [] as string[],
@@ -81,20 +83,35 @@ function createHookParamsBase() {
     onSelectNodes: vi.fn(),
     onToggleSelectNode: vi.fn(),
     onUpdateItem: vi.fn(),
-    onUpdateItems: undefined as undefined | ReturnType<typeof vi.fn>,
     onAddItem: vi.fn(),
     onSetActiveTool: vi.fn(),
     stageRef: stageRef.ref,
-    viewport: undefined as undefined | { zoom: number; panX: number; panY: number },
+    viewport: PLAIN_VIEWPORT,
   };
 }
 
-function createHookParams(overrides?: Partial<ReturnType<typeof createHookParamsBase>>) {
+type HookParams = ReturnType<typeof createHookParamsBase>;
+
+function createHookParams(overrides?: Partial<HookParams>) {
   return {
     ...createHookParamsBase(),
     ...overrides,
   };
 }
+
+/** The hook on those params, with no key held. */
+const useHookOn = (params: HookParams) =>
+  useCanvasInteraction({
+    tool: params.activeTool,
+    document: params.document,
+    documentId: params.documentId,
+    selectedNodeIds: params.selectedNodeIds,
+    spaceHeld: false,
+    altHeld: false,
+    viewport: params.viewport,
+    stageRef: params.stageRef,
+    run: runThrough(params),
+  });
 
 const CTRL = { ...NO_KEYS, ctrlKey: true };
 
@@ -104,7 +121,7 @@ const CTRL = { ...NO_KEYS, ctrlKey: true };
 // docs/reviews/progress/pr-13b.md). Every other test of the old hook test is
 // a row of a gesture.<topic>.test.ts file, a derived value
 // (stageView.test.ts, read from the stage view), or was deleted.
-describe('useCanvasInteractionSession: listeners and event sources', () => {
+describe('useCanvasInteraction: listeners and event sources', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
@@ -113,7 +130,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     const item = createRectangleItem({ x: 200, y: 120, width: 240, height: 120 });
     const params = createHookParams({ document: createDocument([item]), selectedNodeIds: [item.id] });
     const addListener = vi.spyOn(window, 'addEventListener');
-    const { result, rerender } = renderHook(() => useCanvasInteractionSession(params));
+    const { result, rerender } = renderHook(() => useHookOn(params));
     const added = (type: string) => addListener.mock.calls.filter(([added]) => added === type).length;
     expect(added('pointermove')).toBe(1);
     expect(added('pointerup')).toBe(1);
@@ -138,7 +155,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     const image = createImageItem({ src: 'data:image/png;base64,AAA', mimeType: 'image/png', originalWidth: 160, originalHeight: 90 });
     image.id = 'image';
     const params = createHookParams({ document: createDocument([image]), selectedNodeIds: [image.id] });
-    const { result } = renderHook(() => useCanvasInteractionSession(params));
+    const { result } = renderHook(() => useHookOn(params));
     const target = { kind: 'item', itemId: image.id, nodeId: image.id } as const;
     const canvas = window.document.createElement('canvas');
     window.document.body.append(canvas);
@@ -170,7 +187,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
     const image = createImageItem({ src: 'data:image/png;base64,AAA', mimeType: 'image/png', originalWidth: 160, originalHeight: 90 });
     image.id = 'image';
     const params = createHookParams({ document: createDocument([image]), selectedNodeIds: [image.id], stageRef: bigStage().ref });
-    const { result } = renderHook(() => useCanvasInteractionSession(params));
+    const { result } = renderHook(() => useHookOn(params));
     const target = { kind: 'item', itemId: image.id, nodeId: image.id } as const;
     act(() => countedPress(result.current.press, target, { x: 40, y: 40 }, leftDown()));
     act(() => pointerUp({ x: 40, y: 40 }, NO_KEYS));
@@ -188,7 +205,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       initialSelection: string[] = [],
     ) {
       const params = createHookParams({ document, selectedNodeIds: initialSelection, stageRef: bigStage().ref });
-      const hook = renderHook((props) => useCanvasInteractionSession(props), { initialProps: params });
+      const hook = renderHook((props) => useHookOn(props), { initialProps: params });
       const setSelection = (selectedNodeIds: string[]) => {
         hook.rerender({ ...params, selectedNodeIds });
       };
@@ -232,7 +249,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
   it('takes a move on the canvas at the pointer\'s fractions, and off the canvas at whole pixels', () => {
     const item = createRectangleItem({ x: 200, y: 120, width: 120, height: 80 });
     const params = createHookParams({ document: createDocument([item]), selectedNodeIds: [item.id], stageRef: bigStage().ref });
-    const { result } = renderHook(() => useCanvasInteractionSession(params));
+    const { result } = renderHook(() => useHookOn(params));
     const previewItem = () => {
       if (result.current.view.session?.kind !== 'drag') {
         throw new Error('Expected drag session.');
@@ -263,7 +280,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       document: createDocument([image]),
       selectedNodeIds: [image.id],
     });
-    const { result } = renderHook(() => useCanvasInteractionSession(params));
+    const { result } = renderHook(() => useHookOn(params));
 
     doubleClickThroughHook(() => result.current.press, { kind: 'item', itemId: image.id, nodeId: image.id }, { x: 40, y: 40 });
 
@@ -289,7 +306,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       document: createDocument([image]),
       selectedNodeIds: [image.id],
     });
-    const { result } = renderHook(() => useCanvasInteractionSession(params));
+    const { result } = renderHook(() => useHookOn(params));
 
     doubleClickThroughHook(() => result.current.press, { kind: 'item', itemId: image.id, nodeId: image.id }, { x: 40, y: 40 });
     expect(result.current.view.cropMode).not.toBeNull();
@@ -332,7 +349,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
         selectedNodeIds: [rect.id],
         stageRef: bigStage().ref,
       });
-      const { result } = renderHook(() => useCanvasInteractionSession(params));
+      const { result } = renderHook(() => useHookOn(params));
       act(() => {
         result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, leftDown(), { x: 220, y: 140 });
       });
@@ -393,7 +410,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       const stage = bigStage();
       const rect = createRectangleItem({ id: 'rect', x: 200, y: 120, width: 80, height: 40 });
       const params = createHookParams({ document: createDocument([rect]), selectedNodeIds: [rect.id], stageRef: stage.ref });
-      const { result } = renderHook(() => useCanvasInteractionSession(params));
+      const { result } = renderHook(() => useHookOn(params));
       act(() => {
         result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, leftDown(), { x: 220, y: 140 });
       });
@@ -425,7 +442,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
         selectedNodeIds: [image.id],
         stageRef: bigStage().ref,
       });
-      const { result } = renderHook(() => useCanvasInteractionSession(params));
+      const { result } = renderHook(() => useHookOn(params));
       doubleClickThroughHook(() => result.current.press, { kind: 'item', itemId: image.id, nodeId: image.id }, { x: 50, y: 50 });
       const before = result.current.view.cropMode?.previewItem;
       act(() => {
@@ -463,7 +480,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
         id: 'image',
       };
       const params = createHookParams({ document: createDocument([image]), selectedNodeIds: [image.id], stageRef: bigStage().ref });
-      const { result } = renderHook(() => useCanvasInteractionSession(params));
+      const { result } = renderHook(() => useHookOn(params));
       doubleClickThroughHook(() => result.current.press, { kind: 'item', itemId: image.id, nodeId: image.id }, { x: 50, y: 50 });
       act(() => {
         countedPress(result.current.press, { kind: 'crop-image' }, { x: 200, y: 150 }, leftDown());
@@ -497,7 +514,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
         document: createDocument([rect]),
         selectedNodeIds: [rect.id],
       });
-      const { result } = renderHook(() => useCanvasInteractionSession(params));
+      const { result } = renderHook(() => useHookOn(params));
       act(() => {
         result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, leftDown(), { x: 220, y: 140 });
       });
@@ -526,7 +543,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
         selectedNodeIds: [rect.id],
         stageRef: bigStage().ref,
       });
-      const { result } = renderHook(() => useCanvasInteractionSession(params));
+      const { result } = renderHook(() => useHookOn(params));
       act(() => {
         result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, leftDown(), { x: 220, y: 140 });
       });
@@ -547,7 +564,7 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       selectedNodeIds: [rect.id],
       stageRef: bigStage().ref,
     });
-    const { result } = renderHook(() => useCanvasInteractionSession(params));
+    const { result } = renderHook(() => useHookOn(params));
     act(() => {
       result.current.press({ kind: 'item', itemId: rect.id, nodeId: rect.id }, leftDown(), { x: 220, y: 140 });
     });
@@ -569,8 +586,8 @@ describe('useCanvasInteractionSession: listeners and event sources', () => {
       const effects = { onSetPan: vi.fn(), onZoomStep: vi.fn(), onZoomToBox: vi.fn() };
       const stage = makeStageRef();
       stage.setBounds({ right: 1280, bottom: 720, width: 1280, height: 720 });
-      const params = createHookParams({ activeTool: tool, stageRef: stage.ref, viewport: { zoom: 1, panX: 10, panY: 20 } });
-      const hook = renderHook(() => useCanvasInteractionSession({ ...params, ...effects, viewportSize: { width: 1280, height: 720 } }));
+      const params = createHookParams({ activeTool: tool, stageRef: stage.ref, viewport: { ...PLAIN_VIEWPORT, pan: { x: 10, y: 20 } } });
+      const hook = renderHook(() => useHookOn({ ...params, ...effects }));
       return { ...hook, params, effects };
     }
 
