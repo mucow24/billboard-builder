@@ -12,7 +12,7 @@ import type { ScenePress } from '../interaction/gestureTypes';
 import type { StageHandle } from '../interaction/stageTypes';
 import type { StageView } from '../interaction/stageView';
 import { createStageHandle } from './stageHandle';
-import { noteDrawnDocument } from './drawnDocument';
+import { useNoteDrawnDocument } from './drawnDocument';
 
 import { PixiImageCropContent, PixiImageCropOverlay } from './overlays/PixiImageCropOverlay';
 import { PixiItemLayer } from './items/PixiItemLayer';
@@ -446,8 +446,6 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
  * `@pixi/react`'s): no test here tells a passive note from a layout one.
  */
 function DocumentDrawnNote({ document }: { document: ProjectDocument }) {
-  useEffect(() => {
-    noteDrawnDocument(document);
-  }, [document]);
+  useNoteDrawnDocument(document);
   return null;
 }

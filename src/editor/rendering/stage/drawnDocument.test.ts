@@ -1,6 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createElement, Fragment, useLayoutEffect } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { DOCUMENT_DRAWN_WAIT_MS, noteDrawnDocument, whenDocumentDrawn } from './drawnDocument';
+import { DOCUMENT_DRAWN_WAIT_MS, noteDrawnDocument, useNoteDrawnDocument, whenDocumentDrawn } from './drawnDocument';
 
 /** A wait for `document`, and what it has resolved with so far (undefined while it waits). */
 function watch(document: object, current: () => object = () => document) {
@@ -64,5 +67,79 @@ describe('whenDocumentDrawn (B45)', () => {
     noteDrawnDocument(after);
     await waiting;
     expect(await answered()).toBe(false);
+  });
+});
+
+/** The scene's last element, as `DocumentDrawnNote` is. */
+function Note({ document }: { document: object }) {
+  useNoteDrawnDocument(document);
+  return null;
+}
+
+/** Runs `onCommit` in a layout effect after the note's: at a commit, before any passive effect of it. */
+function Probe({ onCommit }: { onCommit?: () => void }) {
+  useLayoutEffect(() => onCommit?.());
+  return null;
+}
+
+describe('useNoteDrawnDocument: what the scene holds now, commit by commit (B45, #290 review)', () => {
+  // A root rendered with flushSync: each render commits at once, its layout
+  // effects then its passive effects, with nothing else in between.
+  let actEnvironment: unknown;
+  beforeAll(() => {
+    actEnvironment = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: unknown }).IS_REACT_ACT_ENVIRONMENT;
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: unknown }).IS_REACT_ACT_ENVIRONMENT = false;
+  });
+  afterAll(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: unknown }).IS_REACT_ACT_ENVIRONMENT = actEnvironment;
+  });
+
+  let root: Root;
+  const scene = (document: object, onCommit?: () => void) =>
+    flushSync(() => root.render(createElement(Fragment, null, createElement(Note, { document }), createElement(Probe, { onCommit }))));
+  afterEach(() => {
+    flushSync(() => root.unmount());
+  });
+
+  it('does not take a document drawn before for one the scene holds again, until it has drawn it again (a)', async () => {
+    root = createRoot(window.document.createElement('div'));
+    const x = { name: 'x' };
+    const a = { name: 'a' };
+    scene(x);
+    // The scene commits A (a delete); before its note runs, an undo puts X
+    // back in the editor and an export asks for X.
+    let current: object = a;
+    let undo: ReturnType<typeof watch> | undefined;
+    scene(a, () => {
+      current = x;
+      undo = watch(x, () => current);
+    });
+    expect(await undo!.answered()).toBeUndefined();
+    scene(x);
+    expect(await undo!.answered()).toBe(true);
+  });
+
+  it('answers when the scene draws the document the editor went back to, the same one it drew before (b)', async () => {
+    root = createRoot(window.document.createElement('div'));
+    const x = { name: 'x' };
+    const a = { name: 'a' };
+    scene(x);
+    // A delete (A) and an export of it; an undo back to X before the scene
+    // renders A, so the scene renders X only.
+    let current: object = a;
+    const { answered } = watch(a, () => current);
+    expect(await answered()).toBeUndefined();
+    current = x;
+    scene(x);
+    expect(await answered()).toBe(true);
+  });
+
+  it('forgets the document once the scene is gone', async () => {
+    root = createRoot(window.document.createElement('div'));
+    const x = { name: 'x' };
+    scene(x);
+    flushSync(() => root.unmount());
+    root = createRoot(window.document.createElement('div'));
+    expect(await watch(x).answered()).toBeUndefined();
   });
 });

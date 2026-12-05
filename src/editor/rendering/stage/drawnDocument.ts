@@ -4,6 +4,7 @@
  * or a paste in a later task than the change itself: an export started at
  * once waits for the scene to have drawn the document first (`stageHandle`).
  */
+import { useEffect, useLayoutEffect } from 'react';
 
 /** How long an export waits for the scene to draw the document: as long as it waits for an image to load. */
 export const DOCUMENT_DRAWN_WAIT_MS = 10_000;
@@ -15,6 +16,25 @@ const waiting = new Set<() => void>();
 export function noteDrawnDocument(document: object): void {
   drawn = document;
   for (const check of [...waiting]) check();
+}
+
+/**
+ * For the scene's last element (`DocumentDrawnNote`): what the scene holds as
+ * of its last commit. Each commit forgets what was noted (undo and redo put
+ * the very same document back, so one drawn earlier is not the one now), and
+ * notes `document` once the commit's passive effects have run, whether or not
+ * it changed; the scene gone, nothing is noted.
+ */
+export function useNoteDrawnDocument(document: object): void {
+  useLayoutEffect(() => {
+    drawn = null;
+  });
+  useEffect(() => {
+    noteDrawnDocument(document);
+    return () => {
+      drawn = null;
+    };
+  });
 }
 
 /**
