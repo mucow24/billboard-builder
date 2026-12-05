@@ -316,6 +316,65 @@ test.describe('text drawn before its font arrived', () => {
     expect(await differingPixels(page, layers, await exported, reference)).toEqual(identical(layers));
   });
 
+  // B47: FL-22 with the order made certain (found as FL-22's retry in #289's
+  // gate). From the font's release on, a frame asked for outside any frame
+  // comes at once, in a microtask: an export that counts frames after the
+  // font wait then reads the canvas before it has drawn the text in the font
+  // and asked for the contours faked bold is outlined with.
+  test('FL-22 the PNG waits for the canvas to draw the arrived font, whatever the frames do', async ({ browser, page }) => {
+    const lateFile = 'PressStart-2P-Regular.ttf';
+    const lateFamily = 'Press Start 2P';
+    const layers = [
+      layer(0, 'Late plain', { text: 'Late', fontFamily: lateFamily, fontSize: 48 }),
+      layer(1, 'Late outlined bold', {
+        text: 'Late',
+        fontFamily: lateFamily,
+        fontSize: 48,
+        fontWeight: 'bold',
+        fill: '#2266cc80',
+        stroke: '#ff0000',
+        strokeWidth: 4,
+      }),
+    ];
+    const project = buildDocument(layers, [{ family: lateFamily, sourceName: lateFile, kind: 'bundled' }]);
+
+    const reference = await inFreshProfile(browser, async (referencePage) => {
+      await openEditorAfterStartup(referencePage);
+      await waitForFontFamily(referencePage, lateFamily);
+      await uploadProject(referencePage, project, 'late-font.json');
+      return exportPng(referencePage);
+    });
+
+    const lateFont = await holdBundledFonts(page, fontRequestPattern(lateFile));
+    await gotoEditor(page);
+    await waitForEditor(page);
+    await uploadProject(page, project, 'late-font.json');
+    expect(await hasFontFamily(page, lateFamily)).toBe(false);
+
+    const exported = exportPng(page);
+    await expect(page.getByText('Waiting for fonts…'), 'the export says it waits').toBeVisible();
+    await page.evaluate(() => {
+      const original = window.requestAnimationFrame.bind(window);
+      let insideFrame = false;
+      window.requestAnimationFrame = (callback: FrameRequestCallback) => {
+        const run = (time: number) => {
+          insideFrame = true;
+          try {
+            callback(time);
+          } finally {
+            insideFrame = false;
+          }
+        };
+        if (insideFrame) return original(run);
+        queueMicrotask(() => run(performance.now()));
+        return 0;
+      };
+    });
+    lateFont.release();
+
+    expect(await differingPixels(page, layers, await exported, reference)).toEqual(identical(layers));
+  });
+
   test('FL-16 is redrawn when its uploaded font is imported, and drawn the same after a reload', async ({
     browser,
     page,

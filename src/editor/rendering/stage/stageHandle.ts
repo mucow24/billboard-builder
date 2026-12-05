@@ -8,7 +8,7 @@ import { configureZoomScaledFilters } from './filters/zoomScaledFilters';
 import type { StageHandle } from '../interaction/stageTypes';
 import { extractStraightAlphaCanvas } from './straightAlphaExtract';
 import { exportTextResolutionFor, withTextDrawnAt } from './exportTextRedraw';
-import { whenDocumentDrawn } from './drawnDocument';
+import { DOCUMENT_DRAWN_WAIT_MS, whenDocumentDrawn } from './drawnDocument';
 import { useEditorStore } from '../../state/store';
 
 /** A frame takes this long at most, for whoever waits for one: a hidden tab draws none. */
@@ -62,23 +62,25 @@ export function createStageHandle(
     },
 
     async exportToDataURL({ x, y, contentWidth, contentHeight, pixelRatio, mimeType, afterChange, screenText }) {
-      // The scene may not have drawn a change made just before (B45): wait
-      // for it first, then for the images and outlines drawing it asked for.
+      // The scene may not have drawn a change made just before (B45), or a
+      // font registered just before (B47): wait for it first, then for the
+      // images and outlines drawing it asked for. One deadline for all of it.
       if (!appRef.current?.getApplication()?.renderer) throw new Error(NOT_READY);
       const editorDocument = () => useEditorStore.getState().editor.document;
-      if (!(await whenDocumentDrawn(editorDocument(), editorDocument))) throw new Error(NOT_DRAWN);
+      const drawnBy = Date.now() + DOCUMENT_DRAWN_WAIT_MS;
+      const drawn = () => whenDocumentDrawn(editorDocument(), editorDocument, drawnBy - Date.now());
+      if (!(await drawn())) throw new Error(NOT_DRAWN);
 
       // The outline of faked bold is drawn from the font's contours once they
       // have been read (`vectorTextOutline`), and by the browser's own stroke
-      // until then: an export waits for the reading, and for the canvas to
-      // have taken the outlines in. An image still loading draws a
+      // until then: an export waits for the reading, and for the scene to
+      // have drawn the outlines (B47). An image still loading draws a
       // placeholder box in its place (`imageStore`), so the export waits
-      // for those too, and for the canvas to have taken the images in. The
-      // same two frames follow what `afterChange` reports: images tried
-      // again just before, or fonts that arrived while the export waited (B43).
+      // for those too, and two frames for the canvas to have taken the images
+      // in, as it does after images tried again just before (`afterChange`).
       const waitedForImages = await imagesSettled();
-      const waitedForOutlines = await fontOutlinesSettled();
-      if (waitedForImages || waitedForOutlines || afterChange) await nextFrames(2);
+      if ((await fontOutlinesSettled()) && !(await drawn())) throw new Error(NOT_DRAWN);
+      if (waitedForImages || afterChange) await nextFrames(2);
 
       const app = appRef.current?.getApplication();
       const exportContainer = exportContainerRef.current;
