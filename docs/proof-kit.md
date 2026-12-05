@@ -43,7 +43,13 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   branches (clipped to the viewport, blur and shadow downsampled for the
   zoom) and the editing overlays. All of it goes into the git-ignored
   `tmp/proof/<label>/`, with a manifest (commit, Chrome, GPU, fonts loaded,
-  time per capture). About two minutes. A run fails when a bundled font file
+  time per capture). Two and a half to four minutes, 64 to 116 s of it
+  exporting (50 s before B3, 12-05; the most while other runs loaded the
+  machine): an export draws text at its own resolution, so each
+  capture at device pixel ratio 1.25 exported at pixel ratio 1 or 0.25 draws
+  every text of the document again and puts it back, once per cell, 170 times
+  over (see Export > PNG in `docs/rendering.md`). It has not hung; the
+  manifest's time per capture shows where it goes. A run fails when a bundled font file
   does not load (the page warns "Skipping bundled font" and draws another face
   of the family), when a face the document's fonts name is not loaded, or when
   its tests loaded different fonts.
