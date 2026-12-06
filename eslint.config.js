@@ -142,19 +142,6 @@ export const pixiMockFiles = [
 ];
 const testFilePattern = /\.test\.tsx?$/;
 
-// A known limit, not a plan (the planning session, PR 13c): these 6 test
-// files still mock persistence modules, 12 vi.mock calls in all, where the
-// rest of the suite tests storage on fake-indexeddb. The ban holds every other
-// file. The list may only shrink, as above.
-export const persistenceMockDebt = [
-  'src/app/useEditorServices.test.tsx', // 3 mocks: the canvas, favourites and uploaded-font services.
-  'src/app/useEditorServices.missingFonts.test.tsx', // 3 mocks, as above.
-  'src/app/useEditorServices.unreadable.test.tsx', // 3 mocks, as above.
-  'src/app/useSetAside.test.ts', // 1 mock: setAsideStore.
-  'src/editor/actions/fontActions.test.ts', // 1 mock: uploadedFontPersistenceService.
-  'src/editor/actions/uploadedFontPersistence.test.ts', // 1 mock: uploadedFontPersistenceService.
-];
-
 // File size limits in lines of code, blank lines and comments not counted.
 // Test files have their own limit wherever they are. e2e specs and their
 // support files are not test files in this sense and have no limit.
@@ -414,12 +401,6 @@ export default tseslint.config(
         ...documentListenerBan,
         ...windowCaptureListenerBan,
       ],
-    },
-  },
-  {
-    files: persistenceMockDebt,
-    rules: {
-      'no-restricted-syntax': ['error', ...testHygieneSyntax.filter((rule) => rule !== persistenceMockBan)],
     },
   },
   {
