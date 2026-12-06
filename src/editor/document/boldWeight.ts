@@ -39,12 +39,20 @@ export function fontFamilyGroupKey(family: string): string {
   return splitFontFamilyVariant(family).base.trim().toLowerCase();
 }
 
+/**
+ * The weight of the bold face of `family` in its typeface, by its name: 700
+ * for the entry without a weight word, whose Bold file is the typeface's 700;
+ * null for an entry that is itself a weight ("Light" in bold is no weight of
+ * the typeface). The one rule for a bold face, for drawing (`resolveBoldFont`)
+ * and for keeping its reference (`fontFamilyUseOf`) alike.
+ */
+function boldFaceWeightOf(family: string): number | null {
+  return splitFontFamilyVariant(family).variant === null ? BOLD_FACE_WEIGHT : null;
+}
+
 /** The CSS weight a file stands for in its typeface, or null where its name does not say. */
 function typefaceWeightOf(font: FontFile): number | null {
-  const split = splitFontFamilyVariant(font.family);
-  if (font.weight !== '700') return split.weight;
-  // The bold face of an entry that is itself a weight ("Light" in bold) is no weight of the typeface.
-  return split.variant === null ? BOLD_FACE_WEIGHT : null;
+  return font.weight === '700' ? boldFaceWeightOf(font.family) : splitFontFamilyVariant(font.family).weight;
 }
 
 /**
@@ -174,7 +182,7 @@ export function drawnFontFamiliesOf(
 /**
  * Tells which families the text items `items` may be drawn with, by name alone:
  * the families they are set in, and every heavier weight of the typeface of an
- * item with bold text. For deciding which font references a document keeps
+ * item with bold text, the base family's Bold face among them. For deciding which font references a document keeps
  * where the fonts themselves are not known (`drawnFontFamiliesOf` is exact).
  */
 export function fontFamilyUseOf(
@@ -191,6 +199,8 @@ export function fontFamilyUseOf(
   return (family) => {
     if (setIn.has(family)) return true;
     const lightest = lightestBoldByGroup.get(fontFamilyGroupKey(family));
-    return lightest !== undefined && splitFontFamilyVariant(family).weight > lightest;
+    if (lightest === undefined) return false;
+    // The family's own weight, or its bold face's: either may be what the bold is drawn in.
+    return Math.max(splitFontFamilyVariant(family).weight, boldFaceWeightOf(family) ?? 0) > lightest;
   };
 }
