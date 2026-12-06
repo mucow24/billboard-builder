@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { registerTestFont } from '../../../test/registerTestFont';
+import { createTextItem } from '../../document/documentDefaults';
+import { fontOutlinesSettled, requestRunOutline } from '../../text/fontOutlines';
 import { DOCUMENT_DRAWN_WAIT_MS, noteDrawnDocument, useNoteDrawnDocument, whenDocumentDrawn } from './drawnDocument';
 
 /** A wait for `document`, and what it has resolved with so far (undefined while it waits). */
@@ -21,6 +23,7 @@ function watch(document: object, current: () => object = () => document) {
 describe('whenDocumentDrawn (B45)', () => {
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   it('answers at once for the document the scene has drawn', async () => {
@@ -57,6 +60,22 @@ describe('whenDocumentDrawn (B45)', () => {
     const x = { name: 'x' };
     noteDrawnDocument(x);
     registerTestFont('Late Arrival');
+    const { answered } = watch(x);
+    expect(await answered()).toBeUndefined();
+    noteDrawnDocument(x);
+    expect(await answered()).toBe(true);
+  });
+
+  // B50: the contour half of the check (B47), on its own: the fonts are
+  // registered and drawn with before the read.
+  it('after a contour read ends, waits until the scene has drawn with what it read (B47)', async () => {
+    const x = { name: 'x' };
+    registerTestFont('Contours Read Late');
+    noteDrawnDocument(x);
+    // A read that ends with nothing read moves the contours' version on as any read does.
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))));
+    requestRunOutline(createTextItem({ text: 'Hi', fontFamily: 'Contours Read Late' }));
+    expect(await fontOutlinesSettled()).toBe(true);
     const { answered } = watch(x);
     expect(await answered()).toBeUndefined();
     noteDrawnDocument(x);
