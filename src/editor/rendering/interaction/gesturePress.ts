@@ -167,7 +167,7 @@ function pressItem(state: GestureState, target: Extract<PressTarget, { kind: 'it
     if (covered && coveredItem && buildSelectedDrag(inputs, coveredItem, covered.nodeId, point)) {
       return starting(
         { ...next, drilldownSource: null },
-        { kind: 'pending-click', start: point, click: { kind: 'select', nodeId }, dragOf: { item: coveredItem, nodeId: covered.nodeId } },
+        { kind: 'pending-click', start: point, click: { kind: 'select', nodeId }, dragOf: { itemId: coveredItem.id, nodeId: covered.nodeId } },
       );
     }
   }
@@ -185,7 +185,7 @@ function pressItem(state: GestureState, target: Extract<PressTarget, { kind: 'it
   const selected = ctx.scene.selectedIdSet.has(nodeId);
   // A toggle waits for the release, so a Shift-drag can still constrain the
   // move: a pending click, whose drag is built if the slop is left.
-  const shiftToggle: PendingClick = { kind: 'pending-click', start: point, click: { kind: 'toggle', nodeId }, dragOf: { item, nodeId } };
+  const shiftToggle: PendingClick = { kind: 'pending-click', start: point, click: { kind: 'toggle', nodeId }, dragOf: { itemId, nodeId } };
   if (selectedDrag) {
     return result({ ...next, drilldownSource: null, gesture: shift && selected ? shiftToggle : selectedDrag }, effects);
   }
