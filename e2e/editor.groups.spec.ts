@@ -887,25 +887,16 @@ test.describe('editor groups', () => {
         rotation: 0,
       }),
     );
-    expect(expectSavedNode(savedProject, 'inner-left-leaf')).toEqual(
-      expect.objectContaining({
-        x: expect.any(Number),
-        y: expect.any(Number),
-        width: expect.any(Number),
-        rotation: expect.any(Number),
-      }),
-    );
-    expect(Number(expectSavedNode(savedProject, 'inner-left-leaf').x)).toBeGreaterThan(320);
-    expect(Number(expectSavedNode(savedProject, 'inner-left-leaf').width)).not.toBeCloseTo(140, 3);
-    expect(Math.abs(Number(expectSavedNode(savedProject, 'inner-left-leaf').rotation))).toBeGreaterThan(10);
-    expect(expectSavedNode(savedProject, 'inner-right-leaf')).toEqual(
-      expect.objectContaining({
-        x: expect.any(Number),
-        y: expect.any(Number),
-        width: expect.any(Number),
-        rotation: expect.any(Number),
-      }),
-    );
+    const left = expectSavedNode(savedProject, 'inner-left-leaf');
+    const right = expectSavedNode(savedProject, 'inner-right-leaf');
+    expect(Number(left.x)).toBeGreaterThan(320);
+    expect(Number(left.width)).not.toBeCloseTo(140, 3);
+    expect(Math.abs(Number(left.rotation))).toBeGreaterThan(10);
+    // EA/E2E-11: the inner group was moved, stretched and turned as one, so its
+    // right leaf too (it was at x 500, 120 wide, unturned).
+    expect(Number(right.x)).not.toBeCloseTo(500, 3);
+    expect(Number(right.width)).not.toBeCloseTo(120, 3);
+    expect(Number(right.rotation)).toBeCloseTo(Number(left.rotation), 6);
   });
 
   test('NI-04 NI-05 drills into and manipulates only the grouped line child', async ({
