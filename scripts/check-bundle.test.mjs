@@ -28,15 +28,30 @@ describe("checkBundle", () => {
     expect(checkBundle(dist, true)).toHaveLength(MARKERS.length);
   });
 
-  it("fails a build that holds any harness module where none is wanted", () => {
-    addChunk("TestHarness.js", MARKERS[0].text);
-    expect(checkBundle(dist, false)).toEqual([expect.stringContaining(MARKERS[0].source)]);
+  it.each(MARKERS.map((marker) => [marker.source, marker]))(
+    "fails a build that holds %s where no harness is wanted",
+    (_source, { text, source }) => {
+      addChunk("chunk.js", text);
+      expect(checkBundle(dist, false)).toEqual([expect.stringContaining(source)]);
+    },
+  );
+
+  it("has a marker for each harness module that a build could hold, the proof kit's two among them", () => {
+    expect(MARKERS.map(({ source }) => source)).toEqual([
+      "src/editor/rendering/stage/testHarness/TestHarness.tsx",
+      "src/editor/rendering/stage/testHarness/canvasTestApi.ts",
+      "src/editor/rendering/stage/testHarness/exportCapture.ts",
+      "src/editor/rendering/stage/testHarness/rendererStats.ts",
+    ]);
   });
 
   it("passes the e2e build only when every harness module is in it", () => {
-    addChunk("TestHarness.js", MARKERS[0].text);
-    expect(checkBundle(dist, true)).toEqual([expect.stringContaining(MARKERS[1].source)]);
-    addChunk("canvasTestApi.js", MARKERS[1].text);
+    MARKERS.forEach(({ text }, index) => {
+      expect(checkBundle(dist, true)).toEqual(
+        MARKERS.slice(index).map(({ source }) => expect.stringContaining(source)),
+      );
+      addChunk(`chunk-${index}.js`, text);
+    });
     expect(checkBundle(dist, true)).toEqual([]);
   });
 

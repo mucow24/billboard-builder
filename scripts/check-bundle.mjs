@@ -22,6 +22,11 @@ const root = resolve(import.meta.dirname, "..");
 export const MARKERS = [
   { text: "BB test harness", source: "src/editor/rendering/stage/testHarness/TestHarness.tsx" },
   { text: "__BB_TEST__: no rendered item", source: "src/editor/rendering/stage/testHarness/canvasTestApi.ts" },
+  { text: "proof kit: nothing to capture in", source: "src/editor/rendering/stage/testHarness/exportCapture.ts" },
+  {
+    text: "so the probe cannot count what the renderer holds",
+    source: "src/editor/rendering/stage/testHarness/rendererStats.ts",
+  },
 ];
 
 function scriptsUnder(dir) {

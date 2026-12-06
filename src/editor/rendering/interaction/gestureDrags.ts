@@ -117,6 +117,15 @@ const selectionDrag = (inputs: DragInputs, pointer: Point) =>
     activeSelectionFrame: inputs.activeSelectionFrame,
   });
 
+/**
+ * The drag of a pending click past its slop, from the editor as it is now: its
+ * item looked up by id, or null when that item is gone or may not move.
+ */
+export function buildPendingDrag(inputs: DragInputs, dragOf: { itemId: string; nodeId: string }, pointer: Point) {
+  const item = inputs.scene.orderedItems.find((entry) => entry.id === dragOf.itemId);
+  return item ? buildSelectedDrag(inputs, item, dragOf.nodeId, pointer) : null;
+}
+
 /** The drag of a press on the selection (or inside the one selected group), or null when it may not move. */
 export function buildSelectedDrag(inputs: DragInputs, item: CanvasItem, selectionNodeId: string, pointer: Point) {
   const { document, scene } = inputs;

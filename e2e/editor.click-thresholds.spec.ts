@@ -205,6 +205,32 @@ test.describe('CT-02 only a second click in place makes a double-click (#7, #112
     await expect.poll(async () => (await liveGeometry(page, 'img'))?.x).toBeGreaterThan(250);
   });
 
+  // EA/E2E-7, moved from editor.groups.spec.ts, where it pressed on the real
+  // clock and could pass because the presses fell more than 400 ms apart. On
+  // images, whose double-click opens crop mode, so a pairing would show.
+  test('CT-02 two presses on an image with a press on another between them are no double-click; a press right after is', async ({
+    page,
+  }) => {
+    const first = createImageFixture({ id: 'pair-first', x: 100, y: 240, width: 300, height: 169 });
+    const second = createImageFixture({ id: 'pair-second', x: 560, y: 240, width: 300, height: 169 });
+    await openWith(page, [first, second]);
+    const [onFirst, onSecond] = await canvasPointsToPage(page, [{ x: 250, y: 320 }, { x: 710, y: 320 }]);
+
+    await stopPageClock(page);
+    await realClick(page, onFirst);
+    await realClick(page, onSecond);
+    await realClick(page, onFirst);
+    await page.waitForTimeout(200);
+    expect((await readState(page)).cropSession ?? null).toBeNull();
+    expect((await readState(page)).selectedNodeIds).toEqual(['pair-first']);
+
+    // The clock is stopped, so the next press pairs with the one before it:
+    // what kept the first and third apart was the press between them.
+    await realClick(page, onFirst);
+    // Crop mode on the first image, the one at x 100.
+    await expect.poll(async () => (await readState(page)).cropSession?.fullImageItem.x ?? null).toBe(100);
+  });
+
   test('CT-02 a double-click on an image still opens crop mode, also with a pixel or two of wobble', async ({ page }) => {
     await openWith(page, [createImageFixture({ id: 'img', x: 100, y: 100, width: 400, height: 225 })]);
     const at = await canvasPointToPage(page, { x: 300, y: 200 });

@@ -37,8 +37,9 @@ const workers =
 // specs that open the dialog answer its requests themselves (see
 // e2e/support/googleFonts.ts).
 //
-// VITE_BB_TEST=1 compiles the read-only test harness (window.__BB_TEST__.state
-// and .point, src/editor/rendering/stage/testHarness) into the build under test;
+// VITE_BB_TEST=1 compiles the test harness (window.__BB_TEST__: .state and .point,
+// the synthetic pointer dispatcher, the proof kit's capture;
+// src/editor/rendering/stage/testHarness) into the build under test;
 // no other build has it (scripts/check-bundle.mjs, run by `npm run build`).
 const playwrightEnv: Record<string, string> = {
   ...process.env,

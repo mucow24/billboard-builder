@@ -1,7 +1,9 @@
 export interface EditorRuntimeFlags {
   /**
    * Offer the proof kit's capture on `window.__BB_TEST__` (docs/proof-kit.md):
-   * in Vitest, or when the page is opened with `?bb-test=1`.
+   * in Vitest, or when the page is opened with `?bb-test=1`. Only a build that
+   * holds the test harness has the capture (`SceneProbes`), so elsewhere,
+   * the deployed site among them, the flag does nothing.
    */
   exposeExportCapture: boolean;
   useStrictMode: boolean;

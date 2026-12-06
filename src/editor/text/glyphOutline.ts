@@ -30,10 +30,13 @@ export function parseOutlineFont(bytes: ArrayBuffer, shapingFont?: () => Shaping
 
   const slant = fontMatrixSlant(font);
   const bearingOf = font.outlinesFormat === 'truetype' ? leftSideBearings(font, bytes) : null;
+  const shaping = shapingFont?.();
 
   return {
     unitsPerEm: font.unitsPerEm,
-    substitutions: substitutionsOf(shapingFont),
+    substitutions: substitutionsOf(shaping),
+    // In no language, as the canvas draws: see `shapeText`.
+    chainsText: (text: string) => shaping?.chainsGlyphs === true && shapeText(shaping, text) !== null,
     hasGlyph: (ch: string) => font.hasChar(ch),
     // `ch` is a character, or the index of a glyph `substitutions` named.
     // `style.slant` is the lean of faked italic. Both leans are about the baseline,
@@ -123,13 +126,11 @@ function trailingBearings(bytes: ArrayBuffer, metrics: number): ((at: number) =>
  * `OutlineFont.substitutions`: see `parseOutlineFont`. A font that chains its
  * glyphs with cursive attachment (`ShapingFont.chainsGlyphs`, the bundled
  * Linefont) gets none: the exporter puts each character's glyphs where the
- * canvas measures it and has no such move, so its characters' own glyphs are
- * closer to the canvas.
+ * canvas measures it and has no such move. The export refuses the text such a
+ * font would draw otherwise (`OutlineFont.chainsText`, B57).
  */
-function substitutionsOf(shapingFont: (() => ShapingFont) | undefined): (text: string) => TextSubstitutions | null {
-  if (!shapingFont) return () => null;
-  const shaping = shapingFont();
-  if (shaping.chainsGlyphs) return () => null;
+function substitutionsOf(shaping: ShapingFont | undefined): (text: string) => TextSubstitutions | null {
+  if (!shaping || shaping.chainsGlyphs) return () => null;
   // In no language, as the canvas draws: see `shapeText`.
   return (text) => shapeText(shaping, text);
 }

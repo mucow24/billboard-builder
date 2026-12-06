@@ -32,6 +32,14 @@ export interface OutlineFont {
    * a font applies to all text. Null when `text` has none.
    */
   substitutions(text: string): TextSubstitutions | null;
+  /**
+   * Whether the canvas draws `text` with glyphs other than the characters' own,
+   * or moved from where they are, in a font that chains its glyphs with
+   * cursive attachment (the bundled Linefont): `substitutions` gives none for
+   * such a font, since the export has no cursive move, so it cannot draw that
+   * text as the canvas does.
+   */
+  chainsText(text: string): boolean;
   /** Whether the font has a glyph for the character `ch` (one code point). */
   hasGlyph(ch: string): boolean;
 }
@@ -79,8 +87,9 @@ export type TextSubstitutions = readonly (readonly SubstituteGlyph[] | null)[];
  * from (`shaper`) could not be loaded (`shaper-unavailable`), or its JavaScript
  * did not import, which only a reload tries again (`shaper-needs-reload`); or the text runs
  * right to left, which the export would lay out mirrored (`right-to-left`), or
- * has a character no font of it has a glyph for, which the export would draw
- * as the missing-glyph box (`missing-glyphs`).
+ * is drawn by a font that chains its glyphs, which the export cannot place
+ * (`cursive-attachment`), or has a character no font of it has a glyph for,
+ * which the export would draw as the missing-glyph box (`missing-glyphs`).
  */
 export type OutlineUnavailableReason =
   | 'system-font'
@@ -91,6 +100,7 @@ export type OutlineUnavailableReason =
   | 'shaper-unavailable'
   | 'shaper-needs-reload'
   | 'right-to-left'
+  | 'cursive-attachment'
   | 'missing-glyphs';
 
 /**

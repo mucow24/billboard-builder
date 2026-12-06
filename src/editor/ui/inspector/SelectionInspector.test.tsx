@@ -531,6 +531,43 @@ describe('SelectionInspector', () => {
     expect(expectLatestChange(onItemChange, image)).toMatchObject({ width: 800, height: 600 });
   });
 
+  // B60: the reset applies to each image of the selection and leaves the rest
+  // alone (`resetOriginal`), so the button shows whenever an image is selected.
+  it.each([
+    ['the image first', true],
+    ['the shape first', false],
+  ])('offers "Reset to original size" for an image and a shape selected with %s, and resets the image', (_order, imageFirst) => {
+    const image = createImageItem({
+      src: 'data:image/png;base64,abc',
+      mimeType: 'image/png',
+      width: 400,
+      height: 300,
+      originalWidth: 800,
+      originalHeight: 600,
+    });
+    const rectangle = createRectangleItem({ width: 200, height: 100 });
+    const onItemChange = vi.fn();
+
+    renderSelectionInspector({
+      onItemChange,
+      selectedItems: imageFirst ? [image, rectangle] : [rectangle, image],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Geometry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to original size' }));
+    expect(expectLatestChange(onItemChange, image)).toMatchObject({ width: 800, height: 600 });
+    expect(expectLatestChange(onItemChange, rectangle)).toEqual({});
+  });
+
+  it('offers no "Reset to original size" where no image is selected', () => {
+    renderSelectionInspector({
+      selectedItems: [createRectangleItem({ width: 200, height: 100 }), createRectangleItem()],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Geometry' }));
+    expect(screen.queryByRole('button', { name: 'Reset to original size' })).toBeNull();
+  });
+
   it('says on the chain that it is "Preserve aspect ratio" when only images are selected', () => {
     const image = createImageItem({
       src: 'data:image/png;base64,abc',

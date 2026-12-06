@@ -14,7 +14,7 @@ import { useSettledZoom } from './stage/viewport/useSettledZoom';
 import { toOverlayStyle } from './stage/viewport/viewportMath';
 import { useEditorStore } from '../state/store';
 
-// The read-only e2e test harness, in a chunk of its own that only a build with
+// The e2e test harness, in a chunk of its own that only a build with
 // the switch on has (see `__BB_TEST_HARNESS__` in vite.config.ts).
 const TestHarness = __BB_TEST_HARNESS__ ? lazy(() => import('./stage/testHarness/TestHarness')) : null;
 

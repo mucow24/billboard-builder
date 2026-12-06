@@ -383,6 +383,22 @@ describe('document normalizer', () => {
     expect(fontsOf({})).toEqual([light]);
   });
 
+  // B54: with nothing heavier than Bold in the typeface, bold Medium text is drawn in the base family's Bold face.
+  it("keeps the base family's reference while text in a weight below Bold is bold", () => {
+    const medium = { family: 'Poster Sans Medium', sourceName: 'PosterSans-Medium.ttf', kind: 'uploaded' as const };
+    const boldFace = { family: 'Poster Sans', sourceName: 'PosterSans-Bold.ttf', kind: 'uploaded' as const };
+    const fontsOf = (text: Parameters<typeof createTextItem>[0]) =>
+      normalizeProjectDocument({
+        version: 2,
+        nodes: [createTextItem({ id: 'poster-text', fontFamily: 'Poster Sans Medium', ...text })],
+        fonts: [medium, boldFace],
+      }).fonts;
+
+    expect(fontsOf({ fontWeight: 'bold' })).toEqual([medium, boldFace]);
+    expect(fontsOf({ text: 'Grand <b>opening</b>' })).toEqual([medium, boldFace]);
+    expect(fontsOf({})).toEqual([medium]);
+  });
+
   it('opens an ellipse saved before arcs whole and closed, and keeps its arc length between 0.1 and 360', () => {
     const older: Partial<ReturnType<typeof createEllipseItem>> = createEllipseItem();
     delete older.arcLength;

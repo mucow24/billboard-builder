@@ -1,3 +1,4 @@
+import * as opentype from 'opentype.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
@@ -37,10 +38,33 @@ describe('SVG export refuses', () => {
     expect(paths(svg)).toEqual([]);
   });
 
+  // B59: every script written right to left, not a list of eight.
+  it.each([
+    ['Hanifi Rohingya', cp(0x10d00, 0x10d01, 0x10d02)],
+    ['Mende Kikakui', cp(0x1e800, 0x1e801, 0x1e802)],
+    ['Yezidi', cp(0x10e80, 0x10e81, 0x10e82)],
+    ['Old South Arabian', cp(0x10a60, 0x10a61)],
+  ])('right-to-left text in %s', async (_script, text) => {
+    registerBundled('Barlow', 'Barlow-Regular.ttf');
+    const { warnings } = await exportText('Barlow', `ab ${text}`);
+    expect(warnings).toEqual([expect.objectContaining({ reason: 'right-to-left' })]);
+  });
+
   it('text that a right-to-left mark turns around', async () => {
     registerBundled('Barlow', 'Barlow-Regular.ttf');
     const { warnings } = await exportText('Barlow', `ab${cp(0x200f)}c`);
     expect(warnings).toEqual([expect.objectContaining({ reason: 'right-to-left' })]);
+  });
+
+  // B57: Linefont chains its glyphs with cursive attachment, which the export
+  // cannot place, so it draws the characters' own glyphs where the canvas does not.
+  it("text that a font chaining its glyphs draws with other glyphs than the characters' own", async () => {
+    registerBundled('Linefont', 'Linefont-Regular.ttf');
+    const { svg, warnings } = await exportText('Linefont', '1234');
+    expect(warnings).toEqual([
+      expect.objectContaining({ itemId: 'layer', fontFamily: 'Linefont', reason: 'cursive-attachment' }),
+    ]);
+    expect(paths(svg)).toEqual([]);
   });
 
   it('a character neither the font nor the emoji fallback has a glyph for', async () => {
@@ -73,6 +97,34 @@ describe('SVG export does not refuse', () => {
     registerBundled('AROW', 'AROW.otf');
     const { warnings } = await exportText('AROW', `cafe${cp(0x301)}`);
     expect(warnings).toEqual([]);
+  });
+
+  // B59 refuses the right-to-left scripts it adds, and nothing else main
+  // exported: characters of no script that lie among the Arabic block's
+  // letters stay left to right in left-to-right text. No bundled font has
+  // them, so the test makes one with a, b, the Arabic comma and the tatweel.
+  it.each([
+    ['an Arabic comma', cp(0x60c)],
+    ['a tatweel', cp(0x640)],
+  ])('%s alone in left-to-right text', async (_name, character) => {
+    const path = new opentype.Path();
+    path.moveTo(0, 0);
+    path.lineTo(500, 0);
+    path.lineTo(500, 500);
+    path.close();
+    const glyph = (name: string, unicode?: number) => new opentype.Glyph({ name, unicode, advanceWidth: 600, path });
+    const font = new opentype.Font({
+      familyName: 'Commas',
+      styleName: 'Regular',
+      unitsPerEm: 1000,
+      ascender: 800,
+      descender: -200,
+      glyphs: [glyph('.notdef'), glyph('a', 0x61), glyph('b', 0x62), glyph('comma', 0x60c), glyph('tatweel', 0x640)],
+    });
+    registerTestFont('Commas', { sourceName: 'Commas.ttf' }, { bytes: font.toArrayBuffer() });
+    const { svg, warnings } = await exportText('Commas', `a${character}b`);
+    expect(warnings).toEqual([]);
+    expect(paths(svg).length).toBeGreaterThan(0);
   });
 
   it('a letter the font lacks but draws from a base and a mark it has', async () => {

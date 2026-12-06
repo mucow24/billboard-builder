@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { PropertiesPanel } from './PropertiesPanel';
 import {
+  createEllipseItem,
   createRectangleItem,
   createTextItem,
 } from '../document/documentDefaults';
@@ -143,6 +144,24 @@ describe('PropertiesPanel', () => {
     // Select the child — ancestor group should auto-expand
     act(() => useEditorStore.getState().dispatch({ type: 'select_nodes', nodeIds: [child.id] }));
     expect(screen.getByRole('button', { name: 'Rectangle' })).toBeInTheDocument();
+  });
+
+  // B61: the groups around the selection open when it changes, not on every edit.
+  it('keeps a group the user collapsed around the selection collapsed through an edit', () => {
+    const child = createRectangleItem({ id: 'child-1' });
+    const other = createEllipseItem({ id: 'other-1' });
+    const group = createGroupNode([child], 'Content Group');
+    group.id = 'group-1';
+    putInEditor({ nodes: [group, other] });
+    render(<PropertiesPanel activeTab="layers" />);
+    act(() => useEditorStore.getState().dispatch({ type: 'select_nodes', nodeIds: [child.id] }));
+    expect(screen.getByRole('button', { name: 'Rectangle' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse Content Group' }));
+    expect(screen.queryByRole('button', { name: 'Rectangle' })).not.toBeInTheDocument();
+    act(() => useEditorStore.getState().dispatch({ type: 'update_node', itemId: other.id, changes: { x: 40 } }));
+    expect(useEditorStore.getState().editor.session.selectedNodeIds).toEqual([child.id]);
+    expect(screen.queryByRole('button', { name: 'Rectangle' })).not.toBeInTheDocument();
   });
 
   it('shows the groups a duplicate collapsed folded away', () => {

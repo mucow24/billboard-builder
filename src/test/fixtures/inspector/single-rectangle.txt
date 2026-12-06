@@ -42,7 +42,7 @@
     commit 37.5 to rectangle: {"y":37.5}
     commit 250 to rectangle: {"y":250}
   dimensions "Dimensions" custom
-    shows {"disabled":false,"mixed":false,"parts":{"height":{"mixed":false,"value":200},"isImage":{"mixed":false,"value":false},"lockAspectRatio":{"mixed":false,"value":false},"originalHeight":{"mixed":false,"value":null},"originalWidth":{"mixed":false,"value":null},"scaleX":{"mixed":false,"value":1},"scaleY":{"mixed":false,"value":1}},"value":300}
+    shows {"disabled":false,"mixed":false,"parts":{"height":{"mixed":false,"value":200},"isImage":{"mixed":false,"value":false},"lockAspectRatio":{"mixed":false,"value":false},"scaleX":{"mixed":false,"value":1},"scaleY":{"mixed":false,"value":1}},"value":300}
     settings {}
     commit {"kind":"absWidth","value":300} to rectangle: {"scaleX":1,"width":300}
     commit {"kind":"absHeight","value":150} to rectangle: {"height":150,"scaleY":1}

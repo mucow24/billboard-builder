@@ -31,8 +31,11 @@ export interface PendingClick {
   /** Canvas point of the press. */
   start: Point;
   click: { kind: 'toggle'; nodeId: string } | { kind: 'select'; nodeId: string };
-  /** What a drag past the slop moves: built then, from the editor as it is then. */
-  dragOf: { item: CanvasItem; nodeId: string };
+  /**
+   * What a drag past the slop moves: built then, from the editor as it is
+   * then, so the item is kept by its id (B56: an undo while the button is held).
+   */
+  dragOf: { itemId: string; nodeId: string };
 }
 
 /** A press on blank canvas: its first move makes the marquee. */

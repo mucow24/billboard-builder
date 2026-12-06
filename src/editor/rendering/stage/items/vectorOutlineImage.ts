@@ -2,7 +2,7 @@ import { clampRasterResolution, getMaxTextureSize } from '../../../geometry/rast
 import { drawContourOutline, outlineBox } from '../../../text/contourOutline';
 import { TEXEL_BLOCK } from '../../../text/textInkOverhang';
 import type { TextOutlineShape } from '../../../text/types';
-import { registerTextCanvas } from '../testHarness/rendererStats';
+import { registerTextCanvas } from './textCanvasCount';
 
 export interface VectorOutlineImage {
   /** The outline in white: whoever shows it tints it. */

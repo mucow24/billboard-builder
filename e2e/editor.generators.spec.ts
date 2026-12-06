@@ -224,9 +224,12 @@ test.describe('generator layers', () => {
     await expect(icon).toBeVisible();
     await expect(icon).toHaveText('G');
 
-    // Should NOT be the bands primary color — should be a muted fallback
+    // EA/E2E-11: Noise has no colour setting, so the icon takes the muted
+    // fallbacks of getLayerPreviewStyle, not a colour of its own.
     const textColor = await icon.evaluate((el) => getComputedStyle(el).color);
-    expect(textColor).not.toBe('rgb(141, 31, 255)');
+    expect(textColor).toBe('rgba(147, 168, 201, 0.7)');
+    const swatch = page.locator('.layer-row-type-generator').first();
+    expect(await swatch.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(12, 19, 32, 0.92)');
   });
 
   test('generator layer icon updates when color parameter changes', async ({ page }) => {

@@ -29,7 +29,7 @@ import type { TexelRect } from '../../../text/textShadowCanvas';
 import { strokedTextPlacement } from '../../../text/textStroke';
 import { clampRasterResolution, getMaxTextureSize } from '../../../geometry/rasterCaps';
 import { measureTextRasterPadding } from './textRasterPadding';
-import { registerTextCanvas } from '../testHarness/rendererStats';
+import { registerTextCanvas } from './textCanvasCount';
 
 /** A fragment the shadow is cast from. */
 export interface ShadowCaster {

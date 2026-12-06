@@ -157,9 +157,13 @@ export async function copyPngToClipboard(handle: CanvasPngSource | null): Promis
   // step: no message, dialog, removal or write more for this copy.
   let refused = false;
   const stopped = () => refused;
+  // The copy the broken images dialog's "Remove and export" starts, with a
+  // write of its own: once it has, that copy says how the copy went (B52).
+  let again: Promise<boolean> | undefined;
+  const copyAgain = () => (again = copyPngToClipboard(handle));
   const picture = (async () => {
     const png =
-      (await fontsIn('copy the PNG', stopped)) && !refused && (await canvasPng(handle, () => copyPngToClipboard(handle), stopped));
+      (await fontsIn('copy the PNG', stopped)) && !refused && (await canvasPng(handle, copyAgain, stopped));
     if (typeof png === 'string') return png;
     noPicture = { result: png === true };
     throw new Error('No picture to copy.');
@@ -172,6 +176,8 @@ export async function copyPngToClipboard(handle: CanvasPngSource | null): Promis
     return true;
   } catch (error) {
     if (noPicture && !('error' in noPicture)) return noPicture.result;
+    // A browser may refuse this write when the second one starts.
+    if (again) return again;
     refused = true;
     reportError(`Failed to copy to clipboard: ${getErrorMessage(noPicture?.error ?? error, 'Unknown error.')}`);
     return false;

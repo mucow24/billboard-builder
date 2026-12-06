@@ -50,7 +50,7 @@
     commit 37.5 to ngon: {"y":37.5}
     commit 250 to ngon: {"y":250}
   dimensions "Dimensions" custom
-    shows {"disabled":false,"mixed":false,"parts":{"height":{"mixed":false,"value":160},"isImage":{"mixed":false,"value":false},"lockAspectRatio":{"mixed":false,"value":false},"originalHeight":{"mixed":false,"value":null},"originalWidth":{"mixed":false,"value":null},"scaleX":{"mixed":false,"value":1},"scaleY":{"mixed":false,"value":1}},"value":160}
+    shows {"disabled":false,"mixed":false,"parts":{"height":{"mixed":false,"value":160},"isImage":{"mixed":false,"value":false},"lockAspectRatio":{"mixed":false,"value":false},"scaleX":{"mixed":false,"value":1},"scaleY":{"mixed":false,"value":1}},"value":160}
     settings {}
     commit {"kind":"absWidth","value":300} to ngon: {"scaleX":1,"width":300}
     commit {"kind":"absHeight","value":150} to ngon: {"height":150,"scaleY":1}

@@ -6,7 +6,8 @@
  *
  * The page offers it as `window.__BB_TEST__.proof`, in the test harness only
  * (`?bb-test=1`). It is a module of its own, registered by one hook in
- * `PixiCanvasScene`, so that the rest of the harness can change around it.
+ * `SceneProbes`, so that the rest of the harness can change around it; only
+ * a build that holds the harness has it.
  */
 import { useEffect } from 'react';
 import type { ApplicationRef } from '@pixi/react';
@@ -63,20 +64,18 @@ declare module './canvasTestApi' {
 }
 
 interface UseExportCaptureParams {
-  /** Whether the page offers the capture: in the test harness only. */
-  enabled: boolean;
   appRef: React.RefObject<ApplicationRef | null>;
   exportContainerRef: React.RefObject<Container | null>;
 }
 
-export function useExportCapture({ enabled, appRef, exportContainerRef }: UseExportCaptureParams): void {
+export function useExportCapture({ appRef, exportContainerRef }: UseExportCaptureParams): void {
   useEffect(() => {
-    if (!enabled) return undefined;
     const handle = createStageHandle(appRef, exportContainerRef);
 
     const api: ExportCaptureApi = {
       async capture({ rect, pixelRatio }) {
         if (!(pixelRatio > 0) || !(rect.width > 0) || !(rect.height > 0)) {
+          // scripts/check-bundle.mjs looks for a part of this text to prove a build holds this module or does not.
           throw new Error(`proof kit: nothing to capture in ${JSON.stringify({ rect, pixelRatio })}`);
         }
         const largest = Math.ceil(Math.max(rect.width, rect.height) * pixelRatio);
@@ -131,5 +130,5 @@ export function useExportCapture({ enabled, appRef, exportContainerRef }: UseExp
       delete current.proof;
       if (Object.keys(current).length === 0) delete window.__BB_TEST__;
     };
-  }, [enabled, appRef, exportContainerRef]);
+  }, [appRef, exportContainerRef]);
 }

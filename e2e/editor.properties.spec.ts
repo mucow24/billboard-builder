@@ -72,23 +72,25 @@ test.describe('editor properties flows', () => {
   test('PI-01 PI-05 shows the empty state and updates shared opacity for multi-selection', async ({
     page,
   }) => {
-    const first = createRectangleFixture({
+    // EB/E2E-4: two images, the kind with an Opacity setting (shapes have
+    // none), at different opacities, so the edit sets one shared value.
+    const first = createImageFixture({
       id: 'multi-opacity-first',
       name: 'Multi Opacity First',
       x: 140,
       y: 160,
       width: 160,
-      height: 100,
+      height: 90,
+      opacity: 1,
     });
-    const second = createRectangleFixture({
+    const second = createImageFixture({
       id: 'multi-opacity-second',
       name: 'Multi Opacity Second',
       x: 360,
       y: 210,
       width: 180,
-      height: 110,
-      fill: '#0ea5e9',
-      stroke: '#0369a1ff',
+      height: 101,
+      opacity: 0.8,
     });
 
     await openFreshEditor(page);
@@ -101,13 +103,16 @@ test.describe('editor properties flows', () => {
     await openPropertiesTab(page);
 
     await expect(page.getByRole('heading', { name: '2 items selected' })).toBeVisible();
-    await page.getByRole('button', { name: 'Geometry' }).click();
-    await page.getByRole('spinbutton', { name: 'Rotation' }).fill('45');
+    const opacity = page.getByRole('spinbutton', { name: 'Opacity' });
+    await expect(opacity).toHaveValue('');
+    await opacity.fill('0.4');
+    await opacity.press('Enter');
+    await expect(opacity).toHaveValue('0.4');
 
     const savedProject = await saveAndReadProject(page);
     expect(savedProject.nodes).toEqual([
-      expect.objectContaining({ id: 'multi-opacity-first', rotation: 45 }),
-      expect.objectContaining({ id: 'multi-opacity-second', rotation: 45 }),
+      expect.objectContaining({ id: 'multi-opacity-first', opacity: 0.4 }),
+      expect.objectContaining({ id: 'multi-opacity-second', opacity: 0.4 }),
     ]);
   });
 

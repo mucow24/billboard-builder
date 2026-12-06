@@ -240,6 +240,22 @@ describe('step: moves', () => {
       },
     ]);
   });
+
+  // B56: the one selected item, which the drag took from the press until now.
+  it('builds the pending click drag of the one selected item from the editor at the slop exit: after an undo, the undone item moves', () => {
+    const moved = { ...rect, x: 340 };
+    const before = docOf([moved, sibling, other]);
+    const results = playPure(ctxOf(before, ['rect'], 1, 'select'), [
+      shiftPressRect(ctxOf(before, ['rect'], 1, 'select')),
+      { ctx: ctxOf(doc, ['rect'], 1, 'select') },
+      move(ctxOf(doc, ['rect'], 1, 'select'), { x: press.x + 30, y: press.y }, NO_MODIFIERS, 1),
+      release(ctxOf(doc, ['rect'], 1, 'select'), { x: press.x + 30, y: press.y }, NO_MODIFIERS),
+    ], IDLE_STATE);
+    expect(results[0].state.gesture.kind).toBe('pending-click');
+    expect(effectsOf(results)[3]).toEqual([
+      { kind: 'update-item', itemId: 'rect', changes: expect.objectContaining({ x: 330 }) },
+    ]);
+  });
 });
 
 describe('step: the pickup rule', () => {
