@@ -30,6 +30,11 @@ export interface RawDocumentLibraryStore {
    * without its document would be listed and could not be opened.
    */
   writeEntry(id: string, entry: unknown): Promise<void>;
+  /**
+   * Replaces the preview of a stored document and leaves the rest alone.
+   * Writes nothing when the document is not stored, as after it was removed.
+   */
+  writePreview(id: string, preview: string): Promise<void>;
   /** Removes the entry, the document and the preview. */
   remove(id: string): Promise<void>;
 }
@@ -90,6 +95,19 @@ export class IndexedDbDocumentLibraryStore implements RawDocumentLibraryStore {
       documentKey.onsuccess = () => {
         if (documentKey.result !== undefined) {
           store.put(entry, `${ENTRY_KEY_PREFIX}${id}`);
+        }
+      };
+    });
+  }
+
+  async writePreview(id: string, preview: string): Promise<void> {
+    await runTransaction(CANVAS_STORE_NAME, 'readwrite', (store) => {
+      // As `writeEntry`: checked in the same transaction as the write.
+      const documentKey = store.getKey(`${DOCUMENT_KEY_PREFIX}${id}`);
+      documentKey.onsuccess = () => {
+        if (documentKey.result !== undefined) {
+          const record: RawDocumentPreview = { id, preview };
+          store.put(record, `${PREVIEW_KEY_PREFIX}${id}`);
         }
       };
     });

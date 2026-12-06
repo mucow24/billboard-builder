@@ -1,9 +1,9 @@
+import { valuesEqual } from '../document/documentComparison';
 import { normalizeCanvasDimension, normalizeProjectDocument } from '../document/documentNormalizer';
-import { drawnFontFamiliesOf } from '../document/boldWeight';
+import { isFontReferenced, reconcileFontReferences } from '../document/fontReferences';
 import { keepIfSame } from '../document/keepIdentity';
 import { isStraightLine } from '../document/polygonVertices';
 import {
-  collectLeafItems,
   getNodeById,
   getNodeIds,
   groupNodes,
@@ -17,11 +17,7 @@ import {
   updateGroupNode,
   updateItemNode,
 } from '../document/sceneGraph';
-import type {
-  DocumentFontReference,
-  ProjectDocument,
-  UploadedFont,
-} from '../document/documentTypes';
+import type { ProjectDocument } from '../document/documentTypes';
 import {
   createDefaultHistoryState,
   createDefaultSessionState,
@@ -67,31 +63,24 @@ function replaceDocumentNodes(document: ProjectDocument, nodes: ProjectDocument[
   };
 }
 
-function isFontReferenced(
-  fonts: readonly DocumentFontReference[],
-  font: DocumentFontReference
-): boolean {
-  return fonts.some(
-    (entry) =>
-      entry.family === font.family &&
-      entry.sourceName === font.sourceName &&
-      entry.kind === font.kind
-  );
-}
-
+/**
+ * What a document command makes of `document`, normalized once, at the end.
+ * `document` is the reducer's own (the output of an earlier command or load),
+ * so it is normal already; a load's or a replace's document from outside is
+ * normalized by that same pass.
+ */
 function applyDocumentCommandWithEffects(
   document: ProjectDocument,
   command: DocumentAction
 ): DocumentCommandResult {
-  const currentDocument = normalizeProjectDocument(document);
   let result: DocumentCommandResult;
 
   switch (command.type) {
     case 'insert_nodes':
       result = {
         nextDocument: replaceDocumentNodes(
-          currentDocument,
-          insertNodesAt(currentDocument.nodes, command.nodes, command.parentId ?? null, command.index)
+          document,
+          insertNodesAt(document.nodes, command.nodes, command.parentId ?? null, command.index)
         ),
         selectionOverride: command.nodes.map((node) => node.id),
       };
@@ -100,8 +89,8 @@ function applyDocumentCommandWithEffects(
       const deletedIds = new Set(command.nodeIds);
       result = {
         nextDocument: replaceDocumentNodes(
-          currentDocument,
-          removeNodesByIds(currentDocument.nodes, deletedIds)
+          document,
+          removeNodesByIds(document.nodes, deletedIds)
         ),
       };
       break;
@@ -109,37 +98,37 @@ function applyDocumentCommandWithEffects(
     case 'update_node':
       result = {
         nextDocument: replaceDocumentNodes(
-          currentDocument,
-          updateItemNode(currentDocument.nodes, command.itemId, command.changes)
+          document,
+          updateItemNode(document.nodes, command.itemId, command.changes)
         ),
       };
       break;
     case 'update_group':
       result = {
         nextDocument: replaceDocumentNodes(
-          currentDocument,
-          updateGroupNode(currentDocument.nodes, command.groupId, command.changes)
+          document,
+          updateGroupNode(document.nodes, command.groupId, command.changes)
         ),
       };
       break;
     case 'group_nodes': {
-      const grouped = groupNodes(currentDocument.nodes, command.nodeIds);
+      const grouped = groupNodes(document.nodes, command.nodeIds);
       result = grouped
         ? {
-            nextDocument: replaceDocumentNodes(currentDocument, grouped.nextNodes),
+            nextDocument: replaceDocumentNodes(document, grouped.nextNodes),
             selectionOverride: [grouped.groupId],
           }
-        : { nextDocument: currentDocument };
+        : { nextDocument: document };
       break;
     }
     case 'ungroup_node': {
-      const ungrouped = ungroupNode(currentDocument.nodes, command.groupId);
+      const ungrouped = ungroupNode(document.nodes, command.groupId);
       result = ungrouped
         ? {
-            nextDocument: replaceDocumentNodes(currentDocument, ungrouped.nextNodes),
+            nextDocument: replaceDocumentNodes(document, ungrouped.nextNodes),
             selectionOverride: ungrouped.childIds,
           }
-        : { nextDocument: currentDocument };
+        : { nextDocument: document };
       break;
     }
     case 'set_canvas_size': {
@@ -149,9 +138,9 @@ function applyDocumentCommandWithEffects(
       const height = normalizeCanvasDimension(command.canvas.height);
       result = {
         nextDocument: {
-          ...currentDocument,
+          ...document,
           canvas: { width, height, presetId: command.canvas.presetId },
-          nodes: updateGeneratorItemSizes(currentDocument.nodes, width, height),
+          nodes: updateGeneratorItemSizes(document.nodes, width, height),
         },
       };
       break;
@@ -159,7 +148,7 @@ function applyDocumentCommandWithEffects(
     case 'set_background':
       result = {
         nextDocument: {
-          ...currentDocument,
+          ...document,
           background: command.background,
         },
       };
@@ -167,7 +156,7 @@ function applyDocumentCommandWithEffects(
     case 'set_canvas_name':
       result = {
         nextDocument: {
-          ...currentDocument,
+          ...document,
           name: command.name,
         },
       };
@@ -175,37 +164,37 @@ function applyDocumentCommandWithEffects(
     case 'reorder_nodes':
       result = {
         nextDocument: replaceDocumentNodes(
-          currentDocument,
-          reorderNodes(currentDocument.nodes, command.nodeIds, command.mode)
+          document,
+          reorderNodes(document.nodes, command.nodeIds, command.mode)
         ),
       };
       break;
     case 'move_node':
       result = {
         nextDocument: replaceDocumentNodes(
-          currentDocument,
-          moveNode(currentDocument.nodes, command.nodeId, command.targetParentId, command.targetIndex)
+          document,
+          moveNode(document.nodes, command.nodeId, command.targetParentId, command.targetIndex)
         ),
       };
       break;
     case 'register_font':
       result = {
         nextDocument: isFontReferenced(document.fonts, command.font)
-          ? currentDocument
+          ? document
           : {
-              ...currentDocument,
-              fonts: [...currentDocument.fonts, command.font],
+              ...document,
+              fonts: [...document.fonts, command.font],
             },
       };
       break;
     case 'load_document':
       result = {
-        nextDocument: normalizeProjectDocument(command.document),
+        nextDocument: command.document,
       };
       break;
     case 'replace_document':
       result = {
-        nextDocument: normalizeProjectDocument(command.document),
+        nextDocument: command.document,
         selectionOverride: [],
       };
       break;
@@ -229,41 +218,6 @@ function applyDocumentSelectionEffects(
     ...session,
     selectedNodeIds,
   };
-}
-
-/**
- * Whether two documents hold the same values. A command that changes nothing
- * returns the document it was given, but identity cannot tell an edit that
- * went somewhere and came back, such as typing that ends at the text it
- * started from, or a transaction whose steps undo each other. Such an edit
- * records no undo step. A key set to `undefined` equals a missing one.
- *
- * Not `isSameValue` (`document/keepIdentity.ts`), which decides whether the
- * normalizer and the scene-graph operations may hand back the old object: that
- * one counts key order and a key holding `undefined`, and tells 0 from -0;
- * this one does none of the three. So an edit that only reorders keys makes a
- * new object but no undo step. Merging the two would change one or the other.
- */
-function sameValue(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) {
-    return Number.isNaN(a) && Number.isNaN(b);
-  }
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return (
-      Array.isArray(a) &&
-      Array.isArray(b) &&
-      a.length === b.length &&
-      a.every((entry, index) => sameValue(entry, b[index]))
-    );
-  }
-  const left = a as Record<string, unknown>;
-  const right = b as Record<string, unknown>;
-  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
-  for (const key of keys) {
-    if (!sameValue(left[key], right[key])) return false;
-  }
-  return true;
 }
 
 function isHistoryWorthyDocumentCommand(command: DocumentAction): boolean {
@@ -297,7 +251,7 @@ function reduceDocumentAction(
       options.suppressHistory ||
       suppressForInteraction ||
       !isHistoryWorthyDocumentCommand(action) ||
-      sameValue(state.document, commandResult.nextDocument)
+      valuesEqual(state.document, commandResult.nextDocument)
         ? state.history
         : {
             past: [...state.history.past, state.document],
@@ -380,7 +334,7 @@ function reduceTransactionAction(state: EditorState, action: TransactionAction):
     return nextState;
   }
 
-  if (!historyWorthy || sameValue(state.document, nextState.document)) {
+  if (!historyWorthy || valuesEqual(state.document, nextState.document)) {
     return nextState;
   }
 
@@ -408,7 +362,7 @@ function reduceInteractionAction(state: EditorState, action: InteractionAction):
         return state;
       }
       // No net change — drop the snapshot without touching history.
-      if (sameValue(snapshot, state.document)) {
+      if (valuesEqual(snapshot, state.document)) {
         return { ...state, interactionSnapshot: null };
       }
       return {
@@ -456,84 +410,15 @@ function reconcilePolygonVertexSelection(state: EditorState): EditorState {
   };
 }
 
-function toFontReference({ family, sourceName, kind }: UploadedFont): DocumentFontReference {
-  return { family, sourceName, kind };
-}
-
-/**
- * Keep the document's font references in step with the fonts its text is set in.
- *
- * The references decide what happens to a font outside the canvas: at startup
- * only the uploaded files the document or a favorite references are restored and
- * the rest are deleted from storage, and SVG export treats a family without a
- * reference as a system font it cannot outline. So text whose family has no
- * reference loses an uploaded font on the next reload, and cannot be exported.
- *
- * 1. A family that text is drawn with gets a reference to the first file the
- *    session has for it, unless it already has one. That is the family the text
- *    is set in and, for bold text, the heavier weight of its typeface that the
- *    bold is drawn in (`drawnFontFamiliesOf`): without a reference an uploaded
- *    heavier weight would be gone after a reload, and the bold faked from then on. Text reaches the document in many
- *    ways (font picker, paste, favorite, text tool, opened project, undo/redo),
- *    and a reference is dropped as soon as no text uses its family, so a cut
- *    followed by a paste has to put it back.
- * 2. A referenced family gets a reference to every uploaded file it has. A
- *    family can be uploaded as several files (regular, bold, …) which the browser
- *    picks between by weight and style, and a file left out would be deleted on
- *    the next reload. Bundled files load at every start, so one reference is
- *    enough for them.
- *
- * Running after every action also covers a font that is uploaded while text
- * already uses its family.
- */
-function reconcileFontReferences(state: EditorState): EditorState {
-  const { availableFonts } = state.session;
-  if (availableFonts.length === 0) {
-    return state;
-  }
-  const { fonts, nodes } = state.document;
-  const referencedFamilies = new Set(fonts.map((font) => font.family));
-  const added: DocumentFontReference[] = [];
-
-  for (const item of nodes.flatMap(collectLeafItems)) {
-    if (item.kind !== 'text') {
-      continue;
-    }
-    for (const family of drawnFontFamiliesOf(item, availableFonts)) {
-      if (referencedFamilies.has(family)) {
-        continue;
-      }
-      const firstFile = availableFonts.find((font) => font.family === family);
-      if (firstFile) {
-        referencedFamilies.add(firstFile.family);
-        added.push(toFontReference(firstFile));
-      }
-    }
-  }
-
-  for (const font of availableFonts) {
-    if (font.kind !== 'uploaded' || !referencedFamilies.has(font.family)) {
-      continue;
-    }
-    const reference = toFontReference(font);
-    if (!isFontReferenced(fonts, reference) && !isFontReferenced(added, reference)) {
-      added.push(reference);
-    }
-  }
-
-  if (added.length === 0) {
-    return state;
-  }
-  return {
-    ...state,
-    document: { ...state.document, fonts: [...fonts, ...added] },
-  };
+function reconcileDocumentFontReferences(state: EditorState): EditorState {
+  const document = reconcileFontReferences(state.document, state.session.availableFonts);
+  return document === state.document ? state : { ...state, document };
 }
 
 export function reduceEditorState(state: EditorState, action: EditorAction): EditorState {
   const next = reduceEditorStateForAction(state, action);
   return reconcilePolygonVertexSelection(
-    reconcileFontReferences(
+    reconcileDocumentFontReferences(
       action.type === 'undo' || action.type === 'redo'
         ? dropVertexSelectionOnCountChange(state, next)
         : next

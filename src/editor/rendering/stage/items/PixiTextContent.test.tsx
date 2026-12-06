@@ -1,10 +1,11 @@
 import { StrictMode } from 'react';
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CanvasTextMetrics, type Texture } from 'pixi.js';
 
 import { createTextItem } from '../../../document/documentDefaults';
+import { EMOJI_FALLBACK_FAMILY } from '../../../document/emojiFallbackFamily';
 import { addRegisteredFont } from '../../../fonts/fontRegistry';
 import type { TextCanvasItem } from '../../../document/documentTypes';
 import { PixiTextContent } from './PixiTextContent';
@@ -65,13 +66,14 @@ describe('PixiTextContent', () => {
   });
 
   it('draws an outlined text with a shadow as shadow, outline and fill, the lowest first', () => {
-    const opaque = render(show({ ...item, stroke: '#ff0000', strokeWidth: 4, shadow: { ...shadow, opacity: 1 } }));
-    expect(propsOf(opaque.container, 'pixitext').map((props) => props.alpha)).toEqual([1, 1, 1]);
-    // A see-through shadow is one image under the outline and the fill (B23).
-    const { container } = render(show({ ...item, stroke: '#ff0000', strokeWidth: 4, shadow }));
-    expect(propsOf(container, 'pixitext').map((props) => props.alpha)).toEqual([1, 1]);
-    expect(propsOf(container, 'pixisprite').map((props) => props.alpha)).toEqual([0.5]);
-    expect(container.firstElementChild?.tagName.toLowerCase()).toBe('pixisprite');
+    // The shadow is one image under the outline and the fill, see-through (B23)
+    // or opaque (B41): cast from both together, it is no darker where they overlap.
+    for (const opacity of [1, 0.5]) {
+      const { container } = render(show({ ...item, stroke: '#ff0000', strokeWidth: 4, shadow: { ...shadow, opacity } }));
+      expect(propsOf(container, 'pixitext').map((props) => props.alpha)).toEqual([1, 1]);
+      expect(propsOf(container, 'pixisprite').map((props) => props.alpha)).toEqual([opacity]);
+      expect(container.firstElementChild?.tagName.toLowerCase()).toBe('pixisprite');
+    }
   });
 
   it('draws underlines as rectangles of their own, outside any text texture', () => {
@@ -96,9 +98,10 @@ describe('PixiTextContent', () => {
       [true, false],
     ]);
     expect(plain.querySelectorAll('pixisprite')).toHaveLength(1);
-    // With an outline: shadow, outline and fill, only the fill masked.
+    // With an outline: outline and fill, only the fill masked, and the shadow one image (B41).
     const outlined = render(show({ ...fading, stroke: '#00ff00', strokeWidth: 4 })).container;
-    expect(propsOf(outlined, 'pixitext').map((props) => Boolean(props.mask))).toEqual([false, false, true]);
+    expect(propsOf(outlined, 'pixitext').map((props) => Boolean(props.mask))).toEqual([false, true]);
+    expect(outlined.querySelectorAll('pixisprite')).toHaveLength(2);
   });
 
   // Importing the module does nothing: Pixi's text metrics follow the fonts
@@ -173,6 +176,67 @@ describe('PixiTextContent', () => {
     styles(container).forEach((style, index) => expect(style).toBe(before[index]));
     rerender(show({ ...outlined, x: outlined.x + 13, y: outlined.y - 7, rotation: 30, text: 'Hullo' }));
     styles(container).forEach((style, index) => expect(style).not.toBe(before[index]));
+  });
+
+  // PR 5's case: a canvas texture built with a resolution of 1.875 or 3.75
+  // could clear its own canvas (canvasTexture.test.ts). The resolution is
+  // carried by the sprite instead, whose texture stays at resolution 1.
+  it.each([
+    [1.875, 1],
+    [1.875, 2],
+  ])('scales the shadow image of tagged text by 1 / its resolution at zoom %s and pixel ratio %s', (zoom, ratio) => {
+    const { container } = render(show({ ...item, text: 'Hel<b>lo</b>', shadow }, zoom, ratio));
+    const image = drawn.mock.results.at(-1)?.value;
+    expect(image?.resolution).toBeGreaterThan(1);
+    const [sprite] = propsOf(container, 'pixisprite');
+    expect(sprite.scale).toBe(1 / image.resolution);
+    expect((sprite.texture as Texture).source.resolution).toBe(1);
+  });
+
+  // FL-15: a text with no character the emoji fallback may draw is not drawn
+  // anew when the fallback arrives; edited to have one, it follows the
+  // fallback from then on. A new style is a new rasterisation.
+  describe('the emoji fallback', () => {
+    const styleOf = (root: HTMLElement) => propsOf(root, 'pixitext')[0]?.style;
+    let faces = 0;
+    const registerEmojiFallback = () =>
+      act(() => {
+        faces += 1;
+        addRegisteredFont(
+          {
+            family: EMOJI_FALLBACK_FAMILY,
+            sourceName: `NotoEmoji-${faces}.ttf`,
+            weight: '400',
+            style: 'normal',
+            kind: 'uploaded',
+          },
+          { bytes: new ArrayBuffer(4) },
+        );
+      });
+    const withEmoji = { ...item, text: `Hello ${String.fromCodePoint(0x1f389)}` };
+
+    it('redraws a text edited to have an emoji when the fallback arrives after the edit', () => {
+      const { container, rerender } = render(show(item));
+      rerender(show(withEmoji));
+      const edited = styleOf(container);
+
+      registerEmojiFallback();
+      expect(styleOf(container)).not.toBe(edited);
+    });
+
+    it('draws a text edited to have an emoji at once when the fallback arrived before the edit', () => {
+      const { container, rerender } = render(show(item));
+      const plain = styleOf(container);
+      registerEmojiFallback();
+      expect(styleOf(container), 'ASCII text is not drawn anew').toBe(plain);
+
+      rerender(show(withEmoji));
+      const edited = styleOf(container);
+      expect(edited).not.toBe(plain);
+      // From the edit on it follows the fallback.
+      registerEmojiFallback();
+      expect(styleOf(container)).not.toBe(edited);
+    });
   });
 
   it('casts the shadow of tagged text as one image, and frees every image but the one shown under strict mode', () => {

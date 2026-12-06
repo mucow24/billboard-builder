@@ -303,9 +303,11 @@ test.describe('chorded mouse buttons', () => {
     await expect(resetCrop).toBeDisabled();
   });
 
-  // Review item 1 of PR 279: Escape ends crop mode under a pan and the pan
-  // runs on until its button comes up, as on main.
-  test('a middle-button pan in crop mode runs on through Escape, which ends crop mode', async ({ page }) => {
+  // Review item 1 of PR 279 kept main's order: Escape ended crop mode under a
+  // pan, which ran on. Changed by "Escape cancels any drag" (Mike 12-04): the
+  // pan goes back where it started and crop mode stays; a second Escape
+  // leaves it.
+  test('VP-23 Escape cancels a middle-button pan in crop mode, and crop mode stays', async ({ page }) => {
     const image = createImageFixture({ id: 'pan-image', x: 280, y: 320, width: 480, height: 270, originalWidth: 480, originalHeight: 270 });
     await openFreshEditor(page);
     await uploadProject(page, createProjectDocument([image]), 'chord-crop-pan.json');
@@ -313,19 +315,21 @@ test.describe('chorded mouse buttons', () => {
     await doubleClickItem(page, 'pan-image');
     await expect.poll(async () => (await readState(page)).cropSession ?? null).not.toBeNull();
     const start = await canvasPointToPage(page, { x: 900, y: 200 });
+    const before = await pan(page);
     await page.mouse.move(Math.round(start.x), Math.round(start.y));
     await page.mouse.down({ button: 'middle' });
     let at = await moveBy(page, { x: Math.round(start.x), y: Math.round(start.y) }, 30, 0);
+    expect((await pan(page)).x - before.x).toBeCloseTo(30, 0);
     await page.keyboard.press('Escape');
-    await expect.poll(async () => (await readState(page)).cropSession ?? null).toBeNull();
-    const afterEscape = await pan(page);
+    await expect.poll(() => pan(page)).toEqual(before);
+    expect((await readState(page)).cropSession).not.toBeNull();
     at = await moveBy(page, at, 40, 20);
-    const moved = await pan(page);
-    expect(moved.x - afterEscape.x).toBeCloseTo(40, 0);
-    expect(moved.y - afterEscape.y).toBeCloseTo(20, 0);
+    expect(await pan(page)).toEqual(before);
     await page.mouse.up({ button: 'middle' });
     await moveBy(page, at, 30, 0);
-    expect(await pan(page)).toEqual(moved);
+    expect(await pan(page)).toEqual(before);
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await readState(page)).cropSession ?? null).toBeNull();
   });
 
   test('a drag released over an enabled toolbar button does not press it', async ({ page }) => {

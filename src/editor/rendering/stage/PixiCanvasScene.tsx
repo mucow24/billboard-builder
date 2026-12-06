@@ -12,6 +12,7 @@ import type { ScenePress } from '../interaction/gestureTypes';
 import type { StageHandle } from '../interaction/stageTypes';
 import type { StageView } from '../interaction/stageView';
 import { createStageHandle } from './stageHandle';
+import { useNoteDrawnDocument } from './drawnDocument';
 
 import { PixiImageCropContent, PixiImageCropOverlay } from './overlays/PixiImageCropOverlay';
 import { PixiItemLayer } from './items/PixiItemLayer';
@@ -26,6 +27,7 @@ import type { HoverOutline } from './overlays/hoverOutline';
 import { BACKDROP_SIZE, CANVAS_SURFACE_FILL } from './renderConstants';
 import { useDevicePixelRatio } from './viewport/useDevicePixelRatio';
 import { useFocusVeil } from './filters/useFocusVeil';
+import { markRendererStarted } from '../rendererStarted';
 
 // Register PixiJS components for @pixi/react's JSX.
 extend({ Container, Graphics, Sprite, Text, TilingSprite });
@@ -325,6 +327,7 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
         antialias
         backgroundAlpha={0}
         onInit={() => {
+          markRendererStarted();
           setRendererReady(true);
           onRendererReady?.();
         }}
@@ -422,7 +425,29 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
             )}
           </pixiContainer>
         </pixiContainer>
+        {/* Last, so that the rest of the scene's effects have run before its own. */}
+        <DocumentDrawnNote document={doc} />
       </Application>
     );
   },
 );
+
+/**
+ * Notes, from inside the scene's own renderer, that the scene has drawn
+ * `document`, with the font registry's version and the version of the
+ * contours read that it drew with (B47): an export waits for it (B45). The
+ * note follows both versions itself (`useNoteDrawnDocument`). The export
+ * needs two things: the scene holding the document, and the loads that
+ * document starts (image loads, faked-bold outline reads) under way, so that
+ * its next waits (`imagesSettled`, `fontOutlinesSettled`) see them. Those
+ * loads start in the items' passive effects (`useLoadedImage`'s subscription,
+ * `requestFontOutlines`), and after a commit at default priority React may
+ * run passive effects in a later task than layout effects. So the note is a
+ * passive effect too, and this is the scene's last child, so its effect runs
+ * after the items' effects. This rests on reading the code (React's and
+ * `@pixi/react`'s): no test here tells a passive note from a layout one.
+ */
+function DocumentDrawnNote({ document }: { document: ProjectDocument }) {
+  useNoteDrawnDocument(document);
+  return null;
+}

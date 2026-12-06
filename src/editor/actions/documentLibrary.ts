@@ -7,7 +7,9 @@ import {
   type LeaveRequest,
 } from './documentLibrarySession';
 import { getErrorMessage } from './errorUtils';
+import { documentFontsLoading } from './exportFonts';
 import { restoreUploadedFontsForReferences } from './uploadedFontPersistence';
+import { whenBundledFamiliesSettled } from '../fonts/fontRegistry';
 import { hasUnsavedChanges } from '../document/documentComparison';
 import {
   createDefaultProjectDocument,
@@ -196,6 +198,7 @@ async function storeInLibrary(
   preview: string | null,
 ): Promise<void> {
   await defaultDocumentLibraryService.save(entry, libraryDocument, preview);
+  askToKeepStorage();
   useDocumentLibrarySession.setState((state) => ({
     entries: upsertLibraryEntry(state.entries, entry),
     previews: preview === null ? state.previews : { ...state.previews, [entry.id]: preview },
@@ -207,13 +210,89 @@ async function storeInLibrary(
 }
 
 /**
+ * Asks the browser, once a session, to keep the site's storage rather than
+ * clear it under pressure (plan decision 22), after the first library save
+ * that worked. Nothing of ours is shown: Chromium decides silently, Firefox
+ * asks the user, who has just chosen to keep something. A browser without the
+ * request, or one that turns it down, changes nothing.
+ *
+ * It runs inside the save, whose failure is reported: nothing it does may
+ * throw, not even a `persist` that throws at once or returns no promise (a
+ * conforming one cannot, but a shim can).
+ */
+function askToKeepStorage() {
+  if (useDocumentLibrarySession.getState().storageKeepAsked) {
+    return;
+  }
+  useDocumentLibrarySession.setState({ storageKeepAsked: true });
+  try {
+    // Older browsers, and insecure origins, have no `navigator.storage`.
+    const storage = (navigator as { storage?: Partial<StorageManager> }).storage;
+    Promise.resolve(storage?.persist?.()).catch(() => {});
+  } catch {
+    // Not asked: the storage is kept as it would have been without the request.
+  }
+}
+
+/** The fonts the editor has, which it corrects a document's references against. */
+function availableFonts() {
+  return useEditorStore.getState().editor.session.availableFonts;
+}
+
+/**
+ * The preview of `saved`, the version about to be saved, as the editor shows
+ * it. Null while a bundled font of it is loading (B43), when the canvas draws
+ * a fallback: the save does not wait, and the preview is taken once the fonts
+ * are in, if the editor still shows that version then.
+ */
+async function previewOfSaved(saved: ProjectDocument): Promise<string | null> {
+  const loading = documentFontsLoading(saved);
+  if (loading.length === 0) return capturePreview(saved);
+  previewOnceIn(saved, loading).catch((error: unknown) => {
+    console.warn('No preview could be drawn for the library.', error);
+  });
+  return null;
+}
+
+async function previewOnceIn(saved: ProjectDocument, loading: string[]): Promise<void> {
+  await whenBundledFamiliesSettled(loading);
+  // The capture waits for the canvas to draw the text in its fonts (B47).
+  const id = useDocumentLibrarySession.getState().currentId;
+  if (!showsSaved(id, saved)) return;
+  const preview = await capturePreview(saved);
+  // Asked again once it is drawn: a rename, a Delete or a newer save may
+  // have come meanwhile, and then the preview is dropped (the next save takes
+  // one). Only the preview is written, never the entry or the document.
+  if (preview === null || !showsSaved(id, saved)) return;
+  await defaultDocumentLibraryService.savePreview(id, preview);
+  useDocumentLibrarySession.setState((state) => ({ previews: { ...state.previews, [id]: preview } }));
+}
+
+/**
+ * Whether the editor shows `saved`, as it is saved, as listed document `id`
+ * under the name it was saved with, with no library operation under way.
+ * Checked and acted on in one turn, so that no operation starts in between.
+ */
+function showsSaved(id: string, saved: ProjectDocument): boolean {
+  const session = useDocumentLibrarySession.getState();
+  const shown = useEditorStore.getState().editor.document;
+  return (
+    !session.busy &&
+    session.currentId === id &&
+    session.savedDocument === saved &&
+    session.entries.some((entry) => entry.id === id && entry.name === saved.name) &&
+    !hasUnsavedChanges(shown, saved, availableFonts())
+  );
+}
+
+/**
  * Saves the document in the editor to the library if it has unsaved
  * changes. False when it could not be saved; the reason is then shown.
  */
 async function commitCurrentDocument(): Promise<boolean> {
   const editorDocument = useEditorStore.getState().editor.document;
   const session = useDocumentLibrarySession.getState();
-  if (!hasUnsavedChanges(editorDocument, session.savedDocument)) {
+  if (!hasUnsavedChanges(editorDocument, session.savedDocument, availableFonts())) {
     return true;
   }
 
@@ -221,7 +300,7 @@ async function commitCurrentDocument(): Promise<boolean> {
   // Without a new preview the library keeps the one it has.
   let preview: string | null = null;
   try {
-    preview = await capturePreview(editorDocument);
+    preview = await previewOfSaved(editorDocument);
   } catch (error) {
     console.warn('No preview could be drawn for the library.', error);
   }
@@ -257,7 +336,7 @@ async function commitCurrentDocument(): Promise<boolean> {
 async function leaveCurrentDocument(forCopy = false): Promise<boolean> {
   const editorDocument = useEditorStore.getState().editor.document;
   const { savedDocument: saved } = useDocumentLibrarySession.getState();
-  if (!hasUnsavedChanges(editorDocument, saved)) {
+  if (!hasUnsavedChanges(editorDocument, saved, availableFonts())) {
     return true;
   }
   const choice = await confirmLeave({
@@ -283,7 +362,7 @@ export function saveDocument(): Promise<boolean> {
 export function revertDocument(): Promise<boolean> {
   return runExclusive(false, async () => {
     const { savedDocument: target } = useDocumentLibrarySession.getState();
-    if (!target || !hasUnsavedChanges(useEditorStore.getState().editor.document, target)) {
+    if (!target || !hasUnsavedChanges(useEditorStore.getState().editor.document, target, availableFonts())) {
       return false;
     }
     await restoreUploadedFonts(target.fonts);
@@ -526,11 +605,14 @@ export function copyDocument(): Promise<boolean> {
     };
     // The preview of the original is the copy's too when the library holds
     // exactly this document, as it does right after the user answered Save.
+    // Not while a font of it is loading: that save took no new preview (B43).
     let preview: string | null =
-      session.savedDocument === source ? (session.previews[session.currentId] ?? null) : null;
+      session.savedDocument === source && documentFontsLoading(source).length === 0
+        ? (session.previews[session.currentId] ?? null)
+        : null;
     if (preview === null) {
       try {
-        preview = await capturePreview(source);
+        preview = await previewOfSaved(copyDocumentContent);
       } catch (error) {
         console.warn('No preview could be drawn for the library.', error);
       }

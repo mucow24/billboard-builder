@@ -7,9 +7,15 @@ import { fontOutlinesSettled } from '../../text/fontOutlines';
 import { configureZoomScaledFilters } from './filters/zoomScaledFilters';
 import type { StageHandle } from '../interaction/stageTypes';
 import { extractStraightAlphaCanvas } from './straightAlphaExtract';
+import { exportTextResolutionFor, withTextDrawnAt } from './exportTextRedraw';
+import { DOCUMENT_DRAWN_WAIT_MS, whenDocumentDrawn } from './drawnDocument';
+import { useEditorStore } from '../../state/store';
 
 /** A frame takes this long at most, for whoever waits for one: a hidden tab draws none. */
 const FRAME_TIMEOUT_MS = 100;
+
+const NOT_READY = 'The canvas is not ready.';
+const NOT_DRAWN = 'The canvas has not drawn the latest change yet. Try again in a moment.';
 
 /** Wait for `count` animation frames, or as long as they should take where none come. */
 async function nextFrames(count: number): Promise<void> {
@@ -55,20 +61,30 @@ export function createStageHandle(
       return appRef.current?.getCanvas() ?? null;
     },
 
-    async exportToDataURL({ x, y, contentWidth, contentHeight, pixelRatio, mimeType, afterChange }) {
+    async exportToDataURL({ x, y, contentWidth, contentHeight, pixelRatio, mimeType, afterChange, screenText }) {
+      // The scene may not have drawn a change made just before (B45), or a
+      // font registered just before (B47): wait for it first, then for the
+      // images and outlines drawing it asked for. One deadline for all of it.
+      if (!appRef.current?.getApplication()?.renderer) throw new Error(NOT_READY);
+      const editorDocument = () => useEditorStore.getState().editor.document;
+      const drawnBy = Date.now() + DOCUMENT_DRAWN_WAIT_MS;
+      const drawn = () => whenDocumentDrawn(editorDocument(), editorDocument, drawnBy - Date.now());
+      if (!(await drawn())) throw new Error(NOT_DRAWN);
+
       // The outline of faked bold is drawn from the font's contours once they
       // have been read (`vectorTextOutline`), and by the browser's own stroke
-      // until then: an export waits for the reading, and for the canvas to
-      // have taken the outlines in. An image still loading draws a
+      // until then: an export waits for the reading, and for the scene to
+      // have drawn the outlines (B47). An image still loading draws a
       // placeholder box in its place (`imageStore`), so the export waits
-      // for those too, and for the canvas to have taken the images in.
+      // for those too, and two frames for the canvas to have taken the images
+      // in, as it does after images tried again just before (`afterChange`).
       const waitedForImages = await imagesSettled();
-      const waitedForOutlines = await fontOutlinesSettled();
-      if (waitedForImages || waitedForOutlines || afterChange) await nextFrames(2);
+      if ((await fontOutlinesSettled()) && !(await drawn())) throw new Error(NOT_DRAWN);
+      if (waitedForImages || afterChange) await nextFrames(2);
 
       const app = appRef.current?.getApplication();
       const exportContainer = exportContainerRef.current;
-      if (!app?.renderer || !exportContainer) throw new Error('The canvas is not ready.');
+      if (!app?.renderer || !exportContainer) throw new Error(NOT_READY);
 
       // The extract draws the export container at 1:1 with no viewport pan or
       // zoom, but Pixi places each filter's working area with the filtered
@@ -81,22 +97,28 @@ export function createStageHandle(
       // screen they cover only what is in view. Nothing is drawn to the screen
       // in between. Text is drawn from its own layers, not the one picture
       // of them the screen shows below 100% (B26): a file is the same at every zoom.
-      const restoreViewport = neutralizeAncestorTransforms(exportContainer);
-      configureZoomScaledFilters(exportContainer, 1, pixelRatio, 'export');
-      const restoreTextPictures = showTextLayers();
-      try {
-        const canvas = extractStraightAlphaCanvas(app.renderer, {
-          target: exportContainer,
-          frame: new Rectangle(x, y, contentWidth, contentHeight),
-          resolution: pixelRatio,
-        });
+      const extract = () => {
+        const restoreViewport = neutralizeAncestorTransforms(exportContainer);
+        configureZoomScaledFilters(exportContainer, 1, pixelRatio, 'export');
+        const restoreTextPictures = showTextLayers();
+        try {
+          const canvas = extractStraightAlphaCanvas(app.renderer, {
+            target: exportContainer,
+            frame: new Rectangle(x, y, contentWidth, contentHeight),
+            resolution: pixelRatio,
+          });
 
-        return canvas.toDataURL(mimeType);
-      } finally {
-        restoreTextPictures();
-        const zoom = restoreViewport();
-        configureZoomScaledFilters(exportContainer, zoom, app.renderer.resolution, 'screen');
-      }
+          return canvas.toDataURL(mimeType);
+        } finally {
+          restoreTextPictures();
+          const zoom = restoreViewport();
+          configureZoomScaledFilters(exportContainer, zoom, app.renderer.resolution, 'screen');
+        }
+      };
+      // And its text drawn at the file's resolution, not the screen's (B3),
+      // then put back.
+      if (screenText) return extract();
+      return withTextDrawnAt(app.renderer, exportContainer, app.ticker, exportTextResolutionFor(pixelRatio), extract);
     },
   };
 }

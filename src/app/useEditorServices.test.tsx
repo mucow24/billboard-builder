@@ -358,7 +358,8 @@ describe('useEditorServices', () => {
       await opened;
     });
     expect(useDocumentLibrarySession.getState().leaveRequest).toBeNull();
-    mockCopyPngToClipboard.mockResolvedValue(undefined);
+    // As a browser does: the write ends once the picture it was handed is there (B46).
+    mockCopyPngToClipboard.mockImplementation(async (picture: Promise<string>) => void (await picture));
     let clipboardOk: boolean | undefined;
     let clipboardNoHandle: boolean | undefined;
     await act(async () => {
@@ -371,9 +372,13 @@ describe('useEditorServices', () => {
     expect(clipboardNoHandle).toBe(false);
     expect(clipboardOk).toBe(true);
     expect(mockCopyPngToClipboard).toHaveBeenCalledOnce();
-    expect(mockCopyPngToClipboard).toHaveBeenCalledWith('data:image/png;base64,stage');
+    // The clipboard is handed a promise of the picture, in the click (B46).
+    await expect(mockCopyPngToClipboard.mock.calls[0][0]).resolves.toBe('data:image/png;base64,stage');
 
-    mockCopyPngToClipboard.mockRejectedValueOnce(new Error('clipboard nope'));
+    mockCopyPngToClipboard.mockImplementationOnce(async (picture: Promise<string>) => {
+      await picture;
+      throw new Error('clipboard nope');
+    });
     let clipboardFailed: boolean | undefined;
     await act(async () => {
       clipboardFailed = await copyPngToClipboard(stage);
@@ -404,6 +409,8 @@ describe('useEditorServices', () => {
       pixelRatio: 1,
       mimeType: 'image/png',
       afterChange: false,
+      // A file: its text drawn at the export's resolution (B3).
+      screenText: false,
     });
     expect(mockDownloadProject).toHaveBeenCalledOnce();
   });

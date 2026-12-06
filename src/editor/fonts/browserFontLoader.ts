@@ -2,7 +2,13 @@ import type { UploadedFont } from '../document/documentTypes';
 import { isEmojiFallbackFamily } from '../document/emojiFallbackFamily';
 import { fontEntriesForFile, type ParsedFontMetadata } from '../document/fontEntries';
 import { EMOJI_FALLBACK_UNICODE_RANGE } from './emojiFallback';
-import { addFailedFont, addRegisteredFont, findRegisteredFile, type FontSource } from './fontRegistry';
+import {
+  addFailedFont,
+  addRegisteredFont,
+  findRegisteredFile,
+  noteBundledFontLoad,
+  type FontSource,
+} from './fontRegistry';
 import { parseFontSourceName, type PersistedUploadedFont } from './fontModel';
 
 const bundledFontUrls = import.meta.glob('../../assets/fonts/*.{ttf,otf,woff,woff2}', {
@@ -175,6 +181,12 @@ export interface FontLoadOptions {
    */
   first?: Iterable<string>;
   /**
+   * Called once the `first` families have been registered or have failed; the
+   * other files are not requested until what it returns settles. Startup holds
+   * them back this way until the renderer has started (`runEditorStartup`).
+   */
+  othersAfter?: () => Promise<unknown>;
+  /**
    * Called once per family, when all of its files have been registered or have
    * failed, with the ones that loaded, in entry order.
    */
@@ -205,6 +217,14 @@ export function loadFontEntriesInStages(
   });
   const loadedFonts: Array<UploadedFont | undefined> = [];
   const registrationsByVariant = new Map<string, Array<Promise<UploadedFont>>>();
+  // Every file is loading from now on, as exports see it (`noteBundledFontLoad`),
+  // the ones held back until the renderer has started too.
+  const entrySettled = entries.map(({ metadata }) => {
+    let settle!: () => void;
+    const families = fontEntriesForFile(metadata).map((font) => font.family);
+    noteBundledFontLoad(families, new Promise<void>((resolve) => (settle = resolve)));
+    return () => settle();
+  });
 
   // The fonts of a stage load in parallel and each is registered as soon as it
   // is ready, so a slow font never keeps the others from being used. The loads
@@ -240,6 +260,7 @@ export function loadFontEntriesInStages(
           for (const font of fontEntriesForFile(metadata)) addFailedFont({ ...font, kind: 'bundled' });
         }
       );
+      settled.then(entrySettled[entry.index], entrySettled[entry.index]);
       registrationsByFamily.set(metadata.family, [
         ...(registrationsByFamily.get(metadata.family) ?? []),
         settled,
@@ -268,9 +289,13 @@ export function loadFontEntriesInStages(
     fontEntriesForFile(entry.metadata).some((font) => firstFamilies.has(font.family));
   const firstEntries = entries.filter(isNeededFirst);
   const otherEntries = entries.filter((entry) => !isNeededFirst(entry));
-  // With nothing to load first, the others start at once rather than a tick later.
+  // With nothing to load first or wait for, the others start at once rather than a tick later.
   const first = firstEntries.length > 0 ? loadStage(firstEntries) : undefined;
-  const others = first ? first.then(() => loadStage(otherEntries)) : loadStage(otherEntries);
+  const { othersAfter } = options;
+  const afterFirst = othersAfter
+    ? (first ?? Promise.resolve()).then(othersAfter).catch(() => {})
+    : first;
+  const others = afterFirst ? afterFirst.then(() => loadStage(otherEntries)) : loadStage(otherEntries);
   return {
     first: first ?? Promise.resolve(),
     all: others.then(() => loadedFonts.flatMap((font) => (font ? [font] : []))),

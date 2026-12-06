@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PersistedUploadedFont } from './fontModel';
-import { failedFonts, getFontRegistrationCount, registeredFonts, subscribeToFonts } from './fontRegistry';
+import {
+  failedFonts,
+  getFontRegistrationCount,
+  loadingBundledFamilies,
+  registeredFonts,
+  subscribeToFonts,
+} from './fontRegistry';
 import {
   loadBundledFonts,
   loadFontEntriesInStages,
@@ -447,6 +453,57 @@ describe('browser font loader', () => {
 
       await loading.all;
       expect(reported).toEqual(['Canvas One', 'Another One']);
+    });
+
+    // B5: startup holds the background fonts back until the renderer has
+    // started, so its code does not share the network with them.
+    it('asks for the others only once the first families are in and `othersAfter` has settled', async () => {
+      let startOthers!: () => void;
+      const othersAfter = vi.fn(() => new Promise<void>((resolve) => (startOthers = resolve)));
+      const loading = loadFontEntriesInStages(
+        [
+          ['src/assets/fonts/Another-One.ttf', '/fonts/another-one.ttf'],
+          ['src/assets/fonts/Canvas-One.ttf', '/deferred/canvas-one.ttf'],
+        ],
+        { first: ['Canvas One'], othersAfter },
+      );
+      await new Promise((settle) => setTimeout(settle, 0));
+      expect(othersAfter).not.toHaveBeenCalled();
+
+      await finishLoad('/deferred/canvas-one.ttf');
+      await loading.first;
+      await new Promise((settle) => setTimeout(settle, 0));
+      expect(othersAfter).toHaveBeenCalledTimes(1);
+      expect(sourcesInDocumentFonts()).toEqual(['url("/deferred/canvas-one.ttf")']);
+
+      startOthers();
+      await loading.all;
+      expect(sourcesInDocumentFonts()).toEqual(['url("/deferred/canvas-one.ttf")', 'url("/fonts/another-one.ttf")']);
+    });
+
+    // B43: an export waits for the bundled files still loading, the ones held
+    // back until the renderer has started too, and not for one that failed.
+    it('counts every file as loading until it settles, held back or not, and a failed one as settled', async () => {
+      let startOthers!: () => void;
+      const loading = loadFontEntriesInStages(
+        [
+          ['src/assets/fonts/Another-One.ttf', '/deferred/another-one.ttf'],
+          ['src/assets/fonts/Canvas-One.ttf', '/deferred/canvas-one.ttf'],
+        ],
+        { first: ['Canvas One'], othersAfter: () => new Promise<void>((resolve) => (startOthers = resolve)) },
+      );
+      expect(loadingBundledFamilies().sort()).toEqual(['Another One', 'Canvas One']);
+
+      await finishLoad('/deferred/canvas-one.ttf');
+      await loading.first;
+      // Held back, not asked for yet: still loading as an export sees it.
+      expect(loadingBundledFamilies()).toEqual(['Another One']);
+
+      startOthers();
+      await new Promise((settle) => setTimeout(settle, 0));
+      await failLoad('/deferred/another-one.ttf');
+      await loading.all;
+      expect(loadingBundledFamilies()).toEqual([]);
     });
 
     it('loads a Bold file first when its "<Family> Bold" entry is needed first', async () => {

@@ -308,6 +308,9 @@ test.describe('SVG export', () => {
   // `measureText`, so this lives in e2e.
   test('places text baselines so that the capitals are centred in the line box', async ({ page }) => {
     await openFreshEditor(page);
+    // Modernia is a background font, asked for once the renderer has started:
+    // exported before it is in, the SVG is refused for a font that did not load.
+    await waitForBundledFonts(page);
 
     // One line in a box of its own height, and one centred in a taller box.
     const oneLine = createTextFixture({
@@ -374,6 +377,9 @@ test.describe('SVG export', () => {
   // the running app registered, so the per-variant choice is proven here.
   test('outlines each weight and style of a multi-file family with its own font file', async ({ page }) => {
     await openFreshEditor(page);
+    // Its bold may be drawn in any Barlow weight, and the export waits for
+    // those still loading (B43): the outlines are what is tested here.
+    await waitForBundledFonts(page);
 
     const fontSize = 100;
     const variants = [

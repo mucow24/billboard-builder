@@ -4,13 +4,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetAppStatus, useAppStatus } from './appStatus';
 import * as library from './documentLibrary';
 import { answerLeaveRequest, nameForCopy, startDocumentLibrary } from './documentLibrary';
-import { useDocumentLibrarySession, type LeaveChoice, type LeaveRequest } from './documentLibrarySession';
+import {
+  resetDocumentLibrarySession,
+  useDocumentLibrarySession,
+  type LeaveChoice,
+  type LeaveRequest,
+} from './documentLibrarySession';
 import { hasUnsavedChanges } from '../document/documentComparison';
 import {
   createDefaultProjectDocument,
   createRectangleItem,
+  createTextItem,
   DEFAULT_CANVAS_NAME,
 } from '../document/documentDefaults';
+import type { UploadedFont } from '../document/documentTypes';
+import { noteBundledFontLoad } from '../fonts/fontRegistry';
 import { selectCanUndo } from '../core/selectors';
 import { collectLeafItems } from '../document/sceneGraph';
 import { defaultCanvasPersistenceService } from '../persistence/canvasPersistenceService';
@@ -37,7 +45,11 @@ const confirmLeave = vi.fn<(request: LeaveRequest) => Promise<LeaveChoice>>(asyn
 /** What the library shows of itself: the session store, and whether the document in the editor differs from its saved version. */
 function libraryState() {
   const session = useDocumentLibrarySession.getState();
-  const unsaved = hasUnsavedChanges(editorDocument(), session.savedDocument);
+  const unsaved = hasUnsavedChanges(
+    editorDocument(),
+    session.savedDocument,
+    useEditorStore.getState().editor.session.availableFonts,
+  );
   return {
     documentId: session.currentId,
     entries: session.entries,
@@ -256,6 +268,78 @@ describe('documentLibrary', () => {
       expect(errorMessage()).toEqual(
         'Failed to save "Poster" to the library: disk full',
       );
+    });
+
+    // Decision 22: the browser is asked to keep the site's storage once, after
+    // the first save that worked, and nothing of ours is shown. Chromium
+    // decides silently; Firefox asks the user, who has just chosen to keep
+    // something.
+    describe('asking the browser to keep the storage', () => {
+      const persist = vi.fn(async () => true);
+
+      beforeEach(() => {
+        persist.mockClear();
+        Object.defineProperty(navigator, 'storage', { value: { persist }, configurable: true });
+      });
+
+      afterEach(() => {
+        Reflect.deleteProperty(navigator, 'storage');
+      });
+
+      it('asks once, after the first save that worked', async () => {
+        const { result } = libraryHarness();
+        addRectangle('first');
+        vi.spyOn(defaultDocumentLibraryService, 'save').mockRejectedValueOnce(new Error('disk full'));
+
+        expect(await save(result)).toBe(false);
+        expect(persist).not.toHaveBeenCalled();
+
+        expect(await save(result)).toBe(true);
+        expect(persist).toHaveBeenCalledTimes(1);
+
+        addRectangle('second');
+        expect(await save(result)).toBe(true);
+        expect(persist).toHaveBeenCalledTimes(1);
+      });
+
+      it('saves as before where the browser has no such request, or turns it down', async () => {
+        const { result } = libraryHarness();
+        persist.mockRejectedValueOnce(new Error('not allowed'));
+        addRectangle('first');
+
+        expect(await save(result)).toBe(true);
+        expect(persist).toHaveBeenCalledTimes(1);
+        expect(errorMessage()).toBeNull();
+
+        Reflect.deleteProperty(navigator, 'storage');
+        resetDocumentLibrarySession();
+        addRectangle('second');
+        expect(await save(result)).toBe(true);
+        expect(result.current.state.hasUnsavedChanges).toBe(false);
+      });
+
+      // A conforming `persist()` cannot throw (WebIDL turns that into a
+      // rejected promise), but a shim can, or return no promise at all.
+      it('saves as before where the request throws at once, or returns no promise', async () => {
+        const { result } = libraryHarness();
+        persist.mockImplementationOnce(() => {
+          throw new Error('not a conforming persist()');
+        });
+        addRectangle('first');
+
+        expect(await save(result)).toBe(true);
+        expect(persist).toHaveBeenCalledTimes(1);
+        expect(errorMessage()).toBeNull();
+        expect(result.current.state.hasUnsavedChanges).toBe(false);
+
+        resetDocumentLibrarySession();
+        persist.mockImplementationOnce(() => true as unknown as Promise<boolean>);
+        addRectangle('second');
+        expect(await save(result)).toBe(true);
+        expect(persist).toHaveBeenCalledTimes(2);
+        expect(errorMessage()).toBeNull();
+        expect(result.current.state.hasUnsavedChanges).toBe(false);
+      });
     });
 
     it('is busy while the save is under way and ignores a second request meanwhile', async () => {
@@ -565,6 +649,47 @@ describe('documentLibrary', () => {
       expect(itemIds()).toEqual([]);
     });
 
+    // B20: once the fonts are in, the editor corrects the references of bold
+    // Barlow text saved with a stale Barlow Black one (B4). That is no edit of
+    // the user's, so leaving asks nothing.
+    it('does not ask when only the font references the editor corrected differ', async () => {
+      const { result } = libraryHarness();
+      const font = (family: string, sourceName: string, weight: '400' | '700' = '400'): UploadedFont => ({
+        family,
+        sourceName,
+        weight,
+        style: 'normal',
+        kind: 'bundled',
+      });
+      const barlow = font('Barlow', 'Barlow-Regular.ttf');
+      const black = font('Barlow Black', 'Barlow-Black.ttf');
+      act(() => {
+        useEditorStore.getState().dispatch({
+          type: 'load_document',
+          document: {
+            ...createDefaultProjectDocument(),
+            nodes: [createTextItem({ id: 'text', fontFamily: 'Barlow', fontWeight: 'bold' })],
+            fonts: [barlow, black].map(({ family, sourceName, kind }) => ({ family, sourceName, kind })),
+          },
+        });
+      });
+      await save(result);
+
+      act(() => {
+        useEditorStore.getState().dispatch({
+          type: 'set_available_fonts',
+          fonts: [barlow, font('Barlow', 'Barlow-Bold.ttf', '700'), black],
+        });
+      });
+      expect(editorDocument().fonts.map((reference) => reference.family)).toEqual(['Barlow']);
+      expect(result.current.state.hasUnsavedChanges).toBe(false);
+
+      await act(async () => {
+        await result.current.actions.newDocument();
+      });
+      expect(confirmLeave).not.toHaveBeenCalled();
+    });
+
     it('drops the changes on Discard and leaves the saved version as it was', async () => {
       const { result } = libraryHarness();
       addRectangle('first');
@@ -702,6 +827,122 @@ describe('documentLibrary', () => {
       });
 
       expect(Object.values(result.current.state.previews)).toEqual(['data:image/png;base64,PREVIEW']);
+    });
+
+    // B43: drawn while a font of the document is loading, the preview would
+    // show the text in a fallback until the next save.
+    describe('of a document whose bundled font is still loading', () => {
+      /** Puts text in the editor set in a bundled font still loading; returns what makes it arrive. */
+      function addLateText(): () => Promise<void> {
+        let finish!: () => void;
+        noteBundledFontLoad(['Late Sans'], new Promise<void>((resolve) => (finish = resolve)));
+        act(() => {
+          useEditorStore.getState().dispatch({
+            type: 'insert_nodes',
+            nodes: [createTextItem({ id: 'late-text', text: 'Hello', fontFamily: 'Late Sans' })],
+          });
+        });
+        return () => act(async () => finish());
+      }
+      const storedPreviews = () => defaultDocumentLibraryService.loadPreviews();
+      const aTurn = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+      it('are taken once its fonts are in, and the save does not wait for them', async () => {
+        const { result } = libraryHarness();
+        const fontArrives = addLateText();
+
+        expect(await save(result)).toBe(true);
+        const id = result.current.state.documentId;
+        expect(capturePreview).not.toHaveBeenCalled();
+        expect(result.current.state.hasUnsavedChanges).toBe(false);
+
+        await fontArrives();
+        await waitFor(() => expect(result.current.state.previews).toEqual({ [id]: 'data:image/png;base64,PREVIEW' }));
+        await expect(storedPreviews()).resolves.toEqual({ [id]: 'data:image/png;base64,PREVIEW' });
+        expect(capturePreview).toHaveBeenCalledOnce();
+      });
+
+      it.each([
+        ['a document changed since the save', async () => addRectangle('later')],
+        ['another document', () => act(async () => void (await library.newDocument()))],
+      ])('are not taken once the editor shows %s: the next save takes one', async (_, moveOn) => {
+        const { result } = libraryHarness();
+        const fontArrives = addLateText();
+        expect(await save(result)).toBe(true);
+
+        await moveOn();
+        await fontArrives();
+        await aTurn();
+        expect(capturePreview).not.toHaveBeenCalled();
+        expect(result.current.state.previews).toEqual({});
+        await expect(storedPreviews()).resolves.toEqual({});
+      });
+
+      // Review of PR 288: the late preview wrote back the entry and the
+      // document it had read before drawing, whatever happened meanwhile.
+      describe('while the late preview is drawn', () => {
+        /** Saves with the font held back, lets it arrive, and holds the drawing of the preview. */
+        async function saveAndStartLatePreview(result: Controller) {
+          let draw!: (preview: string) => void;
+          capturePreview.mockReturnValueOnce(new Promise((resolve) => (draw = resolve)));
+          const fontArrives = addLateText();
+          expect(await save(result)).toBe(true);
+          await fontArrives();
+          await waitFor(() => expect(capturePreview).toHaveBeenCalledOnce());
+          return async () => {
+            await act(async () => draw('data:image/png;base64,STALE'));
+            await aTurn();
+          };
+        }
+        const storedEntries = async () => (await defaultDocumentLibraryService.listEntries()).entries;
+
+        it('a rename of the document drops it, and the stored name stays the new one', async () => {
+          const { result } = libraryHarness();
+          const finishDrawing = await saveAndStartLatePreview(result);
+          renameCanvas('Renamed');
+          await finishDrawing();
+
+          expect((await storedEntries()).map((entry) => entry.name)).toEqual(['Renamed']);
+          await expect(storedPreviews()).resolves.toEqual({});
+        });
+
+        it('a Delete of the document drops it, and the document stays deleted', async () => {
+          const { result } = libraryHarness();
+          const finishDrawing = await saveAndStartLatePreview(result);
+          await act(async () => void (await library.deleteLibraryDocument(result.current.state.documentId)));
+          await finishDrawing();
+
+          await expect(storedEntries()).resolves.toEqual([]);
+          await expect(storedPreviews()).resolves.toEqual({});
+        });
+
+        it('a newer save drops it, and the newer version and its preview stay stored', async () => {
+          const { result } = libraryHarness();
+          const finishDrawing = await saveAndStartLatePreview(result);
+          const id = result.current.state.documentId;
+          addRectangle('newer');
+          capturePreview.mockResolvedValueOnce('data:image/png;base64,NEWER');
+          expect(await save(result)).toBe(true);
+          await finishDrawing();
+
+          const [entry] = await storedEntries();
+          const stored = await defaultDocumentLibraryService.loadDocument(entry);
+          expect(stored?.nodes.map((node) => node.id)).toContain('newer');
+          await expect(storedPreviews()).resolves.toEqual({ [id]: 'data:image/png;base64,NEWER' });
+        });
+      });
+
+      it('are taken for a copy made while the font loads, once it is in', async () => {
+        const { result } = libraryHarness();
+        const fontArrives = addLateText();
+        await act(async () => void expect(await library.copyDocument()).toBe(true));
+        const copyId = result.current.state.documentId;
+        expect(capturePreview).not.toHaveBeenCalled();
+
+        await fontArrives();
+        await waitFor(() => expect(result.current.state.previews).toEqual({ [copyId]: 'data:image/png;base64,PREVIEW' }));
+        await expect(storedPreviews()).resolves.toEqual({ [copyId]: 'data:image/png;base64,PREVIEW' });
+      });
     });
   });
 

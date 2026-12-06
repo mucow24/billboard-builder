@@ -90,6 +90,11 @@ export function getTypefaceRegistrationCount(family: string): number {
   return registrationsByTypeface.get(fontFamilyGroupKey(family)) ?? 0;
 }
 
+/** A number that grows with every registration, of any family (B47: what the canvas has drawn with). */
+export function fontRegistryVersion(): number {
+  return version;
+}
+
 /** Calls `listener` after every registration, of any family. Returns the unsubscribe function. */
 export function subscribeToFonts(listener: () => void): () => void {
   listeners.add(listener);
@@ -225,6 +230,46 @@ export function perFontsVersion<T>(create: () => T): () => T {
 }
 
 /**
+ * The loads of bundled files that have not settled, by every family their file
+ * stands for (`familyKey`), with the family as the file names it.
+ */
+const bundledLoads = new Map<string, { family: string; loads: Set<Promise<unknown>> }>();
+
+/** Whether two family names name one family, as the browser matches them. */
+export function isSameFontFamily(left: string, right: string): boolean {
+  return familyKey(left) === familyKey(right);
+}
+
+/**
+ * Notes a bundled file that start-up has asked for, or will ask for, under the
+ * families it stands for, until `settled` (registered or failed).
+ */
+export function noteBundledFontLoad(families: Iterable<string>, settled: Promise<unknown>): void {
+  for (const family of families) {
+    const key = familyKey(family);
+    const entry = bundledLoads.get(key) ?? { family, loads: new Set() };
+    entry.loads.add(settled);
+    bundledLoads.set(key, entry);
+    const forget = () => {
+      entry.loads.delete(settled);
+      if (entry.loads.size === 0 && bundledLoads.get(key) === entry) bundledLoads.delete(key);
+    };
+    settled.then(forget, forget);
+  }
+}
+
+/** The families a bundled file is still loading for, as their files name them. */
+export function loadingBundledFamilies(): string[] {
+  return [...bundledLoads.values()].map((entry) => entry.family);
+}
+
+/** Settles once no bundled file of `families` is loading. */
+export async function whenBundledFamiliesSettled(families: Iterable<string>): Promise<void> {
+  const loads = [...families].flatMap((family) => [...(bundledLoads.get(familyKey(family))?.loads ?? [])]);
+  await Promise.allSettled(loads);
+}
+
+/**
  * Visible for tests: forget every registration. Every cache built with
  * `perFontsVersion` is made anew after it. `src/test/setup.ts` calls it after
  * each test.
@@ -238,6 +283,7 @@ export function resetFontRegistry(): void {
   version += 1;
   registrationsByFamily.clear();
   registrationsByTypeface.clear();
+  bundledLoads.clear();
 }
 
 /**

@@ -1,10 +1,17 @@
 import { generatorOfType, type GeneratorFieldSpec, type GeneratorParams } from '../generators';
 import { splitColorAlpha } from '../color/colorUtils';
+import { cssColorToHex } from '../color/cssColorNames';
 import { fontFamilyUseOf } from './boldWeight';
 import { clampFinite } from './clampFinite';
 import {
   createDefaultProjectDocument,
+  createEllipseItem,
   createFullImageCropRect,
+  createLineItem,
+  createNgonItem,
+  createPolygonItem,
+  createRectangleItem,
+  createTextItem,
   DEFAULT_CANVAS_NAME,
   DEFAULT_ITEM_SHADOW,
   DEFAULT_TEXT_STROKE,
@@ -12,7 +19,7 @@ import {
   MIN_LINE_STROKE_WIDTH,
 } from './documentDefaults';
 import { FULL_ARC_LENGTH, MIN_ARC_LENGTH } from './ellipseArc';
-import { normalizeImageAdjustments } from './imageAdjustments';
+import { DEFAULT_IMAGE_ADJUSTMENTS, normalizeImageAdjustments } from './imageAdjustments';
 import { keepIfSame } from './keepIdentity';
 import type {
   FileBaseItem,
@@ -67,10 +74,11 @@ import {
  * `ignoreClamps`.
  *
  * `repair` is `'wrongType'` for a generator setting the file holds with a
- * value of the wrong type, which is read as missing (see
- * `normalizeParamField`), and `'renamed'` for a node whose id an earlier node
- * already had, which is given a new one (see `withUniqueNodeIds`); opening the
- * file lists each kind in a line of its own.
+ * value of the wrong type, or a colour field that holds no colour, which is
+ * read as missing (see `normalizeParamField` and `normalizeColor`), and
+ * `'renamed'` for a node whose id an earlier node already had, which is given
+ * a new one (see `withUniqueNodeIds`); opening the file lists each kind in a
+ * line of its own.
  */
 export type NoteClamped = (field: string, repair?: 'wrongType' | 'renamed') => void;
 
@@ -146,6 +154,31 @@ function clampOpacity(value: number, note: NoteClamped, field = 'opacity', fallb
   return clampNoted(note, field, value, fallback, 0, 1);
 }
 
+/**
+ * A colour field (B42). A hex colour in any of its forms, or a CSS colour
+ * name, is kept as its long hex, `#rrggbb` or `#rrggbbaa` in lower case, which
+ * is all the editor writes. Anything else, `rgb()` and `hsl()` included, is
+ * read as missing: `fallback()`, the field's default, and noted as of the
+ * wrong type when the file held something. So after a load every colour field
+ * is a long hex, and every part of the editor reads it as the canvas draws it.
+ */
+function normalizeColor(value: unknown, fallback: () => string, note: NoteClamped, field: string): string {
+  const color = typeof value === 'string' ? cssColorToHex(value) : null;
+  if (color !== null) return color;
+  if (value !== undefined) note(field, 'wrongType');
+  return fallback();
+}
+
+/**
+ * An item's stroke: a colour field (see `normalizeColor`), where an empty
+ * string has always meant "no stroke" (the canvas, the SVG export and the text
+ * outline skip one). It loads as fully transparent, as `transparent` does, so
+ * a file holding one still draws no stroke.
+ */
+function normalizeStroke(value: unknown, fallback: () => string, note: NoteClamped): string {
+  return value === '' ? '#00000000' : normalizeColor(value, fallback, note, 'stroke');
+}
+
 function normalizeShadow(shadow: Partial<CanvasShadow> | undefined, note: NoteClamped): CanvasShadow {
   const nextShadow = {
     ...DEFAULT_ITEM_SHADOW,
@@ -153,7 +186,7 @@ function normalizeShadow(shadow: Partial<CanvasShadow> | undefined, note: NoteCl
   };
 
   return {
-    color: nextShadow.color,
+    color: normalizeColor(nextShadow.color, () => DEFAULT_ITEM_SHADOW.color, note, 'shadow.color'),
     blur: clampNoted(note, 'shadow.blur', nextShadow.blur, DEFAULT_ITEM_SHADOW.blur, 0),
     offsetX: clampFinite(nextShadow.offsetX, DEFAULT_ITEM_SHADOW.offsetX),
     offsetY: clampFinite(nextShadow.offsetY, DEFAULT_ITEM_SHADOW.offsetY),
@@ -248,7 +281,8 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 
 /**
  * One generator setting, by the type of its field:
- * - a color is a string;
+ * - a color is a hex colour or a CSS colour name, kept as its long hex (see
+ *   `normalizeColor`);
  * - a range is a finite number, rounded when the field is whole (a decimal
  *   typed into a count's box used to be stored as typed) and moved into its
  *   `fileMin` and `fileMax`, which is noted;
@@ -271,8 +305,10 @@ function normalizeParamField(field: GeneratorFieldSpec, value: unknown, fallback
     return fallback;
   };
   switch (field.type) {
-    case 'color':
-      return typeof value === 'string' ? value : wrongType();
+    case 'color': {
+      const color = typeof value === 'string' ? cssColorToHex(value) : null;
+      return color ?? wrongType();
+    }
     case 'optionalNumber':
       return value === null || isFiniteNumber(value) ? value : wrongType();
     case 'range': {
@@ -321,7 +357,10 @@ function withLegacySettings(params: FileGeneratorParams, note: NoteClamped): Fil
   }
   if (params.generatorType === 'scanlines' && !isFiniteNumber(params.opacity) && typeof params.scanlineColor === 'string') {
     if (params.opacity !== undefined) note('generatorParams.opacity', 'wrongType');
-    const { alpha, color } = splitColorAlpha(params.scanlineColor);
+    // A CSS colour name is its colour here as anywhere (`normalizeColor`).
+    // Anything else, read by `splitColorAlpha`, is white, unnoted: the golden
+    // corpus pins that (`legacy-scanlines.json`).
+    const { alpha, color } = splitColorAlpha(cssColorToHex(params.scanlineColor) ?? params.scanlineColor);
     return { ...params, scanlineColor: color, opacity: alpha };
   }
   return params;
@@ -412,15 +451,24 @@ function nonEmpty(value: string, note: NoteClamped, field: string): string | und
   return undefined;
 }
 
-function normalizeGradientFill(item: {
-  fill: string;
-  secondaryFill?: string;
-  gradientEnabled?: boolean;
-  gradientAngle?: number;
-}): GradientFillItem {
+/**
+ * The two fills. `defaultFill` is the fill of a new item of the kind; a
+ * second fill a file leaves out, or holds as no colour, is the first.
+ */
+function normalizeGradientFill(
+  item: {
+    fill: string;
+    secondaryFill?: string;
+    gradientEnabled?: boolean;
+    gradientAngle?: number;
+  },
+  defaultFill: () => string,
+  note: NoteClamped,
+): GradientFillItem {
+  const fill = normalizeColor(item.fill, defaultFill, note, 'fill');
   return {
-    fill: item.fill,
-    secondaryFill: typeof item.secondaryFill === 'string' ? item.secondaryFill : item.fill,
+    fill,
+    secondaryFill: normalizeColor(item.secondaryFill, () => fill, note, 'secondaryFill'),
     gradientEnabled: Boolean(item.gradientEnabled),
     gradientAngle: clampFinite(item.gradientAngle ?? 0, 0),
   };
@@ -429,7 +477,7 @@ function normalizeGradientFill(item: {
 function normalizeText(item: FileTextItem, note: NoteClamped): TextCanvasItem {
   return {
     ...normalizeBase(item, note, 'Text'),
-    ...normalizeGradientFill(item),
+    ...normalizeGradientFill(item, () => createTextItem().fill, note),
     kind: 'text',
     text: item.text,
     fontFamily: item.fontFamily,
@@ -448,7 +496,7 @@ function normalizeText(item: FileTextItem, note: NoteClamped): TextCanvasItem {
     letterSpacing: clampFinite(item.letterSpacing ?? 0, 0),
     padding: normalizeTextPadding(item.padding),
     // Text saved before it had an outline has neither field.
-    stroke: typeof item.stroke === 'string' ? item.stroke : DEFAULT_TEXT_STROKE,
+    stroke: normalizeStroke(item.stroke, () => DEFAULT_TEXT_STROKE, note),
     strokeWidth: clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0),
   };
 }
@@ -470,7 +518,13 @@ function normalizeImage(item: FileImageItem, note: NoteClamped): ImageCanvasItem
     originalHeight,
   );
   noteMoved(note, 'sourceTransform', item.sourceTransform, sourceTransform, ['width', 'height']);
-  const adjustments = normalizeImageAdjustments(item.adjustments);
+  const tintColor = item.adjustments?.tintColor;
+  const adjustments = normalizeImageAdjustments(
+    item.adjustments && {
+      ...item.adjustments,
+      tintColor: normalizeColor(tintColor, () => DEFAULT_IMAGE_ADJUSTMENTS.tintColor, note, 'adjustments.tintColor'),
+    },
+  );
   noteMoved(note, 'adjustments', item.adjustments, adjustments, ['brightness', 'contrast', 'tintStrength']);
   return {
     ...base,
@@ -490,9 +544,9 @@ function normalizeImage(item: FileImageItem, note: NoteClamped): ImageCanvasItem
 function normalizeRectangle(item: FileRectangleItem, note: NoteClamped): RectangleCanvasItem {
   return {
     ...normalizeBase(item, note, 'Rectangle'),
-    ...normalizeGradientFill(item),
+    ...normalizeGradientFill(item, () => createRectangleItem().fill, note),
     kind: 'rectangle',
-    stroke: item.stroke,
+    stroke: normalizeStroke(item.stroke, () => createRectangleItem().stroke, note),
     strokeWidth: clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0),
     cornerRadius: clampNoted(note, 'cornerRadius', item.cornerRadius, 0, 0),
   };
@@ -503,9 +557,9 @@ function normalizeEllipse(item: FileEllipseItem, note: NoteClamped): EllipseCanv
   const arcClosed = item.arcClosed !== false;
   return {
     ...normalizeBase(item, note, 'Ellipse'),
-    ...normalizeGradientFill(item),
+    ...normalizeGradientFill(item, () => createEllipseItem().fill, note),
     kind: 'ellipse',
-    stroke: item.stroke,
+    stroke: normalizeStroke(item.stroke, () => createEllipseItem().stroke, note),
     // An open ellipse is only its stroke, so, like a line's, it never goes to 0.
     strokeWidth: arcClosed
       ? clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0)
@@ -521,9 +575,9 @@ function normalizeNgon(item: FileNgonItem, note: NoteClamped): NgonCanvasItem {
   if (Number.isFinite(item.sides) && sides !== item.sides) note('sides');
   return {
     ...normalizeBase(item, note, 'N-gon'),
-    ...normalizeGradientFill(item),
+    ...normalizeGradientFill(item, () => createNgonItem().fill, note),
     kind: 'ngon',
-    stroke: item.stroke,
+    stroke: normalizeStroke(item.stroke, () => createNgonItem().stroke, note),
     strokeWidth: clampNoted(note, 'strokeWidth', item.strokeWidth, 0, 0),
     sides,
   };
@@ -565,10 +619,10 @@ function normalizePolygon(item: FilePolygonItem, note: NoteClamped): PolygonCanv
   const vertices = enoughVertices ? clampedVertices : fallbackVertices;
   return {
     ...base,
-    ...normalizeGradientFill(item),
+    ...normalizeGradientFill(item, () => createPolygonItem().fill, note),
     ...polygonBox(vertices),
     kind: 'polygon',
-    stroke: item.stroke,
+    stroke: normalizeStroke(item.stroke, () => (closed ? createPolygonItem() : createLineItem()).stroke, note),
     // A line is only its stroke, so it never goes to 0; a closed polygon
     // can drop its outline entirely.
     strokeWidth: closed
@@ -597,7 +651,7 @@ function normalizeLegacyLine(item: FileLineItem, note: NoteClamped): PolygonCanv
     gradientAngle: 0,
     ...polygonBox(vertices),
     kind: 'polygon',
-    stroke: item.stroke,
+    stroke: normalizeStroke(item.stroke, () => createLineItem().stroke, note),
     // A line saved in the old format was never drawn thinner than 1.
     strokeWidth: clampDimension(item.strokeWidth, note, 'strokeWidth'),
     vertices,
@@ -755,7 +809,7 @@ export function normalizeProjectDocument(
     version: 2,
     name: trimmedName.length > 0 ? trimmedName : DEFAULT_CANVAS_NAME,
     canvas,
-    background: input?.background ?? baseDocument.background,
+    background: normalizeColor(input?.background, () => baseDocument.background, note, 'background'),
     nodes: normalizedNodes,
     fonts: normalizedFonts,
   });

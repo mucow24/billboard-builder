@@ -128,6 +128,12 @@ describe('wantsVectorOutline', () => {
     expect(hasSeeThroughFill(text({ ...opaque, text: 'A<color=#ff0000>B</color>' }))).toBe(false);
     expect(hasSeeThroughFill(text({ ...opaque, text: '<gradient start=#ff0000 end=#00ff0000>AB</gradient>' }))).toBe(true);
   });
+
+  it('reads the alpha of a 4-digit colour, in a fill and in the outline', () => {
+    expect(hasSeeThroughFill(text({ fill: '#fff8', secondaryFill: '#000000' }))).toBe(true);
+    expect(hasSeeThroughFill(text({ fill: '#fff', secondaryFill: '#000' }))).toBe(false);
+    expect(wantsVectorOutline(text({ ...fakedBold, fill: '#ffffff00', stroke: '#f000' }))).toBe(false);
+  });
 });
 
 // How a file is read and kept is `text/fontOutlines`' (see its tests): here,

@@ -45,6 +45,7 @@ function useCropAndPopover(openAtMount: boolean) {
     selectedNodeIds,
     spaceHeld: false,
     altHeld: false,
+    vertexSelection: null,
     viewport: PLAIN_VIEWPORT,
     readPan: readPlainPan,
     stageRef,

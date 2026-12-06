@@ -294,12 +294,13 @@ describe('parseOutlineFont', () => {
       expectPathToDraw(font.glyphPath(glyphIndex, SIZE, PEN_X, 300)!, glyph.getPath(PEN_X, 300, SIZE).commands);
     });
 
-    // B28, a known limit: the bearings past the full metrics are read from a
-    // bare TrueType file only. In a WOFF such a glyph is not moved at all: not by
-    // opentype.js's misread bearing (-50 for Linefont's glyph 261), and not by
-    // its own either, which would be wrong where that differs from its xMin.
-    // (Here it does not: -85 in the table, -85 xMin.)
-    it('B28: leaves a WOFF glyph past the full metrics where its coordinates put it', () => {
+    // The bearings past the full metrics are read from a bare TrueType file
+    // only. In a WOFF given to it as it is, such a glyph is not moved at all:
+    // not by opentype.js's misread bearing (-50 for Linefont's glyph 261), and
+    // not by its own either. (Here they agree: -85 in the table, -85 xMin.)
+    // The font loader parses a WOFF as the file it wraps (B28), which
+    // `exportToSvg.uploaded.test.ts` checks with a bearing that differs.
+    it('leaves a glyph past the full metrics of a WOFF given as it is where its coordinates put it', () => {
       const woff = woffOf(loadBundledFontBytes('Linefont-Regular.ttf'));
       const reference = opentype.parse(woff);
       const glyph = reference.glyphs.get(261);

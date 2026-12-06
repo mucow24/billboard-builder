@@ -231,6 +231,54 @@ const CASES: FilterCase[] = [
         shadow: { color: SHADOW, blur, offsetX: 25, offsetY: 40, opacity: 1 },
       }),
   })),
+  // The canvas casts a text's shadow from its ink drawn opaque, so a
+  // see-through fill, outline or gradient leaves the shadow as strong as under
+  // opaque ink. (A blur of 0 is compared as soft too: only that compares opacity.)
+  // The soft shadow of an outlined text, opaque outline or see-through, is one
+  // shadow of fill and outline together, on the canvas as in the SVG: the
+  // canvas used to cast the two apart and lay them over each other (B41).
+  ...[
+    { id: 'shadow of see-through text', fill: '#ff000080', blur: 8 },
+    { id: 'hard shadow of see-through text', fill: '#ff000080', blur: 0 },
+    { id: 'shadow of text with a see-through outline', fill: '#ff0000', stroke: '#00ff0080', blur: 8 },
+    { id: 'shadow of outlined text', fill: '#ff0000', stroke: '#00ff00', blur: 8 },
+    { id: 'shadow of text faded to clear', fill: '#ff0000', secondaryFill: '#ff000000', blur: 8 },
+  ].map(({ id, fill, secondaryFill, stroke, blur }) => ({
+    id,
+    soft: true,
+    build: (x: number, y: number) =>
+      createTextFixture({
+        x,
+        y,
+        width: 200,
+        height: 100,
+        text: 'HO',
+        fontFamily: 'Barlow',
+        fontSize: 70,
+        fill,
+        secondaryFill: secondaryFill ?? fill,
+        gradientEnabled: secondaryFill !== undefined,
+        gradientAngle: 0,
+        ...(stroke ? { stroke, strokeWidth: 6 } : {}),
+        shadow: { color: SHADOW, blur, offsetX: 25, offsetY: 40, opacity: 1 },
+      }),
+  })),
+  // A shape's shadow is cast from what it draws, see-through or not, on the
+  // canvas and in the SVG alike.
+  {
+    id: 'shadow of a see-through rectangle',
+    soft: true,
+    build: (x, y) =>
+      createRectangleFixture({
+        x,
+        y,
+        width: 160,
+        height: 50,
+        fill: '#ff000080',
+        secondaryFill: '#ff000080',
+        shadow: { color: SHADOW, blur: 8, offsetX: 30, offsetY: 50, opacity: 1 },
+      }),
+  },
   {
     id: 'blurred text',
     soft: true,

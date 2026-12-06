@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState, type ReactNode } from 'react';
 import type { Container, Sprite } from 'pixi.js';
 
-import { showCombined } from './combinedTextPicture';
+import { showCombined, TextPictureContent, type PictureContent } from './combinedTextPicture';
 
 /**
  * The layers of a text item (`PixiTextContent`), and with `combined`, in their
@@ -17,13 +17,16 @@ export function CombinedTextLayers(props: { combined: boolean; resolution: numbe
   const { combined, resolution, children } = props;
   const [layers, setLayers] = useState<Container | null>(null);
   const [picture, setPicture] = useState<Sprite | null>(null);
+  const [content] = useState<PictureContent>(() => ({ changed: true }));
   useLayoutEffect(
-    () => (combined && layers && picture ? showCombined(layers, picture, resolution) : undefined),
-    [combined, layers, picture, resolution],
+    () => (combined && layers && picture ? showCombined(layers, picture, resolution, content) : undefined),
+    [combined, layers, picture, resolution, content],
   );
   return (
     <>
-      <pixiContainer ref={setLayers}>{children}</pixiContainer>
+      <pixiContainer ref={setLayers}>
+        <TextPictureContent.Provider value={content}>{children}</TextPictureContent.Provider>
+      </pixiContainer>
       {combined ? <pixiSprite ref={setPicture} eventMode="none" /> : null}
     </>
   );

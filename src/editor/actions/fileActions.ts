@@ -10,6 +10,7 @@ import { useEditorStore } from '../state/store';
 import { clearError, reportError } from './appStatus';
 import { askToRemoveBrokenImages, retryBrokenImages } from './brokenImages';
 import { getErrorMessage } from './errorUtils';
+import { fontsStillLoadingMessage, waitForDocumentFonts } from './exportFonts';
 
 /** The stage showing the canvas, as the PNG export reads it (`StageHandle`). */
 interface CanvasPngSource {
@@ -21,6 +22,7 @@ interface CanvasPngSource {
     pixelRatio: number;
     mimeType: string;
     afterChange: boolean;
+    screenText: boolean;
   }): Promise<string>;
 }
 
@@ -37,6 +39,20 @@ function currentDocument() {
 
 function documentBasename() {
   return sanitizeBasename(currentDocument().name, DEFAULT_CANVAS_NAME);
+}
+
+/**
+ * Waits for the document's bundled fonts still loading (B43), which the canvas
+ * draws a fallback for until they arrive. False, with why on the error
+ * surface, when some are still loading after the wait; says nothing once
+ * `stopped` (the export's clipboard write was refused, B46). The canvas
+ * drawing the fonts that arrived is the stage export's own wait (B47).
+ */
+async function fontsIn(what: string, stopped?: () => boolean): Promise<boolean> {
+  const fonts = await waitForDocumentFonts(currentDocument());
+  if (fonts.loading.length === 0) return true;
+  if (!stopped?.()) reportError(fontsStillLoadingMessage(what, fonts.loading));
+  return false;
 }
 
 /** Adds the image in `file` to the canvas and goes back to the select tool. */
@@ -76,13 +92,15 @@ export async function importImageFiles(files: FileList | null) {
  * asks instead whether to remove them and run `exportAgain`, and this
  * resolves with what the answer did (`askToRemoveBrokenImages`). Each such
  * image is tried once more first; the check comes after the export, which
- * waits for the images still loading to settle. `afterChange`: the document
- * has just changed (the images were removed).
+ * waits for the images still loading to settle, and for the canvas to have
+ * drawn the document (B45): after "Remove and export", the one without them.
+ * Once `stopped` (the copy's clipboard write was refused, B46), it resolves
+ * false after the export, and the dialog, if open, neither removes nor exports.
  */
 async function canvasPng(
   handle: CanvasPngSource,
-  afterChange: boolean,
   exportAgain: () => Promise<boolean>,
+  stopped?: () => boolean,
 ): Promise<string | boolean> {
   const retried = await retryBrokenImages(currentDocument());
   const document = currentDocument();
@@ -93,22 +111,25 @@ async function canvasPng(
     contentHeight: document.canvas.height,
     pixelRatio: 1,
     mimeType: 'image/png',
-    afterChange: afterChange || retried,
+    afterChange: retried,
+    screenText: false,
   });
-  return (await askToRemoveBrokenImages(currentDocument(), exportAgain)) ?? dataUrl;
+  if (stopped?.()) return false;
+  return (await askToRemoveBrokenImages(currentDocument(), exportAgain, stopped)) ?? dataUrl;
 }
 
 /**
  * Export > PNG: downloads what `handle` draws. False when there is no
  * renderer or it failed; with a broken image, what the dialog's answer did.
  */
-export async function exportPng(handle: CanvasPngSource | null, afterChange = false): Promise<boolean> {
+export async function exportPng(handle: CanvasPngSource | null): Promise<boolean> {
   if (!handle) {
     return false;
   }
   clearError();
   try {
-    const png = await canvasPng(handle, afterChange, () => exportPng(handle, true));
+    if (!(await fontsIn('export the PNG'))) return false;
+    const png = await canvasPng(handle, () => exportPng(handle));
     if (typeof png === 'boolean') return png;
     downloadPng(png, `${documentBasename()}.png`);
     return true;
@@ -122,18 +143,37 @@ export async function exportPng(handle: CanvasPngSource | null, afterChange = fa
  * Export > Copy to clipboard: true once it is copied, also after the broken
  * images dialog's "Remove and export", so the toolbar can say so.
  */
-export async function copyPngToClipboard(handle: CanvasPngSource | null, afterChange = false): Promise<boolean> {
+export async function copyPngToClipboard(handle: CanvasPngSource | null): Promise<boolean> {
   if (!handle) {
     return false;
   }
   clearError();
+  // The write starts now, in the click, with the picture to come (B46): a
+  // browser may refuse a clipboard write that starts seconds after the click,
+  // and the picture waits for fonts, images and the canvas. When no picture
+  // comes, what to answer, and the error to show unless one was shown already.
+  let noPicture: { result: boolean; error?: unknown } | undefined;
+  // Once the browser has refused the write, the picture stops at its next
+  // step: no message, dialog, removal or write more for this copy.
+  let refused = false;
+  const stopped = () => refused;
+  const picture = (async () => {
+    const png =
+      (await fontsIn('copy the PNG', stopped)) && !refused && (await canvasPng(handle, () => copyPngToClipboard(handle), stopped));
+    if (typeof png === 'string') return png;
+    noPicture = { result: png === true };
+    throw new Error('No picture to copy.');
+  })().catch((error: unknown) => {
+    noPicture ??= { result: false, error };
+    throw error;
+  });
   try {
-    const png = await canvasPng(handle, afterChange, () => copyPngToClipboard(handle, true));
-    if (typeof png === 'boolean') return png;
-    await writePngToClipboard(png);
+    await writePngToClipboard(picture);
     return true;
   } catch (error) {
-    reportError(`Failed to copy to clipboard: ${getErrorMessage(error, 'Unknown error.')}`);
+    if (noPicture && !('error' in noPicture)) return noPicture.result;
+    refused = true;
+    reportError(`Failed to copy to clipboard: ${getErrorMessage(noPicture?.error ?? error, 'Unknown error.')}`);
     return false;
   }
 }
@@ -150,6 +190,7 @@ export async function exportSvg(): Promise<boolean> {
     await retryBrokenImages(currentDocument());
     const answered = await askToRemoveBrokenImages(currentDocument(), exportSvg);
     if (answered !== null) return answered;
+    if (!(await fontsIn('export the SVG'))) return false;
     const document = currentDocument();
     const { svg, warnings } = await runSvgExport(document);
     if (warnings.length > 0) {
