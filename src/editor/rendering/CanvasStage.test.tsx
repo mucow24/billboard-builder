@@ -44,6 +44,7 @@ import { useEditorStore } from '../state/store';
 import { getGroupResizeFrame } from './interaction/groupTransforms';
 import { getSelectionFrameForRotation } from './interaction/selectionGeometry';
 import type { GestureEffect } from './interaction/gestureTypes';
+import { NO_MODIFIERS } from './interaction/modifiers';
 import type { useCanvasInteraction } from './interaction/useCanvasInteraction';
 
 vi.mock(import('./interaction/useCanvasInteraction'), () => ({
@@ -332,10 +333,10 @@ describe('CanvasStage viewport controls', () => {
     let debugInfo = await harnessState();
     expect(debugInfo.sessionKind).toBe('group-drag');
     const draggedFrame = getSelectionFrameForRotation([draggedFirst, draggedSecond], 30, null);
-    expect(debugInfo.groupFrame?.x).toBeCloseTo(draggedFrame?.bounds.x ?? 0, 10);
-    expect(debugInfo.groupFrame?.y).toBeCloseTo(draggedFrame?.bounds.y ?? 0, 10);
-    expect(debugInfo.groupFrame?.width).toBeCloseTo(draggedFrame?.bounds.width ?? 0, 10);
-    expect(debugInfo.groupFrame?.height).toBeCloseTo(draggedFrame?.bounds.height ?? 0, 10);
+    expect(debugInfo.groupFrame?.x).toBeCloseTo(draggedFrame!.bounds.x, 10);
+    expect(debugInfo.groupFrame?.y).toBeCloseTo(draggedFrame!.bounds.y, 10);
+    expect(debugInfo.groupFrame?.width).toBeCloseTo(draggedFrame!.bounds.width, 10);
+    expect(debugInfo.groupFrame?.height).toBeCloseTo(draggedFrame!.bounds.height, 10);
     expect(debugInfo.groupFrame?.rotation).toBeCloseTo(30, 10);
     expect(debugInfo.selectedItems).toEqual([
       expect.objectContaining({
@@ -388,10 +389,10 @@ describe('CanvasStage viewport controls', () => {
       30,
       false,
     );
-    expect(debugInfo.groupFrame?.x).toBeCloseTo(resizedFrame?.bounds.x ?? 0, 10);
-    expect(debugInfo.groupFrame?.y).toBeCloseTo(resizedFrame?.bounds.y ?? 0, 10);
-    expect(debugInfo.groupFrame?.width).toBeCloseTo(resizedFrame?.bounds.width ?? 0, 10);
-    expect(debugInfo.groupFrame?.height).toBeCloseTo(resizedFrame?.bounds.height ?? 0, 10);
+    expect(debugInfo.groupFrame?.x).toBeCloseTo(resizedFrame!.bounds.x, 10);
+    expect(debugInfo.groupFrame?.y).toBeCloseTo(resizedFrame!.bounds.y, 10);
+    expect(debugInfo.groupFrame?.width).toBeCloseTo(resizedFrame!.bounds.width, 10);
+    expect(debugInfo.groupFrame?.height).toBeCloseTo(resizedFrame!.bounds.height, 10);
     expect(debugInfo.groupFrame?.rotation).toBeCloseTo(30, 10);
     expect(debugInfo.selectedItems).toEqual([
       expect.objectContaining({
@@ -413,90 +414,76 @@ describe('CanvasStage viewport controls', () => {
     ]);
   });
 
+  // TR/RT-6: the frames are worked out apart from the app's code (by
+  // projecting each item's corners onto the frame's turned axes), so a frame
+  // built wrongly, or missing, fails here. Numbers to 6 places.
   it('derives rotated group debug frames from preview items for drag, resize, and rotate sessions', async () => {
     const document = createDefaultProjectDocument();
-    const first = createRectangleItem({ id: 'first', x: 20, y: 30, width: 80, height: 40 });
-    const second = createRectangleItem({ id: 'second', x: 140, y: 60, width: 60, height: 50 });
-    const previewDragItems = [
+    const first = createRectangleItem({ id: 'first', x: 20, y: 30, width: 80, height: 40, rotation: 30 });
+    const second = createRectangleItem({ id: 'second', x: 140, y: 60, width: 60, height: 50, rotation: 30 });
+    document.nodes = [first, second];
+    const bounds = { x: 20, y: 30, width: 180, height: 80 };
+    const base = { itemIds: ['first', 'second'], originalItems: [first, second], bounds, frameRotation: 30, guides: [] };
+    const dragItems = [
       createRectangleItem({ id: 'first', x: 60, y: 70, width: 80, height: 40, rotation: 30 }),
       createRectangleItem({ id: 'second', x: 180, y: 100, width: 60, height: 50, rotation: 30 }),
     ];
-    const previewResizeItems = [
-      createRectangleItem({ id: 'first', x: 40, y: 35, width: 120, height: 70, rotation: 30 }),
-      createRectangleItem({ id: 'second', x: 190, y: 95, width: 90, height: 85, rotation: 30 }),
+    // A quarter turn about the frame's centre (110, 70): the pointer goes from
+    // straight above it to straight right of it, and the frame turns to 120.
+    const rotateItems = [
+      createRectangleItem({ id: 'first', x: 150, y: -20, width: 80, height: 40, rotation: 120 }),
+      createRectangleItem({ id: 'second', x: 120, y: 100, width: 60, height: 50, rotation: 120 }),
     ];
-    document.nodes = [first, second];
-
     const cases = [
       {
-        kind: 'group-drag',
-        previewItems: previewDragItems,
-        session: {
-          kind: 'group-drag' as const,
-          itemIds: ['first', 'second'],
-          originalItems: [first, second],
-          previewItems: previewDragItems,
-          bounds: { x: 20, y: 30, width: 180, height: 80 },
-          frameRotation: 30,
-          pointerStart: { x: 110, y: 70 },
-          currentPointer: { x: 150, y: 110 },
-          guides: [],
-        },
+        session: { ...base, kind: 'group-drag', previewItems: dragItems, pointerStart: { x: 110, y: 70 }, currentPointer: { x: 150, y: 110 } },
+        frame: { x: 46.519238, y: 80.310889, width: 178.923048, height: 74.019238, rotation: 30 },
       },
       {
-        kind: 'group-resize',
-        previewItems: previewResizeItems,
+        // The bottom-right handle dragged to (240, 170); the top-left corner stays.
         session: {
-          kind: 'group-resize' as const,
-          itemIds: ['first', 'second'],
-          originalItems: [first, second],
-          previewItems: previewResizeItems,
-          bounds: { x: 20, y: 30, width: 180, height: 80 },
-          frameRotation: 30,
+          ...base,
+          kind: 'group-resize',
+          previewItems: dragItems,
           pointerStart: { x: 200, y: 110 },
           currentPointer: { x: 240, y: 170 },
-          handle: 'bottom-right' as const,
-          guides: [],
+          handle: 'bottom-right',
+          lockRatio: false,
         },
+        frame: { x: 19.737206, y: 49.378222, width: 252.583302, height: 61.602540, rotation: 30 },
+      },
+      {
+        session: {
+          ...base,
+          kind: 'group-rotate',
+          previewItems: rotateItems,
+          pointerStart: { x: 110, y: -50 },
+          currentPointer: { x: 230, y: 70 },
+          handle: 'rotater',
+          modifiers: NO_MODIFIERS,
+        },
+        frame: { x: 13.217968, y: 18.971143, width: 178.923048, height: 74.019238, rotation: 120 },
       },
     ];
 
-    const { rerender } = renderStage({
-      document,
-      selectedNodeIds: ['first', 'second'],
-    });
+    const { rerender } = renderStage({ document, selectedNodeIds: ['first', 'second'] });
 
-    for (const testCase of cases) {
+    for (const { session, frame } of cases) {
       Object.assign(mockInteractionSession.view, {
-        renderedItems: testCase.previewItems,
-        renderedSelectedItems: testCase.previewItems,
-        renderedGroupBounds: { x: 20, y: 30, width: 180, height: 80 },
-        renderedSelectionFrame: { bounds: { x: 20, y: 30, width: 180, height: 80 }, rotation: 30 },
-        session: testCase.session,
+        renderedItems: session.previewItems,
+        renderedSelectedItems: session.previewItems,
+        renderedGroupBounds: bounds,
+        renderedSelectionFrame: { bounds, rotation: 30 },
+        session,
       });
-
-      rerenderStage(rerender, {
-        document,
-        selectedNodeIds: ['first', 'second'],
-      });
+      rerenderStage(rerender, { document, selectedNodeIds: ['first', 'second'] });
 
       const debugInfo = await harnessState();
-      expect(debugInfo.sessionKind).toBe(testCase.kind);
-      const previewFrame = testCase.kind === 'group-resize'
-        ? getGroupResizeFrame(
-            { x: 20, y: 30, width: 180, height: 80 },
-            'bottom-right',
-            { x: 240, y: 170 },
-            30,
-            false,
-          )
-        : getSelectionFrameForRotation(testCase.previewItems, 30, null);
-      expect(debugInfo.groupFrame?.x).toBeCloseTo(previewFrame?.bounds.x ?? 0, 10);
-      expect(debugInfo.groupFrame?.y).toBeCloseTo(previewFrame?.bounds.y ?? 0, 10);
-      expect(debugInfo.groupFrame?.width).toBeCloseTo(previewFrame?.bounds.width ?? 0, 10);
-      expect(debugInfo.groupFrame?.height).toBeCloseTo(previewFrame?.bounds.height ?? 0, 10);
-      expect(debugInfo.groupFrame?.rotation).toBeCloseTo(30, 10);
+      expect(debugInfo.sessionKind).toBe(session.kind);
+      const shown = debugInfo.groupFrame!;
+      for (const key of ['x', 'y', 'width', 'height', 'rotation'] as const) {
+        expect(shown[key], `${session.kind} ${key}`).toBeCloseTo(frame[key], 5);
+      }
     }
   });
-
 });
