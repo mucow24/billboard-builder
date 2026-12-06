@@ -399,7 +399,7 @@ test.describe('editor canvas entrypoints', () => {
     expect((await saveAndReadProject(page)).nodes).toEqual(documentBefore.nodes);
   });
 
-  test('CS-23 alt-click treats a group as one stop until it is drilled into', async ({ page }) => {
+  test('CS-23 alt-click stops on a group, then on each of its items under the cursor', async ({ page }) => {
     const backdrop = createRectangleFixture({
       id: 'group-cycle-backdrop',
       name: 'Backdrop',
@@ -439,17 +439,22 @@ test.describe('editor canvas entrypoints', () => {
       await expect(page.locator('.layer-row.active')).toHaveAttribute('data-testid', `layers-row-${id}`);
     };
 
-    // Undrilled: the two children under the cursor count as the group, once.
+    // The group first, then the cycle drills into it: its two children under
+    // the cursor, top-most first, then the item below the group, then round.
     await page.keyboard.down('Alt');
     await clickEmptyCanvas(page, overlap);
     await expectSelectedLayer('group-cycle-group');
+    await clickEmptyCanvas(page, overlap);
+    await expectSelectedLayer('group-cycle-child-b');
+    await clickEmptyCanvas(page, overlap);
+    await expectSelectedLayer('group-cycle-child-a');
     await clickEmptyCanvas(page, overlap);
     await expectSelectedLayer('group-cycle-backdrop');
     await clickEmptyCanvas(page, overlap);
     await expectSelectedLayer('group-cycle-group');
     await page.keyboard.up('Alt');
 
-    // Drill into the group the usual way, then cycle its children too.
+    // Drilled into the group the usual way, the cycle carries on from there.
     await doubleClickItem(page, 'group-cycle-child-b');
     await expectSelectedLayer('group-cycle-child-b');
     await page.keyboard.down('Alt');
@@ -459,6 +464,8 @@ test.describe('editor canvas entrypoints', () => {
     await expectSelectedLayer('group-cycle-backdrop');
     await clickEmptyCanvas(page, overlap);
     await expectSelectedLayer('group-cycle-group');
+    await clickEmptyCanvas(page, overlap);
+    await expectSelectedLayer('group-cycle-child-b');
     await page.keyboard.up('Alt');
   });
 
