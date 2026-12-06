@@ -8,26 +8,14 @@ import type { DocumentFontReference, UploadedFont } from '../document/documentTy
 import type { PersistedUploadedFont } from '../fonts/fontModel';
 import * as fontRegistry from '../fonts/fontRegistry';
 import type { StoredFavorite } from '../persistence/favoriteLibraryService';
-import type { UploadedFontPersistenceService } from '../persistence/uploadedFontPersistenceService';
+import { defaultUploadedFontPersistenceService } from '../persistence/uploadedFontPersistenceService';
+import { freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
 
-const { mockLoadByReferences, mockRegisterUploadedFontBytes } = vi.hoisted(() => ({
-  mockLoadByReferences: vi.fn(),
+const { mockRegisterUploadedFontBytes } = vi.hoisted(() => ({
   mockRegisterUploadedFontBytes: vi.fn(),
 }));
 
-vi.mock(import('../persistence/uploadedFontPersistenceService'), async () => {
-  const actual =
-    await vi.importActual<typeof import('../persistence/uploadedFontPersistenceService')>(
-      '../persistence/uploadedFontPersistenceService',
-    );
-  return {
-    ...actual,
-    defaultUploadedFontPersistenceService: {
-      loadByReferences: mockLoadByReferences,
-    } as unknown as UploadedFontPersistenceService,
-  };
-});
-
+// The browser's FontFace is not there to register a font's bytes with.
 vi.mock(import('../fonts/browserFontLoader'), async () => {
   const actual = await vi.importActual<typeof import('../fonts/browserFontLoader')>('../fonts/browserFontLoader');
   return {
@@ -55,8 +43,17 @@ function reference({ family, sourceName, kind }: UploadedFont): DocumentFontRefe
   return { family, sourceName, kind };
 }
 
-function stored(font: UploadedFont, byte: number): PersistedUploadedFont {
-  return { ...font, kind: 'uploaded', bytes: new Uint8Array([byte]).buffer };
+/** Stores `font` in this browser, as an upload does, with one byte to tell it by. */
+function store(font: UploadedFont, byte: number): Promise<void> {
+  return defaultUploadedFontPersistenceService.save(font, new Uint8Array([byte]).buffer);
+}
+
+/** The files handed to the browser to register, by name and the byte they were stored with. */
+function registeredFiles() {
+  return mockRegisterUploadedFontBytes.mock.calls.map(([font]: PersistedUploadedFont[]) => [
+    font.sourceName,
+    new Uint8Array(font.bytes)[0],
+  ]);
 }
 
 function favoriteWithFonts(fonts: DocumentFontReference[]): StoredFavorite {
@@ -88,8 +85,9 @@ describe('collectRetainedUploadedFontReferences', () => {
 });
 
 describe('restoreUploadedFontsForReferences', () => {
+  freshIndexedDbPerTest();
+
   beforeEach(() => {
-    mockLoadByReferences.mockReset();
     mockRegisterUploadedFontBytes.mockReset();
     mockRegisterUploadedFontBytes.mockImplementation(
       async ({ family, sourceName, weight, style, kind }: PersistedUploadedFont) => ({
@@ -103,14 +101,16 @@ describe('restoreUploadedFontsForReferences', () => {
   });
 
   it('restores every referenced file of a family that was uploaded as several files', async () => {
-    mockLoadByReferences.mockResolvedValue([stored(boldFont, 7), stored(regularFont, 4)]);
+    await store(boldFont, 7);
+    await store(regularFont, 4);
     const listAvailableFont = vi.spyOn(fontRegistry, 'listAvailableFont');
 
     const restoredFamilies = await restoreUploadedFontsForReferences([reference(boldFont), reference(regularFont)]);
 
-    expect(mockLoadByReferences).toHaveBeenCalledWith([
-      reference(boldFont),
-      reference(regularFont),
+    // Each with the bytes stored for it.
+    expect(registeredFiles()).toEqual([
+      ['PersistProbe-Bold.otf', 7],
+      ['PersistProbe-Regular.otf', 4],
     ]);
     expect(listAvailableFont.mock.calls).toEqual([[boldFont], [regularFont]]);
     // The Bold file is its family's "Persist Probe Bold" entry too.
@@ -118,7 +118,8 @@ describe('restoreUploadedFontsForReferences', () => {
   });
 
   it('asks only for the files of a family that are not available yet', async () => {
-    mockLoadByReferences.mockResolvedValue([stored(regularFont, 4)]);
+    await store(boldFont, 7);
+    await store(regularFont, 4);
     const listAvailableFont = vi.spyOn(fontRegistry, 'listAvailableFont');
 
     // The Bold file is in the font list already.
@@ -127,12 +128,13 @@ describe('restoreUploadedFontsForReferences', () => {
 
     await restoreUploadedFontsForReferences([reference(boldFont), reference(regularFont)]);
 
-    expect(mockLoadByReferences).toHaveBeenCalledWith([reference(regularFont)]);
+    expect(registeredFiles()).toEqual([['PersistProbe-Regular.otf', 4]]);
     expect(listAvailableFont.mock.calls).toEqual([[regularFont]]);
   });
 
   it('still restores the rest of a family when one of its files fails to register', async () => {
-    mockLoadByReferences.mockResolvedValue([stored(boldFont, 7), stored(regularFont, 4)]);
+    await store(boldFont, 7);
+    await store(regularFont, 4);
     mockRegisterUploadedFontBytes.mockRejectedValueOnce(new Error('corrupt font'));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const listAvailableFont = vi.spyOn(fontRegistry, 'listAvailableFont');

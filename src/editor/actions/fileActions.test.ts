@@ -13,8 +13,12 @@ import { useEditorStore } from '../state/store';
 import { copyPngToClipboard as writePngToClipboard } from '../io/exportPng';
 import { reportError, resetAppStatus, useAppStatus } from './appStatus';
 import { answerBrokenImages, useBrokenImagesRequest } from './brokenImages';
-import { copyPngToClipboard, exportPng, exportSvg, saveToJson } from './fileActions';
+import { copyPngToClipboard, exportPng, exportSvg, importImageFiles, saveToJson } from './fileActions';
+import { collectLeafItems } from '../document/sceneGraph';
+import { importImageFile } from '../io/images';
+import { makeFileList } from '../../test/clipboard';
 
+vi.mock(import('../io/images'), async (importOriginal) => ({ ...(await importOriginal()), importImageFile: vi.fn() }));
 vi.mock(import('../io/svg/browserSvgExport'), () => ({ runSvgExport: vi.fn() }));
 vi.mock(import('../io/download'), () => ({ downloadBlob: vi.fn(), downloadUrl: vi.fn() }));
 vi.mock(import('../io/projectFile'), () => ({ downloadProject: vi.fn() }));
@@ -594,5 +598,67 @@ describe('Copy to clipboard', () => {
     await answerBrokenImages('cancel');
     expect(await copied).toBe(false);
     expect(errorMessage()).toBeNull();
+  });
+});
+describe('importImageFiles, and what the PNG export asks of the canvas', () => {
+  const importImageFileMock = vi.mocked(importImageFile);
+
+  it('adds a picked image to the canvas, clearing an earlier message', async () => {
+    const file = new File(['image'], 'poster.png', { type: 'image/png' });
+    importImageFileMock.mockResolvedValue({
+      src: 'data:image/png;base64,AAA',
+      mimeType: 'image/png',
+      width: 640,
+      height: 320,
+      sourceName: 'poster.png',
+    });
+    openInEditor(createDefaultProjectDocument());
+
+    await importImageFiles(makeFileList(file));
+
+    expect(importImageFileMock).toHaveBeenCalledWith(file);
+    expect(useEditorStore.getState().editor.document.nodes.flatMap(collectLeafItems)).toEqual([
+      expect.objectContaining({ kind: 'image', name: 'poster.png', originalWidth: 640, originalHeight: 320 }),
+    ]);
+    expect(errorMessage()).toBeNull();
+  });
+
+  it('says why, and adds nothing, when the picked image cannot be opened', async () => {
+    importImageFileMock.mockRejectedValue(new Error('image nope'));
+    openInEditor(createDefaultProjectDocument());
+
+    await importImageFiles(makeFileList(new File(['image'], 'broken.png', { type: 'image/png' })));
+
+    expect(useEditorStore.getState().editor.document.nodes).toEqual([]);
+    expect(errorMessage()).toBe('Failed to import image: image nope');
+  });
+
+  it('asks for the whole canvas, one image pixel per canvas pixel, its text drawn at the export\'s resolution', async () => {
+    const exportToDataURL = vi.fn(async () => 'data:image/png;base64,stage');
+    openInEditor(createDefaultProjectDocument());
+
+    await expect(exportPng(rendererHandle(exportToDataURL))).resolves.toBe(true);
+
+    expect(exportToDataURL).toHaveBeenCalledExactlyOnceWith({
+      x: 0,
+      y: 0,
+      contentWidth: 2048,
+      contentHeight: 2048,
+      pixelRatio: 1,
+      mimeType: 'image/png',
+      afterChange: false,
+      // A file: its text drawn at the export's resolution (B3).
+      screenText: false,
+    });
+    expect(downloadUrlMock).toHaveBeenCalledExactlyOnceWith('data:image/png;base64,stage', 'Untitled canvas.png');
+  });
+
+  it('copies nothing, and leaves an earlier message, without a renderer', async () => {
+    openInEditor(createDefaultProjectDocument());
+
+    await expect(copyPngToClipboard(null)).resolves.toBe(false);
+
+    expect(writePngToClipboardMock).not.toHaveBeenCalled();
+    expect(errorMessage()).toBe('An earlier failure.');
   });
 });
