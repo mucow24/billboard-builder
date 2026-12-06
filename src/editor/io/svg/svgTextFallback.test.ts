@@ -48,6 +48,7 @@ function ownFont(calls: GlyphCall[] = []): OutlineFont {
     },
     hasGlyph: (ch: string) => (ch.codePointAt(0) ?? 0) < 0x2000 || ch === POINTING_UP,
     substitutions: () => null,
+    chainsText: () => false,
   };
 }
 
@@ -65,6 +66,7 @@ function fallbackFont(calls: GlyphCall[] = [], asked: string[] = []): OutlineFon
       return `M${penX} ${baselineY}h${width}v-10h-${width}Z`;
     },
     hasGlyph: (ch: string) => (ch.codePointAt(0) ?? 0) >= 0x2000,
+    chainsText: () => false,
     substitutions(text): TextSubstitutions | null {
       asked.push(text);
       const list = [...text];

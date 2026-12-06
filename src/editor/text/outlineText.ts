@@ -77,7 +77,7 @@ export type TextOutline =
 
 /** Why the export refuses a text it has outlines for, and the family concerned. */
 export interface Unexportable {
-  reason: 'right-to-left' | 'missing-glyphs';
+  reason: 'right-to-left' | 'cursive-attachment' | 'missing-glyphs';
   fontFamily: string;
 }
 
@@ -166,8 +166,10 @@ interface DrawnFragment {
 /**
  * What of a text the export cannot draw as the canvas does, and the family it
  * is in (decision 13 of the plan: refuse rather than export it wrongly):
- * right-to-left text; or a character that neither the text's font nor the
- * emoji fallback has a glyph for, which the canvas draws from a font of the
+ * right-to-left text; text that a font chaining its glyphs would draw with
+ * other glyphs, or move (`OutlineFont.chainsText`); or a character that
+ * neither the text's font nor the emoji fallback has a glyph for, which the
+ * canvas draws from a font of the
  * system and the export would draw as the missing-glyph box. That is judged on
  * what the shaper draws, not on the typed character's cmap entry: a character
  * is missing only where it is left to its own glyph and the font has none
@@ -181,6 +183,7 @@ function unexportable(item: TextCanvasItem, fragments: readonly DrawnFragment[])
     return { reason: 'right-to-left', fontFamily: item.fontFamily };
   }
   for (const { text, font, family } of fragments) {
+    if (font.chainsText(text.text)) return { reason: 'cursive-attachment', fontFamily: family };
     const missing = [...text.text].some((ch, index) => {
       const { drawn, fallback } = text.glyphs[index];
       return typeof drawn === 'string' && !fallback && !NEEDS_NO_GLYPH.test(ch) && !font.hasGlyph(ch);

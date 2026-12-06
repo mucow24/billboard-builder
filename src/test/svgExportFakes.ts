@@ -30,6 +30,7 @@ export const fakeOutlineFont: OutlineFont = {
     ch === ' ' ? null : `M${penX} ${baselineY}h10v-10h-10Z`,
   // Draws every character with its own glyph, and has a glyph for each.
   substitutions: () => null,
+  chainsText: () => false,
   hasGlyph: () => true,
 };
 

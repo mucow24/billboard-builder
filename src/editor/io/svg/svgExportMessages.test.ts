@@ -83,6 +83,7 @@ describe('formatSvgExportWarnings', () => {
       'shaper-unavailable': true,
       'shaper-needs-reload': true,
       'right-to-left': true,
+      'cursive-attachment': true,
       'missing-glyphs': true,
     } satisfies Record<OutlineUnavailableReason, true>) as OutlineUnavailableReason[];
 

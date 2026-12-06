@@ -50,6 +50,10 @@ function reasonSentence(reason: OutlineUnavailableReason, warnings: readonly Svg
       return one
         ? `${layers} has right-to-left text, which SVG export cannot lay out yet: take it out of the layer.`
         : `${layers} have right-to-left text, which SVG export cannot lay out yet: take it out of the layers.`;
+    case 'cursive-attachment':
+      return one
+        ? `${layers} is set in a font that joins its characters, which SVG export cannot draw yet: switch it to another font.`
+        : `${layers} are set in fonts that join their characters, which SVG export cannot draw yet: switch them to other fonts.`;
     case 'missing-glyphs':
       return one
         ? `${layers} has characters its font has no glyph for: switch to a font that has them, or take them out.`

@@ -43,6 +43,17 @@ describe('SVG export refuses', () => {
     expect(warnings).toEqual([expect.objectContaining({ reason: 'right-to-left' })]);
   });
 
+  // B57: Linefont chains its glyphs with cursive attachment, which the export
+  // cannot place, so it draws the characters' own glyphs where the canvas does not.
+  it("text that a font chaining its glyphs draws with other glyphs than the characters' own", async () => {
+    registerBundled('Linefont', 'Linefont-Regular.ttf');
+    const { svg, warnings } = await exportText('Linefont', '1234');
+    expect(warnings).toEqual([
+      expect.objectContaining({ itemId: 'layer', fontFamily: 'Linefont', reason: 'cursive-attachment' }),
+    ]);
+    expect(paths(svg)).toEqual([]);
+  });
+
   it('a character neither the font nor the emoji fallback has a glyph for', async () => {
     registerBundled('Barlow', 'Barlow-Regular.ttf');
     const { svg, warnings } = await exportText('Barlow', `a${cp(0xe01)}b`);
