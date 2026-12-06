@@ -1,18 +1,14 @@
 import { renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { downloadBlob } from '../editor/io/download';
 import { CANVAS_STORE_NAME, runTransaction } from '../editor/persistence/indexedDbEditorDatabase';
-import { discardSetAside, listSetAside, putSetAsideRecord } from '../editor/persistence/setAsideStore';
+import { listSetAside, putSetAsideRecord } from '../editor/persistence/setAsideStore';
 import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
 import { resetAppStatus, useAppStatus } from '../editor/actions/appStatus';
 import { useSetAside } from './useSetAside';
 
 vi.mock(import('../editor/io/download'), () => ({ downloadBlob: vi.fn(), downloadUrl: vi.fn() }));
-vi.mock(import('../editor/persistence/setAsideStore'), async (importOriginal) => {
-  const actual = await importOriginal();
-  return { ...actual, discardSetAside: vi.fn(actual.discardSetAside) };
-});
 
 /** Sets aside `raw` as a favorite that could not be read; resolves to its id. */
 async function setAsideFavorite(raw: string): Promise<string> {
@@ -33,6 +29,10 @@ describe('useSetAside', () => {
   beforeEach(() => {
     vi.mocked(downloadBlob).mockReset();
     resetAppStatus({ setAside: [] });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('downloads a record as it was stored', async () => {
@@ -69,7 +69,11 @@ describe('useSetAside', () => {
 
   it('says why when the record cannot be discarded, and keeps it', async () => {
     const id = await setAsideFavorite('{oops');
-    vi.mocked(discardSetAside).mockRejectedValueOnce(new Error('disk full'));
+    // The delete fails. (A browser's DOMException is an Error; jsdom's is
+    // not, so the failure is thrown as an Error with the browser's name.)
+    vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementationOnce(() => {
+      throw Object.assign(new Error('disk full'), { name: 'UnknownError' });
+    });
     const { result } = renderHook(() => useSetAside());
 
     await result.current.discard(id);

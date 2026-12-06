@@ -1,16 +1,21 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createDefaultProjectDocument, createTextItem } from '../document/documentDefaults';
 import type { UploadedFont } from '../document/documentTypes';
-import type { UploadedFontPersistenceService } from '../persistence/uploadedFontPersistenceService';
+import { parseFontSourceName } from '../fonts/fontModel';
 import { parseGoogleFontVariant } from '../fonts/googleFonts/googleFontVariants';
 import { fontList } from '../fonts/fontRegistry';
+import { UPLOADED_FONT_STORE_NAME } from '../persistence/indexedDbEditorDatabase';
+import { IndexedDbUploadedFontStore } from '../persistence/uploadedFontPersistenceService';
+import { useEditorStore } from '../state/store';
+import { resetEditorStore } from '../../test/editorStore';
+import { freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
 import { reportError, resetAppStatus, useAppStatus } from './appStatus';
-import { importGoogleFont, uploadFont } from './fontActions';
+import { followFontList, importGoogleFont, uploadFont } from './fontActions';
 
-const { mockDownload, mockRegisterFontFile, mockSave } = vi.hoisted(() => ({
+const { mockDownload, mockRegisterFontFile } = vi.hoisted(() => ({
   mockDownload: vi.fn(),
   mockRegisterFontFile: vi.fn(),
-  mockSave: vi.fn(),
 }));
 
 vi.mock(import('../fonts/browserFontLoader'), () => ({
@@ -19,10 +24,6 @@ vi.mock(import('../fonts/browserFontLoader'), () => ({
 
 vi.mock(import('../fonts/googleFonts/googleFontImport'), () => ({
   downloadGoogleFontVariants: mockDownload,
-}));
-vi.mock(import('../persistence/uploadedFontPersistenceService'), async (importOriginal) => ({
-  ...(await importOriginal()),
-  defaultUploadedFontPersistenceService: { save: mockSave } as unknown as UploadedFontPersistenceService,
 }));
 
 function variant(key: string) {
@@ -33,29 +34,61 @@ function variant(key: string) {
   return parsed;
 }
 
-function download(family: string, sourceName: string, key: string) {
+function download(family: string, sourceName: string, key: string, byte = 1) {
   const font: UploadedFont = { family, sourceName, weight: '400', style: 'normal', kind: 'uploaded' };
-  return { variant: variant(key), font, bytes: new ArrayBuffer(4) };
+  return { variant: variant(key), font, bytes: new Uint8Array([byte, 0, 0, 0]).buffer };
 }
 
 function errorMessage() {
   return useAppStatus.getState().errorMessage;
 }
 
+/** The imported fonts stored in this browser, by key, each with its bytes. */
+async function storedFonts(): Promise<Array<[string, number[]]>> {
+  const store = new IndexedDbUploadedFontStore();
+  const keys = await store.keys();
+  return Promise.all(
+    keys.map(async (key) => {
+      const { bytes } = (await store.read(key)) as { bytes: ArrayBuffer };
+      return [key, [...new Uint8Array(bytes)]] as [string, number[]];
+    }),
+  );
+}
+
+/**
+ * Makes every write to the store of imported fonts fail, as a full disk does.
+ * A browser's DOMException is an Error; jsdom's is not, so the failure is
+ * thrown as an Error with the browser's name for it.
+ */
+function failFontWrites() {
+  const put = IDBObjectStore.prototype.put;
+  vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+    this: IDBObjectStore,
+    value: unknown,
+    key?: IDBValidKey,
+  ) {
+    if (this.name === UPLOADED_FONT_STORE_NAME) {
+      throw Object.assign(new Error('Quota exceeded.'), { name: 'QuotaExceededError' });
+    }
+    return put.call(this, value, key);
+  });
+}
+
 const REQUEST = { apiKey: 'test-key', family: 'Roboto', variants: [variant('regular')] };
+
+freshIndexedDbPerTest();
 
 beforeEach(() => {
   resetAppStatus();
   mockDownload.mockReset();
   mockRegisterFontFile.mockReset();
-  mockSave.mockReset();
-  mockSave.mockResolvedValue(undefined);
+  vi.restoreAllMocks();
 });
 
 describe('importGoogleFont', () => {
   it('adds each downloaded style to the font list and stores its file, clearing an earlier message', async () => {
-    const regular = download('Roboto', 'Roboto-Regular.ttf', 'regular');
-    const light = download('Roboto Light', 'Roboto-Light.ttf', '300');
+    const regular = download('Roboto', 'Roboto-Regular.ttf', 'regular', 1);
+    const light = download('Roboto Light', 'Roboto-Light.ttf', '300', 2);
     mockDownload.mockResolvedValue({ downloaded: [regular, light], failed: [] });
     reportError('An earlier failure.');
 
@@ -63,9 +96,9 @@ describe('importGoogleFont', () => {
 
     expect(mockDownload).toHaveBeenCalledWith(REQUEST);
     expect(fontList()).toEqual([regular.font, light.font]);
-    expect(mockSave.mock.calls).toEqual([
-      [regular.font, regular.bytes],
-      [light.font, light.bytes],
+    expect(await storedFonts()).toEqual([
+      ['uploaded:Roboto-Light.ttf', [2, 0, 0, 0]],
+      ['uploaded:Roboto-Regular.ttf', [1, 0, 0, 0]],
     ]);
     expect(outcome).toEqual({ added: 2, failed: [] });
     expect(errorMessage()).toBeNull();
@@ -79,13 +112,13 @@ describe('importGoogleFont', () => {
     await importGoogleFont(REQUEST, { userStarted: false });
 
     expect(fontList()).toContainEqual(regular.font);
-    expect(mockSave).toHaveBeenCalledWith(regular.font, regular.bytes);
+    expect(await storedFonts()).toEqual([['uploaded:Roboto-Regular.ttf', [1, 0, 0, 0]]]);
     expect(errorMessage()).toBe('An earlier failure.');
 
-    mockSave.mockRejectedValue(new Error('Quota exceeded'));
+    failFontWrites();
     await importGoogleFont(REQUEST, { userStarted: false });
 
-    expect(errorMessage()).toBe('Imported fonts are ready for this session, but failed to persist: Quota exceeded');
+    expect(errorMessage()).toBe('Imported fonts are ready for this session, but failed to persist: Quota exceeded.');
   });
 
   it('names the styles that could not be downloaded', async () => {
@@ -103,13 +136,15 @@ describe('importGoogleFont', () => {
   it('keeps a font usable when it cannot be stored, and says so', async () => {
     const regular = download('Roboto', 'Roboto-Regular.ttf', 'regular');
     mockDownload.mockResolvedValue({ downloaded: [regular], failed: [] });
-    mockSave.mockRejectedValue(new Error('Quota exceeded'));
+    failFontWrites();
 
     const outcome = await importGoogleFont(REQUEST);
 
+    vi.restoreAllMocks();
     expect(fontList()).toContainEqual(regular.font);
+    expect(await storedFonts()).toEqual([]);
     expect(outcome).toEqual({ added: 1, failed: [] });
-    expect(errorMessage()).toBe('Imported fonts are ready for this session, but failed to persist: Quota exceeded');
+    expect(errorMessage()).toBe('Imported fonts are ready for this session, but failed to persist: Quota exceeded.');
   });
 
   it('rejects, and changes nothing, when the family cannot be looked up', async () => {
@@ -117,7 +152,7 @@ describe('importGoogleFont', () => {
 
     await expect(importGoogleFont(REQUEST)).rejects.toThrow('(403)');
     expect(fontList()).toEqual([]);
-    expect(mockSave).not.toHaveBeenCalled();
+    expect(await storedFonts()).toEqual([]);
     // The dialog says why: the message here is not its to show.
     expect(errorMessage()).toBeNull();
   });
@@ -132,25 +167,30 @@ describe('uploadFont', () => {
     const font: UploadedFont = { family: 'Acme', sourceName: 'Acme.ttf', weight: '400', style: 'normal', kind: 'uploaded' };
     mockRegisterFontFile.mockResolvedValue(font);
     const file = new File(['font'], 'Acme.ttf');
-    Object.defineProperty(file, 'arrayBuffer', { configurable: true, value: async () => new ArrayBuffer(4) });
+    Object.defineProperty(file, 'arrayBuffer', {
+      configurable: true,
+      value: async () => new Uint8Array([5, 4, 3]).buffer,
+    });
     reportError('An earlier failure.');
 
     await uploadFont(fontFiles(file));
 
     expect(fontList()).toContainEqual(font);
-    expect(mockSave).toHaveBeenCalledOnce();
+    expect(await storedFonts()).toEqual([['uploaded:Acme.ttf', [5, 4, 3]]]);
     expect(errorMessage()).toBeNull();
   });
 
   it('keeps a font usable when it cannot be stored, and says so', async () => {
     const font: UploadedFont = { family: 'Acme', sourceName: 'Acme.ttf', weight: '400', style: 'normal', kind: 'uploaded' };
     mockRegisterFontFile.mockResolvedValue(font);
-    mockSave.mockRejectedValue(new Error('Quota exceeded'));
+    failFontWrites();
 
     await uploadFont(fontFiles(new File(['font'], 'Acme.ttf')));
 
+    vi.restoreAllMocks();
     expect(fontList()).toContainEqual(font);
-    expect(errorMessage()).toBe('Uploaded font is ready for this session, but failed to persist it: Quota exceeded');
+    expect(await storedFonts()).toEqual([]);
+    expect(errorMessage()).toBe('Uploaded font is ready for this session, but failed to persist it: Quota exceeded.');
   });
 
   it('does nothing, and leaves an earlier message, when no file was picked', async () => {
@@ -171,10 +211,75 @@ describe('uploadFont', () => {
     await uploadFont(fontFiles(new File(['not a font'], 'notes.ttf')));
 
     expect(fontList()).toEqual([]);
-    expect(mockSave).not.toHaveBeenCalled();
+    expect(await storedFonts()).toEqual([]);
     expect(errorMessage()).toBe('Failed to add font: “notes.ttf” is not a font the browser can use.');
     // The bare error is still logged: it may be another failure, such as the file not being readable.
     expect(warn).toHaveBeenCalledWith('The font file “notes.ttf” could not be added.', failure);
     warn.mockRestore();
+  });
+
+  describe('a family uploaded as several files', () => {
+    const boldReference = { family: 'Persist Probe', sourceName: 'PersistProbe-Bold.otf', kind: 'uploaded' as const };
+    const regularReference = { family: 'Persist Probe', sourceName: 'PersistProbe-Regular.otf', kind: 'uploaded' as const };
+    const boldFont: UploadedFont = { ...boldReference, weight: '700', style: 'normal' };
+    const regularFont: UploadedFont = { ...regularReference, weight: '400', style: 'normal' };
+    // The font list also has the Bold file as an entry of its own.
+    const boldEntry: UploadedFont = { ...boldFont, family: 'Persist Probe Bold', weight: '400' };
+    let stopFollowingFontList = () => {};
+
+    beforeEach(() => {
+      // As in the real loader, the family, weight and style come from the file name.
+      mockRegisterFontFile.mockImplementation(async (file: File) => ({ ...parseFontSourceName(file.name), kind: 'uploaded' }));
+      const textItem = createTextItem({ id: 'font-target' });
+      resetEditorStore({
+        document: { ...createDefaultProjectDocument(), nodes: [textItem] },
+        session: { selectedNodeIds: [textItem.id] },
+      });
+      // The session's font list is the registry's, as startup leaves it.
+      stopFollowingFontList = followFontList();
+    });
+
+    afterEach(() => {
+      stopFollowingFontList();
+      resetEditorStore();
+    });
+
+    function upload(fileName: string) {
+      return uploadFont(fontFiles(new File(['font'], fileName, { type: 'font/otf' })));
+    }
+
+    function chooseFamilyForSelectedText() {
+      useEditorStore.getState().updateSelectionItems({ fontFamily: 'Persist Probe' });
+    }
+
+    function documentFonts() {
+      return useEditorStore.getState().editor.document.fonts;
+    }
+
+    it('references every uploaded file of the family chosen for the selected text', async () => {
+      await upload('PersistProbe-Bold.otf');
+      await upload('PersistProbe-Regular.otf');
+      expect(useEditorStore.getState().editor.session.availableFonts).toEqual([boldFont, boldEntry, regularFont]);
+      // Uploading alone does not put a font in the document.
+      expect(documentFonts()).toEqual([]);
+
+      chooseFamilyForSelectedText();
+
+      expect(documentFonts()).toEqual([boldReference, regularReference]);
+    });
+
+    it('references a file uploaded after its family was chosen, and stores each file', async () => {
+      await upload('PersistProbe-Bold.otf');
+      chooseFamilyForSelectedText();
+      expect(documentFonts()).toEqual([boldReference]);
+
+      await upload('PersistProbe-Regular.otf');
+
+      expect(documentFonts()).toEqual([boldReference, regularReference]);
+      expect((await storedFonts()).map(([key]) => key)).toEqual([
+        'uploaded:PersistProbe-Bold.otf',
+        'uploaded:PersistProbe-Regular.otf',
+      ]);
+    });
   });
 });
