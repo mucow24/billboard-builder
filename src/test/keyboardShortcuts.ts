@@ -40,7 +40,7 @@ export const EDITING_SHORTCUTS: readonly ShortcutRow[] = [
   { keys: 'Ctrl+S', does: 'Save to the library' },
   {
     keys: 'Alt+Click',
-    does: 'Select through the items under the cursor: each click steps to the next one down, including locked and covered items',
+    does: 'Select through the items under the cursor: each click steps to the next one down, including locked and covered items; a group is selected first, then each of its items under the cursor',
   },
   {
     keys: 'Alt+Drag a corner handle',
