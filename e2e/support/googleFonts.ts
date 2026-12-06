@@ -34,8 +34,11 @@ function styleKey(italic: boolean, weight: number) {
 }
 
 /**
- * Stands in for Google Fonts: answers every request the "Import font from
- * Google…" dialog makes, so no spec depends on the network or on an API key.
+ * Stands in for Google Fonts: answers every request the page makes to it, the
+ * "Import font from Google…" dialog's and the editor's own for a font a canvas
+ * is missing, so no spec depends on the network or on an API key. A page
+ * without it gets no answer from Google at all: the browser under test reaches
+ * no outside host (`--host-resolver-rules` in `playwright.config.ts`).
  *
  * - the Developer API (`www.googleapis.com/webfonts`): the list of `families`,
  *   and the files of one of them;
