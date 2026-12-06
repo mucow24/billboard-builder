@@ -192,14 +192,17 @@ test.describe('editor image crop', () => {
 
       let cropSession = await expectCropMode(page);
       expect(cropSession.crop.width).toBe(100);
+      // The frame shows 100 source px in 160 canvas px, so 24 canvas px are 15
+      // source px. With Ctrl, so nothing snaps.
+      expect(cropSession.previewItem.width).toBe(160);
       const startHandle = cropSession.cropHandlePoints?.['middle-right'];
       if (!startHandle) {
         throw new Error('Expected a crop right handle.');
       }
-      await dragEmptyCanvas(page, startHandle, { x: startHandle.x + 24, y: startHandle.y });
+      await dragEmptyCanvas(page, startHandle, { x: startHandle.x + 24, y: startHandle.y }, { ctrlKey: true });
 
       cropSession = await expectCropMode(page);
-      expect(cropSession.crop.width).toBeGreaterThan(100);
+      expect(cropSession.crop.width).toBe(115);
 
       const cropCenter = {
         x: cropSession.previewItem.x + cropSession.previewItem.width / 2,
@@ -224,18 +227,21 @@ test.describe('editor image crop', () => {
           width: expect.any(Number),
         }),
       });
-      expect(Number((savedImage as { crop: { width: number } }).crop.width)).toBeGreaterThan(100);
+      expect(Number((savedImage as { crop: { width: number } }).crop.width)).toBe(115);
     });
 
     await test.step('commits crop and switches selection to another item', async () => {
       await doubleClickItem(page, 'crop-image');
 
+      // The frame now shows 115 source px in 184 canvas px: 24 more canvas px are 15 more source px.
       const cropSession = await expectCropMode(page);
+      expect(cropSession.crop.width).toBe(115);
+      expect(cropSession.previewItem.width).toBe(184);
       const handle = cropSession.cropHandlePoints?.['middle-right'];
       if (!handle) {
         throw new Error('Expected a crop right handle.');
       }
-      await dragEmptyCanvas(page, handle, { x: handle.x + 24, y: handle.y });
+      await dragEmptyCanvas(page, handle, { x: handle.x + 24, y: handle.y }, { ctrlKey: true });
 
       await clickItem(page, 'crop-switch-rect');
       await expect.poll(async () => (await readState(page)).cropSession ?? null).toBeNull();
@@ -247,7 +253,7 @@ test.describe('editor image crop', () => {
       const savedImage = collectLeafNodes(savedProject.nodes as Array<Record<string, unknown>>).find(
         (item) => item.id === 'crop-image',
       );
-      expect(Number((savedImage as { crop: { width: number } }).crop.width)).toBeGreaterThan(100);
+      expect(Number((savedImage as { crop: { width: number } }).crop.width)).toBe(130);
     });
   });
 
@@ -282,12 +288,15 @@ test.describe('editor image crop', () => {
     await test.step('double-clicking inside the crop exits crop mode and commits', async () => {
       await doubleClickItem(page, 'crop-exit-snap-image');
 
+      // 100 source px in 160 canvas px: 24 canvas px are 15 source px. With
+      // Ctrl, so the edge does not snap to the rectangle at x 700.
       let cropSession = await expectCropMode(page);
+      expect(cropSession.previewItem.width).toBe(160);
       const handle = cropSession.cropHandlePoints?.['middle-right'];
       if (!handle) {
         throw new Error('Expected a crop right handle.');
       }
-      await dragEmptyCanvas(page, handle, { x: handle.x + 24, y: handle.y });
+      await dragEmptyCanvas(page, handle, { x: handle.x + 24, y: handle.y }, { ctrlKey: true });
 
       cropSession = await expectCropMode(page);
       const insideCropPoint = {
@@ -303,7 +312,7 @@ test.describe('editor image crop', () => {
       const savedImage = collectLeafNodes(savedProject.nodes as Array<Record<string, unknown>>).find(
         (item) => item.id === 'crop-exit-snap-image',
       );
-      expect(Number((savedImage as { crop: { width: number } }).crop.width)).toBeGreaterThan(100);
+      expect(Number((savedImage as { crop: { width: number } }).crop.width)).toBe(115);
     });
 
     await test.step('crop boundaries snap to guides', async () => {
@@ -624,16 +633,23 @@ test.describe('editor image crop', () => {
 
     await doubleClickItem(page, 'crop-transform-image');
 
+    // The whole picture is 160 source px drawn at 160 / 100 canvas px each: 256 wide.
     let cropSession = await expectCropMode(page);
     expect(cropSession.fullImageItem.rotation).toBe(0);
+    expect(cropSession.fullImageItem.width).toBe(256);
     const fullResizeHandle = cropSession.fullImageHandlePoints?.['middle-right'];
     if (!fullResizeHandle) {
       throw new Error('Expected a full-image resize handle.');
     }
-    await dragEmptyCanvas(page, fullResizeHandle, { x: fullResizeHandle.x + 40, y: fullResizeHandle.y });
+    await dragEmptyCanvas(
+      page,
+      fullResizeHandle,
+      { x: fullResizeHandle.x + 40, y: fullResizeHandle.y },
+      { ctrlKey: true },
+    );
 
     cropSession = await expectCropMode(page);
-    expect(cropSession.fullImageItem.width).toBeGreaterThan(160);
+    expect(cropSession.fullImageItem.width).toBe(296);
 
     const fullRotater = cropSession.fullImageHandlePoints?.rotater;
     if (!fullRotater) {

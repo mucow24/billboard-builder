@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
 import {
@@ -20,13 +21,37 @@ import {
   dragItemTo,
   middleDragCanvas,
   moveMouseToCanvasPoint,
+  pressAtPagePoint,
   pressHandle,
   releaseMouse,
 } from './support/canvas';
 import { openLayersTab, openPropertiesTab } from './support/panels';
 import { saveAndReadProject, uploadProject } from './support/files';
-import { hasLineHandles, hasShapeHandles, isMounted, pointOf, readState } from './support/harness';
+import { hasLineHandles, hasShapeHandles, isMounted, pannedBy, pointOf, readState } from './support/harness';
 import { mapPointBetweenFrames } from './support/rotatedGroups';
+
+type PagePoint = { x: number; y: number };
+
+/**
+ * A real drag of a handle the scene draws, from its point rounded to a whole
+ * page pixel, by a whole number of page px, so the travel is exact and the
+ * press's offset from the handle is kept. Returns the pointer's start and end.
+ */
+async function dragHandleByPagePixels(page: Page, label: string, dx: number, dy: number) {
+  const at = await pointOf(page, label);
+  const start = { x: Math.round(at.x), y: Math.round(at.y) };
+  const end = { x: start.x + dx, y: start.y + dy };
+  await pressAtPagePoint(page, start);
+  await page.mouse.move(end.x, end.y, { steps: 18 });
+  await releaseMouse(page);
+  return { start, end };
+}
+
+/** The turn, in degrees, of a pointer going from `start` to `end` about `middle` (page y points down). */
+function turnAbout(middle: PagePoint, start: PagePoint, end: PagePoint) {
+  const angle = (point: PagePoint) => Math.atan2(point.y - middle.y, point.x - middle.x);
+  return ((angle(end) - angle(start)) * 180) / Math.PI;
+}
 
 test.describe('editor transforms', () => {
   test('ST-01 ST-02 drags and resizes a rectangle through real canvas interactions', async ({ page }) => {
@@ -46,7 +71,9 @@ test.describe('editor transforms', () => {
       await openPropertiesTab(page);
       await expect(page.getByRole('heading', { name: 'Rectangle' })).toBeVisible();
 
-      await dragItemTo(page, 'drag-resize-rect', 420, 300);
+      // From the middle (240, 200) by (180, 100), with Ctrl so nothing snaps:
+      // the right edge lands at 520, within snapping reach of the 512 guide.
+      await dragItemTo(page, 'drag-resize-rect', 420, 300, { ctrlKey: true });
 
       await openPropertiesTab(page);
       await expect(page.getByRole('heading', { name: 'Rectangle' })).toBeVisible();
@@ -56,19 +83,17 @@ test.describe('editor transforms', () => {
         (item) => item.id === 'drag-resize-rect'
       );
       expect(savedItem).toBeDefined();
-      expect(Number(savedItem?.x)).toBeGreaterThan(200);
-      expect(Number(savedItem?.y)).toBeGreaterThan(200);
+      expect(Number(savedItem?.x)).toBe(320);
+      expect(Number(savedItem?.y)).toBe(240);
       expect(Number(savedItem?.width)).toBe(200);
       expect(Number(savedItem?.height)).toBe(120);
     });
 
     await test.step('ST-02: resize', async () => {
-      // A real mouse drag from where the scene draws the handle.
-      const handleCenter = await pointOf(page, 'handle:middle-right');
-      await page.mouse.move(handleCenter.x, handleCenter.y);
-      await page.mouse.down();
-      await page.mouse.move(handleCenter.x + 120, handleCenter.y, { steps: 18 });
-      await page.mouse.up();
+      // A real mouse drag from where the scene draws the handle, 120 page px
+      // to the right: the right edge goes from 520 to about 950, clear of guides.
+      const { zoom } = (await readState(page)).viewport;
+      await dragHandleByPagePixels(page, 'handle:middle-right', 120, 0);
 
       await openPropertiesTab(page);
       await expect(page.getByRole('heading', { name: 'Rectangle' })).toBeVisible();
@@ -78,7 +103,8 @@ test.describe('editor transforms', () => {
         (item) => item.id === 'drag-resize-rect'
       );
       expect(savedItem).toBeDefined();
-      expect(Number(savedItem?.width)).toBeGreaterThan(280);
+      expect(Number(savedItem?.x)).toBe(320);
+      expect(Number(savedItem?.width)).toBeCloseTo(200 + 120 / zoom, 5);
       expect(Number(savedItem?.rotation)).toBe(0);
     });
   });
@@ -103,7 +129,9 @@ test.describe('editor transforms', () => {
     await openPropertiesTab(page);
     await expect(page.getByLabel('Text content')).toBeVisible();
 
-    await dragItemTo(page, 'transform-text', 410, 266);
+    // From the middle (290, 186) by (120, 80), with Ctrl so nothing snaps: the
+    // right edge lands at 540, within snapping reach of the 512 guide.
+    await dragItemTo(page, 'transform-text', 410, 266, { ctrlKey: true });
     await openPropertiesTab(page);
     await expect(page.getByLabel('Text content')).toBeVisible();
 
@@ -111,34 +139,30 @@ test.describe('editor transforms', () => {
     let savedText = collectLeafNodes(savedProject.nodes as Array<Record<string, unknown>>).find(
       (item) => item.id === 'transform-text'
     );
-    expect(Number(savedText?.x)).toBeGreaterThan(250);
-    expect(Number(savedText?.y)).toBeGreaterThan(200);
+    expect(Number(savedText?.x)).toBe(280);
+    expect(Number(savedText?.y)).toBe(220);
 
-    // ST-05: Resize via the middle-right handle, a real drag from where the scene draws it
-    const handlePageCenter = await pointOf(page, 'handle:middle-right');
-    await page.mouse.move(handlePageCenter.x, handlePageCenter.y);
-    await page.mouse.down();
-    await page.mouse.move(handlePageCenter.x + 100, handlePageCenter.y, { steps: 18 });
-    await page.mouse.up();
+    // ST-05: Resize via the middle-right handle, a real drag from where the
+    // scene draws it, 100 page px: the right edge goes from 540 to about 900.
+    const { zoom } = (await readState(page)).viewport;
+    await dragHandleByPagePixels(page, 'handle:middle-right', 100, 0);
 
     savedProject = await saveAndReadProject(page);
     savedText = collectLeafNodes(savedProject.nodes as Array<Record<string, unknown>>).find(
       (item) => item.id === 'transform-text'
     );
-    expect(Number(savedText?.width)).toBeGreaterThan(320);
+    expect(Number(savedText?.x)).toBe(280);
+    expect(Number(savedText?.width)).toBeCloseTo(260 + 100 / zoom, 5);
 
-    // ST-06: Rotate via rotater handle
-    const rotaterPageCenter = await pointOf(page, 'handle:rotater');
-    await page.mouse.move(rotaterPageCenter.x, rotaterPageCenter.y);
-    await page.mouse.down();
-    await page.mouse.move(rotaterPageCenter.x + 120, rotaterPageCenter.y + 80, { steps: 18 });
-    await page.mouse.up();
+    // ST-06: Rotate via rotater handle, by the angle the pointer turns about the middle.
+    const middle = await pointOf(page, { item: 'transform-text' });
+    const turn = await dragHandleByPagePixels(page, 'handle:rotater', 120, 80);
 
     savedProject = await saveAndReadProject(page);
     savedText = collectLeafNodes(savedProject.nodes as Array<Record<string, unknown>>).find(
       (item) => item.id === 'transform-text'
     );
-    expect(Math.abs(Number(savedText?.rotation))).toBeGreaterThan(10);
+    expect(Number(savedText?.rotation)).toBeCloseTo(turnAbout(middle, turn.start, turn.end), 5);
   });
 
   test('ST-03 rotates a selected rectangle by its rotater, showing the turn while it is dragged', async ({ page }) => {
@@ -258,21 +282,19 @@ test.describe('editor transforms', () => {
     await openPropertiesTab(page);
     await expect(page.getByLabel('Preserve aspect ratio')).toBeVisible();
 
-    await dragItemTo(page, image.id, 720, 405);
+    // From the middle (600, 325) by (120, 80), with Ctrl so nothing snaps.
+    await dragItemTo(page, image.id, 720, 405, { ctrlKey: true });
 
-    // ST-08: Resize via real handle bounding box
-    const resizeAt = await pointOf(page, 'handle:middle-right');
-    await page.mouse.move(resizeAt.x, resizeAt.y);
-    await page.mouse.down();
-    await page.mouse.move(resizeAt.x + 120, resizeAt.y, { steps: 18 });
-    await page.mouse.up();
+    // ST-08: Resize via real handle bounding box, 120 page px to the right.
+    // The image keeps its ratio: the height follows, about the middle.
+    const { zoom } = (await readState(page)).viewport;
+    await dragHandleByPagePixels(page, 'handle:middle-right', 120, 0);
+    const resizedWidth = 160 + 120 / zoom;
+    const resizedHeight = (resizedWidth * 90) / 160;
 
-    // ST-09: Rotate via real rotater bounding box
-    const rotaterAt = await pointOf(page, 'handle:rotater');
-    await page.mouse.move(rotaterAt.x, rotaterAt.y);
-    await page.mouse.down();
-    await page.mouse.move(rotaterAt.x + 140, rotaterAt.y + 80, { steps: 18 });
-    await page.mouse.up();
+    // ST-09: Rotate via real rotater bounding box, by the angle the pointer turns about the middle.
+    const middle = await pointOf(page, { item: image.id });
+    const turn = await dragHandleByPagePixels(page, 'handle:rotater', 140, 80);
 
     // Verify selection survived all transforms
     await openPropertiesTab(page);
@@ -285,6 +307,7 @@ test.describe('editor transforms', () => {
     ) as {
       id: string;
       x: number;
+      y: number;
       width: number;
       height: number;
       rotation: number;
@@ -297,9 +320,18 @@ test.describe('editor transforms', () => {
       };
     } | undefined;
     expect(savedImage).toEqual(expect.objectContaining({ id: 'transform-image' }));
-    expect(Number(savedImage?.x)).toBeGreaterThan(620);
-    expect(Number(savedImage?.width)).toBeGreaterThan(240);
-    expect(Math.abs(Number(savedImage?.rotation))).toBeGreaterThan(10);
+    const rotation = turnAbout(middle, turn.start, turn.end);
+    expect(Number(savedImage?.rotation)).toBeCloseTo(rotation, 5);
+    expect(Number(savedImage?.width)).toBeCloseTo(resizedWidth, 5);
+    expect(Number(savedImage?.height)).toBeCloseTo(resizedHeight, 5);
+    // The drag left the box at x 640 and the resize kept its middle's height,
+    // so its middle is at (640 + width / 2, 405), which the turn keeps. A turned
+    // item's x and y are its top-left corner, turned about that middle.
+    const angle = (rotation * Math.PI) / 180;
+    const half = { x: resizedWidth / 2, y: resizedHeight / 2 };
+    const boxMiddle = { x: 640 + half.x, y: 405 };
+    expect(Number(savedImage?.x)).toBeCloseTo(boxMiddle.x - half.x * Math.cos(angle) + half.y * Math.sin(angle), 5);
+    expect(Number(savedImage?.y)).toBeCloseTo(boxMiddle.y - half.x * Math.sin(angle) - half.y * Math.cos(angle), 5);
     expect(savedImage?.sourceTransform?.width).toBeCloseTo(Number(savedImage?.width), 5);
     expect(savedImage?.sourceTransform?.height).toBeCloseTo(Number(savedImage?.height), 5);
     expect(savedImage?.sourceTransform?.rotation).toBe(0);
@@ -464,17 +496,21 @@ test.describe('editor transforms', () => {
     const initialDebug = await readState(page);
     expect(hasShapeHandles(initialDebug)).toBe(true);
 
+    // The pan follows the pointer's travel in page px: the canvas points' difference times the zoom.
+    const { zoom } = initialDebug.viewport;
     await middleDragCanvas(page, { x: 240, y: 200 }, { x: 320, y: 280 });
     const afterBodyPan = await readState(page);
-    expect(afterBodyPan.viewport.panX).not.toBe(initialDebug.viewport.panX);
-    expect(afterBodyPan.viewport.panY).not.toBe(initialDebug.viewport.panY);
+    const bodyPan = await pannedBy(page, initialDebug.viewport, { x: 80 * zoom, y: 80 * zoom });
+    expect(afterBodyPan.viewport.panX).toBeCloseTo(bodyPan.panX, 5);
+    expect(afterBodyPan.viewport.panY).toBeCloseTo(bodyPan.panY, 5);
     expect(afterBodyPan.sessionKind).toBeNull();
     expect(hasShapeHandles(afterBodyPan)).toBe(true);
 
     await middleDragCanvas(page, { x: 340, y: 200 }, { x: 420, y: 260 });
     const afterHandlePan = await readState(page);
-    expect(afterHandlePan.viewport.panX).not.toBe(afterBodyPan.viewport.panX);
-    expect(afterHandlePan.viewport.panY).not.toBe(afterBodyPan.viewport.panY);
+    const handlePan = await pannedBy(page, afterBodyPan.viewport, { x: 80 * zoom, y: 60 * zoom });
+    expect(afterHandlePan.viewport.panX).toBeCloseTo(handlePan.panX, 5);
+    expect(afterHandlePan.viewport.panY).toBeCloseTo(handlePan.panY, 5);
     expect(afterHandlePan.sessionKind).toBeNull();
     expect(hasShapeHandles(afterHandlePan)).toBe(true);
 

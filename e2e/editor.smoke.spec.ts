@@ -17,7 +17,7 @@ import {
 } from './support/canvas';
 import { openLayersTab, selectTool } from './support/panels';
 import { uploadProject } from './support/files';
-import { readState } from './support/harness';
+import { pannedBy, readState } from './support/harness';
 
 const ZOOM_ALIGNMENT_GRID = 64;
 
@@ -69,10 +69,6 @@ test.describe('editor smoke flows', () => {
 
     const initialDebug = await expectVisibleAlignedZoom(page);
     const initialZoom = initialDebug.viewport.zoom;
-    const initialPan = {
-      x: initialDebug.viewport.panX,
-      y: initialDebug.viewport.panY,
-    };
 
     await page.getByRole('button', { name: 'Zoom in' }).click();
     await expect.poll(async () => (await readState(page)).viewport.zoom).toBeGreaterThan(initialZoom);
@@ -91,15 +87,18 @@ test.describe('editor smoke flows', () => {
 
     await page.getByRole('button', { name: 'Fit canvas to viewport' }).click();
     await expect(page.getByTestId('viewport-zoom')).not.toContainText('Zoom: 100%');
-    await expectVisibleAlignedZoom(page);
+    const fittedDebug = await expectVisibleAlignedZoom(page);
 
+    // The pan follows the pointer's travel in page px: (100, 80) canvas px times the zoom.
     await page.keyboard.down(' ');
     await dragEmptyCanvas(page, { x: 220, y: 220 }, { x: 320, y: 300 });
     await page.keyboard.up(' ');
 
     const nextDebug = await readState(page);
-    expect(nextDebug.viewport.panX).not.toBe(initialPan.x);
-    expect(nextDebug.viewport.panY).not.toBe(initialPan.y);
+    const { zoom } = fittedDebug.viewport;
+    const panned = await pannedBy(page, fittedDebug.viewport, { x: 100 * zoom, y: 80 * zoom });
+    expect(nextDebug.viewport.panX).toBeCloseTo(panned.panX, 5);
+    expect(nextDebug.viewport.panY).toBeCloseTo(panned.panY, 5);
   });
 
   test('fits the canvas clear of the toolbar, the tool palette and the open properties panel', async ({ page }) => {
