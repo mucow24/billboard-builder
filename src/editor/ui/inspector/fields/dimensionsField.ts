@@ -56,8 +56,6 @@ export const DIMENSIONS_FIELD: DimensionsField = {
     scaleY: (item) => item.scaleY,
     lockAspectRatio: hasLockedRatio,
     isImage: (item) => item.kind === 'image',
-    originalWidth: (item) => (item.kind === 'image' ? item.originalWidth : null),
-    originalHeight: (item) => (item.kind === 'image' ? item.originalHeight : null),
   },
   apply: (item, action) => {
     switch (action.kind) {

@@ -57,7 +57,7 @@
     commit 37.5 to image: {"y":37.5}
     commit 250 to image: {"y":250}
   dimensions "Dimensions" custom
-    shows {"disabled":false,"mixed":false,"parts":{"height":{"mixed":false,"value":180},"isImage":{"mixed":false,"value":true},"lockAspectRatio":{"mixed":false,"value":false},"originalHeight":{"mixed":false,"value":360},"originalWidth":{"mixed":false,"value":640},"scaleX":{"mixed":false,"value":1},"scaleY":{"mixed":false,"value":1}},"value":320}
+    shows {"disabled":false,"mixed":false,"parts":{"height":{"mixed":false,"value":180},"isImage":{"mixed":false,"value":true},"lockAspectRatio":{"mixed":false,"value":false},"scaleX":{"mixed":false,"value":1},"scaleY":{"mixed":false,"value":1}},"value":320}
     settings {}
     commit {"kind":"absWidth","value":300} to image: {"scaleX":1,"sourceTransform":{"height":180,"rotation":0,"width":337.5,"x":-18.75,"y":0},"width":300}
     commit {"kind":"absHeight","value":150} to image: {"height":150,"scaleY":1,"sourceTransform":{"height":150,"rotation":0,"width":360,"x":-20,"y":0}}
