@@ -10,6 +10,7 @@ import { clickToolbarPopoverItem, openPropertiesTab } from './support/panels';
 import { captureDownload, uploadProject } from './support/files';
 import { readState } from './support/harness';
 import { bundledFontPath, fontRequestPattern, hasFontFamily, waitForFontFamily } from './support/fonts';
+import { mockGoogleFonts } from './support/googleFonts';
 import { expectPersistedCanvasFontFiles, uploadNamedFontFromPath } from './support/persistence';
 
 /**
@@ -413,6 +414,9 @@ test.describe('text drawn before its font arrived', () => {
       return exportPng(referencePage);
     });
 
+    // Until its font is imported this canvas is missing it, and the editor asks
+    // Google Fonts for every font a canvas is missing. Google has none here.
+    await mockGoogleFonts(page, []);
     await openEditorAfterStartup(page);
     await uploadProject(page, project, 'uploaded-font.json');
     const beforeImport = await differingPixels(page, layers, await exportPng(page), reference);

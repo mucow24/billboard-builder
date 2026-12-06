@@ -48,9 +48,10 @@ const onCi = Boolean(process.env.CI);
 //
 // The build under test is given a placeholder key for the Google Fonts API, in
 // place of whatever key the machine has: "Import font from Google…" is only in
-// the font menu of a build that has a key. No spec reaches Google with it; the
-// specs that open the dialog answer its requests themselves (see
-// e2e/support/googleFonts.ts).
+// the font menu of a build that has a key. No spec reaches Google with it: the
+// specs whose pages ask Google answer its requests themselves (see
+// e2e/support/googleFonts.ts), and the browser can reach no outside host (see
+// --host-resolver-rules below).
 //
 // VITE_BB_TEST=1 compiles the test harness (window.__BB_TEST__: .state and .point,
 // the synthetic pointer dispatcher, the proof kit's capture;
@@ -94,10 +95,18 @@ export default defineConfig({
       // D3D11 backend otherwise picks the integrated one, and eight workers
       // drawing WebGL on it starve the desktop compositor until the machine
       // stops responding to input. With one GPU the flag changes nothing.
-      args:
-        renderer === 'software'
+      //
+      // --host-resolver-rules: the browser resolves no host name but this
+      // machine's own, so a request that no spec answers for fails at once
+      // (net::ERR_NAME_NOT_RESOLVED) and never leaves the machine. Without it
+      // a test's page can reach Google unasked: the editor looks up every font
+      // a canvas is missing (e2e/editor.no-network.spec.ts).
+      args: [
+        ...(renderer === 'software'
           ? ['--use-angle=d3d11-warp', '--enable-gpu', '--ignore-gpu-blocklist']
-          : ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--force_high_performance_gpu'],
+          : ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--force_high_performance_gpu']),
+        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost',
+      ],
     },
   },
   webServer: {

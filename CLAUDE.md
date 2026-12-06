@@ -85,8 +85,9 @@ decides whether a pull request can merge.
   status, `preflight`, is the e2e result that `main` requires.
 - **The `E2E` workflow** (`.github/workflows/e2e.yml`) runs the suite on
   GitHub's Windows runners, where Windows' software renderer (WARP) draws:
-  one worker a runner, in 16 jobs, about as long as the slowest of them. Its
-  last job, `e2e`, passes when all 16 did, and its summary page shows the 16
+  one worker a runner, in 16 jobs, about 8 minutes from a push to its result
+  (its first run, 2026-12-06: 485 tests, the slowest job 7 minutes 10 seconds).
+  Its last job, `e2e`, passes when all 16 did, and its summary page shows the 16
   reports as one run (`scripts/e2e-summary.mjs`). **It is not a required
   check.** Whether it becomes one, in place of `preflight`, is Mike's
   decision once it has stayed green; until then nothing about the local gate
@@ -272,8 +273,13 @@ out, with a tooltip that says the key is missing.
 - **Deploy:** the Pages workflow takes the key from the repository variable
   `GOOGLE_FONTS_API_KEY`.
 - **E2E:** the build under test gets a placeholder key from
-  `playwright.config.ts`, and the specs answer every Google request
-  themselves (`e2e/support/googleFonts.ts`). No test reaches Google.
+  `playwright.config.ts`. A spec whose page asks Google answers for it
+  itself (`mockGoogleFonts` in `e2e/support/googleFonts.ts`): that is the
+  "Import font from Google…" dialog, and any canvas that is missing a font,
+  which the editor looks up on Google Fonts unasked. No test reaches Google,
+  or any other host: the browser under test resolves no host name but this
+  machine's own (`--host-resolver-rules` in `playwright.config.ts`), so a
+  request no spec answers for fails at once (`e2e/editor.no-network.spec.ts`).
 
 The key is in the page's scripts, so it is not a secret. What protects it is
 its restriction in the Google Cloud console to this site's addresses and to
