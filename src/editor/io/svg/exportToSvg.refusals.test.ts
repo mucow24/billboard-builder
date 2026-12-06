@@ -1,3 +1,4 @@
+import * as opentype from 'opentype.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createDefaultProjectDocument, createTextItem } from '../../document/documentDefaults';
@@ -96,6 +97,34 @@ describe('SVG export does not refuse', () => {
     registerBundled('AROW', 'AROW.otf');
     const { warnings } = await exportText('AROW', `cafe${cp(0x301)}`);
     expect(warnings).toEqual([]);
+  });
+
+  // B59 refuses the right-to-left scripts it adds, and nothing else main
+  // exported: characters of no script that lie among the Arabic block's
+  // letters stay left to right in left-to-right text. No bundled font has
+  // them, so the test makes one with a, b, the Arabic comma and the tatweel.
+  it.each([
+    ['an Arabic comma', cp(0x60c)],
+    ['a tatweel', cp(0x640)],
+  ])('%s alone in left-to-right text', async (_name, character) => {
+    const path = new opentype.Path();
+    path.moveTo(0, 0);
+    path.lineTo(500, 0);
+    path.lineTo(500, 500);
+    path.close();
+    const glyph = (name: string, unicode?: number) => new opentype.Glyph({ name, unicode, advanceWidth: 600, path });
+    const font = new opentype.Font({
+      familyName: 'Commas',
+      styleName: 'Regular',
+      unitsPerEm: 1000,
+      ascender: 800,
+      descender: -200,
+      glyphs: [glyph('.notdef'), glyph('a', 0x61), glyph('b', 0x62), glyph('comma', 0x60c), glyph('tatweel', 0x640)],
+    });
+    registerTestFont('Commas', { sourceName: 'Commas.ttf' }, { bytes: font.toArrayBuffer() });
+    const { svg, warnings } = await exportText('Commas', `a${character}b`);
+    expect(warnings).toEqual([]);
+    expect(paths(svg).length).toBeGreaterThan(0);
   });
 
   it('a letter the font lacks but draws from a base and a mark it has', async () => {
