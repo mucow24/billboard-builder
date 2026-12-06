@@ -54,7 +54,7 @@
     commit 37.5 to ellipse: {"y":37.5}
     commit 250 to ellipse: {"y":250}
   dimensions "Dimensions" custom
-    shows {"disabled":false,"mixed":false,"parts":{"height":{"mixed":false,"value":120},"isImage":{"mixed":false,"value":false},"lockAspectRatio":{"mixed":false,"value":true},"originalHeight":{"mixed":false,"value":null},"originalWidth":{"mixed":false,"value":null},"scaleX":{"mixed":false,"value":1},"scaleY":{"mixed":false,"value":1}},"value":180}
+    shows {"disabled":false,"mixed":false,"parts":{"height":{"mixed":false,"value":120},"isImage":{"mixed":false,"value":false},"lockAspectRatio":{"mixed":false,"value":true},"scaleX":{"mixed":false,"value":1},"scaleY":{"mixed":false,"value":1}},"value":180}
     settings {}
     commit {"kind":"absWidth","value":300} to ellipse: {"height":200,"scaleX":1,"scaleY":1,"width":300}
     commit {"kind":"absHeight","value":150} to ellipse: {"height":150,"scaleX":1,"scaleY":1,"width":225}

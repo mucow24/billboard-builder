@@ -1,7 +1,8 @@
 /**
- * Reads the editor through its read-only test harness, `window.__BB_TEST__`'s
+ * Reads the editor through its test harness, `window.__BB_TEST__`'s
  * `state()` and `point()` (src/editor/rendering/stage/testHarness), which only the
- * e2e build holds.
+ * e2e build holds. The harness's synthetic pointer dispatcher is wrapped in
+ * `canvas.ts`.
  */
 import type { Page } from '@playwright/test';
 
@@ -96,6 +97,21 @@ export function canvasPointsToPage(page: Page, points: PagePoint[]): Promise<Pag
 export async function canvasPointToPage(page: Page, point: PagePoint): Promise<PagePoint> {
   const [target] = await canvasPointsToPage(page, [point]);
   return target;
+}
+
+/**
+ * The pan a pan gesture leaves: the view's pan before it, `before`, moved by
+ * the pointer's travel in page px, on whole device pixels as the editor keeps
+ * its pan. Worked out here, not by the editor's own rounding.
+ */
+export async function pannedBy(
+  page: Page,
+  before: { panX: number; panY: number },
+  travel: PagePoint,
+): Promise<{ panX: number; panY: number }> {
+  const ratio = await page.evaluate(() => window.devicePixelRatio);
+  const onDevicePixels = (value: number) => Math.round(value * ratio) / ratio;
+  return { panX: onDevicePixels(before.panX + travel.x), panY: onDevicePixels(before.panY + travel.y) };
 }
 
 /** A single item's box handles are drawn. */

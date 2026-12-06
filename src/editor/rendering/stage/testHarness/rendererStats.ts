@@ -6,7 +6,7 @@
  * The page offers it as `window.__BB_TEST__.rendererStats`, in the test
  * harness only (`?bb-test=1`), beside the proof kit's capture
  * (`exportCapture`), and registered the same way: by one hook in
- * `PixiCanvasScene`.
+ * `SceneProbes`, which only a build that holds the harness has.
  */
 import { useEffect } from 'react';
 import type { ApplicationRef } from '@pixi/react';
@@ -23,6 +23,7 @@ import {
 } from 'pixi.js';
 
 import { shownTextPictures } from '../items/combinedTextPicture';
+import { followTextCanvases } from '../items/textCanvasCount';
 
 import type { BBTestApi } from './canvasTestApi';
 
@@ -146,6 +147,7 @@ const PROBE_COLOUR = [255, 0, 255] as const;
 const PROBE_SPRITE_SIZE = 128;
 
 function missingPixiField(field: string): Error {
+  // scripts/check-bundle.mjs looks for a part of this text to prove a build holds this module or does not.
   return new Error(
     `rendererStats: Pixi's ${field} is missing or has changed shape, so the probe cannot count what the renderer holds. Update rendererStats.ts for this version of Pixi.`,
   );
@@ -228,22 +230,6 @@ function textureStats(app: Application): TextureStats {
   return stats;
 }
 
-/** The peak trackers following memory now: see `registerTextCanvas`. */
-const ownCanvasListeners = new Set<(canvas: { width: number; height: number }) => void>();
-
-/**
- * Tells the peak tracker that the stage made a 2D canvas of its own for text.
- * The tracker sees only canvases lent by Pixi's pool (`lentCanvasBytes`,
- * `loans`, and the growth of the total), so text drawn on canvases of its own
- * would read as a saving that never happened. The shadow of tagged text
- * (`richTextShadow`) and the outline of faked bold (`vectorOutlineImage`)
- * call this for every canvas they make, working canvases included. Does
- * nothing unless a peak is being followed.
- */
-export function registerTextCanvas(canvas: { width: number; height: number }): void {
-  for (const listener of ownCanvasListeners) listener(canvas);
-}
-
 type CanvasAndContext = { canvas: { width: number; height: number } };
 interface PoolMethods {
   getOptimalCanvasAndContext(...args: unknown[]): CanvasAndContext;
@@ -255,8 +241,10 @@ interface PoolMethods {
  * canvas pool is wrapped so that a canvas lent out for drawing a text counts
  * too, and is sampled at each loan and return: the peak of a re-raster lies
  * inside one frame. Canvases the app makes itself are not counted, except
- * those reported through `registerTextCanvas`, which are counted apart
- * (`ownCanvases`).
+ * those the stage makes for text (`registerTextCanvas` in
+ * `items/textCanvasCount.ts`), which are counted apart (`ownCanvases`): the
+ * tracker sees only canvases lent by Pixi's pool, so text drawn on canvases of
+ * its own would read as a saving that never happened.
  */
 function createPeakTracker(app: Application) {
   const pool = CanvasPool as unknown as PoolMethods;
@@ -313,17 +301,17 @@ function createPeakTracker(app: Application) {
         lent.delete(canvasAndContext.canvas);
         give.call(pool, canvasAndContext);
       };
+      const unfollow = followTextCanvases(noteOwnCanvas);
       restore = () => {
         pool.getOptimalCanvasAndContext = get;
         pool.returnCanvasAndContext = give;
-        ownCanvasListeners.delete(noteOwnCanvas);
+        unfollow();
       };
       samples = 0;
       maxLent = 0;
       loans = 0;
       ownCanvases = 0;
       ownCanvasBytes = 0;
-      ownCanvasListeners.add(noteOwnCanvas);
       start = sample();
       peak = start;
     },
@@ -405,17 +393,15 @@ function canvasLimit(app: Application, { width, height, canvases }: { width: num
 }
 
 interface UseRendererStatsParams {
-  /** Whether the page offers it: in the test harness only. */
-  enabled: boolean;
   appRef: React.RefObject<ApplicationRef | null>;
   /** Set once the Application has initialised: before that there is no ticker. */
   rendererReady: boolean;
 }
 
-export function useRendererStats({ enabled, appRef, rendererReady }: UseRendererStatsParams): void {
+export function useRendererStats({ appRef, rendererReady }: UseRendererStatsParams): void {
   useEffect(() => {
     const app = appRef.current?.getApplication();
-    if (!enabled || !rendererReady || !app?.renderer) return undefined;
+    if (!rendererReady || !app?.renderer) return undefined;
     let frames: FrameTiming[] | null = null;
     let start = 0;
     const pixel = new Uint8Array(4);
@@ -461,5 +447,5 @@ export function useRendererStats({ enabled, appRef, rendererReady }: UseRenderer
       delete current.rendererStats;
       if (Object.keys(current).length === 0) delete window.__BB_TEST__;
     };
-  }, [enabled, appRef, rendererReady]);
+  }, [appRef, rendererReady]);
 }

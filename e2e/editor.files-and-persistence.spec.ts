@@ -404,7 +404,10 @@ test.describe('editor file and persistence flows', () => {
     const savedDocument = await readDownloadedJson(projectDownload);
 
     expect(savedDocument.version).toBe(2);
-    expect((savedDocument.nodes as Array<unknown>).length).toBe(2);
+    expect(savedDocument.nodes).toEqual([
+      expect.objectContaining({ id: 'roundtrip-rect', x: 120, y: 140, width: 240, height: 140 }),
+      expect.objectContaining({ id: 'roundtrip-text', x: 460, y: 160, text: 'Round trip' }),
+    ]);
     expect(savedDocument.canvas).toEqual(document.canvas);
 
     await clickToolbarPopoverItem(page, 'Canvas', 'New');
@@ -420,6 +423,8 @@ test.describe('editor file and persistence flows', () => {
     await waitForLibraryIdle(page);
     await openLayersTab(page);
     await expect(page.locator('.layer-row')).toHaveCount(2);
+    // EA/E2E-11: what was opened is what was saved, every field of it.
+    expect(await saveAndReadProject(page)).toEqual(savedDocument);
 
     const pngSize = await readDownloadedPngSize(
       await captureDownload(page, async () => {

@@ -110,6 +110,24 @@ function createShortcutHarness() {
   };
 }
 
+/**
+ * Puts `nodes` in the real store, nothing selected, and installs the shortcuts
+ * on it with stand-ins only for the editor's own arguments (TA/TEST-13: what a
+ * shortcut does is read back from the store, not from the actions it called).
+ */
+function installOnStore(nodes: CanvasNode[] = []) {
+  resetEditorStore({ document: { ...createDefaultProjectDocument(), nodes } });
+  const args = createShortcutArgs();
+  install(args);
+  return args;
+}
+
+/** The document's items and the selection, as the store holds them. */
+function storeContents() {
+  const { document, session } = useEditorStore.getState().editor;
+  return { nodes: document.nodes, selectedNodeIds: session.selectedNodeIds };
+}
+
 describe('installEditorShortcuts', () => {
   it('writes the selected item to the clipboard on copy and prevents default', () => {
     const selectedItem = createRectangleItem({ x: 40, y: 60 });
@@ -264,81 +282,47 @@ describe('installEditorShortcuts', () => {
   it('prefers the app clipboard payload over an image file when both are present', () => {
     const copiedItem = createRectangleItem({ x: 10, y: 20 });
     const imageFile = new File(['image'], 'clipboard.png', { type: 'image/png' });
-    const harness = createShortcutHarness();
     const clipboardData = makeClipboardData({
       items: [makeClipboardItem(imageFile)],
     });
-
     writeSelectionToClipboardData(clipboardData, [copiedItem]);
-
-    install(harness.args);
+    const args = installOnStore();
 
     const wasUnhandled = dispatchPaste(document.body, clipboardData);
 
     expect(wasUnhandled).toBe(false);
-    expect(harness.onPasteImageFile).not.toHaveBeenCalled();
-    expect(harness.dispatch).toHaveBeenCalledOnce();
-    expect(harness.dispatch.mock.calls[0][0]).toEqual({
-      type: 'transaction',
-      actions: [
-        {
-          type: 'insert_nodes',
-          nodes: [
-            expect.objectContaining({
-              kind: 'rectangle',
-              x: copiedItem.x + DUPLICATE_ITEM_OFFSET,
-              y: copiedItem.y + DUPLICATE_ITEM_OFFSET,
-            }),
-          ],
-        },
-        {
-          type: 'select_nodes',
-          nodeIds: [expect.any(String)],
-        },
-      ],
-    });
+    expect(args.onPasteImageFile).not.toHaveBeenCalled();
+    const { nodes, selectedNodeIds } = storeContents();
+    expect(nodes).toEqual([
+      expect.objectContaining({
+        kind: 'rectangle',
+        x: copiedItem.x + DUPLICATE_ITEM_OFFSET,
+        y: copiedItem.y + DUPLICATE_ITEM_OFFSET,
+      }),
+    ]);
+    expect(nodes[0].id).not.toBe(copiedItem.id);
+    expect(selectedNodeIds).toEqual([nodes[0].id]);
   });
 
   it('pastes every item from a valid app clipboard payload in order', () => {
     const firstItem = createRectangleItem({ id: 'first', x: 10, y: 20 });
     const secondItem = createRectangleItem({ id: 'second', x: 30, y: 40 });
-    const harness = createShortcutHarness();
     const clipboardData = makeClipboardData();
-
     writeSelectionToClipboardData(clipboardData, [firstItem, secondItem]);
-
-    install(harness.args);
+    installOnStore();
 
     const wasUnhandled = dispatchPaste(document.body, clipboardData);
 
     expect(wasUnhandled).toBe(false);
-    expect(harness.dispatch).toHaveBeenCalledOnce();
-    expect(harness.dispatch.mock.calls[0][0]).toEqual({
-      type: 'transaction',
-      actions: [
-        {
-          type: 'insert_nodes',
-          nodes: [
-            expect.objectContaining({
-              kind: 'rectangle',
-              x: firstItem.x + DUPLICATE_ITEM_OFFSET,
-              y: firstItem.y + DUPLICATE_ITEM_OFFSET,
-            }),
-            expect.objectContaining({
-              kind: 'rectangle',
-              x: secondItem.x + DUPLICATE_ITEM_OFFSET,
-              y: secondItem.y + DUPLICATE_ITEM_OFFSET,
-            }),
-          ],
-        },
-        {
-          type: 'select_nodes',
-          nodeIds: [expect.any(String), expect.any(String)],
-        },
-      ],
-    });
+    const { nodes, selectedNodeIds } = storeContents();
+    expect(nodes).toEqual([
+      expect.objectContaining({ x: firstItem.x + DUPLICATE_ITEM_OFFSET, y: firstItem.y + DUPLICATE_ITEM_OFFSET }),
+      expect.objectContaining({ x: secondItem.x + DUPLICATE_ITEM_OFFSET, y: secondItem.y + DUPLICATE_ITEM_OFFSET }),
+    ]);
+    expect(nodes.map((node) => node.id)).not.toContain('first');
+    expect(nodes.map((node) => node.id)).not.toContain('second');
+    expect(selectedNodeIds).toEqual(nodes.map((node) => node.id));
   });
-
 
   describe('copying a multi-selection picked top-first (#52)', () => {
     function setUpTextAboveRectangle() {
@@ -671,35 +655,19 @@ describe('installEditorShortcuts', () => {
 
   it('offsets repeated pastes cumulatively for the same clipboard payload', () => {
     const copiedItem = createRectangleItem({ x: 10, y: 20 });
-    const harness = createShortcutHarness();
     const clipboardData = makeClipboardData();
-
     writeSelectionToClipboardData(clipboardData, [copiedItem]);
-
-    install(harness.args);
+    installOnStore();
 
     dispatchPaste(document.body, clipboardData);
     dispatchPaste(document.body, clipboardData);
 
-    expect(harness.dispatch).toHaveBeenCalledTimes(2);
-    expect(harness.dispatch.mock.calls[0][0].actions[0]).toMatchObject({
-      type: 'insert_nodes',
-      nodes: [
-        expect.objectContaining({
-          x: copiedItem.x + DUPLICATE_ITEM_OFFSET,
-          y: copiedItem.y + DUPLICATE_ITEM_OFFSET,
-        }),
-      ],
-    });
-    expect(harness.dispatch.mock.calls[1][0].actions[0]).toMatchObject({
-      type: 'insert_nodes',
-      nodes: [
-        expect.objectContaining({
-          x: copiedItem.x + DUPLICATE_ITEM_OFFSET * 2,
-          y: copiedItem.y + DUPLICATE_ITEM_OFFSET * 2,
-        }),
-      ],
-    });
+    const { nodes, selectedNodeIds } = storeContents();
+    expect(nodes).toEqual([
+      expect.objectContaining({ x: copiedItem.x + DUPLICATE_ITEM_OFFSET, y: copiedItem.y + DUPLICATE_ITEM_OFFSET }),
+      expect.objectContaining({ x: copiedItem.x + DUPLICATE_ITEM_OFFSET * 2, y: copiedItem.y + DUPLICATE_ITEM_OFFSET * 2 }),
+    ]);
+    expect(selectedNodeIds).toEqual([nodes[1].id]);
   });
 
   it('ignores paste events from editable targets', () => {
@@ -739,7 +707,7 @@ describe('installEditorShortcuts', () => {
     expect(harness.onPasteImageFile).not.toHaveBeenCalled();
   });
 
-  it('handles keyboard shortcuts for history, selection, reordering, tools, and escape', () => {
+  it('handles keyboard shortcuts for history, selection, reordering and tools', () => {
     const harness = createShortcutHarness();
 
     install(harness.args);
@@ -751,16 +719,27 @@ describe('installEditorShortcuts', () => {
     dispatchKeyDown(document.body, { key: 'ArrowUp', ctrlKey: true });
     dispatchKeyDown(document.body, { key: 'ArrowDown', ctrlKey: true, shiftKey: true });
     dispatchKeyDown(document.body, { key: 't' });
-    dispatchKeyDown(document.body, { key: 'Escape' });
 
     expect(harness.undo).toHaveBeenCalledOnce();
     expect(harness.redo).toHaveBeenCalledTimes(2);
     expect(harness.selectAllNodes).toHaveBeenCalledOnce();
     expect(harness.reorderSelectedNode).toHaveBeenNthCalledWith(1, 'forward');
     expect(harness.reorderSelectedNode).toHaveBeenNthCalledWith(2, 'back');
-    expect(harness.setActiveTool).toHaveBeenNthCalledWith(1, 'text');
-    expect(harness.dispatch).toHaveBeenLastCalledWith({ type: 'select_nodes', nodeIds: [] });
-    expect(harness.setActiveTool).toHaveBeenLastCalledWith('select');
+    expect(harness.setActiveTool).toHaveBeenLastCalledWith('text');
+  });
+
+  it('clears the selection and goes back to the select tool on Escape', () => {
+    const items = [createRectangleItem({ id: 'first' }), createRectangleItem({ id: 'second' })];
+    installOnStore(items);
+    act(() => {
+      useEditorStore.getState().dispatch({ type: 'select_nodes', nodeIds: ['first', 'second'] });
+      useEditorStore.getState().setActiveTool('text');
+    });
+
+    dispatchKeyDown(document.body, { key: 'Escape' });
+
+    expect(storeContents()).toEqual({ nodes: items, selectedNodeIds: [] });
+    expect(useEditorStore.getState().editor.session.activeTool).toBe('select');
   });
 
   it('nudges selected items through the dedicated store helper', () => {

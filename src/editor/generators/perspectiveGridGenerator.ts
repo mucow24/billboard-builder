@@ -56,7 +56,10 @@ export const perspectiveGridGeneratorSpec: GeneratorSpec<PerspectiveGridGenerato
     const extent = Math.max(0, Math.min(1, Number(params.perspectiveExtent) || 0));
     const totalY = closestY - horizonY;
     const farY = closestY - totalY * extent;
-    const baseThickness = Math.max(0.1, Number(params.thickness) || 2);
+    // A Thickness of 0 draws no lines (B55); one above 0 is drawn at 0.1 px at least.
+    const thickness = Number(params.thickness);
+    if (!(thickness > 0)) return;
+    const baseThickness = Math.max(0.1, thickness);
     const thicknessFalloff = Math.max(0, Number(params.perspectiveThicknessFalloff) || 0);
 
     function thicknessAtDepth(depth: number): number {

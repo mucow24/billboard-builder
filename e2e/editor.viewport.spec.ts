@@ -6,7 +6,7 @@ import { openFreshEditor, waitForBundledFonts } from './support/startup';
 import { type CanvasPoint, clickItem } from './support/canvas';
 import { openLayersTab } from './support/panels';
 import { uploadProject } from './support/files';
-import { canvasPointsToPage, canvasPointToPage, hasGroupOverlay, readState } from './support/harness';
+import { canvasPointsToPage, canvasPointToPage, hasGroupOverlay, pannedBy, readState } from './support/harness';
 
 // The editor, opened fresh; real mouse input reaches the Pixi canvas and its handles.
 async function openEditor(page: Page) {
@@ -48,6 +48,21 @@ async function mouseDrag(
   return during;
 }
 
+// A pan by a drag from one canvas point to another moves the view by the
+// pointer's travel in page px: the points' difference times the zoom.
+async function expectPannedBy(
+  page: Page,
+  before: { viewport: { zoom: number; panX: number; panY: number } },
+  after: { viewport: { panX: number; panY: number } },
+  from: CanvasPoint,
+  to: CanvasPoint,
+) {
+  const { zoom } = before.viewport;
+  const expected = await pannedBy(page, before.viewport, { x: (to.x - from.x) * zoom, y: (to.y - from.y) * zoom });
+  expect(after.viewport.panX).toBeCloseTo(expected.panX, 5);
+  expect(after.viewport.panY).toBeCloseTo(expected.panY, 5);
+}
+
 async function rectangleWidth(page: Page) {
   const { selectedItems } = await readState(page);
   return selectedItems?.find((item) => item.id === 'r1')?.width;
@@ -77,8 +92,7 @@ test.describe('viewport tools over selection handles', () => {
     const during = await mouseDrag(page, { x: 300, y: 150 }, { x: 420, y: 230 });
     expect(during.sessionKind ?? null).toBeNull();
     const afterResizeHandle = await readState(page);
-    expect(afterResizeHandle.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
-    expect(afterResizeHandle.viewport.panY).toBeGreaterThan(before.viewport.panY + 20);
+    await expectPannedBy(page, before, afterResizeHandle,{ x: 300, y: 150 }, { x: 420, y: 230 });
     expect(await rectangleWidth(page)).toBe(200);
 
     // The rotater sits 50 screen px above the top edge's middle.
@@ -116,7 +130,7 @@ test.describe('viewport tools over selection handles', () => {
     await page.keyboard.up('Space');
     expect(during.sessionKind ?? null).toBeNull();
     const after = await readState(page);
-    expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
+    await expectPannedBy(page, before, after, { x: 300, y: 150 }, { x: 420, y: 230 });
     expect(await rectangleWidth(page)).toBe(200);
   });
 
@@ -139,7 +153,7 @@ test.describe('viewport tools over selection handles', () => {
     await mouseDrag(page, { x: 600, y: 600 }, { x: 720, y: 680 });
     await page.keyboard.up('Space');
     const after = await readState(page);
-    expect(after.viewport.panX).toBeGreaterThan(before.viewport.panX + 20);
+    await expectPannedBy(page, before, after, { x: 600, y: 600 }, { x: 720, y: 680 });
     await expect(showButton).toBeVisible();
   });
 

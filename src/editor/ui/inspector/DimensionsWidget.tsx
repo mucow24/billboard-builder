@@ -16,7 +16,8 @@ interface DimensionsWidgetProps {
   // Every selected item is an image: the chain is then their
   // "Preserve aspect ratio" setting, and its tooltip says so.
   imagesOnly: boolean;
-  originalSize: { width: number; height: number } | null;
+  // Some selected item is an image: "Reset to original size" resets each image.
+  canResetOriginal: boolean;
   onCommit: (action: DimensionAction) => void;
 }
 
@@ -33,7 +34,7 @@ export function DimensionsWidget({
   locked,
   lockedMixed,
   imagesOnly,
-  originalSize,
+  canResetOriginal,
   onCommit,
 }: DimensionsWidgetProps) {
   const widthPct = scaleXMixed ? null : Math.round((scaleX || 1) * 100);
@@ -117,7 +118,7 @@ export function DimensionsWidget({
         <span className="dimensions-widget-pct-label" aria-hidden="true">%</span>
       </div>
 
-      {originalSize !== null && (
+      {canResetOriginal && (
         <button
           type="button"
           className="dimensions-widget-reset"

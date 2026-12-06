@@ -328,6 +328,20 @@ describe('a font whose own file did not load', () => {
     expect(isVariantMissing(regular, [barlowRef], [barlowBold])).toBe(true);
   });
 
+  // B58: a Google import names its files with the family's spaces taken out
+  // ("PTSans-Light.ttf") and the weight word as Google writes it ("ExtraLight"),
+  // which do not parse back to the entry's own name.
+  it.each([
+    ['Barlow ExtraLight', 'Barlow-ExtraLight.ttf'],
+    ['PT Sans Light', 'PTSans-Light.ttf'],
+  ])("counts as missing where an imported entry's file did not register, for %s", (family, sourceName) => {
+    const reference = { family, sourceName, kind: 'uploaded' as const };
+    // The entry's italic file, which did register.
+    const italic: UploadedFont = { ...reference, sourceName: sourceName.replace('.ttf', 'Italic.ttf'), weight: '400', style: 'italic' };
+    expect(isVariantMissing({ family, weight: '400', style: 'normal' }, [reference], [italic], [])).toBe(true);
+    expect(findMissingFonts([reference], [italic])).toEqual([family]);
+  });
+
   it('keeps the bundled files that failed until the registry is reset', () => {
     addFailedFont(barlowRegular);
     expect(failedFonts()).toEqual([barlowRegular]);

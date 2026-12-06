@@ -205,8 +205,9 @@ export function FieldRenderer({
         />
       );
     case 'dimensions': {
-      const originalWidth = shown(parts.originalWidth);
-      const originalHeight = shown(parts.originalHeight);
+      // Every image of the selection returns to its original size, and the
+      // other items are left as they are (`resetOriginal`): offered where any is one (B60).
+      const anyImage = parts.isImage?.value === true || parts.isImage?.isMixed === true;
       return (
         <DimensionsWidget
           disabled={disabled}
@@ -221,11 +222,7 @@ export function FieldRenderer({
           locked={Boolean(shown(parts.lockAspectRatio))}
           lockedMixed={parts.lockAspectRatio?.isMixed ?? false}
           imagesOnly={parts.isImage?.value === true}
-          originalSize={
-            typeof originalWidth === 'number' && typeof originalHeight === 'number'
-              ? { width: originalWidth, height: originalHeight }
-              : null
-          }
+          canResetOriginal={anyImage}
           onCommit={commit}
         />
       );

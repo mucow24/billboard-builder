@@ -136,38 +136,6 @@ function expectedFrameFromHandleDrag(
   };
 }
 
-function itemOutlinePoints(item: CanvasItem) {
-  if (item.kind === 'polygon') {
-    return item.vertices.map((vertex) => ({ x: vertex.x, y: vertex.y }));
-  }
-  const corners = [
-    { x: 0, y: 0 },
-    { x: item.width, y: 0 },
-    { x: item.width, y: item.height },
-    { x: 0, y: item.height },
-  ];
-  return corners.map((corner) => rotatePoint({ x: item.x + corner.x, y: item.y + corner.y }, { x: item.x, y: item.y }, item.rotation));
-}
-
-function assertFrameTightAroundItems(
-  items: CanvasItem[],
-  frame: { bounds: { x: number; y: number; width: number; height: number }; rotation: number }
-) {
-  const center = {
-    x: frame.bounds.x + frame.bounds.width / 2,
-    y: frame.bounds.y + frame.bounds.height / 2,
-  };
-  const localPoints = items
-    .flatMap((item) => itemOutlinePoints(item))
-    .map((point) => rotatePoint(point, center, -frame.rotation));
-  const xs = localPoints.map((point) => point.x);
-  const ys = localPoints.map((point) => point.y);
-  expect(Math.min(...xs)).toBeCloseTo(frame.bounds.x, 1);
-  expect(Math.max(...xs)).toBeCloseTo(frame.bounds.x + frame.bounds.width, 1);
-  expect(Math.min(...ys)).toBeCloseTo(frame.bounds.y, 1);
-  expect(Math.max(...ys)).toBeCloseTo(frame.bounds.y + frame.bounds.height, 1);
-}
-
 describe('resizing a rotated selection frame past its opposite edge', () => {
   // Two rows of different widths, so a mirrored result cannot pass for a
   // scaled one.
@@ -658,7 +626,9 @@ describe('group transform helpers', () => {
     });
   });
 
-  it('keeps rotated group resize previews tight across handle and angle matrices', () => {
+  // TR/RT-2: the frame that wraps the previews is the one the resize asks for,
+  // not only the box of their own points.
+  it('keeps rotated group resize previews tight to the frame the resize asks for, across handle and angle matrices', () => {
     const handles = [
       'top-left',
       'top-center',
@@ -690,17 +660,24 @@ describe('group transform helpers', () => {
       );
 
       for (const handle of handles) {
-        const pointer = {
-          x: center.x + (handle.includes('left') ? -120 : handle.includes('right') ? 120 : 0),
-          y: center.y + (handle.includes('top') ? -90 : handle.includes('bottom') ? 90 : 0),
-        };
+        // The handle pulled 40 px out and 30 px down the frame's own axes, so no
+        // item is held at its smallest size and the frame asked for is exact.
+        const pointer = rotatePoint(
+          {
+            x: center.x + (handle.includes('left') ? -1 : handle.includes('right') ? 1 : 0) * (bounds.width / 2 + 40),
+            y: center.y + (handle.includes('top') ? -1 : handle.includes('bottom') ? 1 : 0) * (bounds.height / 2 + 30),
+          },
+          center,
+          angle,
+        );
         const previews = buildGroupResizePreviews(rotatedItems, bounds, handle, pointer, angle, 1, false);
-        const frame = getSelectionFrameForRotation(previews, angle, center);
-        expect(frame, `expected a frame for ${handle} at ${angle} degrees`).toBeTruthy();
-        if (!frame) {
-          continue;
-        }
-        assertFrameTightAroundItems(previews, frame);
+        const asked = getGroupResizeFrame(bounds, handle, pointer, angle, false).bounds;
+        const wrapped = getSelectionFrameForRotation(previews, angle, centerOf(asked))!.bounds;
+        const at = `${handle} at ${angle} degrees`;
+        expect(wrapped.x, at).toBeCloseTo(asked.x, 6);
+        expect(wrapped.y, at).toBeCloseTo(asked.y, 6);
+        expect(wrapped.width, at).toBeCloseTo(asked.width, 6);
+        expect(wrapped.height, at).toBeCloseTo(asked.height, 6);
       }
     }
   });

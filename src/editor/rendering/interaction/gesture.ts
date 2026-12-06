@@ -2,7 +2,7 @@ import type { GuideLine } from '../../document/documentTypes';
 import type { Point } from '../../geometry/transform2d';
 import { cancelGesture, contextChanged, dropGesture, refitFrame } from './gestureContext';
 import { escapeCrop, moveCropDrag, releaseCropDrag } from './gestureCrop';
-import { buildSelectedDrag, dragInputsOf } from './gestureDrags';
+import { buildPendingDrag, dragInputsOf } from './gestureDrags';
 import { press, pressTargetOf } from './gesturePress';
 import { moveViewport, pressViewport, releaseViewport } from './gestureViewport';
 import {
@@ -103,7 +103,7 @@ function move(state: GestureState, at: PointerSample, mods: Modifiers, ctx: Gest
       if (!leftSlop(gesture.start, at.canvas, zoom)) return unchanged(state);
       // Built now, not at the press: an undo while the button was held is
       // reflected (the undo gate does not count a pending press).
-      const drag = buildSelectedDrag(dragInputsOf(state, ctx), gesture.dragOf.item, gesture.dragOf.nodeId, gesture.start);
+      const drag = buildPendingDrag(dragInputsOf(state, ctx), gesture.dragOf, gesture.start);
       return drag ? advance(state, drag, at.canvas, mods, ctx) : next(idle(state), []);
     }
     default:
@@ -195,7 +195,7 @@ function release(state: GestureState, at: PointerSample, mods: Modifiers, ctx: G
       return unchanged(state);
     case 'pending-click': {
       if (stayedClick(gesture.start, at.canvas, ctx.viewport.zoom)) return click(state, gesture);
-      const drag = buildSelectedDrag(dragInputsOf(state, ctx), gesture.dragOf.item, gesture.dragOf.nodeId, gesture.start);
+      const drag = buildPendingDrag(dragInputsOf(state, ctx), gesture.dragOf, gesture.start);
       return drag ? finish(state, drag, at.canvas, ctx) : next(idle(state), []);
     }
     default:

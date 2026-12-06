@@ -796,12 +796,11 @@ test.describe('editor group layers and inspector flows', () => {
     // Drop just above Bottom, cursor far left to indicate root level
     await dragLayerGrip(page, 'Reorder Escape', bottomBox!.y - 2, bottomBox!.x);
 
-    // Escape should now be a root-level node; group survives with 2 remaining children
+    // Escape is now a root-level node above Bottom; the group survives with its 2 remaining children
     const savedProject = await saveAndReadProject(page);
-    const rootIds = (savedProject.nodes as Array<{ id: string }>).map((n) => n.id);
-    expect(rootIds).toContain('escape-rect');
-    expect(rootIds).toContain('source-group');
-    expect(rootIds).toContain('bottom-rect');
+    const rootNodes = savedProject.nodes as Array<{ id: string; children?: Array<{ id: string }> }>;
+    expect(rootNodes.map((n) => n.id)).toEqual(['source-group', 'bottom-rect', 'escape-rect']);
+    expect(rootNodes[0].children?.map((c) => c.id)).toEqual(['stay-rect', 'stay-rect-2']);
   });
 
   test('drags a flat item past an expanded group with children', async ({ page }) => {

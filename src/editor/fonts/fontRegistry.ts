@@ -344,12 +344,17 @@ const isVariant = (font: FontVariant, variant: FontVariant) =>
  * The weight and style of the file `reference` names, as its name tells them
  * (`parseFontSourceName`, and the entry of `fontEntriesForFile` that is the
  * reference's family); null where the name does not tell them for the family.
+ * Names are compared without spaces or case: a file name has none of the
+ * family's spaces ("PTSans-Light.ttf" for "PT Sans Light"), and a Google
+ * import's weight word is Google's ("ExtraLight", which parses back as
+ * "Extra Light"), B58.
  */
 function referencedVariant(reference: DocumentFontReference): FontVariant | null {
+  const key = (family: string) => family.replace(/\s+/g, '').toLowerCase();
   const entry = fontEntriesForFile(parseFontSourceName(reference.sourceName)).find(
-    (candidate) => candidate.family === reference.family,
+    (candidate) => key(candidate.family) === key(reference.family),
   );
-  return entry ? { family: entry.family, weight: entry.weight, style: entry.style } : null;
+  return entry ? { family: reference.family, weight: entry.weight, style: entry.style } : null;
 }
 
 /**

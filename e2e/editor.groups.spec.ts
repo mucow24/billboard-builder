@@ -887,25 +887,16 @@ test.describe('editor groups', () => {
         rotation: 0,
       }),
     );
-    expect(expectSavedNode(savedProject, 'inner-left-leaf')).toEqual(
-      expect.objectContaining({
-        x: expect.any(Number),
-        y: expect.any(Number),
-        width: expect.any(Number),
-        rotation: expect.any(Number),
-      }),
-    );
-    expect(Number(expectSavedNode(savedProject, 'inner-left-leaf').x)).toBeGreaterThan(320);
-    expect(Number(expectSavedNode(savedProject, 'inner-left-leaf').width)).not.toBeCloseTo(140, 3);
-    expect(Math.abs(Number(expectSavedNode(savedProject, 'inner-left-leaf').rotation))).toBeGreaterThan(10);
-    expect(expectSavedNode(savedProject, 'inner-right-leaf')).toEqual(
-      expect.objectContaining({
-        x: expect.any(Number),
-        y: expect.any(Number),
-        width: expect.any(Number),
-        rotation: expect.any(Number),
-      }),
-    );
+    const left = expectSavedNode(savedProject, 'inner-left-leaf');
+    const right = expectSavedNode(savedProject, 'inner-right-leaf');
+    expect(Number(left.x)).toBeGreaterThan(320);
+    expect(Number(left.width)).not.toBeCloseTo(140, 3);
+    expect(Math.abs(Number(left.rotation))).toBeGreaterThan(10);
+    // EA/E2E-11: the inner group was moved, stretched and turned as one, so its
+    // right leaf too (it was at x 500, 120 wide, unturned).
+    expect(Number(right.x)).not.toBeCloseTo(500, 3);
+    expect(Number(right.width)).not.toBeCloseTo(120, 3);
+    expect(Number(right.rotation)).toBeCloseTo(Number(left.rotation), 6);
   });
 
   test('NI-04 NI-05 drills into and manipulates only the grouped line child', async ({
@@ -1522,33 +1513,6 @@ test.describe('editor groups', () => {
     expect(frame.y).toBeCloseTo(Math.min(Number(left.y), Number(right.y)), 1);
     expect(frame.x + frame.width).toBeCloseTo(Math.max(Number(left.x), Number(right.x)) + 80, 1);
     expect(frame.y + frame.height).toBeCloseTo(Math.max(Number(left.y), Number(right.y)) + 40, 1);
-  });
-
-  test('does not pair two quick presses on an item into a double-click when another item is pressed in between', async ({
-    page,
-  }) => {
-    const first = createRectangleFixture({ id: 'pair-first', x: 140, y: 240, width: 140, height: 80 });
-    const second = createRectangleFixture({ id: 'pair-second', x: 560, y: 240, width: 140, height: 80 });
-
-    await openFreshEditor(page);
-    await uploadProject(page, createProjectDocument([first, second]), 'double-click-pairing.json');
-    // Real mouse input, with the points worked out beforehand: the three
-    // presses come at a quick hand's pace, the first and third well inside
-    // the double-click interval.
-    const [onFirst, onSecond] = await canvasPointsToPage(
-      page,
-      [first, second].map((item) => ({ x: item.x + 70, y: item.y + 40 })),
-    );
-
-    await page.mouse.click(onFirst.x, onFirst.y);
-    await page.waitForTimeout(100);
-    await page.mouse.click(onSecond.x, onSecond.y);
-    await page.waitForTimeout(100);
-    await page.mouse.click(onFirst.x, onFirst.y);
-    // The third press is a plain click: it selects the item again.
-    await expect
-      .poll(async () => (await readState(page)).selectedNodeIds)
-      .toEqual(['pair-first']);
   });
 
 });

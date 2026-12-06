@@ -32,15 +32,18 @@ export function PropertiesPanel({ activeTab, onOpenProperties = () => {} }: Prop
   const scrollPositionsRef = useRef({ layers: 0, properties: 0, favorites: 0 });
   const prevTabRef = useRef<InspectorTab>(activeTab);
 
+  // Only when the selection or the groups around it change: an edit of the
+  // document that leaves both as they were (it rebuilds the rows) must not open
+  // a group the user collapsed around the selection (B61).
+  const expandedFor = useRef('');
   useEffect(() => {
-    if (selectedNodeIds.length === 0) {
-      return;
-    }
-    expandGroups(
-      layerRows
-        .filter((row) => selectedNodeIds.includes(row.node.id))
-        .flatMap((row) => row.ancestorGroupIds),
-    );
+    const ancestors = layerRows
+      .filter((row) => selectedNodeIds.includes(row.node.id))
+      .flatMap((row) => row.ancestorGroupIds);
+    const key = JSON.stringify([selectedNodeIds, ancestors]);
+    if (key === expandedFor.current) return;
+    expandedFor.current = key;
+    if (selectedNodeIds.length > 0) expandGroups(ancestors);
   }, [layerRows, selectedNodeIds]);
 
   // Save scroll position of the outgoing tab before it unmounts.

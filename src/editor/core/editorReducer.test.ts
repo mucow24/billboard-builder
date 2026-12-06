@@ -692,6 +692,26 @@ describe('font references of the families text is set in', () => {
     expect(setWeight(boldText, 'normal').document.fonts).toEqual([reference(light)]);
   });
 
+  // B54: a typeface with nothing heavier than Bold draws bold Medium text in
+  // the base family's 700 face. The normalizer must keep the reference that adds.
+  it('keeps the reference of the Bold face that bold Medium text is drawn in, and records no step for a command that changes nothing', () => {
+    const medium = fontFile('PosterSans-Medium.ttf', { family: 'Poster Sans Medium' });
+    const boldFace = fontFile('PosterSans-Bold.ttf', { weight: '700' });
+    const state = reduceEditorState(
+      makeAvailable(stateWithText('Poster Sans Medium'), regular, medium, boldFace),
+      { type: 'update_node', itemId: 'headline', changes: { fontWeight: 'bold' } },
+    );
+    const fonts = [reference(medium), reference(regular), reference(boldFace)];
+    expect(state.document.fonts).toEqual(fonts);
+
+    const unchanged = reduceEditorState(
+      state,
+      { type: 'update_node', itemId: 'headline', changes: { fontWeight: 'bold' } },
+    );
+    expect(unchanged.document.fonts).toEqual(fonts);
+    expect(unchanged.history).toEqual(state.history);
+  });
+
   it('references every uploaded file of a family that text is set in', () => {
     const state = makeAvailable(stateWithText(), regular, bold, italic);
 

@@ -63,7 +63,7 @@
     commit 250 to rectangle: {"y":250}
     commit 250 to text: {"y":250}
   dimensions "Dimensions" custom
-    shows {"disabled":false,"firstValue":400,"mixed":true,"parts":{"height":{"mixed":true,"value":null},"isImage":{"mixed":false,"value":false},"lockAspectRatio":{"mixed":false,"value":false},"originalHeight":{"mixed":false,"value":null},"originalWidth":{"mixed":false,"value":null},"scaleX":{"mixed":false,"value":1},"scaleY":{"mixed":false,"value":1}},"value":null}
+    shows {"disabled":false,"firstValue":400,"mixed":true,"parts":{"height":{"mixed":true,"value":null},"isImage":{"mixed":false,"value":false},"lockAspectRatio":{"mixed":false,"value":false},"scaleX":{"mixed":false,"value":1},"scaleY":{"mixed":false,"value":1}},"value":null}
     settings {}
     commit {"kind":"absWidth","value":300} to rectangle: {"scaleX":1,"width":300}
     commit {"kind":"absWidth","value":300} to text: {"scaleX":1,"width":300}

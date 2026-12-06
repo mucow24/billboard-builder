@@ -77,7 +77,7 @@ export type TextOutline =
 
 /** Why the export refuses a text it has outlines for, and the family concerned. */
 export interface Unexportable {
-  reason: 'right-to-left' | 'missing-glyphs';
+  reason: 'right-to-left' | 'cursive-attachment' | 'missing-glyphs';
   fontFamily: string;
 }
 
@@ -146,9 +146,17 @@ export function outlineText(
  * Characters of a script written right to left, and the marks that make text
  * run right to left. The export lays every line out left to right in typing
  * order, so such text would come out mirrored.
+ *
+ * The scripts are, by name, the seven right-to-left scripts of the basic
+ * plane and Adlam, so the characters of no script among their letters (the
+ * Arabic comma, the tatweel) stay with the text around them; and the two
+ * ranges Unicode sets aside for right-to-left scripts in the supplementary
+ * planes, U+10800 to U+10FFF and U+1E800 to U+1EFFF, so every historic script
+ * and every one to come (B59). Ranges there, not names: a name newer than a
+ * browser's own Unicode data would make the expression a syntax error.
  */
 const RIGHT_TO_LEFT =
-  /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}\p{Script=Adlam}\u200f\u061c\u202b\u202e\u2067]/u;
+  /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}\p{Script=Adlam}\u{10800}-\u{10fff}\u{1e800}-\u{1efff}\u200f\u061c\u202b\u202e\u2067]/u;
 
 /**
  * Characters that are drawn with nothing where a font lacks them: the default
@@ -166,8 +174,10 @@ interface DrawnFragment {
 /**
  * What of a text the export cannot draw as the canvas does, and the family it
  * is in (decision 13 of the plan: refuse rather than export it wrongly):
- * right-to-left text; or a character that neither the text's font nor the
- * emoji fallback has a glyph for, which the canvas draws from a font of the
+ * right-to-left text; text that a font chaining its glyphs would draw with
+ * other glyphs, or move (`OutlineFont.chainsText`); or a character that
+ * neither the text's font nor the emoji fallback has a glyph for, which the
+ * canvas draws from a font of the
  * system and the export would draw as the missing-glyph box. That is judged on
  * what the shaper draws, not on the typed character's cmap entry: a character
  * is missing only where it is left to its own glyph and the font has none
@@ -181,6 +191,7 @@ function unexportable(item: TextCanvasItem, fragments: readonly DrawnFragment[])
     return { reason: 'right-to-left', fontFamily: item.fontFamily };
   }
   for (const { text, font, family } of fragments) {
+    if (font.chainsText(text.text)) return { reason: 'cursive-attachment', fontFamily: family };
     const missing = [...text.text].some((ch, index) => {
       const { drawn, fallback } = text.glyphs[index];
       return typeof drawn === 'string' && !fallback && !NEEDS_NO_GLYPH.test(ch) && !font.hasGlyph(ch);
@@ -210,8 +221,9 @@ export function drawingGroups(groups: GlyphGroups): GlyphGroup[] {
  * does it: one for every glyph group that draws anything, of every piece, with
  * the area of its piece. None where the item has no outline; null where a
  * font of it has no outlines (a system font), or where the SVG export would
- * refuse the text (`unexportable`: right-to-left text, a character no font
- * has), which the browser's own outline then draws as it draws the fill.
+ * refuse the text (`unexportable`: right-to-left text, a font chaining its
+ * glyphs, a character no font has), which the browser's own outline then
+ * draws as it draws the fill.
  */
 export function outlineShapes(
   item: TextCanvasItem,

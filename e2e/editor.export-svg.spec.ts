@@ -171,8 +171,20 @@ async function compareShapesWithCanvas(
 // rasterized through a real 2D canvas, the download, and the SVG actually parsing
 // and rendering. Glyph-shape/text fidelity is covered by the node + unit tests.
 test.describe('SVG export', () => {
-  test('downloads a well-formed SVG with the generator rasterized as an image', async ({ page }) => {
+  test('downloads a well-formed SVG with the generator rasterized as an image and the text outlined', async ({ page }) => {
     await openFreshEditor(page);
+    await waitForBundledFonts(page);
+    // EA/E2E-11: a text too, so that "no <text" says the text was outlined.
+    await uploadProject(
+      page,
+      {
+        ...createProjectDocument([
+          createTextFixture({ id: 'svg-text', text: 'Outlined', fontFamily: 'Barlow', x: 100, y: 100, width: 400, height: 80 }),
+        ]),
+        fonts: [{ family: 'Barlow', sourceName: 'Barlow-Regular.ttf', kind: 'bundled' }],
+      },
+      'svg-text.json',
+    );
     await addGenerator(page, 'Diagonal Bands');
 
     const download = await captureDownload(page, async () => {
@@ -184,6 +196,7 @@ test.describe('SVG export', () => {
     expect(svg).toContain('xmlns="http://www.w3.org/2000/svg"');
     expect(svg).toContain('<image'); // generator rasterized + embedded
     expect(svg).not.toContain('<text'); // outlines/raster only — never renderer-dependent text
+    expect(svg).toMatch(/<path d="M/); // the text, as outlines
 
     // The exported SVG parses and renders as an image in the browser.
     const naturalWidth = await page.evaluate(async (markup) => {
