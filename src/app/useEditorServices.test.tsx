@@ -3,15 +3,17 @@ import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetAppStatus } from '../editor/actions/appStatus';
+import { importProjectFile } from '../editor/actions/documentLibrary';
 import { loadDocumentLibrarySession } from '../editor/actions/documentLibrarySession';
 import { resetFavorites, useFavorites } from '../editor/actions/favorites';
-import { followFontList } from '../editor/actions/fontActions';
+import { followFontList, uploadFont } from '../editor/actions/fontActions';
 import { selectCanUndo } from '../editor/core/selectors';
 import {
   createDefaultProjectDocument,
   createRectangleItem,
   createTextItem,
 } from '../editor/document/documentDefaults';
+import { serializeProjectDocument } from '../editor/document/documentSchema';
 import type { DocumentFontReference, ProjectDocument, UploadedFont } from '../editor/document/documentTypes';
 import type { PersistedUploadedFont } from '../editor/fonts/fontModel';
 import { defaultCanvasPersistenceService } from '../editor/persistence/canvasPersistenceService';
@@ -23,24 +25,27 @@ import {
   toUploadedFontPersistenceKey,
 } from '../editor/persistence/uploadedFontPersistenceService';
 import { useEditorStore } from '../editor/state/store';
+import { makeFileList } from '../test/clipboard';
 import { clearDocumentLibrary } from '../test/documentLibrary';
 import { resetEditorStore } from '../test/editorStore';
 import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
 import { useEditorServices } from './useEditorServices';
 import { useEditorStartup } from './useEditorStartup';
 
-const { mockRegisterUploadedFontBytes } = vi.hoisted(() => ({
+const { mockRegisterFontFile, mockRegisterUploadedFontBytes } = vi.hoisted(() => ({
+  mockRegisterFontFile: vi.fn(),
   mockRegisterUploadedFontBytes: vi.fn(),
 }));
 
-// No browser fonts here: the bundled fonts are in at once, and a stored
-// imported font is registered as what its record says.
+// No browser fonts here: the bundled fonts are in at once, and a picked or
+// stored imported font is registered as what its name or record says.
 vi.mock(import('../editor/fonts/browserFontLoader'), async () => {
   const actual =
     await vi.importActual<typeof import('../editor/fonts/browserFontLoader')>('../editor/fonts/browserFontLoader');
   return {
     ...actual,
     loadBundledFonts: vi.fn(() => ({ first: Promise.resolve(), all: Promise.resolve([]) })),
+    registerFontFile: mockRegisterFontFile,
     registerUploadedFontBytes: mockRegisterUploadedFontBytes,
   };
 });
@@ -119,6 +124,7 @@ describe('useEditorServices', () => {
     // As startup leaves it when everything stored could be read.
     resetAppStatus({ setAside: [] });
     resetEditorStore();
+    mockRegisterFontFile.mockReset();
     mockRegisterUploadedFontBytes.mockReset().mockImplementation(
       async ({ family, sourceName, weight, style, kind }: PersistedUploadedFont) => ({
         family,
@@ -212,6 +218,26 @@ describe('useEditorServices', () => {
       expect(useEditorStore.getState().editor.document.fonts).toEqual([reference(boldFont), reference(regularFont)]);
       expect(session().missingFontFamilies).toEqual([]);
     });
+  });
+
+  it('still lists a font uploaded this session after a project is opened from a file', async () => {
+    const posterSans = uploadedFont('Poster Sans', 'PosterSans-Regular.ttf');
+    mockRegisterFontFile.mockResolvedValue(posterSans);
+    await renderServices();
+    await act(async () => {
+      await uploadFont(makeFileList(new File(['font'], 'PosterSans-Regular.ttf', { type: 'font/ttf' })));
+    });
+    expect(session().availableFonts).toContainEqual(posterSans);
+
+    const project = { ...createDefaultProjectDocument(), name: 'From a file' };
+    let opened = false;
+    await act(async () => {
+      opened = await importProjectFile(makeFileList(new File([serializeProjectDocument(project)], 'project.json')));
+    });
+
+    expect(opened).toBe(true);
+    expect(useEditorStore.getState().editor.document.name).toBe('From a file');
+    expect(session().availableFonts).toContainEqual(posterSans);
   });
 
   it('prunes stored uploaded fonts that neither the canvas, the library nor a favorite uses', async () => {
