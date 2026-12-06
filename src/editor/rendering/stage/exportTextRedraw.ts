@@ -77,6 +77,9 @@ function freeAddedToPools(before: Set<unknown>): void {
   }
 }
 
+/** The last export to have its turn at `withTextDrawnAt`: settled once it has put its text back. */
+let lastExport: Promise<unknown> = Promise.resolve();
+
 /**
  * Runs `extract` with every text in `container` drawn at `resolution`, and
  * then draws it at the screen's resolution again, whether `extract` returned
@@ -102,14 +105,32 @@ function freeAddedToPools(before: Set<unknown>): void {
  * resolution, enlarged, until the put-back. Nothing here waits on a frame: a
  * text counts as drawn in its layout effect, and the extract and the put-back
  * draw the texts themselves. It starts again whatever happened.
+ *
+ * One export does this at a time (B48): one started during another's (Copy
+ * to clipboard during Export > PNG) waits until that one has put its text
+ * back and started the ticker, so it finds the ticker running and stops it
+ * for itself, and neither sets the other's resolution or frees its textures.
  */
-export async function withTextDrawnAt<T>(
+export function withTextDrawnAt<T>(
   renderer: Renderer,
   container: Container,
   ticker: Pick<Ticker, 'started' | 'stop' | 'start'>,
   resolution: number,
   extract: () => T,
   deadlineMs = TEXT_REDRAW_DEADLINE_MS,
+): Promise<T> {
+  const turn = lastExport.then(() => drawTextAt(renderer, container, ticker, resolution, extract, deadlineMs));
+  lastExport = turn.catch(() => undefined);
+  return turn;
+}
+
+async function drawTextAt<T>(
+  renderer: Renderer,
+  container: Container,
+  ticker: Pick<Ticker, 'started' | 'stop' | 'start'>,
+  resolution: number,
+  extract: () => T,
+  deadlineMs: number,
 ): Promise<T> {
   if (textsDrawnAt(resolution)) return extract();
 
