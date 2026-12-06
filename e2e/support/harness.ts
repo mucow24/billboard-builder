@@ -1,7 +1,8 @@
 /**
- * Reads the editor through its read-only test harness, `window.__BB_TEST__`'s
+ * Reads the editor through its test harness, `window.__BB_TEST__`'s
  * `state()` and `point()` (src/editor/rendering/stage/testHarness), which only the
- * e2e build holds.
+ * e2e build holds. The harness's synthetic pointer dispatcher is wrapped in
+ * `canvas.ts`.
  */
 import type { Page } from '@playwright/test';
 

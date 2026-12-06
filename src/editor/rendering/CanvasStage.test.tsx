@@ -161,7 +161,7 @@ describe('CanvasStage viewport controls', () => {
     vi.stubGlobal('ResizeObserver', TestResizeObserver);
   });
 
-  it('installs the read-only test harness, and takes it away on unmount', async () => {
+  it('installs the test harness, and takes it away on unmount', async () => {
     const { unmount } = renderStage({ selectedNodeIds: [] });
 
     const state = await harnessState();

@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { Suspense, forwardRef, lazy, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Application, extend, type ApplicationRef } from '@pixi/react';
 import { Container, Graphics, Rectangle, Sprite, Text, TextureSource, TilingSprite } from 'pixi.js';
 import type { FederatedPointerEvent, FederatedWheelEvent, Container as PixiContainer } from 'pixi.js';
@@ -17,8 +17,6 @@ import { useNoteDrawnDocument } from './drawnDocument';
 import { PixiImageCropContent, PixiImageCropOverlay } from './overlays/PixiImageCropOverlay';
 import { PixiItemLayer } from './items/PixiItemLayer';
 import { CHECKERBOARD_ALPHA, CHECKERBOARD_TILE_SCALE, getCheckerboardTile } from './checkerboardTile';
-import { useExportCapture } from './testHarness/exportCapture';
-import { useRendererStats } from './testHarness/rendererStats';
 import { useWheelKeptFromPage } from './viewport/keepWheelFromPage';
 import { useBubblePhaseHandler } from './useBubblePhaseHandler';
 import { isCanvasSurface } from './canvasSurface';
@@ -28,6 +26,10 @@ import { BACKDROP_SIZE, CANVAS_SURFACE_FILL } from './renderConstants';
 import { useDevicePixelRatio } from './viewport/useDevicePixelRatio';
 import { useFocusVeil } from './filters/useFocusVeil';
 import { markRendererStarted } from '../rendererStarted';
+
+// The proof kit's capture and the renderer stats: only in a build that holds
+// the test harness (see `__BB_TEST_HARNESS__` in vite.config.ts).
+const SceneProbes = __BB_TEST_HARNESS__ ? lazy(() => import('./testHarness/SceneProbes')) : null;
 
 // Register PixiJS components for @pixi/react's JSX.
 extend({ Container, Graphics, Sprite, Text, TilingSprite });
@@ -73,7 +75,7 @@ interface PixiCanvasSceneProps {
   zoom: number;
   /** The zoom that text, SVG images and generators are rasterised for (see `useSettledZoom`). */
   rasterZoom: number;
-  /** Offer the proof kit's capture on `window.__BB_TEST__` (see `exportCapture`): the test harness only. */
+  /** Offer the proof kit's capture on `window.__BB_TEST__` (see `SceneProbes`): the test harness only. */
   exposeExportCapture?: boolean;
 }
 
@@ -159,8 +161,6 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
     const sceneItems = cropMode
       ? renderedItems.filter((item) => item.id !== cropMode.itemId)
       : renderedItems;
-    useExportCapture({ enabled: exposeExportCapture, appRef, exportContainerRef });
-    useRendererStats({ enabled: exposeExportCapture, appRef, rendererReady });
 
     // --- Drawing callbacks ------------------------------------------------
     const canvasWidth = doc.canvas.width;
@@ -317,7 +317,7 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
       size,
     });
 
-    return (
+    const stage = (
       <Application
         ref={appRef}
         width={size.width}
@@ -428,6 +428,15 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
         {/* Last, so that the rest of the scene's effects have run before its own. */}
         <DocumentDrawnNote document={doc} />
       </Application>
+    );
+    if (!SceneProbes || !exposeExportCapture) return stage;
+    return (
+      <>
+        <Suspense fallback={null}>
+          <SceneProbes appRef={appRef} exportContainerRef={exportContainerRef} rendererReady={rendererReady} />
+        </Suspense>
+        {stage}
+      </>
     );
   },
 );

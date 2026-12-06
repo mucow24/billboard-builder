@@ -1,6 +1,8 @@
 /**
- * The read-only e2e test harness: `window.__BB_TEST__.state()` and
- * `window.__BB_TEST__.point()`. It is compiled only into a build made with
+ * The e2e test harness's reads: `window.__BB_TEST__.state()` and
+ * `window.__BB_TEST__.point()`. The same object also carries the synthetic
+ * pointer dispatcher (`canvasTestApi.ts`) and the proof kit's capture and
+ * renderer stats (`SceneProbes.tsx`). It is compiled only into a build made with
  * VITE_BB_TEST=1 (as `npm run e2e` makes it) and into the dev server; see
  * `__BB_TEST_HARNESS__` in vite.config.ts and scripts/check-bundle.mjs, which
  * proves the deployed build holds none of it.

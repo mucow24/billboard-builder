@@ -80,7 +80,7 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   time's best and median, into the git-ignored tmp/proof/perf folder; the baseline is
   `docs/spikes/0.12-text-perf-baseline.md`. The page side is
   `rendererStats.ts` in the stage, offered as `window.__BB_TEST__.rendererStats`
-  with `?bb-test=1`. About fifteen minutes.
+  with `?bb-test=1` in a build that holds the test harness. About fifteen minutes.
   It runs only on Windows with an Intel GPU: it reads the GPU process's
   memory through PowerShell's Get-Counter, and fails unless the GPU Chromium
   chose is Intel's.
@@ -93,7 +93,8 @@ canvases (Pixi's text, the generators') in software (Chrome's --disable-accelera
 of about 180 to 220 px depend on what the page drew before, and two captures
 of one commit differed at glyph edges. WebGL stays on the GPU. In the page the
 capture is `exportCapture.ts` in the stage, offered on `window.__BB_TEST__`
-only with `?bb-test=1`.
+only with `?bb-test=1`, and only in a build that holds the test harness (the
+e2e build and the dev server).
 
 Before and after, in one session on one machine:
 
