@@ -25,7 +25,8 @@ const OFF_AT_ZERO: Record<TableType, string | null> = {
   zigzags: 'opacity',
   // No opacity; the layer's own opacity hides it.
   flatGrid: null,
-  perspectiveGrid: null,
+  // A Thickness of 0, typed or from a file, draws no lines (B55).
+  perspectiveGrid: 'thickness',
   // Draws its lines at opacity 0 rather than skipping them: scanlinesGenerator.test.ts.
   scanlines: null,
   vignette: 'intensity',
