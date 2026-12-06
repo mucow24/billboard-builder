@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { downloadBlob } from '../editor/io/download';
@@ -61,7 +61,7 @@ describe('useSetAside', () => {
     const id = await setAsideFavorite('{oops');
     const { result } = renderHook(() => useSetAside());
 
-    await result.current.discard(id);
+    await act(() => result.current.discard(id));
 
     await expect(listSetAside()).resolves.toEqual([]);
     expect(useAppStatus.getState().setAside).toEqual([]);
@@ -76,7 +76,7 @@ describe('useSetAside', () => {
     });
     const { result } = renderHook(() => useSetAside());
 
-    await result.current.discard(id);
+    await act(() => result.current.discard(id));
 
     expect(errorMessage()).toBe('Failed to discard it: disk full');
     await expect(listSetAside()).resolves.toHaveLength(1);
