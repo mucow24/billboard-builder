@@ -19,6 +19,7 @@ import { PixiTextContent } from './PixiTextContent';
 import { CombinedTextLayers } from './CombinedTextLayers';
 import { hasOutlineOrShadow } from './pixiTextLayers';
 import { configureZoomScaledFilter, registerZoomScaledFilter } from '../filters/zoomScaledFilters';
+import { useFrameFor } from '../drawOnChange';
 import { ellipseArcHitTest } from '../../../geometry/ellipseArcGeometry';
 import { openChainHitPad } from '../../interaction/interactionHitTesting';
 import { polygonHitTest } from './itemHitArea';
@@ -200,6 +201,9 @@ export const PixiItemView = memo(function PixiItemView({
     if (!itemFilters) return;
     for (const filter of itemFilters) configureZoomScaledFilter(filter, zoom, devicePixelRatio);
   }, [itemFilters, zoom, devicePixelRatio, shadowRotation]);
+  // Pixi records a container's first filter and its last one gone, not one
+  // list given in place of another (a blur with another radius is a new list).
+  useFrameFor(itemFilters);
 
   const shapeHitArea = useMemo(
     () => new Rectangle(0, 0, renderBox.width, renderBox.height),

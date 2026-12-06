@@ -1,5 +1,7 @@
 import type { Container, Filter } from 'pixi.js';
 
+import { requestFrame } from '../drawOnChange';
+
 /**
  * Filters whose settings depend on the viewport zoom.
  *
@@ -48,6 +50,8 @@ export function configureZoomScaledFilter(
   const configure = configureByFilter.get(filter);
   if (!configure) return false;
   configure(zoom, baseResolution, target);
+  // Pixi does not record a filter's settings: the stage is asked for the frame that shows them.
+  requestFrame();
   return true;
 }
 

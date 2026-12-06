@@ -2,6 +2,7 @@ import { render } from '@testing-library/react';
 import { Texture } from 'pixi.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { watchFrameRequests } from '../../../../test/frameRequests';
 import { createImageItem } from '../../../document/documentDefaults';
 import { canvasTexture } from './canvasTexture';
 import { drawImagePlaceholder } from './imagePlaceholder';
@@ -53,6 +54,21 @@ describe('PixiImageContent', () => {
     // The one Graphics is the clip mask.
     runDraw(container);
     expect(placeholders()).toEqual([]);
+  });
+
+  // Pixi does not record one list of filters given in place of another (`drawOnChange`).
+  it('asks the stage for a frame when its colour adjustments are others, and for none while they stay', () => {
+    vi.mocked(useLoadedImage).mockReturnValue({ status: 'ready', element: document.createElement('img') });
+    const tinted = (tintStrength: number) => ({ ...item, adjustments: { ...item.adjustments, tintColor: '#ff0000', tintStrength } });
+    const showTinted = (shown: typeof item) => <PixiImageContent item={shown} zoom={1} devicePixelRatio={1} adjustmentsOnItem={false} />;
+    const strong = tinted(100);
+    const { rerender } = render(showTinted(strong));
+    const frameAsked = watchFrameRequests();
+    rerender(showTinted({ ...strong, x: strong.x + 10 }));
+    expect(frameAsked()).toBe(false);
+
+    rerender(showTinted(tinted(20)));
+    expect(frameAsked()).toBe(true);
   });
 
   it('shows the loading box while the image loads', () => {

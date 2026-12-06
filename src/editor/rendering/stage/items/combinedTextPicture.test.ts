@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Container, Graphics, Sprite, Text, Texture, type RenderOptions, type Renderer } from 'pixi.js';
 
-import { holdTextPictures, showCombined, showTextLayers } from './combinedTextPicture';
+import { watchFrameRequests } from '../../../../test/frameRequests';
+import { holdTextPictures, markPictureContentChanged, showCombined, showTextLayers } from './combinedTextPicture';
 
 /**
  * A renderer whose `render` records what it was asked to draw and, as Pixi's
@@ -185,6 +186,21 @@ describe('showCombined', () => {
     expect(picture.texture).not.toBe(drawn);
     expect(drawn.destroyed).toBe(true);
     expect(content.changed).toBe(false);
+  });
+
+  // The picture is drawn after a frame, and Pixi records neither `onRender`
+  // being set nor what a text says of its content (`drawOnChange`).
+  it('asks the stage for the frame its first picture is drawn after, and for one when the text says its content changed', () => {
+    const { layers } = textLayers();
+    const frameAsked = watchFrameRequests();
+    const content = { changed: false };
+    showCombined(layers, new Sprite(), 1, content);
+    expect(frameAsked()).toBe(true);
+
+    markPictureContentChanged(content);
+    expect(content.changed).toBe(true);
+    expect(frameAsked()).toBe(true);
+    expect(frameAsked()).toBe(false);
   });
 
   it('frees nothing when stopped before its first picture', () => {

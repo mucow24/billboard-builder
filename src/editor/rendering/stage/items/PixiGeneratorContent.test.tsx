@@ -3,6 +3,7 @@ import { render } from '@testing-library/react';
 import type { CanvasSource, Texture } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { watchFrameRequests } from '../../../../test/frameRequests';
 import { createGeneratorItem } from '../../../document/documentDefaults';
 import type { GeneratorCanvasItem } from '../../../document/documentTypes';
 import { canvasTexture } from './canvasTexture';
@@ -61,6 +62,17 @@ describe('PixiGeneratorContent', () => {
     rerender(show({ ...item, seed: item.seed + 1, generatorParams: { ...item.generatorParams } }));
     expect(textures()).toEqual([texture]);
     expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  // The sprite keeps its texture, so Pixi records nothing (`drawOnChange`).
+  it('asks the stage for the frame that shows a pattern drawn again, and for none while it stays', () => {
+    const { rerender } = render(show(item));
+    const frameAsked = watchFrameRequests();
+    rerender(show(item));
+    expect(frameAsked()).toBe(false);
+
+    rerender(show({ ...item, seed: item.seed + 1 }));
+    expect(frameAsked()).toBe(true);
   });
 
   it('makes a new texture for each new pixel size, and frees the one it replaced', () => {

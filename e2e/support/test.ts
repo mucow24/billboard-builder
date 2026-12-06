@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { test as base, expect, type BrowserContext, type ConsoleMessage } from '@playwright/test';
 
+import { expectCanvasDrawn } from './drawnCanvas';
 import { installImageDecoder } from './pixels';
 
 export { expect };
@@ -29,6 +30,15 @@ export { expect };
  *   worker (B30 in docs/reviews/bug-followups.md). A test that makes a request
  *   fail on purpose calls `allowFailedRequest(pattern)` for its path, with a
  *   comment saying why; only that test's failures of matching paths are left out.
+ *
+ * And one check of the pages the test's own context still has open when a
+ * test has passed: the canvas shows what the stage holds (`expectCanvasDrawn`
+ * in `support/drawnCanvas.ts`). The stage draws a frame only when something
+ * changed, so a change it is not told of would leave the old picture on the
+ * screen; this fails the test that ends with one. It looks only where the
+ * renderer draws one scene to the same pixels every time (a software
+ * renderer, not a developer's GPU), and records what it did as the test's
+ * `drawn-canvas` annotation.
  */
 interface ErrorCheckFixtures {
   /** Lets uncaught page errors whose `Name: message` matches `pattern` pass. */
@@ -39,6 +49,8 @@ interface ErrorCheckFixtures {
   pageErrorCheck: { pageErrors: RegExp[]; failedRequests: RegExp[] };
   /** Automatic: the shared image decoder (`support/pixels.ts`) in every page. */
   imageDecoder: void;
+  /** Automatic: after a test that passed, the canvas of every page still open shows what the stage holds. */
+  drawnCanvasCheck: void;
 }
 
 /** At most this many console-error annotations per test, each at most this long. */
@@ -152,6 +164,14 @@ export const test = base.extend<ErrorCheckFixtures>({
     async ({ context }, run) => {
       await context.addInitScript(installImageDecoder);
       await run();
+    },
+    { auto: true },
+  ],
+  drawnCanvasCheck: [
+    async ({ context }, run, testInfo) => {
+      await run();
+      if (testInfo.status !== 'passed') return;
+      for (const page of context.pages()) await expectCanvasDrawn(page, testInfo);
     },
     { auto: true },
   ],
