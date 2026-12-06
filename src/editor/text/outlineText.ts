@@ -146,9 +146,16 @@ export function outlineText(
  * Characters of a script written right to left, and the marks that make text
  * run right to left. The export lays every line out left to right in typing
  * order, so such text would come out mirrored.
+ *
+ * The scripts are the blocks Unicode sets aside for right-to-left scripts
+ * (Hebrew to Arabic Extended-A, their presentation forms, and the two ranges
+ * of the supplementary planes, U+10800 to U+10FFF and U+1E800 to U+1EFFF),
+ * not their names: so every right-to-left script, the historic ones and
+ * those to come among them (B59); and a name newer than a browser's own
+ * Unicode data would make the expression a syntax error.
  */
 const RIGHT_TO_LEFT =
-  /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}\p{Script=Adlam}\u200f\u061c\u202b\u202e\u2067]/u;
+  /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefe\u{10800}-\u{10fff}\u{1e800}-\u{1efff}\u200f\u202b\u202e\u2067]/u;
 
 /**
  * Characters that are drawn with nothing where a font lacks them: the default
@@ -213,8 +220,9 @@ export function drawingGroups(groups: GlyphGroups): GlyphGroup[] {
  * does it: one for every glyph group that draws anything, of every piece, with
  * the area of its piece. None where the item has no outline; null where a
  * font of it has no outlines (a system font), or where the SVG export would
- * refuse the text (`unexportable`: right-to-left text, a character no font
- * has), which the browser's own outline then draws as it draws the fill.
+ * refuse the text (`unexportable`: right-to-left text, a font chaining its
+ * glyphs, a character no font has), which the browser's own outline then
+ * draws as it draws the fill.
  */
 export function outlineShapes(
   item: TextCanvasItem,

@@ -37,6 +37,18 @@ describe('SVG export refuses', () => {
     expect(paths(svg)).toEqual([]);
   });
 
+  // B59: every script written right to left, not a list of eight.
+  it.each([
+    ['Hanifi Rohingya', cp(0x10d00, 0x10d01, 0x10d02)],
+    ['Mende Kikakui', cp(0x1e800, 0x1e801, 0x1e802)],
+    ['Yezidi', cp(0x10e80, 0x10e81, 0x10e82)],
+    ['Old South Arabian', cp(0x10a60, 0x10a61)],
+  ])('right-to-left text in %s', async (_script, text) => {
+    registerBundled('Barlow', 'Barlow-Regular.ttf');
+    const { warnings } = await exportText('Barlow', `ab ${text}`);
+    expect(warnings).toEqual([expect.objectContaining({ reason: 'right-to-left' })]);
+  });
+
   it('text that a right-to-left mark turns around', async () => {
     registerBundled('Barlow', 'Barlow-Regular.ttf');
     const { warnings } = await exportText('Barlow', `ab${cp(0x200f)}c`);
