@@ -330,6 +330,27 @@ describe('a document showing an image that could not be loaded', () => {
     expect(writePngToClipboardMock).toHaveBeenCalledOnce();
     expect(errorMessage()).toBe(refusalMessage);
   });
+  // B52: a browser may refuse the first write once the dialog's answer starts a second.
+  describe('when the browser refuses the first write as "Remove and export" starts a second', () => {
+    it('resolves the copy with what the second write did, and says nothing of the first', async () => {
+      openInEditor(document);
+      writePngToClipboardMock.mockImplementationOnce((picture) => {
+        picture.catch(() => {});
+        return new Promise((_, reject) => {
+          writePngToClipboardMock.mockImplementationOnce(async (second) => {
+            reject(refusal);
+            await second;
+          });
+        });
+      });
+
+      expect(await answered(() => copyPngToClipboard(rendererHandle(async () => 'data:image/png;base64,abc')), 'remove')).toBe(true);
+      await expect(pictureWritten(1)).resolves.toBe('data:image/png;base64,abc');
+      await aTurn();
+      expect(errorMessage()).toBeNull();
+    });
+  });
+
   describe('when the browser refuses the write while the dialog is open', () => {
     /** Opens the dialog for a copy whose write the browser then refuses; resolves once the copy has. */
     async function refusedWithDialogOpen() {
