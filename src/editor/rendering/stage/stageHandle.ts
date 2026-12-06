@@ -8,7 +8,7 @@ import { configureZoomScaledFilters } from './filters/zoomScaledFilters';
 import type { StageHandle } from '../interaction/stageTypes';
 import { extractStraightAlphaCanvas } from './straightAlphaExtract';
 import { exportTextResolutionFor, withTextDrawnAt } from './exportTextRedraw';
-import { DOCUMENT_DRAWN_WAIT_MS, whenDocumentDrawn } from './drawnDocument';
+import { whenDocumentDrawn } from './drawnDocument';
 import { useEditorStore } from '../../state/store';
 
 /** A frame takes this long at most, for whoever waits for one: a hidden tab draws none. */
@@ -64,11 +64,12 @@ export function createStageHandle(
     async exportToDataURL({ x, y, contentWidth, contentHeight, pixelRatio, mimeType, afterChange, screenText }) {
       // The scene may not have drawn a change made just before (B45), or a
       // font registered just before (B47): wait for it first, then for the
-      // images and outlines drawing it asked for. One deadline for all of it.
+      // images and outlines drawing it asked for. Each wait for the scene has
+      // its own deadline (B49): images or contours slow to load leave the
+      // scene its full time to draw what they brought.
       if (!appRef.current?.getApplication()?.renderer) throw new Error(NOT_READY);
       const editorDocument = () => useEditorStore.getState().editor.document;
-      const drawnBy = Date.now() + DOCUMENT_DRAWN_WAIT_MS;
-      const drawn = () => whenDocumentDrawn(editorDocument(), editorDocument, drawnBy - Date.now());
+      const drawn = () => whenDocumentDrawn(editorDocument(), editorDocument);
       if (!(await drawn())) throw new Error(NOT_DRAWN);
 
       // The outline of faked bold is drawn from the font's contours once they

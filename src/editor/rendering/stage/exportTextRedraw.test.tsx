@@ -113,6 +113,32 @@ describe('withTextDrawnAt', () => {
     expect(ticker.start).not.toHaveBeenCalled();
   });
 
+  // B48: Export > PNG, then Copy to clipboard during its round trip. The
+  // second starts as the first puts its text back, here at a resolution of
+  // its own, and finds the ticker already stopped.
+  it('draws no frame until the last of two overlapping exports has put its text back', async () => {
+    const { container } = render(<PixiTextContent item={item} zoom={1} devicePixelRatio={1.5} />);
+    const ticker = fakeTicker();
+    const renderer = fakeRenderer().renderer;
+    const seen: Array<{ resolutions: number[]; ticking: boolean }> = [];
+    const see = () => void seen.push({ resolutions: resolutions(container), ticking: ticker.started });
+    let second: Promise<void> | undefined;
+
+    await withTextDrawnAt(renderer, new Container(), ticker, 1, () => {
+      see();
+      second = Promise.resolve().then(() => withTextDrawnAt(renderer, new Container(), ticker, 2, see));
+    });
+    await second;
+
+    // Each file drawn at its own resolution, with no frame drawn meanwhile.
+    expect(seen).toEqual([
+      { resolutions: [1], ticking: false },
+      { resolutions: [2], ticking: false },
+    ]);
+    expect(ticker.started).toBe(true);
+    expect(resolutions(container)).toEqual([1.5]);
+  });
+
   it('puts the text back when the extract fails', async () => {
     const { container } = render(<PixiTextContent item={item} zoom={1} devicePixelRatio={1.5} />);
     const { renderer, render: drawn } = fakeRenderer();

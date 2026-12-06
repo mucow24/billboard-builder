@@ -18,6 +18,8 @@ import { extractStraightAlphaCanvas } from '../straightAlphaExtract';
 import { getMaxTextureSize } from '../../../geometry/rasterCaps';
 import type { BBTestApi } from './canvasTestApi';
 import { fontOutlinesSettled } from '../../../text/fontOutlines';
+import { whenDocumentDrawn } from '../drawnDocument';
+import { useEditorStore } from '../../../state/store';
 
 /** An area of the canvas, in canvas px. */
 export interface CaptureRect {
@@ -95,8 +97,13 @@ export function useExportCapture({ enabled, appRef, exportContainerRef }: UseExp
         return dataUrl;
       },
       async screen() {
-        // As an export does: faked bold's outlines read from the font first.
-        await fontOutlinesSettled();
+        // As an export does: the scene drawn with the document, then faked
+        // bold's outlines read from the font and drawn too (B47, B51).
+        const editorDocument = () => useEditorStore.getState().editor.document;
+        const drawn = () => whenDocumentDrawn(editorDocument(), editorDocument);
+        if (!(await drawn()) || ((await fontOutlinesSettled()) && !(await drawn()))) {
+          throw new Error('proof kit: the scene has not drawn the document');
+        }
         const app = appRef.current?.getApplication();
         if (!app?.renderer) throw new Error('proof kit: the renderer is not ready');
         // The whole stage, as it stands on the screen, into a texture of the
