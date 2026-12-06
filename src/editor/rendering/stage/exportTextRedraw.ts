@@ -6,6 +6,7 @@
 import { CanvasPool, RenderTexture, TexturePool, type Container, type Renderer, type Texture, type Ticker } from 'pixi.js';
 
 import { holdTextPictures, showTextLayers } from './items/combinedTextPicture';
+import { leavingNoRenderGroup } from './leavingNoRenderGroup';
 import {
   TEXT_REDRAW_DEADLINE_MS,
   setExportTextResolution,
@@ -94,9 +95,10 @@ let lastExport: Promise<unknown> = Promise.resolve();
  * Putting back: the screen's resolution again, the screen's text drawn once
  * at it (`renderer.render` into a texture of one texel, the one picture of
  * each text below 100% left alone: its layers are drawn, not it), so the next
- * frame shows what the screen showed before and finds nothing changed; then
- * what the pools gained is freed. A text not back in time is left to the next
- * frame, which draws it at the screen's resolution anyway.
+ * frame shows what the screen showed before and finds no text to draw again;
+ * then what the pools gained is freed. A text not back in time is left to the
+ * next frame, which draws it at the screen's resolution anyway. The container
+ * is left no render group for having been drawn (`leavingNoRenderGroup`).
  *
  * `ticker`, the application's, is stopped from before the text is drawn for
  * the export until it is back (review 1 of #289, finding 1): each change of
@@ -153,7 +155,7 @@ async function drawTextAt<T>(
     const scratch = RenderTexture.create({ width: 1, height: 1 });
     const hideLayers = showTextLayers();
     try {
-      renderer.render({ container, target: scratch });
+      leavingNoRenderGroup(container, () => renderer.render({ container, target: scratch }));
     } finally {
       hideLayers();
       scratch.destroy(true);

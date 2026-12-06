@@ -1,9 +1,14 @@
 import type { ApplicationRef } from '@pixi/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render } from '@testing-library/react';
+import { Container, RendererType } from 'pixi.js';
+import { createElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createTextItem } from '../../document/documentDefaults';
 import { useEditorStore } from '../../state/store';
 import { DOCUMENT_DRAWN_WAIT_MS, noteDrawnDocument } from './drawnDocument';
 import { beginImageLoad } from './items/pendingImages';
+import { PixiTextContent } from './items/PixiTextContent';
 import { createStageHandle } from './stageHandle';
 
 /**
@@ -45,7 +50,38 @@ function startedHandle() {
   return createStageHandle({ current: app }, { current: null });
 }
 
-function exportOf(handle: ReturnType<typeof createStageHandle>) {
+/**
+ * A renderer that does to what it is asked to draw what Pixi's does
+ * (`AbstractRenderer.render`): makes it a render group, and leaves it one.
+ */
+function pixiLikeRenderer() {
+  const render = vi.fn(({ container }: { container: Container }) => container.enableRenderGroup());
+  const pixels = vi.fn(({ target }: { target: Container }) => {
+    target.enableRenderGroup();
+    return { pixels: new Uint8ClampedArray(4), width: 1, height: 1 };
+  });
+  return { type: RendererType.WEBGL, resolution: 1, render, extract: { pixels } };
+}
+
+/**
+ * A handle on a stage as the scene builds it: the stage, a render group as
+ * Pixi's own is from its first frame, the viewport in it, and in that the
+ * export container, which is none.
+ */
+function sceneHandle(renderer = pixiLikeRenderer()) {
+  const stage = new Container();
+  stage.enableRenderGroup();
+  const exportContainer = stage.addChild(new Container()).addChild(new Container());
+  const ticker = {
+    started: true,
+    stop: () => void (ticker.started = false),
+    start: () => void (ticker.started = true),
+  };
+  const app = { getApplication: () => ({ renderer, ticker, stage }), getCanvas: () => null } as unknown as ApplicationRef;
+  return { handle: createStageHandle({ current: app }, { current: exportContainer }), exportContainer, renderer };
+}
+
+function exportOf(handle: ReturnType<typeof createStageHandle>, { screenText = false } = {}) {
   let settled = false;
   const exporting = handle
     .exportToDataURL({
@@ -56,7 +92,7 @@ function exportOf(handle: ReturnType<typeof createStageHandle>) {
       pixelRatio: 1,
       mimeType: 'image/png',
       afterChange: false,
-      screenText: false,
+      screenText,
     })
     .finally(() => {
       settled = true;
@@ -162,5 +198,71 @@ describe('createStageHandle', () => {
     expect(settled()).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     await refused;
+  });
+
+  // B67: Pixi makes a render group of whatever it is asked to draw, and leaves
+  // it one. The screen draws a render group another way (its transform applied
+  // by the GPU, not worked into the vertices), which a software renderer shows:
+  // the edges of text a level or two off from the first export on.
+  describe('the export container after an export (B67)', () => {
+    // React schedules a text's renders as in the browser, and the export waits
+    // for them itself (`exportTextRedraw.test.tsx`).
+    const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    let wasActEnvironment: boolean | undefined;
+    beforeEach(() => {
+      wasActEnvironment = actEnvironment.IS_REACT_ACT_ENVIRONMENT;
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
+      vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,FILE');
+      noteDrawnDocument(editorDocument());
+    });
+    afterEach(() => {
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = wasActEnvironment;
+      vi.restoreAllMocks();
+    });
+
+    it('is no render group, the file drawn from the text the screen shows', async () => {
+      const { handle, exportContainer, renderer } = sceneHandle();
+
+      expect(await exportOf(handle, { screenText: true }).exporting).toBe('data:image/png;base64,FILE');
+
+      expect(renderer.extract.pixels).toHaveBeenCalledTimes(1);
+      expect(exportContainer.isRenderGroup).toBe(false);
+    });
+
+    it('is no render group, its text drawn again for the file and back for the screen', async () => {
+      // A text the screen draws at 1.5, which the file wants at 1.
+      const item = createTextItem({ text: 'Hello', fontFamily: 'Content Sans', fill: '#112233' });
+      render(createElement(PixiTextContent, { item, zoom: 1, devicePixelRatio: 1.5 }));
+      const { handle, exportContainer, renderer } = sceneHandle();
+
+      expect(await exportOf(handle).exporting).toBe('data:image/png;base64,FILE');
+
+      // The put-back draws the container once more, after the file was read.
+      expect(renderer.render).toHaveBeenCalledTimes(1);
+      expect(renderer.render.mock.calls[0][0].container).toBe(exportContainer);
+      expect(exportContainer.isRenderGroup).toBe(false);
+    });
+
+    it('is no render group when the canvas could not be read', async () => {
+      const renderer = pixiLikeRenderer();
+      renderer.extract.pixels.mockImplementationOnce(({ target }) => {
+        target.enableRenderGroup();
+        throw new Error('The graphics context was lost.');
+      });
+      const { handle, exportContainer } = sceneHandle(renderer);
+
+      await expect(exportOf(handle, { screenText: true }).exporting).rejects.toThrow('The graphics context was lost.');
+
+      expect(exportContainer.isRenderGroup).toBe(false);
+    });
+
+    it('is the render group it was before', async () => {
+      const { handle, exportContainer } = sceneHandle();
+      exportContainer.enableRenderGroup();
+
+      await exportOf(handle, { screenText: true }).exporting;
+
+      expect(exportContainer.isRenderGroup).toBe(true);
+    });
   });
 });

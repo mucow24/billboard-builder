@@ -1,5 +1,6 @@
 # CI runs the local gate's script without its e2e step. Do not add e2e here:
-# see "Why e2e does not run in GitHub CI" in CLAUDE.md.
+# the browser tests have a workflow of their own, e2e.yml. See "E2E on GitHub"
+# in CLAUDE.md.
 name: CI
 
 on:

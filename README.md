@@ -143,7 +143,7 @@ npm run e2e:headed    # run with visible browser
 
 E2E tests use Playwright against a production build served locally. Each run builds the checkout it is started from and serves it on a free port chosen by the operating system, so runs in several checkouts never share a server. Browser runs still go one at a time on a machine, through the queue in `scripts/e2eQueue.mjs` (see `CLAUDE.md`).
 
-GitHub CI does not run them: its runners have no usable GPU for the WebGL canvas, so e2e runs only in the local gate, `npm run preflight` (see "Why e2e does not run in GitHub CI" in `CLAUDE.md`).
+The run a pull request needs is the local gate's, `npm run preflight`, which draws the WebGL canvas with the machine's GPU. GitHub runs the suite too, on Windows runners that draw with a software renderer, as a check that is not required (see "E2E on GitHub" in `CLAUDE.md`).
 
 ## Architecture
 

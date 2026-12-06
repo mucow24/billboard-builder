@@ -8,6 +8,7 @@ import { configureZoomScaledFilters } from './filters/zoomScaledFilters';
 import type { StageHandle } from '../interaction/stageTypes';
 import { extractStraightAlphaCanvas } from './straightAlphaExtract';
 import { exportTextResolutionFor, withTextDrawnAt } from './exportTextRedraw';
+import { leavingNoRenderGroup } from './leavingNoRenderGroup';
 import { whenDocumentDrawn } from './drawnDocument';
 import { useEditorStore } from '../../state/store';
 
@@ -98,16 +99,19 @@ export function createStageHandle(
       // screen they cover only what is in view. Nothing is drawn to the screen
       // in between. Text is drawn from its own layers, not the one picture
       // of them the screen shows below 100% (B26): a file is the same at every zoom.
+      // And the container is left no render group (B67).
       const extract = () => {
         const restoreViewport = neutralizeAncestorTransforms(exportContainer);
         configureZoomScaledFilters(exportContainer, 1, pixelRatio, 'export');
         const restoreTextPictures = showTextLayers();
         try {
-          const canvas = extractStraightAlphaCanvas(app.renderer, {
-            target: exportContainer,
-            frame: new Rectangle(x, y, contentWidth, contentHeight),
-            resolution: pixelRatio,
-          });
+          const canvas = leavingNoRenderGroup(exportContainer, () =>
+            extractStraightAlphaCanvas(app.renderer, {
+              target: exportContainer,
+              frame: new Rectangle(x, y, contentWidth, contentHeight),
+              resolution: pixelRatio,
+            }),
+          );
 
           return canvas.toDataURL(mimeType);
         } finally {

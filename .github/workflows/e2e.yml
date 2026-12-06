@@ -1,0 +1,144 @@
+# The browser tests on GitHub's Windows runners, drawn by Windows' software
+# renderer (the runners have no GPU). Not a required check: `preflight`, the
+# local gate, is. See "E2E on GitHub" in CLAUDE.md.
+#
+# One worker a runner, in 16 jobs: with more workers a runner the software
+# renderer has too few cores, and tests time out.
+name: E2E
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+# No `concurrency` here, on purpose: every push gets a whole run. A run stopped
+# for a newer push would leave its commit with a failed `e2e` (see that job).
+
+jobs:
+  # The fonts are in Git LFS. One download for the whole run, and none while
+  # the cache holds them: the test jobs take them as an artifact.
+  fonts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4 # pointers only
+
+      - name: List the Git LFS objects
+        run: git lfs ls-files --long | cut -d ' ' -f1 | sort > .lfs-assets-id
+
+      - uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-${{ hashFiles('.lfs-assets-id') }}
+
+      - name: Fetch the fonts
+        run: |
+          git lfs install --local
+          git lfs pull
+          pointers=$(grep -rIl '^version https://git-lfs' src/assets/fonts || true)
+          if [ -n "$pointers" ]; then
+            echo "::error::Git LFS pointer files left in src/assets/fonts"
+            echo "$pointers" | sed -n '1,3p'
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fonts
+          path: src/assets/fonts
+          retention-days: 1
+
+  shard:
+    name: shard ${{ matrix.shard }}
+    needs: fonts
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    env:
+      BB_E2E_RENDERER: software
+      BB_E2E_WORKERS: '1'
+    steps:
+      - uses: actions/checkout@v4 # no Git LFS: the fonts come from the artifact
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: fonts
+          path: src/assets/fonts
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json # engines.node
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install chromium
+
+      # node, not `npm run e2e --`: PowerShell takes the `--` for itself. The
+      # global timeout ends a run that hangs while it can still write its report.
+      - name: Run the shard
+        run: node scripts/run-e2e.mjs --forbid-only --shard=${{ matrix.shard }}/16 --global-timeout=1200000
+
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: node scripts/e2e-summary.mjs test-results/e2e-report.json
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: report-${{ matrix.shard }}
+          path: |
+            test-results/e2e-report.json
+            test-results/e2e-server.log
+          if-no-files-found: error
+          retention-days: 7
+
+      # Traces, screenshots and error contexts of the tests that failed.
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: failures-${{ matrix.shard }}
+          path: |
+            test-results/
+            !test-results/e2e-report.json
+            !test-results/e2e-server.log
+          retention-days: 7
+
+  # The one result of the run, and the one check to require: every shard
+  # passed. Its summary is the 16 reports as one.
+  #
+  # always(): it runs whatever became of the shards, a cancelled run included,
+  # and fails unless they all passed. Left to be skipped, it would count as
+  # passed wherever it is a required check: GitHub reads a skipped job so.
+  e2e:
+    needs: shard
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json # engines.node
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: report-*
+          path: reports
+
+      - name: Summary
+        run: node scripts/e2e-summary.mjs --shards 16 reports/report-*/e2e-report.json
+
+      - name: Every shard passed
+        if: ${{ always() && needs.shard.result != 'success' }}
+        run: |
+          echo "::error::The shards ended as: ${{ needs.shard.result }}"
+          exit 1

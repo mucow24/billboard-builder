@@ -23,11 +23,14 @@ const args = process.argv.slice(2);
 // Run the suite below normal priority. Every process started from here
 // (Playwright, its workers, the build, the server, the browsers) inherits
 // it, so the tests still use every idle core but give way to whatever the
-// person at the machine is doing.
-try {
-  setPriority(constants.priority.PRIORITY_BELOW_NORMAL);
-} catch {
-  // Not allowed here; run at the inherited priority.
+// person at the machine is doing. Nobody is at a GitHub runner (it sets CI):
+// there the suite keeps the priority it was started with.
+if (!process.env.CI) {
+  try {
+    setPriority(constants.priority.PRIORITY_BELOW_NORMAL);
+  } catch {
+    // Not allowed here; run at the inherited priority.
+  }
 }
 
 // An async spawn, not execFileSync: the queue's heartbeat timer has to keep
