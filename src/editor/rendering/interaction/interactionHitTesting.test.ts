@@ -379,17 +379,39 @@ describe('getSelectionCycleTargetAtPoint', () => {
     expect(getSelectionCycleTargetAtPoint(renderablesFor(nodes, selection), selection, overlap, 1)).toBe('bottom');
   });
 
-  it('treats an undrilled group as a single stop', () => {
+  it('stops on a group, then on each of its items under the point, before the item below the group', () => {
     const group = { ...createGroupNode([rect('child-a', 50, 50, 200), rect('child-b', 100, 100, 100)]), id: 'group' };
-    const nodes = [rect('bottom', 0, 0, 300), group];
+    const nodes = [rect('bottom', 0, 0, 300), group, rect('top', 120, 120, 60)];
 
-    expect(cycle(nodes, overlap, 4, [])).toEqual(['group', 'bottom', 'group', 'bottom']);
+    expect(cycle(nodes, overlap, 6, [])).toEqual(['top', 'group', 'child-b', 'child-a', 'bottom', 'top']);
   });
 
-  it('cycles sibling items once a group has been drilled into', () => {
+  it('skips the items of a group that are not under the point', () => {
+    const group = { ...createGroupNode([rect('under', 100, 100, 100), rect('aside', 600, 600, 100)]), id: 'group' };
+    const nodes = [rect('bottom', 0, 0, 300), group, rect('top', 120, 120, 60)];
+
+    expect(cycle(nodes, overlap, 5, [])).toEqual(['top', 'group', 'under', 'bottom', 'top']);
+  });
+
+  it('stops on every group around an item, outermost first', () => {
+    const inner = { ...createGroupNode([rect('leaf', 100, 100, 100)]), id: 'inner' };
+    const outer = { ...createGroupNode([rect('sibling', 50, 50, 200), inner]), id: 'outer' };
+    const nodes = [rect('bottom', 0, 0, 300), outer];
+
+    expect(cycle(nodes, overlap, 6, [])).toEqual(['outer', 'inner', 'leaf', 'sibling', 'bottom', 'outer']);
+  });
+
+  it('carries on from an item selected inside a group, and comes back to the group', () => {
     const group = { ...createGroupNode([rect('child-a', 50, 50, 200), rect('child-b', 100, 100, 100)]), id: 'group' };
     const nodes = [rect('bottom', 0, 0, 300), group];
 
-    expect(cycle(nodes, overlap, 4, ['child-b'])).toEqual(['child-a', 'bottom', 'group', 'bottom']);
+    expect(cycle(nodes, overlap, 4, ['child-b'])).toEqual(['child-a', 'bottom', 'group', 'child-b']);
+  });
+
+  it('starts on the item a plain click would select when an item of the group is selected elsewhere', () => {
+    const group = { ...createGroupNode([rect('under', 100, 100, 100), rect('aside', 600, 600, 100)]), id: 'group' };
+    const nodes = [rect('bottom', 0, 0, 300), group];
+
+    expect(cycle(nodes, overlap, 3, ['aside'])).toEqual(['under', 'bottom', 'group']);
   });
 });

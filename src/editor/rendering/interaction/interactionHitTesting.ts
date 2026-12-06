@@ -192,15 +192,18 @@ export function resolveCoveredSelectionPress(
  * Resolve an alt-click at `point` to the node it should select, or `null`
  * when nothing is under the point.
  *
- * The items under the point form a stack, top-most first. Each one stands for
- * the node a click on it addresses: the selected node it belongs to, otherwise
- * its selectable node (so a group is one stop unless it has been drilled into).
+ * The items under the point form a stack, top-most first. An item outside any
+ * group is one stop. An item in a group is reached through the group: the
+ * group is a stop, then each of its items under the point, top-most first (a
+ * group inside a group is a stop on the way down, in the same way). So with C
+ * over a group of B and D over A, and D not under the point, the stops are C,
+ * the group, B, A.
  *
- * - Nothing in the stack selected: pick what a plain click would pick, the
- *   top-most unlocked item, falling back to the top-most item when every item
- *   under the point is locked.
- * - Something in the stack selected: step to the stop below the deepest
- *   selected one, wrapping back to the top.
+ * - No stop selected: pick what a plain click would pick, the selectable node
+ *   of the top-most unlocked item, falling back to the top-most item when
+ *   every item under the point is locked.
+ * - A stop selected: step to the stop after the last selected one, wrapping
+ *   back to the top.
  */
 export function getSelectionCycleTargetAtPoint(
   renderedItems: RenderableCanvasItem[],
@@ -213,23 +216,21 @@ export function getSelectionCycleTargetAtPoint(
     return null;
   }
 
-  const selectedIds = new Set(selectedNodeIds);
-  const resolveStop = (item: RenderableCanvasItem) => {
-    const selectedNodeId = getSelectedNodeIdOfItem(item, selectedIds);
-    return { nodeId: selectedNodeId ?? item.selectableNodeId, selected: selectedNodeId !== null };
-  };
-
-  const stops: Array<{ nodeId: string; selected: boolean }> = [];
+  // A group's items are contiguous in the stack, so first sight of each node
+  // gives the order: a group, what is in it, then what is below it.
+  const stops: string[] = [];
   for (const hit of hits) {
-    const stop = resolveStop(hit);
-    if (!stops.some((entry) => entry.nodeId === stop.nodeId)) {
-      stops.push(stop);
+    for (const nodeId of [...hit.groupPath, hit.id]) {
+      if (!stops.includes(nodeId)) {
+        stops.push(nodeId);
+      }
     }
   }
 
-  const deepestSelectedIndex = stops.map((stop) => stop.selected).lastIndexOf(true);
-  if (deepestSelectedIndex === -1) {
-    return resolveStop(hits.find((item) => !item.locked) ?? hits[0]).nodeId;
+  const selectedIds = new Set(selectedNodeIds);
+  const lastSelectedIndex = stops.map((nodeId) => selectedIds.has(nodeId)).lastIndexOf(true);
+  if (lastSelectedIndex === -1) {
+    return (hits.find((item) => !item.locked) ?? hits[0]).selectableNodeId;
   }
-  return stops[(deepestSelectedIndex + 1) % stops.length].nodeId;
+  return stops[(lastSelectedIndex + 1) % stops.length];
 }
