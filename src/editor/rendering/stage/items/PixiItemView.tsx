@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { AlphaFilter, Rectangle } from 'pixi.js';
 import type { FederatedPointerEvent, Filter } from 'pixi.js';
 
@@ -24,6 +24,11 @@ import { requestFrame, useFrameFor } from '../drawOnChange';
 import { ellipseArcHitTest } from '../../../geometry/ellipseArcGeometry';
 import { openChainHitPad } from '../../interaction/interactionHitTesting';
 import { polygonHitTest } from './itemHitArea';
+import { textItemHitTest } from '../../interaction/textHitArea';
+import { canvasTextMeasure } from '../../../text/canvasTextMeasurer';
+import { subscribeToFonts } from '../../../fonts/fontRegistry';
+import { getTextFontRegistrationCount, mayUseEmojiFallback } from '../../../fonts/emojiFallback';
+import { usesBold } from '../../../document/boldWeight';
 import { buildImageAdjustmentFilters } from './imageAdjustmentFilters';
 import { PixiGeneratorContent } from './PixiGeneratorContent';
 import { PixiImageContent } from './PixiImageContent';
@@ -270,6 +275,19 @@ export const PixiItemView = memo(function PixiItemView({
     };
   }, [item, openChainPad, renderBox.width, renderBox.height]);
 
+  // A text is hit on its box and on the lines it draws outside it, measured
+  // anew once a font comes in (a line's width changes with its font).
+  const fontRegistrations = useSyncExternalStore(subscribeToFonts, () =>
+    item.kind === 'text'
+      ? getTextFontRegistrationCount(item.fontFamily, usesBold(item), mayUseEmojiFallback(item.text))
+      : 0,
+  );
+  const textHitArea = useMemo(
+    () => (item.kind === 'text' ? { contains: textItemHitTest(item, canvasTextMeasure()) } : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fontRegistrations: the same item measures differently once its fonts are in.
+    [item, fontRegistrations],
+  );
+
   // Generators render a full-canvas pattern at origin (different layout from other items).
   if (item.kind === 'generator') {
     return (
@@ -330,7 +348,7 @@ export const PixiItemView = memo(function PixiItemView({
       filters={imageBroken ? undefined : filters}
       pivot={ZERO_PIVOT}
       eventMode={eventMode}
-      hitArea={polygonHitArea ?? shapeHitArea}
+      hitArea={polygonHitArea ?? textHitArea ?? shapeHitArea}
       onMouseDown={handleMouseDown}
       onMouseOver={handleMouseOver}
       onMouseMove={handleMouseOver}
