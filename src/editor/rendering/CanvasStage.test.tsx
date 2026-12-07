@@ -174,7 +174,7 @@ describe('CanvasStage viewport controls', () => {
     expect(window.__BB_TEST__?.point).toBeUndefined();
   });
 
-  // The gesture machine's effects (4.5, step 6): `run`, one switch onto the
+  // The gesture machine's effects: `run`, one switch onto the
   // store's and the viewport's own actions.
   it("runs each gesture effect as the store's or the viewport's action", async () => {
     const first = createRectangleItem({ id: 'first', x: 0, y: 0, width: 10, height: 10 });
@@ -218,7 +218,7 @@ describe('CanvasStage viewport controls', () => {
     expect((await viewport()).zoom).toBeGreaterThan(zoomAfterStep);
   });
 
-  // Guides live in the gesture machine's state (4.5, step 5): the stage
+  // Guides live in the gesture machine's state: the stage
   // shows the view's, which the harness counts.
   it("shows the view's guides", async () => {
     mockInteractionSession.view = { ...idleView(), guides: [{ orientation: 'vertical', position: 500 }] };

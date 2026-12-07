@@ -33,8 +33,7 @@
  *    only an element or a state class (`.properties-panel label`) are not
  *    constrained.
  *
- * 4. A colour literal occurs once (decision 21 of
- *    docs/reviews/plan-to-a-2026-12-03.md). A colour used a second time is a
+ * 4. A colour literal occurs once. A colour used a second time is a
  *    token: a custom property of src/styles/tokens.css whose value is that
  *    literal, used through var(). A literal equal to a token's colour is
  *    reported too, and so are two tokens of one colour. Colours are compared

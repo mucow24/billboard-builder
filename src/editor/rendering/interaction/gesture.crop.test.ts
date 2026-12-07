@@ -33,7 +33,7 @@ import { getShapeHandlePoints } from './solvers';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 import { getItemAABB } from './selectionGeometry';
 
-// The gesture machine's rows for crop mode and its drags (E8b).
+// The gesture machine's rows for crop mode and its drags.
 
 const CTRL: Modifiers = { ...NO_MODIFIERS, ctrl: true };
 
@@ -220,9 +220,7 @@ describe('step: crop mode entered by an image\'s double-click', () => {
 });
 
 // ---------------------------------------------------------------------------
-// E9, ported from the hook test: each title is the old test's, H62, H63, H66,
-// H67, H69 and H103 of the E9 ledger in docs/reviews/progress/pr-13b.md. The
-// old tests entered crop mode by the item's double-click and pressed the crop
+// Ported from the hook test: each title is the old test's. The old tests entered crop mode by the item's double-click and pressed the crop
 // overlay without a native event.
 
 const overlayPress: PressInput = { button: 0, mods: NO_MODIFIERS, timeMs: 0, serial: 0 };

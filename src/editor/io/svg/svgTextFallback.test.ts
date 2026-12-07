@@ -125,7 +125,7 @@ describe('svgText with the emoji fallback', () => {
     ]);
   });
 
-  // Decision 13: it drew the item font's missing-glyph box before.
+  // Refused: it drew the item font's missing-glyph box before.
   it('refuses a character the item font lacks when there is no fallback', () => {
     expect(pathElements(exportText({ ...left, text: `Hi ${SMILE}` }, { fallback: null }))).toEqual([]);
     expect(pathElements(exportText({ ...left, text: 'Hi' }, { fallback: null }))).toHaveLength(1);
@@ -165,7 +165,7 @@ describe('svgText with the emoji fallback', () => {
 
   // A with an enclosing circle: the fallback has the circle but not the A, so
   // the grapheme stays in the item font, which lacks the circle. The canvas
-  // takes it from a font of the system; the export refuses it (decision 13).
+  // takes it from a font of the system; the export refuses it.
   it('refuses a grapheme that neither the item font nor the fallback has whole', () => {
     expect(pathElements(exportText({ ...left, text: `A${ENCLOSING_CIRCLE} A` }))).toEqual([]);
   });

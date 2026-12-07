@@ -19,7 +19,7 @@ import { useEscapeStack } from '../editor/ui/popover/useEscapeStack';
 // when its first popover opens. Either way the popover takes the first Escape
 // and crop mode stays; the second Escape leaves crop mode (decided by Mike,
 // 2026-12-04). Before that decision, straight after entering crop mode, the
-// first Escape ended crop mode and left the popover open; before E8b, after a
+// first Escape ended crop mode and left the popover open; before the gesture machine took crop mode, after a
 // document change, it closed the popover and ended crop mode too.
 
 const stageRef: RefObject<StageHandle | null> = { current: null };
@@ -138,7 +138,8 @@ describe('Escape in crop mode with a popover open', () => {
     act(() => {
       hook.result.current.openPopover();
     });
-    // A document change (a crop drag writes one) moved crop's listener behind the popover's before E8b.
+    // A document change (a crop drag writes one) moved crop's listener behind
+    // the popover's before the gesture machine took crop mode.
     act(() => {
       useEditorStore.getState().dispatch({ type: 'update_node', itemId: 'other', changes: { x: 610 } });
     });
@@ -158,8 +159,8 @@ describe('Escape in crop mode with a popover open', () => {
     expect(hook.result.current.interaction.view.cropMode?.itemId).toBe('picture');
   });
 
-  // Declared difference of E8b: before it, an Escape in the task that entered
-  // crop mode found no listener yet (PR 10's C5 row).
+  // Since the gesture machine took crop mode: before, an Escape in the task
+  // that entered crop mode found no listener yet.
   it('with nothing open, hears an Escape in the same task as the event that entered crop mode', () => {
     const { result } = renderHook(() => useCropAndPopover(false));
     const point = { x: 50, y: 50 };

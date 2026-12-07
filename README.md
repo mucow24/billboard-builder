@@ -174,7 +174,7 @@ src/
   test/                 # Test utilities and setup
 e2e/                    # Playwright E2E tests
 scripts/                # Helper scripts (preflight gate, E2E runner)
-docs/                   # Design decisions (document model, rendering, SVG export, library), interaction test coverage matrix, the proof kit, spike reports; dated reviews in reviews/
+docs/                   # Design decisions (document model, rendering, SVG export, library), interaction test coverage matrix, the proof kit; the bug list and the latest report card in reviews/
 ```
 
 ## Keyboard Shortcuts

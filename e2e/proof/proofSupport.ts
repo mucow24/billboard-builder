@@ -92,7 +92,7 @@ export const SCREEN_VIEWS: Readonly<Record<'render-reference' | 'text-matrix', r
     // multisampled too and flickers on its own, by 1 level at fit and up to
     // 52 at 25%. It happens only with the canvas's multisampling on and only
     // on the NVIDIA card through D3D11, which the proof kit forces; on the
-    // Intel GPU nothing changes (docs/reviews/b6-shimmer-measurement.md). The
+    // Intel GPU nothing changes (B6). The
     // export at BELOW_ONE_PIXEL_RATIO and the text matrix's views cover below
     // 1:1.
     //

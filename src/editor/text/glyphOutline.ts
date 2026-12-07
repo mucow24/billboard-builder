@@ -15,8 +15,8 @@ type FontUnitOutline = readonly { type: string; values: number[] }[];
 
 /**
  * Parse font bytes, a TrueType or OpenType file (not WOFF: see `woff`), into an
- * {@link OutlineFont}, with HarfBuzz: the one font parser at run time (plan step
- * A11, which opentype.js left). The font is used purely as a SHAPE source:
+ * {@link OutlineFont}, with HarfBuzz: the one font parser at run time
+ * (opentype.js left it). The font is used purely as a SHAPE source:
  * `glyphPath` returns a glyph contour placed at the caller's pen position;
  * advances and kerning come from canvas measurement upstream. `substitutions`
  * tells which glyphs the canvas draws in place of the characters' own, from the
@@ -26,7 +26,7 @@ type FontUnitOutline = readonly { type: string; values: number[] }[];
  * the browsers do (B17), and reads every glyph's bearing (opentype.js 2.0.0 did
  * not: issue 546). Measured before the switch, over every glyph of the 209
  * bundled files, its contours were opentype.js's but for float rounding of at
- * most 6.1e-5 font units (docs/reviews/a11-contour-equality.md).
+ * most 6.1e-5 font units.
  *
  * HarfBuzz gets the file once, here, and keeps it for as long as the parsed font
  * is kept: its memory does not shrink, so callers must not parse a file per

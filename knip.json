@@ -1,5 +1,5 @@
 {
-  // The dead-code check (step 2.5 of docs/reviews/plan-to-a-2026-12-03.md).
+  // The dead-code check.
   // The gate runs `knip` (tests and e2e count as users) and
   // `knip --production` (they do not). The one exemption in source is a JSDoc
   // @internal tag on a seam a test truly needs; the entries and ignores below

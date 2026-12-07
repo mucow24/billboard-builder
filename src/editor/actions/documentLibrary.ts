@@ -211,7 +211,7 @@ async function storeInLibrary(
 
 /**
  * Asks the browser, once a session, to keep the site's storage rather than
- * clear it under pressure (plan decision 22), after the first library save
+ * clear it under pressure, after the first library save
  * that worked. Nothing of ours is shown: Chromium decides silently, Firefox
  * asks the user, who has just chosen to keep something. A browser without the
  * request, or one that turns it down, changes nothing.

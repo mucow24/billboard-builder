@@ -9,9 +9,9 @@ import { wrapText } from './textMeasurement';
 
 // Line breaking frozen as a corpus: 4,000 seeded texts, each with a box width
 // and a letter spacing, and the lines they break into. The lines were recorded
-// from `wrapText` while a comparison test (deleted in step A7, when the canvas
+// from `wrapText` while a comparison test (deleted when the canvas
 // began drawing text itself) showed it breaking these very texts as the canvas
-// then did, so they are the lines the canvas drew before A7. The corpus
+// then did, so they are the lines the canvas drew then. The corpus
 // outlives that comparison: it is the oracle for any rewrite of the breaker,
 // and existing documents keep their breaks.
 //

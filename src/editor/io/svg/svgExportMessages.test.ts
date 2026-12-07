@@ -79,7 +79,7 @@ describe('formatSvgExportWarnings', () => {
     );
   });
 
-  // Decision 13 of the plan to A: an SVG export that refuses a text says that
+  // An SVG export that refuses a text says that
   // PNG export still works, whatever the reason. A reason added to the type
   // fails to compile here until it is listed.
   it('says for every reason, alone or with others, that PNG export still works', () => {

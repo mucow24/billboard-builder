@@ -83,7 +83,7 @@ describe('ColorPickerControl', () => {
     expect(screen.getByLabelText('Fill hex')).toHaveValue('#33669980');
   });
 
-  // Fault 2 of step D4: the hex box's blur closed the panel wherever focus
+  // A fault found when the popovers were rebuilt: the hex box's blur closed the panel wherever focus
   // went, so a press on a slider or on the wheel after typing a hex closed it.
   it.each([
     ['hue slider', () => screen.getByLabelText('Fill hue')],
@@ -105,7 +105,7 @@ describe('ColorPickerControl', () => {
     },
   );
 
-  // Fault 3 of step D4: the portaled panel was not marked as the editor's
+  // A fault found when the popovers were rebuilt: the portaled panel was not marked as the editor's
   // own, so a key on the focused wheel reached the canvas shortcuts (Delete
   // deleted the selection, the arrows nudged it).
   it('keeps keys on the focused wheel from the canvas shortcuts', async () => {

@@ -9,9 +9,8 @@ import type { GestureContext, GestureEffect, PressTarget, StepResult } from './g
 import { NO_MODIFIERS } from './modifiers';
 
 // The gesture machine's rows for a press on an unselected item that covers
-// the selection (E9, ported from the hook test: each title is the old test's,
-// H79 to H90 of the E9 ledger in docs/reviews/progress/pr-13b.md; the loop
-// runs two titles over four cases, as the old one did).
+// the selection (ported from the hook test: each title is the old test's; the
+// loop runs two titles over four cases, as the old one did).
 
 const bottom = createRectangleItem({ id: 'bottom', x: 0, y: 0, width: 300, height: 300 });
 const top = createRectangleItem({ id: 'top', x: 100, y: 100, width: 100, height: 100 });

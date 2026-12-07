@@ -27,7 +27,7 @@ beforeEach(() => {
   registerBundled(EMOJI_FALLBACK_FAMILY, 'NotoEmoji-Regular.ttf');
 });
 
-// Decision 13 of the plan: what the export would draw wrongly, it refuses.
+// What the export would draw wrongly, it refuses.
 describe('SVG export refuses', () => {
   it('right-to-left text, which it would lay out mirrored', async () => {
     registerBundled('Rubik Vinyl', 'RubikVinyl-Regular.ttf');
