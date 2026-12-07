@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { Container, Rectangle } from 'pixi.js';
 
+import { requestFrame } from '../drawOnChange';
 import { FocusVeilFilter, type FocusVeilHole } from './focusVeilFilter';
 
 /** How long the veil takes to fade fully in or out. */
@@ -49,6 +50,8 @@ export function useFocusVeil({ active, canvasRect, layerRef, rendererReady, size
     const layer = attachedLayerRef.current;
     if (layer && !layer.destroyed) {
       layer.filterArea = new Rectangle(0, 0, size.width, size.height);
+      // Pixi records neither the hole nor the area: see `setProgress` below.
+      requestFrame();
     }
   }, [left, top, right, bottom, size.width, size.height]);
 
@@ -58,6 +61,10 @@ export function useFocusVeil({ active, canvasRect, layerRef, rendererReady, size
 
     const setProgress = (progress: number) => {
       progressRef.current = progress;
+      // Each step of the fade is a setting of the filter, which Pixi does not
+      // record (it records the filter put on and taken off): the stage is
+      // asked for the frame that shows it (`drawOnChange`).
+      requestFrame();
       if (progress <= 0) {
         if (layer.filters) layer.filters = null;
         attachedLayerRef.current = null;

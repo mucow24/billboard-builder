@@ -1,6 +1,7 @@
 import type { Container, Filter } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
 
+import { watchFrameRequests } from '../../../../test/frameRequests';
 import {
   configureZoomScaledFilter,
   configureZoomScaledFilters,
@@ -37,6 +38,19 @@ describe('configureZoomScaledFilter', () => {
 
   it('leaves a filter alone that was never registered', () => {
     expect(configureZoomScaledFilter(fakeFilter(), 2, 1)).toBe(false);
+  });
+
+  // Pixi does not record a filter's settings (`drawOnChange`).
+  it('asks the stage for the frame that shows the settings, and for none where it set nothing', () => {
+    const frameAsked = watchFrameRequests();
+    const filter = registerZoomScaledFilter(fakeFilter(), vi.fn());
+    expect(frameAsked()).toBe(false);
+
+    configureZoomScaledFilter(filter, 2, 1);
+    expect(frameAsked()).toBe(true);
+
+    configureZoomScaledFilter(fakeFilter(), 2, 1);
+    expect(frameAsked()).toBe(false);
   });
 });
 

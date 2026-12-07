@@ -5,6 +5,7 @@ import { getMaxTextureSize } from '../../../geometry/rasterCaps';
 import type { ImageCanvasItem } from '../../../document/documentTypes';
 import { getImageNodePresentation } from '../../../geometry/imagePresentation';
 import { getRenderBox } from '../../../geometry/renderBox';
+import { useFrameFor } from '../drawOnChange';
 import { buildImageAdjustmentFilters } from './imageAdjustmentFilters';
 import { imageTextureOf, useLoadedImage } from './imageStore';
 import { drawImagePlaceholder } from './imagePlaceholder';
@@ -95,6 +96,8 @@ export const PixiImageContent = memo(function PixiImageContent({
     for (const f of filters) f.resolution = filterResolution;
     return filters;
   }, [adjustmentsOnItem, item.adjustments, zoom, devicePixelRatio]);
+  // Pixi does not record one list of filters given in place of another.
+  useFrameFor(adjustmentFilters);
 
   const drawClipMask = useCallback(
     (g: Graphics) => {

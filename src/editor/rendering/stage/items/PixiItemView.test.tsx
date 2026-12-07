@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { watchFrameRequests } from '../../../../test/frameRequests';
 import { createDefaultProjectDocument, createImageItem, createTextItem } from '../../../document/documentDefaults';
 import { createGroupNode } from '../../../document/sceneGraph';
 import { buildRenderableCanvasItems } from '../../interaction/renderAdapter';
@@ -107,6 +108,29 @@ describe('PixiItemView of a broken image', () => {
     const props = containerProps(render(view(imageItem({ opacity: 0.4, blurRadius: 6 }))).container);
     expect(props.alpha).toBe(0.4);
     expect(props.filters).toHaveLength(1);
+  });
+});
+
+describe('PixiItemView of an item with filters', () => {
+  // Pixi records a first filter and the last one gone, not one list in place
+  // of another, nor a filter's settings (`drawOnChange`).
+  it('asks the stage for a frame when its filters are others or are set for another zoom, and for none when it only moves', () => {
+    setBroken(false);
+    const item = imageItem({ blurRadius: 6 });
+    const { container, rerender } = render(view(item));
+    const [blur] = containerProps(container).filters ?? [];
+    const frameAsked = watchFrameRequests();
+
+    rerender(view({ ...item, x: item.x + 10 }));
+    expect(containerProps(container).filters?.[0]).toBe(blur);
+    expect(frameAsked()).toBe(false);
+
+    rerender(view({ ...item, blurRadius: 12 }));
+    expect(containerProps(container).filters?.[0]).not.toBe(blur);
+    expect(frameAsked()).toBe(true);
+
+    rerender(view({ ...item, blurRadius: 12 }, 2));
+    expect(frameAsked()).toBe(true);
   });
 });
 

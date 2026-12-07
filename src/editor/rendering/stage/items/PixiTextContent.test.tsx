@@ -4,10 +4,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CanvasTextMetrics, type Texture } from 'pixi.js';
 
+import { watchFrameRequests } from '../../../../test/frameRequests';
 import { createTextItem } from '../../../document/documentDefaults';
 import { EMOJI_FALLBACK_FAMILY } from '../../../document/emojiFallbackFamily';
 import { addRegisteredFont } from '../../../fonts/fontRegistry';
 import type { TextCanvasItem } from '../../../document/documentTypes';
+import { TextPictureContent } from './combinedTextPicture';
 import { PixiTextContent } from './PixiTextContent';
 import { rasteriseRichTextShadow } from './richTextShadow';
 
@@ -162,6 +164,32 @@ describe('PixiTextContent', () => {
     expect(propsOf(container, 'pixitext')).toHaveLength(2);
     const opaque = render(show({ ...underlined, stroke: '#ff0000' })).container;
     expect(opaque.querySelectorAll('pixicontainer')).toHaveLength(0);
+  });
+
+  // Pixi does not record one list of filters given in place of another (`drawOnChange`).
+  it('asks the stage for a frame when the outline fades by another amount, and for none when the text only moves', () => {
+    const underlined = { ...item, text: 'gyp', underline: true, stroke: '#ff000080', strokeWidth: 4 };
+    const { rerender } = render(show(underlined));
+    const frameAsked = watchFrameRequests();
+    rerender(show({ ...underlined, x: underlined.x + 10 }));
+    expect(frameAsked()).toBe(false);
+
+    rerender(show({ ...underlined, stroke: '#ff0000c0' }));
+    expect(frameAsked()).toBe(true);
+  });
+
+  // Below 100% the text is shown as one picture, drawn again after a frame.
+  it('tells the picture of its layers that its content changed, and asks the stage for the frame', () => {
+    const content = { changed: false };
+    const inPicture = (shown: TextCanvasItem) => <TextPictureContent.Provider value={content}>{show(shown)}</TextPictureContent.Provider>;
+    const { rerender } = render(inPicture(item));
+    content.changed = false;
+    const frameAsked = watchFrameRequests();
+    rerender(inPicture({ ...item, x: item.x + 10 }));
+    expect([content.changed, frameAsked()]).toEqual([false, false]);
+
+    rerender(inPicture({ ...item, text: 'Hello again' }));
+    expect([content.changed, frameAsked()]).toEqual([true, true]);
   });
 
   // B25: a drag gives the item a new place on every step, which draws nothing

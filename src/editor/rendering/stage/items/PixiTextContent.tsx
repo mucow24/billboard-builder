@@ -25,7 +25,8 @@ import type { PixiTextLayer } from './pixiTextLayers';
 import { rasteriseRichTextShadow } from './richTextShadow';
 import type { RichTextShadowInput } from './richTextShadow';
 import { canvasTexture } from './canvasTexture';
-import { TextPictureContent } from './combinedTextPicture';
+import { markPictureContentChanged, TextPictureContent } from './combinedTextPicture';
+import { useFrameFor } from '../drawOnChange';
 import { useTextResolution } from './exportTextResolution';
 import {
   buildPixiGradient,
@@ -404,6 +405,8 @@ export const PixiTextContent = memo(function PixiTextContent({
     () => (fadedOutline === null ? null : [new AlphaFilter({ alpha: fadedOutline, resolution: 'inherit', antialias: 'inherit' })]),
     [fadedOutline],
   );
+  // Pixi does not record one list of filters given in place of another.
+  useFrameFor(outlineFade);
   const outlineStroke = stroke && outlineFade ? { ...stroke, alpha: 1 } : stroke;
   const outlineShapes = useVectorOutlineShapes(item, fontRegistrations);
   const fontsKey = `${fontRegistrations}:${document.fonts?.size ?? 0}`;
@@ -412,7 +415,7 @@ export const PixiTextContent = memo(function PixiTextContent({
   const pictureContent = useContext(TextPictureContent);
   const contentKey = textContentKey(item);
   useLayoutEffect(() => {
-    if (pictureContent) pictureContent.changed = true;
+    if (pictureContent) markPictureContentChanged(pictureContent);
   }, [pictureContent, contentKey, zoom, devicePixelRatio, fontsKey, outlineShapes]);
   const firstFill = layers.find((layer) => layer.key === 'fill' || layer.key.startsWith('fill:'));
   const vectorOutline =

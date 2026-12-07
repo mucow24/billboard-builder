@@ -22,6 +22,7 @@ import {
   type TextureSource,
 } from 'pixi.js';
 
+import { stageFramesOf } from '../drawOnChange';
 import { shownTextPictures } from '../items/combinedTextPicture';
 import { followTextCanvases } from '../items/textCanvasCount';
 
@@ -53,10 +54,22 @@ export interface TextureStats {
   pooledCanvasBytes: number;
 }
 
-/** One frame: when its tick began, and when the GPU had finished it (a 1x1 readPixels returned). */
+/**
+ * One tick of the stage's ticker: when it began, when it ended, and whether
+ * it drew a frame (the stage draws one only when something changed:
+ * `drawOnChange`). A tick that drew ends when the GPU had finished the frame
+ * (a 1x1 readPixels returned).
+ */
 export interface FrameTiming {
   start: number;
   end: number;
+  drawn: boolean;
+}
+
+/** The frames the stage has drawn to the screen, and whether it draws one at its next tick. */
+export interface StageFrameCount {
+  drawn: number;
+  due: boolean;
 }
 
 export interface CanvasLimitResult {
@@ -80,9 +93,17 @@ export interface RendererStatsApi {
    * 100% (B26): what an export must leave as it found it (B3).
    */
   textObjects(): { textResolutions: number[]; pictureTextures: number[] };
-  /** Starts recording frames; `stopFrames` stops and returns them. */
+  /** Starts recording the ticker's ticks, drawn or not; `stopFrames` stops and returns them. */
   startFrames(): void;
   stopFrames(): FrameTiming[];
+  /** The frames drawn so far, and whether one is due (`drawOnChange`). */
+  frames(): StageFrameCount;
+  /**
+   * Draws a frame now, due or not, and returns what `frames()` said just
+   * before. A frame that was not due shows what the screen showed already:
+   * if it does not, the stage missed a change (`e2e/support/drawnCanvas.ts`).
+   */
+  drawFrame(): StageFrameCount;
   /**
    * Draws `canvases` 2D canvases of `width` x `height` texels, all alive at
    * once (a text rasteriser's final canvas and its scratch canvases), uploads
@@ -402,20 +423,28 @@ export function useRendererStats({ appRef, rendererReady }: UseRendererStatsPara
   useEffect(() => {
     const app = appRef.current?.getApplication();
     if (!rendererReady || !app?.renderer) return undefined;
+    const stageFrames = stageFramesOf(app);
+    if (!stageFrames) throw new Error('rendererStats: the stage is not drawn on change (drawOnChange)');
+    const frameCount = (): StageFrameCount => ({ drawn: stageFrames.drawn, due: stageFrames.due() });
     let frames: FrameTiming[] | null = null;
     let start = 0;
+    let drawnAtStart = 0;
     const pixel = new Uint8Array(4);
-    // First in each tick, and last: after the render, a 1x1 read waits for
+    // First in each tick, and last: after a render, a 1x1 read waits for
     // the GPU to finish the frame.
     const onTickStart = () => {
       start = performance.now();
+      drawnAtStart = stageFrames.drawn;
     };
     const peak = createPeakTracker(app);
     const onTickEnd = () => {
       if (frames) {
-        const gl = glOf(app);
-        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-        frames.push({ start, end: performance.now() });
+        const drawn = stageFrames.drawn !== drawnAtStart;
+        if (drawn) {
+          const gl = glOf(app);
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        }
+        frames.push({ start, end: performance.now(), drawn });
       }
       peak.record();
     };
@@ -432,6 +461,12 @@ export function useRendererStats({ appRef, rendererReady }: UseRendererStatsPara
         const recorded = frames ?? [];
         frames = null;
         return recorded;
+      },
+      frames: frameCount,
+      drawFrame() {
+        const before = frameCount();
+        stageFrames.draw();
+        return before;
       },
       canvasLimit: (options) => canvasLimit(app, options),
       startPeak: () => peak.start(),
