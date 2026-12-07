@@ -33,7 +33,7 @@ Each directory of `src/editor` is a layer. Which may import which is one table, 
 - `rendering` and `ui` never import each other. `actions` never imports `rendering`: a rendering handle an action needs, such as the stage the PNG export draws from, is passed to it as an argument.
 - Nothing in `src/editor` imports `src/app`, `App.tsx` or `main.tsx`; only tests import `src/test`.
 - Inside `rendering`, `interaction` never imports `stage`. Only `stage` imports Pixi (`pixi.js`, `@pixi/react`, `pixi-filters`).
-- Imports that break the table are listed beside it, each with the step that removes it, and the lists may only shrink (`src/test/lintGuards.test.ts`).
+- Lint allows no exception to the table.
 
 ## State
 
@@ -87,7 +87,7 @@ Every canvas gesture, from a press to its commit, is one pure state machine. Wha
 - The sessions `step` drives: types in `interactionSession.ts`, then `createSession.ts`, `resolveSession.ts` and `commit.ts`; one item's geometry in `solvers.ts`, a selection's in `groupTransforms.ts` and `selectionFrame.ts`, new items in `createdItem.ts`, crop in `cropDrag.ts` and `imageCropGeometry.ts`, hits in `interactionHitTesting.ts`.
 - `interaction/stageView.ts`: `deriveStageView(scene, state)`, what the stage draws: the items with their previews, guides, crop mode, cursor and overlays. Items a gesture does not touch keep their identity.
 - `stage/viewport/`: zoom and pan arithmetic (`viewportMath.ts`), the wheel and Space (`useCanvasViewport.ts`).
-- `stage/testHarness/`: what e2e uses on `window.__BB_TEST__`: reads (`state()`, `.point()`), a synthetic pointer dispatcher (`canvasTestApi.ts`, wrapped by `e2e/support/canvas.ts`), the proof kit's capture and renderer stats (`SceneProbes.tsx`). Only the dev server, Vitest and the e2e build (`VITE_BB_TEST=1`) hold it (`scripts/check-bundle.mjs`). Production keeps one seam for it: `textCanvasCount.ts`.
+- `stage/testHarness/`: what e2e uses on `window.__BB_TEST__`: reads (`state()`, `.point()`), a synthetic pointer dispatcher (`canvasTestApi.ts`, wrapped by `e2e/support/canvas.ts`), the proof kit's capture and renderer stats (`SceneProbes.tsx`). Only the dev server, Vitest and the e2e build (`VITE_BB_TEST=1`) hold it (`scripts/check-bundle.mjs`).
 
 Rules:
 
