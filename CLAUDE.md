@@ -17,8 +17,8 @@ in a test title or marked as a gap, and every id in a test title is a row), lint
 dead-code check (knip, with and without tests: see "Dead code" in
 `ARCHITECTURE.md`), typecheck, unit/integration tests with coverage, and e2e
 tests. `scripts/preflight.mjs` is the only list of these steps:
-GitHub CI runs the same script with `--skip-e2e` (see "Why e2e does not run
-in GitHub CI" below). The e2e step passes `--forbid-only` to Playwright, so a
+GitHub CI runs the same script with `--skip-e2e` (see "E2E on GitHub"
+below). The e2e step passes `--forbid-only` to Playwright, so a
 committed `test.only` fails the gate; a focused run through `npm run e2e`
 still works.
 
@@ -32,8 +32,9 @@ checks that the tree is still clean and HEAD has not moved, and posts
 `failure` ("tree changed during the run") if either changed. A run that
 cannot post its status fails.
 
-- `main` requires two checks on a pull request's head, `quality` (GitHub
-  CI) and `preflight`, and requires the branch to be up to date with
+- `main` requires three checks on a pull request's head, `quality` (GitHub
+  CI), `preflight` and `e2e` (the browser tests on GitHub's runners: see
+  "E2E on GitHub" below), and requires the branch to be up to date with
   `main`. A merge of `main` into the branch is a new head, which needs the
   gate again.
 - Only the script posts `preflight`. Never post it by hand, and never merge
@@ -74,25 +75,60 @@ a branch checkout changes `package-lock.json`, and print one line when they
 do, so a pull of main never leaves `node_modules` behind the lock file. A new
 clone or worktree still needs its own `npm install`.
 
-## Why e2e does not run in GitHub CI
+## E2E on GitHub
 
 The canvas and PNG export are drawn with WebGL (Pixi.js), and GitHub's free
-runners have no usable GPU. The suite is pinned to a real GPU through
-Chromium's D3D11 backend (`--use-angle=d3d11` in `playwright.config.ts`), so
-it runs only on a developer machine, in the local gate.
+runners have no GPU. So the suite runs in two places, and a pull request
+merges only when it has passed in both.
+
+- **The local gate** draws with a real GPU, through Chromium's D3D11 backend
+  (`--use-angle=d3d11` in `playwright.config.ts`), on a developer machine. Its
+  status, `preflight`, is a check that `main` requires.
+- **The `E2E` workflow** (`.github/workflows/e2e.yml`) runs the suite on
+  GitHub's Windows runners, where Windows' software renderer (WARP) draws:
+  one worker a runner, in 16 jobs, about 8 minutes from a push to its result
+  (its first run, 2026-12-06: 485 tests, the slowest job 7 minutes 10 seconds).
+  Its last job, `e2e`, passes when all 16 did, and its summary page shows the 16
+  reports as one run (`scripts/e2e-summary.mjs`). **`e2e` is a required
+  check** (Mike, 2026-12-06): GitHub merges no pull request without it, so
+  a branch from before the workflow was on main needs main merged in.
+  Whether it replaces `preflight` is Mike's decision once it has stayed
+  green; until then nothing about the local gate changes.
+
+The runners can draw the suite because the stage draws a frame only when
+something changed (`docs/rendering.md`, "Frames"). Drawn on every animation
+frame, as it was until December 2026, the software renderer took every core
+of a runner and no test passed.
+
+What the workflow's run checks that the gate's does not: after every test
+that passed, that the canvas shows what the stage holds
+(`e2e/support/drawnCanvas.ts`). The check needs a renderer that draws one
+scene to the same pixels every time, which the software renderer does and
+the NVIDIA card does not (B6 in `docs/reviews/bug-followups.md`). A test that
+fails there with "The canvas did not show what the stage holds" has left a
+change undrawn: a frame request is missing.
+
+To see a test as the runners draw it, set `BB_E2E_RENDERER` to `software` on
+a developer machine (the run goes through the queue like any other):
+
+```
+$env:BB_E2E_RENDERER = 'software'; npm run e2e -- e2e/foo.spec.ts
+```
 
 History: while the canvas was drawn with Canvas2D, before Pixi.js, CI ran e2e in four shards.
 The Pixi.js migration (commit 12c22dc, PR #82) deleted that job in the same
-pull request that added the local gate. The gate is the deliberate
-substitute, not a gap to fill: GitHub CI runs `node scripts/preflight.mjs
---skip-e2e` (clean tree, the interaction matrix check, lint, dead code,
-typecheck, unit tests, production build) and nothing more.
+pull request that added the local gate. From then until December 2026 the
+gate was the only place the suite ran. The `quality` job is unchanged: it
+runs `node scripts/preflight.mjs --skip-e2e` (clean tree, the interaction
+matrix check, lint, dead code, typecheck, unit tests, production build) and
+nothing more.
 
-Do not propose e2e in GitHub CI, a software renderer such as SwiftShader, or
-a self-hosted runner (the repository is public, so a self-hosted runner would
-run code from anyone's pull request on the machine that hosts it).
+Do not propose a self-hosted runner (the repository is public, so a
+self-hosted runner would run code from anyone's pull request on the machine
+that hosts it). Do not weaken or remove the local gate, and do not take
+`e2e` out of the required checks: both are Mike's to decide.
 
-What each suite covers: the unit suite (`npm test`, which CI runs) draws no pixels. It runs with a fake 2D canvas context and a stub of `@pixi/react`'s Application, so it checks what is data: the document model, the reducer and stores, storage on fake-indexeddb, text layout, SVG export's output, and what the stage draws as data. Pixels (the Pixi stage, PNG export, the shader filters) and real mouse and keyboard gestures are checked only by e2e, in the local gate.
+What each suite covers: the unit suite (`npm test`, which CI runs) draws no pixels. It runs with a fake 2D canvas context and a stub of `@pixi/react`'s Application, so it checks what is data: the document model, the reducer and stores, storage on fake-indexeddb, text layout, SVG export's output, and what the stage draws as data. Pixels (the Pixi stage, PNG export, the shader filters) and real mouse and keyboard gestures are checked only by e2e: in the local gate, and on GitHub's runners as the software renderer draws them.
 
 ## E2E Tests
 
@@ -239,8 +275,13 @@ out, with a tooltip that says the key is missing.
 - **Deploy:** the Pages workflow takes the key from the repository variable
   `GOOGLE_FONTS_API_KEY`.
 - **E2E:** the build under test gets a placeholder key from
-  `playwright.config.ts`, and the specs answer every Google request
-  themselves (`e2e/support/googleFonts.ts`). No test reaches Google.
+  `playwright.config.ts`. A spec whose page asks Google answers for it
+  itself (`mockGoogleFonts` in `e2e/support/googleFonts.ts`): that is the
+  "Import font from Google…" dialog, and any canvas that is missing a font,
+  which the editor looks up on Google Fonts unasked. No test reaches Google,
+  or any other host: the browser under test resolves no host name but this
+  machine's own (`--host-resolver-rules` in `playwright.config.ts`), so a
+  request no spec answers for fails at once (`e2e/editor.no-network.spec.ts`).
 
 The key is in the page's scripts, so it is not a secret. What protects it is
 its restriction in the Google Cloud console to this site's addresses and to

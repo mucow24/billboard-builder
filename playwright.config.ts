@@ -19,6 +19,21 @@ const requestedWorkers = Number(process.env.BB_E2E_WORKERS);
 const workers =
   Number.isInteger(requestedWorkers) && requestedWorkers > 0 ? requestedWorkers : 8;
 
+// What draws the canvas. Nothing, or `gpu`: the machine's GPU through D3D11,
+// which is the local gate's. `software`: Windows' software renderer (WARP),
+// which is what a GitHub runner has, and what .github/workflows/e2e.yml sets;
+// set it on a developer's machine to see a test as the runners draw it. Where
+// it draws, every test that passed is checked for a canvas that was not drawn
+// again (e2e/support/drawnCanvas.ts), which no GPU run checks.
+const renderer = process.env.BB_E2E_RENDERER || 'gpu';
+if (renderer !== 'gpu' && renderer !== 'software') {
+  throw new Error(`BB_E2E_RENDERER is "${renderer}": it is "gpu" (the default) or "software".`);
+}
+
+// GitHub sets CI on its runners. Their four cores are the software renderer's:
+// no video is recorded there, and the build gets longer to finish.
+const onCi = Boolean(process.env.CI);
+
 // The e2e server has no fixed port. scripts/e2e-server.mjs serves this
 // checkout's build on a free port assigned by the operating system and prints
 // its address; `webServer.wait` below captures that address into
@@ -33,9 +48,10 @@ const workers =
 //
 // The build under test is given a placeholder key for the Google Fonts API, in
 // place of whatever key the machine has: "Import font from Google…" is only in
-// the font menu of a build that has a key. No spec reaches Google with it; the
-// specs that open the dialog answer its requests themselves (see
-// e2e/support/googleFonts.ts).
+// the font menu of a build that has a key. No spec reaches Google with it: the
+// specs whose pages ask Google answer its requests themselves (see
+// e2e/support/googleFonts.ts), and the browser can reach no outside host (see
+// --host-resolver-rules below).
 //
 // VITE_BB_TEST=1 compiles the test harness (window.__BB_TEST__: .state and .point,
 // the synthetic pointer dispatcher, the proof kit's capture;
@@ -70,25 +86,26 @@ export default defineConfig({
     baseURL: process.env.E2E_BASE_URL,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
-    video: 'retain-on-failure',
-    viewport: {
-      width: 1600,
-      height: 1200,
-    },
+    video: onCi ? 'off' : 'retain-on-failure',
     launchOptions: {
-      // The suite needs a real GPU (WebGL through D3D11), which is why it runs
-      // only in the local gate: see "Why e2e does not run in GitHub CI" in
-      // CLAUDE.md.
+      // The canvas is drawn with WebGL through D3D11: by the GPU in the local
+      // gate, by WARP on GitHub's runners (see "E2E on GitHub" in CLAUDE.md).
       //
       // --force_high_performance_gpu: on laptops with two GPUs, Chromium's
       // D3D11 backend otherwise picks the integrated one, and eight workers
       // drawing WebGL on it starve the desktop compositor until the machine
       // stops responding to input. With one GPU the flag changes nothing.
+      //
+      // --host-resolver-rules: the browser resolves no host name but this
+      // machine's own, so a request that no spec answers for fails at once
+      // (net::ERR_NAME_NOT_RESOLVED) and never leaves the machine. Without it
+      // a test's page can reach Google unasked: the editor looks up every font
+      // a canvas is missing (e2e/editor.no-network.spec.ts).
       args: [
-        '--use-angle=d3d11',
-        '--enable-gpu',
-        '--ignore-gpu-blocklist',
-        '--force_high_performance_gpu',
+        ...(renderer === 'software'
+          ? ['--use-angle=d3d11-warp', '--enable-gpu', '--ignore-gpu-blocklist']
+          : ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--force_high_performance_gpu']),
+        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost',
       ],
     },
   },
@@ -100,11 +117,14 @@ export default defineConfig({
     wait: {
       stderr: /^E2E preview server: serving .* at (?<E2E_BASE_URL>http:\/\/127\.0\.0\.1:\d+)/m,
     },
-    timeout: 120_000,
+    timeout: onCi ? 300_000 : 120_000,
   },
   projects: [
     {
       name: 'chromium',
+      // The preset's viewport, 1280 by 720, is the size every test runs at. (A
+      // viewport of 1600 by 1200 set above, under `use`, never applied: the
+      // preset's replaced it.)
       use: {
         ...devices['Desktop Chrome'],
       },

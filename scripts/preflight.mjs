@@ -2,7 +2,7 @@
 /**
  * Preflight gate — runs all quality checks on the checkout.
  * This file is the one definition of the gate's steps; CI runs it too, with
- * --skip-e2e (see "Why e2e does not run in GitHub CI" in CLAUDE.md).
+ * --skip-e2e (see "E2E on GitHub" in CLAUDE.md).
  *
  * A full run (no flags) reports on the pushed HEAD commit: it posts the
  * commit status `preflight` (pending, then success or failure), which main
