@@ -295,22 +295,70 @@ test.describe('the stage draws a frame only when what it shows changed', () => {
     await uploadProject(page, createProjectDocument([blueSquare]), 'context.json');
     expect((await stageAtRest(page))?.atRest, 'the stage comes to rest').toBe(true);
 
-    // The browser takes the context away, as when its GPU process dies, and
-    // gives it back: the canvas is empty until it is drawn again.
-    await page.evaluate(async () => {
-      const canvas = document.querySelector<HTMLCanvasElement>('canvas.editor-stage');
-      const gl = canvas?.getContext('webgl2') ?? canvas?.getContext('webgl');
-      const context = gl?.getExtension('WEBGL_lose_context');
-      if (!canvas || !context) throw new Error("The stage's WebGL context cannot be taken away here.");
-      const next = (type: string) =>
-        new Promise<void>((resolve) => canvas.addEventListener(type, () => setTimeout(resolve, 0), { once: true }));
-      const lost = next('webglcontextlost');
-      context.loseContext();
-      await lost;
-      const restored = next('webglcontextrestored');
-      context.restoreContext();
-      await restored;
-    });
+    await loseAndRestoreContext(page);
     await expect.poll(async () => bluePixels(page, await screenOver(page, INSIDE_BLUE_SQUARE))).toBeGreaterThan(MOST_OF_THE_SQUARE);
   });
+
+  // B92: Pixi's text gives its canvas back to Pixi's pool once the texture is
+  // on the GPU, so a context that comes back found nothing to upload it from,
+  // and every text was gone until it was edited.
+  test('VP-27 draws text again when its WebGL context comes back, after a zoom too', async ({ page }) => {
+    const text = (id: string, y: number, extra: Record<string, unknown> = {}) =>
+      createTextFixture({ id, text: 'MMMMMM', x: 112, y, width: 800, height: 200, fontFamily: 'Barlow', fontSize: 180, fill: '#0000ff', ...extra });
+    const plainArea = { x: 132, y: 140, width: 500, height: 120 };
+    const outlinedArea = { x: 132, y: 540, width: 500, height: 120 };
+    await openFreshEditor(page);
+    await uploadProject(
+      page,
+      createProjectDocument([
+        text('plain-text', 100),
+        // Below 100% an outlined text is shown as one picture of its layers (B26).
+        text('outlined-text', 500, { stroke: '#0000ffff', strokeWidth: 4 }),
+      ]),
+      'context-text.json',
+    );
+    await waitForBundledFonts(page);
+    expect((await stageAtRest(page))?.atRest, 'the stage comes to rest').toBe(true);
+    const drawn = async () => [
+      await bluePixels(page, await screenOver(page, plainArea)),
+      await bluePixels(page, await screenOver(page, outlinedArea)),
+    ];
+    const [plain, outlined] = await drawn();
+    expect(plain, 'the plain text is drawn').toBeGreaterThan(1000);
+    expect(outlined, 'the outlined text is drawn').toBeGreaterThan(1000);
+
+    await loseAndRestoreContext(page);
+    await expect.poll(async () => (await drawn()).map((count, index) => count > [plain, outlined][index] * 0.9)).toEqual([true, true]);
+
+    // Zoomed in and out again, the text is drawn anew for each zoom, and its
+    // old pictures freed (B91): it comes back all the same.
+    await page.getByRole('button', { name: 'Set zoom to 100%' }).click();
+    await expect.poll(async () => (await readState(page)).viewport.rasterZoom).toBe(1);
+    await page.getByRole('button', { name: 'Fit canvas to viewport' }).click();
+    await expect.poll(async () => {
+      const { viewport } = await readState(page);
+      return viewport.rasterZoom === viewport.zoom && viewport.zoom < 1;
+    }).toBe(true);
+    expect((await stageAtRest(page))?.atRest, 'the stage comes to rest').toBe(true);
+    await loseAndRestoreContext(page);
+    await expect.poll(async () => (await drawn()).map((count, index) => count > [plain, outlined][index] * 0.9)).toEqual([true, true]);
+  });
 });
+
+/** The browser takes the stage's WebGL context away, as when its GPU process dies, and gives it back: the canvas is empty until it is drawn again. */
+async function loseAndRestoreContext(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const canvas = document.querySelector<HTMLCanvasElement>('canvas.editor-stage');
+    const gl = canvas?.getContext('webgl2') ?? canvas?.getContext('webgl');
+    const context = gl?.getExtension('WEBGL_lose_context');
+    if (!canvas || !context) throw new Error("The stage's WebGL context cannot be taken away here.");
+    const next = (type: string) =>
+      new Promise<void>((resolve) => canvas.addEventListener(type, () => setTimeout(resolve, 0), { once: true }));
+    const lost = next('webglcontextlost');
+    context.loseContext();
+    await lost;
+    const restored = next('webglcontextrestored');
+    context.restoreContext();
+    await restored;
+  });
+}
