@@ -117,16 +117,16 @@ The survey's plain bugs (its "Fix now" list, S1 to S20), fixed in four small pul
 
 | # | Bug | What you see today | Fix | State |
 | --- | --- | --- | --- | --- |
-| B75 | S2: the toolbar's status bubbles cover other buttons | "Added to favorites" is drawn over the layer order buttons; "Copied to clipboard" over the Canvas menu. | The bubble sits under its button, from the button's left edge (UI-10). | in review: editor UI pull request |
-| B76 | S3: the view is not fitted to a new canvas | After Canvas > New, opening another canvas or a size change, the old zoom and pan stay: a new 2048 canvas runs under the side panel. | The view is fitted again when the document or the canvas size changes (VP-25). | in review: editor UI pull request |
-| B77 | S4: a library card cuts its date off | "Opened 2026-12-07 1…": the date and four buttons do not fit a 240 px card. | Where they do not fit, the buttons go to a line of their own (LIB-15). | in review: editor UI pull request |
-| B78 | S5: the font field cuts the font name off | "Barlow Extra Li…" beside a label column with room to spare. | The font field is stacked, its label above, so the picker has the panel's width (UI-11). | in review: editor UI pull request |
-| B79 | S6: Add image looks pressed after the image is added | The button keeps the focus while the file picker is open, and the browser can draw it focused when the window comes back. | A click on it gives the focus up; pressed from the keyboard it keeps it (UI-12). | in review: editor UI pull request |
-| B80 | S7: the empty Properties panel counts bundled fonts as uploaded | "224 uploaded font(s) ready in this session" with none uploaded. | Only uploaded fonts are counted (PI-29). | in review: editor UI pull request |
-| B81 | S8: no favicon | Every page load asks for `/favicon.ico` and gets a 404. | `public/favicon.svg`, named by `index.html` (SU-07). | in review: editor UI pull request |
-| B82 | S13: images added again stack exactly | Every pasted or added image lands at (60, 120), on the one before. | An added image goes a step (24 px) down and right until no item has its corner there, as a pasted copy does (FL-24, CB-15). | in review: editor UI pull request |
-| B83 | S14: a file dropped on the editor leaves it | No drop handler: Chrome opens the dropped file in the tab. | Every file dropped on the page is taken; an image is added as a pasted one is (FL-25). | in review: editor UI pull request |
-| B84 | S20: a typed size equal to a preset shows no preset | Typing 1024 x 1024 by hand leaves every preset unmarked. | The preset of that size is shown as chosen (UI-13). | in review: editor UI pull request |
+| B75 | S2: the toolbar's status bubbles cover other buttons | "Added to favorites" is drawn over the layer order buttons; "Copied to clipboard" over the Canvas menu. | The bubble sits under its button, from the button's left edge (UI-10). | in review: PR 310 |
+| B76 | S3: the view is not fitted to a new canvas | After Canvas > New, opening another canvas or a size change, the old zoom and pan stay: a new 2048 canvas runs under the side panel. | The view is fitted again when the document or the canvas size changes (VP-25). | in review: PR 310 |
+| B77 | S4: a library card cuts its date off | "Opened 2026-12-07 1…": the date and four buttons do not fit a 240 px card. | Where they do not fit, the buttons go to a line of their own (LIB-15). | in review: PR 310 |
+| B78 | S5: the font field cuts the font name off | "Barlow Extra Li…" beside a label column with room to spare. | The font field is stacked, its label above, so the picker has the panel's width (UI-11). | in review: PR 310 |
+| B79 | S6: Add image looks pressed after the image is added | The button keeps the focus while the file picker is open, and the browser can draw it focused when the window comes back. | A click on it gives the focus up; pressed from the keyboard it keeps it (UI-12). | in review: PR 310 |
+| B80 | S7: the empty Properties panel counts bundled fonts as uploaded | "224 uploaded font(s) ready in this session" with none uploaded. | Only uploaded fonts are counted (PI-29). | in review: PR 310 |
+| B81 | S8: no favicon | Every page load asks for `/favicon.ico` and gets a 404. | `public/favicon.svg`, named by `index.html` (SU-07). | in review: PR 310 |
+| B82 | S13: images added again stack exactly | Every pasted or added image lands at (60, 120), on the one before. | An added image goes a step (24 px) down and right until no item has its corner there, as a pasted copy does (FL-24, CB-15). | in review: PR 310 |
+| B83 | S14: a file dropped on the editor leaves it | No drop handler: Chrome opens the dropped file in the tab. | Every file dropped on the page is taken; an image is added as a pasted one is (FL-25). | in review: PR 310 |
+| B84 | S20: a typed size equal to a preset shows no preset | Typing 1024 x 1024 by hand leaves every preset unmarked. | The preset of that size is shown as chosen (UI-13). | in review: PR 310 |
 
 ## The revert of the text switch (two pull requests)
 
