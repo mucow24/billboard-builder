@@ -114,7 +114,7 @@ export function SelectionInspector() {
         <SectionBlock title="Group">
           <NumberInput
             label="Group Opacity"
-            tooltip="Transparency of the whole group, from 0 (invisible) to 1 (solid). Applied on top of each item's own opacity."
+            tooltip="Transparency of the whole group, from 0 (invisible) to 1 (solid). The group fades as one picture: where its items overlap, the ones behind do not show through."
             min={0}
             max={1}
             step={0.01}

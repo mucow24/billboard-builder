@@ -90,7 +90,7 @@ describe('PixiItemView of a broken image', () => {
     expect(containerProps(render(view(imageItem({ opacity: 0 }))).container).alpha).toBe(1);
   });
 
-  it('draws the marker at full strength inside a group at opacity 0: groups have no container, their opacity is in the item opacity', () => {
+  it('draws the marker at full strength inside a group at opacity 0: a group at 0 fades nothing as one, its opacity is in the item opacity', () => {
     setBroken(true);
     const group = { ...createGroupNode([createImageItem({ src: '/logo.png', mimeType: 'image/png', originalWidth: 40, originalHeight: 20 })]), opacity: 0 };
     const [item] = buildRenderableCanvasItems({ ...createDefaultProjectDocument(), nodes: [group] }, []);
@@ -183,7 +183,13 @@ describe('PixiItemView of a text', () => {
   // shrunk whole, so below 100% they are shown as one picture of them all.
   it('shows an outlined or shadowed text as one picture of its layers only below 100%', () => {
     const textItem = (overrides: Parameters<typeof createTextItem>[0]) =>
-      ({ ...createTextItem({ text: 'Hello', ...overrides }), groupPath: [], selectableNodeId: 'text' }) as RenderableCanvasItem;
+      ({
+        ...createTextItem({ text: 'Hello', ...overrides }),
+        groupPath: [],
+        selectableNodeId: 'text',
+        visibleOpacity: 1,
+        fadedGroups: [],
+      }) as RenderableCanvasItem;
     const pictures = (item: RenderableCanvasItem, zoom: number) =>
       render(view(item, zoom)).container.querySelectorAll('pixisprite').length;
     const outlined = textItem({ stroke: '#ff0000', strokeWidth: 4 });
@@ -207,6 +213,8 @@ describe('PixiItemView of a text', () => {
       }),
       groupPath: [],
       selectableNodeId: 'text',
+      visibleOpacity: 1,
+      fadedGroups: [],
     } as RenderableCanvasItem;
     const { hitArea } = containerProps(render(view(item)).container);
     expect([hitArea.contains(5, 50), hitArea.contains(90, 20)]).toEqual([true, true]);

@@ -16,7 +16,7 @@ function renderable(
   item: CanvasItem,
   overrides: Partial<Pick<RenderableCanvasItem, 'groupPath' | 'selectableNodeId'>>,
 ): RenderableCanvasItem {
-  return { ...item, groupPath: [], selectableNodeId: item.id, ...overrides };
+  return { ...item, groupPath: [], selectableNodeId: item.id, visibleOpacity: item.opacity, fadedGroups: [], ...overrides };
 }
 
 type Params = Parameters<typeof resolveHoverOutline>[0];
