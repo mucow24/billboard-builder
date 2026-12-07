@@ -243,15 +243,17 @@ export const PixiItemView = memo(function PixiItemView({
   // drawing, on its whole box. Where it shows too little, a press goes to what
   // is under it, or, with nothing there, back to it (withBareGenerator).
   const generatorAlphaMapRef = useRef<GeneratorAlphaMap | null>(null);
+  // What the user sees: the item's opacity times its groups', a group that fades as one too.
+  const visibleOpacity = item.visibleOpacity;
   const genHitArea = useMemo(() => {
     const canvas = { width: canvasWidth, height: canvasHeight };
     return {
       contains: (x: number, y: number) => {
         const map = generatorAlphaMapRef.current;
-        return map ? generatorShowsAt(map, canvas, { x, y }, opacity) : true;
+        return map ? generatorShowsAt(map, canvas, { x, y }, visibleOpacity) : true;
       },
     };
-  }, [canvasWidth, canvasHeight, opacity]);
+  }, [canvasWidth, canvasHeight, visibleOpacity]);
 
   // Polygons, wedges and arcs are hit tested exactly (`polygonHitTest`,
   // `ellipseArcHitTest`), in their own box.
