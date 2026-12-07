@@ -541,7 +541,11 @@ test.describe('SVG export', () => {
 
     const files = variants.map(({ file }) => file);
     const exportedWith = exportedPaths.map((exportedPath) =>
-      files.filter((file) => sameShape(exportedPath, bundledGlyphOutline(file, 'a', fontSize))),
+      // Contour by contour without their closing segments: HarfBuzz closes a
+      // CFF contour with a line and a Z, opentype.js with neither.
+      files.filter((file) =>
+        sameShape(openContours(exportedPath).join(''), openContours(bundledGlyphOutline(file, 'a', fontSize)).join('')),
+      ),
     );
     expect(exportedWith).toEqual(files.map((file) => [file]));
   });
