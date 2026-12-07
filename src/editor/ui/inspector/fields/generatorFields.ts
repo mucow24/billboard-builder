@@ -5,7 +5,7 @@ import {
   type GeneratorFieldBounds,
   type GeneratorFieldSpec,
 } from '../../../generators';
-import { BLUR_SECTION, openSection } from './commonFields';
+import { BLUR_SECTION, OPACITY_SECTION, openSection } from './commonFields';
 import type { Field, Section } from './fieldTypes';
 
 /**
@@ -105,8 +105,8 @@ function generatorField(
 }
 
 /**
- * A generator's sections: its own, built from its spec, the only table that
- * is computed, and Blur. `canvasSize` is the document canvas, which a
+ * A generator's sections: Appearance, its own, built from its spec, the only
+ * table that is computed, and Blur. `canvasSize` is the document canvas, which a
  * generator draws across and which some limits depend on. Without it the
  * layer's own box stands in: a new generator layer is canvas-sized.
  */
@@ -115,7 +115,7 @@ export function generatorSections(
   canvasSize: { height: number; width: number } = item,
 ): readonly Section[] {
   const spec = getGenerator(item.generatorParams.generatorType);
-  if (!spec) return [BLUR_SECTION];
+  if (!spec) return [OPACITY_SECTION, BLUR_SECTION];
 
   const boundsContext = {
     canvasWidth: canvasSize.width,
@@ -125,5 +125,5 @@ export function generatorSections(
   const fields = spec.fields.map((field) =>
     generatorField(item.generatorParams.generatorType, field, field.getBounds?.(boundsContext) ?? {}),
   );
-  return [openSection('generator', spec.label, fields), BLUR_SECTION];
+  return [OPACITY_SECTION, openSection('generator', spec.label, fields), BLUR_SECTION];
 }

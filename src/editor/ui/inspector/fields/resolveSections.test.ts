@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createEllipseItem,
   createGeneratorItem,
+  createImageItem,
   createLineItem,
   createNgonItem,
   createPolygonItem,
@@ -87,7 +88,7 @@ describe('Generator settings of a mixed selection', () => {
 
     for (const selection of [[one, other], [other, one]]) {
       expect(generatorSection(selection)).toBeUndefined();
-      expect(sectionKeys(selection)).toEqual(['blur']);
+      expect(sectionKeys(selection)).toEqual(['appearance', 'blur']);
     }
   });
 
@@ -99,5 +100,44 @@ describe('Generator settings of a mixed selection', () => {
       generatorSection([one])?.fields.map((field) => field.key),
     );
     expect(generatorSection([one, other])?.label).toBe(generatorSection([one])?.label);
+  });
+});
+
+describe('Opacity of any selection', () => {
+  const kinds: [string, CanvasItem][] = [
+    ['text', createTextItem({ opacity: 0.5 })],
+    ['rectangle', createRectangleItem({ opacity: 0.5 })],
+    ['ellipse', createEllipseItem({ opacity: 0.5 })],
+    ['n-gon', createNgonItem({ opacity: 0.5 })],
+    ['polygon', createPolygonItem({ opacity: 0.5 })],
+    ['line', createLineItem({ opacity: 0.5 })],
+    ['generator', { ...createGeneratorItem('bands', 1024, 1024), opacity: 0.5 }],
+    [
+      'image',
+      {
+        ...createImageItem({ src: 'data:image/png;base64,AAA', mimeType: 'image/png', originalWidth: 16, originalHeight: 9 }),
+        opacity: 0.5,
+      },
+    ],
+  ];
+  const opacityOf = (items: CanvasItem[]) => {
+    const sections = inspectSelection(items);
+    return { first: sections[0]?.key, field: sections.find((section) => section.key === 'appearance')?.fields[0] };
+  };
+
+  it.each(kinds)('is the first field of a %s alone', (_kind, item) => {
+    const { first, field } = opacityOf([item]);
+    expect(first).toBe('appearance');
+    expect(field).toMatchObject({ key: 'opacity', label: 'Opacity', value: 0.5, mixed: false, min: 0, max: 1, step: 0.1 });
+  });
+
+  it('is shared by every kind at once, reads Mixed, and sets each item', () => {
+    const items = kinds.map(([, item], index) => ({ ...item, opacity: index === 0 ? 1 : 0.5 }) as CanvasItem);
+    for (const order of [items, [...items].reverse()]) {
+      const { first, field } = opacityOf(order);
+      expect(first).toBe('appearance');
+      expect(field?.mixed).toBe(true);
+      for (const item of order) expect(field?.commit(item, 0.3)).toEqual({ opacity: 0.3 });
+    }
   });
 });

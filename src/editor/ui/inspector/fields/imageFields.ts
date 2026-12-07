@@ -7,6 +7,7 @@ import {
 import {
   BLUR_SECTION,
   closedSection,
+  OPACITY_SECTION,
   openSection,
   POSITION_X_FIELD,
   POSITION_Y_FIELD,
@@ -44,6 +45,7 @@ function adjustmentField(
 const isCroppedImage = (item: CanvasItem) => item.kind === 'image' && isImageCropped(item);
 
 export const IMAGE_SECTIONS: readonly Section[] = [
+  OPACITY_SECTION,
   openSection('image', 'Image', [
     {
       // Flips what the frame shows, not the picture inside its own footprint.
@@ -74,19 +76,6 @@ export const IMAGE_SECTIONS: readonly Section[] = [
       sliderDetentThreshold: 2,
       sliderDetentValue: 50,
     }),
-    {
-      widget: 'number',
-      key: 'opacity',
-      label: 'Opacity',
-      tooltip: 'Transparency of the image, from 0 (invisible) to 1 (solid).',
-      digits: 1,
-      max: 1,
-      min: 0,
-      slider: true,
-      step: 0.1,
-      get: (item) => item.opacity,
-      set: (_item, opacity) => ({ opacity }),
-    },
     {
       widget: 'color',
       key: 'tintColor',

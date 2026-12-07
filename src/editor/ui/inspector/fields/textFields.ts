@@ -4,6 +4,7 @@ import {
   BLUR_SECTION,
   closedSection,
   FILL_SECTION,
+  OPACITY_SECTION,
   openSection,
   POSITION_X_FIELD,
   POSITION_Y_FIELD,
@@ -159,6 +160,7 @@ const ADVANCED_TEXT_FIELDS: readonly Field[] = [
 ];
 
 export const TEXT_SECTIONS: readonly Section[] = [
+  OPACITY_SECTION,
   FILL_SECTION,
   strokeSection({
     colorTooltip: 'Color of the outline around the letters.',

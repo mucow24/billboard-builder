@@ -6,6 +6,7 @@ import {
   BLUR_SECTION,
   closedSection,
   FILL_SECTION,
+  OPACITY_SECTION,
   openSection,
   POSITION_X_FIELD,
   POSITION_Y_FIELD,
@@ -76,6 +77,7 @@ function lineEndField(key: 'startX' | 'startY' | 'endX' | 'endY', label: string,
  * bends lie between them.
  */
 export const LINE_SECTIONS: readonly Section[] = [
+  OPACITY_SECTION,
   strokeSection({
     colorTooltip: 'Color of the line.',
     widthTooltip: 'Thickness of the line in pixels.',
@@ -101,6 +103,7 @@ export const LINE_SECTIONS: readonly Section[] = [
 
 /** A freeform (closed) polygon. Open polygons are lines: see LINE_SECTIONS. */
 export const POLYGON_SECTIONS: readonly Section[] = [
+  OPACITY_SECTION,
   FILL_SECTION,
   OUTLINE_SECTION,
   // Settings only polygons have get a section of their own that starts open,
@@ -136,6 +139,7 @@ export const POLYGON_SECTIONS: readonly Section[] = [
 const SHAPE_GEOMETRY_FIELDS = [POSITION_X_FIELD, POSITION_Y_FIELD, DIMENSIONS_FIELD, ROTATION_FIELD];
 
 export const ELLIPSE_SECTIONS: readonly Section[] = [
+  OPACITY_SECTION,
   FILL_SECTION,
   OUTLINE_SECTION,
   // Like N-gon's Sides, the arc shapes the ellipse, so it gets a section of
@@ -179,6 +183,7 @@ export const ELLIPSE_SECTIONS: readonly Section[] = [
 ];
 
 export const RECTANGLE_SECTIONS: readonly Section[] = [
+  OPACITY_SECTION,
   FILL_SECTION,
   OUTLINE_SECTION,
   closedSection('geometry', 'Geometry', [
@@ -203,6 +208,7 @@ export const RECTANGLE_SECTIONS: readonly Section[] = [
 ];
 
 export const NGON_SECTIONS: readonly Section[] = [
+  OPACITY_SECTION,
   FILL_SECTION,
   OUTLINE_SECTION,
   // The side count defines the shape, so it gets a section of its own that

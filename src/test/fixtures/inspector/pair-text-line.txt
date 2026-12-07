@@ -1,4 +1,14 @@
 # Selection: text, line
+[appearance] "Appearance"
+  opacity "Opacity" number
+    shows {"disabled":false,"firstValue":0.9,"mixed":true,"value":null}
+    settings {"digits":1,"max":1,"min":0,"slider":true,"step":0.1,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
+    commit 0 to line: {"opacity":0}
+    commit 0 to text: {"opacity":0}
+    commit 0.5 to line: {"opacity":0.5}
+    commit 0.5 to text: {"opacity":0.5}
+    commit 1 to line: {"opacity":1}
+    commit 1 to text: {"opacity":1}
 [stroke] "Stroke"
   stroke "Color" color
     shows {"disabled":false,"firstValue":"#aa0000ff","mixed":true,"value":null}

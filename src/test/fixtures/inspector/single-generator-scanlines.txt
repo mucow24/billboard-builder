@@ -1,11 +1,18 @@
 # Selection: generator-scanlines
+[appearance] "Appearance"
+  opacity "Opacity" number
+    shows {"disabled":false,"mixed":false,"value":1}
+    settings {"digits":1,"max":1,"min":0,"slider":true,"step":0.1,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
+    commit 0 to generator-scanlines: {"opacity":0}
+    commit 0.5 to generator-scanlines: {"opacity":0.5}
+    commit 1 to generator-scanlines: {"opacity":1}
 [generator] "Scanlines"
   gen_scanlineColor "Scanline Color" color
     shows {"disabled":false,"mixed":false,"value":"#000000"}
     settings {"tooltip":"Color of the lines."}
     commit "#123456" to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#123456","scanlineHeight":5,"scanlineSpacing":5}}
     commit "#abcdef80" to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":1,"scanlineColor":"#abcdef80","scanlineHeight":5,"scanlineSpacing":5}}
-  gen_opacity "Opacity" number
+  gen_opacity "Line opacity" number
     shows {"disabled":false,"mixed":false,"value":1}
     settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"textMax":1,"textMin":0,"tooltip":"Transparency of the lines, from 0 (invisible) to 1 (solid)."}
     commit 0 to generator-scanlines: {"generatorParams":{"generatorType":"scanlines","opacity":0,"scanlineColor":"#000000","scanlineHeight":5,"scanlineSpacing":5}}
