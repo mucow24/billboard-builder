@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
 import type { Point } from '../../../geometry/transform2d';
-import { getItemAABB } from '../../interaction/selectionGeometry';
+import { getItemAABB } from '../../../geometry/itemBounds';
 import type { StageHandle, SceneNode } from '../../interaction/stageTypes';
 import { useCanvasTestApi } from './canvasTestApi';
 import { buildHarnessState, type HarnessInputs } from './harnessState';

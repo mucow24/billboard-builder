@@ -8,7 +8,7 @@ import type {
 } from '../../document/documentTypes';
 import { buildVisibleImageCropFromSourceTransform } from '../../geometry/imagePresentation';
 import { getCommitChanges } from './interactionSession';
-import { getItemAABB } from './selectionGeometry';
+import { getItemAABB } from '../../geometry/itemBounds';
 import {
   buildSnapCandidates,
   getResizeSnappedRect,

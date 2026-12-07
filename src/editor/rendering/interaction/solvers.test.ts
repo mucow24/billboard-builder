@@ -24,7 +24,7 @@ import type {
   TextCanvasItem,
 } from '../../document/documentTypes';
 import { buildSnapCandidates, SNAP_THRESHOLD, type Snap } from '../../geometry/snapping';
-import { getItemAABB } from './selectionGeometry';
+import { getItemAABB } from '../../geometry/itemBounds';
 import { measureWordWrappedTextHeight } from '../../text/textHeight';
 
 /** Snapping to the stage and the given items, with their lines built as a press builds them. */

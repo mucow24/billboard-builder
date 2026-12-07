@@ -4,7 +4,7 @@ import { translateItem } from '../../document/translateItem';
 
 import { scaleImageSourceTransform } from '../../geometry/imagePresentation';
 import { snapRotation, withPolygonGeometry } from './solvers';
-import { getItemSelectionPoints } from './selectionGeometry';
+import { getItemSelectionPoints } from '../../geometry/itemBounds';
 import type { SelectionFrame } from './interactionSession';
 import { measureWordWrappedTextHeight } from '../../text/textHeight';
 import { getRenderBox, type Point, type RenderBox } from '../../geometry/renderBox';

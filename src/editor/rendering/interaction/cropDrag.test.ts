@@ -29,7 +29,7 @@ import { getShapeHandlePoints } from './solvers';
 import { createResizeSession, createRotateSession } from './createSession';
 import { resolveInteractionSession } from './resolveSession';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
-import { getItemAABB } from './selectionGeometry';
+import { getItemAABB } from '../../geometry/itemBounds';
 
 const STAGE = { x: 0, y: 0, width: 1200, height: 800 };
 // Its left edge, x = 520, is a line the frame's right edge (x = 500) can reach.
