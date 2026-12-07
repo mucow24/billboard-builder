@@ -13,16 +13,6 @@ type DrawCommand = Exclude<OutlineCommand, { type: 'Z' }>;
 /** HarfBuzz's outline of a glyph, in font units, y up (`Font.glyphToJson`). */
 type FontUnitOutline = readonly { type: string; values: number[] }[];
 
-/** What reading the glyphs from HarfBuzz gives the outline font. */
-export interface OutlineFontOptions {
-  /**
-   * Whether `substitutions` gives the glyphs the canvas draws in place of the
-   * characters' own (ligatures and the like). Default true. False for callers
-   * that need only the contours: every character is outlined with its own glyph.
-   */
-  readonly substitutions?: boolean;
-}
-
 /**
  * Parse font bytes, a TrueType or OpenType file (not WOFF: see `woff`), into an
  * {@link OutlineFont}, with HarfBuzz: the one font parser at run time (plan step
@@ -46,11 +36,7 @@ export interface OutlineFontOptions {
  * file, not a font at all): such a face has no glyphs. The caller then falls back
  * to the block+warn path instead of throwing.
  */
-export function parseOutlineFont(
-  hb: HarfBuzz,
-  bytes: ArrayBuffer,
-  options: OutlineFontOptions = {},
-): OutlineFont | null {
+export function parseOutlineFont(hb: HarfBuzz, bytes: ArrayBuffer): OutlineFont | null {
   const shaping = createShapingFont(hb, bytes);
   const numGlyphs = glyphCount(shaping.face.referenceTable('maxp'));
   if (numGlyphs === 0) return null;
@@ -71,7 +57,7 @@ export function parseOutlineFont(
 
   return {
     unitsPerEm,
-    substitutions: options.substitutions === false ? () => null : substitutionsOf(shaping),
+    substitutions: substitutionsOf(shaping),
     // In no language, as the canvas draws: see `shapeText`.
     chainsText: (text: string) => shaping.chainsGlyphs && shapeChangesGlyphs(shaping, text),
     hasGlyph: (ch: string) => nominalGlyph(shaping, ch) !== undefined,

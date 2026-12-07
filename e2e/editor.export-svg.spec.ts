@@ -1,14 +1,15 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 import opentype from 'opentype.js';
 
+import { clickItem } from './support/canvas';
 import { createProjectDocument, createTextFixture } from './support/fixtures';
 import { openFreshEditor, waitForBundledFonts } from './support/startup';
-import { addGenerator, clickToolbarPopoverItem } from './support/panels';
-import { captureDownload, readDownloadedSvg, uploadProject } from './support/files';
+import { addGenerator, clickToolbarPopoverItem, openPropertiesTab } from './support/panels';
+import { captureDownload, readDownloadedSvg, uploadFont, uploadProject } from './support/files';
 
 /**
  * Vertical bounds of each top-level `<g transform="translate(x y)">…<path>` (one
@@ -187,6 +188,86 @@ async function compareShapesWithCanvas(
       });
     },
     { svg, pngBase64, canvasWidth, boxes, reach },
+  );
+}
+
+/** A CFF real number (DICT operand 30), written out in nibbles. */
+function cffReal(text: string): number[] {
+  const nibbles = [...text.replace('E-', 'm')].map((ch) => '0123456789.Em?-'.indexOf(ch));
+  nibbles.push(0xf);
+  if (nibbles.length % 2 === 1) nibbles.push(0xf);
+  const bytes = [30];
+  for (let at = 0; at < nibbles.length; at += 2) bytes.push((nibbles[at] << 4) | nibbles[at + 1]);
+  return bytes;
+}
+
+/**
+ * dredd.otf with a font matrix that leans it: `[4.883e-4 0 2e-4 4.883e-4 0 0]`
+ * in place of its plain `[1/2048 0 0 1/2048 0 0]`, the same 18 bytes long. Its
+ * outlines stay upright; only the matrix leans them, by 2e-4 / 4.883e-4 (about
+ * 0.41), as some obliques are built.
+ */
+function leaningDredd(): Uint8Array {
+  const bytes = Uint8Array.from(readFileSync(path.join(process.cwd(), 'src/assets/fonts/dredd.otf')));
+  const plain = [...cffReal('.000488281'), 139, 139, ...cffReal('.000488281'), 139, 139, 12, 7];
+  const at = bytes.findIndex((_, index) => plain.every((byte, offset) => bytes[index + offset] === byte));
+  expect(at, 'the plain font matrix of dredd.otf').toBeGreaterThan(0);
+  const a = cffReal('4.883E-4');
+  // 2e-4, with as many zeros after its point as fill the 18 bytes.
+  const leaning = ['2E-4', '2.0E-4', '2.00E-4', '2.000E-4']
+    .map((skew) => [...a, 139, ...cffReal(skew), ...a, 139, 139, 12, 7])
+    .find((candidate) => candidate.length === plain.length);
+  expect(leaning, 'a leaning matrix as long as the plain one').toBeDefined();
+  bytes.set(leaning!, at);
+  return bytes;
+}
+
+/**
+ * How far the ink of `pngBase64` inside each box leans: how far right the middle
+ * of its top quarter is from the middle of its bottom quarter, per pixel of
+ * height between them. 0 for upright text.
+ */
+async function inkLean(
+  page: Page,
+  pngBase64: string,
+  canvasWidth: number,
+  boxes: Array<{ x: number; y: number; width: number; height: number }>,
+): Promise<number[]> {
+  return page.evaluate(
+    async ({ pngBase64, canvasWidth, boxes }) => {
+      const image = await window.__bbLoadImage!(`data:image/png;base64,${pngBase64}`);
+      const width = image.naturalWidth;
+      const height = image.naturalHeight;
+      const surface = document.createElement('canvas');
+      surface.width = width;
+      surface.height = height;
+      const context = surface.getContext('2d', { willReadFrequently: true })!;
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, width, height);
+      const scale = width / canvasWidth;
+      return boxes.map((box) => {
+        const x0 = Math.round(box.x * scale);
+        const x1 = Math.round((box.x + box.width) * scale);
+        const rows: Array<{ y: number; x: number }> = [];
+        for (let y = Math.round(box.y * scale); y < Math.round((box.y + box.height) * scale); y += 1) {
+          let sum = 0;
+          let count = 0;
+          for (let x = x0; x < x1; x += 1) {
+            if (data[(y * width + x) * 4 + 3] > 127) {
+              sum += x;
+              count += 1;
+            }
+          }
+          if (count > 0) rows.push({ y, x: sum / count });
+        }
+        const quarter = Math.floor(rows.length / 4);
+        const mean = (part: typeof rows, key: 'x' | 'y') => part.reduce((total, row) => total + row[key], 0) / part.length;
+        const top = rows.slice(0, quarter);
+        const bottom = rows.slice(rows.length - quarter);
+        return (mean(top, 'x') - mean(bottom, 'x')) / (mean(bottom, 'y') - mean(top, 'y'));
+      });
+    },
+    { pngBase64, canvasWidth, boxes },
   );
 }
 
@@ -583,6 +664,64 @@ test.describe('SVG export', () => {
   // canvas itself (Export > PNG). Letter spacing takes the character-by-character
   // drawing path, hence the spaced layer. The last layer fakes nothing: it shows
   // how closely plain outlines match the canvas, which the faked ones are held to.
+  // Some obliques store upright outlines and lean them with the CFF font matrix.
+  // HarfBuzz, which outlines the export, draws the outlines as stored, so the
+  // exporter applies the matrix's lean itself (`fontMatrixSlant`). That is right
+  // only if the canvas leans such a font too, which only a real browser shows:
+  // no bundled font has such a matrix, so the test uploads dredd.otf with one.
+  test('leans a font whose font matrix leans it, as the canvas does', async ({ page }) => {
+    await openFreshEditor(page);
+    await waitForBundledFonts(page);
+
+    const layers = [
+      { id: 'upright', y: 40 },
+      { id: 'leaning', y: 340 },
+    ].map((layer) => ({ ...layer, x: 100, width: 800, height: 280 }));
+    const doc = {
+      ...createProjectDocument(
+        layers.map((layer) =>
+          createTextFixture({ ...layer, name: layer.id, text: 'HIH', fontFamily: 'dredd', fontSize: 200, fill: '#000000' }),
+        ),
+      ),
+      canvas: { width: 1000, height: 660 },
+      fonts: [{ family: 'dredd', sourceName: 'dredd.otf', kind: 'bundled' }],
+    };
+    await uploadProject(page, doc, 'font-matrix.json');
+
+    const fontPath = test.info().outputPath('Leaning Dredd.otf');
+    writeFileSync(fontPath, leaningDredd());
+    await clickItem(page, 'leaning');
+    await openPropertiesTab(page);
+    await uploadFont(page, fontPath);
+    await page.getByTestId('font-family-picker-trigger').click();
+    await page.getByRole('option', { name: 'Leaning Dredd' }).first().click();
+    await expect(page.getByTestId('font-family-picker-trigger')).toContainText('Leaning Dredd');
+
+    const svg = await readDownloadedSvg(
+      await captureDownload(page, async () => {
+        await clickToolbarPopoverItem(page, 'Export', 'SVG');
+      }),
+    );
+    const pngDownload = await captureDownload(page, async () => {
+      await clickToolbarPopoverItem(page, 'Export', 'PNG');
+    });
+    const png = readFileSync(await pngDownload.path()).toString('base64');
+
+    // The canvas leans the text by the matrix's lean, about 0.41; the same
+    // outlines in plain dredd stand upright.
+    const [uprightLean, canvasLean] = await inkLean(page, png, doc.canvas.width, layers);
+    expect(Math.abs(uprightLean), 'lean of the upright layer on the canvas').toBeLessThan(0.03);
+    expect(canvasLean, 'lean of the leaning layer on the canvas').toBeCloseTo(2e-4 / 4.883e-4, 1);
+
+    // And the export draws both where the canvas does. Without the matrix's lean,
+    // the leaning layer's export stood upright on the canvas's slanted letters.
+    const compared = await compareShapesWithCanvas(page, svg, png, doc.canvas.width, layers);
+    layers.forEach((layer, index) => {
+      expect(compared[index].canvasInk, `canvas ink of ${layer.id}`).toBeGreaterThan(3_000);
+      expect(compared[index].stray, `stray pixels of ${layer.id}`).toBeLessThan(100);
+    });
+  });
+
   test('fakes bold and italic the way the canvas does for a family without those files', async ({ page }) => {
     await openFreshEditor(page);
     // The bundled fonts have to be in first: see the kerning test above.

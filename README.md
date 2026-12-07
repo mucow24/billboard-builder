@@ -30,7 +30,7 @@ A canvas-based design editor for creating billboards, digital signage, and graph
 |---|---|
 | UI framework | React 19 |
 | Canvas rendering | `pixi.js` 8 with `@pixi/react` and `pixi-filters` |
-| Font parsing | `opentype.js` (glyph outlines for SVG export) |
+| Font parsing | `harfbuzzjs` (shaping and glyph outlines for SVG export) |
 | State management | Zustand |
 | Validation | Zod |
 | Build tool | Vite |

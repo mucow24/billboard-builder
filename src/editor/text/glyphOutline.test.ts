@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { loadBundledFontBytes } from '../../test/bundledFonts';
 import { parsePathData } from '../../test/svgPathData';
-import { fontMatrixSlant, outlinePathData, parseOutlineFont, type OutlineFontOptions } from './glyphOutline';
+import { fontMatrixSlant, outlinePathData, parseOutlineFont } from './glyphOutline';
 import { type HarfBuzz, loadShaper } from './shaper';
 
 let hb: HarfBuzz;
@@ -13,7 +13,7 @@ beforeAll(async () => {
 });
 
 /** `bytes` read as SVG export reads them. */
-const parse = (bytes: ArrayBuffer, options?: OutlineFontOptions) => parseOutlineFont(hb, bytes, options);
+const parse = (bytes: ArrayBuffer) => parseOutlineFont(hb, bytes);
 
 /** The table `tag` of the bare font file `bytes`, as HarfBuzz gives it. */
 function tableOf(bytes: ArrayBuffer, tag: string): Uint8Array | undefined {
