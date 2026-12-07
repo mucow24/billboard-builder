@@ -9,6 +9,7 @@ import { buildStageDerivedState } from './stage/stageDerived';
 import { buildStageSceneHandlers } from './stage/stageHandlers';
 import { resolveHoverOutline, resolveLayerHoverOutline } from './stage/overlays/hoverOutline';
 import { useLatestCallbacks } from './stage/useLatestCallbacks';
+import { useBareGeneratorHover } from './stage/overlays/useBareGeneratorHover';
 import { useCanvasViewport, type FitObstructionRefs } from './stage/viewport/useCanvasViewport';
 import { useSettledZoom } from './stage/viewport/useSettledZoom';
 import { toOverlayStyle } from './stage/viewport/viewportMath';
@@ -238,6 +239,13 @@ function CanvasStageView({
   const handleStageMouseLeave = useCallback(() => {
     setHoveredItemId(null);
   }, []);
+  const handleBareCanvasMove = useBareGeneratorHover({
+    renderedItems,
+    document,
+    pan: viewport.pan,
+    zoom: viewport.zoom,
+    onItemHoverChange: handleItemHoverChange,
+  });
 
   // The Pixi scene commits after the DOM tree, so a press right after a
   // render reaches the handlers it was last given: see useLatestCallbacks.
@@ -284,6 +292,7 @@ function CanvasStageView({
         hoverOutline={hoverOutline}
         rasterZoom={rasterZoom}
         onItemHoverChange={handleItemHoverChange}
+        onBareCanvasMove={handleBareCanvasMove}
         onPress={sceneHandlers.press}
         onStageMouseLeave={handleStageMouseLeave}
         onStageWheel={sceneHandlers.onStageWheel}
