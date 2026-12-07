@@ -303,20 +303,26 @@ the Web Fonts Developer API. Never commit it.
 Open every PR description with a `## Problem` section: one or two sentences
 on the problem, with no mention of the solution.
 
-`/start-review` starts a semi-automated review of the current branch's PR:
-an Opus reviewer session posts its findings as a PR comment, the author
-session fixes and responds once, and the reviewer then approves (the author
-session squash-merges) or escalates to Mike. Only run it when Mike asks.
-If Mike types `/start-review` or says "start review" and no such skill has
-loaded, read `.claude/skills/start-review/SKILL.md` and follow it.
+The tech lead reviews and merges every pull request (Mike, 2026-12-07). The
+tech lead is the project thread titled "Tech lead for Billboard Builder".
+An author session starts no reviewer and merges nothing, and turns on no
+auto-merge: when its pull request is ready it tells the tech lead thread.
+The tech lead has an independent Opus reviewer thread post its findings as
+a PR comment, passes them to the author for one round of fixes, and merges
+on the reviewer's approval of the head commit once `quality` and `e2e` have
+passed. What the reviewer escalates, the tech lead brings to Mike.
 
-The files are in `.claude/skills/start-review/`. `SKILL.md` is only the
-entry point: it has the author session fetch the protocol,
-`author-protocol.md`, from `origin/main`, and the reviewer session reads
-its instructions, `reviewer-prompt.md`, from `origin/main` too. Both sides
+A bug anyone finds on the way, in the pull request or outside it, goes to
+the tech lead at once, who sees it fixed in a pull request of its own or
+flags it to Mike. None is left in a PR note.
+
+The files are in `.claude/skills/start-review/`. `SKILL.md` (`/start-review`)
+is only the entry point: it sends each session to its own file, taken from
+`origin/main`. The tech lead follows `tech-lead-protocol.md`, the author
+`author-side.md` and the reviewer `reviewer-prompt.md`. All three sides
 therefore run the version on main, whatever the PR's branch contains, and a
-change to either file takes effect when it merges. Change how a review runs
-in those two files, not in `SKILL.md`.
+change to any of the files takes effect when it merges. Change how a review
+runs in those three files, not in `SKILL.md`.
 
 ## Working rules
 
