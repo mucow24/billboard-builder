@@ -1,6 +1,6 @@
 # Billboard Builder
 
-## Preflight Gate
+## Merge Gate
 
 Nothing reaches `main` unless two checks passed on the pull request's head
 commit, up to date with `main`. Both run on GitHub, on every push:
@@ -89,8 +89,7 @@ needs only the second.
 - **A developer machine** draws with a real GPU, through Chromium's D3D11
   backend (`--use-angle=d3d11` in `playwright.config.ts`): `npm run e2e`,
   and the e2e step of `npm run preflight`. Until 2026-12-06 that step was
-  the run a pull request needed; now nothing requires it (see "Preflight
-  Gate").
+  the run a pull request needed; now nothing requires it (see "Merge Gate").
 - **The `E2E` workflow** (`.github/workflows/e2e.yml`) runs the suite on
   GitHub's Windows runners, where Windows' software renderer (WARP) draws:
   one worker a runner, in 16 jobs, about 8 minutes from a push to its result
