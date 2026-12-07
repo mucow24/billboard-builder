@@ -2,7 +2,7 @@
 [appearance] "Appearance"
   opacity "Opacity" number
     shows {"disabled":false,"firstValue":0.7,"mixed":true,"value":null}
-    settings {"digits":1,"max":1,"min":0,"slider":true,"step":0.1,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
+    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
     commit 0 to generator-bands: {"opacity":0}
     commit 0 to polygon: {"opacity":0}
     commit 0.5 to generator-bands: {"opacity":0.5}

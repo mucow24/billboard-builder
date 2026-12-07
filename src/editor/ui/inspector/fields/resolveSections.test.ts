@@ -128,7 +128,7 @@ describe('Opacity of any selection', () => {
   it.each(kinds)('is the first field of a %s alone', (_kind, item) => {
     const { first, field } = opacityOf([item]);
     expect(first).toBe('appearance');
-    expect(field).toMatchObject({ key: 'opacity', label: 'Opacity', value: 0.5, mixed: false, min: 0, max: 1, step: 0.1 });
+    expect(field).toMatchObject({ key: 'opacity', label: 'Opacity', value: 0.5, mixed: false, min: 0, max: 1, step: 0.01, digits: 2 });
   });
 
   it('is shared by every kind at once, reads Mixed, and sets each item', () => {

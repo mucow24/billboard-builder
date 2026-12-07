@@ -25,17 +25,18 @@ export function closedSection(key: string, label: string, fields: readonly Field
  * Opacity of the whole item, the first section of every kind: one control,
  * in one place, for any item or any mix of them.
  */
-export const OPACITY_SECTION = openSection('appearance', 'Appearance', [
+export const APPEARANCE_SECTION = openSection('appearance', 'Appearance', [
   {
     widget: 'number',
     key: 'opacity',
     label: 'Opacity',
     tooltip: 'Transparency of the whole item, from 0 (invisible) to 1 (solid).',
-    digits: 1,
+    // As Group Opacity: the panel's two Opacity controls move alike.
+    digits: 2,
     max: 1,
     min: 0,
     slider: true,
-    step: 0.1,
+    step: 0.01,
     get: (item) => item.opacity,
     set: (_item, opacity) => ({ opacity }),
   },
