@@ -31,8 +31,8 @@ The project's cloud environment ("billboard-builder") sets a session up:
 Node 24 (the repository's `engines` field and CI; the image has 22), the Git
 LFS fonts, the Chromium build Playwright expects, and `npm ci`. If `node -v`
 is not 24, the session started on another environment: run
-`bash /mnt/project-files/tech-lead/cloud-setup.sh` from the parent of the
-checkout, which does the same. After any merge of `main`, check that
+`bash scripts/cloud-setup.sh` in the checkout, which does the same. After
+any merge of `main`, check that
 `package-lock.json` did not change by accident.
 
 ## E2E on GitHub
