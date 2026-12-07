@@ -51,14 +51,15 @@ export function useFontMenuPlacement({
       if (!anchor) {
         return;
       }
-      const { left, top, width, listRoom } = placeFontMenu(
+      const { left, top, bottom, width, listRoom } = placeFontMenu(
         anchor.getBoundingClientRect(),
         popover.offsetHeight - (scrollerRef.current?.offsetHeight ?? 0),
         { width: window.innerWidth, height: window.innerHeight },
       );
       popover.style.width = `${width}px`;
       popover.style.left = `${left}px`;
-      popover.style.top = `${top}px`;
+      popover.style.top = top === null ? 'auto' : `${top}px`;
+      popover.style.bottom = bottom === null ? 'auto' : `${bottom}px`;
       popover.style.setProperty('--font-menu-list-room', `${listRoom}px`);
     },
     [anchorRef, scrollerRef],
