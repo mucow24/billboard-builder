@@ -1,4 +1,4 @@
-import { copyPngToClipboard as writePngToClipboard, downloadPng, encodePng } from '../io/exportPng';
+import { copyPngToClipboard as writePngToClipboard, encodePng } from '../io/exportPng';
 import { downloadBlob } from '../io/download';
 import { runSvgExport } from '../io/svg/browserSvgExport';
 import { formatSvgExportWarnings } from '../io/svg/svgExportMessages';
@@ -134,7 +134,7 @@ export async function exportPng(handle: CanvasPngSource | null): Promise<boolean
     if (!(await fontsIn('export the PNG'))) return false;
     const png = await canvasPng(handle, () => exportPng(handle));
     if (typeof png === 'boolean') return png;
-    downloadPng(png, `${documentBasename()}.png`);
+    downloadBlob(png, `${documentBasename()}.png`);
     return true;
   } catch (error) {
     reportError(`Failed to export PNG: ${getErrorMessage(error, 'Unknown error.')}`);

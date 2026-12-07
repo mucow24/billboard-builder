@@ -122,7 +122,7 @@ const frames = (page: Page, count: number) =>
     count,
   );
 
-/** The whole canvas through the export's path (`exportToDataURL`, as Export > PNG takes it), at `pixelRatio`. */
+/** The whole canvas through the export's path (`exportToCanvas`, as Export > PNG takes it), at `pixelRatio`. */
 const exported = (page: Page, pixelRatio: number): Promise<string> =>
   page.evaluate(({ rect, ratio }) => window.__BB_TEST__!.proof!.capture({ rect, pixelRatio: ratio }), { rect: RECT, ratio: pixelRatio });
 

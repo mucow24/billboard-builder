@@ -1,5 +1,3 @@
-import { downloadBlob } from './download';
-
 /**
  * The PNG of `canvas`, encoded with `toBlob`, which does the work away from
  * the page's own thread: `toDataURL` held the page for most of a second on a
@@ -12,11 +10,6 @@ export function encodePng(canvas: HTMLCanvasElement): Promise<Blob> {
       else reject(new Error('The browser could not encode the picture.'));
     }, 'image/png');
   });
-}
-
-/** Downloads a PNG as `fileName`. */
-export function downloadPng(png: Blob, fileName: string): void {
-  downloadBlob(png, fileName);
 }
 
 /**

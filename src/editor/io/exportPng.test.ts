@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { copyPngToClipboard, downloadPng, encodePng } from './exportPng';
+import { copyPngToClipboard, encodePng } from './exportPng';
 
 describe('encodePng', () => {
   // B88: toBlob encodes away from the page's thread; toDataURL held it.
@@ -19,30 +19,6 @@ describe('encodePng', () => {
     const canvas = document.createElement('canvas');
     vi.spyOn(canvas, 'toBlob').mockImplementation((callback) => callback(null));
     await expect(encodePng(canvas)).rejects.toThrow('The browser could not encode the picture.');
-  });
-});
-
-describe('downloadPng', () => {
-  it('downloads the PNG under the name given', () => {
-    const originalCreateElement = document.createElement.bind(document);
-    const anchor = originalCreateElement('a');
-    const anchorClick = vi.spyOn(anchor, 'click').mockImplementation(() => {});
-    const createElementSpy = vi
-      .spyOn(document, 'createElement')
-      .mockImplementation((tagName: string) => (tagName === 'a' ? anchor : originalCreateElement(tagName)));
-    const createObjectURL = vi.fn(() => 'blob:png-url');
-    const revokeObjectURL = vi.fn();
-    Object.assign(URL, { createObjectURL, revokeObjectURL });
-    const png = new Blob(['png-bytes'], { type: 'image/png' });
-
-    downloadPng(png, 'bb-export.png');
-
-    expect(createObjectURL).toHaveBeenCalledWith(png);
-    expect(anchor.href).toBe('blob:png-url');
-    expect(anchor.download).toBe('bb-export.png');
-    expect(anchorClick).toHaveBeenCalledOnce();
-
-    createElementSpy.mockRestore();
   });
 });
 

@@ -338,7 +338,7 @@ function isFiniteNumber(value: unknown): value is number {
 }
 
 /**
- * The two settings older files lack, filled before the walk:
+ * The three settings older files lack, filled before the walk:
  *
  * Diagonal bands saved before the bands were centered on the item keep their
  * old layout, so they look the same.
@@ -347,7 +347,11 @@ function isFiniteNumber(value: unknown): value is number {
  * Opacity is now a setting of its own, so a layer saved without one takes its
  * opacity from that alpha and keeps the color opaque: it looks the same.
  *
- * Either setting held with a value of the wrong type is read as missing, and
+ * A Perspective Grid's Near Point used to default to 0. A new grid starts at
+ * -1 (B85); one saved without a Near Point keeps 0, so it looks the same.
+ *
+ * Any of these held with a value of the wrong type (or, for the Near Point, a
+ * number that is not finite) is read as missing, and
  * noted (see `normalizeParamField`).
  */
 function withLegacySettings(params: FileGeneratorParams, note: NoteClamped): FileGeneratorParams {
