@@ -160,10 +160,8 @@ it: wall time and outcome counts, the ten slowest tests, the tests that
 passed only on retry, the console errors tests logged, and the failed
 requests to the test server, by error, with the first few paths and tests of
 each. The test server writes `test-results/e2e-server.log`, which the next
-run also clears: the address it serves at (a "serving at" line), socket errors,
-connection counts every 10 s when they change, requests slower than 1 s to
-answer (with the client port), and changes in the machine's network
-addresses, with UTC times.
+run also clears: the address it serves at (a "serving at" line) and changes
+in the machine's network addresses, with UTC times.
 
 Baseline, 2026-12-03, on the owner's machine with 8 workers: 388 tests in
 162 s of Playwright wall time (about 3 minutes with the build), none passing
@@ -255,23 +253,12 @@ a token in `src/styles/tokens.css`, written `var(--token)`, and a literal
 equal to a token's colour is reported too (colours compare by value, so
 `#fff` is `white`). Colours written in TypeScript are out of its scope.
 
-`npm run css-dump` proves that a change to CSS or markup moved nothing. With
-`--out <file>` it builds the checkout, opens a fixed list of UI states
-(`e2e/css-dump.dump.ts`: each inspector kind, the popovers and toolbar menus,
-both dialogs, the Layers and Favorites tabs) and writes the box and computed
-style of every element in each. It is a browser run and goes through the e2e
-queue. Dump the base in its checkout and the change in its own, then
-`npm run css-dump -- --compare <before> <after>` lists every difference and
-exits 1 if there is one. Extra arguments go to Playwright, so `-g menu-`
-dumps only the menus, and `--repeat-each=2` writes two dumps of one build in
-one run (`<file>` and `<file>.1`, before `.json`), which compare equal.
-
 ## Proof kit
 
 A rendering change is proven by drawing two committed reference documents
 before and after it, on this machine, and comparing the pixels:
-`npm run proof:capture`, `npm run proof:compare` and `npm run proof:perf`.
-None of them is part of `npm run e2e` or the gate. What they draw, how to run a
+`npm run proof:capture` and `npm run proof:compare`.
+Neither of them is part of `npm run e2e` or the gate. What they draw, how to run a
 before and after, and what each needs: `docs/proof-kit.md`.
 
 ## Google Fonts

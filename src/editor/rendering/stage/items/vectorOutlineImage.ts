@@ -2,7 +2,6 @@ import { clampRasterResolution, getMaxTextureSize } from '../../../geometry/rast
 import { drawContourOutline, outlineBox } from '../../../text/contourOutline';
 import { TEXEL_BLOCK } from '../../../text/textInkOverhang';
 import type { TextOutlineShape } from '../../../text/types';
-import { registerTextCanvas } from './textCanvasCount';
 
 export interface VectorOutlineImage {
   /** The outline in white: whoever shows it tints it. */
@@ -54,8 +53,6 @@ export function rasteriseVectorOutline(
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.ceil(width * resolution));
     canvas.height = Math.max(1, Math.ceil(height * resolution));
-    // Counted apart by the stats tracker's peak: Pixi's pool does not lend it.
-    registerTextCanvas(canvas);
     const context = canvas.getContext('2d');
     return context ? { canvas, context } : null;
   };

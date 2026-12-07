@@ -9,9 +9,6 @@ import {
   differenceImage,
   fontDifference,
   joinParts,
-  numericLeaves,
-  perfAgreement,
-  perfTolerance,
   premultiply,
   rectInCapture,
   regionsInCapture,
@@ -238,41 +235,5 @@ describe("sameBytes", () => {
   it("tells equal files from different ones", () => {
     expect(sameBytes(Buffer.from([1, 2]), Buffer.from([1, 2]))).toBe(true);
     expect(sameBytes(Buffer.from([1, 2]), Buffer.from([1, 3]))).toBe(false);
-  });
-});
-
-describe("perfAgreement", () => {
-  it("lists every number by its path and leaves out the samples", () => {
-    expect(numericLeaves({ drag: { frameMs: 3, samples: [1, 2] }, largest: null, shows: true, count: 0 })).toEqual({
-      "drag.frameMs": 3,
-      count: 0,
-    });
-  });
-
-  it("measures the spread of each against its median", () => {
-    const rows = perfAgreement([{ a: 100, b: 0 }, { a: 110, b: 0 }, { a: 120, b: 0 }], 0.15);
-    expect(rows).toEqual([
-      { path: "a", values: [100, 110, 120], spread: 20 / 110, tolerance: 0.15, agrees: false },
-      { path: "b", values: [0, 0, 0], spread: 0, tolerance: 0.15, agrees: true },
-    ]);
-    expect(perfAgreement([{ a: 100 }, { a: 110 }], 0.15)[0].agrees).toBe(true);
-  });
-
-  it("fails a measure that a run lacks, or that moves about zero", () => {
-    expect(perfAgreement([{ a: 1, b: 0 }, { b: 0 }, { b: 1 }], 0.15)).toEqual([
-      { path: "a", values: [1, null, null], spread: null, agrees: false },
-      { path: "b", values: [0, 0, 1], spread: Infinity, tolerance: 0.15, agrees: false },
-    ]);
-  });
-
-  it("allows a time under 12 ms 25%, and anything else 15%", () => {
-    expect(perfTolerance("drag.frameMs", 8)).toBe(0.25);
-    expect(perfTolerance("drag.frameMs", 12)).toBe(0.15);
-    expect(perfTolerance("textAtFit.textures.count", 8)).toBe(0.15);
-    const rows = perfAgreement([{ dragMs: 8, keyMs: 80 }, { dragMs: 9.6, keyMs: 92 }, { dragMs: 9, keyMs: 86 }]);
-    expect(rows.map(({ path, tolerance, agrees }) => [path, tolerance, agrees])).toEqual([
-      ["dragMs", 0.25, true],
-      ["keyMs", 0.15, true],
-    ]);
   });
 });
