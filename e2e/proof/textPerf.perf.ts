@@ -126,11 +126,16 @@ interface Sample {
 
 /**
  * Runs `action` with every frame recorded from two frames before it to ten
- * after it. Returns the longest frame (tick start to readPixels); the longest
+ * after it. A frame is a tick: one that drew runs from the tick's start to
+ * its readPixels, one that drew nothing ends without the readPixels. Returns
+ * the longest frame; the longest
  * time between two frames' ends, which also holds the work React did between
  * them; the work of all the frames together, for work that one frame
  * starts and the next finishes; and the whole wait (`stallMs`): what every gap
- * longer than a frame, past a margin, adds beyond one frame.
+ * longer than a frame, past a margin, adds beyond one frame. The work leaves
+ * out what a tick that drew nothing would have cost to render, so it does not
+ * compare with a run from before the stage drew only on a change
+ * (`docs/proof-kit.md`).
  */
 async function measure(page: Page, action: () => Promise<void>): Promise<Sample> {
   await page.evaluate(() => window.__BB_TEST__!.rendererStats!.startFrames());
