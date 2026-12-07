@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { loadBundledFontBytes } from '../../test/bundledFonts';
 import { shapedBundledFont } from '../../test/shapedBundledFont';
-import { parseOutlineFont } from './glyphOutline';
 
 const ALBERTUS = 'Albertus MT Std Regular.otf';
 /** U+FB01, the fi ligature as a character of its own: Albertus maps it to its f_i glyph. */
@@ -80,11 +79,5 @@ describe('parseOutlineFont: substituted glyphs, from HarfBuzz', () => {
     vi.stubGlobal('navigator', { language: 'tr-TR' });
     const font = await shapedBundledFont('Barlow-Regular.ttf');
     expect(font.substitutions('fi')!.map((entry) => entry?.length ?? null)).toEqual([1, 0]);
-  });
-
-  it('substitutes nothing in a font read without the shaper, for its contours only', () => {
-    const font = parseOutlineFont(loadBundledFontBytes(ALBERTUS))!;
-    expect(font.substitutions('office')).toBeNull();
-    expect(font.glyphPath('f', 100, 12, 80)).toBeTruthy();
   });
 });

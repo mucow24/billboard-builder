@@ -5,7 +5,7 @@
  * faked bold on the canvas (`text/vectorTextOutline`) is drawn from
  * them (`outlineShapes`).
  *
- * opentype supplies only the glyphs' shapes; every position comes from the
+ * The font file supplies only the glyphs' shapes; every position comes from the
  * layout and from `TextMeasure`, as the canvas places its glyphs.
  */
 import type { TextCanvasItem } from '../document/documentTypes';

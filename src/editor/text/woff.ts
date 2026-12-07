@@ -3,7 +3,7 @@
  * only the latter, and fonts can be uploaded as WOFF. A WOFF file is the same
  * tables, each compressed with zlib or stored as it is, behind a header of its
  * own (https://www.w3.org/TR/WOFF/). WOFF2 is another format, which neither
- * opentype.js nor this reads.
+ * HarfBuzz nor this reads.
  */
 
 const WOFF_SIGNATURE = 0x774f4646; // 'wOFF'

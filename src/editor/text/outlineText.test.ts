@@ -9,7 +9,6 @@ import { parsePathData } from '../../test/svgPathData';
 import { parseOutlineFont } from './glyphOutline';
 import { layoutText } from './layoutText';
 import { outlineShapes } from './outlineText';
-import { createShapingFont } from './shape';
 import { type HarfBuzz, loadShaper } from './shaper';
 import type { FontOutlineProvider } from './types';
 
@@ -24,7 +23,7 @@ const SOFT_HYPHEN = String.fromCodePoint(0xad);
 function fakedBoldOutlineContours(file: string, text: string): number {
   const bytes = loadBundledFontBytes(file);
   // Glyphs from HarfBuzz, as the app reads its fonts.
-  const font = parseOutlineFont(bytes, () => createShapingFont(hb, bytes))!;
+  const font = parseOutlineFont(hb, bytes)!;
   const fonts: FontOutlineProvider = {
     getOutlineFont: () => ({ ok: true, font, synthetic: { bold: true, italic: false } }),
   };
@@ -64,7 +63,7 @@ describe("the canvas's faked-bold outline", () => {
     const FONT = 'Albertus MT Std Regular.otf';
     const shapesOf = (text: string) => {
       const bytes = loadBundledFontBytes(FONT);
-      const font = parseOutlineFont(bytes, () => createShapingFont(hb, bytes))!;
+      const font = parseOutlineFont(hb, bytes)!;
       const fonts: FontOutlineProvider = {
         getOutlineFont: () => ({ ok: true, font, synthetic: { bold: true, italic: false } }),
       };

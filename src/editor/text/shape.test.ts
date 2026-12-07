@@ -267,7 +267,7 @@ describe('scriptsOf', () => {
 
 describe('the substitutions of a font read with HarfBuzz', () => {
   const outlineFont = (file: string) =>
-    parseOutlineFont(loadBundledFontBytes(file), () => createShapingFont(hb, loadBundledFontBytes(file)))!;
+    parseOutlineFont(hb, loadBundledFontBytes(file))!;
 
   // Condition C: Linefont chains its glyphs with cursive attachment, which the
   // exporter cannot follow; it keeps today's rule of no substitutions.

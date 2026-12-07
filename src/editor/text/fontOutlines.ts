@@ -29,7 +29,6 @@ import { drawnText, isInEmojiFallbackRange } from '../fonts/emojiFallback';
 import { fontSourceOf, registeredFonts, type FontSource } from '../fonts/fontRegistry';
 import { drawnFontFile } from './drawnFontFile';
 import { parseOutlineFont } from './glyphOutline';
-import { createShapingFont } from './shape';
 import { type HarfBuzz, loadShaper, ShaperReloadNeeded } from './shaper';
 import { emojiFallbackOutline, hasGlyphsFor } from './svgTextGlyphs';
 import type { FontOutlineProvider, OutlineFont, OutlineResult } from './types';
@@ -91,23 +90,21 @@ async function fetchBytes(url: string): Promise<ArrayBuffer | null> {
 }
 
 /**
- * Parse `bytes`, or null where they cannot be. The substitutions and the slant
- * are worked out from the file as it is parsed, outside opentype.js's own
- * parse, on whatever file was uploaded: whatever they throw makes the file
- * unreadable too.
+ * Parse `bytes`, or null where they cannot be. The slant is read from the
+ * file's bytes as it is parsed, on whatever file was uploaded: whatever that
+ * throws makes the file unreadable too.
  *
  * HarfBuzz gets the file once, here, and keeps it for as long as the parsed
  * font is kept, that is for as long as the registry has the file: its memory
  * does not shrink, so it must never get a file per export or per text.
  *
- * A WOFF file is parsed as the TrueType or OpenType file it wraps, as HarfBuzz
- * gets it: `parseOutlineFont` reads some glyphs' bearings from the file itself,
- * which it can only do in a bare one (B28).
+ * A WOFF file is parsed as the TrueType or OpenType file it wraps: HarfBuzz
+ * reads no WOFF file (B28).
  */
 async function parseFile(file: UploadedFont, bytes: ArrayBuffer, hb: HarfBuzz): Promise<OutlineFont | null> {
   try {
     const sfnt = isWoff(bytes) ? await woffToSfnt(bytes) : bytes;
-    return parseOutlineFont(sfnt, () => createShapingFont(hb, sfnt));
+    return parseOutlineFont(hb, sfnt);
   } catch (error) {
     console.warn(`The font file ${file.sourceName} could not be read for its outlines.`, error);
     return null;
