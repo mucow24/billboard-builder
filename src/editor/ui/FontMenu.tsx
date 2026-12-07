@@ -329,6 +329,7 @@ export function FontMenu({
           family={openFamily}
           id={submenuId}
           menuId={menuId}
+          placement={hover.submenuPlacement}
           rowDomId={openRowDomId}
           rowTopRef={hover.openRowTopRef}
           scrollerRef={scrollerRef}
