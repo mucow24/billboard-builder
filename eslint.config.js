@@ -174,50 +174,46 @@ const requiredParameterGuards = [
   'PropertyDefinition[optional=true]',
 ].map((selector) => ({ selector, message: requiredParameterMessage }));
 
-export function sizeLimitConfigs() {
-  return sizeLimits.map(({ files, ignores = [], max }) => ({
-    files,
-    ignores,
-    rules: {
-      'max-lines': ['error', { max, skipBlankLines: true, skipComments: true }],
-    },
-  }));
-}
+const sizeLimitConfigs = sizeLimits.map(({ files, ignores = [], max }) => ({
+  files,
+  ignores,
+  rules: {
+    'max-lines': ['error', { max, skipBlankLines: true, skipComments: true }],
+  },
+}));
 
-export function layerZones() {
-  return [
-    ...Object.entries(layerTable).map(([layer, allowed]) => ({
-      target: `./src/editor/${layer}`,
-      from: './src/editor',
-      except: [layer, ...allowed].map((path) => `./${path}`),
-      message: `src/editor/${layer} may import only ${allowed.join(', ') || 'nothing'} from src/editor: see the layer table in eslint.config.js.`,
-    })),
-    {
-      target: './src/editor',
-      from: './src/app',
-      message: 'src/editor may not import src/app.',
-    },
-    {
-      target: './src/editor',
-      from: ['./src/App.tsx', './src/main.tsx'],
-      message: 'src/editor may not import the app shell.',
-    },
-    {
-      // Interaction (sessions, hit tests, the stage's types) knows nothing of
-      // Pixi's scene: the stage imports it, never the other way. Its tests may
-      // check a session against what the stage derives from it.
-      target: './src/editor/rendering/interaction/**/!(*.test).{ts,tsx}',
-      from: './src/editor/rendering/stage',
-      message: 'src/editor/rendering/interaction may not import the stage.',
-    },
-    {
-      // Only tests may import the test helpers; the helpers may import each other.
-      target: ['./src/!(test)/**/!(*.test).{ts,tsx}', './src/!(*.test).{ts,tsx}'],
-      from: './src/test',
-      message: 'Only test files may import src/test.',
-    },
-  ];
-}
+const layerZones = [
+  ...Object.entries(layerTable).map(([layer, allowed]) => ({
+    target: `./src/editor/${layer}`,
+    from: './src/editor',
+    except: [layer, ...allowed].map((path) => `./${path}`),
+    message: `src/editor/${layer} may import only ${allowed.join(', ') || 'nothing'} from src/editor: see the layer table in eslint.config.js.`,
+  })),
+  {
+    target: './src/editor',
+    from: './src/app',
+    message: 'src/editor may not import src/app.',
+  },
+  {
+    target: './src/editor',
+    from: ['./src/App.tsx', './src/main.tsx'],
+    message: 'src/editor may not import the app shell.',
+  },
+  {
+    // Interaction (sessions, hit tests, the stage's types) knows nothing of
+    // Pixi's scene: the stage imports it, never the other way. Its tests may
+    // check a session against what the stage derives from it.
+    target: './src/editor/rendering/interaction/**/!(*.test).{ts,tsx}',
+    from: './src/editor/rendering/stage',
+    message: 'src/editor/rendering/interaction may not import the stage.',
+  },
+  {
+    // Only tests may import the test helpers; the helpers may import each other.
+    target: ['./src/!(test)/**/!(*.test).{ts,tsx}', './src/!(*.test).{ts,tsx}'],
+    from: './src/test',
+    message: 'Only test files may import src/test.',
+  },
+];
 
 // e2e may import types from src, and no values (see the e2e blocks below).
 const e2eSrcImports = {
@@ -433,7 +429,7 @@ export default tseslint.config(
         'error',
         // Without basePath the zones resolve against the directory ESLint
         // started in, and match nothing when that is not this one.
-        { basePath: import.meta.dirname, zones: layerZones() },
+        { basePath: import.meta.dirname, zones: layerZones },
       ],
     },
   },
@@ -468,5 +464,5 @@ export default tseslint.config(
       ],
     },
   },
-  ...sizeLimitConfigs()
+  ...sizeLimitConfigs
 );

@@ -14,7 +14,6 @@ const eslint = new ESLint({ cwd: repoRoot });
 
 interface LintConfig {
   layerTable: Record<string, string[]>;
-  pixiPackages: string[];
   pixiMockFiles: string[];
   documentListenerDebt: string[];
   documentListenerSelectors: string[];
