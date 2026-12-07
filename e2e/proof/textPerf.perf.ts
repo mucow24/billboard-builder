@@ -133,9 +133,10 @@ interface Sample {
  * them; the work of all the frames together, for work that one frame
  * starts and the next finishes; and the whole wait (`stallMs`): what every gap
  * longer than a frame, past a margin, adds beyond one frame. The work leaves
- * out what a tick that drew nothing would have cost to render, so it does not
- * compare with a run from before the stage drew only on a change
- * (`docs/proof-kit.md`).
+ * out what a tick that drew nothing would have cost to render, and a gap that
+ * follows such a tick holds the next frame's whole render, so of the four
+ * only the longest frame compares with a run from before the stage drew only
+ * on a change (`docs/proof-kit.md`).
  */
 async function measure(page: Page, action: () => Promise<void>): Promise<Sample> {
   await page.evaluate(() => window.__BB_TEST__!.rendererStats!.startFrames());
