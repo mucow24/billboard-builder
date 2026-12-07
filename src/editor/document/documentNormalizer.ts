@@ -69,8 +69,8 @@ import {
  * Takes note of a field whose number lay outside the range it is kept in, and
  * so was moved into it, or of an id or a name that was empty and was replaced.
  * The schema checks only the shape of a file, so this is where such a value
- * stops: opening a file lists them in one console line (decision 16 of the
- * plan to A; see `parseProjectDocument`). The editor's own documents pass
+ * stops: opening a file lists them in one console line (see
+ * `parseProjectDocument`). The editor's own documents pass
  * `ignoreClamps`.
  *
  * `repair` is `'wrongType'` for a generator setting the file holds with a

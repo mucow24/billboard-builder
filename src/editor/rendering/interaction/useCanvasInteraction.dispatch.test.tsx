@@ -14,7 +14,7 @@ import * as machineModule from './gestureMachine';
 import * as hookModule from './useCanvasInteraction';
 import { useCanvasInteraction } from './useCanvasInteraction';
 
-// How the hook feeds the gesture machine (E8c): only dispatch writes the
+// How the hook feeds the gesture machine: only dispatch writes the
 // machine's state, and an event raised while effects run waits for them.
 
 const bounds = { left: 0, top: 0, right: 1000, bottom: 800, width: 1000, height: 800, x: 0, y: 0, toJSON: () => ({}) };

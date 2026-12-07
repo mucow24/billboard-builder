@@ -160,7 +160,7 @@ describe('layoutRichText', () => {
     expect(widthOf('a<color=#f00>a</color>')).toBe(20);
   });
 
-  it('aligns by the advance alone under the advance basis, the rule before A5', () => {
+  it('aligns by the advance alone under the advance basis, the older rule', () => {
     expect(alignmentWidth('advance', 30, 36)).toBe(30);
     expect(alignmentWidth('ink', 30, 36)).toBe(36);
     expect(alignmentWidth('ink', 30, 24)).toBe(30);

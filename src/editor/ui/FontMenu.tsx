@@ -9,7 +9,6 @@ import { buildFontMenuSections, fontMenuEntryName } from '../fonts/fontMenuSecti
 import { useFontImport } from './FontImportContext';
 import { useFontMenuData } from './FontMenuContext';
 import {
-  buildMenuRows,
   findRow,
   getActiveDescendantId,
   getOpenFamily,
@@ -19,11 +18,12 @@ import {
   openSubmenu,
 } from './fontMenuModel';
 import type { Entry, MenuKeyContext, MenuKeyResult, MenuKeyState, MenuRow } from './fontMenuModel';
+import { FontMenuFilterField, FontMenuNoMatch } from './FontMenuFilter';
 import { FontMenuImports, FontMenuSection } from './FontMenuSection';
 import { FontWeightSubmenu } from './FontWeightSubmenu';
 import { PopoverPortal } from './popover/PopoverPortal';
-import { useEscapeStack } from './popover/useEscapeStack';
-import { useFontMenuFocus } from './useFontMenuFocus';
+import { isFilterListKey, useFontMenuFilter } from './useFontMenuFilter';
+import { useFontMenuFocus, useScrollAfterDraw, useWeightsEscape } from './useFontMenuFocus';
 import { useFontMenuPlacement } from './useFontMenuPlacement';
 import { useFontPreviewsInView } from './useFontPreviewsInView';
 import { useSubmenuHoverIntent } from './useSubmenuHoverIntent';
@@ -90,14 +90,15 @@ export function FontMenu({
     () => (favoriteNames ? new Set(favoriteNames) : null),
     [favoriteNames],
   );
-  const rows = useMemo(
-    () => buildMenuRows(sections, collapsedSections, entries),
-    [sections, collapsedSections, entries],
-  );
+  const filterState = useFontMenuFilter({ popoverRef, sections, entries, collapsedSections, onChange: changeFilter });
+  const { filtering, rows, shown: shownSections } = filterState;
+  // The selected font's row is back in the list only once the cleared filter is drawn.
+  const scrollAfterDraw = useScrollAfterDraw(rows);
   const keyContext: MenuKeyContext = { rows, entries, selectedFontIndex, hasStars: favoriteNameSet !== null };
+  const filterId = `${menuId}-filter`;
 
   // The menu opens on the first row of the selected font: in "In this canvas",
-  // when the menu has that section. Its list takes the focus.
+  // when the menu has that section. The filter field takes the focus.
   const [initialRow] = useState(() => {
     const row = rows.find((candidate) => candidate.entryIndex === selectedEntryIndex) ?? rows[0];
     return {
@@ -129,6 +130,17 @@ export function FontMenu({
     closeSubmenu,
   });
 
+  /**
+   * A new filter puts the keyboard on the first row it leaves, at the top of
+   * the menu; an empty one puts it back on the selected font's row.
+   */
+  function changeFilter(firstRow: MenuRow | null, cleared: boolean) {
+    hover.clearSwitchTimer();
+    setKeyState({ activeRowKey: cleared ? initialRow.key : (firstRow?.key ?? null), openRowKey: null, activeMemberIndex: 0 });
+    if (cleared) scrollAfterDraw(initialRow.domId);
+    else if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
+  }
+
   function closeSubmenu() {
     setKeyState((current) => ({ ...current, openRowKey: null }));
   }
@@ -159,7 +171,7 @@ export function FontMenu({
     anchorRef,
     popoverRef,
     scrollerRef,
-    focusId: initialRow.listId,
+    focusId: filterId,
     scrollToId: initialRow.domId,
   });
 
@@ -171,19 +183,7 @@ export function FontMenu({
     activeListId: activeRow ? getSectionListId(menuId, activeRow.sectionId) : null,
   });
 
-  // The submenu takes Escape of its own while the list, which drives it, has
-  // the focus: it closes, and the focus stays on the list. With the focus on
-  // a header or an import command, Escape closes the whole menu.
-  useEscapeStack(openFamily !== null, {
-    parts: { anchorRef: popoverRef, panelRef: submenuRef },
-    triggerRef: popoverRef,
-    keyboardIn: () => {
-      const focused = document.activeElement;
-      return focused?.getAttribute('role') === 'listbox' && Boolean(popoverRef.current?.contains(focused));
-    },
-    keepsFocus: true,
-    close: closeSubmenu,
-  });
+  useWeightsEscape(openFamily !== null, { popoverRef, submenuRef, filterRef: filterState.inputRef, close: closeSubmenu });
 
   function toggleSection(sectionId: string) {
     focus.moveFocusOutOfSection(`${menuId}-${sectionId}-header`, `${menuId}-${sectionId}-body`);
@@ -221,6 +221,7 @@ export function FontMenu({
    */
   function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     const inList = event.target instanceof Element && event.target.getAttribute('role') === 'listbox';
+    const inFilter = event.target === filterState.inputRef.current && isFilterListKey(event.key, openFamily !== null);
     // The list drives the submenu: Tab takes the focus, and the keys, off it.
     if (inList && event.key === 'Tab' && openFamily) {
       applyMenuKey({ state: { ...keyState, openRowKey: null } });
@@ -230,7 +231,7 @@ export function FontMenu({
       return;
     }
     let result: MenuKeyResult | null = null;
-    if (inList) {
+    if (inList || inFilter) {
       result = menuKey(keyState, event.key, keyContext);
     } else if (event.key === 'Escape') {
       result = { state: keyState, effect: { kind: 'close' } };
@@ -277,6 +278,7 @@ export function FontMenu({
           onMouseDown={focus.handleMouseDown}
           onPointerLeave={hover.handleMenuPointerLeave}
         >
+          <FontMenuFilterField id={filterId} activeDescendantId={activeDescendantId} state={filterState} />
           <div
             ref={scrollerRef}
             className="font-family-picker-scroller"
@@ -298,14 +300,15 @@ export function FontMenu({
             ) : null}
             {/* One click and one pointer handler for all the rows, which have none of their own. */}
             <div onClick={handleListClick} onPointerMove={hover.handleListPointerMove}>
-              {sections.map((section) => (
+              {filtering && rows.length === 0 ? <FontMenuNoMatch filter={filterState.filter} /> : null}
+              {shownSections.map((section) => filtering && section.entryIndexes.length === 0 ? null : (
                 <FontMenuSection
                   key={section.id}
                   activeDescendantId={
                     section.id === activeRow?.sectionId ? activeDescendantId : undefined
                   }
                   activeRowKey={openFamily ? null : keyState.activeRowKey}
-                  collapsed={collapsedSections.has(section.id)}
+                  collapsed={!filtering && collapsedSections.has(section.id)}
                   entries={entries}
                   favoriteNames={favoriteNameSet}
                   menuId={menuId}
@@ -315,7 +318,8 @@ export function FontMenu({
                   selectedEntryIndex={selectedFamily === null ? null : selectedEntryIndex}
                   submenuId={submenuId}
                   tabbable={section.id === tabbableSectionId}
-                  onToggle={() => toggleSection(section.id)}
+                  // A search shows every section open: a toggle then would be saved unseen.
+                  onToggle={() => { if (!filtering) toggleSection(section.id); }}
                 />
               ))}
             </div>

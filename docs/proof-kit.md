@@ -37,8 +37,8 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   screen: Pixi's extract takes the canvas's antialiasing), in the views of
   `SCREEN_VIEWS` (`e2e/proof/proofSupport.ts`), the text matrix at zoom fit,
   25%, 50% and 100% and the render reference at 200% (below 1:1 its screen changes
-  from frame to frame on the NVIDIA card the kit forces; see
-  `docs/reviews/b6-shimmer-measurement.md`), with a selection in
+  from frame to frame on the NVIDIA card the kit forces; B6 in
+  `docs/reviews/bug-followups.md`), with a selection in
   some. The screen holds what Export never draws: the filters' on-screen
   branches (clipped to the viewport, blur and shadow downsampled for the
   zoom) and the editing overlays. All of it goes into the git-ignored
@@ -59,44 +59,10 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   capture that differs, and exits 1 on any difference. It refuses captures
   made with another Chrome build or GPU, or with other fonts loaded. Each side
   is a label or the path of a capture folder.
-- `npm run proof:perf` measures today's text path on the integrated GPU
-  (Chromium's own choice of GPU: its config, `playwright.perf.config.ts`,
-  drops `--force_high_performance_gpu`), three times: the frame in which a
-  zoom to 200% settles, a keystroke, a drag and a resize of a text item, the
-  textures and GPU process memory text takes (per item, at the peak of a
-  re-raster, after a drag, each with the 2D canvases the stage makes itself
-  for text: the shadow of tagged text, the outline of faked bold), the clamp-test headline at 600%, the zoom from 200% to 600% on the
-  render reference as well, and the largest
-  canvas the GPU shows alone and with two or three more of its size alive. A
-  timed action reports its longest frame (`frameMs`), its longest gap between
-  frames (`gapMs`), the work of all its frames (`workMs`) and the whole wait
-  (`stallMs`: what every gap longer than a frame and a 4 ms margin adds beyond
-  one frame, added up, which counts work done outside Pixi's frames, as React's
-  and the 2D canvas's are; `e2e/proof/frameStalls.ts`). Since the stage draws
-  only when something changed (December 2026, `docs/rendering.md`, "Frames"),
-  a tick that draws nothing is still one of the frames but does almost no
-  work and ends at once; before, every tick rendered the scene. So `workMs` is
-  lower than in any run made before that change, and `gapMs` and `stallMs`
-  are higher: the gap that ends on an action's frame now holds that frame's
-  whole render, which `stallMs` counts as a wait though it is Pixi's own
-  work. Of the timed measures only `frameMs` compares with a run made before
-  the change, the baseline's among them; the other three compare only with
-  runs made since. A
-  time is the best of its repeats. It fails when a measure spreads more than
-  15% across the runs, or 25% for a time under 12 ms (the rule the baseline
-  states). `--runs <n>` changes the count of runs, `--repeats <n>` (10 to 60)
-  the repeats of each timed action. It writes a summary.json, with each
-  time's best and median, into the git-ignored tmp/proof/perf folder; the baseline is
-  `docs/spikes/0.12-text-perf-baseline.md`. The page side is
-  `rendererStats.ts` in the stage, offered as `window.__BB_TEST__.rendererStats`
-  with `?bb-test=1` in a build that holds the test harness. About fifteen minutes.
-  It runs only on Windows with an Intel GPU: it reads the GPU process's
-  memory through PowerShell's Get-Counter, and fails unless the GPU Chromium
-  chose is Intel's.
 
 `--cells <regex>` limits a capture to matching cell ids.
 The runs use their own config, `playwright.proof.config.ts`, and their files
-in `e2e/proof/` end in .proof.ts (the performance probe's in .perf.ts), not
+in `e2e/proof/` end in .proof.ts, not
 .spec.ts: `npm run e2e` and the gate never run them. That config draws 2D
 canvases (Pixi's text, the generators') in software (Chrome's --disable-accelerated-2d-canvas): on the GPU, Chrome's glyphs
 of about 180 to 220 px depend on what the page drew before, and two captures

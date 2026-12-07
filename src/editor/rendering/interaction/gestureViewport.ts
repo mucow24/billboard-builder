@@ -13,8 +13,7 @@ import { isSession } from './gestureTypes';
 import { zoomBoxPastMin } from './slop';
 
 /*
- * Pan and the zoom box (docs/reviews/e6-gesture-machine-types.md, section 3,
- * 4.5): the presses that start them, and their moves and releases, in
+ * Pan and the zoom box: the presses that start them, and their moves and releases, in
  * viewport space. Today's rules from stage/viewport/useCanvasViewport.ts and
  * stage/stageHandlers.ts, moved as they are.
  */

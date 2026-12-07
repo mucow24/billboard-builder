@@ -9,8 +9,7 @@ import { IDLE_STATE } from './gesture';
 import type { GestureContext, GestureEffect, GestureState, PressTarget, StepResult } from './gestureTypes';
 import { NO_MODIFIERS } from './modifiers';
 
-// Escape cancels any drag (approved by Mike 12-04; the step list and the
-// planning session's answers are in docs/reviews/progress/gestures.md):
+// Escape cancels any drag (approved by Mike 12-04):
 // everything goes back as it was before the press, with no undo step. The
 // nine sessions, the pending presses, the crop drags, pan and the zoom box.
 // A running drag takes Escape before a text field and an open menu.

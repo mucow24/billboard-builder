@@ -1,4 +1,6 @@
-# D4: popovers, before and after (decision 18)
+# D4: popovers, before and after
+
+A dated design record: its step, decision and review ids are those of the plan to A, which is in `docs/reviews/` at commit 388f439.
 
 Approved, and built in step D4 (`4703633`, `14919cf`, `892e020`, with the fixes of PR 8's review
 round). The planning session's six answers to the open questions are at the end; where an answer
@@ -109,6 +111,13 @@ the one list (`useFontMenuFocus.ts:13`); Tab past the last stop closes and moves
 Shift+Tab past the first closes to the trigger (`useFontMenuFocus.ts:63-79`,
 `FontFamilyPicker.tsx:89-92`). The shared Tab rule is built so that these fall out of it: "the
 first tabbable after the trigger" is Next font.
+
+Since font search (December 2026) the menu's first Tab stop is its filter field, which takes the
+focus when the menu opens, in place of the list. The arrows and Enter go from the field to the list,
+and so do Left, Right, Home and End while a weight submenu is open. Escape in the field clears a
+filter that holds text, first through a stack entry of its own, and with the field empty closes the
+menu. With the focus in the field, the weight submenu counts as "the keyboard is in it", as it does
+from the list. `popoverContract.test.tsx` pins the rows below as they now are.
 
 | Row | Today (evidence) | Proposed | |
 | --- | --- | --- | --- |

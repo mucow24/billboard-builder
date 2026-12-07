@@ -9,10 +9,9 @@ import { NO_MODIFIERS } from './modifiers';
 import { deriveStageView } from './stageView';
 import { deriveScene } from './useInteractionDerivedState';
 
-// The stage's view of the scene and the machine's state (4.5, commit 4).
-// The derived-value tests kept as hook tests through E9 (H49, H50, H51,
-// H121, with the selectionLocked and selectionHasGenerator reads) are read
-// from the view here; each title names the old hook test whose read it keeps,
+// The stage's view of the scene and the machine's state.
+// The derived-value tests once kept as hook tests (with the selectionLocked
+// and selectionHasGenerator reads) are read from the view here; each title names the old hook test whose read it keeps,
 // or is that test.
 
 /** The view of a document and a selection with no gesture under way. */

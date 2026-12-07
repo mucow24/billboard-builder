@@ -116,10 +116,9 @@ const useHookOn = (params: HookParams) =>
 
 const CTRL = { ...NO_KEYS, ctrlKey: true };
 
-// The hook's listeners and its one event source (4.5, 3b): the window's
+// The hook's listeners and its one event source: the window's
 // pointermove, pointerup, pointercancel and blur, the press counter, and
-// Escape (section 6 of the types document; E9 ledger in
-// docs/reviews/progress/pr-13b.md). Every other test of the old hook test is
+// Escape. Every other test of the old hook test is
 // a row of a gesture.<topic>.test.ts file, a derived value
 // (stageView.test.ts, read from the stage view), or was deleted.
 describe('useCanvasInteraction: listeners and event sources', () => {
@@ -148,7 +147,7 @@ describe('useCanvasInteraction: listeners and event sources', () => {
     expect(added('mouseup')).toBe(0);
   });
 
-  // The counter is a capture-phase window listener (D2, "Stays"): it numbers
+  // The counter is a capture-phase window listener (listed as one that stays): it numbers
   // a press before the target the scene listens on reports it. Reported first
   // and numbered after, the first press would read the number before its own,
   // and a report with no pointerdown of its own would pair with it.
@@ -393,7 +392,7 @@ describe('useCanvasInteraction: listeners and event sources', () => {
     }
   });
 
-  // Escape cancels any drag (docs/reviews/progress/gestures.md): a running
+  // Escape cancels any drag (Mike's rule, 12-04): a running
   // drag takes Escape first, from a focused field too, and nothing after the
   // hook hears it; the held button's release then activates no control
   // (B37's swallow).
@@ -442,7 +441,7 @@ describe('useCanvasInteraction: listeners and event sources', () => {
     }
   });
 
-  // Modifiers take effect at once (docs/reviews/progress/gestures.md): a
+  // Modifiers take effect at once (Mike's rule, 12-04): a
   // modifier key's keydown or keyup during a gesture steps it again where the
   // pointer is, with the keys the key event carries; a keyup that never
   // arrives is put right by the next move, which carries its own.

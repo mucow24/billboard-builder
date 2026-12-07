@@ -277,7 +277,7 @@ describe('parseOutlineFont', () => {
     }
   });
 
-  // The switch from opentype.js (plan step A11): the contours are the ones it drew,
+  // The switch from opentype.js: the contours are the ones it drew,
   // where the browsers draw them (B17), in a TrueType and a CFF font.
   it.each([
     { file: 'Barlow-Regular.ttf', chars: 'AHgo$8' },

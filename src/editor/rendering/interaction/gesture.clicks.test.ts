@@ -8,9 +8,8 @@ import type { GestureEffect, PressTarget } from './gestureTypes';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 
 // The gesture machine's rows for an item press: click or drag, Shift's
-// toggle, and the pickup (E9, ported from the hook test: each title is the
-// old test's, H34 to H36 and H40 to H48 of the E9 ledger in
-// docs/reviews/progress/pr-13b.md). The old tests pressed through
+// toggle, and the pickup (ported from the hook test: each title is the
+// old test's). The old tests pressed through
 // handleItemPointerDown without a native event: no Alt, the left button,
 // Shift as given.
 

@@ -59,11 +59,11 @@ export type RichTextMeasure = (text: string, run: RichTextRun) => RichTextWidths
 export type TaggedLineAlignment = 'ink' | 'advance';
 
 /**
- * What a tagged line is aligned by, the one switch for it (step A5).
+ * What a tagged line is aligned by, the one switch for it.
  *
  * `'ink'`: as a line without tags is aligned, by the larger of its advance and
  * its ink, so a tagged line sits where the same text without tags does.
- * `'advance'`: by its advances alone, the rule before A5, under which centred
+ * `'advance'`: by its advances alone, the older rule, under which centred
  * and right-aligned italic and script text sat up to 37.5 px (Arizonia at 48 px)
  * from its untagged place. The canvas and the SVG export both take line widths
  * from here (the canvas's tagged text through `layoutRichTextRuns`), so changing

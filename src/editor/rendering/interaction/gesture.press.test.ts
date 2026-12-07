@@ -24,7 +24,7 @@ import { buildImagePreviewItem } from './imageCropGeometry';
 import { getShapeHandlePoints } from './solvers';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 
-// The gesture machine's rows for presses and an item's double-click (E8c).
+// The gesture machine's rows for presses and an item's double-click.
 
 const ALT: Modifiers = { ...NO_MODIFIERS, alt: true };
 const SHIFT: Modifiers = { ...NO_MODIFIERS, shift: true };
@@ -169,7 +169,7 @@ describe('step: a press on the canvas', () => {
     expect(last(results).state.crop).toBeNull();
   });
 
-  // Decision 17: one double-click limit for the canvas, under 400 ms, as an
+  // One double-click limit for the canvas, under 400 ms, as an
   // item's (itemDoubleClick.ts); the drill's was 500 ms inclusive.
   it('drills into the group on a second surface press on the same content 399 ms later and exactly 6 px away', () => {
     const results = playPure(

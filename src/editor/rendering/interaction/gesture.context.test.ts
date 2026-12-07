@@ -22,7 +22,7 @@ import { IDLE_STATE } from './gesture';
 import type { GestureEffect, GestureState } from './gestureTypes';
 import { NO_MODIFIERS } from './modifiers';
 
-// The gesture machine's rows for context-changed (E8b): the editor changing under it.
+// The gesture machine's rows for context-changed: the editor changing under it.
 
 const left = createRectangleItem({ id: 'left', x: 100, y: 100, width: 100, height: 60 });
 const right = createRectangleItem({ id: 'right', x: 300, y: 100, width: 100, height: 60 });
@@ -112,7 +112,7 @@ describe('step: context-changed', () => {
     expect(followed.effects).toEqual([]);
   });
 
-  // 4.5, step 5: App's guides state reset on a document switch; the switch
+  // App's guides state used to reset on a document switch; the switch
   // now drops the gesture, and its guides with it.
   it('drops a drag, committing nothing, when the editor switches to another document', () => {
     const ctx = ctxOf(doc, ['left'], 1, 'select');

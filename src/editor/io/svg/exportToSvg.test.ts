@@ -236,7 +236,7 @@ describe('exportToSvg', () => {
   });
 
   // The fallback is never used for ASCII, so ASCII the font lacks has no glyph
-  // anywhere: the export refuses it (decision 13), where it drew boxes before.
+  // anywhere: the export refuses it, where it drew boxes before.
   it('never takes ASCII the font lacks from the fallback, and refuses it', async () => {
     registerBundled('DASH Early', 'DASH-Early.ttf');
     registerBundled(EMOJI_FALLBACK_FAMILY, 'NotoEmoji-Regular.ttf');

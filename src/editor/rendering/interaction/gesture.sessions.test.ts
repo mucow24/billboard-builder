@@ -22,8 +22,8 @@ import type { GestureContext, GestureEffect, PressTarget } from './gestureTypes'
 import type { InteractionSession } from './interactionSession';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 
-// The gesture machine's rows for sessions and pending presses (E8a). Every
-// gesture starts from a press, as in the editor (E9 deleted `begin`).
+// The gesture machine's rows for sessions and pending presses. Every
+// gesture starts from a press, as in the editor (`begin` is gone).
 
 const CTRL: Modifiers = { ...NO_MODIFIERS, ctrl: true };
 const CMD: Modifiers = { ...NO_MODIFIERS, command: true };
@@ -51,7 +51,7 @@ const pressBlank = (ctx: GestureContext, point: Point) => pressOn(ctx, BLANK, po
 // ---------------------------------------------------------------------------
 
 describe('step: a press replaces what runs', () => {
-  // Declared difference 1's pin, which was a `begin` row until E9 deleted `begin`.
+  // A pin that was a `begin` row until `begin` went.
   it('ends a pending click without its click: a handle press, then a release inside the slop, toggles nothing', () => {
     const ctx = ctxOf(doc, ['rect'], 1, 'select');
     const corner = { x: 500, y: 420 };
@@ -152,10 +152,10 @@ describe('step: a lost release drops the gesture', () => {
     expect(effectsOf(results)).toEqual([[{ kind: 'select', nodeId: null }], [{ kind: 'select-exactly', nodeIds: ['rect'] }], []]);
   });
 
-  // E9, ported from the hook test's 'a gesture whose release is lost' (H101,
-  // H102): the stage's move and the window's reach step as the same move, a
-  // drag of the selected item dropped by it; later buttonless moves and a
-  // fresh click on blank canvas commit nothing at the cursor.
+  // Ported from the hook test's 'a gesture whose release is lost': the
+  // stage's move and the window's reach step as the same move, a drag of
+  // the selected item dropped by it; later buttonless moves and a fresh
+  // click on blank canvas commit nothing at the cursor.
   for (const title of ['is cancelled by a stage move with no button held', 'is cancelled by a window move outside the stage with no button held']) {
     it(title, () => {
       const selected = ctxOf(doc, ['rect'], 1, 'select');
