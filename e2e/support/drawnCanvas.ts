@@ -128,8 +128,8 @@ type Outcome = 'checked' | 'not at rest' | 'changed meanwhile';
  * old picture.
  *
  * It runs only where the renderer draws the same scene to the same pixels
- * every time (`SAME_PIXELS_EVERY_TIME`): the GitHub runners' software renderer,
- * not a developer's GPU. It concludes nothing, and passes, where the stage
+ * every time (`SAME_PIXELS_EVERY_TIME`): a software renderer (Windows' WARP,
+ * SwiftShader, llvmpipe), not a developer's GPU. It concludes nothing, and passes, where the stage
  * does not come to rest or draws a frame of its own during the check: the
  * test's `drawn-canvas` annotation says which.
  */
