@@ -89,7 +89,7 @@ describe('PixiItemView of a broken image', () => {
     expect(containerProps(render(view(imageItem({ opacity: 0 }))).container).alpha).toBe(1);
   });
 
-  it('draws the marker at full strength inside a group at opacity 0: groups have no container, their opacity is in the item opacity', () => {
+  it('draws the marker at full strength inside a group at opacity 0: a group at 0 fades nothing as one, its opacity is in the item opacity', () => {
     setBroken(true);
     const group = { ...createGroupNode([createImageItem({ src: '/logo.png', mimeType: 'image/png', originalWidth: 40, originalHeight: 20 })]), opacity: 0 };
     const [item] = buildRenderableCanvasItems({ ...createDefaultProjectDocument(), nodes: [group] }, []);

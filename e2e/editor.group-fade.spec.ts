@@ -29,13 +29,13 @@ type Box = Point & { width: number; height: number };
 const WHITE = '#ffffff';
 
 /** Two overlapping squares, red behind blue, and a group of two inside, green behind black. */
-function fadedGroupDocument() {
+function fadedGroupDocument(opacity = 0.5) {
   const inner = createGroupNodeFixture(
     [
       createRectangleFixture({ id: 'green', x: 600, y: 80, width: 250, height: 250, fill: '#00ff00', strokeWidth: 0 }),
       createRectangleFixture({ id: 'black', x: 700, y: 180, width: 250, height: 250, fill: '#000000', strokeWidth: 0 }),
     ],
-    { id: 'inner-group', name: 'Inner', opacity: 0.5 },
+    { id: 'inner-group', name: 'Inner', opacity },
   );
   const outer = createGroupNodeFixture(
     [
@@ -43,7 +43,7 @@ function fadedGroupDocument() {
       createRectangleFixture({ id: 'blue', x: 300, y: 300, width: 400, height: 400, fill: '#0000ff', strokeWidth: 0 }),
       inner,
     ],
-    { id: 'faded-group', name: 'Faded', opacity: 0.5 },
+    { id: 'faded-group', name: 'Faded', opacity },
   );
   return createGroupedProjectDocument([outer], { background: WHITE });
 }
@@ -149,7 +149,8 @@ test.describe('Opacity of a group', () => {
 
   test('PI-34 keeps the selection and every child drawn when Group Opacity goes below 1 and back', async ({ page }) => {
     // Every frame the stage draws is kept on its canvas, so each can be read
-    // between frames: was any child missing from one?
+    // between frames: was any child missing from one? (That the children's
+    // views are kept, not made again, is PixiItemLayer.test.tsx's.)
     await page.addInitScript(() => {
       const getContext = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, attributes?: object) {
@@ -213,17 +214,15 @@ test.describe('Opacity of a group', () => {
     children.forEach(({ id }, index) => expect(atRest[index], `${id} drawn before`).toBeGreaterThan(20));
 
     const opacity = page.getByRole('spinbutton', { name: 'Group Opacity value' });
-    // 0.9 and 1 cross 1, so the children move into the fade and out; 0.8 does not, for comparison.
+    // 0.9 and 1 cross 1: the group's container takes its fade and gives it up.
     for (const value of ['0.9', '0.8', '1']) {
       // Read the canvas after every animation frame while the value changes.
       await page.evaluate(`(() => {
         const count = ${inkCounterSource()};
         const boxes = ${JSON.stringify(boxes)};
         window.__groupFadeFrames = [];
-        window.__groupFadeTimes = [];
         window.__groupFadeStop = false;
-        const step = (time) => {
-          window.__groupFadeTimes.push(time);
+        const step = () => {
           window.__groupFadeFrames.push(count(boxes));
           if (!window.__groupFadeStop) requestAnimationFrame(step);
         };
@@ -233,10 +232,10 @@ test.describe('Opacity of a group', () => {
       await expect(opacity).toHaveValue(value);
       await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['group']);
       await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
-      const { frames, times } = (await page.evaluate(`(() => {
+      const frames = (await page.evaluate(`(() => {
         window.__groupFadeStop = true;
-        return { frames: window.__groupFadeFrames, times: window.__groupFadeTimes };
-      })()`)) as { frames: number[][]; times: number[] };
+        return window.__groupFadeFrames;
+      })()`)) as number[][];
 
       expect(frames.length).toBeGreaterThan(5);
       for (const [frameIndex, ink] of frames.entries()) {
@@ -244,43 +243,42 @@ test.describe('Opacity of a group', () => {
           expect.soft(ink[index], `${id} in frame ${frameIndex} at Group Opacity ${value}`).toBeGreaterThan(atRest[index] * 0.5);
         });
       }
-      // The hitch: the longest wait between two animation frames while the
-      // value changed (reading the canvas takes a few ms of each).
-      const longest = Math.max(...times.slice(1).map((time, index) => time - times[index]));
-      test.info().annotations.push({ type: 'group-fade-hitch', description: `to ${value}: longest frame gap ${Math.round(longest)} ms` });
     }
     expect((await readState(page)).renderedItemCount).toBe(22);
   });
 
-  test('PI-35 a faded group takes clicks, hover, a marquee, a drag and a drill-in as at full opacity', async ({ page }) => {
-    await openFreshEditor(page);
-    await uploadProject(page, fadedGroupDocument(), 'faded-group-gestures.json');
-    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(4);
+  // Every group has a container on the stage now, faded or not: both take the gestures alike.
+  for (const opacity of [1, 0.5]) {
+    test(`PI-35 a group at Group Opacity ${opacity} takes clicks, hover, a marquee, a drag and a drill-in`, async ({ page }) => {
+      await openFreshEditor(page);
+      await uploadProject(page, fadedGroupDocument(opacity), 'group-gestures.json');
+      await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(4);
 
-    // Hover: the outline is the group's, from a child under the pointer.
-    await movePointerToCanvasPoint(page, SAMPLES['blue alone'].at);
-    await expect
-      .poll(() => page.getByTestId('canvas-stage-root').getAttribute('data-hover-outline'))
-      .toBe('faded-group');
+      // Hover: the outline is the group's, from a child under the pointer.
+      await movePointerToCanvasPoint(page, SAMPLES['blue alone'].at);
+      await expect
+        .poll(() => page.getByTestId('canvas-stage-root').getAttribute('data-hover-outline'))
+        .toBe('faded-group');
 
-    // A click on a child reaches the child and selects the group.
-    await clickItem(page, 'blue');
-    await expect.poll(async () => (await readState(page)).lastPressTarget).toBe('blue');
-    await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['faded-group']);
+      // A click on a child reaches the child and selects the group.
+      await clickItem(page, 'blue');
+      await expect.poll(async () => (await readState(page)).lastPressTarget).toBe('blue');
+      await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['faded-group']);
 
-    // A drag moves the whole group.
-    const before = await readState(page);
-    await dragItemTo(page, 'blue', 520, 520);
-    await expect.poll(async () => (await readState(page)).groupFrame?.x).not.toBe(before.groupFrame?.x);
-    await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['faded-group']);
+      // A drag moves the whole group.
+      const before = await readState(page);
+      await dragItemTo(page, 'blue', 520, 520);
+      await expect.poll(async () => (await readState(page)).groupFrame?.x).not.toBe(before.groupFrame?.x);
+      await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['faded-group']);
 
-    // A double-click drills into the child under the pointer.
-    await doubleClickItem(page, 'blue');
-    await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['blue']);
-    await expect.poll(async () => (await readState(page)).lastPressTarget).toBe('blue');
+      // A double-click drills into the child under the pointer.
+      await doubleClickItem(page, 'blue');
+      await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['blue']);
+      await expect.poll(async () => (await readState(page)).lastPressTarget).toBe('blue');
 
-    // A marquee from empty canvas around the group selects the group.
-    await dragEmptyCanvas(page, { x: 1010, y: 1010 }, { x: 20, y: 20 });
-    await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['faded-group']);
-  });
+      // A marquee from empty canvas around the group selects the group.
+      await dragEmptyCanvas(page, { x: 1010, y: 1010 }, { x: 20, y: 20 });
+      await expect.poll(async () => (await readState(page)).selectedNodeIds).toEqual(['faded-group']);
+    });
+  }
 });
