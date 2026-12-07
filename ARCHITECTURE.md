@@ -3,7 +3,7 @@
 A map of the code: what each directory owns, what it may import, how an edit and an export flow, and the rules every change keeps. The decisions behind each part are in `docs/`:
 
 - `docs/document-model.md`: how a file is read, normalized and edited.
-- `docs/rendering.md`: fonts, bold, emoji, line breaking, text layout, how the canvas draws text, the stage's textures and images.
+- `docs/rendering.md`: fonts, bold, emoji, line breaking, text layout, how the canvas draws text, the stage's textures, images and frames.
 - `docs/svg-export.md`: SVG export's text, filters and refusals.
 - `docs/document-library.md`: the working copy, the library, storage and their invariants.
 - `docs/canvas-interaction-matrix.md`: canvas interaction scenarios and the browser-test contract.

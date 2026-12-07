@@ -4,16 +4,7 @@ import { Matrix, RenderTexture, Text, Texture, type Container, type Renderer, ty
 
 import { clampRasterResolution, getMaxTextureSize } from '../../../geometry/rasterCaps';
 import { TEXEL_BLOCK } from '../../../text/textInkOverhang';
-
-/** Whether anything in `layers` changed since it was last drawn (it is a render group of its own once drawn). */
-function changedSinceDrawn({ renderGroup: group }: Container): boolean {
-  return (
-    !group ||
-    group.structureDidChange ||
-    group.childrenRenderablesToUpdate.index > 0 ||
-    Object.values(group.childrenToUpdate).some((depth) => depth.index > 0)
-  );
-}
+import { changedSinceDrawn, requestFrame } from '../drawOnChange';
 
 /**
  * `layers` drawn into one mipmapped texture at `resolution`, and where it goes:
@@ -108,6 +99,16 @@ export interface PictureContent {
 }
 
 /**
+ * What `content`'s text draws has changed. Its picture is drawn again after
+ * the next frame (`showCombined`), which this asks for: Pixi may have
+ * recorded nothing of the change, or an export may have taken it in.
+ */
+export function markPictureContentChanged(content: PictureContent): void {
+  content.changed = true;
+  requestFrame();
+}
+
+/**
  * The `PictureContent` of the text inside a `CombinedTextLayers`, which
  * `PixiTextContent` sets: the one picture of its layers is drawn again, even
  * where an export took the change in (review 1 of #289, finding 2). Null
@@ -148,6 +149,9 @@ export function showCombined(layers: Container, picture: Sprite, resolution: num
       previous?.destroy(true);
     });
   };
+  // The picture is first drawn after a frame, and Pixi records nothing when
+  // `onRender` is set: without this it would wait for something else to change.
+  requestFrame();
   return () => {
     stopped = true;
     shownCombined.delete(shown);

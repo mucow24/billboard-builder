@@ -4,6 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { FocusVeilFilter } from './focusVeilFilter';
 
+// The veil asks the stage for the frames of its fade (`drawOnChange`).
+const requestFrame = vi.hoisted(() => vi.fn());
+vi.mock(import('../drawOnChange'), () => ({ requestFrame }));
+
 const { MockFilter, createdFilters } = vi.hoisted(() => {
   const createdFilters: Array<{ progress: number; hole: unknown; destroyed: boolean }> = [];
   class MockFilter {
@@ -117,6 +121,32 @@ describe('useFocusVeil', () => {
 
     hook.rerender({ active: true, canvasRect: moved });
     expect(layer.filters![0].hole).toEqual(moved);
+  });
+
+  // Pixi records the filter put on the layer and taken off, and nothing of
+  // its progress, its hole or its area.
+  it('asks the stage for a frame at each step of the fade and for a move of the hole, and for none once the veil rests', () => {
+    const { hook } = setup(true);
+    requestFrame.mockClear();
+    vi.advanceTimersByTime(FOCUS_VEIL_FADE_MS / 2);
+    expect(requestFrame).toHaveBeenCalled();
+
+    finishFade();
+    requestFrame.mockClear();
+    vi.advanceTimersByTime(FOCUS_VEIL_FADE_MS);
+    expect(requestFrame).not.toHaveBeenCalled();
+
+    hook.rerender({ active: true, canvasRect: { left: 140, top: 60, right: 440, bottom: 360 } });
+    expect(requestFrame).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for no frame when the canvas moves with the veil off', () => {
+    const { hook } = setup(false);
+    finishFade();
+    requestFrame.mockClear();
+
+    hook.rerender({ active: false, canvasRect: { left: 140, top: 60, right: 440, bottom: 360 } });
+    expect(requestFrame).not.toHaveBeenCalled();
   });
 
   it('detaches and destroys the filter on unmount', () => {

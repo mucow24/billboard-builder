@@ -13,6 +13,7 @@ import type { StageHandle } from '../interaction/stageTypes';
 import type { StageView } from '../interaction/stageView';
 import { createStageHandle } from './stageHandle';
 import { useNoteDrawnDocument } from './drawnDocument';
+import { drawOnChange } from './drawOnChange';
 
 import { PixiImageCropContent, PixiImageCropOverlay } from './overlays/PixiImageCropOverlay';
 import { PixiItemLayer } from './items/PixiItemLayer';
@@ -326,7 +327,8 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
         autoDensity
         antialias
         backgroundAlpha={0}
-        onInit={() => {
+        onInit={(app) => {
+          drawOnChange(app);
           markRendererStarted();
           setRendererReady(true);
           onRendererReady?.();

@@ -3,6 +3,7 @@ import type { CanvasSource } from 'pixi.js';
 
 import type { GeneratorCanvasItem } from '../../../document/documentTypes';
 import { getGenerator } from '../../../generators';
+import { requestFrame } from '../drawOnChange';
 import { quantizeGeneratorPixelScale } from './svgRasterScale';
 import { useCanvasTexture } from './useCanvasTexture';
 
@@ -50,6 +51,9 @@ export const PixiGeneratorContent = memo(function PixiGeneratorContent({
     context.clearRect(0, 0, canvasWidth, canvasHeight);
     spec.draw(context, canvasWidth, canvasHeight, item.generatorParams, item.seed);
     texture.source.update();
+    // Pixi uploads the canvas again with the next frame, and records nothing
+    // that would draw one: the sprite has the texture it had.
+    requestFrame();
   }, [texture, item.generatorParams, item.seed, canvasWidth, canvasHeight, pixelScale]);
 
   if (!texture) return null;

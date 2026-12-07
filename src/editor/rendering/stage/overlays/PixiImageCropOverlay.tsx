@@ -144,9 +144,13 @@ export function PixiImageCropOverlay({
   previewItem,
   zoom,
 }: PixiImageCropOverlayProps) {
-  const m = getCanvasOverlayMetrics(zoom);
-  const fullOutlinePoints = getSelectionOutlinePoints(fullImageItem);
-  const fullHandlePoints = getShapeOverlayHandlePoints(fullImageItem, zoom);
+  // The same objects while the image and the zoom are the same: the outlines
+  // and handles below are drawn again only when one of them is another, not
+  // every time the editor is rendered. Each such drawing is a frame of the
+  // stage (`drawOnChange`).
+  const m = useMemo(() => getCanvasOverlayMetrics(zoom), [zoom]);
+  const fullOutlinePoints = useMemo(() => getSelectionOutlinePoints(fullImageItem), [fullImageItem]);
+  const fullHandlePoints = useMemo(() => getShapeOverlayHandlePoints(fullImageItem, zoom), [fullImageItem, zoom]);
   const cropHandlePoints = getShapeOverlayHandlePoints(previewItem, zoom);
   const fullRenderBox = getRenderBox(fullImageItem);
   const fullRotationRad = (fullImageItem.rotation * Math.PI) / 180;

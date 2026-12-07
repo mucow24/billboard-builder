@@ -269,10 +269,10 @@ test.describe('PNG export of text, at the export\'s own resolution (B3)', () => 
       const { lower, drawn } = await page.evaluate(() => {
         const probe = (window as unknown as { exportProbe: { lower: number[]; running: boolean } }).exportProbe;
         probe.running = false;
-        // Pixi's own frames, from its ticker.
-        const pixiFrames = window.__BB_TEST__!.rendererStats!.stopFrames();
-        // A frame Pixi drew in an animation frame that found the text below the screen's resolution.
-        const drawnThen = pixiFrames.filter((frame) => probe.lower.some((at) => Math.abs(frame.start - at) < 8));
+        // The ticks of Pixi's ticker: the stage draws a frame in those in which something changed.
+        const ticks = window.__BB_TEST__!.rendererStats!.stopFrames();
+        // A frame drawn in an animation frame that found the text below the screen's resolution.
+        const drawnThen = ticks.filter((tick) => tick.drawn && probe.lower.some((at) => Math.abs(tick.start - at) < 8));
         return { lower: probe.lower.length, drawn: drawnThen.map((frame) => Math.round(frame.start)) };
       });
       expect(drawn, `Pixi frames drawn while the text was at the export resolution (${lower} animation frames found it so)`).toEqual([]);

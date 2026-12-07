@@ -72,7 +72,16 @@ Commands (each browser run waits its turn in the e2e queue, like `npm run e2e`):
   frames (`gapMs`), the work of all its frames (`workMs`) and the whole wait
   (`stallMs`: what every gap longer than a frame and a 4 ms margin adds beyond
   one frame, added up, which counts work done outside Pixi's frames, as React's
-  and the 2D canvas's are; `e2e/proof/frameStalls.ts`). A
+  and the 2D canvas's are; `e2e/proof/frameStalls.ts`). Since the stage draws
+  only when something changed (December 2026, `docs/rendering.md`, "Frames"),
+  a tick that draws nothing is still one of the frames but does almost no
+  work and ends at once; before, every tick rendered the scene. So `workMs` is
+  lower than in any run made before that change, and `gapMs` and `stallMs`
+  are higher: the gap that ends on an action's frame now holds that frame's
+  whole render, which `stallMs` counts as a wait though it is Pixi's own
+  work. Of the timed measures only `frameMs` compares with a run made before
+  the change, the baseline's among them; the other three compare only with
+  runs made since. A
   time is the best of its repeats. It fails when a measure spreads more than
   15% across the runs, or 25% for a time under 12 ms (the rule the baseline
   states). `--runs <n>` changes the count of runs, `--repeats <n>` (10 to 60)
