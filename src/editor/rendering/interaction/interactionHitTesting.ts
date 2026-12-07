@@ -6,7 +6,9 @@ import {
 import { isLineItem, isStraightLine } from '../../document/polygonVertices';
 import { ellipseArcHitTest } from '../../geometry/ellipseArcGeometry';
 import { getRenderBox } from '../../geometry/renderBox';
+import { canvasTextMeasure } from '../../text/canvasTextMeasurer';
 import type { RenderableCanvasItem } from './renderAdapter';
+import { textItemHitTest } from './textHitArea';
 
 /**
  * How far from an open chain's centre line (canvas units) a press still hits
@@ -69,6 +71,10 @@ export function pointHitsRenderableItem(item: RenderableCanvasItem, point: Point
       openChainPad: openChainHitPad(item.strokeWidth, zoom),
     });
     if (hits) return hits(local.x, local.y);
+  }
+  if (item.kind === 'text') {
+    // Its box, and the lines drawn outside it, as its Pixi hit area.
+    return textItemHitTest(item, canvasTextMeasure())(local.x, local.y);
   }
   return (
     local.x >= 0 &&
