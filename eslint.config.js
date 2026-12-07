@@ -32,27 +32,13 @@ export const layerTable = {
   ui: ['color', 'generators', 'document', 'geometry', 'core', 'state', 'fonts', 'persistence', 'input', 'actions'],
 };
 
-// Imports that break the table today: for each directory, the exact files
-// (relative to src/editor) it still imports against the table. Each names the
-// step of docs/reviews/plan-to-a-2026-12-03.md that removes it. The lists may
-// only shrink: src/test/lintGuards.test.ts fails when an entry no longer
-// excuses an import, so the step that removes an import removes its entry.
-export const layerDebt = {};
-
-// The same for imports of src/app from src/editor, relative to src/app.
-export const appDebt = [];
-
-// Files outside src/editor/rendering/stage that still import Pixi, relative to
-// the repository root. The list may only shrink, as above.
-export const pixiDebt = [];
-
 export const pixiPackages = ['pixi.js', '@pixi/react', 'pixi-filters'];
 
 // A listener on the document belongs to the popover hooks in
 // src/editor/ui/popover (step D4): one capture-phase pointerdown and focusin
 // close popovers from outside, one capture-phase keydown is the Escape stack.
 // The files below, relative to the repository root, still add their own. The
-// list may only shrink, as above: lintGuards.test.ts fails when a listed file
+// list may only shrink: lintGuards.test.ts fails when a listed file
 // adds no document listener any more.
 export const documentListenerDebt = [
   'src/app/useCanvasPersistence.ts', // Stays: visibilitychange is fired only at the document.
@@ -166,13 +152,6 @@ export const sizeLimits = [
   { files: testFiles, max: 1200 },
 ];
 
-// Files over their limit today, relative to the repository root, each with its
-// counted size and the step of docs/reviews/plan-to-a-2026-12-03.md that
-// splits or deletes it. The list may only shrink: src/test/lintGuards.test.ts
-// fails when a listed file no longer exceeds its limit, so the step that
-// brings a file under removes its entry.
-export const sizeDebt = [];
-
 // The directories where no parameter, destructured field or member is
 // optional or defaulted, each from the step of the plan to A that created or
 // rewrote it: geometry and the stage's overlays from E4 (the whole overlays
@@ -199,28 +178,27 @@ const requiredParameterGuards = [
   'PropertyDefinition[optional=true]',
 ].map((selector) => ({ selector, message: requiredParameterMessage }));
 
-export function sizeLimitConfigs({ exemptions = sizeDebt } = {}) {
+export function sizeLimitConfigs() {
   return sizeLimits.map(({ files, ignores = [], max }) => ({
     files,
-    ignores: [...ignores, ...exemptions],
+    ignores,
     rules: {
       'max-lines': ['error', { max, skipBlankLines: true, skipComments: true }],
     },
   }));
 }
 
-export function layerZones({ debt = layerDebt, appExceptions = appDebt } = {}) {
+export function layerZones() {
   return [
     ...Object.entries(layerTable).map(([layer, allowed]) => ({
       target: `./src/editor/${layer}`,
       from: './src/editor',
-      except: [layer, ...allowed, ...(debt[layer] ?? [])].map((path) => `./${path}`),
+      except: [layer, ...allowed].map((path) => `./${path}`),
       message: `src/editor/${layer} may import only ${allowed.join(', ') || 'nothing'} from src/editor: see the layer table in eslint.config.js.`,
     })),
     {
       target: './src/editor',
       from: './src/app',
-      except: appExceptions.map((path) => `./${path}`),
       message: 'src/editor may not import src/app.',
     },
     {
@@ -485,7 +463,7 @@ export default tseslint.config(
   {
     // Pixi is drawn only by the stage.
     files: ['**/*.{ts,tsx,js,mjs}'],
-    ignores: ['src/editor/rendering/stage/**', ...pixiDebt],
+    ignores: ['src/editor/rendering/stage/**'],
     rules: {
       'no-restricted-imports': [
         'error',

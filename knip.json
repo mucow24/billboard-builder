@@ -30,11 +30,10 @@
   "ignoreBinaries": ["vite!"],
   // playwright.config.ts throws unless the e2e queue started it (it refuses a
   // bare `npx playwright test`), so knip cannot load it. Name its specs here,
-  // the style dump that playwright.css-dump.config.ts runs, and the proof
-  // kit's runs (playwright.proof.config.ts and playwright.perf.config.ts), and the
-  // text shaper's check in every browser (playwright.shaper.config.ts).
+  // the proof kit's runs (playwright.proof.config.ts), and the text shaper's
+  // check in every browser (playwright.shaper.config.ts).
   "playwright": {
     "config": [],
-    "entry": ["e2e/**/*.spec.ts", "e2e/**/*.dump.ts", "e2e/**/*.proof.ts", "e2e/**/*.perf.ts", "e2e/**/*.shaper.ts"]
+    "entry": ["e2e/**/*.spec.ts", "e2e/**/*.proof.ts", "e2e/**/*.shaper.ts"]
   }
 }
