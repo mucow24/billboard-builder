@@ -20,6 +20,7 @@ import { PixiItemLayer } from './items/PixiItemLayer';
 import { CHECKERBOARD_ALPHA, CHECKERBOARD_TILE_SCALE, getCheckerboardTile } from './checkerboardTile';
 import { useWheelKeptFromPage } from './viewport/keepWheelFromPage';
 import { useTextTexturesFreedAfterRedraw } from './textTexturesAfterRedraw';
+import { useContextRestores } from './contextRestores';
 import { useBubblePhaseHandler } from './useBubblePhaseHandler';
 import { isCanvasSurface } from './canvasSurface';
 import { PixiHoverOutline, PixiSelectionOverlay } from './overlays/PixiSelectionOverlay';
@@ -129,6 +130,8 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
     useWheelKeptFromPage(appRef, rendererReady);
     // B91: what text gave back to Pixi's pools when drawn for the zoom before.
     useTextTexturesFreedAfterRedraw(appRef, rendererReady, `${rasterZoom}@${devicePixelRatio}`);
+    // B92: the items are made again when the WebGL context comes back, so text is drawn anew.
+    const contextRestores = useContextRestores(appRef, rendererReady);
 
     // --- Federated event wrappers (see `useBubblePhaseHandler`) -------------
     // A press that reaches the root landed on no item, handle or crop
@@ -370,6 +373,7 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
               <pixiContainer ref={exportContainerRef} label="export-content">
                 <pixiGraphics label="canvas-surface" draw={drawBackground} eventMode="none" />
                 <PixiItemLayer
+                  key={contextRestores}
                   canvasWidth={canvasWidth}
                   canvasHeight={canvasHeight}
                   items={sceneItems}
@@ -383,6 +387,7 @@ export const PixiCanvasScene = forwardRef<StageHandle, PixiCanvasSceneProps>(
               {/* The image being cropped is content too; its controls are not. */}
               {cropMode ? (
                 <PixiImageCropContent
+                  key={contextRestores}
                   fullImageItem={cropMode.fullImageItem}
                   previewItem={cropMode.previewItem}
                   rasterZoom={rasterZoom}
