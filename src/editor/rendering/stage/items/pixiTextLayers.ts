@@ -7,7 +7,7 @@ import type { FillGradient } from 'pixi.js';
 
 import type { TextCanvasItem } from '../../../document/documentTypes';
 import type { RichTextRun } from '../../../document/richText';
-import { shadowPaintOf } from '../../../color/shadowPaint';
+import { visibleShadowOf } from '../../../color/shadowPaint';
 import { textFontFamilies } from '../../../fonts/emojiFallback';
 import { getDrawnFontItem, getRenderableCombinedFontStyle } from '../../../fonts/fontStyles';
 import { clampRasterResolution, getMaxTextureSize } from '../../../geometry/rasterCaps';
@@ -36,9 +36,8 @@ import { getTextMeasuringContext, measureTextRasterPadding } from './textRasterP
 function pixiDropShadowOf(item: TextCanvasItem) {
   const s = item.shadow;
   // The colour's own alpha goes into `alpha`, which every text path draws with.
-  const paint = s ? shadowPaintOf(s) : null;
-  const hasShadow = s && paint && (s.blur > 0 || s.offsetX !== 0 || s.offsetY !== 0) && paint.alpha > 0;
-  return hasShadow
+  const paint = visibleShadowOf(s);
+  return s && paint
     ? {
         alpha: paint.alpha,
         angle: Math.atan2(s.offsetY, s.offsetX),

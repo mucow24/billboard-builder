@@ -19,3 +19,26 @@ export function shadowPaintOf(shadow: { color: string; opacity: number }): { col
   const { hex, alpha } = parseHexColor(shadow.color);
   return { color: hex, alpha: alpha * shadow.opacity };
 }
+
+/** A drop shadow's settings, as every item stores them. */
+interface ShadowSettings {
+  color: string;
+  opacity: number;
+  blur: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+/**
+ * The paint of `shadow` (`shadowPaintOf`) where it shows, or null where it
+ * shows nothing: no shadow, no blur and no offset, or no alpha (Opacity 0, or
+ * a colour whose own alpha is 0). The one test the canvas and the SVG export
+ * both make (B93): the SVG export tested Opacity alone, and wrote a drop
+ * shadow of a see-through colour that drew nothing and widened the filter.
+ */
+export function visibleShadowOf(shadow: ShadowSettings | undefined): { color: string; alpha: number } | null {
+  if (!shadow) return null;
+  const reaches = shadow.blur > 0 || shadow.offsetX !== 0 || shadow.offsetY !== 0;
+  const paint = shadowPaintOf(shadow);
+  return reaches && paint.alpha > 0 ? paint : null;
+}

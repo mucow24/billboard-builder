@@ -49,11 +49,22 @@ function fillOf(item: ShapeItem): ShapeFill {
   return line ? { type: 'gradient', from: item.fill, to: item.secondaryFill, line } : { type: 'solid', color: item.fill };
 }
 
-function strokeOf(item: ShapeItem, join: ShapeStroke['join']): ShapeStroke | null {
+/**
+ * A shape's stroke, its colour and width, or null where it has none: no width,
+ * or no colour, or 'transparent'. The one test the canvas, the SVG export and
+ * the ink area all make. (A text's is `textStrokeOf`, which also leaves out a
+ * colour whose alpha is 0.)
+ */
+export function shapeStrokeOf(item: { stroke: string; strokeWidth: number }): { color: string; width: number } | null {
   if (item.strokeWidth > 0 && item.stroke && item.stroke !== 'transparent') {
-    return { color: item.stroke, width: item.strokeWidth, join };
+    return { color: item.stroke, width: item.strokeWidth };
   }
   return null;
+}
+
+function strokeOf(item: ShapeItem, join: ShapeStroke['join']): ShapeStroke | null {
+  const stroke = shapeStrokeOf(item);
+  return stroke && { ...stroke, join };
 }
 
 function outlineOf(item: ShapeItem): ShapeOutline | null {

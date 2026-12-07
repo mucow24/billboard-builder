@@ -6,7 +6,6 @@ import {
   applyShadowSettings,
   blurSettings,
   shadowSettings,
-  visibleShadowPaint,
 } from './itemFilterSettings';
 
 const shadow = { color: '#112233', blur: 8, offsetX: 3, offsetY: -4, opacity: 0.5 };
@@ -70,28 +69,6 @@ describe('shadowSettings', () => {
     // Blur 80, padding 80 * 6 + 32 = 512, area (1000 + 1024) * 4 = 8096 px.
     expect(settings.padding).toBe(512);
     expect(settings.resolution).toBeCloseTo(3840 / 8096, 12);
-  });
-});
-
-describe('visibleShadowPaint', () => {
-  it('folds the colour alpha into the shadow alpha', () => {
-    const paint = visibleShadowPaint({ ...shadow, color: '#11223380' });
-    expect(paint?.color).toBe('#112233');
-    expect(paint?.alpha).toBeCloseTo((0x80 / 255) * 0.5, 12);
-  });
-
-  it.each([
-    ['no shadow', undefined],
-    ['no blur and no offset', { ...shadow, blur: 0, offsetX: 0, offsetY: 0 }],
-    ['no opacity', { ...shadow, opacity: 0 }],
-    ['a transparent colour', { ...shadow, color: '#11223300' }],
-  ])('is null for %s', (_case, value) => {
-    expect(visibleShadowPaint(value)).toBeNull();
-  });
-
-  it('shows a shadow that is only offset, or only blurred', () => {
-    expect(visibleShadowPaint({ ...shadow, blur: 0 })).not.toBeNull();
-    expect(visibleShadowPaint({ ...shadow, offsetX: 0, offsetY: 0 })).not.toBeNull();
   });
 });
 

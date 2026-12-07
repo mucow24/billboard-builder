@@ -1,6 +1,7 @@
 import type { CanvasItem } from '../../document/documentTypes';
 import { isLineItem } from '../../document/polygonVertices';
 
+import { pointInPolygonVertices } from '../../geometry/polygonGeometry';
 import { getRenderBox, type Point, type RenderBox } from '../../geometry/renderBox';
 import { localToStage, rotatePoint } from '../../geometry/transform2d';
 
@@ -155,21 +156,6 @@ function pointInRect(point: Point, rect: RenderBox): boolean {
   return point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
 }
 
-function pointInPolygon(point: Point, polygon: Point[]): boolean {
-  let inside = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
-    const xi = polygon[i].x;
-    const yi = polygon[i].y;
-    const xj = polygon[j].x;
-    const yj = polygon[j].y;
-    const intersects = yi > point.y !== yj > point.y && point.x < ((xj - xi) * (point.y - yi)) / (yj - yi || 1e-9) + xi;
-    if (intersects) {
-      inside = !inside;
-    }
-  }
-  return inside;
-}
-
 function segmentsIntersect(a1: Point, a2: Point, b1: Point, b2: Point): boolean {
   const cross = (p: Point, q: Point, r: Point) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
   const onSegment = (p: Point, q: Point, r: Point) =>
@@ -231,7 +217,7 @@ export function itemIntersectsSelectionRect(item: CanvasItem, rect: RenderBox): 
     { x: rect.x + rect.width, y: rect.y + rect.height },
     { x: rect.x, y: rect.y + rect.height },
   ];
-  if (rectCorners.some((point) => pointInPolygon(point, polygon))) {
+  if (rectCorners.some((point) => pointInPolygonVertices(point, polygon))) {
     return true;
   }
   for (let index = 0; index < polygon.length; index += 1) {

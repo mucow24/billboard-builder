@@ -2,6 +2,7 @@ import type { CanvasItem, ProjectDocument } from '../../document/documentTypes';
 import { isOpenArc } from '../../document/ellipseArc';
 import { bakeItemScale } from '../../document/itemScale';
 import { flattenVisibleLeafNodes, type FlattenedLeafNode } from '../../document/sceneGraph';
+import { shapeStrokeOf } from '../../geometry/shapeDrawing';
 import { isFullyTransparent, paintAttrs } from './svgColor';
 import {
   ellipseShape,
@@ -141,10 +142,8 @@ export function itemInkArea(item: Exclude<CanvasItem, { kind: 'text' }>): {
   width: number;
   height: number;
 } {
-  let reach = 0;
-  if ('strokeWidth' in item && item.strokeWidth > 0 && item.stroke && item.stroke !== 'transparent') {
-    reach = (item.strokeWidth / 2) * (item.kind === 'ngon' ? NGON_MITER_LIMIT : 1);
-  }
+  const stroke = 'strokeWidth' in item ? shapeStrokeOf(item) : null;
+  const reach = stroke ? (stroke.width / 2) * (item.kind === 'ngon' ? NGON_MITER_LIMIT : 1) : 0;
   return { x: -reach, y: -reach, width: item.width + 2 * reach, height: item.height + 2 * reach };
 }
 
