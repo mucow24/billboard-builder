@@ -10,20 +10,20 @@ import type {
 import { isPartialArc } from '../../document/ellipseArc';
 import { ellipseArcPathData } from '../../geometry/ellipseArcGeometry';
 import { computeNgonPoints } from '../../geometry/ngonGeometry';
-import { shapeStrokeOf } from '../../geometry/shapeDrawing';
 import { buildPolygonPathSegments } from '../../geometry/polygonGeometry';
+import { shapeStrokeOf } from '../../geometry/shapeDrawing';
 import {
   brightnessContrastMatrix,
   tintMatrix,
   type ColorMatrix,
 } from '../../color/colorMatrix';
+import { visibleShadowOf } from '../../color/shadowPaint';
 import { getRenderableImageAdjustments } from '../../document/renderableImageAdjustments';
 import { getImageNodePresentation } from '../../geometry/imagePresentation';
 import {
   computeGradientEndpoints,
   type GradientEndpoints,
 } from '../../geometry/gradientGeometry';
-import { visibleShadowOf } from '../../color/shadowPaint';
 import { paintAttrs, toSvgPaint } from './svgColor';
 import { escapeXml, fmt } from './svgEscape';
 import type { SvgIds } from './svgExportTypes';

@@ -1,10 +1,10 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { visibleShadowOf } from '../../../color/shadowPaint';
 import { Rectangle } from 'pixi.js';
 import type { FederatedPointerEvent, Filter } from 'pixi.js';
 
 import { ClampingBlurFilter } from '../filters/clampingBlurFilter';
 import { DownsampledDropShadowFilter } from '../filters/downsampledDropShadowFilter';
+import { visibleShadowOf } from '../../../color/shadowPaint';
 import { getMaxTextureSize } from '../../../geometry/rasterCaps';
 import type { GeneratorCanvasItem, ImageCanvasItem } from '../../../document/documentTypes';
 import type { RenderableCanvasItem } from '../../interaction/renderAdapter';

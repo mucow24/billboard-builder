@@ -44,6 +44,7 @@ import type { FontOutlineProvider, OutlineResult, TextOutlineShape } from './typ
 import { layoutText } from './layoutText';
 import { outlineShapes } from './outlineText';
 import { textItemsOf } from './textMeasurement';
+import { textStrokeOf } from './textStroke';
 
 /** Whether the emoji fallback may draw any of `text` (see `fonts/emojiFallback`). */
 const mayUseFallback = (text: string) => [...drawnText(text)].some(isInEmojiFallbackRange);
@@ -87,8 +88,7 @@ export function hasSeeThroughFill(item: TextCanvasItem): boolean {
  * browser would stroke inside the glyphs would show through its fill.
  */
 export function wantsVectorOutline(item: TextCanvasItem): boolean {
-  if (!(item.strokeWidth > 0) || !item.stroke || parseHexColor(item.stroke).alpha <= 0) return false;
-  return hasSeeThroughFill(item) && hasFakedBold(item);
+  return textStrokeOf(item) !== null && hasSeeThroughFill(item) && hasFakedBold(item);
 }
 
 // ---------------------------------------------------------------------------

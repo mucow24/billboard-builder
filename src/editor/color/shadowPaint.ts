@@ -33,7 +33,7 @@ interface ShadowSettings {
  * The paint of `shadow` (`shadowPaintOf`) where it shows, or null where it
  * shows nothing: no shadow, no blur and no offset, or no alpha (Opacity 0, or
  * a colour whose own alpha is 0). The one test the canvas and the SVG export
- * both make (B92): the SVG export tested Opacity alone, and wrote a drop
+ * both make (B93): the SVG export tested Opacity alone, and wrote a drop
  * shadow of a see-through colour that drew nothing and widened the filter.
  */
 export function visibleShadowOf(shadow: ShadowSettings | undefined): { color: string; alpha: number } | null {
