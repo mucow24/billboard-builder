@@ -6,7 +6,9 @@ import {
 import { isLineItem, isStraightLine } from '../../document/polygonVertices';
 import { ellipseArcHitTest } from '../../geometry/ellipseArcGeometry';
 import { getRenderBox } from '../../geometry/renderBox';
+import { canvasTextMeasure } from '../../text/canvasTextMeasurer';
 import type { RenderableCanvasItem } from './renderAdapter';
+import { textItemHitTest } from './textHitArea';
 
 /**
  * How far from an open chain's centre line (canvas units) a press still hits
@@ -70,6 +72,10 @@ export function pointHitsRenderableItem(item: RenderableCanvasItem, point: Point
     });
     if (hits) return hits(local.x, local.y);
   }
+  if (item.kind === 'text') {
+    // Its box, and the lines drawn outside it, as its Pixi hit area.
+    return textItemHitTest(item, canvasTextMeasure())(local.x, local.y);
+  }
   return (
     local.x >= 0 &&
     local.x <= renderBox.width &&
@@ -94,9 +100,13 @@ export function getGroupDescendantAtPoint(
 /**
  * Whether `point` lands on the item's own hit region. Unlike
  * `pointHitsRenderableItem`, lines use the same narrow corridor as their Pixi
- * hit area (not their bounding box), so the answer matches what a real click
- * on the item would hit. A generator needs no case of its own: the normalizer
- * pins its box to the canvas.
+ * hit area (not their bounding box), as a real click on the item would. A
+ * generator is counted on its whole box (the normalizer pins it to the
+ * canvas), unlike its Pixi hit area, which takes the pointer only where it
+ * shows (`generatorShowsAt`). That is on purpose: the Alt-click cycle lists
+ * every item under the point, a generator that draws nothing there too, so it
+ * can still be reached (CS-32); the lookup for a press on a covered selection
+ * skips generators anyway.
  */
 function pointHitsItemHitRegion(item: RenderableCanvasItem, point: Point, zoom: number) {
   if (isLineItem(item)) {

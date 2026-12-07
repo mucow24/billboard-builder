@@ -10,7 +10,7 @@ import { resolveInteractionSession } from './resolveSession';
 import { type SelectionFrame } from './interactionSession';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
 import { buildSnapCandidates } from '../../geometry/snapping';
-import { getItemAABB, getItemSelectionPoints } from './selectionGeometry';
+import { getItemAABB, getItemSelectionPoints } from '../../geometry/itemBounds';
 import { rotatePoint } from '../../geometry/transform2d';
 import type { Point } from '../../geometry/renderBox';
 

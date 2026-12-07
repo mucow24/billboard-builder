@@ -15,7 +15,8 @@ import {
 } from '../../document/documentDefaults';
 import { createGroupNode } from '../../document/sceneGraph';
 import { buildRenderableCanvasItems } from './renderAdapter';
-import { getItemAABB, getSelectionRenderBounds } from './selectionGeometry';
+import { getSelectionRenderBounds } from './selectionGeometry';
+import { getItemAABB } from '../../geometry/itemBounds';
 import { buildSnapCandidates } from '../../geometry/snapping';
 import { rotatePoint } from '../../geometry/transform2d';
 import { buildGroupRotatePreviews } from './groupTransforms';

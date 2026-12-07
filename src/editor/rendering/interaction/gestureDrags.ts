@@ -13,7 +13,8 @@ import { buildRenderedRenderables, type SelectionFrame } from './interactionSess
 import { createDragSession, createGroupDragSession } from './createSession';
 import { currentSelectionSetSignature, selectionFrameFor, type OwnedSelectionFrame } from './selectionFrame';
 import type { RenderableCanvasItem } from './renderAdapter';
-import { getItemAABB, getSelectionRenderBounds } from './selectionGeometry';
+import { getSelectionRenderBounds } from './selectionGeometry';
+import { getItemAABB } from '../../geometry/itemBounds';
 
 /*
  * The drags a press starts, built from the editor as it is now: the scene,

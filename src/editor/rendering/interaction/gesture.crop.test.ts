@@ -31,7 +31,7 @@ import type { GestureContext, GestureState, PressTarget } from './gestureTypes';
 import { buildImagePreviewItem } from './imageCropGeometry';
 import { getShapeHandlePoints } from './solvers';
 import { NO_MODIFIERS, type Modifiers } from './modifiers';
-import { getItemAABB } from './selectionGeometry';
+import { getItemAABB } from '../../geometry/itemBounds';
 
 // The gesture machine's rows for crop mode and its drags.
 

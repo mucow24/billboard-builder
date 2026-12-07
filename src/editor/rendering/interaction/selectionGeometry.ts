@@ -2,38 +2,9 @@ import type { CanvasItem } from '../../document/documentTypes';
 import { isLineItem } from '../../document/polygonVertices';
 
 import { pointInPolygonVertices } from '../../geometry/polygonGeometry';
-import { getRenderBox, type Point, type RenderBox } from '../../geometry/renderBox';
-import { localToStage, rotatePoint } from '../../geometry/transform2d';
-
-export function getItemSelectionPoints(item: CanvasItem): Point[] {
-  if (item.kind === 'polygon') {
-    return item.vertices.map((vertex) => ({ x: vertex.x, y: vertex.y }));
-  }
-  const box = getRenderBox(item);
-  const origin = { x: box.x, y: box.y };
-  const corners = [
-    { x: 0, y: 0 },
-    { x: box.width, y: 0 },
-    { x: box.width, y: box.height },
-    { x: 0, y: box.height },
-  ];
-  return corners.map((corner) => localToStage(corner, origin, item.rotation));
-}
-
-export function getItemAABB(item: CanvasItem): RenderBox {
-  if (Math.abs(item.rotation) < 0.001) {
-    return getRenderBox(item);
-  }
-  const points = getItemSelectionPoints(item);
-  const xs = points.map((p) => p.x);
-  const ys = points.map((p) => p.y);
-  return {
-    x: Math.min(...xs),
-    y: Math.min(...ys),
-    width: Math.max(1, Math.max(...xs) - Math.min(...xs)),
-    height: Math.max(1, Math.max(...ys) - Math.min(...ys)),
-  };
-}
+import type { Point, RenderBox } from '../../geometry/renderBox';
+import { rotatePoint } from '../../geometry/transform2d';
+import { getItemSelectionPoints } from '../../geometry/itemBounds';
 
 export function getSelectionRenderBounds(items: CanvasItem[]): RenderBox | null {
   if (items.length === 0) {
