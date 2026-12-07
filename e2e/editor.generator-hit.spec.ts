@@ -1,7 +1,12 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-import { createProjectDocument, createRectangleFixture } from './support/fixtures';
+import {
+  createGroupedProjectDocument,
+  createGroupNodeFixture,
+  createProjectDocument,
+  createRectangleFixture,
+} from './support/fixtures';
 import { openFreshEditor } from './support/startup';
 import { moveMouseToCanvasPoint } from './support/canvas';
 import { uploadProject } from './support/files';
@@ -108,6 +113,20 @@ test.describe('a generator takes the pointer only where it shows', () => {
     await expect.poll(() => selectionAfterClickAt(page, LINE_OVER_RECT)).toEqual(['under']);
     // Over nothing else, it still takes the press.
     await expect.poll(() => selectionAfterClickAt(page, GAP_OVER_NOTHING)).toEqual(['scanlines']);
+  });
+
+  test('CS-33 a generator at full opacity in a group faded under the cutoff passes a press on its lines too', async ({ page }) => {
+    // What counts is the opacity the user sees: the generator's times its groups'.
+    // Two items, so the group fades as one picture rather than each item apart.
+    const corner = createRectangleFixture({ id: 'corner', x: 900, y: 900, width: 60, height: 60 });
+    const faded = createGroupNodeFixture([scanlines(), corner], { id: 'faded', opacity: 0.2 });
+    await openFreshEditor(page);
+    await uploadProject(page, createGroupedProjectDocument([under, faded]), 'generator-hit-group.json');
+
+    await expect.poll(() => selectionAfterClickAt(page, LINE_OVER_RECT)).toEqual(['under']);
+    // Over nothing else, the press takes the generator, which selects its group.
+    await expect.poll(() => selectionAfterClickAt(page, GAP_OVER_NOTHING)).toEqual(['scanlines', 'corner']);
+    expect((await readState(page)).selectedNodeIds).toEqual(['faded']);
   });
 
   test('CS-34 a generator that covers the canvas solidly takes every press', async ({ page }) => {
