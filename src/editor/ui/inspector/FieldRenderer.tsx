@@ -16,6 +16,7 @@ import {
   ToggleRowInput,
 } from './controls/ToggleControls';
 import { DimensionsWidget } from './DimensionsWidget';
+import type { FieldCommit } from './fields/fieldTypes';
 import type { FieldState, ResolvedField } from './fields/resolveSections';
 import { GradientFillWidget } from './GradientFillWidget';
 import type { SelectionItemChange } from './types';
@@ -52,8 +53,8 @@ export function FieldRenderer({
   resolved: ResolvedField;
   onItemChange: (changes: SelectionItemChange) => void;
 }) {
-  const { disabled, field, options, parts, state } = resolved;
-  const commit = (value: unknown) => onItemChange((item) => resolved.commit(item, value));
+  const { disabled, field, parts, state } = resolved;
+  const commit = (change: FieldCommit) => onItemChange((item) => resolved.commit(item, change));
   const common = { disabled, label: field.label, tooltip: field.tooltip };
 
   switch (field.widget) {
@@ -73,7 +74,7 @@ export function FieldRenderer({
           sliderDetentValue={field.sliderDetentValue}
           step={field.step}
           value={typeof state.value === 'number' ? state.value : null}
-          onChange={commit}
+          onChange={(value) => commit({ widget: 'number', value })}
         />
       );
     case 'text':
@@ -83,7 +84,7 @@ export function FieldRenderer({
           mixed={state.isMixed}
           multiline={field.multiline}
           value={typeof state.value === 'string' ? state.value : null}
-          onChange={commit}
+          onChange={(value) => commit({ widget: 'text', value })}
         />
       );
     case 'checkbox':
@@ -92,7 +93,7 @@ export function FieldRenderer({
           {...common}
           checked={typeof state.value === 'boolean' ? state.value : null}
           mixed={state.isMixed}
-          onChange={commit}
+          onChange={(value) => commit({ widget: 'checkbox', value })}
         />
       );
     case 'color':
@@ -104,7 +105,7 @@ export function FieldRenderer({
             mixed={state.isMixed}
             value={String(state.firstValue ?? '#000000')}
             variant="compact"
-            onChange={commit}
+            onChange={(value) => commit({ widget: 'color', value })}
           />
         </FieldShell>
       );
@@ -115,7 +116,7 @@ export function FieldRenderer({
           {...common}
           active={typeof state.value === 'boolean' ? state.value : null}
           mixed={state.isMixed}
-          onChange={commit}
+          onChange={(value) => commit({ widget: 'toggle', value })}
         >
           {MIRROR_GLYPH}
         </ToggleButtonInput>
@@ -131,28 +132,24 @@ export function FieldRenderer({
             value,
           }))}
           value={typeof state.value === 'string' ? state.value : null}
-          onChange={commit}
+          onChange={(value) => commit({ widget: 'segmented', value })}
         />
       );
     case 'fontFamily':
       return (
         <FontPickerInput
           {...common}
-          fonts={options.map((option) => ({
-            family: option.value,
-            kind: option.kind ?? 'system',
-            sourceName: option.sourceName ?? option.label,
-          }))}
+          fonts={resolved.fonts}
           mixed={state.isMixed}
           value={String(state.firstValue ?? '')}
-          onChange={commit}
+          onChange={(value) => commit({ widget: 'fontFamily', value })}
         />
       );
     case 'action':
       // A polygon's Mirror flips the vertices on every click, so it has no
       // state to show. A text action names itself and takes the whole row.
       return field.look === 'mirror' ? (
-        <ActionButtonInput {...common} onClick={() => commit(true)}>
+        <ActionButtonInput {...common} onClick={() => commit({ widget: 'action' })}>
           {MIRROR_GLYPH}
         </ActionButtonInput>
       ) : (
@@ -161,7 +158,7 @@ export function FieldRenderer({
           className="inspector-action-button"
           disabled={disabled}
           title={field.tooltip}
-          onClick={() => commit(true)}
+          onClick={() => commit({ widget: 'action' })}
         >
           {field.label}
         </button>
@@ -180,7 +177,7 @@ export function FieldRenderer({
               </span>
             ),
           }))}
-          onToggle={(key, value) => commit({ style: key as TextStyleToggle, value })}
+          onToggle={(key, value) => commit({ widget: 'formatting', action: { style: key as TextStyleToggle, value } })}
         />
       );
     case 'toggles':
@@ -188,7 +185,7 @@ export function FieldRenderer({
         <ToggleGroupInput
           {...common}
           options={field.options.map((option) => ({ ...option, active: activeOf(parts[option.key]) }))}
-          onToggle={(key, value) => commit({ key, value })}
+          onToggle={(key, value) => commit({ widget: 'toggles', action: { key, value } })}
         />
       );
     case 'gradientFill':
@@ -201,7 +198,7 @@ export function FieldRenderer({
           primaryMixed={state.isMixed}
           secondaryColor={String(parts.secondaryFill?.firstValue ?? '#000000')}
           secondaryMixed={parts.secondaryFill?.isMixed ?? false}
-          onCommit={commit}
+          onCommit={(action) => commit({ widget: 'gradientFill', action })}
         />
       );
     case 'dimensions': {
@@ -223,7 +220,7 @@ export function FieldRenderer({
           lockedMixed={parts.lockAspectRatio?.isMixed ?? false}
           imagesOnly={parts.isImage?.value === true}
           canResetOriginal={anyImage}
-          onCommit={commit}
+          onCommit={(action) => commit({ widget: 'dimensions', action })}
         />
       );
     }
