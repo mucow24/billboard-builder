@@ -2,7 +2,14 @@ import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { watchFrameRequests } from '../../../../test/frameRequests';
-import { createDefaultProjectDocument, createImageItem, createTextItem } from '../../../document/documentDefaults';
+import { AlphaFilter } from 'pixi.js';
+
+import {
+  createDefaultProjectDocument,
+  createImageItem,
+  createRectangleItem,
+  createTextItem,
+} from '../../../document/documentDefaults';
 import { createGroupNode } from '../../../document/sceneGraph';
 import { buildRenderableCanvasItems } from '../../interaction/renderAdapter';
 import type { RenderableCanvasItem } from '../../interaction/renderAdapter';
@@ -131,6 +138,42 @@ describe('PixiItemView of an item with filters', () => {
 
     rerender(view({ ...item, blurRadius: 12 }, 2));
     expect(frameAsked()).toBe(true);
+  });
+});
+
+describe('PixiItemView of a faded item', () => {
+  const rectangle = (overrides: Partial<RenderableCanvasItem> = {}) =>
+    ({ ...createRectangleItem({ stroke: '#0000ff', strokeWidth: 8 }), groupPath: [], selectableNodeId: 'r', ...overrides }) as RenderableCanvasItem;
+
+  it('fades an item of more than one layer as one picture: alpha 1 and a fade filter last', () => {
+    setBroken(false);
+    const props = containerProps(render(view(rectangle({ opacity: 0.4, blurRadius: 6 }))).container);
+    expect(props.alpha).toBe(1);
+    expect(props.filters).toHaveLength(2);
+    expect(props.filters?.[0]).toBeInstanceOf(ClampingBlurFilter);
+    expect(props.filters?.[1]).toBeInstanceOf(AlphaFilter);
+    expect((props.filters?.[1] as AlphaFilter).alpha).toBe(0.4);
+  });
+
+  it('fades an item of one layer by its alpha, with no filter', () => {
+    setBroken(false);
+    const props = containerProps(render(view(rectangle({ opacity: 0.4, strokeWidth: 0 }))).container);
+    expect(props).toMatchObject({ alpha: 0.4, filters: undefined });
+  });
+
+  it('writes a new opacity into the same filter and asks for a frame', () => {
+    setBroken(false);
+    const { container, rerender } = render(view(rectangle({ opacity: 0.4 })));
+    const [fade] = containerProps(container).filters ?? [];
+    const frameAsked = watchFrameRequests();
+
+    rerender(view(rectangle({ opacity: 0.7 })));
+    expect(containerProps(container).filters?.[0]).toBe(fade);
+    expect((fade as AlphaFilter).alpha).toBe(0.7);
+    expect(frameAsked()).toBe(true);
+
+    rerender(view(rectangle({ opacity: 1 })));
+    expect(containerProps(container)).toMatchObject({ alpha: 1, filters: undefined });
   });
 });
 
