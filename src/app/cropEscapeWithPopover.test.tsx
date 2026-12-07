@@ -44,7 +44,6 @@ function useCropAndPopover(openAtMount: boolean) {
     documentId: 'document',
     selectedNodeIds,
     spaceHeld: false,
-    altHeld: false,
     vertexSelection: null,
     viewport: PLAIN_VIEWPORT,
     readPan: readPlainPan,

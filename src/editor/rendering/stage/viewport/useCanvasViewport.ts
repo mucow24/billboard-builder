@@ -17,7 +17,6 @@ import {
   stepZoomFromHud as stepHudZoom,
   toCanvasPointer,
   toViewportPoint,
-  toViewportRect,
   type FitObstructions,
   type ViewportArea,
 } from './viewportMath';
@@ -200,11 +199,6 @@ export function useCanvasViewport({
   /** A pan's move (the gesture machine's `set-pan`). */
   const setPan = useCallback((nextPan: Point) => setAlignedPan(nextPan), [setAlignedPan]);
 
-  const viewport = useMemo(
-    () => ({ zoom, panX: pan.x, panY: pan.y }),
-    [pan.x, pan.y, zoom],
-  );
-
   // Zooms to `nextZoom` about `point`, which stays where it is on screen. A
   // step (wheel, zoom tool click, HUD +/-) moves the zoom at least one snap
   // step the way it asks; any other zoom snaps to the nearest step.
@@ -295,22 +289,11 @@ export function useCanvasViewport({
     [activeTool, modifierKeys.altKey, spacebarHeld],
   );
 
-  const stableToCanvasPointer = useCallback(
-    (pointer: Point) => toCanvasPointer(pointer, zoomRef.current, panRef.current),
-    [],
-  );
-
   /** The pan as set, a wheel's included, before the render that draws it. */
   const getPan = useCallback(() => panRef.current, []);
 
   const stableToViewportPoint = useCallback(
     (point: Point) => toViewportPoint(point, zoomRef.current, panRef.current),
-    [],
-  );
-
-  const stableToViewportRect = useCallback(
-    (rect: { x: number; y: number; width: number; height: number }) =>
-      toViewportRect(rect, zoomRef.current, panRef.current),
     [],
   );
 
@@ -323,8 +306,6 @@ export function useCanvasViewport({
   );
 
   return {
-    altHeld: modifierKeys.altKey,
-    centerPoint,
     fitCanvasToViewport,
     getPan,
     pan,
@@ -333,14 +314,10 @@ export function useCanvasViewport({
     stepZoomFromHud,
     getStageCursor,
     spacebarHeld,
-    toCanvasPointer: stableToCanvasPointer,
     toViewportPoint: stableToViewportPoint,
-    toViewportRect: stableToViewportRect,
-    viewport,
     viewportRef,
     viewportSize,
     zoom,
-    zoomAround,
     zoomStepAround: applyZoomToolClick,
     zoomToViewportBox,
     zoomInFromWheel: stableZoomInFromWheel,

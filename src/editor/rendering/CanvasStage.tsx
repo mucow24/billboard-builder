@@ -149,7 +149,6 @@ function CanvasStageView({
     selectedNodeIds,
     vertexSelection: selectedPolygonVertex,
     spaceHeld: viewportState.spacebarHeld,
-    altHeld: viewportState.altHeld,
     viewport: { zoom: viewportState.zoom, pan: viewportState.pan, size: viewportState.viewportSize },
     readPan: viewportState.getPan,
     stageRef,

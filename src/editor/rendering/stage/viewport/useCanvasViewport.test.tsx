@@ -3,6 +3,7 @@ import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useCanvasViewport } from './useCanvasViewport';
+import { toCanvasPointer } from './viewportMath';
 
 function domRect(left: number, top: number, width: number, height: number): DOMRect {
   return {
@@ -20,6 +21,10 @@ function domRect(left: number, top: number, width: number, height: number): DOMR
 
 /** No pan and no zoom box under way. */
 const NOTHING_SHOWN = { panning: false, zoomBox: null };
+
+/** The canvas point under `pointer` in the view as the hook last rendered it. */
+const canvasPointer = (view: { zoom: number; pan: { x: number; y: number } }, pointer: { x: number; y: number }) =>
+  toCanvasPointer(pointer, view.zoom, view.pan);
 
 describe('useCanvasViewport', () => {
   beforeEach(() => {
@@ -127,7 +132,7 @@ describe('useCanvasViewport', () => {
       result.current.fitCanvasToViewport();
     });
     act(() => {
-      result.current.zoomAround({ x: 100, y: 100 }, 3);
+      result.current.setZoomFromHud(3);
     });
     expect(result.current.zoom).toBe(3);
 
@@ -140,13 +145,13 @@ describe('useCanvasViewport', () => {
     expect(result.current.pan.x).toBeCloseTo(320, 6);
 
     act(() => {
-      result.current.zoomAround({ x: 100, y: 100 }, 3);
+      result.current.setZoomFromHud(3);
     });
     rerender({ canvasHeight: 2048, canvasWidth: 2048, documentId: 'second' });
     expect(result.current.zoom).toBeCloseTo(0.3125, 6);
   });
 
-  it('derives cursor mode and zooms around a given point', () => {
+  it('derives cursor mode and zooms to a zoom set from the HUD', () => {
     const initialProps: {
       activeTool: 'zoom' | 'pan';
       canvasHeight: number;
@@ -174,7 +179,7 @@ describe('useCanvasViewport', () => {
     expect(result.current.getStageCursor(false, NOTHING_SHOWN)).toBe('zoom-out');
 
     act(() => {
-      result.current.zoomAround({ x: 400, y: 300 }, 2);
+      result.current.setZoomFromHud(2);
     });
     expect(result.current.zoom).toBe(2);
 
@@ -312,7 +317,7 @@ describe('useCanvasViewport', () => {
     expect(result.current.pan).toEqual({ x: 320, y: 39.5 });
 
     act(() => {
-      result.current.zoomAround({ x: 400, y: 300 }, 1.333);
+      result.current.setZoomFromHud(1.333);
     });
 
     expect(result.current.zoom).toBeCloseTo(1.3359375, 6);
@@ -363,7 +368,7 @@ describe('useCanvasViewport', () => {
       });
       // 0.625 * 1.2^2 = 0.9, snapped to 0.90625; canvas (128, 416) stays put.
       expect(result.current.zoom).toBe(0.90625);
-      expect(result.current.toCanvasPointer({ x: 400, y: 300 })).toEqual({ x: 128, y: 416 });
+      expect(canvasPointer(result.current, { x: 400, y: 300 })).toEqual({ x: 128, y: 416 });
     });
 
     it('zooms out two wheel steps on an Alt-click', () => {
@@ -481,7 +486,7 @@ describe('useCanvasViewport', () => {
     );
     // Fitted: zoom 0.625, pan (320, 40).
     const pointer = { x: 900, y: 500 };
-    const before = result.current.toCanvasPointer(pointer);
+    const before = canvasPointer(result.current, pointer);
 
     act(() => {
       result.current.zoomInFromWheel(pointer, -100);
@@ -490,7 +495,7 @@ describe('useCanvasViewport', () => {
 
     // 0.625 * 1.2 = 0.75; 0.75 * 1.2 = 0.9, snapped to 0.90625.
     expect(result.current.zoom).toBe(0.90625);
-    const after = result.current.toCanvasPointer(pointer);
+    const after = canvasPointer(result.current, pointer);
     expect(Math.abs(after.x - before.x)).toBeLessThan(1);
     expect(Math.abs(after.y - before.y)).toBeLessThan(1);
   });

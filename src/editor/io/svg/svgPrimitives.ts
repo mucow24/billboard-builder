@@ -11,11 +11,13 @@ import { isPartialArc } from '../../document/ellipseArc';
 import { ellipseArcPathData } from '../../geometry/ellipseArcGeometry';
 import { computeNgonPoints } from '../../geometry/ngonGeometry';
 import { buildPolygonPathSegments } from '../../geometry/polygonGeometry';
+import { shapeStrokeOf } from '../../geometry/shapeDrawing';
 import {
   brightnessContrastMatrix,
   tintMatrix,
   type ColorMatrix,
 } from '../../color/colorMatrix';
+import { visibleShadowOf } from '../../color/shadowPaint';
 import { getRenderableImageAdjustments } from '../../document/renderableImageAdjustments';
 import { getImageNodePresentation } from '../../geometry/imagePresentation';
 import {
@@ -98,12 +100,10 @@ export function wrapItem(
   return `<g transform="${itemTransform(item)}"${opacity}${extraAttrs}>${inner}</g>`;
 }
 
-/** Leading-space stroke attributes, matching Pixi's `strokeWidth > 0 && stroke !== 'transparent'` gate. */
+/** Leading-space stroke attributes, where the canvas draws a stroke (`shapeStrokeOf`). */
 export function strokeAttr(item: Strokable): string {
-  if (item.strokeWidth > 0 && item.stroke && item.stroke !== 'transparent') {
-    return ` ${paintAttrs('stroke', item.stroke)} stroke-width="${fmt(item.strokeWidth)}"`;
-  }
-  return '';
+  const stroke = shapeStrokeOf(item);
+  return stroke ? ` ${paintAttrs('stroke', stroke.color)} stroke-width="${fmt(stroke.width)}"` : '';
 }
 
 export function rectShape(item: RectangleCanvasItem, fillAttr: string): string {
@@ -280,9 +280,9 @@ export function itemFilterDef(
   return `<filter id="${id}" ${region}>${primitives.join('')}</filter>`;
 }
 
-/** Whether `shadow` casts anything: it is blurred or moved, and not fully faded. */
+/** Whether `shadow` casts anything, as the canvas decides it (`visibleShadowOf`). */
 export function castsShadow(shadow: CanvasItem['shadow'] | undefined): shadow is CanvasItem['shadow'] {
-  return !!shadow && (shadow.blur > 0 || shadow.offsetX !== 0 || shadow.offsetY !== 0) && shadow.opacity > 0;
+  return visibleShadowOf(shadow) !== null;
 }
 
 interface Area {

@@ -371,6 +371,16 @@ describe('documentToSvg — shadow / blur filters', () => {
     expect(svgOf([createRectangleItem({})])).not.toContain('feDropShadow');
   });
 
+  // B93: the canvas draws no shadow of a colour whose own alpha is 0; the SVG
+  // tested Opacity alone and wrote a drop shadow that drew nothing.
+  it('omits the shadow filter when the shadow colour is fully transparent, as the canvas does', () => {
+    const svg = svgOf([
+      createRectangleItem({ shadow: { color: '#00000000', blur: 4, offsetX: 2, offsetY: 3, opacity: 0.5 } }),
+    ]);
+    expect(svg).not.toContain('feDropShadow');
+    expect(svg).not.toContain('<filter');
+  });
+
   it('emits a feGaussianBlur filter for blurRadius', () => {
     const svg = svgOf([createRectangleItem({ id: 'b1', blurRadius: 6 })]);
     // As far as the canvas blurs: a standard deviation of 1.355 times the radius.

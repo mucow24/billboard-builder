@@ -4,6 +4,7 @@ import type { FederatedPointerEvent, Filter } from 'pixi.js';
 
 import { ClampingBlurFilter } from '../filters/clampingBlurFilter';
 import { DownsampledDropShadowFilter } from '../filters/downsampledDropShadowFilter';
+import { visibleShadowOf } from '../../../color/shadowPaint';
 import { getMaxTextureSize } from '../../../geometry/rasterCaps';
 import type { GeneratorCanvasItem, ImageCanvasItem } from '../../../document/documentTypes';
 import type { RenderableCanvasItem } from '../../interaction/renderAdapter';
@@ -13,7 +14,6 @@ import {
   applyShadowSettings,
   blurSettings,
   shadowSettings,
-  visibleShadowPaint,
 } from './itemFilterSettings';
 import { PixiTextContent } from './PixiTextContent';
 import { CombinedTextLayers } from './CombinedTextLayers';
@@ -146,7 +146,7 @@ export const PixiItemView = memo(function PixiItemView({
       );
     }
     const shadow = item.kind === 'text' ? undefined : item.shadow;
-    const paint = visibleShadowPaint(shadow);
+    const paint = visibleShadowOf(shadow);
     if (shadow && paint) {
       const shadowFilter = new DownsampledDropShadowFilter({ color: paint.color, alpha: paint.alpha, quality: 8 });
       filters.push(
