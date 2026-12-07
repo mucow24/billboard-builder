@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 
 import type { GestureEffect } from './interaction/gestureTypes';
 import type { StageHandle } from './interaction/stageTypes';
@@ -48,7 +48,7 @@ function commitFocusedField(event: React.PointerEvent<HTMLElement>) {
   }
 }
 
-export function CanvasStage({
+function CanvasStageView({
   exposeExportCapture = false,
   showExportBoundsCue = false,
   documentId,
@@ -327,3 +327,12 @@ export function CanvasStage({
   );
 }
 
+/**
+ * The stage, rendered again only when its own props change (B72). The editor
+ * around it is rendered for much that changes nothing here, above all each
+ * font that joins the font list as the bundled fonts arrive. What the stage
+ * shows comes from its own reads of the store, and its texts draw again by
+ * themselves when their fonts arrive (`PixiTextContent`), so a render for the
+ * editor's sake would only build the same scene again.
+ */
+export const CanvasStage = memo(CanvasStageView);
