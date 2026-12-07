@@ -661,7 +661,8 @@ test.describe('font menu', () => {
     // The menu is above the control, its bottom on the control's top, and wholly in the window.
     const popover = page.locator('.font-family-picker-popover');
     const menuBox = (await popover.boundingBox())!;
-    expect(menuBox.y).toBeGreaterThanOrEqual(0);
+    // The 8 px the placement keeps from the window's edge (MENU_WINDOW_MARGIN).
+    expect(menuBox.y).toBeGreaterThanOrEqual(8);
     expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(control.y + 2);
     expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(viewport.height);
 
