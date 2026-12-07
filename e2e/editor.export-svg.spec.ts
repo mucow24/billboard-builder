@@ -64,6 +64,29 @@ function pathShape(d: string): { commands: string; coords: number[] } {
   };
 }
 
+/**
+ * The contours of path data `d`, each without the segment that closes it: a `Z`,
+ * and a line back to the contour's first point. HarfBuzz, which outlines the
+ * export, closes a CFF contour with both; opentype.js, which reads the reference
+ * glyph here, with neither. Either way the contour is the same closed shape.
+ */
+function openContours(d: string): string[] {
+  return (d.match(/M[^M]*/g) ?? []).map((contour) => {
+    const commands = (contour.match(/[MLCQ][^MLCQZ]*/g) ?? []).map((command) => command.trim());
+    const start = commands[0].slice(1);
+    const last = commands[commands.length - 1];
+    const closing =
+      commands.length > 1 && last.startsWith('L') && pointsMatch(last.slice(1), start);
+    return (closing ? commands.slice(0, -1) : commands).join('');
+  });
+}
+
+function pointsMatch(left: string, right: string): boolean {
+  const a = left.match(/-?\d+\.?\d*/g) ?? [];
+  const b = right.match(/-?\d+\.?\d*/g) ?? [];
+  return a.length === b.length && a.every((value, index) => Math.abs(Number(value) - Number(b[index])) < 0.05);
+}
+
 function sameShape(left: string, right: string): boolean {
   const a = pathShape(left);
   const b = pathShape(right);
@@ -283,14 +306,13 @@ test.describe('SVG export', () => {
 
     // Each layer exports exactly the glyphs named for it: the ligature where the
     // canvas joins the letters, the two letters where it does not.
-    const commandsOf = (d: string) => d.match(/[MLCQZ][^MLCQZ]*/g) ?? [];
     layers.forEach((layer, index) => {
-      let rest: string[] = commandsOf(exportedPaths[index]);
+      let rest: string[] = openContours(exportedPaths[index]);
       for (const ch of layer.glyphs) {
-        const expected = bundledGlyphOutline(layer.font.file, ch, fontSize);
-        const count = commandsOf(expected).length;
+        const expected = openContours(bundledGlyphOutline(layer.font.file, ch, fontSize));
+        const count = expected.length;
         expect(
-          sameShape(rest.slice(0, count).join(''), expected),
+          sameShape(rest.slice(0, count).join(''), expected.join('')),
           `layer ${layer.id} draws the glyph of ${JSON.stringify(ch)}`,
         ).toBe(true);
         rest = rest.slice(count);

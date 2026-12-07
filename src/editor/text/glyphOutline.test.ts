@@ -441,6 +441,12 @@ describe('parseOutlineFont', () => {
   });
 });
 
+describe('hasGlyph', () => {
+  it('has no glyph for no character', () => {
+    expect(parse(loadBundledFontBytes('Azonix.otf'))!.hasGlyph('')).toBe(false);
+  });
+});
+
 describe('fontMatrixSlant', () => {
   it('is 0 for a font with no CFF table, and for a CFF table it cannot read', () => {
     expect(fontMatrixSlant(undefined)).toBe(0);
@@ -450,6 +456,48 @@ describe('fontMatrixSlant', () => {
 
   it('is 0 for a CFF font whose Top DICT has no font matrix', () => {
     expect(fontMatrixSlant(tableOf(loadBundledFontBytes('Albertus MT Std Regular.otf'), 'CFF '))).toBe(0);
+  });
+
+  // A CFF table of one font named "A", whose Top DICT is `dict`.
+  const cffWithTopDict = (dict: number[]) =>
+    new Uint8Array([1, 0, 4, 1, 0, 1, 1, 1, 2, 65, 0, 1, 1, 1, 1 + dict.length, ...dict]);
+
+  it.each([
+    // a = 1000 (28: 2 bytes), c = -250 (251-254: 1 byte more, negative).
+    { operands: [28, 0x03, 0xe8, 139, 251, 142], slant: -0.25, encodings: 'shorts and negative bytes' },
+    // a = 4000 (29: 4 bytes), c = 1000 (247-250: 1 byte more, positive).
+    { operands: [29, 0, 0, 0x0f, 0xa0, 139, 250, 124], slant: 0.25, encodings: 'longs and positive bytes' },
+  ])('reads a font matrix written in $encodings', ({ operands, slant }) => {
+    expect(fontMatrixSlant(cffWithTopDict([...operands, 139, 139, 139, 12, 7]))).toBe(slant);
+  });
+
+  it('reads a font matrix after an empty Name INDEX, and a real number with a reserved nibble', () => {
+    // a = 10, written 1, 0xd (reserved: no digit), 0, end; c = 10.
+    const dict = [30, 0x1d, 0x0f, 139, 149, 139, 139, 139, 12, 7];
+    expect(fontMatrixSlant(new Uint8Array([1, 0, 4, 1, 0, 0, 0, 1, 1, 1, 1 + dict.length, ...dict]))).toBe(1);
+  });
+
+  const header = [1, 0, 4, 1];
+  const names = [0, 1, 1, 1, 2, 65];
+  it.each([
+    { cff: [2, 0, 4, 1, ...names], broken: 'a header of another major version' },
+    { cff: [1, 0], broken: 'a header cut short' },
+    { cff: [...header, 0], broken: 'a Name INDEX cut short' },
+    { cff: [...header, 0, 1, 5, 1, 2, 65], broken: 'a Name INDEX with offsets of 5 bytes' },
+    { cff: [...header, 0, 1, 1, 1], broken: 'a Name INDEX whose offsets are cut short' },
+    { cff: [...header, ...names, 0], broken: 'no Top DICT INDEX' },
+    { cff: [...header, ...names, 0, 0], broken: 'an empty Top DICT INDEX' },
+    { cff: [...header, ...names, 0, 1, 0, 1, 2], broken: 'a Top DICT INDEX with offsets of 0 bytes' },
+    { cff: [...header, ...names, 0, 1, 1, 1], broken: 'a Top DICT INDEX whose offsets are cut short' },
+    { cff: [...header, ...names, 0, 1, 1, 1, 5, 139, 139, 139, 12], broken: 'a Top DICT that ends in an escape' },
+    { cff: [...header, ...names, 0, 1, 1, 1, 6, 139, 139, 139, 12, 7], broken: 'a font matrix that scales by 0' },
+  ])('is 0 for $broken', ({ cff }) => {
+    expect(fontMatrixSlant(new Uint8Array(cff))).toBe(0);
+  });
+
+  it('is 0 for a Top DICT that ends inside a number or holds a byte no DICT has', () => {
+    expect(fontMatrixSlant(cffWithTopDict([...cffReal('0.001'), 139, 30, 0x12]))).toBe(0);
+    expect(fontMatrixSlant(cffWithTopDict([255, 139, 139, 139, 139, 139, 12, 7]))).toBe(0);
   });
 });
 
