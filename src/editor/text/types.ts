@@ -6,7 +6,7 @@ import type { TextCanvasItem } from '../document/documentTypes';
  * measurement, generator rasterization — is provided through these interfaces so
  * the serializer can be unit-tested in jsdom with deterministic fakes.
  *
- * opentype is a SHAPE provider only: `OutlineFont.glyphPath` returns a glyph
+ * The font file is a SHAPE provider only: `OutlineFont.glyphPath` returns a glyph
  * contour; it never reports advances. All positioning comes from the
  * `TextMeasure` (canvas `measureText`, the source the canvas lays text out with).
  * Measuring does not by itself get kerning right: the widths of single

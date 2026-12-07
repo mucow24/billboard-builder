@@ -11,7 +11,7 @@ import { fakeOutlineFont } from '../../test/svgExportFakes';
 const fontOfBytes = new Map<ArrayBuffer, OutlineFont>();
 vi.mock(import('./glyphOutline'), async (importOriginal) => ({
   ...(await importOriginal<typeof import('./glyphOutline')>()),
-  parseOutlineFont: (bytes: ArrayBuffer) => fontOfBytes.get(bytes) ?? null,
+  parseOutlineFont: (_hb: unknown, bytes: ArrayBuffer) => fontOfBytes.get(bytes) ?? null,
 }));
 
 // The test canvas draws nothing, so it cannot tell faked bold from real. Bold

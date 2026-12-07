@@ -13,7 +13,7 @@ const fontOfBytes = new Map<ArrayBuffer, OutlineFont>();
 const parseOutlineFont = vi.fn((bytes: ArrayBuffer) => fontOfBytes.get(bytes) ?? null);
 vi.mock(import('./glyphOutline'), async (importOriginal) => ({
   ...(await importOriginal<typeof import('./glyphOutline')>()),
-  parseOutlineFont: (bytes: ArrayBuffer) => parseOutlineFont(bytes),
+  parseOutlineFont: (_hb: unknown, bytes: ArrayBuffer) => parseOutlineFont(bytes),
 }));
 
 import {

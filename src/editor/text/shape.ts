@@ -25,7 +25,7 @@
  * digits, spaces, punctuation and combining marks join the letter before
  * them, or the first letter for those leading the text.
  */
-import type { Feature as HarfBuzzFeature, Font as HarfBuzzFont } from 'harfbuzzjs';
+import type { Face as HarfBuzzFace, Feature as HarfBuzzFeature, Font as HarfBuzzFont } from 'harfbuzzjs';
 
 import { asCanvasShapes } from './drawnAsSpace';
 import type { HarfBuzz } from './shaper';
@@ -145,6 +145,7 @@ export function scriptsOf(chars: readonly string[]): number[] {
 /** A font file as HarfBuzz shapes it. */
 export interface ShapingFont {
   readonly hb: HarfBuzz;
+  readonly face: HarfBuzzFace;
   readonly font: HarfBuzzFont;
   readonly unitsPerEm: number;
   /** The font chains glyphs with cursive attachment: see `chainsGlyphs`. */
@@ -186,10 +187,25 @@ export function createShapingFont(hb: HarfBuzz, sfnt: ArrayBuffer): ShapingFont 
   const face = new hb.Face(new hb.Blob(sfnt), 0);
   return {
     hb,
+    face,
     font: new hb.Font(face),
     unitsPerEm: face.upem,
     chainsGlyphs: chainsGlyphs(face.referenceTable('GPOS')),
   };
+}
+
+/**
+ * Whether the canvas draws `text` with `shaping` with glyphs other than the
+ * characters' own, or moved: `shapeText` gives a substitution that is more than
+ * an invisible character dropped. A soft hyphen or a zero-width joiner between
+ * glyphs that stay as they are draws nothing, on the canvas as in the export
+ * (B64).
+ */
+export function shapeChangesGlyphs(shaping: ShapingFont, text: string): boolean {
+  const substitutions = shapeText(shaping, text);
+  if (substitutions === null) return false;
+  const chars = Array.from(asCanvasShapes(text));
+  return substitutions.some((glyphs, at) => glyphs !== null && !(glyphs.length === 0 && DEFAULT_IGNORABLE.test(chars[at])));
 }
 
 interface ShapedGlyph {

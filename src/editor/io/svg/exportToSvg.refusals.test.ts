@@ -84,6 +84,21 @@ describe('SVG export does not refuse', () => {
     expect(warnings).toEqual([]);
   });
 
+  // B64: a soft hyphen or a zero-width joiner draws nothing, and leaves the
+  // glyph beside it as it is, also in a font that chains its glyphs. (Linefont
+  // chains every two letters, so only one letter stays as it is.)
+  it('a soft hyphen or a zero-width joiner beside a glyph that a font chaining its glyphs leaves as it is', async () => {
+    registerBundled('Linefont', 'Linefont-Regular.ttf');
+    for (const text of [`a${cp(0xad)}`, `${cp(0x200d)}a`]) {
+      const { svg, warnings } = await exportText('Linefont', text);
+      expect(warnings, JSON.stringify(warnings)).toEqual([]);
+      expect(paths(svg).length).toBeGreaterThan(0);
+    }
+    // With two letters, the second is moved: refused as before (B57).
+    const { warnings } = await exportText('Linefont', `a${cp(0xad)}b`);
+    expect(warnings).toEqual([expect.objectContaining({ reason: 'cursive-attachment' })]);
+  });
+
   it('emoji the fallback draws', async () => {
     registerBundled('Barlow', 'Barlow-Regular.ttf');
     const { svg, warnings } = await exportText('Barlow', `ok ${cp(0x1f600)}`);

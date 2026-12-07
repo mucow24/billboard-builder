@@ -25,7 +25,7 @@ import type { SvgExportDeps, SvgExportWarning, SvgIds } from './svgExportTypes';
  * Serialize a text item as glyph outlines (`<path>`). The layout — wrap, line
  * and fragment positions, baseline — is `layoutText`'s, and the glyphs are
  * `outlineText`'s, both measured with the injected measurer (canvas
- * `measureText`, the source Pixi renders with); opentype supplies only glyph
+ * `measureText`, the source Pixi renders with); the font file supplies only glyph
  * shapes. When no outline font is available the item is omitted and a warning is
  * recorded (the controller then blocks the export).
  *
