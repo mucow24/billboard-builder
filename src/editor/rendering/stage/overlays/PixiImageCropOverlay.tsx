@@ -88,6 +88,12 @@ function drawPolyline(g: Graphics, pts: number[], stroke: number, width: number)
 interface PixiImageCropContentProps {
   fullImageItem: ImageCanvasItem;
   previewItem: ImageCanvasItem;
+  /**
+   * The opacity the image is seen at: its own times that of every group
+   * around it (`RenderableCanvasItem.visibleOpacity`). It is drawn alone, out
+   * of any group's fade.
+   */
+  opacity: number;
   /** What the image is rasterised for, as for the items (see PixiItemLayer). */
   rasterZoom: number;
   devicePixelRatio: number;
@@ -101,6 +107,7 @@ interface PixiImageCropContentProps {
 export function PixiImageCropContent({
   fullImageItem,
   previewItem,
+  opacity,
   rasterZoom,
   devicePixelRatio,
 }: PixiImageCropContentProps) {
@@ -116,7 +123,7 @@ export function PixiImageCropContent({
         x={fullRenderBox.x}
         y={fullRenderBox.y}
         rotation={fullRotationRad}
-        alpha={Math.min(1, fullImageItem.opacity * 0.35)}
+        alpha={Math.min(1, opacity * 0.35)}
         eventMode="none"
       >
         <PixiImageContent item={fullImageItem} zoom={rasterZoom} devicePixelRatio={devicePixelRatio} />
@@ -127,7 +134,7 @@ export function PixiImageCropContent({
         x={previewRenderBox.x}
         y={previewRenderBox.y}
         rotation={previewRotationRad}
-        alpha={previewItem.opacity}
+        alpha={opacity}
         eventMode="none"
       >
         <PixiImageContent item={previewItem} zoom={rasterZoom} devicePixelRatio={devicePixelRatio} />

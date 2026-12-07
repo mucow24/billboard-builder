@@ -1,5 +1,8 @@
+import type { ReactNode } from 'react';
+
 import type { ScenePress } from '../../interaction/gestureTypes';
 import type { RenderableCanvasItem } from '../../interaction/renderAdapter';
+import { PixiGroupFade } from './PixiGroupFade';
 import { PixiItemView } from './PixiItemView';
 
 // ---------------------------------------------------------------------------
@@ -51,24 +54,50 @@ export function PixiItemLayer({
   rasterZoom,
   devicePixelRatio,
 }: PixiItemLayerProps) {
-  return (
-    <>
-      {items.map((item) => {
-        if (item.hidden) return null;
-        return (
-          <PixiItemView
-            key={item.id}
-            canvasWidth={canvasWidth}
-            canvasHeight={canvasHeight}
-            devicePixelRatio={devicePixelRatio}
-            item={item}
-            onPress={onPress}
-            onItemHoverChange={onItemHoverChange}
-            rasterZoom={rasterZoom}
-            zoom={zoom}
-          />
-        );
-      })}
-    </>
+  const itemView = (item: RenderableCanvasItem) => (
+    <PixiItemView
+      key={item.id}
+      canvasWidth={canvasWidth}
+      canvasHeight={canvasHeight}
+      devicePixelRatio={devicePixelRatio}
+      item={item}
+      onPress={onPress}
+      onItemHoverChange={onItemHoverChange}
+      rasterZoom={rasterZoom}
+      zoom={zoom}
+    />
   );
+  return <>{nestInFadedGroups(items.filter((item) => !item.hidden), 0, itemView)}</>;
+}
+
+/**
+ * The items, back to front, with each run of the children of a group that
+ * fades as one (`fadedGroups`, outermost first) drawn inside that group's
+ * fade, nested as the groups are. A group's leaves are next to each other in
+ * the list, as they are in the document.
+ */
+function nestInFadedGroups(
+  items: RenderableCanvasItem[],
+  depth: number,
+  itemView: (item: RenderableCanvasItem) => ReactNode,
+): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  let index = 0;
+  while (index < items.length) {
+    const group = items[index].fadedGroups.at(depth);
+    if (!group) {
+      nodes.push(itemView(items[index]));
+      index += 1;
+      continue;
+    }
+    let end = index + 1;
+    while (end < items.length && items[end].fadedGroups.at(depth)?.id === group.id) end += 1;
+    nodes.push(
+      <PixiGroupFade key={group.id} groupId={group.id} opacity={group.opacity}>
+        {nestInFadedGroups(items.slice(index, end), depth + 1, itemView)}
+      </PixiGroupFade>,
+    );
+    index = end;
+  }
+  return nodes;
 }

@@ -182,7 +182,13 @@ describe('PixiItemView of a text', () => {
   // shrunk whole, so below 100% they are shown as one picture of them all.
   it('shows an outlined or shadowed text as one picture of its layers only below 100%', () => {
     const textItem = (overrides: Parameters<typeof createTextItem>[0]) =>
-      ({ ...createTextItem({ text: 'Hello', ...overrides }), groupPath: [], selectableNodeId: 'text' }) as RenderableCanvasItem;
+      ({
+        ...createTextItem({ text: 'Hello', ...overrides }),
+        groupPath: [],
+        selectableNodeId: 'text',
+        visibleOpacity: 1,
+        fadedGroups: [],
+      }) as RenderableCanvasItem;
     const pictures = (item: RenderableCanvasItem, zoom: number) =>
       render(view(item, zoom)).container.querySelectorAll('pixisprite').length;
     const outlined = textItem({ stroke: '#ff0000', strokeWidth: 4 });

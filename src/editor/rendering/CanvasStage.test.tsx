@@ -38,12 +38,13 @@ import {
   createPolygonItem,
   createRectangleItem,
 } from '../document/documentDefaults';
-import type { ProjectDocument } from '../document/documentTypes';
+import type { CanvasItem, ProjectDocument } from '../document/documentTypes';
 import { resetEditorStore } from '../../test/editorStore';
 import { useEditorStore } from '../state/store';
 import { getGroupResizeFrame } from './interaction/groupTransforms';
 import { getSelectionFrameForRotation } from './interaction/selectionGeometry';
 import type { GestureEffect } from './interaction/gestureTypes';
+import type { RenderableCanvasItem } from './interaction/renderAdapter';
 import { NO_MODIFIERS } from './interaction/modifiers';
 import type { useCanvasInteraction } from './interaction/useCanvasInteraction';
 
@@ -116,6 +117,11 @@ function rerenderStage(
     setupStore({ activeTool, document, selectedNodeIds });
   });
   rerender(stageElement(rest));
+}
+
+/** An item as the stage draws it outside any group. */
+function drawnAlone(item: CanvasItem): RenderableCanvasItem {
+  return { ...item, groupPath: [], selectableNodeId: item.id, visibleOpacity: item.opacity, fadedGroups: [] };
 }
 
 describe('CanvasStage viewport controls', () => {
@@ -308,7 +314,7 @@ describe('CanvasStage viewport controls', () => {
     document.nodes = [first, second];
 
     Object.assign(mockInteractionSession.view, {
-      renderedItems: [draggedFirst, draggedSecond],
+      renderedItems: [draggedFirst, draggedSecond].map(drawnAlone),
       renderedSelectedItems: [draggedFirst, draggedSecond],
       renderedGroupBounds: { x: 60, y: 70, width: 180, height: 80 },
       renderedSelectionFrame: { bounds: { x: 20, y: 30, width: 180, height: 80 }, rotation: 30 },
@@ -358,7 +364,7 @@ describe('CanvasStage viewport controls', () => {
     ]);
 
     Object.assign(mockInteractionSession.view, {
-      renderedItems: [resizedFirst, resizedSecond],
+      renderedItems: [resizedFirst, resizedSecond].map(drawnAlone),
       renderedSelectedItems: [resizedFirst, resizedSecond],
       renderedGroupBounds: { x: 30, y: 20, width: 230, height: 140 },
       session: {
@@ -470,7 +476,7 @@ describe('CanvasStage viewport controls', () => {
 
     for (const { session, frame } of cases) {
       Object.assign(mockInteractionSession.view, {
-        renderedItems: session.previewItems,
+        renderedItems: session.previewItems.map(drawnAlone),
         renderedSelectedItems: session.previewItems,
         renderedGroupBounds: bounds,
         renderedSelectionFrame: { bounds, rotation: 30 },
