@@ -37,6 +37,14 @@ export function toggleInspectorTab(tab: InspectorTab) {
   });
 }
 
+/** Shows the Properties tab, the panel open. */
+export function showPropertiesTab() {
+  const { inspector } = useShellStore.getState();
+  if (inspector.tab !== 'properties' || inspector.collapsed) {
+    useShellStore.setState({ inspector: { tab: 'properties', collapsed: false } });
+  }
+}
+
 function updateCollapsed(update: (next: Set<string>) => void) {
   const current = useShellStore.getState().collapsedGroupIds;
   const next = new Set(current);

@@ -43,6 +43,7 @@ import { FontImportProvider } from './editor/ui/FontImportContext';
 import { FontMenuProvider } from './editor/ui/FontMenuContext';
 import { useUnsavedChanges } from './editor/ui/editorHooks';
 import { toggleInspectorTab, useShellStore } from './editor/ui/shellStore';
+import { useTextEditOpensProperties } from './editor/ui/useTextEditFocus';
 import { collectLeafItems } from './editor/document/sceneGraph';
 
 /**
@@ -134,6 +135,7 @@ function Editor({ fontsReady }: { fontsReady: boolean }) {
   const favoriteFontNames = useMemo(() => favoriteFontNamesOf(favoriteFonts), [favoriteFonts]);
 
   const inspectorTab = useShellStore((state) => state.inspector.tab);
+  useTextEditOpensProperties();
   // The name of the open document is not part of its unsaved changes.
   const { hasUnsavedChanges } = useUnsavedChanges();
 
