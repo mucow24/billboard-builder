@@ -27,12 +27,13 @@ the e2e queue, the test server's port, the Git hooks) is in `docs/testing.md`.
 
 ## Cloud sessions
 
-A cloud session's image has Node 22; the repository needs Node 24 (its
-`engines` field, and CI). If `node -v` is not 24, run
+The project's cloud environment ("billboard-builder") sets a session up:
+Node 24 (the repository's `engines` field and CI; the image has 22), the Git
+LFS fonts, the Chromium build Playwright expects, and `npm ci`. If `node -v`
+is not 24, the session started on another environment: run
 `bash /mnt/project-files/tech-lead/cloud-setup.sh` from the parent of the
-checkout: it installs Node 24, links the Chromium build Playwright expects,
-pulls the Git LFS fonts and runs `npm ci`. After any merge of `main`, check
-that `package-lock.json` did not change by accident.
+checkout, which does the same. After any merge of `main`, check that
+`package-lock.json` did not change by accident.
 
 ## E2E on GitHub
 
@@ -41,8 +42,8 @@ runners have no GPU. The `E2E` workflow (`.github/workflows/e2e.yml`) runs
 the suite on GitHub's Windows runners, where Windows' software renderer
 (WARP) draws, in 16 jobs; its last job, `e2e`, passes when all 16 did.
 **`e2e` is a required check** (Mike, 2026-12-06): GitHub merges no pull
-request without it. It is the only run of the browser tests a pull request gets. The
-`quality` job runs `node scripts/preflight.mjs --skip-e2e`.
+request without it. It is the only run of the browser tests a pull request
+gets. The `quality` job runs `node scripts/preflight.mjs --skip-e2e`.
 
 No pull request is drawn by a real graphics card before it merges: a bug
 that shows only on a GPU (PNG export, the shader filters) is found by a
