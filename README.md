@@ -132,7 +132,7 @@ npm run test:watch    # watch mode
 
 Uses Vitest with jsdom and React Testing Library. Coverage is reported with V8.
 
-The unit suite draws no pixels. It runs with a fake 2D canvas context (`src/test/fakeCanvasContext.ts`) and a stub of `@pixi/react`'s Application (`src/test/pixiReactStub.tsx`), so it checks what is data: the document model, the reducer and stores, storage on fake-indexeddb, text measurement, line breaking and layout, SVG export's output, and what the stage draws as data (shapes, filter settings). Pixels (the Pixi stage, PNG export, the shader filters) and real mouse and keyboard gestures are checked only by the e2e suite, which needs a GPU and so runs only in the local gate, `npm run preflight`.
+The unit suite draws no pixels. It runs with a fake 2D canvas context (`src/test/fakeCanvasContext.ts`) and a stub of `@pixi/react`'s Application (`src/test/pixiReactStub.tsx`), so it checks what is data: the document model, the reducer and stores, storage on fake-indexeddb, text measurement, line breaking and layout, SVG export's output, and what the stage draws as data (shapes, filter settings). Pixels (the Pixi stage, PNG export, the shader filters) and real mouse and keyboard gestures are checked only by the e2e suite, which runs in two places: in the local gate, `npm run preflight`, drawn by the machine's GPU, and on GitHub's Windows runners, drawn by a software renderer.
 
 ### E2E tests
 
@@ -143,7 +143,7 @@ npm run e2e:headed    # run with visible browser
 
 E2E tests use Playwright against a production build served locally. Each run builds the checkout it is started from and serves it on a free port chosen by the operating system, so runs in several checkouts never share a server. Browser runs still go one at a time on a machine, through the queue in `scripts/e2eQueue.mjs` (see `CLAUDE.md`).
 
-The run a pull request needs is the local gate's, `npm run preflight`, which draws the WebGL canvas with the machine's GPU. GitHub runs the suite too, on Windows runners that draw with a software renderer, as a check that is not required (see "E2E on GitHub" in `CLAUDE.md`).
+A pull request needs two runs, and both are required checks: the local gate's, `npm run preflight`, which draws the WebGL canvas with the machine's GPU, and GitHub's (`e2e`), on Windows runners that draw with a software renderer (see "E2E on GitHub" in `CLAUDE.md`).
 
 ## Architecture
 
