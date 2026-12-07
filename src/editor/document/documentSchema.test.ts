@@ -926,9 +926,13 @@ describe('a generator layer opened from its field list', () => {
   it.each(['noise', 'shapes', 'bands', 'zigzags'] as const)(
     'reads a %s seed override of 0 or below as none',
     (generatorType) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       expect(openedSettings(savedSettings(generatorType, { seedOverride: 0 })).seedOverride).toBeNull();
+      // It is said on opening, among the values that moved.
+      expect(warn.mock.calls).toEqual([[expect.stringMatching(/^Opened with 1 value out of range.*generatorParams\.seedOverride\.$/)]]);
       expect(openedSettings(savedSettings(generatorType, { seedOverride: -3 })).seedOverride).toBeNull();
       expect(openedSettings(savedSettings(generatorType, { seedOverride: 0.5 })).seedOverride).toBe(0.5);
+      warn.mockRestore();
     },
   );
 

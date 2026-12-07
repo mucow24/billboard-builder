@@ -286,7 +286,9 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
  * - a range is a finite number, rounded when the field is whole (a decimal
  *   typed into a count's box used to be stored as typed) and moved into its
  *   `fileMin` and `fileMax`, which is noted;
- * - an optional number is a finite number or null;
+ * - an optional number is a number above 0 or null. A 0 or less is null,
+ *   which is noted: 0 is how the inspector shows and writes "none" (B86),
+ *   and nothing below it can be typed there;
  * - an on/off set (Shapes' Shape Types) has every option as true or false. An
  *   option it lacks is off: a Shape Types toggle on two selected Shapes layers
  *   used to write only the option it turned as the whole set, and an option
@@ -312,8 +314,6 @@ function normalizeParamField(field: GeneratorFieldSpec, value: unknown, fallback
     case 'optionalNumber': {
       if (value === null) return value;
       if (!isFiniteNumber(value)) return wrongType();
-      // 0 is how the inspector shows and writes "none" (B86), and nothing
-      // below it can be typed there: a file's 0 or less is none as well.
       if (value > 0) return value;
       note(`generatorParams.${field.key}`);
       return null;
