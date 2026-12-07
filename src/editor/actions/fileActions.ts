@@ -1,4 +1,4 @@
-import { copyPngToClipboard as writePngToClipboard, downloadPng } from '../io/exportPng';
+import { copyPngToClipboard as writePngToClipboard, encodePng } from '../io/exportPng';
 import { downloadBlob } from '../io/download';
 import { runSvgExport } from '../io/svg/browserSvgExport';
 import { formatSvgExportWarnings } from '../io/svg/svgExportMessages';
@@ -15,16 +15,15 @@ import { fontsStillLoadingMessage, waitForDocumentFonts } from './exportFonts';
 
 /** The stage showing the canvas, as the PNG export reads it (`StageHandle`). */
 interface CanvasPngSource {
-  exportToDataURL(options: {
+  exportToCanvas(options: {
     x: number;
     y: number;
     contentWidth: number;
     contentHeight: number;
     pixelRatio: number;
-    mimeType: string;
     afterChange: boolean;
     screenText: boolean;
-  }): Promise<string>;
+  }): Promise<HTMLCanvasElement>;
 }
 
 /*
@@ -91,7 +90,7 @@ export async function importImageFiles(files: FileList | null) {
 }
 
 /**
- * The canvas as a PNG data URL, one image pixel per canvas pixel. When the
+ * The canvas as a PNG, one image pixel per canvas pixel. When the
  * canvas shows an image that could not be loaded, the broken images dialog
  * asks instead whether to remove them and run `exportAgain`, and this
  * resolves with what the answer did (`askToRemoveBrokenImages`). Each such
@@ -105,21 +104,21 @@ async function canvasPng(
   handle: CanvasPngSource,
   exportAgain: () => Promise<boolean>,
   stopped?: () => boolean,
-): Promise<string | boolean> {
+): Promise<Blob | boolean> {
   const retried = await retryBrokenImages(currentDocument());
   const document = currentDocument();
-  const dataUrl = await handle.exportToDataURL({
+  const canvas = await handle.exportToCanvas({
     x: 0,
     y: 0,
     contentWidth: document.canvas.width,
     contentHeight: document.canvas.height,
     pixelRatio: 1,
-    mimeType: 'image/png',
     afterChange: retried,
     screenText: false,
   });
+  const png = await encodePng(canvas);
   if (stopped?.()) return false;
-  return (await askToRemoveBrokenImages(currentDocument(), exportAgain, stopped)) ?? dataUrl;
+  return (await askToRemoveBrokenImages(currentDocument(), exportAgain, stopped)) ?? png;
 }
 
 /**
@@ -135,7 +134,7 @@ export async function exportPng(handle: CanvasPngSource | null): Promise<boolean
     if (!(await fontsIn('export the PNG'))) return false;
     const png = await canvasPng(handle, () => exportPng(handle));
     if (typeof png === 'boolean') return png;
-    downloadPng(png, `${documentBasename()}.png`);
+    downloadBlob(png, `${documentBasename()}.png`);
     return true;
   } catch (error) {
     reportError(`Failed to export PNG: ${getErrorMessage(error, 'Unknown error.')}`);
@@ -168,7 +167,7 @@ export async function copyPngToClipboard(handle: CanvasPngSource | null): Promis
   const picture = (async () => {
     const png =
       (await fontsIn('copy the PNG', stopped)) && !refused && (await canvasPng(handle, copyAgain, stopped));
-    if (typeof png === 'string') return png;
+    if (typeof png !== 'boolean') return png;
     noPicture = { result: png === true };
     throw new Error('No picture to copy.');
   })().catch((error: unknown) => {

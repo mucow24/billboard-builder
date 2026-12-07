@@ -40,7 +40,8 @@ export const perspectiveGridGeneratorSpec: GeneratorSpec<PerspectiveGridGenerato
       bandColorB: '#30f2ff',
       perspectiveHorizon: 0.62,
       perspectiveDepth: 14,
-      perspectiveNear: 0,
+      // The bottom of the canvas: at 0, the horizon, the grid is one line (B85).
+      perspectiveNear: -1,
       perspectiveExtent: 0.5,
       thickness: 2,
       perspectiveThicknessFalloff: 0.5,

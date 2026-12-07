@@ -194,6 +194,26 @@ test.describe('generator layers', () => {
     expect(cyan.length, 'pixels near Band Color B').toBeGreaterThan(0);
   });
 
+  // A new Perspective Grid had its near edge on the horizon (Near Point 0),
+  // so every row fell on one line. It starts at the bottom of the canvas now.
+  test('PI-30 a new Perspective Grid draws a grid, its rows apart, not one line (B85)', async ({ page }) => {
+    await openFreshEditor(page);
+    await addGenerator(page, 'Perspective Grid');
+    await openLayersTab(page);
+    await clickLayerRow(page, 'Perspective Grid');
+    await openPropertiesTab(page);
+    await expect(page.getByLabel('Near Point value')).toHaveValue('-1');
+
+    // A column a little right of the centre, from top to bottom: each row of
+    // the grid crosses it, so its grid-coloured pixels (#30f2ff) come in runs.
+    const { width, height } = (await saveAndReadProject(page)).canvas as { width: number; height: number };
+    const column = Array.from({ length: height / 2 }, (_, index) => ({ x: Math.floor(width / 2) + 20, y: index * 2 }));
+    const pixels = await exportPngPixels(page, column);
+    const grid = pixels.map((p) => p.a > 128 && p.g > p.r + 60 && p.b > p.r + 60);
+    const runs = grid.filter((on, index) => on && !grid[index - 1]).length;
+    expect(runs, 'rows of the grid the column crosses').toBeGreaterThanOrEqual(8);
+  });
+
   test('generator layer row shows G icon with primary and secondary colors', async ({ page }) => {
     await openFreshEditor(page);
 

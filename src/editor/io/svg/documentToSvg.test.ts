@@ -1102,6 +1102,16 @@ describe('documentToSvg — generator', () => {
     expect(svg).toMatch(/<image[^>]*width="2048"[^>]*height="1024"/);
   });
 
+  it('leaves out a generator whose picture could not be drawn, and says so (B87)', () => {
+    const rasterizer = { rasterizeGenerator: vi.fn(() => '') };
+    const generator = { ...createGeneratorItem('vignette', 800, 600), name: 'Glow' };
+
+    const { svg, warnings } = documentToSvg(docWith({ nodes: [generator] }), makeSvgDeps({ rasterizer }));
+
+    expect(svg).not.toContain('<image');
+    expect(warnings).toEqual([{ kind: 'unrasterizable-generator', itemId: generator.id, itemName: 'Glow' }]);
+  });
+
   it('calls the rasterizer once per generator and not for other kinds', () => {
     const rasterizer = { rasterizeGenerator: vi.fn(() => 'data:image/png;base64,STUB') };
 

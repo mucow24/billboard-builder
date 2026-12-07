@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { downloadBlob, downloadUrl } from './download';
+import { DOWNLOAD_URL_LIFETIME_MS, downloadBlob, downloadUrl } from './download';
 
 function stubAnchor() {
   const originalCreateElement = document.createElement.bind(document);
@@ -13,6 +13,7 @@ function stubAnchor() {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -30,7 +31,8 @@ describe('downloadUrl', () => {
 });
 
 describe('downloadBlob', () => {
-  it('downloads the blob through an object URL, and gives the URL back', () => {
+  it('downloads the blob through an object URL, and gives the URL back once the download has had time to start (B90)', () => {
+    vi.useFakeTimers();
     const { anchor, click } = stubAnchor();
     const createObjectURL = vi.fn(() => 'blob:stub');
     const revokeObjectURL = vi.fn();
@@ -43,10 +45,15 @@ describe('downloadBlob', () => {
     expect(anchor.href).toContain('blob:stub');
     expect(anchor.download).toBe('banner.svg');
     expect(click).toHaveBeenCalledOnce();
+    // Still live after the click, so the browser can read it.
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(DOWNLOAD_URL_LIFETIME_MS - 1);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:stub');
   });
 
-  it('gives the URL back when the download fails', () => {
+  it('gives the URL back at once when the download fails', () => {
     const originalCreateElement = document.createElement.bind(document);
     vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
       if (tag === 'a') throw new Error('no anchors');

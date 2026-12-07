@@ -4,7 +4,7 @@ import { createGeneratorItem } from '../../document/documentDefaults';
 import { getGenerator } from '../../generators';
 import { createFakeContext2D } from '../../../test/fakeCanvasContext';
 import { callsNamed, createRecorder } from '../../../test/recorder';
-import { createGeneratorRasterizer } from './generatorRasterizer';
+import { createGeneratorRasterizer, generatorRasterScale } from './generatorRasterizer';
 
 function fakeCanvas() {
   const { target: ctx, calls } = createRecorder(createFakeContext2D());
@@ -49,5 +49,25 @@ describe('createGeneratorRasterizer', () => {
     });
     const item = createGeneratorItem('bands', 10, 10);
     expect(rasterizer.rasterizeGenerator(item, 10, 10)).toBe('');
+  });
+
+  it('draws a canvas too large for twice its size at the largest scale the browsers draw, not at none (B87)', () => {
+    expect(generatorRasterScale(2048, 2048, 2)).toBe(2);
+    expect(generatorRasterScale(9000, 9000, 2)).toBeCloseTo(16_384 / 9000, 9);
+    expect(generatorRasterScale(16_384, 16_384, 2)).toBe(1);
+    // A long canvas of few pixels keeps its 2x.
+    expect(generatorRasterScale(16_000, 100, 2)).toBe(2);
+
+    const { canvas } = fakeCanvas();
+    const rasterizer = createGeneratorRasterizer({ createCanvas: () => canvas as unknown as HTMLCanvasElement });
+    rasterizer.rasterizeGenerator(createGeneratorItem('bands', 9000, 9000), 9000, 9000);
+    expect(canvas.width * canvas.height).toBeLessThanOrEqual(16_384 * 16_384);
+  });
+
+  it('returns an empty string when the browser could not make the canvas (B87)', () => {
+    const { canvas } = fakeCanvas();
+    canvas.toDataURL = () => 'data:,';
+    const rasterizer = createGeneratorRasterizer({ createCanvas: () => canvas as unknown as HTMLCanvasElement });
+    expect(rasterizer.rasterizeGenerator(createGeneratorItem('bands', 10, 10), 10, 10)).toBe('');
   });
 });

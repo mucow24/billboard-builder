@@ -1,7 +1,7 @@
 /**
  * The proof kit's capture (docs/proof-kit.md): exports any rectangle of
  * the canvas at any pixel ratio through the export path Export > PNG takes
- * (`StageHandle.exportToDataURL`), without the download; reads the
+ * (`StageHandle.exportToCanvas`), without the download; reads the
  * stage canvas as the screen shows it, overlays and all.
  *
  * The page offers it as `window.__BB_TEST__.proof`, in the test harness only
@@ -82,18 +82,16 @@ export function useExportCapture({ appRef, exportContainerRef }: UseExportCaptur
         if (largest > getMaxTextureSize()) {
           throw new Error(`proof kit: ${largest} texels is more than the GPU's ${getMaxTextureSize()}`);
         }
-        const dataUrl = await handle.exportToDataURL({
+        const canvas = await handle.exportToCanvas({
           x: rect.x,
           y: rect.y,
           contentWidth: rect.width,
           contentHeight: rect.height,
           pixelRatio,
-          mimeType: 'image/png',
           afterChange: false,
           screenText: false,
         });
-        if (!dataUrl) throw new Error('proof kit: the renderer is not ready');
-        return dataUrl;
+        return canvas.toDataURL('image/png');
       },
       async screen() {
         // As an export does: the scene drawn with the document, then faked
