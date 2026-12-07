@@ -326,7 +326,8 @@ test.describe('Escape cancels any drag', () => {
     const at = await moveBy(page, grab, 80, 40);
     const field = page.getByRole('spinbutton', { name: 'Width value', exact: true });
     await field.focus();
-    await page.keyboard.press('Control+A');
+    // Select all is Cmd+A on macOS, where Ctrl+A moves the caret to the start (B70).
+    await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type('123');
 
     await escapeThenMoveAndRelease(page, at);
