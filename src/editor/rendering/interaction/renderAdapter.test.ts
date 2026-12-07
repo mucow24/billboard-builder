@@ -132,7 +132,9 @@ describe('a renderable', () => {
     }, []);
 
     expect(replacedIds(before, after)).toEqual(['in-group-a', 'in-group-b']);
-    expect(after.map(({ opacity }) => opacity)).toEqual([1, 1, 0.5, 0.5]);
+    expect(after.map(({ visibleOpacity }) => visibleOpacity)).toEqual([1, 1, 0.5, 0.5]);
+    // The group's two items fade as one picture: each is drawn at its own opacity.
+    expect(after.map(({ opacity, fadedGroups }) => [opacity, fadedGroups.length])).toEqual([[1, 0], [1, 0], [1, 1], [1, 1]]);
   });
 
   it('is replaced, for the items a click now selects differently, when the selection drills into a group', () => {

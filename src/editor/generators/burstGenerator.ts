@@ -35,7 +35,7 @@ export const burstGeneratorSpec: GeneratorSpec<BurstGeneratorParams> = {
     { key: 'bandColorB', label: 'Secondary Color', tooltip: 'Color of the rays in between.', type: 'color' },
     { key: 'burstRays', label: 'Ray Count', tooltip: 'Number of rays around the center.', type: 'range', min: 1, max: 48, step: 1, integer: true, textMin: 1, textMax: MAX_GENERATOR_COUNT, fileMin: 1, fileMax: MAX_GENERATOR_COUNT },
     { key: 'burstScale', label: 'Scale', tooltip: 'Length of the rays relative to the size of the canvas.', type: 'range', min: 0.1, max: 2, step: 0.01, textMin: 0, textMax: Infinity, fileMin: 0 },
-    { key: 'opacity', label: 'Opacity', tooltip: 'Transparency of the rays, from 0 (invisible) to 1 (solid).', type: 'range', min: 0, max: 1, step: 0.01, textMin: 0, textMax: 1, fileMin: 0, fileMax: 1 },
+    { key: 'opacity', label: 'Ray opacity', tooltip: 'Transparency of the rays, from 0 (invisible) to 1 (solid).', type: 'range', min: 0, max: 1, step: 0.01, textMin: 0, textMax: 1, fileMin: 0, fileMax: 1 },
     // The fixed range is only a fallback: getBounds sizes the sliders to the canvas.
     { key: 'offsetX', label: 'Offset X', tooltip: 'Move the center of the burst left or right, in pixels.', type: 'range', min: -512, max: 512, step: 1, textMin: -Infinity, textMax: Infinity, getBounds: offsetXBounds },
     { key: 'offsetY', label: 'Offset Y', tooltip: 'Move the center of the burst up or down, in pixels.', type: 'range', min: -512, max: 512, step: 1, textMin: -Infinity, textMax: Infinity, getBounds: offsetYBounds },

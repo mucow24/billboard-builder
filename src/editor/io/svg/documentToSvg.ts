@@ -22,8 +22,9 @@ import { createSvgIds, type SvgExportDeps, type SvgExportResult, type SvgExportW
 
 /**
  * Pure, synchronous SVG serializer. Walks the document's visible leaves
- * (hidden subtrees skipped, group opacity already composed by
- * `flattenVisibleLeafNodes`) and emits a standalone SVG string plus a list of
+ * (hidden subtrees skipped; the opacity of a group that fades as one is a
+ * `<g opacity>` around its leaves, any other group's is composed into each
+ * leaf by `flattenVisibleLeafNodes`) and emits a standalone SVG string plus a list of
  * warnings for content that could not be vectorized.
  *
  * The ids of its definitions are numbered for this SVG (`SvgIds`), never made
@@ -46,9 +47,20 @@ export function documentToSvg(doc: ProjectDocument, deps: SvgExportDeps): SvgExp
   }
 
   // Document order is back-to-front, which matches SVG paint order (later = on top).
+  // A group that fades as one wraps its run of leaves in one <g opacity>,
+  // nested as the groups are (`fadedGroups`, outermost first).
+  const open: string[] = [];
   for (const leaf of flattenVisibleLeafNodes(doc.nodes)) {
+    let shared = 0;
+    while (shared < open.length && open[shared] === leaf.fadedGroups[shared]?.id) shared += 1;
+    for (; open.length > shared; open.pop()) body.push('</g>');
+    for (const group of leaf.fadedGroups.slice(shared)) {
+      body.push(`<g opacity="${fmt(group.opacity)}">`);
+      open.push(group.id);
+    }
     body.push(serializeLeaf(leaf, deps, defs, ids, warnings));
   }
+  body.push('</g>'.repeat(open.length));
 
   const defsBlock = defs.length > 0 ? `<defs>${defs.join('')}</defs>` : '';
   const svg =

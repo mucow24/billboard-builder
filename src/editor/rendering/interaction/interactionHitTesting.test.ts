@@ -16,6 +16,7 @@ import {
   createGeneratorItem,
   createLineItem,
   createRectangleItem,
+  createTextItem,
 } from '../../document/documentDefaults';
 import { createGroupNode } from '../../document/sceneGraph';
 import type { CanvasNode, ProjectDocument } from '../../document/documentTypes';
@@ -93,6 +94,27 @@ describe('getItemsAtPoint', () => {
 
     const whole = createEllipseItem({ id: 'whole', x: 0, y: 0, width: 200, height: 200 });
     expect(getItemsAtPoint(renderablesFor([whole], []), { x: 5, y: 5 }, 1).map((item) => item.id)).toEqual(['whole']);
+  });
+
+  it('hits a text on the lines it draws below a box too short for them, as its Pixi hit area does', () => {
+    // Three lines 20 px apart in a box 30 px tall: the third, two characters
+    // of the fake context's 6 px, runs from y 140 to 160 and x 100 to 112.
+    const text = createTextItem({
+      id: 'text',
+      x: 100,
+      y: 100,
+      width: 100,
+      height: 30,
+      text: 'aaaa\nbbbb\ncc',
+      fontSize: 10,
+      lineHeight: 2,
+      padding: { top: 0, right: 0, bottom: 0, left: 0 },
+    });
+    const items = renderablesFor([text], []);
+
+    expect(getItemsAtPoint(items, { x: 105, y: 150 }, 1).map((item) => item.id)).toEqual(['text']);
+    expect(getItemsAtPoint(items, { x: 150, y: 150 }, 1)).toEqual([]);
+    expect(getItemsAtPoint(items, { x: 150, y: 120 }, 1).map((item) => item.id)).toEqual(['text']);
   });
 
   it('treats a generator as covering the whole canvas', () => {

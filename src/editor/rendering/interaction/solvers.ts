@@ -9,7 +9,7 @@ import { scaleItemStyle } from '../../document/itemStyleScale';
 import { polygonBounds } from '../../document/polygonVertices';
 import { translateItem } from '../../document/translateItem';
 import { scaleImageSourceTransform } from '../../geometry/imagePresentation';
-import { getItemAABB } from './selectionGeometry';
+import { getItemAABB } from '../../geometry/itemBounds';
 import { getRenderBox } from '../../geometry/renderBox';
 import {
   localToStage,

@@ -542,11 +542,39 @@ describe('documentToSvg — transforms, groups, order', () => {
     expect(svg).toContain('transform="translate(10 20) rotate(30)"');
   });
 
-  it('composes group opacity down onto leaf items', () => {
+  it('composes the opacity of a group of one leaf down onto the leaf', () => {
     const rect = createRectangleItem({ opacity: 0.5 });
     const group = createGroupNode([rect]);
     group.opacity = 0.5;
     expect(svgOf([group])).toContain('opacity="0.25"');
+  });
+
+  it('fades a group of several leaves as one picture: one <g opacity> around them, nested as the groups are', () => {
+    const inner = createGroupNode([
+      createRectangleItem({ fill: '#000001' }),
+      createRectangleItem({ fill: '#000002', opacity: 0.5 }),
+    ]);
+    inner.opacity = 0.8;
+    const outer = createGroupNode([inner, createRectangleItem({ fill: '#000003' })]);
+    outer.opacity = 0.5;
+    const svg = svgOf([outer, createRectangleItem({ fill: '#000004' })]);
+    const parsed = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    /** The opacities on the way from the root down to the shape filled with `fill`, outermost first. */
+    const opacitiesAbove = (fill: string) => {
+      const opacities: string[] = [];
+      for (let node = parsed.querySelector(`[fill="${fill}"]`)?.parentElement; node; node = node.parentElement) {
+        const opacity = node.getAttribute('opacity');
+        if (opacity) opacities.unshift(opacity);
+      }
+      return opacities.join(' ');
+    };
+    expect(['#000001', '#000002', '#000003', '#000004'].map(opacitiesAbove)).toEqual([
+      '0.5 0.8',
+      '0.5 0.8 0.5',
+      '0.5',
+      '',
+    ]);
+    expect(parsed.querySelectorAll('svg > g[opacity]')).toHaveLength(1);
   });
 
   it('skips hidden items', () => {

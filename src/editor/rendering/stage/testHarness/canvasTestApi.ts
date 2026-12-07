@@ -21,7 +21,7 @@ import { useEffect, useRef } from 'react';
 import type { CanvasItem } from '../../../document/documentTypes';
 import { isLineItem } from '../../../document/polygonVertices';
 import type { Point } from '../../../geometry/renderBox';
-import { getItemAABB } from '../../interaction/selectionGeometry';
+import { getItemAABB } from '../../../geometry/itemBounds';
 import type { BBTestHarness } from './types';
 import type { StageHandle } from '../../interaction/stageTypes';
 import { toViewportPoint } from '../viewport/viewportMath';
