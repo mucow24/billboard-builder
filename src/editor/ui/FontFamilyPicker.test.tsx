@@ -872,6 +872,44 @@ describe('FontFamilyPicker sections', () => {
     expect(rowNames('all')).toEqual(['Arial', 'Barlow', 'Georgia']);
   });
 
+  it('leaves the sections as they were when a header is pressed during a search', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<Harness />);
+
+    await user.click(screen.getByRole('button', { name: 'Font family' }));
+    await user.keyboard('ar');
+    const header = screen.getByRole('button', { name: 'All fonts' });
+    await user.click(header);
+    // Every section shows its matches during a search, so a toggle would be saved unseen.
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+
+    searchField().focus();
+    await user.keyboard('{Escape}');
+    expect(rowNames('all')).toEqual(['Arial', 'Barlow', 'Georgia']);
+    unmount();
+    render(<Harness />);
+    await user.click(screen.getByRole('button', { name: 'Font family' }));
+    expect(screen.getByRole('button', { name: 'All fonts' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('scrolls back to the selected font when a search that left it out is cleared', async () => {
+    const user = userEvent.setup();
+    render(<Harness value="Georgia" />);
+
+    await user.click(screen.getByRole('button', { name: 'Font family' }));
+    await user.keyboard('ar');
+    expect(screen.queryByRole('option', { name: 'Georgia' })).not.toBeInTheDocument();
+    // The test setup replaces scrollIntoView, which jsdom lacks, with a mock.
+    const scrollIntoView = vi.mocked(HTMLElement.prototype.scrollIntoView);
+    scrollIntoView.mockClear();
+    await user.keyboard('{Escape}');
+
+    // Scrolled once the full list is drawn, to the row the keyboard is back on.
+    const georgia = section('all').getByRole('option', { name: 'Georgia' });
+    expect(scrollIntoView.mock.contexts).toContain(georgia);
+    expect(searchField()).toHaveAttribute('aria-activedescendant', georgia.id);
+  });
+
   /** The role and name of what has the focus. */
   function focused() {
     const element = document.activeElement as HTMLElement;

@@ -23,7 +23,7 @@ import { FontMenuImports, FontMenuSection } from './FontMenuSection';
 import { FontWeightSubmenu } from './FontWeightSubmenu';
 import { PopoverPortal } from './popover/PopoverPortal';
 import { isFilterListKey, useFontMenuFilter } from './useFontMenuFilter';
-import { useFontMenuFocus, useWeightsEscape } from './useFontMenuFocus';
+import { useFontMenuFocus, useScrollAfterDraw, useWeightsEscape } from './useFontMenuFocus';
 import { useFontMenuPlacement } from './useFontMenuPlacement';
 import { useFontPreviewsInView } from './useFontPreviewsInView';
 import { useSubmenuHoverIntent } from './useSubmenuHoverIntent';
@@ -92,6 +92,8 @@ export function FontMenu({
   );
   const filterState = useFontMenuFilter({ popoverRef, sections, entries, collapsedSections, onChange: changeFilter });
   const { filtering, rows, shown: shownSections } = filterState;
+  // The selected font's row is back in the list only once the cleared filter is drawn.
+  const scrollAfterDraw = useScrollAfterDraw(rows);
   const keyContext: MenuKeyContext = { rows, entries, selectedFontIndex, hasStars: favoriteNameSet !== null };
   const filterId = `${menuId}-filter`;
 
@@ -135,7 +137,7 @@ export function FontMenu({
   function changeFilter(firstRow: MenuRow | null, cleared: boolean) {
     hover.clearSwitchTimer();
     setKeyState({ activeRowKey: cleared ? initialRow.key : (firstRow?.key ?? null), openRowKey: null, activeMemberIndex: 0 });
-    if (cleared) scrollIntoView(initialRow.domId ?? undefined);
+    if (cleared) scrollAfterDraw(initialRow.domId);
     else if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
   }
 
@@ -316,7 +318,8 @@ export function FontMenu({
                   selectedEntryIndex={selectedFamily === null ? null : selectedEntryIndex}
                   submenuId={submenuId}
                   tabbable={section.id === tabbableSectionId}
-                  onToggle={() => toggleSection(section.id)}
+                  // A search shows every section open: a toggle then would be saved unseen.
+                  onToggle={() => { if (!filtering) toggleSection(section.id); }}
                 />
               ))}
             </div>

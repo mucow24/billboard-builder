@@ -99,6 +99,24 @@ export function buildMenuRows(
   );
 }
 
+/** While a filter narrows the menu, every section shows what it matched. */
+const NONE_COLLAPSED: ReadonlySet<string> = new Set();
+
+/**
+ * What the menu shows for a filter: each section narrowed to its matches and
+ * none collapsed while there is text, the open sections' rows otherwise.
+ */
+export function filteredMenuRows(
+  sections: readonly FontMenuSection[],
+  entries: readonly Entry[],
+  collapsedSections: ReadonlySet<string>,
+  filter: string,
+) {
+  const shown = filterMenuSections(sections, entries, filter);
+  const filtering = shown !== sections;
+  return { shown, filtering, rows: buildMenuRows(shown, filtering ? NONE_COLLAPSED : collapsedSections, entries) };
+}
+
 /** Which row of "All fonts" each font of the flat list is in. */
 export function buildEntryIndexByFontIndex(entries: readonly Entry[]) {
   const result: number[] = [];

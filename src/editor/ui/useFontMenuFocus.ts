@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { MouseEvent as ReactMouseEvent, RefObject } from 'react';
 
 import { useEscapeStack } from './popover/useEscapeStack';
@@ -97,4 +97,21 @@ export function useWeightsEscape(open: boolean, { popoverRef, submenuRef, filter
     keepsFocus: true,
     close,
   });
+}
+
+/**
+ * Scrolls a row into view once `drawn` has changed and been drawn: a row that
+ * the change brings back into the list is not in the document before that.
+ */
+export function useScrollAfterDraw(drawn: unknown) {
+  const pending = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (pending.current) {
+      document.getElementById(pending.current)?.scrollIntoView({ block: 'nearest' });
+      pending.current = null;
+    }
+  }, [drawn]);
+  return (domId: string | null) => {
+    pending.current = domId;
+  };
 }

@@ -6,6 +6,7 @@ import {
   buildEntryIndexByFontIndex,
   buildMenuRows,
   filterMenuSections,
+  filteredMenuRows,
   getActiveDescendantId,
   getInitialMemberIndex,
   getRowDomId,
@@ -227,5 +228,24 @@ describe('filterMenuSections', () => {
 
   it('leaves every section empty when nothing matches', () => {
     expect(names('zzz')).toEqual({ canvas: [], favorites: [], all: [] });
+  });
+});
+
+describe('filteredMenuRows', () => {
+  const sections = buildFontMenuSections(ENTRIES, { canvasFamilies: ['Georgia'], favoriteNames: ['Arial'] });
+  const collapsed = new Set(['all']);
+  const rowNames = (filter: string) =>
+    filteredMenuRows(sections, ENTRIES, collapsed, filter).rows.map(
+      (row) => `${row.sectionId}: ${fontMenuEntryName(ENTRIES[row.entryIndex])}`,
+    );
+
+  it('keeps closed sections closed without a filter', () => {
+    expect(filteredMenuRows(sections, ENTRIES, collapsed, '').filtering).toBe(false);
+    expect(rowNames('')).toEqual(['canvas: Georgia', 'favorites: Arial']);
+  });
+
+  it('shows every section open with its matches while there is a filter', () => {
+    expect(filteredMenuRows(sections, ENTRIES, collapsed, 'ar').filtering).toBe(true);
+    expect(rowNames('ar')).toEqual(['favorites: Arial', 'all: Arial', 'all: Barlow']);
   });
 });

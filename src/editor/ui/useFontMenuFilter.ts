@@ -2,12 +2,9 @@ import { useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 
 import type { FontMenuSection } from '../fonts/fontMenuSections';
-import { buildMenuRows, filterMenuSections } from './fontMenuModel';
+import { filteredMenuRows } from './fontMenuModel';
 import type { Entry, MenuRow } from './fontMenuModel';
 import { useEscapeStack } from './popover/useEscapeStack';
-
-/** While a filter narrows the menu, every section shows what it matched. */
-const NONE_COLLAPSED: ReadonlySet<string> = new Set();
 
 const LIST_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Enter']);
 const WEIGHTS_KEYS = new Set([...LIST_KEYS, 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
@@ -43,21 +40,15 @@ export function useFontMenuFilter({ popoverRef, sections, entries, collapsedSect
   const [filter, setFilter] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const rowsFor = (text: string) => {
-    const shown = filterMenuSections(sections, entries, text);
-    const filtering = shown !== sections;
-    return { shown, filtering, rows: buildMenuRows(shown, filtering ? NONE_COLLAPSED : collapsedSections, entries) };
-  };
   const view = useMemo(
-    () => rowsFor(filter),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- rowsFor reads only these
+    () => filteredMenuRows(sections, entries, collapsedSections, filter),
     [sections, entries, collapsedSections, filter],
   );
 
   function change(next: string) {
     setFilter(next);
     const cleared = next.trim() === '';
-    onChange(cleared ? null : (rowsFor(next).rows[0] ?? null), cleared);
+    onChange(cleared ? null : (filteredMenuRows(sections, entries, collapsedSections, next).rows[0] ?? null), cleared);
   }
 
   useEscapeStack(filter !== '', {
