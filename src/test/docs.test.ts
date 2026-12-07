@@ -40,7 +40,7 @@ const NOT_PATHS = new Map<string, string>([
 
 /**
  * Identifier-shaped names the documents may use that are not in this
- * repository's code: tool and API parameters the start-review skill passes,
+ * repository's code: the tools and API fields the start-review skill names,
  * and the handlers of its day that the E1 spike record names.
  */
 const EXTERNAL_NAMES = new Map<string, string>([
@@ -54,14 +54,12 @@ const EXTERNAL_NAMES = new Map<string, string>([
   ['handleWindowMouseUp', E1_RECORD],
   ['isClientPointInsideStage', E1_RECORD],
   ['onMouseUp', E1_RECORD],
-  ['SendMessage', 'Claude Code tool (start-review skill)'],
-  ['headRefOid', 'GitHub CLI JSON field (start-review skill)'],
-  ['own_initiative', 'Claude Code session tool parameter (start-review skill)'],
-  ['source_branch', 'Claude Code session tool parameter (start-review skill)'],
-  ['start_session', 'Claude Code session tool (start-review skill)'],
-  ['use_worktree', 'Claude Code session tool parameter (start-review skill)'],
-  ['user_asked', 'Claude Code session tool parameter (start-review skill)'],
-  ['wake_when_done', 'Claude Code session tool parameter (start-review skill)'],
+  ['list_threads', 'project thread tool (start-review skill)'],
+  ['mergeable_state', 'GitHub REST field of a pull request (start-review skill)'],
+  ['message_coordinator', 'project thread tool (start-review skill)'],
+  ['message_thread', 'project thread tool (start-review skill)'],
+  ['rename_thread', 'project thread tool (start-review skill)'],
+  ['request_decision', 'project thread tool (start-review skill)'],
 ]);
 
 /**
