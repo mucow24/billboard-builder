@@ -30,7 +30,6 @@ const root = resolve(import.meta.dirname, "..");
 /** Playwright's JSON report: playwright.config.ts names the same file. */
 const E2E_REPORT = "test-results/e2e-report.json";
 
-
 /**
  * Runs a command in the checkout. Gate steps are one shell string each
  * (`shell: true`, no args); git runs without a shell. Resolves to the
