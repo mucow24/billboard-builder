@@ -12,7 +12,7 @@ import { defaultUploadedFontPersistenceService } from '../persistence/uploadedFo
 import { useEditorStore } from '../state/store';
 import { makeFileList } from '../../test/clipboard';
 import { resetEditorStore } from '../../test/editorStore';
-import { freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
+import { failStorage, freshIndexedDbPerTest, quotaExceeded } from '../../test/fakeIndexedDb';
 import { putInEditor } from '../../test/renderInspector';
 import { useFavoritesUnderTest } from '../../test/editorView';
 import { clearError, resetAppStatus, selectAllStorageRead, useAppStatus } from './appStatus';
@@ -149,7 +149,7 @@ describe('favorites', () => {
   it("says so on screen when an older build's payload it cannot read cannot be set aside", async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     window.localStorage.setItem('billboard-builder:favorites:v1', '{oops');
-    vi.spyOn(defaultFavoriteLibraryService, 'setAside').mockRejectedValue(new Error('Quota exceeded.'));
+    failStorage('put', { key: 'unreadable:' });
     renderController();
 
     await waitFor(() =>
@@ -162,7 +162,7 @@ describe('favorites', () => {
   });
 
   it('refuses changes after the favorites failed to load, and keeps saying so', async () => {
-    vi.spyOn(defaultFavoriteLibraryService, 'load').mockRejectedValue(new Error('Quota exceeded.'));
+    failStorage('getAllKeys', { key: 'favorite:', error: quotaExceeded() });
     const save = vi.spyOn(defaultFavoriteLibraryService, 'save');
     const { result } = renderController();
     await waitFor(() => expect(result.current.favoritesReady).toBe(true));
@@ -194,27 +194,35 @@ describe('favorites', () => {
     });
 
     it('saves a selected node as a favorite and inserts it with cumulative offsets', async () => {
+      // A favorite an earlier session stored, which the save must not write again.
+      await storeFavorites([storedFavorite('earlier')]);
       resetEditorStore({
         document: { ...createDefaultProjectDocument(), nodes: [rectangle] },
         session: { selectedNodeIds: [rectangle.id] },
       });
       const { result } = await renderFavorites();
+      expect(result.current.favorites.map((favorite) => favorite.id)).toEqual(['earlier']);
 
       let wasSaved = false;
-      await act(async () => {
-        wasSaved = await result.current.saveSelectionAsFavorite();
-      });
+      const written = await keysWrittenBy(() =>
+        act(async () => {
+          wasSaved = await result.current.saveSelectionAsFavorite();
+        }),
+      );
 
       expect(wasSaved).toBe(true);
       expect(result.current.favorites).toEqual([
+        expect.objectContaining({ id: 'earlier' }),
         expect.objectContaining({
           name: 'Rectangle favorite',
           nodes: [expect.objectContaining({ id: rectangle.id })],
         }),
       ]);
-      const savedFavoriteId = result.current.favorites[0]!.id;
-      // Stored in this browser, as shown.
-      expect(await storedFavoriteIds()).toEqual([savedFavoriteId]);
+      const savedFavoriteId = result.current.favorites[1]!.id;
+      // Stored in this browser, as shown: the new favorite's record and the
+      // order, and nothing of the earlier one's (B65).
+      expect(await storedFavoriteIds()).toEqual(['earlier', savedFavoriteId]);
+      expect(written.sort()).toEqual(['favorite-order', `favorite:${savedFavoriteId}`]);
 
       await act(async () => {
         await result.current.insertFavorite(savedFavoriteId);

@@ -126,6 +126,21 @@ describe('lint guards', { timeout: 60_000 }, () => {
     );
   });
 
+  it('reports a persistence service stubbed with a spy, and not one watched (B66)', async () => {
+    const code = [
+      "import { vi } from 'vitest';",
+      '',
+      "vi.spyOn(defaultDocumentLibraryService, 'save').mockRejectedValueOnce(new Error('full'));",
+      "vi.spyOn(defaultCanvasPersistenceService, 'save').mockResolvedValue();",
+      "vi.spyOn(store, 'readPreviews').mockResolvedValue([]);",
+      "vi.spyOn(defaultDocumentLibraryService, 'save');",
+      "vi.spyOn(console, 'warn').mockReturnValue(undefined);",
+      '',
+    ].join('\n');
+    const ruleIds = await ruleIdsFor(code, 'src/editor/actions/documentLibrary.test.ts');
+    expect(ruleIds.filter((ruleId) => ruleId === 'no-restricted-syntax')).toHaveLength(3);
+  });
+
   // The list may only shrink: a file that mocks Pixi no more leaves it.
   it('lists only files that still mock Pixi', async () => {
     const { pixiMockFiles } = await loadLintConfig();
