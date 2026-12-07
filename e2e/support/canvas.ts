@@ -1,7 +1,7 @@
 /** Gestures on the canvas: the in-page dispatcher's helpers, and real-mouse presses at the points the harness gives. */
 import type { Page } from '@playwright/test';
 
-import { expect } from './test';
+import { expect, test } from './test';
 import type { ResizeHandle } from '../../src/editor/geometry/handles';
 import { canvasPointToPage, pointOf, readState } from './harness';
 
@@ -54,6 +54,16 @@ export interface ClickOpts {
 export interface DragOpts extends ClickOpts {
   /** Number of intermediate pointer moves between down and up. */
   steps?: number;
+}
+
+interface DoubleClickOpts extends ClickOpts {
+  /**
+   * How long (ms) the page gets after the first click before the second is
+   * dispatched, for a test that needs what the first click brings up (the
+   * selection handles) to be there. The second click still carries a user's
+   * timing (`dispatchDoubleClick` in canvasTestApi.ts).
+   */
+  waitMs?: number;
 }
 
 export type HandleName =
@@ -127,14 +137,40 @@ export async function clickItem(page: Page, id: string, opts: ClickOpts = {}) {
   recordItemClick(page, id);
 }
 
-export async function doubleClickItem(page: Page, id: string, opts: ClickOpts = {}) {
+/** The editor's double-click limit (`DOUBLE_CLICK_MS` in itemDoubleClick.ts): presses this far apart (ms) or more are two clicks. */
+const EDITOR_DOUBLE_CLICK_MS = 400;
+
+/**
+ * Records on the test, as a `double-click-wait` annotation, a double-click
+ * whose second press the page got to 400 ms or more after its first. It is a
+ * double-click all the same (see doubleClickItem); while the editor timed a
+ * press by its own clock it was two clicks, and the test failed (B74 in
+ * docs/reviews/bug-followups.md). Read the annotations in the run's JSON
+ * report (test-results/e2e-report.json): they say where a machine is that
+ * slow.
+ */
+function noteSlowDoubleClick(where: string, betweenMs: number) {
+  if (betweenMs >= EDITOR_DOUBLE_CLICK_MS) {
+    test.info().annotations.push({
+      type: 'double-click-wait',
+      description: `${where}: the page took ${Math.round(betweenMs)} ms between the two presses`,
+    });
+  }
+}
+
+/**
+ * A double-click on the item's centre. Its two presses carry a user's timing
+ * however long the page takes over the first one (`dispatchDoubleClick` in
+ * canvasTestApi.ts).
+ */
+export async function doubleClickItem(page: Page, id: string, opts: DoubleClickOpts = {}) {
   // The first click of the double-click pair must NOT form a double-click with
   // a prior single click on the same item — otherwise the editor fires
   // double-click on (prior + first) and the second click is just a stray
   // single click. Wait past the editor's 400ms threshold first.
   await avoidSameItemDoubleClick(page, id);
   await flushCanvasFrames(page);
-  await page.evaluate(
+  const betweenMs = await page.evaluate(
     ({ id, opts }) => {
       const api = window.__BB_TEST__;
       if (!api?.doubleClickItem) {
@@ -144,6 +180,7 @@ export async function doubleClickItem(page: Page, id: string, opts: ClickOpts = 
     },
     { id, opts },
   );
+  noteSlowDoubleClick(`on ${id}`, betweenMs);
   // The editor uses up its press record (lastItemPress) on a double-click. Clear our tracked entry
   // so the next clickItem() doesn't wait unnecessarily.
   lastItemClickAt.get(page)?.delete(id);
@@ -249,21 +286,22 @@ export async function wheelAt(
 // ── Coord-based double-click ────────────────────────────────────────────────
 // Used by tests that intentionally click at a coordinate (e.g. inside a crop
 // preview) rather than on a known fixture item.  Delegates to the in-page
-// test API for race-free dispatch.
+// test API for race-free dispatch, and for a user's timing between the two
+// presses, as doubleClickItem does.
 
 export async function doubleClickCanvas(page: Page, point: CanvasPoint) {
   await flushCanvasFrames(page);
-  await page.evaluate(
-    async ({ point }) => {
+  const betweenMs = await page.evaluate(
+    ({ point }) => {
       const api = window.__BB_TEST__;
-      if (!api?.clickEmptyCanvas) {
-        throw new Error('__BB_TEST__.clickEmptyCanvas is not available');
+      if (!api?.doubleClickCanvas) {
+        throw new Error('__BB_TEST__.doubleClickCanvas is not available');
       }
-      await api.clickEmptyCanvas(point.x, point.y);
-      await api.clickEmptyCanvas(point.x, point.y);
+      return api.doubleClickCanvas(point.x, point.y);
     },
     { point },
   );
+  noteSlowDoubleClick(`at ${Math.round(point.x)}, ${Math.round(point.y)}`, betweenMs);
 }
 
 const MODIFIER_TO_OPT: Record<'Shift' | 'Control' | 'Alt' | 'Meta', keyof ClickOpts> = {

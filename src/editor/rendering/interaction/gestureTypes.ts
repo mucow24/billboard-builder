@@ -15,13 +15,17 @@ import type { InteractionDerivedState } from './useInteractionDerivedState';
  * context changes and the frame refit, E8c the press, 4.5 pan and the zoom box.
  */
 
-/** Where and when a pointer event happened, all read at the listener. */
+/** Where and when a pointer event happened: the place as the listener reads it, the time the event's own. */
 export interface PointerSample {
   /** CSS pixels from the canvas element's top-left: the client point less its rectangle. */
   viewport: Point;
   /** (viewport - pan) / zoom, with the viewport the context holds. */
   canvas: Point;
-  /** Date.now() at the listener. */
+  /**
+   * The event's `timeStamp`: when the input was made, in ms. Never the clock
+   * at the listener, which a busy page reaches late (B74 in
+   * docs/reviews/bug-followups.md).
+   */
   timeMs: number;
 }
 

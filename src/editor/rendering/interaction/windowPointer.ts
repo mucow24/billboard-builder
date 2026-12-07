@@ -11,8 +11,9 @@ import type { Modifiers } from './modifiers';
 
 /*
  * The window's pointer events as gesture events (4.5): what the interaction
- * hook's one event source hands step. Pure: the hook reads the event, the
- * canvas element's rect and the clock, and dispatches what comes back.
+ * hook's one event source hands step. Pure: the hook reads the event (its
+ * time is the event's own, PointerSample.timeMs) and the canvas element's
+ * rect, and dispatches what comes back.
  */
 
 /** What the hook reads of a window pointer event. */
@@ -92,10 +93,10 @@ export function placeOnCanvas(rect: CanvasRect | null, viewport: GestureContext[
 export const followsPointer = (state: GestureState) => state.gesture.kind !== 'idle' || state.lastItemPress !== null;
 
 /**
- * Whether a window pointer event at `now` (ms) can change anything: a
- * gesture is under way, or the kept press can still pair (it pairs within
- * DOUBLE_CLICK_MS). Past that, the hook neither measures the canvas nor
- * steps the machine for it.
+ * Whether a window pointer event made at `now` (its `timeStamp`, the clock of
+ * the kept press) can change anything: a gesture is under way, or the kept
+ * press can still pair (it pairs within DOUBLE_CLICK_MS). Past that, the hook
+ * neither measures the canvas nor steps the machine for it.
  */
 export const listensAt = (state: GestureState, now: number) =>
   state.gesture.kind !== 'idle' || (state.lastItemPress !== null && now - state.lastItemPress.at < DOUBLE_CLICK_MS);
