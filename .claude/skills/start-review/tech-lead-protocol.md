@@ -135,8 +135,8 @@ Then, in this order:
      back? (Project memory: the direction of each area.)
    - Does it reopen something Mike decided, or something that was tried
      and reverted? (Project memory: the history and decisions.)
-   - Does it grow a list that may only shrink (layer allowances, size
-     exemptions, `cssClassExceptions`, dead-code ignores), lower a
+   - Does it grow a list that may only shrink (listener allowances,
+     `cssClassExceptions`, dead-code ignores), lower a
      coverage floor, or add a suppression?
    - Does the description, the review or the author's response put
      anything off: "a follow-up", "later", "out of scope"? Each is a

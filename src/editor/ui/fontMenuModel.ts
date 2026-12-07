@@ -8,8 +8,9 @@
  */
 
 import type { FontMenuEntry } from '../fonts/fontFamilyGroups';
-import { fontMenuEntryName } from '../fonts/fontMenuSections';
+import { fontMenuEntryFamilies, fontMenuEntryName } from '../fonts/fontMenuSections';
 import type { FontMenuSection, FontMenuSectionId } from '../fonts/fontMenuSections';
+import { normalizeForSearch } from './searchText';
 
 export interface FontOption {
   family: string;
@@ -63,6 +64,28 @@ export function toMenuRow(
   return { key: `${sectionId}|${getEntryKey(entries[entryIndex])}`, sectionId, entryIndex };
 }
 
+/**
+ * The sections narrowed to the rows whose name contains `filter`, ignoring
+ * case and accents: a family's name or the name of one of its weights. Every
+ * section is narrowed alike. An empty filter leaves the sections as they are.
+ */
+export function filterMenuSections(
+  sections: readonly FontMenuSection[],
+  entries: readonly Entry[],
+  filter: string,
+): readonly FontMenuSection[] {
+  const needle = normalizeForSearch(filter.trim());
+  if (needle === '') {
+    return sections;
+  }
+  const matches = (entry: Entry) =>
+    [fontMenuEntryName(entry), ...fontMenuEntryFamilies(entry)].some((name) => normalizeForSearch(name).includes(needle));
+  return sections.map((section) => ({
+    ...section,
+    entryIndexes: section.entryIndexes.filter((index) => matches(entries[index])),
+  }));
+}
+
 /** The rows the keyboard moves through: those of the open sections, top to bottom. */
 export function buildMenuRows(
   sections: readonly FontMenuSection[],
@@ -74,6 +97,24 @@ export function buildMenuRows(
       ? []
       : section.entryIndexes.map((entryIndex) => toMenuRow(section.id, entryIndex, entries)),
   );
+}
+
+/** While a filter narrows the menu, every section shows what it matched. */
+const NONE_COLLAPSED: ReadonlySet<string> = new Set();
+
+/**
+ * What the menu shows for a filter: each section narrowed to its matches and
+ * none collapsed while there is text, the open sections' rows otherwise.
+ */
+export function filteredMenuRows(
+  sections: readonly FontMenuSection[],
+  entries: readonly Entry[],
+  collapsedSections: ReadonlySet<string>,
+  filter: string,
+) {
+  const shown = filterMenuSections(sections, entries, filter);
+  const filtering = shown !== sections;
+  return { shown, filtering, rows: buildMenuRows(shown, filtering ? NONE_COLLAPSED : collapsedSections, entries) };
 }
 
 /** Which row of "All fonts" each font of the flat list is in. */

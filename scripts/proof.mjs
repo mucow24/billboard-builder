@@ -17,15 +17,6 @@
  *       capture to tmp/proof/compare-<before>-<after>/. Refuses captures from
  *       different Chrome builds or GPUs. Exits 1 on any difference.
  *
- *   npm run proof:perf [-- --runs <n>] [--repeats <n>]
- *       Runs the performance probe (e2e/proof/textPerf.perf.ts, under
- *       playwright.perf.config.ts: the integrated GPU) n times, 3 unless
- *       given, and reports each measure across the runs. --repeats (10 to
- *       60) sets how often each timed action repeats in a run. Writes
- *       tmp/proof/perf/summary.json, with each time's best and median.
- *       Exits 1 when a measure spreads more than 15% of its median, or 25%
- *       for a time under 12 ms.
- *
  * `--cells` keeps only the cells whose id matches, for a quick look; a
  * capture made with it compares only with another made with the same.
  *
@@ -44,17 +35,15 @@ import {
   comparePictures,
   differenceImage,
   joinParts,
-  perfAgreement,
   regionsInCapture,
   sameBytes,
-  SHORT_MS,
 } from "./proofCompare.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const proofRoot = join(root, "tmp", "proof");
 const cli = resolve(root, "node_modules", "@playwright", "test", "cli.js");
 const LABEL = /^[\w.-]+$/;
-const RESERVED = /^(?:test-results|perf|perf-results|compare-.*)$/;
+const RESERVED = /^(?:test-results|compare-.*)$/;
 
 function fail(message, code = 2) {
   console.error(`proof: ${message}`);
@@ -284,60 +273,8 @@ function compare(args) {
 }
 
 // ---------------------------------------------------------------------------
-// perf
-// ---------------------------------------------------------------------------
-
-function formatMeasure(value) {
-  if (value === null) return "-";
-  const magnitude = Math.abs(value);
-  if (magnitude >= 1e6) return `${(value / 1e6).toFixed(2)}M`;
-  if (magnitude >= 1e4) return `${(value / 1e3).toFixed(1)}k`;
-  return String(Math.round(value * 100) / 100);
-}
-
-async function perf(args) {
-  const runsOption = takeOption(args, "--runs");
-  const repeatsOption = takeOption(args, "--repeats");
-  const runs = runsOption === null ? 3 : Number(runsOption);
-  const repeats = repeatsOption === null ? null : Number(repeatsOption);
-  const usage = "usage: npm run proof:perf [-- --runs <n>] [--repeats <n>] (repeats 10 to 60)";
-  if (args.length > 0 || !Number.isInteger(runs) || runs < 1) fail(usage);
-  if (repeats !== null && !(Number.isInteger(repeats) && repeats >= 10 && repeats <= 60)) fail(usage);
-  const dir = join(proofRoot, "perf");
-  freshDir(dir);
-  const runDirs = Array.from({ length: runs }, (_, index) => join(dir, `run-${index + 1}`));
-  for (const runDir of runDirs) mkdirSync(runDir, { recursive: true });
-  const source = sourceInfo();
-  const started = Date.now();
-  const code = await runSpec(
-    "e2e/proof/textPerf.perf.ts",
-    "proof:perf",
-    runDirs.map((runDir) => ({ BB_PROOF_OUT: runDir, ...(repeats ? { BB_PROOF_REPEATS: String(repeats) } : {}) })),
-    "playwright.perf.config.ts",
-  );
-  if (code !== 0) fail(`the probe failed (exit ${code})`, code);
-  const results = runDirs.map((runDir) => JSON.parse(readFileSync(join(runDir, "part-perf.json"), "utf8")));
-  const [{ environment }] = results;
-  const rows = perfAgreement(results.map((result) => result.measures));
-
-  console.log(`\nproof: ${runs} runs of the performance probe on commit ${source.commit.slice(0, 10)}${source.dirty ? " (uncommitted changes)" : ""} in ${seconds(Date.now() - started)}`);
-  console.log(`proof: ${environment.chrome}, ${environment.gpu}, device pixel ratio ${environment.devicePixelRatio}, ${environment.viewport?.width}x${environment.viewport?.height}`);
-  const width = Math.max(...rows.map((row) => row.path.length));
-  for (const row of rows) {
-    const spread = row.spread === null ? "missing in a run" : `${(row.spread * 100).toFixed(1)}% of ${row.tolerance * 100}%`;
-    console.log(`  ${row.agrees ? "  " : "!!"} ${row.path.padEnd(width)}  ${row.values.map(formatMeasure).join("  ")}  (spread ${spread})`);
-  }
-  const disagreeing = rows.filter((row) => !row.agrees);
-  const summary = { ...source, createdAt: new Date().toISOString(), environment, repeats, rows, runs: results };
-  writeFileSync(join(dir, "summary.json"), `${JSON.stringify(summary, null, 2)}\n`);
-  console.log(`\nproof: ${rows.length} measures, ${disagreeing.length} spread more across the runs than they may (15%; 25% for a time under ${SHORT_MS} ms). Summary: ${join(dir, "summary.json")}`);
-  process.exit(disagreeing.length > 0 ? 1 : 0);
-}
-
-// ---------------------------------------------------------------------------
 
 const [command, ...args] = process.argv.slice(2);
 if (command === "capture") await capture(args);
 else if (command === "compare") compare(args);
-else if (command === "perf") await perf(args);
-else fail("usage: node scripts/proof.mjs capture <label> | compare <before> <after> | perf [--runs <n>]");
+else fail("usage: node scripts/proof.mjs capture <label> | compare <before> <after>");

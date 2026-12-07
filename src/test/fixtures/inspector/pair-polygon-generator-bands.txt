@@ -1,4 +1,14 @@
 # Selection: polygon, generator-bands
+[appearance] "Appearance"
+  opacity "Opacity" number
+    shows {"disabled":false,"firstValue":0.7,"mixed":true,"value":null}
+    settings {"digits":2,"max":1,"min":0,"slider":true,"step":0.01,"tooltip":"Transparency of the whole item, from 0 (invisible) to 1 (solid)."}
+    commit 0 to generator-bands: {"opacity":0}
+    commit 0 to polygon: {"opacity":0}
+    commit 0.5 to generator-bands: {"opacity":0.5}
+    commit 0.5 to polygon: {"opacity":0.5}
+    commit 1 to generator-bands: {"opacity":1}
+    commit 1 to polygon: {"opacity":1}
 [blur] "Blur"
   blurRadius "Radius" number
     shows {"disabled":false,"firstValue":1,"mixed":true,"value":null}

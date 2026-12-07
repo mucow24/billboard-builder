@@ -351,6 +351,9 @@ test.describe('editor favorite library flows', () => {
     await expect(page.getByTestId('font-family-picker-trigger')).toContainText('Arial');
     await page.getByTestId('font-family-picker-trigger').click();
     await expect(page.getByRole('option', { name: 'Uploaded Favorite' })).toHaveCount(0);
+    // Closed as a user closes it: open, the menu may cover the panel's tabs.
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.font-family-picker-popover')).toHaveCount(0);
 
     await openFavoritesTab(page);
     await page.getByRole('button', { name: 'Insert Text:Integration text' }).click();

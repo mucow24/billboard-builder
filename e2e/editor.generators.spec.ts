@@ -32,8 +32,8 @@ test.describe('generator layers', () => {
     await openPropertiesTab(page);
 
     await expect(page.getByText('Scanline Color')).toBeVisible();
-    // Opacity is a setting of its own, starting fully opaque.
-    await expect(page.getByLabel('Opacity value')).toHaveValue('1');
+    // Line opacity is a setting of its own, starting fully opaque.
+    await expect(page.getByLabel('Line opacity value')).toHaveValue('1');
     await expect(page.getByText('Height:')).toBeVisible();
 
     const spacingInput = page.getByLabel('Spacing value');

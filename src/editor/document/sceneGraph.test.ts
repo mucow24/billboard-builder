@@ -27,6 +27,7 @@ import {
   updateGeneratorItemSizes,
   updateGroupNode,
   updateItemNode,
+  groupFadesAsOne,
   visitNodes,
 } from './sceneGraph';
 import type { CanvasNode } from './documentTypes';
@@ -42,13 +43,66 @@ describe('scene graph helpers', () => {
     const flattened = flattenVisibleLeafNodes([group]);
 
     expect(flattened).toHaveLength(2);
+    // The group fades its two children as one picture: each is drawn at its
+    // own opacity, and the group's applies once, to the picture.
     expect(flattened[0]).toMatchObject({
       selectableNodeId: 'group-1',
-      effectiveOpacity: 0.2,
+      effectiveOpacity: 0.5,
+      fadedGroups: [{ id: 'group-1', opacity: 0.4 }],
     });
+    expect(flattened[0].visibleOpacity).toBeCloseTo(0.2);
     expect(flattened[1]).toMatchObject({
       selectableNodeId: 'group-1',
-      effectiveOpacity: 0.24,
+      effectiveOpacity: 0.6,
+      fadedGroups: [{ id: 'group-1', opacity: 0.4 }],
+    });
+    expect(flattened[1].visibleOpacity).toBeCloseTo(0.24);
+  });
+
+  describe('a group fades as one picture (groupFadesAsOne)', () => {
+    function group(children: CanvasNode[], opacity: number, id = 'g') {
+      return { ...createGroupNode(children), id, opacity };
+    }
+
+    it('only below 1 and above 0, with two visible leaves or more', () => {
+      const two = () => [createRectangleItem(), createRectangleItem()];
+      expect(groupFadesAsOne(group(two(), 0.5))).toBe(true);
+      expect(groupFadesAsOne(group(two(), 1))).toBe(false);
+      expect(groupFadesAsOne(group(two(), 0))).toBe(false);
+      expect(groupFadesAsOne(group([createRectangleItem()], 0.5))).toBe(false);
+      expect(groupFadesAsOne(group([createRectangleItem(), createRectangleItem({ hidden: true })], 0.5))).toBe(false);
+    });
+
+    it('counts the leaves of the groups inside it, visible ones only', () => {
+      const inner = group([createRectangleItem(), createRectangleItem()], 1, 'inner');
+      expect(groupFadesAsOne(group([inner], 0.5))).toBe(true);
+      expect(groupFadesAsOne(group([{ ...inner, hidden: true }, createRectangleItem()], 0.5))).toBe(false);
+    });
+
+    it('a group of one leaf multiplies its opacity into the leaf, as before', () => {
+      const [leaf] = flattenVisibleLeafNodes([group([createRectangleItem({ opacity: 0.5 })], 0.5)]);
+      expect(leaf).toMatchObject({ effectiveOpacity: 0.25, visibleOpacity: 0.25, fadedGroups: [] });
+    });
+
+    it('nested faded groups each apply their opacity once; a group that does not fade multiplies into its leaves', () => {
+      const lone = group([createRectangleItem({ id: 'lone', opacity: 0.5 })], 0.5, 'lone-group');
+      const inner = group([createRectangleItem({ id: 'a' }), createRectangleItem({ id: 'b' })], 0.8, 'inner');
+      const outer = group([inner, lone], 0.5, 'outer');
+      const byId = new Map(flattenVisibleLeafNodes([outer]).map((leaf) => [leaf.item.id, leaf]));
+      expect(byId.get('a')).toMatchObject({
+        effectiveOpacity: 1,
+        fadedGroups: [
+          { id: 'outer', opacity: 0.5 },
+          { id: 'inner', opacity: 0.8 },
+        ],
+        groupPath: ['outer', 'inner'],
+      });
+      expect(byId.get('a')?.visibleOpacity).toBeCloseTo(0.4);
+      expect(byId.get('lone')).toMatchObject({
+        effectiveOpacity: 0.25,
+        visibleOpacity: 0.125,
+        fadedGroups: [{ id: 'outer', opacity: 0.5 }],
+      });
     });
   });
 
@@ -274,7 +328,7 @@ describe('scene graph helpers', () => {
     /** What the canvas draws: each visible leaf with the opacity it is drawn at. */
     function drawn(nodes: ReturnType<typeof removeNodesByIds>) {
       return flattenVisibleLeafNodes(nodes).map(
-        ({ item, effectiveOpacity }) => `${item.id}:${Math.round(effectiveOpacity * 100) / 100}`
+        ({ item, visibleOpacity }) => `${item.id}:${Math.round(visibleOpacity * 100) / 100}`
       );
     }
     function lockedIds(nodes: ReturnType<typeof removeNodesByIds>) {
