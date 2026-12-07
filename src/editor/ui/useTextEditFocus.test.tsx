@@ -34,6 +34,24 @@ describe('useTextEditFocus', () => {
     expect(useEditorStore.getState().textEditRequest).toBeNull();
   });
 
+  it.each([
+    ['cancelled', () => new Event('pointercancel')],
+    ['ended by Escape', () => new KeyboardEvent('keydown', { key: 'Escape' })],
+    ['ended by the window losing the focus', () => new Event('blur')],
+  ])('drops a request made during a press that is %s, so the next press does not focus the box', (_, ending) => {
+    renderSelectionInspector({ selectedItem: words });
+    act(() => useEditorStore.getState().requestTextEdit({ itemId: 'words', selectAll: false, afterPress: true }));
+
+    act(() => {
+      window.dispatchEvent(ending());
+    });
+    expect(useEditorStore.getState().textEditRequest).toBeNull();
+    act(() => {
+      window.dispatchEvent(new Event('pointerup'));
+    });
+    expect(box()).not.toHaveFocus();
+  });
+
   it('waits while the panel shows another selection', () => {
     renderSelectionInspector({ selectedItem: words });
     act(() => useEditorStore.getState().requestTextEdit({ itemId: 'other', selectAll: true, afterPress: false }));

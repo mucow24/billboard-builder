@@ -19,7 +19,8 @@ export function useTextEditOpensProperties() {
  * The Text content box takes the focus the canvas asked for, once the
  * Properties panel shows the text it was asked for alone: the whole text
  * selected for a new text, the caret at the end for one double-clicked. A
- * request made during a press is taken when the press ends (`afterPress`).
+ * request made during a press is taken when the press ends (`afterPress`),
+ * and dropped if the press is cancelled instead.
  */
 export function useTextEditFocus(boxRef: RefObject<HTMLTextAreaElement | null>) {
   const request = useEditorStore((state) => state.textEditRequest);
@@ -41,7 +42,18 @@ export function useTextEditFocus(boxRef: RefObject<HTMLTextAreaElement | null>) 
       focusBox();
       return;
     }
+    // A press that ends any other way (cancelled, Escape, the window losing
+    // the focus) drops the request: a later press must not set it off.
+    const dropRequest = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
+      takeRequest();
+    };
+    const dropEvents = ['pointercancel', 'blur', 'keydown'] as const;
     window.addEventListener('pointerup', focusBox, { once: true });
-    return () => window.removeEventListener('pointerup', focusBox);
+    for (const type of dropEvents) window.addEventListener(type, dropRequest);
+    return () => {
+      window.removeEventListener('pointerup', focusBox);
+      for (const type of dropEvents) window.removeEventListener(type, dropRequest);
+    };
   }, [boxRef, request, selectedNodeIds, takeRequest]);
 }
