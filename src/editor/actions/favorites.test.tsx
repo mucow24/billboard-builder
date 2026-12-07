@@ -247,19 +247,7 @@ describe('favorites', () => {
         session: { selectedNodeIds: [rectangle.id] },
       });
       const { result } = await renderFavorites();
-      const put = IDBObjectStore.prototype.put;
-      // A browser's DOMException is an Error; jsdom's is not, so the failure
-      // is thrown as an Error with the browser's name for it.
-      vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
-        this: IDBObjectStore,
-        value: unknown,
-        key?: IDBValidKey,
-      ) {
-        if (String(key).startsWith('favorite')) {
-          throw Object.assign(new Error('Quota exceeded.'), { name: 'QuotaExceededError' });
-        }
-        return put.call(this, value, key);
-      });
+      failStorage('put', { key: 'favorite' });
 
       let wasSaved = true;
       await act(async () => {
@@ -502,12 +490,9 @@ describe('favorites', () => {
       expect(result.current.favorites).toHaveLength(1);
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       // The store of imported fonts cannot be read.
-      const get = IDBObjectStore.prototype.get;
-      vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (this: IDBObjectStore, query: IDBValidKey | IDBKeyRange) {
-        if (this.name === UPLOADED_FONT_STORE_NAME) {
-          throw Object.assign(new Error('No such object store.'), { name: 'NotFoundError' });
-        }
-        return get.call(this, query);
+      failStorage('get', {
+        store: UPLOADED_FONT_STORE_NAME,
+        error: Object.assign(new Error('No such object store.'), { name: 'NotFoundError' }),
       });
 
       await act(async () => {

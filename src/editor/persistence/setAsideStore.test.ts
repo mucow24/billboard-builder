@@ -1,7 +1,6 @@
-import { IDBObjectStore } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 
-import { freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
+import { failStorage, freshIndexedDbPerTest } from '../../test/fakeIndexedDb';
 import { CANVAS_STORE_NAME, runTransaction } from './indexedDbEditorDatabase';
 import {
   describeUnreadable,
@@ -99,9 +98,7 @@ describe('setAsideStore', () => {
 
   it('leaves the value where it was when the record cannot be written', async () => {
     const stored = storedValue('{oops');
-    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
-      throw new DOMException('Quota exceeded.', 'QuotaExceededError');
-    });
+    failStorage('put');
     try {
       await expect(moveAside(favorites, stored.read, stored.remove)).rejects.toMatchObject({
         name: 'QuotaExceededError',

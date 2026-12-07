@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { downloadBlob } from '../editor/io/download';
 import { CANVAS_STORE_NAME, runTransaction } from '../editor/persistence/indexedDbEditorDatabase';
 import { listSetAside, putSetAsideRecord } from '../editor/persistence/setAsideStore';
-import { freshIndexedDbPerTest } from '../test/fakeIndexedDb';
+import { failStorage, freshIndexedDbPerTest } from '../test/fakeIndexedDb';
 import { resetAppStatus, useAppStatus } from '../editor/actions/appStatus';
 import { useSetAside } from './useSetAside';
 
@@ -69,11 +69,8 @@ describe('useSetAside', () => {
 
   it('says why when the record cannot be discarded, and keeps it', async () => {
     const id = await setAsideFavorite('{oops');
-    // The delete fails. (A browser's DOMException is an Error; jsdom's is
-    // not, so the failure is thrown as an Error with the browser's name.)
-    vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementationOnce(() => {
-      throw Object.assign(new Error('disk full'), { name: 'UnknownError' });
-    });
+    // The delete fails.
+    failStorage('delete', { times: 1, error: Object.assign(new Error('disk full'), { name: 'UnknownError' }) });
     const { result } = renderHook(() => useSetAside());
 
     await act(() => result.current.discard(id));
