@@ -72,7 +72,7 @@ The dev server starts at `http://localhost:5173` with hot module replacement.
 | `npm run proof:compare -- <before> <after>` | Compare two proof kit captures pixel by pixel |
 | `npm run proof:perf` | Measure the text path's frame times, textures and memory on the integrated GPU, three times (Windows with an Intel GPU only) |
 | `npm run notices` | Write the npm packages part of `public/THIRD-PARTY-NOTICES.txt` from the production dependencies in `package-lock.json`, each with its licence from `node_modules`; a test fails until it is run after a dependency changes |
-| `npm run preflight` | Run the full gate (clean tree, matrix check, lint, dead code, typecheck, unit tests, e2e) on the pushed HEAD and post its `preflight` status (see `CLAUDE.md`) |
+| `npm run preflight` | Optional, not needed to merge: run the whole suite locally (clean tree, matrix check, lint, dead code, typecheck, unit tests, e2e) on the pushed HEAD and post its `preflight` status (see `CLAUDE.md`) |
 | `npm run check-matrix` | Fail when an id of `docs/canvas-interaction-matrix.md` is in no test title and not marked as a gap, or a test title names an id it lacks; the gate runs it first (`node scripts/check-matrix.mjs` alone only reports) |
 
 ## Adding Fonts
@@ -132,7 +132,7 @@ npm run test:watch    # watch mode
 
 Uses Vitest with jsdom and React Testing Library. Coverage is reported with V8.
 
-The unit suite draws no pixels. It runs with a fake 2D canvas context (`src/test/fakeCanvasContext.ts`) and a stub of `@pixi/react`'s Application (`src/test/pixiReactStub.tsx`), so it checks what is data: the document model, the reducer and stores, storage on fake-indexeddb, text measurement, line breaking and layout, SVG export's output, and what the stage draws as data (shapes, filter settings). Pixels (the Pixi stage, PNG export, the shader filters) and real mouse and keyboard gestures are checked only by the e2e suite, which runs in two places: in the local gate, `npm run preflight`, drawn by the machine's GPU, and on GitHub's Windows runners, drawn by a software renderer.
+The unit suite draws no pixels. It runs with a fake 2D canvas context (`src/test/fakeCanvasContext.ts`) and a stub of `@pixi/react`'s Application (`src/test/pixiReactStub.tsx`), so it checks what is data: the document model, the reducer and stores, storage on fake-indexeddb, text measurement, line breaking and layout, SVG export's output, and what the stage draws as data (shapes, filter settings). Pixels (the Pixi stage, PNG export, the shader filters) and real mouse and keyboard gestures are checked only by the e2e suite, which GitHub runs for every pull request on Windows runners, drawn by a software renderer.
 
 ### E2E tests
 
@@ -143,7 +143,7 @@ npm run e2e:headed    # run with visible browser
 
 E2E tests use Playwright against a production build served locally. Each run builds the checkout it is started from and serves it on a free port chosen by the operating system, so runs in several checkouts never share a server. Browser runs still go one at a time on a machine, through the queue in `scripts/e2eQueue.mjs` (see `CLAUDE.md`).
 
-A pull request needs two runs, and both are required checks: the local gate's, `npm run preflight`, which draws the WebGL canvas with the machine's GPU, and GitHub's (`e2e`), on Windows runners that draw with a software renderer (see "E2E on GitHub" in `CLAUDE.md`).
+The run a pull request needs is GitHub's, the required check `e2e`, on Windows runners that draw with a software renderer (see "E2E on GitHub" in `CLAUDE.md`). A local run draws the WebGL canvas with the machine's GPU; nothing requires one.
 
 ## Architecture
 

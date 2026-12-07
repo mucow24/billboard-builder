@@ -71,8 +71,9 @@ verdict if there is one, and the URL of the comment you posted.
 5. Run things only where it settles a question a careful read cannot:
    a targeted test, a quick measurement. A fresh worktree needs
    `npm install` first, and `git lfs checkout` if font files are pointer
-   stubs. Do not run the full e2e suite: the author's local gate ran it,
-   and the `preflight` status on the head commit says so.
+   stubs. Do not run the full e2e suite: GitHub runs it on every push,
+   as the `e2e` check on the head commit, and a pull request cannot merge
+   without it.
    Where e2e runs, and why: "E2E on GitHub" in `CLAUDE.md`.
 6. Post the review comment and decide what happens next (see "Deciding").
 
