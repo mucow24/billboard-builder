@@ -77,6 +77,7 @@ describe('useCanvasViewport', () => {
         activeTool: 'select',
         canvasHeight: 1024,
         canvasWidth: 1024,
+        documentId: 'doc',
       }),
     );
 
@@ -113,18 +114,52 @@ describe('useCanvasViewport', () => {
     expect(result.current.zoom).toBeCloseTo(1, 6);
   });
 
+  it('fits again when the canvas changes size or another document comes in, and not otherwise (B76)', () => {
+    const viewportElement = document.createElement('div');
+    viewportElement.getBoundingClientRect = () => domRect(0, 0, 1280, 720);
+    const { result, rerender } = renderHook(
+      (props: { canvasHeight: number; canvasWidth: number; documentId: string }) =>
+        useCanvasViewport({ activeTool: 'select', ...props }),
+      { initialProps: { canvasHeight: 1024, canvasWidth: 1024, documentId: 'first' } },
+    );
+    act(() => {
+      result.current.viewportRef.current = viewportElement;
+      result.current.fitCanvasToViewport();
+    });
+    act(() => {
+      result.current.zoomAround({ x: 100, y: 100 }, 3);
+    });
+    expect(result.current.zoom).toBe(3);
+
+    // Nothing that matters to the fit changed: the view stays.
+    rerender({ canvasHeight: 1024, canvasWidth: 1024, documentId: 'first' });
+    expect(result.current.zoom).toBe(3);
+
+    rerender({ canvasHeight: 2048, canvasWidth: 2048, documentId: 'first' });
+    expect(result.current.zoom).toBeCloseTo(0.3125, 6);
+    expect(result.current.pan.x).toBeCloseTo(320, 6);
+
+    act(() => {
+      result.current.zoomAround({ x: 100, y: 100 }, 3);
+    });
+    rerender({ canvasHeight: 2048, canvasWidth: 2048, documentId: 'second' });
+    expect(result.current.zoom).toBeCloseTo(0.3125, 6);
+  });
+
   it('derives cursor mode and zooms around a given point', () => {
     const initialProps: {
       activeTool: 'zoom' | 'pan';
       canvasHeight: number;
       canvasWidth: number;
+      documentId: string;
     } = {
       activeTool: 'zoom',
       canvasHeight: 1024,
       canvasWidth: 1024,
+      documentId: 'doc',
     };
     const { result, rerender } = renderHook(
-      (props: { activeTool: 'zoom' | 'pan'; canvasHeight: number; canvasWidth: number }) =>
+      (props: { activeTool: 'zoom' | 'pan'; canvasHeight: number; canvasWidth: number; documentId: string }) =>
         useCanvasViewport(props),
       {
         initialProps,
@@ -147,6 +182,7 @@ describe('useCanvasViewport', () => {
       activeTool: 'pan',
       canvasHeight: 1024,
       canvasWidth: 1024,
+      documentId: 'doc',
     });
     expect(result.current.getStageCursor(false, NOTHING_SHOWN)).toBe('grab');
   });
@@ -172,6 +208,7 @@ describe('useCanvasViewport', () => {
         activeTool: 'select',
         canvasHeight: 1024,
         canvasWidth: 1024,
+        documentId: 'doc',
         fitObstructionRefs,
       }),
     );
@@ -231,6 +268,7 @@ describe('useCanvasViewport', () => {
         activeTool: 'select',
         canvasHeight: 1024,
         canvasWidth: 1024,
+        documentId: 'doc',
         fitObstructionRefs: { top: toolbarRef, left: paletteRef, right: panelRef },
       });
       latest = viewport;
@@ -266,6 +304,7 @@ describe('useCanvasViewport', () => {
         activeTool: 'select',
         canvasHeight: 1000,
         canvasWidth: 999,
+        documentId: 'doc',
       }),
     );
 
@@ -299,6 +338,7 @@ describe('useCanvasViewport', () => {
           activeTool: 'zoom',
           canvasHeight: 1024,
           canvasWidth: 1024,
+          documentId: 'doc',
           fitObstructionRefs: {
             top: element(domRect(0, 0, 1280, 50)),
             left: element(domRect(7, 50, 40, 400)),
@@ -375,7 +415,7 @@ describe('useCanvasViewport', () => {
   describe('low zoom', () => {
     function renderAt(zoom: number) {
       const rendered = renderHook(() =>
-        useCanvasViewport({ activeTool: 'select', canvasHeight: 2048, canvasWidth: 2048 }),
+        useCanvasViewport({ activeTool: 'select', canvasHeight: 2048, canvasWidth: 2048, documentId: 'doc' }),
       );
       act(() => {
         rendered.result.current.setZoomFromHud(zoom);
@@ -437,7 +477,7 @@ describe('useCanvasViewport', () => {
 
   it('zooms one step per wheel event, about the pointer, when two arrive before a render', () => {
     const { result } = renderHook(() =>
-      useCanvasViewport({ activeTool: 'select', canvasHeight: 1024, canvasWidth: 1024 }),
+      useCanvasViewport({ activeTool: 'select', canvasHeight: 1024, canvasWidth: 1024, documentId: 'doc' }),
     );
     // Fitted: zoom 0.625, pan (320, 40).
     const pointer = { x: 900, y: 500 };

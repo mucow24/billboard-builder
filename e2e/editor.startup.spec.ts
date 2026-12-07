@@ -276,6 +276,17 @@ test.describe('editor startup', () => {
 
   // Two tabs would autosave over each other's working copy. Pages of one
   // browser context share storage and Web Locks, as two tabs do.
+  test('SU-07 the page names its icon, and the server has it (B81)', async ({ page }) => {
+    await openFreshEditor(page);
+    // Without a named icon the browser asks for /favicon.ico, which the app
+    // does not have, on every load.
+    const href = await page.locator('link[rel="icon"]').evaluate((link) => (link as HTMLLinkElement).href);
+    const response = await page.request.get(href);
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toContain('image/svg+xml');
+    expect(await response.text()).toContain('<svg');
+  });
+
   test('SU-05 opens the editor in one tab at a time, and in the second once the first closes', async ({ page }) => {
     await openFreshEditor(page);
 

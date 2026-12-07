@@ -303,3 +303,24 @@ export async function readDownloadedPngSize(download: Download) {
     height: buffer.readUInt32BE(20),
   };
 }
+
+/**
+ * Drags an SVG image file over the canvas and drops it there, as a file
+ * dragged from the desktop arrives: dragover, then drop, on the canvas
+ * element. Says whether the page took each (prevented the browser's own
+ * handling, which for a dropped file is to open it in the tab).
+ */
+export async function dropImageFileOnCanvas(page: Page, name = 'dropped-image.svg') {
+  const svg = buildSvgFixture();
+  return page.evaluate(({ nextName, nextSvg }) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File([nextSvg], nextName, { type: 'image/svg+xml' }));
+    const target = document.querySelector('.canvas-stage canvas') ?? document.querySelector('canvas');
+    if (!target) throw new Error('no canvas to drop on');
+    const over = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer });
+    target.dispatchEvent(over);
+    const drop = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer });
+    target.dispatchEvent(drop);
+    return { dragoverTaken: over.defaultPrevented, dropTaken: drop.defaultPrevented };
+  }, { nextName: name, nextSvg: svg });
+}

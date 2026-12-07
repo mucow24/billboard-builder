@@ -94,6 +94,7 @@ function CanvasStageView({
     activeTool,
     canvasHeight: document.canvas.height,
     canvasWidth: document.canvas.width,
+    documentId,
     fitObstructionRefs,
   });
 

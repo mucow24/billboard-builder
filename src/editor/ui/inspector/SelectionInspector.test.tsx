@@ -24,9 +24,10 @@ function expectLatestChange(
 }
 
 describe('SelectionInspector', () => {
-  it('shows the empty state and uploaded font count with no selection', () => {
+  it('shows the empty state and counts only the uploaded fonts, not the bundled ones (B80)', () => {
     renderSelectionInspector({
       availableFonts: [
+        { family: 'Barlow', sourceName: 'Barlow-Regular.ttf', weight: '400', style: 'normal', kind: 'bundled' },
         {
           family: 'Session Sans',
           sourceName: 'SessionSans.ttf',

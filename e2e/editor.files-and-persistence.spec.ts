@@ -27,10 +27,13 @@ import {
   clickToolbarPopoverItem,
   openLayersTab,
   openPropertiesTab,
+  statusBubblePlacement,
   waitForLibraryIdle,
 } from './support/panels';
 import {
   captureDownload,
+  dropImageFileOnCanvas,
+  pasteImageClipboardFile,
   readDownloadedJson,
   readDownloadedPngSize,
   readDownloadedSvg,
@@ -190,6 +193,54 @@ test.describe('editor file and persistence flows', () => {
     await expect(uploadedFontOption).toBeVisible();
     await uploadedFontOption.click();
     await expect(page.getByTestId('font-family-picker-trigger')).toContainText('Cal Sans');
+  });
+
+  // The images added, as the harness reads the selection after each: where
+  // each one's corner is.
+  async function addedImageCorner(page: Page) {
+    let corner: { x: number; y: number } | null = null;
+    await expect
+      .poll(async () => {
+        const [item] = (await readState(page)).selectedItems ?? [];
+        corner = item?.kind === 'image' ? { x: Number(item.x), y: Number(item.y) } : null;
+        return corner;
+      })
+      .not.toBeNull();
+    return corner!;
+  }
+
+  test('FL-24 UI-12 an image added twice with Add image lands a step down and right, and the button is not left looking pressed (B79, B82)', async ({ page }) => {
+    await openFreshEditor(page);
+    const addImage = page.getByRole('button', { name: 'Add image', exact: true });
+
+    await uploadSvgImage(page, 'first.svg');
+    const first = await addedImageCorner(page);
+    await expect(addImage).not.toBeFocused();
+    expect(await addImage.evaluate((button) => button.matches(':focus-visible'))).toBe(false);
+
+    await uploadSvgImage(page, 'second.svg');
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(2);
+    expect(await addedImageCorner(page)).toEqual({ x: first.x + 24, y: first.y + 24 });
+  });
+
+  test('CB-15 an image pasted twice lands a step down and right the second time (B82)', async ({ page }) => {
+    await openFreshEditor(page);
+    expect((await pasteImageClipboardFile(page)).defaultPrevented).toBe(true);
+    const first = await addedImageCorner(page);
+    await pasteImageClipboardFile(page);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(2);
+    expect(await addedImageCorner(page)).toEqual({ x: first.x + 24, y: first.y + 24 });
+  });
+
+  test('FL-25 an image file dropped on the canvas is added to it, and the tab stays on the editor (B83)', async ({ page }) => {
+    await openFreshEditor(page);
+    const editorUrl = page.url();
+    expect(await dropImageFileOnCanvas(page)).toEqual({ dragoverTaken: true, dropTaken: true });
+    await addedImageCorner(page);
+    await expect.poll(async () => (await readState(page)).renderedItemCount).toBe(1);
+    await openLayersTab(page);
+    await expect(page.getByRole('button', { name: 'Reorder dropped-image.svg', exact: true })).toBeVisible();
+    expect(page.url()).toBe(editorUrl);
   });
 
   test('sizes uploaded SVGs from their viewBox when explicit dimensions are missing', async ({ page }) => {
@@ -485,6 +536,8 @@ test.describe('editor file and persistence flows', () => {
     await clickToolbarPopoverItem(page, 'Export', 'To clipboard');
 
     await expect(page.getByRole('status', { name: '' })).toHaveText('Copied to clipboard');
+    // Under the Export button, on the page, clear of the Canvas menu beside it (B75).
+    expect(await statusBubblePlacement(page)).toEqual({ onPage: true, covered: [] });
 
     const captures = await page.evaluate(
       () => (window as unknown as { __clipboardCaptures: Array<{ types: string[]; payloads: Record<string, string> }> }).__clipboardCaptures,
