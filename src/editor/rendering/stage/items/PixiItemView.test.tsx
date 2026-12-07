@@ -213,6 +213,8 @@ describe('PixiItemView of a text', () => {
       }),
       groupPath: [],
       selectableNodeId: 'text',
+      visibleOpacity: 1,
+      fadedGroups: [],
     } as RenderableCanvasItem;
     const { hitArea } = containerProps(render(view(item)).container);
     expect([hitArea.contains(5, 50), hitArea.contains(90, 20)]).toEqual([true, true]);
