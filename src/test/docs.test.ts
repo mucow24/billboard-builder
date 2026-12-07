@@ -60,7 +60,6 @@ const EXTERNAL_NAMES = new Map<string, string>([
   ['message_thread', 'project thread tool (start-review skill)'],
   ['rename_thread', 'project thread tool (start-review skill)'],
   ['request_decision', 'project thread tool (start-review skill)'],
-  ['send_later', 'project thread tool (start-review skill)'],
 ]);
 
 /**

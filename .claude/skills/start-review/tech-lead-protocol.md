@@ -150,8 +150,10 @@ Then, in this order:
      url>`, your own comment's URL if you posted one, and `Answer as
      author-side.md on main says.` There is one round of fixes.
    - **`Verdict: APPROVE @ <sha>`**: if you posted findings of your own,
-     send them to the author as above; the head will move, and the
-     reviewer gives a new verdict (step 4a). Otherwise go to step 4.
+     send them to the author as above. The author answers with its
+     response comment, and because the head moved after a verdict you
+     pass that comment on with step 4a's message, not step 3's.
+     Otherwise go to step 4.
    - **`Verdict: NEEDS MIKE`**: go to step 5.
 
 ## 3. When the author has responded
@@ -159,7 +161,9 @@ Then, in this order:
 The author messages you with the URL of its response comment and the new
 head. Read the response, then pass it on to the reviewer thread:
 `Author response posted on PR <number>: <comment url>. Head is now <full
-sha>.` Nothing else; the argument belongs in the PR's comments.
+sha>.` Nothing else; the argument belongs in the PR's comments. (Where
+the reviewer had already approved and the response answers only findings
+of yours, the message is step 4a's.)
 
 Your own findings you settle yourself: where the author's answer to one
 does not satisfy you, send it back with your reason.
@@ -184,8 +188,9 @@ holds:
   (step 5). The reviewer escalates these itself; this is the second
   check.
 - Your own findings are settled, and every bug has its home.
-- `quality` and `e2e` have both passed on that SHA (read them as in step
-  1.3).
+- `quality` and `e2e` have both passed on that SHA. The author's message
+  says when they have ended; read them yourself, as in step 1.3, before
+  you merge.
 - The branch is up to date with main and does not conflict with it: the
   PR's `mergeable_state` is neither `behind` nor `dirty`.
 
@@ -202,9 +207,13 @@ checks pass, approved or not. Never merge around the checks.
 
 Where a condition does not hold:
 
-- **A check is still running**: set yourself a reminder (`send_later`,
-  about 10 minutes; a later one further off) and end your turn. Nothing
-  wakes you when the checks pass.
+- **A check is still running**: end your turn. You cannot wait for it:
+  a project thread is refused a reminder to itself, and GitHub's events
+  for a pull request go to its author thread, not to you. The author
+  sees its checks through and messages you when both have ended ("See
+  the checks through" in `author-side.md`). If that message is overdue,
+  ask the author thread. For a pull request you wrote yourself, you are
+  the session GitHub tells.
 - **A check failed, the branch is behind main, or it conflicts**: the
   head has to move: step 4a.
 - **The SHA does not match**: the head moved with no message to you.
@@ -229,7 +238,8 @@ whether to re-review; the answer is always to re-review.
 
 1. If the change is still to be made, message the author thread with
    what is needed: main merged in, or the check that failed and its URL.
-2. The author makes the change, posts `## 🤖 Author: head moved` and
+2. The author makes the change, posts `## 🤖 Author: head moved` (or
+   `## 🤖 Author: response`, where it answered findings of yours) and
    messages you. Read the comment, then pass it on to the reviewer
    thread: `Head moved on PR <number> after your verdict: <comment url>.
    Approved <old sha>, head is now <new sha>. Please review the change
@@ -284,8 +294,10 @@ pull request merges while one of its bugs has none:
 - **Flagged.** Otherwise tell Mike in a message of your own, not only
   inside a pasted comment: what it is, how to trigger it, and why it is
   not being fixed now. Keep it in the ledger as open until he has said
-  what to do with it, and have the next pull request that changes
-  `docs/reviews/bug-followups.md` add its row.
+  what to do with it. Its row in `docs/reviews/bug-followups.md` is yours
+  to arrange, in the same turn: give it to a thread that is fixing bugs,
+  for its next pull request, or, with no such thread, ask the
+  coordinator for one that adds the open rows in a small pull request.
 
 Write in the ledger which home each one got. A fix thread's pull request
 comes back to you for review like any other.

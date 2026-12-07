@@ -14,8 +14,10 @@ a PR comment.
 
 This file is always followed as it is on main, never as it is in your
 checkout: `git fetch origin`, then
-`git show origin/main:.claude/skills/start-review/author-side.md`. The
-tech lead and the reviewer read their files from main in the same way.
+`git show origin/main:.claude/skills/start-review/author-side.md`. (In
+Git Bash that argument is rewritten as a path and the command fails: run
+it in PowerShell, or put `MSYS_NO_PATHCONV=1` in front of it.) The tech
+lead and the reviewer read their files from main in the same way.
 
 The PR's comments are the record. Every session posts from Mike's GitHub
 account, so the comment headers below are how readers tell them apart;
@@ -71,13 +73,24 @@ round of fixes.
    <comment url>. Head is now <full sha>.` Nothing else; the argument
    belongs in the PR comment.
 
+## See the checks through
+
+The tech lead cannot wait for the checks: GitHub's events for a pull
+request go to one session, the one subscribed to its activity, and that
+is you, as the session that opened it (subscribe if you are not). After
+every push, when GitHub tells you the checks have ended on the head, read
+`quality` and `e2e`
+(`gh api "repos/{owner}/{repo}/commits/<sha>/check-runs?per_page=100"`)
+and message the tech lead thread: `Checks on PR <number> at <full sha>:
+passed`, or which one failed. The tech lead merges on that message. A
+failed check is yours to fix, and the fix moves the head.
+
 ## When the head must move
 
 An approval covers one commit, so every new commit after a verdict goes
 back to the reviewer. The head moves when the tech lead asks for it
 (the branch is behind main or conflicts with it), and when a check
-fails: GitHub tells you about a failed check on your pull request, not
-the tech lead.
+fails.
 
 1. Make the change. Bring main in with a merge, never a rebase, and
    never force-push. Keep it to what is needed.

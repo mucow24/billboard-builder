@@ -217,7 +217,8 @@ The tech lead's own findings:
 The tech lead may post findings of its own (`## 🤖 Tech lead: findings`,
 numbered T1, T2 and so on) about where the code is meant to go. They are
 the tech lead's to settle, not yours. The commits that answer them are
-part of what you review.
+part of what you review: before your verdict, with the author's response
+(pass 2); after an APPROVE, as a re-review of a head that moved.
 
 When a pull request comes back with a new approach:
 

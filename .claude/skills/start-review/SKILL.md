@@ -19,6 +19,9 @@ are in this checkout:
 
 1. `git fetch origin`
 2. `git show origin/main:.claude/skills/start-review/<file>`
+   (In Git Bash that argument is rewritten as a path and the command
+   fails: run it in PowerShell, or put `MSYS_NO_PATHCONV=1` in front of
+   it.)
 3. Follow what that prints, exactly and in full, for the pull request
    named above.
 

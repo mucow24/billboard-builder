@@ -10,12 +10,13 @@ commit, up to date with `main`. Both run on GitHub, on every push:
 - `e2e`: the browser tests, on GitHub's Windows runners (see "E2E on
   GitHub" below).
 
-So landing a change is `git push`, and GitHub does the rest, in about 8
-minutes. **Nothing is run on a developer machine to land a pull request**
-(Mike, 2026-12-06): do not run `npm run preflight` or the whole browser
-suite locally for one, and do not brief another session to. A focused run
-while working on a test (`npm run e2e -- e2e/foo.spec.ts`) is still how a
-browser test is written and debugged.
+So a change's checks take a `git push`, and GitHub does the rest, in about
+8 minutes; its review and merge are under "PR Review" below. **Nothing is
+run on a developer machine to land a pull request** (Mike, 2026-12-06): do
+not run `npm run preflight` or the whole browser suite locally for one, and
+do not brief another session to. A focused run while working on a test
+(`npm run e2e -- e2e/foo.spec.ts`) is still how a browser test is written
+and debugged.
 
 A merge of `main` into the branch is a new head, and GitHub runs both
 checks on it again. Never merge around the checks with
