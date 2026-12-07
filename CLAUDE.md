@@ -32,8 +32,9 @@ checks that the tree is still clean and HEAD has not moved, and posts
 `failure` ("tree changed during the run") if either changed. A run that
 cannot post its status fails.
 
-- `main` requires two checks on a pull request's head, `quality` (GitHub
-  CI) and `preflight`, and requires the branch to be up to date with
+- `main` requires three checks on a pull request's head, `quality` (GitHub
+  CI), `preflight` and `e2e` (the browser tests on GitHub's runners: see
+  "E2E on GitHub" below), and requires the branch to be up to date with
   `main`. A merge of `main` into the branch is a new head, which needs the
   gate again.
 - Only the script posts `preflight`. Never post it by hand, and never merge
@@ -77,21 +78,22 @@ clone or worktree still needs its own `npm install`.
 ## E2E on GitHub
 
 The canvas and PNG export are drawn with WebGL (Pixi.js), and GitHub's free
-runners have no GPU. So the suite runs in two places, and only the first
-decides whether a pull request can merge.
+runners have no GPU. So the suite runs in two places, and a pull request
+merges only when it has passed in both.
 
 - **The local gate** draws with a real GPU, through Chromium's D3D11 backend
   (`--use-angle=d3d11` in `playwright.config.ts`), on a developer machine. Its
-  status, `preflight`, is the e2e result that `main` requires.
+  status, `preflight`, is a check that `main` requires.
 - **The `E2E` workflow** (`.github/workflows/e2e.yml`) runs the suite on
   GitHub's Windows runners, where Windows' software renderer (WARP) draws:
   one worker a runner, in 16 jobs, about 8 minutes from a push to its result
   (its first run, 2026-12-06: 485 tests, the slowest job 7 minutes 10 seconds).
   Its last job, `e2e`, passes when all 16 did, and its summary page shows the 16
-  reports as one run (`scripts/e2e-summary.mjs`). **It is not a required
-  check.** Whether it becomes one, in place of `preflight`, is Mike's
-  decision once it has stayed green; until then nothing about the local gate
-  changes.
+  reports as one run (`scripts/e2e-summary.mjs`). **`e2e` is a required
+  check** (Mike, 2026-12-06): GitHub merges no pull request without it, so
+  a branch from before the workflow was on main needs main merged in.
+  Whether it replaces `preflight` is Mike's decision once it has stayed
+  green; until then nothing about the local gate changes.
 
 The runners can draw the suite because the stage draws a frame only when
 something changed (`docs/rendering.md`, "Frames"). Drawn on every animation
@@ -123,8 +125,8 @@ nothing more.
 
 Do not propose a self-hosted runner (the repository is public, so a
 self-hosted runner would run code from anyone's pull request on the machine
-that hosts it). Do not make `e2e` a required check, and do not weaken or
-remove the local gate: both are Mike's to decide.
+that hosts it). Do not weaken or remove the local gate, and do not take
+`e2e` out of the required checks: both are Mike's to decide.
 
 What each suite covers: the unit suite (`npm test`, which CI runs) draws no pixels. It runs with a fake 2D canvas context and a stub of `@pixi/react`'s Application, so it checks what is data: the document model, the reducer and stores, storage on fake-indexeddb, text layout, SVG export's output, and what the stage draws as data. Pixels (the Pixi stage, PNG export, the shader filters) and real mouse and keyboard gestures are checked only by e2e: in the local gate, and on GitHub's runners as the software renderer draws them.
 
