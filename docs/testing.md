@@ -36,9 +36,10 @@ If hooks aren't firing, run: `git config core.hooksPath .githooks`
 Pushing runs no checks: the `pre-push` hook only does Git LFS's part of the
 push, like the other hooks' Git LFS lines.
 
-The `post-merge` and `post-checkout` hooks run `npm install` when a merge or
-a branch checkout changes `package-lock.json`, and print one line when they
-do, so a pull of main never leaves `node_modules` behind the lock file. A new
+The `post-merge` and `post-checkout` hooks run `npm install --no-save` when a
+merge or a branch checkout changes `package-lock.json`, and print one line
+when they do, so a pull of main never leaves `node_modules` behind the lock
+file. `--no-save` keeps the lock file as it is, whichever npm runs it. A new
 clone or worktree still needs its own `npm install`.
 
 ## The GPU
