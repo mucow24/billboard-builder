@@ -14,7 +14,7 @@ import {
 } from './imageCropGeometry';
 import { SNAP_THRESHOLD, type Snap } from '../../geometry/snapping';
 import { localToStage, stageToLocal } from '../../geometry/transform2d';
-import { getItemAABB } from './selectionGeometry';
+import { getItemAABB } from '../../geometry/itemBounds';
 import { getRenderBox } from '../../geometry/renderBox';
 
 // Snapping for a crop gesture, with its lines built as useCropSession builds

@@ -27,7 +27,7 @@ import { createCreateSession, createGroupResizeSession, createGroupRotateSession
 import { type InteractionSession } from './interactionSession';
 import { cyclesSelection, togglesSelection } from './modifiers';
 import { DOUBLE_CLICK_MAX_POINTER_DELTA, DOUBLE_CLICK_MS, pairPress, type ItemPress } from './itemDoubleClick';
-import { getItemAABB } from './selectionGeometry';
+import { getItemAABB } from '../../geometry/itemBounds';
 
 /*
  * The press decisions of the gesture machine: what a press on the canvas, an item, a handle or crop mode's frame
