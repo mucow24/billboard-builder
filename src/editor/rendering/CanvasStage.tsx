@@ -63,6 +63,7 @@ function CanvasStageView({
   const selectSingleNode = useEditorStore((s) => s.selectSingleNode);
   const toggleSelectedNode = useEditorStore((s) => s.toggleSelectedNode);
   const setActiveTool = useEditorStore((s) => s.setActiveTool);
+  const requestTextEdit = useEditorStore((s) => s.requestTextEdit);
   const updateSelectedItems = useEditorStore((s) => s.updateSelectedItems);
   const selectedPolygonVertex = useEditorStore((s) => s.editor.session.selectedPolygonVertex);
   const setSelectedPolygonVertex = useEditorStore((s) => s.setSelectedPolygonVertex);
@@ -129,6 +130,9 @@ function CanvasStageView({
         case 'set-tool':
           setActiveTool(effect.tool);
           return;
+        case 'edit-text':
+          requestTextEdit({ itemId: effect.itemId, selectAll: effect.selectAll, afterPress: effect.afterPress });
+          return;
         case 'set-pan':
           setPan(effect.pan);
           return;
@@ -140,7 +144,7 @@ function CanvasStageView({
           return;
       }
     },
-    [dispatch, selectSingleNode, setActiveTool, setPan, setSelectedPolygonVertex, toggleSelectedNode, updateSelectedItems, zoomStepAround, zoomToViewportBox],
+    [dispatch, requestTextEdit, selectSingleNode, setActiveTool, setPan, setSelectedPolygonVertex, toggleSelectedNode, updateSelectedItems, zoomStepAround, zoomToViewportBox],
   );
 
   const { press, view } = useCanvasInteraction({
