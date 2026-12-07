@@ -8,7 +8,7 @@ import {
   createTextItem,
 } from './documentDefaults';
 import type { CanvasItem } from './documentTypes';
-import { translateItem } from './translateItem';
+import { moveChanges, translateItem } from './translateItem';
 
 describe('translateItem', () => {
   it.each<[string, CanvasItem]>([
@@ -40,5 +40,18 @@ describe('translateItem', () => {
     const item = createPolygonItem({ vertices: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 5, y: 8 }] });
 
     expect(Object.keys(translateItem(item, 1, 1))).toEqual(Object.keys(item));
+  });
+});
+
+describe('moveChanges', () => {
+  it('moves a polygon and a line by their vertices alone, and any other item by its x and y alone', () => {
+    const polygon = createPolygonItem({ vertices: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }] });
+    expect(moveChanges(polygon, 5, -2)).toEqual({
+      vertices: [{ x: 5, y: -2 }, { x: 15, y: -2 }, { x: 15, y: 8 }],
+    });
+    expect(Object.keys(moveChanges(createLineItem(), 5, -2))).toEqual(['vertices']);
+
+    expect(moveChanges(createRectangleItem({ x: 100, y: 50 }), 5, -2)).toEqual({ x: 105, y: 48 });
+    expect(moveChanges(createTextItem({ x: 1, y: 2 }), 5, -2)).toEqual({ x: 6, y: 0 });
   });
 });

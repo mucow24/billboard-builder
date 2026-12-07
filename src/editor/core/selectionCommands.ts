@@ -14,7 +14,7 @@ import type {
   SelectionItemChange,
 } from '../document/documentTypes';
 import { removePolygonVertex } from '../document/polygonVertices';
-import { translateItem } from '../document/translateItem';
+import { moveChanges } from '../document/translateItem';
 import type { EditorAction, TransactionStep } from './editorActions';
 import type { EditorState } from './editorState';
 import {
@@ -279,15 +279,7 @@ export function buildNudge(state: EditorState, deltaX: number, deltaY: number): 
     .filter((node): node is CanvasNode => Boolean(node))
     .filter((node) => !isNodePinned(nodes, node))
     .flatMap(collectNudgeableItems)
-    .map((item) => {
-      const moved = translateItem(item, deltaX, deltaY);
-      return {
-        itemId: item.id,
-        // The normalizer re-derives the polygon box from its vertices, so a
-        // nudge must move the vertices themselves.
-        changes: moved.kind === 'polygon' ? { vertices: moved.vertices } : { x: moved.x, y: moved.y },
-      };
-    });
+    .map((item) => ({ itemId: item.id, changes: moveChanges(item, deltaX, deltaY) }));
   return buildUpdateItems(updates);
 }
 

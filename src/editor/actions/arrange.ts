@@ -1,7 +1,7 @@
 import { useEditorStore } from '../state/store';
 import type { CanvasItem, CanvasNode } from '../document/documentTypes';
 import { getNodeById, isGroupNode, resolveActionNodeIds } from '../document/sceneGraph';
-import { translateItem } from '../document/translateItem';
+import { moveChanges } from '../document/translateItem';
 import {
   alignUnits,
   boundsOfBoxes,
@@ -70,12 +70,11 @@ export function buildArrange(state: EditorState, operation: ArrangeOperation): E
     moves = target ? alignUnits(units, target, operation.edge) : [];
   }
   const steps = moves.flatMap(({ id, dx, dy }) =>
-    (movable.find(({ unit }) => unit.id === id)?.leaves ?? []).map((leaf) => {
-      const moved = translateItem(leaf, dx, dy);
-      // The normalizer derives a polygon's box from its vertices: move them.
-      const changes: Partial<CanvasItem> = moved.kind === 'polygon' ? { vertices: moved.vertices } : { x: moved.x, y: moved.y };
-      return { type: 'update_node' as const, itemId: leaf.id, changes };
-    }),
+    (movable.find(({ unit }) => unit.id === id)?.leaves ?? []).map((leaf) => ({
+      type: 'update_node' as const,
+      itemId: leaf.id,
+      changes: moveChanges(leaf, dx, dy),
+    })),
   );
   return steps.length > 0 ? { type: 'transaction', actions: steps } : null;
 }
