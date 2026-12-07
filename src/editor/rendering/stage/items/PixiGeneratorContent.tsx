@@ -6,8 +6,7 @@ import { getGenerator } from '../../../generators';
 import { requestFrame } from '../drawOnChange';
 import { quantizeGeneratorPixelScale } from './svgRasterScale';
 import { useCanvasTexture } from './useCanvasTexture';
-import type { GeneratorAlphaMap } from '../../interaction/generatorHitMap';
-import { readGeneratorAlphaMap } from './generatorAlphaMap';
+import { lazyGeneratorAlphaMap, type LazyGeneratorAlphaMap } from './generatorAlphaMap';
 
 /** A generator's pattern, drawn over the whole canvas from its top left corner. */
 export const PixiGeneratorContent = memo(function PixiGeneratorContent({
@@ -23,7 +22,7 @@ export const PixiGeneratorContent = memo(function PixiGeneratorContent({
   /** The zoom the pattern is rasterised for (see `useSettledZoom`). */
   zoom: number;
   /** Where the alpha map of what was last drawn is kept, for the item's hit area (generatorShowsAt). */
-  alphaMapRef: RefObject<GeneratorAlphaMap | null>;
+  alphaMapRef: RefObject<LazyGeneratorAlphaMap | null>;
 }) {
   const pixelScale = quantizeGeneratorPixelScale(zoom);
   // Drawn at a higher physical resolution so the bitmap stays sharp when the
@@ -42,11 +41,10 @@ export const PixiGeneratorContent = memo(function PixiGeneratorContent({
     return canvas;
   }, [hasGenerator, pixelWidth, pixelHeight]);
 
-  // What the alpha map was read from: a drawing at another pixel scale (a zoom
-  // that settled elsewhere) shows the same pattern, and reading the map from a
-  // larger canvas costs more (about 3, 15 and 73 ms at 2048 x 1024 drawn at
-  // 1, 2 and 4 times, on a 4-core cloud machine's software canvas).
-  const mappedFor = useRef<readonly unknown[] | null>(null);
+  // The pattern the alpha map is for. A drawing at another pixel scale (a zoom
+  // that settled elsewhere) shows the same pattern, so it keeps a map already
+  // read; one not read yet is read from the newest canvas.
+  const mappedFor = useRef<{ params: unknown; seed: number; width: number; height: number } | null>(null);
 
   // Draws the pattern and has Pixi upload it again. In the commit that makes
   // a new texture this still sees the one just destroyed, and skips it; the
@@ -61,10 +59,16 @@ export const PixiGeneratorContent = memo(function PixiGeneratorContent({
     context.setTransform(pixelScale, 0, 0, pixelScale, 0, 0);
     context.clearRect(0, 0, canvasWidth, canvasHeight);
     spec.draw(context, canvasWidth, canvasHeight, item.generatorParams, item.seed);
-    const drawn = [item.generatorParams, item.seed, canvasWidth, canvasHeight];
-    if (!mappedFor.current || drawn.some((value, index) => value !== mappedFor.current?.[index])) {
-      alphaMapRef.current = readGeneratorAlphaMap(context.canvas, canvasWidth, canvasHeight);
-      mappedFor.current = drawn;
+    const mapped = mappedFor.current;
+    const samePattern =
+      mapped?.params === item.generatorParams &&
+      mapped.seed === item.seed &&
+      mapped.width === canvasWidth &&
+      mapped.height === canvasHeight;
+    if (!samePattern || !alphaMapRef.current?.read) {
+      // Read when a hit test first asks (lazyGeneratorAlphaMap), not here.
+      alphaMapRef.current = lazyGeneratorAlphaMap(context.canvas, canvasWidth, canvasHeight);
+      mappedFor.current = { params: item.generatorParams, seed: item.seed, width: canvasWidth, height: canvasHeight };
     }
     texture.source.update();
     // Pixi uploads the canvas again with the next frame, and records nothing

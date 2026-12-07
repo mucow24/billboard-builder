@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { watchFrameRequests } from '../../../../test/frameRequests';
 import { createGeneratorItem } from '../../../document/documentDefaults';
 import type { GeneratorCanvasItem } from '../../../document/documentTypes';
-import type { GeneratorAlphaMap } from '../../interaction/generatorHitMap';
 import { canvasTexture } from './canvasTexture';
+import type { LazyGeneratorAlphaMap } from './generatorAlphaMap';
 import { PixiGeneratorContent } from './PixiGeneratorContent';
 import { quantizeGeneratorPixelScale } from './svgRasterScale';
 
@@ -26,7 +26,7 @@ const freed = (texture: Texture) => texture.destroyed && canvasOf(texture).width
 
 const item = createGeneratorItem('scanlines', 800, 600);
 
-const alphaMapRef: { current: GeneratorAlphaMap | null } = { current: null };
+const alphaMapRef: { current: LazyGeneratorAlphaMap | null } = { current: null };
 
 function show(shown: GeneratorCanvasItem, zoom = 1, width = 800, height = 600) {
   return (
@@ -53,18 +53,33 @@ describe('quantizeGeneratorPixelScale', () => {
 });
 
 describe('PixiGeneratorContent', () => {
-  it('keeps an alpha map of what it drew, 256 pixels on its long side, read again when the pattern changes', () => {
+  it('keeps an alpha map of what it drew, 256 pixels on its long side, read when a hit test first asks for it', () => {
     const { rerender } = render(show(item, 2));
+    // A change of the pattern (a slider's every step) reads nothing.
+    rerender(show({ ...item, seed: item.seed + 1 }, 2));
     const first = alphaMapRef.current;
-    expect(first).toMatchObject({ width: 256, height: 192 });
-    expect(first?.alpha).toHaveLength(256 * 192);
+    expect(first?.read).toBe(false);
+    const map = first?.get();
+    expect(map).toMatchObject({ width: 256, height: 192 });
+    expect(map?.alpha).toHaveLength(256 * 192);
+    expect(first?.read).toBe(true);
+    expect(first?.get()).toBe(map);
 
     // Drawn again at another pixel scale, the pattern is the same: so is the map.
-    rerender(show(item, 4));
+    rerender(show({ ...item, seed: item.seed + 1 }, 4));
     expect(alphaMapRef.current).toBe(first);
 
-    rerender(show({ ...item, seed: item.seed + 1 }, 4));
+    rerender(show({ ...item, seed: item.seed + 2 }, 4));
     expect(alphaMapRef.current).not.toBe(first);
+    expect(alphaMapRef.current?.read).toBe(false);
+  });
+
+  it('reads a map not read yet from the newest drawing, at whatever pixel scale', () => {
+    const { rerender } = render(show(item, 1));
+    const unread = alphaMapRef.current;
+    rerender(show(item, 4));
+    expect(alphaMapRef.current).not.toBe(unread);
+    expect(alphaMapRef.current?.get()).toMatchObject({ width: 256, height: 192 });
   });
 
   it('shows one sprite of a canvas the size of the document times the pixel scale', () => {

@@ -48,3 +48,31 @@ export function readGeneratorAlphaMap(
   map.width = 0;
   return generatorAlphaMapFromRgba(data, size.width, size.height);
 }
+
+/**
+ * The alpha map of a generator's drawing, read from `source` the first time it
+ * is asked for (`get`), not when the drawing is made: a slider drag in the
+ * panel draws the pattern at every step, and nobody points at the canvas then.
+ */
+export interface LazyGeneratorAlphaMap {
+  get(): GeneratorAlphaMap | null;
+  /** Whether `get` has read the map yet. */
+  readonly read: boolean;
+}
+
+export function lazyGeneratorAlphaMap(
+  source: HTMLCanvasElement,
+  canvasWidth: number,
+  canvasHeight: number,
+): LazyGeneratorAlphaMap {
+  let map: GeneratorAlphaMap | null | undefined;
+  return {
+    get: () => {
+      if (map === undefined) map = readGeneratorAlphaMap(source, canvasWidth, canvasHeight);
+      return map;
+    },
+    get read() {
+      return map !== undefined;
+    },
+  };
+}
