@@ -219,3 +219,28 @@ export async function assertFocusNotInToolbarOrInputs(page: Page) {
   expect(focusInfo.inToolbar).toBe(false);
   expect(['INPUT', 'TEXTAREA', 'SELECT']).not.toContain(focusInfo.tagName);
 }
+
+/**
+ * The toolbar's status bubble ("Added to favorites", "Copied to clipboard"):
+ * whether it is whole on the page, and the names of the toolbar buttons it
+ * covers.
+ */
+export async function statusBubblePlacement(page: Page): Promise<{ onPage: boolean; covered: string[] }> {
+  await expect(page.locator('.top-toolbar-status-bubble')).toBeVisible();
+  return page.evaluate(() => {
+    const bubble = document.querySelector('.top-toolbar-status-bubble')!.getBoundingClientRect();
+    const covered = Array.from(document.querySelectorAll('.top-toolbar button'))
+      .filter((button) => {
+        const box = button.getBoundingClientRect();
+        return (
+          box.width > 0 &&
+          box.left < bubble.right &&
+          box.right > bubble.left &&
+          box.top < bubble.bottom &&
+          box.bottom > bubble.top
+        );
+      })
+      .map((button) => button.getAttribute('aria-label') ?? button.textContent ?? '');
+    return { onPage: bubble.left >= 0 && bubble.right <= window.innerWidth, covered };
+  });
+}

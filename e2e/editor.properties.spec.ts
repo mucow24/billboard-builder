@@ -1,3 +1,6 @@
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
@@ -9,10 +12,10 @@ import {
   createRectangleFixture,
   createTextFixture,
 } from './support/fixtures';
-import { openFreshEditor } from './support/startup';
-import { clickItem, dragHandle } from './support/canvas';
+import { openFreshEditor, waitForBundledFonts } from './support/startup';
+import { clickEmptyCanvas, clickItem, dragHandle } from './support/canvas';
 import { clickLayerRow, openLayersTab, openPropertiesTab } from './support/panels';
-import { saveAndReadProject, uploadProject } from './support/files';
+import { saveAndReadProject, uploadFont, uploadProject } from './support/files';
 import { canvasPointsToPage, canvasPointToPage, readState } from './support/harness';
 
 async function expectSliders(page: Page, sectionName: string, labels: string[]) {
@@ -114,6 +117,37 @@ test.describe('editor properties flows', () => {
       expect.objectContaining({ id: 'multi-opacity-first', opacity: 0.4 }),
       expect.objectContaining({ id: 'multi-opacity-second', opacity: 0.4 }),
     ]);
+  });
+
+  test('UI-11 the font field shows a long font name whole (B78)', async ({ page }) => {
+    await openFreshEditor(page);
+    await waitForBundledFonts(page);
+    await uploadProject(
+      page,
+      createProjectDocument([createTextFixture({ id: 'long-font-name', fontFamily: 'Barlow Extra Light' })]),
+    );
+    await clickItem(page, 'long-font-name');
+    const name = page.getByTestId('font-family-picker-trigger').locator('.font-family-picker-trigger-text');
+    await expect(name).toHaveText('Barlow Extra Light');
+    expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  });
+
+  test('PI-29 the empty Properties panel counts only the fonts the user uploaded (B80)', async ({ page }) => {
+    await openFreshEditor(page);
+    await waitForBundledFonts(page);
+    const emptyPanel = page.locator('.empty-panel-inner');
+    await expect(emptyPanel).toContainText('Nothing selected');
+    await expect(emptyPanel).not.toContainText('uploaded font');
+
+    await uploadProject(page, createProjectDocument([createTextFixture({ id: 'font-count-text' })]));
+    await clickItem(page, 'font-count-text');
+    // A file of its own name: a bundled file picked again is the bundled font.
+    const ownFont = test.info().outputPath('MyOwnFont.ttf');
+    await fs.copyFile(path.join(process.cwd(), 'src/assets/fonts/CalSans-Regular.ttf'), ownFont);
+    await uploadFont(page, ownFont);
+    await page.keyboard.press('Escape');
+    await clickEmptyCanvas(page, { x: 40, y: 40 });
+    await expect(emptyPanel).toContainText('1 uploaded font(s) ready in this session.');
   });
 
   test('PI-04 PI-05 PI-10 PI-11 shows exact shared fields across mixed kinds and applies shared edits', async ({

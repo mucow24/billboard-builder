@@ -615,7 +615,8 @@ test.describe('editor groups', () => {
 
     test('at the zoom the editor opens at, 5 screen pixels off the box drills into the line', async ({ page }) => {
       await openGroupWithThinLine(page);
-      expect((await readState(page)).viewport.zoom).toBeLessThan(0.5);
+      // Zoomed out: the 1024 canvas is fitted to the window (about 58% at 1280 x 720).
+      expect((await readState(page)).viewport.zoom).toBeLessThan(1);
       await selectGroup(page);
 
       await doubleClickRightOfLine(page, 5);
@@ -957,9 +958,10 @@ test.describe('editor groups', () => {
 
     // Drag line start handle (now at 180,240 — clear of the rectangle's bottom edge at y=220)
     await dragEmptyCanvas(page, { x: 180, y: 240 }, { x: 260, y: 280 });
-    // Drag line body (midpoint after start moved). The line is too short on
-    // screen here to show the "+" that splits it, so its middle is still body.
-    await dragEmptyCanvas(page, { x: 350, y: 290 }, { x: 470, y: 360 });
+    // Drag line body, a fifth of its length from its middle (the line now
+    // runs 260,280 to 440,300): away from the "+" that splits it there and
+    // from the end handles.
+    await dragEmptyCanvas(page, { x: 314, y: 286 }, { x: 434, y: 356 });
 
     state = await readState(page);
     expect(hasGroupOverlay(state)).toBe(false);

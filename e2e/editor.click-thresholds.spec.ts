@@ -364,7 +364,8 @@ test.describe('a line takes clicks the same screen distance from its stroke at a
   test('CT-04 at the zoom the editor opens at, a click 8 screen pixels off the line selects the line', async ({ page }) => {
     await openWith(page, [backdrop, line]);
     const { zoom } = (await readState(page)).viewport;
-    expect(zoom).toBeLessThan(0.5);
+    // Zoomed out: the 1024 canvas is fitted to the window (about 58% at 1280 x 720).
+    expect(zoom).toBeLessThan(1);
 
     await stillClick(page, { x: 512, y: 512 + 8 / zoom });
     await expect.poll(() => selectedIds(page)).toEqual(['line']);

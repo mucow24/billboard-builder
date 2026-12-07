@@ -85,7 +85,10 @@ interface SizeSubmenuProps {
 
 /** Canvas > Size: the presets, and two boxes for a custom size. */
 export function SizeSubmenu({ canvas, onCanvasSizeChange }: SizeSubmenuProps) {
-  const selectedPresetId = canvas.presetId ?? 'custom';
+  // A custom size typed equal to a preset's is that preset (B84).
+  const selectedPresetId =
+    canvas.presetId ??
+    CANVAS_PRESETS.find((preset) => preset.width === canvas.width && preset.height === canvas.height)?.id;
 
   function handlePresetSelect(presetId: string) {
     const preset = CANVAS_PRESETS.find((entry) => entry.id === presetId);

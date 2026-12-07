@@ -229,10 +229,10 @@ test.describe('editor transforms', () => {
     const state = await readState(page);
     expect(hasLineHandles(state)).toBe(true);
 
-    // The line is too short on screen here to show the "+" that splits it, so
-    // dragging it by its middle still moves it: from (260, 540) by (100, 80),
-    // with Ctrl so nothing snaps.
-    await dragItemTo(page, 'transform-line', 360, 620, { ctrlKey: true });
+    // Dragged by its body a fifth of its length from its middle, away from the
+    // "+" that splits it there: from (212, 532) by (100, 80), with Ctrl so
+    // nothing snaps.
+    await dragEmptyCanvas(page, { x: 212, y: 532 }, { x: 312, y: 612 }, { ctrlKey: true });
 
     let savedProject = await saveAndReadProject(page);
     let savedLine = collectLeafNodes(savedProject.nodes as Array<Record<string, unknown>>).find(

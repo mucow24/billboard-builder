@@ -8,8 +8,9 @@ import { saveAndReadProject, uploadProject } from './support/files';
 import { hasGroupOverlay, hasShapeHandles, readState } from './support/harness';
 
 // Selection handles take presses within 12px of their centres. These items
-// are a few pixels across at the zoom the editor opens at, so every handle of
-// a selected one reaches over its centre.
+// are a few pixels across at the zoom the editor opens at (a loaded 1024
+// canvas is fitted to the window, about 58%), so every handle of a selected
+// one reaches over its centre.
 const HANDLE_REACH_PX = 12;
 
 async function expectSmallOnScreen(page: Page, width: number, height: number) {
@@ -53,13 +54,13 @@ test.describe('editor items small on screen', () => {
       name: 'Small Image',
       x: 520,
       y: 320,
-      width: 24,
-      height: 18,
+      width: 16,
+      height: 12,
     });
 
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([image]), 'small-image.json');
-    await expectSmallOnScreen(page, 24, 18);
+    await expectSmallOnScreen(page, 16, 12);
 
     // Not selected: the first click selects it and brings up its handles.
     expect((await readState(page)).selectedItems ?? []).toEqual([]);
@@ -78,7 +79,7 @@ test.describe('editor items small on screen', () => {
     // A drag from its middle moves it; it used to resize it.
     await dragItemTo(page, 'small-image', 800, 500);
     const moved = (await readSavedItems(page))('small-image');
-    expect(moved).toMatchObject({ width: 24, height: 18 });
+    expect(moved).toMatchObject({ width: 16, height: 12 });
     expect(Number(moved?.x)).toBeGreaterThan(700);
     expect(Number(moved?.y)).toBeGreaterThan(400);
 
@@ -91,12 +92,12 @@ test.describe('editor items small on screen', () => {
 
   test('a small multi-selection is dragged by its middle', async ({ page }) => {
     // Overlapping, so that the middle of their shared box is on an item.
-    const left = createImageFixture({ id: 'small-left', name: 'Small Left', x: 520, y: 320, width: 14, height: 18 });
-    const right = createImageFixture({ id: 'small-right', name: 'Small Right', x: 530, y: 320, width: 14, height: 18 });
+    const left = createImageFixture({ id: 'small-left', name: 'Small Left', x: 520, y: 320, width: 9, height: 12 });
+    const right = createImageFixture({ id: 'small-right', name: 'Small Right', x: 527, y: 320, width: 9, height: 12 });
 
     await openFreshEditor(page);
     await uploadProject(page, createGroupedProjectDocument([left, right]), 'small-pair.json');
-    await expectSmallOnScreen(page, 24, 18);
+    await expectSmallOnScreen(page, 16, 12);
 
     // Marquee around both.
     await dragEmptyCanvas(page, { x: 400, y: 250 }, { x: 700, y: 450 });
@@ -105,12 +106,12 @@ test.describe('editor items small on screen', () => {
       .toEqual(['small-left', 'small-right']);
     expect(hasGroupOverlay(await readState(page))).toBe(true);
 
-    await dragEmptyCanvas(page, { x: 532, y: 329 }, { x: 832, y: 529 });
+    await dragEmptyCanvas(page, { x: 528, y: 326 }, { x: 828, y: 526 });
 
     const savedItem = await readSavedItems(page);
     for (const id of ['small-left', 'small-right']) {
       const item = savedItem(id);
-      expect(item).toMatchObject({ width: 14, height: 18 });
+      expect(item).toMatchObject({ width: 9, height: 12 });
       expect(Number(item?.x)).toBeGreaterThan(700);
       expect(Number(item?.y)).toBeGreaterThan(400);
     }

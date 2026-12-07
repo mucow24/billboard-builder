@@ -20,6 +20,7 @@ import { TOOL_HOTKEYS } from '../editor/core/toolHotkeys';
 import { PASTED_SVG_FILE_NAME } from '../editor/io/images';
 import { makeClipboardData, makeClipboardItem } from '../test/clipboard';
 import { resetEditorStore } from '../test/editorStore';
+import { resetAppStatus, useAppStatus } from '../editor/actions/appStatus';
 
 function dispatchPaste(target: HTMLElement, clipboardData: DataTransfer) {
   const event = createEvent.paste(target, { clipboardData });
@@ -1063,6 +1064,83 @@ describe('installEditorShortcuts', () => {
 
       expect(unhandled).toBe(true);
       expect(harness.undo).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('files dragged over and dropped on the page (B83)', () => {
+    function dragData(files: File[], types = ['Files']) {
+      return Object.assign(makeClipboardData({ files, items: files.map((file) => makeClipboardItem(file)) }), {
+        types,
+        dropEffect: 'none',
+      });
+    }
+
+    function dispatchDragOver(dataTransfer: DataTransfer) {
+      return fireEvent(document.body, createEvent.dragOver(document.body, { dataTransfer }));
+    }
+
+    function dispatchDrop(dataTransfer: DataTransfer) {
+      return fireEvent(document.body, createEvent.drop(document.body, { dataTransfer }));
+    }
+
+    const picture = new File(['png'], 'picture.png', { type: 'image/png' });
+    const project = new File(['{}'], 'project.json', { type: 'application/json' });
+
+    afterEach(() => resetAppStatus());
+
+    it('takes a drag of files, offering a copy', () => {
+      install(createShortcutArgs());
+      const data = dragData([picture]);
+
+      expect(dispatchDragOver(data)).toBe(false);
+      expect(data.dropEffect).toBe('copy');
+    });
+
+    it('takes a drag of files while suspended too, offering nothing', () => {
+      install({ ...createShortcutArgs(), isSuspended: () => true });
+      const data = dragData([picture]);
+
+      expect(dispatchDragOver(data)).toBe(false);
+      expect(data.dropEffect).toBe('none');
+    });
+
+    it('leaves a drag of anything but files to the page', () => {
+      const args = createShortcutArgs();
+      install(args);
+      const text = dragData([], ['text/plain']);
+
+      expect(dispatchDragOver(text)).toBe(true);
+      expect(dispatchDrop(text)).toBe(true);
+      expect(args.onPasteImageFile).not.toHaveBeenCalled();
+      expect(useAppStatus.getState().errorMessage).toBeNull();
+    });
+
+    it('adds a dropped image as a pasted one', () => {
+      const args = createShortcutArgs();
+      install(args);
+
+      expect(dispatchDrop(dragData([project, picture]))).toBe(false);
+      expect(args.onPasteImageFile).toHaveBeenCalledWith(picture);
+      expect(useAppStatus.getState().errorMessage).toBeNull();
+    });
+
+    it('says so when a drop holds no image, and adds nothing', () => {
+      const args = createShortcutArgs();
+      install(args);
+
+      expect(dispatchDrop(dragData([project]))).toBe(false);
+      expect(args.onPasteImageFile).not.toHaveBeenCalled();
+      expect(useAppStatus.getState().errorMessage).toBe('Only image files can be dropped on the canvas.');
+    });
+
+    it('takes a drop while suspended and does nothing with it', () => {
+      const args = createShortcutArgs();
+      install({ ...args, isSuspended: () => true });
+
+      expect(dispatchDrop(dragData([picture]))).toBe(false);
+      expect(dispatchDrop(dragData([project]))).toBe(false);
+      expect(args.onPasteImageFile).not.toHaveBeenCalled();
+      expect(useAppStatus.getState().errorMessage).toBeNull();
     });
   });
 });

@@ -4,7 +4,7 @@ import { expect, test } from './support/test';
 import { createProjectDocument, createRectangleFixture, createTextFixture } from './support/fixtures';
 import { openFreshEditor, waitForBundledFonts } from './support/startup';
 import { type CanvasPoint, clickItem } from './support/canvas';
-import { openLayersTab } from './support/panels';
+import { chooseCanvasPreset, clickToolbarPopoverItem, openLayersTab } from './support/panels';
 import { uploadProject } from './support/files';
 import { canvasPointsToPage, canvasPointToPage, hasGroupOverlay, pannedBy, readState } from './support/harness';
 
@@ -600,5 +600,38 @@ test.describe('resize cursors', () => {
     expect(await cursorOver(page, { x: 100 + 300 * s, y: 100 + 300 * s })).toBe('nesw-resize');
     // Top-left, at local (0, 0), points straight up.
     expect(await cursorOver(page, { x: 100, y: 100 })).toBe('ns-resize');
+  });
+});
+
+test.describe('fit after a new canvas', () => {
+  // The view, and the view as Fit sets it for the canvas in the editor now.
+  // (The texts' raster zoom follows the zoom once it settles, so it is left out.)
+  async function fittedView(page: Page) {
+    const view = async () => {
+      const { zoom, panX, panY } = (await readState(page)).viewport;
+      return { zoom, panX, panY };
+    };
+    const before = await view();
+    await page.getByRole('button', { name: 'Fit canvas to viewport' }).click();
+    return { before, fitted: await view() };
+  }
+
+  test('VP-25 a canvas size change and Canvas > New show the canvas whole, as Fit does (B76)', async ({ page }) => {
+    await openEditor(page);
+    const zoomIn = page.getByRole('button', { name: 'Zoom in' });
+    await zoomIn.click();
+    await zoomIn.click();
+
+    await chooseCanvasPreset(page, '1024 x 1024');
+    await page.keyboard.press('Escape');
+    const afterResize = await fittedView(page);
+    expect(afterResize.before).toEqual(afterResize.fitted);
+
+    await zoomIn.click();
+    await zoomIn.click();
+    await clickToolbarPopoverItem(page, 'Canvas', 'New');
+    await expect.poll(async () => (await readState(page)).viewport.zoom).not.toBe(afterResize.fitted.zoom);
+    const afterNew = await fittedView(page);
+    expect(afterNew.before).toEqual(afterNew.fitted);
   });
 });

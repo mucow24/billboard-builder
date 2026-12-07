@@ -342,6 +342,14 @@ test.describe('Escape cancels a drag in crop mode, and crop mode stays', () => {
 
   async function openCropMode(page: Page, items: Array<Record<string, unknown>>) {
     await open(page, items);
+    // The fixture's picture runs well past the crop frame, to about 1720,1130:
+    // at the zoom the 1024 canvas is fitted to, the full image's bottom-right
+    // handle would be off screen. Below 30% it is on the canvas.
+    while ((await readState(page)).viewport.zoom >= 0.3) {
+      const zoom = (await readState(page)).viewport.zoom;
+      await page.getByRole('button', { name: 'Zoom out' }).click();
+      await expect.poll(async () => (await readState(page)).viewport.zoom).toBeLessThan(zoom);
+    }
     const at = await pointOf(page, { item: 'img' });
     await page.mouse.move(Math.round(at.x), Math.round(at.y));
     await page.mouse.down();

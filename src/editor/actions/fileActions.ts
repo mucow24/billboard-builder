@@ -6,6 +6,7 @@ import { sanitizeBasename } from '../io/filename';
 import { importImageFile } from '../io/images';
 import { downloadProject } from '../io/projectFile';
 import { createImageItem, DEFAULT_CANVAS_NAME } from '../document/documentDefaults';
+import { freePlacement } from '../document/freePlacement';
 import { useEditorStore } from '../state/store';
 import { clearError, reportError } from './appStatus';
 import { askToRemoveBrokenImages, retryBrokenImages } from './brokenImages';
@@ -55,6 +56,9 @@ async function fontsIn(what: string, stopped?: () => boolean): Promise<boolean> 
   return false;
 }
 
+/** Where an added image's top left corner goes, unless an item has its corner there. */
+const IMAGE_PLACEMENT = { x: 60, y: 120 };
+
 /** Adds the image in `file` to the canvas and goes back to the select tool. */
 export async function importImage(file: File) {
   clearError();
@@ -66,8 +70,8 @@ export async function importImage(file: File) {
       originalWidth: image.width,
       originalHeight: image.height,
       name: image.sourceName,
-      x: 60,
-      y: 120,
+      // Each image added again goes a step down and right of the last (B82).
+      ...freePlacement(currentDocument().nodes, IMAGE_PLACEMENT),
     });
     const { addImageItem, setActiveTool } = useEditorStore.getState();
     addImageItem(imageItem);

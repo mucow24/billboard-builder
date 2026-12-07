@@ -137,14 +137,14 @@ export function SelectionInspector() {
   }
 
   if (!selectedItem && selectedItems.length === 0) {
+    // The bundled fonts are in the list too; only the user's own count here.
+    const uploadedFontCount = availableFonts.filter((font) => font.kind === 'uploaded').length;
     return (
       <div className="selection-inspector">
         <section className="empty-panel-inner">
           <span className="eyebrow">Nothing selected</span>
           <p>Select an item to edit it, or choose a tool and drag a new item onto the canvas.</p>
-          {availableFonts.length > 0 ? (
-            <p>{availableFonts.length} uploaded font(s) ready in this session.</p>
-          ) : null}
+          {uploadedFontCount > 0 ? <p>{uploadedFontCount} uploaded font(s) ready in this session.</p> : null}
         </section>
       </div>
     );
