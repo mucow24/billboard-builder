@@ -1,13 +1,15 @@
 import { useLayoutEffect } from 'react';
 import type { MouseEvent as ReactMouseEvent, RefObject } from 'react';
 
+import { useEscapeStack } from './popover/useEscapeStack';
+
 /**
- * The menu's Tab stops, in the order of the page: the section headers, the
- * import commands, and the one list the keyboard is in. Stars are not. Tab
+ * The menu's Tab stops, in the order of the page: the filter field, the
+ * section headers, the import commands, and the one list the keyboard is in. Stars are not. Tab
  * past either end leaves the menu (`usePopover`): backwards to the trigger,
  * forwards to Next font.
  */
-export const FONT_MENU_TAB_STOPS = 'button:not([tabindex="-1"]), [role="listbox"][tabindex="0"]';
+export const FONT_MENU_TAB_STOPS = 'input, button:not([tabindex="-1"]), [role="listbox"][tabindex="0"]';
 
 interface FontMenuFocusOptions {
   popoverRef: RefObject<HTMLElement | null>;
@@ -41,8 +43,8 @@ export function useFontMenuFocus({ popoverRef, scrollerRef, activeListId }: Font
 
   /**
    * A press in the menu leaves the focus where it is, but for a press on a
-   * row, which gives it to the row's list, and on an import command, which
-   * takes it. Headers and stars must not take the focus, and the keys, from
+   * row, which gives it to the row's list, and on an import command or the
+   * filter field, which take it. Headers and stars must not take the focus, and the keys, from
    * the list; the menu's edge or a section's empty text would drop it.
    */
   function handleMouseDown(event: ReactMouseEvent<HTMLElement>) {
@@ -51,7 +53,7 @@ export function useFontMenuFocus({ popoverRef, scrollerRef, activeListId }: Font
     if (!(target instanceof Element) || target === scrollerRef.current) {
       return;
     }
-    if (target.closest('.font-family-picker-import')) {
+    if (target.closest('.font-family-picker-import, .font-menu-filter')) {
       return;
     }
     // A star is no button, but its press, like a header's, keeps the focus.
@@ -68,4 +70,31 @@ export function useFontMenuFocus({ popoverRef, scrollerRef, activeListId }: Font
   }
 
   return { handleMouseDown, moveFocusOutOfSection };
+}
+
+interface WeightsEscapeOptions {
+  popoverRef: RefObject<HTMLElement | null>;
+  submenuRef: RefObject<HTMLElement | null>;
+  filterRef: RefObject<HTMLElement | null>;
+  close: () => void;
+}
+
+/**
+ * The weight submenu takes Escape of its own while the list, which drives it,
+ * or the filter field, which drives the list, has the focus: it closes, and
+ * the focus stays where it was. With the focus on a header or an import
+ * command, Escape closes the whole menu.
+ */
+export function useWeightsEscape(open: boolean, { popoverRef, submenuRef, filterRef, close }: WeightsEscapeOptions) {
+  useEscapeStack(open, {
+    parts: { anchorRef: popoverRef, panelRef: submenuRef },
+    triggerRef: popoverRef,
+    keyboardIn: () => {
+      const focused = document.activeElement;
+      if (focused !== null && focused === filterRef.current) return true;
+      return focused?.getAttribute('role') === 'listbox' && Boolean(popoverRef.current?.contains(focused));
+    },
+    keepsFocus: true,
+    close,
+  });
 }

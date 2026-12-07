@@ -5,6 +5,7 @@ import { createProjectDocument, createTextFixture } from './support/fixtures';
 import { openFreshEditor, waitForBundledFonts, waitForEditor } from './support/startup';
 import { openLayersTab, openPropertiesTab } from './support/panels';
 import { uploadProject } from './support/files';
+import { clickItem } from './support/canvas';
 import { mockGoogleFonts, type GoogleFontFixture } from './support/googleFonts';
 import {
   collectPersistedTextFontFamilies,
@@ -133,7 +134,8 @@ test.describe('font menu', () => {
     await expect(familyInCanvas).toHaveAttribute('aria-selected', 'true');
     await expect(familyInCanvas).toBeInViewport();
     await expect(family).toHaveAttribute('aria-selected', 'true');
-    await page.keyboard.press('ArrowLeft');
+    // From the search field, which has the focus: Enter opens the family's weights.
+    await page.keyboard.press('Enter');
     await expect(submenu(page).getByRole('option', { name: 'Barlow Thin' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -141,6 +143,49 @@ test.describe('font menu', () => {
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await expect(trigger(page)).toHaveText('Barlow Extra Light');
+  });
+
+  test('FL-28 narrows every section to the fonts a search matches, and picks from them by keyboard', async ({ page }) => {
+    await openFreshEditor(page);
+    await uploadProject(page, createProjectDocument([createTextFixture({ id: 'search-text' })]));
+    await waitForBundledFonts(page);
+    await clickItem(page, 'search-text');
+    await trigger(page).click();
+
+    // The search field has the focus as the menu opens; what is typed there is
+    // no tool's hotkey (B, A, R and L would pick the Rectangle and Line tools).
+    const searchField = page.getByRole('textbox', { name: 'Search fonts' });
+    await expect(searchField).toBeFocused();
+    await page.keyboard.type('bARl');
+    await expect(page.getByRole('button', { name: 'Select (V)' })).toHaveAttribute('aria-pressed', 'true');
+
+    // Every section is narrowed: Arial, the canvas's font, matches nothing, so its section goes.
+    await expect(section(page, 'canvas')).toHaveCount(0);
+    const rows = allFonts(page).getByRole('option');
+    await expect(rows.first()).toHaveText('Barlow');
+    for (const name of await rows.allTextContents()) {
+      expect(name.toLowerCase()).toContain('barl');
+    }
+
+    // The keyboard is on the first match: Enter opens Barlow's weights, Down and Enter pick one.
+    await page.keyboard.press('Enter');
+    await expect(submenu(page)).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(trigger(page)).toHaveText('Barlow Medium');
+    await expect(menu(page)).toHaveCount(0);
+
+    // Nothing matches: the menu says so. Escape clears the search, then closes the menu.
+    await trigger(page).click();
+    await page.keyboard.type('zzqq');
+    await expect(page.locator('.font-menu-no-match')).toHaveText('No fonts match “zzqq”.');
+    await expect(page.getByRole('option')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(searchField).toHaveValue('');
+    await expect(section(page, 'canvas').getByRole('option', { name: 'Barlow', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu(page)).toHaveCount(0);
+    await expect(trigger(page)).toBeFocused();
   });
 
   test('steps through the weights one by one with the arrow buttons', async ({ page }) => {
@@ -549,8 +594,16 @@ test.describe('font menu', () => {
     await trigger(page).focus();
     await page.keyboard.press('ArrowDown');
 
-    // The menu opens on the canvas's font, in that section's own list.
+    // The menu opens with the focus in its search field, the first Tab stop,
+    // and the keyboard on the canvas's font, in that section's own list.
+    const searchField = page.getByRole('textbox', { name: 'Search fonts' });
+    await expect(searchField).toBeFocused();
     const canvasList = section(page, 'canvas').getByRole('listbox');
+    await expect(canvasList).toHaveAttribute('tabindex', '0');
+    // Past the import header, its two commands and the section's header.
+    for (let stop = 0; stop < 5; stop += 1) {
+      await page.keyboard.press('Tab');
+    }
     await expect(canvasList).toBeFocused();
 
     // * stars the row the keyboard is on.

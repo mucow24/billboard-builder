@@ -8,8 +8,9 @@
  */
 
 import type { FontMenuEntry } from '../fonts/fontFamilyGroups';
-import { fontMenuEntryName } from '../fonts/fontMenuSections';
+import { fontMenuEntryFamilies, fontMenuEntryName } from '../fonts/fontMenuSections';
 import type { FontMenuSection, FontMenuSectionId } from '../fonts/fontMenuSections';
+import { normalizeForSearch } from './searchText';
 
 export interface FontOption {
   family: string;
@@ -61,6 +62,28 @@ export function toMenuRow(
   entries: readonly Entry[],
 ): MenuRow {
   return { key: `${sectionId}|${getEntryKey(entries[entryIndex])}`, sectionId, entryIndex };
+}
+
+/**
+ * The sections narrowed to the rows whose name contains `filter`, ignoring
+ * case and accents: a family's name or the name of one of its weights. Every
+ * section is narrowed alike. An empty filter leaves the sections as they are.
+ */
+export function filterMenuSections(
+  sections: readonly FontMenuSection[],
+  entries: readonly Entry[],
+  filter: string,
+): readonly FontMenuSection[] {
+  const needle = normalizeForSearch(filter.trim());
+  if (needle === '') {
+    return sections;
+  }
+  const matches = (entry: Entry) =>
+    [fontMenuEntryName(entry), ...fontMenuEntryFamilies(entry)].some((name) => normalizeForSearch(name).includes(needle));
+  return sections.map((section) => ({
+    ...section,
+    entryIndexes: section.entryIndexes.filter((index) => matches(entries[index])),
+  }));
 }
 
 /** The rows the keyboard moves through: those of the open sections, top to bottom. */

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { groupFontOptions } from '../fonts/fontFamilyGroups';
-import { buildFontMenuSections } from '../fonts/fontMenuSections';
+import { buildFontMenuSections, fontMenuEntryName } from '../fonts/fontMenuSections';
 import {
   buildEntryIndexByFontIndex,
   buildMenuRows,
+  filterMenuSections,
   getActiveDescendantId,
   getInitialMemberIndex,
   getRowDomId,
@@ -193,5 +194,38 @@ describe('menuKey', () => {
 
   it('moves nowhere in a menu with no rows', () => {
     expect(menuKey(onRow(null), 'ArrowDown', { ...MENU, rows: [] })).toEqual({ state: onRow(null) });
+  });
+});
+
+describe('filterMenuSections', () => {
+  const sections = buildFontMenuSections(ENTRIES, { canvasFamilies: ['Georgia', 'Barlow Black'], favoriteNames: ['Arial'] });
+  const names = (filter: string) =>
+    Object.fromEntries(
+      filterMenuSections(sections, ENTRIES, filter).map((section) => [
+        section.id,
+        section.entryIndexes.map((index) => fontMenuEntryName(ENTRIES[index])),
+      ]),
+    );
+
+  it('leaves every section as it is for an empty or blank filter', () => {
+    expect(filterMenuSections(sections, ENTRIES, '')).toBe(sections);
+    expect(filterMenuSections(sections, ENTRIES, '  ')).toBe(sections);
+  });
+
+  it('narrows every section to the names that contain the text, ignoring case', () => {
+    expect(names('GEOR')).toEqual({ canvas: ['Georgia'], favorites: [], all: ['Georgia'] });
+    expect(names('ar')).toEqual({ canvas: ['Barlow'], favorites: ['Arial'], all: ['Arial', 'Barlow'] });
+  });
+
+  it('finds a family by the name of one of its weights', () => {
+    expect(names('black')).toEqual({ canvas: ['Barlow'], favorites: [], all: ['Barlow'] });
+  });
+
+  it('ignores accents and the spaces around the text', () => {
+    expect(names(' géorgia ')).toEqual({ canvas: ['Georgia'], favorites: [], all: ['Georgia'] });
+  });
+
+  it('leaves every section empty when nothing matches', () => {
+    expect(names('zzz')).toEqual({ canvas: [], favorites: [], all: [] });
   });
 });

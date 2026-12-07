@@ -110,6 +110,13 @@ Shift+Tab past the first closes to the trigger (`useFontMenuFocus.ts:63-79`,
 `FontFamilyPicker.tsx:89-92`). The shared Tab rule is built so that these fall out of it: "the
 first tabbable after the trigger" is Next font.
 
+Since font search (December 2026) the menu's first Tab stop is its filter field, which takes the
+focus when the menu opens, in place of the list. The arrows and Enter go from the field to the list,
+and so do Left, Right, Home and End while a weight submenu is open. Escape in the field clears a
+filter that holds text, first through a stack entry of its own, and with the field empty closes the
+menu. With the focus in the field, the weight submenu counts as "the keyboard is in it", as it does
+from the list. `popoverContract.test.tsx` pins the rows below as they now are.
+
 | Row | Today (evidence) | Proposed | |
 | --- | --- | --- | --- |
 | Tab on the trigger, menu open | The menu takes the focus on opening (`useFontMenuPlacement.ts:85-92`), so the trigger has it while open only after a press on Previous or Next font (inside the control, so the menu stays open, `useFontMenuFocus.ts:85-93`). Tab then goes to Next font and on out of the control, and the menu stays open: nothing watches the control's own blur. | Tab on the trigger goes to the menu's first stop; focus leaving the inside set closes. | **CHANGED** (edge case) |
