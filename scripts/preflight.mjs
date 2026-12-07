@@ -91,8 +91,7 @@ export async function runGate(argv, exec = run) {
   const sh = (command) => () => exec(command, [], { shell: true });
   const steps = [
     ...(!skipClean ? [{ label: "Checking working tree is clean", fn: () => checkClean(exec) }] : []),
-    // Right after the clean-tree check: it needs no build and fails fast, and
-    // its report shows on CI.
+    // First: it needs no build and fails fast, and its report shows on CI.
     { label: "Interaction matrix", fn: sh("npm run check-matrix") },
     { label: "Lint", fn: sh("npm run lint") },
     // Dead code (knip.json): first with tests and e2e counted as users, then
